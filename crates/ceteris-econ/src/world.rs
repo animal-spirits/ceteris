@@ -1559,6 +1559,7 @@ impl EconWorld {
         cur.fx = Some(crate::currency::Fx {
             gamma: y.iter().map(|&y| gamma / y).collect(),
             decay: 1.0 - libm::exp2(-1.0 / half_life),
+            base: Vec::new(),
         });
         self
     }
