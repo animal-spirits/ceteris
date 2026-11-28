@@ -17,7 +17,8 @@ use ceteris_pack::econ::goods::{
 };
 use ceteris_pack::econ::theta::{
     CALIENDO_PARRO, CLASS_SPREAD, REPLICATION, REV3_OF_CPA, by_good, caliendo_parro_by_good,
-    caliendo_parro_with_value, class_means, classes, harmonic_mean, sector_theta, sector_values,
+    caliendo_parro_with_value, class_means, classes, harmonic_mean, model_class_means,
+    model_classes, sector_theta, sector_values,
 };
 use ceteris_pack::numeric::pairwise_sum;
 use ceteris_pack::read::baci::{baci_values, read_hs_cpa};
@@ -368,6 +369,25 @@ fn classes_follow_the_rule() {
     assert!(err.contains("5 classes"), "{err}");
 }
 
+/// RFC 0355 D1 (ADR 0408): coal and other mining (good 2) leaves the class the ADR 0023 rule
+/// puts it in with fuels; classes stay ordered by theta and fuels keep the joint class theta.
+#[test]
+fn good_2_takes_its_own_class() {
+    let t = [9.11, 17.64, 13.53, 2.62, 7.46, 3.00, 4.14];
+    let v = [1.0; 7];
+    let (of, ct) = model_classes(&t, &v).unwrap();
+    assert_eq!(of, [2, 4, 3, 0, 2, 0, 1]);
+    assert_eq!(ct.len(), 5);
+    assert_eq!(ct[3], 13.53);
+    assert_eq!(ct[4], harmonic_mean(&t[1..3], &v[1..3]));
+    assert!(ct.is_sorted(), "{ct:?}");
+    // a good 2 above the class it leaves would break the order
+    let mut high = t;
+    high[2] = 20.0;
+    let err = model_classes(&high, &v).unwrap_err();
+    assert!(err.contains("ordered"), "{err}");
+}
+
 /// H2 prior band of each class (ADR 0023, Prior band and Amendment 2026-10-29), a check of the
 /// class thetas, not built into the pack: its theta is the harmonic mean H of the sector thetas
 /// (replication vector) weighted by the class's trade value per sector (the weights of
@@ -571,9 +591,10 @@ fn caliendo_parro_by_good_from_baci() {
         assert!((t[g] - w).abs() <= 0.005, "good {g}: {} vs {w}", t[g]);
     }
     assert!(v[..7].iter().all(|x| *x > 1e11) && v[7..].iter().all(|x| *x == 0.0));
-    let (of, ct) = classes(&t[..7], &v[..7]).unwrap();
-    assert_eq!(of, [2, 3, 3, 0, 2, 0, 1]);
-    for (got, want) in ct.iter().zip([2.91, 4.14, 7.68, 16.91]) {
+    let (of, ct) = model_classes(&t[..7], &v[..7]).unwrap();
+    assert_eq!(of, [2, 4, 3, 0, 2, 0, 1]);
+    assert_eq!(ct.len(), 5);
+    for (got, want) in ct.iter().zip([2.91, 4.14, 7.68, 13.53, 16.91]) {
         assert!((got - want).abs() <= 0.005, "{got} vs {want}");
     }
     // three classes cannot hold: food and machinery alone are more than 1.5 apart
@@ -649,9 +670,12 @@ fn fixture_theta_defaults_follow_the_estimator() {
     let (Some((t, v)), Some((ft, fof, _))) = (cp(), fixture_goods()) else {
         return;
     };
-    let (of, ct) = classes(&t[..7], &v[..7]).unwrap();
+    let (of, ct) = model_classes(&t[..7], &v[..7]).unwrap();
     for g in 0..N_GOODS {
-        let (want_class, want_theta) = if g < 7 {
+        // theta_2 is the fitted value (ADR 0409), not the pack's literature one
+        let (want_class, want_theta) = if g == 2 {
+            (f64::from(of[g]), 9.27) // `ceteris_trade::params::GOOD2_THETA`
+        } else if g < 7 {
             (f64::from(of[g]), ct[usize::from(of[g])])
         } else {
             (0.0, 0.0)
@@ -680,6 +704,16 @@ fn h2_prior_bands_follow_the_standard_errors() {
     let (arithmetic, harmonic) = class_means(&sector_values(key, &lines, &value)[..7], &of);
     assert_eq!(harmonic, centre);
     for (got, want) in arithmetic.iter().zip([3.23, 7.20, 9.15, 26.51]) {
+        assert!((got - want).abs() <= 0.005, "{got} vs {want}");
+    }
+    // the model's five classes: good 2 carries its own means, fuels the joint class's
+    let values = sector_values(key, &lines, &value);
+    let (five, arithmetic, harmonic) = model_class_means(&values[..7], &t[..7], &v[..7]).unwrap();
+    assert_eq!(five, [2, 4, 3, 0, 2, 0, 1]);
+    for (got, want) in harmonic.iter().zip([2.91, 4.14, 7.68, 13.53, 16.91]) {
+        assert!((got - want).abs() <= 0.005, "{got} vs {want}");
+    }
+    for (got, want) in arithmetic.iter().zip([3.23, 7.20, 9.15, 13.53, 26.51]) {
         assert!((got - want).abs() <= 0.005, "{got} vs {want}");
     }
 }
