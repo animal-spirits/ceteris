@@ -1,6 +1,6 @@
 //! The dark distance cost on the crossings (ADR 0272, P158 epsilon): every crossing of good g
 //! between countries A and B takes an iceberg factor `ln D = (epsilon / theta_g) (ln d_AB - ln
-//! d_0c)` for its theta class c, and epsilon is found by Brent's method so that the model's
+//! d_0c)` for its theta class c (d_0c the class's smallest linked distance, ADR 0412), and epsilon is found by Brent's method so that the model's
 //! pooled PPML distance coefficient on distw equals the data's, each trial with the border
 //! friction nu refitted to the ICIO shares ([`border::fit_border_nu`]).
 //!
@@ -53,8 +53,6 @@ const SCALE_FLAT: f64 = 1e-9;
 const PIN_NU: f64 = 1e-6;
 /// Refits of nu and s_c against each other before the trial gives up.
 const SCALE_PASSES: usize = 10;
-/// A crossing product (1 + nu) D below 1 by more than this is a miss (ADR 0272, Decision 2).
-const PRODUCT_TOL: f64 = 1e-12;
 
 /// The regression sample of the gravity coefficient: ordered country pairs `a != b` with a
 /// finite positive distw and finite contiguity, in row-major order of `n_countries` squared.
@@ -115,44 +113,23 @@ fn pair_of(inp: &Inputs, j: usize) -> (usize, usize) {
     (inp.gateway_country[c.row[j]], inp.gateway_country[c.col[j]])
 }
 
-/// Per theta class, over the country pairs a crossing of one of its goods links: the
-/// `weight`-weighted mean of `ln_d` (`weight` row-major, pairs counted in both directions) and
-/// the smallest `ln_d`. A class without a linked pair of positive weight takes the smallest for
-/// both, and a class with no linked pair NaN.
-pub fn class_offsets(
-    inp: &Inputs,
-    theta_class: &[usize],
-    ln_d: &[f64],
-    weight: &[f64],
-) -> (Vec<f64>, Vec<f64>) {
+/// `ln d_0` per theta class (ADR 0412): the smallest `ln_d` of a country pair that a crossing of
+/// one of the class's goods links, so every such crossing has `D >= 1`; NaN without such a pair.
+pub fn class_offsets(inp: &Inputs, theta_class: &[usize], ln_d: &[f64]) -> Vec<f64> {
     let n_c = inp.n_countries();
-    let n_classes = border::N_CLASSES;
-    let mut linked = vec![vec![false; n_c * n_c]; n_classes];
+    let mut min = vec![f64::NAN; border::N_CLASSES];
     for j in 0..inp.crossing.good.len() {
         let g = inp.crossing.good[j];
         if g < theta_class.len() && inp.crossing.k[j] > 0.0 {
             let (a, b) = pair_of(inp, j);
-            let (a, b) = (a.min(b), a.max(b));
-            linked[theta_class[g]][a * n_c + b] = true;
-        }
-    }
-    let (mut mean, mut min) = (vec![f64::NAN; n_classes], vec![f64::NAN; n_classes]);
-    for c in 0..n_classes {
-        let (mut sum, mut total) = (0.0, 0.0);
-        for k in (0..n_c * n_c).filter(|&k| linked[c][k]) {
-            let (a, b) = (k / n_c, k % n_c);
-            let l = ln_d[a * n_c + b];
-            if !l.is_finite() {
-                continue;
+            let l = ln_d[a.min(b) * n_c + a.max(b)];
+            let c = theta_class[g];
+            if l.is_finite() {
+                min[c] = min[c].min(l);
             }
-            let w = weight[a * n_c + b] + weight[b * n_c + a];
-            sum += w * l;
-            total += w;
-            min[c] = if min[c].is_nan() { l } else { min[c].min(l) };
         }
-        mean[c] = if total > 0.0 { sum / total } else { min[c] };
     }
-    (mean, min)
+    min
 }
 
 /// `ln D` of a crossing of good `g` between the countries of `pair`.
@@ -214,34 +191,6 @@ pub fn at_distance(inp: &Inputs, d: &crate::write::Distance) -> Result<Inputs, S
     )
 }
 
-/// The classes where some crossing's `(1 + nu) D` is below 1 (ADR 0272, Decision 2), for the
-/// friction `nu` per good of `at` as it was fitted.
-pub fn product_misses(
-    inp: &Inputs,
-    theta_class: &[usize],
-    ln_d: &[f64],
-    ln_d0: &[f64],
-    scale: &[f64],
-    epsilon: f64,
-    nu: &[f64],
-) -> Vec<usize> {
-    let n_c = inp.n_countries();
-    let mut bad = [false; border::N_CLASSES];
-    for j in 0..inp.crossing.good.len() {
-        let g = inp.crossing.good[j];
-        if g >= theta_class.len() || inp.crossing.k[j] <= 0.0 {
-            continue;
-        }
-        let (a, b) = pair_of(inp, j);
-        let c = theta_class[g];
-        let ln_dd = ln_factor(inp, scale[c] * epsilon, ln_d[a * n_c + b] - ln_d0[c], g);
-        if ln_dd + libm::log1p(nu[g]) < -PRODUCT_TOL {
-            bad[c] = true;
-        }
-    }
-    (0..bad.len()).filter(|&c| bad[c]).collect()
-}
-
 /// One theta class's held-out distance coefficient, model against data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClassCheck {
@@ -260,14 +209,22 @@ pub struct Trial {
     /// theta of [`THETA_GOOD`] as used (fitted when `Targets::theta_fit`).
     pub theta2: f64,
     pub fit: Fit,
-    /// `ln d_0` per theta class as used.
+    /// `ln d_0` per theta class ([`class_offsets`]).
     pub ln_d0: Vec<f64>,
-    /// Classes whose `d_0` went to the smallest linked distance for `(1 + nu) D >= 1`.
-    pub floored: Vec<usize>,
     /// The epsilon scale s_c per theta class (ADR 0375): 1 unless the class's nu clamped at 0.
     pub scale: Vec<f64>,
     pub pooled: f64,
     pub classes: Vec<f64>,
+}
+
+impl Trial {
+    /// The classes whose `d_0` is their smallest linked distance: every class with a linked pair
+    /// (ADR 0412). Written as `floored` in the fit's files.
+    pub fn floored(&self) -> Vec<usize> {
+        (0..self.ln_d0.len())
+            .filter(|&c| self.ln_d0[c].is_finite())
+            .collect()
+    }
 }
 
 /// The fitted epsilon.
@@ -295,8 +252,6 @@ pub struct Targets<'a> {
     pub theta_class: &'a [usize],
     /// The model's country-pair distance, row-major, natural log, NaN where absent.
     pub ln_d: &'a [f64],
-    /// Pair trade weights of `d_0`, row-major, exporter first: the data's 2000 trade.
-    pub weight: &'a [f64],
     pub gravity: &'a Gravity,
     /// The data's 2000 trade by exporter, importer and traded good,
     /// `[(o * C + d) * theta_class.len() + g]` as `gravity::baci_flows`.
@@ -508,14 +463,14 @@ fn trial(
     progress: &mut dyn FnMut(&str),
 ) -> Result<Trial, CalibrationError> {
     let groups = border::friction_groups(t.theta_class);
-    let (mean, min) = class_offsets(inp, t.theta_class, t.ln_d, t.weight);
+    let ln_d0 = class_offsets(inp, t.theta_class, t.ln_d);
     let refit_theta = t.theta_fit && epsilon > 0.0;
     let mut inp = if refit_theta {
         fit_theta(
             inp,
             t,
             epsilon,
-            &mean,
+            &ln_d0,
             &[1.0; border::N_CLASSES],
             &inp.border_nu,
             limits,
@@ -524,10 +479,6 @@ fn trial(
         inp.clone()
     };
     let inp = &mut inp;
-    // class 3 is at scale 0 in the theta fits: its d_0 does not enter, the other classes' (floored
-    // ones included) do
-    let mut ln_d0 = mean;
-    let mut floored: Vec<usize> = vec![];
     let mut scale = vec![1.0; border::N_CLASSES];
     let mut scaled = [false; border::N_CLASSES];
     let mut passes = 0;
@@ -543,112 +494,93 @@ fn trial(
             },
         )?;
         let nu = fit.nu_of_goods(&at.border_nu);
-        let bad = product_misses(inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon, &nu);
-        if bad.is_empty() {
-            // theta_2 was fitted before the other classes' s_c and nu were known; refit it at
-            // the current state so its share at nu 0 meets the target there too
-            if refit_theta {
-                let refit = fit_theta(inp, t, epsilon, &ln_d0, &scale, &nu, limits)?;
-                let moved = (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE;
-                progress(&format!(
-                    "epsilon {epsilon}: theta_2 {} at the current scales",
-                    refit.theta[THETA_GOOD]
-                ));
-                if moved {
-                    *inp = refit;
-                    passes += 1;
-                    if passes > SCALE_PASSES {
-                        return Err("theta_2 and the epsilon scales did not settle".into());
-                    }
-                    continue;
-                }
-            }
-            // A class with groups pinned at nu 0 takes its own s_c (ADR 0376), solved on the
-            // pinned groups pooled, so a per-good class has one s_c too. s_c is re-solved at the
-            // refitted nu of the other groups until it settles.
-            let mut moved = false;
-            // epsilon 0 has no distance cost to scale
-            for c in (0..border::N_CLASSES).filter(|_| epsilon > 0.0) {
-                let pinned: Vec<usize> = (0..groups.len())
-                    .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
-                    .filter(|&k| {
-                        is_pinned(fit.clamped[k], fit.nu[k], scaled[c].then_some(scale[c]))
-                    })
-                    .collect();
-                if pinned.is_empty() {
-                    continue;
-                }
-                let mut nu_k = nu.clone();
-                for &g in pinned.iter().flat_map(|&k| &groups[k]) {
-                    nu_k[g] = 0.0;
-                }
-                let s = solve_scale(
-                    inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, scaled[c], limits,
-                )?;
-                moved |= !scaled[c] || (s - scale[c]).abs() > 10.0 * SCALE_TOL;
-                scale[c] = s;
-                scaled[c] = true;
-                progress(&format!(
-                    "epsilon {epsilon}: class {c} groups {pinned:?} at nu 0, epsilon scale {s}"
-                ));
-            }
+        // theta_2 was fitted before the other classes' s_c and nu were known; refit it at
+        // the current state so its share at nu 0 meets the target there too
+        if refit_theta {
+            let refit = fit_theta(inp, t, epsilon, &ln_d0, &scale, &nu, limits)?;
+            let moved = (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE;
+            progress(&format!(
+                "epsilon {epsilon}: theta_2 {} at the current scales",
+                refit.theta[THETA_GOOD]
+            ));
             if moved {
+                *inp = refit;
                 passes += 1;
                 if passes > SCALE_PASSES {
-                    return Err(format!("epsilon scales {scale:?} did not settle").into());
+                    return Err("theta_2 and the epsilon scales did not settle".into());
                 }
                 continue;
             }
-            let (spend, supply) = border::spending_at(&at, &nu, limits)?;
-            let pairs = within(
-                border::data_state_pair_values(&at, &nu, &spend, &supply, limits),
-                || format!("epsilon {epsilon}: pair values at the settled state, scales {scale:?}"),
+        }
+        // A class with groups pinned at nu 0 takes its own s_c (ADR 0376), solved on the
+        // pinned groups pooled, so a per-good class has one s_c too. s_c is re-solved at the
+        // refitted nu of the other groups until it settles.
+        let mut moved = false;
+        // epsilon 0 has no distance cost to scale
+        for c in (0..border::N_CLASSES).filter(|_| epsilon > 0.0) {
+            let pinned: Vec<usize> = (0..groups.len())
+                .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
+                .filter(|&k| is_pinned(fit.clamped[k], fit.nu[k], scaled[c].then_some(scale[c])))
+                .collect();
+            if pinned.is_empty() {
+                continue;
+            }
+            let mut nu_k = nu.clone();
+            for &g in pinned.iter().flat_map(|&k| &groups[k]) {
+                nu_k[g] = 0.0;
+            }
+            let s = solve_scale(
+                inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, scaled[c], limits,
             )?;
-            let (n_c, n_g) = (at.n_countries(), at.n_goods());
-            let traded: Vec<usize> = (0..t.theta_class.len()).collect();
-            let pooled = t
-                .gravity
-                .coefficient(&sums(&pairs, n_c * n_c, n_g, &traded))?
-                .0;
-            let classes = (0..border::N_CLASSES)
-                .map(|c| {
-                    let goods: Vec<usize> = traded
-                        .iter()
-                        .copied()
-                        .filter(|&g| t.theta_class[g] == c)
-                        .collect();
-                    if goods.is_empty() {
-                        return Ok(f64::NAN);
-                    }
-                    t.gravity
-                        .coefficient(&sums(&pairs, n_c * n_c, n_g, &goods))
-                        .map(|r| r.0)
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            return Ok(Trial {
-                epsilon,
-                theta2: inp.theta[THETA_GOOD],
-                fit,
-                ln_d0,
-                floored,
-                scale,
-                pooled,
-                classes,
-            });
+            moved |= !scaled[c] || (s - scale[c]).abs() > 10.0 * SCALE_TOL;
+            scale[c] = s;
+            scaled[c] = true;
+            progress(&format!(
+                "epsilon {epsilon}: class {c} groups {pinned:?} at nu 0, epsilon scale {s}"
+            ));
         }
-        // after the floor D >= 1 everywhere, so a second pass cannot miss
-        if bad.iter().all(|c| floored.contains(c)) {
-            return Err(
-                format!("classes {bad:?} miss (1 + nu) D >= 1 at their smallest d_0").into(),
-            );
+        if moved {
+            passes += 1;
+            if passes > SCALE_PASSES {
+                return Err(format!("epsilon scales {scale:?} did not settle").into());
+            }
+            continue;
         }
-        for c in bad {
-            ln_d0[c] = min[c];
-            floored.push(c);
-        }
-        progress(&format!(
-            "epsilon {epsilon}: (1 + nu) D < 1 in classes {floored:?}; d_0 at their smallest linked distance"
-        ));
+        let (spend, supply) = border::spending_at(&at, &nu, limits)?;
+        let pairs = within(
+            border::data_state_pair_values(&at, &nu, &spend, &supply, limits),
+            || format!("epsilon {epsilon}: pair values at the settled state, scales {scale:?}"),
+        )?;
+        let (n_c, n_g) = (at.n_countries(), at.n_goods());
+        let traded: Vec<usize> = (0..t.theta_class.len()).collect();
+        let pooled = t
+            .gravity
+            .coefficient(&sums(&pairs, n_c * n_c, n_g, &traded))?
+            .0;
+        let classes = (0..border::N_CLASSES)
+            .map(|c| {
+                let goods: Vec<usize> = traded
+                    .iter()
+                    .copied()
+                    .filter(|&g| t.theta_class[g] == c)
+                    .collect();
+                if goods.is_empty() {
+                    return Ok(f64::NAN);
+                }
+                t.gravity
+                    .coefficient(&sums(&pairs, n_c * n_c, n_g, &goods))
+                    .map(|r| r.0)
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        return Ok(Trial {
+            epsilon,
+            theta2: inp.theta[THETA_GOOD],
+            fit,
+            ln_d0,
+            scale,
+            pooled,
+            classes,
+        });
     }
 }
 
@@ -717,9 +649,8 @@ pub fn fit_epsilon_logged(
 }
 
 /// Checks that take seconds and would otherwise fail hours into the fit: the data's coefficient
-/// exists, every crossing pair has a finite distance, and at both ends of the epsilon bracket
-/// and with nu 0 no class misses `(1 + nu) D >= 1` at its smallest linked distance. Returns
-/// one report line per check.
+/// exists, every crossing pair has a finite distance, and the inputs price at both ends of the
+/// epsilon bracket. Returns one report line per check.
 pub fn preflight(inp: &Inputs, t: &Targets) -> Result<Vec<String>, String> {
     let n_c = inp.n_countries();
     let n_t = t.theta_class.len();
@@ -745,7 +676,7 @@ pub fn preflight(inp: &Inputs, t: &Targets) -> Result<Vec<String>, String> {
             unlinked.insert((a, b));
         }
     }
-    let (mean, min) = class_offsets(inp, t.theta_class, t.ln_d, t.weight);
+    let ln_d0 = class_offsets(inp, t.theta_class, t.ln_d);
     let mut report = vec![format!("preflight: data pooled coefficient {data_pooled}")];
     if !unlinked.is_empty() {
         report.push(format!(
@@ -753,27 +684,12 @@ pub fn preflight(inp: &Inputs, t: &Targets) -> Result<Vec<String>, String> {
             unlinked.len()
         ));
     }
-    let nu_zero = vec![0.0; n_t];
     for eps in [0.0, EPSILON_MAX] {
-        let miss = product_misses(
-            inp,
-            t.theta_class,
-            t.ln_d,
-            &min,
-            &[1.0; border::N_CLASSES],
-            eps,
-            &nu_zero,
-        );
-        if !miss.is_empty() {
-            return Err(format!(
-                "preflight: classes {miss:?} miss (1 + nu) D >= 1 at epsilon {eps} even at their smallest d_0"
-            ));
-        }
         at_epsilon(
             inp,
             t.theta_class,
             t.ln_d,
-            &mean,
+            &ln_d0,
             &[1.0; border::N_CLASSES],
             eps,
         )
@@ -1062,13 +978,12 @@ fn row_data(
 /// What [`Targets`] borrows besides the inputs, read from the pack and the data cache.
 pub struct PackData {
     pub ln_d: Vec<f64>,
-    pub weight: Vec<f64>,
     pub gravity: Gravity,
     pub data_flows: Vec<f64>,
 }
 
 /// The model's country-pair distance (pop-weighted distw of the pack's provinces), the data's
-/// 2000 BACI flows and their pair totals, and the CEPII 2000 distw and contiguity of the pack's
+/// 2000 BACI flows, and the CEPII 2000 distw and contiguity of the pack's
 /// countries, from the pack in `pack` and the source files in `cache`.
 pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
     let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;
@@ -1102,10 +1017,6 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
             row_data(&codes, &iso3, &iso, cache, &cepii, member_codes, gdp)?
         }
     };
-    let n_g = data_flows.len() / (n * n);
-    let weight = (0..n * n)
-        .map(|k| data_flows[k * n_g..(k + 1) * n_g].iter().sum())
-        .collect();
 
     let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
     let econ = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
@@ -1119,7 +1030,6 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
     let ln_d = econ.country_distw(&graph).iter().map(|d| d.ln()).collect();
     Ok(PackData {
         ln_d,
-        weight,
         gravity: Gravity::new(n, &distw, &contig),
         data_flows,
     })
@@ -1167,7 +1077,7 @@ pub fn read_fit(file: &std::path::Path) -> Result<FitFile, String> {
 
 impl EpsilonFit {
     /// The fit as printed and written: epsilon, the pooled coefficient against the data's, the
-    /// nu, the floored classes and each class's held-out check.
+    /// nu, the floored classes ([`Trial::floored`]) and each class's held-out check.
     pub fn json(&self) -> Json {
         let floats = |v: &[f64]| Json::List(v.iter().map(|&x| Json::Float(x)).collect());
         let t = &self.trial;
@@ -1183,7 +1093,7 @@ impl EpsilonFit {
             ("scale", floats(&t.scale)),
             (
                 "floored",
-                Json::List(t.floored.iter().map(|&c| Json::Int(c as i64)).collect()),
+                Json::List(t.floored().iter().map(|&c| Json::Int(c as i64)).collect()),
             ),
             (
                 "held_out",

@@ -1205,8 +1205,8 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                     let t = &fit.trial;
                     println!(
                         "distance cost: epsilon {} ({} trials), pooled coefficient {} against the data's {}, \
-                         floored classes {:?}, epsilon scale {:?}",
-                        t.epsilon, fit.evaluations, t.pooled, fit.data_pooled, t.floored, t.scale
+                         epsilon scale {:?}",
+                        t.epsilon, fit.evaluations, t.pooled, fit.data_pooled, t.scale
                     );
                     (
                         t.epsilon,
@@ -1301,7 +1301,6 @@ fn run_epsilon_fit(
         icio: &icio,
         theta_class,
         ln_d: &data.ln_d,
-        weight: &data.weight,
         gravity: &data.gravity,
         data_flows: &data.data_flows,
     };
