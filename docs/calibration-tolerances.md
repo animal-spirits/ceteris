@@ -15,5 +15,9 @@ Fixture fuels H2 gate (#671, Antonio 2026-11-27: record the reason, pin, run on 
 (fuels alone) has six crossings on the fixture, under `MIN_CLASS_ROWS` (8), so its tariff regression is
 not identified and is skipped; classes 1 and 3 sit at eight. Pinned by
 `kernel_controlled_tariff_regression_recovers_theta_per_class`, which asserts the skipped set is
-exactly class 4 with six rows. Owner: Antonio. The real-pack `p2_gate` for the five-class fit runs in
-the owner-pack Mac task with #669 and #684.
+exactly class 4 with six rows. Owner: Antonio. The real-pack `p2_gate` for the five-class fit
+(`five_class_fit_on_the_pack`, `ceteris-cli`) was run on 2026-11-28 on the 2000 pack calibrated
+from the d5e2 fit: it passes (reference residual 2.7e-13), and `h2_theta_by_class` passes all five
+classes (largest relative deviation 1.8e-8 against 0.01). In the same run
+`v1_full_pack_from_the_data_state_stays_open` fails: the run diverges with `ledger overflow`
+(`ceteris-core` ledger) where the test expects `does not fit the ledger` (see #160). Not changed.
