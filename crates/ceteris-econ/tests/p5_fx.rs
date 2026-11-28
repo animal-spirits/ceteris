@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use ceteris_core::sim::State;
 use ceteris_core::snapshot::{canonical, decode_canonical_with};
-use ceteris_econ::equilibrium::Equilibrium;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::fx;
 use ceteris_econ::monetary::{CentralBank, Policy, Regime, Rule};
@@ -24,15 +23,13 @@ const RULE: Rule = Rule {
 /// Countries 0 and 1 share currency 1, 3 floats alone as currency 2; country 2 is the largest,
 /// so currency 0 is the numeraire.
 fn world(gamma: f64) -> EconWorld {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/golden/p2-fixture/reference");
-    let mut w = EconWorld::new(
+    let w = EconWorld::new(
         Arc::new(small_world()),
         EconParams::default(),
         TradeParams::default(),
-    );
-    w.settle(&Equilibrium::read(&dir).unwrap());
-    let w = w.with_currencies(vec![1, 1, 0, 2]).with_fx(gamma, 12.0);
+    )
+    .with_currencies(vec![1, 1, 0, 2])
+    .with_fx(gamma, 12.0);
     assert_eq!(w.currencies.as_ref().expect("on").numeraire, 0);
     w
 }
@@ -67,9 +64,8 @@ fn uip_holds_exactly_without_risk_bearing_cost() {
 }
 
 #[test]
-fn a_policy_rate_rise_lowers_the_rate_and_it_stays_at_the_differential() {
-    // under the anchoring expectation a higher own rate lowers e on impact; the anchor is the
-    // purchasing-power rate (1 here, prices unchanged), so e then holds at the differential
+fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
+    // under the anchoring expectation of D3 a higher own rate lowers e on impact
     let path = |i_c: f64| {
         let mut w = with_rates(world(0.0), [i_c, 0.0, 0.024, 0.0]);
         (0..6)
@@ -80,58 +76,9 @@ fn a_policy_rate_rise_lowers_the_rate_and_it_stays_at_the_differential() {
             .collect::<Vec<_>>()
     };
     let (low, high) = (path(0.03), path(0.06));
-    assert!(high[0] < low[0] && low[0] < 1.0);
-    let want = 1.002 / 1.005;
-    assert!(high.iter().all(|&x| (x - want).abs() < 1e-12), "{high:?}");
-}
-
-#[test]
-fn the_anchor_reverts_to_relative_purchasing_power_with_half_life_h() {
-    // currency 1's local prices rise 10% against the numeraire's after the base is read
-    let mut w = world(0.0);
-    fx::step(&mut w);
-    let cur = w.currencies.clone().expect("on");
-    let inp = w.inputs().clone();
-    let ng = inp.n_goods();
-    for (cell, p) in w.price_index.iter_mut().enumerate() {
-        let c = cur.of_country[inp.country_of(cell / ng)];
-        if c == 1 {
-            *p *= 1.1;
-        }
-    }
-    for _ in 0..12 {
-        fx::step(&mut w);
-    }
-    let m = w.currencies.as_ref().expect("on").m[1];
-    let want = 1.0 + 0.5 * (1.0 / 1.1 - 1.0);
-    assert!((m - want).abs() < 1e-3, "m {m} want {want}");
-    assert_eq!(w.currencies.as_ref().expect("on").m[0], 1.0);
-}
-
-#[test]
-fn a_held_deficit_settles_instead_of_decaying() {
-    let mut w = world(1.0);
-    let minor = 20_000_000_000i64;
-    sell(&mut w, 1, minor);
-    let mut path = Vec::new();
-    for _ in 0..400 {
-        fx::step(&mut w);
-        path.push(e(&w)[1]);
-    }
-    let (a, b) = (path[300], path[399]);
-    assert!(b > 0.0 && b < 1.0);
-    assert!((a - b).abs() < 1e-9, "still moving: {a} {b}");
-    // the fixed point e = 1 / (1 + Gamma_c q e)
-    let gamma_c = w
-        .currencies
-        .as_ref()
-        .expect("on")
-        .fx
-        .as_ref()
-        .expect("fx")
-        .gamma[1];
-    let q = ceteris_econ::world::to_numeraire_wide(i128::from(minor));
-    assert!((b * (1.0 + gamma_c * q * b) - 1.0).abs() < 1e-9);
+    assert!(high[0] < low[0]);
+    assert!(high.windows(2).all(|p| p[1] < p[0]), "{high:?}");
+    assert!(low[0] < 1.0);
 }
 
 #[test]

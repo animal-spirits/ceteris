@@ -18,9 +18,9 @@ pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
     expected * (1.0 + i_star) / (1.0 + i_c + gamma_c * q)
 }
 
-/// The anchoring expectation after observing the purchasing-power rate `target` (ADR 0413).
-pub fn anchor(m: f64, target: f64, decay: f64) -> f64 {
-    m + decay * (target - m)
+/// The anchoring expectation after observing rate `e`.
+pub fn anchor(m: f64, e: f64, decay: f64) -> f64 {
+    m + decay * (e - m)
 }
 
 /// Moves the whole balance of currency `c`'s financier to its mint (a peg's bank taking up the
@@ -40,29 +40,19 @@ fn absorb(cur: &Currencies, ledger: &mut Ledger, c: usize) {
 }
 
 pub fn step(w: &mut EconWorld) {
-    let Some(fx) = w.currencies.as_ref().and_then(|c| c.fx.clone()) else {
+    let Some(cur) = &mut w.currencies else {
         return;
     };
-    let (group, n_cur) = crate::systems::currency_groups(w);
-    let index = crate::systems::local_indices(w, &group, n_cur);
-    let numeraire = {
-        let cur = w.currencies.as_mut().expect("checked");
-        if fx.base.is_empty() {
-            cur.fx.as_mut().expect("checked").base = index.clone();
-        }
-        cur.numeraire as usize
+    let Some(fx) = cur.fx.clone() else {
+        return;
     };
-    let base = if fx.base.is_empty() { &index } else { &fx.base };
-    let ppp: Vec<f64> = (0..n_cur)
-        .map(|c| (index[numeraire] / base[numeraire]) / (index[c] / base[c]))
-        .collect();
-    let cur = w.currencies.as_mut().expect("checked");
     let n = cur.e.len();
     // each currency's bank is its first country's; union members follow the anchor's rate
     let mut bank_of = vec![usize::MAX; n];
     for (k, &c) in cur.of_country.iter().enumerate().rev() {
         bank_of[c as usize] = k;
     }
+    let numeraire = cur.numeraire as usize;
     let annual = |w: &EconWorld, c: usize| w.monetary.as_ref().map_or(0.0, |p| p.rates[bank_of[c]]);
     let i_star = annual(w, numeraire) / 12.0;
     let cur = w.currencies.as_mut().expect("checked");
@@ -81,7 +71,6 @@ pub fn step(w: &mut EconWorld) {
             (Some(_), Some(p)) => p.banks[bank].defend(q),
             _ => false,
         };
-        let target = ppp[c];
         let e = if held {
             absorb(cur, &mut w.ledger, c);
             pegged.expect("held implies a peg")
@@ -89,7 +78,7 @@ pub fn step(w: &mut EconWorld) {
             let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
             rate(cur.m[c], i_star, i_c, fx.gamma[c], q)
         };
-        cur.m[c] = anchor(cur.m[c], target, fx.decay);
+        cur.m[c] = anchor(cur.m[c], e, fx.decay);
         cur.e[c] = e;
     }
 }

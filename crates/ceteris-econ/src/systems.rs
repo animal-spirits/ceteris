@@ -1706,7 +1706,7 @@ fn trade_legs(
 }
 
 /// The currency of each province, 0 for all without the currency layer, and how many there are.
-pub fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
+fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
     match &w.currencies {
         None => (vec![0; w.inputs.n_provinces()], 1),
         Some(c) => (
@@ -1720,7 +1720,7 @@ pub fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
 
 /// The local-price index of each currency's cells: the world price index's weighted mean over
 /// the cells of its provinces, in cell order.
-pub fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
+fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     let ng = w.inputs.n_goods();
     let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
     for (c, (&a, &p)) in w

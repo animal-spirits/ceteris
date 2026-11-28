@@ -26,9 +26,6 @@ pub struct Fx {
     /// Weight of the latest rate in the anchoring expectation, 1 - 2^(-1/h) for half-life h in
     /// months.
     pub decay: f64,
-    /// Per currency: local price index at the first run of the rule, the base of the
-    /// purchasing-power rate (ADR 0413); empty before it.
-    pub base: Vec<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -204,7 +201,6 @@ impl Currencies {
         if let Some(fx) = &self.fx {
             e.f64s(&fx.gamma);
             e.f64(fx.decay);
-            e.f64s(&fx.base);
         }
         e.f64s(&self.base_index);
         e.f64s(&self.base_money);
@@ -234,7 +230,6 @@ impl Currencies {
             this.fx = Some(Fx {
                 gamma: d.f64s()?,
                 decay: d.f64()?,
-                base: d.f64s()?,
             });
         }
         this.base_index = d.f64s()?;

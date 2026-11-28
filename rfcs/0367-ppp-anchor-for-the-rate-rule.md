@@ -1,6 +1,6 @@
 # RFC 0367. Anchor the ADR 0228 rate expectation to relative purchasing power
 
-Status: accepted; built; the one gate run is a recorded no-go (see the study)
+Status: accepted; built as a spike and not adopted: the gate run and the steady state both fail (see the study); patch kept in the project files
 Date: 2026-11-28
 Design sections: 12.2, 9.2, 17 (P185); money SPEC (P5a rule)
 Release: 1.0, P5a
