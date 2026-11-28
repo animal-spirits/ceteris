@@ -251,8 +251,8 @@ impl Markets {
     /// l_o = 2 (D [+ b] - Q) / (D [+ b] + Q), 0 where both are 0 (ADR 0340), a_o = kappa_r /
     /// (theta_g + 1) traded and kappa_r local,
     /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
-    /// all markets, in cell order. `nominal` is kappa_m (ln(I / I0) - ln(M / M0)). No pi^e.
-    pub fn reprice_anchored(&mut self, p: &TradeParams, a: &PriceAnchor, nominal: f64) {
+    /// all markets, in cell order. `nominal` is kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency, per province. No pi^e.
+    pub fn reprice_anchored(&mut self, p: &TradeParams, a: &PriceAnchor, nominal: &[f64]) {
         let floor = self.floors();
         let ng = self.n_goods;
         let n = self.price.len();
@@ -289,7 +289,7 @@ impl Markets {
             } else {
                 a.kappa_r_local
             };
-            let mut gap = rel * (l - lg[g]) + a.kappa_b * (lg[g] - lbar) - nominal;
+            let mut gap = rel * (l - lg[g]) + a.kappa_b * (lg[g] - lbar) - nominal[i / ng];
             if p.coverage[g] > 0.0 && !p.stores(g) {
                 let target = p.coverage[g] * self.demand[i];
                 gap -= p.kappa2 * (self.inventory[i] - target) / target.max(floor[g]);
