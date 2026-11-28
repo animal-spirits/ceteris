@@ -96,8 +96,8 @@ fn a_nominal_shock_returns_each_currency_to_its_own_level() {
     assert!((0..3).all(|c| money(&w, c) > m0[c]));
     let mut sim = Sim::new(w, schedule(), SEED);
     sim.run_until(60).unwrap();
-    for c in 0..3 {
-        let off = libm::log(local(sim.world(), c as u32) / target[c]).abs();
+    for (c, &t) in target.iter().enumerate() {
+        let off = libm::log(local(sim.world(), c as u32) / t).abs();
         assert!(
             off < 0.02,
             "currency {c} index {off:.4} log points off its level"
