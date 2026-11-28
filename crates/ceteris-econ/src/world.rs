@@ -1849,9 +1849,20 @@ impl EconWorld {
     /// reachable origin) are left out.
     pub fn world_price_index(&self) -> f64 {
         let (mut num, mut den) = (0.0, 0.0);
-        for (&a, &p) in self.layout.index_weights.iter().zip(&self.price_index) {
+        let ng = self.inputs.n_goods();
+        for (c, (&a, &p)) in self
+            .layout
+            .index_weights
+            .iter()
+            .zip(&self.price_index)
+            .enumerate()
+        {
             if p.is_finite() {
-                num += a * p;
+                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
+                let e = self.currencies.as_ref().map_or(1.0, |cur| {
+                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
+                });
+                num += a * p * e;
                 den += a;
             }
         }
