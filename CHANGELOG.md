@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Pack build emits five theta classes (#669)
+
+- `theta::model_classes` splits good 2 (coal and other mining) off the ADR 0023 rule's class with fuels (ADR 0408): `econ_goods` `theta_class` is [2, 4, 3, 0, 2, 0, 1] with good 2 at 13.53 and fuels at the joint 16.91. The rho panel's HS class labels follow, so `c3` is coal and `c4` fuels. The run takes theta from `TradeParams`; no golden moves. Rebuild the pack to pick it up.
+
 ### Border conversion through the financiers, off by default (RFC 0366 build step 3)
 
 - With the currency layer on, international goods legs, the ADR 0310 foreign dividends and the ADR 0100 transfer cross currencies through the per-currency financier accounts (`Currencies::cross`, rounded half to even, rounding stays on the financier). The trade kernel is untouched: the econ side feeds it origin prices and spending in the numeraire and converts values back to each payer's currency. Per-currency conservation holds every tick (`bop_money_conserved_per_currency`); at unit rates the real allocation and every country account equal the run without the layer (`bop_at_unit_rates_matches_e3`). Layer off: no change, no golden moves.

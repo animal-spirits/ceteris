@@ -161,19 +161,19 @@ fn build_stats_match_the_python_build() {
 }
 
 /// Each good's theta class with the class's harmonic mean (the model's P01) and arithmetic mean
-/// (ADR 0023, Amendment 2026-10-29).
+/// (ADR 0023, Amendment 2026-10-29), in the five classes of ADR 0408.
 #[test]
 fn econ_goods_records_both_class_means() {
     let Some(f) = full() else { return };
     let path = f.out.path().join("econ_goods.arrow");
     assert_eq!(
         values::<UInt8Type>(&path, "theta_class"),
-        [2, 3, 3, 0, 2, 0, 1, 0, 0, 0]
+        [2, 4, 3, 0, 2, 0, 1, 0, 0, 0]
     );
     let harmonic = values::<Float64Type>(&path, "theta_harmonic");
     let arithmetic = values::<Float64Type>(&path, "theta_arithmetic");
-    let want_h = [7.68, 16.91, 16.91, 2.91, 7.68, 2.91, 4.14, 0.0, 0.0, 0.0];
-    let want_a = [9.15, 26.51, 26.51, 3.23, 9.15, 3.23, 7.20, 0.0, 0.0, 0.0];
+    let want_h = [7.68, 16.91, 13.53, 2.91, 7.68, 2.91, 4.14, 0.0, 0.0, 0.0];
+    let want_a = [9.15, 26.51, 13.53, 3.23, 9.15, 3.23, 7.20, 0.0, 0.0, 0.0];
     for g in 0..N_GOODS {
         assert!((harmonic[g] - want_h[g]).abs() <= 0.005, "good {g}");
         assert!((arithmetic[g] - want_a[g]).abs() <= 0.005, "good {g}");
