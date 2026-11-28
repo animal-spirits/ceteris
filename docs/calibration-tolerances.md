@@ -11,6 +11,8 @@ diff of #600 (f14e7a3) and `crates/ceteris-calibrate/tests/steady_state.rs`.
 | Data-state pass budget (`Limits::max_passes`) | plain passes, 17 on the fixture | 14 | Anderson mixing needs 11 passes; the adaptive inner tolerance (RFC 0361) adds three full-tolerance passes. The budget is the observed count plus no slack. | `the_data_states_passes_settle_within_a_small_budget` | Kept: it fails if the mixing is lost. |
 | Joint theta_2 recovery on made targets | exact | 1e-3 | theta_2 is refitted to `THETA_SETTLE` 1e-4 inside the scale loop (RFC 0355 D5), so the recovered value carries that settle. | the joint theta tests in `crates/ceteris-calibrate/tests/` (`on.theta2` against `truth`) | Kept at 1e-3, an order above the settle. |
 
+P5a x10 gate (RFC 0368, ADR 0414): the E3 package reaches 1.0712 of base against the 1.07 of RFC 0365 D2 over 1,500 ticks, output 0.989. Reason: a slow drift between mainland countries 0 and 1, and an island that idles under x10 by design (ADR 0341); the ADR 0228 closure failed the gate in six variants (`docs/research/p5-bop-gate-2026-11-28.md`, issue #694). Pinned by `e3_x10_border_shock_1500_ticks_pins_the_index_gap`. Owner: Antonio. Revisit in P5b when the demand system clears rates (9.9).
+
 Fixture fuels H2 gate (#671, Antonio 2026-11-27: record the reason, pin, run on the Mac): class 4
 (fuels alone) has six crossings on the fixture, under `MIN_CLASS_ROWS` (8), so its tariff regression is
 not identified and is skipped; classes 1 and 3 sit at eight. Pinned by
