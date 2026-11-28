@@ -19,5 +19,8 @@ exactly class 4 with six rows. Owner: Antonio. The real-pack `p2_gate` for the f
 (`five_class_fit_on_the_pack`, `ceteris-cli`) was run on 2026-11-28 on the 2000 pack calibrated
 from the d5e2 fit: it passes (reference residual 2.7e-13), and `h2_theta_by_class` passes all five
 classes (largest relative deviation 1.8e-8 against 0.01). In the same run
-`v1_full_pack_from_the_data_state_stays_open` fails: the run diverges with `ledger overflow`
-(`ceteris-core` ledger) where the test expects `does not fit the ledger` (see #160). Not changed.
+`v1_full_pack_from_the_data_state_stays_open` fails: the test is not loosened or skipped.
+
+| Failing gate | Cause | Owner | Status |
+|---|---|---|---|
+| `v1_full_pack_from_the_data_state_stays_open` on the d5e2 pack | The known frictionless data-state divergence (#160). With the d5e2 distance cost and its border friction it panics at tick 39 on an account balance (`ledger overflow`, `ProvinceLedger::transfer`, during production). The test accepts only a single payment too large for the ledger (`does not fit the ledger`). Same pack calibrated with `--no-epsilon-fit` (theta_2 9.0531 too): that message, test passes. It fails identically on main at fab297c2, so #690 does not introduce it; the distance-cost calibration (#667) changes which guard is hit first. | #160, Antonio | Open |
