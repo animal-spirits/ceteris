@@ -1975,3 +1975,8 @@ sections = "17.1"
 rows = "0412"
 topic = "[d_0,c is the smallest linked d_AB for every class, so (1 + nu_c) D >= 1 holds at nu_c >= 0 and nu_c, d_0,c are no longer a gauge (amends ADR 0272 Decision 2)](../rfcs/0355-good-2-theta-class.md)"
 sections = "5.4, 17.1"
+
+[[entry]]
+rows = "0413"
+topic = "[The ADR 0228 rate expectation reverts to the relative-purchasing-power rate with half-life h (P185) instead of the rate's own past, after the RFC 0366 gate no-go traced the output miss to the own-past anchor's unit root; tried as a spike, failed the gate and the unshocked steady state, not adopted; ADR 0405's expectation stays in the code](../rfcs/0367-ppp-anchor-for-the-rate-rule.md)"
+sections = "12.2, 9.2"
