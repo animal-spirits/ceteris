@@ -105,7 +105,7 @@ numeraire is the currency of the largest base nominal GDP. Money is held per cur
 one mint and one financier account per currency, cross-currency payments only through the
 financier, conserved exactly per currency (test `bop_money_conserved_per_currency`). Pegs trade
 with the financier at parity from reserves until they break (ADR 0210); unions share one q.
-Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
+Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. Under the anchoring expectation a policy-rate rise lowers e_c on impact and keeps lowering it along the differential (ADR 0228's "appreciates on impact" needs the heuristics of 12.2; test `a_policy_rate_rise_moves_the_rate_along_the_differential`). Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
 
 **Banks and contagion (9.11).** Up to five archetypes per state with risk-weighted capital,
