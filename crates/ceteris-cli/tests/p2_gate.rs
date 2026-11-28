@@ -5,7 +5,8 @@
 //!
 //! Needs `CETERIS_PACK_EXPORT`, a `ceteris export --pack` directory of the calibrated pack in
 //! `CETERIS_PACK` (default `data/packs/2000`), and the pack's calibration tables; H2 also reads
-//! the CEPII gravity file of the data cache. Without them every test skips. Each run is 1,200
+//! the CEPII gravity file of the data cache. Without them every test skips, except
+//! `five_class_fit_on_the_pack`, which exports `CETERIS_PACK` itself and skips only when it is unset. Each run is 1,200
 //! ticks of the release binary on the full pack: run with `--release`.
 //!
 //! The reference of V1 is the GE reference model at the calibrated point (ADR 0089): its inputs
@@ -98,6 +99,13 @@ fn export() -> Option<&'static Inputs> {
         .as_ref()
 }
 
+/// The calibrated point in the reference's units: the calibration pins the traded goods' index to
+/// 1, local goods at p_c (ADR 0098); the reference pins the world index over every good.
+fn reference_units(x: &[f64], m: &Model) -> Vec<f64> {
+    let shift = model::evaluate(x, m, &m.inp.ent_a).index.ln();
+    x.iter().map(|v| v - shift).collect()
+}
+
 fn reference() -> Option<&'static Reference> {
     static REFERENCE: OnceLock<Option<Reference>> = OnceLock::new();
     REFERENCE
@@ -110,10 +118,7 @@ fn reference() -> Option<&'static Reference> {
             let pack_province = write::read_pack_provinces(&export).unwrap();
             let (inputs, x) = write::read_reference(&pack, inp, &pack_province).unwrap();
             let m = Model::new(&inputs).unwrap();
-            // the calibration pins the traded goods' index to 1, local goods at p_c (ADR 0098);
-            // the reference pins the world index over every good: the same point, in its units
-            let shift = model::evaluate(&x, &m, &m.inp.ent_a).index.ln();
-            let x: Vec<f64> = x.iter().map(|v| v - shift).collect();
+            let x = reference_units(&x, &m);
             let residual = max_abs(&model::residual(&x, &m));
             assert!(
                 residual <= REFERENCE_TOL,
@@ -135,6 +140,47 @@ fn reference() -> Option<&'static Reference> {
             Some(Reference { inputs, eq })
         })
         .as_ref()
+}
+
+/// The five-class fit on the pack in `CETERIS_PACK` (RFC 0355, #671): its export carries good 2
+/// in a class of its own at the fitted theta_2, its distance tables have a `d_0` for each of the
+/// five classes at a positive epsilon, and its calibration tables belong to that export and
+/// solve the reference there.
+#[test]
+fn five_class_fit_on_the_pack() {
+    let Some(dir) = std::env::var_os("CETERIS_PACK").map(|_| pack()) else {
+        eprintln!("skipping: CETERIS_PACK unset");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    ceteris_calibrate::export_pack(&dir, tmp.path(), false).unwrap();
+    let inp = io::load(tmp.path()).unwrap();
+    assert_eq!(inp.theta_class[..N_TRADED], [2, 4, 3, 0, 2, 0, 1]);
+    assert_eq!(inp.theta[2], ceteris_trade::params::GOOD2_THETA_FITTED);
+    let distance = dir.join("econ_calib_distance_class.arrow");
+    assert!(
+        distance.exists(),
+        "{}: calibrated without the distance cost, so not at the five-class fit",
+        dir.display()
+    );
+    let distance = table(&distance);
+    assert_eq!(distance.num_rows(), N_CLASSES);
+    let epsilon = column(&distance, "epsilon");
+    assert!(epsilon.iter().all(|&e| e > 0.0), "epsilon {epsilon:?}");
+    let ln_d0 = column(&distance, "ln_d0");
+    assert!(ln_d0.iter().all(|&d| d > 0.0), "ln d_0 {ln_d0:?}");
+    let provinces = write::read_pack_provinces(tmp.path()).unwrap();
+    let (inputs, x) = write::read_reference(&dir, &inp, &provinces).unwrap();
+    let m = Model::new(&inputs).unwrap();
+    let residual = max_abs(&model::residual(&reference_units(&x, &m), &m));
+    println!(
+        "five-class fit: epsilon {}, residual {residual:e}",
+        epsilon[0]
+    );
+    assert!(
+        residual <= REFERENCE_TOL,
+        "the calibrated point does not solve the reference: {residual:e}"
+    );
 }
 
 fn run(out: &Path, flags: &[&str]) -> String {
