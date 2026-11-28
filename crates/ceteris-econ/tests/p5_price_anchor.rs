@@ -160,6 +160,34 @@ fn e3_x10_border_shock_survives_700_ticks() {
     assert!(ymin > 0.9, "output fell to {ymin:.3} of base");
 }
 
+/// RFC 0368: the gap to the P5a x10 gate that the E3 package leaves, pinned. Over 1,500 ticks
+/// the index peaks at 1.0712 of base against the 1.07 of RFC 0365 D2 (a slow drift between
+/// countries 0 and 1) and output stays at 0.989: the test fails if the gap grows or closes, so a
+/// change to it is seen and recorded.
+#[test]
+fn e3_x10_border_shock_1500_ticks_pins_the_index_gap() {
+    let mut w = settled_with(EconParams::frictionless(), E3);
+    let (i0, y0) = (w.world_price_index(), w.output.iter().sum::<f64>());
+    let mut wedges = ceteris_trade::network::Wedges::none(w.inputs().n_countries());
+    wedges.ntb = vec![10.0; wedges.tariff.len()];
+    w.set_wedges(wedges);
+    let mut sim = Sim::new(w, schedule(), SEED);
+    let (mut imax, mut ymin) = (1.0f64, f64::INFINITY);
+    for t in 1..=1500 {
+        sim.run_until(t).unwrap();
+        let w = sim.world();
+        imax = imax.max(w.world_price_index() / i0);
+        if t > 20 {
+            ymin = ymin.min(w.output.iter().sum::<f64>() / y0);
+        }
+    }
+    assert!(
+        (1.0705..1.0720).contains(&imax),
+        "index peaked at {imax:.4} of base"
+    );
+    assert!(ymin > 0.985, "output fell to {ymin:.4} of base");
+}
+
 /// The chain, the consignments and the flag are state: a restored world replays the run.
 #[test]
 fn e3_snapshot_replays() {
