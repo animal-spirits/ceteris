@@ -103,6 +103,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         def(227, "migration", |w, ctx| migration(w, ctx.tick)),
         def(229, "settlement", |w, _| settlement(w)),
         def(230, "monetary", monetary),
+        def(231, "fx", |w, _| crate::fx::step(w)),
         def(232, "fiscal", |w, _| fiscal(w)),
         def(233, "energy_policy", |w, _| energy_policy(w)),
         def(234, "investment", |w, _| investment(w)),
