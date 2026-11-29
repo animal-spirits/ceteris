@@ -525,11 +525,19 @@ fn mode(app: &AppWindow) -> Mode {
     }
 }
 
-/// Shows the first-run screen. The sources are the fixture until the fetch and build back end
-/// lands (#228); `CETERIS_SETUP=fixture` shows it over a built pack.
+/// Shows the first-run screen over the repository's pack sources and cache. `CETERIS_SETUP`
+/// shows it over a built pack; `CETERIS_SETUP=fixture` shows the fixture rows instead.
 fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let win = SetupWindow::new()?;
-    let state = Rc::new(RefCell::new(setup::fixture()));
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
+    let built = pack_dir().join("web/provinces.fill").exists();
+    let first = if std::env::var_os("CETERIS_SETUP").is_some_and(|v| v == "fixture") {
+        setup::fixture()
+    } else {
+        setup::Setup::load(&root, built)?
+    };
+    let state = Rc::new(RefCell::new(first));
     let paint = {
         let (state, weak) = (state.clone(), win.as_weak());
         move || {
@@ -559,9 +567,14 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     paint();
     let (s, p, weak) = (state.clone(), paint.clone(), win.as_weak());
     win.on_accept_file(move |path| {
-        let result = setup::digest(std::path::Path::new(path.trim()))
+        let file = std::path::Path::new(path.trim());
+        let result = setup::digest(file)
             .map_err(|e| format!("{path}: {e}"))
-            .and_then(|(hash, bytes)| s.borrow_mut().accept(&hash, bytes));
+            .and_then(|(hash, bytes)| s.borrow_mut().accept(&hash, bytes))
+            .and_then(|name| match std::fs::copy(file, cache.join(&name)) {
+                Ok(_) => Ok(name),
+                Err(e) => Err(format!("{name}: {e}")),
+            });
         let message = result.err().unwrap_or_default();
         weak.upgrade().inspect(|w| w.set_message(message.into()));
         p();
