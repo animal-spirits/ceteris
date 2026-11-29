@@ -13,6 +13,8 @@ diff of #600 (f14e7a3) and `crates/ceteris-calibrate/tests/steady_state.rs`.
 
 P5a x10 gate (RFC 0368, ADR 0414): the E3 package reaches 1.0712 of base against the 1.07 of RFC 0365 D2 over 1,500 ticks, output 0.989. Reason: a slow drift between mainland countries 0 and 1, and an island that idles under x10 by design (ADR 0341); the ADR 0228 closure failed the gate in six variants (`docs/research/p5-bop-gate-2026-11-28.md`, issue #694). Pinned by `e3_x10_border_shock_1500_ticks_pins_the_index_gap`. Owner: Antonio. Revisit in P5b when the demand system clears rates (9.9).
 
+Sinkhorn sweep cap (#684): `MAX_SWEEPS` 100,000 to 1,000,000. An iteration cap, not a tolerance: `SINKHORN_TOL` (1e-13), `PLATEAU_TOL` and the strict residual rule are unchanged. Reason: d_0 at the smallest linked distance (RFC 0355, ADR 0412) makes the spending solve at (eps 1.4423, theta_2 20.9) need about 214,000 joint sweeps (1,992 s on the Mac) where the weighted-mean d_0 needed 385; the refit's theta_2 band top (`THETA_BAND`) is evaluated there. Joint Anderson is already in use; the per-good variant gave a false "flat: no balanced scaling" verdict at that point (100,000 sweeps, residual 9.2e-4) and is not adopted. Pinning test: none possible without the owner-built pack; the Mac refit log is the record. Owner: Antonio.
+
 Fixture fuels H2 gate (#671, Antonio 2026-11-27: record the reason, pin, run on the Mac): class 4
 (fuels alone) has six crossings on the fixture, under `MIN_CLASS_ROWS` (8), so its tariff regression is
 not identified and is skipped; classes 1 and 3 sit at eight. Pinned by

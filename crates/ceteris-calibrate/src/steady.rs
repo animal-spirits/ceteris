@@ -74,8 +74,11 @@ pub const SINKHORN_TOL: f64 = 1e-13;
 /// is Brazil's 48 origins of that good, a near-closed block that keeps 0.999 of its Sinkhorn
 /// coupling: the plain sweep contracts it by 0.99908 a sweep (the second eigenvalue of the map's
 /// Jacobian, `sinkhorn_is_unique_up_to_scale`). The cap was set when an earlier pack's mode
-/// (province 3906, 0.99995 a sweep) needed 34,614 sweeps in pass 7.
-pub const MAX_SWEEPS: usize = 100_000;
+/// (province 3906, 0.99995 a sweep) needed 34,614 sweeps in pass 7. 1,000,000 since d_0 at the
+/// smallest linked distance (#684): at the refit's theta_2 band top (20.9, eps 1.44) the spending
+/// solve needs about 214,000 joint sweeps (1,992 s) where the plain d_0 needed 385; the strict
+/// residual rule and [`SINKHORN_TOL`] are unchanged, so only a slow solve pays for the cap.
+pub const MAX_SWEEPS: usize = 1_000_000;
 /// A fit's evaluation (`border::spending_at` and what reads it) takes a scaling whose residual
 /// has stopped falling above [`SINKHORN_TOL`] if it is within this: a share to 1e-9 needs no
 /// more, and good 2's Brazil block plateaus at about 4e-13 (RFC 0355). The calibration proper
