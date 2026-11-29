@@ -5,6 +5,6 @@
 	{
 		"LocalPath" "linux-x86_64/*"
 		"DepotPath" "."
-		"Recursive" "0"
+		"Recursive" "1"
 	}
 }
