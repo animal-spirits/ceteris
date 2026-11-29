@@ -36,3 +36,5 @@ by the pooled target, is a compromise (classes 0 to 2); class 4's ICIO share cap
 0.1667 at nu 0, fixing its coefficient at -0.707 for any epsilon. Classes 3 and 4 are exempt under
 P179 (s_c below 1). Study `docs/research/h2-held-out-classes-2026-11-29.md`. Pinned by
 `d5e2_held_out_class_gaps_are_the_recorded_ones`. Owner: Antonio. Not an RFC 0350 band.
+
+Pass cap (#705): `MAX_PASSES` 300 to 3,000. An iteration cap, not a tolerance: `PASS_TOL` (1e-13) is unchanged. Reason: with d_0 at the smallest linked distance the real-pack passes contract slowly and settle late, d5e2 at pass 300 (no margin) and the #684 refit at pass 337 (change 7.1e-14); at the old cap the refit stopped at 5.4e-10 (rc 1). Pinning test: none possible without the owner-built pack; the Mac log `~/ceteris-logs/705/` is the record. Owner: Antonio.
