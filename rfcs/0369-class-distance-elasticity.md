@@ -1,0 +1,90 @@
+# RFC 0369. Per-class distance elasticity for the held-out H2 misses
+
+Status: proposed
+Date: 2026-11-29
+Design sections: 5.4, 15.3, 17.1 (P158, P179); ADRs 0092, 0264, 0272, 0375, 0376, 0412
+Release: 1.0 (P4 calibration; no kernel change)
+Research: [Held-out per-class H2 at the d5e2 fit](../docs/research/h2-held-out-classes-2026-11-29.md); issue #700
+
+## Summary
+
+The d5e2 fit meets the pooled H2 band, but ADR 0272 D4's held-out class coefficients miss in
+classes 0, 1, 2 and 4 (z +6.1, -2.4, -9.3, +9.1); class 3 is within by its wide s.e. The study finds
+the theta-invariance the one-epsilon form claims is rejected by the data alone (class 0 against
+class 1 differ by 5.7 s.e.), the freight baseline differs by class in an order the data do not
+share, and class 4 is capped by its ICIO share at a >= 0 for any epsilon. Classes 0 to 2 are
+reachable inside calibration if s_c (P179) is fitted per class to the class's own coefficient;
+class 4 is not. This RFC asks how to treat the gated classes, how to read D4's ablation, and which
+s.e. the check uses. No band of RFC 0350 moves.
+
+## Decisions
+
+### D1. How are the class 0 to 2 misses resolved?
+
+Options:
+
+- A. Fit s_c per class to the class's own distance coefficient, s_c in [0, s_max] with s_max above 1
+  (estimate needed: class 0 about 1.42), subject to the class's ICIO share at nu >= 0 as now;
+  epsilon stays the common scale. Amends ADR 0272 D3 and D4 and P179. The class coefficients become
+  targets, so the held-out test moves to ADR 0264's per-class theta recovery on ln distw and the Eaton
+  and Kortum six-interval check, which D4 already names. Calibration only: the kernel already
+  carries s_c. Needs one Mac refit and the RFC 0350 rescore.
+- B. Keep one epsilon; record classes 0 to 2 as tier-2 known misses (ADR 0257) traced to the
+  theta-invariant form, pinned, owner Antonio, revisited at P9's joint estimation (ADR 0022,
+  freight and mode shares by class, ADR 0269).
+- C. Fit freight per class now instead of the dark cost (mode-share moments). Not possible before
+  P9's data; listed for completeness.
+
+Recommendation: A, because the data identify a separate distance elasticity per class at 5 to 9
+s.e., which is the standard multi-sector gravity form, and it needs no kernel change. Its risk:
+class 2's s_c at 0 may hide a freight mis-scale that only P9 can separate; P9 re-splits freight and
+dark cost on the same targets.
+
+Decision: A, Antonio, 2026-11-29 (question card, held-out H2 thread). Implementation, the Mac
+refit and the RFC 0350 rescore follow in #703, after the #684 refit.
+Row: ADR 0415
+
+### D2. How is ADR 0272 D4's ablation read for epsilon's default?
+
+Options:
+
+- A. By the sum of squared class z, with the pooled band (RFC 0350, a hard gate) required: the fit
+  (129 over classes 0 to 2, 214 over all) beats epsilon 0 (532, 648), so epsilon stays on.
+- B. By the count of classes within: epsilon 0 has 2, the fit 1, so epsilon goes off by default and
+  the pooled band fails at -0.470.
+
+Recommendation: A, because a count rule switches off the only mechanism that meets an accepted hard
+gate, and D4 fixed no scoring rule; this states one before any refit is read.
+
+Decision: pending, Antonio.
+Row: none yet
+
+### D3. Class 4 (fuels)
+
+Options:
+
+- A. Record it as the exempt known miss P179 already names, traced to the missing near-pair cost
+  structure (distance cost on domestic legs, the d_0 study's option 3, or a pipeline and overland
+  mode for fuels), both kernel changes after the freeze; owner Antonio; pinned.
+- B. Open the structural change now as the named exception to the kernel freeze.
+
+Recommendation: A, because the miss is not an RFC 0350 band and does not block the freeze, and the
+two structural candidates need their own data and spike.
+
+Decision: pending, Antonio.
+Row: none yet
+
+### D4. Which s.e. does the held-out check use?
+
+Not an option: ADR 0272 D4 names pair-clustered s.e., and `Gravity::coefficient` uses HC0 on
+ordered pairs. The calibrate tool is brought to the ADR (cluster on the unordered pair, as
+`ppml` already supports), and the held-out record is rewritten at the next refit. Class 1 may pass
+under it (estimate); classes 0, 2 and 4 miss at any plausible inflation. Recorded here so the
+change is not read as a criterion moved after a result.
+
+## Spec changes
+
+- 17.1 P179 (ADR 0415): s_c fitted per class to the class's own distance coefficient, range above 1,
+  subject to the share; the held-out test moves to the theta recovery and interval checks (amends
+  ADR 0272 D3 and D4, ADR 0375).
+- D2 to D4 take rows when decided.
