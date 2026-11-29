@@ -22,5 +22,16 @@ cp app/target/release/ceteris-app "$out/"
 cp target/release/ceteris "$out/"
 cp LICENSE "$out/"
 
-(cd "$out" && if command -v sha256sum >/dev/null; then sha256sum *; else shasum -a 256 *; fi > SHA256SUMS)
+if [ "$os" = linux ]; then
+  icons=app/assets/identity/icons
+  for n in 16 32; do
+    install -Dm644 "$icons/favicon-day-$n.png" "$out/share/icons/hicolor/${n}x${n}/apps/ceteris.png"
+  done
+  for n in 64 128 256 512; do
+    install -Dm644 "$icons/icon-carved-day-$n.png" "$out/share/icons/hicolor/${n}x${n}/apps/ceteris.png"
+  done
+  install -Dm644 release/linux/ceteris.desktop "$out/share/applications/ceteris.desktop"
+fi
+
+(cd "$out" && if command -v sha256sum >/dev/null; then find . -type f ! -name SHA256SUMS -exec sha256sum {} +; else find . -type f ! -name SHA256SUMS -exec shasum -a 256 {} +; fi | sort -k2 > SHA256SUMS)
 echo "$out"

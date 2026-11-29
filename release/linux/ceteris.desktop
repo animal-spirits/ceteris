@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ceteris Paribus
+Comment=Deterministic, forkable world simulator
+Exec=ceteris-app
+Icon=ceteris
+Terminal=false
+Categories=Education;Science;Simulation;
