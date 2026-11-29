@@ -82,7 +82,7 @@ pub fn trial_json(t: &Trial, data_pooled: f64) -> Json {
         ("scale", floats(&t.scale)),
         (
             "floored",
-            Json::List(t.floored.iter().map(|&c| Json::Int(c as i64)).collect()),
+            Json::List(t.floored().iter().map(|&c| Json::Int(c as i64)).collect()),
         ),
         ("n_classes", Json::Int(border::N_CLASSES as i64)),
     ])

@@ -44,12 +44,12 @@ impl TrialCache {
         let mut w = HashWriter(Sha256::new());
         write!(
             w,
-            "theta2{inp:?}{limits:?}{:?}{:?}{}",
+            "d0-min{inp:?}{limits:?}{:?}{:?}{}",
             t.icio, t.theta_class, t.theta_fit
         )
         .expect("hashing cannot fail");
         let mut h = w.0;
-        for v in [t.nu_target, t.ln_d, t.weight, t.data_flows] {
+        for v in [t.nu_target, t.ln_d, t.data_flows] {
             bits(&mut h, v);
         }
         let key = h
@@ -111,14 +111,13 @@ fn encode(trial: &Option<Trial>) -> String {
     let clamped: Vec<usize> = f.clamped.iter().map(|&c| usize::from(c)).collect();
     format!(
         "trial\ngroups {groups}\nnu {}\ntarget {}\nshare {}\nevaluations {}\nclamped {}\n\
-         ln_d0 {}\nfloored {}\nscale {}\npooled {}\nclasses {}\ntheta2 {}\n",
+         ln_d0 {}\nscale {}\npooled {}\nclasses {}\ntheta2 {}\n",
         floats(&f.nu),
         floats(&f.target),
         floats(&f.share),
         f.evaluations,
         ints(&clamped),
         floats(&t.ln_d0),
-        ints(&t.floored),
         floats(&t.scale),
         floats(&[t.pooled]),
         floats(&t.classes),
@@ -155,7 +154,6 @@ fn decode(text: &str, epsilon: f64) -> Option<Option<Trial>> {
         .map(|c| c != 0)
         .collect();
     let ln_d0 = parse_f(field("ln_d0")?)?;
-    let floored = parse_u(field("floored")?)?;
     let scale = parse_f(field("scale")?)?;
     let pooled = *parse_f(field("pooled")?)?.first()?;
     let classes = parse_f(field("classes")?)?;
@@ -172,7 +170,6 @@ fn decode(text: &str, epsilon: f64) -> Option<Option<Trial>> {
             clamped,
         },
         ln_d0,
-        floored,
         scale,
         pooled,
         classes,

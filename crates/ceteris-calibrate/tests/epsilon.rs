@@ -66,55 +66,17 @@ fn known(w: &World, epsilon: f64, nu_group: &[f64]) -> (Vec<f64>, Vec<f64>) {
 }
 
 fn known_scaled(w: &World, epsilon: f64, scale: &[f64], nu_group: &[f64]) -> (Vec<f64>, Vec<f64>) {
-    known_weighted(w, epsilon, scale, nu_group, &trade_weight(&w.inp))
-}
-
-fn known_weighted(
-    w: &World,
-    epsilon: f64,
-    scale: &[f64],
-    nu_group: &[f64],
-    weight: &[f64],
-) -> (Vec<f64>, Vec<f64>) {
-    let (mut mean, min) = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d, weight);
-    // a scaled class is a floored one: d_0 at its smallest linked distance
-    for c in (0..scale.len()).filter(|&c| scale[c] < 1.0) {
-        mean[c] = min[c];
-    }
-    // and so is any class the trial would floor at the truth's nu (ADR 0272, Decision 2): the same
-    // rule, `product_misses`, so the truth is a state the trial can recover
-    loop {
-        let at = epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &mean, scale, epsilon).unwrap();
-        let nu = border::nu_of_goods(&w.groups, nu_group, &at.border_nu);
-        let bad = epsilon::product_misses(&w.inp, &w.class, &w.ln_d, &mean, scale, epsilon, &nu);
-        let new: Vec<usize> = bad.into_iter().filter(|&c| mean[c] != min[c]).collect();
-        if new.is_empty() {
-            break;
-        }
-        for c in new {
-            mean[c] = min[c];
-        }
-    }
-    let at = epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &mean, scale, epsilon).unwrap();
+    let d0 = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d);
+    let at = epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &d0, scale, epsilon).unwrap();
     let nu = border::nu_of_goods(&w.groups, nu_group, &at.border_nu);
     let target =
         border::data_state_shares(&at, &nu, &w.groups, &w.icio, Limits::default()).unwrap();
     let (spend, supply) = border::spending_at(&at, &nu, Limits::default()).unwrap();
-    let pairs = border::data_state_pair_values(
-        &epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &mean, scale, epsilon).unwrap(),
-        &nu,
-        &spend,
-        &supply,
-        Limits::default(),
-    )
-    .unwrap();
+    let pairs =
+        border::data_state_pair_values(&at, &nu, &spend, &supply, Limits::default()).unwrap();
     let (n, g, t) = (w.inp.n_countries(), w.inp.n_goods(), w.class.len());
     let flows = (0..n * n * t).map(|i| pairs[(i / t) * g + i % t]).collect();
     (target, flows)
-}
-
-fn trade_weight(inp: &Inputs) -> Vec<f64> {
-    vec![1.0; inp.n_countries().pow(2)]
 }
 
 /// epsilon 0 leaves the inputs as they are.
@@ -147,7 +109,6 @@ fn fit_recovers_a_known_epsilon() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
     };
@@ -193,7 +154,6 @@ fn data_at_epsilon_zero_keeps_zero() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
     };
@@ -265,7 +225,6 @@ fn run_and_calibration_apply_the_same_distance_cost() {
 fn cached_fit_is_bit_identical() {
     let w = world();
     let (nu_target, data_flows) = known(&w, 0.4, &[0.15, 0.6, 0.35, 0.0, 0.0]);
-    let weight = trade_weight(&w.inp);
     let targets = |nu: &[f64]| -> Vec<f64> { nu.to_vec() };
     let run = |nu: &[f64], cache: Option<&std::path::Path>| {
         let nu = targets(nu);
@@ -275,7 +234,6 @@ fn cached_fit_is_bit_identical() {
             icio: &w.icio,
             theta_class: &w.class,
             ln_d: &w.ln_d,
-            weight: &weight,
             gravity: &w.gravity,
             data_flows: &data_flows,
         };
@@ -325,7 +283,6 @@ fn clamped_class_takes_an_epsilon_scale() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
     };
@@ -359,7 +316,6 @@ fn newton_trial_agrees_with_the_sweep_and_threads() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
         theta_fit: false,
@@ -417,7 +373,6 @@ fn fit_at_a_given_epsilon_is_one_trial() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
     };
@@ -441,14 +396,12 @@ fn good_2_theta_is_fitted_jointly_with_epsilon() {
     w.inp = epsilon::at_theta(&start.inp, epsilon::THETA_GOOD, truth).unwrap();
     let nu_group = [0.15, 0.6, 0.35, 0.0, 0.5];
     let (nu_target, data_flows) = known_scaled(&w, 0.4, &[1.0, 1.0, 1.0, 0.0, 1.0], &nu_group);
-    let weight = trade_weight(&start.inp);
     let targets = |theta_fit| Targets {
         theta_fit,
         nu_target: &nu_target,
         icio: &start.icio,
         theta_class: &start.class,
         ln_d: &start.ln_d,
-        weight: &weight,
         gravity: &start.gravity,
         data_flows: &data_flows,
     };
@@ -475,10 +428,9 @@ fn good_2_theta_is_fitted_jointly_with_epsilon() {
     assert!(off.fit.nu[3] > 1e-2, "{:?}", off.fit.nu);
 }
 
-/// theta_2 is fitted at the other classes' settled s_c, nu and d_0, not at s_c = 1 and the mean
-/// d_0: targets made at theta 11 with classes 0 and 1 clamped (s_c 0.5, d_0 floored) return 11, and
-/// class 3 meets its share at nu 0 (the Mac refit missed it by 0.0019 with the other classes'
-/// floors unseen by the theta fit).
+/// theta_2 is fitted at the other classes' settled s_c and nu, not at s_c = 1: targets made at
+/// theta 11 with classes 0 and 1 clamped (s_c 0.5) return 11, and class 3 meets its share at
+/// nu 0.
 #[test]
 fn good_2_theta_is_refitted_at_the_settled_epsilon_scales() {
     let (truth, start) = (11.0, world());
@@ -486,14 +438,12 @@ fn good_2_theta_is_refitted_at_the_settled_epsilon_scales() {
     w.inp = epsilon::at_theta(&start.inp, epsilon::THETA_GOOD, truth).unwrap();
     let nu_group = [0.0, 0.0, 0.35, 0.0, 0.5];
     let (nu_target, data_flows) = known_scaled(&w, 0.4, &[0.5, 0.5, 1.0, 0.0, 1.0], &nu_group);
-    let weight = trade_weight(&start.inp);
     let t = Targets {
         theta_fit: true,
         nu_target: &nu_target,
         icio: &start.icio,
         theta_class: &start.class,
         ln_d: &start.ln_d,
-        weight: &weight,
         gravity: &start.gravity,
         data_flows: &data_flows,
     };
@@ -515,8 +465,7 @@ fn a_class_without_distance_cost_has_the_calibrated_share_under_the_others_cost(
     let lim = Limits::default();
     let k = w.groups.iter().position(|g| g.contains(&GOOD)).unwrap();
     let c = w.class[GOOD];
-    let (mut d0, min) = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d, &trade_weight(&w.inp));
-    d0[c] = min[c];
+    let d0 = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d);
     let mut nu = w.inp.border_nu.clone();
     for &g in &w.groups[k] {
         nu[g] = 0.0;
@@ -565,7 +514,7 @@ fn a_class_without_distance_cost_has_the_calibrated_share_under_the_others_cost(
 fn the_fits_data_state_is_the_calibrated_state() {
     let w = world();
     let lim = Limits::default();
-    let (d0, _) = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d, &trade_weight(&w.inp));
+    let d0 = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d);
     let at = epsilon::at_epsilon(
         &w.inp,
         &w.class,
@@ -628,7 +577,6 @@ fn concurrent_end_trials_match_sequential() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
     };
@@ -668,7 +616,6 @@ fn a_target_above_the_zero_friction_share_is_infeasible_not_too_little_cost() {
         icio: &w.icio,
         theta_class: &w.class,
         ln_d: &w.ln_d,
-        weight: &trade_weight(&w.inp),
         gravity: &w.gravity,
         data_flows: &data_flows,
         theta_fit: false,
@@ -680,58 +627,38 @@ fn a_target_above_the_zero_friction_share_is_infeasible_not_too_little_cost() {
     assert!(e.starts_with("epsilon "), "{e}");
 }
 
-/// d_0 is the trade-weighted mean of ln d (ADR 0272, Decision 2): targets made with uneven pair
-/// weights come back from a trial given those weights, and the weights move d_0 off the
-/// unit-weight mean.
+/// d_0 is the smallest linked distance for every class (ADR 0412): a trial holds it, so every
+/// crossing has `D >= 1`, and targets made there come back.
 #[test]
-fn d0_is_the_trade_weighted_mean_of_ln_distance() {
+fn d0_is_the_smallest_linked_distance_for_every_class() {
     let w = world();
     let n = w.inp.n_countries();
-    let uneven: Vec<f64> = (0..n * n)
-        .map(|k| 1.0 + ((k / n) * 7 + (k % n) * 3 % 5) as f64)
-        .collect();
-    // Classes 3 and 4 at nu 0 sit where (1 + nu) D < 1 at the weighted mean, and there d_0 and nu
-    // are not separately identified (a floored d_0 with nu 0, or the mean with a small nu, fit
-    // alike); a nu above that gap makes the truth the trial's only fit.
     let (e0, nu_group) = (0.4, [0.15, 0.6, 0.35, 0.3, 0.2]);
-    let (nu_target, data_flows) =
-        known_weighted(&w, e0, &[1.0; border::N_CLASSES], &nu_group, &uneven);
-    let trial = |weight: &[f64]| {
-        let t = Targets {
-            nu_target: &nu_target,
-            icio: &w.icio,
-            theta_class: &w.class,
-            ln_d: &w.ln_d,
-            weight,
-            gravity: &w.gravity,
-            data_flows: &data_flows,
-            theta_fit: false,
-        };
-        epsilon::fit_at_epsilon(&w.inp, &t, e0, Limits::default(), &mut quiet()).unwrap()
-    };
-    let (weighted, unit) = (trial(&uneven), trial(&trade_weight(&w.inp)));
-    let (mean, _) = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d, &uneven);
-    for c in (0..border::N_CLASSES).filter(|&c| mean[c].is_finite()) {
-        if !weighted.floored.contains(&c) {
-            assert_eq!(weighted.ln_d0[c], mean[c], "class {c}");
-        }
+    let (nu_target, data_flows) = known(&w, e0, &nu_group);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let trial = epsilon::fit_at_epsilon(&w.inp, &t, e0, Limits::default(), &mut quiet()).unwrap();
+    for c in 0..border::N_CLASSES {
+        let min = (0..w.inp.crossing.good.len())
+            .filter(|&j| {
+                let g = w.inp.crossing.good[j];
+                g < w.class.len() && w.class[g] == c && w.inp.crossing.k[j] > 0.0
+            })
+            .map(|j| {
+                let a = w.inp.gateway_country[w.inp.crossing.row[j]];
+                let b = w.inp.gateway_country[w.inp.crossing.col[j]];
+                w.ln_d[a.min(b) * n + a.max(b)]
+            })
+            .filter(|l| l.is_finite())
+            .fold(f64::NAN, f64::min);
+        assert_eq!(trial.ln_d0[c].to_bits(), min.to_bits(), "class {c}");
     }
-    assert!(
-        (0..border::N_CLASSES).any(|c| (weighted.ln_d0[c] - unit.ln_d0[c]).abs() > 1e-6),
-        "uneven weights left d_0 at the unit-weight mean: {:?}",
-        weighted.ln_d0
-    );
     for (k, nu) in nu_group.iter().enumerate() {
-        assert!(
-            (weighted.fit.nu[k] - nu).abs() <= 1e-4,
-            "{:?}",
-            weighted.fit.nu
-        );
+        assert!((trial.fit.nu[k] - nu).abs() <= 1e-4, "{:?}", trial.fit.nu);
     }
 }
 
 fn parts_at(w: &World, s: f64, start: Option<&border::Reference>) -> border::Parts {
-    let (d0, _) = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d, &trade_weight(&w.inp));
+    let d0 = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d);
     let at =
         epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &d0, &[s; border::N_CLASSES], 0.4).unwrap();
     let nu = border::nu_of_goods(&w.groups, &[0.15, 0.6, 0.35, 1.2, 0.5], &at.border_nu);
@@ -784,7 +711,6 @@ fn evaluations_start_from_the_reference() {
 fn targets_of<'a>(
     w: &'a World,
     nu_target: &'a [f64],
-    weight: &'a [f64],
     ln_d: &'a [f64],
     data_flows: &'a [f64],
 ) -> Targets<'a> {
@@ -793,7 +719,6 @@ fn targets_of<'a>(
         icio: &w.icio,
         theta_class: &w.class,
         ln_d,
-        weight,
         gravity: &w.gravity,
         data_flows,
         theta_fit: false,
@@ -805,8 +730,7 @@ fn preflight_accepts_the_fixture_and_reports_an_unlinked_pair() {
     let w = world();
     let nu_group = [0.15, 0.0, 0.35, 0.0, 0.0];
     let (nu_target, data_flows) = known(&w, 0.4, &nu_group);
-    let weight = trade_weight(&w.inp);
-    let t = targets_of(&w, &nu_target, &weight, &w.ln_d, &data_flows);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
     let report = epsilon::preflight(&w.inp, &t).unwrap();
     assert!(report.len() >= 3, "{report:?}");
 
@@ -823,7 +747,7 @@ fn preflight_accepts_the_fixture_and_reports_an_unlinked_pair() {
     );
     assert_ne!(a, b);
     ln_d[a * n + b] = f64::NAN;
-    let bad = targets_of(&w, &nu_target, &weight, &ln_d, &data_flows);
+    let bad = targets_of(&w, &nu_target, &ln_d, &data_flows);
     let report = epsilon::preflight(&w.inp, &bad).unwrap();
     let line = report
         .iter()
@@ -840,8 +764,7 @@ fn live_progress_is_emitted_per_line_with_stamp_and_epsilon_and_keeps_the_result
     let w = world();
     let nu_group = [0.15, 0.6, 0.35, 0.0, 0.0];
     let (nu_target, data_flows) = known(&w, 0.4, &nu_group);
-    let weight = trade_weight(&w.inp);
-    let t = targets_of(&w, &nu_target, &weight, &w.ln_d, &data_flows);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
     let dir = std::env::temp_dir().join(format!("ceteris-live-{}", std::process::id()));
     let log = ceteris_calibrate::run_log::RunLog::new(&dir).unwrap();
     let lines = Mutex::new(vec![]);

@@ -26,7 +26,7 @@ fn main() {
     let groups = border::friction_groups(theta);
     let (target, icio) = border::target_shares(&pack, &groups).unwrap();
     let data = pack_data(&pack, &cache).unwrap();
-    let (ln_d0, _) = class_offsets(&inp, theta, &data.ln_d, &data.weight);
+    let ln_d0 = class_offsets(&inp, theta, &data.ln_d);
     let scale = vec![1.0; border::N_CLASSES];
     let limits = Limits::default();
     let mut quiet = |_: &str| {};
