@@ -35,3 +35,10 @@ environment (an unguessable topic name, never committed); without it the script 
 log=~/ceteris-logs/run.log
 trap 'scripts/notify.sh $? "$log" run-name' EXIT
 ```
+
+## Source URL drift
+
+`scripts/check_source_urls.sh [MANIFEST ...]` sends a HEAD request for every non-manual entry of
+`fetch.toml` and `validation.toml`, compares the advertised size to `bytes`, and re-hashes files up
+to `MAX_BYTES` (default 5 MiB). It prints `ok`, `DRIFT` or `FAIL` per file and exits 1 on any
+drift or dead URL. Run it monthly; the scheduled job itself lives in `.github/` and is Antonio's (#579).
