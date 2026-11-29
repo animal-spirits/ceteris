@@ -40,8 +40,9 @@ s.e., which is the standard multi-sector gravity form, and it needs no kernel ch
 class 2's s_c at 0 may hide a freight mis-scale that only P9 can separate; P9 re-splits freight and
 dark cost on the same targets.
 
-Decision: pending, Antonio.
-Row: none yet
+Decision: A, Antonio, 2026-11-29 (question card, held-out H2 thread). Implementation, the Mac
+refit and the RFC 0350 rescore follow in #703, after the #684 refit.
+Row: ADR 0415
 
 ### D2. How is ADR 0272 D4's ablation read for epsilon's default?
 
@@ -83,6 +84,7 @@ change is not read as a criterion moved after a result.
 
 ## Spec changes
 
-None in this PR. If D1 A is chosen: 5.4 and 17.1 P179 (s_c fitted per class to its coefficient,
-range), ADR 0272 D3 and D4 (held-out test moves to the theta recovery and interval checks); rows
-taken in that PR.
+- 17.1 P179 (ADR 0415): s_c fitted per class to the class's own distance coefficient, range above 1,
+  subject to the share; the held-out test moves to the theta recovery and interval checks (amends
+  ADR 0272 D3 and D4, ADR 0375).
+- D2 to D4 take rows when decided.
