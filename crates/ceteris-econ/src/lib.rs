@@ -17,6 +17,7 @@ pub mod export;
 pub mod fiscal;
 pub mod fixture;
 pub mod flows;
+pub mod fx;
 pub mod history;
 pub mod hlw;
 pub mod inputs;

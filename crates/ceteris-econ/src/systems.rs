@@ -103,6 +103,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         def(227, "migration", |w, ctx| migration(w, ctx.tick)),
         def(229, "settlement", |w, _| settlement(w)),
         def(230, "monetary", monetary),
+        def(231, "fx", |w, _| crate::fx::step(w)),
         def(232, "fiscal", |w, _| fiscal(w)),
         def(233, "energy_policy", |w, _| energy_policy(w)),
         def(234, "investment", |w, _| investment(w)),
@@ -1704,36 +1705,114 @@ fn trade_legs(
     }
 }
 
-/// The anchor's index under the E3 package (trade SPEC, Money-anchored rule): the level of the
-/// last repricing moved by the base-weight-by-last-price weighted mean log change over cells
-/// bought at both repricings. Traded cells with a finite buyer price are bought, local cells
-/// when they sold; a price nobody pays does not move the index.
-fn chained_index(w: &mut EconWorld) -> f64 {
+/// The currency of each province, 0 for all without the currency layer, and how many there are.
+fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
+    match &w.currencies {
+        None => (vec![0; w.inputs.n_provinces()], 1),
+        Some(c) => (
+            (0..w.inputs.n_provinces())
+                .map(|i| c.of_country[w.inputs.country_of(i)] as usize)
+                .collect(),
+            c.e.len(),
+        ),
+    }
+}
+
+/// The local-price index of each currency's cells: the world price index's weighted mean over
+/// the cells of its provinces, in cell order.
+fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
+    let ng = w.inputs.n_goods();
+    let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
+    for (c, (&a, &p)) in w
+        .layout
+        .index_weights
+        .iter()
+        .zip(&w.price_index)
+        .enumerate()
+    {
+        if p.is_finite() {
+            num[group[c / ng]] += a * p;
+            den[group[c / ng]] += a;
+        }
+    }
+    num.iter().zip(&den).map(|(n, d)| n / d).collect()
+}
+
+/// The anchor's index under the E3 package (trade SPEC, Money-anchored rule), one per currency:
+/// the level of the last repricing moved by the base-weight-by-last-price weighted mean log
+/// change over cells bought at both repricings. Traded cells with a finite buyer price are
+/// bought, local cells when they sold; a price nobody pays does not move the index.
+fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     let ng = w.inputs.n_goods();
     let traded = w.inputs.goods.traded;
     let bought: Vec<bool> = (0..w.price_index.len())
         .map(|c| w.price_index[c].is_finite() && (c % ng < traded || w.markets.sales[c] > 0.0))
         .collect();
-    let level = match &w.anchor_chain {
-        None => w.world_price_index(),
+    let levels = match &w.anchor_chain {
+        None => local_indices(w, group, n),
         Some(prev) => {
-            let (mut num, mut den) = (0.0, 0.0);
+            let before = match &w.currencies {
+                Some(c) => c.chain_level.clone(),
+                None => vec![prev.level],
+            };
+            let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
             for (c, &now) in bought.iter().enumerate() {
                 if now && prev.bought[c] {
                     let share = w.layout.index_weights[c] * prev.price[c];
-                    num += share * libm::log(w.price_index[c] / prev.price[c]);
-                    den += share;
+                    num[group[c / ng]] += share * libm::log(w.price_index[c] / prev.price[c]);
+                    den[group[c / ng]] += share;
                 }
             }
-            prev.level * libm::exp(if den > 0.0 { num / den } else { 0.0 })
+            (0..n)
+                .map(|g| before[g] * libm::exp(if den[g] > 0.0 { num[g] / den[g] } else { 0.0 }))
+                .collect()
         }
     };
     w.anchor_chain = Some(crate::world::AnchorChain {
         price: w.price_index.clone(),
         bought,
-        level,
+        level: levels[0],
     });
-    level
+    if let Some(c) = &mut w.currencies {
+        c.chain_level = levels.clone();
+    }
+    levels
+}
+
+/// kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency (ADR 0338; ADR 0404: each
+/// currency anchors on its own money stock and local index).
+fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64> {
+    let (group, n) = currency_groups(w);
+    let index = if a.e3 {
+        chained_index(w, &group, n)
+    } else {
+        local_indices(w, &group, n)
+    };
+    let money: Vec<f64> = match &w.currencies {
+        Some(c) => c
+            .mint
+            .iter()
+            .map(|&m| -crate::world::to_numeraire_wide(w.ledger.money_wide(m)))
+            .collect(),
+        None => vec![w.money_issued()],
+    };
+    let base: Vec<(f64, f64)> = match &mut w.currencies {
+        Some(c) => {
+            if c.base_index.is_empty() {
+                (c.base_index, c.base_money) = (index.clone(), money.clone());
+            }
+            c.base_index
+                .iter()
+                .copied()
+                .zip(c.base_money.iter().copied())
+                .collect()
+        }
+        None => vec![*w.anchor_base.get_or_insert((index[0], money[0]))],
+    };
+    let per_currency: Vec<f64> = (0..n)
+        .map(|g| a.kappa_m * (libm::log(index[g] / base[g].0) - libm::log(money[g] / base[g].1)))
+        .collect();
+    group.iter().map(|&g| per_currency[g]).collect()
 }
 
 /// T4: the stock-flow price rule with expected inflation on every active market (cells
@@ -1741,15 +1820,8 @@ fn chained_index(w: &mut EconWorld) -> f64 {
 /// inflation from the world price index (ADR 0019).
 pub fn reprice(w: &mut EconWorld) {
     if let Some(a) = w.trade.anchor {
-        let index = if a.e3 {
-            chained_index(w)
-        } else {
-            w.world_price_index()
-        };
-        let money = w.money_issued();
-        let (i0, m0) = *w.anchor_base.get_or_insert((index, money));
-        let nominal = a.kappa_m * (libm::log(index / i0) - libm::log(money / m0));
-        w.markets.reprice_anchored(&w.trade, &a, nominal);
+        let nominal = anchor_nominal(w, &a);
+        w.markets.reprice_anchored(&w.trade, &a, &nominal);
         w.update_expectation();
         return;
     }

@@ -1541,6 +1541,28 @@ impl EconWorld {
         self
     }
 
+    /// Switches the exchange-rate rule of system 231 on (ADR 0228, ADRs 0403 to 0407): `gamma`
+    /// is P184, `half_life` P185 in months. Needs the currency layer. Y_c(0) is the annual
+    /// base nominal GDP of the currency's countries, 12 times their monthly value added.
+    pub fn with_fx(mut self, gamma: f64, half_life: f64) -> EconWorld {
+        assert!(
+            gamma >= 0.0 && half_life > 0.0,
+            "fx parameters out of range"
+        );
+        let inp = Arc::clone(&self.inputs);
+        let cur = self.currencies.as_mut().expect("with_fx needs currencies");
+        let mut y = vec![0.0; cur.e.len()];
+        for e in 0..inp.n_enterprises() {
+            let country = inp.country_of(inp.enterprises.province[e] as usize);
+            y[cur.of_country[country] as usize] += 12.0 * inp.enterprises.va0[e];
+        }
+        cur.fx = Some(crate::currency::Fx {
+            gamma: y.iter().map(|&y| gamma / y).collect(),
+            decay: 1.0 - libm::exp2(-1.0 / half_life),
+        });
+        self
+    }
+
     /// [`EconWorld::new`] on a kernel built from these inputs and trade parameters, which
     /// worlds of equal trade parameters share (ADR 0024).
     pub fn with_kernel(
@@ -1827,9 +1849,20 @@ impl EconWorld {
     /// reachable origin) are left out.
     pub fn world_price_index(&self) -> f64 {
         let (mut num, mut den) = (0.0, 0.0);
-        for (&a, &p) in self.layout.index_weights.iter().zip(&self.price_index) {
+        let ng = self.inputs.n_goods();
+        for (c, (&a, &p)) in self
+            .layout
+            .index_weights
+            .iter()
+            .zip(&self.price_index)
+            .enumerate()
+        {
             if p.is_finite() {
-                num += a * p;
+                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
+                let e = self.currencies.as_ref().map_or(1.0, |cur| {
+                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
+                });
+                num += a * p * e;
                 den += a;
             }
         }

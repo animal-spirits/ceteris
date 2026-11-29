@@ -18,6 +18,16 @@ pub struct CountryOf {
     pub province: Vec<usize>,
 }
 
+/// The rate rule's parameters (P184, P185); present once `EconWorld::with_fx` switched it on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fx {
+    /// Per currency: Gamma_c = Gamma / Y_c(0), per unit of numeraire value, Y_c(0) annual.
+    pub gamma: Vec<f64>,
+    /// Weight of the latest rate in the anchoring expectation, 1 - 2^(-1/h) for half-life h in
+    /// months.
+    pub decay: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Currencies {
     /// Index of the numeraire currency: that of the country with the largest base nominal GDP.
@@ -36,6 +46,14 @@ pub struct Currencies {
     pub e: Vec<f64>,
     /// Per currency: the anchoring expectation m_c of the rate.
     pub m: Vec<f64>,
+    /// The rate rule of system 231; `None` holds every rate where it is.
+    pub fx: Option<Fx>,
+    /// Per currency, once the money anchor has repriced (empty before): the local index and the
+    /// money of the first repricing (I0, M0), and the level of the chained index (trade SPEC,
+    /// Money-anchored rule; each currency anchors on its own money and local index).
+    pub base_index: Vec<f64>,
+    pub base_money: Vec<f64>,
+    pub chain_level: Vec<f64>,
 }
 
 impl Currencies {
@@ -98,6 +116,10 @@ impl Currencies {
             financier,
             e: vec![1.0; n],
             m: vec![1.0; n],
+            fx: None,
+            base_index: Vec::new(),
+            base_money: Vec::new(),
+            chain_level: Vec::new(),
         };
         for a in 0..ledger.n_accounts() {
             let c = this.of_account[a] as usize;
@@ -175,6 +197,14 @@ impl Currencies {
         e.u32s(&self.financier.iter().map(|a| a.0).collect::<Vec<_>>());
         e.f64s(&self.e);
         e.f64s(&self.m);
+        e.u8(u8::from(self.fx.is_some()));
+        if let Some(fx) = &self.fx {
+            e.f64s(&fx.gamma);
+            e.f64(fx.decay);
+        }
+        e.f64s(&self.base_index);
+        e.f64s(&self.base_money);
+        e.f64s(&self.chain_level);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -190,9 +220,24 @@ impl Currencies {
             financier: ids(d.u32s()?),
             e: d.f64s()?,
             m: d.f64s()?,
+            fx: None,
+            base_index: Vec::new(),
+            base_money: Vec::new(),
+            chain_level: Vec::new(),
         };
+        let mut this = this;
+        if d.u8()? != 0 {
+            this.fx = Some(Fx {
+                gamma: d.f64s()?,
+                decay: d.f64()?,
+            });
+        }
+        this.base_index = d.f64s()?;
+        this.base_money = d.f64s()?;
+        this.chain_level = d.f64s()?;
         let n = this.e.len();
-        if this.m.len() != n || this.mint.len() != n || this.financier.len() != n {
+        let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
+        if this.m.len() != n || this.mint.len() != n || this.financier.len() != n || fx_len {
             return Err(DecodeError("currencies lengths".into()));
         }
         Ok(this)

@@ -1975,3 +1975,18 @@ sections = "17.1"
 rows = "0412"
 topic = "[d_0,c is the smallest linked d_AB for every class, so (1 + nu_c) D >= 1 holds at nu_c >= 0 and nu_c, d_0,c are no longer a gauge (amends ADR 0272 Decision 2)](../rfcs/0355-good-2-theta-class.md)"
 sections = "5.4, 17.1"
+
+[[entry]]
+rows = "0413"
+topic = "[The ADR 0228 rate expectation reverts to the relative-purchasing-power rate with half-life h (P185) instead of the rate's own past, after the RFC 0366 gate no-go traced the output miss to the own-past anchor's unit root; tried as a spike, failed the gate and the unshocked steady state, not adopted; ADR 0405's expectation stays in the code](../rfcs/0367-ppp-anchor-for-the-rate-rule.md)"
+sections = "12.2, 9.2"
+
+[[entry]]
+rows = "0414"
+topic = "[After the ADR 0228 gate failed in every variant (RFC 0366, 0367, issue 694), P5a accepts the E3 package with the 1.0712 against 1.07 x10 gap recorded (reason, pinning test, owner); the currency layer, rate rule and per-currency anchor stay off by default as the P5b nesting reference; the RFC 0350 bands are rescored once on the E3 package; supersedes RFC 0366 build steps 6 and 7](../rfcs/0368-defer-the-currency-closure-to-p5b.md)"
+sections = "9.2, 9.9, 21.1"
+
+[[entry]]
+rows = "0415"
+topic = "[s_c (P179) is fitted per theta class to the class's own distance coefficient, above 1 where the data need it and subject to the ICIO share at nu_c >= 0, since the data reject one theta-invariant epsilon at 5 to 9 s.e.; the held-out test moves to the per-class theta recovery and the six-interval check (amends ADR 0272 D3 and D4, ADR 0375)](../rfcs/0369-class-distance-elasticity.md)"
+sections = "17.1"

@@ -152,6 +152,53 @@ impl Setup {
     }
 }
 
+impl Setup {
+    /// The cache state of every pack source under `root` (the repository), with the disk free where
+    /// the cache lives. `pack_built` tells whether a pack of the current schema is on disk.
+    pub fn load(root: &Path, pack_built: bool) -> Result<Self, String> {
+        use ceteris_pack::fetch::{self, Status};
+        let cache = root.join(fetch::CACHE_DIR);
+        std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+        let rows = ceteris_pack::setup::plan(root, &cache)?;
+        let sources = rows
+            .into_iter()
+            .map(|r| {
+                let e = r.entry;
+                let manual = match (&e.sha256, e.manual) {
+                    (Some(sha256), true) => Some(Manual {
+                        page: e.url.clone(),
+                        sha256: sha256.clone(),
+                    }),
+                    _ => None,
+                };
+                Source {
+                    name: e.name,
+                    licence: r.licence,
+                    bytes: e.bytes.unwrap_or(0),
+                    optional: e.optional,
+                    manual,
+                    state: match r.status {
+                        Status::Verified | Status::Unpinned => State::Verified,
+                        Status::Wrong { .. } => State::Wrong,
+                        Status::Partial(n) => State::Partial(n),
+                        Status::Missing => State::Missing,
+                    },
+                }
+            })
+            .collect();
+        Ok(Self {
+            sources,
+            free: ceteris_pack::setup::free_bytes(&cache)?,
+            build_bytes: ceteris_pack::setup::BUILD_BYTES,
+            schema: Schema {
+                needed: 1,
+                found: pack_built.then_some(1),
+            },
+            rebuild_secs: 540,
+        })
+    }
+}
+
 /// The SHA-256 (lower-case hex) and length of a file.
 pub fn digest(path: &Path) -> io::Result<(String, u64)> {
     let mut file = std::fs::File::open(path)?;
@@ -243,6 +290,16 @@ pub fn fixture() -> Setup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn load_reads_the_repository_sources_and_the_cache() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let s = Setup::load(&root, false).unwrap();
+        assert!(!s.sources.is_empty());
+        assert!(s.sources.iter().any(|r| !r.licence.is_empty()));
+        assert!(s.free > 0);
+        assert!(s.rebuild_notice().is_some());
+    }
 
     #[test]
     fn disk_check_counts_remaining_required_bytes_and_the_build() {

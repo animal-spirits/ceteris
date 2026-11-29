@@ -5,7 +5,7 @@ Linux x86_64, Linux aarch64 (RFC 0334, proposed). Windows waits for demand.
 
 ## Repo side (this repo)
 
-- `scripts/package_app.sh` stages `dist/<os>-<arch>/` (app, CLI, licences, `SHA256SUMS`) on the
+- `scripts/package_app.sh` stages `dist/<os>-<arch>/` (app, CLI, licences, `SHA256SUMS`; on Linux also `share/applications/ceteris.desktop` and the `share/icons/hicolor` ladder) on the
   host platform. Run it once per platform; the macOS build still needs signing and notarisation (#228).
 - `release/steam/*.vdf` are steamcmd build scripts with placeholder ids. The depot id placeholders
   and `APP_ID` are filled in after Steamworks assigns them.

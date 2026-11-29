@@ -11,6 +11,8 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-11-29 | [Held-out per-class H2 at the d5e2 fit](h2-held-out-classes-2026-11-29.md) | #700; RFC 0369, ADR 0415 (D1 per-class s_c); classes 0 to 2 one-epsilon compromise, class 4 capped by its share |
+| 2026-11-28 | [ADR 0228 gate run](p5-bop-gate-2026-11-28.md) | no-go twice: own-past anchor output 0.8867 < 0.9 (index 1.0522 passes); PPP anchor (RFC 0367) index 1.4946, mainland collapse after tick 340 |
 | 2026-11-26 | [P5a external-balance price spike](p5-bop-price-spike-2026-11-26.md) | no-go for the proxy tested; RFC 0365 not built |
 | 2026-11-24 | [RFC 0350 bands at the fitted epsilon and theta_2](rfc0350-bands-fitted.md) | #668; Brexit, US-China welfare and x10 miss; E3 run not scorable |
 | 2026-11-16 | [Non-commercial data audit for any paid build](paid-build-licence-audit-2026-11-16.md) | #231; verdicts in sources.toml |
