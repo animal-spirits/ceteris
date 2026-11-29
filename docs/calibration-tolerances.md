@@ -28,3 +28,11 @@ classes (largest relative deviation 1.8e-8 against 0.01). In the same run
 | Failing gate | Cause | Owner | Status |
 |---|---|---|---|
 | `v1_full_pack_from_the_data_state_stays_open` on the d5e2 pack | The known frictionless data-state divergence (#160). With the d5e2 distance cost and its border friction it panics at tick 39 on an account balance (`ledger overflow`, `ProvinceLedger::transfer`, during production). The test accepts only a single payment too large for the ledger (`does not fit the ledger`). Same pack calibrated with `--no-epsilon-fit` (theta_2 9.0531 too): that message, test passes. It fails identically on main at fab297c2, so #690 does not introduce it; the distance-cost calibration (#667) changes which guard is hit first. | #160, Antonio | Open |
+
+Held-out per-class H2 at the d5e2 fit (#700, RFC 0369 proposed): classes 0, 1, 2 and 4 sit outside
+2 s.e. of the data's class distance coefficients (z +6.1, -2.4, -9.3, +9.1), class 3 within (+1.5).
+Reason: the data's class coefficients differ by up to 9 s.e., so the one epsilon of ADR 0272, set
+by the pooled target, is a compromise (classes 0 to 2); class 4's ICIO share caps s_4 epsilon at
+0.1667 at nu 0, fixing its coefficient at -0.707 for any epsilon. Classes 3 and 4 are exempt under
+P179 (s_c below 1). Study `docs/research/h2-held-out-classes-2026-11-29.md`. Pinned by
+`d5e2_held_out_class_gaps_are_the_recorded_ones`. Owner: Antonio. Not an RFC 0350 band.

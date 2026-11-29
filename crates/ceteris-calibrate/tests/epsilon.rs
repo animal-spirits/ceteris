@@ -889,3 +889,32 @@ fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
     assert_eq!(at(0.0).crossing.k, w.inp.crossing.k);
     assert_ne!(at(fit.epsilon).crossing.k, w.inp.crossing.k);
 }
+
+/// The d5e2 held-out record (#700, RFC 0369): classes 0, 1, 2 and 4 outside 2 s.e., class 3
+/// within; classes 3 and 4 below s_c 1, so exempt under P179. A refit that changes a verdict
+/// fails here and updates `docs/research/h2-held-out-classes-2026-11-29.md`.
+#[test]
+fn d5e2_held_out_class_gaps_are_the_recorded_ones() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-d5e2.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let within: Vec<bool> = v["held_out"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let (model, data, se) = (
+                c["model"].as_f64().unwrap(),
+                c["data"].as_f64().unwrap(),
+                c["data_se"].as_f64().unwrap(),
+            );
+            let w = (model - data).abs() <= 2.0 * se;
+            assert_eq!(c["within"].as_i64().unwrap() == 1, w, "{c}");
+            w
+        })
+        .collect();
+    assert_eq!(within, [false, false, false, true, false]);
+    let fit = epsilon::read_fit(&file).unwrap();
+    assert_eq!(&fit.scale[..3], &[1.0; 3]);
+    assert!(fit.scale[3] < 1.0 && fit.scale[4] < 1.0, "{:?}", fit.scale);
+}
