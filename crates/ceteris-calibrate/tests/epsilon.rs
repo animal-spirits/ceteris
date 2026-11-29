@@ -841,3 +841,53 @@ fn d5e2_held_out_class_gaps_are_the_recorded_ones() {
     assert_eq!(&fit.scale[..3], &[1.0; 3]);
     assert!(fit.scale[3] < 1.0 && fit.scale[4] < 1.0, "{:?}", fit.scale);
 }
+
+/// ADR 0415 switch-on: targets made at known per-class s_c (class 0 above 1, class 1 below) come
+/// back from the class fit with every class coefficient at the data's; with s_c held at 1 (the
+/// epsilon trial alone), class 0's coefficient misses.
+#[test]
+fn class_fit_recovers_known_per_class_scales() {
+    let w = world();
+    let e0 = 0.4;
+    let truth = [1.4, 0.8, 1.0, 1.0, 1.0];
+    let nu_group = [0.15, 0.6, 0.35, 0.2, 0.5];
+    let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &nu_group);
+    let t = Targets {
+        theta_fit: false,
+        nu_target: &nu_target,
+        icio: &w.icio,
+        theta_class: &w.class,
+        ln_d: &w.ln_d,
+        gravity: &w.gravity,
+        data_flows: &data_flows,
+    };
+    let off = epsilon::fit_at_epsilon(&w.inp, &t, e0, Limits::default(), &mut quiet()).unwrap();
+    let fit = epsilon::fit_epsilon_at(&w.inp, &t, e0, Limits::default(), None, &mut |l: &str| {
+        if l.contains("s_c") {
+            eprintln!("{l}")
+        }
+    })
+    .unwrap();
+    eprintln!("off {:?} {:?}", off.scale, off.classes);
+    eprintln!("on {:?} {:?}", fit.trial.scale, fit.held_out);
+    for c in (0..border::N_CLASSES).filter(|&c| fit.trial.classes[c].is_finite()) {
+        assert!(
+            (fit.trial.scale[c] - truth[c]).abs() <= 1e-3,
+            "{:?}",
+            fit.trial.scale
+        );
+    }
+    for h in &fit.held_out {
+        assert!((h.model - h.data).abs() <= 1e-5, "{h:?}");
+        assert!(h.within, "{h:?}");
+    }
+    let class0 = fit.held_out.iter().find(|h| h.class == 0).unwrap();
+    assert_eq!(off.scale[0], 1.0);
+    assert!(
+        (off.classes[0] - class0.data).abs() > 2.0 * class0.data_se,
+        "off {} data {} se {}",
+        off.classes[0],
+        class0.data,
+        class0.data_se
+    );
+}

@@ -53,6 +53,9 @@ const SCALE_FLAT: f64 = 1e-9;
 const PIN_NU: f64 = 1e-6;
 /// Refits of nu and s_c against each other before the trial gives up.
 const SCALE_PASSES: usize = 10;
+/// The top of the bracket a class's s_c is fitted in to its own distance coefficient (ADR 0415);
+/// the d5e2 study puts class 0 at about 1.42 (estimate).
+pub const SCALE_MAX: f64 = 4.0;
 
 /// The regression sample of the gravity coefficient: ordered country pairs `a != b` with a
 /// finite positive distw and finite contiguity, in row-major order of `n_countries` squared.
@@ -104,6 +107,32 @@ impl Gravity {
         )
         .map_err(|e| format!("distance coefficient: {e:?}"))?;
         Ok((r.coef[0], r.se[0]))
+    }
+
+    /// [`Gravity::coefficient`] with the standard error clustered on the unordered country pair
+    /// (ADR 0272 D4, RFC 0369 D4).
+    pub fn clustered(&self, pair_value: &[f64]) -> Result<(f64, f64), String> {
+        let value: Vec<f64> = self
+            .exporter
+            .iter()
+            .zip(&self.importer)
+            .map(|(&e, &i)| pair_value[e * self.n + i])
+            .collect();
+        let code = |v: &[usize]| v.iter().map(|&x| x as i64).collect::<Vec<i64>>();
+        let pair: Vec<i64> = self
+            .exporter
+            .iter()
+            .zip(&self.importer)
+            .map(|(&e, &i)| (e.min(i) * self.n + e.max(i)) as i64)
+            .collect();
+        let r = ppml::hdfe(
+            &value,
+            &[&code(&self.exporter), &code(&self.importer)],
+            &[("ln_distw", &self.ln_distw), ("contig", &self.contig)],
+            Some(&pair),
+        )
+        .map_err(|e| format!("distance coefficient, pair-clustered: {e:?}"))?;
+        Ok((r.coef("ln_distw"), r.se("ln_distw")))
     }
 }
 
@@ -276,10 +305,11 @@ fn sums(values: &[f64], n_pairs: usize, stride: usize, goods: &[usize]) -> Vec<f
         .collect()
 }
 
-/// s in [0, 1] such that the groups `ks` of class `c`, held at nu 0 with the other groups at `nu`,
-/// buy their target cross-border share pooled (ADR 0376), by Brent's method. The residual is the
-/// value bought from abroad less the target share of the total, over the groups' total; the share
-/// rises as s falls and the target is above it at s = 1 (the clamp).
+/// s in [0, `hi`] such that the groups `ks` of class `c`, held at nu 0 with the other groups at
+/// `nu`, buy their target cross-border share pooled (ADR 0376), by Brent's method. The residual is
+/// the value bought from abroad less the target share of the total, over the groups' total; the
+/// share rises as s falls. A share at or above the target at `hi` returns `hi`: the groups' nu
+/// takes up the rest.
 #[allow(clippy::too_many_arguments)]
 fn solve_scale(
     inp: &Inputs,
@@ -291,6 +321,7 @@ fn solve_scale(
     ks: &[usize],
     nu: &[f64],
     settled: bool,
+    hi: f64,
     limits: Limits,
 ) -> Result<f64, CalibrationError> {
     let groups = border::friction_groups(t.theta_class);
@@ -314,7 +345,7 @@ fn solve_scale(
     };
     let (f_lo, reference) = eval(0.0, None)?;
     let f = |s: f64| -> Result<f64, CalibrationError> { Ok(eval(s, Some(&reference))?.0) };
-    let f_hi = f(1.0)?;
+    let f_hi = f(hi)?;
     // Short of the target even without distance cost. The first time it can be the nu of the other
     // groups, not yet refitted: s = 0, and the next refit says. Once refitted it is infeasible.
     if f_lo < -SCALE_FLAT {
@@ -325,16 +356,10 @@ fn solve_scale(
         }
         return Ok(0.0);
     }
-    if f_hi > SCALE_FLAT {
-        return Err(format!(
-            "class {c}: pooled cross-border share above its target at scale 1 (residuals {f_lo} at scale 0, {f_hi} at scale 1)"
-        )
-        .into());
-    }
     if f_hi >= 0.0 {
-        return Ok(1.0);
+        return Ok(hi);
     }
-    let mut brent = Brent::new(0.0, f_lo, 1.0, f_hi);
+    let mut brent = Brent::new(0.0, f_lo, hi, f_hi);
     for _ in 0..SCALE_ROUNDS {
         let Some(s) = brent.next(SCALE_TOL) else {
             break;
@@ -342,6 +367,208 @@ fn solve_scale(
         brent.update(f(s)?);
     }
     Ok(brent.root())
+}
+
+/// The traded goods of theta class `c`.
+fn class_goods(t: &Targets, c: usize) -> Vec<usize> {
+    (0..t.theta_class.len())
+        .filter(|&g| t.theta_class[g] == c)
+        .collect()
+}
+
+/// The model's pooled and per-class distance coefficients at `at` and `nu`, read at the data
+/// state; with `only`, that class's alone (the rest NaN). A class without goods is NaN.
+fn model_coefficients(
+    at: &Inputs,
+    t: &Targets,
+    nu: &[f64],
+    limits: Limits,
+    only: Option<usize>,
+) -> Result<(f64, Vec<f64>), CalibrationError> {
+    let (spend, supply) = border::spending_at(at, nu, limits)?;
+    let pairs = border::data_state_pair_values(at, nu, &spend, &supply, limits)?;
+    let (n_c, n_g) = (at.n_countries(), at.n_goods());
+    let coefficient = |goods: &[usize]| -> Result<f64, String> {
+        if goods.is_empty() {
+            return Ok(f64::NAN);
+        }
+        Ok(t.gravity
+            .coefficient(&sums(&pairs, n_c * n_c, n_g, goods))?
+            .0)
+    };
+    let pooled = match only {
+        Some(_) => f64::NAN,
+        None => coefficient(&(0..t.theta_class.len()).collect::<Vec<_>>())?,
+    };
+    let classes = (0..border::N_CLASSES)
+        .map(|c| match only {
+            Some(o) if o != c => Ok(f64::NAN),
+            _ => coefficient(&class_goods(t, c)),
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok((pooled, classes))
+}
+
+/// s in [0, [`SCALE_MAX`]] at which class `c`'s model distance coefficient equals `data`, the
+/// other classes at `scale` and every good at `nu`, by Brent's method; the coefficient falls as s
+/// rises. A class whose data coefficient is at or above the model's at s = 0 takes 0 (P179's
+/// floor); one still above the data at [`SCALE_MAX`] is an error, not a clamp.
+#[allow(clippy::too_many_arguments)]
+fn coefficient_root(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    c: usize,
+    data: f64,
+    nu: &[f64],
+    limits: Limits,
+) -> Result<f64, CalibrationError> {
+    let f = |s: f64| -> Result<f64, CalibrationError> {
+        let mut sc = scale.to_vec();
+        sc[c] = s;
+        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+        let (_, classes) = within(model_coefficients(&at, t, nu, limits, Some(c)), || {
+            format!("epsilon {epsilon}: class {c}'s coefficient probed at s_c {s}, scales {sc:?}")
+        })?;
+        Ok(classes[c] - data)
+    };
+    let f_lo = f(0.0)?;
+    if f_lo <= 0.0 {
+        return Ok(0.0);
+    }
+    let f_hi = f(SCALE_MAX)?;
+    if f_hi > 0.0 {
+        return Err(format!(
+            "epsilon {epsilon}: class {c}'s distance coefficient is still above the data's {data} at s_c {SCALE_MAX} (residual {f_hi})"
+        )
+        .into());
+    }
+    let mut brent = Brent::new(0.0, f_lo, SCALE_MAX, f_hi);
+    for _ in 0..SCALE_ROUNDS {
+        let Some(s) = brent.next(SCALE_TOL) else {
+            break;
+        };
+        brent.update(f(s)?);
+    }
+    Ok(brent.root())
+}
+
+/// The trial `tr` with s_c fitted per theta class to the class's own distance coefficient on
+/// distw (ADR 0415, P179), epsilon held as the common scale. Each pass refits nu to the ICIO
+/// shares, then per class the coefficient root ([`coefficient_root`]); a class whose groups sit at
+/// nu 0 takes the share root below it instead ([`solve_scale`] up to the coefficient root), since
+/// nu cannot go below 0: the share caps it. With `theta_fit`, the class of [`THETA_GOOD`] keeps
+/// its s_c: theta_2 carries that class's distance elasticity (RFC 0355 D3).
+pub fn fit_class_scales(
+    inp: &Inputs,
+    t: &Targets,
+    tr: Trial,
+    limits: Limits,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Trial, CalibrationError> {
+    let epsilon = tr.epsilon;
+    if epsilon == 0.0 {
+        return Ok(tr);
+    }
+    let groups = border::friction_groups(t.theta_class);
+    let (n_c, n_t) = (inp.n_countries(), t.theta_class.len());
+    let data = (0..border::N_CLASSES)
+        .map(|c| {
+            let goods = class_goods(t, c);
+            if goods.is_empty() {
+                return Ok(f64::NAN);
+            }
+            Ok(t.gravity
+                .coefficient(&sums(t.data_flows, n_c * n_c, n_t, &goods))?
+                .0)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let theta_class = t.theta_class[THETA_GOOD];
+    let fitted = |c: usize| {
+        data[c].is_finite() && tr.classes[c].is_finite() && !(t.theta_fit && c == theta_class)
+    };
+    let mut inp = if inp.theta[THETA_GOOD] == tr.theta2 {
+        inp.clone()
+    } else {
+        at_theta(inp, THETA_GOOD, tr.theta2)?
+    };
+    let ln_d0 = tr.ln_d0;
+    let mut scale = tr.scale;
+    let mut passes = 0;
+    loop {
+        let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
+        let fit = within(
+            border::fit_border_nu(&at, &groups, t.nu_target, t.icio, limits, progress),
+            || {
+                format!(
+                    "epsilon {epsilon}: class fit, border fit at scales {scale:?}, pass {passes}"
+                )
+            },
+        )?;
+        let nu = fit.nu_of_goods(&at.border_nu);
+        if t.theta_fit {
+            let refit = fit_theta(&inp, t, epsilon, &ln_d0, &scale, &nu, limits)?;
+            if (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE {
+                inp = refit;
+                passes += 1;
+                if passes > SCALE_PASSES {
+                    return Err("theta_2 and the class s_c did not settle".into());
+                }
+                continue;
+            }
+        }
+        let mut moved = false;
+        for c in (0..border::N_CLASSES).filter(|&c| fitted(c)) {
+            let pinned: Vec<usize> = (0..groups.len())
+                .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
+                .filter(|&k| fit.clamped[k] || fit.nu[k] <= PIN_NU)
+                .collect();
+            let mut nu_k = nu.clone();
+            for &g in pinned.iter().flat_map(|&k| &groups[k]) {
+                nu_k[g] = 0.0;
+            }
+            let s_coef =
+                coefficient_root(&inp, t, &ln_d0, &scale, epsilon, c, data[c], &nu_k, limits)?;
+            let s = if pinned.is_empty() {
+                s_coef
+            } else {
+                solve_scale(
+                    &inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, true, s_coef, limits,
+                )?
+            };
+            moved |= (s - scale[c]).abs() > 10.0 * SCALE_TOL;
+            scale[c] = s;
+            let capped = if s < s_coef {
+                format!(", capped by the ICIO share below the coefficient root {s_coef}")
+            } else {
+                String::new()
+            };
+            progress(&format!(
+                "epsilon {epsilon}: class {c} s_c {s} to its distance coefficient {}{capped}",
+                data[c]
+            ));
+        }
+        if !moved {
+            let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
+                format!("epsilon {epsilon}: pair values at the class fit, scales {scale:?}")
+            })?;
+            return Ok(Trial {
+                epsilon,
+                theta2: inp.theta[THETA_GOOD],
+                fit,
+                ln_d0,
+                scale,
+                pooled,
+                classes,
+            });
+        }
+        passes += 1;
+        if passes > SCALE_PASSES {
+            return Err(format!("class s_c {scale:?} did not settle").into());
+        }
+    }
 }
 
 /// `inp` with the kernel of good `g` rebuilt at theta `theta`: K to the power `theta / theta_g`
@@ -530,7 +757,7 @@ fn trial(
                 nu_k[g] = 0.0;
             }
             let s = solve_scale(
-                inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, scaled[c], limits,
+                inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, scaled[c], 1.0, limits,
             )?;
             moved |= !scaled[c] || (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
@@ -546,32 +773,9 @@ fn trial(
             }
             continue;
         }
-        let (spend, supply) = border::spending_at(&at, &nu, limits)?;
-        let pairs = within(
-            border::data_state_pair_values(&at, &nu, &spend, &supply, limits),
-            || format!("epsilon {epsilon}: pair values at the settled state, scales {scale:?}"),
-        )?;
-        let (n_c, n_g) = (at.n_countries(), at.n_goods());
-        let traded: Vec<usize> = (0..t.theta_class.len()).collect();
-        let pooled = t
-            .gravity
-            .coefficient(&sums(&pairs, n_c * n_c, n_g, &traded))?
-            .0;
-        let classes = (0..border::N_CLASSES)
-            .map(|c| {
-                let goods: Vec<usize> = traded
-                    .iter()
-                    .copied()
-                    .filter(|&g| t.theta_class[g] == c)
-                    .collect();
-                if goods.is_empty() {
-                    return Ok(f64::NAN);
-                }
-                t.gravity
-                    .coefficient(&sums(&pairs, n_c * n_c, n_g, &goods))
-                    .map(|r| r.0)
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+        let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
+            format!("epsilon {epsilon}: pair values at the settled state, scales {scale:?}")
+        })?;
         return Ok(Trial {
             epsilon,
             theta2: inp.theta[THETA_GOOD],
@@ -860,6 +1064,19 @@ fn fit_epsilon_inner(
             false,
         )
     };
+    // The class s_c fit at the pooled root (ADR 0415): epsilon 0 has no distance cost to scale.
+    let best = if at_zero {
+        best
+    } else {
+        let eps = best.epsilon;
+        fit_class_scales(inp, t, best, limits, &mut |l| match live {
+            Some(live) => live(&stamp(eps, l)),
+            None => progress(l),
+        })?
+    };
+    if let Some(l) = log {
+        l.checkpoint("class_fit", trial_json(&best, data_pooled));
+    }
     let held_out = (0..border::N_CLASSES)
         .filter(|&c| !best.classes[c].is_nan())
         .map(|c| {
@@ -870,7 +1087,7 @@ fn fit_epsilon_inner(
                 .collect();
             let (data, data_se) =
                 t.gravity
-                    .coefficient(&sums(t.data_flows, n_c * n_c, n_t, &goods))?;
+                    .clustered(&sums(t.data_flows, n_c * n_c, n_t, &goods))?;
             let model = best.classes[c];
             Ok(ClassCheck {
                 class: c,
