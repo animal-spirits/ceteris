@@ -357,6 +357,8 @@ pub struct Observed {
     pub gdp_per_capita: BTreeMap<String, f64>,
     /// PWT price level of domestic absorption (pl_da) by year, not relative to the US.
     pub price_level_pwt: BTreeMap<String, ByYear>,
+    /// PWT `i_cig` of `YEAR`, how that price level was made (RFC 0378).
+    pub price_basis_pwt: BTreeMap<String, String>,
     /// WDI population in `YEAR`.
     pub population: BTreeMap<String, f64>,
     /// UN WPP population in `YEAR`, for economies WDI does not list.
@@ -406,6 +408,7 @@ pub fn load_observed(cache: &Path, admin0: &Path) -> Result<Observed, String> {
         gini_swiid: nearest(&read_swiid(&cache.join("swiid9_92.zip"), &names)?),
         gdp_per_capita: nearest(&pwt.income),
         price_level_pwt: std::mem::take(&mut pwt.price_level),
+        price_basis_pwt: std::mem::take(&mut pwt.price_basis),
         drift_pwt: {
             let mut d = std::mem::take(&mut pwt.drift);
             d.insert("pop", pwt.population.clone());

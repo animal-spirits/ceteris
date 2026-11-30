@@ -230,6 +230,18 @@ pub fn strings(path: &Path, column: &str) -> Vec<String> {
         .collect()
 }
 
+/// A string column with nulls, every batch in order.
+pub fn optional_strings(path: &Path, column: &str) -> Vec<Option<String>> {
+    let reader = arrow_ipc::reader::FileReader::try_new(File::open(path).unwrap(), None).unwrap();
+    reader
+        .flat_map(|b| {
+            let b = b.unwrap();
+            let a = b.column_by_name(column).unwrap().as_string::<i32>().clone();
+            a.iter().map(|x| x.map(str::to_owned)).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The OECD key with one HS 1988/92 line per entry of `lines` and one line of a later HS version.
 pub fn hs_key(path: &Path, lines: &[(&str, &str)]) -> PathBuf {
     let mut rows: Vec<Vec<(&str, V)>> = lines

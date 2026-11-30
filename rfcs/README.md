@@ -370,3 +370,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0375 | [Accept the P9 calibration and validation ADRs](0375-accept-the-p9-adrs.md) | accepted | none new |
 | 0376 | [Moving reference: population on the path and the trend wage step](0376-moving-reference-population-and-trend-wage.md) | accepted | ADR 0421 |
 | 0377 | [Edit targets for a demand shift and an inventory shock, and the E2 speed shocks](0377-demand-and-inventory-edit-targets.md) | accepted | ADR 0422, ADR 0423, ADR 0424, ADR 0425 |
+| 0378 | [The basis of each PWT price level in the pack](0378-price-level-basis-in-the-pack.md) | accepted | ADR 0426 |

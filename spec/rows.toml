@@ -2040,3 +2040,8 @@ sections = "15.2"
 rows = "0425"
 topic = "[E2's kappa2 shock is one branch setting every US traded market's stock to 1.1 S at January 2005; the gap is (S - S*)/S* less the baseline's, and the statistic is the half-life of its median over those markets](../rfcs/0377-demand-and-inventory-edit-targets.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0426"
+topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0378-price-level-basis-in-the-pack.md)"
+sections = "16"
