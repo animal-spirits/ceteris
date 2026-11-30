@@ -2058,5 +2058,45 @@ sections = "15.2"
 
 [[entry]]
 rows = "0429"
-topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; every P code mentioned in the spec has a row or is listed without one; `ceteris-rows check` holds the free dof in 1.0 at a ceiling that only falls, from 72 to the cap of 60 by the P9 gate](../rfcs/0380-free-parameter-count.md)"
+topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0380-price-level-basis-in-the-pack.md)"
+sections = "16"
+
+[[entry]]
+rows = "0430"
+topic = "[Every pack country carries its World Bank region in econ_countries region (override table, else its first economy's or sovereign's in WDI), ICIO economies included; empty for an aggregate such as the CI subset's rest of world (#247)](../rfcs/0381-leave-one-region-out-runner.md)"
+sections = "15, 16"
+
+[[entry]]
+rows = "0431"
+topic = "[The leave-one-region-out runner takes fit and score closures, counts stability, transfer and skill over exactly seven scored regions, at least six each, reports fewer as incomplete, holds a moment seen only in the left-out region at full sample, flags every failure, and refuses inputs the rule cannot judge (#247)](../rfcs/0381-leave-one-region-out-runner.md)"
+sections = "15"
+
+[[entry]]
+rows = "0432"
+topic = "[E2's annual country series: the consumption-weighted buyer price level of system 230 in the country's currency, unemployment 1 - L/LS over its provinces, real output at each enterprise's 2000 value added per unit, and 1200 pi^e; calendar-year means, inflation on annual-mean levels, Phillips 2001-2010 and Okun 2000-2010](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0433"
+topic = "[E2's delta_w statistic: per member a delta_w = 0 branch from tick 0 under CRN; observations are (US province, year) December-to-December nominal wage changes 2001-2010, the share of notional cuts still negative at the calibrated delta_w](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0434"
+topic = "[E2 members: ensemble seeds 0 to K - 1 drawing every register prior but the five calibrated speeds; statistics pool every member's observations or markets, Monte Carlo error by batch means per member, binomial for the share](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0435"
+topic = "[The Okun share rule counts the 20 economies of Ball, Leigh and Loungani (2017, Table 5): at least 14 inside [-0.54, -0.23], a country missing from the pack counts as outside](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0436"
+topic = "[E2 search: coordinate bisection on band midpoints inside the priors, order kappa1, kappa2 (0 first), kappa_w, delta_w, eta, at most 8 steps and 3 rounds at K = 32, a band out of reach recorded as a miss, then the edge rule once at K = 256](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0437"
+topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; every P code mentioned in the spec has a row or is listed without one; `ceteris-rows check` holds the free dof in 1.0 at a ceiling that only falls, from 72 to the cap of 60 by the P9 gate](../rfcs/0383-free-parameter-count.md)"
 sections = "15.1, 17.1"

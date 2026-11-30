@@ -1,6 +1,6 @@
 //! The degrees-of-freedom register, spec 17.1: every P code has a row or is listed as having
 //! none, every row has a kind, a dof and a scope, and the free behavioural dof in 1.0 stay
-//! within the count line's ceiling (RFC 0380).
+//! within the count line's ceiling (RFC 0383).
 
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};

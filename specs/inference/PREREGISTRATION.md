@@ -42,6 +42,7 @@ with the table; it is never tuned away.
 Calibrated jointly in Branch E2 on the calibration period, US markets and labour cells, on the
 full pack. Test: `each_speed_parameter_hits_its_moment_within_the_pre_registered_tolerance`.
 Shock design and the price gap after a permanent shift: spec 15.2, ADRs 0424 and 0425.
+Series, members, pooling, the Okun country set and the search: spec 15.2, ADRs 0432 to 0436.
 
 | Parameter | Moment (data) | Model statistic | Pass band |
 |---|---|---|---|
@@ -94,9 +95,11 @@ episode.
 
 ## 5. Leave-one-region-out (spec 15.7, #247)
 
-Regions: the seven World Bank regions the pack assigns (ADR 0098): East Asia and Pacific, Europe
-and Central Asia, Latin America and Caribbean, Middle East and North Africa, North America, South
-Asia, Sub-Saharan Africa.
+Regions: the seven World Bank regions the pack assigns (ADR 0098; every country's in
+`econ_countries.region`, ADR 0430): East Asia and Pacific, Europe and Central Asia, Latin America
+and Caribbean, Middle East and North Africa, North America, South Asia, Sub-Saharan Africa.
+Runner: `ceteris-calibrate::inference::loro` (ADR 0431; inference SPEC, Leave-one-region-out
+runner).
 
 Protocol, per region r, on the calibration period:
 
