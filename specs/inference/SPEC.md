@@ -1,6 +1,6 @@
 # Inference SPEC
 
-Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1, the E2 moment statistics and the leave-one-region-out runner built; the rest specified for Branches A to G)
+Status: draft (Branch B2, the ABC-SMC, SBC, stacking, causal-validation and NPE parts of B1, the E2 moment statistics and the leave-one-region-out runner built; the rest specified for Branches A to G)
 Phase: P9
 Design sections: [15.2, 15.4 to 15.7](../../spec/15-calibration-estimation-and-validation.md), [19.4](../../spec/19-technology-stack-performance-and-repository.md); ADRs 0052, 0053, 0096, 0107, 0111 (accepted, RFC 0375), 0065 in part (RFC 0375 D3), 0113, 0236, 0241; plan `specs/p9/PLAN.md`; metrics and pass rules in [PREREGISTRATION.md](PREREGISTRATION.md)
 
@@ -19,6 +19,8 @@ Calibration and validation tooling, all of it outside the tick loop:
   notional-cut share) with their pass bands; the E2 harness that feeds them is #755.
 - `ceteris-calibrate::inference::loro`: the leave-one-region-out runner of PREREGISTRATION.md
   section 5 (ADR 0431; Leave-one-region-out runner, below).
+- `ceteris-calibrate::face`: the V5 face-validity files, the run's annual country series and
+  the blinded review set (protocol in [V5.md](V5.md), #782).
 - Parameter lanes (ADR 0107): per-member draws of literature parameters at world construction.
 - The hindcast protocol (Branches D and G): which runs are made, from which origins, and what
   each may read.
@@ -87,7 +89,12 @@ with a SHA-256 digest of their floats.
   (`ceteris_trade::market::Markets<T>`, ADR 0475): storage, origin and local clearing, the
   rationing fill ratios and both price rules, each branch (unrationed or short, rationing class,
   floor, clip) held at its primal outcome; trade parameters enter as constants until read
-  through the seed list. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
+  through the seed list. Destination sourcing (`ceteris_trade::Sourced<T>`, the origin
+  weights, origin access, price index and buyer price, the backward split, `dispatch` and
+  `arrivals`): tangents follow prices, spending and fills, the kernel is constant, every
+  branch on a value; the rounding bounds are of the values, the binary scale is exact
+  (`Real::scalbn`), and a gradient run recomputes the weights and access on every call
+  rather than reuse them. The lane variants stay `f64`. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
   run starts from a release world lifted, every float a constant and both shadows empty
   (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
   (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
@@ -180,6 +187,32 @@ differences of its forward pass. Sums run in a fixed serial order; parallelism i
 independent units (members, simulations, folds), combined in index order. Initial weights and
 minibatch order come from named `ceteris_core::rng` streams. The choice is reopened by RFC when
 a layer would take the module past 2,000 lines, with candle as the default candidate (ADR 0428).
+
+### Neural posterior estimation (`npe`; ADR 0492, ADR 0493; #764)
+
+A mixture density network (Bishop 1994) estimates `p(theta | x)` from one round of simulations
+drawn from the uniform prior (amortised; Papamakarios and Murray 2016, without their proposal
+correction since the proposal is the prior).
+
+- **Head.** The network's output gives, for `K` components in `d` dimensions, `K` logits, `K`
+  means and, per component, the upper triangle of `U` with precision `U'U`, its diagonal stored
+  as a logarithm; `ln q(theta | x) = logsumexp_k (ln softmax_k + ln N(theta; mu_k, (U_k'U_k)^-1))`,
+  `ln N = -d/2 ln 2 pi + sum_i ln U_ii - |U (theta - mu)|^2 / 2`.
+- **Data.** `N` simulations; draw `i`'s parameters and simulator use stages 0 and 1 of the `NPE`
+  stream, index `i`. Summaries and parameters are standardised by their mean and sd over all `N`
+  (a coordinate with sd 0 is only centred).
+- **Training.** The last `round(0.1 N)` simulations are held out. Each epoch shuffles the rest
+  (stage 3, index = epoch) and takes Adam (Kingma and Ba 2015; 0.9, 0.999, 1e-8) steps on
+  minibatches of 200 of the mean negative log density. Training stops after 20 epochs without a
+  lower held-out loss, or at 1000, and keeps the weights of the lowest. Initial weights: Glorot
+  uniform from stage 2, biases 0. Defaults are the `sbi` package's for its MDN: two hidden layers
+  of 50, 10 components, rate 5e-4.
+- **Discrepancy** (ADR 0494). With `noise`, each simulated summary `k` gains a Gaussian error of sd
+  `sqrt(V_obs,k + V_md,k)` (`Target::scale`, the ABC distance scale) before standardising, drawn
+  from stage 4, index `i`: the posterior is then the Kennedy-O'Hagan one with that known
+  discrepancy (ADR 0053's robust variant).
+- **Draws.** From the mixture at `x`, mapped back to parameter units; draws outside the prior box
+  are rejected, and fewer than 1 in 1000 inside is an error.
 
 ## Hindcast protocol (Branches D and G)
 
@@ -300,6 +333,31 @@ DiD 1.002 (SE 0.014), synthetic control 1.010 (SE 0.179), shift-share 0.786 (SE 
   than any single unit. With the unit bootstrap (#763): estimate 0.510, SE 0.016, a pass; the
   bound did not move.
 - `diagnostics_reproduce_their_digests_across_runs_and_thread_counts`: SBC ranks and stacking.
+
+NPE (#764, `tests/npe.rs`, `nn` unit tests). Toy: `theta` uniform on [-3, 3]^2,
+`x = (theta_1, theta_1 + theta_2) + 0.3 e`; posterior mean `(x_1, x_2 - x_1)`, sd `(0.3, 0.3
+sqrt 2)`, correlation `-1 / sqrt 2` away from the edges. Training: 5000 simulations, hidden
+(32, 32), 2 components, rate 1e-3, at most 300 epochs, seed 1.
+
+- `mlp_backward_matches_central_differences`, `mixture_gradient_matches_central_differences`:
+  every gradient entry within 1e-6 of the central difference (relative to max(1, |fd|)).
+- `npe_recovers_the_linear_gaussian_posterior`: at five noise-free observations, 4000 draws;
+  each mean within 0.25 posterior sd, each sd ratio in [0.8, 1.25], correlation within 0.1.
+- `npe_passes_simulation_based_calibration`: `R = 300`, `L = 99`, `B = 20`, p at least 0.01 in
+  each coordinate.
+- `npe_reproduces_across_runs_and_thread_counts`: digest and draws equal on 1 and 4 threads.
+
+- `npe_with_discrepancy_noise_widens_to_the_known_posterior`: the toy with `noise` 0.4 per
+  summary; posterior sd `(0.5, 0.5 sqrt 2)`; the same five points and bounds as above.
+- `discrepancy_noise_restores_calibration_under_misspecification`: data from the toy plus an
+  unmodelled N(0, 0.4^2) error per summary, `R = 300`, `L = 99`, `B = 20`. NPE with `noise` 0.4:
+  p at least 0.01 in each coordinate. NPE without it: p below 1e-3 in each coordinate.
+
+First run (2026-11-30): training stopped at epoch 160, best 139. Mean errors 0.02 to 0.20
+posterior sd (largest at (-1.5, 0.5)), sd ratios 0.91 to 1.06, correlations -0.69 to -0.74; SBC
+p 0.403 and 0.020, the second near its bound. With `noise` 0.4: stopped at epoch 234, best 213;
+mean errors 0.00 to 0.09 posterior sd, sd ratios 0.88 to 1.10, correlations -0.68 to -0.75. Under
+the unmodelled error, SBC p 0.134 and 0.094 with `noise`, 1.3e-29 and 3.3e-29 without.
 
 Branch A (#227):
 

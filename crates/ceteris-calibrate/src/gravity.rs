@@ -7,7 +7,7 @@
 //!
 //! - theta per class (P01, ADR 0023): minus the coefficient on ln(1 + tariff), international
 //!   flows, pooled with directed-pair effects on MAcMap-HS6 good-level tariffs ([`theta_pairs`],
-//!   RFC 0401);
+//!   RFC 0403);
 //! - the border friction nu (P05): a border dummy on a sample with domestic flows (2000 ICIO
 //!   output less exports), as an ad valorem equivalent at the class thetas of the same fit;
 //! - mode cost ratios (P04a-d): coefficients on tonne-km by mode along the S05 paths, relative to
@@ -56,7 +56,7 @@ pub const BORDER_DEFAULT: f64 = 0.3;
 pub const TARIFF_GROUP: [usize; N_TRADED] = [0, 0, 0, 0, 1, 1, 1];
 /// MAcMap-HS6 2001 (CEPII; the replication package of Fontagne, Guimbard and Orefice 2022),
 /// bilateral applied tariffs with preferences, ad valorem equivalents in percent, by HS 2007
-/// line (RFC 0401). The 2001 table is extracted owner-side to this CSV with [`MACMAP_COLUMNS`];
+/// line (RFC 0403). The 2001 table is extracted owner-side to this CSV with [`MACMAP_COLUMNS`];
 /// the data are CC BY-NC-SA, so they are read from the cache for estimation and never enter the
 /// pack.
 pub const MACMAP: &str = "macmap-hs6-2001.csv";
@@ -389,7 +389,7 @@ pub struct Theta {
     pub pseudo_r2: f64,
 }
 
-/// P01 per class, pooled (RFC 0401): PPML of international flows on, per class, ln(1 + tariff)
+/// P01 per class, pooled (RFC 0403): PPML of international flows on, per class, ln(1 + tariff)
 /// and ln tau (S05), with directed-pair, exporter-good and importer-good fixed effects, clustered
 /// by unordered country pair. The pair effect absorbs everything a pair's goods share, trade
 /// agreements included, so a class's slope rests on how its tariffs differ from the pair's other

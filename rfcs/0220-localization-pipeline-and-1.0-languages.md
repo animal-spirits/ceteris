@@ -1,6 +1,6 @@
 # 0220. Localization pipeline and 1.0 languages
 
-Status: proposed; strings model, no-literal lint and pseudo-locale built (#792), gaps in #844
+Status: proposed; strings model, no-literal lint and pseudo-locale built (#792), Rust-side text through `rust.ftl` and its lint (#844 item 1), every panel rendered in the pseudo-locale with its Rust-side text (#844 item 2), numbers, compact numbers, sizes, percentages and dates through ICU4X in CLDR international English (#844 item 4)
 Date: 2026-10-28
 Design sections: 20; ADRs 0078, 0088, 0140, 0141, 0143, 0158
 Phase: App shell (pipeline), R (English strings complete)

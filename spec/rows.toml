@@ -2287,6 +2287,11 @@ topic = "[High contrast, reduced motion and reduced transparency follow the OS a
 sections = "20"
 
 [[entry]]
+rows = "0482"
+topic = "[For 1.0 the data assimilation of 15.7 is the origin packs: each rolling origin starts from its own data state; sequential filtering with the 23.2 projection is 1.x, revisited on drift between origins](../rfcs/0396-assimilation-for-1-0-is-the-origin-packs.md)"
+sections = "15.7"
+
+[[entry]]
 rows = "0483"
 topic = "[Reduced motion stops the map's ease between ticks; reduced transparency makes rules and hover fills opaque, and chart bands keep their alpha](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md)"
 sections = "20"
@@ -2332,18 +2337,18 @@ topic = "[P02 and P21 leave the free count: 1.0 counts 55, the ceiling is the ca
 sections = "15.1, 17.1"
 
 [[entry]]
-rows = "0494"
-topic = "[The direct theta per class takes MAcMap-HS6 2001 bilateral applied tariffs with preferences, fetch only and closed-source-only (CC BY-NC-SA) (#806)](../rfcs/0401-good-level-tariffs-for-theta.md)"
+rows = "0497"
+topic = "[The direct theta per class takes MAcMap-HS6 2001 bilateral applied tariffs with preferences, fetch only and closed-source-only (CC BY-NC-SA) (#806)](../rfcs/0403-good-level-tariffs-for-theta.md)"
 sections = "5.4, 17.1"
 
 [[entry]]
-rows = "0495"
-topic = "[Theta per class is one pooled PPML with directed-pair, exporter-good and importer-good effects on good-level tariffs, simple means of HS lines; without the file a stop rule fires (#806)](../rfcs/0401-good-level-tariffs-for-theta.md)"
+rows = "0498"
+topic = "[Theta per class is one pooled PPML with directed-pair, exporter-good and importer-good effects on good-level tariffs, simple means of HS lines; without the file a stop rule fires (#806)](../rfcs/0403-good-level-tariffs-for-theta.md)"
 sections = "15.2, 17.1"
 
 [[entry]]
-rows = "0496"
-topic = "[The good-level tariffs stay in the cache, the pack format is unchanged, and a theta fitted on them is a research estimate kept out of the paid build (#806)](../rfcs/0401-good-level-tariffs-for-theta.md)"
+rows = "0499"
+topic = "[The good-level tariffs stay in the cache, the pack format is unchanged, and a theta fitted on them is a research estimate kept out of the paid build (#806)](../rfcs/0403-good-level-tariffs-for-theta.md)"
 sections = "5.4, 15.2"
 
 [[entry]]
@@ -2360,3 +2365,28 @@ sections = "15.7"
 rows = "0478"
 topic = "[Undocumented public items per library crate are held to scripts/missing-docs.toml: a count only falls, and a crate at zero gains #![warn(missing_docs)] (#791)](../rfcs/0394-user-and-developer-guides.md)"
 sections = "15.7"
+
+[[entry]]
+rows = "0492"
+topic = "[NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0493"
+topic = "[NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0400-neural-posterior-estimation.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0494"
+topic = "[NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0401-robust-npe-with-known-discrepancy.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0495"
+topic = "[Firm entry and exit rates read from Census BDS (US), Eurostat business demography (EU, EFTA) and OECD SDBS business demography (other OECD, complement); still not computable until the entry-exit kernel is wired (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md)"
+sections = "15"
+
+[[entry]]
+rows = "0496"
+topic = "[Survey inflation expectations are a held-out test: the ADR 0487 check on 2011 to 2018, with the gain fitted to the surveys on 2000 to 2010 only (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md)"
+sections = "15"

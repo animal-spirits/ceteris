@@ -11,7 +11,7 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
-| 2026-11-30 | [Good-level tariffs for the direct theta per class: source and estimator](theta-tariff-source-2026-11-30.md) | #806; MAcMap-HS6 2001 the only open bilateral applied source with preferences (CC BY-NC-SA, fetch only, estimation only); pooled PPML with directed-pair effects; simple means of HS lines; RFC 0401, ADRs 0494 to 0496 |
+| 2026-11-30 | [Good-level tariffs for the direct theta per class: source and estimator](theta-tariff-source-2026-11-30.md) | #806; MAcMap-HS6 2001 the only open bilateral applied source with preferences (CC BY-NC-SA, fetch only, estimation only); pooled PPML with directed-pair effects; simple means of HS lines; RFC 0403, ADRs 0497 to 0499 |
 | 2026-11-30 | [Cutting 1.0 free parameters to the cap: evidence for P02 and P21](free-dof-cut-2026-11-30.md) | #805; Census wholesale inventories over sales and EIA stocks for P02; BoC-BoE default onsets and De Grauwe-Ji union spreads for P21; RFC 0399, ADRs 0489 to 0491 |
 | 2026-11-30 | [Inflation expectations per currency area: rule, gain and survey sources](expectations-per-area-2026-11-30.md) | #778; ECB SPF reusable with attribution, Philadelphia Fed SPF all rights reserved (closed-source-only), BLS CPI public domain; RFC 0398, ADRs 0484 to 0488 |
 | 2026-11-30 | [Network-crate spike: burn, candle or an in-tree network](network-crate-spike-2026-11-30.md) | #764; all three deterministic across runs and 1/3/4 threads, licences pass; ranking (crates, build, lines) picks in-tree: 1 crate vs 152 (burn) and 129 (candle); RFC 0379, ADRs 0427, 0428 |

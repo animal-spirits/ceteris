@@ -1,4 +1,4 @@
-# RFC 0401. Good-level tariffs and pair effects for the direct theta per class
+# RFC 0403. Good-level tariffs and pair effects for the direct theta per class
 
 Status: accepted (source, estimator and data handling); the estimate lands owner-side, and whether
 the model switches to it stays the owner's decision
@@ -39,7 +39,7 @@ the report.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30 (decide by
 evidence, accepted now); Antonio may override.
-Row: ADR 0494
+Row: ADR 0497
 
 ### D2. The estimator
 
@@ -61,7 +61,7 @@ Recommendation: A, because it is the specification the synthetic test validates 
 gravity practice uses for trade-policy effects.
 
 Decision: A, recommended, under the standing instruction; Antonio may override.
-Row: ADR 0495
+Row: ADR 0498
 
 ### D3. Where the tariffs live, and what the estimate is
 
@@ -79,12 +79,12 @@ Recommendation: A, because the estimate needs the data only at estimation, and t
 them out of the pack.
 
 Decision: A, recommended, under the standing instruction; Antonio may override.
-Row: ADR 0496
+Row: ADR 0499
 
 ## Spec changes
 
 - 15.2 Direct structural estimation: theta\_g with directed-pair effects on good-level tariffs.
-- 17.1 P01: the direct estimate's tariffs and estimator, research-only (ADRs 0494 to 0496).
+- 17.1 P01: the direct estimate's tariffs and estimator, research-only (ADRs 0497 to 0499).
 - `specs/trade/SPEC.md`: the theta row of the parameter table names the estimator.
 - `crates/ceteris-pack/config/sources.toml`: `cepii-macmap` entry; the P53 note's line on MAcMap
   now points to it.
