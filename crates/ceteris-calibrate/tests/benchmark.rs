@@ -64,7 +64,10 @@ fn brexit_bands_are_not_like_for_like() {
 /// term (Table 4): every ordered intra-EU27 pair's tau falls by 5.63% (soft) and 12.65% (hard).
 #[test]
 fn brexit_shocks_carry_the_integration_term() {
-    for (name, factor) in [("brexit-soft.shocks", 0.9437), ("brexit-hard.shocks", 0.8735)] {
+    for (name, factor) in [
+        ("brexit-soft.shocks", 0.9437),
+        ("brexit-hard.shocks", 0.8735),
+    ] {
         let text = std::fs::read_to_string(data(name)).unwrap();
         let mut codes: Vec<String> = EU27.map(String::from).to_vec();
         codes.push("GBR".into());
