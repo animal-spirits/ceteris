@@ -3,6 +3,7 @@
 
 pub mod attribution;
 pub mod branch;
+pub mod cache;
 pub mod commands;
 pub mod commitments;
 pub mod effects;

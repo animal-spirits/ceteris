@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use ceteris_app::a11y;
 use ceteris_app::bench::Bench;
+use ceteris_app::caches::{self, Offer};
 use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
@@ -494,6 +495,8 @@ struct State {
     doc: Document,
     autosave: Option<Autosave>,
     settings: Option<Settings>,
+    /// Other builds' branch caches offered for deletion at start (#796).
+    cache_offer: Option<Offer>,
     build: Build,
     pack: PathBuf,
     /// The issue URL and bundle folder of the halt on show.
@@ -1196,6 +1199,43 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// At start: offers to delete the branch caches of other builds the user has not kept, and
+/// names this build's cache when it is over the run budget (ADR 0212, #796).
+fn offer_caches(app: &AppWindow, st: &mut State) {
+    use ceteris_run::cache;
+    let root = cache::default_root();
+    let kept = match st.settings.as_ref().map(Settings::kept_caches) {
+        Some(Ok(k)) => k,
+        Some(Err(e)) => {
+            app.set_error(e.into());
+            return;
+        }
+        None => Vec::new(),
+    };
+    match caches::offer(&root, &st.build.engine, &kept) {
+        Ok(Some(o)) => {
+            app.set_cache_offer(o.text.clone().into());
+            st.cache_offer = Some(o);
+        }
+        Ok(None) => {}
+        Err(e) => app.set_error(e.into()),
+    }
+    let own = cache::list(&root)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|c| c.engine == st.build.engine);
+    if let Some(c) = own.filter(|c| c.bytes > cache::RUN_BUDGET) {
+        let notice = tr(
+            "caches-over-budget",
+            &[
+                ("size", &ceteris_app::formats::size(c.bytes)),
+                ("budget", &ceteris_app::formats::size(cache::RUN_BUDGET)),
+            ],
+        );
+        app.set_error(notice.into());
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "profile")]
     tracy_client::Client::start();
@@ -1371,6 +1411,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         doc: Document::default(),
         autosave,
         settings,
+        cache_offer: None,
         build,
         pack,
         halt: None,
@@ -1403,6 +1444,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !errors.is_empty() {
         app.set_error(errors.join("; ").into());
     }
+    offer_caches(&app, &mut state.borrow_mut());
     state.borrow_mut().paint(&app);
 
     let s = state.clone();
@@ -1588,6 +1630,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = app.as_weak();
     app.on_dismiss_error(move || {
         weak.upgrade().inspect(|a| a.set_error("".into()));
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_delete_caches(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut st = s.borrow_mut();
+        if let Some(offer) = st.cache_offer.take() {
+            let (freed, failure) = caches::delete(&offer, &st.build.engine);
+            app.set_cache_offer("".into());
+            match failure {
+                Some(e) => app.set_error(e.into()),
+                None => app.set_error(
+                    tr(
+                        "caches-deleted",
+                        &[("size", &ceteris_app::formats::size(freed))],
+                    )
+                    .into(),
+                ),
+            }
+        }
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_keep_caches(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut st = s.borrow_mut();
+        app.set_cache_offer("".into());
+        let Some(offer) = st.cache_offer.take() else {
+            return;
+        };
+        let engines: Vec<String> = offer.caches.into_iter().map(|c| c.engine).collect();
+        if let Some(Err(e)) = st.settings.as_mut().map(|t| t.keep_caches(&engines)) {
+            app.set_error(e.into());
+        }
     });
 
     let weak = app.as_weak();

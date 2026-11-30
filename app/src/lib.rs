@@ -3,6 +3,7 @@
 pub mod a11y;
 pub mod bench;
 pub mod branches;
+pub mod caches;
 pub mod camera;
 pub mod chunks;
 pub mod clock;
