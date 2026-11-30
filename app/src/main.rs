@@ -14,6 +14,7 @@ use ceteris_app::credits::pack_credits;
 use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
 use ceteris_app::effects::{self, Job, Pairing, Request};
+use ceteris_app::fan;
 use ceteris_app::files::{self, Autosave, Document};
 use ceteris_app::fill::Fill;
 use ceteris_app::freight::{Costs, Freight};
@@ -663,12 +664,16 @@ impl State {
         {
             rows.extend(inspect::economy(v, i, &clock::date(v.tick, 0)));
         }
+        let place = &self.provinces.name[p as usize];
+        let mut figures = Vec::new();
         if let Some(request) = self.difference(app)
             && let Some(d) = self.diff.as_ref().filter(|d| d.request == request)
         {
             rows.extend(effects::rows(d, p as usize));
+            figures.extend(Self::fan_figures(d, p as usize, place));
         }
-        app.set_inspector_title(self.provinces.name[p as usize].clone().into());
+        app.set_inspector_figures(model(figures));
+        app.set_inspector_title(place.clone().into());
         app.set_inspector(model(
             rows.into_iter()
                 .map(|r| Row {
@@ -820,6 +825,56 @@ impl State {
                 self.inspect(app);
             }
         }
+    }
+
+    /// The fan chart and the paired-difference chart of pack province `p` (W3).
+    fn fan_figures(d: &effects::Diff, p: usize, place: &str) -> Vec<Figure> {
+        let Some(Some(f)) = d.fans.get(p) else {
+            return Vec::new();
+        };
+        let pairing = &d.request.pairing;
+        let date = |t: u32| clock::date(t, 0);
+        let words = fan::Words {
+            place,
+            series: &d.title,
+            unit: d.unit,
+            branch: &pairing.branch,
+            baseline: &pairing.baseline,
+            members: pairing.seeds.len(),
+            date: &date,
+            number: &modes::fmt,
+        };
+        let Some(figures) = fan::figures(&f.branch, &f.baseline, &f.difference, &words) else {
+            return Vec::new();
+        };
+        figures
+            .into_iter()
+            .map(|f| Figure {
+                title: f.title.into(),
+                subtitle: f.subtitle.into(),
+                source: f.source.into(),
+                band_a: f.band_a.into(),
+                mid_a: f.mid_a.into(),
+                label_a: f.label_a.into(),
+                label_a_y: f.label_a_y as f32,
+                band_b: f.band_b.into(),
+                mid_b: f.mid_b.into(),
+                label_b: f.label_b.into(),
+                label_b_y: f.label_b_y as f32,
+                grid: f.grid.into(),
+                y_labels: model(
+                    f.y_labels
+                        .into_iter()
+                        .map(|(text, y)| AxisLabel {
+                            text: text.into(),
+                            y: y as f32,
+                        })
+                        .collect(),
+                ),
+                start: f.start.into(),
+                end: f.end.into(),
+            })
+            .collect()
     }
 
     /// Shows the effects job's newest result when it is for the map on show.
