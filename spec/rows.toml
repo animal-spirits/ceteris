@@ -2225,3 +2225,48 @@ sections = "13.1"
 rows = "0466"
 topic = "[Ensemble-spread spike go/no-go: 90% coverage in [0.80, 0.97] for GDP growth, inflation and unemployment over 2005-2010, kappa1 paired-effect interval at most 1.5 times its priors-only width, bit-identical hashes; no rescaling to pass](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
 sections = "13.1, 15.4"
+
+[[entry]]
+rows = "0467"
+topic = "[Each V2 stylized fact is one kind in a coded table of 15.3: a target (fitted or built in, not validation), a held-out test, or not computable in 1.0 with what makes it computable (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0468"
+topic = "[Each 15.7 micro target is a target, a held-out test or not computable: job flows, entry and exit, survey expectations and invoicing pass-through are not computable in 1.0 (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0469"
+topic = "[Held-out V2 facts registered before any score: the Eaton and Kortum distance profile, income elasticities against Comin, Lashkari and Mestieri (2021), the 2000 to 2020 change in urban rank-size once #732 is wired (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0470"
+topic = "[`ceteris-rows check` fails when a held-out V2 fact is missing from pre-registration section 8 or is a calibration moment there (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0471"
+topic = "[The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0393-tick-map-stability-radius.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0472"
+topic = "[The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0393-tick-map-stability-radius.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0473"
+topic = "[Ledger balances keep no tangent; a tangent shadow per account, in numeraire units, is posted with each flow in calibration builds, its entries of value exactly 0, so a balance read keeps the ledger value bit for bit and the income channel keeps its tangent (amends ADR 0096's ledger line)](../rfcs/0392-tangents-through-the-p2-tick.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0474"
+topic = "[A gradient run seeds up to N parameters by their edit-path names, slot j for the j-th; kernel call sites read parameters through the seed list; `EconParams`, its digest, edits and snapshot stay f64](../rfcs/0392-tangents-through-the-p2-tick.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0475"
+topic = "[The float state of the econ world and the trade markets is generic over Real with f64 by default, so release code and types are unchanged and calibration builds instantiate Dual<N>](../rfcs/0392-tangents-through-the-p2-tick.md)"
+sections = "15.2"

@@ -30,7 +30,7 @@ if [ "${1:-}" != --detached ]; then
     [ -n "$run" ] && [ -d "$run/pack" ] && [ -f "$run/exit" ] || { echo "no finished run to rescore" >&2; exit 2; }
     run=$(cd "$run" && pwd) src=$run/pack
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
-    for f in run.log h2.log benchmark.log result.md exit; do
+    for f in run.log h2.log benchmark.log radius.log result.md exit; do
       [ -f "$run/$f" ] && mv "$run/$f" "$run/$f.$stamp"
     done
   else
@@ -92,5 +92,8 @@ step export "$bin" export --pack "$pack" --out "$CETERIS_PACK_EXPORT"
 step h2 cargo test --release -p ceteris-cli --test p2_gate h2_distance_elasticity -- --nocapture || true
 step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- \
   --include-ignored --nocapture || true
+# #776: the tick map's stability radius at the calibrated state, reported beside the gates
+step radius cargo test --release -p ceteris-calibrate --test stability_radius \
+  stability_radius_of_the_switch_set -- --ignored --nocapture || true
 
 scripts/flagship_score.sh "$run" | tee "$run/result.md"

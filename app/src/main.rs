@@ -10,9 +10,11 @@ use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
+use ceteris_app::credits::pack_credits;
 use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
 use ceteris_app::effects::{self, Job, Pairing, Request};
+use ceteris_app::fan;
 use ceteris_app::files::{self, Autosave, Document};
 use ceteris_app::fill::Fill;
 use ceteris_app::freight::{Costs, Freight};
@@ -27,6 +29,7 @@ use ceteris_app::settings::Settings;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
 use ceteris_app::web::{Counties, Provinces};
+use ceteris_app::why;
 use ceteris_app::workbench::{self, Host, Open, Snapshot};
 use ceteris_app::zone;
 use ceteris_core::rng::Seed;
@@ -499,7 +502,11 @@ struct State {
     /// sent to it and its newest result (W2).
     pairing: Option<Pairing>,
     cursor: u32,
-    effects: Job,
+    effects: Job<Request, effects::Diff>,
+    /// The why panel's job, its last request and newest result (W4).
+    why: Job<why::Request, why::Why>,
+    why_requested: Option<why::Request>,
+    why_result: Option<why::Why>,
     requested: Option<Request>,
     diff: Option<effects::Diff>,
 }
@@ -559,6 +566,19 @@ impl State {
             mode: self.mode,
             ticks: self.cursor,
             provinces: self.provinces.len(),
+        })
+    }
+
+    /// The why-panel request for the picked province of the difference map on show.
+    fn why_request(&self, app: &AppWindow) -> Option<why::Request> {
+        let r = self.difference(app)?;
+        let (p, _) = self.selected?;
+        Some(why::Request {
+            pairing: r.pairing,
+            mode: r.mode,
+            ticks: r.ticks,
+            provinces: r.provinces,
+            province: p as usize,
         })
     }
 
@@ -662,12 +682,17 @@ impl State {
         {
             rows.extend(inspect::economy(v, i, &clock::date(v.tick, 0)));
         }
+        let place = &self.provinces.name[p as usize];
+        let mut figures = Vec::new();
         if let Some(request) = self.difference(app)
             && let Some(d) = self.diff.as_ref().filter(|d| d.request == request)
         {
             rows.extend(effects::rows(d, p as usize));
+            figures.extend(Self::fan_figures(d, p as usize, place));
         }
-        app.set_inspector_title(self.provinces.name[p as usize].clone().into());
+        app.set_inspector_figures(model(figures));
+        self.show_why(app);
+        app.set_inspector_title(place.clone().into());
         app.set_inspector(model(
             rows.into_iter()
                 .map(|r| Row {
@@ -708,6 +733,7 @@ impl State {
             .map_or(0.0, |t| now.duration_since(t).as_secs_f64());
         self.show_branches(app);
         self.show_difference(app);
+        self.show_why_result(app);
         let mut changed = self.pull(app);
         let mut crossed = self.clock.advance(seconds, self.next.is_some());
         if self.stepping && self.next.is_some() {
@@ -817,6 +843,116 @@ impl State {
             self.paint(app);
             if self.selected.is_some() {
                 self.inspect(app);
+            }
+        }
+    }
+
+    /// The fan chart and the paired-difference chart of pack province `p` (W3).
+    fn fan_figures(d: &effects::Diff, p: usize, place: &str) -> Vec<Figure> {
+        let Some(Some(f)) = d.fans.get(p) else {
+            return Vec::new();
+        };
+        let pairing = &d.request.pairing;
+        let date = |t: u32| clock::date(t, 0);
+        let words = fan::Words {
+            place,
+            series: &d.title,
+            unit: d.unit,
+            branch: &pairing.branch,
+            baseline: &pairing.baseline,
+            members: pairing.seeds.len(),
+            date: &date,
+            number: &modes::fmt,
+        };
+        let Some(figures) = fan::figures(&f.branch, &f.baseline, &f.difference, &words) else {
+            return Vec::new();
+        };
+        figures
+            .into_iter()
+            .map(|f| Figure {
+                title: f.title.into(),
+                subtitle: f.subtitle.into(),
+                source: f.source.into(),
+                band_a: f.band_a.into(),
+                mid_a: f.mid_a.into(),
+                label_a: f.label_a.into(),
+                label_a_y: f.label_a_y as f32,
+                band_b: f.band_b.into(),
+                mid_b: f.mid_b.into(),
+                label_b: f.label_b.into(),
+                label_b_y: f.label_b_y as f32,
+                grid: f.grid.into(),
+                y_labels: model(
+                    f.y_labels
+                        .into_iter()
+                        .map(|(text, y)| AxisLabel {
+                            text: text.into(),
+                            y: y as f32,
+                        })
+                        .collect(),
+                ),
+                start: f.start.into(),
+                end: f.end.into(),
+            })
+            .collect()
+    }
+
+    /// The why panel for the picked province: an offer to explain, the job running, or the
+    /// shares it found.
+    fn show_why(&self, app: &AppWindow) {
+        let request = self.why_request(app).filter(|r| {
+            self.diff
+                .as_ref()
+                .is_some_and(|d| d.request.pairing == r.pairing && d.request.ticks == r.ticks)
+        });
+        app.set_can_explain(request.is_some());
+        let (mut note, mut lines) = (String::new(), Vec::new());
+        if let Some(r) = &request {
+            if let Some(w) = self.why_result.as_ref().filter(|w| &w.request == r) {
+                if w.channels.is_empty() {
+                    note = format!("The branch does not move {} here.", w.title.to_lowercase());
+                } else {
+                    note = format!(
+                        "{} at {}: {} {}, split over the channels by Shapley value; {} members, {:.0}% intervals.",
+                        w.title,
+                        clock::date(r.ticks, 0),
+                        effects::signed(w.total),
+                        w.unit,
+                        r.pairing.seeds.len(),
+                        ceteris_run::effects::BOOTSTRAP_LEVEL * 100.0,
+                    );
+                    lines = why::lines(&w.channels)
+                        .into_iter()
+                        .map(|l| WhyLine {
+                            text: l.text.into(),
+                            bar: l.bar as f32,
+                            uncertain: l.uncertain,
+                        })
+                        .collect();
+                }
+            } else if self.why_requested.as_ref() == Some(r) {
+                note = format!(
+                    "Rerunning {} members with each channel shut in turn.",
+                    r.pairing.seeds.len()
+                );
+            }
+        }
+        app.set_why_note(note.into());
+        app.set_why_lines(model(lines));
+    }
+
+    /// Shows the why job's newest result.
+    fn show_why_result(&mut self, app: &AppWindow) {
+        match self.why.latest() {
+            None => {}
+            Some(Ok(w)) => {
+                self.why_result = Some(w);
+                self.show_why(app);
+            }
+            Some(Err(e)) => {
+                app.set_error(format!("The channels could not be split: {e}").into());
+                self.why_requested = None;
+                self.show_why(app);
             }
         }
     }
@@ -1072,17 +1208,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .require_wgpu_30(wgpu_config)
         .select()?;
     let app = AppWindow::new()?;
+    app.set_version(ceteris_run::engine_id().into());
+    app.set_licence(env!("CARGO_PKG_LICENSE").into());
+    let (credits, note) = pack_credits(&pack);
+    app.set_credits(model(
+        credits
+            .into_iter()
+            .map(|c| CreditRow {
+                name: c.name.into(),
+                provider: c.provider.into(),
+                licence: c.licence.into(),
+                attribution: c.attribution.into(),
+            })
+            .collect(),
+    ));
+    app.set_credits_note(note.into());
     if let Some(e) = county_error {
         app.set_error(e.into());
     }
     let freight = Freight::spawn(pack.clone(), provinces.id.clone(), waker(&app));
-    let effects = Job::spawn(
-        {
-            let pack = pack.clone();
-            move || inputs(&pack)
-        },
-        waker(&app),
-    );
+    // The economy both background jobs run, loaded once by whichever asks first.
+    let load = {
+        let pack = pack.clone();
+        let econ: Arc<OnceLock<Result<Arc<EconInputs>, String>>> = Arc::default();
+        move || econ.get_or_init(|| inputs(&pack)).clone()
+    };
+    let effects = Job::spawn(load.clone(), effects::run, waker(&app));
+    let why = Job::spawn(load, why::run, waker(&app));
     let runner = Runner::spawn(
         4,
         {
@@ -1186,6 +1338,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         effects,
         requested: None,
         diff: None,
+        why,
+        why_requested: None,
+        why_result: None,
     }));
     let saved_scale = state.borrow().settings.as_ref().map(Settings::ui_scale);
     match saved_scale {
@@ -1239,6 +1394,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.borrow_mut().style.hover = None;
         app.set_status("".into());
         app.window().request_redraw();
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_explain(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut s = s.borrow_mut();
+        if let Some(r) = s.why_request(&app) {
+            s.why.send(r.clone());
+            s.why_requested = Some(r);
+            s.show_why(&app);
+        }
     });
 
     let s = state.clone();
