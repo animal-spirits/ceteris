@@ -1154,6 +1154,24 @@ fn us_china_2018_is_reported() {
         num / den
     };
     let (d_chn, d_usa) = (mean_dlnq(chn), mean_dlnq(usa));
+    let d = welfare_terms(base, &shocked, usa);
+    eprintln!(
+        "US-China 2018 USA terms (RFC 0372): d ln I {:e}, traded price term {:e}, local price term \
+         {:e}, rest-of-world d ln I {:e}, import share of income {:e}, third-country terms of trade \
+         (d ln I - d ln I_row) x imports {:e}",
+        d.dln_income,
+        d.traded,
+        d.local,
+        d.dln_income_row,
+        d.imports,
+        (d.dln_income - d.dln_income_row) * d.imports
+    );
+    let recorded = us_china_record();
+    assert_eq!(
+        verdict(w[usa]),
+        recorded["verdict"].as_str().unwrap(),
+        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
+    );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
          CHN {d_chn:e}; pass-through proxy {:.3}; max |dlnp| {:e}",
@@ -1161,5 +1179,83 @@ fn us_china_2018_is_reported() {
         w[chn],
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
+    );
+}
+
+/// RFC 0350 US-China 2018 welfare band, share of GDP.
+const US_CHINA_WELFARE_BAND: [f64; 2] = [-1e-3, -2e-4];
+
+fn verdict(w: f64) -> &'static str {
+    if w > 0.0 {
+        "wrong sign"
+    } else if w < US_CHINA_WELFARE_BAND[0] || w > US_CHINA_WELFARE_BAND[1] {
+        "miss"
+    } else {
+        "pass"
+    }
+}
+
+fn us_china_record() -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(data("us-china-2018-record.json")).unwrap())
+        .unwrap()
+}
+
+/// The pieces of `benchmark::welfare` for country `c` (RFC 0372): d ln I, the Omega-weighted
+/// buyer-price terms over traded and local goods, d ln I of every other country together, and
+/// the country's imports (traded absorption off its home share) over its base income.
+struct Terms {
+    dln_income: f64,
+    traded: f64,
+    local: f64,
+    dln_income_row: f64,
+    imports: f64,
+}
+
+fn welfare_terms(base: &Outcome, shocked: &Outcome, c: usize) -> Terms {
+    let (mut traded, mut local) = (0.0, 0.0);
+    for g in (0..base.omega.width()).filter(|&g| base.omega[c][g] > 0.0) {
+        let t = base.omega[c][g] * (shocked.buyer_price[c][g] / base.buyer_price[c][g]).ln();
+        if g < base.traded {
+            traded += t
+        } else {
+            local += t
+        }
+    }
+    let row = |o: &Outcome| -> f64 {
+        o.income
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| k != c)
+            .map(|(_, y)| y)
+            .sum()
+    };
+    let imports: f64 = (0..base.traded)
+        .filter(|&g| base.home_share[c][g].is_finite())
+        .map(|g| base.absorption[c][g] * (1.0 - base.home_share[c][g]))
+        .sum();
+    Terms {
+        dln_income: (shocked.income[c] / base.income[c]).ln(),
+        traded,
+        local,
+        dln_income_row: (row(shocked) / row(base)).ln(),
+        imports: imports / base.income[c],
+    }
+}
+
+/// RFC 0372 pin: the recorded US-China 2018 result (#684 fit) is a wrong-sign miss of the RFC
+/// 0350 band, owned by Antonio. A pack rescore whose verdict differs fails
+/// `us_china_2018_is_reported` and updates the record and the RFC.
+#[test]
+fn us_china_2018_record_is_the_wrong_sign_miss() {
+    let r = us_china_record();
+    let w = r["usa_welfare"].as_f64().unwrap();
+    assert_eq!(verdict(w), "wrong sign");
+    assert_eq!(r["verdict"].as_str().unwrap(), verdict(w));
+    assert_eq!(r["owner"].as_str().unwrap(), "Antonio");
+    assert!(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(r["rfc"].as_str().unwrap())
+            .exists()
     );
 }

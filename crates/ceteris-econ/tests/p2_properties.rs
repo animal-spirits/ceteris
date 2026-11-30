@@ -1572,7 +1572,25 @@ const LOCAL: [usize; 3] = [7, 8, 9];
 /// The fixture before ADR 0299's balance with `coefficients` set in every country: the
 /// same-tick chain's scenarios were built on its data state.
 fn fixture_with(coefficients: &[(usize, usize, f64)]) -> EconInputs {
-    let mut inputs = unbalanced_world();
+    fixture_on(unbalanced_world(), coefficients)
+}
+
+/// The services and construction cycle on the balanced data state. On the unbalanced one the
+/// cycle's extra intermediate demand for traded goods has no capacity behind it (gross outputs
+/// are not rederived), so those prices rise at the clip every tick: 1e13 by tick 119 at P03c
+/// 0.1 for local goods, a ledger overflow at tick 76 with one clip of 0.3 (RFC 0371).
+fn cycle_fixture() -> EconInputs {
+    fixture_on(
+        small_world(),
+        &[
+            (SERVICES, SERVICES, 0.3),
+            (SERVICES, CONSTRUCTION, 0.2),
+            (CONSTRUCTION, SERVICES, 0.2),
+        ],
+    )
+}
+
+fn fixture_on(mut inputs: EconInputs, coefficients: &[(usize, usize, f64)]) -> EconInputs {
     for io in &mut inputs.countries.io {
         for &(k, g, a) in coefficients {
             io[k * N_GOODS + g] = a;
@@ -1875,12 +1893,7 @@ fn kink_bound(p: &Province) -> usize {
 /// the unit test `a_jump_ahead_ends_after_the_last_whole_cycle_on_the_pieces`.
 #[test]
 fn local_chain_terminates_on_cycles() {
-    let coefficients = [
-        (SERVICES, SERVICES, 0.3),
-        (SERVICES, CONSTRUCTION, 0.2),
-        (CONSTRUCTION, SERVICES, 0.2),
-    ];
-    let inputs = Arc::new(fixture_with(&coefficients));
+    let inputs = Arc::new(cycle_fixture());
     let mut sim = EconWorld::sim(inputs, EconParams::default(), TradeParams::default());
     let (mut binding, mut most) = (0, 0);
     for tick in 0..120 {
@@ -3080,6 +3093,32 @@ fn near_singular_cycle_keeps_its_limit() {
     assert!(out.passes <= 4 * local::STALL_PASSES + 16, "{out:?}");
 }
 
+/// The cycle fixture on the balanced data state has no price runaway over 120 ticks. With one
+/// price clip of 0.3 (RFC 0371 option A) the top price peaks at 4; on main, where local goods clip
+/// at 0.1 below their storable inputs, it passes 1e3 by tick 58 and keeps rising (the RFC 0371
+/// asymmetry). The unbalanced cycle reaches 1e13 under either, which `cycle_fixture` avoids.
+/// Switch-on test: remove the `ignore` in the RFC 0371 landing PR.
+#[test]
+#[ignore = "fails on main by design until RFC 0371 option A lands"]
+fn cycle_fixture_prices_stay_bounded() {
+    let mut sim = EconWorld::sim(
+        Arc::new(cycle_fixture()),
+        EconParams::default(),
+        TradeParams::default(),
+    );
+    for tick in 0..120 {
+        sim.step().unwrap_or_else(|v| panic!("{v}"));
+        let top = sim
+            .world()
+            .markets
+            .price
+            .iter()
+            .copied()
+            .fold(0.0, f64::max);
+        assert!(top < 100.0, "tick {tick}: top price {top}");
+    }
+}
+
 /// ADR 0093, Amendment: at every province tick of the fixture's default run (60 ticks) and of
 /// the cycle fixture (120 ticks), every good fits at the exact fills (to 1e-12 of its flows) and
 /// they equal the fill iteration run to convergence (1e-12) wherever it converges. Where a fill
@@ -3090,13 +3129,17 @@ fn near_singular_cycle_keeps_its_limit() {
 /// input cap, 411 of 413 before the gateway masses).
 #[test]
 fn exact_fill_equals_converged_iteration() {
-    let cycles = [
+    let (mut bound, mut compared_bound) = (0, 0);
+    let stressed = fixture_with(&[
         (SERVICES, SERVICES, 0.3),
         (SERVICES, CONSTRUCTION, 0.2),
         (CONSTRUCTION, SERVICES, 0.2),
-    ];
-    let (mut bound, mut compared_bound) = (0, 0);
-    for (inputs, ticks) in [(unbalanced_world(), 60), (fixture_with(&cycles), 120)] {
+    ]);
+    for (inputs, ticks) in [
+        (unbalanced_world(), 60),
+        (cycle_fixture(), 120),
+        (stressed, 60),
+    ] {
         let mut sim = EconWorld::sim(
             Arc::new(inputs),
             EconParams::default(),

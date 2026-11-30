@@ -1990,3 +1990,8 @@ sections = "9.2, 9.9, 21.1"
 rows = "0415"
 topic = "[s_c (P179) is fitted per theta class to the class's own distance coefficient, above 1 where the data need it and subject to the ICIO share at nu_c >= 0, since the data reject one theta-invariant epsilon at 5 to 9 s.e.; the held-out test moves to the per-class theta recovery and the six-interval check (amends ADR 0272 D3 and D4, ADR 0375)](../rfcs/0369-class-distance-elasticity.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "0416"
+topic = "[The US-China 2018 welfare sign miss is classified by a decomposition fixed in advance: tier-2 horizon mismatch (owner #200) if the third-country terms of trade carry the gain within 2x, otherwise an accounting defect; an all-partner like-for-like shock follows by RFC if the China-only case cannot reach the band; band unchanged, gap pinned, owner Antonio](../rfcs/0372-us-china-welfare-sign.md)"
+sections = "15.3"

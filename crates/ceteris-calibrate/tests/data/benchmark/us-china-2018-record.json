@@ -1,0 +1,12 @@
+{
+  "fit": "#684 (PR 704), ~/ceteris-logs/rescore2/epsilon-684b.json on the 2000 pack, rescore 2026-11-29, default price rule",
+  "log": "~/ceteris-logs/rescore2/bands-off.log (owner Mac)",
+  "usa_welfare": 4.406175563239213e-5,
+  "chn_welfare": -7.561216217943263e-4,
+  "usa_traded_dlnq": 1.1763059187139652e-3,
+  "chn_traded_dlnq": -3.4792501234626066e-3,
+  "pass_through_proxy": 0.941,
+  "verdict": "wrong sign",
+  "owner": "Antonio",
+  "rfc": "rfcs/0372-us-china-welfare-sign.md"
+}
