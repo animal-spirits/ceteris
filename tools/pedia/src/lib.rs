@@ -1,6 +1,7 @@
 //! The in-app pedia (ADR 0158; `specs/release/SPEC.md`, Pedia): a page per register code, per
 //! decision row and per numbered spec section, generated from `spec/` and `spec/rows.toml` at
-//! build time, and the app's terms, each naming the page its tooltip links to.
+//! build time, a page per disputed area (ADR 0222) from the pack's `disputed_2000.toml`, and the
+//! app's terms, each naming the page its tooltip links to.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,6 +14,8 @@ use regex::Regex;
 
 /// The app's terms and the page each links to.
 pub const TERMS: &str = "docs/pedia/terms.toml";
+/// The disputed areas on 1 January 2000 (ADR 0222).
+pub const DISPUTED: &str = "crates/ceteris-pack/config/disputed_2000.toml";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Page {
@@ -155,6 +158,58 @@ fn decision_pages(entries: &[rows::Entry], out: &mut Vec<Page>) {
     }
 }
 
+/// A page per area of `disputed_2000.toml`: who held it on 1 January 2000, who claimed it, the
+/// situation, the source and the rule the model follows.
+fn disputed_pages(text: &str, out: &mut Vec<Page>) -> Result<(), String> {
+    let doc: toml::Table = text.parse().map_err(|e| format!("{DISPUTED}: {e}"))?;
+    let Some(toml::Value::Table(areas)) = doc.get("area") else {
+        return Err(format!("{DISPUTED}: no [area] tables"));
+    };
+    for (id, v) in areas {
+        let field = |k: &str| {
+            v.get(k)
+                .and_then(toml::Value::as_str)
+                .ok_or(format!("{DISPUTED}: area {id}: {k} must be a string"))
+        };
+        let claimed: Vec<&str> = v
+            .get("claimed_by")
+            .and_then(toml::Value::as_array)
+            .ok_or(format!("{DISPUTED}: area {id}: no claimed_by"))?
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        let header = format!("[area.{id}]");
+        let line = text
+            .lines()
+            .position(|l| l.trim() == header)
+            .ok_or(format!("{DISPUTED}: no line {header}"))?;
+        let claims = if claimed.is_empty() {
+            String::new()
+        } else {
+            format!("**Claimed by:** {}\n\n", claimed.join(", "))
+        };
+        out.push(Page {
+            id: format!("Disputed {id}"),
+            title: field("name")?.to_owned(),
+            source: format!("{DISPUTED}:{}", line + 1),
+            body: format!(
+                "**Held on 1 January 2000 by:** {}\n\n{claims}**Kind:** {}\n\n{}\n\n\
+                 **Source:** Natural Earth admin-0 disputed areas 5.1.2, feature {id} (public \
+                 domain), with the 2000 situation recorded in the pack's configuration.\n\n\
+                 **In the model:** each area is assigned by 2000 de facto control as Natural \
+                 Earth records it, except the overrides in `borders_2000.toml` (ADR 0006); the \
+                 political map hatches this area and dashes its edge (ADR 0222).",
+                field("held_by")?,
+                field("kind")?,
+                field("in_2000")?,
+            ),
+            section: None,
+            links: vec![],
+        });
+    }
+    Ok(())
+}
+
 /// Ids of the pages in `pages` that `text` names: ADR citations, register codes and `§`
 /// sections. A mention with no page (a retired or provisional code) stays text.
 fn links(text: &str, own: &str, pages: &BTreeMap<String, Page>) -> Vec<String> {
@@ -205,6 +260,7 @@ pub fn build(root: &Path) -> Result<Pedia, String> {
     }
     let entries = rows::load(root)?;
     decision_pages(&entries, &mut list);
+    disputed_pages(&rows::read(root, DISPUTED)?, &mut list)?;
     let mut deciders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for e in &entries {
         for s in &e.sections {
@@ -317,6 +373,32 @@ mod tests {
             links: vec![],
         };
         (id.into(), p)
+    }
+
+    #[test]
+    fn a_disputed_area_page_names_holder_claimants_and_rule() {
+        let text = "[area.B01]\nname = \"Aksai Chin\"\nkind = \"claim\"\nheld_by = \"China\"\nclaimed_by = [\"India\"]\nin_2000 = \"Held by China.\"\n";
+        let mut out = vec![];
+        disputed_pages(text, &mut out).unwrap();
+        let p = &out[0];
+        assert_eq!(
+            (p.id.as_str(), p.title.as_str()),
+            ("Disputed B01", "Aksai Chin")
+        );
+        assert!(p.source.ends_with(":1"));
+        for want in ["China", "India", "Held by China.", "ADR 0006", "ADR 0222"] {
+            assert!(p.body.contains(want), "{want}");
+        }
+    }
+
+    #[test]
+    fn every_disputed_area_has_a_page() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let pedia = build(&root).unwrap();
+        let doc: toml::Table = rows::read(&root, DISPUTED).unwrap().parse().unwrap();
+        for id in doc["area"].as_table().unwrap().keys() {
+            assert!(pedia.pages.contains_key(&format!("Disputed {id}")), "{id}");
+        }
     }
 
     #[test]
