@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Save, open and autosave in the app (#787)
+
+- The app has a File menu: New, Open, Save, Save As (Ctrl+N, Ctrl+O, Ctrl+S), over the platform's file dialogs; the scenario file is the save (RFC 0387, ADRs 0447, 0448). The title stars unsaved work, and New, Open and closing the window ask to save it. Unsaved changes are autosaved into three slots in the platform's local data folder and reopened after a crash at the branch and cursor they were left at (ADRs 0449, 0450). A scenario from another build opens read-only, and File, Re-simulate on This Build writes a copy pinned to this build as a new file (ADR 0451).
+
 ### Scenario format version and opening across builds (#788)
 
 - Scenario files start with `format = 1` (RFC 0383, ADR 0437). A file without it, with a later format or with an unknown field is refused with the reason named (ADR 0438); add `format = 1` as the first line of a scenario written before this change. One golden file per released format, with its run hashes, is kept in `tests/fixtures/scenario-format/`. The pack has a hash (ADR 0439). A scenario made with another engine or pack no longer runs on this build: the app names both builds, and `ceteris resimulate FILE --pack DIR --out NEW` writes a copy pinned to this build (ADR 0440). Run hashes and goldens are unchanged.

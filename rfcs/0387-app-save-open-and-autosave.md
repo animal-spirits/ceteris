@@ -1,4 +1,4 @@
-# RFC 0384. Save, open and autosave in the app
+# RFC 0387. Save, open and autosave in the app
 
 Status: accepted
 Date: 2026-11-30
@@ -38,7 +38,7 @@ reads, and an atomic write keeps the one file that holds the work whole.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR NNNN
+Row: ADR 0447
 
 ### D2. What is unsaved, and what protects it?
 
@@ -56,7 +56,7 @@ Recommendation: A, because it is the convention of every document app and asks o
 would be lost.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR NNNN
+Row: ADR 0448
 
 ### D3. What does the autosave keep, and when does it write?
 
@@ -80,7 +80,7 @@ covers a bad last edit and the one before.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30. B is rejected on the evidence
 above.
-Row: ADR NNNN
+Row: ADR 0449
 
 ### D4. What is restored after a crash?
 
@@ -98,7 +98,7 @@ Recommendation: A, because the restore happens only when work was lost, and the 
 stays unsaved, so the file on disk changes only when the user saves.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR NNNN
+Row: ADR 0450
 
 ### D5. What does the app do with a scenario from another build?
 
@@ -115,7 +115,7 @@ Recommendation: A, because it shows what can be shown, runs nothing a build did 
 and never changes the original.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR NNNN
+Row: ADR 0451
 
 ## Spec changes
 
