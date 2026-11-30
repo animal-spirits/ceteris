@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fan charts in the app (#204 W3)
+
+- With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.
+
 ### Difference map in the app (#204 W2)
 
 - On a branch with a parent, a Difference toggle beside the economy modes shows any moving mode (price, output, net exports, wage, unemployment) as branch minus parent per province at the branch cursor: both branches run over the scenario's seeds with each member's register-prior draw shared (the runs of `ceteris effects`), on a thread of their own, newest request only. Diverging ramp of `diffmap`; a province whose members disagree on the sign is striped in ink. Picking a province adds the mean difference, its 90% bootstrap interval and the share of members agreeing on the sign.

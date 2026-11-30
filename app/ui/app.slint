@@ -29,6 +29,31 @@ export struct Row {
     heading: bool,
 }
 
+export struct AxisLabel {
+    text: string,
+    // Fraction of the plot height from the top.
+    y: float,
+}
+
+// A fan chart drawn from `fan::Figure` (W3); paths in 300 by 110 plot units.
+export struct Figure {
+    title: string,
+    subtitle: string,
+    source: string,
+    band-a: string,
+    mid-a: string,
+    label-a: string,
+    label-a-y: float,
+    band-b: string,
+    mid-b: string,
+    label-b: string,
+    label-b-y: float,
+    grid: string,
+    y-labels: [AxisLabel],
+    start: string,
+    end: string,
+}
+
 export struct BranchRow {
     id: string,
     label: string,
@@ -91,10 +116,128 @@ component About inherits Panel {
     }
 }
 
+// A branch (fork violet) against its reference (ink), labelled directly (ADR 0137).
+component FanChart inherits VerticalLayout {
+    in property <Figure> figure;
+    property <length> plot-height: Tokens.body-size * 7;
+    property <length> gutter: Tokens.body-size * 3.5;
+    property <length> label-width: Tokens.body-size * 6;
+    spacing: 2px;
+    Text {
+        text: root.figure.title;
+        color: Tokens.ink;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.figure.subtitle;
+        color: Tokens.ink;
+        opacity: 0.7;
+        wrap: word-wrap;
+    }
+    Rectangle {
+        height: root.plot-height;
+        plot := Rectangle {
+            x: root.gutter;
+            width: parent.width - root.gutter - root.label-width;
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.grid;
+                stroke: Tokens.rule;
+                stroke-width: Tokens.hairline;
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.band-b;
+                fill: Tokens.ink.with-alpha(0.12);
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.band-a;
+                fill: Tokens.fork.with-alpha(0.22);
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.mid-b;
+                stroke: Tokens.ink;
+                stroke-width: 1.5px;
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.mid-a;
+                stroke: Tokens.fork;
+                stroke-width: 2px;
+            }
+        }
+        for label in root.figure.y-labels: Text {
+            x: 0;
+            width: root.gutter - 4px;
+            y: label.y * root.plot-height - self.height / 2;
+            text: label.text;
+            font-family: Tokens.mono;
+            color: Tokens.ink;
+            opacity: 0.7;
+            horizontal-alignment: right;
+        }
+        Text {
+            x: plot.x + plot.width + 4px;
+            width: root.label-width - 4px;
+            y: root.figure.label-b-y * root.plot-height - self.height / 2;
+            text: root.figure.label-b;
+            color: Tokens.ink;
+        }
+        Text {
+            x: plot.x + plot.width + 4px;
+            width: root.label-width - 4px;
+            y: root.figure.label-a-y * root.plot-height - self.height / 2;
+            text: root.figure.label-a;
+            color: Tokens.fork;
+            font-weight: 600;
+        }
+    }
+    HorizontalLayout {
+        padding-left: root.gutter;
+        padding-right: root.label-width;
+        Text {
+            text: root.figure.start;
+            color: Tokens.ink;
+            opacity: 0.7;
+        }
+        Text {
+            text: root.figure.end;
+            color: Tokens.ink;
+            opacity: 0.7;
+            horizontal-alignment: right;
+        }
+    }
+    Text {
+        text: root.figure.source;
+        color: Tokens.ink;
+        opacity: 0.55;
+        wrap: word-wrap;
+    }
+}
+
 // Every attribute of one province (DESIGN 20.2, province inspector).
 component Inspector inherits Panel {
     in property <string> title;
     in property <[Row]> rows;
+    in property <[Figure]> figures;
     callback close();
     VerticalLayout {
         padding: Tokens.pad;
@@ -133,6 +276,10 @@ component Inspector inherits Panel {
                         wrap: word-wrap;
                         horizontal-alignment: right;
                     }
+                }
+                for figure in root.figures: FanChart {
+                    padding-top: Tokens.pad;
+                    figure: figure;
                 }
             }
         }
@@ -368,6 +515,7 @@ export component AppWindow inherits Window {
     in property <string> legend-note;
     in property <string> inspector-title;
     in property <[Row]> inspector;
+    in property <[Figure]> inspector-figures;
     in property <bool> inspector-open;
     in property <string> error;
     in property <bool> halt-open;
@@ -730,6 +878,7 @@ export component AppWindow inherits Window {
         height: parent.height - self.y - Tokens.pad;
         title: root.inspector-title;
         rows: root.inspector;
+        figures: root.inspector-figures;
         close => { root.close-inspector(); }
     }
 
