@@ -136,7 +136,7 @@ fn null_intervention_reproduces_parent_on_the_ci_pack() {
 
 fn scenario(start_year: u32) -> Scenario {
     let mut s = Scenario::parse(&format!(
-        "pack_hash = \"ci\"\nengine = \"test+1\"\nstart_year = {start_year}\nseeds = [0]\n\n\
+        "format = 1\npack_hash = \"ci\"\nengine = \"test+1\"\nstart_year = {start_year}\nseeds = [0]\n\n\
          [[branch]]\nid = \"main\"\n"
     ))
     .unwrap();

@@ -1,4 +1,4 @@
-# RFC 0383. The free-parameter count and the cap of 60 in `ceteris-rows check`
+# RFC 0387. The free-parameter count and the cap of 60 in `ceteris-rows check`
 
 Status: accepted
 Date: 2026-11-30
@@ -35,7 +35,7 @@ uses.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every recommended
 option); Antonio may override.
-Row: ADR 0437
+Row: ADR 0447
 
 ### D2. What does the check do while the count is above 60?
 
@@ -54,7 +54,7 @@ Recommendation: A. It stops growth today and forces the reduction before estimat
 holding unrelated work hostage.
 
 Decision: A, recommended, under the same go-ahead; Antonio may override.
-Row: ADR 0437
+Row: ADR 0447
 
 ### D3. Which codes need a row?
 
@@ -69,7 +69,7 @@ Options:
 Recommendation: A.
 
 Decision: A, recommended, under the same go-ahead; Antonio may override.
-Row: ADR 0437
+Row: ADR 0447
 
 ## Consequences
 

@@ -140,7 +140,10 @@ fn round4(x: f64) -> f64 {
 }
 
 /// String columns of a pack table, every batch in order.
-fn strings<const N: usize>(path: &Path, columns: [&str; N]) -> Result<[Vec<String>; N], String> {
+pub(crate) fn strings<const N: usize>(
+    path: &Path,
+    columns: [&str; N],
+) -> Result<[Vec<String>; N], String> {
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let reader =
         FileReader::try_new(File::open(path).map_err(|e| fail(&e))?, None).map_err(|e| fail(&e))?;
