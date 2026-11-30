@@ -861,6 +861,8 @@ dependencies = [
  "directories",
  "fluent-bundle",
  "fluent-syntax",
+ "i-slint-backend-testing",
+ "i-slint-core",
  "libm",
  "pollster 0.4.0",
  "rfd",
@@ -2559,6 +2561,18 @@ dependencies = [
  "i-slint-core-macros",
  "i-slint-renderer-femtovg",
  "i-slint-renderer-skia",
+]
+
+[[package]]
+name = "i-slint-backend-testing"
+version = "1.18.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01943d6c5ea5bc913d497bdaa423c309e7627afff47a6794bfd13be5c564209f"
+dependencies = [
+ "cfg_aliases",
+ "i-slint-common",
+ "i-slint-core",
+ "vtable",
 ]
 
 [[package]]

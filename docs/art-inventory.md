@@ -105,7 +105,7 @@ ADR 0137: Lucide (ISC) plus custom glyphs. Lucide is not vendored yet; vendoring
 | Asset | Where used | Source | Status |
 |---|---|---|---|
 | CVD-safe ramp set (protan/deutan/tritan) | Choropleth | ADR 0221, P4 | exists (`ramps.rs` test for monotonic darkening) |
-| High-contrast token set | Settings | P4 | artist/design, not defined |
+| High-contrast token set | Settings | P4 | defined in `ui/tokens.slint` (RFC 0397) |
 | Reduced-motion static alternatives for particles | Freight layer | ADR 0137, P4 | pipeline |
 | 200% scale check screenshots | CI check | P4 | pipeline |
 
