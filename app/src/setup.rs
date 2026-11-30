@@ -8,6 +8,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
+use crate::formats::size;
 use crate::strings::tr;
 
 /// What the cache holds for a source; mirrors `ceteris_pack::fetch::Status`.
@@ -212,22 +213,6 @@ pub fn digest(path: &Path) -> io::Result<(String, u64)> {
         s
     });
     Ok((hex, bytes))
-}
-
-/// Decimal units, as providers state them.
-pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["B", "kB", "MB", "GB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1000.0 && unit + 1 < UNITS.len() {
-        value /= 1000.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
 }
 
 /// A clean first run shaped like the real one (RFC 0333): the prebuilt pack's sources, one manual

@@ -6,6 +6,19 @@
 
 - `ceteris run`, `fetch`, `ensemble`, `effects`, `explain` and `bisect` refuse a scenario file whose engine or pack differs from the running build, naming both and pointing to `ceteris resimulate` (ADR 0440). Templates (`UNPINNED`) still run on any build. The fixture world pins as pack `fixture`; `resimulate` gains `--fixture`. `serve` stays read-only and reads files from any build.
 
+### Entry-exit and survey-expectation sources (#811)
+
+- Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
+
+### Numbers and dates through ICU4X (#844 item 4)
+
+- Inspector values, legend numbers, byte sizes, percentages and the clock's date are formatted by ICU4X (`icu_decimal`, `icu_datetime`, compiled CLDR data) in the locale's rules through `ceteris_app::formats` (ADR 0220). The shipped `en` formats as CLDR international English (`en-001`), so dates keep the day first ("15 Mar 2000").
+- Compact numbers follow CLDR's short form with three significant figures: thousands read "1.23K" (was "1.23k"), and values under ten drop trailing zeros ("-0.5", was "-0.50"). Unit words (B, kB, MB, GB, %, n/a) moved to `rust.ftl`.
+
+### Pseudo-locale render covers Rust-side text (#844 item 2)
+
+- The every-panel test (#793) now fills the panels with text formatted from `rust.ftl` in the locale under test (status, legend, inspector, Why panel, errors, halt title, Credits and pedia lines) and paints the setup window through the app's own code, so the pseudo-locale's longer strings are checked for clipping at 100% and 200%. The setup window's painting moves into one function the app and the test share.
+
 ### Rust-side app text through the strings model (#844 item 1)
 
 - Text the app builds in Rust (status lines, errors, dialogs, legends, map-mode notes, inspector rows, the Why panel, setup rows, the Credits note) comes from `app/locales/en/rust.ftl` through `ceteris_app::strings::tr`, so the pseudo-locale reaches it and a translation can replace it (ADR 0220). Worker threads format in the same locale.
@@ -15,6 +28,7 @@
 
 - `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
+- `npe::Config::noise` trains on simulated summaries plus the Kennedy-O'Hagan discrepancy, an error of sd `Target::scale` per summary (RFC 0401, ADR 0494), so NPE uses the same observation and model-discrepancy variances as ABC and history matching. On the toy with an unmodelled error, NPE without it fails simulation-based calibration and NPE with it passes.
 
 ### User and developer guides (#791)
 

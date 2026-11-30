@@ -1171,24 +1171,7 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
             let (s, Some(win)) = (state.borrow(), weak.upgrade()) else {
                 return;
             };
-            win.set_disk(s.disk_line().into());
-            win.set_disk_ok(s.disk_ok());
-            win.set_notice(s.rebuild_notice().unwrap_or_default().into());
-            win.set_can_build(s.can_build());
-            win.set_rows(model(
-                s.sources
-                    .iter()
-                    .map(|r| SetupRow {
-                        name: r.name.clone().into(),
-                        licence: r.licence.clone().into(),
-                        size: setup::size(r.bytes).into(),
-                        status: r.status().into(),
-                        manual_page: r.manual.as_ref().map_or("", |m| &m.page).into(),
-                        ready: r.state == setup::State::Verified,
-                        optional: r.optional,
-                    })
-                    .collect(),
-            ));
+            show_setup(&win, &s);
         }
     };
     paint();
@@ -1762,6 +1745,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     app.run()?;
     Ok(())
+}
+
+/// Paints the setup window from its model: disk line, rebuild notice and one row per source.
+fn show_setup(win: &SetupWindow, s: &setup::Setup) {
+    win.set_disk(s.disk_line().into());
+    win.set_disk_ok(s.disk_ok());
+    win.set_notice(s.rebuild_notice().unwrap_or_default().into());
+    win.set_can_build(s.can_build());
+    win.set_rows(model(
+        s.sources
+            .iter()
+            .map(|r| SetupRow {
+                name: r.name.clone().into(),
+                licence: r.licence.clone().into(),
+                size: ceteris_app::formats::size(r.bytes).into(),
+                status: r.status().into(),
+                manual_page: r.manual.as_ref().map_or("", |m| &m.page).into(),
+                ready: r.state == setup::State::Verified,
+                optional: r.optional,
+            })
+            .collect(),
+    ));
 }
 
 fn describe(

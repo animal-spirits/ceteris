@@ -11,11 +11,14 @@ use crate::ledger::AccountId;
 
 pub trait Real:
     Copy
+    + Default
     + core::fmt::Debug
     + Add<Output = Self>
     + Sub<Output = Self>
     + Mul<Output = Self>
     + Div<Output = Self>
+    + Mul<f64, Output = Self>
+    + Div<f64, Output = Self>
     + Neg<Output = Self>
     + AddAssign
     + Sum
@@ -34,6 +37,8 @@ pub trait Real:
     fn ln(self) -> Self;
     fn sqrt(self) -> Self;
     fn pow(self, e: Self) -> Self;
+    /// `self 2^n` by `libm::scalbn`, exact unless it leaves the normal range.
+    fn scalbn(self, n: i32) -> Self;
     /// `f64::max` on the values; the derivative is the chosen side's, held at its primal outcome.
     fn max(self, other: Self) -> Self;
     /// `f64::min` on the values, the chosen side's derivative, as for `max`.
@@ -104,6 +109,9 @@ impl Real for f64 {
     fn pow(self, e: Self) -> Self {
         libm::pow(self, e)
     }
+    fn scalbn(self, n: i32) -> Self {
+        libm::scalbn(self, n)
+    }
     fn max(self, other: Self) -> Self {
         f64::max(self, other)
     }
@@ -132,6 +140,12 @@ impl Real for f64 {
 pub struct Dual<const N: usize> {
     pub v: f64,
     pub d: [f64; N],
+}
+
+impl<const N: usize> Default for Dual<N> {
+    fn default() -> Self {
+        Self::cst(0.0)
+    }
 }
 
 impl<const N: usize> Dual<N> {
@@ -202,6 +216,27 @@ impl<const N: usize> Div for Dual<N> {
     }
 }
 
+/// By a constant: the tangents scale with it, and an infinite value gives no NaN tangent.
+impl<const N: usize> Mul<f64> for Dual<N> {
+    type Output = Self;
+    fn mul(self, c: f64) -> Self {
+        Self {
+            v: self.v * c,
+            d: self.d.map(|x| x * c),
+        }
+    }
+}
+
+impl<const N: usize> Div<f64> for Dual<N> {
+    type Output = Self;
+    fn div(self, c: f64) -> Self {
+        Self {
+            v: self.v / c,
+            d: self.d.map(|x| x / c),
+        }
+    }
+}
+
 impl<const N: usize> Neg for Dual<N> {
     type Output = Self;
     fn neg(self) -> Self {
@@ -253,6 +288,12 @@ impl<const N: usize> Real for Dual<N> {
             }
         }
         out
+    }
+    fn scalbn(self, n: i32) -> Self {
+        Self {
+            v: libm::scalbn(self.v, n),
+            d: self.d.map(|x| libm::scalbn(x, n)),
+        }
     }
     fn max(self, other: Self) -> Self {
         if other.v > self.v { other } else { self }
