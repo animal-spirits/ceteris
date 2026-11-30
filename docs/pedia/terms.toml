@@ -53,3 +53,55 @@ page = "§17.2"
 [[term]]
 name = "Pedia"
 page = "ADR 0158"
+
+[[term]]
+name = "Province"
+page = "§5.2"
+
+[[term]]
+name = "Freight cost"
+page = "§5.4"
+
+[[term]]
+name = "Output"
+page = "§7.2"
+
+[[term]]
+name = "Price"
+page = "§8.2"
+
+[[term]]
+name = "Net exports"
+page = "§8.3"
+
+[[term]]
+name = "Wage"
+page = "§8.7"
+
+[[term]]
+name = "Unemployment"
+page = "§6.3"
+
+[[term]]
+name = "Branch"
+page = "§14.1"
+
+[[term]]
+name = "Fork"
+page = "§14.1"
+
+[[term]]
+name = "Seek"
+page = "§14.3"
+
+[[term]]
+name = "Political"
+page = "§10.3"
+
+[[term]]
+name = "Terrain"
+page = "§5.1"
+
+[[term]]
+name = "Resources"
+page = "§5.1"

@@ -18,6 +18,7 @@ use ceteris_app::inspect;
 use ceteris_app::labels::Anchors;
 use ceteris_app::map::{Layer, Map, Picked, Style};
 use ceteris_app::modes::{self, Mode};
+use ceteris_app::pedia;
 use ceteris_app::session::Session;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
@@ -110,8 +111,31 @@ fn waker(app: &AppWindow) -> impl Fn() + Send + 'static {
 }
 
 /// The keymap's name for a key event's text (0188).
+/// Opens the pedia panel at page `id`, or at the term index for `None`.
+fn show_pedia(app: &AppWindow, id: Option<&str>) {
+    let Some(v) = pedia::view(id) else { return };
+    app.set_pedia_title(v.title.into());
+    app.set_pedia_body(v.body.into());
+    app.set_pedia_source(v.source.into());
+    let links = v
+        .links
+        .into_iter()
+        .map(|(label, page)| PediaLink {
+            label: label.into(),
+            page: page.into(),
+        })
+        .collect();
+    app.set_pedia_links(model(links));
+    app.set_pedia_open(true);
+}
+
 fn key_name(text: &str) -> String {
-    let named = [(Key::Space, "Space"), (Key::F5, "F5"), (Key::F10, "F10")];
+    let named = [
+        (Key::Space, "Space"),
+        (Key::F1, "F1"),
+        (Key::F5, "F5"),
+        (Key::F10, "F10"),
+    ];
     named
         .iter()
         .find(|(key, _)| text.chars().eq(std::iter::once(char::from(*key))))
@@ -495,6 +519,15 @@ impl State {
                 }
             }
             Command::ToggleBranches => app.set_branches_open(!app.get_branches_open()),
+            Command::TogglePedia => {
+                if app.get_pedia_open() {
+                    app.set_pedia_open(false);
+                } else {
+                    let hovered = app.global::<Pedia>().get_hovered();
+                    let id = pedia::term(&hovered).map(|p| p.id);
+                    show_pedia(app, id);
+                }
+            }
             Command::ZoomReset => {
                 let v = self.viewport;
                 if let Some(cam) = self.camera.as_mut() {
@@ -818,6 +851,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         s.borrow_mut().execute(&app, cmd);
         true
+    });
+
+    app.global::<Pedia>()
+        .on_tip(|term| pedia::tip(&term).into());
+    let weak = app.as_weak();
+    app.on_pedia_page(move |id| {
+        weak.upgrade().inspect(|a| show_pedia(a, Some(&id)));
     });
 
     let weak = app.as_weak();

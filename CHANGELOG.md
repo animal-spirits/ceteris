@@ -6,6 +6,10 @@
 
 - New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.
 
+### Inference diagnostics: SBC, stacking, causal validation (#754)
+
+- `ceteris_calibrate::inference` gains the ADR 0053 diagnostics (accepted by RFC 0375, `specs/inference/SPEC.md`): simulation-based calibration ranks with a chi-square uniformity test (Talts 2018), Bayesian stacking of held-out predictive densities with Bayesian-bootstrap standard errors (Yao 2018), and a causal-validation runner that scores difference in differences, synthetic control and shift-share against a known effect. Offline tools: no kernel, no run path, no golden moves. Synthetic control's placebo SE misses its pre-fixed bound on the toy panel (#763). NPE, learned summaries, robust inference, surrogates and regime scans: #764.
+
 ### Inference toolkit: emulators, history matching, Sobol, ABC-SMC (#224)
 
 - `ceteris_calibrate::inference` (spec 15.2, ADR 0113, `specs/inference/SPEC.md`): Gaussian-process emulators with fitted length scales, history matching by implausibility (cutoff 3), Sobol first and total indices (Saltelli 2010, Jansen 1999) and ABC-SMC with adaptive tolerances, all in Rust with Philox streams and fixed-slot reductions; every result has a SHA-256 digest that reproduces across runs and at 1 and 4 threads. Offline tools: no kernel, no run path, no golden moves. `examples/inference_toy.rs` runs the pipeline on the two-country toy world. NPE and the ADR 0053 diagnostics are not built.
