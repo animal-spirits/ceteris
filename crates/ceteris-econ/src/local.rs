@@ -5,7 +5,8 @@
 
 use rayon::prelude::*;
 
-use ceteris_core::ledger::Ledger;
+use ceteris_core::ledger::{AccountId, Ledger};
+use ceteris_core::real::{Dual, GoodsTangents, Real};
 use ceteris_core::rows::Rows;
 
 use crate::inputs::EconInputs;
@@ -17,28 +18,28 @@ use crate::world::{EconWorld, Layout};
 /// computed without cancelling, [`Province::uncovered`]), and the rest of the output pro rata to
 /// min(b, n), its stock covering the remainder. Where even the uncovered needs exceed the output
 /// (never at the chain's fills), they share it pro rata.
-fn split(rest: f64, users: &[(f64, f64, f64)], out: &mut [f64]) {
-    let need: f64 = users.iter().map(|u| u.0).sum();
-    if need <= rest {
+fn split<T: Real>(rest: T, users: &[(T, T, T)], out: &mut [T]) {
+    let need: T = users.iter().map(|u| u.0).sum();
+    if need.value() <= rest.value() {
         for (o, u) in out.iter_mut().zip(users) {
             *o = u.0;
         }
         return;
     }
-    let uncovered: f64 = users.iter().map(|u| u.1).sum();
-    if uncovered >= rest {
+    let uncovered: T = users.iter().map(|u| u.1).sum();
+    if uncovered.value() >= rest.value() {
         // uncovered = 0 here means rest = 0: stocks cover every need and nothing is drawn
-        let share = if uncovered > 0.0 {
+        let share = if uncovered.value() > 0.0 {
             rest / uncovered
         } else {
-            0.0
+            T::cst(0.0)
         };
         for (o, u) in out.iter_mut().zip(users) {
             *o = u.1 * share;
         }
         return;
     }
-    let usable: f64 = users.iter().map(|&(n, _, b)| b.min(n)).sum();
+    let usable: T = users.iter().map(|&(n, _, b)| b.min(n)).sum();
     let extra = (rest - uncovered) / usable;
     for (o, &(n, u, b)) in out.iter_mut().zip(users) {
         *o = u + extra * b.min(n);
@@ -48,26 +49,71 @@ fn split(rest: f64, users: &[(f64, f64, f64)], out: &mut [f64]) {
 /// A province's enterprises as the chain sees them, by position in the province, over the
 /// local goods in good order (index j is local good `traded + j`). Built by
 /// [`Province::new`] or [`Province::from_parts`], which cache each user's floors; a province
-/// whose `cap`, `coef` or `stock` is changed afterwards needs [`Province::rebuilt`].
+/// whose `cap`, `coef` or `stock` is changed afterwards needs [`Province::rebuilt`]. Generic
+/// over [`Real`] (ADR 0475) for the outputs and draws of a gradient run at fills whose tangents
+/// [`fill_tangents`] gives; [`fills`] itself runs on `f64`.
 #[derive(Clone, Debug)]
-pub struct Province {
+pub struct Province<T: Real = f64> {
     /// Output capped by capacity and traded input stocks.
-    pub cap: Vec<f64>,
+    pub cap: Vec<T>,
     /// Coefficients of the local goods; 0 for an enterprise's own good, which its own
     /// output serves first.
     pub coef: Rows<f64>,
-    pub stock: Rows<f64>,
+    pub stock: Rows<T>,
     pub producer: Vec<Option<usize>>,
     /// The producer's own coefficient of each local good.
     pub own: Vec<f64>,
     /// Each user's [`Province::floor`] of each local good, from `cap`, `coef` and `stock` when
     /// the province is built.
-    floors: Rows<f64>,
+    floors: Rows<T>,
 }
 
 impl Province {
     /// The province's enterprises from the ledger, `cap` their capped outputs.
     pub fn new(inp: &EconInputs, lay: &Layout, ledger: &Ledger, i: usize, cap: &[f64]) -> Self {
+        Province::with_holdings(inp, lay, |a, k| ledger.goods(a, k), i, cap)
+    }
+
+    /// This province with its quantities as constants of `U`.
+    pub fn lift<U: Real>(&self) -> Province<U> {
+        let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect::<Vec<U>>();
+        Province {
+            cap: c(&self.cap),
+            coef: self.coef.clone(),
+            stock: Rows::from_flat(c(self.stock.as_flat()), self.stock.width()),
+            producer: self.producer.clone(),
+            own: self.own.clone(),
+            floors: Rows::from_flat(c(self.floors.as_flat()), self.floors.width()),
+        }
+    }
+
+    /// The fill of good j at which user `u`'s deficit through j reaches `d`, its smallest
+    /// deficit through its other goods (ADR 0093, amendment of 2026-10-30): d / (1 - s_j). None
+    /// where j never binds it below 1 (its stock covers the whole need, or d is that of a level
+    /// of 1) or never does (d <= 0: its stock covers it whatever j's fill).
+    fn crossing(&self, u: usize, j: usize, d: f64) -> Option<f64> {
+        let s = self.floor(u, j);
+        (s < 1.0 && d > 0.0 && d < 1.0 - s).then(|| d / (1.0 - s))
+    }
+
+    /// Whether good j fits at fills f and their outputs y: the first of [`Province::balance`] is
+    /// at most the second.
+    fn fits(&self, j: usize, f: &[f64], y: &[f64], users: &mut Vec<(f64, f64, f64)>) -> bool {
+        let (uncovered, rest) = self.balance(j, f, y, users);
+        uncovered <= rest
+    }
+}
+
+impl<T: Real> Province<T> {
+    /// The province's enterprises, `held(account, good)` their holdings and `cap` their capped
+    /// outputs.
+    pub fn with_holdings(
+        inp: &EconInputs,
+        lay: &Layout,
+        held: impl Fn(AccountId, usize) -> T,
+        i: usize,
+        cap: &[T],
+    ) -> Self {
         let ents = lay.enterprises(i);
         let first = ents.start;
         let local = inp.goods.local_goods();
@@ -96,7 +142,7 @@ impl Province {
                 ents.clone().map(|e| {
                     local
                         .clone()
-                        .map(|k| ledger.goods(lay.accounts.enterprise[e], k))
+                        .map(|k| held(lay.accounts.enterprise[e], k))
                         .collect::<Vec<_>>()
                 }),
             ),
@@ -108,9 +154,9 @@ impl Province {
     /// A province from its enterprises' capped outputs, local coefficients and stocks, the
     /// producer of each local good and its own coefficient.
     pub fn from_parts(
-        cap: Vec<f64>,
+        cap: Vec<T>,
         coef: Rows<f64>,
-        stock: Rows<f64>,
+        stock: Rows<T>,
         producer: Vec<Option<usize>>,
         own: Vec<f64>,
     ) -> Self {
@@ -143,7 +189,7 @@ impl Province {
     }
 
     /// The share s of user `u`'s need of good j at capacity that its stock covers ([`floor_of`]).
-    fn floor(&self, u: usize, j: usize) -> f64 {
+    fn floor(&self, u: usize, j: usize) -> T {
         self.floors[u][j]
     }
 
@@ -151,45 +197,45 @@ impl Province {
     /// the share of its capped output that good j allows, its stock covering s of its need and
     /// the fill x of the rest. 1 at x = 1 exactly; monotone in x as evaluated (a constant plus a
     /// constant times x, then a min with 1).
-    fn level(&self, u: usize, j: usize, x: f64) -> f64 {
-        let s = self.floor(u, j);
-        if x >= 1.0 || s >= 1.0 {
-            1.0
+    fn level(&self, u: usize, j: usize, x: T) -> T {
+        let (s, one) = (self.floor(u, j), T::cst(1.0));
+        if x.value() >= 1.0 || s.value() >= 1.0 {
+            one
         } else {
-            (s + (1.0 - s) * x).min(1.0)
+            (s + (one - s) * x).min(one)
         }
     }
 
     /// Smallest level of enterprise `u`'s local inputs at fills `f`, 1 if it uses none.
-    fn least(&self, u: usize, f: &[f64]) -> f64 {
+    fn least(&self, u: usize, f: &[T]) -> T {
         (0..self.n_local())
             .filter(|&j| self.coef[u][j] > 0.0)
-            .fold(1.0, |m, j| m.min(self.level(u, j, f[j])))
+            .fold(T::cst(1.0), |m, j| m.min(self.level(u, j, f[j])))
     }
 
     /// User `u`'s deficit of good j through its input k at fill x: its level of k less its floor
     /// of j, G_k(x) - s_j, the share of its capped output beyond what its stock of j covers where
     /// k binds it. Written so that it does not cancel: (1 - s_j) x for k = j, and
     /// (s_k - s_j) + (1 - s_k) x otherwise (at most 1 - s_j, which it is at a level of 1).
-    fn deficit(&self, u: usize, j: usize, k: usize, x: f64) -> f64 {
-        let sj = self.floor(u, j);
+    fn deficit(&self, u: usize, j: usize, k: usize, x: T) -> T {
+        let (sj, one) = (self.floor(u, j), T::cst(1.0));
         if k == j {
-            return (1.0 - sj) * x.min(1.0);
+            return (one - sj) * x.min(one);
         }
         let sk = self.floor(u, k);
-        if x >= 1.0 || sk >= 1.0 {
-            1.0 - sj
+        if x.value() >= 1.0 || sk.value() >= 1.0 {
+            one - sj
         } else {
-            ((sk - sj) + (1.0 - sk) * x).min(1.0 - sj)
+            ((sk - sj) + (one - sk) * x).min(one - sj)
         }
     }
 
     /// User `u`'s smallest deficit of good j ([`Province::deficit`]) through its local inputs
     /// other than j at fills `f`: 1 - s_j where every other level is 1 or it uses no other.
-    fn other(&self, u: usize, j: usize, f: &[f64]) -> f64 {
+    fn other(&self, u: usize, j: usize, f: &[T]) -> T {
         (0..self.n_local())
             .filter(|&k| k != j && self.coef[u][k] > 0.0)
-            .fold(1.0 - self.floor(u, j), |d, k| {
+            .fold(T::cst(1.0) - self.floor(u, j), |d, k| {
                 d.min(self.deficit(u, j, k, f[k]))
             })
     }
@@ -198,28 +244,19 @@ impl Province {
     /// its smallest level, as coef cap max(min_k deficit_k, 0): coef cap G - b would cancel to
     /// the rounding of b where the user runs mostly on its stock (a small fill), and the jumps
     /// could not follow a collapse there.
-    fn uncovered(&self, u: usize, j: usize, f: &[f64]) -> f64 {
-        let a = self.coef[u][j] * self.cap[u];
-        if a == 0.0 {
-            return 0.0;
+    fn uncovered(&self, u: usize, j: usize, f: &[T]) -> T {
+        let a = T::cst(self.coef[u][j]) * self.cap[u];
+        if a.value() == 0.0 {
+            return T::cst(0.0);
         }
         a * self
             .deficit(u, j, j, f[j])
             .min(self.other(u, j, f))
-            .max(0.0)
-    }
-
-    /// The fill of good j at which user `u`'s deficit through j reaches `d`, its smallest
-    /// deficit through its other goods (ADR 0093, amendment of 2026-10-30): d / (1 - s_j). None
-    /// where j never binds it below 1 (its stock covers the whole need, or d is that of a level
-    /// of 1) or never does (d <= 0: its stock covers it whatever j's fill).
-    fn crossing(&self, u: usize, j: usize, d: f64) -> Option<f64> {
-        let s = self.floor(u, j);
-        (s < 1.0 && d > 0.0 && d < 1.0 - s).then(|| d / (1.0 - s))
+            .max(T::cst(0.0))
     }
 
     /// Outputs at fills `f`: Y_e = cap_e min_k G_ek(F_k) over the local goods e uses.
-    pub fn outputs(&self, f: &[f64], y: &mut Vec<f64>) {
+    pub fn outputs(&self, f: &[T], y: &mut Vec<T>) {
         y.clear();
         y.extend((0..self.cap.len()).map(|u| self.cap[u] * self.least(u, f)));
     }
@@ -227,13 +264,13 @@ impl Province {
     /// Output left for the users of good j, its users as (need, uncovered need, stock), at fills
     /// f and their outputs y. A user without stock has its whole need uncovered, as before the
     /// stock floor; any other's uncovered need is [`Province::uncovered`], at most its need.
-    fn users(&self, j: usize, f: &[f64], y: &[f64], out: &mut Vec<(f64, f64, f64)>) -> f64 {
+    fn users(&self, j: usize, f: &[T], y: &[T], out: &mut Vec<(T, T, T)>) -> T {
         out.clear();
         for (u, &yu) in y.iter().enumerate() {
-            let need = self.coef[u][j] * yu;
-            if need > 0.0 {
+            let need = T::cst(self.coef[u][j]) * yu;
+            if need.value() > 0.0 {
                 let b = self.stock[u][j];
-                let uncovered = if b == 0.0 {
+                let uncovered = if b.value() == 0.0 {
                     need
                 } else {
                     self.uncovered(u, j, f).min(need)
@@ -241,43 +278,135 @@ impl Province {
                 out.push((need, uncovered, b));
             }
         }
-        self.producer[j].map_or(0.0, |p| (1.0 - self.own[j]) * y[p])
+        self.producer[j].map_or(T::cst(0.0), |p| T::cst(1.0 - self.own[j]) * y[p])
     }
 
     /// What good j's users' stocks cannot cover, sum of [`Province::uncovered`], and the output
     /// its producer leaves, at fills f and their outputs y.
-    fn balance(
-        &self,
-        j: usize,
-        f: &[f64],
-        y: &[f64],
-        users: &mut Vec<(f64, f64, f64)>,
-    ) -> (f64, f64) {
+    fn balance(&self, j: usize, f: &[T], y: &[T], users: &mut Vec<(T, T, T)>) -> (T, T) {
         let rest = self.users(j, f, y, users);
         (users.iter().map(|u| u.1).sum(), rest)
     }
 
-    /// Whether good j fits at fills f and their outputs y: the first of [`Province::balance`] is
-    /// at most the second.
-    fn fits(&self, j: usize, f: &[f64], y: &[f64], users: &mut Vec<(f64, f64, f64)>) -> bool {
-        let (uncovered, rest) = self.balance(j, f, y, users);
-        uncovered <= rest
+    /// [`Province::balance`] at fills `f` and their outputs: equal where good j binds.
+    fn balance_at(&self, j: usize, f: &[T]) -> (T, T) {
+        let (mut y, mut users) = (Vec::new(), Vec::new());
+        self.outputs(f, &mut y);
+        self.balance(j, f, &y, &mut users)
+    }
+
+    /// The first of [`Province::balance_at`] less its second.
+    fn shortfall(&self, j: usize, f: &[T]) -> T {
+        let (uncovered, rest) = self.balance_at(j, f);
+        uncovered - rest
     }
 }
 
 /// The share s of a user's need of a good at capacity, coef cap, that its stock b covers, in
 /// [0, 1] (1 where the stock covers all of it, or the need is 0). Rounded down until the need at
 /// output cap s, as [`Province::users`] evaluates it, is at most the stock, so that at fill 0 the
-/// user's uncovered need is exactly 0.
-fn floor_of(cap: f64, coef: f64, b: f64) -> f64 {
-    if b >= coef * cap {
-        return 1.0;
+/// user's uncovered need is exactly 0. Its tangents are those of b / (coef cap), the rounding
+/// held.
+fn floor_of<T: Real>(cap: T, coef: f64, b: T) -> T {
+    let (c, bv) = (cap.value(), b.value());
+    if bv >= coef * c {
+        return T::cst(1.0);
     }
-    let mut s = b / (coef * cap);
-    while s > 0.0 && coef * (cap * s) > b {
+    let mut s = bv / (coef * c);
+    while s > 0.0 && coef * (c * s) > bv {
         s = s.next_down();
     }
-    s
+    if T::TANGENTS {
+        (b / (T::cst(coef) * cap)).with_value(s)
+    } else {
+        T::cst(s)
+    }
+}
+
+/// Relative gap between a binding good's uncovered need and the output left for it below which
+/// [`fill_tangents`] takes the two as equal: far above the rounding [`descend`] leaves (an ulp of
+/// the fill) and [`FIT`].
+pub(crate) const TIGHT: f64 = 1e-9;
+
+/// Tangents of the chain's fills `f` of province `p` in a gradient run, `pt` the same province
+/// with its quantities' tangents (ADR 0475): by the implicit function theorem on the pieces at
+/// `f`, each min and max held at its primal outcome. A good with fill strictly between 0 and 1
+/// binds, its [`Province::shortfall`] 0; the Jacobian of the binding shortfalls in their fills
+/// comes from one-slot duals, and the fills' tangents solve J dF = -dr. A good at fill 0 or 1,
+/// and every good where J is singular, keeps its fill as a constant.
+///
+/// Panics where a good's fill stops strictly between 0 and 1 with output to spare (its
+/// shortfall beyond [`TIGHT`]): the fills only fall, so such a fill is where an earlier pass
+/// left it, and its tangents are those of that pass, which the final fills do not give (#854).
+pub fn fill_tangents<T: Real>(p: &Province, pt: &Province<T>, f: &[f64]) -> Vec<T> {
+    let mut out: Vec<T> = f.iter().map(|&x| T::cst(x)).collect();
+    let bind: Vec<usize> = (0..f.len()).filter(|&j| f[j] > 0.0 && f[j] < 1.0).collect();
+    if bind.is_empty() {
+        return out;
+    }
+    for &j in &bind {
+        let (uncovered, rest) = p.balance_at(j, f);
+        assert!(
+            (uncovered - rest).abs() <= TIGHT * (uncovered + rest),
+            "a gradient run's chain: local good {j} stops at fill {} with output to spare \
+             (uncovered {uncovered}, left {rest}); its tangents need the passes that set it (#854)",
+            f[j]
+        );
+    }
+    let pd: Province<Dual<1>> = p.lift();
+    let at: Vec<Dual<1>> = f.iter().map(|&x| Dual::cst(x)).collect();
+    let mut jac: Vec<Vec<f64>> = vec![vec![0.0; bind.len()]; bind.len()];
+    for (c, &k) in bind.iter().enumerate() {
+        let mut fd = at.clone();
+        fd[k] = Dual::var(f[k], 0);
+        for (r, &j) in bind.iter().enumerate() {
+            jac[r][c] = pd.shortfall(j, &fd).d[0];
+        }
+    }
+    let mut rhs: Vec<T> = bind
+        .iter()
+        .map(|&j| -pt.shortfall(j, &out).tangent())
+        .collect();
+    if solve(&mut jac, &mut rhs) {
+        for (r, &j) in bind.iter().enumerate() {
+            out[j] = (out[j] + rhs[r]).with_value(f[j]);
+        }
+    }
+    out
+}
+
+/// Solves `a x = b` in place by Gaussian elimination with partial pivoting, `b` holding the
+/// tangents; false, with `b` unspecified, where a pivot is below 1e-12 of `a`'s largest entry.
+fn solve<T: Real>(a: &mut [Vec<f64>], b: &mut [T]) -> bool {
+    let n = b.len();
+    let scale = a.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
+    for c in 0..n {
+        let p = (c..n)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .expect("a column below the diagonal");
+        if a[p][c].abs() <= 1e-12 * scale {
+            return false;
+        }
+        a.swap(c, p);
+        b.swap(c, p);
+        for r in c + 1..n {
+            let (top, below) = a.split_at_mut(r);
+            let (pivot, row) = (&top[c], &mut below[0]);
+            let m = row[c] / pivot[c];
+            for (x, &y) in row[c..].iter_mut().zip(&pivot[c..]) {
+                *x -= m * y;
+            }
+            b[r] = b[r] - T::cst(m) * b[c];
+        }
+    }
+    for c in (0..n).rev() {
+        let mut x = b[c];
+        for k in c + 1..n {
+            x = x - T::cst(a[c][k]) * b[k];
+        }
+        b[c] = x / T::cst(a[c][c]);
+    }
+    true
 }
 
 /// Working buffers of [`fills`].
@@ -1154,53 +1283,80 @@ pub struct Fills {
 /// unresolved ([`Fills::stalled`]).
 ///
 /// `produced` and `from_output` are the province's rows of `Scratch::produced` and
-/// `Scratch::from_output`; no other province's state is read or written.
-pub fn chain(
+/// `Scratch::from_output`; no other province's state is read or written. In a gradient run
+/// (`goods_t` the goods shadow) the fills are those of the values and their tangents
+/// [`fill_tangents`], and the outputs and draws carry them.
+pub fn chain<T: Real>(
     inp: &EconInputs,
     lay: &Layout,
     ledger: &Ledger,
+    goods_t: Option<&GoodsTangents<T>>,
     i: usize,
-    produced: &mut [f64],
-    from_output: &mut [f64],
+    produced: &mut [T],
+    from_output: &mut [T],
 ) -> (usize, bool) {
-    let province = Province::new(inp, lay, ledger, i, produced);
+    let province = Province::new(inp, lay, ledger, i, &T::values(produced));
     let Fills {
         fills: f,
         passes,
         stalled,
         ..
     } = fills(&province);
+    let ng = inp.n_goods();
+    if T::TANGENTS {
+        let held = |a, k| GoodsTangents::held(goods_t, a, k, ledger.goods(a, k));
+        let pt = Province::with_holdings(inp, lay, held, i, produced);
+        let ft = fill_tangents(&province, &pt, &f);
+        draw(&pt, &ft, inp, ng, produced, from_output, |x| x);
+    } else {
+        draw(&province, &f, inp, ng, produced, from_output, T::cst);
+    }
+    (passes, stalled)
+}
+
+/// The outputs of province `p` at fills `f` into `produced`, and each user's draw of each local
+/// good from this tick's output ([`split`]) into `from_output`, through `to`.
+fn draw<U: Real, T: Real>(
+    p: &Province<U>,
+    f: &[U],
+    inp: &EconInputs,
+    ng: usize,
+    produced: &mut [T],
+    from_output: &mut [T],
+    to: impl Fn(U) -> T,
+) {
     let mut y = Vec::new();
-    province.outputs(&f, &mut y);
+    p.outputs(f, &mut y);
     let mut users = Vec::new();
     let mut draws = Vec::new();
-    let ng = inp.n_goods();
     for (j, k) in inp.goods.local_goods().enumerate() {
-        let rest = province.users(j, &f, &y, &mut users);
-        draws.resize(users.len(), 0.0);
+        let rest = p.users(j, f, &y, &mut users);
+        draws.resize(users.len(), U::cst(0.0));
         split(rest, &users, &mut draws);
         let mut d = draws.iter();
         for (u, &yu) in y.iter().enumerate() {
-            from_output[u * ng + k] = if Some(u) == province.producer[j] {
-                province.own[j] * yu
-            } else if province.coef[u][j] * yu > 0.0 {
+            from_output[u * ng + k] = to(if Some(u) == p.producer[j] {
+                U::cst(p.own[j]) * yu
+            } else if (U::cst(p.coef[u][j]) * yu).value() > 0.0 {
                 *d.next().expect("one draw per user")
             } else {
-                0.0
-            };
+                U::cst(0.0)
+            });
         }
     }
-    produced.copy_from_slice(&y);
-    (passes, stalled)
+    for (o, yu) in produced.iter_mut().zip(y) {
+        *o = to(yu);
+    }
 }
 
 /// [`chain`] for every province, in parallel: `Scratch::produced` from the capped outputs to
 /// the outputs, `Scratch::from_output`, `Scratch::chain_iterations` and `Scratch::chain_stalled`.
-pub fn chain_all(w: &mut EconWorld) {
+pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (inp, lay, ledger) = (&*w.inputs, &*w.layout, &w.ledger);
+    let goods_t = w.goods_t.as_ref();
     let sc = &mut w.scratch;
-    let mut produced: &mut [f64] = &mut sc.produced;
-    let mut from_output: &mut [f64] = &mut sc.from_output;
+    let mut produced: &mut [T] = &mut sc.produced;
+    let mut from_output: &mut [T] = &mut sc.from_output;
     let mut rows = Vec::with_capacity(inp.n_provinces());
     for i in 0..inp.n_provinces() {
         let n = lay.enterprises(i).len();
@@ -1217,7 +1373,7 @@ pub fn chain_all(w: &mut EconWorld) {
         .into_par_iter()
         .enumerate()
         .for_each(|(i, (iterations, stalled, (p, f)))| {
-            let (passes, stall) = chain(inp, lay, ledger, i, p, f);
+            let (passes, stall) = chain(inp, lay, ledger, goods_t, i, p, f);
             (*iterations, *stalled) = (passes as u32, stall);
         });
 }
@@ -1541,5 +1697,98 @@ mod tests {
         );
         let out = fills(&p);
         assert!(out.passes <= PASS_CAP, "{out:?}");
+    }
+
+    /// [`fill_tangents`] against central differences of [`fills`] in each capped output and
+    /// each nonzero stock of a province with local goods 0 and 1, both made with no own use.
+    fn check_fill_tangents(cap: Vec<f64>, coef: Vec<[f64; 2]>, stock: Vec<[f64; 2]>) {
+        let build = |cap: &[f64], stock: &[[f64; 2]]| {
+            parts(
+                cap.to_vec(),
+                coef.clone(),
+                stock.to_vec(),
+                [Some(0), Some(1)],
+                [0.0, 0.0],
+            )
+        };
+        let p = build(&cap, &stock);
+        let f = fills(&p).fills;
+        assert!(f.iter().all(|&x| x > 0.0 && x < 1.0), "{f:?}");
+        let n = cap.len();
+        for which in 0..3 * n {
+            fn slot<'a>(which: usize, c: &'a mut [f64], s: &'a mut [[f64; 2]]) -> &'a mut f64 {
+                let n = c.len();
+                if which < n {
+                    &mut c[which]
+                } else {
+                    &mut s[(which - n) / 2][(which - n) % 2]
+                }
+            }
+            let x = *slot(which, &mut cap.clone(), &mut stock.clone());
+            if x == 0.0 {
+                continue;
+            }
+            let bumped = |h: f64| {
+                let (mut c, mut s) = (cap.clone(), stock.clone());
+                *slot(which, &mut c, &mut s) += h;
+                fills(&build(&c, &s)).fills
+            };
+            let h = 1e-6 * x;
+            let (up, dn) = (bumped(h), bumped(-h));
+            let seed =
+                |v: f64, at: bool| -> Dual<1> { if at { Dual::var(v, 0) } else { Dual::cst(v) } };
+            let cap_d = cap
+                .iter()
+                .enumerate()
+                .map(|(u, &v)| seed(v, u == which))
+                .collect();
+            let stock_d = stock
+                .iter()
+                .enumerate()
+                .flat_map(|(u, r)| r.iter().enumerate().map(move |(j, &v)| (u, j, v)))
+                .map(|(u, j, v)| seed(v, which >= n && which - n == 2 * u + j))
+                .collect();
+            let pt = Province::from_parts(
+                cap_d,
+                Rows::from_rows(2, coef.iter().map(|r| r.as_slice())),
+                Rows::from_flat(stock_d, 2),
+                vec![Some(0), Some(1)],
+                vec![0.0, 0.0],
+            );
+            let ft = fill_tangents(&p, &pt, &f);
+            for j in 0..2 {
+                let fd = (up[j] - dn[j]) / (2.0 * h);
+                assert_eq!(ft[j].v.to_bits(), f[j].to_bits());
+                assert!(
+                    (ft[j].d[0] - fd).abs() <= 1e-6 * (1.0 + fd.abs()),
+                    "input {which} good {j}: dual {} fd {fd}",
+                    ft[j].d[0]
+                );
+            }
+        }
+    }
+
+    /// Both goods bind tight: good 1's producer uses good 0, so good 1's fill moves with good
+    /// 0's, and each good has a user of its own.
+    #[test]
+    fn fill_tangents_match_central_differences() {
+        check_fill_tangents(
+            vec![10.0, 8.0, 30.0, 30.0],
+            vec![[0.0, 0.0], [0.3, 0.0], [0.5, 0.0], [0.0, 0.4]],
+            vec![[0.0, 0.0], [0.4, 0.0], [2.0, 0.0], [0.0, 1.0]],
+        );
+    }
+
+    /// Each producer uses the other's good and a third enterprise uses both: good 0's fill stops
+    /// at 0.398 with output to spare once good 1's fill falls below it, so its tangents are
+    /// those of an earlier pass (#854), and a gradient run refuses it.
+    #[test]
+    #[should_panic(expected = "with output to spare")]
+    fn fill_tangents_refuse_a_fill_frozen_above_its_balance() {
+        check_fill_tangents(
+            vec![10.0, 8.0, 30.0],
+            vec![[0.0, 0.2], [0.3, 0.0], [0.5, 0.4]],
+            vec![[0.0, 0.5], [0.4, 0.0], [2.0, 1.0]],
+        );
     }
 }
