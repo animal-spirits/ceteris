@@ -20,7 +20,7 @@ use rayon::prelude::*;
 
 use ceteris_core::entity::EntityId;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
-use ceteris_core::real::{GoodsTangents, Real};
+use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::{Cadence, Ctx, Schedule, SystemDef, SystemId};
@@ -945,31 +945,34 @@ pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 /// shortage cut the next order and the next output; a fixed target that counts goods on order
 /// cannot hold a month in transit. Traded orders are spending, units times q_d, so the units
 /// ordered are the units that arrive; local orders are units at the province market.
-pub fn demand(w: &mut EconWorld) {
+pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
     w.refresh_price_index();
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let n_pops = inp.n_pops();
-    let r = rho(w.params.sigma_fl);
+    let zero = T::cst(0.0);
+    let r = rho(T::cst(w.params.sigma_fl));
     // households choose at the buyer price, market price plus the energy wedge (system 233)
     let buyer_index = w.energy.as_ref().map(|p| {
         let mut v = w.price_index.clone();
         for i in 0..inp.n_provinces() {
             let wedges = &p.countries[inp.country_of(i)];
             for (&g, &wedge) in p.goods.iter().zip(&wedges.wedge) {
-                v[i * ng + g] += to_numeraire(wedge as i64);
+                v[i * ng + g] += T::cst(to_numeraire(wedge as i64));
             }
         }
         v
     });
     let sc = &mut w.scratch;
     let (ledger, params, index) = (&w.ledger, &w.params, &w.price_index);
+    let (balance_t, goods_t) = (w.balance_t.as_ref(), w.goods_t.as_ref());
+    let money_of = |a| BalanceTangents::held(balance_t, a, to_numeraire(ledger.money(a)));
     let row = |i: usize| &index[i * ng..(i + 1) * ng];
     let buyer = buyer_index.as_deref().unwrap_or(index);
     let buyer_row = |i: usize| &buyer[i * ng..(i + 1) * ng];
     // the price-only part of PIGL once per province, for all its pops
-    let at: Vec<PiglAt> = (0..inp.n_provinces())
+    let at: Vec<PiglAt<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| lay.pigl_at(inp, params, i, buyer_row(i)))
         .collect();
@@ -980,19 +983,19 @@ pub fn demand(w: &mut EconWorld) {
         .for_each(|(k, (x, spend))| {
             let i = inp.pops.province[k] as usize;
             let prices = row(i);
-            let money = to_numeraire(ledger.money(acc.pop[k]));
-            lay.pop_demand_at(inp, k, &at[i], buyer_row(i), money, x);
+            lay.pop_demand_at(inp, k, &at[i], buyer_row(i), money_of(acc.pop[k]), x);
             for g in 0..ng {
-                spend[g] = if g < nt && x[g] > 0.0 {
+                spend[g] = if g < nt && x[g].value() > 0.0 {
                     x[g] * prices[g]
                 } else {
-                    0.0
+                    zero
                 };
             }
         });
     let (pipeline, lead) = (&w.pipeline, &sc.lead);
     let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
     let credit = w.trade.anchor.is_some_and(|a| a.e3);
+    let employment = &w.employment;
     sc.ent_order
         .par_chunks_mut(ng)
         .zip(sc.ent_spend.par_chunks_mut(ng))
@@ -1001,8 +1004,9 @@ pub fn demand(w: &mut EconWorld) {
             let ent = &inp.enterprises;
             let i = ent.province[e] as usize;
             let (prices, s_l, (a, l0)) = (row(i), inp.ent_s_l(e), tech(inp, drift, kfac, e));
-            let output = |l: f64| value_added(a, ent.va0[e], l0, s_l, r, l) / lay.a_va[e];
-            let capacity = output(w.employment[e]);
+            let (a, va0, l0, s_l) = (T::cst(a), T::cst(ent.va0[e]), T::cst(l0), T::cst(s_l));
+            let output = |l: T| value_added(a, va0, l0, s_l, r, l) / lay.a_va[e];
+            let capacity = output(employment[e]);
             let free = if short[e] != 0 {
                 output(notional[e])
             } else {
@@ -1011,35 +1015,35 @@ pub fn demand(w: &mut EconWorld) {
             for k in 0..ng {
                 let a = lay.coef[e][k];
                 let order = if a > 0.0 {
-                    let held = ledger.goods(acc.enterprise[e], k);
+                    let account = acc.enterprise[e];
+                    let held = GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
                     let on_order = pipeline.on_order(n_pops + e, k);
-                    let target = 1.0 + COVER + lead[i * ng + k];
+                    let target = T::cst(1.0 + COVER) + lead[i * ng + k];
                     let plan = if short[e] & 1 << k != 0 {
                         free
                     } else {
                         capacity
                     };
-                    (target * a * plan - held - on_order).max(0.0)
+                    (target * a * plan - held - on_order).max(zero)
                 } else {
-                    0.0
+                    zero
                 };
                 orders[k] = order;
-                spend[k] = if k < nt && order > 0.0 && prices[k].is_finite() {
+                spend[k] = if k < nt && order.value() > 0.0 && prices[k].is_finite() {
                     order * prices[k]
                 } else {
-                    0.0
+                    zero
                 };
             }
             // E3 package: traded input spending within cash plus a credit line of one loss cap (P148)
             if credit {
-                let cost: f64 = spend[..nt].iter().sum();
-                let budget = (to_numeraire(ledger.money(acc.enterprise[e]))
-                    + to_numeraire(lay.ent_loss_cap[e]))
-                .max(0.0);
-                if cost > budget {
+                let cost: T = spend[..nt].iter().copied().sum();
+                let cap = T::cst(to_numeraire(lay.ent_loss_cap[e]));
+                let budget = (money_of(acc.enterprise[e]) + cap).max(zero);
+                if cost.value() > budget.value() {
                     let s = budget / cost;
-                    orders[..nt].iter_mut().for_each(|o| *o *= s);
-                    spend[..nt].iter_mut().for_each(|x| *x *= s);
+                    orders[..nt].iter_mut().for_each(|o| *o = *o * s);
+                    spend[..nt].iter_mut().for_each(|x| *x = *x * s);
                 }
             }
         });
@@ -3197,6 +3201,151 @@ mod tests {
                 params.frictionless || moved[1] > 0,
                 "expected inflation moves wages"
             );
+        }
+    }
+
+    /// E3's price refresh in a gradient run: the delivered price index and the lead of every
+    /// cell follow a traded market's posted price as central differences of the release code,
+    /// and keep its values bit for bit.
+    #[test]
+    fn dual_price_refresh_matches_central_differences() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_core::real::Dual;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        fn refreshed<T: Real + Send + Sync>(w: &mut EconWorld<T>) -> Vec<T> {
+            w.refresh_price_index();
+            let index = w.price_index.iter().filter(|x| x.is_finite());
+            index.chain(&w.scratch.lead).copied().collect()
+        }
+
+        let mut sim = EconWorld::sim(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world().clone();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        let cell = (0..w.markets.price.len())
+            .find(|&c| c % ng < nt && w.markets.active[c])
+            .expect("an active traded market");
+        let p = w.markets.price[cell];
+        let at = |p: f64| {
+            let mut f = w.clone();
+            f.markets.price[cell] = p;
+            refreshed(&mut f)
+        };
+        let mut d = w.lift::<Dual<1>>();
+        d.markets.price[cell] = Dual::var(p, 0);
+        let dual = refreshed(&mut d);
+        let release = at(p);
+        assert_eq!(dual.len(), release.len());
+        for (x, y) in dual.iter().zip(&release) {
+            assert_eq!(x.v.to_bits(), y.to_bits());
+        }
+        let h = 1e-6 * p;
+        let (up, down) = (at(p + h), at(p - h));
+        let scale = release.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        assert!(
+            dual.iter().any(|x| x.d[0] != 0.0),
+            "the price moves nothing"
+        );
+        for (i, x) in dual.iter().enumerate() {
+            let fd = (up[i] - down[i]) / (2.0 * h);
+            let tol = 1e-6 * fd.abs().max(x.d[0].abs()) + 1e-8 * scale / p;
+            assert!(
+                (x.d[0] - fd).abs() <= tol,
+                "output {i}: dual {} vs {fd}",
+                x.d[0]
+            );
+        }
+    }
+
+    /// E3's tangents against central differences: pop and enterprise demand, orders and
+    /// spending, and local market demand in an active traded price and an enterprise's employment.
+    /// Orders sitting exactly at the zero clip are one-sided and skipped, and must stay rare.
+    #[test]
+    fn dual_demand_matches_central_differences() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_core::real::Dual;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        fn demanded<T: Real + Send + Sync>(w: &mut EconWorld<T>) -> Vec<T> {
+            demand(w);
+            let sc = &w.scratch;
+            [
+                &sc.pop_demand,
+                &sc.pop_spend,
+                &sc.ent_order,
+                &sc.ent_spend,
+                &w.markets.demand,
+            ]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect()
+        }
+
+        let mut sim = EconWorld::sim(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world().clone();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        let cell = (0..w.markets.price.len())
+            .find(|&c| c % ng < nt && w.markets.active[c])
+            .expect("an active traded market");
+        let e = (0..w.employment.len())
+            .find(|&e| w.employment[e] > 0.0)
+            .expect("an employing enterprise");
+        let base = [w.markets.price[cell], w.employment[e]];
+        let at = |x: [f64; 2]| {
+            let mut f = w.clone();
+            f.markets.price[cell] = x[0];
+            f.employment[e] = x[1];
+            demanded(&mut f)
+        };
+        let mut d = w.lift::<Dual<2>>();
+        d.markets.price[cell] = Dual::var(base[0], 0);
+        d.employment[e] = Dual::var(base[1], 1);
+        let dual = demanded(&mut d);
+        let release = at(base);
+        assert_eq!(dual.len(), release.len());
+        for (x, y) in dual.iter().zip(&release) {
+            assert_eq!(x.v.to_bits(), y.to_bits());
+        }
+        let scale = release.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        for s in 0..2 {
+            let h = 1e-6 * base[s];
+            let (mut up, mut down) = (base, base);
+            up[s] += h;
+            down[s] -= h;
+            let (up, down) = (at(up), at(down));
+            assert!(dual.iter().any(|x| x.d[s] != 0.0), "slot {s} moves nothing");
+            let mut kinks = 0;
+            for (i, x) in dual.iter().enumerate() {
+                let fd = (up[i] - down[i]) / (2.0 * h);
+                let tol = 1e-6 * fd.abs().max(x.d[s].abs()) + 1e-8 * scale / base[s];
+                // an order clipped at exactly zero is a kink until the soft clip (RFC 0392 step 4)
+                let (right, left) = ((up[i] - release[i]) / h, (release[i] - down[i]) / h);
+                if (right - left).abs() > tol && release[i] == 0.0 {
+                    kinks += 1;
+                    continue;
+                }
+                assert!(
+                    (x.d[s] - fd).abs() <= tol,
+                    "slot {s} output {i}: dual {} vs {fd}",
+                    x.d[s]
+                );
+            }
+            assert!(kinks * 100 < dual.len(), "slot {s}: {kinks} kinks");
         }
     }
 

@@ -24,7 +24,7 @@ use ceteris_trade::{
 
 use crate::calibration::Steady;
 use crate::demand::{
-    PiglAt, PiglWeights, PopAt, fixed_shares, invert_pigl_pops, pigl, within_sigma,
+    PiglAt, PiglKnobs, PiglWeights, PopAt, fixed_shares, invert_pigl_pops, pigl, within_sigma,
 };
 use crate::disease::{Coverage, Disease};
 use crate::flows::FlowWindow;
@@ -296,28 +296,29 @@ impl Layout {
 
     /// The price-only part of PIGL demand for the pops of province `i` at `price`
     /// ([`Layout::pop_demand_at`]).
-    pub fn pigl_at(
+    pub fn pigl_at<T: Real>(
         &self,
         inp: &EconInputs,
         params: &EconParams,
         i: usize,
-        price: &[f64],
-    ) -> PiglAt {
-        PiglAt::new(&self.pigl[inp.country_of(i)], price, params)
+        price: &[T],
+    ) -> PiglAt<T> {
+        let knobs = PiglKnobs::of(params).cst();
+        PiglAt::with(&self.pigl[inp.country_of(i)], price, knobs)
     }
 
     /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices.
-    pub fn pop_demand_at(
+    pub fn pop_demand_at<T: Real>(
         &self,
         inp: &EconInputs,
         k: usize,
-        at: &PiglAt,
-        price: &[f64],
-        money: f64,
-        out: &mut [f64],
+        at: &PiglAt<T>,
+        price: &[T],
+        money: T,
+        out: &mut [T],
     ) {
-        out.fill(0.0);
-        if money <= 0.0 {
+        out.fill(T::cst(0.0));
+        if money.value() <= 0.0 {
             return;
         }
         let c = inp.country_of(inp.pops.province[k] as usize);
@@ -326,11 +327,12 @@ impl Layout {
         let household = if w.gov.is_empty() {
             money
         } else {
-            w.household_share() * money
+            money * w.household_share()
         };
-        at.demand(w, price, household / people, self.sigma_income[c], out);
+        let sigma = T::cst(self.sigma_income[c]);
+        at.demand(w, price, household / people, sigma, out);
         for x in out.iter_mut() {
-            *x *= people;
+            *x = *x * people;
         }
         if !w.gov.is_empty() {
             fixed_shares(&w.gov, price, money, out);
@@ -394,9 +396,9 @@ pub struct Scratch<T: Real = f64> {
     pub due: Vec<T>,
     /// Sourcing of each traded good: at unit spending from the price refresh of E3, then
     /// from T2 to its dispatch at T2b.
-    pub sourced: Vec<Sourced>,
+    pub sourced: Vec<Sourced<T>>,
     /// Per traded good, its columns for `sourced`.
-    pub columns: Vec<Columns>,
+    pub columns: Vec<Columns<T>>,
     /// Per traded good, the money legs of its dispatch at T2b.
     pub payments: Vec<Payments>,
     /// Working space of `Ledger::post` at T2b.
@@ -409,7 +411,7 @@ pub struct Scratch<T: Real = f64> {
     pub buyer_tot: Vec<i64>,
     pub edge_tot: Vec<i64>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
-    pub refresh: Refresh,
+    pub refresh: Refresh<T>,
     /// Per traded good, its ledger column while T2b moves its goods; per local good at T3.
     pub stock: Vec<GoodColumn>,
     /// Per local good, its T3 clearing ([`LocalClear`]), and every local purchase in posting
@@ -521,15 +523,15 @@ impl Scratch<f64> {
             fill: c2(&self.fill),
             spoiled: c(&self.spoiled),
             due: c(&self.due),
-            sourced: self.sourced.clone(),
-            columns: self.columns.clone(),
+            sourced: (0..self.sourced.len()).map(|_| Sourced::new()).collect(),
+            columns: self.columns.iter().map(Columns::lift).collect(),
             payments: self.payments.clone(),
             post: self.post.clone(),
             detail: self.detail,
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
             edge_tot: self.edge_tot.clone(),
-            refresh: self.refresh.clone(),
+            refresh: Refresh::default(),
             stock: self.stock.clone(),
             local: self.local.clone(),
             local_entries: self.local_entries.clone(),
@@ -550,22 +552,22 @@ impl Scratch<f64> {
 /// arrays so that each good's sourcing and dispatch run on their own: posted prices, active
 /// origins, spending by class, fill ratios, and the buyer price and lead of the price refresh.
 #[derive(Clone, Debug, Default)]
-pub struct Columns {
-    pub price: Vec<f64>,
+pub struct Columns<T: Real = f64> {
+    pub price: Vec<T>,
     /// The prices of the origin shares under sticky sourcing (S12), empty when instant.
-    pub weight_price: Vec<f64>,
+    pub weight_price: Vec<T>,
     pub active: Vec<bool>,
-    pub spend: Vec<[f64; 2]>,
+    pub spend: Vec<[T; 2]>,
     /// The spending in the numeraire, as the kernel reads it; empty without the currency layer.
-    pub spend_num: Vec<[f64; 2]>,
-    pub fill: Vec<[f64; 2]>,
-    pub index: Vec<f64>,
-    pub lead: Vec<f64>,
+    pub spend_num: Vec<[T; 2]>,
+    pub fill: Vec<[T; 2]>,
+    pub index: Vec<T>,
+    pub lead: Vec<T>,
 }
 
-impl Columns {
+impl<T: Real> Columns<T> {
     /// Posted prices and active origins of good `g` of `n_goods`.
-    pub fn gather(&mut self, price: &[f64], active: &[bool], g: usize, n_goods: usize) {
+    pub fn gather(&mut self, price: &[T], active: &[bool], g: usize, n_goods: usize) {
         let cells = (0..price.len() / n_goods).map(|o| o * n_goods + g);
         self.price.clear();
         self.price.extend(cells.clone().map(|c| price[c]));
@@ -576,11 +578,11 @@ impl Columns {
     /// Converts the gathered prices, and the smoothed ones, from each origin's currency to the
     /// numeraire at the provinces' rates `rate`; nothing for empty `rate`.
     pub fn prices_to_numeraire(&mut self, rate: &[f64]) {
-        for (p, e) in self.price.iter_mut().zip(rate) {
-            *p *= e;
+        for (p, &e) in self.price.iter_mut().zip(rate) {
+            *p = *p * e;
         }
-        for (p, e) in self.weight_price.iter_mut().zip(rate) {
-            *p *= e;
+        for (p, &e) in self.weight_price.iter_mut().zip(rate) {
+            *p = *p * e;
         }
     }
 
@@ -592,15 +594,33 @@ impl Columns {
             self.spend
                 .iter()
                 .zip(rate)
-                .map(|(s, e)| [s[0] * e, s[1] * e]),
+                .map(|(s, &e)| [s[0] * e, s[1] * e]),
         );
     }
 
     /// The smoothed prices of good `g`, or none for an empty `weight`.
-    pub fn gather_weight(&mut self, weight: &[f64], g: usize, n_goods: usize) {
+    pub fn gather_weight(&mut self, weight: &[T], g: usize, n_goods: usize) {
         self.weight_price.clear();
         self.weight_price
             .extend(weight.iter().skip(g).step_by(n_goods));
+    }
+}
+
+impl Columns {
+    /// These columns as constants of `U`.
+    fn lift<U: Real>(&self) -> Columns<U> {
+        let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
+        let c2 = |v: &[[f64; 2]]| v.iter().map(|x| x.map(U::cst)).collect();
+        Columns {
+            price: c(&self.price),
+            weight_price: c(&self.weight_price),
+            active: self.active.clone(),
+            spend: c2(&self.spend),
+            spend_num: c2(&self.spend_num),
+            fill: c2(&self.fill),
+            index: c(&self.index),
+            lead: c(&self.lead),
+        }
     }
 }
 
@@ -633,21 +653,26 @@ pub struct Payments {
 /// What a price refresh reads and writes: the traded goods' sourcing and columns, and the
 /// index and lead it fills.
 #[derive(Clone, Debug)]
-struct RefreshParts {
-    sourced: Vec<Sourced>,
-    columns: Vec<Columns>,
-    index: Vec<f64>,
-    lead: Vec<f64>,
+struct RefreshParts<T: Real> {
+    sourced: Vec<Sourced<T>>,
+    columns: Vec<Columns<T>>,
+    index: Vec<T>,
+    lead: Vec<T>,
 }
 
 /// A price refresh running on the thread pool (`EconWorld::start_refresh`), its parts handed
 /// back when it finishes; empty when none runs. A clone waits for it and copies its result.
-#[derive(Default)]
-pub struct Refresh(Option<Arc<Mutex<Option<RefreshParts>>>>);
+pub struct Refresh<T: Real = f64>(Option<Arc<Mutex<Option<RefreshParts<T>>>>>);
 
-impl Refresh {
+impl<T: Real> Default for Refresh<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T: Real> Refresh<T> {
     /// Waits for the refresh, helping the pool meanwhile, and takes its parts.
-    fn wait(slot: &Mutex<Option<RefreshParts>>) -> RefreshParts {
+    fn wait(slot: &Mutex<Option<RefreshParts<T>>>) -> RefreshParts<T> {
         loop {
             if let Some(parts) = slot.lock().expect("refresh lock").take() {
                 return parts;
@@ -660,7 +685,7 @@ impl Refresh {
     }
 }
 
-impl Clone for Refresh {
+impl<T: Real> Clone for Refresh<T> {
     fn clone(&self) -> Self {
         match &self.0 {
             None => Self(None),
@@ -673,7 +698,7 @@ impl Clone for Refresh {
     }
 }
 
-impl std::fmt::Debug for Refresh {
+impl<T: Real> std::fmt::Debug for Refresh<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(if self.0.is_some() {
             "Refresh(running)"
@@ -1322,17 +1347,17 @@ fn gamma_columns(gamma: &Rows<f64>, goods: &Goods) -> Vec<Vec<f64>> {
 /// `full`, the unit dispatch computes only the arrivals ([`arrivals`]), all that the index and
 /// the lead read; with it, every output of `dispatch`.
 #[allow(clippy::too_many_arguments)]
-fn delivered_prices(
+fn delivered_prices<T: Real + Send + Sync>(
     full: bool,
     kernel: &Kernel,
-    price: &[f64],
-    weight_price: &[f64],
+    price: &[T],
+    weight_price: &[T],
     active: &[bool],
     gamma: &[Vec<f64>],
-    sourced: &mut [Sourced],
-    columns: &mut [Columns],
-    index: &mut [f64],
-    lead: &mut [f64],
+    sourced: &mut [Sourced<T>],
+    columns: &mut [Columns<T>],
+    index: &mut [T],
+    lead: &mut [T],
 ) {
     let ng = kernel.n_goods();
     let np = price.len() / ng;
@@ -1343,7 +1368,8 @@ fn delivered_prices(
             && (0..ng).all(|g| kernel.try_good(g).is_some() == (g < n_traded)),
         "traded goods must be goods 0 to {n_traded}"
     );
-    let (spend, fill) = (vec![[1.0, 0.0]; np], vec![[1.0; 2]; np]);
+    let (zero, one) = (T::cst(0.0), T::cst(1.0));
+    let (spend, fill) = (vec![[one, zero]; np], vec![[one; 2]; np]);
     sourced
         .par_iter_mut()
         .zip(columns.par_iter_mut())
@@ -1371,10 +1397,13 @@ fn delivered_prices(
             col.lead.clear();
             for d in 0..np {
                 let slots = unit.arrive.iter().map(|a| a[d][INTERMEDIATE]);
-                let units: f64 = slots.clone().sum();
-                let weighted: f64 = slots.enumerate().map(|(s, x)| s as f64 * x).sum();
-                col.lead
-                    .push(if units > 0.0 { weighted / units } else { 0.0 });
+                let units: T = slots.clone().sum();
+                let weighted: T = slots.enumerate().map(|(s, x)| x * s as f64).sum();
+                col.lead.push(if units.value() > 0.0 {
+                    weighted / units
+                } else {
+                    zero
+                });
             }
         });
     for d in 0..np {
@@ -1382,7 +1411,7 @@ fn delivered_prices(
             let cell = d * ng + g;
             (index[cell], lead[cell]) = match columns.get(g) {
                 Some(col) => (col.index[d], col.lead[d]),
-                None => (price[cell], 0.0),
+                None => (price[cell], zero),
             };
         }
     }
@@ -1939,33 +1968,6 @@ impl EconWorld {
                 self.ledger.create(lay.accounts.market[o], g, stock);
             }
         }
-    }
-
-    /// Recomputes [`EconWorld::price_index`] and `Scratch::lead` at the current prices. For a
-    /// traded good, every destination spends one unit, sourced over the origin weights
-    /// (`ceteris_trade::source`) and dispatched in full: q_d = Gamma_d P_d (ADR 0200), and the
-    /// lead is the mean arrival slot of the units arriving.
-    pub fn refresh_price_index(&mut self) {
-        let _span = timing::span("e3.price_refresh", timing::NONE);
-        let sc = &mut self.scratch;
-        if let Some(slot) = sc.refresh.0.take() {
-            let parts = Refresh::wait(&slot);
-            (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
-            (self.price_index, sc.lead) = (parts.index, parts.lead);
-            return;
-        }
-        delivered_prices(
-            false,
-            &self.kernel,
-            &self.markets.price,
-            &self.weight_price,
-            &self.markets.active,
-            &self.layout.gamma,
-            &mut sc.sourced,
-            &mut sc.columns,
-            &mut self.price_index,
-            &mut sc.lead,
-        );
     }
 
     /// Begins E3's price refresh on the thread pool, from the posted prices and active markets,
@@ -2577,6 +2579,35 @@ fn decode_trade(
     };
     trade.check_goods().map_err(DecodeError)?;
     Ok(trade)
+}
+
+impl<T: Real + Send + Sync> EconWorld<T> {
+    /// Recomputes [`EconWorld::price_index`] and `Scratch::lead` at the current prices. For a
+    /// traded good, every destination spends one unit, sourced over the origin weights
+    /// (`ceteris_trade::source`) and dispatched in full: q_d = Gamma_d P_d (ADR 0200), and the
+    /// lead is the mean arrival slot of the units arriving.
+    pub fn refresh_price_index(&mut self) {
+        let _span = timing::span("e3.price_refresh", timing::NONE);
+        let sc = &mut self.scratch;
+        if let Some(slot) = sc.refresh.0.take() {
+            let parts = Refresh::wait(&slot);
+            (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
+            (self.price_index, sc.lead) = (parts.index, parts.lead);
+            return;
+        }
+        delivered_prices(
+            false,
+            &self.kernel,
+            &self.markets.price,
+            &self.weight_price,
+            &self.markets.active,
+            &self.layout.gamma,
+            &mut sc.sourced,
+            &mut sc.columns,
+            &mut self.price_index,
+            &mut sc.lead,
+        );
+    }
 }
 
 impl<T: Real> EconWorld<T> {
