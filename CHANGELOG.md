@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Path signatures, prior predictive, regime scans (#764)
+
+- `ceteris_calibrate::inference` gains the crate-free part of #764: depth-2 path signatures of standardised series with a time channel (Chevyrev and Kormilitzin 2016), Monte Carlo prior-predictive moments for setting the model-discrepancy variance, `Target::scale`, and a regime scan that labels runs stable, cyclical (Fisher's g test on the detrended periodogram, 2 to 12 year periods, 1 percent level) or crisis-prone (more than one episode per decade) and reports posterior mass within one design spacing of a regime boundary. Offline tools: no kernel, no run path, no golden moves. NPE, learned summaries, robust inference and surrogates stay open on #764.
+
 ### Synthetic-control SE by unit bootstrap (#763)
 
 - The causal-validation runner's synthetic-control SE is the sd over 200 unit bootstraps (Arkhangelsky et al. 2021), replacing in-space placebos that overstated it for a mean treated series (0.179 against the bound 0.125; now 0.016, bound unchanged). A 5x pre-MSPE placebo screen kept no placebos and is recorded as a negative result. `validate_panel` takes a seed.

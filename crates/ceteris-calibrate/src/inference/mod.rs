@@ -1,8 +1,8 @@
 //! Simulation-based calibration tools of spec 15.2 (ADR 0113, `specs/inference/SPEC.md`):
 //! [`gp`] emulators of the simulator, [`history`] matching with them, [`sobol`] sensitivity
 //! indices and [`abc`] ABC-SMC posteriors; and the diagnostics of ADR 0053: [`sbc`]
-//! simulation-based calibration, [`stacking`] of predictive densities and the [`causal`]
-//! validation runner. All are offline: they call a simulator closure and never touch the run.
+//! simulation-based calibration, [`stacking`] of predictive densities, the [`causal`]
+//! validation runner, path [`signature`] summaries, [`predictive`] moments and [`regime`] scans. All are offline: they call a simulator closure and never touch the run.
 //! Every draw is a Philox stream keyed by (seed, tool, stage, index), every
 //! parallel map writes fixed slots, and every result has a [`digest`] that reproduces across
 //! runs and thread counts.
@@ -14,7 +14,10 @@ pub mod digest;
 pub mod gp;
 pub mod history;
 pub mod nelder_mead;
+pub mod predictive;
+pub mod regime;
 pub mod sbc;
+pub mod signature;
 pub mod simplex;
 pub mod sobol;
 pub mod stacking;
