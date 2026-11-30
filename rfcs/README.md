@@ -371,4 +371,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0376 | [Moving reference: population on the path and the trend wage step](0376-moving-reference-population-and-trend-wage.md) | accepted | ADR 0421 |
 | 0377 | [Edit targets for a demand shift and an inventory shock, and the E2 speed shocks](0377-demand-and-inventory-edit-targets.md) | accepted | ADR 0422, ADR 0423, ADR 0424, ADR 0425 |
 | 0378 | [Score the border x10 criteria on a pre-registered ensemble](0378-x10-scored-on-a-pre-registered-ensemble.md) | accepted | ADR 0426 |
-| 0379 | [The E2 macro series, ensembles and calibration search](0379-e2-macro-series-ensembles-and-search.md) | accepted | ADR 0427, ADR 0428, ADR 0429, ADR 0430, ADR 0431 |
+| 0379 | [The neural networks of simulation-based inference are written in-tree](0379-in-tree-neural-network.md) | accepted | ADR 0427, ADR 0428 |
+| 0380 | [The basis of each PWT price level in the pack](0380-price-level-basis-in-the-pack.md) | accepted | ADR 0429 |
+| 0381 | [Leave-one-region-out: every country's region in the pack, and the runner](0381-leave-one-region-out-runner.md) | accepted | ADR 0430, ADR 0431 |
+| 0382 | [The E2 macro series, ensembles and calibration search](0382-e2-macro-series-ensembles-and-search.md) | accepted | ADR 0432, ADR 0433, ADR 0434, ADR 0435, ADR 0436 |
