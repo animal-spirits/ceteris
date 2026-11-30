@@ -43,6 +43,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 - [x] Pre-registration document committed before any hindcast run ([PREREGISTRATION.md](../inference/PREREGISTRATION.md), #223): the metric, tolerance and target file hash of every score; the moment and tolerance for each of kappa1, kappa2, kappa_w, rigidity and eta (Nakamura-Steinsson price-change frequencies, Phillips slope, Okun; #242); the leave-one-region-out protocol and tolerances (seven regions, spec 15.7; #247); the joint check of the block calibrations made at each gate.
 - [x] RFC for O1 with the register entries (RFC 0375; no new code) (P111 and P112 only if O2 changes) checked against `spec/rows.toml`.
 - [ ] Commit `docs(inference): p9 spec and pre-registration`.
+- [x] ODD description of the model, `docs/odd.md` (Grimm et al. 2020; spec 15.7; #783); `odd_process_list_matches_the_schedule` fails when the schedule and its process list differ. Refresh the other elements at each gate.
 
 ## Branch A: `p9/derivatives` (ADRs 0096, 0111; #227)
 

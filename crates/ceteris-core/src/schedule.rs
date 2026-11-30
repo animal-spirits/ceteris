@@ -59,6 +59,11 @@ impl<W> Schedule<W> {
         Self { systems }
     }
 
+    /// The systems in the order they run.
+    pub fn systems(&self) -> &[SystemDef<W>] {
+        &self.systems
+    }
+
     pub fn run_tick(&self, world: &mut W, seed: Seed, tick: u32) {
         for s in self.systems.iter().filter(|s| s.cadence.due(tick)) {
             let _span = crate::timing::span(s.name, crate::timing::NONE);
