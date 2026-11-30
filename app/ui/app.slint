@@ -54,11 +54,26 @@ export struct Figure {
     end: string,
 }
 
+// One channel of the why panel (W4): its share as text and a signed bar, -1 to 1.
+export struct WhyLine {
+    text: string,
+    bar: float,
+    uncertain: bool,
+}
+
 export struct BranchRow {
     id: string,
     label: string,
     depth: int,
     current: bool,
+}
+
+// One data source on the Credits screen (ADR 0217), from sources.toml.
+export struct CreditRow {
+    name: string,
+    provider: string,
+    licence: string,
+    attribution: string,
 }
 
 export struct SetupRow {
@@ -90,9 +105,12 @@ component Heading inherits Text {
 }
 
 component About inherits Panel {
+    in property <string> version;
+    in property <string> licence;
     callback close();
-    width: 360px;
-    height: 300px;
+    callback credits();
+    width: 400px;
+    height: 400px;
     VerticalLayout {
         padding: Tokens.pad * 2;
         spacing: Tokens.pad;
@@ -108,10 +126,85 @@ component About inherits Panel {
             color: Tokens.ink;
             wrap: word-wrap;
         }
+        Text {
+            text: "Version " + root.version;
+            font-family: Tokens.mono;
+            color: Tokens.ink;
+        }
+        Text {
+            text: "Code: " + root.licence + ". Data: each source keeps its own licence (Credits). Third-party software: THIRD-PARTY-NOTICES.txt beside the app.";
+            color: Tokens.ink;
+            wrap: word-wrap;
+        }
         AboutSlint { }
-        Action {
-            text: "Close";
-            clicked => { root.close(); }
+        HorizontalLayout {
+            spacing: Tokens.pad;
+            Action {
+                text: "Credits";
+                clicked => { root.credits(); }
+            }
+            Action {
+                text: "Close";
+                clicked => { root.close(); }
+            }
+        }
+    }
+}
+
+// The data sources of the user's pack, with licence and attribution (ADRs 0213, 0217).
+component Credits inherits Panel {
+    in property <[CreditRow]> rows;
+    in property <string> note;
+    callback close();
+    width: 560px;
+    height: 520px;
+    VerticalLayout {
+        padding: Tokens.pad * 2;
+        spacing: Tokens.pad;
+        HorizontalLayout {
+            spacing: Tokens.pad;
+            Heading {
+                text: "Credits";
+                vertical-alignment: center;
+            }
+            Action {
+                text: "Close";
+                clicked => { root.close(); }
+            }
+        }
+        Text {
+            text: root.note;
+            color: Tokens.ink;
+            opacity: 0.7;
+            wrap: word-wrap;
+        }
+        ScrollView {
+            VerticalLayout {
+                padding-right: Tokens.pad * 2;
+                spacing: Tokens.pad / 2;
+                for row in root.rows: VerticalLayout {
+                    accessible-role: list-item;
+                    accessible-label: row.name + ", " + row.licence;
+                    padding-bottom: Tokens.pad / 2;
+                    Text {
+                        text: row.name;
+                        font-weight: 600;
+                        color: Tokens.ink;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: row.provider + ", " + row.licence;
+                        color: Tokens.ink;
+                        opacity: 0.7;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: row.attribution;
+                        color: Tokens.ink;
+                        wrap: word-wrap;
+                    }
+                }
+            }
         }
     }
 }
@@ -238,7 +331,11 @@ component Inspector inherits Panel {
     in property <string> title;
     in property <[Row]> rows;
     in property <[Figure]> figures;
+    in property <bool> can-explain;
+    in property <string> why-note;
+    in property <[WhyLine]> why-lines;
     callback close();
+    callback explain();
     VerticalLayout {
         padding: Tokens.pad;
         spacing: Tokens.pad / 2;
@@ -280,6 +377,50 @@ component Inspector inherits Panel {
                 for figure in root.figures: FanChart {
                     padding-top: Tokens.pad;
                     figure: figure;
+                }
+                if root.can-explain: VerticalLayout {
+                    padding-top: Tokens.pad;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        Text {
+                            text: "Why";
+                            color: Tokens.ink;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        if root.why-lines.length == 0: Action {
+                            text: "Explain this difference";
+                            clicked => { root.explain(); }
+                        }
+                    }
+                    if root.why-note != "": Text {
+                        text: root.why-note;
+                        color: Tokens.ink;
+                        opacity: 0.7;
+                        wrap: word-wrap;
+                    }
+                    for line in root.why-lines: VerticalLayout {
+                        spacing: 1px;
+                        Text {
+                            text: line.text;
+                            font-family: Tokens.mono;
+                            color: Tokens.ink;
+                            opacity: line.uncertain ? 0.6 : 1;
+                        }
+                        Rectangle {
+                            height: Tokens.pad * 0.75;
+                            Rectangle {
+                                x: line.bar < 0 ? parent.width / 2 * (1 + line.bar) : parent.width / 2;
+                                width: parent.width / 2 * abs(line.bar);
+                                background: line.uncertain ? Tokens.ink.with-alpha(0.25) : Tokens.fork;
+                            }
+                            Rectangle {
+                                x: parent.width / 2;
+                                width: Tokens.hairline;
+                                background: Tokens.ink;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -520,6 +661,10 @@ export component AppWindow inherits Window {
     in property <string> inspector-title;
     in property <[Row]> inspector;
     in property <[Figure]> inspector-figures;
+    in property <bool> can-explain;
+    in property <string> why-note;
+    in property <[WhyLine]> why-lines;
+    callback explain();
     in property <bool> inspector-open;
     in property <string> error;
     in property <bool> halt-open;
@@ -527,6 +672,11 @@ export component AppWindow inherits Window {
     in property <string> halt-detail;
     in property <string> halt-folder;
     in-out property <bool> about-open;
+    in-out property <bool> credits-open;
+    in property <string> version;
+    in property <string> licence;
+    in property <[CreditRow]> credits;
+    in property <string> credits-note;
     in-out property <bool> branches-open;
     in property <[BranchRow]> branch-rows;
     in property <[string]> branch-log;
@@ -591,6 +741,10 @@ export component AppWindow inherits Window {
             MenuItem {
                 title: "About Ceteris Paribus";
                 activated => { root.about-open = true; }
+            }
+            MenuItem {
+                title: "Credits";
+                activated => { root.credits-open = true; }
             }
         }
         Menu {
@@ -907,6 +1061,10 @@ export component AppWindow inherits Window {
         title: root.inspector-title;
         rows: root.inspector;
         figures: root.inspector-figures;
+        can-explain: root.can-explain;
+        why-note: root.why-note;
+        why-lines: root.why-lines;
+        explain => { root.explain(); }
         close => { root.close-inspector(); }
     }
 
@@ -988,7 +1146,21 @@ export component AppWindow inherits Window {
     }
 
     if root.about-open: About {
+        version: root.version;
+        licence: root.licence;
         close => { root.about-open = false; }
+        credits => {
+            root.about-open = false;
+            root.credits-open = true;
+        }
+    }
+
+    if root.credits-open: Credits {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        rows: root.credits;
+        note: root.credits-note;
+        close => { root.credits-open = false; }
     }
 
     if root.pedia-open: PediaPanel {

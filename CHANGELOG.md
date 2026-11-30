@@ -6,6 +6,20 @@
 
 - RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
 
+### `ceteris run` for one member (#201)
+
+- `ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR` runs one member of a branch (the seed's position in the scenario's seeds), writes its `outcomes.arrow` and prints the run hash and state hash; its state matches `fetch` for the same branch and seed. Every verb of the P3 plan's F1 list is now built. An end-to-end test (new, fork, edit, ensemble, effects on the fixture) checks the tables and run hash are reproducible. ADRs 0113 and 0197 record the Arrow-IPC-only decision. No golden moves.
+
+### About, Credits and release notices (#790)
+
+- About shows the engine version and code licence beside AboutSlint, and links a Credits screen that lists every data source of the open pack (or of every source that can feed a pack) with its licence and attribution, generated from `sources.toml` (ADR 0217).
+- `ceteris pack credits [--pack DIR]` prints the same list; a pack source missing from the register is an error.
+- `tools/notices` writes `THIRD-PARTY-NOTICES.txt` from `cargo metadata`: every crate the shipped binaries link, its licence expression, its licence files once each, and the standard text for crates that ship none. `scripts/package_app.sh` stages it with `DATA-CREDITS.txt`, `LICENSE`, `NOTICE` and the font licences.
+
+### Why panel in the app (#204 W4)
+
+- Under a province's fan charts, "Explain this difference" splits the branch's effect on the map variable at the cursor over the channels that can be shut (prices, wages, trade shares) and the direct part, by Shapley value per member under CRN, as in `ceteris explain` (ADR 0049). The panel ranks the parts as shares of the mean effect with 90% bootstrap intervals over members and signed bars, greying a part whose interval crosses zero. It runs on its own thread; both background jobs share one load of the economy.
+
 ### Fan charts in the app (#204 W3)
 
 - With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.

@@ -22,7 +22,15 @@ cargo build --release --locked --manifest-path app/Cargo.toml "$@"
 cargo build --release --locked --bin ceteris
 cp app/target/release/ceteris-app "$out/"
 cp target/release/ceteris "$out/"
-cp LICENSE "$out/"
+cp LICENSE NOTICE "$out/"
+# Generated notices (ADR 0217): every linked crate's licence, the fonts built into the app, and
+# the data sources a pack can be built from.
+cargo run --release --locked -p ceteris-notices -- \
+  --manifest-path Cargo.toml --manifest-path app/Cargo.toml \
+  --include "IBM Plex fonts, SIL Open Font License 1.1=app/ui/fonts/LICENSE-IBMPlex.txt" \
+  --include "Source Serif 4 font, SIL Open Font License 1.1=app/ui/fonts/LICENSE-SourceSerif4.md" \
+  --out "$out/THIRD-PARTY-NOTICES.txt"
+"$out/ceteris" pack credits > "$out/DATA-CREDITS.txt"
 
 if [ -n "${PREBUILT_PACK:-}" ]; then
   target/release/ceteris pack check-sources --profile release --pack "$PREBUILT_PACK"

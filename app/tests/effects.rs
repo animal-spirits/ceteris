@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use ceteris_app::econ::Layout;
-use ceteris_app::effects::{Job, Pairing, Request};
+use ceteris_app::effects::{self, Job, Pairing, Request};
 use ceteris_app::modes::Mode;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::{EconParams, EconWorld};
@@ -35,7 +35,7 @@ fn request(branch_log: Vec<ceteris_run::Edit>) -> Request {
 
 #[test]
 fn the_job_gives_a_paired_effect_per_province() {
-    let job = Job::spawn(|| Ok(Arc::new(small_world())), || {});
+    let job = Job::spawn(|| Ok(Arc::new(small_world())), effects::run, || {});
     let same = request(vec![]);
     job.send(same.clone());
     let d = job.wait().unwrap().unwrap();
@@ -79,7 +79,7 @@ fn the_job_gives_a_paired_effect_per_province() {
 
 #[test]
 fn a_failed_build_is_the_result_of_every_request() {
-    let job = Job::spawn(|| Err("no pack".into()), || {});
+    let job = Job::<Request, effects::Diff>::spawn(|| Err("no pack".into()), effects::run, || {});
     job.send(request(vec![]));
     assert_eq!(job.wait().unwrap().err().as_deref(), Some("no pack"));
 }
