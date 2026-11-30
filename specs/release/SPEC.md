@@ -38,8 +38,8 @@ provisional or retired code, a cited ADR not in the registry) stays plain text.
 `index.md` lists them with links. The build fails when a term names a page that does not exist or
 two pages share an id.
 
-The app bundles the generated pages and links tooltips through the terms file when the lab UI
-reaches the pedia (Branch E acceptance, #229); until then the pages are a build artifact.
+The app bundles the pages at build time and shows terms in tooltips with their pages in a
+panel: `specs/app/SPEC.md`, Pedia view.
 
 ## Invariants
 
@@ -61,5 +61,5 @@ reaches the pedia (Branch E acceptance, #229); until then the pages are a build 
 - Per-code deciding ADRs: `rows.toml` names sections, not codes, so a code page lists every
   decision on its section (for §17.1, about thirty). Narrowing it needs the registry to name codes,
   a format change and therefore an RFC; not needed for the minimum pedia.
-- Rendering of equations (LaTeX in the spec text) in the app's viewer is decided with the app
-  bundling.
+- Rendering of equations and Markdown in the app's panel: it shows the page text as written,
+  with emphasis markers removed; LaTeX stays source text until the panel gets a renderer.
