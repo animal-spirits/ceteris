@@ -4,6 +4,7 @@
 //! ```text
 //! ceteris pack compare A B [--iterative] [--table NAME]
 //! ceteris pack check-sources --profile research|release [--pack DIR]
+//! ceteris pack credits [--pack DIR]
 //! ceteris pack fetch [--record]
 //! ceteris pack record-counties
 //! ceteris pack build [--out DIR]
@@ -121,6 +122,7 @@ use ceteris_trade::{Kernel, PriceAnchor, TradeParams};
 const USAGE: &str = "usage:
   ceteris pack compare A B [--iterative] [--table NAME]
   ceteris pack check-sources [--profile research|release [--pack DIR]]
+  ceteris pack credits [--pack DIR]
   ceteris setup [--from DIR]
   ceteris pack fetch [--record]
   ceteris pack record-counties
@@ -139,6 +141,7 @@ const USAGE: &str = "usage:
   ceteris export --fixture|--pack DIR [--storage] --out DIR
   ceteris ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
   ceteris effects FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
+  ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR
   ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
     [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] --out DIR
@@ -605,6 +608,26 @@ fn check_sources(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Str
     })
 }
 
+/// `pack credits [--pack DIR]`: the data credits (ADR 0217) of a built or subset pack's
+/// sources, or of every source that can feed a pack, as plain text on stdout.
+fn credits(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let mut pack = None;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--pack" => {
+                pack = Some(PathBuf::from(
+                    args.next().ok_or("--pack needs a directory")?,
+                ))
+            }
+            other => return Err(format!("unknown argument '{other}'")),
+        }
+    }
+    let used = pack.map(|p| sources::manifest_sources(&p)).transpose()?;
+    let list = ceteris_pack::credits::credits(ceteris_pack::credits::SOURCES_TOML, used.as_ref())?;
+    print!("{}", ceteris_pack::credits::text(&list));
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `pack fetch [--record]`: exit 1 when a file is unpinned or does not match its pin.
 fn fetch_sources(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut record = false;
@@ -861,6 +884,7 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     match args.next().as_deref() {
         Some("compare") => {}
         Some("check-sources") => return check_sources(args),
+        Some("credits") => return credits(args),
         Some("fetch") => return fetch_sources(args),
         Some("record-counties") => return record_counties(args),
         Some("build") => return build(args),
@@ -869,7 +893,7 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         Some("impute-check") => return impute_check(args),
         _ => {
             return Err(
-                "expected a pack command, compare, check-sources, fetch, record-counties, build, subset, archive-stage or impute-check"
+                "expected a pack command, compare, check-sources, credits, fetch, record-counties, build, subset, archive-stage or impute-check"
                     .into(),
             );
         }
@@ -1654,13 +1678,54 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// One member of a scenario branch run to `ticks`: seed `seed`, the register priors drawn for it
+/// and the branch's edit log, with the declared outcomes at the last tick.
+fn scenario_member(
+    scenario: &ceteris_run::Scenario,
+    branch: &str,
+    seed: u64,
+    ticks: u32,
+    source: &Source,
+) -> Result<ceteris_econ::ensemble::Member<Vec<(&'static str, f64)>>, String> {
+    use ceteris_econ::ensemble::{outcomes, run_member};
+    use ceteris_run::ensemble::register_priors;
+
+    let inputs = source.load(true)?;
+    let base = (EconParams::default(), inputs.trade_params());
+    let log = scenario.edits_of(branch).map_err(|e| e.to_string())?;
+    run_member(
+        &Arc::new(inputs),
+        &base,
+        &register_priors(),
+        &log,
+        seed,
+        ticks,
+        outcomes,
+    )
+    .map_err(|e| format!("{e:?}"))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `--fixture` or `--pack DIR` of a workbench verb.
+fn source_flag(args: &[String]) -> Result<Source, String> {
+    let pack = args
+        .iter()
+        .position(|a| a == "--pack")
+        .and_then(|at| args.get(at + 1));
+    match (pack, args.iter().any(|a| a == "--fixture")) {
+        (Some(dir), false) => Ok(Source::Pack(PathBuf::from(dir))),
+        (None, true) => Ok(Source::Fixture),
+        _ => Err("choose an input with --fixture or --pack DIR".into()),
+    }
+}
+
 /// `fetch HASH --scenario FILE --ticks N --fixture|--pack DIR`: finds the (branch, seed) of the
 /// scenario file whose run hash is HASH, recomputes that member to `ticks` and prints its state
 /// hash. Pulling chunks from a mirror is not built.
 fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
-    use ceteris_econ::ensemble::run_member;
-    use ceteris_run::ensemble::register_priors;
-
     let hash = args.first().ok_or("expected a run HASH")?;
     let flag = |name: &str| -> Option<&str> {
         let at = args.iter().position(|a| a == name)?;
@@ -1673,11 +1738,7 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let source = match (flag("--pack"), args.iter().any(|a| a == "--fixture")) {
-        (Some(dir), false) => Source::Pack(PathBuf::from(dir)),
-        (None, true) => Source::Fixture,
-        _ => return Err("choose an input with --fixture or --pack DIR".into()),
-    };
+    let source = source_flag(&args)?;
     let mut found = None;
     for b in &scenario.branches {
         for &seed in &scenario.seeds {
@@ -1689,22 +1750,66 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
         }
     }
     let (branch, seed) = found.ok_or("no branch and seed of the scenario has that run hash")?;
-    let inputs = source.load(true)?;
-    let base = (EconParams::default(), inputs.trade_params());
-    let inputs = Arc::new(inputs);
-    let log = scenario.edits_of(&branch).map_err(|e| e.to_string())?;
-    let m = run_member(
-        &inputs,
-        &base,
-        &register_priors(),
-        &log,
-        seed,
-        ticks,
-        |_| (),
+    let m = scenario_member(&scenario, &branch, seed, ticks, &source)?;
+    println!(
+        "{branch} seed {seed} tick {ticks} state {}",
+        hex(&m.state_hash)
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR`: runs member S of a
+/// scenario branch, writes its declared outcomes at tick N to `outcomes.arrow` (member is S's
+/// position in the scenario's seeds) and prints the run and state hashes.
+fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
+    use ceteris_run::outputs::{Column, batch, ipc};
+
+    let file = args.first().ok_or("expected a scenario FILE")?;
+    let flag = |name: &str| -> Option<&str> {
+        let at = args.iter().position(|a| a == name)?;
+        args.get(at + 1).map(String::as_str)
+    };
+    let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
+    let branch = need("--branch")?;
+    let seed: u64 = need("--seed")?
+        .parse()
+        .map_err(|_| "--seed wants a number".to_string())?;
+    let member = scenario
+        .seeds
+        .iter()
+        .position(|&s| s == seed)
+        .ok_or(format!("seed {seed} is not one of the scenario's seeds"))?;
+    let ticks: u32 = need("--ticks")?
+        .parse()
+        .map_err(|_| "--ticks wants a count".to_string())?;
+    let source = source_flag(&args)?;
+    let out = PathBuf::from(need("--out")?);
+    let run_hash =
+        ceteris_run::commands::share(&scenario, branch, seed).map_err(|e| e.to_string())?;
+    let m = scenario_member(&scenario, branch, seed, ticks, &source)?;
+
+    let rows = m.outcome.len();
+    let table = batch(
+        "outcomes",
+        vec![
+            Column::Text(vec![branch.to_string(); rows]),
+            Column::Tick(vec![member as u32; rows]),
+            Column::Tick(vec![ticks; rows]),
+            Column::Text(m.outcome.iter().map(|(o, _)| (*o).to_string()).collect()),
+            Column::Real(m.outcome.iter().map(|(_, v)| *v).collect()),
+        ],
     )
-    .map_err(|e| format!("{e:?}"))?;
-    let state: String = m.state_hash.iter().map(|b| format!("{b:02x}")).collect();
-    println!("{branch} seed {seed} tick {ticks} state {state}");
+    .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let path = out.join("outcomes.arrow");
+    std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    println!(
+        "{branch} seed {seed} tick {ticks} run {run_hash} state {}",
+        hex(&m.state_hash)
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1745,11 +1850,7 @@ fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
         Some(t) => t.parse().map_err(|_| "--tol wants a number".to_string())?,
         None => 1e-9,
     };
-    let source = match (flag("--pack"), args.iter().any(|a| a == "--fixture")) {
-        (Some(dir), false) => Source::Pack(PathBuf::from(dir)),
-        (None, true) => Source::Fixture,
-        _ => return Err("choose an input with --fixture or --pack DIR".into()),
-    };
+    let source = source_flag(&args)?;
     let inputs = source.load(true)?;
     let base = (EconParams::default(), inputs.trade_params());
     let inputs = Arc::new(inputs);
@@ -1834,11 +1935,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let source = match (flag("--pack"), args.iter().any(|a| a == "--fixture")) {
-        (Some(dir), false) => Source::Pack(PathBuf::from(dir)),
-        (None, true) => Source::Fixture,
-        _ => return Err("choose an input with --fixture or --pack DIR".into()),
-    };
+    let source = source_flag(&args)?;
     let out = if verb == "blame" {
         PathBuf::new()
     } else {
@@ -2194,6 +2291,13 @@ fn main() -> ExitCode {
         };
         return result.unwrap_or_else(|e| {
             eprintln!("ceteris: {e}\n{USAGE}");
+            ExitCode::FAILURE
+        });
+    }
+    let mut argv = argv.peekable();
+    if command == "run" && argv.peek().is_some_and(|a| !a.starts_with("--")) {
+        return scenario_run_verb(argv.collect()).unwrap_or_else(|e| {
+            eprintln!("ceteris: {e}");
             ExitCode::FAILURE
         });
     }

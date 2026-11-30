@@ -8,6 +8,24 @@
 - A process-wide panic hook logs every panic; one on any thread but the sim's writes a repro bundle and prints its folder and the prefilled issue URL, so a UI or GPU thread panic is no longer lost. Sim-thread panics stay halts the window shows.
 - Every bundle now adds `build` (engine id), `pack-hash` (SHA-256 of the pack's `manifest.json`), the scenario file named by `CETERIS_SCENARIO` as `scenario.toml`, and `log-tail.txt` (last 200 lines). `ceteris replay` ignores the new keys, so bundles stay version 1.
 
+### `ceteris run` for one member (#201)
+
+- `ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR` runs one member of a branch (the seed's position in the scenario's seeds), writes its `outcomes.arrow` and prints the run hash and state hash; its state matches `fetch` for the same branch and seed. Every verb of the P3 plan's F1 list is now built. An end-to-end test (new, fork, edit, ensemble, effects on the fixture) checks the tables and run hash are reproducible. ADRs 0113 and 0197 record the Arrow-IPC-only decision. No golden moves.
+
+### About, Credits and release notices (#790)
+
+- About shows the engine version and code licence beside AboutSlint, and links a Credits screen that lists every data source of the open pack (or of every source that can feed a pack) with its licence and attribution, generated from `sources.toml` (ADR 0217).
+- `ceteris pack credits [--pack DIR]` prints the same list; a pack source missing from the register is an error.
+- `tools/notices` writes `THIRD-PARTY-NOTICES.txt` from `cargo metadata`: every crate the shipped binaries link, its licence expression, its licence files once each, and the standard text for crates that ship none. `scripts/package_app.sh` stages it with `DATA-CREDITS.txt`, `LICENSE`, `NOTICE` and the font licences.
+
+### Why panel in the app (#204 W4)
+
+- Under a province's fan charts, "Explain this difference" splits the branch's effect on the map variable at the cursor over the channels that can be shut (prices, wages, trade shares) and the direct part, by Shapley value per member under CRN, as in `ceteris explain` (ADR 0049). The panel ranks the parts as shares of the mean effect with 90% bootstrap intervals over members and signed bars, greying a part whose interval crosses zero. It runs on its own thread; both background jobs share one load of the economy.
+
+### Fan charts in the app (#204 W3)
+
+- With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.
+
 ### Stability radius in the flagship report (#776)
 
 - `scripts/flagship.sh` measures the tick map's stability radius at the calibrated state for the run's price rule and `flagship_score.sh` reports it, with a tick-length check, under "Reported, not scored" (RFC 0393, ADRs 0471, 0472). `cargo test --release -p ceteris-calibrate --test stability_radius -- --ignored --nocapture` prints the full decomposition: growth per tick, mode by good and country, each term's share and ablation radius.

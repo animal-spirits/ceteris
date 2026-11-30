@@ -385,3 +385,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0390 | [Scoring against the first release, and real-time data at each origin](0390-first-release-scoring-and-real-time-origins.md) | accepted | ADR 0460, ADR 0461, ADR 0462 |
 | 0391 | [Ensemble spread: business-cycle generators and initial-data draws](0391-ensemble-spread-shocks-and-initial-data.md) | accepted | ADR 0463 to ADR 0466 |
 | 0393 | [The tick map's stability radius as a standing flagship diagnostic](0393-tick-map-stability-radius.md) | accepted | ADR 0471, ADR 0472 |
+| 0392 | [Threading tangents through the P2 tick](0392-tangents-through-the-p2-tick.md) | accepted | ADR 0473, ADR 0474, ADR 0475 |
