@@ -11,8 +11,11 @@ use crate::geo::{provinces, sphere};
 use crate::read::natural_earth::{Dbf, parse_shapes};
 use crate::sources::{CONFIG_DIR, workspace_root};
 
+/// The config file under `config/`.
 pub const CONFIG: &str = "disputed_2000.toml";
+/// Natural Earth's disputed-areas shapes, in the source cache.
 pub const SHP: &str = "ne_10m_admin_0_disputed_areas.shp";
+/// Their attributes.
 pub const DBF: &str = "ne_10m_admin_0_disputed_areas.dbf";
 /// The kinds an area may have; claimants are listed for the first three.
 pub const KINDS: [&str; 6] = [
@@ -24,14 +27,20 @@ pub const KINDS: [&str; 6] = [
     "unclaimed",
 ];
 
+/// One area's situation on 1 January 2000.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     /// Natural Earth BRK_A3.
     pub id: String,
+    /// The area's name.
     pub name: String,
+    /// One of [`KINDS`].
     pub kind: String,
+    /// Who held the area; "none" where nobody did.
     pub held_by: String,
+    /// Every other party with a claim.
     pub claimed_by: Vec<String>,
+    /// The situation on 1 January 2000, in a sentence or two.
     pub in_2000: String,
 }
 
@@ -72,10 +81,13 @@ fn entry(id: &str, v: &Value) -> Result<Entry, String> {
 /// The areas, by Natural Earth BRK_A3, and the features left out with their reasons.
 #[derive(Debug)]
 pub struct Table {
+    /// The areas.
     pub areas: Vec<Entry>,
+    /// Features left out, by BRK_A3, with the reason.
     pub excluded: BTreeMap<String, String>,
 }
 
+/// The table in `text`, in the config file's format.
 pub fn parse(text: &str) -> Result<Table, String> {
     let file: Toml = text.parse().map_err(|e| format!("{CONFIG}: {e}"))?;
     if let Some(k) = file
@@ -135,13 +147,17 @@ pub fn parse(text: &str) -> Result<Table, String> {
     Ok(Table { areas, excluded })
 }
 
+/// The table in the repository's config file.
 pub fn table() -> Result<Table, String> {
     let path = workspace_root().join(CONFIG_DIR).join(CONFIG);
     parse(&std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?)
 }
 
+/// An area with its shape.
 pub struct Area {
+    /// Its situation in 2000.
     pub entry: Entry,
+    /// Its Natural Earth outline.
     pub geom: MultiPolygon,
 }
 

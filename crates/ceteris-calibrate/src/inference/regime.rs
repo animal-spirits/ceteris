@@ -10,10 +10,14 @@ pub const CYCLE_SIGNIFICANCE: f64 = 0.01;
 /// Periods, in years, that count as a cycle.
 pub const CYCLE_YEARS: (f64, f64) = (2.0, 12.0);
 
+/// A run's regime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Regime {
+    /// Neither crisis-prone nor cyclical.
     Stable,
+    /// A significant cycle in `CYCLE_YEARS`, below the crisis rate.
     Cyclical,
+    /// Above `CRISES_PER_DECADE`.
     CrisisProne,
 }
 

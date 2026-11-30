@@ -749,6 +749,7 @@ pub struct EconWorld<T: Real = f64> {
     /// Tangents of the ledger's money balances (ADR 0473) and goods holdings (ADR 0479) in a
     /// gradient run; `None` in release runs, whose ledger values carry none. Not state.
     pub balance_t: Option<BalanceTangents<T>>,
+    /// The goods holdings' tangents, alongside `balance_t`.
     pub goods_t: Option<GoodsTangents<T>>,
     /// Prices (origin markets of traded goods, province markets of local goods), merchant
     /// inventories, last D, Q and sales.
