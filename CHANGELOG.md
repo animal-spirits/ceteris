@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### `ceteris run` for one member (#201)
+
+- `ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR` runs one member of a branch (the seed's position in the scenario's seeds), writes its `outcomes.arrow` and prints the run hash and state hash; its state matches `fetch` for the same branch and seed. Every verb of the P3 plan's F1 list is now built. An end-to-end test (new, fork, edit, ensemble, effects on the fixture) checks the tables and run hash are reproducible. ADRs 0113 and 0197 record the Arrow-IPC-only decision. No golden moves.
+
 ### Per-class distance scale s_c fitted to each class's coefficient (#703)
 
 - `ceteris calibrate` fits s_c (P179, ADR 0415) per theta class after the pooled epsilon root: s_c in [0, 4] and the class's border nu solved together to the class's PPML distance coefficient and ICIO shares; a class whose nu would fall below 0 keeps its share root and is reported as capped. The held-out data s.e. is clustered on the unordered pair (RFC 0369 D4, `ppml::fit_clustered`). Calibration only; no golden moves. The committed fit changes at the next refit.

@@ -1,6 +1,6 @@
 //! The command registry of the workbench (ADR 0188): every verb once, with its arguments and
 //! one line of help, for the CLI, `serve` and the app's palette to share. The scenario-file
-//! verbs are functions here; verbs that run worlds are registered and built by later tasks.
+//! verbs are functions here; the CLI builds the verbs that run worlds.
 
 use crate::scenario::{
     Branch, Edit, EditKind, EditOp, EditSource, MAX_EDITS_PER_BRANCH, Scenario, ScenarioError,
@@ -54,7 +54,12 @@ pub const REGISTRY: &[Command] = &[
         "list the edits of two branches that differ",
         true,
     ),
-    cmd("run", "run FILE --branch B --seed S", "run a branch", false),
+    cmd(
+        "run",
+        "run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR",
+        "run one member of a branch and write its outcomes",
+        true,
+    ),
     cmd(
         "ensemble",
         "ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR",

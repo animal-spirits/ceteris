@@ -165,8 +165,8 @@ Starts with A; must merge before C1. Requirements as in `specs/pre-p3/PLAN.md` B
 
 ### Task F1: The `ceteris` verbs
 
-- [ ] `ceteris new | fork | edit | run | ensemble | diff | effects | explain | blame | bisect | rebase | cherry-pick | share | fetch`, each reading and writing the scenario file; names and arguments come from one command registry (0188) that the app and `serve` reuse.
-- [ ] Failing tests: an end-to-end script (new, fork, edit, ensemble, effects) on the fixture writes the expected Arrow tables and a stable run hash. Commit.
+- [x] `ceteris new | fork | edit | run | ensemble | diff | effects | explain | blame | bisect | rebase | cherry-pick | share | fetch`, each reading and writing the scenario file; names and arguments come from one command registry (0188) that the app and `serve` reuse.
+- [x] Failing tests: an end-to-end script (new, fork, edit, ensemble, effects) on the fixture writes the expected Arrow tables and a stable run hash. Commit.
 
 ### Task F2: Arrow IPC outputs
 
@@ -175,7 +175,7 @@ Starts with A; must merge before C1. Requirements as in `specs/pre-p3/PLAN.md` B
 
 ### Task F3: Share and fetch (0128)
 
-- [ ] `ceteris share` prints the run hash; `ceteris fetch <hash>` recomputes from the scenario file or pulls chunks from a directory or URL mirror. Failing test: `fetch_recomputes_state_hashes`. Commit.
+- [x] `ceteris share` prints the run hash; `ceteris fetch <hash>` recomputes from the scenario file or pulls chunks from a directory or URL mirror. Failing test: `fetch_recomputes_state_hashes`. Commit.
 
 ### Task F4: Read-only `ceteris serve` (0197; lab-UI track after the gate, per Q2)
 

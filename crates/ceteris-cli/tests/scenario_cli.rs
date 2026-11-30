@@ -431,3 +431,163 @@ fn api_schema_lists_every_table() {
         assert!(out.contains(t), "{out}");
     }
 }
+
+#[test]
+fn run_writes_one_members_outcomes_and_matches_fetch() {
+    use arrow_array::{StringArray, UInt32Array};
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let f = file.to_str().unwrap();
+    let out = dir.path().join("out");
+    let o = out.to_str().unwrap();
+    for args in [
+        vec![
+            "new",
+            f,
+            "--pack-hash",
+            "abc",
+            "--engine",
+            "test+1",
+            "--seeds",
+            "1,2",
+        ],
+        vec!["fork", f, "--from", "main", "--at", "3", "--id", "tariff"],
+        vec![
+            "edit",
+            f,
+            "--branch",
+            "tariff",
+            "--at",
+            "4",
+            "--kind",
+            "policy",
+            "--target",
+            "tariff.0.1.0",
+            "--value",
+            "0.25",
+        ],
+    ] {
+        assert!(ceteris(&args).0, "{args:?}");
+    }
+    let run = |seed| {
+        ceteris(&[
+            "run",
+            f,
+            "--branch",
+            "tariff",
+            "--seed",
+            seed,
+            "--ticks",
+            "6",
+            "--fixture",
+            "--out",
+            o,
+        ])
+    };
+    let (ok, line) = run("2");
+    assert!(ok, "{line}");
+    let hash = ceteris(&["share", f, "--branch", "tariff", "--seed", "2"]).1;
+    assert!(line.contains(&format!("run {} ", hash.trim())), "{line}");
+    let (_, fetched) = ceteris(&[
+        "fetch",
+        hash.trim(),
+        "--scenario",
+        f,
+        "--ticks",
+        "6",
+        "--fixture",
+    ]);
+    let state = |l: &str| l.split(" state ").nth(1).unwrap().trim().to_string();
+    assert_eq!(state(&line), state(&fetched), "run and fetch agree");
+    assert_eq!(line, run("2").1, "a rerun is identical");
+
+    let bytes = std::fs::read(out.join("outcomes.arrow")).unwrap();
+    let mut reader = arrow_ipc::reader::StreamReader::try_new(&bytes[..], None).unwrap();
+    let batch = reader.next().unwrap().unwrap();
+    assert_eq!(batch.num_rows(), 2);
+    let col = |n: &str| batch.column_by_name(n).unwrap().clone();
+    let member = col("member");
+    let member = member.as_any().downcast_ref::<UInt32Array>().unwrap();
+    assert!(member.iter().all(|m| m == Some(1)), "seed 2 is member 1");
+    let names = col("outcome");
+    let names = names.as_any().downcast_ref::<StringArray>().unwrap();
+    assert_eq!(names.value(0), "world_price_index");
+    assert!(!run("3").0, "a seed outside the scenario is refused");
+}
+
+/// P3 plan F1: new, fork, edit, ensemble, effects on the fixture write the tables, and the run
+/// hash and the tables are stable.
+#[test]
+fn new_fork_edit_ensemble_effects_write_stable_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let f = file.to_str().unwrap();
+    for args in [
+        vec![
+            "new",
+            f,
+            "--pack-hash",
+            "abc",
+            "--engine",
+            "test+1",
+            "--seeds",
+            "1,2",
+        ],
+        vec!["fork", f, "--from", "main", "--at", "3", "--id", "tariff"],
+        vec![
+            "edit",
+            f,
+            "--branch",
+            "tariff",
+            "--at",
+            "4",
+            "--kind",
+            "policy",
+            "--target",
+            "tariff.0.1.0",
+            "--value",
+            "0.25",
+        ],
+    ] {
+        assert!(ceteris(&args).0, "{args:?}");
+    }
+    let tables = |out: &str| {
+        for verb in ["ensemble", "effects"] {
+            let (ok, stdout) = ceteris(&[
+                verb,
+                f,
+                "--branch",
+                "tariff",
+                "--ticks",
+                "6",
+                "--fixture",
+                "--out",
+                out,
+            ]);
+            assert!(ok, "{verb}: {stdout}");
+        }
+        ["outcomes.arrow", "effects.arrow"]
+            .map(|t| std::fs::read(std::path::Path::new(out).join(t)).unwrap())
+    };
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    let first = tables(a.to_str().unwrap());
+    assert_eq!(
+        first,
+        tables(b.to_str().unwrap()),
+        "tables are reproducible"
+    );
+
+    let rows = |bytes: &[u8]| {
+        arrow_ipc::reader::StreamReader::try_new(bytes, None)
+            .unwrap()
+            .map(|b| b.unwrap().num_rows())
+            .sum::<usize>()
+    };
+    // Two branches, two members, two outcomes; one effect row per outcome.
+    assert_eq!(rows(&first[0]), 8);
+    assert_eq!(rows(&first[1]), 2);
+    let share = || ceteris(&["share", f, "--branch", "tariff", "--seed", "1"]).1;
+    assert_eq!(share(), share(), "the run hash is stable");
+}

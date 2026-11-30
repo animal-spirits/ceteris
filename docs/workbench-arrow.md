@@ -1,7 +1,7 @@
 # Reading workbench outputs
 
-`ceteris ensemble`, `effects`, `explain` and `blame` write Arrow IPC stream files into the
-verb's `--out` directory: `outcomes.arrow`, `effects.arrow` and `channel_shares.arrow`.
+`ceteris run`, `ensemble`, `effects`, `explain` and `blame` write Arrow IPC stream files into
+the verb's `--out` directory: `outcomes.arrow`, `effects.arrow` and `channel_shares.arrow`.
 Columns and types are the `workbench/v1` schema in `crates/ceteris-run/src/outputs.rs`
 (`TABLES`); there is no Parquet writer in 1.0 (issue #201). Polars and DuckDB read the files
 directly.
