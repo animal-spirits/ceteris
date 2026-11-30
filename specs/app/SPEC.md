@@ -52,8 +52,8 @@ comparing runs.
   widgets' accent style. The dark (slate) theme waits for its token values, which 0137 names
   but does not give.
 - **UI scale.** `Tokens.scale` (85 to 200%, View menu) multiplies type, spacing and map
-  labels; panels cap at half the window so the legend and inspector never overlap. It is not
-  yet saved or read from the macOS text size; both arrive with the user config (step 5).
+  labels; panels cap at half the window so the legend and inspector never overlap. It is
+  saved in the settings file (Files below); following the macOS text size waits for #793.
 - **Frame.** Slint's rendering notifier (`BeforeRendering`) runs the map pass into a texture
   the size of the map viewport and hands it to an `Image`. Picking renders feature ids into an
   R32Uint target and reads back one pixel on pointer move.
@@ -144,6 +144,11 @@ Files (RFC 0388; ADR 0211: the scenario file is the save):
 - **Another build** (ADR 0456). A scenario from another engine or pack shows its tree and log
   and switches branches; it does not run, fork or edit. Re-simulate writes a copy pinned to
   this build as a new file, never over the original, and opens it.
+- **Settings** (RFC 0389, ADRs 0457 to 0459). `settings.toml` in the platform's config folder,
+  read at start and written whole on each change; keys this build does not know are kept, and a
+  bad value is named in the banner with its default used. Keys: `ui_scale` and `last_scenario`;
+  reduced motion and high contrast come with #793. At start the app opens `CETERIS_SCENARIO`,
+  else unsaved work a crash left, else the last scenario, else a new one. Never in a hash.
 
 ## Pedia view (ADR 0158; `specs/release/SPEC.md`, Pedia; #229)
 

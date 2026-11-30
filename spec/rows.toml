@@ -2175,3 +2175,18 @@ sections = "14.1"
 rows = "0456"
 topic = "[A scenario from another build opens read-only in the app: tree, log and branch switching, no run, fork or edit; Re-simulate writes a copy pinned to this build as a new file, never over the original, and opens it (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
 sections = "14.1"
+
+[[entry]]
+rows = "0457"
+topic = "[The app keeps its settings in settings.toml in the platform config folder, read at start and written whole on each change; keys this build does not know are kept, a bad value is named and its default used (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0458"
+topic = "[The settings file holds ui_scale and last_scenario; reduced motion and high contrast land with their features (#793), a language key with a second shipped locale (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0459"
+topic = "[At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
