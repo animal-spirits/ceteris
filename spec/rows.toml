@@ -2270,3 +2270,8 @@ sections = "15.2"
 rows = "0475"
 topic = "[The float state of the econ world and the trade markets is generic over Real with f64 by default, so release code and types are unchanged and calibration builds instantiate Dual<N>](../rfcs/0392-tangents-through-the-p2-tick.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0479"
+topic = "[Goods holdings, which the ledger keeps as values with no tangent, carry a tangent shadow per account and good, posted with each shipment, creation and destruction](../rfcs/0395-goods-tangents.md)"
+sections = "15.2"

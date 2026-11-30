@@ -36,7 +36,9 @@ of them by their edit-path names, slot j for the j-th (`real::Seeds`, ADR 0474);
 stays `f64`. Ledger balances stay fixed-point i64 without tangents (ADR 0096); their tangents,
 in numeraire units, live in a shadow posted with each flow, every entry of value exactly 0, so a
 balance read through it keeps the ledger's value bit for bit (`real::BalanceTangents`,
-ADR 0473). Tool results are values with a SHA-256 digest of their floats.
+ADR 0473). Goods holdings, which the ledger keeps as values with no tangent, have a shadow of
+the same kind per account and good (`real::GoodsTangents`, ADR 0479). Tool results are values
+with a SHA-256 digest of their floats.
 
 ## Equations
 
