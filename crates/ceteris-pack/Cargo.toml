@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [lints]
 workspace = true
@@ -15,7 +16,7 @@ arrow-cast = "60.0.0"
 arrow-ipc = { version = "60.0.0", features = ["zstd"] }
 arrow-schema = "60.0.0"
 arrow-select = "60.0.0"
-calamine = "0.37.0"
+calamine = "0.39.0"
 ceteris-geos-coverage = { path = "../ceteris-geos-coverage" }
 csv = "1.4.0"
 earcut = "0.4.11"

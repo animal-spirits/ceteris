@@ -182,3 +182,15 @@ an empty cell is not built.
 | China shock 2001-2007 (#814) | Autor, Dorn and Hanson, NBER WP 18054, Table 3 column 6 specification, re-estimated with commuting zones aggregated to US states on the replication data (openICPSR 112670) | State-level: not built. Context, not a bound: commuting zones -0.596 (s.e. 0.099), p. 16; exposure rise $1,839 per worker 2000-2007, p. 19 | WTO-accession tape: China's tariff path (WTO schedule CLII, WITS TRAINS 2001-2007), textile and clothing quotas ending January 2005, US PNTR from January 2002 sized by the NTR gap of Pierce and Schott (2016) | |
 | US-China 2018 | Spec 15.7 bands (RFC 0350): Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) | Pass-through [0.8, 1.2]; welfare [-0.1%, -0.02%] of GDP | `crates/ceteris-calibrate/tests/data/benchmark/us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I) | |
 | 2022 energy shock, Z (#815) | Ruhnau, Stiewe, Muessel and Hirth (2023), Nature Energy, abstract: temperature-adjusted gas savings, second half of 2022, all sectors | 23%; no interval printed, pass 11.5% to 46% | Russian pipeline gas to EU entry points, monthly 2021-2022 (ENTSOG Transparency Platform) | |
+
+## 8. Held-out V2 facts (spec 15.3, ADRs 0467, 0469, 0470)
+
+The V2 facts the model produces and is fitted to by nothing in it. A code here never appears in
+sections 3 or 6, and every held-out code of the spec 15.3 V2 table is here (`ceteris-rows
+check`). Facts the model is fitted to are targets in the spec table and are not scored here.
+
+| Code | Model statistic | Data | Pass band |
+|---|---|---|---|
+| V7 | Per theta class, PPML of the class's data-state pair value on the dummies of the Eaton and Kortum (2002) distance intervals but the first, exporter and importer effects, pair-clustered (`ceteris_calibrate::held_out`, econ SPEC H2 held-out check b) | The same regression on the pack's 2000 BACI flows | None: the count of model coefficients within 2 data s.e. is reported. Counts were read at earlier refits, so a band set now would follow them |
+| V9 | Change from 2000 to 2020 in the OLS slope of log population on log rank over urban provinces (settlement classes, #732), ensemble mean, K = 32 | GHSL GHS-POP epochs E2000 and E2020, the same provinces, registered as a `use = "validation"` source first | Entered with the statistic's urban threshold by the PR that wires #732, before its first score; not computable until then |
+| V11 | Income elasticity of each PIGL category's spending, relative to manufactures, from pops' spending and income at the 2000 data state, pooled over countries | Comin, Lashkari and Mestieri (2021, Econometrica), relative income elasticities of agriculture and services: to verify in the paper | Entered by the PR that reads the values in the paper, before the first score (rule 4); reported as a distance until then |
