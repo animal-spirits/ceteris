@@ -1,5 +1,6 @@
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
+import { Strings } from "strings.slint";
 import { Action, Pedia, Toggle } from "widgets.slint";
 import "fonts/IBMPlexSansCondensed-Regular.ttf";
 import "fonts/IBMPlexSansCondensed-SemiBold.ttf";
@@ -7,7 +8,7 @@ import "fonts/IBMPlexMono-Regular.ttf";
 import "fonts/SourceSerif4-Regular.ttf";
 import "fonts/SourceSerif4-Semibold.ttf";
 
-export { Tokens, Pedia }
+export { Tokens, Pedia, Strings }
 
 export struct MapLabel {
     text: string,
@@ -29,11 +30,51 @@ export struct Row {
     heading: bool,
 }
 
+export struct AxisLabel {
+    text: string,
+    // Fraction of the plot height from the top.
+    y: float,
+}
+
+// A fan chart drawn from `fan::Figure` (W3); paths in 300 by 110 plot units.
+export struct Figure {
+    title: string,
+    subtitle: string,
+    source: string,
+    band-a: string,
+    mid-a: string,
+    label-a: string,
+    label-a-y: float,
+    band-b: string,
+    mid-b: string,
+    label-b: string,
+    label-b-y: float,
+    grid: string,
+    y-labels: [AxisLabel],
+    start: string,
+    end: string,
+}
+
+// One channel of the why panel (W4): its share as text and a signed bar, -1 to 1.
+export struct WhyLine {
+    text: string,
+    bar: float,
+    uncertain: bool,
+}
+
 export struct BranchRow {
     id: string,
     label: string,
     depth: int,
     current: bool,
+}
+
+// One data source on the Credits screen (ADR 0217), from sources.toml.
+export struct CreditRow {
+    name: string,
+    provider: string,
+    licence: string,
+    attribution: string,
 }
 
 export struct SetupRow {
@@ -65,9 +106,12 @@ component Heading inherits Text {
 }
 
 component About inherits Panel {
+    in property <string> version;
+    in property <string> licence;
     callback close();
-    width: 360px;
-    height: 300px;
+    callback credits();
+    width: 400px;
+    height: 400px;
     VerticalLayout {
         padding: Tokens.pad * 2;
         spacing: Tokens.pad;
@@ -76,18 +120,210 @@ component About inherits Panel {
             height: Tokens.body-size * 1.4;
             image-fit: contain;
             horizontal-alignment: left;
-            accessible-label: "Ceteris Paribus";
+            accessible-label: Strings.app-name;
         }
         Text {
-            text: "Deterministic, forkable world simulator from 1 January 2000.";
+            text: Strings.about-tagline;
+            color: Tokens.ink;
+            wrap: word-wrap;
+        }
+        Text {
+            text: Strings.about-version(root.version);
+            font-family: Tokens.mono;
+            color: Tokens.ink;
+        }
+        Text {
+            text: Strings.about-licences(root.licence);
             color: Tokens.ink;
             wrap: word-wrap;
         }
         AboutSlint { }
-        Action {
-            text: "Close";
-            clicked => { root.close(); }
+        HorizontalLayout {
+            spacing: Tokens.pad;
+            Action {
+                text: Strings.credits;
+                clicked => { root.credits(); }
+            }
+            Action {
+                text: Strings.close;
+                clicked => { root.close(); }
+            }
         }
+    }
+}
+
+// The data sources of the user's pack, with licence and attribution (ADRs 0213, 0217).
+component Credits inherits Panel {
+    in property <[CreditRow]> rows;
+    in property <string> note;
+    callback close();
+    width: 560px;
+    height: 520px;
+    VerticalLayout {
+        padding: Tokens.pad * 2;
+        spacing: Tokens.pad;
+        HorizontalLayout {
+            spacing: Tokens.pad;
+            Heading {
+                text: Strings.credits;
+                vertical-alignment: center;
+            }
+            Action {
+                text: Strings.close;
+                clicked => { root.close(); }
+            }
+        }
+        Text {
+            text: root.note;
+            color: Tokens.ink;
+            opacity: 0.7;
+            wrap: word-wrap;
+        }
+        ScrollView {
+            VerticalLayout {
+                padding-right: Tokens.pad * 2;
+                spacing: Tokens.pad / 2;
+                for row in root.rows: VerticalLayout {
+                    accessible-role: list-item;
+                    accessible-label: Strings.pair(row.name, row.licence);
+                    padding-bottom: Tokens.pad / 2;
+                    Text {
+                        text: row.name;
+                        font-weight: 600;
+                        color: Tokens.ink;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: Strings.pair(row.provider, row.licence);
+                        color: Tokens.ink;
+                        opacity: 0.7;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: row.attribution;
+                        color: Tokens.ink;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A branch (fork violet) against its reference (ink), labelled directly (ADR 0137).
+component FanChart inherits VerticalLayout {
+    in property <Figure> figure;
+    property <length> plot-height: Tokens.body-size * 7;
+    property <length> gutter: Tokens.body-size * 3.5;
+    property <length> label-width: Tokens.body-size * 6;
+    spacing: 2px;
+    Text {
+        text: root.figure.title;
+        color: Tokens.ink;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.figure.subtitle;
+        color: Tokens.ink;
+        opacity: 0.7;
+        wrap: word-wrap;
+    }
+    Rectangle {
+        height: root.plot-height;
+        plot := Rectangle {
+            x: root.gutter;
+            width: parent.width - root.gutter - root.label-width;
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.grid;
+                stroke: Tokens.rule;
+                stroke-width: Tokens.hairline;
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.band-b;
+                fill: Tokens.ink.with-alpha(0.12);
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.band-a;
+                fill: Tokens.fork.with-alpha(0.22);
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.mid-b;
+                stroke: Tokens.ink;
+                stroke-width: 1.5px;
+            }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 300;
+                viewbox-height: 110;
+                commands: root.figure.mid-a;
+                stroke: Tokens.fork;
+                stroke-width: 2px;
+            }
+        }
+        for label in root.figure.y-labels: Text {
+            x: 0;
+            width: root.gutter - 4px;
+            y: label.y * root.plot-height - self.height / 2;
+            text: label.text;
+            font-family: Tokens.mono;
+            color: Tokens.ink;
+            opacity: 0.7;
+            horizontal-alignment: right;
+        }
+        Text {
+            x: plot.x + plot.width + 4px;
+            width: root.label-width - 4px;
+            y: root.figure.label-b-y * root.plot-height - self.height / 2;
+            text: root.figure.label-b;
+            color: Tokens.ink;
+        }
+        Text {
+            x: plot.x + plot.width + 4px;
+            width: root.label-width - 4px;
+            y: root.figure.label-a-y * root.plot-height - self.height / 2;
+            text: root.figure.label-a;
+            color: Tokens.fork;
+            font-weight: 600;
+        }
+    }
+    HorizontalLayout {
+        padding-left: root.gutter;
+        padding-right: root.label-width;
+        Text {
+            text: root.figure.start;
+            color: Tokens.ink;
+            opacity: 0.7;
+        }
+        Text {
+            text: root.figure.end;
+            color: Tokens.ink;
+            opacity: 0.7;
+            horizontal-alignment: right;
+        }
+    }
+    Text {
+        text: root.figure.source;
+        color: Tokens.ink;
+        opacity: 0.55;
+        wrap: word-wrap;
     }
 }
 
@@ -95,7 +331,12 @@ component About inherits Panel {
 component Inspector inherits Panel {
     in property <string> title;
     in property <[Row]> rows;
+    in property <[Figure]> figures;
+    in property <bool> can-explain;
+    in property <string> why-note;
+    in property <[WhyLine]> why-lines;
     callback close();
+    callback explain();
     VerticalLayout {
         padding: Tokens.pad;
         spacing: Tokens.pad / 2;
@@ -107,7 +348,7 @@ component Inspector inherits Panel {
                 vertical-alignment: center;
             }
             Action {
-                text: "Close";
+                text: Strings.close;
                 clicked => { root.close(); }
             }
         }
@@ -134,6 +375,54 @@ component Inspector inherits Panel {
                         horizontal-alignment: right;
                     }
                 }
+                for figure in root.figures: FanChart {
+                    padding-top: Tokens.pad;
+                    figure: figure;
+                }
+                if root.can-explain: VerticalLayout {
+                    padding-top: Tokens.pad;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        Text {
+                            text: Strings.why;
+                            color: Tokens.ink;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        if root.why-lines.length == 0: Action {
+                            text: Strings.why-explain;
+                            clicked => { root.explain(); }
+                        }
+                    }
+                    if root.why-note != "": Text {
+                        text: root.why-note;
+                        color: Tokens.ink;
+                        opacity: 0.7;
+                        wrap: word-wrap;
+                    }
+                    for line in root.why-lines: VerticalLayout {
+                        spacing: 1px;
+                        Text {
+                            text: line.text;
+                            font-family: Tokens.mono;
+                            color: Tokens.ink;
+                            opacity: line.uncertain ? 0.6 : 1;
+                        }
+                        Rectangle {
+                            height: Tokens.pad * 0.75;
+                            Rectangle {
+                                x: line.bar < 0 ? parent.width / 2 * (1 + line.bar) : parent.width / 2;
+                                width: parent.width / 2 * abs(line.bar);
+                                background: line.uncertain ? Tokens.ink.with-alpha(0.25) : Tokens.fork;
+                            }
+                            Rectangle {
+                                x: parent.width / 2;
+                                width: Tokens.hairline;
+                                background: Tokens.ink;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -158,7 +447,7 @@ component PediaPanel inherits Panel {
                 vertical-alignment: center;
             }
             Action {
-                text: "Close";
+                text: Strings.close;
                 clicked => { root.close(); }
             }
         }
@@ -208,16 +497,16 @@ component Branches inherits Panel {
         HorizontalLayout {
             spacing: Tokens.pad;
             Heading {
-                text: "Branches";
+                text: Strings.branches;
                 vertical-alignment: center;
             }
             Action {
-                text: "Close";
+                text: Strings.close;
                 clicked => { root.close(); }
             }
         }
         Text {
-            text: root.branch == "" ? "no branch session" : root.branch + " at tick " + root.cursor;
+            text: root.branch == "" ? Strings.branch-none : Strings.branch-at-tick(root.branch, root.cursor);
             font-family: Tokens.mono;
             color: Tokens.ink;
             overflow: elide;
@@ -275,7 +564,7 @@ component Branches inherits Panel {
             border-width: Tokens.hairline;
             Text {
                 x: Tokens.pad / 2;
-                text: "id or tick; Enter sends a registry line";
+                text: Strings.branch-field-hint;
                 color: Tokens.ink;
                 opacity: 0.45;
                 vertical-alignment: center;
@@ -287,7 +576,7 @@ component Branches inherits Panel {
                 font-family: Tokens.mono;
                 color: Tokens.ink;
                 vertical-alignment: center;
-                accessible-label: "Branch command";
+                accessible-label: Strings.branch-field;
                 accepted => {
                     root.command(self.text);
                     self.text = "";
@@ -306,27 +595,27 @@ component Branches inherits Panel {
             spacing: Tokens.pad / 2;
             alignment: start;
             Action {
-                text: "Fork here";
+                text: Strings.branch-fork;
                 term: "Fork";
                 clicked => { root.command("branch.fork " + field.text); }
             }
             Action {
-                text: "Seek";
+                text: Strings.branch-seek;
                 term: "Seek";
                 clicked => { root.command("time.seek " + field.text); }
             }
             Action {
-                text: "Edit";
+                text: Strings.branch-edit;
                 term: "Edit";
                 clicked => { root.command("branch.edit " + field.text); }
             }
             Action {
-                text: "Run to";
+                text: Strings.branch-run-to;
                 clicked => { root.command("time.run-to " + field.text); }
             }
         }
         Heading {
-            text: "Edit log";
+            text: Strings.edit-log;
         }
         ScrollView {
             VerticalLayout {
@@ -338,7 +627,7 @@ component Branches inherits Panel {
                     wrap: word-wrap;
                 }
                 if root.log.length == 0: Text {
-                    text: "no edits on this branch";
+                    text: Strings.edit-log-empty;
                     color: Tokens.ink;
                     opacity: 0.7;
                 }
@@ -352,7 +641,7 @@ export component AppWindow inherits Window {
     in property <string> document;
     // The scenario was made with another build: it does not run, and Re-simulate applies.
     in property <bool> read-only;
-    title: root.document == "" ? "Ceteris Paribus" : root.document + " - Ceteris Paribus";
+    title: root.document == "" ? Strings.app-name : Strings.window-document(root.document);
     icon: @image-url("../assets/identity/icons/icon-carved-night-256.png");
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -372,6 +661,11 @@ export component AppWindow inherits Window {
     in property <string> legend-note;
     in property <string> inspector-title;
     in property <[Row]> inspector;
+    in property <[Figure]> inspector-figures;
+    in property <bool> can-explain;
+    in property <string> why-note;
+    in property <[WhyLine]> why-lines;
+    callback explain();
     in property <bool> inspector-open;
     in property <string> error;
     in property <bool> halt-open;
@@ -379,6 +673,11 @@ export component AppWindow inherits Window {
     in property <string> halt-detail;
     in property <string> halt-folder;
     in-out property <bool> about-open;
+    in-out property <bool> credits-open;
+    in property <string> version;
+    in property <string> licence;
+    in property <[CreditRow]> credits;
+    in property <string> credits-note;
     in-out property <bool> branches-open;
     in property <[BranchRow]> branch-rows;
     in property <[string]> branch-log;
@@ -439,48 +738,52 @@ export component AppWindow inherits Window {
 
     MenuBar {
         Menu {
-            title: "Ceteris";
+            title: Strings.menu-ceteris;
             MenuItem {
-                title: "About Ceteris Paribus";
+                title: Strings.menu-about;
                 activated => { root.about-open = true; }
+            }
+            MenuItem {
+                title: Strings.menu-credits;
+                activated => { root.credits-open = true; }
             }
         }
         Menu {
-            title: "File";
+            title: Strings.menu-file;
             MenuItem {
-                title: "New";
+                title: Strings.menu-new;
                 activated => { root.command("file.new"); }
             }
             MenuItem {
-                title: "Open…";
+                title: Strings.menu-open;
                 activated => { root.command("file.open"); }
             }
             MenuItem {
-                title: "Save";
+                title: Strings.menu-save;
                 activated => { root.command("file.save"); }
             }
             MenuItem {
-                title: "Save As…";
+                title: Strings.menu-save-as;
                 activated => { root.command("file.save-as"); }
             }
             MenuItem {
-                title: "Re-simulate on This Build…";
+                title: Strings.menu-resimulate;
                 enabled: root.read-only;
                 activated => { root.command("file.resimulate"); }
             }
         }
         Menu {
-            title: "View";
+            title: Strings.menu-view;
             MenuItem {
-                title: "Branches";
+                title: Strings.menu-branches;
                 activated => { root.command("view.branches"); }
             }
             MenuItem {
-                title: "Pedia";
+                title: Strings.menu-pedia;
                 activated => { root.command("view.pedia"); }
             }
             for scale in [85, 100, 125, 150, 175, 200]: MenuItem {
-                title: "UI scale " + scale + "%";
+                title: Strings.menu-ui-scale(scale);
                 activated => { root.ui-scale(scale / 100); }
             }
         }
@@ -552,9 +855,14 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: Tokens.pad / 2;
                 alignment: start;
-                for name[k] in ["Political", "Terrain", "Resources", "Freight cost"]: Toggle {
-                    text: name;
-                    term: name;
+                for item[k] in [
+                    { text: Strings.layer-political, term: "Political" },
+                    { text: Strings.layer-terrain, term: "Terrain" },
+                    { text: Strings.layer-resources, term: "Resources" },
+                    { text: Strings.layer-freight, term: "Freight cost" },
+                ]: Toggle {
+                    text: item.text;
+                    term: item.term;
                     checkable: false;
                     checked: root.mode == k;
                     clicked => {
@@ -564,16 +872,22 @@ export component AppWindow inherits Window {
                 }
                 Rectangle { width: Tokens.pad; }
                 Toggle {
-                    text: "Counties";
+                    text: Strings.layer-counties;
                     clicked => { root.counties(self.checked); }
                 }
             }
             HorizontalLayout {
                 spacing: Tokens.pad / 2;
                 alignment: start;
-                for name[k] in ["Price", "Output", "Net exports", "Wage", "Unemployment"]: Toggle {
-                    text: name;
-                    term: name;
+                for item[k] in [
+                    { text: Strings.measure-price, term: "Price" },
+                    { text: Strings.measure-output, term: "Output" },
+                    { text: Strings.measure-net-exports, term: "Net exports" },
+                    { text: Strings.measure-wage, term: "Wage" },
+                    { text: Strings.measure-unemployment, term: "Unemployment" },
+                ]: Toggle {
+                    text: item.text;
+                    term: item.term;
                     checkable: false;
                     checked: root.mode == k + 4;
                     clicked => {
@@ -584,7 +898,7 @@ export component AppWindow inherits Window {
                 if root.can-difference: Rectangle { width: Tokens.pad; }
                 // W2: the mode as this branch minus its parent, over the scenario's members.
                 if root.can-difference: Toggle {
-                    text: "Difference";
+                    text: Strings.measure-difference;
                     checked <=> root.difference;
                     clicked => { root.mode-changed(); }
                 }
@@ -592,7 +906,7 @@ export component AppWindow inherits Window {
             if root.mode >= 4 && root.mode <= 6: HorizontalLayout {
                 spacing: Tokens.pad / 2;
                 alignment: start;
-                for name[g] in ["Agriculture", "Oil and gas", "Mining", "Food", "Light mfg", "Chemicals", "Machinery", "Utilities", "Construction", "Services"]: Toggle {
+                for name[g] in [Strings.good-agriculture, Strings.good-oil-gas, Strings.good-mining, Strings.good-food, Strings.good-light-manufacturing, Strings.good-chemicals, Strings.good-machinery, Strings.good-utilities, Strings.good-construction, Strings.good-services]: Toggle {
                     text: name;
                     checkable: false;
                     checked: root.good == g;
@@ -605,7 +919,7 @@ export component AppWindow inherits Window {
             if root.mode == 2: HorizontalLayout {
                 spacing: Tokens.pad / 2;
                 alignment: start;
-                for name[g] in ["all groups", "precious", "base", "ferrous", "energy", "industrial"]: Toggle {
+                for name[g] in [Strings.mineral-all, Strings.mineral-precious, Strings.mineral-base, Strings.mineral-ferrous, Strings.mineral-energy, Strings.mineral-industrial]: Toggle {
                     text: name;
                     checkable: false;
                     checked: root.resource-group == g;
@@ -629,7 +943,7 @@ export component AppWindow inherits Window {
             Action {
                 // Wide enough for either label, so the panel does not jump.
                 min-width: Tokens.body-size * 4;
-                text: root.playing ? "Pause" : "Play";
+                text: root.playing ? Strings.clock-pause : Strings.clock-play;
                 clicked => { root.command("time.toggle-pause"); }
             }
             for n in [1, 2, 3, 4, 5]: Toggle {
@@ -639,7 +953,7 @@ export component AppWindow inherits Window {
                 clicked => { root.command("time.speed " + n); }
             }
             Action {
-                text: "Step";
+                text: Strings.clock-step;
                 clicked => { root.command("time.step"); }
             }
             Text {
@@ -651,7 +965,7 @@ export component AppWindow inherits Window {
                 horizontal-alignment: right;
             }
             Text {
-                text: root.running ? "tick " + root.tick : "";
+                text: root.running ? Strings.clock-tick(root.tick) : "";
                 font-family: Tokens.mono;
                 color: Tokens.ink;
                 opacity: 0.7;
@@ -661,7 +975,7 @@ export component AppWindow inherits Window {
                 background: Tokens.ink;
                 min-width: chip.preferred-width + Tokens.pad;
                 chip := Text {
-                    text: "sim-bound";
+                    text: Strings.clock-sim-bound;
                     color: Tokens.paper;
                 }
             }
@@ -758,6 +1072,11 @@ export component AppWindow inherits Window {
         height: parent.height - self.y - Tokens.pad;
         title: root.inspector-title;
         rows: root.inspector;
+        figures: root.inspector-figures;
+        can-explain: root.can-explain;
+        why-note: root.why-note;
+        why-lines: root.why-lines;
+        explain => { root.explain(); }
         close => { root.close-inspector(); }
     }
 
@@ -779,7 +1098,7 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
             }
             Action {
-                text: "Dismiss";
+                text: Strings.dismiss;
                 clicked => { root.dismiss-error(); }
             }
         }
@@ -815,7 +1134,7 @@ export component AppWindow inherits Window {
                 wrap: word-wrap;
             }
             Text {
-                text: root.halt-folder == "" ? "No bundle was written." : "Repro bundle: " + root.halt-folder;
+                text: root.halt-folder == "" ? Strings.halt-no-bundle : Strings.halt-bundle(root.halt-folder);
                 color: Tokens.ink;
                 wrap: word-wrap;
             }
@@ -823,15 +1142,15 @@ export component AppWindow inherits Window {
                 spacing: Tokens.pad;
                 alignment: end;
                 Action {
-                    text: "Open bundle folder";
+                    text: Strings.halt-open-folder;
                     clicked => { root.open-bundle(); }
                 }
                 Action {
-                    text: "Report a problem";
+                    text: Strings.halt-report;
                     clicked => { root.report-problem(); }
                 }
                 Action {
-                    text: "Dismiss";
+                    text: Strings.dismiss;
                     clicked => { root.dismiss-halt(); }
                 }
             }
@@ -839,7 +1158,21 @@ export component AppWindow inherits Window {
     }
 
     if root.about-open: About {
+        version: root.version;
+        licence: root.licence;
         close => { root.about-open = false; }
+        credits => {
+            root.about-open = false;
+            root.credits-open = true;
+        }
+    }
+
+    if root.credits-open: Credits {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        rows: root.credits;
+        note: root.credits-note;
+        close => { root.credits-open = false; }
     }
 
     if root.pedia-open: PediaPanel {
@@ -873,7 +1206,7 @@ export component AppWindow inherits Window {
 
 // First-run setup (ADR 0215, RFC 0333).
 export component SetupWindow inherits Window {
-    title: "Ceteris Paribus: setup";
+    title: Strings.setup-title;
     preferred-width: 760px;
     preferred-height: 640px;
     background: Tokens.paper;
@@ -894,7 +1227,7 @@ export component SetupWindow inherits Window {
         padding: Tokens.pad * 2;
         spacing: Tokens.pad;
         Heading {
-            text: "Setting up Ceteris Paribus";
+            text: Strings.setup-heading;
         }
         Text {
             text: root.disk;
@@ -914,7 +1247,7 @@ export component SetupWindow inherits Window {
                     border-color: Tokens.rule;
                     border-width: Tokens.hairline;
                     accessible-role: list-item;
-                    accessible-label: row.name + ", " + row.status;
+                    accessible-label: Strings.pair(row.name, row.status);
                     HorizontalLayout {
                         padding: Tokens.pad / 2;
                         spacing: Tokens.pad;
@@ -926,7 +1259,7 @@ export component SetupWindow inherits Window {
                                 overflow: elide;
                             }
                             Text {
-                                text: row.licence + (row.optional ? ", optional upgrade" : "");
+                                text: row.optional ? Strings.setup-optional(row.licence) : row.licence;
                                 color: Tokens.ink;
                                 opacity: 0.7;
                                 overflow: elide;
@@ -947,7 +1280,7 @@ export component SetupWindow inherits Window {
                             horizontal-stretch: 0;
                         }
                         if row.manual-page != "": Action {
-                            text: "Open page";
+                            text: Strings.setup-open-page;
                             clicked => { root.open-page(row.manual-page); }
                         }
                     }
@@ -955,7 +1288,7 @@ export component SetupWindow inherits Window {
             }
         }
         Text {
-            text: "Files downloaded by hand: type or paste the file's path and press Enter. It is accepted when it matches the expected checksum.";
+            text: Strings.setup-manual;
             color: Tokens.ink;
             wrap: word-wrap;
         }
@@ -969,7 +1302,7 @@ export component SetupWindow inherits Window {
                 font-family: Tokens.mono;
                 color: Tokens.ink;
                 vertical-alignment: center;
-                accessible-label: "Path of a downloaded file";
+                accessible-label: Strings.setup-path;
                 accepted => {
                     root.accept-file(self.text);
                     self.text = "";
@@ -984,7 +1317,7 @@ export component SetupWindow inherits Window {
         HorizontalLayout {
             alignment: end;
             Action {
-                text: "Build the pack";
+                text: Strings.setup-build;
                 opacity: root.can-build ? 1 : 0.4;
                 clicked => { if root.can-build { root.build(); } }
             }

@@ -3,6 +3,7 @@
 
 pub mod build;
 pub mod compare;
+pub mod credits;
 pub mod econ;
 pub mod fetch;
 pub mod geo;

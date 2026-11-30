@@ -384,4 +384,6 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0389 | [The app's settings file](0389-app-settings-file.md) | accepted | ADR 0457, ADR 0458, ADR 0459 |
 | 0390 | [Scoring against the first release, and real-time data at each origin](0390-first-release-scoring-and-real-time-origins.md) | accepted | ADR 0460, ADR 0461, ADR 0462 |
 | 0391 | [Ensemble spread: business-cycle generators and initial-data draws](0391-ensemble-spread-shocks-and-initial-data.md) | accepted | ADR 0463 to ADR 0466 |
-| 0392 | [Data assimilation for 1.0 is the origin packs; sequential filtering moves to 1.x](0392-assimilation-for-1-0-is-the-origin-packs.md) | accepted | ADR 0471 |
+| 0393 | [The tick map's stability radius as a standing flagship diagnostic](0393-tick-map-stability-radius.md) | accepted | ADR 0471, ADR 0472 |
+| 0392 | [Threading tangents through the P2 tick](0392-tangents-through-the-p2-tick.md) | accepted | ADR 0473, ADR 0474, ADR 0475 |
+| 0396 | [Data assimilation for 1.0 is the origin packs; sequential filtering moves to 1.x](0396-assimilation-for-1-0-is-the-origin-packs.md) | accepted | ADR 0482 |

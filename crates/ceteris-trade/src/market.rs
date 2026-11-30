@@ -79,71 +79,75 @@ pub enum Rationing {
 
 impl Rationing {
     /// Fill ratios `[intermediate, household]` of orders `d_int` and `d_hh` against `avail`;
-    /// 1 for a class with no orders.
-    pub fn fill(self, avail: f64, d_int: f64, d_hh: f64) -> [f64; 2] {
+    /// 1 for a class with no orders. The branch taken is held at its primal outcome (ADR 0096).
+    pub fn fill<T: Real>(self, avail: T, d_int: T, d_hh: T) -> [T; 2] {
+        let one = T::cst(1.0);
         let d = d_int + d_hh;
-        if d <= avail {
-            return [1.0, 1.0];
+        if d.value() <= avail.value() {
+            return [one, one];
         }
         match self {
             Rationing::Proportional => [avail / d; 2],
             // no essential consumption before P4: Priority is Mixed
-            Rationing::Priority | Rationing::Mixed if d_int > avail => {
-                [avail / d_int, if d_hh > 0.0 { 0.0 } else { 1.0 }]
-            }
-            Rationing::Priority | Rationing::Mixed => [1.0, (avail - d_int) / d_hh],
+            Rationing::Priority | Rationing::Mixed if d_int.value() > avail.value() => [
+                avail / d_int,
+                if d_hh.value() > 0.0 { T::cst(0.0) } else { one },
+            ],
+            Rationing::Priority | Rationing::Mixed => [one, (avail - d_int) / d_hh],
         }
     }
 }
 
+/// The float state is generic over [`Real`] (ADR 0475): `f64` in release runs, `Dual<N>` in
+/// calibration builds. Only `Markets<f64>` is encoded.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Markets {
+pub struct Markets<T = f64> {
     /// Goods per province, and how many of them, the first, are traded; not state.
     n_goods: usize,
     n_traded: usize,
-    pub price: Vec<f64>,
+    pub price: Vec<T>,
     /// Merchant stock S carried into the next tick; always 0 for local goods.
-    pub inventory: Vec<f64>,
+    pub inventory: Vec<T>,
     /// Total orders D, read by `reprice`. [`Markets::clear`] writes it as
     /// `demand_int + demand_hh` on the cells it clears; for local cells the caller sets it.
-    pub demand: Vec<f64>,
+    pub demand: Vec<T>,
     /// Orders by intermediate users at the origin, in units at the origin.
-    pub demand_int: Vec<f64>,
+    pub demand_int: Vec<T>,
     /// Orders by households at the origin, in units at the origin.
-    pub demand_hh: Vec<f64>,
+    pub demand_hh: Vec<T>,
     /// Supply Q: this tick's output (traded) or local output.
-    pub supply: Vec<f64>,
-    pub sales: Vec<f64>,
+    pub supply: Vec<T>,
+    pub sales: Vec<T>,
     pub active: Vec<bool>,
     /// Ticks at which the step clip c_max (P03c) bound at the cell, counted by `reprice`
     /// since the start of the run.
     pub clip_ticks: Vec<u32>,
     /// pi^e_og, the expected log-price change of a storable good's origin market (ADR 0091),
     /// updated by `reprice`; 0 at other cells.
-    pub expectation: Vec<f64>,
+    pub expectation: Vec<T>,
     /// The merchants' storage order b of this tick at a storable good's origin market, written by
     /// [`Markets::store`] and read by `reprice`; 0 at other cells.
-    pub storage: Vec<f64>,
+    pub storage: Vec<T>,
 }
 
-impl Markets {
+impl<T: Real> Markets<T> {
     /// All cells active at price 1 with no stock, supply or demand.
     pub fn new(provinces: usize, goods: &Goods) -> Self {
         let n = provinces * goods.n();
         Self {
             n_goods: goods.n(),
             n_traded: goods.traded,
-            price: vec![1.0; n],
-            inventory: vec![0.0; n],
-            demand: vec![0.0; n],
-            demand_int: vec![0.0; n],
-            demand_hh: vec![0.0; n],
-            supply: vec![0.0; n],
-            sales: vec![0.0; n],
+            price: vec![T::cst(1.0); n],
+            inventory: vec![T::cst(0.0); n],
+            demand: vec![T::cst(0.0); n],
+            demand_int: vec![T::cst(0.0); n],
+            demand_hh: vec![T::cst(0.0); n],
+            supply: vec![T::cst(0.0); n],
+            sales: vec![T::cst(0.0); n],
             active: vec![true; n],
             clip_ticks: vec![0; n],
-            expectation: vec![0.0; n],
-            storage: vec![0.0; n],
+            expectation: vec![T::cst(0.0); n],
+            storage: vec![T::cst(0.0); n],
         }
     }
 
@@ -161,13 +165,14 @@ impl Markets {
     }
 
     /// Q_floor of every good: 1e-9 of its world mean Q over active cells, 0 where that is 0.
+    /// Held: a floor carries no tangent (ADR 0096).
     fn floors(&self) -> Vec<f64> {
         let n = self.n_goods;
         let mut floor = vec![0.0; n];
         let mut count = vec![0usize; n];
         for (i, &q) in self.supply.iter().enumerate() {
             if self.active[i] {
-                floor[i % n] += q;
+                floor[i % n] += q.value();
                 count[i % n] += 1;
             }
         }
@@ -183,9 +188,9 @@ impl Markets {
     /// b = max(delta S + lambda (S* - S), -(1 - delta) S) goes to `storage`: partial adjustment
     /// (ADR 0280) at [`TradeParams::storage_adjustment`] toward [`TradeParams::storage_target`]
     /// at D = `demand_int + demand_hh` and the cell's expectation. `reprice` reads it.
-    pub fn store(&mut self, p: &TradeParams, spoiled: &mut [f64]) {
+    pub fn store(&mut self, p: &TradeParams, spoiled: &mut [T]) {
         assert_eq!(spoiled.len(), self.price.len());
-        spoiled.fill(0.0);
+        spoiled.fill(T::cst(0.0));
         for (i, spoil) in spoiled.iter_mut().enumerate() {
             let g = i % self.n_goods;
             if !self.active[i] || !p.stores(g) {
@@ -193,9 +198,10 @@ impl Markets {
             }
             let s = self.inventory[i];
             let d = self.demand_int[i] + self.demand_hh[i];
-            let loss = p.storage_loss[g] * s;
-            let order =
-                loss + p.storage_adjustment(g) * (p.storage_target(g, d, self.expectation[i]) - s);
+            let loss = T::cst(p.storage_loss[g]) * s;
+            let order = loss
+                + T::cst(p.storage_adjustment(g))
+                    * (p.storage_target(g, d, self.expectation[i]) - s);
             *spoil = loss;
             self.inventory[i] = s - loss;
             self.storage[i] = order.max(-self.inventory[i]);
@@ -207,7 +213,7 @@ impl Markets {
     /// ([`Rationing::fill`]), S' = S + Q - sales. Writes the fill ratios `[intermediate,
     /// household]` into `fill[i]` for the cells it clears, 1 for a class with no orders; other
     /// cells of `fill` are untouched.
-    pub fn clear(&mut self, rationing: Rationing, fill: &mut [[f64; 2]]) {
+    pub fn clear(&mut self, rationing: Rationing, fill: &mut [[T; 2]]) {
         assert_eq!(fill.len(), self.price.len());
         for (i, fill) in fill.iter_mut().enumerate() {
             if !self.active[i] || !self.is_traded(i) {
@@ -219,13 +225,13 @@ impl Markets {
             self.demand[i] = d;
             let avail = s + q;
             *fill = rationing.fill(avail, d_int, d_hh);
-            if d <= avail {
+            if d.value() <= avail.value() {
                 self.sales[i] = d;
                 // S + (Q - D) rather than (S + Q) - D keeps S bit for bit when D = Q
-                self.inventory[i] = (s + (q - d)).max(0.0);
+                self.inventory[i] = (s + (q - d)).max(T::cst(0.0));
             } else {
                 self.sales[i] = avail;
-                self.inventory[i] = 0.0;
+                self.inventory[i] = T::cst(0.0);
             }
         }
     }
@@ -233,9 +239,9 @@ impl Markets {
     /// Clears the active local cells: sales = min(D, Q), the unsold rest perishes and is
     /// written to `spoiled[i]` (0 for every other cell) so the caller can destroy it in the
     /// ledger. Inventory stays 0.
-    pub fn clear_local(&mut self, spoiled: &mut [f64]) {
+    pub fn clear_local(&mut self, spoiled: &mut [T]) {
         assert_eq!(spoiled.len(), self.price.len());
-        spoiled.fill(0.0);
+        spoiled.fill(T::cst(0.0));
         for (i, spoiled) in spoiled.iter_mut().enumerate() {
             if !self.active[i] || self.is_traded(i) {
                 continue;
@@ -244,7 +250,7 @@ impl Markets {
             let sold = d.min(q);
             self.sales[i] = sold;
             *spoiled = q - sold;
-            self.inventory[i] = 0.0;
+            self.inventory[i] = T::cst(0.0);
         }
     }
 
@@ -259,7 +265,7 @@ impl Markets {
     /// (D + b - Q) / Q_eff, and the cell's expectation moves by g_s (P146) toward the step,
     /// pi^e_og <- pi^e_og + g_s (dlnp - pi^e_og). A good whose world mean Q is 0 keeps its
     /// prices. Each cell whose gap terms are clipped counts the tick in `clip_ticks`.
-    pub fn reprice(&mut self, p: &TradeParams, gain: &[f64], expected_inflation: f64) {
+    pub fn reprice(&mut self, p: &TradeParams, gain: &[T], expected_inflation: T) {
         assert_eq!(gain.len(), self.price.len());
         let floor = self.floors();
         for (i, &gain) in gain.iter().enumerate() {
@@ -272,8 +278,8 @@ impl Markets {
             } else if p.coverage[g] > 0.0 {
                 StockGap::Stock {
                     inventory: self.inventory[i],
-                    coverage: p.coverage[g],
-                    kappa2: p.kappa2,
+                    coverage: T::cst(p.coverage[g]),
+                    kappa2: T::cst(p.kappa2),
                 }
             } else {
                 StockGap::None
@@ -288,13 +294,13 @@ impl Markets {
                 expected_inflation,
                 c_max,
             );
-            if gap.abs() > c_max {
+            if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
-            self.price[i] *= libm::exp(step);
+            self.price[i] = self.price[i] * step.exp();
             if p.stores(g) {
                 let pi = self.expectation[i];
-                self.expectation[i] = pi + p.storage_gain * (step - pi);
+                self.expectation[i] = pi + T::cst(p.storage_gain) * (step - pi);
             }
         }
     }
@@ -305,63 +311,72 @@ impl Markets {
     /// (theta_g + 1) traded and kappa_r local,
     /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
     /// all markets, in cell order. `nominal` is kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency, per province. No pi^e.
-    pub fn reprice_anchored(&mut self, p: &TradeParams, a: &PriceAnchor, nominal: &[f64]) {
+    pub fn reprice_anchored(&mut self, p: &TradeParams, a: &PriceAnchor, nominal: &[T]) {
         let floor = self.floors();
         let ng = self.n_goods;
         let n = self.price.len();
-        let mut l = vec![0.0; n];
-        let (mut num, mut den) = (vec![0.0; ng], vec![0.0; ng]);
+        let zero = T::cst(0.0);
+        let mut l = vec![zero; n];
+        let (mut num, mut den) = (vec![zero; ng], vec![zero; ng]);
         for (i, l) in l.iter_mut().enumerate() {
             let g = i % ng;
             if !self.active[i] || floor[g] <= 0.0 {
                 continue;
             }
             let (q, d) = (self.supply[i], self.demand[i]);
-            let b = if p.stores(g) { self.storage[i] } else { 0.0 };
+            let b = if p.stores(g) { self.storage[i] } else { zero };
             let volume = d + b + q;
-            *l = if volume > 0.0 {
-                2.0 * (d + b - q) / volume
+            *l = if volume.value() > 0.0 {
+                T::cst(2.0) * (d + b - q) / volume
             } else {
-                0.0
+                zero
             };
-            let v = self.price[i] * 0.5 * (q + d);
+            let v = self.price[i] * T::cst(0.5) * (q + d);
             num[g] += v * *l;
             den[g] += v;
         }
-        let lg: Vec<f64> = (0..ng)
-            .map(|g| if den[g] > 0.0 { num[g] / den[g] } else { 0.0 })
+        let lg: Vec<T> = (0..ng)
+            .map(|g| {
+                if den[g].value() > 0.0 {
+                    num[g] / den[g]
+                } else {
+                    zero
+                }
+            })
             .collect();
-        let lbar = num.iter().sum::<f64>() / den.iter().sum::<f64>();
+        let lbar = num.iter().copied().sum::<T>() / den.iter().copied().sum::<T>();
         for (i, &l) in l.iter().enumerate() {
             let g = i % ng;
             if !self.active[i] || floor[g] <= 0.0 {
                 continue;
             }
-            let rel = if self.is_traded(i) {
+            let rel = T::cst(if self.is_traded(i) {
                 a.kappa_r_traded / (p.theta[g] + 1.0)
             } else {
                 a.kappa_r_local
-            };
-            let mut gap = rel * (l - lg[g]) + a.kappa_b * (lg[g] - lbar) - nominal[i / ng];
+            });
+            let mut gap = rel * (l - lg[g]) + T::cst(a.kappa_b) * (lg[g] - lbar) - nominal[i / ng];
             if p.coverage[g] > 0.0 && !p.stores(g) {
-                let target = p.coverage[g] * self.demand[i];
-                gap -= p.kappa2 * (self.inventory[i] - target) / target.max(floor[g]);
+                let target = T::cst(p.coverage[g]) * self.demand[i];
+                gap = gap
+                    - T::cst(p.kappa2) * (self.inventory[i] - target)
+                        / target.max(T::cst(floor[g]));
             }
             let c_max = p.price_clip(g);
-            if gap.abs() > c_max {
+            if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
             let step = gap.clamp(-c_max, c_max);
-            self.price[i] *= libm::exp(step);
+            self.price[i] = self.price[i] * step.exp();
             if p.stores(g) {
                 let pi = self.expectation[i];
-                self.expectation[i] = pi + p.storage_gain * (step - pi);
+                self.expectation[i] = pi + T::cst(p.storage_gain) * (step - pi);
             }
         }
     }
 }
 
-impl Encode for Markets {
+impl Encode for Markets<f64> {
     fn encode(&self, e: &mut Encoder) {
         e.f64s(&self.price);
         e.f64s(&self.inventory);
@@ -377,7 +392,7 @@ impl Encode for Markets {
     }
 }
 
-impl Markets {
+impl Markets<f64> {
     /// Restores markets of `goods` encoded by [`Encode`].
     pub fn decode(d: &mut Decoder, goods: &Goods) -> Result<Self, DecodeError> {
         let m = Self {
@@ -465,6 +480,98 @@ mod tests {
         // a binding clip leaves only pi^e
         let d = cell_step(core::array::from_fn(|i| Dual::<7>::var(points[2][i], i)), 2);
         assert_eq!(d.d, [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
+    }
+
+    /// One market tick (store, clear, clear_local, then reprice or the anchored rule) of a
+    /// generic [`Markets`] from inputs x: S, Q, D_int, D_hh of food (traded), Q and D of
+    /// services (local), pi^e or the province's nominal term, and S, Q, D_int, D_hh of good 0
+    /// (stored). Returns every price, inventory, sale, fill ratio and expectation.
+    fn market_tick<T: Real>(x: [T; 11], anchored: bool) -> Vec<T> {
+        let p = rule().with_storage();
+        let mut m = Markets::<T>::new(1, &Goods::p2());
+        for (g, s, q, d_int, d_hh) in [(G, x[0], x[1], x[2], x[3]), (0, x[7], x[8], x[9], x[10])] {
+            m.inventory[g] = s;
+            m.supply[g] = q;
+            m.demand_int[g] = d_int;
+            m.demand_hh[g] = d_hh;
+        }
+        m.supply[L] = x[4];
+        m.demand[L] = x[5];
+        let n = m.price.len();
+        let mut spoiled = vec![T::cst(0.0); n];
+        m.store(&p, &mut spoiled);
+        let mut fill = vec![[T::cst(1.0); 2]; n];
+        m.clear(Rationing::Mixed, &mut fill);
+        let mut perished = vec![T::cst(0.0); n];
+        m.clear_local(&mut perished);
+        if anchored {
+            let a = PriceAnchor {
+                kappa_r_traded: 0.1,
+                kappa_r_local: 0.05,
+                kappa_b: 0.02,
+                kappa_m: 0.0,
+                e3: false,
+            };
+            m.reprice_anchored(&p, &a, &[x[6]]);
+        } else {
+            m.reprice(&p, &vec![T::cst(p.kappa1); n], x[6]);
+        }
+        let mut out = Vec::new();
+        for v in [
+            &m.price,
+            &m.inventory,
+            &m.sales,
+            &m.expectation,
+            &spoiled,
+            &perished,
+        ] {
+            out.extend_from_slice(v);
+        }
+        out.extend(fill.iter().flatten());
+        out
+    }
+
+    #[test]
+    fn dual_gradients_of_a_market_tick_match_central_differences() {
+        // unrationed with food's stock at its target (no clip), then rationed at food (Mixed,
+        // households short; the clip binds), services and good 0
+        let points = [
+            [23.0, 10.0, 6.0, 5.0, 4.0, 3.0, 0.002, 5.0, 10.0, 4.0, 5.0],
+            [1.0, 10.0, 6.0, 7.0, 4.0, 5.0, -0.001, 5.0, 10.0, 9.0, 8.0],
+        ];
+        for anchored in [false, true] {
+            for x in points {
+                let dual =
+                    market_tick(core::array::from_fn(|i| Dual::<11>::var(x[i], i)), anchored);
+                let value = market_tick(x, anchored);
+                // good 0's expectation moves with its orders, food's price with its supply
+                let n = N_GOODS;
+                assert!(dual[3 * n].d[9] != 0.0);
+                if x == points[0] {
+                    assert!(dual[G].d[1] != 0.0);
+                }
+                for (d, v) in dual.iter().zip(&value) {
+                    assert_eq!(d.v.to_bits(), v.to_bits());
+                }
+                for i in 0..11 {
+                    let h = 1e-6 * x[i].abs().max(1.0);
+                    let at = |v: f64| {
+                        let mut y = x;
+                        y[i] = v;
+                        market_tick(y, anchored)
+                    };
+                    let (up, down) = (at(x[i] + h), at(x[i] - h));
+                    for (k, d) in dual.iter().enumerate() {
+                        let fd = (up[k] - down[k]) / (2.0 * h);
+                        assert!(
+                            (d.d[i] - fd).abs() <= 1e-6 * d.d[i].abs().max(fd.abs()).max(1.0),
+                            "anchored {anchored} point {x:?} input {i} output {k}: {} vs {fd}",
+                            d.d[i]
+                        );
+                    }
+                }
+            }
+        }
     }
 
     use crate::goods::p2::{N as N_GOODS, STORABLE, TRADED};

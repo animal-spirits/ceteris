@@ -21,6 +21,7 @@ pub mod inference;
 pub mod json;
 pub mod newton;
 pub mod pyfmt;
+pub mod radius;
 pub mod rho;
 pub mod rho_panel;
 pub mod run_log;

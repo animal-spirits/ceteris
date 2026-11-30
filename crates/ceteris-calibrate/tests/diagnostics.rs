@@ -1,10 +1,16 @@
-//! Inference diagnostics of ADR 0053 (#754): simulation-based calibration, Bayesian stacking and
-//! the causal-validation runner, on toy models whose answer is known. Pass numbers were fixed in
+//! Inference diagnostics of ADR 0053 (#754, #764): simulation-based calibration, Bayesian
+//! stacking, the causal-validation runner, path signatures, the discrepancy scale and regime
+//! scans, on toy models whose answer is known. Pass numbers were fixed in
 //! `specs/inference/SPEC.md` before the first run.
 
+use ceteris_calibrate::inference::Bounds;
 use ceteris_calibrate::inference::causal::{self, Estimator, Panel, ShiftShare};
 use ceteris_calibrate::inference::design::stream;
+use ceteris_calibrate::inference::history::Target;
+use ceteris_calibrate::inference::predictive::prior_predictive;
+use ceteris_calibrate::inference::regime::{self, Regime};
 use ceteris_calibrate::inference::sbc::{self, Ranks};
+use ceteris_calibrate::inference::signature::signature;
 use ceteris_calibrate::inference::stacking::{self, Stacking};
 use ceteris_core::rng::Stream;
 
@@ -265,4 +271,103 @@ fn diagnostics_reproduce_their_digests_across_runs_and_thread_counts() {
     let one = digests(1);
     assert_eq!(one, digests(1));
     assert_eq!(one, digests(4));
+}
+
+#[test]
+fn signature_terms_match_the_closed_form_on_a_linear_path() {
+    let steps = 10;
+    let series: Vec<Vec<f64>> = [(3.0, 0.5), (-1.0, -2.0)]
+        .iter()
+        .map(|&(a, b)| (0..=steps).map(|t| a + b * f64::from(t)).collect())
+        .collect();
+    let s = signature(&series, &[3.5, 0.0], &[2.0, 4.0]).unwrap();
+    let t = f64::from(steps);
+    let b = [0.25, -0.5, 1.0 / t];
+    let level2 = b
+        .iter()
+        .flat_map(|bi| b.iter().map(move |bj| bi * bj * t * (t - 1.0) / 2.0));
+    let want: Vec<f64> = b.iter().map(|bi| bi * t).chain(level2).collect();
+    assert_eq!(s.len(), 12);
+    for (got, want) in s.iter().zip(&want) {
+        assert!(
+            (got - want).abs() <= 1e-12 * want.abs().max(1.0),
+            "{s:?} vs {want:?}"
+        );
+    }
+}
+
+#[test]
+fn prior_predictive_matches_the_analytic_moments() {
+    let prior = Bounds::new(vec![0.0], vec![2.0]).unwrap();
+    let (mean, var) = prior_predictive(
+        |th: &[f64], s: &mut Stream| vec![th[0] + s.normal()],
+        &prior,
+        4000,
+        13,
+    )
+    .unwrap();
+    assert!((mean[0] - 1.0).abs() <= 0.05, "{mean:?}");
+    assert!((var[0] - 4.0 / 3.0).abs() <= 0.1, "{var:?}");
+}
+
+#[test]
+fn target_scale_adds_observation_and_discrepancy_variance() {
+    let t = Target {
+        observed: 0.0,
+        var_obs: 9.0,
+        var_md: 16.0,
+    };
+    assert_eq!(t.scale(), 5.0);
+}
+
+/// 100 years of annual output on a 2 percent trend, times `wiggle(t)` and lognormal noise.
+fn output(wiggle: impl Fn(f64) -> f64, noise: f64, seed: u64) -> Vec<f64> {
+    let mut s = stream(seed, DATA, 5, 0);
+    (0..100)
+        .map(|t| {
+            let t = f64::from(t);
+            libm::exp(0.02 * t + wiggle(t) + noise * s.normal())
+        })
+        .collect()
+}
+
+#[test]
+fn regime_scan_classifies_planted_paths() {
+    let flat = |_: f64| 0.0;
+    let cycle = |t: f64| 0.05 * libm::sin(2.0 * core::f64::consts::PI * t / 8.0);
+    assert_eq!(
+        regime::classify(15, &output(flat, 0.01, 14), 1.0).unwrap(),
+        Regime::CrisisProne
+    );
+    assert_eq!(
+        regime::classify(0, &output(cycle, 0.005, 15), 1.0).unwrap(),
+        Regime::Cyclical
+    );
+    assert_eq!(
+        regime::classify(0, &output(flat, 0.01, 16), 1.0).unwrap(),
+        Regime::Stable
+    );
+}
+
+#[test]
+fn regime_scan_flags_posterior_mass_near_a_boundary() {
+    let design: Vec<Vec<f64>> = (0..=10).map(|i| vec![f64::from(i) / 10.0]).collect();
+    let regimes: Vec<Regime> = design
+        .iter()
+        .map(|x| {
+            if x[0] < 0.5 {
+                Regime::Stable
+            } else {
+                Regime::Cyclical
+            }
+        })
+        .collect();
+    let mass = regime::boundary_mass(
+        &design,
+        &regimes,
+        &[0.1],
+        &[vec![0.2], vec![0.48]],
+        &[0.6, 0.4],
+    );
+    assert_eq!(mass, 0.4);
 }

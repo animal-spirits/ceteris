@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Strings model, no-literal lint and pseudo-locale (#792)
+
+- Every user-facing string in the Slint markup comes from `app/locales/en/app.ftl` through a `Strings` global that `build.rs` generates from the Fluent file: a message is a property, or a function of its variables (ADR 0220).
+- `CETERIS_LOCALE=pseudo` shows the pseudo-locale: English accented and 30 percent longer, to find clipped or hard-coded text.
+- `app/tests/strings.rs` fails on a string literal in Slint markup outside paths, command ids, pedia term keys and font names, on a message the markup never uses, and on a message a shipped locale cannot format. Rust-side text, the clipping render test and the locale setting are #844.
+
+### Path signatures, prior predictive, regime scans (#764)
+
+- `ceteris_calibrate::inference` gains the crate-free part of #764: depth-2 path signatures of standardised series with a time channel (Chevyrev and Kormilitzin 2016), Monte Carlo prior-predictive moments for setting the model-discrepancy variance, `Target::scale`, and a regime scan that labels runs stable, cyclical (Fisher's g test on the detrended periodogram, 2 to 12 year periods, 1 percent level) or crisis-prone (more than one episode per decade) and reports posterior mass within one design spacing of a regime boundary. Offline tools: no kernel, no run path, no golden moves. NPE, learned summaries, robust inference and surrogates stay open on #764.
+
+### `ceteris run` for one member (#201)
+
+- `ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR` runs one member of a branch (the seed's position in the scenario's seeds), writes its `outcomes.arrow` and prints the run hash and state hash; its state matches `fetch` for the same branch and seed. Every verb of the P3 plan's F1 list is now built. An end-to-end test (new, fork, edit, ensemble, effects on the fixture) checks the tables and run hash are reproducible. ADRs 0113 and 0197 record the Arrow-IPC-only decision. No golden moves.
+
+### About, Credits and release notices (#790)
+
+- About shows the engine version and code licence beside AboutSlint, and links a Credits screen that lists every data source of the open pack (or of every source that can feed a pack) with its licence and attribution, generated from `sources.toml` (ADR 0217).
+- `ceteris pack credits [--pack DIR]` prints the same list; a pack source missing from the register is an error.
+- `tools/notices` writes `THIRD-PARTY-NOTICES.txt` from `cargo metadata`: every crate the shipped binaries link, its licence expression, its licence files once each, and the standard text for crates that ship none. `scripts/package_app.sh` stages it with `DATA-CREDITS.txt`, `LICENSE`, `NOTICE` and the font licences.
+
+### Why panel in the app (#204 W4)
+
+- Under a province's fan charts, "Explain this difference" splits the branch's effect on the map variable at the cursor over the channels that can be shut (prices, wages, trade shares) and the direct part, by Shapley value per member under CRN, as in `ceteris explain` (ADR 0049). The panel ranks the parts as shares of the mean effect with 90% bootstrap intervals over members and signed bars, greying a part whose interval crosses zero. It runs on its own thread; both background jobs share one load of the economy.
+
+### Fan charts in the app (#204 W3)
+
+- With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.
+
+### Stability radius in the flagship report (#776)
+
+- `scripts/flagship.sh` measures the tick map's stability radius at the calibrated state for the run's price rule and `flagship_score.sh` reports it, with a tick-length check, under "Reported, not scored" (RFC 0393, ADRs 0471, 0472). `cargo test --release -p ceteris-calibrate --test stability_radius -- --ignored --nocapture` prints the full decomposition: growth per tick, mode by good and country, each term's share and ablation radius.
+
 ### Supply-chain checks and parser fuzzing (#794)
 
 - `deny.toml` gains RustSec advisories (vulnerabilities and yanked versions fail; unmaintained and unsound fail for direct dependencies), bans (wildcard requirements fail, duplicates warn) and sources (crates.io only). `scripts/check_deny.sh` runs it on the root, app/ and fuzz/ workspaces. What it found is fixed: calamine 0.37 to 0.39 (RUSTSEC-2026-0436, CFB parser panic and OOM), url 2.5.9, rustix 1.1.6, and in app/ pulldown-cmark 0.13.6 and a yanked async-executor; Slint's royalty-free licence gets the exception ADR 0217 asked for, BSL-1.0 is allowed, and every crate is `publish = false`, so internal path dependencies are not wildcards.

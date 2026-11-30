@@ -32,8 +32,13 @@ statistics and S21 (ADR 0065's published layer, 2.0+ per RFC 0375 D3).
 ## State components
 
 None in run state. `Dual<N>` carries N tangents on prices, quantities and parameters in
-calibration builds; ledger balances stay fixed-point without tangents (ADR 0096). Tool results
-are values with a SHA-256 digest of their floats.
+calibration builds: the float state of the econ world and the trade markets is generic over
+`Real`, `f64` by default (ADR 0475). Parameters take tangents through a seed list naming up to N
+of them by their edit-path names, slot j for the j-th (`real::Seeds`, ADR 0474); `EconParams`
+stays `f64`. Ledger balances stay fixed-point i64 without tangents (ADR 0096); their tangents,
+in numeraire units, live in a shadow posted with each flow, every entry of value exactly 0, so a
+balance read through it keeps the ledger's value bit for bit (`real::BalanceTangents`,
+ADR 0473). Tool results are values with a SHA-256 digest of their floats.
 
 ## Equations
 
@@ -78,7 +83,11 @@ are values with a SHA-256 digest of their floats.
   labour target (`production`, sigma_FL P08 as an input). At the Cobb-Douglas switch
   (`|rho| < 1e-9`) the value is the Cobb-Douglas form and the rho tangent is that of the CES
   form at rho = 0, `d ln(out) / d rho` from its second-order expansion, carried by a factor whose
-  value is exactly 1, so sigma_FL = 1 keeps its tangent.
+  value is exactly 1, so sigma_FL = 1 keeps its tangent. The province markets
+  (`ceteris_trade::market::Markets<T>`, ADR 0475): storage, origin and local clearing, the
+  rationing fill ratios and both price rules, each branch (unrationed or short, rationing class,
+  floor, clip) held at its primal outcome; trade parameters enter as constants until read
+  through the seed list.
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
@@ -95,11 +104,17 @@ are values with a SHA-256 digest of their floats.
   series `x_t` of `c` channels with time as an added channel, the level 1 and 2 signature terms
   `S^i = x^i_T - x^i_0` and `S^ij = sum_t (x^i_t - x^i_0)(x^j_{t+1} - x^j_t)`, computed on the
   series standardised by the prior-predictive mean and sd. They are added to the hand-picked
-  moments, not used instead of them.
+  moments, not used instead of them. The sum runs over `t = 0..T-1` for points `0..T`; the time
+  channel is `t / T` and comes last. Output: the `c + 1` level-1 terms, then the `(c + 1)^2`
+  level-2 terms row by row.
+- **Prior predictive** (`prior_predictive`). Mean and variance of each summary over `n` prior
+  draws, each simulated on its own Philox stream; used to standardise signatures and to set
+  `V_md,k`.
 - **Discrepancy** (Kennedy and O'Hagan 2001; ADR 0053's misspecification-robust variant).
   Each summary `k` carries a model-discrepancy variance `V_md,k`, used in history matching (above)
-  and in the ABC distance scale `scale_k = sqrt(V_obs,k + V_md,k)`. `V_md,k` is set before the
-  first run from the prior-predictive spread and recorded with the run.
+  and in the ABC distance scale `scale_k = sqrt(V_obs,k + V_md,k)` (`Target::scale`). `V_md,k` is
+  set before the first run as a stated fraction of the prior-predictive variance and recorded
+  with the run.
 - **Bayesian stacking** (`stacking`, Yao et al. 2018). For model variants `m = 1..M` and
   selection-period targets `y_t` (2011-2018 only, ADR 0107), `p_m(y_t)` is a Gaussian kernel
   density over the K members with Silverman's bandwidth. Weights maximise
@@ -123,6 +138,13 @@ are values with a SHA-256 digest of their floats.
   detrended real output between 2 and 12 years exceeds a share of the variance, else stable.
   The thresholds are fixed in the PR that builds the scan, before its first run. Posterior mass
   within one design spacing of a regime boundary is flagged.
+  Fixed thresholds: crisis-prone above 1 crisis or clip-binding episode per decade. Detrending:
+  OLS line on log real output. Spectrum: periodogram `I(f_j)` at the Fourier frequencies
+  `f_j = j / n`, `j = 1..floor(n/2)`. Cyclical when the largest ordinate with period `1 / f_j`
+  in [2, 12] years, as a share of the sum of all ordinates (Fisher's g, Fisher 1929), exceeds
+  the 1 percent critical value `1 - (0.01 / m)^(1 / (m - 1))`, `m = floor(n/2)`. Near a boundary:
+  the box of half-width one design spacing around a particle holds design points of two or more
+  regimes; the flagged mass is the sum of those particles' weights.
 - **Parameter lanes** (ADR 0107). Each literature parameter with a register range draws, for
   member `k`, the `k`-th point of an Owen-scrambled Sobol sequence over all such parameters,
   scrambled from the run seed, mapped to the range. A switch fixes every lane at its centre for
@@ -294,7 +316,18 @@ Branch B (#224):
 
 - `sbc_on_a_toy_model_with_known_posterior_has_uniform_ranks`: conjugate normal, `R = 1000`,
   `L = 99`, `B = 20`, chi-square p-value at least 0.01.
-- `signature_terms_match_the_closed_form_on_a_linear_path`.
+- `signature_terms_match_the_closed_form_on_a_linear_path`: two channels with slopes 0.5 and
+  -2 over 10 steps, standardised; every term within 1e-12 of `b_i b_j T (T - 1) / 2` (level 2)
+  and `b_i T` (level 1), `b` the standardised slopes and `1 / T` for time.
+- `prior_predictive_matches_the_analytic_moments`: N(theta, 1) data, theta uniform on [0, 2],
+  4000 draws; mean within 0.05 of 1, variance within 0.1 of 4/3. First run: mean 1.008, variance 1.302.
+- `target_scale_adds_observation_and_discrepancy_variance`.
+- `regime_scan_classifies_planted_paths`: 100 years annual; 15 crises gives crisis-prone; trend
+  times exp(0.05 sin(2 pi t / 8)) plus noise sd 0.005 gives cyclical; trend plus noise sd 0.01
+  (seeded) gives stable. First run: Fisher's g 0.404 on the cyclical path and 0.086 and 0.079
+  on the stable ones, against the critical value 0.160 (m = 50).
+- `regime_scan_flags_posterior_mass_near_a_boundary`: design spacing 0.1 on [0, 1], stable below
+  0.5 and cyclical above; particles at 0.2 and 0.48 with weights 0.6 and 0.4 give 0.4.
 - `stacking_puts_most_weight_on_the_true_model_in_a_toy_mixture`: two Gaussian variants, data
   from the first, weight on it at least 0.9 with 200 targets.
 - `causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel`: difference in
