@@ -29,6 +29,10 @@ sha2 = "0.10"
 rfd = "0.18"
 directories = "6"
 toml = "1.1.8"
+# Localization (ADR 0220): every user-facing string comes from a Fluent locale.
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
+unic-langid = "0.9.6"
 
 [features]
 # Tracy zones on the UI and sim threads, frame marks, and plots of the map passes' GPU time;
@@ -38,6 +42,7 @@ profile = ["dep:tracy-client"]
 [build-dependencies]
 slint-build = "=1.18.1"
 ceteris-pedia = { path = "../tools/pedia" }
+fluent-syntax = "0.12.0"
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.18.1"

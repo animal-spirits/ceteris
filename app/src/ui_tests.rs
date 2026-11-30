@@ -1,4 +1,4 @@
-//! The ADR 0221 tests on the real UI (RFC 0395): every panel open at 200% in the default
+//! The ADR 0221 tests on the real UI (RFC 0397): every panel open at 200% in the default
 //! window clips no text, and every control a pointer can use has an accessible label. Runs on
 //! Slint's testing backend, which lays text out with the bundled fonts.
 
@@ -22,9 +22,14 @@ fn s(text: &str) -> SharedString {
     text.into()
 }
 
-/// The main window with every panel open and plausible, long content.
-fn every_panel() -> AppWindow {
+fn bundle(locale: &str) -> std::rc::Rc<ceteris_app::strings::Bundle> {
+    std::rc::Rc::new(ceteris_app::strings::Bundle::new(locale).unwrap())
+}
+
+/// The main window in `locale` with every panel open and plausible, long content.
+fn every_panel(locale: &str) -> AppWindow {
     let app = AppWindow::new().unwrap();
+    install_strings(&app.global::<Strings>(), &bundle(locale));
     app.set_document(s("Tariff war 2018, high pass-through.toml*"));
     app.set_status(s("Loading the pack and building the economy"));
     app.set_legend_title(s("GDP per capita, PPP"));
@@ -300,7 +305,14 @@ fn unlabelled(window: &slint::Window) -> Vec<String> {
 #[test]
 fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
     let _guard = init();
-    let app = every_panel();
+    // The pseudo-locale's strings are 30 percent longer, as a translation's may be (ADR 0220).
+    for locale in ["en", "pseudo"] {
+        check_windows(locale);
+    }
+}
+
+fn check_windows(locale: &str) {
+    let app = every_panel(locale);
     let size = LogicalSize::new(1280.0, 800.0);
     for (scale, high_contrast) in [(1.0, false), (2.0, false), (2.0, true)] {
         let tokens = app.global::<Tokens>();
@@ -311,7 +323,7 @@ fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
         let squeezed = clipped(app.window());
         assert!(
             squeezed.is_empty(),
-            "at {}%: {} clipped:\n{}",
+            "{locale} at {}%: {} clipped:\n{}",
             scale * 100.0,
             squeezed.len(),
             squeezed.join("\n")
@@ -320,13 +332,14 @@ fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
     let missing = unlabelled(app.window());
     assert!(
         missing.is_empty(),
-        "{} controls without an accessible label:\n{}",
+        "{locale}: {} controls without an accessible label:\n{}",
         missing.len(),
         missing.join("\n")
     );
     app.hide().unwrap();
 
     let setup = SetupWindow::new().unwrap();
+    install_strings(&setup.global::<Strings>(), &bundle(locale));
     setup.set_rows(model(vec![
         SetupRow {
             name: s("Global Administrative Areas (GADM 4.1)"),
@@ -350,7 +363,7 @@ fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
         problems.extend(unlabelled(setup.window()));
         assert!(
             problems.is_empty(),
-            "setup at {}%:\n{}",
+            "setup, {locale} at {}%:\n{}",
             scale * 100.0,
             problems.join("\n")
         );

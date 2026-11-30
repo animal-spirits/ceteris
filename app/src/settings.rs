@@ -75,7 +75,7 @@ impl Settings {
         self.set("last_scenario", toml::Value::String(text.into()))
     }
 
-    /// An on-off setting, such as the accessibility flags of RFC 0395; none if unset.
+    /// An on-off setting, such as the accessibility flags of RFC 0397; none if unset.
     pub fn flag(&self, key: &str) -> Result<Option<bool>, String> {
         match self.table.get(key) {
             None => Ok(None),

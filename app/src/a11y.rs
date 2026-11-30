@@ -1,4 +1,4 @@
-//! Accessibility flags (RFC 0395; ADR 0262 A1): high contrast, reduced motion and reduced
+//! Accessibility flags (RFC 0397; ADR 0262 A1): high contrast, reduced motion and reduced
 //! transparency, read from the OS at start where it publishes them, and overridden by the
 //! user's settings, which the View menu writes.
 

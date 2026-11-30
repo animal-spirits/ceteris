@@ -4,10 +4,20 @@
 
 ### High contrast, reduced motion and reduced transparency (#793)
 
-- View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0395, ADRs 0479 to 0481).
+- View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0397, ADRs 0480, 0481 and 0483).
 - High contrast draws the chrome black on white with darkened accents and black rules: text at 7:1 or more, control edges at 3:1. Secondary text in the default theme is now drawn at one opacity that meets WCAG AA everywhere it appears; it was as low as 2.6:1.
 - Reduced motion recolours the map at each tick without easing between ticks; reduced transparency makes rules and hover fills opaque.
 - A test opens every panel at 100% and 200% and fails on clipped text or an unlabelled control. It found the About panel cutting off its version line at 200%: About and Credits now scale with the UI and scroll, and the map has an accessible label.
+
+### Strings model, no-literal lint and pseudo-locale (#792)
+
+- Every user-facing string in the Slint markup comes from `app/locales/en/app.ftl` through a `Strings` global that `build.rs` generates from the Fluent file: a message is a property, or a function of its variables (ADR 0220).
+- `CETERIS_LOCALE=pseudo` shows the pseudo-locale: English accented and 30 percent longer, to find clipped or hard-coded text.
+- `app/tests/strings.rs` fails on a string literal in Slint markup outside paths, command ids, pedia term keys and font names, on a message the markup never uses, and on a message a shipped locale cannot format. Rust-side text, the clipping render test and the locale setting are #844.
+
+### Path signatures, prior predictive, regime scans (#764)
+
+- `ceteris_calibrate::inference` gains the crate-free part of #764: depth-2 path signatures of standardised series with a time channel (Chevyrev and Kormilitzin 2016), Monte Carlo prior-predictive moments for setting the model-discrepancy variance, `Target::scale`, and a regime scan that labels runs stable, cyclical (Fisher's g test on the detrended periodogram, 2 to 12 year periods, 1 percent level) or crisis-prone (more than one episode per decade) and reports posterior mass within one design spacing of a regime boundary. Offline tools: no kernel, no run path, no golden moves. NPE, learned summaries, robust inference and surrogates stay open on #764.
 
 ### `ceteris run` for one member (#201)
 

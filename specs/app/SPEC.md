@@ -51,7 +51,7 @@ comparing runs.
   panels, IBM Plex Mono for numbers. Controls are flat token-built toggles, not the std
   widgets' accent style. The dark (slate) theme waits for its token values, which 0137 names
   but does not give.
-- **Accessibility** (RFC 0395, ADRs 0479 to 0481). `Tokens` has a second, high-contrast palette
+- **Accessibility** (RFC 0397, ADRs 0480, 0481 and 0483). `Tokens` has a second, high-contrast palette
   (black on white, accents darkened, black rules) and `muted`, the one opacity of secondary
   text (0.8, 1 in high contrast); `src/tokens.rs` holds both palettes and tests every text
   pairing at 4.5:1 (7:1 in high contrast) against `tokens.slint`. High contrast, reduced motion
@@ -160,7 +160,7 @@ Files (RFC 0388; ADR 0211: the scenario file is the save):
 - **Settings** (RFC 0389, ADRs 0457 to 0459). `settings.toml` in the platform's config folder,
   read at start and written whole on each change; keys this build does not know are kept, and a
   bad value is named in the banner with its default used. Keys: `ui_scale`, `last_scenario`,
-  and `high_contrast`, `reduced_motion` and `reduced_transparency` (ADR 0480; absent follows
+  and `high_contrast`, `reduced_motion` and `reduced_transparency` (ADR 0481; absent follows
   the OS). At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the
   last scenario, else a new one. Never in a hash.
 

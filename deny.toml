@@ -31,7 +31,7 @@ exceptions = [
     { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-android-activity" },
     { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-linuxkms" },
     { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-selector" },
-    # Dev-dependency of app/ only: the UI tree tests run on Slint's testing backend (RFC 0395).
+    # Dev-dependency of app/ only: the UI tree tests run on Slint's testing backend (RFC 0397).
     { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-testing" },
     { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-winit" },
     { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-common" },

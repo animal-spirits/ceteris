@@ -386,4 +386,5 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0391 | [Ensemble spread: business-cycle generators and initial-data draws](0391-ensemble-spread-shocks-and-initial-data.md) | accepted | ADR 0463 to ADR 0466 |
 | 0393 | [The tick map's stability radius as a standing flagship diagnostic](0393-tick-map-stability-radius.md) | accepted | ADR 0471, ADR 0472 |
 | 0392 | [Threading tangents through the P2 tick](0392-tangents-through-the-p2-tick.md) | accepted | ADR 0473, ADR 0474, ADR 0475 |
-| 0395 | [High contrast, reduced motion and reduced transparency](0395-high-contrast-reduced-motion-and-transparency.md) | accepted | ADR 0479, ADR 0480, ADR 0481 |
+| 0395 | [Goods holdings in the tangent shadow](0395-goods-tangents.md) | accepted | ADR 0479 |
+| 0397 | [High contrast, reduced motion and reduced transparency](0397-high-contrast-reduced-motion-and-transparency.md) | accepted | ADR 0480, ADR 0481, ADR 0483 |

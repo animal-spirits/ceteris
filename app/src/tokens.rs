@@ -1,5 +1,5 @@
 //! The ADR 0137 tokens in sRGB: the map shader's three, and the two chrome palettes of
-//! `ui/tokens.slint` (RFC 0395), whose values a test holds to that file and to WCAG 2.2 AA.
+//! `ui/tokens.slint` (RFC 0397), whose values a test holds to that file and to WCAG 2.2 AA.
 
 /// `#BCD1DB`.
 pub const SEA: [u8; 3] = [0xBC, 0xD1, 0xDB];

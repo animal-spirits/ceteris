@@ -42,6 +42,13 @@ use slint::platform::Key;
 use slint::{Color, Model, ModelRc, VecModel};
 
 slint::include_modules!();
+include!(concat!(env!("OUT_DIR"), "/strings.rs"));
+
+/// The strings bundle for `CETERIS_LOCALE` (`en` when unset; `pseudo` for the pseudo-locale).
+fn locale() -> Result<std::rc::Rc<ceteris_app::strings::Bundle>, String> {
+    let name = std::env::var("CETERIS_LOCALE").unwrap_or_else(|_| "en".into());
+    ceteris_app::strings::Bundle::new(&name).map(std::rc::Rc::new)
+}
 
 /// `$CETERIS_PACK`; else the prebuilt pack staged beside the executable (`pack/`, RFC 0333,
 /// `scripts/package_app.sh`); else `data/packs/2000` in the repository.
@@ -753,7 +760,7 @@ impl State {
         if crossed && self.selected.is_some() {
             self.inspect(app);
         }
-        // Reduced motion (RFC 0395): the map recolours at the tick, with no ease between ticks.
+        // Reduced motion (RFC 0397): the map recolours at the tick, with no ease between ticks.
         self.style.mix = if self.mode.moves()
             && self.next.is_some()
             && self.difference(app).is_none()
@@ -1113,6 +1120,7 @@ fn mode(app: &AppWindow) -> Mode {
 /// shows it over a built pack; `CETERIS_SETUP=fixture` shows the fixture rows instead.
 fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let win = SetupWindow::new()?;
+    install_strings(&win.global::<Strings>(), &locale()?);
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
     let first = if std::env::var_os("CETERIS_SETUP").is_some_and(|v| v == "fixture") {
@@ -1213,6 +1221,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .require_wgpu_30(wgpu_config)
         .select()?;
     let app = AppWindow::new()?;
+    install_strings(&app.global::<Strings>(), &locale()?);
     app.set_version(ceteris_run::engine_id().into());
     app.set_licence(env!("CARGO_PKG_LICENSE").into());
     let (credits, note) = pack_credits(&pack);
@@ -1471,14 +1480,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let s = state.clone();
     let weak = app.as_weak();
-    app.on_accessibility(move |key, on| {
+    app.on_accessibility(move |i, on| {
         let Some(app) = weak.upgrade() else { return };
+        let key = a11y::KEYS[i as usize];
         app.window().request_redraw();
         if let Some(Err(e)) = s
             .borrow_mut()
             .settings
             .as_mut()
-            .map(|t| t.set_flag(&key, on))
+            .map(|t| t.set_flag(key, on))
         {
             app.set_error(format!("settings: {e}").into());
         }

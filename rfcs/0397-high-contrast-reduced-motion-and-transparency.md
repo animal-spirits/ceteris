@@ -1,4 +1,4 @@
-# RFC 0395. High contrast, reduced motion and reduced transparency
+# RFC 0397. High contrast, reduced motion and reduced transparency
 
 Status: accepted
 Date: 2026-11-30
@@ -42,7 +42,7 @@ theme's drift below ADR 0140 in the same change, and keeps one source of each va
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR 0479
+Row: ADR 0480
 
 ### D2. Where do the flags come from, and how are they kept?
 
@@ -62,7 +62,7 @@ Recommendation: A, because it is ADR 0262 A1 as written, and the keys land with 
 that read them, as ADR 0458 requires.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0480
+Row: ADR 0481
 
 ### D3. What do reduced motion and reduced transparency change?
 
@@ -80,12 +80,12 @@ Recommendation: A, because it removes every motion and every glass-like transluc
 has without hiding data.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0481
+Row: ADR 0483
 
 ## Spec changes
 
 - 20, introduction: the chrome's high-contrast set and the reduced motion and transparency flags
-  (ADRs 0479 to 0481).
+  (ADRs 0480, 0481 and 0483).
 - app SPEC, Look: the two palettes, `muted`, the flags and their settings keys (D1 to D3).
 
 ## Build
