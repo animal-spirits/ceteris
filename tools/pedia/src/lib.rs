@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use std::sync::LazyLock;
 
 use ceteris_rows as rows;
@@ -250,6 +251,24 @@ pub fn build(root: &Path) -> Result<Pedia, String> {
         return Err(dangling.join("\n"));
     }
     Ok(Pedia { pages, terms })
+}
+
+/// The commit of the checkout, `+dirty` when the tree differs from it.
+pub fn commit(root: &Path) -> Result<String, String> {
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .map_err(|e| format!("git: {e}"))
+    };
+    let head = git(&["rev-parse", "HEAD"])?;
+    if !head.status.success() {
+        return Err("git rev-parse HEAD failed".into());
+    }
+    let sha = String::from_utf8_lossy(&head.stdout).trim().to_string();
+    let clean = git(&["diff", "--quiet", "HEAD"])?.status.success();
+    Ok(if clean { sha } else { format!("{sha}+dirty") })
 }
 
 pub fn render(page: &Page, commit: &str) -> String {
