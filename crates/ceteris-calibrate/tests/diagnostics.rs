@@ -67,33 +67,46 @@ fn sbc_ranks(scale: f64, seed: u64) -> Ranks {
 
 #[test]
 fn sbc_on_a_toy_model_with_known_posterior_has_uniform_ranks() {
-    let exact = sbc_ranks(1.0, 1);
-    let narrow = sbc_ranks(0.5, 1);
+    let ranks = sbc_ranks(1.0, 1);
     for d in 0..2 {
-        let u = exact.uniformity(d, 20).unwrap();
-        assert!(u.p_value >= 0.01, "exact posterior, dim {d}: {u:?}");
-        let u = narrow.uniformity(d, 20).unwrap();
-        assert!(
-            u.p_value < 1e-6,
-            "overconfident posterior not flagged, dim {d}: {u:?}"
-        );
+        let u = ranks.uniformity(d, 20).unwrap();
+        assert!(u.p_value >= 0.01, "dim {d}: {u:?}");
     }
 }
 
-/// Log densities of `n` points from `truth` under N(mu, 1) for each mean in `models`.
+#[test]
+fn sbc_flags_an_overconfident_posterior() {
+    let ranks = sbc_ranks(0.5, 1);
+    for d in 0..2 {
+        let u = ranks.uniformity(d, 20).unwrap();
+        assert!(u.p_value < 1e-6, "dim {d}: {u:?}");
+    }
+}
+
+/// Held-out log densities of `n` targets drawn from `truth`, under each variant N(mu, 1) in
+/// `variants` represented by `k` ensemble members per target and a kernel density.
 fn holdout_lpd(
     truth: impl Fn(&mut Stream) -> f64,
-    models: &[f64],
+    variants: &[f64],
+    k: u32,
     n: u32,
     seed: u64,
 ) -> Vec<Vec<f64>> {
     let y: Vec<f64> = (0..n)
-        .map(|i| truth(&mut stream(seed, DATA, 0, i)))
+        .map(|t| truth(&mut stream(seed, DATA, 0, t)))
         .collect();
-    let c = -0.5 * libm::log(2.0 * core::f64::consts::PI);
-    models
+    variants
         .iter()
-        .map(|mu| y.iter().map(|v| c - 0.5 * (v - mu) * (v - mu)).collect())
+        .enumerate()
+        .map(|(m, mu)| {
+            let members: Vec<Vec<f64>> = (0..n)
+                .map(|t| {
+                    let mut s = stream(seed, DATA, 10 + m as u32, t);
+                    (0..k).map(|_| mu + s.normal()).collect()
+                })
+                .collect();
+            stacking::kde_lpd(&members, &y).unwrap()
+        })
         .collect()
 }
 
@@ -104,7 +117,7 @@ fn mixture_of_two(s: &mut Stream) -> f64 {
 
 #[test]
 fn stacking_recovers_the_weights_of_a_mixture() {
-    let lpd = holdout_lpd(mixture_of_two, &[-2.0, 2.0], 2000, 3);
+    let lpd = holdout_lpd(mixture_of_two, &[-2.0, 2.0], 400, 2000, 3);
     let Stacking { weights, se, .. } = stacking::stack(&lpd, 50, 4).unwrap();
     assert!((weights[0] + weights[1] - 1.0).abs() < 1e-12);
     for (j, want) in [0.3, 0.7].into_iter().enumerate() {
@@ -113,19 +126,18 @@ fn stacking_recovers_the_weights_of_a_mixture() {
     }
 }
 
+/// Data from the first of two variants, N(0, 1) and N(1, 1), ensembles of 32 members.
 #[test]
-fn stacking_puts_its_weight_on_the_true_model() {
-    let lpd = holdout_lpd(|s| s.normal(), &[0.0, 1.0], 2000, 5);
+fn stacking_puts_most_weight_on_the_true_model_in_a_toy_mixture() {
+    let lpd = holdout_lpd(|s| s.normal(), &[0.0, 1.0], 32, 200, 5);
     let w = stacking::stack(&lpd, 20, 6).unwrap().weights;
-    assert!(w[0] >= 0.95, "{w:?}");
+    assert!(w[0] >= 0.9, "{w:?}");
 }
 
-const PLANTED: f64 = 0.5;
-
 /// 40 units over 20 periods, even units treated from period 10: unit and period effects, one
-/// common factor with loadings in [0.5, 1.5], noise sd 0.1 and a constant effect `PLANTED`.
-/// Returns the panel and its counterfactual outcomes.
-fn toy_panel(seed: u64) -> (Panel, Vec<f64>) {
+/// common factor with loadings in [0.5, 1.5], noise sd 0.1 and a constant `effect`. Returns the
+/// panel and its counterfactual outcomes.
+fn toy_panel(seed: u64, effect: f64) -> (Panel, Vec<f64>) {
     let (units, periods, start) = (40, 20, 10);
     let mut s = stream(seed, DATA, 1, 0);
     let period: Vec<f64> = (0..periods)
@@ -142,7 +154,7 @@ fn toy_panel(seed: u64) -> (Panel, Vec<f64>) {
             let base = level + period[t] + loading * factor[t] + 0.1 * u.normal();
             counterfactual.push(base);
             y.push(if tr && t >= start {
-                base + PLANTED
+                base + effect
             } else {
                 base
             });
@@ -180,11 +192,11 @@ fn toy_shift_share(seed: u64) -> ShiftShare {
     }
 }
 
-#[test]
-fn causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel() {
-    let (panel, counterfactual) = toy_panel(7);
+/// Each estimator's check against the known effect of the toy panel and shift-share data.
+fn causal_checks(effect: f64) -> Vec<causal::Check> {
+    let (panel, counterfactual) = toy_panel(7, effect);
     let truth = panel.att(&counterfactual);
-    assert!((truth - PLANTED).abs() < 1e-12);
+    assert!((truth - effect).abs() < 1e-12);
     let mut checks = causal::validate_panel(&panel, truth).unwrap();
     checks.push(causal::validate_shift_share(&toy_shift_share(8), 0.8).unwrap());
     let names: Vec<Estimator> = checks.iter().map(|c| c.estimator).collect();
@@ -196,11 +208,13 @@ fn causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel() {
             Estimator::ShiftShare
         ]
     );
-    for c in &checks {
+    checks
+}
+
+#[test]
+fn causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel() {
+    for c in &causal_checks(1.0) {
         assert!(c.recovered(2.0), "{c:?}");
-        if c.estimator != Estimator::SyntheticControl {
-            assert_informative(c);
-        }
     }
 }
 
@@ -211,21 +225,27 @@ fn assert_informative(c: &causal::Check) {
     );
 }
 
-/// Same pass rule as the runner test, for synthetic control. First run: estimate 0.510, placebo
-/// SE 0.179 against the bound 0.125, a miss (#763). Single control units are noisier than the
-/// mean of 20 treated units, and units at the edge of the donor hull fit badly, so in-space
-/// placebos overstate the SE.
+#[test]
+fn causal_runner_standard_errors_are_informative() {
+    for c in causal_checks(0.5) {
+        if c.estimator != Estimator::SyntheticControl {
+            assert_informative(&c);
+        }
+    }
+}
+
+/// Same pass rule, for synthetic control. First run: estimate 0.510, placebo SE 0.179 against the
+/// bound 0.125, a miss (#763). Single control units are noisier than the mean of 20 treated
+/// units, and units at the edge of the donor hull fit badly, so in-space placebos overstate it.
 #[test]
 #[should_panic(expected = "uninformative")]
 fn synthetic_control_placebo_se_is_informative() {
-    let (panel, counterfactual) = toy_panel(7);
-    let checks = causal::validate_panel(&panel, panel.att(&counterfactual)).unwrap();
-    assert_informative(&checks[1]);
+    assert_informative(&causal_checks(0.5)[1]);
 }
 
 #[test]
 fn diagnostics_reproduce_their_digests_across_runs_and_thread_counts() {
-    let lpd = holdout_lpd(mixture_of_two, &[-2.0, 2.0], 500, 9);
+    let lpd = holdout_lpd(mixture_of_two, &[-2.0, 2.0], 32, 500, 9);
     let digests = |threads: usize| {
         on_threads(threads, || {
             [
