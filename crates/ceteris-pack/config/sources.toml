@@ -2564,3 +2564,39 @@ reason = "CC BY 4.0 on the Zenodo record; 30 m tiles are resampled at build time
 checked = 2026-11-11
 confidence = "medium"
 notes = "Licence read from the study (reports/data-sources-research-2026-11-11.md), not re-checked on the record: cloud host cannot reach zenodo.org. No fetch.toml entry yet: tile file names, sizes and hashes unverified from here; add with `pack fetch --record` on a host that reaches Zenodo. Use the 2000 epoch for T0."
+
+[[source]]
+id = "oecd-stes-revisions"
+name = "OECD short-term economic statistics revisions (original release data and revisions)"
+provider = "OECD"
+version = "DSD_STES_REVISIONS@DF_STES_REVISIONS 4.0, editions 200002 to 202611, fetched 2026-11-30"
+role = "Real-time vintages of headline aggregates (GDP, prices, unemployment) for origin packs and first-release scoring (RFC 0390, ADRs 0460 to 0462, #785)"
+licence = "LicenseRef-OECD-Terms"
+licence_url = "https://www.oecd.org/en/about/terms-conditions.html"
+attribution = "OECD (2026), Short-term economic statistics revisions, https://sdmx.oecd.org (accessed 2026-11-30)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "OECD data terms allow distribution for any purpose, including commercial (as for oecd-icio); not re-read here, the terms page is not fetchable by script"
+checked = 2026-11-30
+confidence = "medium"
+notes = "The SDMX request ignores startPeriod and endPeriod as filters on editions: with startPeriod=endPeriod=2000-Q1 it returns the whole dataflow, 148 MB, 60 areas, 526660 rows, measures B1GQ_V, B1GQ_Q, B1GQ_D (GDP), CP (consumer prices), UNEMP and others, and a second request gave identical bytes. Without the period parameters the same URL streams more than 8 GB, so the pinned URL keeps them. The file is the dataflow as of 2026-11-30; a new edition breaks the pin."
+
+[[source]]
+id = "alfred"
+name = "ALFRED archival FRED, US real-time vintages"
+provider = "Federal Reserve Bank of St. Louis"
+version = "series GDP, GDPC1, CPIAUCSL and UNRATE as known on 2000-01-01 (realtime_start = realtime_end = 2000-01-01), observations 1950 to 2000"
+role = "Real-time origin-year vintage of US headline aggregates for the 2000 origin pack (RFC 0390, #785)"
+licence = "LicenseRef-FRED-Terms"
+licence_url = "https://fred.stlouisfed.org/docs/api/terms_of_use.html"
+attribution = "Federal Reserve Bank of St. Louis, ALFRED; series sources as named on each series page (BEA, BLS)"
+commercial_use = false
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "FRED API terms not re-read here; the series are US federal statistics (BEA, BLS) but the API terms restrict redistribution and storage, so the files stay in the cache and out of the pack until the terms are read"
+checked = 2026-11-30
+confidence = "low"
+notes = "Needs a free API key (ALFRED_API_KEY, passed as api_key); the key is never part of a URL in this repository, so the entries are manual = true and the URLs below omit it. The vintage is the one in force on 1 January 2000, the read rule of RFC 0390."

@@ -4697,3 +4697,47 @@ sha256 = "54c6d6c2983e8ffd9cb34d2ae7259877f74bb17de52ce135489c19f3c8d51a72"
 bytes = 131945102
 optional = true
 url = "https://zenodo.org/api/records/13752654/files/Guetschow_et_al_2024a-PRIMAP-hist_v2.6_final_no_rounding_13-Sep-2024.csv/content"
+
+# OECD short-term economic statistics revisions, whole dataflow (#785). startPeriod and endPeriod do not filter editions; without them the response exceeds 8 GB.
+[[file]]
+source = "oecd-stes-revisions"
+name = "oecd_stes_revisions_2000q1.csv"
+sha256 = "90bb752f37e8be9c35dbbebf56a631836fc96f22edcdf1a04591aec82306528e"
+bytes = 148024287
+url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES_REVISIONS@DF_STES_REVISIONS,4.0/?startPeriod=2000-Q1&endPeriod=2000-Q1&format=csvfilewithlabels"
+
+# ALFRED GDP as known on 2000-01-01 (#785). Add &api_key=$ALFRED_API_KEY to fetch by hand; the key stays out of the repository.
+[[file]]
+source = "alfred"
+name = "alfred_GDP_asof_2000-01-01.json"
+manual = true
+sha256 = "cd93fade716c7478f978890f2f04d19faf9e59fc4d60bfc00be41f8e29202d02"
+bytes = 19332
+url = "https://api.stlouisfed.org/fred/series/observations?series_id=GDP&file_type=json&realtime_start=2000-01-01&realtime_end=2000-01-01&observation_start=1950-01-01&observation_end=2000-01-01"
+
+# ALFRED GDPC1 as known on 2000-01-01 (#785). Add &api_key=$ALFRED_API_KEY to fetch by hand; the key stays out of the repository.
+[[file]]
+source = "alfred"
+name = "alfred_GDPC1_asof_2000-01-01.json"
+manual = true
+sha256 = "f5cb01a7153abeeac6fe9bdd9b06b5a8fe230327f9de3719a9cbdd470b765aa8"
+bytes = 19369
+url = "https://api.stlouisfed.org/fred/series/observations?series_id=GDPC1&file_type=json&realtime_start=2000-01-01&realtime_end=2000-01-01&observation_start=1950-01-01&observation_end=2000-01-01"
+
+# ALFRED CPIAUCSL as known on 2000-01-01 (#785). Add &api_key=$ALFRED_API_KEY to fetch by hand; the key stays out of the repository.
+[[file]]
+source = "alfred"
+name = "alfred_CPIAUCSL_asof_2000-01-01.json"
+manual = true
+sha256 = "458b1d8910ff69c09d8d4ffa39ec56f0da765238a8f59eb998ea1de3f0aa9322"
+bytes = 57573
+url = "https://api.stlouisfed.org/fred/series/observations?series_id=CPIAUCSL&file_type=json&realtime_start=2000-01-01&realtime_end=2000-01-01&observation_start=1950-01-01&observation_end=2000-01-01"
+
+# ALFRED UNRATE as known on 2000-01-01 (#785). Add &api_key=$ALFRED_API_KEY to fetch by hand; the key stays out of the repository.
+[[file]]
+source = "alfred"
+name = "alfred_UNRATE_asof_2000-01-01.json"
+manual = true
+sha256 = "19e44605effed4db64ad98b38964166742744b5986e7bf527b6ad981ac35b2bc"
+bytes = 56592
+url = "https://api.stlouisfed.org/fred/series/observations?series_id=UNRATE&file_type=json&realtime_start=2000-01-01&realtime_end=2000-01-01&observation_start=1950-01-01&observation_end=2000-01-01"
