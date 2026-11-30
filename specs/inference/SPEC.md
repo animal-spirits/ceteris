@@ -81,7 +81,11 @@ ADR 0473). Tool results are values with a SHA-256 digest of their floats.
   labour target (`production`, sigma_FL P08 as an input). At the Cobb-Douglas switch
   (`|rho| < 1e-9`) the value is the Cobb-Douglas form and the rho tangent is that of the CES
   form at rho = 0, `d ln(out) / d rho` from its second-order expansion, carried by a factor whose
-  value is exactly 1, so sigma_FL = 1 keeps its tangent.
+  value is exactly 1, so sigma_FL = 1 keeps its tangent. The province markets
+  (`ceteris_trade::market::Markets<T>`, ADR 0475): storage, origin and local clearing, the
+  rationing fill ratios and both price rules, each branch (unrationed or short, rationing class,
+  floor, clip) held at its primal outcome; trade parameters enter as constants until read
+  through the seed list.
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
