@@ -24,6 +24,7 @@ function void(id, name, band) {
 /^US-China 2018: USA/      { usa = $0 }
 /^PPML theta spread/       { ppml = $0 }
 /^base scorable:/          { base = $0 }
+/^shock floor/             { floors[++n_floor] = $0 }
 END {
   print "| # | Moment | Band | Result | Verdict |"
   print "|---|---|---|---|---|"
@@ -49,4 +50,5 @@ END {
   if (x10) print "- " x10
   if (usa) print "- " usa
   if (ppml) print "- " ppml
+  for (i = 1; i <= n_floor; i++) print "- " floors[i]
 }'

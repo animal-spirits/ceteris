@@ -173,6 +173,56 @@ fn border_shock_scales_only_its_good() {
     }
 }
 
+/// RFC 0370 D3: a factor that would take a crossing below tau 1 stops it at 1 and counts it;
+/// before, the kernel panicked on the leg ("route tau below 1").
+#[test]
+fn a_cut_below_tau_1_stops_at_1_and_is_counted() {
+    let trade = TradeParams::default();
+    let mut inputs = small_world();
+    let up = shock::apply(
+        &mut inputs,
+        &[Shock::Border {
+            factor: 1.1,
+            good: None,
+        }],
+        &trade,
+    );
+    assert!(up.cells > 0);
+    assert_eq!((up.floored, up.shortfall), (0, 0.0));
+
+    let mut base = small_world();
+    base.fold_bulk_into_route_taus(&trade);
+    let before = base.network.route_taus.as_ref().unwrap().crossings.clone();
+    let mut inputs = small_world();
+    let cut = shock::apply(
+        &mut inputs,
+        &[Shock::Border {
+            factor: 0.5,
+            good: None,
+        }],
+        &trade,
+    );
+    let after = &inputs.network.route_taus.as_ref().unwrap().crossings;
+    let (mut floored, mut shortfall) = (0, 0.0);
+    for (b, a) in before.iter().zip(after) {
+        for (&tb, &ta) in b.iter().zip(a) {
+            if tb * 0.5 < 1.0 {
+                assert_eq!(ta, 1.0);
+                floored += 1;
+                shortfall -= (tb * 0.5).ln();
+            } else {
+                assert_eq!(ta, tb * 0.5);
+            }
+        }
+    }
+    assert!(floored > 0, "the fixture has crossings below tau 2");
+    assert_eq!(cut.floored, floored);
+    assert!((cut.shortfall - shortfall).abs() < 1e-12);
+    // the kernel builds on the floored taus
+    let trade = shock::trade_params(&inputs, trade);
+    Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
+}
+
 #[test]
 fn shock_files_name_countries_by_code() {
     let codes: Vec<String> = ["GBR", "FRA", "JPN"].map(String::from).to_vec();
