@@ -362,3 +362,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0367 | [Anchor the ADR 0228 rate expectation to relative purchasing power](0367-ppp-anchor-for-the-rate-rule.md) | accepted | ADR 0413 |
 | 0368 | [Accept the E3 gap for P5a and defer the currency closure to P5b](0368-defer-the-currency-closure-to-p5b.md) | accepted | ADR 0414 |
 | 0369 | [Per-class distance elasticity for the held-out H2 misses](0369-class-distance-elasticity.md) | proposed | ADR 0415 |
+| 0370 | [US-China 2018 welfare sign: decompose before classifying](0370-us-china-welfare-sign.md) | proposed | ADR 0416 |
