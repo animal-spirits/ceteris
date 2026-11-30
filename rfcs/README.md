@@ -69,8 +69,8 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0049 | [Explainability panels and event chronicle](0049-explainability-panels-and-event-chronicle.md) | proposed | ADR 0049 |
 | 0050 | [Research and release pack profiles, and sources to audit](0050-research-and-release-pack-profiles.md) | proposed | ADR 0050 |
 | 0051 | [A fat-tailed hazard library for rare events](0051-fat-tailed-hazard-library.md) | proposed | ADR 0051 |
-| 0052 | [Forecast scorecard: real-time vintages, hard benchmarks and proper tests](0052-forecast-scorecard-vintages-and-benchmarks.md) | proposed | ADR 0052 |
-| 0053 | [Robust inference and model selection](0053-robust-inference-and-model-selection.md) | proposed | ADR 0053 |
+| 0052 | [Forecast scorecard: real-time vintages, hard benchmarks and proper tests](0052-forecast-scorecard-vintages-and-benchmarks.md) | accepted (RFC 0375) | ADR 0052 |
+| 0053 | [Robust inference and model selection](0053-robust-inference-and-model-selection.md) | accepted (RFC 0375) | ADR 0053 |
 | 0054 | [Explicit exclusions](0054-explicit-exclusions.md) | proposed | ADR 0054 |
 | 0055 | [Cohort values: secular and emancipative orientations](0055-cohort-values.md) | proposed | ADR 0055 |
 | 0056 | [Generalized trust and civil society](0056-generalized-trust-and-civil-society.md) | proposed | ADR 0056 |
@@ -82,7 +82,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0062 | [Chronic disease risk and antimicrobial resistance](0062-chronic-disease-and-antimicrobial-resistance.md) | proposed | ADR 0062 |
 | 0063 | [Addiction epidemics](0063-addiction-epidemics.md) | proposed | ADR 0063 |
 | 0064 | [Child nutrition and the care burden of ageing](0064-child-nutrition-and-care-burden.md) | proposed | ADR 0064 |
-| 0065 | [True and reported statistics](0065-true-and-reported-statistics.md) | proposed | ADR 0065 |
+| 0065 | [True and reported statistics](0065-true-and-reported-statistics.md) | accepted in part (RFC 0375) | ADR 0065 |
 | 0066 | [Leaders, tenure and succession](0066-leader-tenure-and-succession.md) | proposed | ADR 0066 |
 | 0067 | [State capacity: building, eroding and collapsing](0067-state-capacity-dynamics.md) | proposed | ADR 0067 |
 | 0068 | [Subnational governance, land tenure, clientelism and electoral integrity](0068-subnational-governance-land-tenure-and-clientelism.md) | proposed | ADR 0068 |
@@ -113,7 +113,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0093 | [Numerical robustness of the P2 core](0093-numerical-robustness-of-the-p2-core.md) | accepted (RFC 0312) | ADR 0093 |
 | 0094 | [PIGL aggregation across pops](0094-pigl-aggregation-across-pops.md) | accepted (RFC 0312) | ADR 0094 |
 | 0095 | [Consistency amendments to proposed design ADRs](0095-consistency-amendments-to-design-adrs.md) | proposed | ADR 0095 |
-| 0096 | [Forward-mode derivatives in the Rust core](0096-forward-mode-derivatives.md) | proposed | ADR 0096 |
+| 0096 | [Forward-mode derivatives in the Rust core](0096-forward-mode-derivatives.md) | accepted (RFC 0375) | ADR 0096 |
 | 0097 | [Determinism lints and the post-gate dispatch speed plan](0097-determinism-lints-and-dispatch-speed-plan.md) | accepted | ADR 0097 |
 | 0098 | [Price levels and source corrections at calibration](0098-calibration-price-levels-and-source-corrections.md) | accepted (RFC 0312) | ADR 0098 |
 | 0099 | [Split final demand and a fixed saving rate in P2](0099-final-demand-split-and-saving-rate.md) | proposed | ADR 0099 |
@@ -124,11 +124,11 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0104 | [Sector labour shares and the distribution of capital income](0104-sector-factor-shares-and-capital-income.md) | proposed | ADR 0104 |
 | 0105 | [Skill groups and sector switching costs](0105-skill-groups-and-sector-switching-costs.md) | accepted (RFC 0335) | ADR 0105 |
 | 0106 | [Price clip on the gap only, and money width](0106-price-clip-and-money-width.md) | accepted (RFC 0312) | ADR 0106 |
-| 0107 | [Holdout protocol, Monte Carlo error and parameter lanes](0107-holdout-protocol-and-monte-carlo-error.md) | proposed | ADR 0107 |
+| 0107 | [Holdout protocol, Monte Carlo error and parameter lanes](0107-holdout-protocol-and-monte-carlo-error.md) | accepted (RFC 0375) | ADR 0107 |
 | 0108 | [Estimation windows per module and long-run lanes](0108-estimation-windows-and-long-run-lanes.md) | proposed | ADR 0108 |
 | 0109 | [International migration under admission caps](0109-international-migration-under-admission-caps.md) | accepted (RFC 0335) | ADR 0109 |
 | 0110 | [Reduced-form conflict hazard as the lab default](0110-reduced-form-conflict-hazard-default.md) | proposed | ADR 0110 |
-| 0111 | [Amendments from the assumption audit](0111-amendments-from-the-assumption-audit.md) | proposed | ADR 0111 |
+| 0111 | [Amendments from the assumption audit](0111-amendments-from-the-assumption-audit.md) | accepted (RFC 0375) | ADR 0111 |
 | 0112 | [Loss write-off in P2](0112-loss-write-off-in-p2.md) | accepted | ADR 0112 |
 | 0113 | [Full migration of the Python code to Rust](0113-full-migration-to-rust.md) | accepted | ADR 0113 |
 | 0114 | [Merge Natural Earth units below a country's first level](0114-merge-sub-first-level-units.md) | rejected | ADR 0114 |
@@ -365,3 +365,6 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | proposed | |
 | 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | proposed | |
 | 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | proposed | ADR 0416 |
+| 0373 | [Section switches reachable from a run](0373-section-switches-from-a-run.md) | accepted | ADR 0417, ADR 0418, ADR 0419 |
+| 0374 | [Finite-difference step of the HANK reference after the brute-force miss](0374-hank-reference-difference-step.md) | accepted | ADR 0420 |
+| 0375 | [Accept the P9 calibration and validation ADRs](0375-accept-the-p9-adrs.md) | accepted | none new |
