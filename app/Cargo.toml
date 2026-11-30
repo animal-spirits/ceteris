@@ -33,6 +33,7 @@ profile = ["dep:tracy-client"]
 
 [build-dependencies]
 slint-build = "=1.18.1"
+ceteris-pedia = { path = "../tools/pedia" }
 
 [dev-dependencies]
 pollster = "0.4"
