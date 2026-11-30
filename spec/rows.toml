@@ -2097,16 +2097,31 @@ topic = "[E2 search: coordinate bisection on band midpoints inside the priors, o
 sections = "15.2"
 
 [[entry]]
-rows = "0437"
-topic = "[The IO imputation is checked by leave-one-out: each ICIO economy with WDI GDP and population is imputed by the production procedure (the pack's rules, BACI trade) from the other ICIO economies](../rfcs/0383-io-imputation-leave-one-out-check.md)"
+rows = "0441"
+topic = "[The 1.0 natural-experiment table is the China shock, the 2018 US-China tariffs and the 2022 energy shock; 2008 waits on ADRs 0170, 0172, 0173 and COVID on ADR 0169 (1.x); 2022 financial sanctions are P7](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5"
+
+[[entry]]
+rows = "0442"
+topic = "[Each episode is tested at the model resolution against a benchmark brought to it: ADH re-estimated at US states with the national effect reported (Adao, Arkolakis and Esposito 2019), 2018 under the 15.7 bands, 2022 German gas savings against Ruhnau et al. (2023)](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5"
+
+[[entry]]
+rows = "0443"
+topic = "[Episode tapes use shock-side data only and are frozen with their hash in the pre-registration before the first run, and before the seal opens for a sealed-window episode, which is scored only under the sealed-gate flag](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5, 15.6"
+
+[[entry]]
+rows = "0444"
+topic = "[The IO imputation is checked by leave-one-out: each ICIO economy with WDI GDP and population is imputed by the production procedure (the pack's rules, BACI trade) from the other ICIO economies](../rfcs/0386-io-imputation-leave-one-out-check.md)"
 sections = "16"
 
 [[entry]]
-rows = "0438"
-topic = "[Leave-one-out errors per economy: coefficients sum |a_hat - a| X / sum a X, mean relative error of the output multipliers 1'(I - A)^-1, half the L1 distance of the VA composition, and the import share M / (X + M - E) at imputed against true output](../rfcs/0383-io-imputation-leave-one-out-check.md)"
+rows = "0445"
+topic = "[Leave-one-out errors per economy: coefficients sum |a_hat - a| X / sum a X, mean relative error of the output multipliers 1'(I - A)^-1, half the L1 distance of the VA composition, and the import share M / (X + M - E) at imputed against true output](../rfcs/0386-io-imputation-leave-one-out-check.md)"
 sections = "16"
 
 [[entry]]
-rows = "0439"
-topic = "[A leave-one-out metric passes when the production imputation beats the mean over every other accepted donor in more than half the economies at one-sided sign-test p < 0.05; medians by income tercile are reported, and a failure is an issue on the donor rule, not a build stop](../rfcs/0383-io-imputation-leave-one-out-check.md)"
+rows = "0446"
+topic = "[A leave-one-out metric passes when the production imputation beats the mean over every other accepted donor in more than half the economies at one-sided sign-test p < 0.05; medians by income tercile are reported, and a failure is an issue on the donor rule, not a build stop](../rfcs/0386-io-imputation-leave-one-out-check.md)"
 sections = "16"

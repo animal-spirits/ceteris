@@ -1,4 +1,4 @@
-# RFC 0383. IO imputation: a leave-one-out check on the ICIO economies
+# RFC 0386. IO imputation: a leave-one-out check on the ICIO economies
 
 Status: accepted
 Date: 2026-11-30
@@ -39,7 +39,7 @@ donor pool and gives one error per economy.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30 (decide by evidence,
 accepted now); Antonio may override.
-Row: ADR 0437
+Row: ADR 0444
 
 ### D2. What is scored?
 
@@ -63,7 +63,7 @@ Options:
 Recommendation: A.
 
 Decision: A, recommended, under the same standing instruction.
-Row: ADR 0438
+Row: ADR 0445
 
 ### D3. What passes?
 
@@ -89,7 +89,7 @@ it needs no band invented in advance.
 
 Decision: A, recommended, under the same standing instruction. Recorded before any run on real
 data; changed only by RFC.
-Row: ADR 0439
+Row: ADR 0446
 
 ### D4. GLORIA
 
