@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Flagship sources checked before the run (#868)
+
+- `scripts/flagship.sh` runs `ceteris pack fetch` in the terminal before it detaches, so a source that no longer matches its pin or a missing manual download stops the command at once instead of voiding the run after the downloads.
+
 ### Entry-exit and survey-expectation sources (#811)
 
 - Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
