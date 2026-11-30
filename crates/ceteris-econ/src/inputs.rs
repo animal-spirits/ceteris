@@ -219,7 +219,8 @@ pub struct EconInputs {
 
 impl EconInputs {
     /// The default trade parameters with the calibrated border friction, where there is one:
-    /// the parameters the calibrated steady state holds under.
+    /// the parameters the calibrated steady state holds under, mapped onto these inputs' goods
+    /// ([`TradeParams::for_goods`]; the identity for the P2 goods).
     pub fn trade_params(&self) -> TradeParams {
         let base = if self.fitted {
             TradeParams::fitted()
@@ -231,8 +232,8 @@ impl EconInputs {
         } else {
             base
         };
+        let default = default.for_goods(self.goods.clone());
         TradeParams {
-            goods: self.goods.clone(),
             border_nu: self.border_nu.clone().unwrap_or(default.border_nu),
             ..default
         }

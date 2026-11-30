@@ -1516,15 +1516,18 @@ trends only set the t0 state and the reference.
   (1 + pi*_o) too. Input stocks, merchant stocks and the buyers' pipelines scale with sales as
   now (ADRs 0090, 0091). pi^e_i = pi*_i.
 - The wage step of the natural-rate rule becomes
-  `dlnw = clip( pi^e + g_i + kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when
-  negative, so at x = -u* the step is exactly pi^e + g_i (`wage_step_at_natural_rate_is_pi_plus_g`).
-  With g_i = 0 it is the rule above.
+  `dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when
+  negative: g_i passes the clip beside pi^e (ADR 0106; ADR 0421), so at x = -u* the step is
+  exactly pi^e + g_i (`wage_step_at_natural_rate_is_pi_plus_g`). With g_i = 0 it is the rule
+  above bit for bit.
 - Stage 4 inverts PIGL at the t0 buyer prices as now. Along the path real income per person grows
   at each country's rate and category shares follow Boppart's (2014) closed form; that drift is
   part of the path, not a calibration error.
 
 **Reference.** `ceteris-reference` solves the frictionless equilibrium at a date t with each
-country's effective labour A_i(t) L_i(t) = A_i L_i ((1 + g_i)(1 + n_i))^t, prices and wages
+country's effective labour A_i(t) L_i(t) = A_i L_i ((1 + g_i)(1 + n_i))^t, each pop's effective
+labour and population growing with its country's labour force at (1 + n_i)^t, so its share of
+its province's wages holds and income per person grows at g_i (ADR 0421), prices and wages
 detrended by (1 + pi*_i)^t, starting each solve from the previous date's root (the path is
 slow, about 0.2% a month). The path solver is the existing static solve (GE reference model,
 above) called once per sampled date; no new equilibrium concept. With every trend zero it
@@ -1546,7 +1549,10 @@ is the Working gate of Task F1):
   larger than over ticks 109 to 120.
 - `pigl_shares_follow_the_boppart_closed_form` (1e-9 at each pop's income) and
   `wage_step_at_natural_rate_is_pi_plus_g`.
-- `path_solver_at_zero_trends_equals_the_static_reference` (bitwise).
+- `path_solver_at_zero_trends_equals_the_static_reference` (bitwise);
+  `country_trend_path_clears_the_dropped_labour_market` (the labour equation the price index
+  replaces within 1e-9 at months 0, 60 and 120 with n_0 = 0.2% a month: Walras's law holds on the
+  path); `population_grows_with_the_labour_force`.
 
 **Out of F1:** the stage 5 wage state and pipelines carrying the trend through the run (Task F2)
 and i128 ledger money (Task F3, ADR 0106; it moves every golden once, in its own re-bless commit).

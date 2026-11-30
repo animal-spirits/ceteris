@@ -2015,3 +2015,8 @@ sections = "21.2"
 rows = "0420"
 topic = "[The HANK reference takes its fake-news and brute-force Jacobians with central differences of step 1e-6, not 1e-4: at 1e-4 the step crosses the kinks of the EGM interpolation and the borrowing limit and missed the brute-force check (1.6e-4 against 1e-6); tolerances unchanged](../rfcs/0374-hank-reference-difference-step.md)"
 sections = "15.3"
+
+[[entry]]
+rows = "0421"
+topic = "[On the moving reference each pop's effective labour and population grow with its country's labour force, so income per person grows at g_i; the trend wage step is pi^e + g_i + clip(kappa_w (x_i + u*_i)), g_i outside the clip beside pi^e as ADR 0106 has it (amends ADR 0243)](../rfcs/0376-moving-reference-population-and-trend-wage.md)"
+sections = "8.6, 15.2, 15.3"

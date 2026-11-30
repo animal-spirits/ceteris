@@ -489,6 +489,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ceteris-pedia"
+version = "0.0.1"
+dependencies = [
+ "ceteris-rows",
+ "regex",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "ceteris-reference"
 version = "0.0.1"
 dependencies = [
