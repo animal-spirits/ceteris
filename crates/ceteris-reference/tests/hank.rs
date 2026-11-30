@@ -8,7 +8,7 @@ use ceteris_reference::hank::jacobian::{Input, Output, brute_force, fake_news};
 use ceteris_reference::hank::matrix::Mat;
 use ceteris_reference::hank::nk::{NkParams, gali_closed_form, monetary_response};
 
-/// Step of the brute-force central differences (RFC 0373).
+/// Step of the brute-force central differences (RFC 0374).
 const BRUTE_H: f64 = 1e-6;
 
 /// Quarterly incomplete-markets calibration with seven Rouwenhorst income states.

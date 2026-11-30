@@ -1,6 +1,6 @@
 # HANK reference: spike and published checks
 
-Date: 2026-11-30. Issue #218; ADR 0025; RFC 0373. Branch `claude/project-thread-wuaqhj`, base
+Date: 2026-11-30. Issue #218; ADR 0025; RFC 0374. Branch `claude/project-thread-wuaqhj`, base
 main 470f0fc. No simulation kernel or wiring changed; the reference is an oracle in
 `ceteris-reference` and never enters a run's hash, so the kernel freeze (#629) is untouched.
 
@@ -51,7 +51,7 @@ and the borrowing limit), so a central difference of width 2h across a kink has 
 order h, largest for r, which moves every household's cash on hand. The error is the
 reference's own approximation, not a defect in either algorithm; it falls linearly with h until
 roundoff takes over near 1e-7. The grid also shrinks it (A to r at h = 1e-4: 1.6e-4 at 200
-points, 5.5e-5 at 500, 4.2e-6 at 1,000). RFC 0373 sets both steps to 1e-6; no tolerance moved.
+points, 5.5e-5 at 500, 4.2e-6 at 1,000). RFC 0374 sets both steps to 1e-6; no tolerance moved.
 
 At h = 1e-6, every check passes its fixed tolerance:
 

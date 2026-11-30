@@ -1998,5 +1998,20 @@ sections = "15.3"
 
 [[entry]]
 rows = "0417"
-topic = "[The HANK reference takes its fake-news and brute-force Jacobians with central differences of step 1e-6, not 1e-4: at 1e-4 the step crosses the kinks of the EGM interpolation and the borrowing limit and missed the brute-force check (1.6e-4 against 1e-6); tolerances unchanged](../rfcs/0373-hank-reference-difference-step.md)"
+topic = "[A run turns a model section on with a tick-0 module-switch edit `section.<name>` (one target per EconWorld section, value 1); `ceteris run --switch NAME` writes the same edit; no new scenario key, file format or hash domain](../rfcs/0373-section-switches-from-a-run.md)"
+sections = "14.2"
+
+[[entry]]
+rows = "0418"
+topic = "[A switched-on section is built from the pack and calibration tables and Section 17 defaults; a missing pack table refuses the switch with an error naming it; a parameter from a default is a marked shortcut with an issue; no toy constructor is reachable from a run](../rfcs/0373-section-switches-from-a-run.md)"
+sections = "14.2"
+
+[[entry]]
+rows = "0419"
+topic = "[In the ADR 0353 count a kernel is wired only when a section switch reaches it from a run on the CI pack and a switch-on test asserts a behaviour that fails with the switch off; at 2026-11-30 the count is 11 unwired, a recorded breach of the cap, each with a wiring issue](../rfcs/0373-section-switches-from-a-run.md)"
+sections = "21.2"
+
+[[entry]]
+rows = "0420"
+topic = "[The HANK reference takes its fake-news and brute-force Jacobians with central differences of step 1e-6, not 1e-4: at 1e-4 the step crosses the kinks of the EGM interpolation and the borrowing limit and missed the brute-force check (1.6e-4 against 1e-6); tolerances unchanged](../rfcs/0374-hank-reference-difference-step.md)"
 sections = "15.3"

@@ -4,7 +4,7 @@
 use super::household::{Household, Policy, SteadyState, dot};
 use super::matrix::Mat;
 
-/// Finite-difference step of the backward iteration (RFC 0373: 1e-4 crossed the kinks of the
+/// Finite-difference step of the backward iteration (RFC 0374: 1e-4 crossed the kinks of the
 /// interpolation and the borrowing limit, an error of order h).
 pub const H: f64 = 1e-6;
 

@@ -1,4 +1,4 @@
-# RFC 0373. Finite-difference step of the HANK reference after the brute-force miss
+# RFC 0374. Finite-difference step of the HANK reference after the brute-force miss
 
 Status: accepted
 Date: 2026-11-30
@@ -34,9 +34,9 @@ and the smaller step removes it without moving any tolerance.
 
 Decision: A, recommended, taken under Antonio's standing approval of recommended options
 (project chat, 2026-11-30 15:58Z), 2026-11-30; Antonio may override.
-Row: ADR 0417
+Row: ADR 0420
 
 ## Spec changes
 
 - money SPEC, HANK reference: fake-news step 1e-6 (was 1e-4), brute-force step 1e-6; old value
-  and reason recorded. Row ADR 0417.
+  and reason recorded. Row ADR 0420.
