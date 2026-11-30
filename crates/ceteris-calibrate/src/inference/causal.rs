@@ -5,9 +5,13 @@
 
 use ceteris_core::reduce::fixed_sum;
 
+use rayon::prelude::*;
+
+use super::design::{CAUSAL, stream};
 use super::simplex;
 
 const SYNTH_ITER: usize = 20_000;
+const BOOTSTRAP: u32 = 200;
 
 /// A balanced panel with block adoption: treated units are treated from period `start` on.
 #[derive(Clone, Debug)]
@@ -125,9 +129,15 @@ impl Panel {
         Ok((mean(&dt) - mean(&dc), se))
     }
 
-    /// Mean post-period gap between `target` and the convex combination of `donors` closest to
-    /// it over the pre periods.
-    fn synth_gap(&self, target: &[f64], donors: &[usize]) -> f64 {
+    /// Mean post-period gap between the mean of the `treated` rows and the convex combination of
+    /// the `donors` rows closest to it over the pre periods. Rows may repeat.
+    fn synth_gap(&self, treated: &[usize], donors: &[usize]) -> f64 {
+        let target: Vec<f64> = (0..self.periods)
+            .map(|t| {
+                let v: Vec<f64> = treated.iter().map(|&i| self.row(i)[t]).collect();
+                mean(&v)
+            })
+            .collect();
         let a: Vec<Vec<f64>> = donors
             .iter()
             .map(|&j| self.row(j)[..self.start].to_vec())
@@ -146,28 +156,37 @@ impl Panel {
         mean(&gaps)
     }
 
+    /// Units drawn with replacement until at least one is treated and three are controls.
+    fn resample(&self, seed: u64, replicate: u32) -> (Vec<usize>, Vec<usize>) {
+        let n = self.units() as u64;
+        let mut s = stream(seed, CAUSAL, 0, replicate);
+        loop {
+            let (treated, control): (Vec<usize>, Vec<usize>) = (0..n)
+                .map(|_| (s.next_u64() % n) as usize)
+                .partition(|&i| self.treated[i]);
+            if !treated.is_empty() && control.len() >= 3 {
+                return (treated, control);
+            }
+        }
+    }
+
     /// Synthetic control (Abadie, Diamond and Hainmueller 2010) for the mean treated series;
-    /// standard error the root mean square of in-space placebo estimates, each control unit
-    /// treated in turn with the other controls as donors.
-    pub fn synthetic_control(&self) -> Result<(f64, f64), String> {
+    /// standard error the sd of the estimate over `replicates` unit bootstraps (Arkhangelsky,
+    /// Athey, Hirshberg, Imbens and Wager 2021, algorithm 2).
+    pub fn synthetic_control(&self, replicates: u32, seed: u64) -> Result<(f64, f64), String> {
         self.check()?;
-        let (treated, control) = (self.group(true), self.group(false));
-        let target: Vec<f64> = (0..self.periods)
-            .map(|t| {
-                let v: Vec<f64> = treated.iter().map(|&i| self.row(i)[t]).collect();
-                mean(&v)
+        if replicates < 2 {
+            return Err("need 2 or more bootstrap replicates".into());
+        }
+        let estimate = self.synth_gap(&self.group(true), &self.group(false));
+        let boot: Vec<f64> = (0..replicates)
+            .into_par_iter()
+            .map(|b| {
+                let (treated, control) = self.resample(seed, b);
+                self.synth_gap(&treated, &control)
             })
             .collect();
-        let estimate = self.synth_gap(&target, &control);
-        let placebo: Vec<f64> = control
-            .iter()
-            .map(|&j| {
-                let donors: Vec<usize> = control.iter().copied().filter(|&c| c != j).collect();
-                let g = self.synth_gap(self.row(j), &donors);
-                g * g
-            })
-            .collect();
-        Ok((estimate, libm::sqrt(mean(&placebo))))
+        Ok((estimate, libm::sqrt(sample_var(&boot))))
     }
 }
 
@@ -213,10 +232,11 @@ impl ShiftShare {
     }
 }
 
-/// Difference in differences and synthetic control on `panel`, each against the known `truth`.
-pub fn validate_panel(panel: &Panel, truth: f64) -> Result<Vec<Check>, String> {
+/// Difference in differences and synthetic control on `panel`, each against the known `truth`;
+/// `seed` drives the synthetic-control bootstrap.
+pub fn validate_panel(panel: &Panel, truth: f64, seed: u64) -> Result<Vec<Check>, String> {
     let (did, did_se) = panel.difference_in_differences()?;
-    let (sc, sc_se) = panel.synthetic_control()?;
+    let (sc, sc_se) = panel.synthetic_control(BOOTSTRAP, seed)?;
     Ok(vec![
         Check {
             estimator: Estimator::DifferenceInDifferences,

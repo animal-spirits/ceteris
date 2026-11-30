@@ -197,7 +197,7 @@ fn causal_checks(effect: f64) -> Vec<causal::Check> {
     let (panel, counterfactual) = toy_panel(7, effect);
     let truth = panel.att(&counterfactual);
     assert!((truth - effect).abs() < 1e-12);
-    let mut checks = causal::validate_panel(&panel, truth).unwrap();
+    let mut checks = causal::validate_panel(&panel, truth, 12).unwrap();
     checks.push(causal::validate_shift_share(&toy_shift_share(8), 0.8).unwrap());
     let names: Vec<Estimator> = checks.iter().map(|c| c.estimator).collect();
     assert_eq!(
@@ -234,12 +234,11 @@ fn causal_runner_standard_errors_are_informative() {
     }
 }
 
-/// Same pass rule, for synthetic control. First run: estimate 0.510, placebo SE 0.179 against the
-/// bound 0.125, a miss (#763). Single control units are noisier than the mean of 20 treated
-/// units, and units at the edge of the donor hull fit badly, so in-space placebos overstate it.
+/// Same pass rule, for synthetic control. First run, with the SE the root mean square of in-space
+/// placebos: 0.179 against the bound 0.125, a miss. A 5x pre-MSPE placebo screen kept 0 of 20
+/// placebos (the treated mean fits far tighter than single units). Unit bootstrap (#763): 0.016.
 #[test]
-#[should_panic(expected = "uninformative")]
-fn synthetic_control_placebo_se_is_informative() {
+fn synthetic_control_standard_error_is_informative() {
     assert_informative(&causal_checks(0.5)[1]);
 }
 
