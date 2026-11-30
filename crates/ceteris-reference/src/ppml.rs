@@ -370,6 +370,31 @@ pub fn fit_robust(
     importer: &[usize],
     regressors: &Regressors,
 ) -> Result<Robust, PpmlError> {
+    robust(flows, exporter, importer, regressors, None)
+}
+
+/// [`fit_robust`] with standard errors clustered on `cluster` (one code per observation) with the
+/// G / (G - 1) correction, as [`hdfe`] does.
+pub fn fit_clustered(
+    flows: &[f64],
+    exporter: &[usize],
+    importer: &[usize],
+    regressors: &Regressors,
+    cluster: &[usize],
+) -> Result<Robust, PpmlError> {
+    if cluster.len() != flows.len() {
+        return Err(invalid("clusters and flows differ in length"));
+    }
+    robust(flows, exporter, importer, regressors, Some(cluster))
+}
+
+fn robust(
+    flows: &[f64],
+    exporter: &[usize],
+    importer: &[usize],
+    regressors: &Regressors,
+    cluster: Option<&[usize]>,
+) -> Result<Robust, PpmlError> {
     validate(flows, regressors)?;
     if exporter.len() != flows.len() || importer.len() != flows.len() {
         return Err(invalid("exporter, importer and flows differ in length"));
@@ -393,8 +418,44 @@ pub fn fit_robust(
     let x = design(&select(exporter, &keep), &select(importer, &keep), r);
     let (beta, mu) = irls(&y, &x)?;
     let bread = pinv(&weighted_gram(&x, &mu)).map_err(PpmlError::NoConvergence)?;
-    let sq: Vec<f64> = y.iter().zip(&mu).map(|(y, m)| (y - m) * (y - m)).collect();
-    let cov = sandwich(&bread, &weighted_gram(&x, &sq));
+    let meat = match cluster {
+        None => {
+            let sq: Vec<f64> = y.iter().zip(&mu).map(|(y, m)| (y - m) * (y - m)).collect();
+            weighted_gram(&x, &sq)
+        }
+        Some(cl) => {
+            let cl = select(cl, &keep);
+            let mut index = BTreeMap::new();
+            for &c in &cl {
+                let next = index.len();
+                index.entry(c).or_insert(next);
+            }
+            let g = index.len();
+            if g < 2 {
+                return Err(invalid("one cluster: no cluster-robust covariance"));
+            }
+            let sums: Vec<Vec<f64>> = x
+                .iter()
+                .map(|col| {
+                    let mut s = vec![0.0; g];
+                    for ((&c, v), (y, m)) in cl.iter().zip(col).zip(y.iter().zip(&mu)) {
+                        s[index[&c]] += v * (y - m);
+                    }
+                    s
+                })
+                .collect();
+            let factor = g as f64 / (g as f64 - 1.0);
+            let p = x.len();
+            let mut meat = Mat::zeros(p, p);
+            for i in 0..p {
+                for j in 0..p {
+                    meat[(i, j)] = dot(&sums[i], &sums[j]) * factor;
+                }
+            }
+            meat
+        }
+    };
+    let cov = sandwich(&bread, &meat);
     let k = regressors.len();
     Ok(Robust {
         names: regressors.iter().map(|(n, _)| (*n).to_owned()).collect(),

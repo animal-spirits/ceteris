@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Per-class distance scale s_c fitted to each class's coefficient (#703)
+
+- `ceteris calibrate` fits s_c (P179, ADR 0415) per theta class after the pooled epsilon root: s_c in [0, 4] and the class's border nu solved together to the class's PPML distance coefficient and ICIO shares; a class whose nu would fall below 0 keeps its share root and is reported as capped. The held-out data s.e. is clustered on the unordered pair (RFC 0369 D4, `ppml::fit_clustered`). Calibration only; no golden moves. The committed fit changes at the next refit.
+
 ### Pack build emits five theta classes (#669)
 
 - `theta::model_classes` splits good 2 (coal and other mining) off the ADR 0023 rule's class with fuels (ADR 0408): `econ_goods` `theta_class` is [2, 4, 3, 0, 2, 0, 1] with good 2 at 13.53 and fuels at the joint 16.91. The rho panel's HS class labels follow, so `c3` is coal and `c4` fuels. The run takes theta from `TradeParams`; no golden moves. Rebuild the pack to pick it up.

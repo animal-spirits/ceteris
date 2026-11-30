@@ -377,6 +377,25 @@ fn hdfe_matches_the_dummy_variable_fit() {
     assert!(0.0 < fit.pseudo_r2 && fit.pseudo_r2 < 1.0);
 }
 
+#[test]
+fn clustered_dummy_fit_matches_hdfe() {
+    let t = two_way(25, 3);
+    let cluster: Vec<usize> =
+        t.o.iter()
+            .zip(&t.d)
+            .map(|(&o, &d)| o.min(d) * 1000 + o.max(d))
+            .collect();
+    let robust = ppml::fit_clustered(&t.y, &t.o, &t.d, &t.reg(), &cluster).unwrap();
+    let (o, d) = (codes(&t.o), codes(&t.d));
+    let c: Vec<i64> = cluster.iter().map(|&c| c as i64).collect();
+    let fit = ppml::hdfe(&t.y, &[&o, &d], &t.reg(), Some(&c)).unwrap();
+    for k in ["x1", "x2"] {
+        close(fit.coef(k), robust.coef(k), 1e-8, k);
+        let (got, want) = (robust.se(k), fit.se(k));
+        assert!((got - want).abs() <= 1e-6 * want, "{k}: {got} vs {want}");
+    }
+}
+
 /// The deviance is of the flows scaled to mean 1, so it does not move with the flows' units, and
 /// a fit on fewer regressors of the same sample has a larger one.
 #[test]

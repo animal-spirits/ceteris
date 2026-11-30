@@ -43,8 +43,9 @@ dark cost on the same targets.
 Decision: A, Antonio, 2026-11-29 (question card, held-out H2 thread). Implementation, the Mac
 refit and the RFC 0350 rescore follow in #703, after the #684 refit.
 Code (#703): `epsilon::fit_class_scales` runs after the pooled epsilon root, epsilon held as the
-common scale; per class the coefficient root in [0, 4], a class whose groups sit at nu 0 takes the
-share root below it (reported as capped); with `theta_fit`, the class of good 2 keeps its s_c
+common scale; per class s_c in [0, 4] and its groups' nu are solved together by Newton (the class
+coefficient and the shares; alternating the two settled too slowly on the fixture), and a class
+whose nu would fall below 0 takes the share root below its coefficient root (reported as capped); with `theta_fit`, the class of good 2 keeps its s_c
 (theta_2 carries it, RFC 0355 D3). The pooled coefficient is reported, not refitted, after the
 class fit. The theta-recovery and six-interval checks are a follow-up issue. Mac refit and rescore
 pending.
@@ -87,7 +88,8 @@ ordered pairs. The calibrate tool is brought to the ADR (cluster on the unordere
 `ppml` already supports), and the held-out record is rewritten at the next refit. Class 1 may pass
 under it (estimate); classes 0, 2 and 4 miss at any plausible inflation. Recorded here so the
 change is not read as a criterion moved after a result. Code (#703): the held-out data s.e. is
-`Gravity::clustered`, PPML with exporter and importer effects clustered on the unordered pair.
+`Gravity::clustered`, the same dummy-variable PPML (`ppml::fit_clustered`) with the s.e. clustered
+on the unordered pair.
 
 ## Spec changes
 

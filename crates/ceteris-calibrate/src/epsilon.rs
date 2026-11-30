@@ -118,21 +118,21 @@ impl Gravity {
             .zip(&self.importer)
             .map(|(&e, &i)| pair_value[e * self.n + i])
             .collect();
-        let code = |v: &[usize]| v.iter().map(|&x| x as i64).collect::<Vec<i64>>();
-        let pair: Vec<i64> = self
+        let pair: Vec<usize> = self
             .exporter
             .iter()
             .zip(&self.importer)
-            .map(|(&e, &i)| (e.min(i) * self.n + e.max(i)) as i64)
+            .map(|(&e, &i)| e.min(i) * self.n + e.max(i))
             .collect();
-        let r = ppml::hdfe(
+        let r = ppml::fit_clustered(
             &value,
-            &[&code(&self.exporter), &code(&self.importer)],
+            &self.exporter,
+            &self.importer,
             &[("ln_distw", &self.ln_distw), ("contig", &self.contig)],
-            Some(&pair),
+            &pair,
         )
         .map_err(|e| format!("distance coefficient, pair-clustered: {e:?}"))?;
-        Ok((r.coef("ln_distw"), r.se("ln_distw")))
+        Ok((r.coef[0], r.se[0]))
     }
 }
 
@@ -455,11 +455,146 @@ fn coefficient_root(
     Ok(brent.root())
 }
 
+/// `x` solving the dense `a x = b` (row-major, n squared) by Gaussian elimination with partial
+/// pivoting; None when singular.
+fn solve_dense(mut a: Vec<f64>, mut b: Vec<f64>) -> Option<Vec<f64>> {
+    let n = b.len();
+    for col in 0..n {
+        let p = (col..n).max_by(|&i, &j| a[i * n + col].abs().total_cmp(&a[j * n + col].abs()))?;
+        if a[p * n + col] == 0.0 {
+            return None;
+        }
+        for k in 0..n {
+            a.swap(col * n + k, p * n + k);
+        }
+        b.swap(col, p);
+        for r in col + 1..n {
+            let m = a[r * n + col] / a[col * n + col];
+            for k in col..n {
+                a[r * n + k] -= m * a[col * n + k];
+            }
+            b[r] -= m * b[col];
+        }
+    }
+    let mut x = vec![0.0; n];
+    for r in (0..n).rev() {
+        let tail: f64 = (r + 1..n).map(|k| a[r * n + k] * x[k]).sum();
+        x[r] = (b[r] - tail) / a[r * n + r];
+    }
+    Some(x)
+}
+
+/// Forward-difference step of [`joint_root`].
+const JOINT_STEP: f64 = 1e-6;
+
+/// s_c and the nu of class `c`'s groups `ks` solved together (ADR 0415): the class's model
+/// distance coefficient at `data` and each group's cross-border share at its target, the other
+/// classes at `scale` and the other goods at `nu`, by Newton's method on forward differences from
+/// `start` (s_c first, then nu per group of `ks`), halving a step that leaves s_c's bracket [0,
+/// [`SCALE_MAX`]] or does not reduce the residual. A full step that takes a group's nu below 0
+/// returns those groups instead: nu cannot go below 0, so the share caps s_c there.
+#[allow(clippy::too_many_arguments)]
+fn joint_root(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    c: usize,
+    ks: &[usize],
+    data: f64,
+    nu: &[f64],
+    start: Vec<f64>,
+    limits: Limits,
+) -> Result<Result<Vec<f64>, Vec<usize>>, CalibrationError> {
+    let groups = border::friction_groups(t.theta_class);
+    let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+        let mut sc = scale.to_vec();
+        sc[c] = x[0];
+        let mut nu_x = nu.to_vec();
+        for (i, &k) in ks.iter().enumerate() {
+            for &g in &groups[k] {
+                nu_x[g] = x[1 + i];
+            }
+        }
+        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+        let what = || format!("epsilon {epsilon}: class {c} joint probe at {x:?}");
+        let (_, classes) = within(model_coefficients(&at, t, &nu_x, limits, Some(c)), what)?;
+        let shares = within(
+            border::data_state_shares(&at, &nu_x, &groups, t.icio, limits),
+            what,
+        )?;
+        let mut r = vec![classes[c] - data];
+        r.extend(ks.iter().map(|&k| shares[k] - t.nu_target[k]));
+        Ok(r)
+    };
+    let norm = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>();
+    let n = start.len();
+    let mut x = start;
+    let mut r = residual(&x)?;
+    for _ in 0..SCALE_ROUNDS {
+        let mut jac = vec![0.0; n * n];
+        for j in 0..n {
+            let mut xh = x.clone();
+            let h = JOINT_STEP * x[j].abs().max(1.0);
+            xh[j] += h;
+            let rh = residual(&xh)?;
+            for i in 0..n {
+                jac[i * n + j] = (rh[i] - r[i]) / h;
+            }
+        }
+        let step = solve_dense(jac, r.iter().map(|v| -v).collect()).ok_or_else(|| {
+            format!("epsilon {epsilon}: class {c}: singular joint Jacobian at {x:?}")
+        })?;
+        let below: Vec<usize> = ks
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| x[1 + i] + step[1 + i] < 0.0)
+            .map(|(_, &k)| k)
+            .collect();
+        if !below.is_empty() {
+            return Ok(Err(below));
+        }
+        let mut lambda = 1.0;
+        let (next, r_next) = loop {
+            let cand: Vec<f64> = x.iter().zip(&step).map(|(a, d)| a + lambda * d).collect();
+            if (0.0..=SCALE_MAX).contains(&cand[0]) {
+                let rc = residual(&cand)?;
+                if norm(&rc) < norm(&r) {
+                    break (cand, rc);
+                }
+            }
+            lambda *= 0.5;
+            if lambda < 1e-6 {
+                return Err(format!(
+                    "epsilon {epsilon}: class {c}: joint Newton stalled at {x:?}, residuals {r:?}"
+                )
+                .into());
+            }
+        };
+        let moved = next
+            .iter()
+            .zip(&x)
+            .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+        x = next;
+        r = r_next;
+        if moved <= SCALE_TOL {
+            return Ok(Ok(x));
+        }
+    }
+    Err(format!(
+        "epsilon {epsilon}: class {c}: joint Newton did not settle at {x:?}, residuals {r:?}"
+    )
+    .into())
+}
+
 /// The trial `tr` with s_c fitted per theta class to the class's own distance coefficient on
 /// distw (ADR 0415, P179), epsilon held as the common scale. Each pass refits nu to the ICIO
-/// shares, then per class the coefficient root ([`coefficient_root`]); a class whose groups sit at
-/// nu 0 takes the share root below it instead ([`solve_scale`] up to the coefficient root), since
-/// nu cannot go below 0: the share caps it. With `theta_fit`, the class of [`THETA_GOOD`] keeps
+/// shares, then per class s_c and its groups' nu together ([`joint_root`]): s_c and nu trade off
+/// against each other in both targets, so refitting them in turn settles too slowly. A class whose
+/// joint nu falls below 0, or whose groups the border fit holds at nu 0, takes the share root
+/// below its coefficient root ([`coefficient_root`], [`solve_scale`]): nu cannot go below 0, so
+/// the share caps it. With `theta_fit`, the class of [`THETA_GOOD`] keeps
 /// its s_c: theta_2 carries that class's distance elasticity (RFC 0355 D3).
 pub fn fit_class_scales(
     inp: &Inputs,
@@ -521,23 +656,43 @@ pub fn fit_class_scales(
         }
         let mut moved = false;
         for c in (0..border::N_CLASSES).filter(|&c| fitted(c)) {
-            let pinned: Vec<usize> = (0..groups.len())
+            let own: Vec<usize> = (0..groups.len())
                 .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
+                .collect();
+            let mut pinned: Vec<usize> = own
+                .iter()
+                .copied()
                 .filter(|&k| fit.clamped[k] || fit.nu[k] <= PIN_NU)
                 .collect();
+            if pinned.is_empty() {
+                let mut start = vec![scale[c]];
+                start.extend(own.iter().map(|&k| fit.nu[k]));
+                match joint_root(
+                    &inp, t, &ln_d0, &scale, epsilon, c, &own, data[c], &nu, start, limits,
+                )? {
+                    Err(below) => pinned = below,
+                    Ok(x) => {
+                        moved |= (x[0] - scale[c]).abs() > 10.0 * SCALE_TOL;
+                        scale[c] = x[0];
+                        progress(&format!(
+                            "epsilon {epsilon}: class {c} s_c {} to its distance coefficient {}, nu {:?}",
+                            x[0],
+                            data[c],
+                            &x[1..]
+                        ));
+                        continue;
+                    }
+                }
+            }
             let mut nu_k = nu.clone();
             for &g in pinned.iter().flat_map(|&k| &groups[k]) {
                 nu_k[g] = 0.0;
             }
             let s_coef =
                 coefficient_root(&inp, t, &ln_d0, &scale, epsilon, c, data[c], &nu_k, limits)?;
-            let s = if pinned.is_empty() {
-                s_coef
-            } else {
-                solve_scale(
-                    &inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, true, s_coef, limits,
-                )?
-            };
+            let s = solve_scale(
+                &inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, true, s_coef, limits,
+            )?;
             moved |= (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
             let capped = if s < s_coef {

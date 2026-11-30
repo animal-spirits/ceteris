@@ -242,6 +242,8 @@ fn cached_fit_is_bit_identical() {
             lines.push(l.to_owned())
         })
         .unwrap();
+        // the class fit after the epsilon search is not cached: only the trials' lines are read
+        lines.truncate(fit.evaluations);
         (
             format!("{:?}", fit.json().compact()),
             fit.trial.epsilon,
@@ -862,14 +864,8 @@ fn class_fit_recovers_known_per_class_scales() {
         data_flows: &data_flows,
     };
     let off = epsilon::fit_at_epsilon(&w.inp, &t, e0, Limits::default(), &mut quiet()).unwrap();
-    let fit = epsilon::fit_epsilon_at(&w.inp, &t, e0, Limits::default(), None, &mut |l: &str| {
-        if l.contains("s_c") {
-            eprintln!("{l}")
-        }
-    })
-    .unwrap();
-    eprintln!("off {:?} {:?}", off.scale, off.classes);
-    eprintln!("on {:?} {:?}", fit.trial.scale, fit.held_out);
+    let fit =
+        epsilon::fit_epsilon_at(&w.inp, &t, e0, Limits::default(), None, &mut quiet()).unwrap();
     for c in (0..border::N_CLASSES).filter(|&c| fit.trial.classes[c].is_finite()) {
         assert!(
             (fit.trial.scale[c] - truth[c]).abs() <= 1e-3,
@@ -883,11 +879,11 @@ fn class_fit_recovers_known_per_class_scales() {
     }
     let class0 = fit.held_out.iter().find(|h| h.class == 0).unwrap();
     assert_eq!(off.scale[0], 1.0);
+    // the fixture's flows carry no sampling noise: the miss is read against the fit's 1e-5
     assert!(
-        (off.classes[0] - class0.data).abs() > 2.0 * class0.data_se,
-        "off {} data {} se {}",
+        (off.classes[0] - class0.data).abs() > 0.1,
+        "off {} data {}",
         off.classes[0],
-        class0.data,
-        class0.data_se
+        class0.data
     );
 }
