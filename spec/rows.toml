@@ -2245,3 +2245,13 @@ sections = "15"
 rows = "0470"
 topic = "[`ceteris-rows check` fails when a held-out V2 fact is missing from pre-registration section 8 or is a calibration moment there (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
 sections = "15"
+
+[[entry]]
+rows = "0471"
+topic = "[The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0393-tick-map-stability-radius.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0472"
+topic = "[The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0393-tick-map-stability-radius.md)"
+sections = "15.7"

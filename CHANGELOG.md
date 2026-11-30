@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Stability radius in the flagship report (#776)
+
+- `scripts/flagship.sh` measures the tick map's stability radius at the calibrated state for the run's price rule and `flagship_score.sh` reports it, with a tick-length check, under "Reported, not scored" (RFC 0393, ADRs 0471, 0472). `cargo test --release -p ceteris-calibrate --test stability_radius -- --ignored --nocapture` prints the full decomposition: growth per tick, mode by good and country, each term's share and ablation radius.
+
 ### Supply-chain checks and parser fuzzing (#794)
 
 - `deny.toml` gains RustSec advisories (vulnerabilities and yanked versions fail; unmaintained and unsound fail for direct dependencies), bans (wildcard requirements fail, duplicates warn) and sources (crates.io only). `scripts/check_deny.sh` runs it on the root, app/ and fuzz/ workspaces. What it found is fixed: calamine 0.37 to 0.39 (RUSTSEC-2026-0436, CFB parser panic and OOM), url 2.5.9, rustix 1.1.6, and in app/ pulldown-cmark 0.13.6 and a yanked async-executor; Slint's royalty-free licence gets the exception ADR 0217 asked for, BSL-1.0 is allowed, and every crate is `publish = false`, so internal path dependencies are not wildcards.

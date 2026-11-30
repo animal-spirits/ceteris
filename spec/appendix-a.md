@@ -454,4 +454,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0468 | [Each 15.7 micro target is a target, a held-out test or not computable: job flows, entry and exit, survey expectations and invoicing pass-through are not computable in 1.0 (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md) | 15 |
 | 0469 | [Held-out V2 facts registered before any score: the Eaton and Kortum distance profile, income elasticities against Comin, Lashkari and Mestieri (2021), the 2000 to 2020 change in urban rank-size once #732 is wired (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md) | 15 |
 | 0470 | [`ceteris-rows check` fails when a held-out V2 fact is missing from pre-registration section 8 or is a calibration moment there (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md) | 15 |
+| 0471 | [The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0393-tick-map-stability-radius.md) | 15.7 |
+| 0472 | [The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0393-tick-map-stability-radius.md) | 15.7 |
 <!-- rows:end -->
