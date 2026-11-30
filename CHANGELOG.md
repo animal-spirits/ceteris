@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Free parameters of 1.0 within the cap (#805)
+
+- Spec: merchant inventory coverage (P02) is measured from US merchant wholesale inventories over sales and EIA stocks, and the sovereign spread function (P21) is estimated outside the simulation from default onsets and euro-area spreads. 1.0 counts 55 free parameters against the cap of 60 (RFC 0399, ADRs 0489 to 0491). The estimates land owner-side; the coverage values move the goldens after the kernel freeze.
+- Sources: Census Monthly Wholesale Trade Survey and the Bank of Canada and Bank of England Sovereign Default Database registered.
+
 ### Inflation expectations per currency area (#778)
 
 - Spec: expected inflation becomes one per currency area, with its gain set by the area's de facto regime class: floats fitted to the Philadelphia Fed and ECB Surveys of Professional Forecasters (2000 to 2010), pegs following their anchor, freely falling areas a Cagan (1956) gain. A Coibion-Gorodnichenko survey check on 2011 to 2018 is registered, and heuristic switching stays out of 1.0 unless an ablation shows a gain (RFC 0398, ADRs 0484 to 0488). Built with P5a after the kernel freeze.

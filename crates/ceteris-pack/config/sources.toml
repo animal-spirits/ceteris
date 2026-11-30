@@ -917,6 +917,42 @@ confidence = "medium"
 notes = "The API covers 2000 at state level, NAICS 2 to 6 digits, and needs an API key; the CBP pages state no licence, so the reading rests on 17 U.S.C. 105. Payroll, not VA. Industries map through the Census 1997 to 2002 NAICS bridge and the 2002 NAICS to ISIC Rev 3.1 concordance (census.gov/naics/concordances), same terms."
 
 [[source]]
+id = "census-mwts"
+name = "US Monthly Wholesale Trade Survey: sales and inventories"
+provider = "US Census Bureau"
+version = "NAICS basis, monthly, seasonally adjusted, 2000 to 2010"
+role = "Inventories over monthly sales of merchant wholesalers by kind of business: merchant coverage P02 (ADR 0489)"
+licence = "LicenseRef-USGov-PublicDomain"
+licence_url = "https://www.census.gov/wholesale/www/about_the_surveys/monthly_overview.html"
+attribution = "US Census Bureau, Monthly Wholesale Trade Survey (requested)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "US federal work, not subject to copyright (17 U.S.C. 105); the release asks users who build new estimates to cite the Bureau for the original estimates only"
+checked = 2026-11-30
+confidence = "medium"
+notes = "Merchant wholesalers only (manufacturers' sales branches and offices excluded). Release CB07-100 (May 2007) prints the ratios by NAICS 4231 to 4247. The start of the NAICS-basis monthly series is checked at the fetch (the SIC series runs to March 2001); census.gov is refused by the cloud proxy, so the fetch is owner-side."
+
+[[source]]
+id = "boc-boe-sovereign-default"
+name = "BoC-BoE Sovereign Default Database"
+provider = "Bank of Canada and Bank of England"
+version = "1960 to 2023 (most countries from 1990)"
+role = "Stocks of government obligations in default by creditor class: default onsets for the spread hazard P21 (ADR 0490)"
+licence = "LicenseRef-BankOfCanada-Terms"
+licence_url = "https://www.bankofcanada.ca/terms/"
+attribution = "Source: Bank of Canada and Bank of England, BoC-BoE Sovereign Default Database (changes indicated)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "The Bank's terms permit free use, copying and distribution of its website content with attribution and a note of changes; content sold must say it is free on the site; third-party content is not covered"
+checked = 2026-11-30
+confidence = "medium"
+notes = "Terms read through a fetch summary. The database compiles estimates from third-party sources; whether any series counts as third-party content under the terms is checked at the fetch before any bundling, hence fetch, not bundle. Only the fitted coefficients ship."
+
+[[source]]
 id = "meti-census-manufactures"
 name = "Japan Census of Manufactures (Kogyo Tokei), prefecture by two-digit industry"
 provider = "METI"
@@ -1263,7 +1299,7 @@ id = "oecd-stats"
 name = "OECD statistics (Economic Outlook, FDI, Global Revenue Statistics)"
 provider = "OECD"
 version = "Current"
-role = "OECD detail, FDI positions, tax structure for 141 economies (9.5, 9.6)"
+role = "OECD detail, FDI positions, tax structure for 141 economies (9.5, 9.6); long-term government bond yields 2000 to 2010 for the union spread term of P21 (ADR 0490)"
 licence = "CC-BY-4.0"
 licence_url = "https://www.oecd.org/en/about/oecd-open-by-default-policy.html"
 attribution = "OECD (year), <dataset>, <URL> (accessed <date>)"
@@ -1593,7 +1629,7 @@ id = "eia"
 name = "US EIA energy data (EIA-collected series)"
 provider = "US Energy Information Administration"
 version = "Current"
-role = "Energy prices and quantities (7.7, 15.4); SEDS 2000 crude oil and marketed gas production by state places US oil and gas VA in provinces; International Energy Statistics (country coal, oil and gas production and use, 2000) calibrates the spec 07 energy rows in all packs; its electricity series (generation and capacity by fuel, consumption, trade, losses) calibrate the power mix (ADR 0358, replaces Ember); IEA balances stay held-out (#499)"
+role = "Energy prices and quantities (7.7, 15.4); SEDS 2000 crude oil and marketed gas production by state places US oil and gas VA in provinces; International Energy Statistics (country coal, oil and gas production and use, 2000) calibrates the spec 07 energy rows in all packs; its electricity series (generation and capacity by fuel, consumption, trade, losses) calibrate the power mix (ADR 0358, replaces Ember); petroleum stocks over product supplied and coal stocks over consumption, 2000 to 2010, give merchant coverage of goods 1 and 2 (ADR 0489); IEA balances stay held-out (#499)"
 licence = "LicenseRef-USGov-PublicDomain"
 licence_url = "https://www.eia.gov/about/copyrights_reuse.php"
 attribution = "Source: U.S. Energy Information Administration"
