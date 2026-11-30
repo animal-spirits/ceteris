@@ -18,6 +18,9 @@ menu-view = View
 menu-branches = Branches
 menu-pedia = Pedia
 menu-ui-scale = UI scale { $percent }%
+menu-high-contrast = High Contrast
+menu-reduce-motion = Reduce Motion
+menu-reduce-transparency = Reduce Transparency
 
 ## Shared
 
@@ -53,6 +56,8 @@ edit-log-empty = no edits on this branch
 
 ## Map layers and legends
 
+map = Map
+map-of = Map: { $layer }
 layer-political = Political
 layer-terrain = Terrain
 layer-resources = Resources
