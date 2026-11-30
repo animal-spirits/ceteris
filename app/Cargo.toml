@@ -25,6 +25,8 @@ serde_json = "1"
 libm = "0.2.16"
 tracy-client = { version = "0.18", optional = true }
 sha2 = "0.10"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "tracing-log"] }
 
 [features]
 # Tracy zones on the UI and sim threads, frame marks, and plots of the map passes' GPU time;

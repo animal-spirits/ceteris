@@ -865,6 +865,8 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
+ "tracing",
+ "tracing-subscriber",
  "tracy-client",
 ]
 

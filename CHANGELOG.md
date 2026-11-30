@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Crash path: panic hook, app log and fuller repro bundle (#578)
+
+- The app logs with `tracing` to `ceteris.log` in its log folder (`~/Library/Logs/Ceteris` on macOS, `$XDG_STATE_HOME/ceteris` or `~/.local/state/ceteris` elsewhere), rotated to `ceteris.log.1` past 4 MiB, `info` by default and `debug` with `CETERIS_LOG=debug`; library `log` records go there too. Halts and panics are logged, run contents are not (ADR 0214).
+- A process-wide panic hook logs every panic; one on any thread but the sim's writes a repro bundle and prints its folder and the prefilled issue URL, so a UI or GPU thread panic is no longer lost. Sim-thread panics stay halts the window shows.
+- Every bundle now adds `build` (engine id), `pack-hash` (SHA-256 of the pack's `manifest.json`), the scenario file named by `CETERIS_SCENARIO` as `scenario.toml`, and `log-tail.txt` (last 200 lines). `ceteris replay` ignores the new keys, so bundles stay version 1.
+
 ### Leave-one-region-out runner and every country's region (#247)
 
 - `ceteris_calibrate::inference::loro` runs the protocol of PREREGISTRATION.md section 5 (RFC 0381, ADR 0431): fit and score closures, stability within a factor 1.5 and the register range, transfer of passing moments, skill within 1.2 times the full-sample CRPS, each counted over exactly seven regions (six to pass), fewer reported as incomplete, every failure flagged. The pack now records the World Bank region of every country, ICIO economies included, and the CI subset's rest of world has none (ADR 0430). Offline tool: no kernel, no run path, no golden moves. Rebuild the pack to pick up the regions; the G3 results need the block calibrations and the full pack.

@@ -203,7 +203,6 @@ struct State {
     runner: Runner<View>,
     /// The branch session's thread; its snapshots fill the branch manager.
     branches: Host,
-    pack: PathBuf,
     /// The issue URL and bundle folder of the halt on show.
     halt: Option<(String, PathBuf)>,
     clock: Clock,
@@ -474,9 +473,14 @@ impl State {
             app.set_error(halt.detail.clone().into());
             return;
         }
-        let folder = match halt::write_bundle(&halt::bundle_root(), &self.pack, halt) {
+        tracing::error!(tick = halt.tick, kind = %halt.kind, "run halted");
+        let written = halt::context()
+            .ok_or_else(|| "no bundle context".to_string())
+            .and_then(|ctx| halt::write_bundle(&halt::bundle_root(ctx), ctx, halt));
+        let folder = match written {
             Ok(dir) => dir,
             Err(e) => {
+                tracing::error!("could not write the repro bundle: {e}");
                 app.set_error(format!("could not write the repro bundle: {e}").into());
                 PathBuf::new()
             }
@@ -623,6 +627,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "profile")]
     tracy_client::Client::start();
     let pack = pack_dir();
+    let logs = ceteris_app::log::root();
+    // A log that cannot open leaves the app usable; the bundle then has an empty tail.
+    if let Err(e) = ceteris_app::log::init(&logs) {
+        eprintln!("log: {e}");
+    }
+    tracing::info!("Ceteris {} starting", ceteris_run::engine_id());
+    let scenario = std::env::var_os("CETERIS_SCENARIO").map(PathBuf::from);
+    halt::install(halt::Context::new(&pack, scenario, logs));
     if std::env::var_os("CETERIS_SETUP").is_some() || !pack.join("web/provinces.fill").exists() {
         return run_setup();
     }
@@ -726,7 +738,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bench,
         runner,
         branches,
-        pack,
         halt: None,
         clock: Clock::default(),
         current: None,
