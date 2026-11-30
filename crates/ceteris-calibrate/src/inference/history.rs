@@ -20,6 +20,13 @@ pub struct Target {
     pub var_md: f64,
 }
 
+impl Target {
+    /// Distance scale of this summary in ABC, `sqrt(V_obs + V_md)` (Kennedy and O'Hagan 2001).
+    pub fn scale(&self) -> f64 {
+        libm::sqrt(self.var_obs + self.var_md)
+    }
+}
+
 /// Largest implausibility over the outputs at `x`; `emulators[k]` emulates `targets[k]`.
 pub fn implausibility(emulators: &[Gp], targets: &[Target], x: &[f64]) -> f64 {
     emulators
