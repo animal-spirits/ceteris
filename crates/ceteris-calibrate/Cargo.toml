@@ -19,6 +19,7 @@ ceteris-econ = { path = "../ceteris-econ" }
 ceteris-geo = { path = "../ceteris-geo" }
 ceteris-pack = { path = "../ceteris-pack" }
 ceteris-reference = { path = "../ceteris-reference" }
+ceteris-run = { path = "../ceteris-run" }
 ceteris-trade = { path = "../ceteris-trade" }
 libm = "0.2.16"
 rayon = "1.12.0"
@@ -27,6 +28,5 @@ sha2 = "0.10.9"
 statrs = { version = "0.19.1", default-features = false }
 
 [dev-dependencies]
-ceteris-run = { path = "../ceteris-run" }
 tempfile = "3.27.0"
 zip = { version = "9.1.3", default-features = false }

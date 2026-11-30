@@ -124,4 +124,14 @@ Row: ADR 0425
 
 ## As built
 
-Not yet built.
+- ADR 0422: `econ.alpha.<country>.<good>` in `crates/ceteris-econ/src/edit.rs` (`set_alpha`). The
+  weights become the inputs' calibrated `Countries::pigl` (`EconWorld::set_household_weights`),
+  so a later parameter edit keeps them; a snapshot taken after the edit carries every country's
+  within-category weights in a tagged section after the currencies one, so snapshots without the
+  edit and their hashes do not move.
+- ADR 0423: `inventory.<province>.<good>` (`set_inventory`, `EconWorld::set_stock`); the units
+  go through the ledger's create and destroy tallies, which the goods identity reads.
+- ADRs 0424, 0425: `crates/ceteris-calibrate/src/speed_shocks.rs`. On the P2 fixture (fork at
+  tick 24, 48 months, an estimate on a toy, not the E2 statistic) the price half-life is 6.4
+  months at kappa1 0.05 and 2.8 at 0.1; the inventory half-life is 21 months at kappa2 0.1 and
+  439 at kappa2 0. The full-pack run is owner-side.
