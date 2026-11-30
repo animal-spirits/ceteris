@@ -3,6 +3,7 @@
 //! the `ceteris export` Arrow directory and never the structs of the crates it checks.
 
 pub mod demand;
+pub mod hank;
 pub mod io;
 pub mod linalg;
 pub mod model;

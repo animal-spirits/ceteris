@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Inference toolkit: emulators, history matching, Sobol, ABC-SMC (#224)
+
+- `ceteris_calibrate::inference` (spec 15.2, ADR 0113, `specs/inference/SPEC.md`): Gaussian-process emulators with fitted length scales, history matching by implausibility (cutoff 3), Sobol first and total indices (Saltelli 2010, Jansen 1999) and ABC-SMC with adaptive tolerances, all in Rust with Philox streams and fixed-slot reductions; every result has a SHA-256 digest that reproduces across runs and at 1 and 4 threads. Offline tools: no kernel, no run path, no golden moves. `examples/inference_toy.rs` runs the pipeline on the two-country toy world. NPE and the ADR 0053 diagnostics are not built.
+
 ### Per-class distance scale s_c fitted to each class's coefficient (#703)
 
 - `ceteris calibrate` fits s_c (P179, ADR 0415) per theta class after the pooled epsilon root: s_c in [0, 4] and the class's border nu solved together to the class's PPML distance coefficient and ICIO shares; a class whose nu would fall below 0 keeps its share root and is reported as capped. The held-out data s.e. is clustered on the unordered pair (RFC 0369 D4, `ppml::fit_clustered`). Calibration only; no golden moves. The committed fit changes at the next refit.
