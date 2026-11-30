@@ -16,7 +16,7 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | Modular calibration | Each module against its own targets, others held at data | Essential on one laptop |
 | Method of simulated moments | Moments with clear targets (trade shares, unemployment, spreads, fertility) | Common random numbers across draws |
-| Neural posterior estimation / ABC-SMC | Joint posterior of behavioural parameters | Simulation-based inference for ABMs as in Dyer et al. (2024), in Rust in `ceteris-calibrate` (ADR 0113); the networks are in-tree (ADR 0432) |
+| Neural posterior estimation / ABC-SMC | Joint posterior of behavioural parameters | Simulation-based inference for ABMs as in Dyer et al. (2024), in Rust in `ceteris-calibrate` (ADR 0113); the networks are in-tree (ADR 0427) |
 | History matching with GP emulators | Ruling out implausible regions first | A few hundred runs |
 | Gradient-based variational inference | Behavioural parameters, through forward-mode derivatives of the Rust core (ADR 0096) | Same code as the golden runs; in Hamid et al. (2025) gradient-based variational inference reached in 300 evaluations a loss ABC had not reached in 30,000 |
 | Direct structural estimation | Parameters whose estimating equation the model nests: theta\_g, border frictions (P05) and mode cost ratios (P04) by PPML gravity on BACI; migration dispersion (P16) by PPML on bilateral migration flows; Koijen-Yogo demand elasticities by their instrument | Outside the simulation (ADR 0022); frees the run budget for behavioural parameters |
@@ -102,7 +102,7 @@ Many independent, well-identified moments constrain the model better than a few 
 **Guardrails**
 
 - **Ablation.** Every phase switches each module off and measures the change in out-of-sample skill; a mechanism that neither improves holdout scores nor passes a falsification test stays off by default.
-- **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged. The regions are the World Bank's seven, which the pack records for every country (ADR 0435); the runner counts each pass rule over exactly those seven and reports a run with fewer as incomplete (ADR 0436).
+- **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged. The regions are the World Bank's seven, which the pack records for every country (ADR 0430); the runner counts each pass rule over exactly those seven and reports a run with fewer as incomplete (ADR 0431).
 - **Parameter freeze.** 2011-2024 data stays unseen until scoring.
 - **Fuzz testing.** Random interventions and extreme shocks must never break invariants or produce non-finite values.
 - **Documentation.** The model is described in the ODD protocol (Overview, Design concepts, Details; Grimm et al. 2020) so outsiders can review it.
