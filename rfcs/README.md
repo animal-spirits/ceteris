@@ -379,4 +379,6 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0385 | [The natural-experiment table for 1.0: episodes, resolution and the sealed window](0385-natural-experiments-for-1-0.md) | accepted | ADR 0441, ADR 0442, ADR 0443 |
 | 0386 | [IO imputation: a leave-one-out check on the ICIO economies](0386-io-imputation-leave-one-out-check.md) | accepted | ADR 0444, ADR 0445, ADR 0446 |
 | 0387 | [The free-parameter count and the cap of 60 in `ceteris-rows check`](0387-free-parameter-count.md) | accepted | ADR 0447 |
-| 0388 | [Scoring against the first release, and real-time data at each origin](0388-first-release-scoring-and-real-time-origins.md) | accepted | ADR 0448, ADR 0449, ADR 0450 |
+| 0388 | [Save, open and autosave in the app](0388-app-save-open-and-autosave.md) | accepted | ADR 0452 to ADR 0456 |
+| 0389 | [The app's settings file](0389-app-settings-file.md) | accepted | ADR 0457, ADR 0458, ADR 0459 |
+| 0390 | [Scoring against the first release, and real-time data at each origin](0390-first-release-scoring-and-real-time-origins.md) | accepted | ADR 0460, ADR 0461, ADR 0462 |

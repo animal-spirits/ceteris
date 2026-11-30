@@ -1,5 +1,5 @@
 //! Real-time vintages, the sealed window and Monte Carlo error (#739, #785; ADRs 0052, 0107;
-//! RFC 0388). The three spec-named tests of specs/inference/SPEC.md Branch C.
+//! RFC 0390). The three spec-named tests of specs/inference/SPEC.md Branch C.
 
 use std::fs;
 

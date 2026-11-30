@@ -1,4 +1,4 @@
-//! Real-time vintages (ADR 0052, as amended by RFC 0388): every release of a series, so a run from
+//! Real-time vintages (ADR 0052, as amended by RFC 0390): every release of a series, so a run from
 //! an origin reads only what was published by then, and outcomes are scored against the first
 //! release, with the latest reported beside it.
 
@@ -68,7 +68,7 @@ pub struct Vintages {
     periods: BTreeMap<i32, Vec<Release>>,
 }
 
-/// What a forecast of one period is scored against (RFC 0388): the first release, with the latest
+/// What a forecast of one period is scored against (RFC 0390): the first release, with the latest
 /// reported beside it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Outcome {

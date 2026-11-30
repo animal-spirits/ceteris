@@ -348,7 +348,11 @@ component Branches inherits Panel {
 }
 
 export component AppWindow inherits Window {
-    title: "Ceteris Paribus";
+    // The open scenario's file name, starred while unsaved (#787).
+    in property <string> document;
+    // The scenario was made with another build: it does not run, and Re-simulate applies.
+    in property <bool> read-only;
+    title: root.document == "" ? "Ceteris Paribus" : root.document + " - Ceteris Paribus";
     icon: @image-url("../assets/identity/icons/icon-carved-night-256.png");
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -439,6 +443,30 @@ export component AppWindow inherits Window {
             MenuItem {
                 title: "About Ceteris Paribus";
                 activated => { root.about-open = true; }
+            }
+        }
+        Menu {
+            title: "File";
+            MenuItem {
+                title: "New";
+                activated => { root.command("file.new"); }
+            }
+            MenuItem {
+                title: "Open…";
+                activated => { root.command("file.open"); }
+            }
+            MenuItem {
+                title: "Save";
+                activated => { root.command("file.save"); }
+            }
+            MenuItem {
+                title: "Save As…";
+                activated => { root.command("file.save-as"); }
+            }
+            MenuItem {
+                title: "Re-simulate on This Build…";
+                enabled: root.read-only;
+                activated => { root.command("file.resimulate"); }
             }
         }
         Menu {

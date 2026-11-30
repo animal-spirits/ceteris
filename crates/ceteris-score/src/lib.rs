@@ -6,6 +6,7 @@
 
 pub mod heldout;
 pub mod metrics;
+pub mod mrio;
 pub mod report;
 pub mod sealed;
 pub mod t0;

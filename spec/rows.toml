@@ -2152,16 +2152,56 @@ topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; ever
 sections = "15.1, 17.1"
 
 [[entry]]
-rows = "0448"
-topic = "[Forecasts are scored against the first release of the outcome, with the score against the latest release reported beside it; amends ADR 0052](../rfcs/0388-first-release-scoring-and-real-time-origins.md)"
+rows = "0452"
+topic = "[The app opens and saves scenario files through a File menu (New, Open, Save, Save As, Re-simulate) over the platform file dialogs; a save writes the canonical text whole through a temporary file; Ctrl+N, Ctrl+O, Ctrl+S (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0453"
+topic = "[A document is unsaved when its scenario differs from the one it was opened (after pinning) or saved as; the title stars it, and New, Open and closing ask Save, Don't Save or Cancel (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0454"
+topic = "[The app autosaves into a ring of three scenario files in the platform local data folder: a changed unsaved scenario takes the oldest slot, a branch or cursor move updates the newest entry; no time or year trigger, since the file determines the run (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0455"
+topic = "[A session that did not end clean reopens the newest autosave at its branch and cursor, unsaved, with a banner; a file named by CETERIS_SCENARIO wins (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0456"
+topic = "[A scenario from another build opens read-only in the app: tree, log and branch switching, no run, fork or edit; Re-simulate writes a copy pinned to this build as a new file, never over the original, and opens it (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0457"
+topic = "[The app keeps its settings in settings.toml in the platform config folder, read at start and written whole on each change; keys this build does not know are kept, a bad value is named and its default used (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0458"
+topic = "[The settings file holds ui_scale and last_scenario; reduced motion and high contrast land with their features (#793), a language key with a second shipped locale (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0459"
+topic = "[At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0460"
+topic = "[Forecasts are scored against the first release of the outcome, with the score against the latest release reported beside it; amends ADR 0052](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
 sections = "15.4"
 
 [[entry]]
-rows = "0449"
-topic = "[Origin packs take the origin year's GDP, prices and unemployment from its real-time vintage where an open source holds it (OECD revisions database, ALFRED for the US); the rest are latest-vintage, flagged and reported apart](../rfcs/0388-first-release-scoring-and-real-time-origins.md)"
+rows = "0461"
+topic = "[Origin packs take the origin year's GDP, prices and unemployment from its real-time vintage where an open source holds it (OECD revisions database, ALFRED for the US); the rest are latest-vintage, flagged and reported apart](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
 sections = "15.4, 16"
 
 [[entry]]
-rows = "0450"
-topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0388-first-release-scoring-and-real-time-origins.md)"
+rows = "0462"
+topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
 sections = "15.4"
