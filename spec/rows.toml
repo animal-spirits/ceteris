@@ -2345,3 +2345,13 @@ sections = "15.7"
 rows = "0478"
 topic = "[Undocumented public items per library crate are held to scripts/missing-docs.toml: a count only falls, and a crate at zero gains #![warn(missing_docs)] (#791)](../rfcs/0394-user-and-developer-guides.md)"
 sections = "15.7"
+
+[[entry]]
+rows = "0492"
+topic = "[NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0493"
+topic = "[NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0400-neural-posterior-estimation.md)"
+sections = "15.2"
