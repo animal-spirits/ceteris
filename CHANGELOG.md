@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Entry-exit and survey-expectation sources (#811)
+
+- Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
+
 ### Numbers and dates through ICU4X (#844 item 4)
 
 - Inspector values, legend numbers, byte sizes, percentages and the clock's date are formatted by ICU4X (`icu_decimal`, `icu_datetime`, compiled CLDR data) in the locale's rules through `ceteris_app::formats` (ADR 0220). The shipped `en` formats as CLDR international English (`en-001`), so dates keep the day first ("15 Mar 2000").
@@ -20,6 +24,7 @@
 
 - `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
+- `npe::Config::noise` trains on simulated summaries plus the Kennedy-O'Hagan discrepancy, an error of sd `Target::scale` per summary (RFC 0401, ADR 0494), so NPE uses the same observation and model-discrepancy variances as ABC and history matching. On the toy with an unmodelled error, NPE without it fails simulation-based calibration and NPE with it passes.
 
 ### User and developer guides (#791)
 

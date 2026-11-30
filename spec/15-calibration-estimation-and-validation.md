@@ -16,7 +16,7 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | Modular calibration | Each module against its own targets, others held at data | Essential on one laptop |
 | Method of simulated moments | Moments with clear targets (trade shares, unemployment, spreads, fertility) | Common random numbers across draws |
-| Neural posterior estimation / ABC-SMC | Joint posterior of behavioural parameters | Simulation-based inference for ABMs as in Dyer et al. (2024), in Rust in `ceteris-calibrate` (ADR 0113); the networks are in-tree (ADR 0427); NPE is a mixture density network trained on one round of prior simulations (ADR 0492, ADR 0493) |
+| Neural posterior estimation / ABC-SMC | Joint posterior of behavioural parameters | Simulation-based inference for ABMs as in Dyer et al. (2024), in Rust in `ceteris-calibrate` (ADR 0113); the networks are in-tree (ADR 0427); NPE is a mixture density network trained on one round of prior simulations (ADR 0492, ADR 0493) and carrying the Kennedy-O'Hagan discrepancy (ADR 0494) |
 | History matching with GP emulators | Ruling out implausible regions first | A few hundred runs |
 | Gradient-based variational inference | Behavioural parameters, through forward-mode derivatives of the Rust core (ADR 0096) | Same code as the golden runs; in Hamid et al. (2025) gradient-based variational inference reached in 300 evaluations a loss ABC had not reached in 30,000 |
 | Direct structural estimation | Parameters whose estimating equation the model nests: theta\_g, border frictions (P05) and mode cost ratios (P04) by PPML gravity on BACI; migration dispersion (P16) by PPML on bilateral migration flows; merchant coverage (P02) as wholesale inventories over sales (ADR 0489); the sovereign spread function (P21) as a default-onset hazard and a union spread regression (ADR 0490); Koijen-Yogo demand elasticities by their instrument | Outside the simulation (ADR 0022); frees the run budget for behavioural parameters |
@@ -115,8 +115,8 @@ Many independent, well-identified moments constrain the model better than a few 
 | Price-change frequency | target | P03a kappa1 on consumer and producer prices (PREREGISTRATION.md section 3); the frequency of posted export prices needs the posted-price layer of 8.2, not built |
 | Intertemporal marginal propensities to consume out of transfers | target | The HANK reference block (ADR 0025, #218; PREREGISTRATION.md section 6) |
 | Job-finding and separation rates | not computable | No matching in 1.0 (ADR 0177 in 1.x, RFC 0207) and no source registered |
-| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired and a source is registered |
-| Survey inflation expectations | not computable | No survey source registered; a held-out test once one is, since P45 is borrowed, not fitted |
+| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired; sources registered: Census BDS, Eurostat business demography, OECD SDBS business demography as complement (ADR 0495) |
+| Survey inflation expectations | held-out test | The Coibion-Gorodnichenko coefficient of area expectations, 2011 to 2018, inside the Philadelphia Fed and ECB SPF coefficient's 90% interval (ADR 0487); the gain is fitted to the surveys over 2000 to 2010 only (ADR 0486); report-only until P9 (ADR 0496) |
 | Exchange-rate pass-through by invoicing currency | not computable | Needs the posted-price layer of 8.2, which already drops it without the layer |
 
 **Targeted additions**
