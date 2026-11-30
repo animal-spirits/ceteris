@@ -1,4 +1,4 @@
-# RFC 0391. The tick map's stability radius as a standing flagship diagnostic
+# RFC 0393. The tick map's stability radius as a standing flagship diagnostic
 
 Status: accepted
 Date: 2026-11-30
@@ -41,7 +41,7 @@ rate but stays near 1e-7 of the perturbation, under the stop.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every recommended
 option); Antonio may override.
-Row: ADR 0463
+Row: ADR 0471
 
 ### D2. Where is it reported, and does it gate?
 
@@ -58,7 +58,7 @@ Options:
 Recommendation: A, because 15.6 forbids a criterion set after seeing results.
 
 Decision: A, recommended, under the same go-ahead; Antonio may override.
-Row: ADR 0464
+Row: ADR 0472
 
 ## First results
 
@@ -75,4 +75,4 @@ stability_radius -- --ignored --nocapture`):
 ## Spec changes
 
 - 15.7, Free-moment gates: the flagship report carries the stability radius and the tick-length
-  check beside the gate results, reported and not scored (ADRs 0463, 0464).
+  check beside the gate results, reported and not scored (ADRs 0471, 0472).

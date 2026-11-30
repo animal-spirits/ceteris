@@ -39,11 +39,22 @@ use slint::{Color, Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-/// `$CETERIS_PACK`, else `data/packs/2000` in the repository, as `ceteris_geo::pack::default_dir`.
+/// `$CETERIS_PACK`; else the prebuilt pack staged beside the executable (`pack/`, RFC 0333,
+/// `scripts/package_app.sh`); else `data/packs/2000` in the repository.
 fn pack_dir() -> PathBuf {
-    std::env::var_os("CETERIS_PACK")
-        .map(PathBuf::from)
+    if let Some(dir) = std::env::var_os("CETERIS_PACK") {
+        return dir.into();
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("pack")))
+        .filter(|dir| dir.is_dir())
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/packs/2000"))
+}
+
+/// The format of the pack in `dir`, None when there is no readable pack.
+fn pack_format(dir: &Path) -> Option<String> {
+    ceteris_geo::pack::format_of(dir).ok()
 }
 
 /// The economy's inputs from the pack, at its calibrated steady state when it has one.
@@ -956,17 +967,17 @@ fn mode(app: &AppWindow) -> Mode {
     }
 }
 
-/// Shows the first-run screen over the repository's pack sources and cache. `CETERIS_SETUP`
+/// Shows the first-run screen over the repository's pack sources and cache, also when the pack on
+/// disk has another format (a rebuild from the cache). `CETERIS_SETUP`
 /// shows it over a built pack; `CETERIS_SETUP=fixture` shows the fixture rows instead.
 fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let win = SetupWindow::new()?;
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
-    let built = pack_dir().join("web/provinces.fill").exists();
     let first = if std::env::var_os("CETERIS_SETUP").is_some_and(|v| v == "fixture") {
         setup::fixture()
     } else {
-        setup::Setup::load(&root, built)?
+        setup::Setup::load(&root, pack_format(&pack_dir()))?
     };
     let state = Rc::new(RefCell::new(first));
     let paint = {
@@ -1021,7 +1032,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "profile")]
     tracy_client::Client::start();
     let pack = pack_dir();
-    if std::env::var_os("CETERIS_SETUP").is_some() || !pack.join("web/provinces.fill").exists() {
+    if std::env::var_os("CETERIS_SETUP").is_some()
+        || !pack.join("web/provinces.fill").exists()
+        || pack_format(&pack).as_deref() != Some(ceteris_geo::pack::PACK_FORMAT)
+    {
         return run_setup();
     }
     let dir = pack.join("web");

@@ -2192,11 +2192,66 @@ topic = "[At start the app opens the file named by CETERIS_SCENARIO, else unsave
 sections = "14.1"
 
 [[entry]]
+rows = "0460"
+topic = "[Forecasts are scored against the first release of the outcome, with the score against the latest release reported beside it; amends ADR 0052](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0461"
+topic = "[Origin packs take the origin year's GDP, prices and unemployment from its real-time vintage where an open source holds it (OECD revisions database, ALFRED for the US); the rest are latest-vintage, flagged and reported apart](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4, 16"
+
+[[entry]]
+rows = "0462"
+topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
+
+[[entry]]
 rows = "0463"
-topic = "[The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0391-tick-map-stability-radius.md)"
-sections = "15.7"
+topic = "[Two business-cycle processes per country, monthly AR(1) in logs on productivity (PWT rtfpna) and real government consumption (WDI), estimated on 2000-2010 data less a linear trend and never tuned to model output; regional median where data are short](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1"
 
 [[entry]]
 rows = "0464"
-topic = "[The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0391-tick-map-stability-radius.md)"
+topic = "[Business-cycle innovations are keyed by (seed, process, country, tick), so a branch and its baseline share them](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1, 14.4"
+
+[[entry]]
+rows = "0465"
+topic = "[Members draw initial data where sources disagree or a quantity is imputed: relative spread half the log difference of two sources, or the leave-one-out error of an imputed IO table, then the consistency projection](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1"
+
+[[entry]]
+rows = "0466"
+topic = "[Ensemble-spread spike go/no-go: 90% coverage in [0.80, 0.97] for GDP growth, inflation and unemployment over 2005-2010, kappa1 paired-effect interval at most 1.5 times its priors-only width, bit-identical hashes; no rescaling to pass](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1, 15.4"
+
+[[entry]]
+rows = "0467"
+topic = "[Each V2 stylized fact is one kind in a coded table of 15.3: a target (fitted or built in, not validation), a held-out test, or not computable in 1.0 with what makes it computable (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0468"
+topic = "[Each 15.7 micro target is a target, a held-out test or not computable: job flows, entry and exit, survey expectations and invoicing pass-through are not computable in 1.0 (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0469"
+topic = "[Held-out V2 facts registered before any score: the Eaton and Kortum distance profile, income elasticities against Comin, Lashkari and Mestieri (2021), the 2000 to 2020 change in urban rank-size once #732 is wired (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0470"
+topic = "[`ceteris-rows check` fails when a held-out V2 fact is missing from pre-registration section 8 or is a calibration moment there (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0471"
+topic = "[The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0393-tick-map-stability-radius.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0472"
+topic = "[The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0393-tick-map-stability-radius.md)"
 sections = "15.7"
