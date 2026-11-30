@@ -225,14 +225,27 @@ pub fn stage_archive(root: &Path, cache: &Path, dir: &Path) -> Result<(usize, u6
             unready.join("\n")
         ));
     }
-    let mut bytes = 0;
+    let mut names = std::collections::BTreeMap::new();
     for r in &rows {
-        let to = dir.join(&r.entry.name);
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        let name = archive_name(&r.entry.name);
+        if let Some(other) = names.insert(name.clone(), &r.entry.name) {
+            return Err(format!(
+                "{other} and {} share the archive name {name}",
+                r.entry.name
+            ));
         }
-        bytes += fs::copy(cache.join(&r.entry.name), &to)
-            .map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut bytes = 0;
+    for (name, file) in names {
+        let to = dir.join(name);
+        bytes += fs::copy(cache.join(file), &to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     Ok((rows.len(), bytes))
+}
+
+/// The file name of a cached file in the flat source archive, which the `mirror` URL in
+/// `fetch.toml` ends with (RFC 0403 D3): subdirectories joined by `__`.
+pub fn archive_name(name: &str) -> String {
+    name.replace('/', "__")
 }

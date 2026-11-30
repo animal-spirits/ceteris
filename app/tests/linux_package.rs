@@ -1,6 +1,7 @@
-//! The Linux release stage (scripts/package_app.sh, RFC 0334) ships a valid desktop entry, a
-//! hicolor icon ladder built from files that exist in the repository, and the generated notices
-//! and credits (ADR 0217).
+//! The release stage (scripts/package_app.sh, RFCs 0334 and 0403): on Linux a valid desktop entry
+//! and a hicolor icon ladder built from files that exist in the repository; on macOS an app
+//! bundle with its Info.plist and icon set; on both the pack configuration and the generated
+//! notices and credits (ADR 0217).
 
 use std::path::Path;
 
@@ -41,10 +42,49 @@ fn staged_icon_sources_exist() {
 }
 
 #[test]
-fn linux_depots_include_subdirectories() {
-    for d in ["x86_64", "aarch64"] {
-        let v = read(&format!("release/steam/depot_linux-{d}.vdf"));
+fn depots_include_subdirectories() {
+    for d in ["linux-x86_64", "linux-aarch64", "darwin-aarch64"] {
+        let v = read(&format!("release/steam/depot_{d}.vdf"));
         assert!(v.contains("\"Recursive\" \"1\""), "{d}");
+    }
+}
+
+#[test]
+fn both_layouts_ship_the_pack_configuration() {
+    let script = read("scripts/package_app.sh");
+    assert!(script.contains("cp -R crates/ceteris-pack/config \"$res/config\""));
+    assert!(
+        Path::new(ROOT)
+            .join("crates/ceteris-pack/config/sources.toml")
+            .is_file()
+    );
+}
+
+#[test]
+fn macos_bundle_runs_the_app_binary_with_its_icon() {
+    let plist = read("release/macos/Info.plist");
+    let key = |k: &str| {
+        let at = plist
+            .find(&format!("<key>{k}</key>"))
+            .unwrap_or_else(|| panic!("missing {k}"));
+        let rest = &plist[at..];
+        let open = rest.find("<string>").unwrap() + "<string>".len();
+        rest[open..open + rest[open..].find("</string>").unwrap()].to_owned()
+    };
+    assert_eq!(key("CFBundleExecutable"), env!("CARGO_PKG_NAME"));
+    assert_eq!(
+        key("CFBundleIdentifier"),
+        "io.github.animal-spirits.ceteris"
+    );
+    assert_eq!(key("CFBundlePackageType"), "APPL");
+    assert_eq!(key("CFBundleShortVersionString"), "@VERSION@");
+    assert_eq!(key("CFBundleIconFile"), "ceteris");
+    let script = read("scripts/package_app.sh");
+    assert!(script.contains("iconutil -c icns -o \"$res/ceteris.icns\""));
+    assert!(script.contains("Ceteris.app/Contents/MacOS"));
+    for n in [64, 128, 256, 512, 1024] {
+        let p = format!("app/assets/identity/icons/icon-carved-day-{n}.png");
+        assert!(Path::new(ROOT).join(&p).is_file(), "{p}");
     }
 }
 

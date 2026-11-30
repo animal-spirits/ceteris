@@ -539,12 +539,17 @@ pub fn problems(root: &Path, profile: Option<Profile>) -> Result<Vec<Problem>, S
     check(root, profile).map(|r| r.problems)
 }
 
-/// The workspace root: the current directory when it holds the configuration, else the checkout
-/// this crate was built from.
+/// The workspace root: the current directory when it holds the configuration; in a downloaded
+/// build, the per-user install root (`install::root`, RFC 0403); else the checkout this crate was
+/// built from.
 pub fn workspace_root() -> PathBuf {
+    static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let here = PathBuf::from(".");
     if here.join(CONFIG_DIR).join("sources.toml").exists() {
         return here;
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    INSTALLED
+        .get_or_init(crate::install::root)
+        .clone()
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }

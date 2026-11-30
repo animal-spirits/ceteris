@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### A download runs outside a checkout; macOS app bundle; flat source archive (#802)
+
+- A downloaded build reads the pack configuration shipped with it and keeps its cache and the packs it builds in the per-user data folder (`~/Library/Application Support/Ceteris`, `~/.local/share/ceteris`), so `ceteris setup` and the app's first-run screen work outside the repository; the app opens a fuller pack once built, else the shipped prebuilt pack (RFC 0403, ADR 0497).
+- `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0498). The macOS Steam depot now maps subdirectories.
+- `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0499).
+
 ### Entry-exit and survey-expectation sources (#811)
 
 - Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
