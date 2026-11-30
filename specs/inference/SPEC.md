@@ -87,7 +87,12 @@ with a SHA-256 digest of their floats.
   (`ceteris_trade::market::Markets<T>`, ADR 0475): storage, origin and local clearing, the
   rationing fill ratios and both price rules, each branch (unrationed or short, rationing class,
   floor, clip) held at its primal outcome; trade parameters enter as constants until read
-  through the seed list.
+  through the seed list. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
+  run starts from a release world lifted, every float a constant and both shadows empty
+  (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
+  (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
+  cells, capital, currencies, disease, the price anchor, partial adjustment); T4 repricing and
+  the expectation update are generic.
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
