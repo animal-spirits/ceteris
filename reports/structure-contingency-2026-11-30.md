@@ -139,6 +139,37 @@ fix that passes it also flips the E3 row of `base_scorability_is_reported_per_pr
 must then be updated as a reviewed event. For C, the gate test is RFC 0371's ignored
 `x10_restart.rs`, extended to 1,500 ticks with the index bound.
 
+### 4.1 Result of A and decision (2026-11-30, after the memo merged)
+
+Run on the committed CI pack (calibrated `--no-epsilon-fit` at main 19b81ee), no shock, logs and
+harnesses in the project files `e3-clip/`:
+
+| Run | max \|dln p\| last 50 (all active) | live cells only | active cells near zero volume |
+|---|---|---|---|
+| default rule | 1.9e-10 | 1.4e-10 | 0 |
+| E3, clips 0.1 / 0.3 | 0.0999 | 0.0173 | 606 |
+| E3, one clip 0.3 | 5.0000 | 0.0022 | 570 |
+
+- The clip hypothesis is rejected: no cell is clipped on every tick of a window, and one clip
+  leaves the base drifting. The 5.0 is a dead cell (D = Q = 0) falling unclipped.
+- E3 starts at its own fixed point: at tick 1 E3 and the default rule have the same max
+  |dln p| (1.4e-11) and max |l| (2.8e-10), since every E3 gap term is zero at D = Q, stock at
+  target, I = I0, M = M0. The default rule stays at 1e-11 for 80 ticks. Under E3 the deviation
+  grows about 4.0x per tick (1.0e-10 at tick 5, 6.6e-9 at tick 8, 5.4e-4 at tick 16) until
+  |l| saturates at 2 by tick 24.
+
+So option B is moot: the calibrated state already is the E3 fixed point, and calibrating under E3
+would return the same state. The fixed point is linearly unstable under the E3 rule, with a
+spectral radius near 4 on the CI pack, against the trade SPEC's single-good linearization
+(kappa_b block, radius at most 0.63 to 0.95). That linearization ignores the coupling it names
+(kappa_m, origin terms, the Leontief input chain), and the coupling is where the unstable mode
+must sit.
+
+Decision: the E3 rule change, designed from a measured full-system linearization
+(`reports/e3-stability-design-2026-11-30.md`). Taken under the standing no-wait rule as the
+most correct long-term option; Antonio may override. A rule change deviates from ADR 0338, so it
+lands only through an RFC, after the freeze, with the switch-on test above.
+
 ## 5. H2 per class (#703's own target)
 
 Reading rule: per RFC 0369 D4, with pair-clustered s.e. If at least 4 of 5 held-out classes fall
