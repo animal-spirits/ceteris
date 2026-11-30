@@ -62,8 +62,13 @@ are values with a SHA-256 digest of their floats.
   bit. `Dual<N>` is a primal `v` and tangents `d[0..N]`, `N <= 16`, contiguous; each operation
   applies the chain rule to every tangent. `pow` adds the exponent's term `v ln(base) d_e` only
   where the exponent carries tangents, so a zero base with a constant exponent stays finite.
-  Parameter `j` of a gradient run starts with `d[j] = 1`. Generic kernels so far: PIGL final
-  demand (`demand::PiglAt<T>`, parameters in `PiglKnobs<T>`).
+  `clamp` holds a binding bound as a constant (zero tangents). Parameter `j` of a gradient run
+  starts with `d[j] = 1`. Generic kernels so far: PIGL final demand (`demand::PiglAt<T>`,
+  parameters in `PiglKnobs<T>`); the wage step (`labour::wage_step_at`, kappa_w P39 and
+  delta_w P40 as inputs); the clearing wage (`labour::clearing_wage_at`), whose value is the
+  `f64` root and whose tangents follow the implicit function theorem at it,
+  `dw = -w dF / (dF/d ln w)`, `F = demand - supply`, the slope by the solver's central
+  difference; a search that found no root is held (zero tangents).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
