@@ -11,6 +11,7 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-11-30 | [HANK reference: spike and published checks](hank-reference-spike-2026-11-30.md) | #218, ADR 0025; go (four published checks pass, 1.1 s at 7 x 500 x 300); RFC 0373, ADR 0417 (difference step 1e-6) |
 | 2026-11-30 | [US-China 2018 welfare sign: economics, not accounting](us-china-welfare-sign-2026-11-30.md) | #709, RFC 0370 D1; trade envelope (no income read) also gives a US gain: long-run optimal-tariff terms of trade, 70% third-country; no rebate bug; first-order residual open, below the sign (CI pack) |
 | 2026-11-30 | [Hard and soft Brexit band misses at the #684 fit](brexit-band-misses-2026-11-30.md) | RFC 0370 (proposed); shock omits the integration term, gap is services and base year |
 | 2026-11-30 | [Border x10: why output does not restart](x10-restart-2026-11-30.md) | #216; cause: clip asymmetry of ADR 0106 (0.1 non-storable vs 0.3 storable) keeps local goods at VA < 0, Leontief chain stops their users; one clip recovers output, no panic in 200 ticks (CI pack); RFC 0371 proposed |

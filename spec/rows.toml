@@ -1995,3 +1995,8 @@ sections = "17.1"
 rows = "0416"
 topic = "[The US-China 2018 welfare sign miss is classified by a decomposition fixed in advance: tier-2 horizon mismatch (owner #200) if the third-country terms of trade carry the gain within 2x, otherwise an accounting defect; an all-partner like-for-like shock follows by RFC if the China-only case cannot reach the band; band unchanged, gap pinned, owner Antonio](../rfcs/0372-us-china-welfare-sign.md)"
 sections = "15.3"
+
+[[entry]]
+rows = "0417"
+topic = "[The HANK reference takes its fake-news and brute-force Jacobians with central differences of step 1e-6, not 1e-4: at 1e-4 the step crosses the kinks of the EGM interpolation and the borrowing limit and missed the brute-force check (1.6e-4 against 1e-6); tolerances unchanged](../rfcs/0373-hank-reference-difference-step.md)"
+sections = "15.3"
