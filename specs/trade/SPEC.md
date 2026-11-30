@@ -1165,8 +1165,10 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   With the masses and the nu fit (2026-10-30, ADR 0097): the 300 pack fits nu but its calibration
   fails in pass 3's Sinkhorn (100,000 sweeps, residual 4.2e-5); no count is proposed.
 - Expectations are adaptive only in P2 (S04): one pi^e for the numeraire area (ADR 0019); price
-  sourcing still uses posted prices (naive). Heuristic switching (12.2, P19) arrives with the
-  expectations module.
+  sourcing still uses posted prices (naive). With P5a the expectation becomes one per currency
+  area with a gain by regime class (`specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
+  Heuristic switching (12.2, P19) stays out of 1.0 unless an ablation shows an out-of-sample
+  gain (ADR 0488).
 - Freight capacity and endogenous freight rates (8.4) are P8.
 - Storage parameters (ADR 0091, DESIGN 17 P56, P144 to P146) are weakly sourced: delta_g and the
   physical part of k_g rest on 1995 and 2017 extension rates, post-2008 tank and warehouse rents

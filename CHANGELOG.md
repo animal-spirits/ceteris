@@ -8,6 +8,11 @@
 - A process-wide panic hook logs every panic; one on any thread but the sim's writes a repro bundle and prints its folder and the prefilled issue URL, so a UI or GPU thread panic is no longer lost. Sim-thread panics stay halts the window shows.
 - Every bundle now adds `build` (engine id), `pack-hash` (SHA-256 of the pack's `manifest.json`), the scenario file named by `CETERIS_SCENARIO` as `scenario.toml`, and `log-tail.txt` (last 200 lines). `ceteris replay` ignores the new keys, so bundles stay version 1.
 
+### Inflation expectations per currency area (#778)
+
+- Spec: expected inflation becomes one per currency area, with its gain set by the area's de facto regime class: floats fitted to the Philadelphia Fed and ECB Surveys of Professional Forecasters (2000 to 2010), pegs following their anchor, freely falling areas a Cagan (1956) gain. A Coibion-Gorodnichenko survey check on 2011 to 2018 is registered, and heuristic switching stays out of 1.0 unless an ablation shows a gain (RFC 0398, ADRs 0484 to 0488). Built with P5a after the kernel freeze.
+- Sources: Philadelphia Fed SPF (closed-source-only: no reuse licence stated), ECB SPF and BLS CPI-U registered for the gain fit.
+
 ### Disputed areas on the map (#797)
 
 - The pack gains `web/disputed.fill` and `web/disputed.json` from Natural Earth's admin-0 disputed-areas layer 5.1.2 (public domain), joined to `crates/ceteris-pack/config/disputed_2000.toml`, which gives each of 94 areas its holder and claimants on 1 January 2000 and leaves out five features whose dispute began later (Crimea, the Donetsk and Luhansk areas, Abyei after 2005, and Natural Earth's Israel point-of-view feature). A Natural Earth feature missing from the table fails the build. Owners rebuild the pack to get the layer; without it the app runs as before.
