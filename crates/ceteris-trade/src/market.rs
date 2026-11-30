@@ -10,6 +10,7 @@
 //! capacity, a local cell anyone in the province buys. Prices of inactive cells are not read;
 //! `clear`, `clear_local` and `reprice` skip inactive cells.
 
+use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder};
 
 use crate::goods::Goods;
@@ -17,6 +18,49 @@ use crate::params::{PriceAnchor, TradeParams};
 
 /// Q_floor as a fraction of the good's world mean Q over active cells.
 const Q_FLOOR_FRACTION: f64 = 1e-9;
+
+/// Stock term of one cell's price gap ([`price_step_at`]).
+pub enum StockGap<T> {
+    /// The origin of a storing good: the merchants' storage order b joins D (ADR 0091).
+    Order(T),
+    /// The term -kappa2 (S' - S*) / S*_eff, S* = coverage D.
+    Stock {
+        inventory: T,
+        coverage: T,
+        kappa2: T,
+    },
+    /// No stock term: a local good or coverage 0.
+    None,
+}
+
+/// The price gap and step of one cell (spec 8.2, ADR 0106) over [`Real`] (ADR 0096), as
+/// [`Markets::reprice`] takes them: gap = gain (D [+ b] - Q) / Q_eff [- kappa2 (S' - S*) /
+/// S*_eff], step = pi^e + clip(gap, -c_max, c_max). `floor` floors Q_eff and S*_eff and is held
+/// (no tangent), as is a binding clip. Returns (gap, step).
+pub fn price_step_at<T: Real>(
+    q: T,
+    d: T,
+    gain: T,
+    stock: StockGap<T>,
+    floor: f64,
+    expected_inflation: T,
+    c_max: f64,
+) -> (T, T) {
+    let q_eff = q.max(T::cst(floor));
+    let gap = match stock {
+        StockGap::Order(b) => gain * (d + b - q) / q_eff,
+        StockGap::Stock {
+            inventory,
+            coverage,
+            kappa2,
+        } => {
+            let target = coverage * d;
+            gain * (d - q) / q_eff - kappa2 * (inventory - target) / target.max(T::cst(floor))
+        }
+        StockGap::None => gain * (d - q) / q_eff,
+    };
+    (gap, expected_inflation + gap.clamp(-c_max, c_max))
+}
 
 /// S11: how a shortfall is shared between the two buyer classes (`specs/trade/SPEC.md`,
 /// Deviations, rationing row). Index 0 of a fill pair is intermediate users, index 1
@@ -223,21 +267,30 @@ impl Markets {
             if !self.active[i] || floor[g] <= 0.0 {
                 continue;
             }
-            let (q, d) = (self.supply[i], self.demand[i]);
-            let gap = if p.stores(g) {
-                gain * (d + self.storage[i] - q) / q.max(floor[g])
+            let stock = if p.stores(g) {
+                StockGap::Order(self.storage[i])
             } else if p.coverage[g] > 0.0 {
-                let target = p.coverage[g] * d;
-                gain * (d - q) / q.max(floor[g])
-                    - p.kappa2 * (self.inventory[i] - target) / target.max(floor[g])
+                StockGap::Stock {
+                    inventory: self.inventory[i],
+                    coverage: p.coverage[g],
+                    kappa2: p.kappa2,
+                }
             } else {
-                gain * (d - q) / q.max(floor[g])
+                StockGap::None
             };
             let c_max = p.price_clip(g);
+            let (gap, step) = price_step_at(
+                self.supply[i],
+                self.demand[i],
+                gain,
+                stock,
+                floor[g],
+                expected_inflation,
+                c_max,
+            );
             if gap.abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
-            let step = expected_inflation + gap.clamp(-c_max, c_max);
             self.price[i] *= libm::exp(step);
             if p.stores(g) {
                 let pi = self.expectation[i];
@@ -365,6 +418,55 @@ impl Markets {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceteris_core::real::Dual;
+
+    /// Step of one cell with inputs q, d, gain, pi^e, and b or (S', coverage, kappa2), c = 0.1.
+    fn cell_step<T: Real>(x: [T; 7], kind: usize) -> T {
+        let stock = match kind {
+            0 => StockGap::Order(x[4]),
+            1 => StockGap::Stock {
+                inventory: x[4],
+                coverage: x[5],
+                kappa2: x[6],
+            },
+            _ => StockGap::None,
+        };
+        price_step_at(x[0], x[1], x[2], stock, 1e-6, x[3], 0.1).1
+    }
+
+    #[test]
+    fn dual_gradients_of_the_price_step_match_central_differences() {
+        // q, d, gain, pi^e, b or S', coverage, kappa2; the last point binds the clip
+        let points = [
+            [10.0, 10.6, 0.05, 0.002, 0.4, 0.8, 0.02],
+            [10.0, 9.1, 0.05, 0.002, 9.5, 0.8, 0.02],
+            [10.0, 40.0, 0.05, 0.002, 0.4, 0.8, 0.02],
+        ];
+        for kind in 0..3 {
+            for x in points {
+                let d = cell_step(core::array::from_fn(|i| Dual::<7>::var(x[i], i)), kind);
+                assert_eq!(d.v.to_bits(), cell_step(x, kind).to_bits());
+                for i in 0..7 {
+                    let h = 1e-6 * x[i].abs().max(1.0);
+                    let at = |v: f64| {
+                        let mut y = x;
+                        y[i] = v;
+                        cell_step(y, kind)
+                    };
+                    let fd = (at(x[i] + h) - at(x[i] - h)) / (2.0 * h);
+                    assert!(
+                        (d.d[i] - fd).abs() <= 1e-6 * d.d[i].abs().max(fd.abs()).max(1.0),
+                        "kind {kind} point {x:?} input {i}: {} vs {fd}",
+                        d.d[i]
+                    );
+                }
+            }
+        }
+        // a binding clip leaves only pi^e
+        let d = cell_step(core::array::from_fn(|i| Dual::<7>::var(points[2][i], i)), 2);
+        assert_eq!(d.d, [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
+    }
+
     use crate::goods::p2::{N as N_GOODS, STORABLE, TRADED};
     use ceteris_core::snapshot::canonical;
 
