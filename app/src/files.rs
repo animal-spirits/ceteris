@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ceteris_run::Scenario;
 use serde::{Deserialize, Serialize};
 
+use crate::strings::tr;
 use crate::workbench::Snapshot;
 
 /// Autosave slots kept, oldest overwritten first.
@@ -15,7 +16,10 @@ pub const SLOTS: usize = 3;
 
 /// Writes the file whole or not at all: a temporary file beside it, renamed over it.
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    let name = path.file_name().ok_or("not a file name")?.to_string_lossy();
+    let name = path
+        .file_name()
+        .ok_or_else(|| tr("file-no-name", &[]))?
+        .to_string_lossy();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
     std::fs::write(&tmp, text)
         .and_then(|()| std::fs::rename(&tmp, path))
@@ -61,7 +65,10 @@ impl Document {
     }
 
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
-        let scenario = self.scenario.as_ref().ok_or("no scenario is open")?;
+        let scenario = self
+            .scenario
+            .as_ref()
+            .ok_or_else(|| tr("file-none-open", &[]))?;
         write_atomic(path, &scenario.to_toml())?;
         self.path = Some(path.to_owned());
         self.saved = Some(scenario.clone());
@@ -70,10 +77,10 @@ impl Document {
 
     /// The file name, or "Untitled" before the first save.
     pub fn name(&self) -> String {
-        self.path
-            .as_deref()
-            .and_then(Path::file_name)
-            .map_or_else(|| "Untitled".into(), |n| n.to_string_lossy().into_owned())
+        self.path.as_deref().and_then(Path::file_name).map_or_else(
+            || tr("document-untitled", &[]),
+            |n| n.to_string_lossy().into_owned(),
+        )
     }
 }
 

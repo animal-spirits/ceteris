@@ -474,4 +474,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0476 | [The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md) | 15.7, 21.1 |
 | 0477 | [`ceteris-rows check` fails when a SUMMARY page is missing, a page is unlisted, or a book link reaches no page or no repository file on main; mdbook build in CI is the lead's step (#791)](../rfcs/0394-user-and-developer-guides.md) | 15.7 |
 | 0478 | [Undocumented public items per library crate are held to scripts/missing-docs.toml: a count only falls, and a crate at zero gains #![warn(missing_docs)] (#791)](../rfcs/0394-user-and-developer-guides.md) | 15.7 |
+| 0492 | [NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
+| 0493 | [NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 <!-- rows:end -->

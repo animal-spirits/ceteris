@@ -2,6 +2,8 @@
 //! bands across ensemble members, laid out in pixel space for the renderer. Pure arithmetic with
 //! no GPU or ensemble code: inputs are per-tick quantiles from the `series` and `effects` tables.
 
+use crate::strings::tr;
+
 /// Quantiles of one series across members at one tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Band {
@@ -209,25 +211,33 @@ pub fn figures(
     let (t0, t1) = (branch.first()?.tick as u32, last.tick as u32);
     let span = || ((w.date)(t0), (w.date)(t1));
     let gap = (w.number)(last.mid.abs());
-    let finding = if last.mid > 0.0 {
-        format!(
-            "{}: {} above {} by {gap} {}",
-            w.place, w.branch, w.baseline, w.unit
+    let finding = {
+        let id = if last.mid > 0.0 {
+            "fan-above"
+        } else if last.mid < 0.0 {
+            "fan-below"
+        } else {
+            "fan-level"
+        };
+        tr(
+            id,
+            &[
+                ("place", w.place),
+                ("branch", w.branch),
+                ("baseline", w.baseline),
+                ("gap", &gap),
+                ("unit", w.unit),
+            ],
         )
-    } else if last.mid < 0.0 {
-        format!(
-            "{}: {} below {} by {gap} {}",
-            w.place, w.branch, w.baseline, w.unit
-        )
-    } else {
-        format!("{}: {} level with {}", w.place, w.branch, w.baseline)
     };
-    let source = format!(
-        "{} and {}, {} members each, to {}",
-        w.branch,
-        w.baseline,
-        w.members,
-        (w.date)(t1)
+    let source = tr(
+        "fan-source",
+        &[
+            ("branch", w.branch),
+            ("baseline", w.baseline),
+            ("members", &w.members.to_string()),
+            ("date", &(w.date)(t1)),
+        ],
     );
     let clear = last.lo > 0.0 || last.hi < 0.0;
     Some([
@@ -235,10 +245,7 @@ pub fn figures(
             &fan,
             (
                 &finding,
-                &format!(
-                    "{}, {}; lines median, bands 5th to 95th percentile",
-                    w.series, w.unit
-                ),
+                &tr("fan-caption", &[("series", w.series), ("unit", w.unit)]),
                 &source,
             ),
             (w.branch.to_owned(), w.baseline.to_owned()),
@@ -248,23 +255,17 @@ pub fn figures(
         figure(
             &paired,
             (
-                &format!(
-                    "{} minus {}: {}",
-                    w.branch,
-                    w.baseline,
-                    if clear {
-                        "the band ends clear of zero"
-                    } else {
-                        "the band ends across zero"
-                    }
+                &tr(
+                    if clear { "fan-clear" } else { "fan-across" },
+                    &[("branch", w.branch), ("baseline", w.baseline)],
                 ),
-                &format!(
-                    "{}, {}; line mean, band 5th to 95th percentile of paired members",
-                    w.series, w.unit
+                &tr(
+                    "fan-paired-caption",
+                    &[("series", w.series), ("unit", w.unit)],
                 ),
                 &source,
             ),
-            ("difference".to_owned(), "zero".to_owned()),
+            (tr("fan-difference", &[]), tr("fan-zero", &[])),
             w.number,
             span(),
         ),

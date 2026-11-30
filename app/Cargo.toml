@@ -35,6 +35,12 @@ toml = "1.1.8"
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
 unic-langid = "0.9.6"
+# Numbers and dates in the locale's CLDR rules (ADR 0220), with compiled-in data.
+# `unstable` is the compact formatter, the one part of `icu_decimal` not yet stable in 2.x.
+icu_decimal = { version = "2.4.0", features = ["alloc", "ryu", "unstable"] }
+icu_datetime = "2.4.0"
+icu_calendar = "2.4.0"
+icu_locale_core = "2.4.0"
 
 [features]
 # Tracy zones on the UI and sim threads, frame marks, and plots of the map passes' GPU time;

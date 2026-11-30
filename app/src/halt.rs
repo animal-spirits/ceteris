@@ -113,6 +113,12 @@ fn payload(info: &PanicHookInfo<'_>) -> String {
         .unwrap_or_else(|| "non-string panic payload".into())
 }
 
+/// Writes the bundle of `halt` under the installed context's root.
+pub fn write_current(halt: &Halt) -> Result<PathBuf, String> {
+    let ctx = context().ok_or_else(|| "no bundle context".to_string())?;
+    write_bundle(&bundle_root(ctx), ctx, halt)
+}
+
 /// Writes `root/halt-<unix seconds>-<tick>/` with `bundle.txt`, the scenario file if the run
 /// has one, and the log tail, and returns the folder.
 pub fn write_bundle(root: &Path, ctx: &Context, halt: &Halt) -> Result<PathBuf, String> {
