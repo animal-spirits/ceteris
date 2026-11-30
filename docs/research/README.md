@@ -12,6 +12,7 @@ superset of what the study decided.
 | Date | Study | Outcome |
 | --- | --- | --- |
 | 2026-11-30 | [Border x10 on the fixture is a knife-edge](x10-knife-edge-2026-11-30.md) | #673, #694 run 3; 7 of 18 neighbouring fixture states pass E3 x10, 1 money unit flips it; cause: dust at the island's dead markets (ADR 0341 trap) sets the E3 gap to +/-2; PPP spike 10 of 18; x10 numbers need an ensemble |
+| 2026-11-30 | [HANK reference: spike and published checks](hank-reference-spike-2026-11-30.md) | #218, ADR 0025; go (four published checks pass, 1.1 s at 7 x 500 x 300); RFC 0374, ADR 0420 (difference step 1e-6) |
 | 2026-11-30 | [Section switches with no path from a run](switch-inventory-2026-11-30.md) | #629, RFC 0373, ADRs 0417 to 0419; all 12 EconWorld switches are test-only (11 kernels unwired against a cap of 3); wiring issues #729 to #734 |
 | 2026-11-30 | [US-China 2018 welfare sign: economics, not accounting](us-china-welfare-sign-2026-11-30.md) | #709, RFC 0370 D1; trade envelope (no income read) also gives a US gain: long-run optimal-tariff terms of trade, 70% third-country; no rebate bug; first-order residual open, below the sign (CI pack) |
 | 2026-11-30 | [Hard and soft Brexit band misses at the #684 fit](brexit-band-misses-2026-11-30.md) | RFC 0370 (proposed); shock omits the integration term, gap is services and base year |
