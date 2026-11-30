@@ -463,4 +463,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0480 | [The chrome has a high-contrast palette meeting 7:1 for text and 3:1 for control edges, and secondary text is one muted opacity, 0.8 by default, so the default palette meets AA too](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md) | 20 |
 | 0481 | [High contrast, reduced motion and reduced transparency follow the OS at start, are checkable in View, and a value the user sets is kept in the settings file](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md) | 20 |
 | 0483 | [Reduced motion stops the map's ease between ticks; reduced transparency makes rules and hover fills opaque, and chart bands keep their alpha](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md) | 20 |
+| 0484 | [NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0398-neural-posterior-estimation.md) | 15.2 |
+| 0485 | [NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0398-neural-posterior-estimation.md) | 15.2 |
 <!-- rows:end -->

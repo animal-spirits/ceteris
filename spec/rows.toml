@@ -2290,3 +2290,13 @@ sections = "20"
 rows = "0483"
 topic = "[Reduced motion stops the map's ease between ticks; reduced transparency makes rules and hover fills opaque, and chart bands keep their alpha](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md)"
 sections = "20"
+
+[[entry]]
+rows = "0484"
+topic = "[NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0398-neural-posterior-estimation.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0485"
+topic = "[NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0398-neural-posterior-estimation.md)"
+sections = "15.2"

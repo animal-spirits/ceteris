@@ -15,6 +15,8 @@ pub const SBC: u16 = 0xC1D4;
 pub const STACKING: u16 = 0xC1D5;
 pub const CAUSAL: u16 = 0xC1D6;
 pub const PREDICTIVE: u16 = 0xC1D7;
+/// Neural posterior estimation: prior draws, simulations, initial weights, epoch orders.
+pub const NPE: u16 = 0xC1D8;
 
 /// The stream of draw `index` at `stage` of `tool`.
 pub fn stream(seed: u64, tool: u16, stage: u32, index: u32) -> Stream {
