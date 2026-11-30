@@ -7,39 +7,48 @@
 
 use rayon::prelude::*;
 
+use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder};
 
 pub const SLOTS: usize = 4;
 
 /// A shipment for [`Pipeline::push_all`]: slot (1 to 4), buyer, units.
-pub type Push = (u8, u32, f64);
+pub type Push<T = f64> = (u8, u32, T);
 
 /// Arrays are good-major, `[g * n_buyers + buyer]` (RFC 0319 D1, an exception to the
 /// goods-innermost rule of 19.4: every hot reader works per good), buyers numbered by the
 /// caller. The snapshot bytes stay buyer-major (D2).
 /// The per-good in-flight sums of the current contents; never part of equality.
-#[derive(Clone, Debug, Default)]
-struct FlightCache(std::sync::OnceLock<Vec<f64>>);
+#[derive(Clone, Debug)]
+struct FlightCache<T>(std::sync::OnceLock<Vec<T>>);
 
-impl PartialEq for FlightCache {
+impl<T> Default for FlightCache<T> {
+    fn default() -> Self {
+        Self(std::sync::OnceLock::new())
+    }
+}
+
+impl<T> PartialEq for FlightCache<T> {
     fn eq(&self, _: &Self) -> bool {
         true
     }
 }
 
+/// Units are generic over [`Real`] (ADR 0475): `f64` in release runs, `Dual<N>` in calibration
+/// builds. Only `Pipeline<f64>` is encoded.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Pipeline {
-    flight: FlightCache,
+pub struct Pipeline<T = f64> {
+    flight: FlightCache<T>,
     buyers: usize,
     goods: usize,
     /// Storage slot that the next `pop_due` delivers.
     cursor: usize,
-    slots: [Vec<f64>; SLOTS],
+    slots: [Vec<T>; SLOTS],
     /// Scratch holding the last delivery; not state.
-    due: Vec<f64>,
+    due: Vec<T>,
 }
 
-impl Pipeline {
+impl<T: Real + Send + Sync> Pipeline<T> {
     pub fn new(n_buyers: usize, n_goods: usize) -> Self {
         let n = n_buyers * n_goods;
         Self {
@@ -47,8 +56,8 @@ impl Pipeline {
             buyers: n_buyers,
             goods: n_goods,
             cursor: 0,
-            slots: std::array::from_fn(|_| vec![0.0; n]),
-            due: vec![0.0; n],
+            slots: std::array::from_fn(|_| vec![T::cst(0.0); n]),
+            due: vec![T::cst(0.0); n],
         }
     }
 
@@ -62,7 +71,7 @@ impl Pipeline {
 
     /// Adds `units` of good `g` for `buyer`, delivered `slot` ticks from now (1 to 4). Call
     /// after this tick's `pop_due`.
-    pub fn push(&mut self, slot: usize, buyer: usize, g: usize, units: f64) {
+    pub fn push(&mut self, slot: usize, buyer: usize, g: usize, units: T) {
         assert!(
             (1..=SLOTS).contains(&slot),
             "slot {slot} outside 1 to {SLOTS}"
@@ -76,7 +85,7 @@ impl Pipeline {
     }
 
     /// One contiguous run of every slot per good, for per-good tasks.
-    fn good_runs(&mut self) -> Vec<[&mut [f64]; SLOTS]> {
+    fn good_runs(&mut self) -> Vec<[&mut [T]; SLOTS]> {
         let [s0, s1, s2, s3] = &mut self.slots;
         let mut runs = [s0, s1, s2, s3].map(|s| s.chunks_exact_mut(self.buyers));
         (0..self.goods)
@@ -86,15 +95,15 @@ impl Pipeline {
 
     /// The in-flight total of one good: slots in storage order, buyers in order, from -0.0,
     /// the order of [`Pipeline::in_flight`].
-    fn total(cells: &[&mut [f64]; SLOTS]) -> f64 {
-        cells.iter().flat_map(|c| c.iter()).sum()
+    fn total(cells: &[&mut [T]; SLOTS]) -> T {
+        cells.iter().flat_map(|c| c.iter()).copied().sum()
     }
 
     /// [`Pipeline::push`] of every shipment in `lists[g]` for good `g`: one task per good adds
     /// its list in order to its own contiguous run of each slot, so every cell sums the same
     /// terms in the same order however many threads there are. The task then sums the good's
     /// in-flight total, which [`Pipeline::in_flight_cached`] returns (RFC 0319 D3).
-    pub fn push_all(&mut self, lists: &[&[Push]]) {
+    pub fn push_all(&mut self, lists: &[&[Push<T>]]) {
         self.flight = FlightCache::default();
         let (buyers, goods, cursor) = (self.buyers, self.goods, self.cursor);
         assert!(lists.len() <= goods, "{} goods of {goods}", lists.len());
@@ -102,7 +111,7 @@ impl Pipeline {
             assert!(lists.iter().all(|l| l.is_empty()), "no buyers");
             return;
         }
-        let totals: Vec<f64> = self
+        let totals: Vec<T> = self
             .good_runs()
             .into_par_iter()
             .enumerate()
@@ -123,7 +132,7 @@ impl Pipeline {
 
     /// Delivers what is due this tick, `[g * n_buyers + buyer]`, and advances the pipeline.
     /// The slice stays valid until the next call.
-    pub fn pop_due(&mut self) -> &[f64] {
+    pub fn pop_due(&mut self) -> &[T] {
         // the delivered slot is swapped out for the zeroed previous delivery, so a slot-4 push
         // right after lands in a clean slot
         self.flight = FlightCache::default();
@@ -132,24 +141,24 @@ impl Pipeline {
         self.cursor = (old + 1) % SLOTS;
         if self.buyers > 0 {
             // per good: zero the old delivery's run, then total what stays in flight
-            let totals: Vec<f64> = self
+            let totals: Vec<T> = self
                 .good_runs()
                 .into_par_iter()
                 .map(|cells| {
-                    cells[old].fill(0.0);
+                    cells[old].fill(T::cst(0.0));
                     Self::total(&cells)
                 })
                 .collect();
             self.flight = FlightCache(totals.into());
         } else {
-            self.slots[old].fill(0.0);
+            self.slots[old].fill(T::cst(0.0));
         }
         &self.due
     }
 
     /// Goods delivered `ticks` from now (1 to 4) if nothing more is pushed,
     /// `[g * n_buyers + buyer]`.
-    pub fn scheduled(&self, ticks: usize) -> &[f64] {
+    pub fn scheduled(&self, ticks: usize) -> &[T] {
         assert!(
             (1..=SLOTS).contains(&ticks),
             "slot {ticks} outside 1 to {SLOTS}"
@@ -158,32 +167,36 @@ impl Pipeline {
     }
 
     /// Goods of `g` on order for `buyer`, over every slot.
-    pub fn on_order(&self, buyer: usize, g: usize) -> f64 {
+    pub fn on_order(&self, buyer: usize, g: usize) -> T {
         self.slots.iter().map(|s| s[g * self.buyers + buyer]).sum()
     }
 
     /// Total goods of `g` in flight, the transit account balance per good: slots in storage
     /// order, buyers in order, from -0.0.
-    pub fn in_flight(&self, g: usize) -> f64 {
-        self.slots.iter().flat_map(|s| self.run(s, g)).sum()
+    pub fn in_flight(&self, g: usize) -> T {
+        self.slots
+            .iter()
+            .flat_map(|s| self.run(s, g))
+            .copied()
+            .sum()
     }
 
-    fn run<'a>(&self, slot: &'a [f64], g: usize) -> &'a [f64] {
+    fn run<'a>(&self, slot: &'a [T], g: usize) -> &'a [T] {
         &slot[g * self.buyers..(g + 1) * self.buyers]
     }
 
     /// [`Pipeline::in_flight`] of every good, one task per good over its contiguous runs.
-    pub fn in_flight_all(&self) -> Vec<f64> {
+    pub fn in_flight_all(&self) -> Vec<T> {
         self.in_flight_cached().to_vec()
     }
 
     /// [`Pipeline::in_flight_all`] kept until the next push or pop, so a later caller on
     /// unchanged contents reuses the scan with the same bits.
-    pub fn in_flight_cached(&self) -> &[f64] {
+    pub fn in_flight_cached(&self) -> &[T] {
         self.flight.0.get_or_init(|| self.scan_in_flight())
     }
 
-    fn scan_in_flight(&self) -> Vec<f64> {
+    fn scan_in_flight(&self) -> Vec<T> {
         let _span = ceteris_core::timing::span("in_flight_all", ceteris_core::timing::NONE);
         (0..self.goods)
             .into_par_iter()
@@ -192,7 +205,7 @@ impl Pipeline {
     }
 }
 
-impl Encode for Pipeline {
+impl Encode for Pipeline<f64> {
     fn encode(&self, e: &mut Encoder) {
         e.count(self.buyers);
         e.u8(self.cursor as u8);
@@ -212,7 +225,7 @@ impl Encode for Pipeline {
     }
 }
 
-impl Pipeline {
+impl Pipeline<f64> {
     /// Restores a pipeline of `n_goods` goods per buyer encoded by [`Encode`].
     pub fn decode(d: &mut Decoder, n_goods: usize) -> Result<Self, DecodeError> {
         let buyers = d.count()?;
@@ -290,6 +303,34 @@ mod tests {
     use ceteris_core::snapshot::canonical;
 
     #[test]
+    fn dual_units_carry_their_tangents_through_the_pipeline() {
+        use ceteris_core::real::Dual;
+        let x = |v: f64, i: usize| Dual::<2>::var(v, i);
+        let mut d = Pipeline::<Dual<2>>::new(2, 3);
+        let mut f = Pipeline::<f64>::new(2, 3);
+        let pushes = [
+            (1, 0, 1, x(0.5, 0)),
+            (2, 1, 1, x(1.5, 1)),
+            (2, 0, 1, x(2.0, 0)),
+        ];
+        for &(slot, buyer, g, u) in &pushes {
+            d.push(slot, buyer, g, u);
+            f.push(slot, buyer, g, u.v);
+        }
+        assert_eq!(d.in_flight(1).v.to_bits(), f.in_flight(1).to_bits());
+        assert_eq!(d.in_flight(1).d, [2.0, 1.0]);
+        assert_eq!(d.on_order(0, 1).d, [2.0, 0.0]);
+        assert_eq!(d.pop_due()[2].d, [1.0, 0.0]);
+        f.pop_due();
+        let lists: [&[Push<Dual<2>>]; 2] = [&[(1, 1, x(3.0, 1))], &[]];
+        d.push_all(&lists);
+        f.push_all(&[&[(1, 1, 3.0)], &[]]);
+        assert_eq!(d.in_flight_cached()[0].d, [0.0, 1.0]);
+        assert_eq!(d.in_flight(1).v.to_bits(), f.in_flight(1).to_bits());
+        assert_eq!(d.in_flight(1).d, [1.0, 1.0]);
+    }
+
+    #[test]
     fn in_flight_of_all_goods_matches_each_good() {
         let mut p = Pipeline::new(3, N_GOODS);
         for (i, units) in [0.1, 1e-17, 3.0, 0.7, 1e16, 0.3].into_iter().enumerate() {
@@ -312,7 +353,7 @@ mod tests {
     #[test]
     fn in_flight_and_snapshot_match_the_buyer_major_layout() {
         let buyers = 37;
-        let mut p = Pipeline::new(buyers, N_GOODS);
+        let mut p = Pipeline::<f64>::new(buyers, N_GOODS);
         let mut x = 0.123_f64;
         for t in 0..9 {
             p.pop_due();
