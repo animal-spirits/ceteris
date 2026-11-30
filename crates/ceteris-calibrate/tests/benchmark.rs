@@ -42,6 +42,24 @@ const EU27: [&str; 27] = [
     "SWE",
 ];
 
+/// RFC 0350 bands for GBR welfare, 0.5x to 1.5x of Dhingra et al. 2017's headline, as (low, high).
+const HARD_BREXIT_BAND: (f64, f64) = (-0.04, -0.0133);
+const SOFT_BREXIT_BAND: (f64, f64) = (-0.02, -0.0067);
+
+fn in_band(x: f64, (lo, hi): (f64, f64)) -> bool {
+    (lo..=hi).contains(&x)
+}
+
+/// RFC 0370: the bands include Dhingra et al.'s future-integration term, which the shock files
+/// omit. The source's own like-for-like soft value (NTB only, C7) lies outside the soft band and
+/// the hard one (NTB plus tariff) inside, so the soft miss is a mapping miss by construction.
+#[test]
+fn brexit_bands_are_not_like_for_like() {
+    let (soft_like, hard_like) = (-0.0053, -0.0131 - 0.0013);
+    assert!(!in_band(soft_like, SOFT_BREXIT_BAND));
+    assert!(in_band(hard_like, HARD_BREXIT_BAND));
+}
+
 fn data(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data/benchmark")
@@ -763,6 +781,11 @@ fn eu_loses_from_soft_brexit() {
     );
     assert!(eu <= 0.0, "EU27 welfare {eu}");
     assert!(gbr < 0.0, "GBR welfare {gbr}");
+    // RFC 0370 pin: a fit that brings soft Brexit into its band updates the study
+    assert!(
+        !in_band(gbr, SOFT_BREXIT_BAND),
+        "GBR soft {gbr} now in band"
+    );
 }
 
 /// ICIO countries with |ACR| above 1e-4 and finite welfare and ACR, as (welfare, ACR) pairs.
@@ -990,6 +1013,12 @@ fn benchmark_cases_are_reported() {
         eu27(&pack, base, &w),
         w[country(&pack, "IRL")],
         hard.max_dlnp_last
+    );
+    // RFC 0370 pin: a fit that brings hard Brexit into its band updates the study
+    let gbr = w[country(&pack, "GBR")];
+    assert!(
+        !in_band(gbr, HARD_BREXIT_BAND),
+        "GBR hard {gbr} now in band"
     );
 
     // the run may stop on a panic in the model rather than an invariant violation
