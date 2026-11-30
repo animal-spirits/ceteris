@@ -2,6 +2,7 @@
 //! cost from the origin. Ports `app/src/Inspector.tsx`.
 
 use crate::econ::View;
+use crate::formats::{compact, decimal};
 use crate::freight::Costs;
 use crate::strings::tr;
 use crate::web::{Counties, Disputed, Provinces, RESOURCE_GROUPS, TERRAIN};
@@ -13,31 +14,6 @@ pub struct Row {
     pub number: bool,
     /// A section heading; its value is empty.
     pub heading: bool,
-}
-
-/// Thousands separators and at most `digits` decimals, trailing zeros dropped.
-pub fn num(x: f64, digits: usize) -> String {
-    let s = format!("{:.digits$}", x.abs());
-    let s = if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        &s
-    };
-    let (int, frac) = s.split_once('.').map_or((s, ""), |(i, f)| (i, f));
-    let mut out = String::new();
-    for (k, ch) in int.chars().enumerate() {
-        if k > 0 && (int.len() - k) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    if !frac.is_empty() {
-        out = format!("{out}.{frac}");
-    }
-    if x < 0.0 && out.chars().any(|c| c != '0' && c != '.' && c != ',') {
-        out.insert(0, '-');
-    }
-    out
 }
 
 fn text(key: &str, value: impl Into<String>) -> Row {
@@ -54,25 +30,6 @@ fn heading(key: &str) -> Row {
         heading: true,
         ..text(key, "")
     }
-}
-
-/// Three significant figures with a k, M or B suffix.
-pub fn compact(x: f64) -> String {
-    if !x.is_finite() {
-        return "n/a".into();
-    }
-    let (scaled, suffix) = [(1e9, "B"), (1e6, "M"), (1e3, "k")]
-        .into_iter()
-        .find(|(unit, _)| x.abs() >= *unit)
-        .map_or((x, ""), |(unit, s)| (x / unit, s));
-    let digits = if scaled.abs() >= 100.0 {
-        0
-    } else if scaled.abs() >= 10.0 {
-        1
-    } else {
-        2
-    };
-    format!("{scaled:.digits$}{suffix}")
 }
 
 const EDUCATION: [&str; 3] = [
@@ -151,11 +108,11 @@ fn yes_no(b: bool) -> String {
 }
 
 fn km2(x: f64) -> String {
-    tr("unit-km2", &[("value", &num(x, 0))])
+    tr("unit-km2", &[("value", &decimal(x, 0))])
 }
 
-fn metres(x: f64, digits: usize) -> String {
-    tr("unit-m", &[("value", &num(x, digits))])
+fn metres(x: f64, digits: u8) -> String {
+    tr("unit-m", &[("value", &decimal(x, digits))])
 }
 
 pub fn rows(
@@ -215,11 +172,14 @@ pub fn rows(
             text(&tr("inspect-origin", &[]), &p.name[costs.origin as usize]),
             number(
                 &tr("inspect-freight", &[]),
-                tr("unit-usd-per-t", &[("value", &num(costs.cost[i], 2))]),
+                tr("unit-usd-per-t", &[("value", &decimal(costs.cost[i], 2))]),
             ),
             number(
                 &tr("inspect-transit", &[]),
-                tr("unit-days", &[("value", &num(costs.hours[i] / 24.0, 1))]),
+                tr(
+                    "unit-days",
+                    &[("value", &decimal(costs.hours[i] / 24.0, 1))],
+                ),
             ),
         ]);
     }
@@ -255,20 +215,6 @@ pub fn disputed(d: &Disputed, k: usize) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn number_format() {
-        assert_eq!(num(1234567.0, 0), "1,234,567");
-        assert_eq!(num(20597.0, 0), "20,597");
-        assert_eq!(num(56.1, 1), "56.1");
-        assert_eq!(num(3.0, 2), "3");
-        assert_eq!(num(-282.0, 0), "-282");
-        assert_eq!(num(1234.567, 2), "1,234.57");
-        assert_eq!(compact(1234.0), "1.23k");
-        assert_eq!(compact(56_700_000.0), "56.7M");
-        assert_eq!(compact(-0.5), "-0.50");
-        assert_eq!(compact(f64::NAN), "n/a");
-    }
 
     #[test]
     fn a_disputed_area_names_its_holder_and_claimants() {

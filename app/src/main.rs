@@ -1759,7 +1759,7 @@ fn show_setup(win: &SetupWindow, s: &setup::Setup) {
             .map(|r| SetupRow {
                 name: r.name.clone().into(),
                 licence: r.licence.clone().into(),
-                size: setup::size(r.bytes).into(),
+                size: ceteris_app::formats::size(r.bytes).into(),
                 status: r.status().into(),
                 manual_page: r.manual.as_ref().map_or("", |m| &m.page).into(),
                 ready: r.state == setup::State::Verified,

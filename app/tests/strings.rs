@@ -156,13 +156,12 @@ const SRC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
 
 /// Modules whose literals are not window text, or are left to a later item of #844: diagnostics
 /// shown inside a localized message (`{ $error }`), the command language and its edit log, key
-/// chords, OS setting keys, profiler and GPU labels, the halt report filed on the issue tracker,
-/// and month names (dates through ICU4X, #844 item 4).
-const NOT_UI: [&str; 18] = [
+/// chords, OS setting keys, profiler and GPU labels, and the halt report filed on the issue
+/// tracker.
+const NOT_UI: [&str; 17] = [
     "a11y.rs",
     "bench.rs",
     "branches.rs",
-    "clock.rs",
     "commands.rs",
     "fill.rs",
     "ftl.rs",
@@ -180,10 +179,12 @@ const NOT_UI: [&str; 18] = [
 ];
 
 /// Literals in UI modules that are ids, not text, each with why.
-const RUST_ALLOWED: [(&str, &str); 18] = [
+const RUST_ALLOWED: [(&str, &str); 17] = [
+    ("formats.rs", "en"),          // locale ids: the shipped locale
+    ("formats.rs", "pseudo"),      // the pseudo-locale
+    ("formats.rs", "en-001"),      // CLDR international English
     ("files.rs", "Ceteris"),       // the app's data folder
     ("files.rs", "autosave"),      // the autosave folder
-    ("inspect.rs", "n/a"),         // compact numbers, ICU4X in #844 item 4
     ("inspect.rs", "Disputed {}"), // a pedia page id
     ("lib.rs", "profile"),         // the profiling feature
     ("main.rs", "toml"),           // the scenario file extension
@@ -195,9 +196,6 @@ const RUST_ALLOWED: [(&str, &str); 18] = [
     ("main.rs", "web"),            // the pack's web folder
     ("main.rs", "load"),           // the halt kind of a world that did not load
     ("main.rs", "Space"),          // a key name in command chords
-    ("setup.rs", "kB"),            // byte units, ICU4X in #844 item 4
-    ("setup.rs", "MB"),
-    ("setup.rs", "GB"),
     ("setup.rs", "public domain"), // the setup fixture's licence data
 ];
 

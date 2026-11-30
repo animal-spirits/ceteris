@@ -2,6 +2,7 @@
 //! (ADR 0010), plus a legend. Ports `app/src/modes.ts`.
 
 use crate::econ::View;
+use crate::formats::fixed;
 use crate::strings::tr;
 use crate::web::{Provinces, RESOURCE_GROUPS, TERRAIN};
 
@@ -115,18 +116,10 @@ pub(crate) fn classify(x: f64, breaks: &[f64]) -> usize {
 /// Whole numbers with thousands separators from 100 up, three significant digits below.
 pub fn fmt(x: f64) -> String {
     if x.abs() >= 100.0 || x.fract() == 0.0 {
-        let digits = format!("{}", x.abs().round() as u64);
-        let mut out = String::new();
-        for (k, ch) in digits.chars().enumerate() {
-            if k > 0 && (digits.len() - k) % 3 == 0 {
-                out.push(',');
-            }
-            out.push(ch);
-        }
-        if x < 0.0 { format!("-{out}") } else { out }
+        fixed(x.round(), 0)
     } else {
-        let decimals = (2 - libm::log10(x.abs()).floor() as i32).max(0) as usize;
-        format!("{x:.decimals$}")
+        let decimals = (2 - libm::log10(x.abs()).floor() as i32).max(0) as u8;
+        fixed(x, decimals)
     }
 }
 
