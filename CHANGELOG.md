@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Numbers and dates through ICU4X (#844 item 4)
+
+- Inspector values, legend numbers, byte sizes, percentages and the clock's date are formatted by ICU4X (`icu_decimal`, `icu_datetime`, compiled CLDR data) in the locale's rules through `ceteris_app::formats` (ADR 0220). The shipped `en` formats as CLDR international English (`en-001`), so dates keep the day first ("15 Mar 2000").
+- Compact numbers follow CLDR's short form with three significant figures: thousands read "1.23K" (was "1.23k"), and values under ten drop trailing zeros ("-0.5", was "-0.50"). Unit words (B, kB, MB, GB, %, n/a) moved to `rust.ftl`.
+
+### Pseudo-locale render covers Rust-side text (#844 item 2)
+
+- The every-panel test (#793) now fills the panels with text formatted from `rust.ftl` in the locale under test (status, legend, inspector, Why panel, errors, halt title, Credits and pedia lines) and paints the setup window through the app's own code, so the pseudo-locale's longer strings are checked for clipping at 100% and 200%. The setup window's painting moves into one function the app and the test share.
+
+### Rust-side app text through the strings model (#844 item 1)
+
+- Text the app builds in Rust (status lines, errors, dialogs, legends, map-mode notes, inspector rows, the Why panel, setup rows, the Credits note) comes from `app/locales/en/rust.ftl` through `ceteris_app::strings::tr`, so the pseudo-locale reaches it and a translation can replace it (ADR 0220). Worker threads format in the same locale.
+- `app/tests/strings.rs` fails on English text in a Rust literal outside the modules it names (diagnostics shown inside a localized message, the command language, key chords, OS setting keys, profiler labels, month names), on an unused message and on a `tr` id with no message. Dates and compact numbers wait for ICU4X (#844 item 4).
+
 ### Neural posterior estimation (#764)
 
 - `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.

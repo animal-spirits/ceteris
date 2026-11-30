@@ -4,6 +4,7 @@
 //! Inputs are the paired-effect fields of the `effects` table, so the app needs no ensemble code.
 
 use crate::modes::{LegendItem, NO_DATA, Painted, classify, fmt, quantile_breaks, rgba};
+use crate::strings::tr;
 
 /// Classes per sign.
 pub const CLASSES: usize = 4;
@@ -76,43 +77,48 @@ pub fn paint(cells: &[Option<Cell>], title: &str, unit: &str) -> Painted {
     for (class, &colour) in NEGATIVE.iter().enumerate().rev() {
         legend.push(LegendItem {
             colour,
-            label: band(class, &breaks, "below", unit),
+            label: band(class, &breaks, false, unit),
         });
     }
     legend.push(LegendItem {
         colour: ZERO,
-        label: "no change".to_string(),
+        label: tr("diff-no-change", &[]),
     });
     for (class, &colour) in POSITIVE.iter().enumerate() {
         legend.push(LegendItem {
             colour,
-            label: band(class, &breaks, "above", unit),
+            label: band(class, &breaks, true, unit),
         });
     }
     Painted {
         title: title.to_string(),
         fill,
         legend,
-        note: format!(
-            "Branch minus baseline. Hatched: under {:.0}% of members agree on the sign.",
-            ROBUST_SHARE * 100.0
+        note: tr(
+            "diff-note",
+            &[("percent", &format!("{:.0}", ROBUST_SHARE * 100.0))],
         ),
     }
 }
 
-fn band(class: usize, breaks: &[f64], side: &str, unit: &str) -> String {
+fn band(class: usize, breaks: &[f64], above: bool, unit: &str) -> String {
     let lo = class
         .checked_sub(1)
         .and_then(|k| breaks.get(k))
         .copied()
         .unwrap_or(0.0);
-    let sign = if side == "below" { "-" } else { "+" };
-    match breaks.get(class) {
-        Some(&hi) if class < breaks.len() => {
-            format!("{sign}{} to {sign}{} {unit}", fmt(lo), fmt(hi))
-        }
-        _ => format!("{sign}{}+ {unit}", fmt(lo)),
-    }
+    let sign = if above { "+" } else { "-" };
+    let range = match breaks.get(class) {
+        Some(&hi) if class < breaks.len() => tr(
+            "range-to",
+            &[
+                ("low", &format!("{sign}{}", fmt(lo))),
+                ("high", &format!("{sign}{}", fmt(hi))),
+            ],
+        ),
+        _ => tr("range-plus", &[("low", &format!("{sign}{}", fmt(lo)))]),
+    };
+    tr("legend-range", &[("range", &range), ("unit", unit)])
 }
 
 #[cfg(test)]

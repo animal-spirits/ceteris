@@ -6,10 +6,6 @@
 const DAYS_PER_SECOND: [f64; 4] = [1.0, 7.0, 365.25 / 12.0, 365.25 / 4.0];
 pub const FASTEST: u8 = 5;
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 /// Tick 0 is 1 January 2000; tick t starts on the first of the t-th month after it.
 pub fn month(tick: u32) -> (u32, usize) {
     (2000 + tick / 12, (tick % 12) as usize)
@@ -26,10 +22,10 @@ pub fn days_in_month(tick: u32) -> u32 {
     }
 }
 
-/// "15 Mar 2000": day `day` (from 0) of tick `tick`'s month.
+/// Day `day` (from 0) of tick `tick`'s month in the locale's medium date ("15 Mar 2000").
 pub fn date(tick: u32, day: u32) -> String {
     let (year, m) = month(tick);
-    format!("{} {} {year}", day + 1, MONTHS[m])
+    crate::formats::date(year as i32, m as u8 + 1, day as u8 + 1)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

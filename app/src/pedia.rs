@@ -11,6 +11,8 @@ pub struct Page {
 
 include!(concat!(env!("OUT_DIR"), "/pedia.rs"));
 
+use crate::strings::tr;
+
 /// What the panel shows: the term index when `id` is `None`.
 #[derive(Debug, PartialEq)]
 pub struct View {
@@ -38,16 +40,19 @@ pub fn term(name: &str) -> Option<&'static Page> {
 /// The tooltip of a term: its page's title, or nothing for a word that is not a term.
 pub fn tip(name: &str) -> String {
     term(name).map_or_else(String::new, |p| {
-        format!("{}: {}. F1 opens the pedia.", p.id, p.title)
+        tr("pedia-tip", &[("id", p.id), ("title", p.title)])
     })
 }
 
 pub fn view(id: Option<&str>) -> Option<View> {
     let Some(id) = id else {
         return Some(View {
-            title: "Pedia".into(),
-            body: "Terms of the app, each with its page.".into(),
-            source: format!("Source: docs/pedia/terms.toml at {COMMIT}"),
+            title: tr("pedia", &[]),
+            body: tr("pedia-index", &[]),
+            source: tr(
+                "pedia-source",
+                &[("file", "docs/pedia/terms.toml"), ("commit", COMMIT)],
+            ),
             links: TERMS
                 .iter()
                 .map(|(n, id)| ((*n).into(), (*id).into()))
@@ -58,7 +63,7 @@ pub fn view(id: Option<&str>) -> Option<View> {
     Some(View {
         title: format!("{}: {}", p.id, p.title),
         body: p.body.replace("**", ""),
-        source: format!("Source: {} at {COMMIT}", p.source),
+        source: tr("pedia-source", &[("file", p.source), ("commit", COMMIT)]),
         links: p.links.iter().map(|l| ((*l).into(), (*l).into())).collect(),
     })
 }
