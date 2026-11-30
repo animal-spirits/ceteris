@@ -932,7 +932,7 @@ policy = "bundle-aggregates"
 reason = "US federal work, not subject to copyright (17 U.S.C. 105); the release asks users who build new estimates to cite the Bureau for the original estimates only"
 checked = 2026-11-30
 confidence = "medium"
-notes = "Merchant wholesalers only (manufacturers' sales branches and offices excluded). Release CB07-100 (May 2007) prints the ratios by NAICS 4231 to 4247. The start of the NAICS-basis monthly series is checked at the fetch (the SIC series runs to March 2001); census.gov is refused by the cloud proxy, so the fetch is owner-side."
+notes = "Merchant wholesalers only (manufacturers' sales branches and offices excluded). Release CB07-100 (May 2007) prints the ratios by NAICS 4231 to 4247. The start of the NAICS-basis monthly series is checked at the fetch (the SIC series runs to March 2001); census.gov is refused by the cloud proxy, so the fetch is owner-side. Fetched 2026-11-30 (#859): timeseries1.xlsx, table 1 (revised, seasonally adjusted), sheets Sales, Inventories and Inventories to Sales Ratios, NAICS basis from January 1992 (so the series covers 2000 to 2010) through September 2026; the Census API needs a key, the static workbook does not."
 
 [[source]]
 id = "census-bds"
@@ -1004,7 +1004,7 @@ policy = "fetch"
 reason = "The Bank's terms permit free use, copying and distribution of its website content with attribution and a note of changes; content sold must say it is free on the site; third-party content is not covered"
 checked = 2026-11-30
 confidence = "medium"
-notes = "Terms read through a fetch summary. The database compiles estimates from third-party sources; whether any series counts as third-party content under the terms is checked at the fetch before any bundling, hence fetch, not bundle. Only the fitted coefficients ship."
+notes = "Terms read through a fetch summary. The database compiles estimates from third-party sources; whether any series counts as third-party content under the terms is checked at the fetch before any bundling, hence fetch, not bundle. Only the fitted coefficients ship. Fetched 2026-11-30 (#859) from the Bank of England research datasets page (boc-boe-database.xlsx, 2024 edition, one sheet per data item, one TERMS AND CONDITIONS sheet pointing to bankofcanada.ca/terms); the methodology note names the underlying sources (IMF, IADB, Cruces and Trebesch 2011, Tudela et al. 2011, Beers and Chambers 2006, Suter 1992) and the file marks no series as third-party content. Not resolved here: whether the rating-agency based entries count as third-party content; the file stays out of the pack and the release until the owner decides."
 
 [[source]]
 id = "meti-census-manufactures"
