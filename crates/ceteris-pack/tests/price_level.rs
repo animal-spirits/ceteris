@@ -325,7 +325,7 @@ fn no_level_and_no_donor_is_an_error() {
     assert!(err.contains("XXX"), "{err}");
 }
 
-/// RFC 0379: the basis of a PWT level is PWT's i_cig of 2000; a country of several economies
+/// RFC 0380: the basis of a PWT level is PWT's i_cig of 2000; a country of several economies
 /// takes the one furthest from a benchmark; a WDI or donor level has none.
 #[test]
 fn a_pwt_level_records_its_basis_and_others_none() {

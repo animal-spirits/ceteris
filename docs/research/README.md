@@ -11,6 +11,7 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-11-30 | [Network-crate spike: burn, candle or an in-tree network](network-crate-spike-2026-11-30.md) | #764; all three deterministic across runs and 1/3/4 threads, licences pass; ranking (crates, build, lines) picks in-tree: 1 crate vs 152 (burn) and 129 (candle); RFC 0379, ADRs 0427, 0428 |
 | 2026-11-30 | [Balanced-growth spike: labour step against the moving reference](balanced-growth-spike-2026-11-30.md) | #211; path solver broke Walras (pops paid 1/(1+n)^t of wages), fixed; after the fix tau 2 ticks frictionless, lag 0.5% at 0.25%/month: go; RFC 0376, ADR 0421 |
 | 2026-11-30 | [Border x10 on the fixture is a knife-edge](x10-knife-edge-2026-11-30.md) | #673, #694 run 3; 7 of 18 neighbouring fixture states pass E3 x10, 1 money unit flips it; cause: dust at the island's dead markets (ADR 0341 trap) sets the E3 gap to +/-2; PPP spike 10 of 18; x10 numbers need an ensemble |
 | 2026-11-30 | [HANK reference: spike and published checks](hank-reference-spike-2026-11-30.md) | #218, ADR 0025; go (four published checks pass, 1.1 s at 7 x 500 x 300); RFC 0374, ADR 0420 (difference step 1e-6) |
@@ -33,7 +34,7 @@ superset of what the study decided.
 | 2026-11-10 | [P5 price-anchor spike: money anchor and good-level term on the fixture](p5-price-anchor-spike-2026-11-10.md) | ADR 0338, 0339 |
 | 2026-11-04 | [Open substitute for WID 2000 wealth-bracket shares: candidate sources and licences, US DFA anchor, lognormal proxies from the income Gini](wealth-shares-open-2026-11-04.md) | ADR 0311, 0312 |
 | 2026-11-04 | Tick speed profile and brainstorm: 148 ms single-thread against 43 ms at 14 threads, serial sections and T2b per-good imbalance, 23 ranked ideas by determinism class; project files tick-speed-brainstorm-2026-11-04.md | RFC 0287; ADR 0294 to 0298 |
-| 2026-11-01 | Why PWT 11 and WDI disagree on 2000 price levels (ICP 2011 backcast vs PWT's 1996/2005 benchmarks), the corrupt archive PA.NUS.PPPC.RF file, and an enforceable variant of ADR 0098's real GDP check; project files research/pwt-wdi-price-levels-2026-11-01.md | RFC 0282 D8, D9 (ADRs 0289, 0290); RFC 0379 (ADR 0427, the basis in the pack) |
+| 2026-11-01 | Why PWT 11 and WDI disagree on 2000 price levels (ICP 2011 backcast vs PWT's 1996/2005 benchmarks), the corrupt archive PA.NUS.PPPC.RF file, and an enforceable variant of ADR 0098's real GDP check; project files research/pwt-wdi-price-levels-2026-11-01.md | RFC 0282 D8, D9 (ADRs 0289, 0290); RFC 0380 (ADR 0429, the basis in the pack) |
 | 2026-11-01 | Storage-on frictionless V1 misses of ADR 0280: cause (Q = 0 bang-bang steps at stored origins), fix screen of six rounds, local-goods trap (project files, `storage-misses/storage-on-frictionless-v1-2026-11-01.md`) | RFC 0286 (deferred) |
 | 2026-11-01 | [Filling the Eurostat 2000 manufacturing gaps for ADR 0275 (DK, CZ, HU, NO, BG, SI, FI, PT): coverage measured, replacement sources and licences](eurostat-2000-mfg-gaps-2026-11-01.md) | ADR 0287 |
 | 2026-10-31 | 2026-10-31 explainer of how energy/electricity are modelled and tie to state, companies, construction | ADR 0028, 0034, 0035, 0084, 0095, 0122, 0171, 0178 and more |

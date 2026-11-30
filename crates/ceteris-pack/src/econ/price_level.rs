@@ -1,6 +1,6 @@
 //! Price level p_c of each pack country, the base price of its local goods (specs/econ/SPEC.md,
 //! Price levels; ADR 0098 as amended by RFC 0282, D1, D7 and D9), and the basis of a PWT level
-//! (RFC 0379).
+//! (RFC 0380).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -246,7 +246,7 @@ fn remoteness(flag: &str) -> u8 {
     }
 }
 
-/// The basis of each PWT level (RFC 0379): PWT's `i_cig` of 2000 (`basis`) for the country's
+/// The basis of each PWT level (RFC 0380): PWT's `i_cig` of 2000 (`basis`) for the country's
 /// economies with a PWT level, the one furthest from a benchmark where they differ; `None` for a
 /// WDI or donor level.
 pub fn bases(

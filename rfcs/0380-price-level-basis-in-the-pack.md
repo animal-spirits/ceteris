@@ -1,4 +1,4 @@
-# RFC 0379. The basis of each PWT price level in the pack
+# RFC 0380. The basis of each PWT price level in the pack
 
 Status: accepted
 Date: 2026-11-30
@@ -40,7 +40,7 @@ moving any level the owner kept, and costs no run hash.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR 0427
+Row: ADR 0429
 
 ### D2. Where does the real GDP check read the basis?
 
@@ -54,14 +54,14 @@ Options:
 Recommendation: A, because the check then tests the pack it gates.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0427
+Row: ADR 0429
 
 ## Spec changes
 
 - Section 16, the price level sentence: the basis of a PWT level is recorded per country and the
-  real GDP check reads it (D1, D2); ADR 0427.
+  real GDP check reads it (D1, D2); ADR 0429.
 - econ SPEC, `econ_countries.arrow` row, Price levels and Real GDP check: the column and its
-  rule (D1); the check reads it (D2); ADR 0427.
+  rule (D1); the check reads it (D2); ADR 0429.
 
 ## Build
 

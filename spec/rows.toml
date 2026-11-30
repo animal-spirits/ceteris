@@ -2048,5 +2048,15 @@ sections = "8.8, 9.2, 15.6"
 
 [[entry]]
 rows = "0427"
-topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0379-price-level-basis-in-the-pack.md)"
+topic = "[NPE, summary networks and neural surrogates use an in-tree network in `ceteris-calibrate` (dense layers, activations, losses, Adam, hand-written backward passes, `libm` only), chosen over burn and candle on the pre-registered #764 spike ranking](../rfcs/0379-in-tree-neural-network.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0428"
+topic = "[The in-tree network tests each backward pass against central differences, sums in a fixed serial order, parallelises only over independent units combined in index order, seeds from named rng streams; reopened by RFC past 2,000 lines with candle as the default candidate](../rfcs/0379-in-tree-neural-network.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0429"
+topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0380-price-level-basis-in-the-pack.md)"
 sections = "16"

@@ -116,6 +116,16 @@ are values with a SHA-256 digest of their floats.
   Quantiles and slopes: batch means over 8 batches of K/8 members, `sd(batch values) / sqrt(8)`.
   Paired comparisons use common random numbers and report the error of the difference.
 
+## Networks (RFC 0379)
+
+NPE, summary networks and neural surrogates (ADR 0053) use an in-tree network in
+`ceteris_calibrate::inference::nn` (ADR 0427): dense layers, activations, losses and Adam with
+hand-written backward passes, `libm` only. Each layer's backward pass is tested against central
+differences of its forward pass. Sums run in a fixed serial order; parallelism is only over
+independent units (members, simulations, folds), combined in index order. Initial weights and
+minibatch order come from named `ceteris_core::rng` streams. The choice is reopened by RFC when
+a layer would take the module past 2,000 lines, with candle as the default candidate (ADR 0428).
+
 ## Hindcast protocol (Branches D and G)
 
 - **Origins.** Packs for 2005 and 2010 built with the same code (ADR 0241: only initial
@@ -282,8 +292,6 @@ Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan
 
 ## Open questions
 
-- NPE (spec 15.2 names it beside ABC-SMC) and summary networks need a neural-network crate;
-  ABC-SMC and path signatures stand in until one is chosen. Robust NPE waits with them.
 - Synthetic-control SE with few treated units: the unit bootstrap needs many; Arkhangelsky et al.
   (2021) use random-group placebos then, which need more control than treated units.
 - Shift-share SE: HC1 ignores correlation across regions with similar shares; the exposure-robust
