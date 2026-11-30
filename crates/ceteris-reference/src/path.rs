@@ -1,13 +1,15 @@
 //! The moving reference of ADR 0243: the frictionless equilibrium at each date of the trend
-//! path. Country i's effective labour is A_i L_i ((1 + g_i)(1 + n_i))^t; prices and wages are
-//! detrended, so the price trend pi* does not enter. Each solve starts from the previous root.
+//! path. Country i's effective labour is A_i L_i ((1 + g_i)(1 + n_i))^t and its population grows
+//! with its labour force (RFC 0376); prices and wages are detrended, so the price trend pi* does
+//! not enter. Each solve starts from the previous root.
 
 use crate::io::Inputs;
 use crate::model::Model;
 use crate::solve::{self, Equilibrium, SolveError, TOL};
 
-/// `inp` at month `t` of the path: labour supply grows at (1 + n_i)^t, enterprise productivity
-/// at (1 + g_i)^t. Zero trends return `inp` unchanged.
+/// `inp` at month `t` of the path: labour supply, each pop's effective labour and population
+/// grow at (1 + n_i)^t, enterprise productivity at (1 + g_i)^t. Zero trends return `inp`
+/// unchanged.
 pub fn at_month(inp: &Inputs, t: u32) -> Inputs {
     let mut out = inp.clone();
     if inp.trends.is_zero() {
@@ -17,7 +19,12 @@ pub fn at_month(inp: &Inputs, t: u32) -> Inputs {
     for (p, l) in out.labour_supply.iter_mut().enumerate() {
         *l *= (1.0 + inp.trends.n[inp.province_country[p]]).powf(t);
     }
-    // pops' effective labour shares of their province's wages are unchanged by a common scale
+    // a pop's share of its province's wages is e_k LF_k / L^s, so both grow together
+    for k in 0..out.pop_effective.len() {
+        let f = (1.0 + inp.trends.n[inp.province_country[inp.pop_province[k]]]).powf(t);
+        out.pop_effective[k] *= f;
+        out.pop_population[k] *= f;
+    }
     for (e, a) in out.ent_a.iter_mut().enumerate() {
         let c = inp.province_country[inp.ent_province[e]];
         *a *= (1.0 + inp.trends.g[c]).powf(t);
