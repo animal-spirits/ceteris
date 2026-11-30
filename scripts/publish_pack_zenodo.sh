@@ -22,7 +22,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$version" ] && [ -d "$dir" ] || { sed -n 2,9p "$0" >&2; exit 2; }
-# Zenodo keeps file names only, and fetch.toml mirrors end with them (RFC 0403 D3).
+# Zenodo keeps file names only, and fetch.toml mirrors end with them (RFC 0404 D3).
 if [ -n "$(find "$dir" -mindepth 2 -type f -print -quit)" ]; then
   echo "$dir has subdirectories; stage it with 'ceteris pack archive-stage', which flattens names" >&2
   exit 2

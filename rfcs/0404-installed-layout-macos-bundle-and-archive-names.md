@@ -1,4 +1,4 @@
-# RFC 0403. Installed layout, macOS app bundle and flat source-archive names
+# RFC 0404. Installed layout, macOS app bundle and flat source-archive names
 
 Status: accepted
 Date: 2026-11-30
@@ -47,7 +47,7 @@ configuration with each release so a stale copy cannot outlive an update. The co
 
 Decision: A, taken under Antonio's standing rule of 2026-11-30 (decide on evidence, accept the
 recommended option, do not wait); Antonio may override.
-Row: ADR 0497
+Row: ADR 0500
 
 ### D2. How is the macOS build packaged?
 
@@ -68,7 +68,7 @@ identifier follows the reverse-DNS form for a project hosted on GitHub without i
 the first release on Apple silicon, the only macOS platform of RFC 0334.
 
 Decision: A, taken under the same standing rule; Antonio may override.
-Row: ADR 0498
+Row: ADR 0501
 
 ### D3. How are files named in the source archive?
 
@@ -89,13 +89,13 @@ SHA-256 pins stay valid for the mirrored object, and a collision is caught when 
 than on upload. The 100-file limit is the existing open point of `docs/pack-distribution.md`.
 
 Decision: A, taken under the same standing rule; Antonio may override.
-Row: ADR 0499
+Row: ADR 0502
 
 ## Spec changes
 
-- `specs/release/SPEC.md`: new section Packaging and installed layout (ADRs 0497, 0498, 0499).
-- 19: the installed layout (ADR 0497) and the macOS bundle (ADR 0498).
-- 16: archive names in the source archive (ADR 0499).
+- `specs/release/SPEC.md`: new section Packaging and installed layout (ADRs 0500, 0501, 0502).
+- 19: the installed layout (ADR 0500) and the macOS bundle (ADR 0501).
+- 16: archive names in the source archive (ADR 0502).
 
 ## Tests
 

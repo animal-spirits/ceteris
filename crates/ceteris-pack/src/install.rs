@@ -1,4 +1,4 @@
-//! The installed layout (RFC 0403 D1): a download ships the pack configuration read-only beside
+//! The installed layout (RFC 0404 D1): a download ships the pack configuration read-only beside
 //! the executable (`config/`, or `Contents/Resources/config` in the macOS bundle), and keeps its
 //! cache and the packs it builds in a per-user data folder. That folder has the repository's
 //! layout, with the shipped configuration copied in, so one root serves a checkout and an install.

@@ -55,7 +55,7 @@ fn locale() -> Result<std::rc::Rc<ceteris_app::strings::Bundle>, String> {
 /// `$CETERIS_PACK`; else a pack of this build's format under the workspace root (the
 /// repository's `data/packs/2000`, or in a download the fuller pack built into the per-user
 /// folder); else the prebuilt pack shipped with the app (`pack/` beside it or in the bundle's
-/// `Resources`, RFCs 0333 and 0403); else the root's pack, which setup builds or rebuilds.
+/// `Resources`, RFCs 0333 and 0404); else the root's pack, which setup builds or rebuilds.
 fn pack_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("CETERIS_PACK") {
         return dir.into();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the release app for the host platform into dist/<os>-<arch>/ with SHA256SUMS (RFC 0403).
+# Stage the release app for the host platform into dist/<os>-<arch>/ with SHA256SUMS (RFC 0404).
 # Linux: a flat directory (app, CLI, config/, pack/, notices). macOS: Ceteris.app, with the app and
 # the CLI in Contents/MacOS and config/, pack/ and the notices in Contents/Resources.
 # Usage: [PREBUILT_PACK=DIR] scripts/package_app.sh [extra cargo args]

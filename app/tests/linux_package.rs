@@ -1,4 +1,4 @@
-//! The release stage (scripts/package_app.sh, RFCs 0334 and 0403): on Linux a valid desktop entry
+//! The release stage (scripts/package_app.sh, RFCs 0334 and 0404): on Linux a valid desktop entry
 //! and a hicolor icon ladder built from files that exist in the repository; on macOS an app
 //! bundle with its Info.plist and icon set; on both the pack configuration and the generated
 //! notices and credits (ADR 0217).

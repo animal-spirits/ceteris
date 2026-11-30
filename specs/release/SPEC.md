@@ -3,7 +3,7 @@
 Status: draft
 Phase: R
 Design sections: 14, 16, 19, 20.2, 21.1 (R Release)
-ADRs: 0005, 0050, 0113, 0127, 0128, 0158, 0207, 0497, 0498, 0499
+ADRs: 0005, 0050, 0113, 0127, 0128, 0158, 0207, 0500, 0501, 0502
 Plan: `specs/release/PLAN.md`
 
 ## Purpose
@@ -42,7 +42,7 @@ two pages share an id.
 The app bundles the pages at build time and shows terms in tooltips with their pages in a
 panel: `specs/app/SPEC.md`, Pedia view.
 
-## Packaging and installed layout (RFC 0403; #802)
+## Packaging and installed layout (RFC 0404; #802)
 
 `scripts/package_app.sh` stages `dist/<os>-<arch>/` for the host platform.
 
@@ -53,7 +53,7 @@ panel: `specs/app/SPEC.md`, Pedia view.
 
 Both carry `SHA256SUMS` over every staged file. Steam depots map the staged tree recursively.
 
-Roots (ADR 0497). `ceteris_pack::sources::workspace_root` is, in order: the current directory when
+Roots (ADR 0500). `ceteris_pack::sources::workspace_root` is, in order: the current directory when
 it holds `crates/ceteris-pack/config/sources.toml`; in a download (an executable with a shipped
 `config/` beside it or in `../Resources`), the per-user local data folder of `directories`
 (`ProjectDirs::from("", "", "Ceteris")`, the autosave's folder); else the checkout the binary was
@@ -63,7 +63,7 @@ and a built pack `<root>/data/packs/<year>`. The app opens `CETERIS_PACK`; else 
 when its format is this build's; else the shipped `pack/`; else the root's pack, which setup builds
 or rebuilds.
 
-Source archive (ADR 0499). `ceteris pack archive-stage DIR` writes each file of a `mirror_ok`
+Source archive (ADR 0502). `ceteris pack archive-stage DIR` writes each file of a `mirror_ok`
 source to `DIR/<name>` with `/` in its cache name replaced by `__` and fails when two names
 collide; a `mirror` in `fetch.toml` ends with `/<that name>`. `scripts/publish_pack_zenodo.sh`
 refuses a directory with subdirectories.

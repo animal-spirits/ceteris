@@ -433,6 +433,49 @@ pub fn mirror_ok(root: &Path) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
+/// Those of `ids` whose data may not be passed on (ADR 0213): sources the register neither
+/// bundles nor bundles as aggregates, or that are closed-source only. An id the register in
+/// `sources` lacks is an error.
+pub fn restricted(sources: &str, ids: &BTreeSet<String>) -> Result<BTreeSet<String>, String> {
+    let table: Table = sources.parse().map_err(|e| format!("sources.toml: {e}"))?;
+    let entries: BTreeMap<&str, &Table> = table
+        .get("source")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_table)
+        .filter_map(|s| text(s, "id").map(|id| (id, s)))
+        .collect();
+    let mut out = BTreeSet::new();
+    for id in ids {
+        let s = entries
+            .get(id.as_str())
+            .ok_or_else(|| format!("sources.toml lacks pack source {id}"))?;
+        if !is_shipped(s) || flag(s, "closed_source_only") {
+            out.insert(id.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// The sources a pack's tables derive from: the union of its manifest's `lineage` (ADR 0213),
+/// or, for a pack built before lineage, every source its manifest names.
+pub fn lineage_sources(pack: &Path) -> Result<BTreeSet<String>, String> {
+    let path = pack.join("manifest.json");
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    match json["lineage"].as_object() {
+        Some(tables) => Ok(tables
+            .values()
+            .filter_map(serde_json::Value::as_array)
+            .flatten()
+            .filter_map(|s| s.as_str().map(str::to_owned))
+            .collect()),
+        None => manifest_sources(pack),
+    }
+}
+
 /// Source ids named by a built or subset pack's `manifest.json`.
 pub fn manifest_sources(pack: &Path) -> Result<BTreeSet<String>, String> {
     let path = pack.join("manifest.json");
@@ -540,7 +583,7 @@ pub fn problems(root: &Path, profile: Option<Profile>) -> Result<Vec<Problem>, S
 }
 
 /// The workspace root: the current directory when it holds the configuration; in a downloaded
-/// build, the per-user install root (`install::root`, RFC 0403); else the checkout this crate was
+/// build, the per-user install root (`install::root`, RFC 0404); else the checkout this crate was
 /// built from.
 pub fn workspace_root() -> PathBuf {
     static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();

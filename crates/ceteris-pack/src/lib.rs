@@ -10,6 +10,7 @@ pub mod geo;
 pub mod install;
 pub mod json;
 pub mod manifest;
+pub mod notice;
 pub mod numeric;
 pub mod raster;
 pub mod read;

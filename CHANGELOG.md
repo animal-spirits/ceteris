@@ -4,9 +4,18 @@
 
 ### A download runs outside a checkout; macOS app bundle; flat source archive (#802)
 
-- A downloaded build reads the pack configuration shipped with it and keeps its cache and the packs it builds in the per-user data folder (`~/Library/Application Support/Ceteris`, `~/.local/share/ceteris`), so `ceteris setup` and the app's first-run screen work outside the repository; the app opens a fuller pack once built, else the shipped prebuilt pack (RFC 0403, ADR 0497).
-- `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0498). The macOS Steam depot now maps subdirectories.
-- `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0499).
+- A downloaded build reads the pack configuration shipped with it and keeps its cache and the packs it builds in the per-user data folder (`~/Library/Application Support/Ceteris`, `~/.local/share/ceteris`), so `ceteris setup` and the app's first-run screen work outside the repository; the app opens a fuller pack once built, else the shipped prebuilt pack (RFC 0404, ADR 0500).
+- `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
+- `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
+
+### Export notices and table lineage (#828)
+
+- `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
+- `ceteris export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write `NOTICE.txt` beside their output when they read a pack: the credits of every source in the pack's lineage, and the sources that bar redistribution, whose derived initial state and input tables stay for local use (ADRs 0498, 0499). A pack built before this is credited by its manifest's sources.
+
+### Running a scenario pins it to this build (#818)
+
+- `ceteris run`, `fetch`, `ensemble`, `effects`, `explain` and `bisect` refuse a scenario file whose engine or pack differs from the running build, naming both and pointing to `ceteris resimulate` (ADR 0440). Templates (`UNPINNED`) still run on any build. The fixture world pins as pack `fixture`; `resimulate` gains `--fixture`. `serve` stays read-only and reads files from any build.
 
 ### Entry-exit and survey-expectation sources (#811)
 

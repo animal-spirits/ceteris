@@ -245,7 +245,7 @@ pub fn stage_archive(root: &Path, cache: &Path, dir: &Path) -> Result<(usize, u6
 }
 
 /// The file name of a cached file in the flat source archive, which the `mirror` URL in
-/// `fetch.toml` ends with (RFC 0403 D3): subdirectories joined by `__`.
+/// `fetch.toml` ends with (RFC 0404 D3): subdirectories joined by `__`.
 pub fn archive_name(name: &str) -> String {
     name.replace('/', "__")
 }

@@ -2287,6 +2287,11 @@ topic = "[High contrast, reduced motion and reduced transparency follow the OS a
 sections = "20"
 
 [[entry]]
+rows = "0482"
+topic = "[For 1.0 the data assimilation of 15.7 is the origin packs: each rolling origin starts from its own data state; sequential filtering with the 23.2 projection is 1.x, revisited on drift between origins](../rfcs/0396-assimilation-for-1-0-is-the-origin-packs.md)"
+sections = "15.7"
+
+[[entry]]
 rows = "0483"
 topic = "[Reduced motion stops the map's ease between ticks; reduced transparency makes rules and hover fills opaque, and chart bands keep their alpha](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md)"
 sections = "20"
@@ -2373,15 +2378,30 @@ sections = "15"
 
 [[entry]]
 rows = "0497"
-topic = "[A download ships the pack configuration with the app and keeps cache and built packs in the platform per-user data folder, in the repository layout with the shipped configuration copied in when it differs; the app opens its own-format built pack before the shipped prebuilt one (#802)](../rfcs/0403-installed-layout-macos-bundle-and-archive-names.md)"
-sections = "19.1"
+topic = "[Each pack table's lineage is recorded by build stage: world tables from the world's sources, econ tables from every pack source, an upper bound (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
 
 [[entry]]
 rows = "0498"
-topic = "[The macOS build is a Ceteris.app bundle (identifier io.github.animal-spirits.ceteris, macOS 11.0) with the app and CLI in Contents/MacOS and the configuration, prebuilt pack, icon and notices in Contents/Resources (#802)](../rfcs/0403-installed-layout-macos-bundle-and-archive-names.md)"
-sections = "19.1"
+topic = "[An export of the initial state or input tables is written, not refused, with a notice naming the sources whose derived data stay for local use (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
 
 [[entry]]
 rows = "0499"
-topic = "[The source archive is flat: cache paths with / replaced by __, collisions refused at staging, mirror URLs ending with the archive name (#802)](../rfcs/0403-installed-layout-macos-bundle-and-archive-names.md)"
+topic = "[Every export from a pack carries NOTICE.txt with the credits of its lineage, generated from sources.toml; no credits in file metadata (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
+
+[[entry]]
+rows = "0500"
+topic = "[A download ships the pack configuration with the app and keeps cache and built packs in the platform per-user data folder, in the repository layout with the shipped configuration copied in when it differs; the app opens its own-format built pack before the shipped prebuilt one (#802)](../rfcs/0404-installed-layout-macos-bundle-and-archive-names.md)"
+sections = "19.1"
+
+[[entry]]
+rows = "0501"
+topic = "[The macOS build is a Ceteris.app bundle (identifier io.github.animal-spirits.ceteris, macOS 11.0) with the app and CLI in Contents/MacOS and the configuration, prebuilt pack, icon and notices in Contents/Resources (#802)](../rfcs/0404-installed-layout-macos-bundle-and-archive-names.md)"
+sections = "19.1"
+
+[[entry]]
+rows = "0502"
+topic = "[The source archive is flat: cache paths with / replaced by __, collisions refused at staging, mirror URLs ending with the archive name (#802)](../rfcs/0404-installed-layout-macos-bundle-and-archive-names.md)"
 sections = "16"

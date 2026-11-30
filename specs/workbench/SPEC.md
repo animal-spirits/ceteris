@@ -43,8 +43,12 @@ and any unknown field, each by name (ADRs 0437, 0438). The format is not in the 
 hash is SHA-256 of `ceteris-pack-hash 1`, the pack format and each written file's path and SHA-256
 from `manifest.json`, in path order (`ceteris_pack::manifest::pack_hash`, ADR 0439). Opening pins
 an `UNPINNED` engine or pack to the running build; a different one is a `BuildMismatch` naming
-both, and the scenario does not run; `ceteris resimulate FILE --pack DIR --out NEW` writes a copy
-pinned to this build and leaves the original untouched (ADR 0440). One golden file per released
+both, and the scenario does not run; `ceteris resimulate FILE --fixture|--pack DIR --out NEW` writes
+a copy pinned to this build and leaves the original untouched (ADR 0440). The app and every CLI verb
+that runs a scenario (`run`, `fetch`, `ensemble`, `effects`, `explain`, `bisect`) pin it to the
+engine and to the pack they run on; on `--fixture` the pack hash is `fixture` (`FIXTURE_PACK`), since
+the engine id fixes the built-in fixture (#818). `serve` only reads stored tables, so it serves a
+scenario from another build, read-only as ADR 0211 allows. One golden file per released
 format, with its run hashes, is kept in `tests/fixtures/scenario-format/`
 (`tests/scenario_formats.rs`).
 
