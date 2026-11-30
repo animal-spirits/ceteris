@@ -29,7 +29,7 @@ use ceteris_core::schedule::SystemId;
 use ceteris_core::sim::Sim;
 use ceteris_core::snapshot::hex;
 use ceteris_econ::edit::member_params;
-use ceteris_econ::world::{MINT, to_minor};
+use ceteris_econ::world::{MINT, to_minor, to_numeraire};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
@@ -123,7 +123,7 @@ impl Shocks {
             });
             for &k in pops {
                 let to = lay.accounts.pop[k as usize];
-                let amount = to_minor(rise * w.ledger.money(to).max(0) as f64);
+                let amount = to_minor(rise * to_numeraire(w.ledger.money(to).max(0)));
                 if amount != 0 {
                     moves.push((mint, to, amount));
                 }
