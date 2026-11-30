@@ -2,6 +2,7 @@
 
 Status: proposed
 Date: 2026-10-28
+Amended: workbench outputs are Arrow IPC only in 1.0, no Parquet writer (owner decision 2026-11-07, #201)
 Design sections: 2.1, 14.8, 20.2, 20.3, 21.1; amends ADR 0113 (scripting interface); see ADRs 0125, 0128, 0134, 0135, 0188, 0196
 Phase: P3 (read-only `ceteris serve`, exports, deep links), 1.x (writes, lockstep, Python client, app as server)
 

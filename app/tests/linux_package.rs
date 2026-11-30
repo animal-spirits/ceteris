@@ -1,5 +1,6 @@
-//! The Linux release stage (scripts/package_app.sh, RFC 0334) ships a valid desktop entry and a
-//! hicolor icon ladder built from files that exist in the repository.
+//! The Linux release stage (scripts/package_app.sh, RFC 0334) ships a valid desktop entry, a
+//! hicolor icon ladder built from files that exist in the repository, and the generated notices
+//! and credits (ADR 0217).
 
 use std::path::Path;
 
@@ -44,5 +45,20 @@ fn linux_depots_include_subdirectories() {
     for d in ["x86_64", "aarch64"] {
         let v = read(&format!("release/steam/depot_linux-{d}.vdf"));
         assert!(v.contains("\"Recursive\" \"1\""), "{d}");
+    }
+}
+
+#[test]
+fn release_stages_notices_and_credits() {
+    let script = read("scripts/package_app.sh");
+    for staged in ["NOTICE", "THIRD-PARTY-NOTICES.txt", "DATA-CREDITS.txt"] {
+        assert!(script.contains(staged), "{staged}");
+    }
+    for font in ["LICENSE-IBMPlex.txt", "LICENSE-SourceSerif4.md"] {
+        assert!(script.contains(font), "{font}");
+        assert!(
+            Path::new(ROOT).join("app/ui/fonts").join(font).is_file(),
+            "{font}"
+        );
     }
 }
