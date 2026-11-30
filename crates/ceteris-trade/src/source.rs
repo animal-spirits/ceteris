@@ -22,6 +22,8 @@
 
 use rayon::prelude::*;
 
+use ceteris_core::real::Real;
+
 use crate::kernel::{Access, Kernel};
 
 /// Provinces per parallel task at least, in loops over provinces.
@@ -47,10 +49,13 @@ pub const ARRIVAL_SLOTS: usize = 5;
 /// each leg in money terms and every gateway pays out exactly what it takes in. The home
 /// purchase is in `paid`, `paid_by_class` and `received` but moves no money across legs: it is
 /// `p_d` times `arrive[0][d]`.
+///
+/// Generic over [`Real`] (ADR 0475): a gradient run's tangents follow the prices, spending and
+/// fills passed in; the kernel is constant. The rounding bounds are of the values.
 #[derive(Clone, Debug, Default)]
-pub struct Sourced {
+pub struct Sourced<T: Real = f64> {
     /// Units ordered at each origin by class, at its price `p_o`. Per province.
-    pub orders: Vec<[f64; 2]>,
+    pub orders: Vec<[T; 2]>,
     /// A bound on the rounding of `orders` from products below the normal range, which round
     /// by up to 2^-1075 absolute (trade SPEC, Invariants, Dispatch mass): per product of an
     /// order that carries the origin's weight, 2^-1075 times the factors after it. 0 where every
@@ -58,121 +63,122 @@ pub struct Sourced {
     pub orders_rounding: Vec<[f64; 2]>,
     /// Delivered price index `P_d = Phi_d^(-1/theta)` in price units, tariff included;
     /// `f64::INFINITY` where no active origin is reachable. Per province.
-    pub price_index: Vec<f64>,
+    pub price_index: Vec<T>,
     /// Buyer price `q_d = Gamma_d P_d` (ADR 0200), infinite where `P_d` is. Per province.
-    pub buyer_price: Vec<f64>,
+    pub buyer_price: Vec<T>,
     /// Units leaving each origin market, home purchases included: the filled orders. Per
     /// province.
-    pub shipped: Vec<f64>,
+    pub shipped: Vec<T>,
     /// The bound of `orders_rounding` for `shipped`, from the products of [`dispatch`]'s routes
     /// below the normal range. Per province.
     pub shipped_rounding: Vec<f64>,
     /// Delivered units arriving at each destination by class, by [`ARRIVAL_SLOTS`] slot: what
     /// the class paid on the routes of the slot over `q_d`.
-    pub arrive: [Vec<[f64; 2]>; ARRIVAL_SLOTS],
+    pub arrive: [Vec<[T; 2]>; ARRIVAL_SLOTS],
     /// Origin units each province bought at home by class, the shipped units behind `arrive[0]`.
-    pub home: Vec<[f64; 2]>,
+    pub home: Vec<[T; 2]>,
     /// Shipped units that survive the losses into each destination by [`ARRIVAL_SLOTS`] slot,
     /// both classes: its arrivals before selection.
-    pub survived: [Vec<f64>; ARRIVAL_SLOTS],
+    pub survived: [Vec<T>; ARRIVAL_SLOTS],
     /// What each destination pays for its filled orders, tariff and home purchases included.
     /// Per province.
-    pub paid: Vec<f64>,
+    pub paid: Vec<T>,
     /// `paid` by buyer class: with full fills this is the spending passed to `source`.
-    pub paid_by_class: Vec<[f64; 2]>,
+    pub paid_by_class: Vec<[T; 2]>,
     /// What each origin market receives, `p_o` times `shipped`, net of tariffs. Per province.
-    pub received: Vec<f64>,
+    pub received: Vec<T>,
     /// Tariff each destination pays its country's rebate account, t / (1 + t) of what it pays
     /// for imports, t of the crossing column. Per province.
-    pub tariff: Vec<f64>,
+    pub tariff: Vec<T>,
     /// Money destination d pays origin o directly, both in one country. Aligned with
     /// `Kernel::good(g).domestic.entries`.
-    pub domestic_value: Vec<f64>,
+    pub domestic_value: Vec<T>,
     /// Money destination d pays gateway b, net of tariff. Aligned with
     /// `Kernel::good(g).access.entries` read as destination province to gateway.
-    pub access_in_value: Vec<f64>,
+    pub access_in_value: Vec<T>,
     /// Money gateway b pays gateway a, net of tariff. Aligned with
     /// `Kernel::good(g).crossings.entries`.
-    pub crossing_value: Vec<f64>,
+    pub crossing_value: Vec<T>,
     /// Origin units shipped over each crossing, before any loss: `crossing_value` read in
     /// units at the prices of the origins it came from. Aligned with `crossing_value`.
-    pub crossing_units: Vec<f64>,
+    pub crossing_units: Vec<T>,
     /// Money gateway a pays origin o for everything o sent through a. Aligned with
     /// `Kernel::good(g).access.entries` read as origin province to gateway.
-    pub access_out_value: Vec<f64>,
+    pub access_out_value: Vec<T>,
     /// Quantity destroyed by iceberg and border losses on every leg, all provinces.
-    pub lost: f64,
+    pub lost: T,
     /// Delivered units less the shipped units that survive the losses, all routes (ADR 0200):
     /// what selection adds, negative where it takes away.
-    pub selected: f64,
-    scratch: Scratch,
+    pub selected: T,
+    scratch: Scratch<T>,
 }
 
 #[derive(Clone, Debug, Default)]
-struct Scratch {
+struct Scratch<T: Real> {
     /// Good of the last `source` call.
     good: Option<usize>,
     /// Kernel id, good, prices and active origins the weights, access and price index were
-    /// last computed for: they depend on nothing else, so a repeat call reuses them.
+    /// last computed for: they depend on nothing else, so a repeat call reuses them. The
+    /// prices are values, and a gradient run never reuses them, as their tangents may differ.
     prepared: Option<(u64, usize)>,
     price: Vec<f64>,
     /// The prices the shares were last computed for, `price` unless sourcing is sticky.
     weight_price: Vec<f64>,
     active: Vec<bool>,
-    price_index: Vec<f64>,
+    price_index: Vec<T>,
     /// `1 / q_d`, 0 where `q_d` is infinite.
-    inv_q: Vec<f64>,
+    inv_q: Vec<T>,
     /// Log weights and country shifts of [`origin_weights`], and the weights `exp(ln_w)`.
-    ln_w: Vec<f64>,
-    shift: Vec<f64>,
-    weight: Vec<f64>,
-    access: Access,
+    ln_w: Vec<T>,
+    shift: Vec<T>,
+    weight: Vec<T>,
+    access: Access<T>,
     /// The same at the posted prices, for the price index under sticky sourcing.
-    ln_w2: Vec<f64>,
-    shift2: Vec<f64>,
-    weight2: Vec<f64>,
-    access2: Access,
+    ln_w2: Vec<T>,
+    shift2: Vec<T>,
+    weight2: Vec<T>,
+    access2: Access<T>,
     /// Spending per unit of access by class, `E_d / Phi_d`, in the scale of d's home part
     /// (home and domestic routes) and of its abroad part (through its gateways); 0 where the
     /// part is absent. Both hold `2^-up` of these values: `up` is 0 unless some `E_d / Phi_d`
     /// is beyond f64, though every flow built on it is at most `E_d`.
-    reach: Vec<[f64; 2]>,
-    reach_abroad: Vec<[f64; 2]>,
+    reach: Vec<[T; 2]>,
+    reach_abroad: Vec<[T; 2]>,
     up: i32,
     /// Per crossing, its weight `k carry y_b` of the class at hand, from the pass that sums
     /// `z` to the pass that shares it out.
-    cross_w: Vec<f64>,
+    cross_w: Vec<T>,
     /// Backward pass, per gateway: value sent to destination gateway b, and value net of
     /// tariff arriving back at origin gateway a.
-    to_dest_gateway: Vec<[f64; 2]>,
-    at_origin_gateway: Vec<[f64; 2]>,
+    to_dest_gateway: Vec<[T; 2]>,
+    at_origin_gateway: Vec<[T; 2]>,
     /// Forward pass, per gateway: destination access `y_b = sum_d K_bd reach_d` and its
     /// reciprocal, onward access `z_a = sum_b K_ab carry(A, B) y_b` and the share of z_a left
     /// after tariffs.
-    y: Vec<f64>,
-    inv_y: Vec<f64>,
-    z: Vec<f64>,
-    net_ratio: Vec<f64>,
+    y: Vec<T>,
+    inv_y: Vec<T>,
+    z: Vec<T>,
+    net_ratio: Vec<T>,
     /// Value entering origin gateway a, the same over `p_o tau_oa` (units at a before the
     /// tariff division) and over `p_o` (origin units before the tariff division).
-    gross_a: Vec<f64>,
-    units_a: Vec<f64>,
-    origin_units_a: Vec<f64>,
+    gross_a: Vec<T>,
+    units_a: Vec<T>,
+    origin_units_a: Vec<T>,
     /// What enters each destination gateway.
-    at_b: Vec<Inflow>,
+    at_b: Vec<Inflow<T>>,
 }
 
 /// Value entering a destination gateway, the same net of tariff, units after the losses by lag
 /// and value by lag.
 #[derive(Clone, Copy, Debug, Default)]
-struct Inflow {
-    gross: f64,
-    net: f64,
-    units: [f64; 4],
-    value: [f64; 4],
+struct Inflow<T: Real> {
+    gross: T,
+    net: T,
+    units: [T; 4],
+    value: [T; 4],
 }
 
-impl Sourced {
+impl<T: Real> Sourced<T> {
     pub fn new() -> Self {
         Self::default()
     }
@@ -180,18 +186,23 @@ impl Sourced {
 
 /// `x / d` by the reciprocal `inv = 1 / d`, or by division for a subnormal d, whose
 /// reciprocal overflows.
-fn over(x: f64, inv: f64, d: f64) -> f64 {
+fn over<T: Real>(x: T, inv: T, d: T) -> T {
     if inv.is_finite() { x * inv } else { x / d }
 }
 
-fn zeroed(v: &mut Vec<f64>, n: usize) {
+fn zeroed<T: Real>(v: &mut Vec<T>, n: usize) {
     v.clear();
-    v.resize(n, 0.0);
+    v.resize(n, T::cst(0.0));
 }
 
-fn zeroed2(v: &mut Vec<[f64; 2]>, n: usize) {
+fn zeroed2<T: Real>(v: &mut Vec<[T; 2]>, n: usize) {
     v.clear();
-    v.resize(n, [0.0; 2]);
+    v.resize(n, [T::cst(0.0); 2]);
+}
+
+/// Whether both classes are 0.
+fn none<T: Real>(x: [T; 2]) -> bool {
+    x[0].value() == 0.0 && x[1].value() == 0.0
 }
 
 /// Log sourcing weights of good `g`, each relative to its country's best (ADR 0093):
@@ -200,24 +211,26 @@ fn zeroed2(v: &mut Vec<[f64; 2]>, n: usize) {
 /// `shift[A] = -theta ln(p_A / p_min)`, minus infinity for a country without an active origin.
 /// Returns `p_min`, the lowest active price (`f64::INFINITY` when no origin is active). Prices
 /// of inactive origins are not read.
-pub fn origin_weights(
+pub fn origin_weights<T: Real>(
     k: &Kernel,
     g: usize,
-    price: &[f64],
+    price: &[T],
     active: &[bool],
-    ln_w: &mut Vec<f64>,
-    shift: &mut Vec<f64>,
-) -> f64 {
+    ln_w: &mut Vec<T>,
+    shift: &mut Vec<T>,
+) -> T {
     let np = k.n_provinces();
     assert!(price.len() == np && active.len() == np);
     let (country, theta) = (k.province_country(), k.theta(g));
+    let none = T::cst(f64::NEG_INFINITY);
     // the lowest active price per country first, then its shift in place
     shift.clear();
-    shift.resize(k.n_countries(), f64::INFINITY);
-    let mut p_min = f64::INFINITY;
+    shift.resize(k.n_countries(), T::cst(f64::INFINITY));
+    let mut p_min = T::cst(f64::INFINITY);
     for (o, &p) in price.iter().enumerate() {
         if active[o] {
-            assert!(p.is_finite() && p > 0.0, "active market {o} has price {p}");
+            let v = p.value();
+            assert!(v.is_finite() && v > 0.0, "active market {o} has price {v}");
             let c = usize::from(country[o]);
             shift[c] = shift[c].min(p);
             p_min = p_min.min(p);
@@ -226,16 +239,16 @@ pub fn origin_weights(
     ln_w.clear();
     ln_w.extend((0..np).map(|o| {
         if active[o] {
-            -theta * libm::log(price[o] / shift[usize::from(country[o])])
+            (price[o] / shift[usize::from(country[o])]).ln() * -theta
         } else {
-            f64::NEG_INFINITY
+            none
         }
     }));
     for s in shift.iter_mut() {
         *s = if s.is_finite() {
-            -theta * libm::log(*s / p_min)
+            (*s / p_min).ln() * -theta
         } else {
-            f64::NEG_INFINITY
+            none
         };
     }
     p_min
@@ -244,11 +257,11 @@ pub fn origin_weights(
 /// Delivered price index `p_min exp(-ln_phi / theta)` from the log access `ln_phi` relative
 /// to `p_min^-theta`, a destination's shift plus the log of its access of
 /// [`Kernel::origin_access_into`]; infinite for minus infinity (unreachable).
-pub fn price_index(p_min: f64, ln_phi: f64, theta: f64) -> f64 {
-    if ln_phi > f64::NEG_INFINITY {
-        p_min * libm::exp(-ln_phi / theta)
+pub fn price_index<T: Real>(p_min: T, ln_phi: T, theta: f64) -> T {
+    if ln_phi.value() > f64::NEG_INFINITY {
+        p_min * (-ln_phi / theta).exp()
     } else {
-        f64::INFINITY
+        T::cst(f64::INFINITY)
     }
 }
 
@@ -259,29 +272,29 @@ pub fn price_index(p_min: f64, ln_phi: f64, theta: f64) -> f64 {
 /// `E_d K_bd u'_b / Phi_d` to destination gateway b, b splits by `K_ab v'_a / u'_b` over
 /// origin gateways (the tariff stays at the crossing), a by `K_oa w_o / v'_a` over origins.
 /// A destination that reaches no active origin places no orders.
-pub fn source(
+pub fn source<T: Real + Send + Sync>(
     k: &Kernel,
     g: usize,
-    price: &[f64],
+    price: &[T],
     active: &[bool],
     gamma: &[f64],
-    spend: &[[f64; 2]],
-    out: &mut Sourced,
+    spend: &[[T; 2]],
+    out: &mut Sourced<T>,
 ) {
     source_weighted(k, g, price, None, active, gamma, spend, out);
 }
 
 /// Weights, access, price index, buyer price and reach of one call, reused when the inputs repeat.
 #[allow(clippy::too_many_arguments)]
-fn prepare(
+fn prepare<T: Real + Send + Sync>(
     k: &Kernel,
     g: usize,
-    price: &[f64],
-    weight_price: Option<&[f64]>,
+    price: &[T],
+    weight_price: Option<&[T]>,
     active: &[bool],
     gamma: &[f64],
-    spend: &[[f64; 2]],
-    out: &mut Sourced,
+    spend: &[[T; 2]],
+    out: &mut Sourced<T>,
 ) {
     let np = k.n_provinces();
     assert_eq!(spend.len(), np, "spend must have one entry per province");
@@ -292,28 +305,29 @@ fn prepare(
     );
     let s = &mut out.scratch;
     s.good = Some(g);
-    let same = |held: &[f64], now: &[f64]| {
+    let same = |held: &[f64], now: &[T]| {
         held.len() == now.len()
             && held
                 .iter()
                 .zip(now)
-                .all(|(a, b)| a.to_bits() == b.to_bits())
+                .all(|(a, b)| a.to_bits() == b.value().to_bits())
     };
     let wp = weight_price.unwrap_or(price);
-    if s.prepared != Some((k.id(), g))
+    if T::TANGENTS
+        || s.prepared != Some((k.id(), g))
         || s.active != active
         || !same(&s.price, price)
         || !same(&s.weight_price, wp)
     {
         let p_min = origin_weights(k, g, wp, active, &mut s.ln_w, &mut s.shift);
         s.weight.clear();
-        s.weight.extend(s.ln_w.iter().map(|&x| libm::exp(x)));
+        s.weight.extend(s.ln_w.iter().map(|&x| x.exp()));
         k.origin_access_into(g, &s.weight, &s.shift, &mut s.access);
         let mut index_p_min = p_min;
         if weight_price.is_some() {
             index_p_min = origin_weights(k, g, price, active, &mut s.ln_w2, &mut s.shift2);
             s.weight2.clear();
-            s.weight2.extend(s.ln_w2.iter().map(|&x| libm::exp(x)));
+            s.weight2.extend(s.ln_w2.iter().map(|&x| x.exp()));
             k.origin_access_into(g, &s.weight2, &s.shift2, &mut s.access2);
         }
         let acc = if weight_price.is_some() {
@@ -329,9 +343,9 @@ fn prepare(
                 .map(|(d, &c)| price_index(index_p_min, acc.ln_phi(d, usize::from(c)), k.theta(g))),
         );
         s.price.clear();
-        s.price.extend_from_slice(price);
+        s.price.extend(price.iter().map(|p| p.value()));
         s.weight_price.clear();
-        s.weight_price.extend_from_slice(wp);
+        s.weight_price.extend(wp.iter().map(|p| p.value()));
         s.active.clear();
         s.active.extend_from_slice(active);
         s.prepared = Some((k.id(), g));
@@ -340,9 +354,10 @@ fn prepare(
     out.price_index.clone_from(&s.price_index);
     out.buyer_price.clear();
     out.buyer_price
-        .extend(s.price_index.iter().zip(gamma).map(|(p, g)| g * p));
+        .extend(s.price_index.iter().zip(gamma).map(|(&p, &g)| p * g));
     s.inv_q.clear();
-    s.inv_q.extend(out.buyer_price.iter().map(|q| 1.0 / q));
+    s.inv_q
+        .extend(out.buyer_price.iter().map(|&q| T::cst(1.0) / q));
     s.up = 0;
     fill_reach(k, spend, &s.access, 0, &mut s.reach, &mut s.reach_abroad);
     if s.reach
@@ -361,15 +376,15 @@ fn prepare(
 /// price index, the buyer price and the units ordered follow the posted `price`. The price
 /// index then takes a second origin-access pass.
 #[allow(clippy::too_many_arguments)]
-pub fn source_weighted(
+pub fn source_weighted<T: Real + Send + Sync>(
     k: &Kernel,
     g: usize,
-    price: &[f64],
-    weight_price: Option<&[f64]>,
+    price: &[T],
+    weight_price: Option<&[T]>,
     active: &[bool],
     gamma: &[f64],
-    spend: &[[f64; 2]],
-    out: &mut Sourced,
+    spend: &[[T; 2]],
+    out: &mut Sourced<T>,
 ) {
     prepare(k, g, price, weight_price, active, gamma, spend, out);
     let (np, ng) = (k.n_provinces(), k.n_gateways());
@@ -391,16 +406,17 @@ pub fn source_weighted(
         .into_par_iter()
         .enumerate()
         .with_min_len(ROWS)
-        .filter(|(o, _)| w[*o] > 0.0)
+        .filter(|(o, _)| w[*o].value() > 0.0)
         .for_each(|(o, (order, round))| {
             let mut x = [w[o] * reach[o][0], w[o] * reach[o][1]];
             for c in 0..2 {
-                round[c] += below_normal(x[c]);
+                round[c] += below_normal(x[c].value());
             }
             for e in gk.domestic.row(o) {
-                let (kw, r) = (e.k * w[o], reach[e.col as usize]);
+                let (kw, r) = (w[o] * e.k, reach[e.col as usize]);
                 x[0] += kw * r[0];
                 x[1] += kw * r[1];
+                let (kw, r) = (kw.value(), r.map(Real::value));
                 for c in 0..2 {
                     round[c] += below_normal(kw) * r[c] + below_normal(kw * r[c]);
                 }
@@ -412,7 +428,7 @@ pub fn source_weighted(
     let to_b = &mut s.to_dest_gateway;
     zeroed2(to_b, ng);
     for (d, r) in reach_abroad.iter().enumerate() {
-        let on = [r[0] > 0.0, r[1] > 0.0];
+        let on = [r[0].value() > 0.0, r[1].value() > 0.0];
         if !(on[0] || on[1]) {
             continue;
         }
@@ -429,17 +445,17 @@ pub fn source_weighted(
     s.at_origin_gateway
         .par_iter_mut()
         .enumerate()
-        .filter(|(a, _)| v[*a] > 0.0)
+        .filter(|(a, _)| v[*a].value() > 0.0)
         .for_each(|(a, at_a)| {
             let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
             for e in gk.crossings.row(a) {
                 let b = e.col as usize;
                 let t = to_b[b];
-                if t == [0.0; 2] {
+                if none(t) {
                     continue;
                 }
-                let share = e.k * carry_a[usize::from(gc[b])] * v[a] / u[b];
-                for c in (0..2).filter(|&c| t[c] != 0.0) {
+                let share = carry_a[usize::from(gc[b])] * e.k * v[a] / u[b];
+                for c in (0..2).filter(|&c| t[c].value() != 0.0) {
                     at_a[c] += t[c] * share * e.inv_duty;
                 }
             }
@@ -450,25 +466,28 @@ pub fn source_weighted(
         .into_par_iter()
         .enumerate()
         .with_min_len(ROWS)
-        .filter(|(o, _)| w[*o] > 0.0)
+        .filter(|(o, _)| w[*o].value() > 0.0)
         .for_each(|(o, (order, round))| {
             for e in gk.access.row(o) {
                 let a = e.col as usize;
                 let t = at_a[a];
-                if t == [0.0; 2] {
+                if none(t) {
                     continue;
                 }
-                let kw = e.k * w[o];
+                let kw = w[o] * e.k;
                 let factor = kw / v[a];
-                for c in (0..2).filter(|&c| t[c] != 0.0) {
+                let (kw_v, v_a, factor_v) = (kw.value(), v[a].value(), factor.value());
+                for c in (0..2).filter(|&c| t[c].value() != 0.0) {
                     order[c] += t[c] * factor;
-                    round[c] += (below_normal(kw) / v[a] + below_normal(factor)) * t[c]
-                        + below_normal(t[c] * factor);
+                    let t_c = t[c].value();
+                    round[c] += (below_normal(kw_v) / v_a + below_normal(factor_v)) * t_c
+                        + below_normal(t_c * factor_v);
                 }
             }
+            let p = price[o].value();
             for (x, r) in order.iter_mut().zip(round) {
                 let units = *x / price[o];
-                *r = times_two_to(*r, up) / price[o] + times_two_to(below_normal(units), up);
+                *r = times_two_to(*r, up) / p + times_two_to(below_normal(units.value()), up);
                 *x = times_two_to(units, up);
             }
         });
@@ -509,7 +528,7 @@ pub fn source_lanes<const L: usize>(
     }
     let gk = k.good(g);
     let (gc, nc) = (k.gateway_country(), k.n_countries());
-    let sc: [&Scratch; L] = std::array::from_fn(|l| &outs[l].scratch);
+    let sc: [&Scratch<f64>; L] = std::array::from_fn(|l| &outs[l].scratch);
     let w: [&[f64]; L] = std::array::from_fn(|l| sc[l].weight.as_slice());
     let v: [&[f64]; L] = std::array::from_fn(|l| sc[l].access.v.as_slice());
     let u: [&[f64]; L] = std::array::from_fn(|l| sc[l].access.u.as_slice());
@@ -646,18 +665,18 @@ fn below_normal(v: f64) -> f64 {
 }
 
 /// `x 2^n`, exact unless it leaves the normal range.
-fn times_two_to(x: f64, n: i32) -> f64 {
-    if n == 0 { x } else { libm::scalbn(x, n) }
+fn times_two_to<T: Real>(x: T, n: i32) -> T {
+    if n == 0 { x } else { x.scalbn(n) }
 }
 
 /// Writes `2^-up E_d / Phi_d` per class for the home and abroad part of every destination.
-fn fill_reach(
+fn fill_reach<T: Real>(
     k: &Kernel,
-    spend: &[[f64; 2]],
-    access: &Access,
+    spend: &[[T; 2]],
+    access: &Access<T>,
     up: i32,
-    reach: &mut Vec<[f64; 2]>,
-    reach_abroad: &mut Vec<[f64; 2]>,
+    reach: &mut Vec<[T; 2]>,
+    reach_abroad: &mut Vec<[T; 2]>,
 ) {
     reach.clear();
     reach_abroad.clear();
@@ -671,12 +690,15 @@ fn fill_reach(
 
 /// The binary exponent that brings every `E_d / Phi_d` to at most about 2^961, leaving
 /// headroom for the sums over destinations and gateways built on them.
-fn reach_exponent(k: &Kernel, spend: &[[f64; 2]], access: &Access) -> i32 {
+fn reach_exponent<T: Real>(k: &Kernel, spend: &[[T; 2]], access: &Access<T>) -> i32 {
     let mut top = i32::MIN;
     for (d, &c) in k.province_country().iter().enumerate() {
         let (home, abroad) = access.reach(d, usize::from(c));
-        for at in [home, abroad].into_iter().filter(|&at| at > 0.0) {
-            for &e in spend[d].iter().filter(|&&e| e > 0.0) {
+        for at in [home.value(), abroad.value()]
+            .into_iter()
+            .filter(|&at| at > 0.0)
+        {
+            for e in spend[d].iter().map(|e| e.value()).filter(|&e| e > 0.0) {
                 top = top.max(libm::ilogb(e) + libm::ilogb(at) + 1);
             }
         }
@@ -695,7 +717,7 @@ fn reach_exponent(k: &Kernel, spend: &[[f64; 2]], access: &Access) -> i32 {
 /// arrivals are `X / q_d` per route (ADR 0200). Divisions are by reciprocals hoisted per origin, per
 /// origin gateway and per destination gateway. Each good is one serial pass: the tick runs the
 /// goods in parallel.
-pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mut Sourced) {
+pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out: &mut Sourced<T>) {
     let (np, ng) = (k.n_provinces(), k.n_gateways());
     assert_eq!(
         out.scratch.good,
@@ -741,41 +763,46 @@ pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mu
     zeroed(crossing_value, gk.crossings.entries.len());
     zeroed(crossing_units, gk.crossings.entries.len());
     zeroed(access_out_value, gk.access.entries.len());
-    *lost = 0.0;
-    *selected = 0.0;
+    let zero = T::cst(0.0);
+    *lost = zero;
+    *selected = zero;
 
     let (w, reach, reach_abroad, inv_q) = (&s.weight, &s.reach, &s.reach_abroad, &s.inv_q);
     let (gc, nc, carry) = (k.gateway_country(), k.n_countries(), &s.access.carry);
     for c in 0..2 {
         // a class that spends nothing anywhere ships nothing: its pass would add only zeros
-        if reach.iter().chain(reach_abroad).all(|r| r[c] == 0.0) {
+        if reach
+            .iter()
+            .chain(reach_abroad)
+            .all(|r| r[c].value() == 0.0)
+        {
             continue;
         }
         // destination-side access sums on the spending weights of this class
         zeroed(&mut s.y, ng);
-        for d in (0..np).filter(|&d| reach_abroad[d][c] > 0.0) {
+        for d in (0..np).filter(|&d| reach_abroad[d][c].value() > 0.0) {
             for e in gk.access.row(d) {
-                s.y[e.col as usize] += e.k * reach_abroad[d][c];
+                s.y[e.col as usize] += reach_abroad[d][c] * e.k;
             }
         }
         s.inv_y.clear();
-        s.inv_y.extend(s.y.iter().map(|y| 1.0 / y));
+        s.inv_y.extend(s.y.iter().map(|&y| T::cst(1.0) / y));
         zeroed(&mut s.z, ng);
         zeroed(&mut s.net_ratio, ng);
         zeroed(&mut s.cross_w, gk.crossings.entries.len());
         for a in 0..ng {
             let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
-            let (mut gross, mut net) = (0.0, 0.0);
+            let (mut gross, mut net) = (zero, zero);
             let lo = gk.crossings.offsets[a] as usize;
             for (i, e) in gk.crossings.row(a).iter().enumerate() {
                 let b = e.col as usize;
-                let x = e.k * carry_a[usize::from(gc[b])] * s.y[b];
+                let x = carry_a[usize::from(gc[b])] * e.k * s.y[b];
                 s.cross_w[lo + i] = x;
                 gross += x;
                 net += x * e.inv_duty;
             }
             s.z[a] = gross;
-            if gross > 0.0 {
+            if gross.value() > 0.0 {
                 s.net_ratio[a] = net / gross;
             }
         }
@@ -786,20 +813,21 @@ pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mu
         zeroed(&mut s.origin_units_a, ng);
         for o in 0..np {
             let f = fill[o][c];
-            if w[o] == 0.0 || f == 0.0 {
+            if w[o].value() == 0.0 || f.value() == 0.0 {
                 continue;
             }
             // reach is 2^-up of E_d / Phi_d; every flow below is linear in m
-            let (m, inv_p) = (times_two_to(f * w[o], s.up), 1.0 / price[o]);
+            let (m, inv_p) = (times_two_to(f * w[o], s.up), T::cst(1.0) / price[o]);
             // the rounding of m, then of each route's products below the normal range, times
             // the factors after them, in units (`Sourced::shipped_rounding`)
-            let dm = times_two_to(below_normal(f * w[o]), s.up) + below_normal(m);
+            let (m_v, inv_p_v) = (m.value(), inv_p.value());
+            let dm = times_two_to(below_normal((f * w[o]).value()), s.up) + below_normal(m_v);
             let units_of = |value: f64, err: f64| {
-                (err + below_normal(value)) * inv_p + below_normal(value * inv_p)
+                (err + below_normal(value)) * inv_p_v + below_normal(value * inv_p_v)
             };
             let x = m * reach[o][c];
-            shipped_rounding[o] += units_of(x, dm * reach[o][c]);
-            if x > 0.0 {
+            shipped_rounding[o] += units_of(x.value(), dm * reach[o][c].value());
+            if x.value() > 0.0 {
                 let units = x * inv_p;
                 let got = x * inv_q[o];
                 arrive[0][o][c] += got;
@@ -815,9 +843,9 @@ pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mu
             for (i, e) in gk.domestic.row(o).iter().enumerate() {
                 let d = e.col as usize;
                 let x = m * e.k * reach[d][c];
-                let mk = (dm * e.k + below_normal(m * e.k)) * reach[d][c];
-                shipped_rounding[o] += units_of(x, mk);
-                if x == 0.0 {
+                let mk = (dm * e.k + below_normal(m_v * e.k)) * reach[d][c].value();
+                shipped_rounding[o] += units_of(x.value(), mk);
+                if x.value() == 0.0 {
                     continue;
                 }
                 let units = x * inv_p;
@@ -837,13 +865,14 @@ pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mu
             for (i, e) in gk.access.row(o).iter().enumerate() {
                 let a = e.col as usize;
                 let x = m * e.k * s.z[a];
-                let mk = ((dm * e.k + below_normal(m * e.k)) * s.z[a] + below_normal(x))
-                    * s.net_ratio[a];
-                shipped_rounding[o] += units_of(x * s.net_ratio[a], mk);
-                if x == 0.0 {
+                let net = x * s.net_ratio[a];
+                let mk = ((dm * e.k + below_normal(m_v * e.k)) * s.z[a].value()
+                    + below_normal(x.value()))
+                    * s.net_ratio[a].value();
+                shipped_rounding[o] += units_of(net.value(), mk);
+                if x.value() == 0.0 {
                     continue;
                 }
-                let net = x * s.net_ratio[a];
                 let units = net * inv_p;
                 access_out_value[lo + i] += net;
                 received[o] += net;
@@ -859,13 +888,13 @@ pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mu
         // Origin gateways onto crossings; units are kept by transit lag from here on.
         s.at_b.clear();
         s.at_b.resize(ng, Inflow::default());
-        for a in (0..ng).filter(|&a| s.gross_a[a] > 0.0) {
+        for a in (0..ng).filter(|&a| s.gross_a[a].value() > 0.0) {
             let lo = gk.crossings.offsets[a] as usize;
-            let inv_z = 1.0 / s.z[a];
+            let inv_z = T::cst(1.0) / s.z[a];
             for (i, e) in gk.crossings.row(a).iter().enumerate() {
                 let b = e.col as usize;
                 let weight = s.cross_w[lo + i];
-                if weight == 0.0 {
+                if weight.value() == 0.0 {
                     continue;
                 }
                 let share = over(weight, inv_z, s.z[a]);
@@ -885,12 +914,12 @@ pub fn dispatch(k: &Kernel, g: usize, price: &[f64], fill: &[[f64; 2]], out: &mu
         }
 
         // Destination gateways to destinations.
-        for d in (0..np).filter(|&d| reach_abroad[d][c] > 0.0) {
+        for d in (0..np).filter(|&d| reach_abroad[d][c].value() > 0.0) {
             let lo = gk.access.offsets[d] as usize;
             for (i, e) in gk.access.row(d).iter().enumerate() {
                 let b = e.col as usize;
-                let weight = e.k * reach_abroad[d][c];
-                if weight == 0.0 {
+                let weight = reach_abroad[d][c] * e.k;
+                if weight.value() == 0.0 {
                     continue;
                 }
                 let share = over(weight, s.inv_y[b], s.y[b]);
@@ -1252,7 +1281,7 @@ pub fn dispatch_lanes<const L: usize>(
 /// `out.arrive`, which this leaves exactly as that dispatch would: the same products summed in
 /// the same order. The other outputs of `dispatch` are left as they were. For the delivered
 /// prices and lead times of the unit spending, which read only the arrivals.
-pub fn arrivals(k: &Kernel, g: usize, out: &mut Sourced) {
+pub fn arrivals<T: Real>(k: &Kernel, g: usize, out: &mut Sourced<T>) {
     let (np, ng) = (k.n_provinces(), k.n_gateways());
     assert_eq!(
         out.scratch.good,
@@ -1266,26 +1295,31 @@ pub fn arrivals(k: &Kernel, g: usize, out: &mut Sourced) {
     arrive.iter_mut().for_each(|a| zeroed2(a, np));
     let (w, reach, reach_abroad, inv_q) = (&s.weight, &s.reach, &s.reach_abroad, &s.inv_q);
     let (gc, nc, carry) = (k.gateway_country(), k.n_countries(), &s.access.carry);
+    let zero = T::cst(0.0);
     for c in 0..2 {
-        if reach.iter().chain(reach_abroad).all(|r| r[c] == 0.0) {
+        if reach
+            .iter()
+            .chain(reach_abroad)
+            .all(|r| r[c].value() == 0.0)
+        {
             continue;
         }
         zeroed(&mut s.y, ng);
-        for d in (0..np).filter(|&d| reach_abroad[d][c] > 0.0) {
+        for d in (0..np).filter(|&d| reach_abroad[d][c].value() > 0.0) {
             for e in gk.access.row(d) {
-                s.y[e.col as usize] += e.k * reach_abroad[d][c];
+                s.y[e.col as usize] += reach_abroad[d][c] * e.k;
             }
         }
         s.inv_y.clear();
-        s.inv_y.extend(s.y.iter().map(|y| 1.0 / y));
+        s.inv_y.extend(s.y.iter().map(|&y| T::cst(1.0) / y));
         zeroed(&mut s.z, ng);
         zeroed(&mut s.cross_w, gk.crossings.entries.len());
         for a in 0..ng {
             let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
-            let mut gross = 0.0;
+            let mut gross = zero;
             let lo = gk.crossings.offsets[a] as usize;
             for (i, e) in gk.crossings.row(a).iter().enumerate() {
-                let x = e.k * carry_a[usize::from(gc[e.col as usize])] * s.y[e.col as usize];
+                let x = carry_a[usize::from(gc[e.col as usize])] * e.k * s.y[e.col as usize];
                 s.cross_w[lo + i] = x;
                 gross += x;
             }
@@ -1293,23 +1327,23 @@ pub fn arrivals(k: &Kernel, g: usize, out: &mut Sourced) {
         }
 
         zeroed(&mut s.gross_a, ng);
-        for o in (0..np).filter(|&o| w[o] != 0.0) {
+        for o in (0..np).filter(|&o| w[o].value() != 0.0) {
             let m = times_two_to(w[o], s.up);
             let x = m * reach[o][c];
-            if x > 0.0 {
+            if x.value() > 0.0 {
                 arrive[0][o][c] += x * inv_q[o];
             }
             for e in gk.domestic.row(o) {
                 let d = e.col as usize;
                 let x = m * e.k * reach[d][c];
-                if x != 0.0 {
+                if x.value() != 0.0 {
                     arrive[1][d][c] += x * inv_q[d];
                 }
             }
             for e in gk.access.row(o) {
                 let a = e.col as usize;
                 let x = m * e.k * s.z[a];
-                if x != 0.0 {
+                if x.value() != 0.0 {
                     s.gross_a[a] += x;
                 }
             }
@@ -1317,13 +1351,13 @@ pub fn arrivals(k: &Kernel, g: usize, out: &mut Sourced) {
 
         s.at_b.clear();
         s.at_b.resize(ng, Inflow::default());
-        for a in (0..ng).filter(|&a| s.gross_a[a] > 0.0) {
+        for a in (0..ng).filter(|&a| s.gross_a[a].value() > 0.0) {
             let lo = gk.crossings.offsets[a] as usize;
-            let inv_z = 1.0 / s.z[a];
+            let inv_z = T::cst(1.0) / s.z[a];
             for (i, e) in gk.crossings.row(a).iter().enumerate() {
                 let b = e.col as usize;
                 let weight = s.cross_w[lo + i];
-                if weight == 0.0 {
+                if weight.value() == 0.0 {
                     continue;
                 }
                 let gross = s.gross_a[a] * over(weight, inv_z, s.z[a]);
@@ -1331,11 +1365,11 @@ pub fn arrivals(k: &Kernel, g: usize, out: &mut Sourced) {
             }
         }
 
-        for d in (0..np).filter(|&d| reach_abroad[d][c] > 0.0) {
+        for d in (0..np).filter(|&d| reach_abroad[d][c].value() > 0.0) {
             for e in gk.access.row(d) {
                 let b = e.col as usize;
-                let weight = e.k * reach_abroad[d][c];
-                if weight == 0.0 {
+                let weight = reach_abroad[d][c] * e.k;
+                if weight.value() == 0.0 {
                     continue;
                 }
                 let share = over(weight, s.inv_y[b], s.y[b]);
@@ -1865,6 +1899,131 @@ mod tests {
         source(k, g, price, active, &gammas(price.len()), spend, &mut out);
         dispatch(k, g, price, fill, &mut out);
         out
+    }
+
+    /// Every output of `source`, `dispatch` and `arrivals` flattened, `Real::value` of each.
+    fn flat<T: Real>(full: &Sourced<T>, arr: &Sourced<T>) -> Vec<T> {
+        let mut v: Vec<T> = full.orders.iter().flatten().copied().collect();
+        let finite = full.price_index.iter().chain(&full.buyer_price);
+        v.extend(finite.filter(|x| x.is_finite()));
+        v.extend(full.arrive.iter().flatten().flatten());
+        v.extend(full.home.iter().flatten());
+        v.extend(full.survived.iter().flatten());
+        v.extend(full.paid_by_class.iter().flatten());
+        for col in [
+            &full.shipped,
+            &full.paid,
+            &full.received,
+            &full.tariff,
+            &full.domestic_value,
+            &full.access_in_value,
+            &full.crossing_value,
+            &full.crossing_units,
+            &full.access_out_value,
+        ] {
+            v.extend(col);
+        }
+        v.extend([full.lost, full.selected]);
+        v.extend(arr.arrive.iter().flatten().flatten());
+        v
+    }
+
+    /// `source_weighted`, `dispatch` and `arrivals` of good `g` at the given inputs.
+    #[allow(clippy::too_many_arguments)]
+    fn sourced_flat<T: Real + Send + Sync>(
+        k: &Kernel,
+        g: usize,
+        price: &[T],
+        weight_price: Option<&[T]>,
+        active: &[bool],
+        spend: &[[T; 2]],
+        fill: &[[T; 2]],
+    ) -> Vec<T> {
+        let gamma = gammas(price.len());
+        let (mut full, mut arr) = (Sourced::new(), Sourced::new());
+        source_weighted(k, g, price, weight_price, active, &gamma, spend, &mut full);
+        dispatch(k, g, price, fill, &mut full);
+        source_weighted(k, g, price, weight_price, active, &gamma, spend, &mut arr);
+        arrivals(k, g, &mut arr);
+        flat(&full, &arr)
+    }
+
+    /// A gradient run's sourcing (ADR 0475): seeded with a posted price, a destination's
+    /// spending and an origin's fill, every output's tangents match central differences of the
+    /// release code, and the values are its values bit for bit, with and without sticky
+    /// weights.
+    #[test]
+    fn dual_sourcing_matches_central_differences() {
+        use ceteris_core::real::Dual;
+        type D = Dual<3>;
+        for seed in 0..6 {
+            let (net, wedges) = random_world(seed);
+            let k = kernel(&net, &wedges);
+            let np = net.n_provinces();
+            let mut r = rng(seed + 300);
+            let price = draw(&mut r, np, 0.5, 2.0);
+            let weight_price: Vec<f64> = price.iter().map(|p| p * (0.9 + 0.2 * r.next())).collect();
+            let active: Vec<bool> = (0..np).map(|o| o % 4 != 3).collect();
+            let spend = draw2(&mut r, np, 0.5, 10.0);
+            let fill = draw2(&mut r, np, 0.3, 1.0);
+            let o = (0..np)
+                .map(|i| (seed as usize + i) % np)
+                .find(|&i| active[i])
+                .unwrap();
+            let d = (seed as usize + 1) % np;
+            let at = |p: &[f64], sp: &[[f64; 2]], f: &[[f64; 2]], sticky: bool, g: usize| {
+                let wp = sticky.then_some(&weight_price[..]);
+                sourced_flat(&k, g, p, wp, &active, sp, f)
+            };
+            for sticky in [false, true] {
+                for g in Goods::p2().traded_goods() {
+                    let release = at(&price, &spend, &fill, sticky, g);
+                    let mut pt: Vec<D> = price.iter().map(|&x| D::cst(x)).collect();
+                    pt[o] = D::seed(price[o], 0);
+                    let mut st: Vec<[D; 2]> = spend.iter().map(|s| s.map(D::cst)).collect();
+                    st[d][1] = D::seed(spend[d][1], 1);
+                    let mut ft: Vec<[D; 2]> = fill.iter().map(|f| f.map(D::cst)).collect();
+                    ft[o][0] = D::seed(fill[o][0], 2);
+                    let wt: Vec<D> = weight_price.iter().map(|&x| D::cst(x)).collect();
+                    let wp = sticky.then_some(&wt[..]);
+                    let dual = sourced_flat(&k, g, &pt, wp, &active, &st, &ft);
+                    assert_eq!(dual.len(), release.len());
+                    for (i, (x, &y)) in dual.iter().zip(&release).enumerate() {
+                        assert_eq!(x.v.to_bits(), y.to_bits(), "seed {seed} good {g} value {i}");
+                    }
+                    let scale = release.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+                    for slot in 0..3 {
+                        let base = [price[o], spend[d][1], fill[o][0]][slot];
+                        let h = 1e-6 * base;
+                        let shifted = |e: f64| {
+                            let (mut p, mut s, mut f) =
+                                (price.clone(), spend.clone(), fill.clone());
+                            match slot {
+                                0 => p[o] += e,
+                                1 => s[d][1] += e,
+                                _ => f[o][0] += e,
+                            }
+                            at(&p, &s, &f, sticky, g)
+                        };
+                        let (up, down) = (shifted(h), shifted(-h));
+                        assert!(
+                            dual.iter().any(|x| x.d[slot] != 0.0),
+                            "slot {slot} moves nothing"
+                        );
+                        for (i, x) in dual.iter().enumerate() {
+                            let fd = (up[i] - down[i]) / (2.0 * h);
+                            let tol = 1e-6 * fd.abs().max(x.d[slot].abs()) + 1e-8 * scale / base;
+                            assert!(
+                                (x.d[slot] - fd).abs() <= tol,
+                                "seed {seed} good {g} sticky {sticky} slot {slot} output {i}: \
+                                 dual {} vs {fd}",
+                                x.d[slot]
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The buyer price is gamma P_d: a gamma of 0 would make it 0 (and NaN or a negative gamma
