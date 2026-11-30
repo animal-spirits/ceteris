@@ -127,6 +127,20 @@ criteria pass and the effect tables of `specs/workbench/SPEC.md` exist.
 W5 (lenses, 0155) and W6 (keyboard, query bar and exports, 0188, 0197) belong to the lab-UI track
 after the gate.
 
+## Pedia view (ADR 0158; `specs/release/SPEC.md`, Pedia; #229)
+
+The app bundles the pages `tools/pedia` generates: `app/build.rs` builds them from `spec/`,
+`spec/rows.toml` and `docs/pedia/terms.toml` with the commit, and the app build fails where the
+pedia build does (a dangling term link). Module `pedia`.
+
+- **Terms in tooltips.** A control with a `term` (the mode toggles, the branch verbs) shows the
+  term's page title in a tooltip on hover; every `term` in `ui/` is a term of the terms file.
+- **Pedia panel.** `view.pedia` (F1, View menu) opens the page of the hovered term, or the term
+  index when nothing is hovered, and closes the panel when it is open. The panel shows the
+  page's title, text, its links as buttons that open those pages, and `Source: <file> at
+  <commit>`.
+- Presentation only: it reads no state and enters no hash.
+
 ## Invariants
 
 | Invariant | Statement | Checked where |
@@ -136,6 +150,7 @@ after the gate.
 | Picking | The id under a pixel is the feature whose triangle covers it | `tests/picking.rs`, offscreen |
 | Culling | Every triangle with a vertex on screen is in a drawn chunk; chunks keep every triangle | `chunks.rs` unit tests |
 | County level of detail | Counties pick only past the threshold, or with county fill or borders on | `tests/offscreen.rs` |
+| Pedia | Every term in `ui/` and in the terms file has a bundled page; every bundled page names its source and the commit | `pedia.rs` unit tests |
 | Ramps | Adjacent classes at least 5 CIEDE2000 apart under normal vision and simulated protanopia, deuteranopia and tritanopia (Machado et al. 2009, severity 1); sequential lightness monotonic (0221) | `ramps.rs`, `modes.rs` unit tests |
 
 ## Parameters
