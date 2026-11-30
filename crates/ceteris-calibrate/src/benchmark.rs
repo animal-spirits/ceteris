@@ -421,6 +421,43 @@ fn leontief_weights(omega: &[f64], a: &[f64]) -> Vec<f64> {
     v
 }
 
+/// Largest |d ln p| over the last [`LAST`] ticks at which a base run counts as stationary: the
+/// default rule's base sits at 1.6e-7, so any band scored on a base above this is not a score.
+pub const STATIONARY_TOL: f64 = 1e-6;
+
+/// RFC 0350: the model's class thetas must spread at least this far (max / min).
+pub const THETA_SPREAD_MIN: f64 = 3.0;
+
+/// Whether bands can be scored on a base run that ended with `max_dlnp_last`.
+pub fn base_scorable(max_dlnp_last: f64) -> Result<(), String> {
+    if max_dlnp_last <= STATIONARY_TOL {
+        Ok(())
+    } else {
+        Err(format!(
+            "base not stationary: max |dlnp| over the last {LAST} ticks {max_dlnp_last:e} > \
+             {STATIONARY_TOL:e}; no band is scored"
+        ))
+    }
+}
+
+/// max / min of the per-class theta over `goods`, where `class[g]` is the class of good `g`
+/// (RFC 0350, PPML theta by class). NaN where fewer than two classes appear or a theta is not
+/// positive and finite.
+pub fn theta_spread(theta: &[f64], class: &[usize], goods: &[usize]) -> f64 {
+    let mut per_class: Vec<Option<f64>> = Vec::new();
+    for &g in goods {
+        if class[g] >= per_class.len() {
+            per_class.resize(class[g] + 1, None);
+        }
+        per_class[class[g]].get_or_insert(theta[g]);
+    }
+    let v: Vec<f64> = per_class.into_iter().flatten().collect();
+    if v.len() < 2 || v.iter().any(|t| !(t.is_finite() && *t > 0.0)) {
+        return f64::NAN;
+    }
+    v.iter().copied().fold(f64::MIN, f64::max) / v.iter().copied().fold(f64::MAX, f64::min)
+}
+
 /// The world's absorption-weighted foreign share 1 - lambda of `goods`, over the countries
 /// with absorption.
 pub fn foreign_share(o: &Outcome, goods: &[usize]) -> f64 {
