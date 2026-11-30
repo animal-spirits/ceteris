@@ -383,6 +383,9 @@ pub struct Scratch<T: Real = f64> {
     pub class_spend: Vec<[T; 2]>,
     /// Wages, dividends and rebates paid to each pop this tick, minor units.
     pub income_paid: Vec<i64>,
+    /// The tangents of `income_paid` in a gradient run (numeraire, value 0; ADR 0473); empty
+    /// in release.
+    pub income_t: Vec<T>,
     /// Fill ratios `[intermediate, household]` per origin cell written by `Markets::clear`.
     pub fill: Vec<[T; 2]>,
     /// Local output perished per cell at T3.
@@ -462,6 +465,7 @@ impl Scratch {
             ent_spend_t: vec![0.0; n_ent.div_ceil(SPEND_BLOCK) * SPEND_BLOCK * ng],
             class_spend: vec![[0.0; 2]; np * ng],
             income_paid: vec![0; n_pops],
+            income_t: Vec::new(),
             fill: vec![[1.0; 2]; np * ng],
             spoiled: vec![0.0; np * ng],
             due: vec![0.0; (n_pops + n_ent) * ng],
@@ -513,6 +517,7 @@ impl Scratch<f64> {
             ent_spend_t: c(&self.ent_spend_t),
             class_spend: c2(&self.class_spend),
             income_paid: self.income_paid.clone(),
+            income_t: vec![U::cst(0.0); self.income_paid.len()],
             fill: c2(&self.fill),
             spoiled: c(&self.spoiled),
             due: c(&self.due),
@@ -2578,11 +2583,31 @@ impl<T: Real> EconWorld<T> {
     /// The holding of `good` at `a`: the ledger's value, with its tangents in a gradient run
     /// (ADR 0479).
     pub fn held(&self, a: AccountId, good: usize) -> T {
-        let v = self.ledger.goods(a, good);
-        match &self.goods_t {
-            Some(t) => t.goods(a, good, v),
+        GoodsTangents::held(self.goods_t.as_ref(), a, good, self.ledger.goods(a, good))
+    }
+
+    /// The money balance of `a` in numeraire, read through the money shadow.
+    pub fn money(&self, a: AccountId) -> T {
+        BalanceTangents::held(
+            self.balance_t.as_ref(),
+            a,
+            to_numeraire(self.ledger.money(a)),
+        )
+    }
+
+    /// This tick's income paid to pop `k` in numeraire, with its tangents.
+    pub fn income_paid(&self, k: usize) -> T {
+        let v = to_numeraire(self.scratch.income_paid[k]);
+        match self.scratch.income_t.get(k) {
+            Some(&t) => T::cst(v) + t,
             None => T::cst(v),
         }
+    }
+
+    /// Zeroes this tick's income paid to each pop, and its tangents.
+    pub fn clear_income(&mut self) {
+        self.scratch.income_paid.fill(0);
+        self.scratch.income_t.fill(T::cst(0.0));
     }
 
     /// The world price index I over buyer prices ([`EconWorld::price_index`]) with the base
@@ -2872,7 +2897,7 @@ impl State for EconWorld {
     fn begin_tick(&mut self) {
         self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
         self.ledger.begin_tick();
-        self.scratch.income_paid.fill(0);
+        self.clear_income();
         self.scratch.flows.advance();
     }
 
