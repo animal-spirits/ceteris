@@ -12,6 +12,7 @@ use ceteris_run::Scenario;
 use crate::branches::Row;
 use crate::commands::BranchCommand;
 use crate::econ::View;
+use crate::effects::Pairing;
 use crate::session::Session;
 
 pub struct Snapshot {
@@ -25,6 +26,8 @@ pub struct Snapshot {
     pub view: Option<View>,
     /// Why the last command failed, or the session could not start.
     pub error: Option<String>,
+    /// The branch against its parent, for the difference map.
+    pub pairing: Option<Pairing>,
     /// The scenario as it stands, for saving and autosave; None if no session started.
     pub scenario: Option<Scenario>,
     /// Counts opens: a new value is a newly opened document.
@@ -100,6 +103,7 @@ fn snapshot(
         hash,
         view,
         error: error.or(view_error),
+        pairing: session.pairing(),
         scenario: Some(session.scenario().clone()),
         generation: doc.generation,
         path: doc.path.clone(),
@@ -117,6 +121,7 @@ fn failed(error: String) -> Snapshot {
         hash: String::new(),
         view: None,
         error: Some(error),
+        pairing: None,
         scenario: None,
         generation: 0,
         path: None,

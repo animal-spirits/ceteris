@@ -10,7 +10,9 @@ use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
+use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
+use ceteris_app::effects::{self, Job, Pairing, Request};
 use ceteris_app::files::{self, Autosave, Document};
 use ceteris_app::fill::Fill;
 use ceteris_app::freight::{Costs, Freight};
@@ -449,6 +451,13 @@ struct State {
     last_frame: Option<Instant>,
     /// The branch and cursor the map last followed.
     followed: Option<(String, u32)>,
+    /// The branch against its parent at the branch cursor, the effects job, the last request
+    /// sent to it and its newest result (W2).
+    pairing: Option<Pairing>,
+    cursor: u32,
+    effects: Job,
+    requested: Option<Request>,
+    diff: Option<effects::Diff>,
 }
 
 impl State {
@@ -498,14 +507,73 @@ impl State {
         self.costs.as_ref()
     }
 
+    /// The difference-map request for the current mode and branch cursor, when it is on.
+    fn difference(&self, app: &AppWindow) -> Option<Request> {
+        (app.get_difference() && self.mode.moves()).then_some(())?;
+        Some(Request {
+            pairing: self.pairing.clone()?,
+            mode: self.mode,
+            ticks: self.cursor,
+            provinces: self.provinces.len(),
+        })
+    }
+
+    /// The difference map for `request` once the job has it; until then, a request to the job
+    /// and an empty map saying what runs.
+    fn paint_difference(&mut self, request: Request) -> modes::Painted {
+        let p = &request.pairing;
+        let title = format!("{} minus {}", p.branch, p.baseline);
+        if let Some(d) = self.diff.as_ref().filter(|d| d.request == request) {
+            let cells: Vec<Option<Cell>> = d
+                .effects
+                .iter()
+                .map(|e| {
+                    e.map(|e| Cell {
+                        mean: e.interval.mean,
+                        sign_share: e.sign_share,
+                    })
+                })
+                .collect();
+            let mut painted = diffmap::paint(&cells, &format!("{}, {title}", d.title), d.unit);
+            painted.note = format!(
+                "{} Tick {}, {} members.",
+                painted.note,
+                request.ticks,
+                p.seeds.len()
+            );
+            return painted;
+        }
+        let note = format!(
+            "Running {} members of both branches to tick {}.",
+            p.seeds.len(),
+            request.ticks
+        );
+        if self.requested.as_ref() != Some(&request) {
+            self.effects.send(request.clone());
+            self.requested = Some(request);
+        }
+        modes::Painted {
+            title,
+            fill: vec![[0x9a, 0x9a, 0x96, 255]; self.provinces.len()],
+            legend: Vec::new(),
+            note,
+        }
+    }
+
     /// Recolours the map for the current mode and refreshes the legend.
     fn paint(&mut self, app: &AppWindow) {
         zone!("paint");
         let costs = (self.mode == Mode::Cost)
             .then(|| self.costs().map(|c| &c.cost[..]))
             .flatten();
-        let painted = modes::paint(self.mode, &self.provinces, costs, self.current.as_ref());
-        if self.mode.moves() {
+        let difference = self.difference(app);
+        let painted = match difference.clone() {
+            Some(request) => self.paint_difference(request),
+            None => modes::paint(self.mode, &self.provinces, costs, self.current.as_ref()),
+        };
+        if difference.is_some() {
+            self.next_fill = None;
+        } else if self.mode.moves() {
             self.next_fill = self
                 .next
                 .as_ref()
@@ -550,6 +618,11 @@ impl State {
         {
             rows.extend(inspect::economy(v, i, &clock::date(v.tick, 0)));
         }
+        if let Some(request) = self.difference(app)
+            && let Some(d) = self.diff.as_ref().filter(|d| d.request == request)
+        {
+            rows.extend(effects::rows(d, p as usize));
+        }
         app.set_inspector_title(self.provinces.name[p as usize].clone().into());
         app.set_inspector(model(
             rows.into_iter()
@@ -590,6 +663,7 @@ impl State {
             .replace(now)
             .map_or(0.0, |t| now.duration_since(t).as_secs_f64());
         self.show_branches(app);
+        self.show_difference(app);
         let mut changed = self.pull(app);
         let mut crossed = self.clock.advance(seconds, self.next.is_some());
         if self.stepping && self.next.is_some() {
@@ -608,11 +682,12 @@ impl State {
         if crossed && self.selected.is_some() {
             self.inspect(app);
         }
-        self.style.mix = if self.mode.moves() && self.next.is_some() {
-            self.clock.fraction as f32
-        } else {
-            0.0
-        };
+        self.style.mix =
+            if self.mode.moves() && self.next.is_some() && self.difference(app).is_none() {
+                self.clock.fraction as f32
+            } else {
+                0.0
+            };
         let ready = self.current.is_some();
         app.set_running(ready);
         let date = if ready {
@@ -651,8 +726,19 @@ impl State {
             hash,
             view,
             error,
+            pairing,
             ..
         } = snap;
+        app.set_can_difference(pairing.is_some());
+        if pairing.is_none() {
+            app.set_difference(false);
+        }
+        let moved = self.pairing != pairing || self.cursor != cursor;
+        self.pairing = pairing;
+        self.cursor = cursor;
+        if moved && self.difference(app).is_some() {
+            self.paint(app);
+        }
         app.set_branch_rows(model(
             rows.into_iter()
                 .map(|r| BranchRow {
@@ -686,6 +772,29 @@ impl State {
             self.paint(app);
             if self.selected.is_some() {
                 self.inspect(app);
+            }
+        }
+    }
+
+    /// Shows the effects job's newest result when it is for the map on show.
+    fn show_difference(&mut self, app: &AppWindow) {
+        match self.effects.latest() {
+            None => {}
+            Some(Ok(d)) => {
+                let shown = self.difference(app).is_some_and(|r| r == d.request);
+                self.diff = Some(d);
+                if shown {
+                    self.paint(app);
+                    if self.selected.is_some() {
+                        self.inspect(app);
+                    }
+                }
+            }
+            Some(Err(e)) => {
+                app.set_error(format!("The difference map could not run: {e}").into());
+                app.set_difference(false);
+                self.requested = None;
+                self.paint(app);
             }
         }
     }
@@ -911,6 +1020,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.set_error(e.into());
     }
     let freight = Freight::spawn(pack.clone(), provinces.id.clone(), waker(&app));
+    let effects = Job::spawn(
+        {
+            let pack = pack.clone();
+            move || inputs(&pack)
+        },
+        waker(&app),
+    );
     let runner = Runner::spawn(
         4,
         {
@@ -1000,6 +1116,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stepping: false,
         last_frame: None,
         followed: None,
+        pairing: None,
+        cursor: 0,
+        effects,
+        requested: None,
+        diff: None,
     }));
     state.borrow_mut().paint(&app);
 

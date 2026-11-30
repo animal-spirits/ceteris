@@ -127,21 +127,21 @@ criteria pass and the effect tables of `specs/workbench/SPEC.md` exist.
 W5 (lenses, 0155) and W6 (keyboard, query bar and exports, 0188, 0197) belong to the lab-UI track
 after the gate.
 
-Files (RFC 0387; ADR 0211: the scenario file is the save):
+Files (RFC 0388; ADR 0211: the scenario file is the save):
 
-- **File menu** (ADR 0447). New, Open, Save, Save As and Re-simulate on This Build, over the
+- **File menu** (ADR 0452). New, Open, Save, Save As and Re-simulate on This Build, over the
   platform's file dialogs; Ctrl+N, Ctrl+O, Ctrl+S (0188). A save writes the canonical text
   whole, through a temporary file. `CETERIS_SCENARIO` opens a file at start.
-- **Unsaved work** (ADR 0448). A document is unsaved when its scenario differs from the one it
+- **Unsaved work** (ADR 0453). A document is unsaved when its scenario differs from the one it
   was opened (after pinning) or saved as. The title stars it; New, Open and closing the window
   ask Save, Don't Save or Cancel.
-- **Autosave** (ADR 0449). Three slots in the platform's local data folder, `autosave/slot-N.toml`
+- **Autosave** (ADR 0454). Three slots in the platform's local data folder, `autosave/slot-N.toml`
   and `index.toml`: a changed unsaved scenario takes the oldest slot, a branch or cursor move
   updates the newest entry, a saved document writes nothing. No time or year trigger: the file
   determines the run.
-- **Restore** (ADR 0450). A session that did not end clean reopens the newest slot at its branch
+- **Restore** (ADR 0455). A session that did not end clean reopens the newest slot at its branch
   and cursor, unsaved, with a banner; `CETERIS_SCENARIO` wins.
-- **Another build** (ADR 0451). A scenario from another engine or pack shows its tree and log
+- **Another build** (ADR 0456). A scenario from another engine or pack shows its tree and log
   and switches branches; it does not run, fork or edit. Re-simulate writes a copy pinned to
   this build as a new file, never over the original, and opens it.
 

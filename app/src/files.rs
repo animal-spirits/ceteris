@@ -239,6 +239,7 @@ mod tests {
             hash: String::new(),
             view: None,
             error: None,
+            pairing: None,
             scenario: Some(scenario.clone()),
             generation,
             path: None,
