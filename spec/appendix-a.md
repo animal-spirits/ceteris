@@ -459,4 +459,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0473 | [Ledger balances keep no tangent; a tangent shadow per account, in numeraire units, is posted with each flow in calibration builds, its entries of value exactly 0, so a balance read keeps the ledger value bit for bit and the income channel keeps its tangent (amends ADR 0096's ledger line)](../rfcs/0392-tangents-through-the-p2-tick.md) | 15.2 |
 | 0474 | [A gradient run seeds up to N parameters by their edit-path names, slot j for the j-th; kernel call sites read parameters through the seed list; `EconParams`, its digest, edits and snapshot stay f64](../rfcs/0392-tangents-through-the-p2-tick.md) | 15.2 |
 | 0475 | [The float state of the econ world and the trade markets is generic over Real with f64 by default, so release code and types are unchanged and calibration builds instantiate Dual<N>](../rfcs/0392-tangents-through-the-p2-tick.md) | 15.2 |
+| 0479 | [Goods holdings, which the ledger keeps as values with no tangent, carry a tangent shadow per account and good, posted with each shipment, creation and destruction](../rfcs/0395-goods-tangents.md) | 15.2 |
 <!-- rows:end -->
