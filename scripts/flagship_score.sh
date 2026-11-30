@@ -4,7 +4,7 @@
 #   scripts/flagship_score.sh RUN_DIR
 set -euo pipefail
 run=${1:?usage: flagship_score.sh RUN_DIR}
-cat "$run/h2.log" "$run/benchmark.log" 2>/dev/null | awk '
+cat "$run/h2.log" "$run/benchmark.log" "$run/radius.log" 2>/dev/null | awk '
 function num(s) { gsub(/[,;()]/, "", s); return s + 0 }
 function row(id, name, band, value, ok) {
   printf "| %s | %s | %s | %s | %s |\n", id, name, band, value, ok ? "pass" : "miss"
@@ -25,6 +25,8 @@ function void(id, name, band) {
 /^PPML theta spread/       { ppml = $0 }
 /^base scorable:/          { base = $0 }
 /^shock floor/             { floors[++n_floor] = $0 }
+/^stability radius:/       { radius = $0 }
+/^  tick length:/           { tick = substr($0, 3) }
 END {
   print "| # | Moment | Band | Result | Verdict |"
   print "|---|---|---|---|---|"
@@ -51,4 +53,6 @@ END {
   if (usa) print "- " usa
   if (ppml) print "- " ppml
   for (i = 1; i <= n_floor; i++) print "- " floors[i]
+  if (radius) print "- " radius
+  if (tick) print "- " tick
 }'

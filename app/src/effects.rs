@@ -7,13 +7,14 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use ceteris_core::rng::Seed;
-use ceteris_econ::ensemble::{Member, MemberError, run_pair};
+use ceteris_econ::ensemble::{Member, MemberError, run_pair_path};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::Edit;
-use ceteris_run::effects::{BOOTSTRAP_LEVEL, Effect, effect};
+use ceteris_run::effects::{BOOTSTRAP_LEVEL, Effect, effect, mean, quantile};
 use ceteris_run::ensemble::register_priors;
 
 use crate::econ::{Layout, View};
+use crate::fan::Band;
 use crate::inspect::Row;
 use crate::modes::{Mode, fmt, series};
 
@@ -36,12 +37,26 @@ pub struct Request {
     pub provinces: usize,
 }
 
+/// Samples along a path: about this many, whatever the horizon (W3).
+pub const SAMPLES: u32 = 48;
+
+/// One province's paths across members (W3): each branch's 5th, 50th and 95th percentiles and
+/// the paired difference's 5th percentile, mean and 95th percentile, per sampled tick.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fan {
+    pub branch: Vec<Band>,
+    pub baseline: Vec<Band>,
+    pub difference: Vec<Band>,
+}
+
 pub struct Diff {
     pub request: Request,
     pub title: String,
     pub unit: &'static str,
     /// Per pack province; `None` where the economy has no province or a member has no value.
     pub effects: Vec<Option<Effect>>,
+    /// Per pack province, `None` as for `effects`.
+    pub fans: Vec<Option<Fan>>,
 }
 
 /// The paired effect per province from each member's values (`[member][province]`), the
@@ -60,6 +75,50 @@ pub fn per_province(branch: &[Vec<f64>], baseline: &[Vec<f64>]) -> Vec<Option<Ef
         .collect()
 }
 
+fn band(tick: u32, x: &[f64], mid: f64) -> Band {
+    Band {
+        tick: tick as f64,
+        lo: quantile(x, 0.05),
+        mid,
+        hi: quantile(x, 0.95),
+    }
+}
+
+/// The fan of each province from each member's sampled values (`[member][sample]` of
+/// `(tick, values per province)`), the members of both branches sampled at the same ticks.
+pub fn fans(
+    branch: &[Vec<(u32, Vec<f64>)>],
+    baseline: &[Vec<(u32, Vec<f64>)>],
+) -> Vec<Option<Fan>> {
+    let Some(first) = branch.first() else {
+        return Vec::new();
+    };
+    let provinces = first.first().map_or(0, |s| s.1.len());
+    (0..provinces)
+        .map(|p| {
+            let mut fan = Fan {
+                branch: Vec::new(),
+                baseline: Vec::new(),
+                difference: Vec::new(),
+            };
+            for (s, &(tick, _)) in first.iter().enumerate() {
+                let at = |m: &[Vec<(u32, Vec<f64>)>]| -> Vec<f64> {
+                    m.iter().map(|m| m[s].1[p]).collect()
+                };
+                let (b, a) = (at(branch), at(baseline));
+                if !b.iter().chain(&a).all(|x| x.is_finite()) {
+                    return None;
+                }
+                let d: Vec<f64> = b.iter().zip(&a).map(|(b, a)| b - a).collect();
+                fan.branch.push(band(tick, &b, quantile(&b, 0.5)));
+                fan.baseline.push(band(tick, &a, quantile(&a, 0.5)));
+                fan.difference.push(band(tick, &d, mean(&d)));
+            }
+            Some(fan)
+        })
+        .collect()
+}
+
 /// Runs a request over `inputs` with the parameters the app's worlds use.
 pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
     let base = (EconParams::default(), inputs.trade_params());
@@ -69,37 +128,49 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
         let view = View::of(w, r.ticks, &Arc::new(Layout::new(w)));
         series(r.mode, r.provinces, &view).map(|s| (s.title, s.unit, s.values))
     };
-    let pair = run_pair(
+    let pair = run_pair_path(
         inputs,
         &base,
         &register_priors(),
         (&p.baseline_log, &p.branch_log),
         &p.seeds,
-        r.ticks,
+        (r.ticks, r.ticks.div_ceil(SAMPLES)),
         values,
     )
     .map_err(|e| match e {
         MemberError::Edit(e) => e.to_string(),
         MemberError::Invariant(v) => v.to_string(),
     })?;
-    type Outcome = Option<(String, &'static str, Vec<f64>)>;
+    type Path = Vec<(u32, Vec<f64>)>;
+    type Outcome = Vec<(u32, Option<(String, &'static str, Vec<f64>)>)>;
     let mut take = |members: Vec<Member<Outcome>>| {
         members
             .into_iter()
             .map(|m| {
-                let (t, unit, v) = m.outcome.ok_or("this map mode has no values")?;
-                title.get_or_insert((t, unit));
-                Ok(v)
+                m.outcome
+                    .into_iter()
+                    .map(|(tick, o)| {
+                        let (t, unit, v) = o.ok_or("this map mode has no values")?;
+                        title.get_or_insert((t, unit));
+                        Ok((tick, v))
+                    })
+                    .collect::<Result<Path, String>>()
             })
-            .collect::<Result<Vec<Vec<f64>>, String>>()
+            .collect::<Result<Vec<Path>, String>>()
     };
     let (branch, baseline) = (take(pair.branch)?, take(pair.baseline)?);
     let (title, unit) = title.ok_or("the scenario has no seeds")?;
+    let last = |m: &[Path]| -> Vec<Vec<f64>> {
+        m.iter()
+            .map(|p| p.last().map(|s| s.1.clone()).unwrap_or_default())
+            .collect()
+    };
     Ok(Diff {
         request: r.clone(),
         title,
         unit,
-        effects: per_province(&branch, &baseline),
+        effects: per_province(&last(&branch), &last(&baseline)),
+        fans: fans(&branch, &baseline),
     })
 }
 
@@ -214,6 +285,7 @@ mod tests {
             title: "Wage".into(),
             unit: "per labour unit",
             effects,
+            fans: Vec::new(),
         }
     }
 
@@ -236,6 +308,22 @@ mod tests {
             ("Members agreeing on the sign".into(), "75% of 4".into())
         );
         assert!(super::rows(&diff(vec![None]), 0).is_empty());
+    }
+
+    #[test]
+    fn fans_give_percentiles_per_branch_and_the_mean_difference_per_tick() {
+        let path = |a: f64, b: f64| vec![(0, vec![1.0, a]), (12, vec![b, 1.0])];
+        let branch = [path(1.0, 2.0), path(1.0, 4.0), path(f64::NAN, 3.0)];
+        let baseline = [path(1.0, 1.0), path(1.0, 1.0), path(1.0, 1.0)];
+        let f = fans(&branch, &baseline);
+        let fan = f[0].as_ref().unwrap();
+        assert_eq!(fan.branch[1].tick, 12.0);
+        assert_eq!(fan.branch[1].mid, 3.0);
+        assert!(fan.branch[1].lo < 3.0 && fan.branch[1].hi > 3.0);
+        assert_eq!(fan.baseline[1].mid, 1.0);
+        assert_eq!(fan.difference[0].mid, 0.0);
+        assert_eq!(fan.difference[1].mid, 2.0);
+        assert!(f[1].is_none());
     }
 
     #[test]
