@@ -365,3 +365,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | proposed | |
 | 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | proposed | |
 | 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | proposed | ADR 0416 |
+| 0373 | [Moving reference: population on the path and the trend wage step](0373-moving-reference-population-and-trend-wage.md) | accepted | ADR 0417 |
