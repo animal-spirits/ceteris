@@ -41,4 +41,5 @@ Fixture: `small_world`, x10 border shock, 1,500 ticks, E3 package, frictionless,
 ## Open
 
 The knife-edge test (1e-5 change in fixture BALANCE against the PPP spike's collapse tick, #673)
-needs a build of the spike patch and a 1,500-tick run. Not run here.
+is in [Border x10 on the fixture is a knife-edge](x10-knife-edge-2026-11-30.md): the collapse tick
+moves (134 to 560) and so does the outcome (10 of 18 states survive at main 470f0fc).
