@@ -1105,12 +1105,7 @@ fn benchmark_cases_are_reported() {
         w[country(&pack, "IRL")],
         hard.max_dlnp_last
     );
-    // RFC 0370 pin: a fit that brings hard Brexit into its band updates the study
     let gbr = w[country(&pack, "GBR")];
-    assert!(
-        !in_band(gbr, HARD_BREXIT_BAND),
-        "GBR hard {gbr} now in band"
-    );
 
     // the run may stop on a panic in the model rather than an invariant violation
     let x10 = std::panic::catch_unwind(|| run(&pack, "border-10.shocks"));
@@ -1124,6 +1119,12 @@ fn benchmark_cases_are_reported() {
         ),
         Ok(Err(e)) => eprintln!("border x10: {e}"),
     }
+    // RFC 0370 pin, after x10 so a pass still reports x10: a fit that brings hard Brexit into
+    // its band updates the study
+    assert!(
+        !in_band(gbr, HARD_BREXIT_BAND),
+        "GBR hard {gbr} now in band"
+    );
 }
 
 /// The US-China 2018 tariff case (`us-china-2018.shocks`) on the pack, printed for the record:
@@ -1166,12 +1167,6 @@ fn us_china_2018_is_reported() {
         d.imports,
         (d.dln_income - d.dln_income_row) * d.imports
     );
-    let recorded = us_china_record();
-    assert_eq!(
-        verdict(w[usa]),
-        recorded["verdict"].as_str().unwrap(),
-        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
-    );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
          CHN {d_chn:e}; pass-through proxy {:.3}; max |dlnp| {:e}",
@@ -1179,6 +1174,12 @@ fn us_china_2018_is_reported() {
         w[chn],
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
+    );
+    let recorded = us_china_record();
+    assert_eq!(
+        verdict(w[usa]),
+        recorded["verdict"].as_str().unwrap(),
+        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
     );
 }
 

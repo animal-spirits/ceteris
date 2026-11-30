@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Flagship rerun in one command (#770)
+
+- `scripts/flagship.sh [PACK_DIR]` runs the flagship check of `reports/flagship-plan-2026-11-17.md` detached (caffeinate on the Mac): econ tables of a pack copy refreshed at the commit, refit and calibration, export, H2 and the benchmark under the default price rule, logs in `~/ceteris-logs/flagship/`. `scripts/flagship_score.sh` scores F1 to F3 and G1 to G3 against the pre-registered RFC 0350 bands (PASS, MISS or VOID). The benchmark's hard Brexit and US-China pins now assert after their numbers print, so x10 and USA welfare are reported whatever the verdict.
+
 ### Inference toolkit: emulators, history matching, Sobol, ABC-SMC (#224)
 
 - `ceteris_calibrate::inference` (spec 15.2, ADR 0113, `specs/inference/SPEC.md`): Gaussian-process emulators with fitted length scales, history matching by implausibility (cutoff 3), Sobol first and total indices (Saltelli 2010, Jansen 1999) and ABC-SMC with adaptive tolerances, all in Rust with Philox streams and fixed-slot reductions; every result has a SHA-256 digest that reproduces across runs and at 1 and 4 threads. Offline tools: no kernel, no run path, no golden moves. `examples/inference_toy.rs` runs the pipeline on the two-country toy world. NPE and the ADR 0053 diagnostics are not built.
