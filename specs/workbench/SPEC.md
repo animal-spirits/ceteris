@@ -21,7 +21,7 @@ named error). The app's P3 views are in `specs/app/SPEC.md`. Crate: `ceteris-run
 
 | Component | Entity | Type | Units | Initialized from |
 |---|---|---|---|---|
-| Scenario | file | pack hash, engine id, parameter vector, replay selector, seeds, branches | n/a | scenario file (TOML) |
+| Scenario | file | format, pack hash, engine id, parameter vector, replay selector, seeds, branches | n/a | scenario file (TOML) |
 | Branch | scenario | id (user-chosen name, unique per file), parent, fork tick, edit list | n/a | scenario file |
 | Edit | branch | tick, source, god flag, kind, target, value, sequence | tick, per target | scenario file, CLI, replay loader, commitment |
 | Commitment | scenario | scheduled edit, offset, completion hazard (zero by default) | ticks, rate | scenario file; empty at P3 |
@@ -36,6 +36,17 @@ format), run hash = hash of (scenario file, pack hash, engine version), snapshot
 (caches keyed by run hash, deletable, recomputable). Engine version is the crate version plus the
 build's git commit; a dirty tree appends `+dirty` and its runs are not shareable. Within a major
 the scenario format and edit vocabulary change only additively.
+
+Format and builds (RFC 0383): the file starts with `format = N` (`FORMAT`, now 1), raised by every
+change to the format; a build reads formats 1 to its own and refuses a later one, a missing one
+and any unknown field, each by name (ADRs 0437, 0438). The format is not in the run hash. The pack
+hash is SHA-256 of `ceteris-pack-hash 1`, the pack format and each written file's path and SHA-256
+from `manifest.json`, in path order (`ceteris_pack::manifest::pack_hash`, ADR 0439). Opening pins
+an `UNPINNED` engine or pack to the running build; a different one is a `BuildMismatch` naming
+both, and the scenario does not run; `ceteris resimulate FILE --pack DIR --out NEW` writes a copy
+pinned to this build and leaves the original untouched (ADR 0440). One golden file per released
+format, with its run hashes, is kept in `tests/fixtures/scenario-format/`
+(`tests/scenario_formats.rs`).
 
 ## Edit vocabulary and ordering
 

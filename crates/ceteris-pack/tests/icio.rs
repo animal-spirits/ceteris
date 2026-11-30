@@ -213,6 +213,23 @@ fn donor_proportions() -> Vec<f64> {
     DONOR_VA.iter().map(|v| v / 100.0).collect()
 }
 
+/// RFC 0381: an ICIO economy carries its own World Bank region, as an imputed one does; a code
+/// WDI does not classify has none.
+#[test]
+fn every_classified_country_carries_its_region() {
+    let got = run(
+        &[("AAA", "AAA"), ("CCC", "CCC"), ("ZZZ", "ZZZ")],
+        &donors(),
+        &wdi(),
+        &obs(),
+        &PLAIN,
+    );
+    assert_eq!(got["AAA"].donor, None);
+    assert_eq!(got["AAA"].region.as_deref(), Some("R1"));
+    assert_eq!(got["CCC"].region.as_deref(), Some("R2"));
+    assert_eq!(got.get("ZZZ").and_then(|e| e.region.as_deref()), None);
+}
+
 #[test]
 fn imputed_country_uses_nearest_donor() {
     let donors = donors();

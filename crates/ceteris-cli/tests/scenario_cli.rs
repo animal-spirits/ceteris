@@ -591,3 +591,30 @@ fn new_fork_edit_ensemble_effects_write_stable_tables() {
     let share = || ceteris(&["share", f, "--branch", "tariff", "--seed", "1"]).1;
     assert_eq!(share(), share(), "the run hash is stable");
 }
+
+/// Re-simulating writes a copy pinned to this build beside the file it reads (RFC 0383).
+#[test]
+fn resimulate_writes_a_pinned_copy_and_leaves_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let new = dir.path().join("s-here.toml");
+    let (f, n) = (file.to_str().unwrap(), new.to_str().unwrap());
+    let pack = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/pack-ci");
+    assert!(ceteris(&["new", f, "--pack-hash", "old", "--engine", "0.0.1+old"]).0);
+    assert!(ceteris(&["fork", f, "--from", "main", "--at", "12", "--id", "a"]).0);
+    let before = std::fs::read_to_string(&file).unwrap();
+    let (ok, out) = ceteris(&["resimulate", f, "--pack", pack, "--out", n]);
+    assert!(ok, "{out}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    let old = ceteris_run::Scenario::parse(&before).unwrap();
+    let mut s = ceteris_run::Scenario::parse(&std::fs::read_to_string(&new).unwrap()).unwrap();
+    let pack_hash = ceteris_pack::manifest::pack_hash(std::path::Path::new(pack)).unwrap();
+    assert_eq!(s.pack_hash, pack_hash);
+    assert_eq!(s.branches, old.branches);
+    assert_eq!(s.pin(&s.engine.clone(), &pack_hash), Ok(()));
+    assert!(old.clone().pin(&s.engine, &pack_hash).is_err());
+    assert!(
+        !ceteris(&["resimulate", f, "--pack", pack, "--out", n]).0,
+        "never overwrites"
+    );
+}

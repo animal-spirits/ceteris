@@ -317,47 +317,76 @@ pub fn paint(mode: Mode, p: &Provinces, cost: Option<&[f64]>, econ: Option<&View
     }
 }
 
-fn economy(mode: Mode, n: usize, v: &View) -> Painted {
-    let at = format!("tick {}", v.tick);
-    let seq = |values: Vec<f64>, unit: &str| sequential(&values, unit, None);
+/// What a moving mode maps: its title, unit and one value per pack province (NaN for none).
+/// `None` for a mode that does not move and for net exports of a local good.
+pub struct Series {
+    pub title: String,
+    pub unit: &'static str,
+    pub values: Vec<f64>,
+}
+
+pub fn series(mode: Mode, n: usize, v: &View) -> Option<Series> {
     let goods = &v.layout.goods;
     let name = |g: usize| goods.name[g].to_lowercase();
-    let (title, (fill, legend), note) = match mode {
+    let (title, unit, values) = match mode {
         Mode::Price(g) => (
             format!("Price of {}", name(g)),
-            seq(v.price_of(n, g), "x world index"),
-            format!("Buyer price over the world price index, {at}."),
+            "x world index",
+            v.price_of(n, g),
         ),
         Mode::Output(g) => (
             format!("Output of {}", name(g)),
-            seq(v.output_of(n, g), "per month"),
-            format!("At the province's market price, numeraire per month, {at}."),
+            "per month",
+            v.output_of(n, g),
         ),
         Mode::NetExports(g) if goods.is_traded(g) => (
             format!("Net exports of {}", name(g)),
-            diverging(&v.net_out_of(n, g), "per month", "in", "out"),
-            format!(
-                "Sales of the province's market less its buyers' purchases, numeraire per month, {at}."
-            ),
+            "per month",
+            v.net_out_of(n, g),
         ),
-        Mode::NetExports(g) => (
-            format!("Net exports of {}", name(g)),
-            (vec![rgba(NO_DATA); n], Vec::new()),
-            "A local good: it does not ship between provinces.".into(),
-        ),
-        Mode::Wage => (
-            "Wage".into(),
-            seq(v.wages(n), "per labour unit"),
-            format!("Numeraire per effective labour unit and month, {at}."),
-        ),
-        _ => (
+        Mode::Wage => ("Wage".into(), "per labour unit", v.wages(n)),
+        Mode::Unemployment => (
             "Unemployment".into(),
-            seq(v.unemployment(n).iter().map(|u| 100.0 * u).collect(), "%"),
-            format!("Share of the labour force not employed, {at}."),
+            "%",
+            v.unemployment(n).iter().map(|u| 100.0 * u).collect(),
         ),
+        _ => return None,
+    };
+    Some(Series {
+        title,
+        unit,
+        values,
+    })
+}
+
+fn economy(mode: Mode, n: usize, v: &View) -> Painted {
+    let at = format!("tick {}", v.tick);
+    let Some(s) = series(mode, n, v) else {
+        let Mode::NetExports(g) = mode else {
+            unreachable!("every other moving mode has a series")
+        };
+        return Painted {
+            title: format!("Net exports of {}", v.layout.goods.name[g].to_lowercase()),
+            fill: vec![rgba(NO_DATA); n],
+            legend: Vec::new(),
+            note: "A local good: it does not ship between provinces.".into(),
+        };
+    };
+    let (fill, legend) = match mode {
+        Mode::NetExports(_) => diverging(&s.values, s.unit, "in", "out"),
+        _ => sequential(&s.values, s.unit, None),
+    };
+    let note = match mode {
+        Mode::Price(_) => format!("Buyer price over the world price index, {at}."),
+        Mode::Output(_) => format!("At the province's market price, numeraire per month, {at}."),
+        Mode::NetExports(_) => format!(
+            "Sales of the province's market less its buyers' purchases, numeraire per month, {at}."
+        ),
+        Mode::Wage => format!("Numeraire per effective labour unit and month, {at}."),
+        _ => format!("Share of the labour force not employed, {at}."),
     };
     Painted {
-        title,
+        title: s.title,
         fill,
         legend,
         note,
