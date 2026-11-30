@@ -4,8 +4,13 @@
 
 ### Neural posterior estimation (#764)
 
-- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0399, ADRs 0489 and 0490). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
+- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
+
+### Free parameters of 1.0 within the cap (#805)
+
+- Spec: merchant inventory coverage (P02) is measured from US merchant wholesale inventories over sales and EIA stocks, and the sovereign spread function (P21) is estimated outside the simulation from default onsets and euro-area spreads. 1.0 counts 55 free parameters against the cap of 60 (RFC 0399, ADRs 0489 to 0491). The estimates land owner-side; the coverage values move the goldens after the kernel freeze.
+- Sources: Census Monthly Wholesale Trade Survey and the Bank of Canada and Bank of England Sovereign Default Database registered.
 
 ### Inflation expectations per currency area (#778)
 

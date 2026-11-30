@@ -1,4 +1,4 @@
-# RFC 0399. Neural posterior estimation: a mixture density network trained on one prior round
+# RFC 0400. Neural posterior estimation: a mixture density network trained on one prior round
 
 Status: accepted
 Date: 2026-11-30
@@ -41,7 +41,7 @@ flagship's calibration shows the mixture cannot fit its posteriors.
 
 Decision: A, taken under Antonio's standing rule of 2026-11-30 (decide on evidence, accept the
 recommended option, do not wait); Antonio may override.
-Row: ADR 0489
+Row: ADR 0492
 
 ### D2. How is the network trained, and how are draws kept inside the prior?
 
@@ -62,11 +62,11 @@ estimator the calibration uses, and the simulator closures B1 calls are cheap en
 pack; B is reopened by RFC if a full-pack calibration's simulation budget needs it.
 
 Decision: A, taken under the same rule, 2026-11-30; Antonio may override.
-Row: ADR 0490
+Row: ADR 0493
 
 ## Spec changes
 
-- 15.2: the NPE row names the mixture density network and its one prior round (ADR 0489,
-  ADR 0490).
+- 15.2: the NPE row names the mixture density network and its one prior round (ADR 0492,
+  ADR 0493).
 - `specs/inference/SPEC.md`: a "Neural posterior estimation" subsection under Networks (head,
   data, training, draws) and the NPE tests with their pass numbers under the test plan.
