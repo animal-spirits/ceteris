@@ -2150,3 +2150,28 @@ sections = "16"
 rows = "0447"
 topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; every P code mentioned in the spec has a row or is listed without one; `ceteris-rows check` holds the free dof in 1.0 at a ceiling that only falls, from 72 to the cap of 60 by the P9 gate](../rfcs/0387-free-parameter-count.md)"
 sections = "15.1, 17.1"
+
+[[entry]]
+rows = "0452"
+topic = "[The app opens and saves scenario files through a File menu (New, Open, Save, Save As, Re-simulate) over the platform file dialogs; a save writes the canonical text whole through a temporary file; Ctrl+N, Ctrl+O, Ctrl+S (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0453"
+topic = "[A document is unsaved when its scenario differs from the one it was opened (after pinning) or saved as; the title stars it, and New, Open and closing ask Save, Don't Save or Cancel (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0454"
+topic = "[The app autosaves into a ring of three scenario files in the platform local data folder: a changed unsaved scenario takes the oldest slot, a branch or cursor move updates the newest entry; no time or year trigger, since the file determines the run (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0455"
+topic = "[A session that did not end clean reopens the newest autosave at its branch and cursor, unsaved, with a banner; a file named by CETERIS_SCENARIO wins (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0456"
+topic = "[A scenario from another build opens read-only in the app: tree, log and branch switching, no run, fork or edit; Re-simulate writes a copy pinned to this build as a new file, never over the original, and opens it (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"

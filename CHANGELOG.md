@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Save, open and autosave in the app (#787)
+
+- The app has a File menu: New, Open, Save, Save As (Ctrl+N, Ctrl+O, Ctrl+S), over the platform's file dialogs; the scenario file is the save (RFC 0388, ADRs 0452, 0453). The title stars unsaved work, and New, Open and closing the window ask to save it. Unsaved changes are autosaved into three slots in the platform's local data folder and reopened after a crash at the branch and cursor they were left at (ADRs 0454, 0455). A scenario from another build opens read-only, and File, Re-simulate on This Build writes a copy pinned to this build as a new file (ADR 0456).
+
 ### Difference map in the app (#204 W2)
 
 - On a branch with a parent, a Difference toggle beside the economy modes shows any moving mode (price, output, net exports, wage, unemployment) as branch minus parent per province at the branch cursor: both branches run over the scenario's seeds with each member's register-prior draw shared (the runs of `ceteris effects`), on a thread of their own, newest request only. Diverging ramp of `diffmap`; a province whose members disagree on the sign is striped in ink. Picking a province adds the mean difference, its 90% bootstrap interval and the share of members agreeing on the sign.

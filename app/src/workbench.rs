@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use ceteris_core::sim::Sim;
 use ceteris_econ::EconWorld;
+use ceteris_run::Scenario;
 
 use crate::branches::Row;
 use crate::commands::BranchCommand;
@@ -27,10 +28,35 @@ pub struct Snapshot {
     pub error: Option<String>,
     /// The branch against its parent, for the difference map.
     pub pairing: Option<Pairing>,
+    /// The scenario as it stands, for saving and autosave; None if no session started.
+    pub scenario: Option<Scenario>,
+    /// Counts opens: a new value is a newly opened document.
+    pub generation: u64,
+    /// The file the document was opened from, as the open named it.
+    pub path: Option<PathBuf>,
+    /// The document came from an autosave and is unsaved from the start.
+    pub restored: bool,
+    /// Why the scenario does not run on this build (ADR 0440).
+    pub read_only: Option<String>,
+}
+
+/// What the session opens: a scenario (None for a new one), the file it came from, and for an
+/// autosave the branch and cursor it was left at.
+#[derive(Clone, Debug, Default)]
+pub struct Open {
+    pub scenario: Option<Scenario>,
+    pub path: Option<PathBuf>,
+    pub restored: bool,
+    pub at: Option<(String, u32)>,
+}
+
+enum Msg {
+    Line(String),
+    Open(Open),
 }
 
 pub struct Host {
-    lines: Sender<String>,
+    lines: Sender<Msg>,
     snapshots: Receiver<Snapshot>,
 }
 
@@ -52,14 +78,22 @@ fn hex(hash: [u8; 32]) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+struct Doc {
+    session: Session,
+    generation: u64,
+    path: Option<PathBuf>,
+    restored: bool,
+}
+
 fn snapshot(
-    session: &mut Session,
+    doc: &mut Doc,
     viewer: &dyn Fn(&Sim<EconWorld>) -> View,
     error: Option<String>,
 ) -> Snapshot {
+    let session = &mut doc.session;
     let (hash, view, view_error) = match session.view() {
         Ok(sim) => (hex(sim.state_hash()), Some(viewer(&sim)), None),
-        Err(e) => (String::new(), None, Some(e.to_string())),
+        Err(e) => (String::new(), None, Some(e)),
     };
     Snapshot {
         branch: session.branch().to_owned(),
@@ -70,47 +104,90 @@ fn snapshot(
         view,
         error: error.or(view_error),
         pairing: session.pairing(),
+        scenario: Some(session.scenario().clone()),
+        generation: doc.generation,
+        path: doc.path.clone(),
+        restored: doc.restored,
+        read_only: session.read_only_reason().map(str::to_owned),
     }
 }
 
+fn failed(error: String) -> Snapshot {
+    Snapshot {
+        branch: String::new(),
+        cursor: 0,
+        rows: vec![],
+        log: vec![],
+        hash: String::new(),
+        view: None,
+        error: Some(error),
+        pairing: None,
+        scenario: None,
+        generation: 0,
+        path: None,
+        restored: false,
+        read_only: None,
+    }
+}
+
+/// Opens a document: `build` makes the session for the scenario (None for a new one).
+fn open(
+    build: &dyn Fn(Option<Scenario>) -> Result<Session, String>,
+    o: Open,
+    generation: u64,
+) -> Result<Doc, String> {
+    let mut session = build(o.scenario)?;
+    if let Some((branch, cursor)) = &o.at {
+        session.restore(branch, *cursor)?;
+    }
+    Ok(Doc {
+        session,
+        generation,
+        path: o.path,
+        restored: o.restored,
+    })
+}
+
 impl Host {
-    /// Builds the session on the new thread and publishes its first snapshot; `wake` runs after
-    /// each publish. The thread ends when the host is dropped.
+    /// Opens `first` on the new thread and publishes its first snapshot; `wake` runs after
+    /// each publish. A later open that fails keeps the session it would have replaced. The
+    /// thread ends when the host is dropped.
     pub fn spawn(
-        build: impl FnOnce() -> Result<Session, String> + Send + 'static,
+        first: Open,
+        build: impl Fn(Option<Scenario>) -> Result<Session, String> + Send + 'static,
         viewer: impl Fn(&Sim<EconWorld>) -> View + Send + 'static,
         wake: impl Fn() + Send + 'static,
     ) -> Self {
-        let (lines, input) = channel::<String>();
+        let (lines, input) = channel::<Msg>();
         let (output, snapshots) = channel();
         std::thread::spawn(move || {
-            let mut session = match build() {
-                Ok(s) => s,
+            let mut doc = match open(&build, first, 1) {
+                Ok(d) => d,
                 Err(e) => {
-                    let _ = output.send(Snapshot {
-                        branch: String::new(),
-                        cursor: 0,
-                        rows: vec![],
-                        log: vec![],
-                        hash: String::new(),
-                        view: None,
-                        error: Some(e),
-                        pairing: None,
-                    });
+                    let _ = output.send(failed(e));
                     wake();
                     return;
                 }
             };
-            if output.send(snapshot(&mut session, &viewer, None)).is_err() {
+            if output.send(snapshot(&mut doc, &viewer, None)).is_err() {
                 return;
             }
             wake();
-            while let Ok(line) = input.recv() {
-                let error = match BranchCommand::parse(&line) {
-                    Some(cmd) => session.execute(cmd).err(),
-                    None => Some(format!("not a branch command: {line}")),
+            while let Ok(msg) = input.recv() {
+                let error = match msg {
+                    Msg::Line(line) => match BranchCommand::parse(&line) {
+                        Some(cmd) => doc.session.execute(cmd).err(),
+                        None => Some(format!("not a branch command: {line}")),
+                    },
+                    Msg::Open(o) => match open(&build, o, doc.generation + 1) {
+                        Ok(d) => {
+                            doc = d;
+                            None
+                        }
+                        Err(e) => Some(e),
+                    },
                 };
-                if output.send(snapshot(&mut session, &viewer, error)).is_err() {
+                if output.send(snapshot(&mut doc, &viewer, error)).is_err() {
                     return;
                 }
                 wake();
@@ -119,9 +196,15 @@ impl Host {
         Self { lines, snapshots }
     }
 
+    /// Replaces the session's scenario; the next snapshot carries a new generation, or the
+    /// error and the old session.
+    pub fn open(&self, o: Open) {
+        let _ = self.lines.send(Msg::Open(o));
+    }
+
     /// Sends one registry line, such as `branch.fork tariff` or `time.run-to 24`.
     pub fn send(&self, line: &str) {
-        let _ = self.lines.send(line.to_owned());
+        let _ = self.lines.send(Msg::Line(line.to_owned()));
     }
 
     /// The newest snapshot published since the last call. Never blocks.
