@@ -44,6 +44,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 - [x] RFC for O1 with the register entries (RFC 0375; no new code) (P111 and P112 only if O2 changes) checked against `spec/rows.toml`.
 - [ ] Commit `docs(inference): p9 spec and pre-registration`.
 - [x] ODD description of the model, `docs/odd.md` (Grimm et al. 2020; spec 15.7; #783); `odd_process_list_matches_the_schedule` fails when the schedule and its process list differ. Refresh the other elements at each gate.
+- [x] V5 expert face-validity protocol ([V5.md](../inference/V5.md), #782): blinded series test (Schruben 1980), five scripted mechanism sheets, verbatim record; `ceteris v5 series` and `ceteris v5 blind` make the review set. Before the first review: #831. Reviewer recruitment is the owner's.
 
 ## Branch A: `p9/derivatives` (ADRs 0096, 0111; #227)
 
