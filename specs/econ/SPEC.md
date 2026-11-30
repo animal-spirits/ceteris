@@ -1394,7 +1394,7 @@ calibrated to the target, so agreement tests nothing; "free" means nothing was f
 | GBR, hard Brexit | -0.511% (EU27 -0.105%, IRL -0.237%) | Dhingra et al.: -2.66% total, -1.44% from NTB plus tariffs | free | 2, miss: about 0.19 of the headline, about 0.36 of the like-for-like part. Removal phase P4, ADR 0272 |
 | H2 distance elasticity | -0.45 (ADR 0264) | Head and Mayer (2014): -0.89 all, -1.14 structural; the SPEC's own gate -1.1 | free | 2, miss traced to an unbuilt mechanism (iceberg legs give about -0.09 theta per class; ADR 0264). Removal phase P4, ADR 0272 |
 | H2 per class | within 2e-8 of theta | Caliendo and Parro (2015) via ADR 0023 | fitted (the model recovers its own theta; a code check, ADR 0264) | 4 (test changed by ADR 0264), passes |
-| US-China 2018, `us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I: US +6.1 points on all imports from China, China +7.6 on US exports, equal on both tariff groups since the model has two and the lists have no value weights; derivation in the file header) | USA welfare +0.003%, CHN -0.087%; pass-through proxy 0.95 | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020): near-complete pass-through, US welfare -0.04% of GDP (all 2018 tariffs and all partners, so the model's China-only case is smaller by construction) | free | 2, reported. Pass-through agrees; the US welfare sign does not. The 28 Oct values (pass-through 0.97, US welfare -0.04%) came from a shock file that was never committed and cannot be recovered, so they are not comparable. The proxy is China's buyer-price change, not an origin-specific import price. Owner 2026-11-06: the sign stays a report-only tier-2 note, not tuned; revisit at the P5a gate (services trade, ADR 0168, and the split price rule). #684 fit (2026-11-29): USA +0.0044%, wrong sign; classified by the decomposition of RFC 0370 (ADR 0416), pinned by `us_china_2018_record_is_the_wrong_sign_miss`, owner Antonio |
+| US-China 2018, `us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I: US +6.1 points on all imports from China, China +7.6 on US exports, equal on both tariff groups since the model has two and the lists have no value weights; derivation in the file header) | USA welfare +0.003%, CHN -0.087%; pass-through proxy 0.95 | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020): near-complete pass-through, US welfare -0.04% of GDP (all 2018 tariffs and all partners, so the model's China-only case is smaller by construction) | free | 2, reported. Pass-through agrees; the US welfare sign does not. The 28 Oct values (pass-through 0.97, US welfare -0.04%) came from a shock file that was never committed and cannot be recovered, so they are not comparable. The proxy is China's buyer-price change, not an origin-specific import price. Owner 2026-11-06: the sign stays a report-only tier-2 note, not tuned; revisit at the P5a gate (services trade, ADR 0168, and the split price rule). #684 fit (2026-11-29): USA +0.0044%, wrong sign; classified by the decomposition of RFC 0372 (ADR 0416), pinned by `us_china_2018_record_is_the_wrong_sign_miss`, owner Antonio |
 | x10 border | panic above | none in P2's range | free | reported; P5a (RFC 0286 and the write-off fix, #216) |
 
 Misses of the two tier-2 rows named P4 stay recorded until the P4 gate rerun. No gain, friction or
@@ -1687,6 +1687,19 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
   with tariffs per pair, 1e-6). If a class misses, work stops and the estimates go to the owner.
   The earlier control, ln distance (CEPII population-weighted), is printed as a diagnostic: it
   leaves the costs the model puts on near agreement partners in the tariff coefficient.
+- H2 held-out checks after the per-class s_c fit (ADR 0415, #707; `ceteris_calibrate::held_out`),
+  on the model's data-state pair values against the pack's 2000 BACI flows. Tolerances fixed before
+  any result was read. (a) Theta recovery on ln distw: PPML of each class's flows valued at what the
+  importer pays on ln(1 + tariff) and ln distw (CEPII population-weighted), exporter x good and
+  importer x good effects, foreign pairs with a distw, unordered-pair clusters; theta_c is recovered
+  when minus the tariff coefficient lies within max(2 pair-clustered s.e., 1% of theta_c). Gated for
+  classes 0 and 1 (the classes ADR 0272 D4 names); classes 2 to 4 are reported. A gated miss stops
+  work and goes to the owner. (b) Eaton and Kortum (2002) six distance intervals, in miles
+  [0, 375), [375, 750), [750, 1500), [1500, 3000), [3000, 6000), [6000, inf) at 1.609344 km: per
+  class, PPML of the class's pair value on the dummies of every populated interval but the first,
+  exporter and importer effects, pair-clustered; an interval coefficient of the model is within when
+  it lies within 2 data s.e. of the data's, the same regression on the data flows. Reported against
+  the log form, not gated; the count within is recorded with each refit.
 - 100 years (1,200 ticks) of the default run on the full pack without violation.
 - Budgets (19.2, M4 Pro): demand 10 ms, production and labour 12 ms, markets 2 ms, trade 30 ms
   per tick; criterion benchmarks in CI with the 20% regression gate.

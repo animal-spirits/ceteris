@@ -1,4 +1,4 @@
-# RFC 0370. US-China 2018 welfare sign: decompose before classifying
+# RFC 0372. US-China 2018 welfare sign: decompose before classifying
 
 Status: proposed
 Date: 2026-11-30

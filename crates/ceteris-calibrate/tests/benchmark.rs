@@ -42,6 +42,57 @@ const EU27: [&str; 27] = [
     "SWE",
 ];
 
+/// RFC 0350 bands for GBR welfare, 0.5x to 1.5x of Dhingra et al. 2017's headline, as (low, high).
+const HARD_BREXIT_BAND: (f64, f64) = (-0.04, -0.0133);
+const SOFT_BREXIT_BAND: (f64, f64) = (-0.02, -0.0067);
+
+fn in_band(x: f64, (lo, hi): (f64, f64)) -> bool {
+    (lo..=hi).contains(&x)
+}
+
+/// RFC 0370: the bands include Dhingra et al.'s future-integration term, which the shock files
+/// omit. The source's own like-for-like soft value (NTB only, C7) lies outside the soft band and
+/// the hard one (NTB plus tariff) inside, so the soft miss is a mapping miss by construction.
+#[test]
+fn brexit_bands_are_not_like_for_like() {
+    let (soft_like, hard_like) = (-0.0053, -0.0131 - 0.0013);
+    assert!(!in_band(soft_like, SOFT_BREXIT_BAND));
+    assert!(in_band(hard_like, HARD_BREXIT_BAND));
+}
+
+/// RFC 0370 D1 A: each Brexit shock file carries Dhingra et al.'s "No Future EU Integration"
+/// term (Table 4): every ordered intra-EU27 pair's tau falls by 5.63% (soft) and 12.65% (hard).
+#[test]
+fn brexit_shocks_carry_the_integration_term() {
+    for (name, factor) in [
+        ("brexit-soft.shocks", 0.9437),
+        ("brexit-hard.shocks", 0.8735),
+    ] {
+        let text = std::fs::read_to_string(data(name)).unwrap();
+        let mut codes: Vec<String> = EU27.map(String::from).to_vec();
+        codes.push("GBR".into());
+        let shocks = shock::parse(&text, &codes, N_GOODS).unwrap();
+        let gbr = codes.len() - 1;
+        let mut pairs: Vec<(usize, usize)> = shocks
+            .iter()
+            .filter_map(|s| match *s {
+                Shock::Ntb {
+                    exporter,
+                    importer,
+                    factor: f,
+                } if f == factor => {
+                    assert!(exporter != gbr && importer != gbr, "{name}");
+                    Some((exporter, importer))
+                }
+                _ => None,
+            })
+            .collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        assert_eq!(pairs.len(), EU27.len() * (EU27.len() - 1), "{name}");
+    }
+}
+
 fn data(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data/benchmark")
@@ -731,6 +782,64 @@ fn eu27(pack: &Path, base: &Outcome, w: &[f64]) -> f64 {
 }
 
 #[test]
+fn theta_spread_is_max_over_min_of_class_thetas() {
+    let class = [0, 0, 1, 2];
+    let theta = [2.9, 2.9, 9.0, 16.9];
+    let s = benchmark::theta_spread(&theta, &class, &[0, 1, 2, 3]);
+    assert!((s - 16.9 / 2.9).abs() < 1e-15);
+    assert!(s >= benchmark::THETA_SPREAD_MIN);
+    assert!(benchmark::theta_spread(&theta, &class, &[0, 1]).is_nan());
+    assert!(benchmark::theta_spread(&[0.0, 5.0], &[0, 1], &[0, 1]).is_nan());
+}
+
+#[test]
+fn a_base_that_is_not_stationary_scores_no_band() {
+    assert!(benchmark::base_scorable(1.6e-7).is_ok());
+    // the E3 base of #667: 4.9999 against 1.6e-7 under the default rule
+    let e = benchmark::base_scorable(4.9999).unwrap_err();
+    assert!(e.contains("not stationary"), "{e}");
+    assert!(benchmark::base_scorable(f64::NAN).is_err());
+}
+
+/// RFC 0350 PPML theta spread: the run's thetas by class, from the pack alone (no solver run).
+#[test]
+#[ignore = "pack-gated; needs CETERIS_PACK"]
+fn ppml_theta_spread_meets_the_rfc_0350_band() {
+    let Some(pack) = pack() else { return };
+    let world = benchmark::world(&pack, &[], anchor()).unwrap();
+    let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
+    let class: Vec<usize> = world
+        .trade()
+        .theta_class
+        .iter()
+        .map(|&c| usize::from(c))
+        .collect();
+    let traded: Vec<usize> = (0..N_GOODS).filter(|&g| TRADED[g]).collect();
+    let s = benchmark::theta_spread(&theta, &class, &traded);
+    eprintln!(
+        "PPML theta spread {s:.3} (band >= {})",
+        benchmark::THETA_SPREAD_MIN
+    );
+    assert!(s >= benchmark::THETA_SPREAD_MIN, "spread {s}");
+}
+
+/// Scores the base of the chosen price rule: under `CETERIS_PRICE_ANCHOR=e3` the base is not
+/// stationary (#561, owner Antonio), so this test pins that verdict; under the default rule it
+/// asserts the base is scorable. Change the E3 arm only when E3's base settles.
+#[test]
+#[ignore = "pack-gated solver run; nightly job"]
+fn base_scorability_is_reported_per_price_rule() {
+    let Some(pack) = pack() else { return };
+    let verdict = benchmark::base_scorable(base(&pack).max_dlnp_last);
+    eprintln!("base scorable: {verdict:?}");
+    if std::env::var(benchmark::ANCHOR_VAR).as_deref() == Ok("e3") {
+        assert!(verdict.is_err(), "E3 base settled: score its bands");
+    } else {
+        verdict.unwrap();
+    }
+}
+
+#[test]
 #[ignore = "pack-gated solver run; nightly job"]
 fn japan_loses_from_costlier_borders() {
     let Some(pack) = pack() else { return };
@@ -763,6 +872,11 @@ fn eu_loses_from_soft_brexit() {
     );
     assert!(eu <= 0.0, "EU27 welfare {eu}");
     assert!(gbr < 0.0, "GBR welfare {gbr}");
+    // RFC 0370 pin: a fit that brings soft Brexit into its band updates the study
+    assert!(
+        !in_band(gbr, SOFT_BREXIT_BAND),
+        "GBR soft {gbr} now in band"
+    );
 }
 
 /// ICIO countries with |ACR| above 1e-4 and finite welfare and ACR, as (welfare, ACR) pairs.
@@ -991,6 +1105,12 @@ fn benchmark_cases_are_reported() {
         w[country(&pack, "IRL")],
         hard.max_dlnp_last
     );
+    // RFC 0370 pin: a fit that brings hard Brexit into its band updates the study
+    let gbr = w[country(&pack, "GBR")];
+    assert!(
+        !in_band(gbr, HARD_BREXIT_BAND),
+        "GBR hard {gbr} now in band"
+    );
 
     // the run may stop on a panic in the model rather than an invariant violation
     let x10 = std::panic::catch_unwind(|| run(&pack, "border-10.shocks"));
@@ -1036,7 +1156,7 @@ fn us_china_2018_is_reported() {
     let (d_chn, d_usa) = (mean_dlnq(chn), mean_dlnq(usa));
     let d = welfare_terms(base, &shocked, usa);
     eprintln!(
-        "US-China 2018 USA terms (RFC 0370): d ln I {:e}, traded price term {:e}, local price term \
+        "US-China 2018 USA terms (RFC 0372): d ln I {:e}, traded price term {:e}, local price term \
          {:e}, rest-of-world d ln I {:e}, import share of income {:e}, third-country terms of trade \
          (d ln I - d ln I_row) x imports {:e}",
         d.dln_income,
@@ -1050,7 +1170,7 @@ fn us_china_2018_is_reported() {
     assert_eq!(
         verdict(w[usa]),
         recorded["verdict"].as_str().unwrap(),
-        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0370"
+        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
     );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
@@ -1080,7 +1200,7 @@ fn us_china_record() -> serde_json::Value {
         .unwrap()
 }
 
-/// The pieces of `benchmark::welfare` for country `c` (RFC 0370): d ln I, the Omega-weighted
+/// The pieces of `benchmark::welfare` for country `c` (RFC 0372): d ln I, the Omega-weighted
 /// buyer-price terms over traded and local goods, d ln I of every other country together, and
 /// the country's imports (traded absorption off its home share) over its base income.
 struct Terms {
@@ -1122,7 +1242,7 @@ fn welfare_terms(base: &Outcome, shocked: &Outcome, c: usize) -> Terms {
     }
 }
 
-/// RFC 0370 pin: the recorded US-China 2018 result (#684 fit) is a wrong-sign miss of the RFC
+/// RFC 0372 pin: the recorded US-China 2018 result (#684 fit) is a wrong-sign miss of the RFC
 /// 0350 band, owned by Antonio. A pack rescore whose verdict differs fails
 /// `us_china_2018_is_reported` and updates the record and the RFC.
 #[test]

@@ -950,7 +950,7 @@ policy = "bundle-aggregates"
 reason = "Eurostat data reusable for any purpose with attribution, for EU, EFTA and candidate countries"
 checked = 2026-10-31
 confidence = "high"
-notes = "Indicators: local units, wages and salaries, persons employed, investment; no VA. 2000 is present, coverage by country and division not yet checked. NACE Rev 1.1 divisions equal ISIC Rev 3.1 divisions. Non-EU country data in Eurostat is non-commercial; this table has none."
+notes = "Indicators: local units, wages and salaries, persons employed, investment; no VA. Coverage measured 2026-11-01 on the pinned file (RFC 0283, ADR 0287): 2000 has no manufacturing cells for DK, CZ, HU, NO, BG, SI, and 0.20 (FI) and 0.25 (PT) of cells. Gap resolution per country. Imputed from the nearest year of this file, year recorded in the ADR 0275 row flag: HU 2001 (0.96 of cells), NO 2003 (1.00 persons employed), CZ 2004 (0.78), PT 2002 (0.79). Fetched from another source: FI from statfin-12bd (2000). No census seed, imputed from DOSE 2000 province rows plus plant seeds (ADR 0275 seedless country): DK and SI (one NUTS 2 region each under NUTS 2006, so no spread in any year) and BG (absent 1995 to 2007). HU row totals imputed from DOSE 2001 manufacturing rows scaled to the ICIO 2000 national total (DOSE 2000 HU is empty). Missing cells in all imputed countries start from the DOSE row share. NACE Rev 1.1 divisions equal ISIC Rev 3.1 divisions. Non-EU country data in Eurostat is non-commercial; this table has none."
 
 [[source]]
 id = "statfin-12bd"

@@ -887,3 +887,35 @@ fn class_fit_recovers_known_per_class_scales() {
         class0.data
     );
 }
+
+/// ADR 0415 held-out checks run at a fitted trial: with the data made by the model itself at the
+/// fitted state, the interval profiles are the data's and every class reports a finite theta.
+#[test]
+fn held_out_checks_run_at_a_fitted_trial() {
+    let w = world();
+    let nu_group = [0.15, 0.6, 0.35, 0.0, 0.0];
+    let (nu_target, data_flows) = known(&w, 0.4, &nu_group);
+    let t = Targets {
+        theta_fit: false,
+        nu_target: &nu_target,
+        icio: &w.icio,
+        theta_class: &w.class,
+        ln_d: &w.ln_d,
+        gravity: &w.gravity,
+        data_flows: &data_flows,
+    };
+    let fit =
+        epsilon::fit_epsilon_at(&w.inp, &t, 0.4, Limits::default(), None, &mut quiet()).unwrap();
+    let n = w.inp.n_countries();
+    let data = epsilon::PackData {
+        ln_d: w.ln_d.clone(),
+        gravity: w.gravity.clone(),
+        data_flows: data_flows.clone(),
+        tariff: (0..n * n * 2).map(|k| 0.01 * (k % 5) as f64).collect(),
+        tariff_group: (0..w.class.len()).map(|g| g % 2).collect(),
+    };
+    let h = epsilon::held_out_checks(&w.inp, &t, &fit.trial, &data, Limits::default()).unwrap();
+    assert!(!h.theta.is_empty() && h.theta.iter().all(|c| c.theta.is_finite()));
+    assert!(!h.intervals.is_empty());
+    assert!(h.json().compact().contains("theta_recovery"));
+}
