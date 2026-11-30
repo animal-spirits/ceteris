@@ -28,6 +28,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Holdings matrix | (holder class, instrument) | `i128` | minor units | IMF CPIS, ECB SHS, US TIC (research pack, 9.14) |
 | Transactions-flow matrix | (country, sector, flow) | `i128` | minor units per tick | Built by the tick from journal postings, not initialized |
 | Regime | country | enum | n/a | Ilzetzki, Reinhart and Rogoff de facto classification (9.2) |
+| Expected inflation pi^e_a, last index I_a | currency area | `f64` | per month, index | 0 and the area's base index at t0 (ADR 0484) |
 | Policy rate, neutral-rate filter state | central bank | `f64`, small struct | per year | Policy-rate series; initial r* from published HLW estimates (ADRs 0176, 0182) |
 | Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
 | Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Government revenue statistics (9.6) |
@@ -109,6 +110,26 @@ financier, conserved exactly per currency (test `bop_money_conserved_per_currenc
 with the financier at parity from reserves until they break (ADR 0210); unions share one q.
 Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. Under the anchoring expectation a policy-rate rise lowers e_c on impact and keeps lowering it along the differential (ADR 0228's "appreciates on impact" needs the heuristics of 12.2; test `a_policy_rate_rise_moves_the_rate_along_the_differential`). Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
+
+**Expectations (8.2, 12.2; ADRs 0019, 0484 to 0488; RFC 0398).** One expected inflation per
+currency area a of the currencies layer (a country's own currency or its union's), updated
+after T4: `pi^e_a <- pi^e_a + g_a (ln(I_a,t / I_a,t-1) - pi^e_a)`, I_a the 12.2 index over the
+area's countries (buyer prices weighted by base consumption, local goods at p_c, ADR 0284).
+Price and wage rules in a country read its area's pi^e. The gain follows the area's coarse
+Ilzetzki, Reinhart and Rogoff class at the tick (Regime): classes 3, 4 and 6 take g_f (P45,
+fitted once outside the model to the median one-year CPI expectation of the Philadelphia Fed
+SPF and the ECB SPF, 2000:Q1 to 2010:Q4, within P45's prior, ADR 0486); classes 1 and 2 set
+pi^e_a to the anchor area's pi^e (a basket or an anchor outside the model takes g_f); class 5
+takes a gain read from Cagan (1956) at the build, registered as literature, and g_f until then
+(ADR 0485). A regime change switches the rule and keeps the current pi^e_a. With the currencies
+layer off there is one area, the world, and the update is the P2 rule bit for bit. One
+heuristic per expectation: Brock and Hommes (1997) switching (P19) is out of 1.0 unless an
+ablation on the 15.7 scores shows a gain (ADR 0488). The survey check (ADR 0487): on 2011:Q1 to
+2018:Q4, the Coibion and Gorodnichenko (2015) regression of the four-quarter ex-post error on
+the quarterly revision, run on the surveys and on the model's US and euro-area pi^e of a K = 32
+ensemble sampled quarterly; the model's pooled coefficient must lie in the survey
+coefficient's 90% interval (Newey-West, four lags). Report-only until P9 (RFC 0314 D3). No new
+system: the update stays where ADR 0019 put it. Built with P5a after the freeze (#629).
 
 **Banks and contagion (9.11).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
@@ -214,6 +235,9 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing | `policy_rate_shock_has_plausible_signs_and_lags` |
 | P5b HANK | responses within band of the reference given matched MPCs | per Branch H, fixed before running | `responses_match_hank_given_matched_intertemporal_mpcs` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
+| One area nests P2 | with the currencies layer off, the per-area expectation equals the world-wide rule | bit | `one_currency_area_expectation_equals_the_p2_rule` |
+| Areas separate | an area's pi^e moves only with its own index, and a peg's equals its anchor's | exact | `area_expectations_follow_their_own_index_and_pegs_their_anchor` |
+| Survey check | model CG coefficient inside the survey's 90% interval, 2011 to 2018 | report-only until P9 | `expectations_pass_the_coibion_gorodnichenko_check` (ADR 0487) |
 
 Tolerances marked "per Branch H" and "per Branch K" are fixed in writing before the first run;
 none changes after seeing results without an RFC (development laws).
@@ -223,6 +247,7 @@ none changes after seeing results without an RFC (development laws).
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
 | P35 | Taylor-rule coefficients; intercept is the 2000 initial r* | Inflation above 1, output positive | literature, calibrated |
+| P45 | Expectation gain by regime class (ADR 0485): g_f for floats, Cagan (1956) for class 5 | 0.004 to 0.65 per month, start 0.006 | data (g_f, ADR 0486), literature |
 | P37 | Consumption propensity m, wealth correction lambda, target wealth ratio | spec/17 | calibrated to intertemporal MPCs |
 | P10 | Depreciation by asset class (range widened to 1 to 35%, ADR 0204) | PWT rates | data |
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |
@@ -257,6 +282,9 @@ demand system collapses to Koijen and Yogo (2019, 2020).
 - Golden: finance-on 120-tick scenario with its hash file under `tests/golden/`; one golden move
   per branch, each a reviewed commit that says re-bless and why; Branch E first.
 - Gates: P5a and P5b recorded in `tests/perf/p5a-gate.md` and `tests/perf/p5b-gate.md`.
+- Expectations (ADRs 0484 to 0488): the two invariant tests above on the CI pack with the
+  currencies layer on and off; the gain fit is a calibration tool run owner-side on the survey
+  files, its output and the survey-check report recorded in `docs/calibration-tolerances.md`.
 - Validation (reported, asserted at P9): the 9.14 targets and 9.13 crisis frequencies against
   Laeven and Valencia (2018), Cruces and Trebesch haircuts, PWT investment paths, HLW estimates.
 - Benchmarks: tick cost of each system against 19.2 before each branch merges; the 19.2 finance

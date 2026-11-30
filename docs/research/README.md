@@ -11,6 +11,8 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-11-30 | [Cutting 1.0 free parameters to the cap: evidence for P02 and P21](free-dof-cut-2026-11-30.md) | #805; Census wholesale inventories over sales and EIA stocks for P02; BoC-BoE default onsets and De Grauwe-Ji union spreads for P21; RFC 0399, ADRs 0489 to 0491 |
+| 2026-11-30 | [Inflation expectations per currency area: rule, gain and survey sources](expectations-per-area-2026-11-30.md) | #778; ECB SPF reusable with attribution, Philadelphia Fed SPF all rights reserved (closed-source-only), BLS CPI public domain; RFC 0398, ADRs 0484 to 0488 |
 | 2026-11-30 | [Network-crate spike: burn, candle or an in-tree network](network-crate-spike-2026-11-30.md) | #764; all three deterministic across runs and 1/3/4 threads, licences pass; ranking (crates, build, lines) picks in-tree: 1 crate vs 152 (burn) and 129 (candle); RFC 0379, ADRs 0427, 0428 |
 | 2026-11-30 | [Balanced-growth spike: labour step against the moving reference](balanced-growth-spike-2026-11-30.md) | #211; path solver broke Walras (pops paid 1/(1+n)^t of wages), fixed; after the fix tau 2 ticks frictionless, lag 0.5% at 0.25%/month: go; RFC 0376, ADR 0421 |
 | 2026-11-30 | [Border x10 on the fixture is a knife-edge](x10-knife-edge-2026-11-30.md) | #673, #694 run 3; 7 of 18 neighbouring fixture states pass E3 x10, 1 money unit flips it; cause: dust at the island's dead markets (ADR 0341 trap) sets the E3 gap to +/-2; PPP spike 10 of 18; x10 numbers need an ensemble |

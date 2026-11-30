@@ -1,8 +1,8 @@
-# RFC 0399. Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy
+# RFC 0401. Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy
 
 Status: accepted
 Date: 2026-11-30
-Design sections: 15.2; ADR 0053; ADR 0484; ADR 0485; `specs/inference/SPEC.md` (Discrepancy, NPE)
+Design sections: 15.2; ADR 0053; ADR 0492; ADR 0493; `specs/inference/SPEC.md` (Discrepancy, NPE)
 Release: 1.0 (P9 Branch B1, #764)
 Research: none (the methods are the cited literature; the first run is recorded in the SPEC)
 
@@ -42,9 +42,9 @@ their discrepancy bands.
 
 Decision: A, taken under Antonio's standing rule of 2026-11-30 (decide on evidence, accept the
 recommended option, do not wait); Antonio may override.
-Row: ADR 0486
+Row: ADR 0494
 
 ## Spec changes
 
-- 15.2: the NPE row says it carries the Kennedy-O'Hagan discrepancy (ADR 0486).
+- 15.2: the NPE row says it carries the Kennedy-O'Hagan discrepancy (ADR 0494).
 - `specs/inference/SPEC.md`: a Discrepancy item under NPE, and two tests with their pass numbers.

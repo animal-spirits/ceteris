@@ -87,7 +87,25 @@ with a SHA-256 digest of their floats.
   (`ceteris_trade::market::Markets<T>`, ADR 0475): storage, origin and local clearing, the
   rationing fill ratios and both price rules, each branch (unrationed or short, rationing class,
   floor, clip) held at its primal outcome; trade parameters enter as constants until read
-  through the seed list.
+  through the seed list. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
+  run starts from a release world lifted, every float a constant and both shadows empty
+  (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
+  (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
+  cells, capital, currencies, disease, the price anchor, partial adjustment); T4 repricing and
+  the expectation update are generic, and so is E1: the labour targets under the input cap,
+  read through the goods shadow, the wage rule or the frictionless clearing wage, the
+  employment allocation and notional employment. Fixed-order sums keep their values bit for bit
+  and add the tangents in order (`Real::fixed_sum`). E2 is generic: output capped by
+  capacity and traded stocks, the same-tick chain, and the province tasks' sales, wages,
+  input use and local draws. Each task records its money, goods and income tangents and posts
+  them to the shadows after every task, in province order. A quantity whose value release
+  computes another way (a ledger difference, a floor rounded down) keeps those bits and the
+  tangents of its formula (`Real::with_value`). The chain's fills are those of the values. Their
+  tangents come from the implicit function theorem on the pieces at the fills
+  (`local::fill_tangents`): each fill strictly between 0 and 1 is tight (its users' uncovered
+  need equals the output left for it, within `local::TIGHT`), and a singular Jacobian holds
+  the fills. A gradient run refuses a fill that stops above its balance (#854). A wage bill's
+  split among pops carries tangents in proportion to effective labour.
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
@@ -163,7 +181,7 @@ independent units (members, simulations, folds), combined in index order. Initia
 minibatch order come from named `ceteris_core::rng` streams. The choice is reopened by RFC when
 a layer would take the module past 2,000 lines, with candle as the default candidate (ADR 0428).
 
-### Neural posterior estimation (`npe`; ADR 0484, ADR 0485; #764)
+### Neural posterior estimation (`npe`; ADR 0492, ADR 0493; #764)
 
 A mixture density network (Bishop 1994) estimates `p(theta | x)` from one round of simulations
 drawn from the uniform prior (amortised; Papamakarios and Murray 2016, without their proposal
@@ -182,7 +200,7 @@ correction since the proposal is the prior).
   lower held-out loss, or at 1000, and keeps the weights of the lowest. Initial weights: Glorot
   uniform from stage 2, biases 0. Defaults are the `sbi` package's for its MDN: two hidden layers
   of 50, 10 components, rate 5e-4.
-- **Discrepancy** (ADR 0486). With `noise`, each simulated summary `k` gains a Gaussian error of sd
+- **Discrepancy** (ADR 0494). With `noise`, each simulated summary `k` gains a Gaussian error of sd
   `sqrt(V_obs,k + V_md,k)` (`Target::scale`, the ABC distance scale) before standardising, drawn
   from stage 4, index `i`: the posterior is then the Kennedy-O'Hagan one with that known
   discrepancy (ADR 0053's robust variant).

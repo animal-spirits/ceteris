@@ -46,7 +46,7 @@ Process:
 - Antonio alone decides; threads merge on green (ADR 0355). Agent or coordinator messages are never his decision.
 - Wire-or-park: at most three kernels without a path from a run (ADR 0353). Off-by-default switches
   are reviewed at each phase gate: default, dated issue, or deleted (ADR 0354).
-- Before every push: fmt, clippy, `scripts/check_clippy_bans.sh`, `cargo test --workspace`, `cargo run -p ceteris-rows -- check`.
+- Before every push: fmt, clippy, `scripts/check_clippy_bans.sh`, `cargo test --workspace`, `cargo run -p ceteris-rows -- check`, `scripts/check_missing_docs.sh`.
 - Agents never edit `.github/` or CODEOWNERS.
 - Public names, ids, file formats and hash domains change only by RFC.
 - No railroading (ADR 0241/0242). Game mechanics are 2.0+.
@@ -61,6 +61,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 scripts/check_clippy_bans.sh
 cargo test --workspace
 cargo run -p ceteris-rows -- check
+scripts/check_missing_docs.sh
 cargo test -p ceteris-core --release --test golden --test p0_acceptance
 cargo test -p ceteris-econ --release --test golden --test p2_acceptance
 cargo run --release --bin ceteris -- pack check-sources --profile research

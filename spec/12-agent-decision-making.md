@@ -15,7 +15,9 @@ Decisions are made in tiers of increasing cost and decreasing frequency: cheap b
 
 Agents forecast prices, wages and demand using a set of simple heuristics (adaptive, trend-following, anchoring to a long-run mean) and switch between them by recent forecasting performance, the heuristic-switching model of Brock and Hommes (1997), whose parameters have laboratory estimates (Anufriev and Hommes 2012). The intensity of choice controls how quickly agents herd onto the best-performing rule, a known source of endogenous cycles.
 
-The inflation that the price and wage rules expect (ADR 0019) is that of a world price index over the buyer prices of all goods, weighted by base consumption, local goods included at their country's price level p_c (ADR 0284).
+The inflation that the price and wage rules expect (ADR 0019) is the currency area's: an adaptive expectation on a price index over the buyer prices of all goods in the area's countries, weighted by base consumption, local goods included at their country's price level p_c (ADR 0284); with the currencies layer off there is one area, the world (ADR 0484). Its gain follows the area's coarse de facto regime class: floating areas take a gain fitted once to the Philadelphia Fed and ECB Surveys of Professional Forecasters, 2000 to 2010, pegged areas take their anchor area's expectation, and freely falling areas take a literature gain from Cagan (1956) (ADRs 0485, 0486). The rule is checked against survey expectations by the error-on-revision regression of Coibion and Gorodnichenko (2015) on 2011 to 2018 (ADR 0487).
+
+Heuristic switching stays out of 1.0 unless an ablation on the out-of-sample scores of 15.7 shows a gain; until then each expectation in the model uses one heuristic (ADR 0488).
 
 ### 12.3 State planner (Tier 1a)
 

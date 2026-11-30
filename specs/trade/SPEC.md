@@ -906,7 +906,7 @@ collapse ADR 0090 places beyond P2's range.
 |---|---|---|---|
 | P01 | Trade elasticity theta_g per traded good, in classes (ADRs 0018, 0023 and 0101) | 2.91 to 16.91, the range of the class values (widened from 4 to 8, ADR 0018; from 2.62 to 10.57, ADR 0101). Values: class 0 (food; chemicals and metals) 2.91, class 1 (machinery, electronics and vehicles) 4.14, class 2 (agriculture; light manufacturing) 7.68, class 3 (coal and other mining) theta_2 fitted inside 13.53 +- 2 s.e. (ADRs 0408, 0409; the pack table records the literature 13.53), class 4 (crude oil, gas and refined fuels) 16.91 (the joint theta of fuels and coal), derived by the ADR 0023 rule from the OECD concordance: Caliendo and Parro (2015, Table 1 p. 18, 99% sample) sector estimates with Auto and Other Transport at 8.22 as in the authors' replication vector (ADR 0023, Amendment 2026-10-29), harmonic means over each good's HS lines with 2000 BACI trade weights (9.11, 17.64, 13.53, 2.62, 7.46, 3.00, 4.14 for goods 0 to 6), grouped into the fewest classes within a factor 1.5, each at the harmonic mean over its lines, after which good 2 is split off (ADR 0408; the pack build's `model_classes`); local goods 0. Direct PPML estimates recorded as diagnostics, ADR 0022 | Literature |
 | P150 | Theta scale, multiplies every theta_g where the kernel is built (ADR 0101) | 1; tariff experiments report the lane {0.6, 1, 1.4} until direct estimates replace the literature values | Free (experiment lane) |
-| P02 | Inventory target coverage s_g | 1 to 6 months by good, start: agriculture 3, oil and gas 1, coal and mining 2, food 2, manufactures 2; local goods 0 | Free |
+| P02 | Inventory target coverage s_g | Measured (ADR 0489): mean 2000 to 2010 inventories over monthly sales of US merchant wholesalers by the good's NAICS kinds of business, EIA stocks over use for goods 1 and 2; local goods 0 by construction. Until the values land: agriculture 3, oil and gas 1, coal and mining 2, food 2, manufactures 2 | Data |
 | P03a | kappa1 | 0.01 to 0.5 per month, start 0.05 (prior widened from 0.05 by owner decision, for stability; start 0.02, then 0.05 by owner decision 2026-10-24 so the expectation loop of ADR 0019 passes V1, MIGRATION Task 6) | Free |
 | P03b | kappa2 | 0 to 0.5 per month, start 0: inventory term off, inventories untargeted in P2 (prior widened from 0.05 by owner decision) | Free |
 | P03c | Price and wage step clip c_max, on the gap terms only (pi^e passes through, ADR 0106) | 0.1 log points per month; every tick it binds is counted per market and per wage (`clip_ticks` in `run_prices` and `run_wages`) | Free (numerical) |
@@ -1165,8 +1165,10 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   With the masses and the nu fit (2026-10-30, ADR 0097): the 300 pack fits nu but its calibration
   fails in pass 3's Sinkhorn (100,000 sweeps, residual 4.2e-5); no count is proposed.
 - Expectations are adaptive only in P2 (S04): one pi^e for the numeraire area (ADR 0019); price
-  sourcing still uses posted prices (naive). Heuristic switching (12.2, P19) arrives with the
-  expectations module.
+  sourcing still uses posted prices (naive). With P5a the expectation becomes one per currency
+  area with a gain by regime class (`specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
+  Heuristic switching (12.2, P19) stays out of 1.0 unless an ablation shows an out-of-sample
+  gain (ADR 0488).
 - Freight capacity and endogenous freight rates (8.4) are P8.
 - Storage parameters (ADR 0091, DESIGN 17 P56, P144 to P146) are weakly sourced: delta_g and the
   physical part of k_g rest on 1995 and 2017 extension rates, post-2008 tank and warehouse rents

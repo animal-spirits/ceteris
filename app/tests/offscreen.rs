@@ -156,7 +156,7 @@ fn fills_take_feature_colours_and_pick_feature_ids() {
         eprintln!("skipping: no wgpu adapter");
         return;
     };
-    let mut map = Map::new(&device, &queue, &two_squares(), None, &[0, 1]);
+    let mut map = Map::new(&device, &queue, &two_squares(), None, None, &[0, 1]);
     map.set_colours(&queue, Layer::Provinces, &[RED, BLUE]);
     let camera = camera();
     let target = map
@@ -195,7 +195,7 @@ fn the_globe_shows_the_near_side_only() {
         .iter()
         .map(|xy| xy.map(|v| 0.5 + (v - 0.5) / PATCH))
         .collect();
-    let mut map = Map::new(&device, &queue, &fill, None, &[0, 1]);
+    let mut map = Map::new(&device, &queue, &fill, None, None, &[0, 1]);
     map.set_colours(&queue, Layer::Provinces, &[RED, BLUE]);
     // The disc fills the viewport; centred on feature 0 (x 0.25), feature 1 (x 0.75) is behind.
     let mut camera = Camera {
@@ -230,7 +230,14 @@ fn borders_follow_ids_and_counties_pick() {
         ..Style::default()
     };
     for (countries, edge_strength) in [([0, 0], 0.35), ([0, 1], 0.85)] {
-        let mut map = Map::new(&device, &queue, &provinces, Some(&counties), &countries);
+        let mut map = Map::new(
+            &device,
+            &queue,
+            &provinces,
+            Some(&counties),
+            None,
+            &countries,
+        );
         map.set_colours(&queue, Layer::Provinces, &[RED, RED]);
         let target = map
             .render(&device, &queue, [100, 100], &camera, style, None)
@@ -250,6 +257,7 @@ fn borders_follow_ids_and_counties_pick() {
             Picked {
                 province: Some(0),
                 county: Some(0),
+                disputed: None,
             }
         );
         assert_eq!(
@@ -266,7 +274,7 @@ fn county_fill_replaces_province_colours() {
         return;
     };
     let (provinces, counties) = neighbours();
-    let mut map = Map::new(&device, &queue, &provinces, Some(&counties), &[0, 0]);
+    let mut map = Map::new(&device, &queue, &provinces, Some(&counties), None, &[0, 0]);
     map.set_colours(&queue, Layer::Provinces, &[RED, RED]);
     map.set_colours(&queue, Layer::Counties, &[BLUE, RED, BLUE]);
     let camera = camera();
@@ -288,7 +296,7 @@ fn selection_and_origin_outline_inside_the_edge_and_hover_lightens() {
         eprintln!("skipping: no wgpu adapter");
         return;
     };
-    let mut map = Map::new(&device, &queue, &two_squares(), None, &[0, 1]);
+    let mut map = Map::new(&device, &queue, &two_squares(), None, None, &[0, 1]);
     map.set_colours(&queue, Layer::Provinces, &[RED, BLUE]);
     let camera = camera();
     let style = Style {
@@ -325,7 +333,7 @@ fn colours_mix_towards_the_next_tick() {
         eprintln!("skipping: no wgpu adapter");
         return;
     };
-    let mut map = Map::new(&device, &queue, &two_squares(), None, &[0, 1]);
+    let mut map = Map::new(&device, &queue, &two_squares(), None, None, &[0, 1]);
     map.set_colours(&queue, Layer::Provinces, &[RED, RED]);
     map.set_next_colours(&queue, &[BLUE, RED]);
     let camera = camera();
@@ -351,7 +359,7 @@ fn counties_are_drawn_only_when_needed_at_world_scale() {
         return;
     };
     let (provinces, counties) = neighbours();
-    let mut map = Map::new(&device, &queue, &provinces, Some(&counties), &[0, 0]);
+    let mut map = Map::new(&device, &queue, &provinces, Some(&counties), None, &[0, 0]);
     let at = |scale: f64| Camera {
         centre: [0.0, 0.0],
         scale,
@@ -388,4 +396,57 @@ fn counties_are_drawn_only_when_needed_at_world_scale() {
         [49, 50],
     );
     assert_eq!(far.county, Some(1));
+}
+
+#[test]
+fn disputed_areas_pick_in_every_mode_and_hatch_when_shown() {
+    let Some((device, queue)) = device() else {
+        eprintln!("skipping: no wgpu adapter");
+        return;
+    };
+    let (provinces, _) = neighbours();
+    // One disputed area over x in [0.2, 0.4], y in [0.3, 0.7], inside province 0.
+    let area = [[0.2, 0.3], [0.4, 0.3], [0.4, 0.7], [0.2, 0.7]].map(local);
+    let disputed = Fill {
+        xy: area.to_vec(),
+        feature: vec![0; 4],
+        index: vec![0, 1, 2, 0, 2, 3],
+        features: 1,
+    };
+    let camera = camera();
+    let mut map = Map::new(&device, &queue, &provinces, None, Some(&disputed), &[0, 0]);
+    map.set_colours(&queue, Layer::Provinces, &[RED, RED]);
+    let plain = Style::default();
+    let shown = Style {
+        disputed: true,
+        ..plain
+    };
+    let target = map
+        .render(&device, &queue, [100, 100], &camera, plain, None)
+        .expect("allocates");
+    for style in [plain, shown] {
+        let at = |map: &mut Map, x| picked(map, &device, &queue, &camera, style, [x, 50]);
+        assert_eq!(at(&mut map, 30).disputed, Some(0));
+        assert_eq!(at(&mut map, 30).province, Some(0));
+        assert_eq!(at(&mut map, 15).disputed, None);
+    }
+    map.render(&device, &queue, [100, 100], &camera, plain, None);
+    let column = |x| -> Vec<[u8; 4]> {
+        (35..65)
+            .map(|y| read_pixel(&device, &queue, &target, x, y))
+            .collect()
+    };
+    // Hidden: the area's edge and inside keep the fill.
+    assert!(column(20).iter().chain(&column(30)).all(|&px| px == RED));
+    map.render(&device, &queue, [100, 100], &camera, shown, None);
+    // Shown: the edge at x = 20 is dashed, ink and gaps alternating down the column.
+    let edge = column(20);
+    assert!(edge.iter().any(|&px| is_ink(px, 0.85)), "{edge:?}");
+    assert!(edge.contains(&RED), "{edge:?}");
+    // Inside, hatching: some pixels ink at 0.3, most keep the fill.
+    let inside = column(30);
+    let hatched = inside.iter().filter(|&&px| is_ink(px, 0.3)).count();
+    assert!(hatched > 0 && hatched < inside.len() / 2, "{inside:?}");
+    // Outside the area nothing changes.
+    assert!(column(12).iter().all(|&px| px == RED));
 }

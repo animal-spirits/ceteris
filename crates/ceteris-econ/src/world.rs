@@ -11,6 +11,7 @@ use ceteris_core::invariant::Violation;
 use ceteris_core::ledger::{
     AccountId, Entry, Flow, GOODS_TOLERANCE, GoodColumn, Ledger, PostScratch,
 };
+use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
@@ -341,22 +342,22 @@ impl Layout {
 /// Per-tick evidence and buffers of the systems. Written within a tick before it is read,
 /// so it is not part of snapshots; a restored world starts with it zeroed.
 #[derive(Clone, Debug)]
-pub struct Scratch {
+pub struct Scratch<T: Real = f64> {
     /// Channel recording and shutdown ([`crate::channels`]); configuration, not state.
     pub channels: crate::channels::Channels,
     /// Output Y of each enterprise at E2.
-    pub produced: Vec<f64>,
+    pub produced: Vec<T>,
     /// Inputs available before use (stock, plus for a local good the units drawn from this
     /// tick's output) and the quantity used at E2, `[enterprise * ng + k]`.
-    pub input_before: Vec<f64>,
-    pub input_used: Vec<f64>,
+    pub input_before: Vec<T>,
+    pub input_used: Vec<T>,
     /// Units of each local good an enterprise draws from this tick's output in the same-tick
     /// chain (`crate::local`), `[enterprise * ng + k]`; the rest of its use comes from
     /// its stock.
-    pub from_output: Vec<f64>,
+    pub from_output: Vec<T>,
     /// Units of local output drawn by intermediate users at E2 per province market,
     /// `[province * ng + g]` (0 for traded goods): part of the market's demand and sales.
-    pub drawn: Vec<f64>,
+    pub drawn: Vec<T>,
     /// Passes of the same-tick chain per province at E2 (`local::fills`).
     pub chain_iterations: Vec<u32>,
     /// Whether the same-tick chain of a province met a fall its stall rule could not resolve
@@ -364,30 +365,33 @@ pub struct Scratch {
     pub chain_stalled: Vec<bool>,
     /// Units dispatched at T2b by each origin market, home purchases included,
     /// `[province * ng + g]`: the filled orders, equal to the market's sales.
-    pub dispatched: Vec<f64>,
+    pub dispatched: Vec<T>,
     /// Notional demand per pop and input orders per enterprise in units, by good.
-    pub pop_demand: Vec<f64>,
-    pub ent_order: Vec<f64>,
+    pub pop_demand: Vec<T>,
+    pub ent_order: Vec<T>,
     /// Spending on traded goods at the delivered price index, per pop and per enterprise,
     /// by good (0 for local goods).
-    pub pop_spend: Vec<f64>,
-    pub ent_spend: Vec<f64>,
+    pub pop_spend: Vec<T>,
+    pub ent_spend: Vec<T>,
     /// `pop_spend` and `ent_spend` regrouped by blocks of `SPEND_BLOCK` buyers, good-major
     /// inside a block (`[block][good][buyer % SPEND_BLOCK]`), so one good's buyers read
     /// sequentially in T2b; filled by `dispatch_gather`.
-    pub pop_spend_t: Vec<f64>,
-    pub ent_spend_t: Vec<f64>,
+    pub pop_spend_t: Vec<T>,
+    pub ent_spend_t: Vec<T>,
     /// Spending by class `[intermediate, household]` per destination cell, the sums of
     /// `ent_spend` and `pop_spend` over the province in ID order, given to `source` at T2.
-    pub class_spend: Vec<[f64; 2]>,
+    pub class_spend: Vec<[T; 2]>,
     /// Wages, dividends and rebates paid to each pop this tick, minor units.
     pub income_paid: Vec<i64>,
+    /// The tangents of `income_paid` in a gradient run (numeraire, value 0; ADR 0473); empty
+    /// in release.
+    pub income_t: Vec<T>,
     /// Fill ratios `[intermediate, household]` per origin cell written by `Markets::clear`.
-    pub fill: Vec<[f64; 2]>,
+    pub fill: Vec<[T; 2]>,
     /// Local output perished per cell at T3.
-    pub spoiled: Vec<f64>,
+    pub spoiled: Vec<T>,
     /// Pipeline arrivals at T1, `[g * n_buyers + buyer]` (pops, then enterprises).
-    pub due: Vec<f64>,
+    pub due: Vec<T>,
     /// Sourcing of each traded good: at unit spending from the price refresh of E3, then
     /// from T2 to its dispatch at T2b.
     pub sourced: Vec<Sourced>,
@@ -416,22 +420,22 @@ pub struct Scratch {
     /// slots weighted by the units arriving per unit of spending (home 0, domestic 1, a
     /// crossing 1 + lag); 0 for local goods. `[province * ng + g]`, refreshed with
     /// [`EconWorld::price_index`].
-    pub lead: Vec<f64>,
+    pub lead: Vec<T>,
     /// Country-pair flows of the last 12 ticks, for the run export.
     pub flows: FlowWindow,
     /// Per traded good, this tick's T2b: goods it created less goods it destroyed (selection
     /// at home purchases and in transit, the melt), the same due from `dispatch`
     /// (`Sourced::selected - Sourced::lost`), and its shipped plus delivered units, the scale of
     /// the selection invariant.
-    pub dispatch_made: Vec<f64>,
-    pub dispatch_due: Vec<f64>,
-    pub dispatch_scale: Vec<f64>,
+    pub dispatch_made: Vec<T>,
+    pub dispatch_due: Vec<T>,
+    pub dispatch_scale: Vec<T>,
     /// Per enterprise, the traded inputs whose cap cut its labour target at E1, a bit per good
     /// (`systems::scarcest_inputs`), and the employment E1 would have allocated on targets
     /// without the input cap (its employment where no cap binds in its province); E3 orders
     /// those inputs on the output at that employment (ADR 0266).
     pub short: Vec<u64>,
-    pub notional: Vec<f64>,
+    pub notional: Vec<T>,
     /// Per country, this tick's multipliers of A and of L0 from the initial drift
     /// (`systems::drift`, ADR 0103), set at E0; 1 until then.
     pub drift: Vec<[f64; 2]>,
@@ -461,6 +465,7 @@ impl Scratch {
             ent_spend_t: vec![0.0; n_ent.div_ceil(SPEND_BLOCK) * SPEND_BLOCK * ng],
             class_spend: vec![[0.0; 2]; np * ng],
             income_paid: vec![0; n_pops],
+            income_t: Vec::new(),
             fill: vec![[1.0; 2]; np * ng],
             spoiled: vec![0.0; np * ng],
             due: vec![0.0; (n_pops + n_ent) * ng],
@@ -485,6 +490,58 @@ impl Scratch {
             notional: vec![0.0; n_ent],
             drift: vec![[1.0; 2]; nc],
             cap: Vec::new(),
+        }
+    }
+}
+
+impl Scratch<f64> {
+    /// This scratch with its quantities lifted to constants of `U` (see [`EconWorld::lift`]).
+    fn lift<U: Real>(&self) -> Scratch<U> {
+        let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
+        let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
+        Scratch {
+            channels: self.channels.clone(),
+            produced: c(&self.produced),
+            input_before: c(&self.input_before),
+            input_used: c(&self.input_used),
+            from_output: c(&self.from_output),
+            drawn: c(&self.drawn),
+            chain_iterations: self.chain_iterations.clone(),
+            chain_stalled: self.chain_stalled.clone(),
+            dispatched: c(&self.dispatched),
+            pop_demand: c(&self.pop_demand),
+            ent_order: c(&self.ent_order),
+            pop_spend: c(&self.pop_spend),
+            ent_spend: c(&self.ent_spend),
+            pop_spend_t: c(&self.pop_spend_t),
+            ent_spend_t: c(&self.ent_spend_t),
+            class_spend: c2(&self.class_spend),
+            income_paid: self.income_paid.clone(),
+            income_t: vec![U::cst(0.0); self.income_paid.len()],
+            fill: c2(&self.fill),
+            spoiled: c(&self.spoiled),
+            due: c(&self.due),
+            sourced: self.sourced.clone(),
+            columns: self.columns.clone(),
+            payments: self.payments.clone(),
+            post: self.post.clone(),
+            detail: self.detail,
+            netted: self.netted.clone(),
+            buyer_tot: self.buyer_tot.clone(),
+            edge_tot: self.edge_tot.clone(),
+            refresh: self.refresh.clone(),
+            stock: self.stock.clone(),
+            local: self.local.clone(),
+            local_entries: self.local_entries.clone(),
+            lead: c(&self.lead),
+            flows: self.flows.clone(),
+            dispatch_made: c(&self.dispatch_made),
+            dispatch_due: c(&self.dispatch_due),
+            dispatch_scale: c(&self.dispatch_scale),
+            short: self.short.clone(),
+            notional: c(&self.notional),
+            drift: self.drift.clone(),
+            cap: self.cap.clone(),
         }
     }
 }
@@ -661,7 +718,7 @@ pub struct Order {
 /// The P2 world. Static parts (inputs, kernel, parameters, layout) are read-only; the
 /// public fields are the dynamic state that snapshots carry.
 #[derive(Clone, Debug)]
-pub struct EconWorld {
+pub struct EconWorld<T: Real = f64> {
     pub(crate) inputs: Arc<EconInputs>,
     /// The kernel sourcing and dispatch run on: the target kernel (same `Arc`) under instant
     /// adjustment, else its crossings lagged behind the target (S12, ADR 0027). Its crossing k
@@ -673,10 +730,10 @@ pub struct EconWorld {
     /// `[province * ng + g]` of the traded goods the log `-theta ln p~` with `p~^-theta` the
     /// blend `(1 - rho) p~^-theta + rho p^-theta` of the posted prices. Empty under instant
     /// adjustment, and until the first tick.
-    pub(crate) smooth: Vec<f64>,
+    pub(crate) smooth: Vec<T>,
     /// `p~` of [`EconWorld::smooth`] as the origin shares read it, with the posted price
     /// where the two agree; empty when `smooth` is. Derived, not state.
-    pub(crate) weight_price: Vec<f64>,
+    pub(crate) weight_price: Vec<T>,
     pub(crate) params: EconParams,
     pub(crate) trade: TradeParams,
     pub(crate) layout: Arc<Layout>,
@@ -689,42 +746,47 @@ pub struct EconWorld {
     /// with restored copies and not state.
     networks: Arc<Vec<(Hash, Arc<Network>)>>,
     pub ledger: Ledger,
+    /// Tangents of the ledger's money balances (ADR 0473) and goods holdings (ADR 0479) in a
+    /// gradient run; `None` in release runs, whose ledger values carry none. Not state.
+    pub balance_t: Option<BalanceTangents<T>>,
+    /// The goods holdings' tangents, alongside `balance_t`.
+    pub goods_t: Option<GoodsTangents<T>>,
     /// Prices (origin markets of traded goods, province markets of local goods), merchant
     /// inventories, last D, Q and sales.
-    pub markets: Markets,
+    pub markets: Markets<T>,
     /// Goods paid for and in flight per buyer: pops `0..n_pops`, then enterprises.
-    pub pipeline: Pipeline,
+    pub pipeline: Pipeline<T>,
     /// Buyer prices `[province * ng + g]`: q_d = Gamma_d P_d of each traded good (ADR
     /// 0200), the numeraire a buyer at d pays per arriving unit, tariffs included (infinite
     /// where no active origin is reachable), and the posted price of each local good.
     /// Refreshed at E3 from the prices of the moment, read by E1 of the next tick.
-    pub price_index: Vec<f64>,
+    pub price_index: Vec<T>,
     /// Wage w per province, numeraire per effective labour unit.
-    pub wage: Vec<f64>,
+    pub wage: Vec<T>,
     /// Ticks at which the wage step clip c_max (P03c) bound, per province, since the start of
     /// the run; a Walrasian wage (frictionless) has no step and never counts.
     pub wage_clip_ticks: Vec<u32>,
     /// Expected inflation pi^e of the price and wage rules (ADR 0019), log points per month:
     /// the adaptive expectation of the world price index, updated after T4.
-    pub expected_inflation: f64,
+    pub expected_inflation: T,
     /// World price index I at the last update of `expected_inflation`.
-    pub price_level: f64,
+    pub price_level: T,
     /// I0 and M0 of the money anchor (ADR 0338): the world price index and the money issued by
     /// the mint at the first repricing; `None` until then and with the anchor off.
     pub anchor_base: Option<(f64, f64)>,
     /// Employment L per enterprise, effective labour units.
-    pub employment: Vec<f64>,
+    pub employment: Vec<T>,
     /// Employed persons per pop.
-    pub employed: Vec<f64>,
+    pub employed: Vec<T>,
     /// Income last tick per pop, numeraire.
-    pub income: Vec<f64>,
+    pub income: Vec<T>,
     /// Output, sales and profit last tick per enterprise.
-    pub output: Vec<f64>,
-    pub sales: Vec<f64>,
-    pub profit: Vec<f64>,
+    pub output: Vec<T>,
+    pub sales: Vec<T>,
+    pub profit: Vec<T>,
     /// E3 package (ADR 0343): units an enterprise has consigned to its market and not been paid
     /// for; empty-valued (all 0) unless `PriceAnchor::e3`.
-    pub consigned: Vec<f64>,
+    pub consigned: Vec<T>,
     /// E3 package: the chained anchor index (buyer prices, cells bought, level) of the last
     /// repricing; `None` until the first.
     pub anchor_chain: Option<AnchorChain>,
@@ -768,7 +830,7 @@ pub struct EconWorld {
     /// unless conservation broke. Not state.
     pub(crate) pop_drift: i64,
     /// Not state: see [`Scratch`].
-    pub scratch: Scratch,
+    pub scratch: Scratch<T>,
 }
 
 /// State of the chained anchor index of the E3 package (trade SPEC, Money-anchored rule).
@@ -1660,6 +1722,8 @@ impl EconWorld {
             pop_drift: 0,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
             ledger,
+            balance_t: None,
+            goods_t: None,
             markets,
             pipeline: Pipeline::new(n_pops + n_ent, ng),
             price_index: vec![0.0; np * ng],
@@ -1851,45 +1915,9 @@ impl EconWorld {
         factors
     }
 
-    /// The world price index I over buyer prices ([`EconWorld::price_index`]) with the base
-    /// consumption weights of [`price_index_weights`]. Cells whose buyer price is infinite (no
-    /// reachable origin) are left out.
-    pub fn world_price_index(&self) -> f64 {
-        let (mut num, mut den) = (0.0, 0.0);
-        let ng = self.inputs.n_goods();
-        for (c, (&a, &p)) in self
-            .layout
-            .index_weights
-            .iter()
-            .zip(&self.price_index)
-            .enumerate()
-        {
-            if p.is_finite() {
-                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
-                let e = self.currencies.as_ref().map_or(1.0, |cur| {
-                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
-                });
-                num += a * p * e;
-                den += a;
-            }
-        }
-        num / den
-    }
-
     /// Money issued by the mint, numeraire units (the M of the money anchor, ADR 0338).
     pub fn money_issued(&self) -> f64 {
         -to_numeraire_wide(self.ledger.money_wide(self.layout.accounts.mint))
-    }
-
-    /// The adaptive expectation of ADR 0019, after T4: pi^e <- pi^e + g (ln(I_t / I_{t-1}) -
-    /// pi^e), I_t the world price index at this tick's buyer prices (refreshed at E3, so the
-    /// inflation observed is that of the last repricing).
-    pub fn update_expectation(&mut self) {
-        let level = self.world_price_index();
-        let inflation = libm::log(level / self.price_level);
-        self.expected_inflation +=
-            self.trade.expectation_gain * (inflation - self.expected_inflation);
-        self.price_level = level;
     }
 
     /// Origin inventories of the data state at coverage times the origin's own base output
@@ -2551,6 +2579,153 @@ fn decode_trade(
     Ok(trade)
 }
 
+impl<T: Real> EconWorld<T> {
+    /// The holding of `good` at `a`: the ledger's value, with its tangents in a gradient run
+    /// (ADR 0479).
+    pub fn held(&self, a: AccountId, good: usize) -> T {
+        GoodsTangents::held(self.goods_t.as_ref(), a, good, self.ledger.goods(a, good))
+    }
+
+    /// The money balance of `a` in numeraire, read through the money shadow.
+    pub fn money(&self, a: AccountId) -> T {
+        BalanceTangents::held(
+            self.balance_t.as_ref(),
+            a,
+            to_numeraire(self.ledger.money(a)),
+        )
+    }
+
+    /// This tick's income paid to pop `k` in numeraire, with its tangents.
+    pub fn income_paid(&self, k: usize) -> T {
+        let v = to_numeraire(self.scratch.income_paid[k]);
+        match self.scratch.income_t.get(k) {
+            Some(&t) => T::cst(v) + t,
+            None => T::cst(v),
+        }
+    }
+
+    /// Zeroes this tick's income paid to each pop, and its tangents.
+    pub fn clear_income(&mut self) {
+        self.scratch.income_paid.fill(0);
+        self.scratch.income_t.fill(T::cst(0.0));
+    }
+
+    /// The world price index I over buyer prices ([`EconWorld::price_index`]) with the base
+    /// consumption weights of [`price_index_weights`]. Cells whose buyer price is infinite (no
+    /// reachable origin) are left out.
+    pub fn world_price_index(&self) -> T {
+        let (mut num, mut den) = (T::cst(0.0), 0.0);
+        let ng = self.inputs.n_goods();
+        for (c, (&a, &p)) in self
+            .layout
+            .index_weights
+            .iter()
+            .zip(&self.price_index)
+            .enumerate()
+        {
+            if p.is_finite() {
+                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
+                let e = self.currencies.as_ref().map_or(1.0, |cur| {
+                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
+                });
+                num += T::cst(a) * p * T::cst(e);
+                den += a;
+            }
+        }
+        num / T::cst(den)
+    }
+
+    /// The adaptive expectation of ADR 0019, after T4: pi^e <- pi^e + g (ln(I_t / I_{t-1}) -
+    /// pi^e), I_t the world price index at this tick's buyer prices (refreshed at E3, so the
+    /// inflation observed is that of the last repricing).
+    pub fn update_expectation(&mut self) {
+        let level = self.world_price_index();
+        let inflation = (level / self.price_level).ln();
+        self.expected_inflation +=
+            T::cst(self.trade.expectation_gain) * (inflation - self.expected_inflation);
+        self.price_level = level;
+    }
+}
+
+impl EconWorld<f64> {
+    /// This world as the start of a gradient run in `U` (ADR 0475): every float of its state
+    /// a constant, both tangent shadows empty (ADR 0473, ADR 0479). The mechanisms whose state
+    /// stays `f64` must be off; a world with one on panics, naming them.
+    pub fn lift<U: Real>(&self) -> EconWorld<U> {
+        let on: Vec<&str> = [
+            ("demography", self.pop.is_some()),
+            ("migration", self.migration.is_some()),
+            ("settlement", self.settlement.is_some()),
+            ("wage grid", self.wage_grid.is_some()),
+            ("monetary policy", self.monetary.is_some()),
+            ("fiscal policy", self.fiscal.is_some()),
+            ("energy policy", self.energy.is_some()),
+            ("state cells", self.state_cells.is_some()),
+            ("capital", self.capital.is_some()),
+            ("currencies", self.currencies.is_some()),
+            ("disease", self.disease.is_some()),
+            ("price anchor", self.trade.anchor.is_some()),
+            ("partial adjustment", self.trade.partial_adjustment()),
+        ]
+        .into_iter()
+        .filter_map(|(name, on)| on.then_some(name))
+        .collect();
+        assert!(
+            on.is_empty(),
+            "a gradient run has no tangents through: {on:?}"
+        );
+        let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
+        let n_accounts = self.ledger.n_accounts();
+        EconWorld {
+            inputs: Arc::clone(&self.inputs),
+            kernel: Arc::clone(&self.kernel),
+            target: Arc::clone(&self.target),
+            smooth: c(&self.smooth),
+            weight_price: c(&self.weight_price),
+            params: self.params.clone(),
+            trade: self.trade.clone(),
+            layout: Arc::clone(&self.layout),
+            digest: self.digest,
+            base_digest: self.base_digest,
+            network_digest: self.network_digest,
+            networks: Arc::clone(&self.networks),
+            ledger: self.ledger.clone(),
+            balance_t: Some(BalanceTangents::new(n_accounts)),
+            goods_t: Some(GoodsTangents::new(n_accounts, self.inputs.n_goods())),
+            markets: self.markets.lift(),
+            pipeline: self.pipeline.lift(),
+            price_index: c(&self.price_index),
+            wage: c(&self.wage),
+            wage_clip_ticks: self.wage_clip_ticks.clone(),
+            expected_inflation: U::cst(self.expected_inflation),
+            price_level: U::cst(self.price_level),
+            anchor_base: self.anchor_base,
+            employment: c(&self.employment),
+            employed: c(&self.employed),
+            income: c(&self.income),
+            output: c(&self.output),
+            sales: c(&self.sales),
+            profit: c(&self.profit),
+            consigned: c(&self.consigned),
+            anchor_chain: None,
+            pop: None,
+            migration: None,
+            settlement: None,
+            wage_grid: None,
+            monetary: None,
+            fiscal: None,
+            energy: None,
+            state_cells: None,
+            capital: None,
+            currencies: None,
+            disease: None,
+            demand_base: self.demand_base.clone(),
+            pop_drift: self.pop_drift,
+            scratch: self.scratch.lift(),
+        }
+    }
+}
+
 impl Encode for EconWorld {
     /// The inputs' digest without the network, the network's digest, the applied tariffs
     /// (edits change them mid-run) and both parameter sets, then the dynamic state.
@@ -2722,7 +2897,7 @@ impl State for EconWorld {
     fn begin_tick(&mut self) {
         self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
         self.ledger.begin_tick();
-        self.scratch.income_paid.fill(0);
+        self.clear_income();
         self.scratch.flows.advance();
     }
 
@@ -3186,6 +3361,8 @@ impl State for EconWorld {
             network_digest: self.network_digest,
             networks: Arc::clone(&self.networks),
             ledger,
+            balance_t: None,
+            goods_t: None,
             markets,
             pipeline,
             price_index,

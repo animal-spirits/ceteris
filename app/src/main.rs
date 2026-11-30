@@ -29,7 +29,7 @@ use ceteris_app::session::Session;
 use ceteris_app::settings::Settings;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
-use ceteris_app::web::{Counties, Provinces};
+use ceteris_app::web::{Counties, Disputed, Provinces};
 use ceteris_app::why;
 use ceteris_app::workbench::{self, Host, Open, Snapshot};
 use ceteris_app::zone;
@@ -453,6 +453,7 @@ fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
 type Prepared = (
     Arc<Fill>,
     Option<Arc<Fill>>,
+    Option<Fill>,
     JoinHandle<(Chunks, Option<Chunks>)>,
 );
 
@@ -461,6 +462,7 @@ struct State {
     fills: Option<Prepared>,
     provinces: Provinces,
     counties: Option<Counties>,
+    disputed: Option<Disputed>,
     /// Built on a worker; labels show once they arrive.
     anchors: Option<Anchors>,
     anchoring: Option<JoinHandle<Anchors>>,
@@ -482,7 +484,8 @@ struct State {
     /// next one.
     fill: Option<Vec<[u8; 4]>>,
     next_fill: Option<Vec<[u8; 4]>>,
-    selected: Option<(u32, Option<u32>)>,
+    /// Province, county and disputed area.
+    selected: Option<(u32, Option<u32>, Option<u32>)>,
     freight: Freight,
     costs: Option<Costs>,
     bench: Option<Bench>,
@@ -580,7 +583,7 @@ impl State {
     /// The why-panel request for the picked province of the difference map on show.
     fn why_request(&self, app: &AppWindow) -> Option<why::Request> {
         let r = self.difference(app)?;
-        let (p, _) = self.selected?;
+        let (p, _, _) = self.selected?;
         Some(why::Request {
             pairing: r.pairing,
             mode: r.mode,
@@ -667,6 +670,7 @@ impl State {
                 .collect(),
         ));
         self.fill = Some(painted.fill);
+        self.style.disputed = self.mode == Mode::Political;
         self.style.origin = (self.mode == Mode::Cost)
             .then(|| self.costs().map(|c| c.origin))
             .flatten();
@@ -674,7 +678,7 @@ impl State {
     }
 
     fn inspect(&self, app: &AppWindow) {
-        let Some((p, county)) = self.selected else {
+        let Some((p, county, disputed)) = self.selected else {
             app.set_inspector_open(false);
             return;
         };
@@ -685,6 +689,9 @@ impl State {
             county,
             self.costs(),
         );
+        if let (Some(k), Some(d)) = (disputed, &self.disputed) {
+            rows.extend(inspect::disputed(d, k as usize));
+        }
         if let Some(v) = &self.current
             && let Some(i) = v.province(p)
         {
@@ -717,11 +724,17 @@ impl State {
     fn picked(&mut self, app: &AppWindow, picked: Picked, click: bool) {
         if !click {
             self.style.hover = picked.province;
-            app.set_status(describe(&self.provinces, self.counties.as_ref(), picked).into());
+            let status = describe(
+                &self.provinces,
+                self.counties.as_ref(),
+                self.disputed.as_ref(),
+                picked,
+            );
+            app.set_status(status.into());
             return;
         }
         let Some(p) = picked.province else { return };
-        self.selected = Some((p, picked.county));
+        self.selected = Some((p, picked.county, picked.disputed));
         self.style.selected = Some(p);
         if self.mode == Mode::Cost {
             self.freight.request(p);
@@ -1197,6 +1210,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Ok(_), Ok(_)) => None,
         (Err(e), _) | (_, Err(e)) => Some(format!("counties not found, rebuild the pack: {e}")),
     };
+    // Disputed areas (ADR 0222) likewise: a pack built before them opens without the layer.
+    let disputed = Fill::read(&dir.join("disputed.fill"))
+        .and_then(|f| Ok((f, Disputed::read(&dir.join("disputed.json"))?)));
+    let pack_error = match (county_error, &disputed) {
+        (e, Ok(_)) => e,
+        (e, Err(d)) => Some(
+            e.into_iter()
+                .chain([format!("disputed areas not found, rebuild the pack: {d}")])
+                .collect::<Vec<_>>()
+                .join("; "),
+        ),
+    };
+    let (disputed_fill, disputed) = disputed.ok().unzip();
     let county_fill = county_fill.ok().map(Arc::new);
     // Both run while the window and the GPU device start.
     let chunking = {
@@ -1237,7 +1263,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect(),
     ));
     app.set_credits_note(note.into());
-    if let Some(e) = county_error {
+    if let Some(e) = pack_error {
         app.set_error(e.into());
     }
     let freight = Freight::spawn(pack.clone(), provinces.id.clone(), waker(&app));
@@ -1309,9 +1335,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         anchoring: Some(anchoring),
         labels,
         labelled: None,
-        fills: Some((fill, county_fill, chunking)),
+        fills: Some((fill, county_fill, disputed_fill, chunking)),
         provinces,
         counties: counties.ok(),
+        disputed,
         // The benchmark recolours counties, so it shows them, unless asked for the default
         // view (`CETERIS_BENCH=default`).
         style: Style {
@@ -1449,7 +1476,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.mode = mode(&app);
         if s.mode == Mode::Cost
             && s.costs.is_none()
-            && let Some((p, _)) = s.selected
+            && let Some((p, _, _)) = s.selected
         {
             s.freight.request(p);
         }
@@ -1595,13 +1622,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut s = state.borrow_mut();
         match rendering {
             slint::RenderingState::RenderingSetup => {
-                let (fill, counties, chunking) = s.fills.take().expect("setup runs once");
+                let (fill, counties, disputed, chunking) = s.fills.take().expect("setup runs once");
                 let (chunks, county_chunks) = chunking.join().expect("chunking does not panic");
                 s.map = Some(Map::with_chunks(
                     device,
                     queue,
                     (&fill, chunks),
                     counties.as_deref().zip(county_chunks),
+                    disputed.as_ref().map(|d| (d, Chunks::new(d))),
                     &s.provinces.country,
                 ));
             }
@@ -1713,14 +1741,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn describe(provinces: &Provinces, counties: Option<&Counties>, picked: Picked) -> String {
+fn describe(
+    provinces: &Provinces,
+    counties: Option<&Counties>,
+    disputed: Option<&Disputed>,
+    picked: Picked,
+) -> String {
     let Some(p) = picked.province.map(|p| p as usize) else {
         return String::new();
     };
     let country = &provinces.countries.name[provinces.country[p] as usize];
     let place = format!("{} ({}), {country}", provinces.name[p], provinces.id[p]);
-    match (picked.county, counties) {
+    let place = match (picked.county, counties) {
         (Some(c), Some(counties)) => format!("{}, {place}", counties.name[c as usize]),
+        _ => place,
+    };
+    match (picked.disputed, disputed) {
+        (Some(k), Some(d)) => format!("{place}; disputed area: {}", d.name[k as usize]),
         _ => place,
     }
 }

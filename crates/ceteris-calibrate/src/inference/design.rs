@@ -14,6 +14,7 @@ pub const ABC_SIM: u16 = 0xC1D3;
 pub const SBC: u16 = 0xC1D4;
 pub const STACKING: u16 = 0xC1D5;
 pub const CAUSAL: u16 = 0xC1D6;
+/// Prior predictive draws.
 pub const PREDICTIVE: u16 = 0xC1D7;
 /// Neural posterior estimation: prior draws, simulations, initial weights, epoch
 /// orders and discrepancy noise.

@@ -4,9 +4,29 @@
 
 ### Neural posterior estimation (#764)
 
-- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0398, ADRs 0484 and 0485). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
+- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
-- `npe::Config::noise` trains on simulated summaries plus the Kennedy-O'Hagan discrepancy, an error of sd `Target::scale` per summary (RFC 0399, ADR 0486), so NPE uses the same observation and model-discrepancy variances as ABC and history matching. On the toy with an unmodelled error, NPE without it fails simulation-based calibration and NPE with it passes.
+- `npe::Config::noise` trains on simulated summaries plus the Kennedy-O'Hagan discrepancy, an error of sd `Target::scale` per summary (RFC 0401, ADR 0494), so NPE uses the same observation and model-discrepancy variances as ABC and history matching. On the toy with an unmodelled error, NPE without it fails simulation-based calibration and NPE with it passes.
+
+### User and developer guides (#791)
+
+- RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
+
+### Free parameters of 1.0 within the cap (#805)
+
+- Spec: merchant inventory coverage (P02) is measured from US merchant wholesale inventories over sales and EIA stocks, and the sovereign spread function (P21) is estimated outside the simulation from default onsets and euro-area spreads. 1.0 counts 55 free parameters against the cap of 60 (RFC 0399, ADRs 0489 to 0491). The estimates land owner-side; the coverage values move the goldens after the kernel freeze.
+- Sources: Census Monthly Wholesale Trade Survey and the Bank of Canada and Bank of England Sovereign Default Database registered.
+
+### Inflation expectations per currency area (#778)
+
+- Spec: expected inflation becomes one per currency area, with its gain set by the area's de facto regime class: floats fitted to the Philadelphia Fed and ECB Surveys of Professional Forecasters (2000 to 2010), pegs following their anchor, freely falling areas a Cagan (1956) gain. A Coibion-Gorodnichenko survey check on 2011 to 2018 is registered, and heuristic switching stays out of 1.0 unless an ablation shows a gain (RFC 0398, ADRs 0484 to 0488). Built with P5a after the kernel freeze.
+- Sources: Philadelphia Fed SPF (closed-source-only: no reuse licence stated), ECB SPF and BLS CPI-U registered for the gain fit.
+
+### Disputed areas on the map (#797)
+
+- The pack gains `web/disputed.fill` and `web/disputed.json` from Natural Earth's admin-0 disputed-areas layer 5.1.2 (public domain), joined to `crates/ceteris-pack/config/disputed_2000.toml`, which gives each of 94 areas its holder and claimants on 1 January 2000 and leaves out five features whose dispute began later (Crimea, the Donetsk and Luhansk areas, Abyei after 2005, and Natural Earth's Israel point-of-view feature). A Natural Earth feature missing from the table fails the build. Owners rebuild the pack to get the layer; without it the app runs as before.
+- The political mode dashes each disputed area's edge and hatches its inside; every mode picks it, and the inspector names the holder in 2000 and every claimant, with the source (ADR 0222).
+- The pedia has a page per disputed area: holder, claimants, the 2000 situation, the source and the rule the model follows (ADR 0006, ADR 0222).
 
 ### High contrast, reduced motion and reduced transparency (#793)
 

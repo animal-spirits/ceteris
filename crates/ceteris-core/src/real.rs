@@ -5,6 +5,7 @@
 
 use core::iter::Sum;
 use core::ops::{Add, AddAssign, Div, Mul, Neg, Sub};
+use std::borrow::Cow;
 
 use crate::ledger::AccountId;
 
@@ -19,6 +20,10 @@ pub trait Real:
     + AddAssign
     + Sum
 {
+    /// Whether the type carries tangents: false for `f64`, whose generic code can skip the
+    /// work that only tangents need.
+    const TANGENTS: bool;
+
     /// A constant: no tangent.
     fn cst(x: f64) -> Self;
     /// Input `slot` of a gradient run at value `x` (tangent 1 in that slot). Panics if the type
@@ -50,9 +55,34 @@ pub trait Real:
     fn is_finite(self) -> bool {
         self.value().is_finite()
     }
+
+    /// [`crate::reduce::fixed_sum`] of the values, bit for bit; the tangents add in order.
+    fn fixed_sum(xs: &[Self]) -> Self;
+
+    /// `v` as constants: borrowed for `f64`, so release code copies nothing.
+    fn csts(v: &[f64]) -> Cow<'_, [Self]> {
+        Cow::Owned(v.iter().map(|&x| Self::cst(x)).collect())
+    }
+
+    /// The values of `xs`: borrowed for `f64`, so release code copies nothing.
+    fn values(xs: &[Self]) -> Cow<'_, [f64]> {
+        Cow::Owned(xs.iter().map(|x| x.value()).collect())
+    }
+
+    /// Value `v` with the tangents of `self`: a quantity whose value the release code computes
+    /// another way (a ledger difference, a rounded-down share) keeps those bits and the tangents
+    /// of its formula.
+    fn with_value(self, v: f64) -> Self;
+
+    /// The tangents of `self` with value 0.
+    fn tangent(self) -> Self {
+        self.with_value(0.0)
+    }
 }
 
 impl Real for f64 {
+    const TANGENTS: bool = false;
+
     fn cst(x: f64) -> Self {
         x
     }
@@ -82,6 +112,18 @@ impl Real for f64 {
     }
     fn clamp(self, lo: f64, hi: f64) -> Self {
         f64::clamp(self, lo, hi)
+    }
+    fn fixed_sum(xs: &[Self]) -> Self {
+        crate::reduce::fixed_sum(xs)
+    }
+    fn csts(v: &[f64]) -> Cow<'_, [Self]> {
+        Cow::Borrowed(v)
+    }
+    fn values(xs: &[Self]) -> Cow<'_, [f64]> {
+        Cow::Borrowed(xs)
+    }
+    fn with_value(self, v: f64) -> Self {
+        v
     }
 }
 
@@ -177,6 +219,8 @@ impl<const N: usize> Sum for Dual<N> {
 }
 
 impl<const N: usize> Real for Dual<N> {
+    const TANGENTS: bool = true;
+
     fn cst(v: f64) -> Self {
         Self { v, d: [0.0; N] }
     }
@@ -215,6 +259,22 @@ impl<const N: usize> Real for Dual<N> {
     }
     fn min(self, other: Self) -> Self {
         if other.v < self.v { other } else { self }
+    }
+    fn fixed_sum(xs: &[Self]) -> Self {
+        let values: Vec<f64> = xs.iter().map(|x| x.v).collect();
+        let mut d = [0.0; N];
+        for x in xs {
+            for (t, &u) in d.iter_mut().zip(&x.d) {
+                *t += u;
+            }
+        }
+        Self {
+            v: crate::reduce::fixed_sum(&values),
+            d,
+        }
+    }
+    fn with_value(self, v: f64) -> Self {
+        Self { v, d: self.d }
     }
 }
 
@@ -279,6 +339,12 @@ impl<T: Real> BalanceTangents<T> {
     pub fn balance(&self, a: AccountId, value: f64) -> T {
         T::cst(value) + self.d[a.0 as usize]
     }
+
+    /// [`BalanceTangents::balance`] through an optional shadow: the constant `value` without
+    /// one.
+    pub fn held(shadow: Option<&Self>, a: AccountId, value: f64) -> T {
+        shadow.map_or(T::cst(value), |t| t.balance(a, value))
+    }
 }
 
 /// Tangents of goods holdings in a gradient run (ADR 0479, beside the money shadow of ADR
@@ -292,6 +358,7 @@ pub struct GoodsTangents<T> {
 }
 
 impl<T: Real> GoodsTangents<T> {
+    /// Zero tangents for every account and good.
     pub fn new(n_accounts: usize, n_goods: usize) -> Self {
         Self {
             n_goods,
@@ -323,6 +390,11 @@ impl<T: Real> GoodsTangents<T> {
     /// The holding of `good` at `a` whose ledger value is `value`, with its tangents.
     pub fn goods(&self, a: AccountId, good: usize, value: f64) -> T {
         T::cst(value) + self.d[a.0 as usize * self.n_goods + good]
+    }
+
+    /// [`GoodsTangents::goods`] through an optional shadow: the constant `value` without one.
+    pub fn held(shadow: Option<&Self>, a: AccountId, good: usize, value: f64) -> T {
+        shadow.map_or(T::cst(value), |t| t.goods(a, good, value))
     }
 }
 
@@ -418,5 +490,25 @@ mod tests {
     fn a_constant_exponent_keeps_a_zero_base_finite() {
         let r = Dual::<1>::var(0.0, 0).pow(Dual::cst(2.0));
         assert_eq!((r.v, r.d[0]), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_dual_fixed_sum_keeps_the_f64_bits_and_adds_the_tangents() {
+        let xs: Vec<Dual<2>> = (0u32..5000)
+            .map(|i| {
+                Dual::var(
+                    0.1 * f64::from(i % 97) + 1e-9 * f64::from(i),
+                    i as usize % 2,
+                )
+            })
+            .collect();
+        let values: Vec<f64> = xs.iter().map(|x| x.v).collect();
+        let s = Dual::fixed_sum(&xs);
+        assert_eq!(s.v.to_bits(), crate::reduce::fixed_sum(&values).to_bits());
+        assert_eq!(s.d, [2500.0, 2500.0]);
+        assert_eq!(
+            <f64 as Real>::fixed_sum(&values),
+            crate::reduce::fixed_sum(&values)
+        );
     }
 }

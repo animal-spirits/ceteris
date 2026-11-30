@@ -68,7 +68,11 @@ fn strings(out: &Path) {
 /// fails the build.
 fn pedia() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for dep in ["spec", "docs/pedia/terms.toml"] {
+    for dep in [
+        "spec",
+        "docs/pedia/terms.toml",
+        "crates/ceteris-pack/config/disputed_2000.toml",
+    ] {
         println!("cargo:rerun-if-changed=../{dep}");
     }
     let pedia = ceteris_pedia::build(&root).unwrap_or_else(|e| panic!("pedia: {e}"));
