@@ -18,6 +18,7 @@
 
 use rayon::prelude::*;
 
+use crate::world::Post;
 use ceteris_core::entity::EntityId;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
 use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
@@ -735,7 +736,7 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 /// E3 package (RFC 0342): after clearing, each market pays its producers p for the units it sold,
 /// this tick's output first (pro rata), then the unpaid backlog (pro rata); unsold traded units
 /// stay owed up to the market's stock, unsold local units perish.
-pub fn pay_sales(w: &mut EconWorld) {
+pub fn pay_sales<T: Real>(w: &mut EconWorld<T>) {
     if !w.trade.anchor.is_some_and(|a| a.e3) {
         return;
     }
@@ -743,6 +744,7 @@ pub fn pay_sales(w: &mut EconWorld) {
     let acc = &lay.accounts;
     let ng = inp.n_goods();
     let m = &w.markets;
+    let zero = T::cst(0.0);
     for i in 0..inp.n_provinces() {
         for g in 0..ng {
             let cell = i * ng + g;
@@ -753,39 +755,41 @@ pub fn pay_sales(w: &mut EconWorld) {
             if ents.is_empty() {
                 continue;
             }
-            let fresh: f64 = ents.iter().map(|&e| w.output[e]).sum();
-            let back: f64 = ents.iter().map(|&e| w.consigned[e] - w.output[e]).sum();
+            let fresh: T = ents.iter().map(|&e| w.output[e]).sum();
+            let back: T = ents.iter().map(|&e| w.consigned[e] - w.output[e]).sum();
             let sold = m.sales[cell];
             let f = sold.min(fresh);
-            let b = (sold - f).min(back).max(0.0);
+            let b = (sold - f).min(back).max(zero);
             for &e in &ents {
                 let prior = w.consigned[e] - w.output[e];
-                let units = if fresh > 0.0 {
+                let units = if fresh.value() > 0.0 {
                     w.output[e] / fresh * f
                 } else {
-                    0.0
-                } + if back > 0.0 { prior / back * b } else { 0.0 };
-                w.consigned[e] = (w.consigned[e] - units).max(0.0);
+                    zero
+                } + if back.value() > 0.0 {
+                    prior / back * b
+                } else {
+                    zero
+                };
+                w.consigned[e] = (w.consigned[e] - units).max(zero);
                 let sale = m.price[cell] * units;
                 w.sales[e] = sale;
-                pay(
-                    &mut w.ledger,
-                    SALE,
-                    acc.market[i],
-                    acc.enterprise[e],
-                    to_minor(sale),
-                );
+                let (market, ent) = (acc.market[i], acc.enterprise[e]);
+                pay(&mut w.ledger, SALE, market, ent, to_minor(sale.value()));
+                if let Some(t) = w.balance_t.as_mut() {
+                    t.transfer(market, ent, sale);
+                }
             }
-            let owed: f64 = ents.iter().map(|&e| w.consigned[e]).sum();
+            let owed: T = ents.iter().map(|&e| w.consigned[e]).sum();
             let cap = if m.is_traded(cell) {
                 m.inventory[cell]
             } else {
-                0.0
+                zero
             };
-            if owed > cap {
-                let r = if owed > 0.0 { cap / owed } else { 0.0 };
+            if owed.value() > cap.value() {
+                let r = if owed.value() > 0.0 { cap / owed } else { zero };
                 for &e in &ents {
-                    w.consigned[e] *= r;
+                    w.consigned[e] = w.consigned[e] * r;
                 }
             }
         }
@@ -813,47 +817,6 @@ impl<T: Real> ProduceTask<'_, T> {
     fn post(&mut self, p: Post<T>) {
         if T::TANGENTS {
             self.posts.push(p);
-        }
-    }
-}
-
-/// A tangent posting of a province's E2 task, applied to the shadows (ADRs 0473, 0479) after
-/// every task, in province order: the tasks hold only their province's ledger slices.
-enum Post<T> {
-    /// Money from, to, amount in numeraire.
-    Money(AccountId, AccountId, T),
-    Ship(AccountId, AccountId, usize, T),
-    Create(AccountId, usize, T),
-    Destroy(AccountId, usize, T),
-    /// Income paid to pop k, numeraire.
-    Income(usize, T),
-}
-
-impl<T: Real> Post<T> {
-    fn apply(self, w: &mut EconWorld<T>) {
-        let (money, goods) = (w.balance_t.as_mut(), w.goods_t.as_mut());
-        match self {
-            Post::Money(from, to, x) => {
-                if let Some(m) = money {
-                    m.transfer(from, to, x);
-                }
-            }
-            Post::Ship(from, to, g, x) => {
-                if let Some(s) = goods {
-                    s.ship(from, to, g, x);
-                }
-            }
-            Post::Create(a, g, x) => {
-                if let Some(s) = goods {
-                    s.create(a, g, x);
-                }
-            }
-            Post::Destroy(a, g, x) => {
-                if let Some(s) = goods {
-                    s.destroy(a, g, x);
-                }
-            }
-            Post::Income(k, x) => w.scratch.income_t[k] += x.tangent(),
         }
     }
 }
@@ -1310,13 +1273,13 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 /// Spending on traded goods per enterprise, per pop and per destination cell by class
 /// (`Scratch::ent_spend`, `pop_spend`, `class_spend`).
 #[derive(Clone, Copy)]
-struct Spending<'a> {
+struct Spending<'a, T> {
     /// Goods per row of `class` and per block of `enterprise` and `pop`.
     goods: usize,
     /// `Scratch::ent_spend_t` and `pop_spend_t`, blocked good-major.
-    enterprise: &'a [f64],
-    pop: &'a [f64],
-    class: &'a [[f64; 2]],
+    enterprise: &'a [T],
+    pop: &'a [T],
+    class: &'a [[T; 2]],
 }
 
 /// Index of buyer `i`'s spending on good `g` in a blocked good-major array.
@@ -1326,7 +1289,7 @@ fn blocked(i: usize, g: usize, goods: usize) -> usize {
 
 /// Regroups `rows` (`[buyer * goods + g]`) into `out` by blocks of `SPEND_BLOCK` buyers, good
 /// major inside a block; each block is one task, reading its rows once.
-fn transpose_spend(rows: &[f64], goods: usize, out: &mut [f64]) {
+fn transpose_spend<T: Real + Send + Sync>(rows: &[T], goods: usize, out: &mut [T]) {
     out.par_chunks_mut(SPEND_BLOCK * goods)
         .zip(rows.par_chunks(SPEND_BLOCK * goods))
         .for_each(|(block, rows)| {
@@ -1339,13 +1302,19 @@ fn transpose_spend(rows: &[f64], goods: usize, out: &mut [f64]) {
 }
 
 /// Buyers of good `g` in province `d` with positive spending, enterprises then pops.
-fn buyers_of(lay: &Layout, spend: Spending, d: usize, g: usize, out: &mut Vec<Buyer>) {
+fn buyers_of<T: Real>(
+    lay: &Layout,
+    spend: Spending<T>,
+    d: usize,
+    g: usize,
+    out: &mut Vec<Buyer<T>>,
+) {
     let acc = &lay.accounts;
     let n_pops = acc.pop.len();
     out.clear();
     for e in lay.enterprises(d) {
         let spend = spend.enterprise[blocked(e, g, spend.goods)];
-        if spend > 0.0 {
+        if spend.value() > 0.0 {
             out.push(Buyer {
                 account: acc.enterprise[e],
                 index: n_pops + e,
@@ -1356,7 +1325,7 @@ fn buyers_of(lay: &Layout, spend: Spending, d: usize, g: usize, out: &mut Vec<Bu
     }
     for k in lay.pops(d) {
         let spend = spend.pop[blocked(k, g, spend.goods)];
-        if spend > 0.0 {
+        if spend.value() > 0.0 {
             out.push(Buyer {
                 account: acc.pop[k],
                 index: k,
@@ -1370,18 +1339,19 @@ fn buyers_of(lay: &Layout, spend: Spending, d: usize, g: usize, out: &mut Vec<Bu
 /// Each buyer's share of good `g`'s dispatch `r` at its destination, in province and buyer
 /// order: what it may take home now, what it gets in each pipeline slot, and its payment to
 /// the destination market, a ledger entry (left out when zero, as `pay` leaves it).
-fn buyer_orders(
+fn buyer_orders<T: Real>(
     lay: &Layout,
-    spend: Spending,
+    spend: Spending<T>,
     g: usize,
-    r: &Sourced,
-    p: &mut Payments,
+    r: &Sourced<T>,
+    p: &mut Payments<T>,
     (detail, e): (bool, &[f64]),
 ) {
     let acc = &lay.accounts;
     p.orders.clear();
     p.order_ends.clear();
     p.entries.clear();
+    p.posts.clear();
     p.buyer_amt.clear();
     if !detail {
         p.buyer_amt.resize(acc.pop.len() + acc.enterprise.len(), 0);
@@ -1400,8 +1370,11 @@ fn buyer_orders(
                 home_shipped: r.home[d][b.class] * share,
                 slots,
             });
-            let amount =
-                to_minor(r.paid_by_class[d][b.class] * share / e.get(d).copied().unwrap_or(1.0));
+            let value = r.paid_by_class[d][b.class] * share / e.get(d).copied().unwrap_or(1.0);
+            let amount = to_minor(value.value());
+            if T::TANGENTS && amount != 0 {
+                p.posts.push(Post::Money(b.account, market, value));
+            }
             if detail {
                 if amount != 0 {
                     p.entries.push(Entry {
@@ -1431,7 +1404,7 @@ fn buyer_orders(
 /// through the gateways of both countries (rounded per leg, gateway splits cumulatively, so
 /// each gateway nets to zero), the tariff to its country's rebate account. Unfilled spending
 /// stays with the buyer. Records the country-pair flows.
-pub fn dispatch(w: &mut EconWorld) {
+pub fn dispatch<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     {
         let _span = timing::span("t2b.gather_all", NONE);
         dispatch_gather(w);
@@ -1444,7 +1417,7 @@ pub fn dispatch(w: &mut EconWorld) {
 }
 
 /// The per-good columns of the dispatch kernel: posted prices and the fill ratios.
-pub(crate) fn dispatch_gather(w: &mut EconWorld) {
+pub(crate) fn dispatch_gather<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let ng = w.inputs.n_goods();
     let np = w.kernel.n_provinces();
     let sc = &mut w.scratch;
@@ -1462,7 +1435,7 @@ pub(crate) fn dispatch_gather(w: &mut EconWorld) {
 }
 
 /// The dispatch kernel of every traded good, one task per good.
-pub(crate) fn dispatch_kernel(w: &mut EconWorld) {
+pub(crate) fn dispatch_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let kernel = &*w.kernel;
     let sc = &mut w.scratch;
     sc.sourced
@@ -1475,7 +1448,7 @@ pub(crate) fn dispatch_kernel(w: &mut EconWorld) {
         });
 }
 
-pub(crate) fn dispatch_finish(w: &mut EconWorld) {
+pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let ng = w.inputs.n_goods();
     let inp = std::sync::Arc::clone(&w.inputs);
     let lay = std::sync::Arc::clone(&w.layout);
@@ -1502,7 +1475,7 @@ pub(crate) fn dispatch_finish(w: &mut EconWorld) {
         let _span = timing::span("t2b.take", NONE);
         w.ledger.take_columns(0..nt, &mut sc.stock);
     }
-    let inventory = &markets.inventory;
+    let (inventory, goods_t) = (&markets.inventory, w.goods_t.as_ref());
     let goods_span = timing::span("t2b.goods", NONE);
     (
         &mut sc.sourced,
@@ -1565,9 +1538,10 @@ pub(crate) fn dispatch_finish(w: &mut EconWorld) {
                 legs.at_gateway = apart.at_gateway;
                 legs.from_gateway = apart.from_gateway;
                 legs.parts = apart.parts;
+                legs.posts.append(&mut apart.posts);
             }
             let _span = timing::span("t2b.moves", gi);
-            goods_moves(acc, np, ng, inventory, legs, stock);
+            goods_moves(acc, np, ng, inventory, goods_t, legs, stock);
         });
     drop(goods_span);
     let moves_span = timing::span("t2b.apply", NONE);
@@ -1583,10 +1557,10 @@ pub(crate) fn dispatch_finish(w: &mut EconWorld) {
         }
         w.scratch.dispatch_made[g] = legs.made;
         w.scratch.dispatch_due[g] = r.selected - r.lost;
-        w.scratch.dispatch_scale[g] = r.shipped.iter().sum::<f64>()
-            + r.arrive.iter().flatten().map(|a| a[0] + a[1]).sum::<f64>();
+        w.scratch.dispatch_scale[g] = r.shipped.iter().copied().sum::<T>()
+            + r.arrive.iter().flatten().map(|a| a[0] + a[1]).sum::<T>();
     }
-    let pushes: Vec<&[Push]> = payments.iter().map(|p| &p.pushes[..]).collect();
+    let pushes: Vec<&[Push<T>]> = payments.iter().map(|p| &p.pushes[..]).collect();
     w.pipeline.push_all(&pushes);
     drop(moves_span);
     // every good's buyers' payments, then its legs; nothing above reads money
@@ -1608,13 +1582,21 @@ pub(crate) fn dispatch_finish(w: &mut EconWorld) {
             w.ledger.post_blocks(&mut [&mut sc.netted], &mut sc.post);
         }
     }
+    // the shadows after the ledger, every good's postings in good order
+    for p in payments.iter_mut().flat_map(|p| p.posts.drain(..)) {
+        p.apply(w);
+    }
     let _transit = timing::span("t2b.transit", NONE);
     // each transit account is brought to the goods now in flight: the losses melt what it
     // holds beyond them, selection adds what they hold beyond it
     let in_flight = w.pipeline.in_flight_cached();
     for (g, &transit) in acc.transit.iter().enumerate() {
-        let change = in_flight[g] - w.ledger.goods(transit, g);
-        adjust_stock(&mut w.ledger, transit, g, change);
+        let held = GoodsTangents::held(w.goods_t.as_ref(), transit, g, w.ledger.goods(transit, g));
+        let change = in_flight[g] - held;
+        adjust_stock(&mut w.ledger, transit, g, change.value());
+        if let Some(s) = w.goods_t.as_mut() {
+            s.create(transit, g, change);
+        }
         w.scratch.dispatch_made[g] += change;
     }
     w.scratch.sourced = sourced;
@@ -1639,9 +1621,9 @@ fn sum_columns(out: &mut [i64], lo: usize, columns: &[&[i64]]) {
 /// leg, as one entry each with a non-zero total, purchases in buyer order (province by province,
 /// enterprises then pops) and then trade and tariff legs in the network's leg order. Sums of
 /// rounded amounts, so every balance equals the per-leg posting's.
-fn net_legs(
+fn net_legs<T: Real>(
     lay: &Layout,
-    payments: &[Payments],
+    payments: &[Payments<T>],
     buyer_tot: &mut Vec<i64>,
     edge_tot: &mut Vec<i64>,
     out: &mut Vec<Entry>,
@@ -1699,57 +1681,81 @@ fn net_legs(
 /// order: home purchases now (households consume what they hold), shipments queued for the
 /// pipeline in `legs.pushes`, then what leaves each origin market beyond its home sales and
 /// its carried stock into transit. Sets `legs.made`, the goods selection created.
-fn goods_moves(
+#[allow(clippy::too_many_arguments)]
+fn goods_moves<T: Real>(
     acc: &Accounts,
     np: usize,
     ng: usize,
-    inventory: &[f64],
-    legs: &mut Payments,
+    inventory: &[T],
+    goods_t: Option<&GoodsTangents<T>>,
+    legs: &mut Payments<T>,
     stock: &mut GoodColumn,
 ) {
     let g = stock.good();
     let transit = acc.transit[g];
-    let mut made = 0.0;
+    let zero = T::cst(0.0);
+    let mut made = zero;
     let mut first = 0;
     legs.pushes.clear();
     for d in 0..np {
         let market = acc.market[d];
+        // the market's holding with its tangents as this province's moves change it
+        let mut held = GoodsTangents::held(goods_t, market, g, stock.goods(market));
         // buyers at d: home purchases now, shipments into the pipeline
         let end = legs.order_ends[d] as usize;
         for o in &legs.orders[first..end] {
-            let shipped = o.home_shipped.min(stock.goods(market));
-            if shipped > 0.0 {
-                stock.ship(market, o.account, shipped);
-                let home = if shipped == o.home_shipped {
+            let shipped = o
+                .home_shipped
+                .min(held)
+                .with_value(o.home_shipped.value().min(stock.goods(market)));
+            if shipped.value() > 0.0 {
+                stock.ship(market, o.account, shipped.value());
+                held = (held - shipped).with_value(stock.goods(market));
+                let home = if shipped.value() == o.home_shipped.value() {
                     o.home
                 } else {
                     o.home * (shipped / o.home_shipped)
                 };
                 let change = home - shipped;
-                if change >= 0.0 {
-                    stock.create(o.account, change);
+                if change.value() >= 0.0 {
+                    stock.create(o.account, change.value());
                 } else {
-                    stock.destroy(o.account, -change);
+                    stock.destroy(o.account, -change.value());
                 }
                 made += change;
+                if T::TANGENTS {
+                    legs.posts.push(Post::Ship(market, o.account, g, shipped));
+                    legs.posts.push(Post::Create(o.account, g, change));
+                }
                 if o.household {
                     // pops hold nothing between purchases, so they consume what they hold:
                     // `home` itself can differ from it by the rounding of the adjustment
-                    let held = stock.goods(o.account);
-                    stock.destroy(o.account, held);
+                    let there = stock.goods(o.account);
+                    stock.destroy(o.account, there);
+                    if T::TANGENTS {
+                        let before = GoodsTangents::held(goods_t, o.account, g, 0.0);
+                        let all = (before + shipped + change).with_value(there);
+                        legs.posts.push(Post::Destroy(o.account, g, all));
+                    }
                 }
             }
             for (slot, &units) in o.slots.iter().enumerate() {
-                if units > 0.0 {
+                if units.value() > 0.0 {
                     legs.pushes.push((slot as u8 + 1, o.buyer as u32, units));
                 }
             }
         }
         first = end;
         // what leaves the origin market beyond its home sales and its carried stock
-        let x = (stock.goods(market) - inventory[d * ng + g]).max(0.0);
-        if x > 0.0 {
-            stock.ship(market, transit, x);
+        let carried = inventory[d * ng + g];
+        let x = (held - carried)
+            .max(zero)
+            .with_value((stock.goods(market) - carried.value()).max(0.0));
+        if x.value() > 0.0 {
+            stock.ship(market, transit, x.value());
+            if T::TANGENTS {
+                legs.posts.push(Post::Ship(market, transit, g, x));
+            }
         }
     }
     legs.made = made;
@@ -1788,22 +1794,28 @@ impl<'a> Border<'a> {
 /// country's rebate account. In detail mode zero amounts are left out, as `pay` leaves them;
 /// otherwise every leg's amount goes to `edge_amt` in the order the network fixes, the same
 /// for every good, and `topo` (when `topo` is set) names the legs.
-fn trade_legs(
+#[allow(clippy::too_many_arguments)]
+fn trade_legs<T: Real>(
     inp: &EconInputs,
     acc: &Accounts,
     kernel: &Kernel,
     g: usize,
-    r: &Sourced,
-    p: &mut Payments,
+    r: &Sourced<T>,
+    p: &mut Payments<T>,
     (detail, topo, border): (bool, bool, Option<&Border>),
 ) {
     let (np, ng) = (kernel.n_provinces(), kernel.n_gateways());
     let e_prov = |d: usize| border.map_or(1.0, |b| b.prov[d]);
     let gk = kernel.good(g);
     let (entries, edge_amt, legs_of) = (&mut p.entries, &mut p.edge_amt, &mut p.topo);
+    let posts = &mut p.posts;
     edge_amt.clear();
     legs_of.clear();
-    let mut leg = |flow: Flow, from: AccountId, to: AccountId, amount: i64| {
+    // a leg's amount in minor units, its tangents (the rounding held) posted beside it
+    let mut leg = |flow: Flow, from: AccountId, to: AccountId, amount: i64, value: T| {
+        if T::TANGENTS {
+            posts.push(Post::Money(from, to, value));
+        }
         if detail {
             if amount != 0 {
                 entries.push(Entry {
@@ -1823,72 +1835,135 @@ fn trade_legs(
     for o in 0..np {
         let lo = gk.domestic.offsets[o] as usize;
         for (j, e) in gk.domestic.row(o).iter().enumerate() {
-            let value = to_minor(r.domestic_value[lo + j] / e_prov(o));
-            leg(TRADE, acc.market[e.col as usize], acc.market[o], value);
+            let value = r.domestic_value[lo + j] / e_prov(o);
+            let (from, to) = (acc.market[e.col as usize], acc.market[o]);
+            leg(TRADE, from, to, to_minor(value.value()), value);
         }
     }
     p.at_gateway.clear();
     p.at_gateway.resize(ng, 0);
+    // what each gateway takes in, with tangents; split over its legs as `split` splits the
+    // minor units, each part's tangent its weight's share of the total's. The tangent carriers
+    // keep numeraire values, since a product's tangent reads its factors' values
+    let mut at_t = vec![T::cst(0.0); if T::TANGENTS { ng } else { 0 }];
     for d in 0..np {
         let lo = gk.access.offsets[d] as usize;
         for (j, e) in gk.access.row(d).iter().enumerate() {
-            let (b, value) = (
-                e.col as usize,
-                to_minor(r.access_in_value[lo + j] / e_prov(d)),
-            );
-            leg(TRADE, acc.market[d], acc.gateway[b], value);
-            p.at_gateway[b] += value;
+            let b = e.col as usize;
+            let value = r.access_in_value[lo + j] / e_prov(d);
+            let amount = to_minor(value.value());
+            leg(TRADE, acc.market[d], acc.gateway[b], amount, value);
+            p.at_gateway[b] += amount;
+            if T::TANGENTS {
+                at_t[b] += value;
+            }
         }
     }
+    let share = |total: T, w: T, sum: T| {
+        if T::TANGENTS && sum.value() > 0.0 {
+            total * w / sum
+        } else {
+            T::cst(0.0)
+        }
+    };
     p.from_gateway.clear();
     p.from_gateway.resize(ng, 0);
+    let mut from_t = vec![T::cst(0.0); if T::TANGENTS { ng } else { 0 }];
     for b in 0..ng {
         let legs = kernel.crossings_by_target().column(b);
-        let weights = legs.iter().map(|&(_, j)| r.crossing_value[j as usize]);
+        let weights = legs
+            .iter()
+            .map(|&(_, j)| r.crossing_value[j as usize].value());
         split(p.at_gateway[b], weights, &mut p.parts);
-        for (&(a, _), &part) in legs.iter().zip(p.parts.iter()) {
+        let sum: T = if T::TANGENTS {
+            legs.iter()
+                .map(|&(_, j)| r.crossing_value[j as usize])
+                .sum()
+        } else {
+            T::cst(0.0)
+        };
+        for (&(a, j), &part) in legs.iter().zip(p.parts.iter()) {
             let a = a as usize;
+            let part_t = if T::TANGENTS {
+                share(
+                    at_t.get(b).copied().unwrap_or_default(),
+                    r.crossing_value[j as usize],
+                    sum,
+                )
+            } else {
+                T::cst(0.0)
+            };
             match border {
                 Some(bd) if bd.gate_cur[b] != bd.gate_cur[a] => {
                     // the destination gateway pays its financier, the origin's pays the origin
                     // gateway the converted amount
-                    let got = bd.cur.convert(bd.gate_cur[b], bd.gate_cur[a], part);
+                    let (from, to) = (bd.gate_cur[b], bd.gate_cur[a]);
+                    let got = bd.cur.convert(from, to, part);
+                    let got_t = part_t * (bd.cur.e[from as usize] / bd.cur.e[to as usize]);
                     leg(
                         TRADE,
                         acc.gateway[b],
-                        bd.cur.financier[bd.gate_cur[b] as usize],
+                        bd.cur.financier[from as usize],
                         part,
+                        part_t,
                     );
                     leg(
                         TRADE,
-                        bd.cur.financier[bd.gate_cur[a] as usize],
+                        bd.cur.financier[to as usize],
                         acc.gateway[a],
                         got,
+                        got_t,
                     );
                     p.from_gateway[a] += got;
+                    if T::TANGENTS {
+                        from_t[a] += got_t;
+                    }
                 }
                 _ => {
-                    leg(TRADE, acc.gateway[b], acc.gateway[a], part);
+                    leg(TRADE, acc.gateway[b], acc.gateway[a], part, part_t);
                     p.from_gateway[a] += part;
+                    if T::TANGENTS {
+                        from_t[a] += part_t;
+                    }
                 }
             }
         }
     }
     for a in 0..ng {
         let legs = kernel.access_by_gateway().column(a);
-        let weights = legs.iter().map(|&(_, j)| r.access_out_value[j as usize]);
+        let weights = legs
+            .iter()
+            .map(|&(_, j)| r.access_out_value[j as usize].value());
         split(p.from_gateway[a], weights, &mut p.parts);
-        for (&(o, _), &part) in legs.iter().zip(p.parts.iter()) {
-            leg(TRADE, acc.gateway[a], acc.market[o as usize], part);
+        let sum: T = if T::TANGENTS {
+            legs.iter()
+                .map(|&(_, j)| r.access_out_value[j as usize])
+                .sum()
+        } else {
+            T::cst(0.0)
+        };
+        for (&(o, j), &part) in legs.iter().zip(p.parts.iter()) {
+            let part_t = if T::TANGENTS {
+                share(
+                    from_t.get(a).copied().unwrap_or_default(),
+                    r.access_out_value[j as usize],
+                    sum,
+                )
+            } else {
+                T::cst(0.0)
+            };
+            leg(TRADE, acc.gateway[a], acc.market[o as usize], part, part_t);
         }
     }
     for d in 0..np {
         let rebate = acc.rebate[inp.country_of(d)];
+        let value = r.tariff[d] / e_prov(d);
         leg(
             TARIFF,
             acc.market[d],
             rebate,
-            to_minor(r.tariff[d] / e_prov(d)),
+            to_minor(value.value()),
+            value,
         );
     }
 }
@@ -3303,9 +3378,9 @@ mod tests {
     /// price of the market cell `pick` chooses and the employment of the first employer at a
     /// smooth point: no output at a kink of the hard clips within the step (they become soft at
     /// RFC 0392 step 4), seen as one-sided slopes that differ by O(1) rather than O(h). Values
-    /// are bit-equal to the f64 run. Quantities move at a relative step of 1e-4 (they read money,
-    /// whose minor-unit rounding a smaller step resolves), money at 1e-3 with a rounding term of
-    /// 64 minor units.
+    /// are bit-equal to the f64 run. Both move at a relative step of 1e-4, money with a rounding
+    /// term of 64 minor units (each flow rounds to the minor unit; quantities read money, whose
+    /// rounding a smaller step would resolve).
     fn check_tangents(
         pick: impl Fn(&EconWorld) -> usize,
         run: impl Fn(&mut EconWorld) -> [Vec<f64>; 2],
@@ -3344,7 +3419,9 @@ mod tests {
             run(&mut f)
         };
         let scale = |v: &[f64]| v.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-        let rel = [1e-4, 1e-3];
+        let step = |x: f64| 1e-4 * x;
+        // a money balance rounds each flow to the minor unit: 64 units of slack per difference
+        let rounding = [0.0, 64.0 / crate::world::MINOR_PER_UNIT];
         let shifted = |base: [f64; 2], s: usize, h: f64| {
             let (mut up, mut down) = (base, base);
             up[s] += h;
@@ -3352,13 +3429,16 @@ mod tests {
             (up, down)
         };
         let smooth = |e: usize, base: [f64; 2], s: usize| {
-            let h = rel[0] * base[s];
+            let h = step(base[s]);
             let (up, down) = shifted(base, s, h);
-            let [mid, up, down] = [at(e, base), at(e, up), at(e, down)].map(|[q, _]| q);
-            let tol = 1e-8 * scale(&mid) / base[s];
-            (0..mid.len()).all(|i| {
-                let (right, left) = ((up[i] - mid[i]) / h, (mid[i] - down[i]) / h);
-                (right - left).abs() <= 1e-2 * right.abs().max(left.abs()) + tol
+            let [mid, up, down] = [at(e, base), at(e, up), at(e, down)];
+            (0..2).all(|kind| {
+                let (mid, up, down) = (&mid[kind], &up[kind], &down[kind]);
+                let tol = 1e-8 * scale(mid) / base[s] + 2.0 * rounding[kind] / h;
+                (0..mid.len()).all(|i| {
+                    let (right, left) = ((up[i] - mid[i]) / h, (mid[i] - down[i]) / h);
+                    (right - left).abs() <= 1e-2 * right.abs().max(left.abs()) + tol
+                })
             })
         };
         let (e, base) = (0..w.employment.len())
@@ -3371,26 +3451,32 @@ mod tests {
         d.employment[e] = Dual::var(base[1], 1);
         let dual = run_dual(&mut d);
         let release = at(e, base);
-        for (dual, release, kind) in [(&dual[0], &release[0], 0), (&dual[1], &release[1], 1)] {
+        let fd: Vec<_> = (0..2)
+            .map(|s| {
+                let h = step(base[s]);
+                let (up, down) = shifted(base, s, h);
+                (h, at(e, up), at(e, down))
+            })
+            .collect();
+        for kind in 0..2 {
+            let (dual, release) = (&dual[kind], &release[kind]);
             assert_eq!(dual.len(), release.len());
             for (x, y) in dual.iter().zip(release) {
                 assert_eq!(x.v.to_bits(), y.to_bits());
             }
             let scale = scale(release);
-            for s in 0..2 {
-                let h = rel[kind] * base[s];
-                let (up, down) = shifted(base, s, h);
-                let (up, down) = (&at(e, up)[kind], &at(e, down)[kind]);
-                let rounding = [0.0, 64.0 / crate::world::MINOR_PER_UNIT][kind] / (2.0 * h);
-                assert!(
-                    dual.iter().any(|x| x.d[s] != 0.0),
-                    "{kind} slot {s} moves nothing"
-                );
+            for (s, (h, up, down)) in fd.iter().enumerate() {
+                let (up, down) = (&up[kind], &down[kind]);
+                let slack = rounding[kind] / (2.0 * h);
+                if !dual.is_empty() {
+                    let moved = dual.iter().any(|x| x.d[s] != 0.0);
+                    assert!(moved, "{kind} slot {s} moves nothing");
+                }
                 for (i, x) in dual.iter().enumerate() {
                     let fd = (up[i] - down[i]) / (2.0 * h);
                     let tol = 1e-5 * fd.abs().max(x.d[s].abs()) + 1e-8 * scale / base[s];
                     let msg = || format!("{kind} slot {s} output {i}: dual {} vs {fd}", x.d[s]);
-                    assert!((x.d[s] - fd).abs() <= tol + rounding, "{}", msg());
+                    assert!((x.d[s] - fd).abs() <= tol + slack, "{}", msg());
                 }
             }
         }
@@ -3461,6 +3547,43 @@ mod tests {
         let [goods, money] = holdings(w);
         q.extend(goods);
         [q, money]
+    }
+
+    fn dispatched<T: Real + Send + Sync>(w: &mut EconWorld<T>) -> [Vec<T>; 2] {
+        let [mut q, _] = cleared(w);
+        dispatch(w);
+        pay_sales(w);
+        let sc = &w.scratch;
+        q.extend(
+            [
+                &sc.dispatched,
+                &sc.dispatch_made,
+                &sc.dispatch_due,
+                &sc.dispatch_scale,
+                &w.consigned,
+                &w.sales,
+            ]
+            .into_iter()
+            .flatten()
+            .copied(),
+        );
+        q.extend((1..=4).flat_map(|t| w.pipeline.scheduled(t).iter().copied()));
+        let [goods, money] = holdings(w);
+        let acc = &w.layout.accounts;
+        q.extend(goods);
+        q.extend((0..acc.transit.len()).map(|g| w.held(acc.transit[g], g)));
+        let others = acc.gateway.iter().chain(&acc.rebate);
+        let mut money = money;
+        money.extend(others.map(|&a| w.money(a)));
+        [q, money]
+    }
+
+    /// T2b tangents: shipments, selection, the pipeline, consignments, sales, every account's
+    /// goods (transit included) and money (gateways and rebates included) after dispatch.
+    #[test]
+    fn dual_dispatch_matches_central_differences() {
+        check_tangents(traded_cell, dispatched, dispatched);
+        check_tangents(local_cell, dispatched, dispatched);
     }
 
     /// E2 to T3 tangents: sales, stocks, fills and spoilage, and every account's goods and money

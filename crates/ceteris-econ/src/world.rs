@@ -400,7 +400,7 @@ pub struct Scratch<T: Real = f64> {
     /// Per traded good, its columns for `sourced`.
     pub columns: Vec<Columns<T>>,
     /// Per traded good, the money legs of its dispatch at T2b.
-    pub payments: Vec<Payments>,
+    pub payments: Vec<Payments<T>>,
     /// Working space of `Ledger::post` at T2b.
     pub post: PostScratch,
     /// Whether T2b journals every leg (detail) or one netted entry per buyer and network leg
@@ -530,7 +530,9 @@ impl Scratch<f64> {
             due: c(&self.due),
             sourced: (0..self.sourced.len()).map(|_| Sourced::new()).collect(),
             columns: self.columns.iter().map(Columns::lift).collect(),
-            payments: self.payments.clone(),
+            payments: (0..self.payments.len())
+                .map(|_| Payments::default())
+                .collect(),
             post: self.post.clone(),
             detail: self.detail,
             netted: self.netted.clone(),
@@ -629,14 +631,56 @@ impl Columns {
     }
 }
 
+/// A tangent posting of a parallel task (E2's provinces, T2b's and T3's goods), applied to the
+/// shadows (ADRs 0473, 0479) after every task, in task order.
+#[derive(Clone, Debug)]
+pub(crate) enum Post<T> {
+    /// Money from, to, amount in numeraire.
+    Money(AccountId, AccountId, T),
+    Ship(AccountId, AccountId, usize, T),
+    Create(AccountId, usize, T),
+    Destroy(AccountId, usize, T),
+    /// Income paid to pop k, numeraire.
+    Income(usize, T),
+}
+
+impl<T: Real> Post<T> {
+    pub(crate) fn apply(self, w: &mut EconWorld<T>) {
+        let (money, goods) = (w.balance_t.as_mut(), w.goods_t.as_mut());
+        match self {
+            Post::Money(from, to, x) => {
+                if let Some(m) = money {
+                    m.transfer(from, to, x);
+                }
+            }
+            Post::Ship(from, to, g, x) => {
+                if let Some(s) = goods {
+                    s.ship(from, to, g, x);
+                }
+            }
+            Post::Create(a, g, x) => {
+                if let Some(s) = goods {
+                    s.create(a, g, x);
+                }
+            }
+            Post::Destroy(a, g, x) => {
+                if let Some(s) = goods {
+                    s.destroy(a, g, x);
+                }
+            }
+            Post::Income(k, x) => w.scratch.income_t[k] += x.tangent(),
+        }
+    }
+}
+
 /// One traded good's dispatch to its buyers and its money legs at T2b, computed in the
 /// good's task and applied afterwards (`systems::buyer_orders`, `systems::trade_legs`): each
 /// buyer's order in province and buyer order, with the end of each province's orders, and the
 /// ledger entries, the buyers' payments then the legs. `buyers`, `at_gateway`,
 /// `from_gateway` and `parts` are working space.
 #[derive(Clone, Debug, Default)]
-pub struct Payments {
-    pub orders: Vec<Order>,
+pub struct Payments<T: Real = f64> {
+    pub orders: Vec<Order<T>>,
     pub order_ends: Vec<u32>,
     pub entries: Vec<Entry>,
     /// Netted mode: the good's rounded payment per buyer index (pops, then enterprises) and per
@@ -645,14 +689,16 @@ pub struct Payments {
     pub buyer_amt: Vec<i64>,
     pub edge_amt: Vec<i64>,
     pub topo: Vec<(Flow, AccountId, AccountId)>,
-    pub buyers: Vec<Buyer>,
+    pub buyers: Vec<Buyer<T>>,
     pub at_gateway: Vec<i64>,
     pub from_gateway: Vec<i64>,
     pub parts: Vec<i64>,
     /// T2b's pipeline shipments of the good, (slot, buyer, units) in order, applied after
     /// the per-good tasks, and the goods its selection created.
-    pub pushes: Vec<ceteris_trade::pipeline::Push>,
-    pub made: f64,
+    pub pushes: Vec<ceteris_trade::pipeline::Push<T>>,
+    pub made: T,
+    /// The good's tangent postings in a gradient run, applied after every good in good order.
+    pub(crate) posts: Vec<Post<T>>,
 }
 
 /// What a price refresh reads and writes: the traded goods' sourcing and columns, and the
@@ -725,24 +771,24 @@ pub struct LocalClear<T: Real = f64> {
 /// One buyer of a traded good at its destination: ledger account, pipeline index, class
 /// and spending.
 #[derive(Clone, Debug)]
-pub struct Buyer {
+pub struct Buyer<T: Real = f64> {
     pub account: AccountId,
     pub index: usize,
     pub class: usize,
-    pub spend: f64,
+    pub spend: T,
 }
 
 /// One buyer's share of a good's dispatch: units it may take home now (at most what the
 /// market holds), units due in each pipeline slot 1 to 4, and whether it consumes them.
 #[derive(Clone, Debug)]
-pub struct Order {
+pub struct Order<T: Real = f64> {
     pub account: AccountId,
     pub buyer: usize,
     pub household: bool,
     /// Delivered units bought at home, and the origin units shipped for them (ADR 0200).
-    pub home: f64,
-    pub home_shipped: f64,
-    pub slots: [f64; 4],
+    pub home: T,
+    pub home_shipped: T,
+    pub slots: [T; 4],
 }
 
 /// The P2 world. Static parts (inputs, kernel, parameters, layout) are read-only; the
