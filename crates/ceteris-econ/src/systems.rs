@@ -137,6 +137,9 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
 /// E0: this tick's drift multipliers into `Scratch::drift`.
 pub fn drift(w: &mut EconWorld, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
+    for (d, s) in w.scratch.drift.iter_mut().zip(&w.spike_shock_a) {
+        d[0] *= s;
+    }
     w.scratch.cap = match &w.capital {
         Some(c) => (0..w.inputs.n_enterprises())
             .map(|e| c.factor(e, w.inputs.ent_s_l(e)))

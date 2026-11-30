@@ -764,6 +764,9 @@ pub struct EconWorld {
     /// made. While `Some`, the snapshot carries every country's within-category weights in a
     /// tagged section after the currencies one.
     demand_base: Option<Option<Vec<PiglWeights>>>,
+    /// SPIKE (#779, RFC 0391): each country's productivity multiplier, set by a harness between
+    /// ticks and applied with the drift at E0; empty is off. Not state, not in snapshots.
+    pub spike_shock_a: Vec<f64>,
     /// Persons the last demography step created or lost beyond births less deaths; zero
     /// unless conservation broke. Not state.
     pub(crate) pop_drift: i64,
@@ -1655,6 +1658,7 @@ impl EconWorld {
             state_cells: None,
             capital: None,
             currencies: None,
+            spike_shock_a: Vec::new(),
             disease: None,
             demand_base: None,
             pop_drift: 0,
@@ -3214,6 +3218,7 @@ impl State for EconWorld {
             currencies,
             disease,
             demand_base: None,
+            spike_shock_a: self.spike_shock_a.clone(),
             pop_drift: 0,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };

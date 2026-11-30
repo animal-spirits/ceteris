@@ -60,19 +60,24 @@ pub struct HalfLife {
 /// A run forked at the window's start: the baseline sim and its snapshot, from which every
 /// shocked branch is loaded, so the branches share the seed and every draw of untouched
 /// entities (common random numbers, spec 14.4).
-struct Fork<B> {
+/// `hook` changes the world before every tick, in the baseline and every branch alike.
+struct Fork<B, H> {
     build: B,
+    hook: H,
     snapshot: Vec<u8>,
     window: Window,
 }
 
-impl<B: Fn() -> Sim<EconWorld>> Fork<B> {
-    fn new(build: B, window: Window) -> Result<Self, String> {
+impl<B: Fn() -> Sim<EconWorld>, H: Fn(&mut EconWorld, u32)> Fork<B, H> {
+    fn new(build: B, hook: H, window: Window) -> Result<Self, String> {
         let mut base = build();
-        run_to(&mut base, window.fork)?;
+        while base.tick() < window.fork {
+            step(&mut base, &hook)?;
+        }
         let snapshot = canonical(window.fork, base.world());
         Ok(Self {
             build,
+            hook,
             snapshot,
             window,
         })
@@ -87,19 +92,20 @@ impl<B: Fn() -> Sim<EconWorld>> Fork<B> {
             apply_edit(sim.world_mut(), e).map_err(|e| e.to_string())?;
         }
         for _ in 0..self.window.months {
-            sim.step().map_err(|v| v.to_string())?;
+            step(&mut sim, &self.hook)?;
             record(sim.world());
         }
         Ok(())
     }
 }
 
-fn run_to(sim: &mut Sim<EconWorld>, tick: u32) -> Result<(), String> {
-    while sim.tick() < tick {
-        sim.step().map_err(|v| v.to_string())?;
-    }
-    Ok(())
+fn step(sim: &mut Sim<EconWorld>, hook: &impl Fn(&mut EconWorld, u32)) -> Result<(), String> {
+    let t = sim.tick();
+    hook(sim.world_mut(), t);
+    sim.step().map_err(|v| v.to_string())
 }
+
+fn no_hook(_: &mut EconWorld, _: u32) {}
 
 fn edit(tick: u32, kind: EditKind, op: EditOp, target: String, value: f64) -> Edit {
     Edit {
@@ -170,7 +176,18 @@ pub fn price_half_life(
     country: usize,
     window: Window,
 ) -> Result<HalfLife, String> {
-    let fork = Fork::new(build, window)?;
+    price_half_life_with(build, no_hook, country, window)
+}
+
+/// [`price_half_life`] with `hook` applied to the world before every tick of the baseline and
+/// of every branch (SPIKE #779: business-cycle shocks, RFC 0391).
+pub fn price_half_life_with(
+    build: impl Fn() -> Sim<EconWorld>,
+    hook: impl Fn(&mut EconWorld, u32),
+    country: usize,
+    window: Window,
+) -> Result<HalfLife, String> {
+    let fork = Fork::new(build, hook, window)?;
     let mut probe = (fork.build)();
     probe.load(&fork.snapshot).map_err(|e| e.to_string())?;
     let goods = shiftable(probe.world(), country);
@@ -242,7 +259,7 @@ pub fn inventory_half_life(
     country: usize,
     window: Window,
 ) -> Result<HalfLife, String> {
-    let fork = Fork::new(build, window)?;
+    let fork = Fork::new(build, no_hook, window)?;
     let mut probe = (fork.build)();
     probe.load(&fork.snapshot).map_err(|e| e.to_string())?;
     let w = probe.world();
