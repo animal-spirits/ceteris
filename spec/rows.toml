@@ -2190,3 +2190,18 @@ sections = "14.1"
 rows = "0459"
 topic = "[At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md)"
 sections = "14.1"
+
+[[entry]]
+rows = "0460"
+topic = "[Forecasts are scored against the first release of the outcome, with the score against the latest release reported beside it; amends ADR 0052](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0461"
+topic = "[Origin packs take the origin year's GDP, prices and unemployment from its real-time vintage where an open source holds it (OECD revisions database, ALFRED for the US); the rest are latest-vintage, flagged and reported apart](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4, 16"
+
+[[entry]]
+rows = "0462"
+topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
