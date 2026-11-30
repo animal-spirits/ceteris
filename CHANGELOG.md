@@ -6,6 +6,7 @@
 
 - `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0398, ADRs 0484 and 0485). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
+- `npe::Config::noise` trains on simulated summaries plus the Kennedy-O'Hagan discrepancy, an error of sd `Target::scale` per summary (RFC 0399, ADR 0486), so NPE uses the same observation and model-discrepancy variances as ABC and history matching. On the toy with an unmodelled error, NPE without it fails simulation-based calibration and NPE with it passes.
 
 ### High contrast, reduced motion and reduced transparency (#793)
 

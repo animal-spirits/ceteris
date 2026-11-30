@@ -465,4 +465,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0483 | [Reduced motion stops the map's ease between ticks; reduced transparency makes rules and hover fills opaque, and chart bands keep their alpha](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md) | 20 |
 | 0484 | [NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0398-neural-posterior-estimation.md) | 15.2 |
 | 0485 | [NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0398-neural-posterior-estimation.md) | 15.2 |
+| 0486 | [NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0399-robust-npe-with-known-discrepancy.md) | 15.2 |
 <!-- rows:end -->

@@ -389,3 +389,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0395 | [Goods holdings in the tangent shadow](0395-goods-tangents.md) | accepted | ADR 0479 |
 | 0397 | [High contrast, reduced motion and reduced transparency](0397-high-contrast-reduced-motion-and-transparency.md) | accepted | ADR 0480, ADR 0481, ADR 0483 |
 | 0398 | [Neural posterior estimation: a mixture density network trained on one prior round](0398-neural-posterior-estimation.md) | accepted | ADR 0484, ADR 0485 |
+| 0399 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0399-robust-npe-with-known-discrepancy.md) | accepted | ADR 0486 |

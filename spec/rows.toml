@@ -2300,3 +2300,8 @@ sections = "15.2"
 rows = "0485"
 topic = "[NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0398-neural-posterior-estimation.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0486"
+topic = "[NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0399-robust-npe-with-known-discrepancy.md)"
+sections = "15.2"
