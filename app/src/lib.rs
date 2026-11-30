@@ -14,6 +14,7 @@ pub mod effects;
 pub mod fan;
 pub mod files;
 pub mod fill;
+pub mod formats;
 pub mod freight;
 pub mod ftl;
 pub mod halt;

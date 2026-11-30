@@ -9,6 +9,12 @@ unit-km2 = { $value } km²
 unit-m = { $value } m
 unit-usd-per-t = { $value } USD/t
 unit-days = { $value } days
+not-a-number = n/a
+size-b = { $value } B
+size-kb = { $value } kB
+size-mb = { $value } MB
+size-gb = { $value } GB
+percent = { $value }%
 
 ## Inspector
 

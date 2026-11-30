@@ -15,6 +15,7 @@ use ceteris_run::ensemble::register_priors;
 
 use crate::econ::{Layout, View};
 use crate::effects::{Pairing, member_error};
+use crate::formats::percent;
 use crate::modes::{Mode, series};
 use crate::strings::tr;
 
@@ -141,10 +142,6 @@ pub struct Line {
     pub uncertain: bool,
 }
 
-fn pct(x: f64) -> String {
-    format!("{:.0}%", x * 100.0)
-}
-
 /// Channels ranked by absolute share (ties by name), non-finite rows dropped. The text reads
 /// "name 35% (28% to 41%)"; `uncertain` flags intervals that cross zero.
 pub fn lines(channels: &[Channel]) -> Vec<Line> {
@@ -166,9 +163,9 @@ pub fn lines(channels: &[Channel]) -> Vec<Line> {
                 "why-line",
                 &[
                     ("channel", &c.name),
-                    ("share", &pct(c.share)),
-                    ("low", &pct(c.lo)),
-                    ("high", &pct(c.hi)),
+                    ("share", &percent(c.share)),
+                    ("low", &percent(c.lo)),
+                    ("high", &percent(c.hi)),
                 ],
             ),
             bar: if top > 0.0 { c.share / top } else { 0.0 },

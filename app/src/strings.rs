@@ -98,11 +98,16 @@ pub fn set_locale(locale: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The locale of [`set_locale`], `en` before it.
+pub fn locale() -> &'static str {
+    *LOCALE.read().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Message `id` in the locale of [`set_locale`] (English before it) with `args` as
 /// `(variable, value)`; an error shows as the id in brackets, as [`Bundle::text`]. Worker
 /// threads build their own bundle on first use.
 pub fn tr(id: &str, args: &[(&str, &str)]) -> String {
-    let locale = *LOCALE.read().unwrap_or_else(PoisonError::into_inner);
+    let locale = locale();
     CURRENT.with(|c| {
         let mut current = c.borrow_mut();
         if current.as_ref().is_none_or(|(l, _)| *l != locale) {
