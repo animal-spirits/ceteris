@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Real-time vintages, the sealed window and Monte Carlo error in the scorer (#739, #785)
+
+- RFC 0387 (ADRs 0447 to 0449): forecasts are scored against the first release, with the latest-release score beside it; a run from an origin reads only releases dated by its 1 January, and so does the WEO benchmark; origin packs take headline aggregates from the real-time vintage where an open source holds it (pack side in #226). `ceteris_score::vintage` reads a series' releases from CSV and serves `as_of` and `outcome`; `ceteris_score::sealed` refuses 2019 to 2024 without the sealed-gate flag, which is made only by opening the gate and writing a changelog entry; `metrics` gains the ADR 0107 Monte Carlo errors (binomial and batch means over 8 batches). Library only: no kernel, no run path, no golden moves. The vintage files are fetched owner-side.
+
 ### Natural-experiment table for 1.0 (#781)
 
 - RFC 0385 (ADRs 0441 to 0443): spec 15.5 tests the China shock at US-state level, the 2018 tariffs in aggregate and the 2022 energy shock in 1.0; 2008 and COVID move to 1.x with their channels named. PREREGISTRATION gains the tape rule for the sealed window and a section 7 row per episode, with benchmarks read in the source (page given). Builds: #814, #815; 1.x: #816.
