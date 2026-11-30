@@ -68,7 +68,9 @@ are values with a SHA-256 digest of their floats.
   delta_w P40 as inputs); the clearing wage (`labour::clearing_wage_at`), whose value is the
   `f64` root and whose tangents follow the implicit function theorem at it,
   `dw = -w dF / (dF/d ln w)`, `F = demand - supply`, the slope by the solver's central
-  difference; a search that found no root is held (zero tangents).
+  difference; a search that found no root is held (zero tangents); the price step of one cell
+  (`ceteris_trade::market::price_step_at`, gain kappa1_cell, kappa2 and coverage as inputs, the
+  Q_eff and S*_eff floor held).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
