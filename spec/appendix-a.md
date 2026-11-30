@@ -471,6 +471,9 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0489 | [Merchant coverage P02 is measured: US merchant wholesale inventories over sales 2000 to 2010 by the good's NAICS kinds of business, EIA stocks over use for goods 1 and 2; local goods 0](../rfcs/0399-free-dof-to-the-cap.md) | 8.2, 15.2, 17.1 |
 | 0490 | [Sovereign spread function P21 is estimated outside the simulation: default-onset logit on the BoC-BoE database 1990 to 2010 and the De Grauwe-Ji union spread regression 2000 to 2010; spread is the expected loss](../rfcs/0399-free-dof-to-the-cap.md) | 9.4, 15.2, 17.1 |
 | 0491 | [P02 and P21 leave the free count: 1.0 counts 55, the ceiling is the cap of 60](../rfcs/0399-free-dof-to-the-cap.md) | 15.1, 17.1 |
+| 0476 | [The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md) | 15.7, 21.1 |
+| 0477 | [`ceteris-rows check` fails when a SUMMARY page is missing, a page is unlisted, or a book link reaches no page or no repository file on main; mdbook build in CI is the lead's step (#791)](../rfcs/0394-user-and-developer-guides.md) | 15.7 |
+| 0478 | [Undocumented public items per library crate are held to scripts/missing-docs.toml: a count only falls, and a crate at zero gains #![warn(missing_docs)] (#791)](../rfcs/0394-user-and-developer-guides.md) | 15.7 |
 | 0492 | [NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 | 0493 | [NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 <!-- rows:end -->

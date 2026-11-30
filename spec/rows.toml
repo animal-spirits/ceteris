@@ -2332,6 +2332,21 @@ topic = "[P02 and P21 leave the free count: 1.0 counts 55, the ceiling is the ca
 sections = "15.1, 17.1"
 
 [[entry]]
+rows = "0476"
+topic = "[The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md)"
+sections = "15.7, 21.1"
+
+[[entry]]
+rows = "0477"
+topic = "[`ceteris-rows check` fails when a SUMMARY page is missing, a page is unlisted, or a book link reaches no page or no repository file on main; mdbook build in CI is the lead's step (#791)](../rfcs/0394-user-and-developer-guides.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0478"
+topic = "[Undocumented public items per library crate are held to scripts/missing-docs.toml: a count only falls, and a crate at zero gains #![warn(missing_docs)] (#791)](../rfcs/0394-user-and-developer-guides.md)"
+sections = "15.7"
+
+[[entry]]
 rows = "0492"
 topic = "[NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md)"
 sections = "15.2"

@@ -7,6 +7,10 @@
 - `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
 
+### User and developer guides (#791)
+
+- RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
+
 ### Free parameters of 1.0 within the cap (#805)
 
 - Spec: merchant inventory coverage (P02) is measured from US merchant wholesale inventories over sales and EIA stocks, and the sovereign spread function (P21) is estimated outside the simulation from default onsets and euro-area spreads. 1.0 counts 55 free parameters against the cap of 60 (RFC 0399, ADRs 0489 to 0491). The estimates land owner-side; the coverage values move the goldens after the kernel freeze.
