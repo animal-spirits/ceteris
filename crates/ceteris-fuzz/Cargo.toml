@@ -1,0 +1,19 @@
+[package]
+name = "ceteris-fuzz"
+description = "Fuzz harnesses for the parsers of untrusted files: scenarios, replay tapes, interventions and store manifests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ceteris-econ = { path = "../ceteris-econ" }
+ceteris-run = { path = "../ceteris-run" }
+ceteris-trade = { path = "../ceteris-trade" }
+
+[dev-dependencies]
+proptest = "1.12.0"

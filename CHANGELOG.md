@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Supply-chain checks and parser fuzzing (#794)
+
+- `deny.toml` gains RustSec advisories (vulnerabilities and yanked versions fail; unmaintained and unsound fail for direct dependencies), bans (wildcard requirements fail, duplicates warn) and sources (crates.io only). `scripts/check_deny.sh` runs it on the root, app/ and fuzz/ workspaces. What it found is fixed: calamine 0.37 to 0.39 (RUSTSEC-2026-0436, CFB parser panic and OOM), url 2.5.9, rustix 1.1.6, and in app/ pulldown-cmark 0.13.6 and a yanked async-executor; Slint's royalty-free licence gets the exception ADR 0217 asked for, BSL-1.0 is allowed, and every crate is `publish = false`, so internal path dependencies are not wildcards.
+- New crate `ceteris-fuzz`: harnesses for the scenario parser, a scenario's interventions applied to the fixture world, the replay tape and the store manifest, run on stable by `cargo test` over the shipped scenarios, their truncations and byte flips, and random input. `fuzz/` drives the same harnesses with libFuzzer (`RUSTC_BOOTSTRAP=1 cargo fuzz run <target>`).
+
 ### Natural-experiment table for 1.0 (#781)
 
 - RFC 0385 (ADRs 0441 to 0443): spec 15.5 tests the China shock at US-state level, the 2018 tariffs in aggregate and the 2022 energy shock in 1.0; 2008 and COVID move to 1.x with their channels named. PREREGISTRATION gains the tape rule for the sealed window and a section 7 row per episode, with benchmarks read in the source (page given). Builds: #814, #815; 1.x: #816.
