@@ -6,6 +6,11 @@
 
 - The workbench takes each branch's snapshots on the ADR 0212 grid (every 12 ticks for 25 years, then every 60). Over a disk budget it proposes the smallest widening of the other branches' snapshot intervals that fits and the bytes it frees, and applies it on the user's yes, leaving the live branch and every state hash unchanged. A chunk deleted from the store makes the branch replay from an earlier snapshot instead of failing. The app's prompt follows the cache budget (#796).
 
+### Export notices and table lineage (#828)
+
+- `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
+- `ceteris export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write `NOTICE.txt` beside their output when they read a pack: the credits of every source in the pack's lineage, and the sources that bar redistribution, whose derived initial state and input tables stay for local use (ADRs 0498, 0499). A pack built before this is credited by its manifest's sources.
+
 ### Running a scenario pins it to this build (#818)
 
 - `ceteris run`, `fetch`, `ensemble`, `effects`, `explain` and `bisect` refuse a scenario file whose engine or pack differs from the running build, naming both and pointing to `ceteris resimulate` (ADR 0440). Templates (`UNPINNED`) still run on any build. The fixture world pins as pack `fixture`; `resimulate` gains `--fixture`. `serve` stays read-only and reads files from any build.

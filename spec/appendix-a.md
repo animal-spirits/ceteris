@@ -480,4 +480,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0494 | [NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0401-robust-npe-with-known-discrepancy.md) | 15.2 |
 | 0495 | [Firm entry and exit rates read from Census BDS (US), Eurostat business demography (EU, EFTA) and OECD SDBS business demography (other OECD, complement); still not computable until the entry-exit kernel is wired (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md) | 15 |
 | 0496 | [Survey inflation expectations are a held-out test: the ADR 0487 check on 2011 to 2018, with the gain fitted to the surveys on 2000 to 2010 only (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md) | 15 |
+| 0497 | [Each pack table's lineage is recorded by build stage: world tables from the world's sources, econ tables from every pack source, an upper bound (#828)](../rfcs/0403-export-notices-and-table-lineage.md) | 16 |
+| 0498 | [An export of the initial state or input tables is written, not refused, with a notice naming the sources whose derived data stay for local use (#828)](../rfcs/0403-export-notices-and-table-lineage.md) | 16 |
+| 0499 | [Every export from a pack carries NOTICE.txt with the credits of its lineage, generated from sources.toml; no credits in file metadata (#828)](../rfcs/0403-export-notices-and-table-lineage.md) | 16 |
 <!-- rows:end -->

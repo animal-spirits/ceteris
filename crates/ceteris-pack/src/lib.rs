@@ -9,6 +9,7 @@ pub mod fetch;
 pub mod geo;
 pub mod json;
 pub mod manifest;
+pub mod notice;
 pub mod numeric;
 pub mod raster;
 pub mod read;
