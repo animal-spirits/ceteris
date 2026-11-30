@@ -1,0 +1,21 @@
+[package]
+name = "ceteris-notices"
+description = "Third-party software notices for a Ceteris Paribus release, generated from cargo metadata"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "notices"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1.0.154"
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### About, Credits and release notices (#790)
+
+- About shows the engine version and code licence beside AboutSlint, and links a Credits screen that lists every data source of the open pack (or of every source that can feed a pack) with its licence and attribution, generated from `sources.toml` (ADR 0217).
+- `ceteris pack credits [--pack DIR]` prints the same list; a pack source missing from the register is an error.
+- `tools/notices` writes `THIRD-PARTY-NOTICES.txt` from `cargo metadata`: every crate the shipped binaries link, its licence expression, its licence files once each, and the standard text for crates that ship none. `scripts/package_app.sh` stages it with `DATA-CREDITS.txt`, `LICENSE`, `NOTICE` and the font licences.
+
 ### Free-parameter count (#786)
 
 - Spec 17.1 is complete (P53 to P142, P143, P147, P152, P158 added) and each row has a kind, a dof and a scope (RFC 0387, ADR 0447). `ceteris-rows check` fails on a P code with no row, a stale count line or a 1.0 count above its ceiling; `ceteris-rows count` prints totals by scope and module. 1.0 counts 72 free dof against the cap of 60; #805 brings it down by the P9 gate.
