@@ -74,20 +74,10 @@ mod tests {
         let files = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path());
         for path in files.filter(|p| p.extension().is_some_and(|x| x == "slint")) {
             let text = std::fs::read_to_string(path).unwrap();
-            let lines: Vec<&str> = text.lines().map(str::trim).collect();
-            for (i, line) in lines.iter().enumerate() {
-                if let Some(rest) = line.strip_prefix("term: \"") {
-                    out.push(rest.split('"').next().unwrap().to_string());
-                }
-                // `for name[k] in ["A", "B"]: Toggle { text: name; term: name; ...`
-                if line.starts_with("for name[k] in [")
-                    && lines[i + 1..].iter().take(3).any(|l| *l == "term: name;")
-                {
-                    let start = line.find("in [").unwrap() + 4;
-                    let end = start + line[start..].find(']').unwrap();
-                    let names = line[start..end].split(',');
-                    out.extend(names.map(|n| n.trim().trim_matches('"').to_string()));
-                }
+            // Every `term: "Key"`, as a property or a field of a toggle row.
+            for (i, key) in text.match_indices("term: \"") {
+                let rest = &text[i + key.len()..];
+                out.push(rest.split('"').next().unwrap().to_string());
             }
         }
         out

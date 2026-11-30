@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Strings model, no-literal lint and pseudo-locale (#792)
+
+- Every user-facing string in the Slint markup comes from `app/locales/en/app.ftl` through a `Strings` global that `build.rs` generates from the Fluent file: a message is a property, or a function of its variables (ADR 0220).
+- `CETERIS_LOCALE=pseudo` shows the pseudo-locale: English accented and 30 percent longer, to find clipped or hard-coded text.
+- `app/tests/strings.rs` fails on a string literal in Slint markup outside paths, command ids, pedia term keys and font names, on a message the markup never uses, and on a message a shipped locale cannot format. Rust-side text, the clipping render test and the locale setting are #844.
+
 ### About, Credits and release notices (#790)
 
 - About shows the engine version and code licence beside AboutSlint, and links a Credits screen that lists every data source of the open pack (or of every source that can feed a pack) with its licence and attribution, generated from `sources.toml` (ADR 0217).
