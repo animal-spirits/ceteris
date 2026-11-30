@@ -64,7 +64,7 @@ cargo run -p ceteris-rows -- check
 cargo test -p ceteris-core --release --test golden --test p0_acceptance
 cargo test -p ceteris-econ --release --test golden --test p2_acceptance
 cargo run --release --bin ceteris -- pack check-sources --profile research
-cargo deny check licenses
+scripts/check_deny.sh
 ```
 
 Pack tests read `CETERIS_PACK`; the pack is built owner-side
