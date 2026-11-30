@@ -418,7 +418,14 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         vec![("code".into(), Arc::new(StringArray::from(codes.clone())))];
     countries_columns.extend(icio::country_columns(&codes, &world, &wdi, &iso)?);
     countries_columns.extend(people::country_columns(&codes, &labour)?);
-    countries_columns.extend(price_level::columns(&levels));
+    let bases = price_level::bases(
+        &codes,
+        &|c| parts(c, &iso),
+        &levels,
+        &pwt_levels,
+        &obs.price_basis_pwt,
+    );
+    countries_columns.extend(price_level::columns(&levels, &bases));
     let (pack_gdp, _) = icio::country_gdp(&codes, &world, &wdi, &iso)?;
     let imbalances = transfers::transfers(
         &codes,

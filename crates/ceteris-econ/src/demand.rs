@@ -2,6 +2,8 @@
 //! Alder, Boppart and Mueller (2022) across three categories, a CES over goods within each
 //! category, and a pop's lognormal income integrated in closed form through E[y^(1 - eps)].
 
+use ceteris_core::real::Real;
+
 use crate::params::EconParams;
 
 /// Categories A (0) agriculture and food, M (1) crude oil, mining and manufactures, S (2)
@@ -72,26 +74,55 @@ pub fn lognormal_sigma(gini: f64) -> f64 {
     2.0 * x
 }
 
+/// The parameters PIGL demand differentiates through (ADR 0096): P46, P47 and the
+/// within-category substitution, as `f64` in release runs and [`Dual`] in calibration builds.
+///
+/// [`Dual`]: ceteris_core::real::Dual
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PiglKnobs<T> {
+    pub sigma_demand: T,
+    pub sigma_b: T,
+    pub phi: T,
+    pub gamma: T,
+    pub theta: [T; N_CATEGORIES],
+    pub eps: T,
+}
+
+impl PiglKnobs<f64> {
+    pub fn of(p: &EconParams) -> Self {
+        let q = &p.pigl;
+        Self {
+            sigma_demand: p.sigma_demand,
+            sigma_b: q.sigma_b,
+            phi: q.phi,
+            gamma: q.gamma,
+            theta: q.theta,
+            eps: q.eps,
+        }
+    }
+}
+
 /// Category price indexes P_c = (sum_g alpha_g p_g^(1 - sigma))^(1 / (1 - sigma)) over the
 /// category's goods with a weight and a finite price (infinite where there is none), and each
 /// good's share of its category's spending.
-fn category_prices(w: &PiglWeights, price: &[f64], sigma: f64) -> ([f64; N_CATEGORIES], Vec<f64>) {
+fn category_prices<T: Real>(w: &PiglWeights, price: &[T], sigma: T) -> ([T; N_CATEGORIES], Vec<T>) {
+    let (zero, one) = (T::cst(0.0), T::cst(1.0));
     let n = w.within.len();
-    let mut term = vec![0.0; n];
-    let mut sum = [0.0; N_CATEGORIES];
+    let mut term = vec![zero; n];
+    let mut sum = [zero; N_CATEGORIES];
     for g in (0..n).filter(|&g| w.within[g] > 0.0 && price[g].is_finite()) {
-        term[g] = w.within[g] * libm::pow(price[g], 1.0 - sigma);
+        term[g] = T::cst(w.within[g]) * price[g].pow(one - sigma);
         sum[usize::from(w.category[g])] += term[g];
     }
     let index = sum.map(|s| {
-        if s > 0.0 {
-            libm::pow(s, 1.0 / (1.0 - sigma))
+        if s.value() > 0.0 {
+            s.pow(one / (one - sigma))
         } else {
-            f64::INFINITY
+            T::cst(f64::INFINITY)
         }
     });
-    let mut within = vec![0.0; n];
-    for g in (0..n).filter(|&g| term[g] > 0.0) {
+    let mut within = vec![zero; n];
+    for g in (0..n).filter(|&g| term[g].value() > 0.0) {
         within[g] = term[g] / sum[usize::from(w.category[g])];
     }
     (index, within)
@@ -99,43 +130,40 @@ fn category_prices(w: &PiglWeights, price: &[f64], sigma: f64) -> ([f64; N_CATEG
 
 /// CES price aggregator over the categories with a finite index, weights renormalized over
 /// them: the aggregate and each category's share of it.
-fn aggregate(
-    weight: &[f64; N_CATEGORIES],
-    index: &[f64; N_CATEGORIES],
-    sigma: f64,
-) -> (f64, [f64; N_CATEGORIES]) {
-    let mut term = [0.0; N_CATEGORIES];
-    for c in (0..N_CATEGORIES).filter(|&c| weight[c] > 0.0 && index[c].is_finite()) {
-        term[c] = weight[c] * libm::pow(index[c], 1.0 - sigma);
+fn aggregate<T: Real>(
+    weight: &[T; N_CATEGORIES],
+    index: &[T; N_CATEGORIES],
+    sigma: T,
+) -> (T, [T; N_CATEGORIES]) {
+    let one = T::cst(1.0);
+    let mut term = [T::cst(0.0); N_CATEGORIES];
+    for c in (0..N_CATEGORIES).filter(|&c| weight[c].value() > 0.0 && index[c].is_finite()) {
+        term[c] = weight[c] * index[c].pow(one - sigma);
     }
-    let sum: f64 = term.iter().sum();
-    let mass: f64 = (0..N_CATEGORIES)
-        .filter(|&c| term[c] > 0.0)
+    let sum: T = term.iter().copied().sum();
+    let mass: T = (0..N_CATEGORIES)
+        .filter(|&c| term[c].value() > 0.0)
         .map(|c| weight[c])
         .sum();
-    (
-        libm::pow(sum / mass, 1.0 / (1.0 - sigma)),
-        term.map(|t| t / sum),
-    )
+    ((sum / mass).pow(one / (one - sigma)), term.map(|t| t / sum))
 }
 
 /// The parts of [`raw_shares`] that depend on the category indexes alone, shared by every
 /// pop that faces them: the aggregates Dtilde(P) and B(P) with their category shares, and
 /// `scale (Dt / B)^gamma`. `b` is `None` where no category of B(P) is reachable.
-struct CategoryAt {
-    s_d: [f64; N_CATEGORIES],
-    b: Option<(f64, [f64; N_CATEGORIES], f64)>,
+struct CategoryAt<T> {
+    s_d: [T; N_CATEGORIES],
+    b: Option<(T, [T; N_CATEGORIES], T)>,
 }
 
-impl CategoryAt {
-    fn new(w: &PiglWeights, index: &[f64; N_CATEGORIES], p: &EconParams) -> Self {
-        let q = &p.pigl;
-        let (dt, s_d) = aggregate(&q.theta, index, q.phi);
+impl<T: Real> CategoryAt<T> {
+    fn new(w: &PiglWeights, index: &[T; N_CATEGORIES], k: &PiglKnobs<T>) -> Self {
+        let (dt, s_d) = aggregate(&k.theta, index, k.phi);
         if !(0..N_CATEGORIES).any(|c| w.omega[c] > 0.0 && index[c].is_finite()) {
             return Self { s_d, b: None };
         }
-        let (b, s_b) = aggregate(&w.omega, index, q.sigma_b);
-        let head = w.scale * libm::pow(dt / b, q.gamma);
+        let (b, s_b) = aggregate(&w.omega.map(T::cst), index, k.sigma_b);
+        let head = T::cst(w.scale) * (dt / b).pow(k.gamma);
         Self {
             s_d,
             b: Some((b, s_b, head)),
@@ -148,20 +176,20 @@ impl CategoryAt {
     /// with sB and sD the category shares of B(P) and Dtilde(P).
     fn raw(
         &self,
-        index: &[f64; N_CATEGORIES],
-        income: f64,
-        sigma_income: f64,
-        p: &EconParams,
-    ) -> [f64; N_CATEGORIES] {
+        index: &[T; N_CATEGORIES],
+        income: T,
+        sigma_income: T,
+        k: &PiglKnobs<T>,
+    ) -> [T; N_CATEGORIES] {
         let Some((b, s_b, head)) = self.b else {
             // no reachable category in B(P): the income-effect bundle is all there is
             return self.s_d;
         };
-        let eps = p.pigl.eps;
+        let (one, eps) = (T::cst(1.0), k.eps);
         let k = head
-            * libm::pow(income / b, -eps)
-            * libm::exp(-eps * (1.0 - eps) * sigma_income * sigma_income / 2.0);
-        let mut out = [0.0; N_CATEGORIES];
+            * (income / b).pow(-eps)
+            * (-eps * (one - eps) * sigma_income * sigma_income / T::cst(2.0)).exp();
+        let mut out = [T::cst(0.0); N_CATEGORIES];
         for c in (0..N_CATEGORIES).filter(|&c| index[c].is_finite()) {
             out[c] = s_b[c] + k * (self.s_d[c] - s_b[c]);
         }
@@ -179,64 +207,60 @@ fn raw_shares(
     sigma_income: f64,
     p: &EconParams,
 ) -> [f64; N_CATEGORIES] {
-    CategoryAt::new(w, index, p).raw(index, income, sigma_income, p)
+    let k = PiglKnobs::of(p);
+    CategoryAt::new(w, index, &k).raw(index, income, sigma_income, &k)
 }
 
 /// Everything of a pop's PIGL demand that depends on its country's weights and the prices it
 /// faces alone, so that the pops of one province compute it once ([`PiglAt::shares`]).
-pub struct PiglAt {
-    index: [f64; N_CATEGORIES],
-    within: Vec<f64>,
-    categories: CategoryAt,
+pub struct PiglAt<T = f64> {
+    index: [T; N_CATEGORIES],
+    within: Vec<T>,
+    categories: CategoryAt<T>,
+    knobs: PiglKnobs<T>,
 }
 
 impl PiglAt {
     pub fn new(w: &PiglWeights, price: &[f64], p: &EconParams) -> Self {
-        let (index, within) = category_prices(w, price, p.sigma_demand);
-        let categories = CategoryAt::new(w, &index, p);
+        Self::with(w, price, PiglKnobs::of(p))
+    }
+}
+
+impl<T: Real> PiglAt<T> {
+    pub fn with(w: &PiglWeights, price: &[T], knobs: PiglKnobs<T>) -> Self {
+        let (index, within) = category_prices(w, price, knobs.sigma_demand);
+        let categories = CategoryAt::new(w, &index, &knobs);
         Self {
             index,
             within,
             categories,
+            knobs,
         }
     }
 
     /// [`pigl_shares`] at these prices.
-    pub fn shares(
-        &self,
-        w: &PiglWeights,
-        income: f64,
-        sigma_income: f64,
-        p: &EconParams,
-        out: &mut [f64],
-    ) {
+    pub fn shares(&self, w: &PiglWeights, income: T, sigma_income: T, out: &mut [T]) {
+        let zero = T::cst(0.0);
         let raw = self
             .categories
-            .raw(&self.index, income, sigma_income, p)
-            .map(|s| s.max(0.0));
-        let total: f64 = raw.iter().sum();
+            .raw(&self.index, income, sigma_income, &self.knobs)
+            .map(|s| s.max(zero));
+        let total: T = raw.iter().copied().sum();
         for (g, o) in out.iter_mut().enumerate() {
             *o = raw[usize::from(w.category[g])] / total * self.within[g];
         }
     }
 
     /// [`pigl`] at these prices.
-    pub fn demand(
-        &self,
-        w: &PiglWeights,
-        price: &[f64],
-        money: f64,
-        sigma_income: f64,
-        p: &EconParams,
-        out: &mut [f64],
-    ) {
-        out.fill(0.0);
-        if money <= 0.0 {
+    pub fn demand(&self, w: &PiglWeights, price: &[T], money: T, sigma_income: T, out: &mut [T]) {
+        let zero = T::cst(0.0);
+        out.fill(zero);
+        if money.value() <= 0.0 {
             return;
         }
-        let mut share = vec![0.0; out.len()];
-        self.shares(w, money, sigma_income, p, &mut share);
-        for g in (0..out.len()).filter(|&g| share[g] > 0.0) {
+        let mut share = vec![zero; out.len()];
+        self.shares(w, money, sigma_income, &mut share);
+        for g in (0..out.len()).filter(|&g| share[g].value() > 0.0) {
             out[g] = share[g] * money / price[g];
         }
     }
@@ -254,7 +278,7 @@ pub fn pigl_shares(
     p: &EconParams,
     out: &mut [f64],
 ) {
-    PiglAt::new(w, price, p).shares(w, income, sigma_income, p, out);
+    PiglAt::new(w, price, p).shares(w, income, sigma_income, out);
 }
 
 /// Quantities bought per person by a pop whose mean spending per person is `money`: the
@@ -268,7 +292,7 @@ pub fn pigl(
     p: &EconParams,
     out: &mut [f64],
 ) {
-    PiglAt::new(w, price, p).demand(w, price, money, sigma_income, p, out);
+    PiglAt::new(w, price, p).demand(w, price, money, sigma_income, out);
 }
 
 /// The weights that reproduce the final demand shares `omega` (normalized) at prices 1 and
@@ -652,6 +676,80 @@ mod tests {
 
     fn weights() -> PiglWeights {
         invert_pigl(&OMEGA, &CATEGORY, BASE, SIGMA, &EconParams::default())
+    }
+
+    /// PIGL demand at `money` with the ten inputs of `x`: sigma_demand, sigma_B, phi, gamma,
+    /// eps, theta_M, and the prices of goods 0, 3, 5 and 9; the rest at their defaults.
+    fn demand_at<T: Real>(w: &PiglWeights, x: &[T], money: f64) -> Vec<T> {
+        let theta = EconParams::default().pigl.theta;
+        let knobs = PiglKnobs {
+            sigma_demand: x[0],
+            sigma_b: x[1],
+            phi: x[2],
+            gamma: x[3],
+            eps: x[4],
+            theta: [T::cst(theta[0]), x[5], T::cst(theta[2])],
+        };
+        let mut price: Vec<T> = PRICES.iter().map(|&v| T::cst(v)).collect();
+        for (i, g) in [0, 3, 5, 9].into_iter().enumerate() {
+            price[g] = x[6 + i];
+        }
+        let mut out = vec![T::cst(0.0); N_GOODS];
+        PiglAt::with(w, &price, knobs).demand(w, &price, T::cst(money), T::cst(SIGMA), &mut out);
+        out
+    }
+
+    /// ADR 0096 on the PIGL kernel: the f64 instantiation is the release kernel bit for bit,
+    /// and `Dual<10>` tangents match central differences to 1e-6 of each good's largest.
+    #[test]
+    fn dual_gradients_of_pigl_demand_match_central_differences() {
+        use ceteris_core::real::Dual;
+        let (w, p, money) = (weights(), EconParams::default(), 1.3 * BASE);
+        let k = PiglKnobs::of(&p);
+        let x0 = [
+            k.sigma_demand,
+            k.sigma_b,
+            k.phi,
+            k.gamma,
+            k.eps,
+            k.theta[1],
+            PRICES[0],
+            PRICES[3],
+            PRICES[5],
+            PRICES[9],
+        ];
+        let f0 = demand_at(&w, &x0, money);
+        let mut release = vec![0.0; N_GOODS];
+        pigl(&w, &PRICES, money, SIGMA, &p, &mut release);
+        let seeded: Vec<Dual<10>> = x0
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| Dual::var(v, i))
+            .collect();
+        let dual = demand_at(&w, &seeded, money);
+        for g in 0..N_GOODS {
+            assert_eq!(f0[g].to_bits(), release[g].to_bits(), "good {g}");
+            assert_eq!(dual[g].v.to_bits(), release[g].to_bits(), "good {g}");
+        }
+        for i in 0..x0.len() {
+            let h = 1e-6 * x0[i].abs().max(1.0);
+            let at = |d: f64| {
+                let mut x = x0;
+                x[i] += d;
+                demand_at(&w, &x, money)
+            };
+            let (up, down) = (at(h), at(-h));
+            for g in 0..N_GOODS {
+                let fd = (up[g] - down[g]) / (2.0 * h);
+                let scale = dual[g].d.iter().fold(0.0, |m: f64, v| m.max(v.abs()));
+                let err = (dual[g].d[i] - fd).abs();
+                assert!(
+                    err <= 1e-6 * scale,
+                    "input {i} good {g}: {} vs {fd}",
+                    dual[g].d[i]
+                );
+            }
+        }
     }
 
     fn spent(price: &[f64; N_GOODS], x: &[f64; N_GOODS]) -> f64 {

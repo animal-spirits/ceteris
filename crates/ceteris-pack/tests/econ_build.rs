@@ -22,12 +22,11 @@ use ceteris_pack::econ::goods::hs_goods;
 use ceteris_pack::econ::icio::{ICIO, INSIDE};
 use ceteris_pack::read::baci::{read_hs_cpa, trade_by_good};
 use ceteris_pack::read::natural_earth::{ADMIN0, iso3_by_iso2, read_codes};
-use ceteris_pack::read::people::read_pwt;
 use ceteris_pack::read::tariffs::{DTA, GRAVITY};
 use ceteris_pack::read::wdi::read_wdi;
 use ceteris_pack::read::wid::{INCOME, WEALTH, read_wid};
 use ceteris_pack::sources;
-use common::{cached, pack_table, strings};
+use common::{cached, optional_strings, pack_table, strings};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
@@ -295,8 +294,8 @@ const BENCHMARK_TOLERANCE: f64 = 0.10;
 /// ADR 0098's real GDP check (ADRs 0285, 0290): GDP over p_c against WDI NY.GDP.MKTP.PP.CD 2000,
 /// totals, so that no population enters (WDI counts all of Cyprus, its GDP the south only), for
 /// the ICIO economies WDI reports. With the pack's GDP equal to WDI's, the ratio is WDI's price
-/// level over PWT's. Gated at `BENCHMARK_TOLERANCE` where PWT's i_cig of 2000 is Benchmark,
-/// reported with i_cig elsewhere.
+/// level over PWT's. Gated at `BENCHMARK_TOLERANCE` where `price_level_basis` (PWT's i_cig of 2000,
+/// RFC 0380) is Benchmark, reported with it elsewhere.
 #[test]
 fn real_gdp_against_wdi_ppp() {
     let Some(f) = full() else { return };
@@ -304,8 +303,8 @@ fn real_gdp_against_wdi_ppp() {
         return;
     };
     let ppp = read_wdi(&ppp).unwrap();
-    let basis_of = read_pwt(&f.cache.join("pwt110.xlsx")).unwrap().price_basis;
     let path = f.out.path().join("econ_countries.arrow");
+    let basis_of = optional_strings(&path, "price_level_basis");
     let (code, va_basis) = (strings(&path, "code"), strings(&path, "va_basis"));
     let gdp = values::<Float64Type>(&path, "gdp");
     let level = values::<Float64Type>(&path, "price_level");
@@ -317,7 +316,7 @@ fn real_gdp_against_wdi_ppp() {
             continue;
         };
         let r = gdp[i] / level[i] / w;
-        let basis = basis_of.get(&code[i]).map_or("none", String::as_str);
+        let basis = basis_of[i].as_deref().unwrap_or("none");
         if basis == "Benchmark" {
             gated.push((code[i].as_str(), r));
         } else {
