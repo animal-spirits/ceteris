@@ -11,6 +11,7 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-11-30 | [Border x10 on the fixture is a knife-edge](x10-knife-edge-2026-11-30.md) | #673, #694 run 3; 7 of 18 neighbouring fixture states pass E3 x10, 1 money unit flips it; cause: dust at the island's dead markets (ADR 0341 trap) sets the E3 gap to +/-2; PPP spike 10 of 18; x10 numbers need an ensemble |
 | 2026-11-30 | [US-China 2018 welfare sign: economics, not accounting](us-china-welfare-sign-2026-11-30.md) | #709, RFC 0370 D1; trade envelope (no income read) also gives a US gain: long-run optimal-tariff terms of trade, 70% third-country; no rebate bug; first-order residual open, below the sign (CI pack) |
 | 2026-11-30 | [Hard and soft Brexit band misses at the #684 fit](brexit-band-misses-2026-11-30.md) | RFC 0370 (proposed); shock omits the integration term, gap is services and base year |
 | 2026-11-30 | [Border x10: why output does not restart](x10-restart-2026-11-30.md) | #216; cause: clip asymmetry of ADR 0106 (0.1 non-storable vs 0.3 storable) keeps local goods at VA < 0, Leontief chain stops their users; one clip recovers output, no panic in 200 ticks (CI pack); RFC 0371 proposed |
