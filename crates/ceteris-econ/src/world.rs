@@ -759,6 +759,11 @@ pub struct EconWorld {
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,
+    /// The inputs' `Countries::pigl` before the first demand-shift edit (ADR 0422), so a
+    /// restore to a snapshot from before the edit returns to it; `None` while no such edit was
+    /// made. While `Some`, the snapshot carries every country's within-category weights in a
+    /// tagged section after the currencies one.
+    demand_base: Option<Option<Vec<PiglWeights>>>,
     /// Persons the last demography step created or lost beyond births less deaths; zero
     /// unless conservation broke. Not state.
     pub(crate) pop_drift: i64,
@@ -1651,6 +1656,7 @@ impl EconWorld {
             capital: None,
             currencies: None,
             disease: None,
+            demand_base: None,
             pop_drift: 0,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
             ledger,
@@ -2102,6 +2108,41 @@ impl EconWorld {
             self.params.clone(),
             self.trade.clone(),
         );
+    }
+
+    /// Replaces every country's household PIGL weights between ticks, a demand-shift edit (ADR
+    /// 0422): they become the inputs' calibrated weights (`Countries::pigl`), so a later
+    /// parameter edit rebuilds the layout from them, and the layout is rebuilt now.
+    pub fn set_household_weights(&mut self, weights: Vec<PiglWeights>) {
+        if self.demand_base.is_none() {
+            self.demand_base = Some(self.inputs.countries.pigl.clone());
+        }
+        self.put_household_weights(Some(weights));
+    }
+
+    fn put_household_weights(&mut self, weights: Option<Vec<PiglWeights>>) {
+        let mut inputs = (*self.inputs).clone();
+        inputs.countries.pigl = weights;
+        let inputs = Arc::new(inputs);
+        let accounts = self.layout.accounts.clone();
+        self.layout = Arc::new(Layout::build(&inputs, &self.params, &self.trade, accounts));
+        self.configure(
+            inputs,
+            self.network_digest,
+            self.params.clone(),
+            self.trade.clone(),
+        );
+    }
+
+    /// Sets the merchant stock of `good` at `province`'s market between ticks, an inventory
+    /// edit (ADR 0423); the units added or removed are created or destroyed in the ledger, so
+    /// the goods identity closes.
+    pub fn set_stock(&mut self, province: usize, good: usize, stock: f64) {
+        let cell = province * self.inputs.n_goods() + good;
+        let change = stock - self.markets.inventory[cell];
+        self.markets.inventory[cell] = stock;
+        let account = self.layout.accounts.market[province];
+        adjust_stock(&mut self.ledger, account, good, change);
     }
 
     /// Replaces the economic parameters between ticks, an ex-post intervention: the layout
@@ -2611,7 +2652,20 @@ impl Encode for EconWorld {
         if let Some(c) = &self.currencies {
             c.encode(e);
         }
+        if self.demand_base.is_some() {
+            e.u32(DEMAND_TAG);
+            for w in &self.layout.pigl {
+                e.f64s(&w.within);
+            }
+        }
     }
+}
+
+/// Tag of the household-weights section a snapshot carries after a demand-shift edit (ADR 0422).
+const DEMAND_TAG: u32 = 0x3A6E_6F06;
+
+fn demand_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(DEMAND_TAG as usize)
 }
 
 fn monetary_next(d: &Decoder) -> bool {
@@ -2627,6 +2681,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || state_cells_next(d)
         || capital_next(d)
         || currencies_next(d)
+        || demand_next(d)
 }
 
 fn currencies_next(d: &Decoder) -> bool {
@@ -3075,6 +3130,18 @@ impl State for EconWorld {
         } else {
             None
         };
+        let within = if demand_next(d) {
+            d.u32()?;
+            let within = (0..self.inputs.n_countries())
+                .map(|_| d.f64s())
+                .collect::<Result<Vec<_>, _>>()?;
+            for w in &within {
+                expect_len("household weights", w.len(), ng)?;
+            }
+            Some(within)
+        } else {
+            None
+        };
 
         let inp = &*self.inputs;
         let (nc, np) = (inp.n_countries(), inp.n_provinces());
@@ -3146,6 +3213,7 @@ impl State for EconWorld {
             capital,
             currencies,
             disease,
+            demand_base: None,
             pop_drift: 0,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };
@@ -3178,6 +3246,21 @@ impl State for EconWorld {
             inputs.wedges.ntb = ntb;
             let inputs = Arc::new(inputs);
             restored.configure(inputs, network, params, trade);
+        }
+        match (within, &self.demand_base) {
+            (Some(within), _) => {
+                let mut weights = restored.layout.pigl.clone();
+                for (w, v) in weights.iter_mut().zip(within) {
+                    w.within = v;
+                }
+                restored.demand_base = self
+                    .demand_base
+                    .clone()
+                    .or_else(|| Some(self.inputs.countries.pigl.clone()));
+                restored.put_household_weights(Some(weights));
+            }
+            (None, Some(base)) => restored.put_household_weights(base.clone()),
+            (None, None) => {}
         }
         if restored.trade.partial_adjustment() {
             let mut kernel = (*restored.target).clone();
