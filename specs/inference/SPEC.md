@@ -55,10 +55,15 @@ are values with a SHA-256 digest of their floats.
   rejects proposals outside the prior, accepts at distance `<= eps_g`; weight
   `1 / sum_j w_j K(theta | theta_j)`. Distance: Euclidean on summaries divided by `scale`.
 
-- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `mul_add`, `exp`, `ln`,
-  `powf`, `sqrt`, smooth `max` and `min`. `Dual<N>` is a primal `v` and tangents `d[0..N]`,
-  `N <= 16`, contiguous; each operation applies the chain rule to every tangent. Parameter `j`
-  of a gradient run starts with `d[j] = 1`.
+- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `exp`, `ln`, `pow`,
+  `sqrt`, and `max`, whose tangent is the chosen side's (held at its primal outcome, like a
+  discrete event); `min` and `mul_add` join when a kernel needs them. The `f64` methods are the
+  `libm` calls the kernels made before, so the `f64` instantiation is the release code bit for
+  bit. `Dual<N>` is a primal `v` and tangents `d[0..N]`, `N <= 16`, contiguous; each operation
+  applies the chain rule to every tangent. `pow` adds the exponent's term `v ln(base) d_e` only
+  where the exponent carries tangents, so a zero base with a constant exponent stays finite.
+  Parameter `j` of a gradient run starts with `d[j] = 1`. Generic kernels so far: PIGL final
+  demand (`demand::PiglAt<T>`, parameters in `PiglKnobs<T>`).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
@@ -94,7 +99,8 @@ are values with a SHA-256 digest of their floats.
   Difference in differences: two-group pre/post means (two-way fixed effects under block
   adoption), SE clustered by unit. Synthetic control (Abadie et al. 2010) for the mean treated
   series: simplex weights on control units minimising pre-period squared error (FISTA,
-  2 x 10^4 iterations), SE the root mean square of in-space placebo estimates. Shift-share
+  2 x 10^4 iterations), SE the sd of the estimate over 200 unit bootstraps (Arkhangelsky et al.
+  2021, algorithm 2; units drawn with replacement, redrawn without a treated unit or 3 controls). Shift-share
   (Bartik 1991): OLS slope of the outcome on `x_i = sum_s share_is g_s` with intercept, HC1 SE.
   The effect counts as recovered when it lies within 2 SE of the estimate.
 - **Regime scan** (`regime`, ADR 0053; Gualdi et al. 2015). A run is crisis-prone if a crisis or
@@ -199,8 +205,11 @@ DiD 1.002 (SE 0.014), synthetic control 1.010 (SE 0.179), shift-share 0.786 (SE 
   shift-share toy (300 regions, 12 sectors, slope 0.8, noise sd 0.1); difference in differences
   and shift-share SE at most a quarter of the effect. First run: DiD 0.502 (SE 0.014),
   shift-share 0.786 (SE 0.014).
-- `synthetic_control_placebo_se_is_informative`: the same bound for synthetic control. First run:
-  estimate 0.510, SE 0.179 against 0.125, a miss; strict expected failure until #763.
+- `synthetic_control_standard_error_is_informative`: the same bound for synthetic control. First
+  run, SE from in-space placebos: 0.179 against 0.125, a miss. A 5x pre-MSPE placebo screen
+  (Abadie et al. 2010) kept 0 of 20 placebos, a negative result: the treated mean fits far tighter
+  than any single unit. With the unit bootstrap (#763): estimate 0.510, SE 0.016, a pass; the
+  bound did not move.
 - `diagnostics_reproduce_their_digests_across_runs_and_thread_counts`: SBC ranks and stacking.
 
 Branch A (#227):
@@ -211,7 +220,26 @@ Branch A (#227):
   `ceteris-reference`).
 - Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
   recorded here, and decides the storage switch's timing (RFC 0375 D6).
-- `re_storage_off_equals_status_quo`, if the switch is built (ADR 0111).
+- `re_storage_off_equals_status_quo` (ADR 0111; the switch is built, below).
+
+Spike (law 6; go/no-go numbers fixed on #227 before the run), 2026-11-30: PIGL demand generic
+over `Real`. Built: `dual_gradients_of_pigl_demand_match_central_differences` (f64 kernel equal
+to the release kernel bit for bit; `Dual<10>` tangents on six parameters and four prices within
+1e-6 of each good's largest), `ceteris-core::real` unit tests, and the workspace and release
+goldens unchanged. Benchmark `ceteris-econ/benches/derivatives.rs`, one province and pop over
+the ten P2 goods, 4-core cloud host under load 1.8 to 2.9: f64 0.86 to 0.92 us, `Dual<10>`
+2.30 to 2.42 us, ratio 2.6 to 2.7 against the go number of 11 (break-even with forward
+differences). Verdict: go.
+
+- **Calibration-build budget:** a `Dual<10>` tick costs at most 11 times the release tick
+  (the go number); a kernel over it is a regression.
+- **Storage switch (D6, plan O3):** built in P9 (A2). Estimate, labelled: the spike converted
+  about 40 `f64` sites of the PIGL kernel with its test and benchmark in about one agent-hour;
+  the P2 tick path holds about 830 more (`ceteris-econ` systems, world, labour, production and
+  `ceteris-trade`), about 21 hours of conversion, doubled to quadrupled for the state threading,
+  the smoothed clip and rationing and the golden-scenario test: 40 to 80 agent-hours, 1 to 2
+  owner-weeks at 40 hours each. That is inside ADR 0096's 3 owner-week share of ADR 0207's P9
+  upper end (18 over six ADRs), so RFC 0313's 1.0 upper bound does not move.
 
 Branch B (#224):
 
@@ -256,8 +284,8 @@ Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan
 
 - NPE (spec 15.2 names it beside ABC-SMC) and summary networks need a neural-network crate;
   ABC-SMC and path signatures stand in until one is chosen. Robust NPE waits with them.
-- Synthetic-control SE: in-space placebos of single units overstate it for a mean treated series
-  (#763).
+- Synthetic-control SE with few treated units: the unit bootstrap needs many; Arkhangelsky et al.
+  (2021) use random-group placebos then, which need more control than treated units.
 - Shift-share SE: HC1 ignores correlation across regions with similar shares; the exposure-robust
   SE of Adao, Kolesar and Morales (2019) is the candidate for the China-shock episode.
 - Sobol indices on Philox draws rather than a low-discrepancy sequence: simpler, slower to

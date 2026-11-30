@@ -2043,5 +2043,10 @@ sections = "15.2"
 
 [[entry]]
 rows = "0426"
-topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0378-price-level-basis-in-the-pack.md)"
+topic = "[The border x10 criteria (RFC 0342 go number, ADR 0228 gate numbers with and without the closure) are scored on a pre-registered 32-member ensemble of money-unit kicks at tick 0 and met only when every member meets them, confirmed at K = 256 and on the 18 BALANCE states; CI pins the E3-alone counts in bands fixed before the first run](../rfcs/0378-x10-scored-on-a-pre-registered-ensemble.md)"
+sections = "8.8, 9.2, 15.6"
+
+[[entry]]
+rows = "0427"
+topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0379-price-level-basis-in-the-pack.md)"
 sections = "16"

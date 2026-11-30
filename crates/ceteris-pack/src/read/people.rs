@@ -357,7 +357,7 @@ pub struct Observed {
     pub gdp_per_capita: BTreeMap<String, f64>,
     /// PWT price level of domestic absorption (pl_da) by year, not relative to the US.
     pub price_level_pwt: BTreeMap<String, ByYear>,
-    /// PWT `i_cig` of `YEAR`, how that price level was made (RFC 0378).
+    /// PWT `i_cig` of `YEAR`, how that price level was made (RFC 0379).
     pub price_basis_pwt: BTreeMap<String, String>,
     /// WDI population in `YEAR`.
     pub population: BTreeMap<String, f64>,

@@ -295,7 +295,7 @@ const BENCHMARK_TOLERANCE: f64 = 0.10;
 /// totals, so that no population enters (WDI counts all of Cyprus, its GDP the south only), for
 /// the ICIO economies WDI reports. With the pack's GDP equal to WDI's, the ratio is WDI's price
 /// level over PWT's. Gated at `BENCHMARK_TOLERANCE` where `price_level_basis` (PWT's i_cig of 2000,
-/// RFC 0378) is Benchmark, reported with it elsewhere.
+/// RFC 0379) is Benchmark, reported with it elsewhere.
 #[test]
 fn real_gdp_against_wdi_ppp() {
     let Some(f) = full() else { return };
