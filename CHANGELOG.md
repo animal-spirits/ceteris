@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Held-out scorer crate (#246)
+
+- New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.
+
 ### Per-class distance scale s_c fitted to each class's coefficient (#703)
 
 - `ceteris calibrate` fits s_c (P179, ADR 0415) per theta class after the pooled epsilon root: s_c in [0, 4] and the class's border nu solved together to the class's PPML distance coefficient and ICIO shares; a class whose nu would fall below 0 keeps its share root and is reported as capped. The held-out data s.e. is clustered on the unordered pair (RFC 0369 D4, `ppml::fit_clustered`). Calibration only; no golden moves. The committed fit changes at the next refit.
