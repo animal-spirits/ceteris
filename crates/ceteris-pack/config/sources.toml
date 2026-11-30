@@ -1334,6 +1334,61 @@ closed_source_only = true
 notes = "Open path: derive a Shambaugh-style classification (2% band against the anchor) from wb-gem exchange rates and ship it as our own data."
 
 [[source]]
+id = "philly-fed-spf"
+name = "Survey of Professional Forecasters: CPI inflation expectations (median, one year ahead)"
+provider = "Federal Reserve Bank of Philadelphia"
+version = "Files as of the 2026:Q4 survey (Inflation.xlsx, MedianGrowth.xlsx); 2000:Q1 to 2018:Q4 used"
+role = "Floating expectation gain g_f, US leg (12.2, ADR 0486), and the survey check 2011 to 2018 (ADR 0487)"
+licence = "LicenseRef-FRBP-all-rights-reserved"
+licence_url = "https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/spf-faqs"
+attribution = "Federal Reserve Bank of Philadelphia, Survey of Professional Forecasters"
+commercial_use = false
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "Verdict: estimation input only; the gain, a derived number, is all that ships. Free download, but the survey pages state no reuse licence and the site footer reserves all rights; only the Moody's bond variables are marked not for release. Ask the Bank's permission before an open release."
+checked = 2026-11-30
+confidence = "medium"
+closed_source_only = true
+notes = "Host refused by the cloud egress proxy (403); fetched owner-side. CPI expectations start 1981:Q3."
+
+[[source]]
+id = "ecb-spf"
+name = "ECB Survey of Professional Forecasters: euro-area HICP inflation expectations"
+provider = "European Central Bank"
+version = "Releases to 2026:Q4; 2000:Q1 to 2018:Q4 used"
+role = "Floating expectation gain g_f, euro-area leg (12.2, ADR 0486), and the survey check 2011 to 2018 (ADR 0487)"
+licence = "LicenseRef-ECB-ESCB-statistics-reuse"
+licence_url = "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html"
+attribution = "Source: ECB statistics."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "ESCB policy on reuse of statistics: free reuse including commercial, on condition that the source is quoted and the statistics are not modified; third-party data excepted. Estimation input only."
+checked = 2026-11-30
+confidence = "medium"
+notes = "Policy page read through a fetch summary past its first 40,000 characters, hence medium; recheck the third-party clause against survey data owner-side. Host refused by the cloud egress proxy; fetched owner-side. Starts 1999:Q1."
+
+[[source]]
+id = "bls-cpi"
+name = "Consumer Price Index for All Urban Consumers (CPI-U), monthly, not seasonally adjusted"
+provider = "U.S. Bureau of Labor Statistics"
+version = "Series CUUR0000SA0, 2000 to 2018"
+role = "Realized US inflation driving the gain fit and the survey check (ADRs 0486, 0487)"
+licence = "LicenseRef-PublicDomain"
+licence_url = "https://www.bls.gov/opub/copyright-information.htm"
+attribution = "Source: U.S. Bureau of Labor Statistics"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "BLS: everything it publishes is in the public domain except previously copyrighted photographs and illustrations; citation requested. Estimation input only."
+checked = 2026-11-30
+confidence = "high"
+notes = "The euro-area HICP (Eurostat) is registered when its licence is checked; the Eurostat policy page was not reachable from the cloud sessions on 2026-11-30."
+
+[[source]]
 id = "unu-wider-grd"
 name = "UNU-WIDER Government Revenue Dataset"
 provider = "UNU-WIDER"

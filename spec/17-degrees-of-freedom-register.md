@@ -27,7 +27,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P16 | Migration dispersion nu and cost weights | Migration | Literature range | Artuc et al. (2010); Caliendo et al. (2019); flow data | Literature + calibrated | literature | 0 | 1.0 |
 | P17 | Diaspora network weight | Migration | Positive | Chain-migration flows | Calibrated | free | 1 | 1.0 |
 | P18 | Cultural transmission rates | Culture | Free | Assimilation and language shift rates | Calibrated | free | 2 | 2.0 |
-| P19 | Heuristic-switching intensity of choice | Expectations | Laboratory estimates | Anufriev and Hommes (2012) | Literature | literature | 0 | 1.0 |
+| P19 | Heuristic-switching intensity of choice | Expectations | Laboratory estimates | Anufriev and Hommes (2012); out of 1.0 unless an ablation on the 15.7 scores shows a gain (ADR 0488) | Literature | literature | 0 | 1.x |
 | P20 | Bank leverage and reserve limits | Finance | By era | Historical bank balance sheets | Data | data | 0 | 1.0 |
 | P21 | Sovereign spread function coefficients | Finance | Signed priors | Historical spreads | Calibrated | free | 7 | 1.0 |
 | P22 | Fiscal capacity accumulation and decay | Fiscal | Free | Revenue/GDP paths | Calibrated | free | 2 | 1.0 |
@@ -53,7 +53,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P42 | Education efficiency e\_k | Labour | Below secondary 1; secondary 1.4 to 1.6; tertiary 2.0 to 2.6 | Mincer returns of about 8 to 12% per year | Literature | literature | 0 | 1.0 |
 | P43 | Time cost of transit lambda\_g, ad valorem per day | Trade | Manufactures 0.006 to 0.021; food 0.003 to 0.010; primary 0 to 0.006 | Hummels and Schaur (2013); ADR 0013 | Literature + free | literature | 0 | 1.0 |
 | P44 | Route-choice dispersion theta\_r | Trade | 41 to 182, value 111.5; unused in P2 (route choice deferred, ADR 0017) | Fan, Lu and Luo (2021), routing elasticity from exporters' port choice | Literature | literature | 0 | 1.x |
-| P45 | Expectation gain g of pi^e | Markets | 0.004 to 0.65 per month, start 0.006 | Learning gain of Poledna et al. (2023) to the adaptive heuristic of Anufriev and Hommes (2012); ADR 0019 | Literature | literature | 0 | 1.0 |
+| P45 | Expectation gain g of pi^e | Markets | 0.004 to 0.65 per month, start 0.006 | Learning gain of Poledna et al. (2023) to the adaptive heuristic of Anufriev and Hommes (2012); ADR 0019. One per currency area by regime class (ADR 0485): floats g_f, fitted to the Philadelphia Fed and ECB SPF one-year CPI expectations 2000 to 2010 within this prior (ADR 0486), data-pinned once estimated; pegs the anchor's pi^e; freely falling a Cagan (1956) gain | Literature | literature | 0 | 1.0 |
 | P46 | PIGL price parameters sigma\_B, phi, gamma, with the Dt weights theta | Demand | Start sigma\_B 0.26, phi 0, gamma 0.71, theta 0.634, 0.082, 0.284 | Alder, Boppart and Muller (2022), pooled PIGL; ADR 0021 | Literature | literature | 0 | 1.0 |
 | P47 | PIGL Engel parameter epsilon | Demand | Start 0.71; country estimates 0.34 to 0.90 | Alder, Boppart and Muller (2022); ADR 0021 | Literature | literature | 0 | 1.0 |
 | P50 | Within-cell elasticity of substitution sigma\_g | Production | 3 to 8, below theta\_g + 1 | Markup estimates; Broda and Weinstein (2006) | Literature | literature | 0 | 1.0 |
