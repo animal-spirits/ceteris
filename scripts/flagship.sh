@@ -25,12 +25,11 @@ if [ "${1:-}" != --detached ]; then
   [ -z "$(find data/cache -type l 2>/dev/null)" ] || { echo "symlinks in data/cache" >&2; exit 2; }
   run=$logs/run-$(date -u +%Y%m%dT%H%M%SZ)
   mkdir -p "$run"
-  keep=()
-  command -v caffeinate >/dev/null && keep=(caffeinate -imsu)
-  setsid=()
-  command -v setsid >/dev/null && setsid=(setsid)
-  "${setsid[@]}" nohup "${keep[@]}" "$root/scripts/flagship.sh" --detached "$src" "$run" \
-    > "$run/run.log" 2>&1 < /dev/null &
+  # macOS: caffeinate keeps the Mac awake; Linux: setsid detaches from the terminal
+  wrap=(nohup)
+  command -v setsid >/dev/null && wrap=(setsid nohup)
+  command -v caffeinate >/dev/null && wrap=(nohup caffeinate -imsu)
+  "${wrap[@]}" "$root/scripts/flagship.sh" --detached "$src" "$run" > "$run/run.log" 2>&1 < /dev/null &
   echo "started: $run"
   echo "progress: tail -f $run/run.log"
   echo "result:   scripts/flagship.sh status"
