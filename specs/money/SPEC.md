@@ -102,7 +102,7 @@ Housing is cleared per province outside the system against a slowly adjusting st
 demand system clears rates in P5b, each floating currency follows ADR 0228: q_c is the financier
 account's balance in c after the tick's payments, Q_c = q_c e_c(t-1),
 `e_c(t) = m_c(t-1) (1 + i*_t) / (1 + i_c,t + Gamma_c Q_c(t))`, Gamma_c = P184 / Y_c(0), and
-`m_c(t) = m_c(t-1) + (1 - 2^(-1/h)) (e_c(t) - m_c(t-1))` with h = P185; e_c(0) = m_c(0) = 1. The gate of ADR 0407 is a recorded no-go with this expectation, and a relative-purchasing-power anchor (ADR 0413) failed it too and was not adopted (`docs/research/p5-bop-gate-2026-11-28.md`); the closure stays off. Outcome (ADR 0414, RFC 0368): P5a keeps the E3 package, the layer and rule stay off by default as the P5b nesting reference, and the x10 index gap is recorded in `docs/calibration-tolerances.md`. The
+`m_c(t) = m_c(t-1) + (1 - 2^(-1/h)) (e_c(t) - m_c(t-1))` with h = P185; e_c(0) = m_c(0) = 1. The gate of ADR 0407 is scored on the pre-registered ensemble of RFC 0378 (32 money-unit kicks; met only when every member meets it). It is a recorded no-go with this expectation, and a relative-purchasing-power anchor (ADR 0413) failed it too and was not adopted (`docs/research/p5-bop-gate-2026-11-28.md`); the closure stays off. Outcome (ADR 0414, RFC 0368): P5a keeps the E3 package, the layer and rule stay off by default as the P5b nesting reference, and the x10 index gap is recorded in `docs/calibration-tolerances.md`. The
 numeraire is the currency of the largest base nominal GDP. Money is held per currency (ADR 0404):
 one mint and one financier account per currency, cross-currency payments only through the
 financier, conserved exactly per currency (test `bop_money_conserved_per_currency`). Pegs trade

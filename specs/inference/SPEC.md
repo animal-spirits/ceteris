@@ -99,7 +99,8 @@ are values with a SHA-256 digest of their floats.
   Difference in differences: two-group pre/post means (two-way fixed effects under block
   adoption), SE clustered by unit. Synthetic control (Abadie et al. 2010) for the mean treated
   series: simplex weights on control units minimising pre-period squared error (FISTA,
-  2 x 10^4 iterations), SE the root mean square of in-space placebo estimates. Shift-share
+  2 x 10^4 iterations), SE the sd of the estimate over 200 unit bootstraps (Arkhangelsky et al.
+  2021, algorithm 2; units drawn with replacement, redrawn without a treated unit or 3 controls). Shift-share
   (Bartik 1991): OLS slope of the outcome on `x_i = sum_s share_is g_s` with intercept, HC1 SE.
   The effect counts as recovered when it lies within 2 SE of the estimate.
 - **Regime scan** (`regime`, ADR 0053; Gualdi et al. 2015). A run is crisis-prone if a crisis or
@@ -204,8 +205,11 @@ DiD 1.002 (SE 0.014), synthetic control 1.010 (SE 0.179), shift-share 0.786 (SE 
   shift-share toy (300 regions, 12 sectors, slope 0.8, noise sd 0.1); difference in differences
   and shift-share SE at most a quarter of the effect. First run: DiD 0.502 (SE 0.014),
   shift-share 0.786 (SE 0.014).
-- `synthetic_control_placebo_se_is_informative`: the same bound for synthetic control. First run:
-  estimate 0.510, SE 0.179 against 0.125, a miss; strict expected failure until #763.
+- `synthetic_control_standard_error_is_informative`: the same bound for synthetic control. First
+  run, SE from in-space placebos: 0.179 against 0.125, a miss. A 5x pre-MSPE placebo screen
+  (Abadie et al. 2010) kept 0 of 20 placebos, a negative result: the treated mean fits far tighter
+  than any single unit. With the unit bootstrap (#763): estimate 0.510, SE 0.016, a pass; the
+  bound did not move.
 - `diagnostics_reproduce_their_digests_across_runs_and_thread_counts`: SBC ranks and stacking.
 
 Branch A (#227):
@@ -280,8 +284,8 @@ Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan
 
 - NPE (spec 15.2 names it beside ABC-SMC) and summary networks need a neural-network crate;
   ABC-SMC and path signatures stand in until one is chosen. Robust NPE waits with them.
-- Synthetic-control SE: in-space placebos of single units overstate it for a mean treated series
-  (#763).
+- Synthetic-control SE with few treated units: the unit bootstrap needs many; Arkhangelsky et al.
+  (2021) use random-group placebos then, which need more control than treated units.
 - Shift-share SE: HC1 ignores correlation across regions with similar shares; the exposure-robust
   SE of Adao, Kolesar and Morales (2019) is the candidate for the China-shock episode.
 - Sobol indices on Philox draws rather than a low-discrepancy sequence: simpler, slower to

@@ -538,6 +538,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ceteris-score"
+version = "0.0.1"
+dependencies = [
+ "ceteris-pack",
+ "libm",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "ceteris-trade"
 version = "0.0.1"
 dependencies = [

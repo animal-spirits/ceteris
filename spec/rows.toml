@@ -2040,3 +2040,8 @@ sections = "15.2"
 rows = "0425"
 topic = "[E2's kappa2 shock is one branch setting every US traded market's stock to 1.1 S at January 2005; the gap is (S - S*)/S* less the baseline's, and the statistic is the half-life of its median over those markets](../rfcs/0377-demand-and-inventory-edit-targets.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0426"
+topic = "[The border x10 criteria (RFC 0342 go number, ADR 0228 gate numbers with and without the closure) are scored on a pre-registered 32-member ensemble of money-unit kicks at tick 0 and met only when every member meets them, confirmed at K = 256 and on the 18 BALANCE states; CI pins the E3-alone counts in bands fixed before the first run](../rfcs/0378-x10-scored-on-a-pre-registered-ensemble.md)"
+sections = "8.8, 9.2, 15.6"
