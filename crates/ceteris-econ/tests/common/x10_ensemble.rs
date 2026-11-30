@@ -1,4 +1,4 @@
-//! The pre-registered border x10 ensemble and criteria of RFC 0377.
+//! The pre-registered border x10 ensemble and criteria of RFC 0378.
 //!
 //! Member 0 is the unkicked run; member j moves k_j = (-1)^(j+1) ceil(j / 2) ledger units from
 //! the mint to the first pop after settling, before the wedges are set (D1).

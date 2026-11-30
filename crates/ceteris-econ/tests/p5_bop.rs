@@ -128,7 +128,7 @@ fn bop_snapshot_replays() {
 /// country floating its own currency under the rate rule (P184 = 1, P185 = 12 months, set
 /// 2026-11-28 before the run), ntb 10 on every pair. The world price index, buyer prices in the
 /// numeraire, stays within 1.07 of base at every tick of 1,500 and output above 0.9 of base
-/// after tick 20, in every member of the RFC 0377 ensemble.
+/// after tick 20, in every member of the RFC 0378 ensemble.
 fn gate_world() -> EconWorld {
     use ceteris_econ::equilibrium::Equilibrium;
     use ceteris_trade::PriceAnchor;
@@ -172,9 +172,9 @@ fn gate_run() -> (f64, f64, f64, f64) {
     (imax, ymin, edev, qmax)
 }
 
-/// RFC 0377 D2: the gate holds when every member of the ensemble meets it (C3).
+/// RFC 0378 D2: the gate holds when every member of the ensemble meets it (C3).
 #[test]
-#[ignore = "recorded no-go, docs/research/p5-bop-gate-2026-11-28.md and RFC 0377 result; on demand, CETERIS_X10_K sets K"]
+#[ignore = "recorded no-go, docs/research/p5-bop-gate-2026-11-28.md and RFC 0378 result; on demand, CETERIS_X10_K sets K"]
 fn bop_x10_border_shock_holds_1500_ticks() {
     let members = x10_ensemble::run(x10_ensemble::k_from_env(), gate_world);
     let n = x10_ensemble::count(&members, x10_ensemble::Member::gate);

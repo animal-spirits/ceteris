@@ -145,7 +145,7 @@ fn e3_world() -> EconWorld {
     settled_with(EconParams::frictionless(), E3)
 }
 
-/// RFC 0377 D3: the E3-alone ensemble's counts of members meeting C1 (RFC 0342 go number) and C2
+/// RFC 0378 D3: the E3-alone ensemble's counts of members meeting C1 (RFC 0342 go number) and C2
 /// (ADR 0228 gate numbers), in bands fixed before the first run. A count outside its band means
 /// the x10 path changed: record it (`docs/calibration-tolerances.md`); a band moves only by RFC.
 #[test]
@@ -158,19 +158,19 @@ fn e3_x10_ensemble_record() {
     assert!(c2 <= 12, "C2 met by {c2} of 32, band 0 to 12");
 }
 
-/// RFC 0377 D2: the RFC 0342 go number holds when every member meets it.
+/// RFC 0378 D2: the RFC 0342 go number holds when every member meets it.
 #[test]
-#[ignore = "recorded miss, RFC 0377 result; on demand, CETERIS_X10_K sets K"]
+#[ignore = "recorded miss, RFC 0378 result; on demand, CETERIS_X10_K sets K"]
 fn e3_x10_go_number_holds_on_the_ensemble() {
     let members = x10_ensemble::run(x10_ensemble::k_from_env(), e3_world);
     let n = x10_ensemble::count(&members, x10_ensemble::Member::c1);
     assert_eq!(n, members.len(), "C1 met by {n} of {}", members.len());
 }
 
-/// RFC 0377 D2: the ADR 0228 gate numbers hold for the E3 package alone when every member meets
+/// RFC 0378 D2: the ADR 0228 gate numbers hold for the E3 package alone when every member meets
 /// them.
 #[test]
-#[ignore = "recorded miss, RFC 0368 and RFC 0377 result; on demand, CETERIS_X10_K sets K"]
+#[ignore = "recorded miss, RFC 0368 and RFC 0378 result; on demand, CETERIS_X10_K sets K"]
 fn e3_x10_gate_numbers_hold_on_the_ensemble() {
     let members = x10_ensemble::run(x10_ensemble::k_from_env(), e3_world);
     let n = x10_ensemble::count(&members, x10_ensemble::Member::gate);

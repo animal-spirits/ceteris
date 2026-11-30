@@ -1,4 +1,4 @@
-# RFC 0377. Score the border x10 criteria on a pre-registered ensemble
+# RFC 0378. Score the border x10 criteria on a pre-registered ensemble
 
 Status: accepted
 Date: 2026-11-30
@@ -52,7 +52,7 @@ and rounding channel; a fix scored on them is checked once on B before it is rec
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR 0422
+Row: ADR 0426
 
 ### D2. When is a criterion met?
 
@@ -70,7 +70,7 @@ noise around a value: a rule under which one run in ten freezes the world has no
 would accept that; C would accept a rule that fails in 49% of runs.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0422
+Row: ADR 0426
 
 ### D3. What does CI keep?
 
@@ -93,7 +93,7 @@ Recommendation: A, because it keeps a pin that fails when the gap grows or close
 asked, without pinning a draw.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0422
+Row: ADR 0426
 
 ## Consequences
 
