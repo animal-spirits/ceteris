@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Running a scenario pins it to this build (#818)
+
+- `ceteris run`, `fetch`, `ensemble`, `effects`, `explain` and `bisect` refuse a scenario file whose engine or pack differs from the running build, naming both and pointing to `ceteris resimulate` (ADR 0440). Templates (`UNPINNED`) still run on any build. The fixture world pins as pack `fixture`; `resimulate` gains `--fixture`. `serve` stays read-only and reads files from any build.
+
 ### Entry-exit and survey-expectation sources (#811)
 
 - Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).

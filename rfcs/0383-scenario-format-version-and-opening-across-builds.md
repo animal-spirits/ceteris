@@ -130,5 +130,5 @@ rewritten), and `resimulate` in `scenario_cli.rs`.
 
 Not in this RFC: the app's Re-simulate button and read-only view of the old tree come with the
 File menu of #787, which writes scenario files from the app. The CLI verbs that run a scenario
-(`run`, `fetch`, `ensemble`, `effects`, `explain`, `bisect`) do not yet pin the scenario to the
-pack they run on: #818.
+(`run`, `fetch`, `ensemble`, `effects`, `explain`, `bisect`) pin it to the engine and pack they run
+on since #818, with `fixture` as the built-in fixture's pack hash.
