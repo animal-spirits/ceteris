@@ -89,7 +89,12 @@ with a SHA-256 digest of their floats.
   (`ceteris_trade::market::Markets<T>`, ADR 0475): storage, origin and local clearing, the
   rationing fill ratios and both price rules, each branch (unrationed or short, rationing class,
   floor, clip) held at its primal outcome; trade parameters enter as constants until read
-  through the seed list. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
+  through the seed list. Destination sourcing (`ceteris_trade::Sourced<T>`, the origin
+  weights, origin access, price index and buyer price, the backward split, `dispatch` and
+  `arrivals`): tangents follow prices, spending and fills, the kernel is constant, every
+  branch on a value; the rounding bounds are of the values, the binary scale is exact
+  (`Real::scalbn`), and a gradient run recomputes the weights and access on every call
+  rather than reuse them. The lane variants stay `f64`. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
   run starts from a release world lifted, every float a constant and both shadows empty
   (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
   (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
