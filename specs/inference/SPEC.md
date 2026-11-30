@@ -24,8 +24,9 @@ None. Results are values with a SHA-256 digest of their floats.
   `k(a, b) = sf2 exp(-1/2 sum_i ((a_i - b_i) / l_i)^2)` plus nugget `sn2` on the diagonal.
   Hyperparameters maximise the log marginal likelihood (Rasmussen and Williams 2006, alg. 2.1)
   by Nelder-Mead from three fixed starts, in the box `ln l in [-4.6, 2.3]`,
-  `ln sf2 in [-6.9, 6.9]`, `ln sn2 in [-23, 0]`. Prediction: mean `k*' alpha`, variance
-  `sf2 - |L^-1 k*|^2`, both in output units.
+  `ln sf2 in [-6.9, 6.9]`, `ln sn2 in [-23, 0]`. Prediction: mean `k*' alpha`, variance of a
+  run `sf2 - |L^-1 k*|^2 + sn2` (the nugget carries the simulator's own roughness, #737), both
+  in output units.
 - **History matching** (`history`). `I(x) = max_k |z_k - E_k(x)| / sqrt(V_em,k(x) + V_obs,k + V_md,k)`;
   `x` is ruled out when `I(x) > 3` (Pukelsheim 1994). A wave keeps the non-implausible points of
   a Latin-hypercube candidate set.
@@ -73,15 +74,14 @@ Pass numbers fixed before the first run.
   two-country toy world (tariff, freight cost), 10 held out; RMSE at most 0.1 of the held-out sd.
   First run: RMSE 4.0e-7 against sd 1.6e-3.
 - `emulator_variance_covers_held_out_toy_world_outputs`: at least 8 of 10 inside 2 emulator sd.
-  First run: 7 of 10, a miss; strict expected failure until #737, finding recorded in the
-  test (overconfident by about 2x at the simulator's 1e-7 jitter).
+  First run: 7 of 10 with the latent variance alone, a miss. The toy world is rough at about
+  1e-7 (second differences of the output along each input); the fitted nugget has sd 1.5e-7.
+  With the nugget in the predictive variance: 9 of 10 (#737).
 - Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction.
 
 ## Open questions
 
 - NPE (spec 15.2 names it beside ABC-SMC) needs a neural-network crate; deferred until ADR 0053
   is decided.
-- Emulator variance at the simulator's numerical jitter: include the nugget in the predictive
-  variance, or fit it from replicate runs (#737).
 - Sobol on Philox draws rather than a Sobol low-discrepancy sequence: simpler, slower to converge;
   revisit if emulator-based indices need fewer evaluations.
