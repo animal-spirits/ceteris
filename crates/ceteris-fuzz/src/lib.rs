@@ -4,6 +4,8 @@
 //! `cargo fuzz run <target>`); `tests/harness.rs` drives them on stable with proptest and the
 //! shipped scenarios as seeds.
 
+#![warn(missing_docs)]
+
 use std::sync::Arc;
 
 use ceteris_econ::edit::apply_edit;

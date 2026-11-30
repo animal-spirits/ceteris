@@ -10,13 +10,20 @@ use toml::Table;
 /// `sources.toml` as of this build, so a release binary credits its sources without a checkout.
 pub const SOURCES_TOML: &str = include_str!("../config/sources.toml");
 
+/// One source's credit, as its `[[source]]` entry in `sources.toml` gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Credit {
+    /// The source's id, as a pack manifest names it.
     pub id: String,
+    /// The dataset's name.
     pub name: String,
+    /// Who publishes it.
     pub provider: String,
+    /// The licence it is used under.
     pub licence: String,
+    /// Where the licence text is published.
     pub licence_url: String,
+    /// The attribution line the licence asks for.
     pub attribution: String,
 }
 

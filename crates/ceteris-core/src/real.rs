@@ -358,6 +358,7 @@ pub struct GoodsTangents<T> {
 }
 
 impl<T: Real> GoodsTangents<T> {
+    /// Zero tangents for every account and good.
     pub fn new(n_accounts: usize, n_goods: usize) -> Self {
         Self {
             n_goods,

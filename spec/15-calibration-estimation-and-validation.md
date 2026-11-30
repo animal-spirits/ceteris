@@ -136,7 +136,7 @@ Many independent, well-identified moments constrain the model better than a few 
 - **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged. The regions are the World Bank's seven, which the pack records for every country (ADR 0430); the runner counts each pass rule over exactly those seven and reports a run with fewer as incomplete (ADR 0431).
 - **Parameter freeze.** 2011-2024 data stays unseen until scoring.
 - **Fuzz testing.** Random interventions and extreme shocks must never break invariants or produce non-finite values.
-- **Documentation.** The model is described in the ODD protocol (Overview, Design concepts, Details; Grimm et al. 2020) so outsiders can review it.
+- **Documentation.** The model is described in the ODD protocol (Overview, Design concepts, Details; Grimm et al. 2020) so outsiders can review it. The user guide, methods and developer guide are one book under `docs/book/` (ADR 0476); `ceteris-rows check` fails on a missing page or a broken link in it (ADR 0477), and each library crate's count of undocumented public items only falls (ADR 0478).
 
 **Excluded as bloat**
 
