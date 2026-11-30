@@ -1,24 +1,38 @@
 # Inference SPEC
 
-Status: draft (B2, ABC-SMC, and the SBC, stacking and causal-validation parts of B1; the rest is written in P9 Branch 0)
+Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1 and the E2 moment statistics built; the rest specified for Branches A to G)
 Phase: P9
-Design sections: [15.2](../../spec/15-calibration-estimation-and-validation.md), ADR 0113; plan `specs/p9/PLAN.md` Branch B
+Design sections: [15.2, 15.4 to 15.7](../../spec/15-calibration-estimation-and-validation.md), [19.4](../../spec/19-technology-stack-performance-and-repository.md); ADRs 0052, 0053, 0096, 0107, 0111 (accepted, RFC 0375), 0065 in part (RFC 0375 D3), 0113, 0236, 0241; plan `specs/p9/PLAN.md`; metrics and pass rules in [PREREGISTRATION.md](PREREGISTRATION.md)
 
 ## Purpose
 
-Offline tools in `ceteris-calibrate::inference` that call a simulator closure: Gaussian-process
-emulators and history matching, Sobol sensitivity indices, and ABC-SMC posteriors; and the
-diagnostics of ADR 0053 (accepted by RFC 0375): simulation-based calibration, Bayesian stacking
-and the causal-validation runner. They own no state, are never called by a run and add no kernel
-(ADR 0353 does not apply). Not here yet: NPE, learned summaries, misspecification-robust
-inference, neural surrogates and regime scans (ADR 0053, #764), forward-mode
-derivatives (ADR 0096, Branch A).
+Calibration and validation tooling, all of it outside the tick loop:
+
+- `ceteris-calibrate::inference`: emulators, history matching, Sobol indices, ABC-SMC,
+  simulation-based calibration checks, path-signature summaries, Bayesian stacking, the
+  causal-validation runner and regime scans (ADR 0053). They call a simulator closure, own no
+  state, are never called by a run and add no kernel (ADR 0353 does not apply).
+- `ceteris-core::real`: the `Real` trait with `f64` and `Dual<N>` (ADR 0096). Release builds
+  instantiate `f64` only; `Dual<N>` exists in calibration builds.
+- `ceteris-calibrate::speeds`: the moment statistics of PREREGISTRATION.md section 3 (gap
+  half-life and Calvo-equivalent frequency, HP-filtered Okun and Phillips slopes, realised
+  notional-cut share) with their pass bands; the E2 harness that feeds them is #755.
+- Parameter lanes (ADR 0107): per-member draws of literature parameters at world construction.
+- The hindcast protocol (Branches D and G): which runs are made, from which origins, and what
+  each may read.
+
+Not here: the scorer, its metrics and the held-out readers (`specs/score/SPEC.md`,
+`ceteris-score`); metrics, tolerances and target hashes (PREREGISTRATION.md); published
+statistics and S21 (ADR 0065's published layer, 2.0+ per RFC 0375 D3).
 
 ## State components
 
-None. Results are values with a SHA-256 digest of their floats.
+None in run state. `Dual<N>` carries N tangents on prices, quantities and parameters in
+calibration builds; ledger balances stay fixed-point without tangents (ADR 0096). Tool results
+are values with a SHA-256 digest of their floats.
 
 ## Equations
+
 
 - **Design.** Uniform and Latin-hypercube points in a box (McKay et al. 1979). Draw `i` at stage
   `s` of tool `t` is the Philox stream `Seed(seed).stream(s, SystemId(t), Kind(0), EntityId(i))`.
@@ -26,8 +40,9 @@ None. Results are values with a SHA-256 digest of their floats.
   `k(a, b) = sf2 exp(-1/2 sum_i ((a_i - b_i) / l_i)^2)` plus nugget `sn2` on the diagonal.
   Hyperparameters maximise the log marginal likelihood (Rasmussen and Williams 2006, alg. 2.1)
   by Nelder-Mead from three fixed starts, in the box `ln l in [-4.6, 2.3]`,
-  `ln sf2 in [-6.9, 6.9]`, `ln sn2 in [-23, 0]`. Prediction: mean `k*' alpha`, variance
-  `sf2 - |L^-1 k*|^2`, both in output units.
+  `ln sf2 in [-6.9, 6.9]`, `ln sn2 in [-23, 0]`. Prediction: mean `k*' alpha`, variance of a
+  run `sf2 - |L^-1 k*|^2 + sn2` (the nugget carries the simulator's own roughness, #737), both
+  in output units.
 - **History matching** (`history`). `I(x) = max_k |z_k - E_k(x)| / sqrt(V_em,k(x) + V_obs,k + V_md,k)`;
   `x` is ruled out when `I(x) > 3` (Pukelsheim 1994). A wave keeps the non-implausible points of
   a Latin-hypercube candidate set.
@@ -39,97 +54,212 @@ None. Results are values with a SHA-256 digest of their floats.
   the weighted population with a diagonal Gaussian of variance `2 Var_w` (Beaumont et al. 2009),
   rejects proposals outside the prior, accepts at distance `<= eps_g`; weight
   `1 / sum_j w_j K(theta | theta_j)`. Distance: Euclidean on summaries divided by `scale`.
-- **Simulation-based calibration** (`sbc`; Talts et al. 2018). Trial `i` draws `theta` from the
-  prior, data `y` from the simulator and `L` posterior draws from the procedure under test; the
-  rank of `theta_d` is the number of draws below it, uniform on `0..=L` for a calibrated
-  procedure. Uniformity: Pearson chi-square over `B` equal bins (`B` divides `L + 1`), `B - 1`
-  degrees of freedom. Streams: prior, simulator and posterior of trial `i` at stages 0, 1, 2.
-- **Stacking** (`stacking`; Yao et al. 2018). Given `lpd[k][i]`, the held-out log predictive
-  density of point `i` under model `k`, weights `w` on the simplex maximise
-  `sum_i ln sum_k w_k exp(lpd[k][i])`, by the EM fixed point
-  `w_k <- (1/n) sum_i w_k p_ik / sum_j w_j p_ij` (at most 10^4 iterations, stop at a change
-  below 1e-10). Monte Carlo SE: sd of the weights over Bayesian-bootstrap replicates (Rubin
-  1981), each point weight Dirichlet(1) from a Philox stream. The held-out points are those of the
-  Selection period (PREREGISTRATION.md section 1).
-- **Causal validation** (`causal`). Applies the natural-experiment estimators to simulated data
-  whose effect is known: for a panel, the true effect is the ATT against the same run without
-  treatment on common random numbers. Difference in differences: two-group pre/post means
-  (equal to two-way fixed effects under block adoption), SE clustered by unit. Synthetic control
-  (Abadie et al. 2010) for the mean treated series: simplex weights on control units minimising
-  pre-period squared error (FISTA, 2 x 10^4 iterations), SE the root mean square of in-space
-  placebo estimates. Shift-share (Bartik 1991): OLS slope of the outcome on
-  `x_i = sum_s share_is g_s` with intercept, HC1 SE. A check is recovered when the true effect
-  lies within 2 SE of the estimate; otherwise the gap is reported.
+
+- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `mul_add`, `exp`, `ln`,
+  `powf`, `sqrt`, smooth `max` and `min`. `Dual<N>` is a primal `v` and tangents `d[0..N]`,
+  `N <= 16`, contiguous; each operation applies the chain rule to every tangent. Parameter `j`
+  of a gradient run starts with `d[j] = 1`.
+- **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
+  `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
+  with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
+  entry, exit) keep their primal outcome and gradients are reported conditional on that path.
+  Each posterior mean is re-run in a release build before it is reported.
+- **Gradient check.** Central differences under common random numbers,
+  `(f(theta + h e_j) - f(theta - h e_j)) / 2h`, `h = 1e-6 max(1, |theta_j|)`.
+- **Simulation-based calibration** (`sbc`, Talts et al. 2018). For `r = 1..R`: draw
+  `theta_r` from the prior, simulate data, draw `L` posterior samples, record the rank of
+  `theta_r` among them per coordinate. Ranks are counted in `B` equal bins; uniformity by the
+  chi-square statistic on `B - 1` degrees of freedom. The rank is the number of draws below
+  `theta_r`; trial `r`'s prior, simulator and posterior draws use stages 0, 1 and 2 of its stream.
+- **Path-signature summaries** (`signature`, ADR 0053 "learned summary statistics"). For a
+  series `x_t` of `c` channels with time as an added channel, the level 1 and 2 signature terms
+  `S^i = x^i_T - x^i_0` and `S^ij = sum_t (x^i_t - x^i_0)(x^j_{t+1} - x^j_t)`, computed on the
+  series standardised by the prior-predictive mean and sd. They are added to the hand-picked
+  moments, not used instead of them.
+- **Discrepancy** (Kennedy and O'Hagan 2001; ADR 0053's misspecification-robust variant).
+  Each summary `k` carries a model-discrepancy variance `V_md,k`, used in history matching (above)
+  and in the ABC distance scale `scale_k = sqrt(V_obs,k + V_md,k)`. `V_md,k` is set before the
+  first run from the prior-predictive spread and recorded with the run.
+- **Bayesian stacking** (`stacking`, Yao et al. 2018). For model variants `m = 1..M` and
+  selection-period targets `y_t` (2011-2018 only, ADR 0107), `p_m(y_t)` is a Gaussian kernel
+  density over the K members with Silverman's bandwidth. Weights maximise
+  `sum_t ln sum_m w_m p_m(y_t)` on the simplex, by softmax parameters and Nelder-Mead from the
+  uniform start. Lanes the data cannot weigh (ADR 0036) are excluded and reported separately.
+  Monte Carlo SE of each weight: its sd over Bayesian-bootstrap replicates of the targets
+  (Rubin 1981), target weights Dirichlet(1) from a Philox stream.
+- **Causal validation** (`causal`, ADR 0053). For an episode of spec 15.5, paired branches with
+  and without the shock give the model's true effect per unit; the empirical estimator of the
+  literature (difference in differences, synthetic control, or shift-share with exposure
+  shares) is run on the simulated panel. Reported: estimate, standard error, true effect, bias.
+  Difference in differences: two-group pre/post means (two-way fixed effects under block
+  adoption), SE clustered by unit. Synthetic control (Abadie et al. 2010) for the mean treated
+  series: simplex weights on control units minimising pre-period squared error (FISTA,
+  2 x 10^4 iterations), SE the root mean square of in-space placebo estimates. Shift-share
+  (Bartik 1991): OLS slope of the outcome on `x_i = sum_s share_is g_s` with intercept, HC1 SE.
+  The effect counts as recovered when it lies within 2 SE of the estimate.
+- **Regime scan** (`regime`, ADR 0053; Gualdi et al. 2015). A run is crisis-prone if a crisis or
+  clip-binding count exceeds a threshold per decade, else cyclical if the spectral peak of
+  detrended real output between 2 and 12 years exceeds a share of the variance, else stable.
+  The thresholds are fixed in the PR that builds the scan, before its first run. Posterior mass
+  within one design spacing of a regime boundary is flagged.
+- **Parameter lanes** (ADR 0107). Each literature parameter with a register range draws, for
+  member `k`, the `k`-th point of an Owen-scrambled Sobol sequence over all such parameters,
+  scrambled from the run seed, mapped to the range. A switch fixes every lane at its centre for
+  golden tests.
+- **Monte Carlo error** (ADR 0107). Probability `p` from K members: `sqrt(p (1 - p) / K)`.
+  Quantiles and slopes: batch means over 8 batches of K/8 members, `sd(batch values) / sqrt(8)`.
+  Paired comparisons use common random numbers and report the error of the difference.
+
+## Hindcast protocol (Branches D and G)
+
+- **Origins.** Packs for 2005 and 2010 built with the same code (ADR 0241: only initial
+  conditions differ); 2000 is the calibration origin. Each runs to 2024, replay off and on.
+- **Reads.** A run from origin `o` reads only data released by `o` (vintages, ADR 0052); the
+  loader refuses a pack table keyed by a calendar date after tick 0.
+- **Periods.** Calibration 2000-2010; selection 2011-2018; sealed 2019-2024, scored by
+  `ceteris-score` under its sealed-gate flag once per gate (ADR 0107).
+- **Ensembles.** K = 32 per origin and switch setting, lanes as above; any question about an
+  event below 10% runs at K >= 256 or is reported unresolved.
+- **Validation runs.** Leave-one-region-out and the joint block check per PREREGISTRATION.md
+  sections 5 and 6; natural experiments per spec 15.5 with the causal-validation runner.
 
 ## System order
 
-n/a: no systems.
+One step touches a run: the parameter-lane draw at world construction, before tick 0. The tools
+have no systems.
 
 ## Invariants
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| Reproducible | Digests of an emulator fit, Sobol indices and an ABC posterior are equal across runs and at 1 and 4 threads | exact | `tests/inference.rs` |
+| Release unchanged | The f64 instantiation of the generic kernels reproduces the golden hashes | bit for bit | `f64_instantiation_reproduces_golden_hashes_bit_for_bit` |
+| Dual primal | The primal of a `Dual<N>` run equals the f64 calibration-build run | exact | `dual_primal_equals_the_f64_calibration_build` |
+| Gradients | Dual tangents match central differences under CRN on the P2 golden scenario | 1e-6 relative | `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` |
+| Reproducible | Digests of every tool result are equal across runs and at 1 and 4 threads | exact | `results_reproduce_their_digests_across_runs_and_thread_counts` |
 | Fixed-slot reductions | Parallel maps collect in index order; float reductions use `fixed_sum` | exact | review, `clippy.toml` |
-| Weights | ABC and stacking weights sum to 1 | 1e-12 | construction, `tests/diagnostics.rs` |
+| Weights | ABC and stacking weights sum to 1 | 1e-12 | construction |
+| Lanes | Lanes off reproduces the golden hashes; lane draws depend only on seed and member | exact | `lanes_off_reproduce_the_goldens` |
+| No look-ahead | No pack table read after tick 0 is keyed by a calendar date | exact | `no_pack_table_read_after_t0_is_keyed_by_calendar_date` |
 
 ## Parameters
 
-None in the register. Tool settings (design sizes, particles, quantile, cutoff 3) are per call.
+None new in the register. Lanes draw the existing literature ranges of Section 17. Tool and
+build settings (design sizes, particles, quantile, cutoff 3, `tau`, `R`, `L`, `B`) are per call
+and recorded with the result.
 
 ## Equilibrium nesting
 
-n/a: no model equations.
+n/a: no model equations. The gradient check runs against `ceteris-reference` as well as the P2
+golden scenario (ADR 0096 amendment).
+
+## Bounds (ADR 0236)
+
+No run-state table grows. `Dual<N>` multiplies the float state of a calibration build by at most
+17; release builds are unchanged. Tool outputs are bounded by their call: an emulator stores its
+`n` design points (`n <= 2000`, O(n^2) memory), an ABC posterior `particles x d`, a hindcast
+`origins x switch settings x K x series x months to 2024`. Nothing scales with simulated time
+past 2024, so the size at 2150 is the size at 2024.
 
 ## Test plan
 
 Pass numbers fixed before the first run.
 
-- `sobol_indices_match_the_analytic_values_of_the_ishigami_function`: `n = 2^16`, every S and ST
+Built (Branch B2, ABC-SMC):
+
+- `sobol_indices_match_the_analytic_values_of_the_ishigami_function` (PLAN.md's
+  `sobol_indices_match_the_analytic_values_of_a_toy_function`): `n = 2^16`, every S and ST
   within 0.02 of the analytic values.
 - `sobol_indices_do_not_depend_on_the_output_mean`: Ishigami plus 1000, same tolerance (added
   after uncentred estimates exceeded 1 on the toy price index; outputs are now centred).
 - `abc_smc_recovers_the_conjugate_normal_posterior`: mean within 0.03, sd ratio in [0.85, 1.2].
 - `history_matching_keeps_the_truth_and_rules_out_most_of_the_box`.
 - `results_reproduce_their_digests_across_runs_and_thread_counts`.
-- `emulator_reproduces_held_out_toy_world_outputs_within_tolerance`: 30 training runs of the
+- `emulator_reproduces_held_out_toy_world_outputs_within_tolerance` (PLAN.md's
+  `emulator_reproduces_held_out_simulator_outputs_within_tolerance`): 30 training runs of the
   two-country toy world (tariff, freight cost), 10 held out; RMSE at most 0.1 of the held-out sd.
   First run: RMSE 4.0e-7 against sd 1.6e-3.
 - `emulator_variance_covers_held_out_toy_world_outputs`: at least 8 of 10 inside 2 emulator sd.
-  First run: 7 of 10, a miss; strict expected failure until #737, finding recorded in the
-  test (overconfident by about 2x at the simulator's 1e-7 jitter).
+  First run: 7 of 10 with the latent variance alone, a miss. The toy world is rough at about
+  1e-7 (second differences of the output along each input); the fitted nugget has sd 1.5e-7.
+  With the nugget in the predictive variance: 9 of 10 (#737).
 - Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction,
   simplex projection and least squares on the simplex.
 
-ADR 0053 diagnostics, in `tests/diagnostics.rs`:
+Built (B1 diagnostics, #754, `tests/diagnostics.rs`): the SBC, stacking and causal tests of
+Branch B below (first runs: SBC p 0.282 and 0.248; stacking weight 1.0 on the true variant;
+DiD 1.002 (SE 0.014), synthetic control 1.010 (SE 0.179), shift-share 0.786 (SE 0.014) against
+0.8), and:
 
-- `sbc_on_a_toy_model_with_known_posterior_has_uniform_ranks`: conjugate normal model, prior
-  N(0, 1) on two means observed 10 and 3 times; 1000 trials, 99 draws, 20 bins. Exact posterior:
-  chi-square p at least 0.01 in each dimension. Posterior with half the sd: p below 1e-6 in each
-  dimension.
-- `stacking_recovers_the_weights_of_a_mixture`: 2000 points from 0.3 N(-2, 1) + 0.7 N(2, 1),
-  models N(-2, 1) and N(2, 1); each weight within 0.03 of (0.3, 0.7), each SE in (0, 0.05) over
-  50 replicates.
-- `stacking_puts_its_weight_on_the_true_model`: 2000 points from N(0, 1), models N(0, 1) and
-  N(1, 1); weight on the first at least 0.95.
-- `causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel`: 40 units (20 treated) over
-  20 periods (10 pre), unit and period effects, a common factor with loadings in [0.5, 1.5], noise
-  sd 0.1, effect 0.5; and 300 regions over 12 sectors with slope 0.8, noise sd 0.1. Difference in
-  differences, synthetic control and shift-share each recover the effect within 2 SE, with SE at
-  most a quarter of the effect. First run: DiD 0.502 (SE 0.014), synthetic control 0.510
-  (SE 0.179), shift-share 0.786 (SE 0.014). Synthetic control misses the SE bound; that part is
-  the strict expected failure `synthetic_control_placebo_se_is_informative` until #763.
+- `sbc_flags_an_overconfident_posterior`: the same model with the posterior sd halved; p-value
+  below 1e-6 in each coordinate. First run: p 4e-216 and 5e-238.
+- `stacking_recovers_the_weights_of_a_mixture`: 2000 targets from 0.3 N(-2, 1) + 0.7 N(2, 1),
+  variants N(-2, 1) and N(2, 1) of 400 members each; each weight within 0.03 of (0.3, 0.7), each
+  SE in (0, 0.05) over 50 replicates. First run: (0.297, 0.703), SE 0.013.
+- `causal_runner_standard_errors_are_informative`: the toy panel with effect 0.5 and a
+  shift-share toy (300 regions, 12 sectors, slope 0.8, noise sd 0.1); difference in differences
+  and shift-share SE at most a quarter of the effect. First run: DiD 0.502 (SE 0.014),
+  shift-share 0.786 (SE 0.014).
+- `synthetic_control_placebo_se_is_informative`: the same bound for synthetic control. First run:
+  estimate 0.510, SE 0.179 against 0.125, a miss; strict expected failure until #763.
 - `diagnostics_reproduce_their_digests_across_runs_and_thread_counts`: SBC ranks and stacking.
+
+Branch A (#227):
+
+- `f64_instantiation_reproduces_golden_hashes_bit_for_bit`.
+- `dual_primal_equals_the_f64_calibration_build`.
+- `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` (P2 golden scenario and
+  `ceteris-reference`).
+- Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
+  recorded here, and decides the storage switch's timing (RFC 0375 D6).
+- `re_storage_off_equals_status_quo`, if the switch is built (ADR 0111).
+
+Branch B (#224):
+
+- `sbc_on_a_toy_model_with_known_posterior_has_uniform_ranks`: conjugate normal, `R = 1000`,
+  `L = 99`, `B = 20`, chi-square p-value at least 0.01.
+- `signature_terms_match_the_closed_form_on_a_linear_path`.
+- `stacking_puts_most_weight_on_the_true_model_in_a_toy_mixture`: two Gaussian variants, data
+  from the first, weight on it at least 0.9 with 200 targets.
+- `causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel`: difference in
+  differences on a toy panel with effect 1, estimate within two standard errors. Toy panel: 40
+  units (20 treated) over 20 periods (10 pre), unit and period effects, a common factor with
+  loadings in [0.5, 1.5], noise sd 0.1. Synthetic control and shift-share are held to the same
+  rule.
+- `fitted_hazards_reproduce_their_published_benchmarks_within_se` (B3).
+- `lanes_off_reproduce_the_goldens`.
+
+Branch C (#246, `specs/score/SPEC.md`):
+
+- `scorer_reproduces_published_views_benchmark_scores_on_the_challenge_data`.
+- `a_2010_origin_forecast_reads_only_data_released_by_then`.
+- `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`.
+- `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`.
+
+Branch D (#226):
+
+- `year_relabel_keeps_the_golden_hash`.
+- `no_pack_table_read_after_t0_is_keyed_by_calendar_date`.
+
+Branch E (#241, #242):
+
+- `each_speed_parameter_hits_its_moment_within_the_pre_registered_tolerance`.
+- `joint_block_check_reports_every_moment_and_fails_on_a_planted_break`.
+
+Branch G (#225, #247):
+
+- `replay_all_reproduces_observed_lever_paths_exactly`.
+- `two_branches_differing_in_an_edit_that_misses_a_hazard_share_every_event`.
+
+Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan.
 
 ## Open questions
 
-- NPE (spec 15.2 names it beside ABC-SMC), learned summaries and neural surrogates need a
-  neural-network crate (burn or candle, ADR 0053); robust inference and regime scans follow them.
+- NPE (spec 15.2 names it beside ABC-SMC) and summary networks need a neural-network crate;
+  ABC-SMC and path signatures stand in until one is chosen. Robust NPE waits with them.
+- Synthetic-control SE: in-space placebos of single units overstate it for a mean treated series
+  (#763).
 - Shift-share SE: HC1 ignores correlation across regions with similar shares; the exposure-robust
-  SE of Adao, Kolesar and Morales (2019) is the candidate when the runner meets the China shock.
-- SBC of ABC-SMC itself: the tolerance widens the posterior, so ranks are expected to be
-  slightly hump-shaped; measured, not yet a pass rule.
-- Emulator variance at the simulator's numerical jitter: include the nugget in the predictive
-  variance, or fit it from replicate runs (#737).
-- Sobol on Philox draws rather than a Sobol low-discrepancy sequence: simpler, slower to converge;
-  revisit if emulator-based indices need fewer evaluations.
+  SE of Adao, Kolesar and Morales (2019) is the candidate for the China-shock episode.
+- Sobol indices on Philox draws rather than a low-discrepancy sequence: simpler, slower to
+  converge; revisit if emulator-based indices need fewer evaluations. Lanes use a scrambled
+  Sobol sequence because their points are few.
