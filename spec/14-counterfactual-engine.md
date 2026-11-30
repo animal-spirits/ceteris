@@ -16,8 +16,8 @@ Every experiment is a branch: a parent run plus an ordered list of timed edits, 
 
 | Type | Example | Timing |
 | --- | --- | --- |
-| Parameter | Trade elasticity 5 to 8; migration cost x 0.5; border iceberg of one good (`trade.border_nu.<good>`, ADR 0336) | Ex ante or ex post |
-| State (god mode) | Transfer a province; add 1M pops; destroy a fleet; set literacy | Ex ante or ex post |
+| Parameter | Trade elasticity 5 to 8; migration cost x 0.5; border iceberg of one good (`trade.border_nu.<good>`, ADR 0336); a household's within-category weight on one good (`econ.alpha.<country>.<good>`, the category's other goods rescaled to sum to 1, ADR 0422) | Ex ante or ex post |
+| State (god mode) | Transfer a province; add 1M pops; destroy a fleet; set literacy; set a traded market's merchant stock (`inventory.<province>.<good>`, the units tallied as an edit term of the goods invariant, ADR 0423) | Ex ante or ex post |
 | Policy (in-world) | The United States does not impose the 2018 steel and aluminium tariffs; a pair's non-tariff barrier (`ntb.<importer>.<exporter>.<group>`, an iceberg factor, default 1, ADR 0337) | Ex post (as a forced decision) |
 | Event injection | Declare war; assassinate a ruler; discover gold in a province | Ex post |
 | Decision override | Force a state AI's choice at one decision point, or lock a law | Ex post |

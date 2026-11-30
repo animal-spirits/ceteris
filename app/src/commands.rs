@@ -20,6 +20,8 @@ pub enum Command {
     ZoomReset,
     /// Show or hide the branch manager.
     ToggleBranches,
+    /// Open the pedia at the hovered term, or close it (ADR 0158).
+    TogglePedia,
 }
 
 impl Command {
@@ -37,6 +39,7 @@ impl Command {
             Self::ZoomOut => "map.zoom-out".into(),
             Self::ZoomReset => "map.zoom-reset".into(),
             Self::ToggleBranches => "view.branches".into(),
+            Self::TogglePedia => "view.pedia".into(),
         }
     }
 }
@@ -107,6 +110,7 @@ pub const STANDARD: &[(&str, Command)] = &[
     ("Ctrl+-", Command::ZoomOut),
     ("Ctrl+0", Command::ZoomReset),
     ("B", Command::ToggleBranches),
+    ("F1", Command::TogglePedia),
 ];
 
 /// A chord as the keymap names it: modifiers in Ctrl, Alt, Shift order, then the key, with

@@ -854,6 +854,7 @@ dependencies = [
  "ceteris-econ",
  "ceteris-geo",
  "ceteris-pack",
+ "ceteris-pedia",
  "ceteris-run",
  "ceteris-trade",
  "libm",
@@ -936,6 +937,23 @@ dependencies = [
  "toml",
  "weezl",
  "zip",
+]
+
+[[package]]
+name = "ceteris-pedia"
+version = "0.0.1"
+dependencies = [
+ "ceteris-rows",
+ "regex",
+ "toml",
+]
+
+[[package]]
+name = "ceteris-rows"
+version = "0.0.1"
+dependencies = [
+ "regex",
+ "toml",
 ]
 
 [[package]]

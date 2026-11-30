@@ -376,6 +376,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "sha2",
+ "statrs",
  "tempfile",
  "zip",
 ]
@@ -534,6 +535,16 @@ dependencies = [
  "tempfile",
  "toml",
  "zstd",
+]
+
+[[package]]
+name = "ceteris-score"
+version = "0.0.1"
+dependencies = [
+ "ceteris-pack",
+ "libm",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

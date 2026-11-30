@@ -831,7 +831,7 @@ pub fn demand(w: &mut EconWorld) {
             let i = inp.pops.province[k] as usize;
             let prices = row(i);
             let money = to_numeraire(ledger.money(acc.pop[k]));
-            lay.pop_demand_at(inp, params, k, &at[i], buyer_row(i), money, x);
+            lay.pop_demand_at(inp, k, &at[i], buyer_row(i), money, x);
             for g in 0..ng {
                 spend[g] = if g < nt && x[g] > 0.0 {
                     x[g] * prices[g]
