@@ -416,7 +416,7 @@ pub struct Scratch<T: Real = f64> {
     pub stock: Vec<GoodColumn>,
     /// Per local good, its T3 clearing ([`LocalClear`]), and every local purchase in posting
     /// order.
-    pub local: Vec<LocalClear>,
+    pub local: Vec<LocalClear<T>>,
     pub local_entries: Vec<Entry>,
     /// Expected months in transit of each traded good to each destination, the arrival
     /// slots weighted by the units arriving per unit of spending (home 0, domestic 1, a
@@ -499,6 +499,11 @@ impl Scratch {
 impl Scratch<f64> {
     /// This scratch with its quantities lifted to constants of `U` (see [`EconWorld::lift`]).
     fn lift<U: Real>(&self) -> Scratch<U> {
+        // a running refresh holds the sourcing and columns, read from prices fixed at its start
+        assert!(
+            self.refresh.0.is_none(),
+            "lift a world with no price refresh running (take it with refresh_price_index)"
+        );
         let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
@@ -533,7 +538,7 @@ impl Scratch<f64> {
             edge_tot: self.edge_tot.clone(),
             refresh: Refresh::default(),
             stock: self.stock.clone(),
-            local: self.local.clone(),
+            local: Vec::new(),
             local_entries: self.local_entries.clone(),
             lead: c(&self.lead),
             flows: self.flows.clone(),
@@ -711,8 +716,8 @@ impl<T: Real> std::fmt::Debug for Refresh<T> {
 /// One local good's T3 clearing: its buyers in the province at hand (account, allocation,
 /// whether it consumes), its purchases, and where each province's end in them.
 #[derive(Clone, Debug, Default)]
-pub struct LocalClear {
-    pub buyers: Vec<(AccountId, f64, bool)>,
+pub struct LocalClear<T: Real = f64> {
+    pub buyers: Vec<(AccountId, T, bool)>,
     pub entries: Vec<Entry>,
     pub ends: Vec<u32>,
 }
