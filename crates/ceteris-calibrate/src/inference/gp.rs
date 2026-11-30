@@ -1,7 +1,8 @@
 //! Gaussian-process emulator of one simulator output (Sacks et al. 1989; Rasmussen and
 //! Williams 2006, algorithm 2.1): constant mean, squared-exponential kernel with one length
 //! scale per input on the unit cube, a nugget, hyperparameters at the maximum of the log
-//! marginal likelihood. Predicts the simulator's mean and the emulator's variance about it.
+//! marginal likelihood. Predicts a simulator output: the emulated mean and the variance of a run
+//! about it, the latent variance plus the nugget, which carries the simulator's own jitter.
 
 use super::Bounds;
 use super::digest::digest;
@@ -173,7 +174,9 @@ impl Gp {
         })
     }
 
-    /// Emulated simulator output at `x` and the emulator's variance about it, in output units.
+    /// Emulated simulator output at `x` and the variance of a run there about it (latent
+    /// variance plus nugget; Rasmussen and Williams 2006, eq. 2.24 with the noise term), in
+    /// output units.
     pub fn predict(&self, x: &[f64]) -> (f64, f64) {
         let u = self.bounds.to_unit(x);
         let n = self.x.len();
@@ -184,8 +187,9 @@ impl Gp {
             .collect();
         let m: f64 = k.iter().zip(&self.alpha).map(|(a, b)| a * b).sum();
         let v = forward(&self.chol, n, &k);
-        let sf2 = libm::exp(self.theta[self.bounds.dim()]);
-        let var = (sf2 - v.iter().map(|z| z * z).sum::<f64>()).max(0.0);
+        let d = self.bounds.dim();
+        let (sf2, sn2) = (libm::exp(self.theta[d]), libm::exp(self.theta[d + 1]));
+        let var = (sf2 - v.iter().map(|z| z * z).sum::<f64>()).max(0.0) + sn2;
         (self.mean + self.scale * m, self.scale * self.scale * var)
     }
 

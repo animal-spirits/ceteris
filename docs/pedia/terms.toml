@@ -1,0 +1,55 @@
+# The app's terms and the pedia page each tooltip links to (ADR 0158). A page id is a register
+# code (P03a), a decision (ADR 0158) or a spec section (§14.4). `cargo run -p ceteris-pedia --
+# --out DIR` fails on a term whose page does not exist.
+
+[[term]]
+name = "Monthly tick"
+page = "§4.4"
+
+[[term]]
+name = "Determinism"
+page = "§4.5"
+
+[[term]]
+name = "Accounting invariants"
+page = "§4.6"
+
+[[term]]
+name = "Edit"
+page = "§14.2"
+
+[[term]]
+name = "Snapshot"
+page = "§14.3"
+
+[[term]]
+name = "Common random numbers"
+page = "§14.4"
+
+[[term]]
+name = "Effect"
+page = "§14.5"
+
+[[term]]
+name = "Predictability horizon"
+page = "§14.6"
+
+[[term]]
+name = "Calibration"
+page = "§15.1"
+
+[[term]]
+name = "Validation ladder"
+page = "§15.3"
+
+[[term]]
+name = "Parameter"
+page = "§17.1"
+
+[[term]]
+name = "Structural switch"
+page = "§17.2"
+
+[[term]]
+name = "Pedia"
+page = "ADR 0158"

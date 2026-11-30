@@ -349,11 +349,11 @@ fn normalise(path: &Path) -> String {
     parts.join("/")
 }
 
-fn read(root: &Path, rel: &str) -> Result<String, String> {
+pub fn read(root: &Path, rel: &str) -> Result<String, String> {
     fs::read_to_string(root.join(rel)).map_err(|e| format!("{rel}: {e}"))
 }
 
-fn md_files(root: &Path, dir: &str) -> Vec<String> {
+pub fn md_files(root: &Path, dir: &str) -> Vec<String> {
     let mut out: Vec<String> = fs::read_dir(root.join(dir))
         .into_iter()
         .flatten()
