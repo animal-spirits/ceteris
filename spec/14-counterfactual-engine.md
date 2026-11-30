@@ -22,9 +22,11 @@ Every experiment is a branch: a parent run plus an ordered list of timed edits, 
 | Event injection | Declare war; assassinate a ruler; discover gold in a province | Ex post |
 | Decision override | Force a state AI's choice at one decision point, or lock a law | Ex post |
 | Event or replay | Remove the run's pandemic; add a multi-year US Midwest drought | Ex ante or ex post |
-| Module switch | Walrasian vs inventory pricing; Tier 1a vs Tier 2 AI | Ex ante |
+| Module switch | Walrasian vs inventory pricing; Tier 1a vs Tier 2 AI; a model section on (`section.<name>`, ADR 0417) | Ex ante |
 
 In-world edits are distinguished from god-mode edits in the log, because only in-world edits are things an agent could have done.
+
+A section switch (`section.population`, `section.migration`, `section.disease`, `section.settlement`, `section.wage_grid`, `section.monetary`, `section.energy_policy`, `section.state_cells`, `section.capital`, `section.fiscal`, `section.currencies`, `section.fx`) is a module-switch edit at tick 0; it is how a run turns an off-by-default section on (ADR 0417). The section is built from the pack and calibration tables and Section 17 defaults; a section whose pack table is absent is refused with an error naming the table, and no toy constructor is reachable from a run (ADR 0418).
 
 An edit has an optional `op`, `set` (the default) or `mul`. With `mul` the edit's value is a factor on the target's value at the edit's tick, so a scenario can say "border iceberg x10" without naming a pack's fitted value (ADR 0381). `op` enters the run hash only when it is `mul`, so existing files and hashes do not move. `mul` is accepted for parameters and non-tariff barriers; tariff, state and switch edits reject it (ADR 0382).
 
