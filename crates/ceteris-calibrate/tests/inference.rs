@@ -170,13 +170,10 @@ fn emulator_reproduces_held_out_toy_world_outputs_within_tolerance() {
     assert!(rmse <= 0.1 * sd, "rmse {rmse} against sd {sd}");
 }
 
-/// Recorded on the first run: 7 of 10 inside 2 sd against the pass number of 8. The errors are
-/// tiny (RMSE 4.0e-7 on a held-out sd of 1.6e-3) but the emulator's sd is 1e-7 to 4e-7, so it
-/// is overconfident by about 2x at the scale of the simulator's own numerical jitter. Strict
-/// expected failure until #737 (a noise term fitted to that jitter): it fails once coverage
-/// reaches 8, so the marker comes off with the fix and the pass number stays.
+/// First run (PR #735): 7 of 10 with the latent variance alone. The simulator is rough at about
+/// 1e-7 (second differences of the price index along each input), which the fitted nugget
+/// (sd 1.5e-7) captures; with the nugget in the predictive variance (#737), 9 of 10.
 #[test]
-#[should_panic(expected = "inside 2 sd")]
 fn emulator_variance_covers_held_out_toy_world_outputs() {
     let inside = held_out_toy_world()
         .iter()

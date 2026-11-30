@@ -57,3 +57,41 @@ Next for W5: read the four unchecked specs; confirm the two probables with a one
 decide with Antonio (open question 1 of the baseline report) whether the four addable switches
 need an RFC or an issue (research-only, off by default, citing the ADR: an issue, per his
 11-11 ruling).
+
+## 3. Update, 30 November 2026 (#474, on main fd331cb)
+
+**Toy steady state.** A `ToyWorld` now calibrates like a pack: export with `write_inputs`, solve
+stages 1 to 5 with `steady::calibrate`, write and load the tables. The one code change is
+`TradeParams::for_goods`, which maps the default per-good values onto a toy's goods table, so the
+calibration digest and the steady-state check accept the toy (the identity for the P2 goods).
+Calibrated toys are stationary at the benchmark harness's bound (1e-6 over the last 50 ticks).
+
+**Batch 1, comparative statics** (`crates/ceteris-calibrate/tests/zoo_statics.rs`; pass numbers
+fixed before the first run: 2% at a 1% shock, 10% at a 10% shock):
+
+| Toy | Result | Miss at x1.01 | Miss at x1.1 |
+|---|---|---|---|
+| Z2 Armington, ACR | passes | 0.000 (both countries) | 0.0001 |
+| Z5 roundabout, a = 0.3, ACR x 1/(1 - a) | passes | 0.0001 | 0.0003 |
+| Z20 Hulten, value-added share | passes | 0.0004 | 0.0040 |
+
+Finding on the way: the first Z2 run, at the builder's million people per province, missed at
+x1.01 by 1.7% and 3.0%. Incomes are held in money minor units, 1.7e-6 of a toy income of 60 a
+month, which is 1.7% of a 1% shock's welfare change. Z2 and Z5 now run at a billion people per
+province; the pass numbers did not change. A toy graded on welfare changes below about 1e-4
+needs that scale.
+
+Still open in W2: Z3 and Z6 (each needs its own toy and estimator), Z7 (needs a transfer edit
+target), Z19 (needs fixed prices and an exogenous final demand edit target; neither exists, so
+it joins Z10 and Z17 as not expressible for now), Z11, Z13, Z14 as in section 1.
+
+**The four unchecked ADRs**, read against their RFCs and the code:
+
+| ADR | Reconciliation | Class | Evidence |
+|---|---|---|---|
+| 0272 | log-distance friction | exists | `Network::pair_distance` None gives D = 1 on every crossing (`kernel.rs`); epsilon 0 does the same |
+| 0200 | EK-index buyer price | addable | Gamma is a data constant per cell (`ProvinceData::gamma`), so q = Gamma P equals the literature's 1 / alpha at the base point only; the literature form needs one branch recomputing Gamma each tick |
+| 0340 | bounded gap | exists | used only in `Markets::reprice_anchored`; `TradeParams.anchor` None runs the aggregate rule (as ADR 0338) |
+| 0106 | widths, clip on the gap | exists (partly) | `c_max_storable = c_max` reverts the width; the gap-only clip equals the designed clip while pi^e is 0 (P45 gain 0), not otherwise |
+
+Counts after this update: 9 exists plus 2 probable, 3 build-time, 5 addable, 2 not revertible.

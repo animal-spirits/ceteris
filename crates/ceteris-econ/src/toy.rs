@@ -135,34 +135,10 @@ impl ToyWorld {
         }
     }
 
-    /// Trade parameters for this goods table: each good takes the P2 default of a P2 good of the
-    /// same kind (traded from traded, local from local, in turn).
+    /// Trade parameters for this goods table: the P2 defaults mapped onto it
+    /// ([`TradeParams::for_goods`]), as [`EconInputs::trade_params`] does.
     pub fn trade_params(&self) -> TradeParams {
-        let d = TradeParams::default();
-        let (td, n) = (d.goods.traded, self.goods.n());
-        let src: Vec<usize> = (0..n)
-            .map(|g| {
-                if self.goods.is_traded(g) {
-                    g % td
-                } else {
-                    td + (g - self.goods.traded) % d.goods.n_local()
-                }
-            })
-            .collect();
-        let pick = |v: &[f64]| src.iter().map(|&s| v[s]).collect::<Vec<_>>();
-        TradeParams {
-            goods: self.goods.clone(),
-            theta: pick(&d.theta),
-            theta_class: src.iter().map(|&s| d.theta_class[s]).collect(),
-            coverage: pick(&d.coverage),
-            border_nu: pick(&d.border_nu),
-            time_cost: pick(&d.time_cost),
-            storage_loss: pick(&d.storage_loss),
-            storage_cost: pick(&d.storage_cost),
-            speculation: pick(&d.speculation),
-            convenience: pick(&d.convenience),
-            ..d
-        }
+        TradeParams::default().for_goods(self.goods.clone())
     }
 
     /// The world and the trade parameters it was built under.
