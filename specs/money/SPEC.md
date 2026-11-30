@@ -141,7 +141,30 @@ zombie share `z_b` comes from the bank capital gap (zero when banks are off).
 this SPEC's only dependency is that Branch E re-blesses before any finance branch does.
 
 **HANK reference (ADR 0025).** Sequence-space Jacobian reference in `ceteris-reference`;
-gate item 3 compares impulse responses given matched intertemporal MPCs (P37).
+gate item 3 compares impulse responses given matched intertemporal MPCs (P37). It is an
+oracle, not a system: no ID, no RNG, never in a run's hash.
+
+- Household block (Auclert, Bardoczy, Rognlie and Straub 2021): one liquid asset, budget
+  `c + a' = (1 + r_t) a + Z_t e`, `a' >= a_min`, CRRA with EIS `eis`, income state `e` on a
+  Rouwenhorst chain with mean 1 under its stationary law. Policies by the endogenous grid
+  method from `V_a = (1 + r) c^(-1/eis)`; asset grid double-exponential between `a_min` and
+  `a_max`; distribution by the lottery (Young 2010) on the asset grid, then the income chain.
+  Outputs `C = sum D c` and `A = sum D a'`.
+- Jacobians by the fake-news algorithm from central differences of one backward step (step
+  `h = 1e-4`); `J[t][s] = J[t-1][s-1] + F[t][s]`.
+- General equilibrium: `dU = -H_U^{-1} H_Z dZ` over stacked paths of length `T`, by dense LU
+  with partial pivoting.
+- Published checks and tolerances, fixed before the first run (2026-11-30):
+
+| Check | Statement | Tolerance |
+|---|---|---|
+| Brute force | fake-news `J` of `C`, `A` to `r`, `Z` equals the central-difference Jacobian of the full nonlinear transition, `T = 40`, seven income states | max abs 1e-6 |
+| Budget | `sum_t q_t dC_t + q_(T-1) dA_(T-1) = sum_t q_t dZ_t`, `q_t = (1 + r)^-t`, every column (the finite-`T` form of `q'M = q'`, Auclert, Rognlie and Straub 2024) | max abs 1e-8 |
+| RA iMPCs | one income state and `beta (1 + r) = 1`: `M[t][s] = (1 - beta) beta^s` (Auclert, Rognlie and Straub 2024) | max abs 1e-8 |
+| Gali | that household at zero assets, `C = Y`, NKPC `pi_t = kappa Y_t + beta pi_(t+1)`, Taylor rule `i_t = phi_pi pi_t + phi_y Y_t + v_t`, Fisher `1 + r_t = exp(i_(t-1) - pi_t)`, AR(1) `v`: `Y_t = -(1 - beta rho) Lambda v_t`, `pi_t = -kappa Lambda v_t`, `Lambda = 1 / ((1 - beta rho)(sigma (1 - rho) + phi_y) + kappa (phi_pi - rho))`, `sigma = 1/eis` (Gali 2015, ch. 3), first 40 periods at `T = 300` | max abs 1e-8 |
+
+  Per-state calibration (income process, P35, fiscal rule, openness from initial data) and
+  the matched-MPC comparison of gate item 3 wait on the P5a consumption rule (m, lambda).
 
 ## System order
 
