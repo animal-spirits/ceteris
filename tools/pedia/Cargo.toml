@@ -1,0 +1,23 @@
+[package]
+name = "ceteris-pedia"
+description = "In-app pedia pages generated from the Ceteris Paribus spec and decision rows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pedia"
+path = "src/main.rs"
+
+[dependencies]
+ceteris-rows = { path = "../rows" }
+regex = "1.13.1"
+toml = "1.1.8"
+
+[dev-dependencies]
+tempfile = "3.27.0"
