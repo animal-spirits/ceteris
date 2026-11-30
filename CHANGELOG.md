@@ -8,6 +8,23 @@
 - A process-wide panic hook logs every panic; one on any thread but the sim's writes a repro bundle and prints its folder and the prefilled issue URL, so a UI or GPU thread panic is no longer lost. Sim-thread panics stay halts the window shows.
 - Every bundle now adds `build` (engine id), `pack-hash` (SHA-256 of the pack's `manifest.json`), the scenario file named by `CETERIS_SCENARIO` as `scenario.toml`, and `log-tail.txt` (last 200 lines). `ceteris replay` ignores the new keys, so bundles stay version 1.
 
+### WDI files re-pinned (#869)
+
+- `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
+
+### Flagship sources checked before the run (#868)
+
+- `scripts/flagship.sh` runs `ceteris pack fetch` in the terminal before it detaches, so a source that no longer matches its pin or a missing manual download stops the command at once instead of voiding the run after the downloads.
+
+### Export notices and table lineage (#828)
+
+- `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
+- `ceteris export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write `NOTICE.txt` beside their output when they read a pack: the credits of every source in the pack's lineage, and the sources that bar redistribution, whose derived initial state and input tables stay for local use (ADRs 0498, 0499). A pack built before this is credited by its manifest's sources.
+
+### Running a scenario pins it to this build (#818)
+
+- `ceteris run`, `fetch`, `ensemble`, `effects`, `explain` and `bisect` refuse a scenario file whose engine or pack differs from the running build, naming both and pointing to `ceteris resimulate` (ADR 0440). Templates (`UNPINNED`) still run on any build. The fixture world pins as pack `fixture`; `resimulate` gains `--fixture`. `serve` stays read-only and reads files from any build.
+
 ### Entry-exit and survey-expectation sources (#811)
 
 - Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
