@@ -2095,3 +2095,113 @@ sections = "15.2"
 rows = "0436"
 topic = "[E2 search: coordinate bisection on band midpoints inside the priors, order kappa1, kappa2 (0 first), kappa_w, delta_w, eta, at most 8 steps and 3 rounds at K = 32, a band out of reach recorded as a miss, then the edge rule once at K = 256](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0437"
+topic = "[A scenario file starts with its integer format, now 1, raised by every change to the format; a build reads formats 1 to its own, refuses a later or missing one by name, and keeps one golden file per released format with its run hashes; the format is not in the run hash (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0438"
+topic = "[A field the build does not know is refused by name at every level of a scenario file (scenario, branch, edit), never dropped (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "23.3"
+
+[[entry]]
+rows = "0439"
+topic = "[The pack hash is SHA-256 of the line ceteris-pack-hash 1, the pack format and each written file's path and SHA-256 from manifest.json in path order; build stats and sources do not enter it (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0440"
+topic = "[One build per scenario: opening pins an UNPINNED engine or pack to the running build; another engine or pack does not run and is named in the banner; re-simulate writes a copy pinned to this build as a new file and leaves the original untouched (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0441"
+topic = "[The 1.0 natural-experiment table is the China shock, the 2018 US-China tariffs and the 2022 energy shock; 2008 waits on ADRs 0170, 0172, 0173 and COVID on ADR 0169 (1.x); 2022 financial sanctions are P7](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5"
+
+[[entry]]
+rows = "0442"
+topic = "[Each episode is tested at the model resolution against a benchmark brought to it: ADH re-estimated at US states with the national effect reported (Adao, Arkolakis and Esposito 2019), 2018 under the 15.7 bands, 2022 German gas savings against Ruhnau et al. (2023)](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5"
+
+[[entry]]
+rows = "0443"
+topic = "[Episode tapes use shock-side data only and are frozen with their hash in the pre-registration before the first run, and before the seal opens for a sealed-window episode, which is scored only under the sealed-gate flag](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5, 15.6"
+
+[[entry]]
+rows = "0444"
+topic = "[The IO imputation is checked by leave-one-out: each ICIO economy with WDI GDP and population is imputed by the production procedure (the pack's rules, BACI trade) from the other ICIO economies](../rfcs/0386-io-imputation-leave-one-out-check.md)"
+sections = "16"
+
+[[entry]]
+rows = "0445"
+topic = "[Leave-one-out errors per economy: coefficients sum |a_hat - a| X / sum a X, mean relative error of the output multipliers 1'(I - A)^-1, half the L1 distance of the VA composition, and the import share M / (X + M - E) at imputed against true output](../rfcs/0386-io-imputation-leave-one-out-check.md)"
+sections = "16"
+
+[[entry]]
+rows = "0446"
+topic = "[A leave-one-out metric passes when the production imputation beats the mean over every other accepted donor in more than half the economies at one-sided sign-test p < 0.05; medians by income tercile are reported, and a failure is an issue on the donor rule, not a build stop](../rfcs/0386-io-imputation-leave-one-out-check.md)"
+sections = "16"
+
+[[entry]]
+rows = "0447"
+topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; every P code mentioned in the spec has a row or is listed without one; `ceteris-rows check` holds the free dof in 1.0 at a ceiling that only falls, from 72 to the cap of 60 by the P9 gate](../rfcs/0387-free-parameter-count.md)"
+sections = "15.1, 17.1"
+
+[[entry]]
+rows = "0452"
+topic = "[The app opens and saves scenario files through a File menu (New, Open, Save, Save As, Re-simulate) over the platform file dialogs; a save writes the canonical text whole through a temporary file; Ctrl+N, Ctrl+O, Ctrl+S (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0453"
+topic = "[A document is unsaved when its scenario differs from the one it was opened (after pinning) or saved as; the title stars it, and New, Open and closing ask Save, Don't Save or Cancel (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0454"
+topic = "[The app autosaves into a ring of three scenario files in the platform local data folder: a changed unsaved scenario takes the oldest slot, a branch or cursor move updates the newest entry; no time or year trigger, since the file determines the run (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0455"
+topic = "[A session that did not end clean reopens the newest autosave at its branch and cursor, unsaved, with a banner; a file named by CETERIS_SCENARIO wins (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0456"
+topic = "[A scenario from another build opens read-only in the app: tree, log and branch switching, no run, fork or edit; Re-simulate writes a copy pinned to this build as a new file, never over the original, and opens it (#787)](../rfcs/0388-app-save-open-and-autosave.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0457"
+topic = "[The app keeps its settings in settings.toml in the platform config folder, read at start and written whole on each change; keys this build does not know are kept, a bad value is named and its default used (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0458"
+topic = "[The settings file holds ui_scale and last_scenario; reduced motion and high contrast land with their features (#793), a language key with a second shipped locale (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0459"
+topic = "[At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0460"
+topic = "[Forecasts are scored against the first release of the outcome, with the score against the latest release reported beside it; amends ADR 0052](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0461"
+topic = "[Origin packs take the origin year's GDP, prices and unemployment from its real-time vintage where an open source holds it (OECD revisions database, ALFRED for the US); the rest are latest-vintage, flagged and reported apart](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4, 16"
+
+[[entry]]
+rows = "0462"
+topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"

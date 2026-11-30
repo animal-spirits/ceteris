@@ -375,3 +375,10 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0380 | [The basis of each PWT price level in the pack](0380-price-level-basis-in-the-pack.md) | accepted | ADR 0429 |
 | 0381 | [Leave-one-region-out: every country's region in the pack, and the runner](0381-leave-one-region-out-runner.md) | accepted | ADR 0430, ADR 0431 |
 | 0382 | [The E2 macro series, ensembles and calibration search](0382-e2-macro-series-ensembles-and-search.md) | accepted | ADR 0432, ADR 0433, ADR 0434, ADR 0435, ADR 0436 |
+| 0383 | [Scenario format version, the pack hash, and opening a scenario across builds](0383-scenario-format-version-and-opening-across-builds.md) | accepted | ADR 0437 to ADR 0440 |
+| 0385 | [The natural-experiment table for 1.0: episodes, resolution and the sealed window](0385-natural-experiments-for-1-0.md) | accepted | ADR 0441, ADR 0442, ADR 0443 |
+| 0386 | [IO imputation: a leave-one-out check on the ICIO economies](0386-io-imputation-leave-one-out-check.md) | accepted | ADR 0444, ADR 0445, ADR 0446 |
+| 0387 | [The free-parameter count and the cap of 60 in `ceteris-rows check`](0387-free-parameter-count.md) | accepted | ADR 0447 |
+| 0388 | [Save, open and autosave in the app](0388-app-save-open-and-autosave.md) | accepted | ADR 0452 to ADR 0456 |
+| 0389 | [The app's settings file](0389-app-settings-file.md) | accepted | ADR 0457, ADR 0458, ADR 0459 |
+| 0390 | [Scoring against the first release, and real-time data at each origin](0390-first-release-scoring-and-real-time-origins.md) | accepted | ADR 0460, ADR 0461, ADR 0462 |

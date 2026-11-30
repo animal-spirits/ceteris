@@ -52,19 +52,23 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 
 Forecasts are scored with proper scoring rules (CRPS) and interval coverage: a 90% ensemble band should contain the realized series about 90% of the time. Political and military targets are scored on hazards and frequencies, never specific events. Validation also uses rolling origins: packs built for 2000, 2005, 2010 and 2015 each run forward and are scored on years outside the calibration window, so performance is judged across several starting points rather than one.
 
+A forecast is scored against the first release of its outcome, with the score against the latest release reported beside it (ADR 0460). A run from an origin reads only releases dated on or before 1 January of the origin year, and the real-time benchmark is the last IMF WEO published by then (ADR 0462). Each origin pack takes the origin year's headline aggregates (GDP, prices, unemployment) from that year's real-time vintage where an open source holds it (OECD Original Release Data and Revisions Database, ALFRED for the US); the rest stay latest-vintage, are flagged, and are reported apart (ADR 0461). Targets in the sealed window 2019 to 2024 are read only under the sealed-gate flag, whose opening writes a changelog entry (ADR 0107; `ceteris_score::sealed`).
+
 Runs on the observed current-account path (ADR 0100, S22) take the 2000 to 2024 imbalances as given, so their scores are conditional forecasts and are labelled so.
 
 ### 15.5 Natural-experiment replication
 
-Each episode runs as a subset of replay (ADR 0241): the model is fed the historical shock and its response is compared with the published empirical estimate:
+Each episode runs as a subset of replay (ADR 0241): the model is fed the historical shock and its response is compared with the published empirical estimate, at the model's resolution against a benchmark brought to it (ADR 0442). A tape is built from shock-side data only and frozen, with its hash, in the pre-registration before its first run; an episode in the sealed window is scored only under the sealed-gate flag (ADR 0443):
 
-| Episode | Model test | Empirical benchmark |
-| --- | --- | --- |
-| China shock (2001-2010) | Manufacturing employment response to import exposure across US provinces | Autor, Dorn and Hanson (2013) |
-| 2018-19 US-China tariffs | Import-price pass-through and trade diversion | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) |
-| 2008 financial crisis | Trade collapse and credit-crunch propagation | Great Trade Collapse literature |
-| 2022 Russia sanctions and energy shock | Trade rerouting, European energy prices | Post-2022 trade data |
-| COVID 2020 | Sector output collapse and recovery, supply-chain shortages | Sector data 2020-2022 |
+| Episode | Release | Model test | Empirical benchmark |
+| --- | --- | --- | --- |
+| China shock (2001-2007) | 1.0 | Cross-state slope of manufacturing employment per working-age person on import exposure per worker, US states, WTO-accession tape; national effect reported beside it | Autor, Dorn and Hanson (2013) re-estimated with commuting zones aggregated to states; Adao, Arkolakis and Esposito (2019) |
+| 2018-19 US-China tariffs | 1.0 | Aggregate import-price pass-through and welfare (bands of 15.7) | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) |
+| 2022 energy shock | 1.0 | German natural-gas use, July to December 2022, against the run without the Russian supply tape | Ruhnau et al. (2023) |
+| 2008 financial crisis | 1.x | Trade collapse and credit-crunch propagation; needs ADRs 0170, 0172, 0173 | Great Trade Collapse literature |
+| COVID 2020 | 1.x | Sector output collapse and recovery, supply-chain shortages; needs ADR 0169 | Sector data 2020-2022 |
+
+The financial sanctions of 2022 are P7 (2.0).
 
 ### 15.6 Guarding against overfitting
 

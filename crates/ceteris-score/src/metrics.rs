@@ -1,6 +1,7 @@
 //! Proper scores of an ensemble forecast against one realised value (spec 15.4): CRPS, central
-//! interval, interval score, coverage and PIT. Sums run in sorted order, so results do not depend
-//! on member order.
+//! interval, interval score, coverage and PIT, and the Monte Carlo error of a score (ADR 0107).
+//! Scores sum in sorted order, so they do not depend on member order; batch means take members
+//! in seed order by design.
 
 fn sorted(members: &[f64]) -> Vec<f64> {
     let mut x = members.to_vec();
@@ -66,4 +67,33 @@ pub fn pit(members: &[f64], y: f64) -> f64 {
     let below = members.iter().filter(|x| **x < y).count() as f64;
     let tied = members.iter().filter(|x| **x == y).count() as f64;
     (below + tied / 2.0) / members.len() as f64
+}
+
+/// Monte Carlo standard error of a probability `p` estimated from `k` members (ADR 0107):
+/// `sqrt(p (1 - p) / k)`.
+pub fn mc_se_probability(p: f64, k: usize) -> f64 {
+    assert!(
+        k > 0 && (0.0..=1.0).contains(&p),
+        "probability {p} from {k} members"
+    );
+    (p * (1.0 - p) / k as f64).sqrt()
+}
+
+/// Batches for the batch-means standard error (ADR 0107).
+pub const BATCHES: usize = 8;
+
+/// Monte Carlo standard error of a statistic of the members, such as a quantile or a slope, by
+/// batch means (ADR 0107): the statistic on each of 8 batches of K/8 members, taken in member
+/// (seed) order, then `sd(batch values) / sqrt(8)`. K must be a multiple of 8.
+pub fn mc_se_batch_means(members: &[f64], stat: impl Fn(&[f64]) -> f64) -> f64 {
+    let k = members.len();
+    assert!(
+        k >= BATCHES && k.is_multiple_of(BATCHES),
+        "batch means need a multiple of {BATCHES} members, got {k}"
+    );
+    let values: Vec<f64> = members.chunks(k / BATCHES).map(stat).collect();
+    let n = BATCHES as f64;
+    let mean = values.iter().sum::<f64>() / n;
+    let var = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0);
+    (var / n).sqrt()
 }

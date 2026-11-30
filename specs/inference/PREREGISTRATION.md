@@ -93,6 +93,12 @@ model's paired effect has the benchmark's sign and lies inside its 95% interval 
 to 2x of its point estimate. The US-China 2018 bands of spec 15.7 take precedence for that
 episode.
 
+Episode tapes (RFC 0385): each tape is built from shock-side data only and its file and SHA-256
+are entered in section 7 before the episode's first run; for an episode in Z, before the seal
+opens. A Z episode is scored only under the sealed-gate flag, once per gate, like every Z score.
+A benchmark that is not a calibration target stays an untargeted test inside the calibration
+window. Where the paper prints no interval, the pass is the 0.5x to 2x band alone.
+
 ## 5. Leave-one-region-out (spec 15.7, #247)
 
 Regions: the seven World Bank regions the pack assigns (ADR 0098; every country's in
@@ -156,5 +162,14 @@ not built; the scorer refuses it.
 | Section 4, macro series | Real-time vintages per origin (#739) | |
 | Section 4, trade | BACI and ICIO targets | |
 | Section 4, T0 held-out | One table per `use = "validation"` source in `sources.toml` | |
-| Section 4, natural experiments | One row per episode of spec 15.5 | |
+| Section 4, natural experiments | One row per 1.0 episode of spec 15.5, below | |
 | Section 5 | The section 3 and T0 tables, split by region | |
+
+Natural experiments for 1.0 (RFC 0385). Model statistic, benchmark and pass as in spec 15.5;
+an empty cell is not built.
+
+| Episode | Benchmark, source and place | Value and 95% interval | Tape and its sources | Tape SHA-256 |
+|---|---|---|---|---|
+| China shock 2001-2007 (#814) | Autor, Dorn and Hanson, NBER WP 18054, Table 3 column 6 specification, re-estimated with commuting zones aggregated to US states on the replication data (openICPSR 112670) | State-level: not built. Context, not a bound: commuting zones -0.596 (s.e. 0.099), p. 16; exposure rise $1,839 per worker 2000-2007, p. 19 | WTO-accession tape: China's tariff path (WTO schedule CLII, WITS TRAINS 2001-2007), textile and clothing quotas ending January 2005, US PNTR from January 2002 sized by the NTR gap of Pierce and Schott (2016) | |
+| US-China 2018 | Spec 15.7 bands (RFC 0350): Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) | Pass-through [0.8, 1.2]; welfare [-0.1%, -0.02%] of GDP | `crates/ceteris-calibrate/tests/data/benchmark/us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I) | |
+| 2022 energy shock, Z (#815) | Ruhnau, Stiewe, Muessel and Hirth (2023), Nature Energy, abstract: temperature-adjusted gas savings, second half of 2022, all sectors | 23%; no interval printed, pass 11.5% to 46% | Russian pipeline gas to EU entry points, monthly 2021-2022 (ENTSOG Transparency Platform) | |
