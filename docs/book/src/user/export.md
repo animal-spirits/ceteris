@@ -1,0 +1,42 @@
+# Exporting results
+
+## Comparison tables
+
+`ceteris ensemble`, `effects` and `explain` write Arrow IPC stream files into `--out`, with
+the columns of the `workbench/v1` schema
+([`outputs.rs`](https://github.com/animal-spirits/ceteris/blob/main/crates/ceteris-run/src/outputs.rs)):
+
+| File | Columns |
+| --- | --- |
+| `outcomes.arrow` | branch, member, tick, outcome, value |
+| `effects.arrow` | branch, baseline, outcome, tick, mean, lo, hi, sign_share |
+| `channel_shares.arrow` | branch, outcome, channel, share, lo, hi |
+
+`lo` and `hi` bound the 90 percent bootstrap interval over members; `sign_share` is the share
+of members whose difference has the sign of the mean. There is no Parquet writer in 1.0.
+
+The files are Arrow streams, so use the stream readers. In Polars:
+
+```python
+import polars as pl
+
+effects = pl.read_ipc_stream("out/effects.arrow")
+print(effects.filter(pl.col("sign_share") > 0.95).select("outcome", "mean", "lo", "hi"))
+```
+
+In DuckDB:
+
+```sql
+INSTALL arrow FROM community;
+LOAD arrow;
+SELECT outcome, mean, lo, hi FROM read_arrow('out/effects.arrow') WHERE sign_share > 0.95;
+```
+
+More examples are in [`docs/workbench-arrow.md`](https://github.com/animal-spirits/ceteris/blob/main/docs/workbench-arrow.md).
+
+## A run's series
+
+`ceteris run --pack DIR --ticks N --out OUT --history` also writes the per-tick series of the
+run, as Arrow with zstd compression, or as CSV with `--history-format csv`;
+`--history-every N` keeps every Nth tick. `ceteris export --pack DIR --out OUT` writes the
+uncalibrated data state of the 2000 world that calibration starts from.

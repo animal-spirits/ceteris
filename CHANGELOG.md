@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### User and developer guides (#791)
+
+- RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
+
 ### Fan charts in the app (#204 W3)
 
 - With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.

@@ -2,6 +2,8 @@
 //! wrap: a collection of polygons in WKB, simplified with Visvalingam-Whyatt so shared edges
 //! stay shared. Links GEOS only with the owner-side `geos` feature.
 
+#![warn(missing_docs)]
+
 use std::fmt;
 
 /// Where a call failed, with GEOS's message.
