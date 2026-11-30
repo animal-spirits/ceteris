@@ -7,6 +7,14 @@
 - `ceteris gravity` fits theta per class by one pooled PPML with directed-pair effects on good-level applied tariffs from MAcMap-HS6 2001 when the cache holds `macmap-hs6-2001.csv`; without it the two-group tariffs read the agreement effect as theta (#241), so a stop rule fires and nothing is written (RFC 0405, ADRs 0503 to 0505). The tariffs are non-commercial and stay out of the pack; the estimate is a research one, fetched and run owner-side.
 - Sources: CEPII MAcMap-HS6 registered (fetch only, closed-source-only).
 
+### WDI files re-pinned (#869)
+
+- `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
+
+### Flagship sources checked before the run (#868)
+
+- `scripts/flagship.sh` runs `ceteris pack fetch` in the terminal before it detaches, so a source that no longer matches its pin or a missing manual download stops the command at once instead of voiding the run after the downloads.
+
 ### Export notices and table lineage (#828)
 
 - `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
