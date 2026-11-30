@@ -1,96 +1,186 @@
-//! Normalized CES value added and the closed-form profit-maximizing labour target.
+//! Normalized CES value added and the closed-form profit-maximizing labour target, generic over
+//! [`Real`] (ADR 0096): the `f64` instantiation is the release code bit for bit. The corner tests
+//! are held at their primal outcomes; the Cobb-Douglas branch keeps the rho tangent of the CES
+//! form ([`cd_limit`]).
+
+use ceteris_core::real::Real;
 
 /// Cobb-Douglas threshold on |rho|.
 const RHO_CD: f64 = 1e-9;
 
+fn one<T: Real>() -> T {
+    T::cst(1.0)
+}
+
+/// The Cobb-Douglas value `out` with the rho tangent of the CES form at rho = 0, where
+/// `k = d ln(out) / d rho` there: `out (1 + rho k - value)`, whose value is `out` bit for bit
+/// (the bracket's value is exactly 1), so the switch does not drop the sigma tangent. A
+/// non-finite `rho k` (a zero input) is left out.
+fn cd_limit<T: Real>(out: T, rho: T, k: T) -> T {
+    let t = rho * k;
+    if !t.value().is_finite() {
+        return out;
+    }
+    out * (one::<T>() + (t - T::cst(t.value())))
+}
+
 /// P08 mapping: rho = (sigma_FL - 1) / sigma_FL.
-pub fn rho(sigma: f64) -> f64 {
-    (sigma - 1.0) / sigma
+pub fn rho<T: Real>(sigma: T) -> T {
+    (sigma - one()) / sigma
 }
 
 /// VA = A VA0 [(1 - s_L) + s_L (L/L0)^rho]^(1/rho); Cobb-Douglas A VA0 (L/L0)^s_L as rho -> 0.
-pub fn value_added(a: f64, va0: f64, l0: f64, s_l: f64, rho: f64, l: f64) -> f64 {
+pub fn value_added<T: Real>(a: T, va0: T, l0: T, s_l: T, rho: T, l: T) -> T {
     let x = l / l0;
-    if rho.abs() < RHO_CD {
-        return a * va0 * libm::pow(x, s_l);
+    if rho.value().abs() < RHO_CD {
+        let ln_x = x.ln();
+        let k = s_l * (one::<T>() - s_l) * ln_x * ln_x * T::cst(0.5);
+        return cd_limit(a * va0 * x.pow(s_l), rho, k);
     }
-    a * va0 * libm::pow((1.0 - s_l) + s_l * libm::pow(x, rho), 1.0 / rho)
+    a * va0 * ((one::<T>() - s_l) + s_l * x.pow(rho)).pow(one::<T>() / rho)
 }
 
 /// dVA/dL of [`value_added`] at employment `l` > 0.
-pub fn marginal_value_added(a: f64, va0: f64, l0: f64, s_l: f64, rho: f64, l: f64) -> f64 {
+pub fn marginal_value_added<T: Real>(a: T, va0: T, l0: T, s_l: T, rho: T, l: T) -> T {
     let x = l / l0;
-    if rho.abs() < RHO_CD {
-        return a * va0 * s_l * libm::pow(x, s_l - 1.0) / l0;
+    if rho.value().abs() < RHO_CD {
+        let ln_x = x.ln();
+        let k = s_l * (one::<T>() - s_l) * ln_x * ln_x * T::cst(0.5) + (one::<T>() - s_l) * ln_x;
+        return cd_limit(a * va0 * s_l * x.pow(s_l - one()) / l0, rho, k);
     }
-    let bracket = (1.0 - s_l) + s_l * libm::pow(x, rho);
-    a * va0 * libm::pow(bracket, 1.0 / rho - 1.0) * s_l * libm::pow(x, rho - 1.0) / l0
+    let bracket = (one::<T>() - s_l) + s_l * x.pow(rho);
+    a * va0 * bracket.pow(one::<T>() / rho - one()) * s_l * x.pow(rho - one()) / l0
 }
 
 /// The inverse of [`value_added`]: the least employment at which VA reaches `va`, infinite where
 /// no employment does (rho < 0, `va` at or above the asymptote A VA0 (1 - s_L)^(1/rho)) and 0
 /// where none is needed (rho > 0, `va` at or below VA(0) = A VA0 (1 - s_L)^(1/rho)).
-pub fn labour_for_value_added(va: f64, a: f64, va0: f64, l0: f64, s_l: f64, rho: f64) -> f64 {
+pub fn labour_for_value_added<T: Real>(va: T, a: T, va0: T, l0: T, s_l: T, rho: T) -> T {
     let z = va / (a * va0);
-    if rho.abs() < RHO_CD {
-        return l0 * libm::pow(z, 1.0 / s_l);
+    if rho.value().abs() < RHO_CD {
+        let ln_z = z.ln();
+        let k = -(ln_z * ln_z * (one::<T>() - s_l) / (T::cst(2.0) * s_l * s_l));
+        return cd_limit(l0 * z.pow(one::<T>() / s_l), rho, k);
     }
-    let bracket = (libm::pow(z, rho) - (1.0 - s_l)) / s_l;
-    if bracket <= 0.0 {
-        return if rho < 0.0 { f64::INFINITY } else { 0.0 };
+    let bracket = (z.pow(rho) - (one::<T>() - s_l)) / s_l;
+    if bracket.value() <= 0.0 {
+        return T::cst(if rho.value() < 0.0 {
+            f64::INFINITY
+        } else {
+            0.0
+        });
     }
-    l0 * libm::pow(bracket, 1.0 / rho)
+    l0 * bracket.pow(one::<T>() / rho)
 }
 
 /// Profit-maximizing employment of one enterprise at value-added price `p_va` and wage `w`
 /// (closed form of p_VA dVA/dL = w), [`labour_target_uncapped`] capped at `l_supply`: one
 /// enterprise cannot hire more than the province has.
 #[allow(clippy::too_many_arguments)]
-pub fn labour_target(
-    p_va: f64,
-    w: f64,
-    a: f64,
-    va0: f64,
-    l0: f64,
-    s_l: f64,
-    rho: f64,
-    l_supply: f64,
-) -> f64 {
+pub fn labour_target<T: Real>(
+    p_va: T,
+    w: T,
+    a: T,
+    va0: T,
+    l0: T,
+    s_l: T,
+    rho: T,
+    l_supply: T,
+) -> T {
     labour_target_uncapped(p_va, w, a, va0, l0, s_l, rho).min(l_supply)
 }
 
 /// The closed form of [`labour_target`] without the cap. Corners: 0 if `p_va <= 0`; infinite
 /// if `w <= 0`; when the bracket of the closed form is not positive, 0 for rho < 0 and infinite
 /// for rho > 0 (no finite profit maximum).
-pub fn labour_target_uncapped(
-    p_va: f64,
-    w: f64,
-    a: f64,
-    va0: f64,
-    l0: f64,
-    s_l: f64,
-    rho: f64,
-) -> f64 {
-    if p_va <= 0.0 {
-        return 0.0;
+pub fn labour_target_uncapped<T: Real>(p_va: T, w: T, a: T, va0: T, l0: T, s_l: T, rho: T) -> T {
+    if p_va.value() <= 0.0 {
+        return T::cst(0.0);
     }
-    if w <= 0.0 {
-        return f64::INFINITY;
+    if w.value() <= 0.0 {
+        return T::cst(f64::INFINITY);
     }
     let q = w * l0 / (p_va * a * va0 * s_l);
-    if rho.abs() < RHO_CD {
-        return l0 * libm::pow(q, 1.0 / (s_l - 1.0));
+    if rho.value().abs() < RHO_CD {
+        let (m, c) = (q.ln(), one::<T>() - s_l);
+        let k = -((m + m * m * T::cst(0.5)) / c - m * m / (T::cst(2.0) * c * c));
+        return cd_limit(l0 * q.pow(one::<T>() / (s_l - one())), rho, k);
     }
-    let bracket = (libm::pow(q, rho / (1.0 - rho)) - s_l) / (1.0 - s_l);
-    if bracket <= 0.0 {
-        return if rho < 0.0 { 0.0 } else { f64::INFINITY };
+    let bracket = (q.pow(rho / (one::<T>() - rho)) - s_l) / (one::<T>() - s_l);
+    if bracket.value() <= 0.0 {
+        return T::cst(if rho.value() < 0.0 {
+            0.0
+        } else {
+            f64::INFINITY
+        });
     }
-    l0 * libm::pow(bracket, -1.0 / rho)
+    l0 * bracket.pow(-one::<T>() / rho)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceteris_core::real::Dual;
+
+    /// Checks every tangent of `f` at `x` against a central difference, relative 1e-6, and the
+    /// value against the `f64` function bit for bit.
+    fn check_gradient<const N: usize>(
+        f: impl Fn([Dual<N>; N]) -> Dual<N>,
+        g: impl Fn([f64; N]) -> f64,
+        x: [f64; N],
+    ) {
+        let d = f(core::array::from_fn(|i| Dual::var(x[i], i)));
+        assert_eq!(d.v.to_bits(), g(x).to_bits());
+        for i in 0..N {
+            // Richardson-extrapolated central difference at h = 1e-3: near rho = 0 the CES form
+            // amplifies rounding by about 1 / rho (`pow(bracket, 1 / rho)`), which a plain step of
+            // 1e-6 turns into an error near 1e-4.
+            let h = 1e-3 * x[i].abs().max(1.0);
+            let at = |v: f64| {
+                let mut y = x;
+                y[i] = v;
+                g(y)
+            };
+            let c = |h: f64| (at(x[i] + h) - at(x[i] - h)) / (2.0 * h);
+            let fd = (4.0 * c(0.5 * h) - c(h)) / 3.0;
+            assert!(
+                (d.d[i] - fd).abs() <= 1e-6 * d.d[i].abs().max(fd.abs()).max(1.0),
+                "{x:?} input {i}: {} vs {fd}",
+                d.d[i]
+            );
+        }
+    }
+
+    fn target<T: Real>(y: [T; 7]) -> T {
+        labour_target_uncapped(y[0], y[1], y[2], y[3], y[4], y[5], rho(y[6]))
+    }
+
+    fn va<T: Real>(y: [T; 7]) -> T {
+        value_added(y[2], y[3], y[4], y[5], rho(y[6]), y[0] * y[4])
+    }
+
+    fn mva<T: Real>(y: [T; 7]) -> T {
+        marginal_value_added(y[2], y[3], y[4], y[5], rho(y[6]), y[0] * y[4])
+    }
+
+    fn inv<T: Real>(y: [T; 7]) -> T {
+        labour_for_value_added(y[1] * y[3], y[2], y[3], y[4], y[5], rho(y[6]))
+    }
+
+    #[test]
+    fn dual_gradients_of_production_match_central_differences() {
+        // p_va, w, a, va0, l0, s_l, sigma (CES on both sides of 1, then Cobb-Douglas)
+        for x in [
+            [1.7, 0.9, 1.3, 100.0, 50.0, 0.6, 0.7],
+            [1.1, 1.2, 0.9, 80.0, 40.0, 0.5, 1.4],
+            [1.4, 1.0, 1.0, 60.0, 30.0, 0.55, 1.0],
+        ] {
+            check_gradient(target::<Dual<7>>, target::<f64>, x);
+            check_gradient(va::<Dual<7>>, va::<f64>, x);
+            check_gradient(mva::<Dual<7>>, mva::<f64>, x);
+            check_gradient(inv::<Dual<7>>, inv::<f64>, x);
+        }
+    }
 
     const A: f64 = 1.3;
     const VA0: f64 = 100.0;
