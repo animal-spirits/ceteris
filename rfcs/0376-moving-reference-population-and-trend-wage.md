@@ -1,4 +1,4 @@
-# RFC 0373. Moving reference: population on the path and the trend wage step
+# RFC 0376. Moving reference: population on the path and the trend wage step
 
 Status: accepted
 Date: 2026-11-30
@@ -31,7 +31,7 @@ the non-homothetic drift.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR 0417
+Row: ADR 0421
 
 ### D2. Where does g_i enter the wage step?
 
@@ -47,9 +47,9 @@ Options:
 Recommendation: A, because it keeps ADR 0106 and is golden-neutral until P8 sets g_i.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0417
+Row: ADR 0421
 
 ## Spec changes
 
 - econ SPEC, Moving reference: the wage step takes D2's form; the Reference paragraph grows
-  pops' effective labour and population with the labour force (D1); ADR 0417.
+  pops' effective labour and population with the labour force (D1); ADR 0421.

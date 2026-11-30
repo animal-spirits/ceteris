@@ -17,6 +17,8 @@
 
 ## Open points for the owner
 
+Closed by RFC 0375 (2026-11-30): O1 accepted all six ADRs (0065 in part); O2 answered A, calibration targets only, Branch H to 2.0+ (RFC 0238 scope); O3 answered by the plan's default.
+
 | # | Question | Default if not answered |
 |---|---|---|
 | O1 | ADRs 0052, 0053, 0065, 0096, 0107 and 0111 are still `proposed`. Accept them as written for the 1.0 path in one status RFC? | Branch 0 writes that RFC with one decision per ADR; nothing is built before it is accepted |
@@ -38,8 +40,8 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 ## Branch 0: `p9/records` (before code; #223, #242, #247)
 
 - [ ] Write `specs/inference/SPEC.md` from `specs/TEMPLATE.md`.
-- [ ] Pre-registration document committed before any hindcast run: the metric, tolerance and target file hash of every score; the moment and tolerance for each of kappa1, kappa2, kappa_w, rigidity and eta (Nakamura-Steinsson price-change frequencies, Phillips slope, Okun; #242); the leave-one-region-out protocol and tolerances (seven regions, spec 15.7; #247); the joint check of the block calibrations made at each gate.
-- [ ] RFC for O1 with the register entries (P111 and P112 only if O2 changes) checked against `spec/rows.toml`.
+- [x] Pre-registration document committed before any hindcast run ([PREREGISTRATION.md](../inference/PREREGISTRATION.md), #223): the metric, tolerance and target file hash of every score; the moment and tolerance for each of kappa1, kappa2, kappa_w, rigidity and eta (Nakamura-Steinsson price-change frequencies, Phillips slope, Okun; #242); the leave-one-region-out protocol and tolerances (seven regions, spec 15.7; #247); the joint check of the block calibrations made at each gate.
+- [x] RFC for O1 with the register entries (RFC 0375; no new code) (P111 and P112 only if O2 changes) checked against `spec/rows.toml`.
 - [ ] Commit `docs(inference): p9 spec and pre-registration`.
 
 ## Branch A: `p9/derivatives` (ADRs 0096, 0111; #227)
@@ -68,7 +70,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 - [ ] **E2** Price and wage speeds calibrated to the pre-registered moments (#242). Test: `each_speed_parameter_hits_its_moment_within_the_pre_registered_tolerance`.
 - [ ] **E3** The joint check of the block calibrations made at each gate: the blocks calibrated separately are run together and the pre-registered moments re-scored. Test: `joint_block_check_reports_every_moment_and_fails_on_a_planted_break`.
 
-## Branch H: `p9/reported-statistics` (ADR 0065)
+## Branch H: `p9/reported-statistics` (ADR 0065): moved to 2.0+ by RFC 0375 D3; not built in 1.0
 
 - [ ] Statistical offices publish the national accounts, inflation, unemployment and population from the true state with lags, revisions and noise scaled by statistical capacity (World Bank SPI), behind switch S21, per O2. Tests: `s21_off_equals_status_quo`; `published_series_lag_and_revise_with_statistical_capacity`; the Martinez night-lights regression test waits for the manipulation term (P6).
 

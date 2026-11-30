@@ -1,6 +1,6 @@
 //! The moving reference of ADR 0243: the frictionless equilibrium at each date of the trend
 //! path. Country i's effective labour is A_i L_i ((1 + g_i)(1 + n_i))^t and its population grows
-//! with its labour force (RFC 0373); prices and wages are detrended, so the price trend pi* does
+//! with its labour force (RFC 0376); prices and wages are detrended, so the price trend pi* does
 //! not enter. Each solve starts from the previous root.
 
 use crate::io::Inputs;

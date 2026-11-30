@@ -33,7 +33,7 @@ province's closes it: residual 5e-11 or less at every step size. The existing te
 Fixed in this PR with `country_trend_path_clears_the_dropped_labour_market`.
 
 Population was not scaled either, so on the path income per person grew at n_i + g_i, not g_i.
-RFC 0373 D1 grows population with the labour force on the reference path.
+RFC 0376 D1 grows population with the labour force on the reference path.
 
 ## Finding 2: after the fix, go
 
@@ -75,6 +75,6 @@ every golden hash once.
 
 ## What waits for the kernel freeze
 
-Pack trend columns (n_i from ILOSTAT), stage 5 trends, the wage rule with g_i (RFC 0373 D2) and
+Pack trend columns (n_i from ILOSTAT), stage 5 trends, the wage rule with g_i (RFC 0376 D2) and
 all-wide money each change the run path or a golden. They land after the flagship passes and
 the freeze lifts (`reports/delivery-risk-2026-11-13.md`).

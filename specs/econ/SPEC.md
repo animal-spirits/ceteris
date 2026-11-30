@@ -1517,7 +1517,7 @@ trends only set the t0 state and the reference.
   now (ADRs 0090, 0091). pi^e_i = pi*_i.
 - The wage step of the natural-rate rule becomes
   `dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when
-  negative: g_i passes the clip beside pi^e (ADR 0106; ADR 0417), so at x = -u* the step is
+  negative: g_i passes the clip beside pi^e (ADR 0106; ADR 0421), so at x = -u* the step is
   exactly pi^e + g_i (`wage_step_at_natural_rate_is_pi_plus_g`). With g_i = 0 it is the rule
   above bit for bit.
 - Stage 4 inverts PIGL at the t0 buyer prices as now. Along the path real income per person grows
@@ -1527,7 +1527,7 @@ trends only set the t0 state and the reference.
 **Reference.** `ceteris-reference` solves the frictionless equilibrium at a date t with each
 country's effective labour A_i(t) L_i(t) = A_i L_i ((1 + g_i)(1 + n_i))^t, each pop's effective
 labour and population growing with its country's labour force at (1 + n_i)^t, so its share of
-its province's wages holds and income per person grows at g_i (ADR 0417), prices and wages
+its province's wages holds and income per person grows at g_i (ADR 0421), prices and wages
 detrended by (1 + pi*_i)^t, starting each solve from the previous date's root (the path is
 slow, about 0.2% a month). The path solver is the existing static solve (GE reference model,
 above) called once per sampled date; no new equilibrium concept. With every trend zero it

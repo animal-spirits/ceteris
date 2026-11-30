@@ -36,7 +36,7 @@ fn growing_country_labour_moves_the_reference() {
 }
 
 /// Walras's law closes the system, so the labour equation the price index replaces clears at
-/// the root: pops are paid the whole wage bill of their grown labour (RFC 0373).
+/// the root: pops are paid the whole wage bill of their grown labour (RFC 0376).
 #[test]
 fn country_trend_path_clears_the_dropped_labour_market() {
     let mut inp = inputs();
@@ -50,7 +50,7 @@ fn country_trend_path_clears_the_dropped_labour_market() {
     }
 }
 
-/// Population grows with the labour force, so income per person grows at g_i alone (RFC 0373).
+/// Population grows with the labour force, so income per person grows at g_i alone (RFC 0376).
 #[test]
 fn population_grows_with_the_labour_force() {
     let mut inp = inputs();
