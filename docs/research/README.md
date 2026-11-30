@@ -12,6 +12,7 @@ superset of what the study decided.
 | Date | Study | Outcome |
 | --- | --- | --- |
 | 2026-11-30 | [Hard and soft Brexit band misses at the #684 fit](brexit-band-misses-2026-11-30.md) | RFC 0370 (proposed); shock omits the integration term, gap is services and base year |
+| 2026-11-30 | [Border x10: why output does not restart](x10-restart-2026-11-30.md) | #216; cause: clip asymmetry of ADR 0106 (0.1 non-storable vs 0.3 storable) keeps local goods at VA < 0, Leontief chain stops their users; one clip recovers output, no panic in 200 ticks (CI pack); RFC 0371 proposed |
 | 2026-11-30 | [Border x10 ledger panic, trace](x10-ledger-panic-2026-11-30.md) | #216; cause: tick-0 VA < 0 shuts import-dependent sectors, default rule then clips up 1.35x per tick at Q = 0 until i64 overflow (tick 56); why output does not restart at VA > 0 open |
 | 2026-11-29 | [Held-out per-class H2 at the d5e2 fit](h2-held-out-classes-2026-11-29.md) | #700; RFC 0369, ADR 0415 (D1 per-class s_c); classes 0 to 2 one-epsilon compromise, class 4 capped by its share |
 | 2026-11-28 | [ADR 0228 gate run](p5-bop-gate-2026-11-28.md) | no-go twice: own-past anchor output 0.8867 < 0.9 (index 1.0522 passes); PPP anchor (RFC 0367) index 1.4946, mainland collapse after tick 340 |
