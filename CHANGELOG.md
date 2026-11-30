@@ -7,6 +7,12 @@
 - Spec: expected inflation becomes one per currency area, with its gain set by the area's de facto regime class: floats fitted to the Philadelphia Fed and ECB Surveys of Professional Forecasters (2000 to 2010), pegs following their anchor, freely falling areas a Cagan (1956) gain. A Coibion-Gorodnichenko survey check on 2011 to 2018 is registered, and heuristic switching stays out of 1.0 unless an ablation shows a gain (RFC 0398, ADRs 0484 to 0488). Built with P5a after the kernel freeze.
 - Sources: Philadelphia Fed SPF (closed-source-only: no reuse licence stated), ECB SPF and BLS CPI-U registered for the gain fit.
 
+### Disputed areas on the map (#797)
+
+- The pack gains `web/disputed.fill` and `web/disputed.json` from Natural Earth's admin-0 disputed-areas layer 5.1.2 (public domain), joined to `crates/ceteris-pack/config/disputed_2000.toml`, which gives each of 94 areas its holder and claimants on 1 January 2000 and leaves out five features whose dispute began later (Crimea, the Donetsk and Luhansk areas, Abyei after 2005, and Natural Earth's Israel point-of-view feature). A Natural Earth feature missing from the table fails the build. Owners rebuild the pack to get the layer; without it the app runs as before.
+- The political mode dashes each disputed area's edge and hatches its inside; every mode picks it, and the inspector names the holder in 2000 and every claimant, with the source (ADR 0222).
+- The pedia has a page per disputed area: holder, claimants, the 2000 situation, the source and the rule the model follows (ADR 0006, ADR 0222).
+
 ### High contrast, reduced motion and reduced transparency (#793)
 
 - View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0397, ADRs 0480, 0481 and 0483).

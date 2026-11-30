@@ -15,7 +15,7 @@ use crate::tokens::{INK, PAPER, SEA};
 
 // Slint composites sRGB values as stored, so the target is not an sRGB format.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const ID_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
+const ID_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
 const TEX_WIDTH: u32 = 1024;
 /// Sphere radius in pixels (about 4 km per pixel) from which counties are drawn when neither
 /// their fill nor their borders are on; below it they would be a few pixels wide.
@@ -39,6 +39,8 @@ pub struct Style {
     pub hover: Option<u32>,
     /// How far province colours have moved towards the next tick's, 0 to 1.
     pub mix: f32,
+    /// Hatch the disputed areas and dash their edges (ADR 0222).
+    pub disputed: bool,
 }
 
 /// The features under a pixel; ids index the pack's tables.
@@ -46,6 +48,7 @@ pub struct Style {
 pub struct Picked {
     pub province: Option<u32>,
     pub county: Option<u32>,
+    pub disputed: Option<u32>,
 }
 
 struct Geometry {
@@ -79,6 +82,7 @@ struct Pipelines {
     provinces: wgpu::RenderPipeline,
     county_ids: wgpu::RenderPipeline,
     county_fill: wgpu::RenderPipeline,
+    disputed_ids: wgpu::RenderPipeline,
     borders: wgpu::RenderPipeline,
 }
 
@@ -173,6 +177,7 @@ pub struct Map {
     view_buffer: wgpu::Buffer,
     provinces: Geometry,
     counties: Option<Geometry>,
+    disputed: Option<Geometry>,
     countries: wgpu::TextureView,
     border_layout: wgpu::BindGroupLayout,
     targets: Option<Targets>,
@@ -224,6 +229,7 @@ impl Map {
         queue: &wgpu::Queue,
         provinces: &Fill,
         counties: Option<&Fill>,
+        disputed: Option<&Fill>,
         country: &[u32],
     ) -> Self {
         Self::with_chunks(
@@ -231,6 +237,7 @@ impl Map {
             queue,
             (provinces, Chunks::new(provinces)),
             counties.map(|c| (c, Chunks::new(c))),
+            disputed.map(|d| (d, Chunks::new(d))),
             country,
         )
     }
@@ -241,6 +248,7 @@ impl Map {
         queue: &wgpu::Queue,
         provinces: (&Fill, Chunks),
         counties: Option<(&Fill, Chunks)>,
+        disputed: Option<(&Fill, Chunks)>,
         country: &[u32],
     ) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("map.wgsl"));
@@ -384,6 +392,17 @@ impl Map {
                     target(ID_FORMAT, wgpu::ColorWrites::GREEN),
                 ],
             ),
+            disputed_ids: pipeline(
+                "disputed ids",
+                &fill_pipeline_layout,
+                "vs",
+                "fs",
+                &vertex_buffers,
+                &[
+                    target(FORMAT, wgpu::ColorWrites::empty()),
+                    target(ID_FORMAT, wgpu::ColorWrites::BLUE),
+                ],
+            ),
             borders: pipeline(
                 "map borders",
                 &border_pipeline_layout,
@@ -399,7 +418,7 @@ impl Map {
         };
         let view_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("map view"),
-            size: 96,
+            size: 112,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -473,12 +492,14 @@ impl Map {
         write_rows(queue, &countries, &texels);
         let provinces = geometry("provinces", provinces);
         let counties = counties.map(|c| geometry("counties", c));
+        let disputed = disputed.map(|d| geometry("disputed", d));
         Self {
             timer: GpuTimer::new(device, queue),
             pipelines,
             view_buffer,
             provinces,
             counties,
+            disputed,
             countries: countries.create_view(&Default::default()),
             border_layout,
             targets: None,
@@ -561,10 +582,12 @@ impl Map {
                     id(style.selected),
                     id(style.origin),
                     id(style.hover),
+                    u32::from(style.disputed),
                 ]
                 .into_iter()
                 .flat_map(u32::to_le_bytes),
             )
+            .chain([0; 12])
             .collect();
         queue.write_buffer(&self.view_buffer, 0, &uniform);
         if let Some(t) = self.timer.as_mut() {
@@ -619,6 +642,11 @@ impl Map {
                     &self.pipelines.county_ids
                 };
                 draw(pipeline, counties);
+            }
+            // Their ids are drawn in every mode, so the inspector names them; the hatch is the
+            // border pass's, by `Style::disputed`.
+            if let Some(disputed) = self.disputed.as_ref() {
+                draw(&self.pipelines.disputed_ids, disputed);
             }
         }
         {
@@ -705,16 +733,17 @@ impl Map {
             return None;
         }
         let ids = {
-            let bytes = self.pick.buffer.slice(..8).get_mapped_range().ok()?;
+            let bytes = self.pick.buffer.slice(..12).get_mapped_range().ok()?;
             let word =
                 |k: usize| u32::from_le_bytes([bytes[k], bytes[k + 1], bytes[k + 2], bytes[k + 3]]);
-            [word(0), word(4)]
+            [word(0), word(4), word(8)]
         };
         self.pick.buffer.unmap();
         self.pick.pending = false;
         Some(Picked {
             province: ids[0].checked_sub(1),
             county: ids[1].checked_sub(1),
+            disputed: ids[2].checked_sub(1),
         })
     }
 
