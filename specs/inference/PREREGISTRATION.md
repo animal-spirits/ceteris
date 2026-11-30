@@ -83,6 +83,15 @@ conditional.
 Z uses the same metrics and rules; its result is recorded, and a Z miss is reported to Antonio,
 never used to change structure.
 
+Ensemble-spread spike (#779, ADR 0466), registered before it runs, K = 32 members, 2000 to 2010.
+Go when all three hold: (1) on the full pack, pooled 90% band coverage of annual GDP growth, CPI
+inflation and unemployment by country over 2005 to 2010 in [0.80, 0.97] for each series, with the
+business-cycle processes and initial-data draws on, reported beside the priors-only figure;
+(2) on the CI pack, the 90% interval width across members of the kappa1 demand-shift paired
+effect (section 3) at most 1.5 times its priors-only width; (3) state and journal hashes of a
+shocked member bit-identical across runs and thread counts. A no-go is recorded; the processes
+are not rescaled to pass.
+
 The T0 held-out checks on the 2000 equilibrium keep the metrics and tolerances of the held-out
 protocol, section 3.3 (shares: ratio in [1/1.5, 1.5] for at least 70% of countries; levels:
 Spearman at least 0.7; signs of welfare responses), and are blocking from P9.
@@ -174,7 +183,7 @@ an empty cell is not built.
 | US-China 2018 | Spec 15.7 bands (RFC 0350): Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) | Pass-through [0.8, 1.2]; welfare [-0.1%, -0.02%] of GDP | `crates/ceteris-calibrate/tests/data/benchmark/us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I) | |
 | 2022 energy shock, Z (#815) | Ruhnau, Stiewe, Muessel and Hirth (2023), Nature Energy, abstract: temperature-adjusted gas savings, second half of 2022, all sectors | 23%; no interval printed, pass 11.5% to 46% | Russian pipeline gas to EU entry points, monthly 2021-2022 (ENTSOG Transparency Platform) | |
 
-## 8. Held-out V2 facts (spec 15.3, ADRs 0448, 0450, 0451)
+## 8. Held-out V2 facts (spec 15.3, ADRs 0467, 0469, 0470)
 
 The V2 facts the model produces and is fitted to by nothing in it. A code here never appears in
 sections 3 or 6, and every held-out code of the spec 15.3 V2 table is here (`ceteris-rows

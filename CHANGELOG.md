@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### Supply-chain checks and parser fuzzing (#794)
+
+- `deny.toml` gains RustSec advisories (vulnerabilities and yanked versions fail; unmaintained and unsound fail for direct dependencies), bans (wildcard requirements fail, duplicates warn) and sources (crates.io only). `scripts/check_deny.sh` runs it on the root, app/ and fuzz/ workspaces. What it found is fixed: calamine 0.37 to 0.39 (RUSTSEC-2026-0436, CFB parser panic and OOM), url 2.5.9, rustix 1.1.6, and in app/ pulldown-cmark 0.13.6 and a yanked async-executor; Slint's royalty-free licence gets the exception ADR 0217 asked for, BSL-1.0 is allowed, and every crate is `publish = false`, so internal path dependencies are not wildcards.
+- New crate `ceteris-fuzz`: harnesses for the scenario parser, a scenario's interventions applied to the fixture world, the replay tape and the store manifest, run on stable by `cargo test` over the shipped scenarios, their truncations and byte flips, and random input. `fuzz/` drives the same harnesses with libFuzzer (`RUSTC_BOOTSTRAP=1 cargo fuzz run <target>`).
+
+### Ensemble spread: business-cycle generators and initial-data draws, by design (#779)
+
+- RFC 0391 (ADRs 0463 to 0466): the default run will draw two monthly AR(1) processes per country, productivity and real government consumption, estimated on 2000-2010 PWT and WDI data and never tuned to model output, keyed for common random numbers, and initial data where sources disagree or a table is imputed. The one-day spike's go/no-go is registered in PREREGISTRATION.md section 4 before it runs: coverage in the section 4 band, kappa1 paired-effect interval at most 1.5 times its priors-only width, bit-identical hashes. Design and registration only; the build waits for a spike go and the kernel freeze (#629).
+
+### Real-time vintages, the sealed window and Monte Carlo error in the scorer (#739, #785)
+
+- RFC 0390 (ADRs 0460 to 0462): forecasts are scored against the first release, with the latest-release score beside it; a run from an origin reads only releases dated by its 1 January, and so does the WEO benchmark; origin packs take headline aggregates from the real-time vintage where an open source holds it (pack side in #226). `ceteris_score::vintage` reads a series' releases from CSV and serves `as_of` and `outcome`; `ceteris_score::sealed` refuses 2019 to 2024 without the sealed-gate flag, which is made only by opening the gate and writing a changelog entry; `metrics` gains the ADR 0107 Monte Carlo errors (binomial and batch means over 8 batches). Library only: no kernel, no run path, no golden moves. The vintage files are fetched owner-side.
+### ADB MRIO held-out IO cross-check (#500)
+
+- `sources.toml` registers ADB MRIO (CC BY 3.0 IGO) as `use = "validation"`, class R: its 2000 table builds on WIOD national tables, which share supply-use tables with ICIO, so it is a cross-check, never an independent pass. `ceteris-score` reads a WIOD-layout MRIO onto the 10 goods (`mrio`), and `t0::io_check` scores the foreign share of traded-goods use (ratio check) and input coefficients (Spearman) against the pack's ICIO forms. `ceteris_pack::read::xlsx::each_row` streams a sheet whose labels are not one header row. `adb_mrio_never_calibrates` holds it out of the pack and calibration. The file is fetched and pinned owner-side; no golden moves.
+
+### Settings file in the app (#789)
+
+- The app keeps its UI scale and the last scenario in `settings.toml` in the platform's config folder, read at start and written on each change (RFC 0389, ADRs 0457, 0458). Keys a later build adds are kept, and a bad value is named. At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the last scenario, else a new one (ADR 0459).
+
+### Save, open and autosave in the app (#787)
+
+- The app has a File menu: New, Open, Save, Save As (Ctrl+N, Ctrl+O, Ctrl+S), over the platform's file dialogs; the scenario file is the save (RFC 0388, ADRs 0452, 0453). The title stars unsaved work, and New, Open and closing the window ask to save it. Unsaved changes are autosaved into three slots in the platform's local data folder and reopened after a crash at the branch and cursor they were left at (ADRs 0454, 0455). A scenario from another build opens read-only, and File, Re-simulate on This Build writes a copy pinned to this build as a new file (ADR 0456).
+
+### Difference map in the app (#204 W2)
+
+- On a branch with a parent, a Difference toggle beside the economy modes shows any moving mode (price, output, net exports, wage, unemployment) as branch minus parent per province at the branch cursor: both branches run over the scenario's seeds with each member's register-prior draw shared (the runs of `ceteris effects`), on a thread of their own, newest request only. Diverging ramp of `diffmap`; a province whose members disagree on the sign is striped in ink. Picking a province adds the mean difference, its 90% bootstrap interval and the share of members agreeing on the sign.
+
 ### Free-parameter count (#786)
 
 - Spec 17.1 is complete (P53 to P142, P143, P147, P152, P158 added) and each row has a kind, a dof and a scope (RFC 0387, ADR 0447). `ceteris-rows check` fails on a P code with no row, a stale count line or a 1.0 count above its ceiling; `ceteris-rows count` prints totals by scope and module. 1.0 counts 72 free dof against the cap of 60; #805 brings it down by the P9 gate.

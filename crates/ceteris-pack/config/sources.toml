@@ -2273,6 +2273,25 @@ confidence = "medium"
 closed_source_only = true
 
 [[source]]
+id = "adb-mrio"
+name = "ADB multiregional input-output tables, 62 economies"
+provider = "Asian Development Bank"
+version = "62-economy release, 35 sectors, years 2000 and 2007 on (grid to verify on the download page at the first fetch)"
+role = "Held-out IO cross-check beside EXIOBASE: foreign share of traded-goods use and input coefficients by good, year 2000 (decision 2026-11-11, #500)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://data.adb.org/terms-use-data"
+attribution = "Asian Development Bank, Multiregional Input-Output Tables (CC BY 3.0 IGO)"
+commercial_use = true
+share_alike = false
+use = "validation"
+holdout = "R"
+policy = "fetch"
+reason = "CC BY 3.0 IGO with commercial use allowed (data.adb.org terms, read for the 2026-11-11 data-sources study, reports/data-sources-research-2026-11-11.md). Class R, not H: the 2000 table builds on the WIOD national tables, which share national supply-use tables with ICIO (held-out protocol, WIOD is R), so it is a cross-check, never an independent pass"
+checked = 2026-11-11
+confidence = "medium"
+notes = "kidb.adb.org and data.adb.org are not reachable from the cloud sessions, so the file is fetched and pinned owner-side (validation.toml entry with read_by, then the scorer's real-file test). ADB economy codes that are not ISO (PRC, TAP, INO and others) are mapped by ceteris_score::mrio::ADB_ISO."
+
+[[source]]
 id = "acled"
 name = "Armed Conflict Location and Event Data"
 provider = "ACLED"

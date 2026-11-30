@@ -32,12 +32,12 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | V0 | Accounting invariants, determinism, null-branch identity | Zero violations in CI |
 | V1 | Equilibrium nesting: frictions off, ABM steady state vs analytical GE; long-run neutrality of a permanent nominal shock | Prices and flows within 1% where the uniqueness condition holds (ADR 0022); real allocations unchanged in the long run; from P5, impulse responses to rate and transfer shocks within tolerance of the sequence-space HANK reference given matched intertemporal MPCs (ADR 0025) |
-| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0448) |
+| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0467) |
 | V3 | Out-of-sample 2011-2024 | See 15.4 |
 | V4 | Natural-experiment replication | See 15.5 |
 | V5 | Expert face validity | Structured review of baseline runs by economists and political scientists |
 
-**V2 table (ADRs 0448, 0450, 0451).** Each stylized fact is one kind: a target (fitted or built in,
+**V2 table (ADRs 0467, 0469, 0470).** Each stylized fact is one kind: a target (fitted or built in,
 so not a test), a held-out test (produced by the model, fitted by nothing in it, scored under
 PREREGISTRATION.md section 8), or not computable in 1.0. `ceteris-rows check` fails when a
 held-out code is missing from section 8, or appears in a calibration section (3 or 6) there.
@@ -69,6 +69,8 @@ held-out code is missing from section 8, or appears in a calibration section (3 
 | Regime indices, coups, civil conflict | V-Dem, coup data, UCDP GED | Frequencies and hazards by region, not dates |
 
 Forecasts are scored with proper scoring rules (CRPS) and interval coverage: a 90% ensemble band should contain the realized series about 90% of the time. Political and military targets are scored on hazards and frequencies, never specific events. Validation also uses rolling origins: packs built for 2000, 2005, 2010 and 2015 each run forward and are scored on years outside the calibration window, so performance is judged across several starting points rather than one.
+
+A forecast is scored against the first release of its outcome, with the score against the latest release reported beside it (ADR 0460). A run from an origin reads only releases dated on or before 1 January of the origin year, and the real-time benchmark is the last IMF WEO published by then (ADR 0462). Each origin pack takes the origin year's headline aggregates (GDP, prices, unemployment) from that year's real-time vintage where an open source holds it (OECD Original Release Data and Revisions Database, ALFRED for the US); the rest stay latest-vintage, are flagged, and are reported apart (ADR 0461). Targets in the sealed window 2019 to 2024 are read only under the sealed-gate flag, whose opening writes a changelog entry (ADR 0107; `ceteris_score::sealed`).
 
 Runs on the observed current-account path (ADR 0100, S22) take the 2000 to 2024 imbalances as given, so their scores are conditional forecasts and are labelled so.
 
@@ -106,7 +108,7 @@ Accuracy comes first from how the model is fed and judged, second from targeted 
 
 **Targets: micro facts over macro paths**
 
-Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0449):
+Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0468):
 
 | Moment | Kind | Basis |
 | --- | --- | --- |

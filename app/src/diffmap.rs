@@ -34,15 +34,18 @@ pub struct Cell {
     pub sign_share: f64,
 }
 
-/// Fill colours, a hatch mask (true = sign not robust) and the legend. `None` cells are no data.
-pub struct Diff {
-    pub painted: Painted,
-    pub hatch: Vec<bool>,
+/// Alpha of a hatched province's fill: the sign is not robust, and the map shader draws it
+/// striped. Every other fill is opaque.
+pub const HATCH_ALPHA: u8 = 0;
+
+pub fn hatched(fill: &[u8; 4]) -> bool {
+    fill[3] == HATCH_ALPHA
 }
 
-/// Class breaks are shared by both signs, taken at quantiles of the absolute differences, so
+/// Fill colours, hatched provinces marked by [`HATCH_ALPHA`], and the legend. `None` cells are
+/// no data. Class breaks are shared by both signs, taken at quantiles of the absolute differences, so
 /// equal colours mean equal magnitudes on either side.
-pub fn paint(cells: &[Option<Cell>], title: &str, unit: &str) -> Diff {
+pub fn paint(cells: &[Option<Cell>], title: &str, unit: &str) -> Painted {
     let mags: Vec<f64> = cells
         .iter()
         .flatten()
@@ -51,7 +54,6 @@ pub fn paint(cells: &[Option<Cell>], title: &str, unit: &str) -> Diff {
         .collect();
     let breaks = quantile_breaks(&mags, CLASSES);
     let mut fill = Vec::with_capacity(cells.len());
-    let mut hatch = Vec::with_capacity(cells.len());
     for cell in cells {
         match cell {
             Some(c) if c.mean.is_finite() => {
@@ -63,13 +65,11 @@ pub fn paint(cells: &[Option<Cell>], title: &str, unit: &str) -> Diff {
                 } else {
                     POSITIVE[class]
                 };
-                fill.push(rgba(rgb));
-                hatch.push(c.mean != 0.0 && c.sign_share < ROBUST_SHARE);
+                let [r, g, b, a] = rgba(rgb);
+                let robust = c.mean == 0.0 || c.sign_share >= ROBUST_SHARE;
+                fill.push([r, g, b, if robust { a } else { HATCH_ALPHA }]);
             }
-            _ => {
-                fill.push(rgba(NO_DATA));
-                hatch.push(false);
-            }
+            _ => fill.push(rgba(NO_DATA)),
         }
     }
     let mut legend = Vec::new();
@@ -89,17 +89,14 @@ pub fn paint(cells: &[Option<Cell>], title: &str, unit: &str) -> Diff {
             label: band(class, &breaks, "above", unit),
         });
     }
-    Diff {
-        painted: Painted {
-            title: title.to_string(),
-            fill,
-            legend,
-            note: format!(
-                "Branch minus baseline. Hatched: under {:.0}% of members agree on the sign.",
-                ROBUST_SHARE * 100.0
-            ),
-        },
-        hatch,
+    Painted {
+        title: title.to_string(),
+        fill,
+        legend,
+        note: format!(
+            "Branch minus baseline. Hatched: under {:.0}% of members agree on the sign.",
+            ROBUST_SHARE * 100.0
+        ),
     }
 }
 
@@ -146,21 +143,22 @@ mod tests {
             .map(|&m| cell(m, 1.0))
             .collect();
         let d = paint(&cells, "t", "u");
-        let f = &d.painted.fill;
+        let f = &d.fill;
         assert_eq!(f[0], rgba(NEGATIVE[3]));
         assert_eq!(f[8], rgba(POSITIVE[3]));
         assert_eq!(f[4], rgba(ZERO));
         assert_eq!(f[3], rgba(NEGATIVE[0]));
         assert_eq!(f[5], rgba(POSITIVE[0]));
-        assert_eq!(d.painted.legend.len(), 2 * CLASSES + 1);
+        assert_eq!(d.legend.len(), 2 * CLASSES + 1);
     }
 
     #[test]
     fn hatch_marks_only_nonrobust_nonzero_provinces() {
         let cells = vec![cell(3.0, 0.5), cell(3.0, 0.9), cell(0.0, 0.0), None];
         let d = paint(&cells, "t", "u");
-        assert_eq!(d.hatch, vec![true, false, false, false]);
-        assert_eq!(d.painted.fill[3], rgba(NO_DATA));
+        let hatch: Vec<bool> = d.fill.iter().map(hatched).collect();
+        assert_eq!(hatch, vec![true, false, false, false]);
+        assert_eq!(d.fill[3], rgba(NO_DATA));
     }
 
     #[test]
@@ -168,7 +166,7 @@ mod tests {
         let a: Vec<_> = (1..=12).map(|k| cell(f64::from(k), 1.0)).collect();
         let b: Vec<_> = (1..=12).map(|k| cell(-f64::from(k), 1.0)).collect();
         let (da, db) = (paint(&a, "t", "u"), paint(&b, "t", "u"));
-        for (x, y) in da.painted.fill.iter().zip(&db.painted.fill) {
+        for (x, y) in da.fill.iter().zip(&db.fill) {
             let ix = POSITIVE.iter().position(|c| rgba(*c) == *x).unwrap();
             let iy = NEGATIVE.iter().position(|c| rgba(*c) == *y).unwrap();
             assert_eq!(ix, iy);
