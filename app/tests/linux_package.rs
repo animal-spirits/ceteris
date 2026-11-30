@@ -56,6 +56,9 @@ fn release_stages_notices_and_credits() {
     }
     for font in ["LICENSE-IBMPlex.txt", "LICENSE-SourceSerif4.md"] {
         assert!(script.contains(font), "{font}");
-        assert!(Path::new(ROOT).join("app/ui/fonts").join(font).is_file(), "{font}");
+        assert!(
+            Path::new(ROOT).join("app/ui/fonts").join(font).is_file(),
+            "{font}"
+        );
     }
 }
