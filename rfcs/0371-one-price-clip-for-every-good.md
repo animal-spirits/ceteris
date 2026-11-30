@@ -117,21 +117,23 @@ else fails. Each move is reviewed and written up in the landing PR and the CHANG
 | `ceteris-trade` `market.rs` `storable_goods_clip_at_0_3` | asserts the asymmetry itself | becomes "every good clips at c_max" |
 | `ceteris-econ` `tests/p5_price_anchor.rs` `e3_x10_border_shock_survives_700_ticks`, `e3_x10_border_shock_1500_ticks_pins_the_index_gap` | pinned E3 x10 knife-edge (#673) | rescore under E3 and re-pin with a written reason |
 | `ceteris-econ` `world.rs` `fiscal_off_equals_status_quo_and_on_books_the_government_account` | "instrument 3 has no base" on the fiscal fixture | find why instrument 3's base goes to 0; fix the cause or re-state the fixture with a reason |
-| `ceteris-econ` `tests/p2_properties.rs` `exact_fill_equals_converged_iteration`, `local_chain_terminates_on_cycles` | the services and construction cycle fixture (120 ticks, defaults) overflows the ledger ("payment 1.38e15 does not fit") | Right-gate blocker: a larger price clip destabilises this fixture; trace it before landing, never loosen |
+| `ceteris-econ` `tests/p2_properties.rs` `exact_fill_equals_converged_iteration`, `local_chain_terminates_on_cycles` | the services and construction cycle fixture overflowed the ledger | Traced 2026-11-30: not the clip. The fixture ran the cycle on `unbalanced_world`, where gross outputs are not rederived, so traded goods sit in permanent excess demand and price at the clip every tick (main: 1e13 by tick 119; A: ledger overflow at tick 76). Fixed in the trace PR (balanced `cycle_fixture`, stressed run kept for 60 ticks, coverage floor unchanged), green on main and under A. Nothing to do at landing |
 | `ceteris-calibrate` `tests/x10_restart.rs` (new, ignored) | the switch-on test | remove the `ignore` |
 
 Not moved: `p0-toy`, `p1-geo`, `p1-pack`, `p2-pack`, `pack-ci` (pack build hashes),
 `p2-as-built-rule`, and every other unit and property test.
 
-The cycle-fixture overflow is the open risk: A removes the x10 trap on the CI pack but makes one
-fixture overflow. If its trace shows the larger clip itself is the cause, D1 returns to Antonio
-(B or C) rather than landing A with a weakened test.
+The cycle-fixture overflow is traced and is not caused by the clip (see the table). On the
+balanced cycle fixture the top price peaks at 4 under A and passes 1e3 by tick 58 on main, so the
+fixture is evidence for A. The ignored switch-on test `cycle_fixture_prices_stay_bounded`
+(`p2_properties.rs`) is un-ignored in the landing PR, with `x10_restart.rs`. The fiscal fixture's
+"instrument 3 has no base" is still untraced.
 
 ### Order
 
 1. #703 refit finishes; the Mac brief (project files `rfc0371/mac-brief.md`) runs the full-pack
    rescore at main and under the patch with the #703 fit.
-2. Trace the cycle-fixture overflow and the fiscal fixture's instrument 3 under the patch.
+2. Trace the fiscal fixture's instrument 3 under the patch (the cycle fixture is done).
 3. Freeze lifts and Antonio's D1 and D2 answers are recorded here: one landing PR with the spec
    rows, code items 1 to 4, the reblessed goldens, the re-pinned E3 tests and the switch-on test
    un-ignored.
