@@ -7,7 +7,11 @@ mod ftl;
 fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     strings(&out);
-    let config = slint_build::CompilerConfiguration::new().with_include_paths(vec![out]);
+    // Element names and types for the UI tree tests (`src/ui_tests.rs`), in debug builds only.
+    let debug = std::env::var("PROFILE").is_ok_and(|p| p == "debug");
+    let config = slint_build::CompilerConfiguration::new()
+        .with_include_paths(vec![out])
+        .with_debug_info(debug);
     slint_build::compile_with_config("ui/app.slint", config).expect("compiling ui/app.slint");
     pedia();
 }
@@ -64,7 +68,11 @@ fn strings(out: &Path) {
 /// fails the build.
 fn pedia() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for dep in ["spec", "docs/pedia/terms.toml"] {
+    for dep in [
+        "spec",
+        "docs/pedia/terms.toml",
+        "crates/ceteris-pack/config/disputed_2000.toml",
+    ] {
         println!("cargo:rerun-if-changed=../{dep}");
     }
     let pedia = ceteris_pedia::build(&root).unwrap_or_else(|e| panic!("pedia: {e}"));

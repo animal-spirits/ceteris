@@ -23,9 +23,9 @@ comparing runs.
 | Area | In the shell | Later |
 |---|---|---|
 | Window | winit window, Slint 1.18 on the femtovg wgpu renderer (`unstable-wgpu-30`), one wgpu device shared with the map | Multiple windows (0196, 1.x) |
-| Map | Province and county fills from `provinces.fill` and `counties.fill`, feature colour texture (0010), globe only (0250: pan rotates the sphere, north up, centre latitude clamped to 85.05 degrees; labels ranked by area on the sphere), pan and zoom, ID-buffer picking; borders from the id target and labels as Slint text (ADR 0244) | Hillshade (0137), difference maps (P3), units and arcs |
+| Map | Province and county fills from `provinces.fill` and `counties.fill`, feature colour texture (0010), globe only (0250: pan rotates the sphere, north up, centre latitude clamped to 85.05 degrees; labels ranked by area on the sphere), pan and zoom, ID-buffer picking; borders from the id target and labels as Slint text (ADR 0244); disputed areas of 2000 from `disputed.fill`, picked in every mode, dashed edge and hatch in the political mode (ADR 0222) | Hillshade (0137), difference maps (P3), units and arcs |
 | Map modes | P1: political, terrain, resources (by group), freight cost from an origin. P2: price by good, output by sector, net exports by good, wage, unemployment (econ SPEC, App) | Every later phase adds its own |
-| Panels | Mode picker, legend, inspector (province, county), province panel (markets, enterprises, pops), error banner, About with `AboutSlint` | Outliner, edit log, branch manager (P3) |
+| Panels | Mode picker, legend, inspector (province, county, disputed area with holder and claimants), province panel (markets, enterprises, pops), error banner, About with `AboutSlint` | Outliner, edit log, branch manager (P3) |
 | Time | Play, pause, step, speeds 1-5, date counting days between monthly ticks, sim-bound chip; two loops and the run-ahead ring of 0208 | Step back, fork, run to event (P3) |
 | Input | Commands through a registry; the standard keymap's Time and Map groups (0188) | Palette, vim mode, edits from the keyboard |
 | Look | 0137 token set, light and dark, shared by Slint globals and the map shader; bundled OFL fonts; UI scale 85-200% and the ramp check (0221) | Music and sound (0137) |
@@ -51,6 +51,19 @@ comparing runs.
   panels, IBM Plex Mono for numbers. Controls are flat token-built toggles, not the std
   widgets' accent style. The dark (slate) theme waits for its token values, which 0137 names
   but does not give.
+- **Accessibility** (RFC 0397, ADRs 0480, 0481 and 0483). `Tokens` has a second, high-contrast palette
+  (black on white, accents darkened, black rules) and `muted`, the one opacity of secondary
+  text (0.8, 1 in high contrast); `src/tokens.rs` holds both palettes and tests every text
+  pairing at 4.5:1 (7:1 in high contrast) against `tokens.slint`. High contrast, reduced motion
+  and reduced transparency are read from the OS at start (macOS universal access, GNOME), are
+  checkable in View, and a value the user sets is kept in the settings file. Reduced motion
+  stops the map's ease between ticks; reduced transparency flattens `rule` and `hover` onto
+  paper. Chart bands keep their alpha. A test (`src/ui_tests.rs`, on Slint's testing backend
+  with the bundled fonts) opens every panel of the main window and the setup window at 100% and
+  200% in their default sizes, and fails on any text the layout squeezes below its own minimum
+  or pushes past the window outside a scroll area, and on any pointer target with no labelled
+  accessible element at or above it (Slint's own menu bar, scroll bars and AboutSlint aside).
+  Fixed-size panels scale with `Tokens.scale` and cap at the window.
 - **UI scale.** `Tokens.scale` (85 to 200%, View menu) multiplies type, spacing and map
   labels; panels cap at half the window so the legend and inspector never overlap. It is
   saved in the settings file (Files below); following the macOS text size waits for #793.
@@ -146,9 +159,10 @@ Files (RFC 0388; ADR 0211: the scenario file is the save):
   this build as a new file, never over the original, and opens it.
 - **Settings** (RFC 0389, ADRs 0457 to 0459). `settings.toml` in the platform's config folder,
   read at start and written whole on each change; keys this build does not know are kept, and a
-  bad value is named in the banner with its default used. Keys: `ui_scale` and `last_scenario`;
-  reduced motion and high contrast come with #793. At start the app opens `CETERIS_SCENARIO`,
-  else unsaved work a crash left, else the last scenario, else a new one. Never in a hash.
+  bad value is named in the banner with its default used. Keys: `ui_scale`, `last_scenario`,
+  and `high_contrast`, `reduced_motion` and `reduced_transparency` (ADR 0481; absent follows
+  the OS). At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the
+  last scenario, else a new one. Never in a hash.
 
 ## Pedia view (ADR 0158; `specs/release/SPEC.md`, Pedia; #229)
 

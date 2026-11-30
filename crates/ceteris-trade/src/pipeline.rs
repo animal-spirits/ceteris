@@ -226,6 +226,19 @@ impl Encode for Pipeline<f64> {
 }
 
 impl Pipeline<f64> {
+    /// This pipeline with every unit a constant of `U`, the start of a gradient run.
+    pub fn lift<U: Real>(&self) -> Pipeline<U> {
+        let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
+        Pipeline {
+            flight: FlightCache::default(),
+            buyers: self.buyers,
+            goods: self.goods,
+            cursor: self.cursor,
+            slots: std::array::from_fn(|k| c(&self.slots[k])),
+            due: c(&self.due),
+        }
+    }
+
     /// Restores a pipeline of `n_goods` goods per buyer encoded by [`Encode`].
     pub fn decode(d: &mut Decoder, n_goods: usize) -> Result<Self, DecodeError> {
         let buyers = d.count()?;
