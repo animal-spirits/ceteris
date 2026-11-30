@@ -63,6 +63,21 @@ pub trait Real:
     fn csts(v: &[f64]) -> Cow<'_, [Self]> {
         Cow::Owned(v.iter().map(|&x| Self::cst(x)).collect())
     }
+
+    /// The values of `xs`: borrowed for `f64`, so release code copies nothing.
+    fn values(xs: &[Self]) -> Cow<'_, [f64]> {
+        Cow::Owned(xs.iter().map(|x| x.value()).collect())
+    }
+
+    /// Value `v` with the tangents of `self`: a quantity whose value the release code computes
+    /// another way (a ledger difference, a rounded-down share) keeps those bits and the tangents
+    /// of its formula.
+    fn with_value(self, v: f64) -> Self;
+
+    /// The tangents of `self` with value 0.
+    fn tangent(self) -> Self {
+        self.with_value(0.0)
+    }
 }
 
 impl Real for f64 {
@@ -103,6 +118,12 @@ impl Real for f64 {
     }
     fn csts(v: &[f64]) -> Cow<'_, [Self]> {
         Cow::Borrowed(v)
+    }
+    fn values(xs: &[Self]) -> Cow<'_, [f64]> {
+        Cow::Borrowed(xs)
+    }
+    fn with_value(self, v: f64) -> Self {
+        v
     }
 }
 
@@ -252,6 +273,9 @@ impl<const N: usize> Real for Dual<N> {
             d,
         }
     }
+    fn with_value(self, v: f64) -> Self {
+        Self { v, d: self.d }
+    }
 }
 
 /// The parameters a gradient run differentiates by (ADR 0474), by their edit-path names:
@@ -315,6 +339,12 @@ impl<T: Real> BalanceTangents<T> {
     pub fn balance(&self, a: AccountId, value: f64) -> T {
         T::cst(value) + self.d[a.0 as usize]
     }
+
+    /// [`BalanceTangents::balance`] through an optional shadow: the constant `value` without
+    /// one.
+    pub fn held(shadow: Option<&Self>, a: AccountId, value: f64) -> T {
+        shadow.map_or(T::cst(value), |t| t.balance(a, value))
+    }
 }
 
 /// Tangents of goods holdings in a gradient run (ADR 0479, beside the money shadow of ADR
@@ -359,6 +389,11 @@ impl<T: Real> GoodsTangents<T> {
     /// The holding of `good` at `a` whose ledger value is `value`, with its tangents.
     pub fn goods(&self, a: AccountId, good: usize, value: f64) -> T {
         T::cst(value) + self.d[a.0 as usize * self.n_goods + good]
+    }
+
+    /// [`GoodsTangents::goods`] through an optional shadow: the constant `value` without one.
+    pub fn held(shadow: Option<&Self>, a: AccountId, good: usize, value: f64) -> T {
+        shadow.map_or(T::cst(value), |t| t.goods(a, good, value))
     }
 }
 
