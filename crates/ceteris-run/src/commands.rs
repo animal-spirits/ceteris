@@ -110,7 +110,7 @@ pub const REGISTRY: &[Command] = &[
     ),
     cmd(
         "resimulate",
-        "resimulate FILE --pack DIR --out NEW",
+        "resimulate FILE --fixture|--pack DIR --out NEW",
         "write the scenario pinned to this engine and the pack in DIR as a new file",
         true,
     ),
