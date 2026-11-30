@@ -53,6 +53,22 @@ sha256 = "ded71b01870855ccfe19b51f2ec14c9bb48fae23c0e9f3c11974d426433b5c38"
 bytes = 2079507
 url = "https://naciscdn.org/naturalearth/10m/physical/ne_10m_rivers_lake_centerlines.zip"
 
+# The disputed-areas layer (ADR 0222) from Natural Earth's repository at tag v5.1.2: the
+# shapefile members, as the release zip is not reachable from every build host.
+[[file]]
+source = "natural-earth"
+name = "ne_10m_admin_0_disputed_areas.shp"
+sha256 = "5c44088c26c93e5317a7ca3be83c6cffc4d53370a7199f070df3c42cf6f7add5"
+bytes = 243156
+url = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/f1890d9f152c896d250a77557a5751a93d494776/10m_cultural/ne_10m_admin_0_disputed_areas.shp"
+
+[[file]]
+source = "natural-earth"
+name = "ne_10m_admin_0_disputed_areas.dbf"
+sha256 = "93064dad28997bffb3822fb320049ebd34e5d9375ab33f3b0c64a065b7df0745"
+bytes = 326368
+url = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/f1890d9f152c896d250a77557a5751a93d494776/10m_cultural/ne_10m_admin_0_disputed_areas.dbf"
+
 [[file]]
 source = "etopo-2022"
 name = "ETOPO_2022_v1_60s_N90W180_surface.tif"

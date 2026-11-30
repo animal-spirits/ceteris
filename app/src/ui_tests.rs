@@ -1,0 +1,372 @@
+//! The ADR 0221 tests on the real UI (RFC 0397): every panel open at 200% in the default
+//! window clips no text, and every control a pointer can use has an accessible label. Runs on
+//! Slint's testing backend, which lays text out with the bundled fonts.
+
+use i_slint_core::accessibility::AccessibleStringProperty;
+use i_slint_core::item_tree::{ItemRc, ParentItemTraversalMode};
+use i_slint_core::items::{
+    AccessibleRole, ComplexText, Flickable, SimpleText, StyledTextItem, TouchArea,
+};
+use i_slint_core::layout::Orientation;
+use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::window::WindowInner;
+use slint::{ComponentHandle, LogicalSize, ModelRc, SharedString, VecModel};
+
+use super::*;
+
+fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(rows))
+}
+
+fn s(text: &str) -> SharedString {
+    text.into()
+}
+
+fn bundle(locale: &str) -> std::rc::Rc<ceteris_app::strings::Bundle> {
+    std::rc::Rc::new(ceteris_app::strings::Bundle::new(locale).unwrap())
+}
+
+/// The main window in `locale` with every panel open and plausible, long content.
+fn every_panel(locale: &str) -> AppWindow {
+    let app = AppWindow::new().unwrap();
+    install_strings(&app.global::<Strings>(), &bundle(locale));
+    app.set_document(s("Tariff war 2018, high pass-through.toml*"));
+    app.set_status(s("Loading the pack and building the economy"));
+    app.set_legend_title(s("GDP per capita, PPP"));
+    app.set_legend(model(vec![
+        LegendItem {
+            colour: slint::Color::from_rgb_u8(0x5E, 0x45, 0xA3),
+            label: s("above 40,000"),
+        };
+        5
+    ]));
+    app.set_legend_note(s(
+        "Provinces whose sign is not robust across seeds are hatched.",
+    ));
+    app.set_inspector_open(true);
+    app.set_inspector_title(s("Guangdong, China"));
+    app.set_inspector(model(vec![
+        Row {
+            key: s("Population"),
+            value: s("126,012,510"),
+            number: true,
+            heading: false,
+        },
+        Row {
+            key: s("Economy"),
+            value: s(""),
+            number: false,
+            heading: true,
+        },
+        Row {
+            key: s("Price of manufactures"),
+            value: s("1.0423"),
+            number: true,
+            heading: false,
+        },
+    ]));
+    let figure = Figure {
+        title: s("Real GDP, this branch and its parent"),
+        subtitle: s("index, 2000 = 100, 90% band over 32 seeds"),
+        source: s("Ceteris ensemble, run 3f2a9c, pack 2026.11"),
+        label_a: s("Tariff war"),
+        label_b: s("Baseline"),
+        label_a_y: 0.3,
+        label_b_y: 0.6,
+        y_labels: model(vec![
+            AxisLabel {
+                text: s("120"),
+                y: 0.1,
+            },
+            AxisLabel {
+                text: s("100"),
+                y: 0.9,
+            },
+        ]),
+        start: s("2000"),
+        end: s("2030"),
+        ..Figure::default()
+    };
+    app.set_inspector_figures(model(vec![figure; 2]));
+    app.set_can_explain(true);
+    app.set_why_note(s(
+        "Shares of the mean effect, 90% intervals over 32 members.",
+    ));
+    app.set_why_lines(model(vec![
+        WhyLine {
+            text: s("prices 35% (28% to 41%)"),
+            bar: 0.35,
+            uncertain: false,
+        },
+        WhyLine {
+            text: s("trade shares -4% (-9% to 2%)"),
+            bar: -0.04,
+            uncertain: true,
+        },
+    ]));
+    app.set_error(s(
+        "settings: /home/user/.config/ceteris/settings.toml: permission denied",
+    ));
+    app.set_halt_open(true);
+    app.set_halt_title(s("Run halted at tick 214: market did not clear"));
+    app.set_halt_detail(s(
+        "Good 7 at node 112 kept an excess demand of 3.2e-4 after 200 steps.",
+    ));
+    app.set_halt_folder(s(
+        "/home/user/.local/share/ceteris/halts/2026-11-30T21-40-12",
+    ));
+    app.set_about_open(true);
+    app.set_version(s("0.9.0 (3f2a9c1, 2026-11-30)"));
+    app.set_licence(s("AGPL-3.0-or-later"));
+    app.set_credits_open(true);
+    app.set_credits(model(vec![
+        CreditRow {
+            name: s("Admin 1 states and provinces"),
+            provider: s("Natural Earth (NACIS)"),
+            licence: s("Public domain"),
+            attribution: s("Made with Natural Earth"),
+        };
+        3
+    ]));
+    app.set_credits_note(s("Sources of the open pack."));
+    app.set_branches_open(true);
+    app.set_branch_rows(model(vec![
+        BranchRow {
+            id: s("b0"),
+            label: s("Baseline"),
+            depth: 0,
+            current: false,
+        },
+        BranchRow {
+            id: s("b1"),
+            label: s("Tariff war from 2018-03, high pass-through"),
+            depth: 1,
+            current: true,
+        },
+    ]));
+    app.set_branch_log(model(vec![s("2018-03 tariff 25% on steel, United States")]));
+    app.set_branch_name(s("Tariff war"));
+    app.set_branch_hash(s("run 3f2a9c1d"));
+    app.set_branch_error(s("no branch named b9"));
+    app.set_pedia_open(true);
+    app.set_pedia_title(s("Price formation"));
+    app.set_pedia_body(s(
+        "Each node clears every good by a tatonnement over the tick.",
+    ));
+    app.set_pedia_source(s("spec 8.2, ADR 0031"));
+    app.set_pedia_links(model(vec![PediaLink {
+        label: s("Trade nodes"),
+        page: s("trade-nodes"),
+    }]));
+    app.set_can_difference(true);
+    app.set_running(true);
+    app.set_date(s("14 March 2018"));
+    app.set_tick(214);
+    app.set_sim_bound(true);
+    app
+}
+
+fn init() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static INIT: std::sync::Once = std::sync::Once::new();
+    let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    INIT.call_once(i_slint_backend_testing::init_no_event_loop);
+    guard
+}
+
+/// Every visible item of the window, popups aside.
+fn items(window: &slint::Window) -> Vec<ItemRc> {
+    let root = ItemRc::new_root(WindowInner::from_pub(window).component());
+    let mut out = vec![root.clone()];
+    root.visit_descendants(|item| {
+        if item.is_visible() {
+            out.push(item.clone());
+        }
+        std::ops::ControlFlow::<()>::Continue(())
+    });
+    out
+}
+
+/// An item's element names, for messages.
+fn name(item: &ItemRc) -> String {
+    let names = item
+        .element_type_names_and_ids(0)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(ty, id)| {
+            if id.is_empty() {
+                ty.to_string()
+            } else {
+                format!("{ty} {id}")
+            }
+        })
+        .collect::<Vec<_>>();
+    let text = item
+        .downcast::<SimpleText>()
+        .map(|t| t.as_pin_ref().text())
+        .or_else(|| {
+            item.downcast::<ComplexText>()
+                .map(|t| t.as_pin_ref().text())
+        })
+        .unwrap_or_default();
+    format!("{} {text:?}", names.join(" < "))
+}
+
+fn scrolls(item: &ItemRc) -> bool {
+    ancestry(item)
+        .skip(1)
+        .any(|i| i.downcast::<Flickable>().is_some())
+}
+
+/// Text items narrower or shorter than their own minimum (the layout squeezed them), or, outside
+/// a scrolling area, reaching past the window.
+fn clipped(window: &slint::Window) -> Vec<String> {
+    let adapter = WindowInner::from_pub(window).window_adapter();
+    let size = window.size().to_logical(window.scale_factor());
+    items(window)
+        .into_iter()
+        .filter(|i| {
+            i.downcast::<SimpleText>().is_some()
+                || i.downcast::<ComplexText>().is_some()
+                || i.downcast::<StyledTextItem>().is_some()
+        })
+        .filter_map(|i| {
+            let g = i.geometry();
+            let item = i.borrow();
+            let w = item
+                .as_ref()
+                .layout_info(Orientation::Horizontal, -1.0, &adapter, &i);
+            let h = item
+                .as_ref()
+                .layout_info(Orientation::Vertical, g.width(), &adapter, &i);
+            let at = i.map_to_window(LogicalPoint::default());
+            let outside = !scrolls(&i)
+                && (at.x < -0.5
+                    || at.y < -0.5
+                    || at.x + g.width() > size.width + 0.5
+                    || at.y + g.height() > size.height + 0.5);
+            (g.width() + 0.5 < w.min || g.height() + 0.5 < h.min || outside).then(|| {
+                format!(
+                    "{}: {:.0} x {:.0} at {:.0}, {:.0}, needs {:.0} x {:.0}",
+                    name(&i),
+                    g.width(),
+                    g.height(),
+                    at.x,
+                    at.y,
+                    w.min,
+                    h.min
+                )
+            })
+        })
+        .collect()
+}
+
+/// Slint's own widgets, whose labels the toolkit owns: the in-window menu bar (macOS draws a
+/// native one), scroll bars and the AboutSlint badge.
+const TOOLKIT: [&str; 4] = [
+    "MenuBarItemBase",
+    "ScrollBar",
+    "ScrollViewButton",
+    "AboutSlint",
+];
+
+fn ancestry(item: &ItemRc) -> impl Iterator<Item = ItemRc> {
+    std::iter::successors(Some(item.clone()), |i| {
+        i.parent_item(ParentItemTraversalMode::StopAtPopups)
+    })
+}
+
+fn in_toolkit(item: &ItemRc) -> bool {
+    ancestry(item).any(|i| {
+        (0..i.element_count().unwrap_or(0)).any(|e| {
+            i.element_type_names_and_ids(e)
+                .unwrap_or_default()
+                .iter()
+                .any(|(ty, _)| TOOLKIT.contains(&ty.as_str()))
+        })
+    })
+}
+
+/// Pointer targets with no accessible element at or above them that has a label.
+fn unlabelled(window: &slint::Window) -> Vec<String> {
+    items(window)
+        .into_iter()
+        .filter(|i| i.downcast::<TouchArea>().is_some() && !in_toolkit(i))
+        .filter(|touch| {
+            let label = ancestry(touch)
+                .find(|i| i.accessible_role() != AccessibleRole::None)
+                .and_then(|i| i.accessible_string_property(AccessibleStringProperty::Label));
+            label.is_none_or(|l| l.trim().is_empty())
+        })
+        .map(|i| name(&i))
+        .collect()
+}
+
+#[test]
+fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
+    let _guard = init();
+    // The pseudo-locale's strings are 30 percent longer, as a translation's may be (ADR 0220).
+    for locale in ["en", "pseudo"] {
+        check_windows(locale);
+    }
+}
+
+fn check_windows(locale: &str) {
+    let app = every_panel(locale);
+    let size = LogicalSize::new(1280.0, 800.0);
+    for (scale, high_contrast) in [(1.0, false), (2.0, false), (2.0, true)] {
+        let tokens = app.global::<Tokens>();
+        tokens.set_scale(scale);
+        tokens.set_high_contrast(high_contrast);
+        app.window().set_size(size);
+        app.show().unwrap();
+        let squeezed = clipped(app.window());
+        assert!(
+            squeezed.is_empty(),
+            "{locale} at {}%: {} clipped:\n{}",
+            scale * 100.0,
+            squeezed.len(),
+            squeezed.join("\n")
+        );
+    }
+    let missing = unlabelled(app.window());
+    assert!(
+        missing.is_empty(),
+        "{locale}: {} controls without an accessible label:\n{}",
+        missing.len(),
+        missing.join("\n")
+    );
+    app.hide().unwrap();
+
+    let setup = SetupWindow::new().unwrap();
+    install_strings(&setup.global::<Strings>(), &bundle(locale));
+    setup.set_rows(model(vec![
+        SetupRow {
+            name: s("Global Administrative Areas (GADM 4.1)"),
+            licence: s("GADM licence, non-commercial"),
+            size: s("1.4 GB"),
+            status: s("needs the file, drop it here"),
+            manual_page: s("https://gadm.org/download_world.html"),
+            ready: false,
+            optional: true,
+        };
+        4
+    ]));
+    setup.set_disk(s("38 GB free on /home, 12 GB needed"));
+    setup.set_notice(s("Some sources ask you to download them yourself."));
+    setup.set_message(s("Building the pack: 3 of 11 sources"));
+    for scale in [1.0, 2.0] {
+        setup.global::<Tokens>().set_scale(scale);
+        setup.window().set_size(LogicalSize::new(760.0, 640.0));
+        setup.show().unwrap();
+        let mut problems = clipped(setup.window());
+        problems.extend(unlabelled(setup.window()));
+        assert!(
+            problems.is_empty(),
+            "setup, {locale} at {}%:\n{}",
+            scale * 100.0,
+            problems.join("\n")
+        );
+    }
+    setup.hide().unwrap();
+}

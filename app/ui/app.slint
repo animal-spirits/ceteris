@@ -110,43 +110,43 @@ component About inherits Panel {
     in property <string> licence;
     callback close();
     callback credits();
-    width: 400px;
-    height: 400px;
-    VerticalLayout {
-        padding: Tokens.pad * 2;
-        spacing: Tokens.pad;
-        Image {
-            source: @image-url("../assets/identity/svg/wordmark-horizontal-day.svg");
-            height: Tokens.body-size * 1.4;
-            image-fit: contain;
-            horizontal-alignment: left;
-            accessible-label: Strings.app-name;
-        }
-        Text {
-            text: Strings.about-tagline;
-            color: Tokens.ink;
-            wrap: word-wrap;
-        }
-        Text {
-            text: Strings.about-version(root.version);
-            font-family: Tokens.mono;
-            color: Tokens.ink;
-        }
-        Text {
-            text: Strings.about-licences(root.licence);
-            color: Tokens.ink;
-            wrap: word-wrap;
-        }
-        AboutSlint { }
-        HorizontalLayout {
+    ScrollView {
+        VerticalLayout {
+            padding: Tokens.pad * 2;
             spacing: Tokens.pad;
-            Action {
-                text: Strings.credits;
-                clicked => { root.credits(); }
+            Image {
+                source: @image-url("../assets/identity/svg/wordmark-horizontal-day.svg");
+                height: Tokens.body-size * 1.4;
+                image-fit: contain;
+                horizontal-alignment: left;
+                accessible-label: Strings.app-name;
             }
-            Action {
-                text: Strings.close;
-                clicked => { root.close(); }
+            Text {
+                text: Strings.about-tagline;
+                color: Tokens.ink;
+                wrap: word-wrap;
+            }
+            Text {
+                text: Strings.about-version(root.version);
+                font-family: Tokens.mono;
+                color: Tokens.ink;
+            }
+            Text {
+                text: Strings.about-licences(root.licence);
+                color: Tokens.ink;
+                wrap: word-wrap;
+            }
+            AboutSlint { }
+            HorizontalLayout {
+                spacing: Tokens.pad;
+                Action {
+                    text: Strings.credits;
+                    clicked => { root.credits(); }
+                }
+                Action {
+                    text: Strings.close;
+                    clicked => { root.close(); }
+                }
             }
         }
     }
@@ -157,8 +157,6 @@ component Credits inherits Panel {
     in property <[CreditRow]> rows;
     in property <string> note;
     callback close();
-    width: 560px;
-    height: 520px;
     VerticalLayout {
         padding: Tokens.pad * 2;
         spacing: Tokens.pad;
@@ -176,7 +174,7 @@ component Credits inherits Panel {
         Text {
             text: root.note;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             wrap: word-wrap;
         }
         ScrollView {
@@ -196,7 +194,7 @@ component Credits inherits Panel {
                     Text {
                         text: Strings.pair(row.provider, row.licence);
                         color: Tokens.ink;
-                        opacity: 0.7;
+                        opacity: Tokens.muted;
                         wrap: word-wrap;
                     }
                     Text {
@@ -226,7 +224,7 @@ component FanChart inherits VerticalLayout {
     Text {
         text: root.figure.subtitle;
         color: Tokens.ink;
-        opacity: 0.7;
+        opacity: Tokens.muted;
         wrap: word-wrap;
     }
     Rectangle {
@@ -285,7 +283,7 @@ component FanChart inherits VerticalLayout {
             text: label.text;
             font-family: Tokens.mono;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             horizontal-alignment: right;
         }
         Text {
@@ -310,19 +308,19 @@ component FanChart inherits VerticalLayout {
         Text {
             text: root.figure.start;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
         }
         Text {
             text: root.figure.end;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             horizontal-alignment: right;
         }
     }
     Text {
         text: root.figure.source;
         color: Tokens.ink;
-        opacity: 0.55;
+        opacity: Tokens.muted;
         wrap: word-wrap;
     }
 }
@@ -362,7 +360,7 @@ component Inspector inherits Panel {
                     Text {
                         text: row.key;
                         color: Tokens.ink;
-                        opacity: row.heading ? 1 : 0.7;
+                        opacity: row.heading ? 1 : Tokens.muted;
                         font-weight: row.heading ? 600 : 400;
                         wrap: word-wrap;
                         width: root.width * (row.heading ? 0.85 : 0.35);
@@ -397,7 +395,7 @@ component Inspector inherits Panel {
                     if root.why-note != "": Text {
                         text: root.why-note;
                         color: Tokens.ink;
-                        opacity: 0.7;
+                        opacity: Tokens.muted;
                         wrap: word-wrap;
                     }
                     for line in root.why-lines: VerticalLayout {
@@ -406,7 +404,7 @@ component Inspector inherits Panel {
                             text: line.text;
                             font-family: Tokens.mono;
                             color: Tokens.ink;
-                            opacity: line.uncertain ? 0.6 : 1;
+                            opacity: line.uncertain ? Tokens.muted : 1;
                         }
                         Rectangle {
                             height: Tokens.pad * 0.75;
@@ -473,7 +471,7 @@ component PediaPanel inherits Panel {
             text: root.source;
             font-family: Tokens.mono;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             wrap: word-wrap;
         }
     }
@@ -515,7 +513,7 @@ component Branches inherits Panel {
             text: root.hash;
             font-family: Tokens.mono;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             overflow: elide;
         }
         if root.error != "": Text {
@@ -529,7 +527,7 @@ component Branches inherits Panel {
             VerticalLayout {
                 for row in root.rows: Rectangle {
                     height: Tokens.body-size * 1.8;
-                    background: row.current ? Tokens.fork : touch.has-hover ? Tokens.rule : transparent;
+                    background: row.current ? Tokens.fork : touch.has-hover ? Tokens.hover : transparent;
                     accessible-role: button;
                     accessible-label: row.id;
                     accessible-action-default => { touch.clicked(); }
@@ -546,7 +544,7 @@ component Branches inherits Panel {
                             text: row.label;
                             font-family: Tokens.mono;
                             color: row.current ? Tokens.paper : Tokens.ink;
-                            opacity: 0.8;
+                            opacity: Tokens.muted;
                             vertical-alignment: center;
                             overflow: elide;
                         }
@@ -566,7 +564,7 @@ component Branches inherits Panel {
                 x: Tokens.pad / 2;
                 text: Strings.branch-field-hint;
                 color: Tokens.ink;
-                opacity: 0.45;
+                opacity: Tokens.muted;
                 vertical-alignment: center;
                 visible: field.text == "";
             }
@@ -629,7 +627,7 @@ component Branches inherits Panel {
                 if root.log.length == 0: Text {
                     text: Strings.edit-log-empty;
                     color: Tokens.ink;
-                    opacity: 0.7;
+                    opacity: Tokens.muted;
                 }
             }
         }
@@ -709,6 +707,8 @@ export component AppWindow inherits Window {
     callback counties(bool);
     callback mode-changed();
     callback ui-scale(float);
+    // An accessibility flag the View menu changed, by its place in `a11y::KEYS` (RFC 0397).
+    callback accessibility(int, bool);
     callback dismiss-error();
     callback dismiss-halt();
     callback open-bundle();
@@ -786,6 +786,24 @@ export component AppWindow inherits Window {
                 title: Strings.menu-ui-scale(scale);
                 activated => { root.ui-scale(scale / 100); }
             }
+            MenuItem {
+                title: Strings.menu-high-contrast;
+                checkable: true;
+                checked <=> Tokens.high-contrast;
+                activated => { root.accessibility(0, self.checked); }
+            }
+            MenuItem {
+                title: Strings.menu-reduce-motion;
+                checkable: true;
+                checked <=> Tokens.reduced-motion;
+                activated => { root.accessibility(1, self.checked); }
+            }
+            MenuItem {
+                title: Strings.menu-reduce-transparency;
+                checkable: true;
+                checked <=> Tokens.reduced-transparency;
+                activated => { root.accessibility(2, self.checked); }
+            }
         }
     }
 
@@ -794,6 +812,7 @@ export component AppWindow inherits Window {
         width: 100%;
         height: 100%;
         image-fit: fill;
+        accessible-label: root.legend-title == "" ? Strings.map : Strings.map-of(root.legend-title);
 
         for item in root.labels: Text {
             x: item.x - self.width / 2;
@@ -968,7 +987,7 @@ export component AppWindow inherits Window {
                 text: root.running ? Strings.clock-tick(root.tick) : "";
                 font-family: Tokens.mono;
                 color: Tokens.ink;
-                opacity: 0.7;
+                opacity: Tokens.muted;
                 vertical-alignment: center;
             }
             if root.sim-bound: Rectangle {
@@ -1041,7 +1060,7 @@ export component AppWindow inherits Window {
             width: parent.width - 2 * Tokens.pad;
             text: root.legend-note;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             wrap: word-wrap;
         }
     }
@@ -1158,6 +1177,8 @@ export component AppWindow inherits Window {
     }
 
     if root.about-open: About {
+        width: min(400px * Tokens.scale, parent.width - 4 * Tokens.pad);
+        height: min(400px * Tokens.scale, parent.height - 4 * Tokens.pad);
         version: root.version;
         licence: root.licence;
         close => { root.about-open = false; }
@@ -1168,6 +1189,8 @@ export component AppWindow inherits Window {
     }
 
     if root.credits-open: Credits {
+        width: min(560px * Tokens.scale, parent.width - 4 * Tokens.pad);
+        height: min(520px * Tokens.scale, parent.height - 4 * Tokens.pad);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         rows: root.credits;
@@ -1261,7 +1284,7 @@ export component SetupWindow inherits Window {
                             Text {
                                 text: row.optional ? Strings.setup-optional(row.licence) : row.licence;
                                 color: Tokens.ink;
-                                opacity: 0.7;
+                                opacity: Tokens.muted;
                                 overflow: elide;
                             }
                         }

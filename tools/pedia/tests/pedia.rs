@@ -57,6 +57,10 @@ fn fixture(term_page: &str) -> tempfile::TempDir {
     );
     put("rfcs/0001-crn.md", "# 0001. CRN\n");
     put(
+        ceteris_pedia::DISPUTED,
+        "[area.B01]\nname = \"A\"\nkind = \"buffer\"\nheld_by = \"UN\"\nclaimed_by = []\nin_2000 = \"A buffer.\"\n",
+    );
+    put(
         "docs/pedia/terms.toml",
         &format!("[[term]]\nname = \"CRN\"\npage = \"{term_page}\"\n"),
     );

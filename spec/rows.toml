@@ -2275,6 +2275,22 @@ sections = "15.2"
 rows = "0479"
 topic = "[Goods holdings, which the ledger keeps as values with no tangent, carry a tangent shadow per account and good, posted with each shipment, creation and destruction](../rfcs/0395-goods-tangents.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0480"
+topic = "[The chrome has a high-contrast palette meeting 7:1 for text and 3:1 for control edges, and secondary text is one muted opacity, 0.8 by default, so the default palette meets AA too](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md)"
+sections = "20"
+
+[[entry]]
+rows = "0481"
+topic = "[High contrast, reduced motion and reduced transparency follow the OS at start, are checkable in View, and a value the user sets is kept in the settings file](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md)"
+sections = "20"
+
+[[entry]]
+rows = "0483"
+topic = "[Reduced motion stops the map's ease between ticks; reduced transparency makes rules and hover fills opaque, and chart bands keep their alpha](../rfcs/0397-high-contrast-reduced-motion-and-transparency.md)"
+sections = "20"
+
 [[entry]]
 rows = "0476"
 topic = "[The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md)"

@@ -1,5 +1,6 @@
 //! Native desktop app (ADR 0088): Slint panels over a wgpu map drawn into a texture.
 
+pub mod a11y;
 pub mod bench;
 pub mod branches;
 pub mod camera;

@@ -21,7 +21,7 @@ export component Toggle inherits Rectangle {
     min-width: label.preferred-width + 2 * Tokens.pad;
     min-height: label.preferred-height + Tokens.pad;
     horizontal-stretch: 0;
-    background: root.checked ? Tokens.ink : touch.has-hover ? Tokens.rule : transparent;
+    background: root.checked ? Tokens.ink : touch.has-hover ? Tokens.hover : transparent;
     border-color: Tokens.rule;
     border-width: Tokens.hairline;
     accessible-role: button;

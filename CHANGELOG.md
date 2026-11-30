@@ -6,6 +6,19 @@
 
 - RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
 
+### Disputed areas on the map (#797)
+
+- The pack gains `web/disputed.fill` and `web/disputed.json` from Natural Earth's admin-0 disputed-areas layer 5.1.2 (public domain), joined to `crates/ceteris-pack/config/disputed_2000.toml`, which gives each of 94 areas its holder and claimants on 1 January 2000 and leaves out five features whose dispute began later (Crimea, the Donetsk and Luhansk areas, Abyei after 2005, and Natural Earth's Israel point-of-view feature). A Natural Earth feature missing from the table fails the build. Owners rebuild the pack to get the layer; without it the app runs as before.
+- The political mode dashes each disputed area's edge and hatches its inside; every mode picks it, and the inspector names the holder in 2000 and every claimant, with the source (ADR 0222).
+- The pedia has a page per disputed area: holder, claimants, the 2000 situation, the source and the rule the model follows (ADR 0006, ADR 0222).
+
+### High contrast, reduced motion and reduced transparency (#793)
+
+- View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0397, ADRs 0480, 0481 and 0483).
+- High contrast draws the chrome black on white with darkened accents and black rules: text at 7:1 or more, control edges at 3:1. Secondary text in the default theme is now drawn at one opacity that meets WCAG AA everywhere it appears; it was as low as 2.6:1.
+- Reduced motion recolours the map at each tick without easing between ticks; reduced transparency makes rules and hover fills opaque.
+- A test opens every panel at 100% and 200% and fails on clipped text or an unlabelled control. It found the About panel cutting off its version line at 200%: About and Credits now scale with the UI and scroll, and the map has an accessible label.
+
 ### Strings model, no-literal lint and pseudo-locale (#792)
 
 - Every user-facing string in the Slint markup comes from `app/locales/en/app.ftl` through a `Strings` global that `build.rs` generates from the Fluent file: a message is a property, or a function of its variables (ADR 0220).

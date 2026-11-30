@@ -393,6 +393,26 @@ impl Encode for Markets<f64> {
 }
 
 impl Markets<f64> {
+    /// These markets with every float a constant of `U`, the start of a gradient run.
+    pub fn lift<U: Real>(&self) -> Markets<U> {
+        let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
+        Markets {
+            n_goods: self.n_goods,
+            n_traded: self.n_traded,
+            price: c(&self.price),
+            inventory: c(&self.inventory),
+            demand: c(&self.demand),
+            demand_int: c(&self.demand_int),
+            demand_hh: c(&self.demand_hh),
+            supply: c(&self.supply),
+            sales: c(&self.sales),
+            active: self.active.clone(),
+            clip_ticks: self.clip_ticks.clone(),
+            expectation: c(&self.expectation),
+            storage: c(&self.storage),
+        }
+    }
+
     /// Restores markets of `goods` encoded by [`Encode`].
     pub fn decode(d: &mut Decoder, goods: &Goods) -> Result<Self, DecodeError> {
         let m = Self {

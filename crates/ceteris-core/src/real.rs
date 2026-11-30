@@ -5,6 +5,7 @@
 
 use core::iter::Sum;
 use core::ops::{Add, AddAssign, Div, Mul, Neg, Sub};
+use std::borrow::Cow;
 
 use crate::ledger::AccountId;
 
@@ -50,6 +51,11 @@ pub trait Real:
     fn is_finite(self) -> bool {
         self.value().is_finite()
     }
+
+    /// `v` as constants: borrowed for `f64`, so release code copies nothing.
+    fn csts(v: &[f64]) -> Cow<'_, [Self]> {
+        Cow::Owned(v.iter().map(|&x| Self::cst(x)).collect())
+    }
 }
 
 impl Real for f64 {
@@ -82,6 +88,9 @@ impl Real for f64 {
     }
     fn clamp(self, lo: f64, hi: f64) -> Self {
         f64::clamp(self, lo, hi)
+    }
+    fn csts(v: &[f64]) -> Cow<'_, [Self]> {
+        Cow::Borrowed(v)
     }
 }
 
