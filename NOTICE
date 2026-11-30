@@ -30,7 +30,9 @@ Data licence terms that bind users and redistributors of the pack:
   terms forbid redistribution are fetched by the user and are never redistributed by this project.
 
 Rust dependencies keep their own licences; `cargo deny check licenses` enforces the allowlist in
-deny.toml.
+deny.toml. A release carries THIRD-PARTY-NOTICES.txt (every linked crate and font, with its licence
+texts) and DATA-CREDITS.txt (every data source's licence and attribution), both generated at
+release time; the app's Credits screen lists the sources of the user's own pack.
 
 "Ceteris Paribus" and the project's art, icon and wordmark are not licensed under the AGPL.
 All rights reserved.

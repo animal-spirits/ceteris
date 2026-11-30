@@ -4,6 +4,7 @@
 //! ```text
 //! ceteris pack compare A B [--iterative] [--table NAME]
 //! ceteris pack check-sources --profile research|release [--pack DIR]
+//! ceteris pack credits [--pack DIR]
 //! ceteris pack fetch [--record]
 //! ceteris pack record-counties
 //! ceteris pack build [--out DIR]
@@ -121,6 +122,7 @@ use ceteris_trade::{Kernel, PriceAnchor, TradeParams};
 const USAGE: &str = "usage:
   ceteris pack compare A B [--iterative] [--table NAME]
   ceteris pack check-sources [--profile research|release [--pack DIR]]
+  ceteris pack credits [--pack DIR]
   ceteris setup [--from DIR]
   ceteris pack fetch [--record]
   ceteris pack record-counties
@@ -606,6 +608,26 @@ fn check_sources(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Str
     })
 }
 
+/// `pack credits [--pack DIR]`: the data credits (ADR 0217) of a built or subset pack's
+/// sources, or of every source that can feed a pack, as plain text on stdout.
+fn credits(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let mut pack = None;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--pack" => {
+                pack = Some(PathBuf::from(
+                    args.next().ok_or("--pack needs a directory")?,
+                ))
+            }
+            other => return Err(format!("unknown argument '{other}'")),
+        }
+    }
+    let used = pack.map(|p| sources::manifest_sources(&p)).transpose()?;
+    let list = ceteris_pack::credits::credits(ceteris_pack::credits::SOURCES_TOML, used.as_ref())?;
+    print!("{}", ceteris_pack::credits::text(&list));
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `pack fetch [--record]`: exit 1 when a file is unpinned or does not match its pin.
 fn fetch_sources(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut record = false;
@@ -862,6 +884,7 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     match args.next().as_deref() {
         Some("compare") => {}
         Some("check-sources") => return check_sources(args),
+        Some("credits") => return credits(args),
         Some("fetch") => return fetch_sources(args),
         Some("record-counties") => return record_counties(args),
         Some("build") => return build(args),
@@ -870,7 +893,7 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         Some("impute-check") => return impute_check(args),
         _ => {
             return Err(
-                "expected a pack command, compare, check-sources, fetch, record-counties, build, subset, archive-stage or impute-check"
+                "expected a pack command, compare, check-sources, credits, fetch, record-counties, build, subset, archive-stage or impute-check"
                     .into(),
             );
         }

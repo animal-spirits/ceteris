@@ -10,6 +10,7 @@ use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
+use ceteris_app::credits::pack_credits;
 use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
 use ceteris_app::effects::{self, Job, Pairing, Request};
@@ -28,6 +29,7 @@ use ceteris_app::settings::Settings;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
 use ceteris_app::web::{Counties, Provinces};
+use ceteris_app::why;
 use ceteris_app::workbench::{self, Host, Open, Snapshot};
 use ceteris_app::zone;
 use ceteris_core::rng::Seed;
@@ -500,7 +502,11 @@ struct State {
     /// sent to it and its newest result (W2).
     pairing: Option<Pairing>,
     cursor: u32,
-    effects: Job,
+    effects: Job<Request, effects::Diff>,
+    /// The why panel's job, its last request and newest result (W4).
+    why: Job<why::Request, why::Why>,
+    why_requested: Option<why::Request>,
+    why_result: Option<why::Why>,
     requested: Option<Request>,
     diff: Option<effects::Diff>,
 }
@@ -560,6 +566,19 @@ impl State {
             mode: self.mode,
             ticks: self.cursor,
             provinces: self.provinces.len(),
+        })
+    }
+
+    /// The why-panel request for the picked province of the difference map on show.
+    fn why_request(&self, app: &AppWindow) -> Option<why::Request> {
+        let r = self.difference(app)?;
+        let (p, _) = self.selected?;
+        Some(why::Request {
+            pairing: r.pairing,
+            mode: r.mode,
+            ticks: r.ticks,
+            provinces: r.provinces,
+            province: p as usize,
         })
     }
 
@@ -672,6 +691,7 @@ impl State {
             figures.extend(Self::fan_figures(d, p as usize, place));
         }
         app.set_inspector_figures(model(figures));
+        self.show_why(app);
         app.set_inspector_title(place.clone().into());
         app.set_inspector(model(
             rows.into_iter()
@@ -713,6 +733,7 @@ impl State {
             .map_or(0.0, |t| now.duration_since(t).as_secs_f64());
         self.show_branches(app);
         self.show_difference(app);
+        self.show_why_result(app);
         let mut changed = self.pull(app);
         let mut crossed = self.clock.advance(seconds, self.next.is_some());
         if self.stepping && self.next.is_some() {
@@ -874,6 +895,66 @@ impl State {
                 end: f.end.into(),
             })
             .collect()
+    }
+
+    /// The why panel for the picked province: an offer to explain, the job running, or the
+    /// shares it found.
+    fn show_why(&self, app: &AppWindow) {
+        let request = self.why_request(app).filter(|r| {
+            self.diff
+                .as_ref()
+                .is_some_and(|d| d.request.pairing == r.pairing && d.request.ticks == r.ticks)
+        });
+        app.set_can_explain(request.is_some());
+        let (mut note, mut lines) = (String::new(), Vec::new());
+        if let Some(r) = &request {
+            if let Some(w) = self.why_result.as_ref().filter(|w| &w.request == r) {
+                if w.channels.is_empty() {
+                    note = format!("The branch does not move {} here.", w.title.to_lowercase());
+                } else {
+                    note = format!(
+                        "{} at {}: {} {}, split over the channels by Shapley value; {} members, {:.0}% intervals.",
+                        w.title,
+                        clock::date(r.ticks, 0),
+                        effects::signed(w.total),
+                        w.unit,
+                        r.pairing.seeds.len(),
+                        ceteris_run::effects::BOOTSTRAP_LEVEL * 100.0,
+                    );
+                    lines = why::lines(&w.channels)
+                        .into_iter()
+                        .map(|l| WhyLine {
+                            text: l.text.into(),
+                            bar: l.bar as f32,
+                            uncertain: l.uncertain,
+                        })
+                        .collect();
+                }
+            } else if self.why_requested.as_ref() == Some(r) {
+                note = format!(
+                    "Rerunning {} members with each channel shut in turn.",
+                    r.pairing.seeds.len()
+                );
+            }
+        }
+        app.set_why_note(note.into());
+        app.set_why_lines(model(lines));
+    }
+
+    /// Shows the why job's newest result.
+    fn show_why_result(&mut self, app: &AppWindow) {
+        match self.why.latest() {
+            None => {}
+            Some(Ok(w)) => {
+                self.why_result = Some(w);
+                self.show_why(app);
+            }
+            Some(Err(e)) => {
+                app.set_error(format!("The channels could not be split: {e}").into());
+                self.why_requested = None;
+                self.show_why(app);
+            }
+        }
     }
 
     /// Shows the effects job's newest result when it is for the map on show.
@@ -1127,17 +1208,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .require_wgpu_30(wgpu_config)
         .select()?;
     let app = AppWindow::new()?;
+    app.set_version(ceteris_run::engine_id().into());
+    app.set_licence(env!("CARGO_PKG_LICENSE").into());
+    let (credits, note) = pack_credits(&pack);
+    app.set_credits(model(
+        credits
+            .into_iter()
+            .map(|c| CreditRow {
+                name: c.name.into(),
+                provider: c.provider.into(),
+                licence: c.licence.into(),
+                attribution: c.attribution.into(),
+            })
+            .collect(),
+    ));
+    app.set_credits_note(note.into());
     if let Some(e) = county_error {
         app.set_error(e.into());
     }
     let freight = Freight::spawn(pack.clone(), provinces.id.clone(), waker(&app));
-    let effects = Job::spawn(
-        {
-            let pack = pack.clone();
-            move || inputs(&pack)
-        },
-        waker(&app),
-    );
+    // The economy both background jobs run, loaded once by whichever asks first.
+    let load = {
+        let pack = pack.clone();
+        let econ: Arc<OnceLock<Result<Arc<EconInputs>, String>>> = Arc::default();
+        move || econ.get_or_init(|| inputs(&pack)).clone()
+    };
+    let effects = Job::spawn(load.clone(), effects::run, waker(&app));
+    let why = Job::spawn(load, why::run, waker(&app));
     let runner = Runner::spawn(
         4,
         {
@@ -1241,6 +1338,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         effects,
         requested: None,
         diff: None,
+        why,
+        why_requested: None,
+        why_result: None,
     }));
     let saved_scale = state.borrow().settings.as_ref().map(Settings::ui_scale);
     match saved_scale {
@@ -1294,6 +1394,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.borrow_mut().style.hover = None;
         app.set_status("".into());
         app.window().request_redraw();
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_explain(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut s = s.borrow_mut();
+        if let Some(r) = s.why_request(&app) {
+            s.why.send(r.clone());
+            s.why_requested = Some(r);
+            s.show_why(&app);
+        }
     });
 
     let s = state.clone();
