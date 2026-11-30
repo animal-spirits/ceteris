@@ -443,4 +443,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0457 | [The app keeps its settings in settings.toml in the platform config folder, read at start and written whole on each change; keys this build does not know are kept, a bad value is named and its default used (#789)](../rfcs/0389-app-settings-file.md) | 14.1 |
 | 0458 | [The settings file holds ui_scale and last_scenario; reduced motion and high contrast land with their features (#793), a language key with a second shipped locale (#789)](../rfcs/0389-app-settings-file.md) | 14.1 |
 | 0459 | [At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md) | 14.1 |
+| 0460 | [For 1.0 the data assimilation of 15.7 is the origin packs: each rolling origin starts from its own data state; sequential filtering with the 23.2 projection is 1.x, revisited on drift between origins](../rfcs/0390-assimilation-for-1-0-is-the-origin-packs.md) | 15.7 |
 <!-- rows:end -->

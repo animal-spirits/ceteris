@@ -381,3 +381,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0387 | [The free-parameter count and the cap of 60 in `ceteris-rows check`](0387-free-parameter-count.md) | accepted | ADR 0447 |
 | 0388 | [Save, open and autosave in the app](0388-app-save-open-and-autosave.md) | accepted | ADR 0452 to ADR 0456 |
 | 0389 | [The app's settings file](0389-app-settings-file.md) | accepted | ADR 0457, ADR 0458, ADR 0459 |
+| 0390 | [Data assimilation for 1.0 is the origin packs; sequential filtering moves to 1.x](0390-assimilation-for-1-0-is-the-origin-packs.md) | accepted | ADR 0460 |

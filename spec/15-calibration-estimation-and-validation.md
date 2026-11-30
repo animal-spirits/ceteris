@@ -80,7 +80,7 @@ Accuracy comes first from how the model is fed and judged, second from targeted 
 
 **Methods (no new mechanisms)**
 
-- **Data assimilation.** During the calibration window and at every rolling origin, the simulated state is nudged toward observed data with an ensemble Kalman or particle filter (sequential Monte Carlo for ABMs, as in Lux 2018), so forecasts start from data-consistent states. Each analysis step is followed by a projection through the consistency solver (23.2), so assimilated states satisfy the invariants of 4.6.
+- **Data assimilation.** For 1.0 every rolling origin starts from its origin pack's data state, a full re-initialisation, so forecasts start from data-consistent states and no state carries over from an earlier run (ADR 0460). Sequential filtering between origins, an ensemble Kalman or particle filter (sequential Monte Carlo for ABMs, as in Lux 2018) with each analysis step projected through the consistency solver (23.2) onto the invariants of 4.6, is 1.x; it returns when the 1.0 scorecard shows a metric degrading from the 2000 to the 2005 to the 2010 origin beyond its ensemble standard error.
 - **Posterior ensembles.** Ensemble members draw parameters from the posterior, so reported uncertainty includes parameter uncertainty, not only shock noise.
 - **Model discrepancy.** Calibration includes an explicit discrepancy term (Kennedy and O'Hagan 2001) so parameters do not absorb structural error.
 - **Stacking across structural switches.** Plausible module alternatives (17.2) run side by side and are weighted by out-of-sample skill (Bayesian stacking).

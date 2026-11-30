@@ -62,7 +62,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch D: `p9/origin-packs` (#226)
 
-- [ ] Packs for 2005 and 2010 build with the same code and recorded hashes (ADR 0241: only initial conditions differ). Tests: `year_relabel_keeps_the_golden_hash`; `no_pack_table_read_after_t0_is_keyed_by_calendar_date` (asserted by the loader). Needs the Mac and the data fetches.
+- [ ] Packs for 2005 and 2010 build with the same code and recorded hashes (ADR 0241: only initial conditions differ). Tests: `year_relabel_keeps_the_golden_hash`; `no_pack_table_read_after_t0_is_keyed_by_calendar_date` (asserted by the loader). Needs the Mac and the data fetches. These packs are the 1.0 data assimilation of 15.7: each origin starts from its own data state (ADR 0460).
 
 ## Branch E: `p9/calibration` (#241, #242, the joint block check)
 
