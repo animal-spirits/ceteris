@@ -2332,6 +2332,21 @@ topic = "[P02 and P21 leave the free count: 1.0 counts 55, the ceiling is the ca
 sections = "15.1, 17.1"
 
 [[entry]]
+rows = "0494"
+topic = "[The direct theta per class takes MAcMap-HS6 2001 bilateral applied tariffs with preferences, fetch only and closed-source-only (CC BY-NC-SA) (#806)](../rfcs/0401-good-level-tariffs-for-theta.md)"
+sections = "5.4, 17.1"
+
+[[entry]]
+rows = "0495"
+topic = "[Theta per class is one pooled PPML with directed-pair, exporter-good and importer-good effects on good-level tariffs, simple means of HS lines; without the file a stop rule fires (#806)](../rfcs/0401-good-level-tariffs-for-theta.md)"
+sections = "15.2, 17.1"
+
+[[entry]]
+rows = "0496"
+topic = "[The good-level tariffs stay in the cache, the pack format is unchanged, and a theta fitted on them is a research estimate kept out of the paid build (#806)](../rfcs/0401-good-level-tariffs-for-theta.md)"
+sections = "5.4, 15.2"
+
+[[entry]]
 rows = "0476"
 topic = "[The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md)"
 sections = "15.7, 21.1"

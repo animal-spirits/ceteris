@@ -827,6 +827,25 @@ checked = 2026-10-23
 confidence = "high"
 
 [[source]]
+id = "cepii-macmap"
+name = "MAcMap-HS6"
+provider = "CEPII and ITC (Fontagne, Guimbard and Orefice 2022 replication package)"
+version = "Mendeley Data 10.17632/wd52cwgw73.10 (2024-02-06), year 2001, HS 2007"
+role = "Bilateral applied tariffs with preferences by HS6 line: the good-level tariffs of the direct theta per class (P01, ADRs 0494 to 0496)"
+licence = "CC-BY-NC-SA-4.0"
+licence_url = "https://cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=12"
+attribution = "CEPII MAcMap-HS6; Guimbard, Jean, Mimouni and Pichot (2012)"
+commercial_use = false
+share_alike = true
+use = "primary"
+policy = "fetch"
+reason = "Verdict: estimation input only, closed-source-only. The only free bilateral applied tariff source with preferences and ad valorem equivalents; the CEPII item page states CC BY NC SA, the Mendeley page CC BY 4.0, and the stricter reading holds. Read from the cache by ceteris gravity; never enters the pack or the paid build, and a theta fitted on it is a research estimate (as P53 on unctad-trains)."
+checked = 2026-11-30
+confidence = "medium"
+closed_source_only = true
+notes = "Owner-side fetch: cepii.fr and data.mendeley.com are refused by the cloud egress proxy. Extract the 2001 table to macmap-hs6-2001.csv with columns importer, exporter (ISO alpha-3), hs6, ave (percent)."
+
+[[source]]
 id = "piie-trade-war"
 name = "US-China trade war tariffs, underlying data"
 provider = "Peterson Institute for International Economics (Bown)"
@@ -842,7 +861,7 @@ policy = "exclude"
 reason = "Free to download but the page states no terms of use; covers US-China only, so too few treated pairs for the class projections"
 checked = 2026-11-07
 confidence = "medium"
-notes = "P53 (ADR 0027): the paid build keeps the prior half-life (12 to 48 months) and does not ship a rho fitted on non-commercial tariffs. ceteris calibrate rho takes its 2018-19 tariffs from unctad-trains, fetch-only and closed source only, so its output is research-only. Checked 2026-11-08: teti-gtd states no licence and no licensing contact (teti@ifo.de is for errors and HS6 microdata access), and CEPII MAcMap-HS6 is non-commercial, so neither opens the paid build. Reopen if an open bilateral tariff source is licensed."
+notes = "P53 (ADR 0027): the paid build keeps the prior half-life (12 to 48 months) and does not ship a rho fitted on non-commercial tariffs. ceteris calibrate rho takes its 2018-19 tariffs from unctad-trains, fetch-only and closed source only, so its output is research-only. Checked 2026-11-08: teti-gtd states no licence and no licensing contact (teti@ifo.de is for errors and HS6 microdata access), and CEPII MAcMap-HS6 is non-commercial (cepii-macmap), so neither opens the paid build. Reopen if an open bilateral tariff source is licensed."
 
 [[source]]
 id = "dose"

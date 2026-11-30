@@ -6,7 +6,8 @@
 //! (route choice is deferred past P2, ADR 0017):
 //!
 //! - theta per class (P01, ADR 0023): minus the coefficient on ln(1 + tariff), international
-//!   flows;
+//!   flows, pooled with directed-pair effects on MAcMap-HS6 good-level tariffs ([`theta_pairs`],
+//!   RFC 0401);
 //! - the border friction nu (P05): a border dummy on a sample with domestic flows (2000 ICIO
 //!   output less exports), as an ad valorem equivalent at the class thetas of the same fit;
 //! - mode cost ratios (P04a-d): coefficients on tonne-km by mode along the S05 paths, relative to
@@ -20,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ceteris_pack::econ::goods::hs_goods;
-use ceteris_pack::read::baci::{country_codes, for_each_flow, read_hs_cpa};
+use ceteris_pack::read::baci::{country_codes, for_each_flow, read_hs_cpa, read_hs_cpa_version};
 use ceteris_pack::read::icio::{aggregate, exports};
 use ceteris_pack::read::natural_earth::{ADMIN0, IsoCodes, read_codes};
 use ceteris_pack::read::people::parts;
@@ -53,6 +54,17 @@ pub const THETA_DEFAULT: [f64; 5] = [2.91, 4.14, 7.68, ceteris_trade::params::GO
 pub const BORDER_DEFAULT: f64 = 0.3;
 /// `ceteris_trade::goods::tariff_group`: primary, manufactured.
 pub const TARIFF_GROUP: [usize; N_TRADED] = [0, 0, 0, 0, 1, 1, 1];
+/// MAcMap-HS6 2001 (CEPII; the replication package of Fontagne, Guimbard and Orefice 2022),
+/// bilateral applied tariffs with preferences, ad valorem equivalents in percent, by HS 2007
+/// line (RFC 0401). The 2001 table is extracted owner-side to this CSV with [`MACMAP_COLUMNS`];
+/// the data are CC BY-NC-SA, so they are read from the cache for estimation and never enter the
+/// pack.
+pub const MACMAP: &str = "macmap-hs6-2001.csv";
+/// Importer and exporter (ISO 3166 alpha-3), HS 2007 line (six digits), ad valorem equivalent
+/// (percent).
+pub const MACMAP_COLUMNS: [&str; 4] = ["importer", "exporter", "hs6", "ave"];
+/// HS 2007 in the OECD key (UN H3).
+pub const HS_2007: u8 = 3;
 
 // ---------------------------------------------------------------- flows
 
@@ -127,6 +139,122 @@ pub fn baci_flows(cache: &Path, codes: &[String], iso: &IsoCodes) -> Result<Vec<
         }
     })?;
     Ok(flows)
+}
+
+/// Good-level applied tariffs of the pack countries and counts for the report.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GoodTariffs {
+    /// Fraction, `rate[(d * C + o) * N_TRADED + g]` for importer d and exporter o: the simple
+    /// mean of the good's HS lines; NaN for a cell with no line.
+    pub rate: Vec<f64>,
+    /// Lines read for pack countries.
+    pub lines: usize,
+    /// Lines of pack countries whose HS code the key does not assign to a traded good.
+    pub unkeyed: usize,
+}
+
+/// The traded good of each HS 2007 line of the OECD key; an error when the key has none.
+pub fn hs2007_goods(hs_key: &Path) -> Result<BTreeMap<i64, usize>, String> {
+    let good_of: BTreeMap<i64, usize> = hs_goods(&read_hs_cpa_version(hs_key, HS_2007)?)
+        .into_iter()
+        .filter(|(k, g)| k.len() == 6 && k.bytes().all(|c| c.is_ascii_digit()) && *g < N_TRADED)
+        .map(|(k, g)| (k.parse().expect("digits"), g))
+        .collect();
+    if good_of.is_empty() {
+        return Err(format!(
+            "{}: no HS 2007 line of a traded good in the key",
+            hs_key.display()
+        ));
+    }
+    Ok(good_of)
+}
+
+/// [`MACMAP`] by (importer, exporter, traded good) of the pack countries. HS 2007 lines go to
+/// goods by `good_of` ([`hs2007_goods`]), and a good's rate is the simple mean of its lines'
+/// rates: an import-weighted mean would weight each line by the trade its own tariff deters
+/// (Anderson and Neary 2005). Rows of economies outside the pack are skipped; any other header,
+/// or a field that does not parse, is an error.
+pub fn good_tariffs(
+    path: &Path,
+    good_of: &BTreeMap<i64, usize>,
+    codes: &[String],
+    iso: &IsoCodes,
+) -> Result<GoodTariffs, String> {
+    use std::io::BufRead;
+    let origin = path.display().to_string();
+    let index = pack_index(codes, iso);
+    let nc = codes.len();
+    let file = std::fs::File::open(path).map_err(|e| format!("{origin}: {e}"))?;
+    let mut lines = std::io::BufReader::new(file).lines();
+    let header = lines
+        .next()
+        .ok_or_else(|| format!("{origin}: empty"))?
+        .map_err(|e| format!("{origin}: {e}"))?;
+    let found: Vec<&str> = header.trim_end().split(',').collect();
+    if found != MACMAP_COLUMNS {
+        return Err(format!(
+            "{origin}: columns {found:?}, expected {MACMAP_COLUMNS:?}"
+        ));
+    }
+    let (mut sum, mut count) = (
+        vec![0.0; nc * nc * N_TRADED],
+        vec![0u32; nc * nc * N_TRADED],
+    );
+    let (mut read, mut unkeyed) = (0, 0);
+    for (n, line) in lines.enumerate() {
+        let line = line.map_err(|e| format!("{origin}: {e}"))?;
+        let f: Vec<&str> = line.trim_end().split(',').collect();
+        let bad = || format!("{origin}: line {}: {line:?}", n + 2);
+        let [importer, exporter, hs, ave] = f[..] else {
+            return Err(bad());
+        };
+        let (Some(&d), Some(&o)) = (index.get(importer), index.get(exporter)) else {
+            continue;
+        };
+        let hs: i64 = hs.parse().map_err(|_| bad())?;
+        let ave: f64 = ave.parse().map_err(|_| bad())?;
+        if !ave.is_finite() || ave < 0.0 {
+            return Err(bad());
+        }
+        read += 1;
+        let Some(&g) = good_of.get(&hs) else {
+            unkeyed += 1;
+            continue;
+        };
+        if o == d {
+            continue;
+        }
+        let cell = (d * nc + o) * N_TRADED + g;
+        sum[cell] += ave / 100.0;
+        count[cell] += 1;
+    }
+    Ok(GoodTariffs {
+        rate: sum
+            .iter()
+            .zip(&count)
+            .map(|(s, &k)| if k == 0 { f64::NAN } else { s / f64::from(k) })
+            .collect(),
+        lines: read,
+        unkeyed,
+    })
+}
+
+/// `s` with each international row's tariff from `rate` ([`GoodTariffs::rate`], `nc` countries)
+/// and the rows with no rate dropped; domestic rows kept at 0.
+pub fn with_good_tariffs(s: &Sample, rate: &[f64], nc: usize) -> Sample {
+    let t: Vec<f64> = (0..s.len())
+        .map(|i| {
+            let (o, d) = (s.exporter[i], s.importer[i]);
+            if o == d {
+                0.0
+            } else {
+                rate[(d * nc + o) * N_TRADED + s.good[i]]
+            }
+        })
+        .collect();
+    let mut out = s.rows(&t.iter().map(|x| x.is_finite()).collect::<Vec<_>>());
+    out.tariff = t.into_iter().filter(|x| x.is_finite()).collect();
+    out
 }
 
 /// Domestic flows by (pack country, traded good), USD: 2000 ICIO output less exports, for the
@@ -261,8 +389,52 @@ pub struct Theta {
     pub pseudo_r2: f64,
 }
 
+/// P01 per class, pooled (RFC 0401): PPML of international flows on, per class, ln(1 + tariff)
+/// and ln tau (S05), with directed-pair, exporter-good and importer-good fixed effects, clustered
+/// by unordered country pair. The pair effect absorbs everything a pair's goods share, trade
+/// agreements included, so a class's slope rests on how its tariffs differ from the pair's other
+/// goods: the tariffs must vary by good within a pair (#241). `n` and `pseudo_r2` are the pooled
+/// fit's.
+pub fn theta_pairs(s: &Sample, classes: &[&[usize]]) -> Result<Vec<Theta>, String> {
+    let s = international(s);
+    let member = members(&s, classes);
+    let reg = profile_regressors(&s, &member, &s.tau);
+    let top = s
+        .exporter
+        .iter()
+        .chain(&s.importer)
+        .max()
+        .map_or(0, |m| m + 1);
+    let pair: Vec<i64> = s
+        .exporter
+        .iter()
+        .zip(&s.importer)
+        .map(|(&e, &i)| (e * top + i) as i64)
+        .collect();
+    let [o, d] = s.fixed_effects();
+    let fit = hdfe(&s.flow, &[&pair, &o, &d], &reg, Some(&s.pairs()))?;
+    Ok(classes
+        .iter()
+        .enumerate()
+        .map(|(c, goods)| {
+            let (t, k) = (format!("ln_tariff_{c}"), format!("ln_tau_{c}"));
+            Theta {
+                goods: goods.to_vec(),
+                theta: -fit.coef(&t),
+                se: fit.se(&t),
+                tau: fit.coef(&k),
+                se_tau: fit.se(&k),
+                n: fit.n,
+                pseudo_r2: fit.pseudo_r2,
+            }
+        })
+        .collect())
+}
+
 /// P01 per class: PPML of international flows of the class's goods on ln(1 + tariff) and ln tau
-/// (S05) with exporter-good and importer-good fixed effects, clustered by country pair.
+/// (S05) with exporter-good and importer-good fixed effects, clustered by country pair. On the
+/// pack's two-group tariffs it reads the agreement effect as a tariff elasticity (#241); the
+/// estimate is [`theta_pairs`] on good-level tariffs.
 pub fn theta_by_class(s: &Sample, classes: &[&[usize]]) -> Result<Vec<Theta>, String> {
     classes
         .iter()
@@ -680,8 +852,19 @@ impl Notes {
     }
 }
 
+/// The tariff regressor of the fits.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tariffs {
+    /// The pack's two-group rates: P01 by [`theta_by_class`], which reads the agreement effect as
+    /// a tariff elasticity (#241), so a stop rule fires.
+    Groups,
+    /// [`MACMAP`]: P01 by [`theta_pairs`]; lines read and lines the key leaves out.
+    Goods { lines: usize, unkeyed: usize },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Estimates {
+    pub tariffs: Tariffs,
     pub theta: Vec<Theta>,
     pub border: Border,
     /// A failed P04 fit is a diagnostic, not an error of the estimation (ADR 0022, Amendment
@@ -816,14 +999,34 @@ pub fn samples(pack: &Path, cache: &Path) -> Result<(Sample, Sample, Notes), Str
     Ok((international, with_domestic, notes))
 }
 
+/// The estimates, every fit on [`MACMAP`]'s good-level tariffs when the cache holds it, else on
+/// the pack's two groups with a stop rule firing.
 pub fn estimate(pack: &Path, cache: &Path) -> Result<Estimates, String> {
-    let (international, with_domestic, notes) = samples(pack, cache)?;
+    let (mut international, mut with_domestic, notes) = samples(pack, cache)?;
     let trade = &notes.class_trade_usd;
     let total = trade.iter().fold(0.0, |a, b| a + b);
     let shares: Vec<f64> = trade.iter().map(|x| x / total).collect();
     let p = Transport::default();
+    let macmap = cache.join(MACMAP);
+    let (tariffs, theta) = if macmap.exists() {
+        let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;
+        let (iso, _) = read_codes(&cache.join(ADMIN0))?;
+        let t = good_tariffs(&macmap, &hs2007_goods(&cache.join(HS_KEY))?, &codes, &iso)?;
+        international = with_good_tariffs(&international, &t.rate, codes.len());
+        with_domestic = with_good_tariffs(&with_domestic, &t.rate, codes.len());
+        (
+            Tariffs::Goods {
+                lines: t.lines,
+                unkeyed: t.unkeyed,
+            },
+            theta_pairs(&international, &CLASSES)?,
+        )
+    } else {
+        (Tariffs::Groups, theta_by_class(&international, &CLASSES)?)
+    };
     Ok(Estimates {
-        theta: theta_by_class(&international, &CLASSES)?,
+        tariffs,
+        theta,
         border: border_friction(&with_domestic, &CLASSES, Some(&shares))?,
         modes: mode_costs(&international, &CLASSES, &p),
         class_shares: shares,
@@ -937,6 +1140,11 @@ pub fn write_toml(est: &Estimates, out: &Path) -> Result<bool, String> {
 /// The stop rules: estimates that go to the owner instead of the pack.
 pub fn stop_rules(est: &Estimates) -> Vec<String> {
     let mut fired = Vec::new();
+    if est.tariffs == Tariffs::Groups {
+        fired.push(format!(
+            "P01: two-group tariffs read the agreement effect as theta (#241); {MACMAP} is not in the cache"
+        ));
+    }
     for (c, t) in est.theta.iter().enumerate() {
         if !(1.0..=25.0).contains(&t.theta) || t.se > t.theta.abs() {
             fired.push(format!(
@@ -1042,6 +1250,15 @@ pub fn report(est: &Estimates) -> String {
         .iter()
         .map(|x| format!("{} ({})", fixed(x.tau, 3), fixed(x.se_tau, 3)))
         .collect();
+    lines.push(match &est.tariffs {
+        Tariffs::Groups => {
+            "Tariffs: the pack's two groups; P01 by class without pair effects".to_owned()
+        }
+        Tariffs::Goods { lines, unkeyed } => format!(
+            "Tariffs: {MACMAP}, {lines} lines of pack countries ({unkeyed} not a traded good in \
+             the HS 2007 key); P01 pooled with directed-pair effects"
+        ),
+    });
     lines.push(format!(
         "ln tau coefficients in the theta fits: {}",
         t.join(", ")

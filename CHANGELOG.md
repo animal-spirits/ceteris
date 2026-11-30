@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Good-level tariffs for the direct theta per class (#806)
+
+- `ceteris gravity` fits theta per class by one pooled PPML with directed-pair effects on good-level applied tariffs from MAcMap-HS6 2001 when the cache holds `macmap-hs6-2001.csv`; without it the two-group tariffs read the agreement effect as theta (#241), so a stop rule fires and nothing is written (RFC 0401, ADRs 0494 to 0496). The tariffs are non-commercial and stay out of the pack; the estimate is a research one, fetched and run owner-side.
+- Sources: CEPII MAcMap-HS6 registered (fetch only, closed-source-only).
+
 ### User and developer guides (#791)
 
 - RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
