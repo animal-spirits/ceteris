@@ -1,6 +1,6 @@
 //! W2 (specs/p3/PLAN.md Branch W): the effects job runs a branch against its parent over the
-//! scenario's seeds and gives one paired effect per province; a branch with no edits of its own
-//! differs from its parent by nothing.
+//! scenario's seeds and gives one paired effect per province and its path across members (W3);
+//! a branch with no edits of its own differs from its parent by nothing.
 
 use std::sync::Arc;
 
@@ -44,6 +44,11 @@ fn the_job_gives_a_paired_effect_per_province() {
     for e in &d.effects {
         assert_eq!(e.as_ref().unwrap().interval.mean, 0.0);
     }
+    for f in &d.fans {
+        let f = f.as_ref().unwrap();
+        assert_eq!(f.branch, f.baseline);
+        assert!(f.difference.iter().all(|b| b.mid == 0.0));
+    }
 
     let tariff = request(vec![user_edit(
         13,
@@ -55,6 +60,14 @@ fn the_job_gives_a_paired_effect_per_province() {
     job.send(tariff.clone());
     let d = job.wait().unwrap().unwrap();
     assert_eq!(d.request, tariff);
+    for (e, f) in d.effects.iter().zip(&d.fans) {
+        let (e, f) = (e.as_ref().unwrap(), f.as_ref().unwrap());
+        let ticks: Vec<f64> = f.difference.iter().map(|b| b.tick).collect();
+        assert_eq!(ticks.first(), Some(&0.0));
+        assert_eq!(ticks.last(), Some(&24.0));
+        assert!(ticks.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(f.difference.last().unwrap().mid, e.interval.mean);
+    }
     assert!(
         d.effects
             .iter()

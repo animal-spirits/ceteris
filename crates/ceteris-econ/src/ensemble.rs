@@ -66,13 +66,28 @@ fn run_world(
     ticks: u32,
     setup: impl FnOnce(&mut EconWorld),
 ) -> Result<Sim<EconWorld>, MemberError> {
+    run_world_observed(inputs, base, draws, log, ticks, setup, |_| ())
+}
+
+/// [`run_world`], with `observe` called on the sim at tick 0 and after every step.
+fn run_world_observed(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    draws: &[Edit],
+    log: &[Edit],
+    ticks: u32,
+    setup: impl FnOnce(&mut EconWorld),
+    mut observe: impl FnMut(&Sim<EconWorld>),
+) -> Result<Sim<EconWorld>, MemberError> {
     let (p, t) = member_params(base, draws).map_err(MemberError::Edit)?;
     let mut sim = EconWorld::sim(Arc::clone(inputs), p, t);
     setup(sim.world_mut());
+    observe(&sim);
     while sim.tick() < ticks {
         let t = sim.tick();
         apply_due(sim.world_mut(), log, t).map_err(MemberError::Edit)?;
         sim.step().map_err(MemberError::Invariant)?;
+        observe(&sim);
     }
     Ok(sim)
 }
@@ -119,6 +134,54 @@ pub fn run_pair<T>(
             ticks,
             &outcome,
         )
+    };
+    Ok(Pair {
+        baseline: go(baseline_log)?,
+        branch: go(branch_log)?,
+    })
+}
+
+/// [`run_pair`] with each member's outcome read along the way, at tick 0, every `every` ticks
+/// and at `ticks`, as `(tick, outcome)` in tick order (14.5 fan charts). Reading changes no
+/// state, so the members' state hashes are those of [`run_pair`].
+pub fn run_pair_path<T>(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    priors: &[ParamPrior],
+    (baseline_log, branch_log): (&[Edit], &[Edit]),
+    seeds: &[u64],
+    (ticks, every): (u32, u32),
+    outcome: impl Fn(&EconWorld) -> T,
+) -> Result<Pair<Vec<(u32, T)>>, MemberError> {
+    let every = every.max(1);
+    let go = |log: &[Edit]| {
+        seeds
+            .iter()
+            .map(|&seed| {
+                let edits = member_edits(Seed(seed), priors);
+                let mut path = Vec::new();
+                let sim = run_world_observed(
+                    inputs,
+                    base,
+                    &edits,
+                    log,
+                    ticks,
+                    |_| (),
+                    |s| {
+                        let t = s.tick();
+                        if t % every == 0 || t == ticks {
+                            path.push((t, outcome(s.world())));
+                        }
+                    },
+                )?;
+                Ok(Member {
+                    seed,
+                    edits,
+                    state_hash: sim.state_hash(),
+                    outcome: path,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()
     };
     Ok(Pair {
         baseline: go(baseline_log)?,
@@ -311,6 +374,35 @@ mod tests {
             assert_eq!(a.edits, b.edits);
             assert_eq!(a.state_hash, b.state_hash);
             assert_eq!(a.outcome, b.outcome);
+        }
+    }
+
+    #[test]
+    fn a_path_ends_on_the_pair_outcome_with_the_same_hashes() {
+        let inputs = Arc::new(small_world());
+        let log = tariff_log();
+        let price = |w: &EconWorld| w.world_price_index();
+        let pair = run_pair(&inputs, &base(), &priors(), (&[], &log), &[0, 1], 7, price).unwrap();
+        let path = run_pair_path(
+            &inputs,
+            &base(),
+            &priors(),
+            (&[], &log),
+            &[0, 1],
+            (7, 3),
+            price,
+        )
+        .unwrap();
+        for (a, b) in [
+            (&pair.baseline, &path.baseline),
+            (&pair.branch, &path.branch),
+        ] {
+            for (m, p) in a.iter().zip(b) {
+                assert_eq!(m.state_hash, p.state_hash);
+                let ticks: Vec<u32> = p.outcome.iter().map(|o| o.0).collect();
+                assert_eq!(ticks, [0, 3, 6, 7]);
+                assert_eq!(p.outcome.last().unwrap().1, m.outcome);
+            }
         }
     }
 

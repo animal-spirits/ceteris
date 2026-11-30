@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fan charts in the app (#204 W3)
+
+- With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.
+
 ### Stability radius in the flagship report (#776)
 
 - `scripts/flagship.sh` measures the tick map's stability radius at the calibrated state for the run's price rule and `flagship_score.sh` reports it, with a tick-length check, under "Reported, not scored" (RFC 0393, ADRs 0471, 0472). `cargo test --release -p ceteris-calibrate --test stability_radius -- --ignored --nocapture` prints the full decomposition: growth per tick, mode by good and country, each term's share and ablation radius.

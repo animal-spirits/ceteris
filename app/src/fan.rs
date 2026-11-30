@@ -97,12 +97,221 @@ pub fn layout(branch: &[Band], baseline: &[Band], width: f64, height: f64) -> Op
     })
 }
 
+/// The size of a figure's plot in its own units; the UI scales it to the panel.
+pub const WIDTH: f64 = 300.0;
+pub const HEIGHT: f64 = 110.0;
+
+/// One chart as the UI draws it (ADR 0137: the title states the finding, the subtitle gives
+/// units, the source names branch and member count; series are labelled directly). Paths are
+/// SVG path data in `WIDTH` by `HEIGHT` units; label heights are fractions of `HEIGHT`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Figure {
+    pub title: String,
+    pub subtitle: String,
+    pub source: String,
+    /// The emphasised series (the branch, or the paired difference).
+    pub band_a: String,
+    pub mid_a: String,
+    pub label_a: String,
+    pub label_a_y: f64,
+    /// The reference series (the baseline, or zero).
+    pub band_b: String,
+    pub mid_b: String,
+    pub label_b: String,
+    pub label_b_y: f64,
+    pub grid: String,
+    /// Value label and height of each grid line.
+    pub y_labels: Vec<(String, f64)>,
+    pub start: String,
+    pub end: String,
+}
+
+/// SVG path data through `points`, closed when `close`.
+pub fn path(points: &[Point], close: bool) -> String {
+    let mut out = String::new();
+    for (i, [x, y]) in points.iter().enumerate() {
+        let op = if i == 0 { 'M' } else { 'L' };
+        out.push_str(&format!("{op} {x:.2} {y:.2} "));
+    }
+    if close && !points.is_empty() {
+        out.push('Z');
+    }
+    out.trim_end().to_owned()
+}
+
+/// The names, units and dates a pair of figures needs.
+pub struct Words<'a> {
+    pub place: &'a str,
+    pub series: &'a str,
+    pub unit: &'a str,
+    pub branch: &'a str,
+    pub baseline: &'a str,
+    pub members: usize,
+    pub date: &'a dyn Fn(u32) -> String,
+    pub number: &'a dyn Fn(f64) -> String,
+}
+
+fn figure(
+    chart: &Chart,
+    words: (&str, &str, &str),
+    labels: (String, String),
+    number: &dyn Fn(f64) -> String,
+    span: (String, String),
+) -> Figure {
+    let y = |p: &[Point]| p.last().map_or(0.5, |p| p[1] / HEIGHT);
+    let mut lines = String::new();
+    for &(_, py) in &chart.y_ticks {
+        lines.push_str(&format!("M 0 {py:.2} L {WIDTH} {py:.2} "));
+    }
+    Figure {
+        title: words.0.to_owned(),
+        subtitle: words.1.to_owned(),
+        source: words.2.to_owned(),
+        band_a: path(&chart.branch_band, true),
+        mid_a: path(&chart.branch_mid, false),
+        label_a: labels.0,
+        label_a_y: y(&chart.branch_mid),
+        band_b: path(&chart.baseline_band, true),
+        mid_b: path(&chart.baseline_mid, false),
+        label_b: labels.1,
+        label_b_y: y(&chart.baseline_mid),
+        grid: lines.trim_end().to_owned(),
+        y_labels: chart
+            .y_ticks
+            .iter()
+            .map(|&(v, py)| (number(v), py / HEIGHT))
+            .collect(),
+        start: span.0,
+        end: span.1,
+    }
+}
+
+/// The fan chart of a branch and its baseline and, beside it, the paired difference against
+/// zero. `None` when there is nothing to draw.
+pub fn figures(
+    branch: &[Band],
+    baseline: &[Band],
+    difference: &[Band],
+    w: &Words,
+) -> Option<[Figure; 2]> {
+    let fan = layout(branch, baseline, WIDTH, HEIGHT)?;
+    let zero: Vec<Band> = difference
+        .iter()
+        .map(|b| Band {
+            tick: b.tick,
+            lo: 0.0,
+            mid: 0.0,
+            hi: 0.0,
+        })
+        .collect();
+    let paired = layout(difference, &zero, WIDTH, HEIGHT)?;
+    let last = difference.last()?;
+    let (t0, t1) = (branch.first()?.tick as u32, last.tick as u32);
+    let span = || ((w.date)(t0), (w.date)(t1));
+    let gap = (w.number)(last.mid.abs());
+    let finding = if last.mid > 0.0 {
+        format!(
+            "{}: {} above {} by {gap} {}",
+            w.place, w.branch, w.baseline, w.unit
+        )
+    } else if last.mid < 0.0 {
+        format!(
+            "{}: {} below {} by {gap} {}",
+            w.place, w.branch, w.baseline, w.unit
+        )
+    } else {
+        format!("{}: {} level with {}", w.place, w.branch, w.baseline)
+    };
+    let source = format!(
+        "{} and {}, {} members each, to {}",
+        w.branch,
+        w.baseline,
+        w.members,
+        (w.date)(t1)
+    );
+    let clear = last.lo > 0.0 || last.hi < 0.0;
+    Some([
+        figure(
+            &fan,
+            (
+                &finding,
+                &format!(
+                    "{}, {}; lines median, bands 5th to 95th percentile",
+                    w.series, w.unit
+                ),
+                &source,
+            ),
+            (w.branch.to_owned(), w.baseline.to_owned()),
+            w.number,
+            span(),
+        ),
+        figure(
+            &paired,
+            (
+                &format!(
+                    "{} minus {}: {}",
+                    w.branch,
+                    w.baseline,
+                    if clear {
+                        "the band ends clear of zero"
+                    } else {
+                        "the band ends across zero"
+                    }
+                ),
+                &format!(
+                    "{}, {}; line mean, band 5th to 95th percentile of paired members",
+                    w.series, w.unit
+                ),
+                &source,
+            ),
+            ("difference".to_owned(), "zero".to_owned()),
+            w.number,
+            span(),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn band(tick: f64, lo: f64, mid: f64, hi: f64) -> Band {
         Band { tick, lo, mid, hi }
+    }
+
+    #[test]
+    fn figures_state_the_finding_and_draw_the_difference_against_zero() {
+        let b = [band(0.0, 1.0, 1.0, 1.0), band(12.0, 2.0, 3.0, 4.0)];
+        let a = [band(0.0, 1.0, 1.0, 1.0), band(12.0, 0.5, 1.0, 1.5)];
+        let d = [band(0.0, 0.0, 0.0, 0.0), band(12.0, 1.0, 2.0, 3.0)];
+        let date = |t: u32| format!("tick {t}");
+        let number = |x: f64| format!("{x:.1}");
+        let w = Words {
+            place: "Alba",
+            series: "Wage",
+            unit: "per labour unit",
+            branch: "tariff",
+            baseline: "main",
+            members: 4,
+            date: &date,
+            number: &number,
+        };
+        let [fan, paired] = figures(&b, &a, &d, &w).unwrap();
+        assert_eq!(fan.title, "Alba: tariff above main by 2.0 per labour unit");
+        assert_eq!(fan.source, "tariff and main, 4 members each, to tick 12");
+        assert_eq!(
+            (fan.start.as_str(), fan.end.as_str()),
+            ("tick 0", "tick 12")
+        );
+        assert!(fan.band_a.starts_with("M 0.00 ") && fan.band_a.ends_with('Z'));
+        assert!(fan.label_a_y < fan.label_b_y, "the branch ends higher");
+        assert_eq!(
+            paired.title,
+            "tariff minus main: the band ends clear of zero"
+        );
+        assert!(paired.y_labels.iter().any(|(v, _)| v == "0.0"));
+        assert_eq!(path(&[], true), "");
+        assert!(figures(&[], &[], &[], &w).is_none());
     }
 
     #[test]
