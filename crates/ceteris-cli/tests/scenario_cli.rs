@@ -1,6 +1,10 @@
 //! `ceteris new | fork | edit | diff` write and read scenario files; the run hash is stable.
 
 use std::process::Command;
+use std::sync::LazyLock;
+
+/// Scenarios that run here are made with this build, which the verbs pin to (ADR 0440).
+static ENGINE: LazyLock<String> = LazyLock::new(ceteris_run::engine_id);
 
 fn ceteris(args: &[&str]) -> (bool, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_ceteris"))
@@ -120,9 +124,9 @@ fn explain_writes_channel_shares_for_every_outcome() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1,2",
         ],
@@ -178,9 +182,9 @@ fn blame_ranks_the_edits_of_a_branch() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1",
         ],
@@ -245,9 +249,9 @@ fn bisect_names_the_edit_that_moves_an_outcome() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1",
         ],
@@ -322,9 +326,9 @@ fn explain_reference_reports_the_long_run_gap() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1",
         ],
@@ -379,9 +383,9 @@ fn fetch_recomputes_state_hashes() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1,2",
         ],
@@ -446,9 +450,9 @@ fn run_writes_one_members_outcomes_and_matches_fetch() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1,2",
         ],
@@ -528,9 +532,9 @@ fn new_fork_edit_ensemble_effects_write_stable_tables() {
             "new",
             f,
             "--pack-hash",
-            "abc",
+            ceteris_run::FIXTURE_PACK,
             "--engine",
-            "test+1",
+            &ENGINE,
             "--seeds",
             "1,2",
         ],
@@ -617,4 +621,137 @@ fn resimulate_writes_a_pinned_copy_and_leaves_the_original() {
         !ceteris(&["resimulate", f, "--pack", pack, "--out", n]).0,
         "never overwrites"
     );
+}
+
+/// Exit status and standard error.
+fn ceteris_err(args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_ceteris"))
+        .args(args)
+        .output()
+        .expect("runs");
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn running_verbs_refuse_a_scenario_from_another_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let o = out.to_str().unwrap();
+    let scenario = |name: &str, pack: &str, engine: &str| {
+        let f = dir.path().join(name).to_str().unwrap().to_string();
+        assert!(ceteris(&["new", &f, "--pack-hash", pack, "--engine", engine]).0);
+        assert!(ceteris(&["fork", &f, "--from", "main", "--at", "1", "--id", "b"]).0);
+        f
+    };
+    let other_engine = scenario("engine.toml", ceteris_run::FIXTURE_PACK, "0.0.1+old");
+    let other_pack = scenario("pack.toml", "abc", &ENGINE);
+    let hash = "0".repeat(64);
+    let verbs = |f: &str| -> Vec<Vec<String>> {
+        let run = |words: &[&str]| words.iter().map(|w| w.to_string()).collect();
+        vec![
+            run(&[
+                "run",
+                f,
+                "--branch",
+                "b",
+                "--seed",
+                "1",
+                "--ticks",
+                "2",
+                "--fixture",
+                "--out",
+                o,
+            ]),
+            run(&["fetch", &hash, "--scenario", f, "--ticks", "2", "--fixture"]),
+            run(&[
+                "ensemble",
+                f,
+                "--branch",
+                "b",
+                "--ticks",
+                "2",
+                "--fixture",
+                "--out",
+                o,
+            ]),
+            run(&[
+                "effects",
+                f,
+                "--branch",
+                "b",
+                "--ticks",
+                "2",
+                "--fixture",
+                "--out",
+                o,
+            ]),
+            run(&[
+                "explain",
+                f,
+                "--branch",
+                "b",
+                "--ticks",
+                "2",
+                "--fixture",
+                "--out",
+                o,
+            ]),
+            run(&[
+                "bisect",
+                f,
+                "--good",
+                "main",
+                "--bad",
+                "b",
+                "--ticks",
+                "2",
+                "--fixture",
+            ]),
+        ]
+    };
+    for (f, named) in [
+        (&other_engine, "engine 0.0.1+old (this is "),
+        (&other_pack, "pack abc (this is fixture)"),
+    ] {
+        for args in verbs(f) {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let (ok, err) = ceteris_err(&args);
+            assert!(!ok, "{args:?} ran");
+            assert!(
+                err.contains(named) && err.contains("re-simulate"),
+                "{args:?}: {err}"
+            );
+        }
+    }
+
+    let run = |f: &str| {
+        ceteris_err(&[
+            "run",
+            f,
+            "--branch",
+            "b",
+            "--seed",
+            "1",
+            "--ticks",
+            "2",
+            "--fixture",
+            "--out",
+            o,
+        ])
+    };
+    let template = scenario(
+        "template.toml",
+        ceteris_run::UNPINNED,
+        ceteris_run::UNPINNED,
+    );
+    let (ok, err) = run(&template);
+    assert!(ok, "a template runs on any build: {err}");
+    let here = dir.path().join("here.toml");
+    let h = here.to_str().unwrap();
+    assert!(ceteris(&["resimulate", &other_pack, "--fixture", "--out", h]).0);
+    let (ok, err) = run(h);
+    assert!(ok, "the re-simulated copy runs: {err}");
 }

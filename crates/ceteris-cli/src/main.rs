@@ -1604,7 +1604,7 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
                     "{out}: exists; re-simulating never overwrites a file"
                 ));
             }
-            let pack_hash = ceteris_pack::manifest::pack_hash(Path::new(need("--pack")?))?;
+            let pack_hash = source_pack_hash(&source_flag(&args)?)?;
             let s = read()?.resimulated(&ceteris_run::engine_id(), &pack_hash);
             std::fs::write(out, s.to_toml()).map_err(|e| format!("{out}: {e}"))?;
             println!("{out}: engine {}, pack {pack_hash}", s.engine);
@@ -1728,6 +1728,27 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The scenario `file`, pinned to this engine and to the pack `source` runs on (ADR 0440): a
+/// scenario made with another engine or pack is refused with the mismatch, a template
+/// (`UNPINNED`) takes this build.
+fn open_scenario(file: &str, source: &Source) -> Result<ceteris_run::Scenario, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let mut scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
+    scenario
+        .pin(&ceteris_run::engine_id(), &source_pack_hash(source)?)
+        .map_err(|e| format!("{file}: {e}"))?;
+    Ok(scenario)
+}
+
+/// The pack hash a scenario pins: the pack's manifest hash, or [`ceteris_run::FIXTURE_PACK`] for
+/// the built-in fixture.
+fn source_pack_hash(source: &Source) -> Result<String, String> {
+    match source {
+        Source::Pack(dir) => ceteris_pack::manifest::pack_hash(dir),
+        Source::Fixture => Ok(ceteris_run::FIXTURE_PACK.to_string()),
+    }
+}
+
 /// `--fixture` or `--pack DIR` of a workbench verb.
 fn source_flag(args: &[String]) -> Result<Source, String> {
     let pack = args
@@ -1752,12 +1773,11 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
     };
     let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
     let file = need("--scenario")?;
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-    let scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
+    let source = source_flag(&args)?;
+    let scenario = open_scenario(file, &source)?;
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let source = source_flag(&args)?;
     let mut found = None;
     for b in &scenario.branches {
         for &seed in &scenario.seeds {
@@ -1789,8 +1809,8 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
         args.get(at + 1).map(String::as_str)
     };
     let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-    let scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
+    let source = source_flag(&args)?;
+    let scenario = open_scenario(file, &source)?;
     let branch = need("--branch")?;
     let seed: u64 = need("--seed")?
         .parse()
@@ -1803,7 +1823,6 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let source = source_flag(&args)?;
     let out = PathBuf::from(need("--out")?);
     let run_hash =
         ceteris_run::commands::share(&scenario, branch, seed).map_err(|e| e.to_string())?;
@@ -1847,8 +1866,8 @@ fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
         args.get(at + 1).map(String::as_str)
     };
     let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-    let scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
+    let source = source_flag(&args)?;
+    let scenario = open_scenario(file, &source)?;
     let (good, bad) = (need("--good")?, need("--bad")?);
     if scenario
         .branch(bad)
@@ -1870,7 +1889,6 @@ fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
         Some(t) => t.parse().map_err(|_| "--tol wants a number".to_string())?,
         None => 1e-9,
     };
-    let source = source_flag(&args)?;
     let inputs = source.load(true)?;
     let base = (EconParams::default(), inputs.trade_params());
     let inputs = Arc::new(inputs);
@@ -2006,8 +2024,8 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         args.get(at + 1).map(String::as_str)
     };
     let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-    let scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
+    let source = source_flag(&args)?;
+    let scenario = open_scenario(file, &source)?;
     let branch = need("--branch")?;
     let baseline = match flag("--baseline") {
         Some(b) => Some(b.to_string()),
@@ -2029,7 +2047,6 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let source = source_flag(&args)?;
     let out = if verb == "blame" {
         PathBuf::new()
     } else {
