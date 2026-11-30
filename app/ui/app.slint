@@ -109,43 +109,43 @@ component About inherits Panel {
     in property <string> licence;
     callback close();
     callback credits();
-    width: 400px;
-    height: 400px;
-    VerticalLayout {
-        padding: Tokens.pad * 2;
-        spacing: Tokens.pad;
-        Image {
-            source: @image-url("../assets/identity/svg/wordmark-horizontal-day.svg");
-            height: Tokens.body-size * 1.4;
-            image-fit: contain;
-            horizontal-alignment: left;
-            accessible-label: "Ceteris Paribus";
-        }
-        Text {
-            text: "Deterministic, forkable world simulator from 1 January 2000.";
-            color: Tokens.ink;
-            wrap: word-wrap;
-        }
-        Text {
-            text: "Version " + root.version;
-            font-family: Tokens.mono;
-            color: Tokens.ink;
-        }
-        Text {
-            text: "Code: " + root.licence + ". Data: each source keeps its own licence (Credits). Third-party software: THIRD-PARTY-NOTICES.txt beside the app.";
-            color: Tokens.ink;
-            wrap: word-wrap;
-        }
-        AboutSlint { }
-        HorizontalLayout {
+    ScrollView {
+        VerticalLayout {
+            padding: Tokens.pad * 2;
             spacing: Tokens.pad;
-            Action {
-                text: "Credits";
-                clicked => { root.credits(); }
+            Image {
+                source: @image-url("../assets/identity/svg/wordmark-horizontal-day.svg");
+                height: Tokens.body-size * 1.4;
+                image-fit: contain;
+                horizontal-alignment: left;
+                accessible-label: "Ceteris Paribus";
             }
-            Action {
-                text: "Close";
-                clicked => { root.close(); }
+            Text {
+                text: "Deterministic, forkable world simulator from 1 January 2000.";
+                color: Tokens.ink;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Version " + root.version;
+                font-family: Tokens.mono;
+                color: Tokens.ink;
+            }
+            Text {
+                text: "Code: " + root.licence + ". Data: each source keeps its own licence (Credits). Third-party software: THIRD-PARTY-NOTICES.txt beside the app.";
+                color: Tokens.ink;
+                wrap: word-wrap;
+            }
+            AboutSlint { }
+            HorizontalLayout {
+                spacing: Tokens.pad;
+                Action {
+                    text: "Credits";
+                    clicked => { root.credits(); }
+                }
+                Action {
+                    text: "Close";
+                    clicked => { root.close(); }
+                }
             }
         }
     }
@@ -156,8 +156,6 @@ component Credits inherits Panel {
     in property <[CreditRow]> rows;
     in property <string> note;
     callback close();
-    width: 560px;
-    height: 520px;
     VerticalLayout {
         padding: Tokens.pad * 2;
         spacing: Tokens.pad;
@@ -813,6 +811,7 @@ export component AppWindow inherits Window {
         width: 100%;
         height: 100%;
         image-fit: fill;
+        accessible-label: root.legend-title == "" ? "Map" : "Map: " + root.legend-title;
 
         for item in root.labels: Text {
             x: item.x - self.width / 2;
@@ -1166,6 +1165,8 @@ export component AppWindow inherits Window {
     }
 
     if root.about-open: About {
+        width: min(400px * Tokens.scale, parent.width - 4 * Tokens.pad);
+        height: min(400px * Tokens.scale, parent.height - 4 * Tokens.pad);
         version: root.version;
         licence: root.licence;
         close => { root.about-open = false; }
@@ -1176,6 +1177,8 @@ export component AppWindow inherits Window {
     }
 
     if root.credits-open: Credits {
+        width: min(560px * Tokens.scale, parent.width - 4 * Tokens.pad);
+        height: min(520px * Tokens.scale, parent.height - 4 * Tokens.pad);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         rows: root.credits;

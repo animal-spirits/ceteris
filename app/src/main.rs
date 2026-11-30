@@ -1714,3 +1714,6 @@ fn describe(provinces: &Provinces, counties: Option<&Counties>, picked: Picked) 
         _ => place,
     }
 }
+
+#[cfg(test)]
+mod ui_tests;

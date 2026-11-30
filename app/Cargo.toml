@@ -40,6 +40,8 @@ slint-build = "=1.18.1"
 ceteris-pedia = { path = "../tools/pedia" }
 
 [dev-dependencies]
+i-slint-backend-testing = "=1.18.1"
+i-slint-core = "=1.18.1"
 pollster = "0.4"
 tempfile = "3"
 

@@ -2,7 +2,10 @@ use std::fmt::Write;
 use std::path::Path;
 
 fn main() {
-    slint_build::compile("ui/app.slint").expect("compiling ui/app.slint");
+    // Element names and types for the UI tree tests (`src/ui_tests.rs`), in debug builds only.
+    let debug = std::env::var("PROFILE").is_ok_and(|p| p == "debug");
+    let config = slint_build::CompilerConfiguration::new().with_debug_info(debug);
+    slint_build::compile_with_config("ui/app.slint", config).expect("compiling ui/app.slint");
     pedia();
 }
 

@@ -58,7 +58,12 @@ comparing runs.
   and reduced transparency are read from the OS at start (macOS universal access, GNOME), are
   checkable in View, and a value the user sets is kept in the settings file. Reduced motion
   stops the map's ease between ticks; reduced transparency flattens `rule` and `hover` onto
-  paper. Chart bands keep their alpha.
+  paper. Chart bands keep their alpha. A test (`src/ui_tests.rs`, on Slint's testing backend
+  with the bundled fonts) opens every panel of the main window and the setup window at 100% and
+  200% in their default sizes, and fails on any text the layout squeezes below its own minimum
+  or pushes past the window outside a scroll area, and on any pointer target with no labelled
+  accessible element at or above it (Slint's own menu bar, scroll bars and AboutSlint aside).
+  Fixed-size panels scale with `Tokens.scale` and cap at the window.
 - **UI scale.** `Tokens.scale` (85 to 200%, View menu) multiplies type, spacing and map
   labels; panels cap at half the window so the legend and inspector never overlap. It is
   saved in the settings file (Files below); following the macOS text size waits for #793.

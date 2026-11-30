@@ -102,9 +102,11 @@ Tests: both palettes meet 4.5:1 for every text pairing with and without transpar
 contrast meets 7:1 and 3:1 for control edges; `tokens.slint` holds the palettes; settings
 override the OS flag by flag and a bad value is named.
 
-Second PR (#793): an accessible label on every interactive element, checked by a test that walks
-the UI tree, and every panel rendered offscreen at 200% without clipping, through Slint's testing
-backend.
+Second PR (#793): `app/src/ui_tests.rs`, on Slint's testing backend (a dev-dependency under the
+Slint licence already admitted for `app/`), opens every panel of both windows at 100% and 200%
+and fails on text squeezed below its minimum or past the window outside a scroll area, and on a
+pointer target with no labelled accessible element at or above it. It found About clipping its
+version line at 200%; About and Credits now scale and cap at the window, and the map is labelled.
 
 Not in this RFC: following the macOS text size for the UI scale (ADR 0221) and a Windows reader
 for the OS flags, both filed under #793.
