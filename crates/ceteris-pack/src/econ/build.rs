@@ -140,7 +140,10 @@ fn round4(x: f64) -> f64 {
 }
 
 /// String columns of a pack table, every batch in order.
-fn strings<const N: usize>(path: &Path, columns: [&str; N]) -> Result<[Vec<String>; N], String> {
+pub(crate) fn strings<const N: usize>(
+    path: &Path,
+    columns: [&str; N],
+) -> Result<[Vec<String>; N], String> {
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let reader =
         FileReader::try_new(File::open(path).map_err(|e| fail(&e))?, None).map_err(|e| fail(&e))?;
@@ -418,7 +421,14 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         vec![("code".into(), Arc::new(StringArray::from(codes.clone())))];
     countries_columns.extend(icio::country_columns(&codes, &world, &wdi, &iso)?);
     countries_columns.extend(people::country_columns(&codes, &labour)?);
-    countries_columns.extend(price_level::columns(&levels));
+    let bases = price_level::bases(
+        &codes,
+        &|c| parts(c, &iso),
+        &levels,
+        &pwt_levels,
+        &obs.price_basis_pwt,
+    );
+    countries_columns.extend(price_level::columns(&levels, &bases));
     let (pack_gdp, _) = icio::country_gdp(&codes, &world, &wdi, &iso)?;
     let imbalances = transfers::transfers(
         &codes,

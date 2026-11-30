@@ -1,0 +1,10 @@
+# Run hashes of each format's fixture, recorded when that format was released (RFC 0383).
+# Keyed "<format>.<branch>.<seed>". A later build must reproduce every line.
+
+[1]
+"main.1" = "e807d558d4ad38053fad5b4cf57dc34a7d9841e689558aca9cf2de6dbc3da688"
+"main.7" = "fc817e4bdd43bd3be73b50f1baeb97e139c667f6d1fff0f2662296afc81ff070"
+"tariff.1" = "94a90ce5662b0dfb1b6e94cb6fbe80d43dbb494fbd9694ec04995b0354b334f4"
+"tariff.7" = "e5142b32378595edcc56584f550a3375584701bc0b7d8e1e830f11b2036865f2"
+"shock.1" = "f426203da13d7ce25a063ab566acdecfde08160eaa6b236e247c376bfad12299"
+"shock.7" = "143a0e88d1fc1eb8ab7966aec4817f9f9a5b1656ec4fca454fc6815dfcf48921"

@@ -58,6 +58,31 @@ services are 68.5% of GBR final demand and local until P8.
 
 Decision: pending, Antonio.
 
+### D3. What does an integration factor do to a crossing it would take below tau 1?
+
+Found 2026-11-30 (#775) in a dry run of the flagship harness on the CI pack: the intra-EU27
+factors 0.9437 and 0.8735 multiply each crossing leg's tau, and where a friction group's border
+nu is near 0 (two groups sit at nu 0 in `fits/epsilon-d5e2.json`) the leg falls below 1. The
+kernel refuses such a leg ("route tau below 1"), so both Brexit cases panic and F1 and F2 of the
+flagship check would be void. The full pack has not run the files since #720.
+
+Options:
+
+- A. Floor the leg at tau 1 (the border cost removed in full), count the floored crossing-good
+  cells and the log points not delivered, and print them with each shocked run.
+- B. Spread the remainder over the route's domestic legs. Those legs are shared with domestic and
+  third-country routes, so the cut would reach pairs the shock does not name.
+- C. Drop the integration term again (D1 C) until the network carries a pair-level cost.
+
+Recommendation: A, because the pair-specific part of a route's cost in this network is its
+crossing leg, so a pair-level fall can remove at most that leg's cost; the printed shortfall keeps
+the part not delivered visible, and it can only shrink the UK's loss, so it biases toward a miss,
+not a pass.
+
+Decision: pending, Antonio. Applied under his 2026-11-30 instruction to take the recommended
+option where a decision is needed (`shock::Applied`, test
+`a_cut_below_tau_1_stops_at_1_and_is_counted`). Reversible by reverting the floor.
+
 ## Remaining gap
 
 - Written reason: the shock omits the integration term (D1) and the model lacks traded services

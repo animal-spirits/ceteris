@@ -1,0 +1,84 @@
+# Scenario format 1 (RFC 0383), kept as written: every later build must open it and give the
+# run hashes in hashes.toml. Never edit this file; a new format adds its own.
+format = 1
+pack_hash = "0f3c9d1e7a5b2c4d6e8f0a1b3c5d7e9f1a2b4c6d8e0f2a4b6c8d0e2f4a6b8c0d"
+engine = "0.1.0+5f7a7e3"
+start_year = 2000
+replay = "shocks"
+seeds = [1, 7]
+
+[params]
+P03a = 0.12
+P41 = -0.41
+
+[[branch]]
+id = "main"
+
+[[branch.edit]]
+tick = 0
+source = "draw"
+god = false
+kind = "param"
+target = "P03a"
+value = 0.11
+
+[[branch]]
+id = "tariff"
+parent = "main"
+fork_tick = 12
+
+[[branch.edit]]
+tick = 12
+source = "user"
+god = false
+kind = "policy"
+target = "tariff.US.CN"
+value = 0.25
+
+[[branch.edit]]
+tick = 18
+source = "cli"
+god = true
+kind = "state"
+target = "price"
+value = 1.1
+op = "mul"
+query = "country == 'CN'"
+
+[[branch]]
+id = "shock"
+parent = "tariff"
+fork_tick = 24
+
+[[branch.edit]]
+tick = 24
+source = "api"
+god = false
+kind = "event"
+target = "oil.supply"
+value = 0.9
+op = "mul"
+
+[[branch.edit]]
+tick = 30
+source = "commitment"
+god = false
+kind = "switch"
+target = "S07"
+value = 1.0
+
+[[branch.edit]]
+tick = 31
+source = "replay"
+god = false
+kind = "replay"
+target = "pandemic.2020"
+value = 0.0
+
+[[branch.edit]]
+tick = 32
+source = "user"
+god = false
+kind = "override"
+target = "decision.US.tariff"
+value = 1.0

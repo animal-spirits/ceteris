@@ -1,5 +1,6 @@
 //! Employment adjustment, wage rule and the Walrasian clearing wage.
 
+use ceteris_core::real::Real;
 use ceteris_core::reduce::fixed_sum;
 
 use crate::params::EconParams;
@@ -23,11 +24,33 @@ pub fn wage_step(
     p: &EconParams,
     c_max: f64,
 ) -> f64 {
-    let mut dlnw = expected_inflation + (p.kappa_w * (excess + u_star)).clamp(-c_max, c_max);
-    if dlnw < 0.0 {
-        dlnw *= 1.0 - p.delta_w;
+    wage_step_at(
+        w,
+        excess,
+        u_star,
+        expected_inflation,
+        p.kappa_w,
+        p.delta_w,
+        c_max,
+    )
+}
+
+/// [`wage_step`] over [`Real`] (ADR 0096), with `kappa_w` and `delta_w` as inputs so they can
+/// carry tangents. A binding clip and the sign test are held at their primal outcomes.
+pub fn wage_step_at<T: Real>(
+    w: T,
+    excess: T,
+    u_star: T,
+    expected_inflation: T,
+    kappa_w: T,
+    delta_w: T,
+    c_max: f64,
+) -> T {
+    let mut dlnw = expected_inflation + (kappa_w * (excess + u_star)).clamp(-c_max, c_max);
+    if dlnw.value() < 0.0 {
+        dlnw = dlnw * (T::cst(1.0) - delta_w);
     }
-    w * libm::exp(dlnw)
+    w * dlnw.exp()
 }
 
 /// Wage at which `demand(w) = l_supply`, `demand` being decreasing in w.
@@ -40,11 +63,36 @@ pub fn wage_step(
 /// reached: the lowest wage if demand is below supply everywhere (for example all value-added
 /// prices nonpositive, so the caller sees zero employment), the highest if above everywhere.
 pub fn clearing_wage(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -> f64 {
+    solve(w_guess, l_supply, demand).0
+}
+
+/// [`clearing_wage`] over [`Real`] (ADR 0096). The value is the `f64` root, bit for bit; the
+/// tangents follow the implicit function theorem there, `dw = -w dF / (dF/d ln w)` with
+/// `F = demand(w) - l_supply`, the slope by the solver's central difference. With no root the
+/// search's limit is held (zero tangents).
+pub fn clearing_wage_at<T: Real>(w_guess: f64, l_supply: T, demand: impl Fn(T) -> T) -> T {
+    let (w, root) = solve(w_guess, l_supply.value(), |w| demand(T::cst(w)).value());
+    if !root {
+        return T::cst(w);
+    }
+    let x = libm::log(w);
+    let at = |x: f64| demand(T::cst(libm::exp(x))).value();
+    let slope = (at(x + SLOPE_STEP) - at(x - SLOPE_STEP)) / (2.0 * SLOPE_STEP);
+    let f = demand(T::cst(w)) - l_supply;
+    // `f - f.value()` has value exactly zero, so the value stays the f64 root
+    T::cst(w) + (f - T::cst(f.value())) * T::cst(-w / slope)
+}
+
+/// Step in ln w of the central-difference slope.
+const SLOPE_STEP: f64 = 1e-7;
+
+/// The clearing wage and whether it is a root (not a search limit).
+fn solve(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -> (f64, bool) {
     let f = |x: f64| demand(libm::exp(x)) - l_supply;
     let mut x = libm::log(w_guess);
     let fx = f(x);
     if fx == 0.0 {
-        return w_guess;
+        return (w_guess, true);
     }
     let ln2 = core::f64::consts::LN_2;
     // Invariant: f(lo) > 0 >= f(hi).
@@ -62,7 +110,7 @@ pub fn clearing_wage(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -
             }
         }
         if !found {
-            return libm::exp(hi);
+            return (libm::exp(hi), false);
         }
     } else {
         hi = x;
@@ -77,7 +125,7 @@ pub fn clearing_wage(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -
             }
         }
         if !found {
-            return libm::exp(lo);
+            return (libm::exp(lo), false);
         }
     }
     x = 0.5 * (lo + hi);
@@ -91,7 +139,7 @@ pub fn clearing_wage(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -
         } else {
             hi = x;
         }
-        let h = 1e-7;
+        let h = SLOPE_STEP;
         let slope = (f(x + h) - f(x - h)) / (2.0 * h);
         let mut next = x - fx / slope;
         if !next.is_finite() || next <= lo || next >= hi {
@@ -104,7 +152,7 @@ pub fn clearing_wage(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -
             break;
         }
     }
-    libm::exp(x)
+    (libm::exp(x), true)
 }
 
 /// L_t = prev + eta (target - prev) per enterprise; if the total exceeds `l_supply`, all are
@@ -210,6 +258,109 @@ mod tests {
             let full = wage_step(2.0, 0.0, u, 0.0, &p, 0.1);
             assert!((full - 2.0 * libm::exp(p.kappa_w * u)).abs() < 1e-15);
         }
+    }
+
+    use ceteris_core::real::Dual;
+
+    /// Central difference of `f` at `x`, step relative to `x`.
+    fn central(f: impl Fn(f64) -> f64, x: f64) -> f64 {
+        let h = 1e-6 * x.abs().max(1.0);
+        (f(x + h) - f(x - h)) / (2.0 * h)
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
+    }
+
+    /// Inputs w, excess, u*, pi^e, kappa_w, delta_w, with c_max = 0.1: a rise, a damped cut, and
+    /// a clip binding on each side.
+    const WAGE_POINTS: [[f64; 6]; 4] = [
+        [2.0, 0.3, 0.06, 0.01, 0.1, 0.5],
+        [2.0, -0.4, 0.06, 0.01, 0.1, 0.5],
+        [2.0, 5.0, 0.06, 0.01, 0.1, 0.5],
+        [2.0, -5.0, 0.06, -0.02, 0.1, 0.5],
+    ];
+
+    fn step_at<T: Real>(x: [T; 6]) -> T {
+        wage_step_at(x[0], x[1], x[2], x[3], x[4], x[5], 0.1)
+    }
+
+    #[test]
+    fn dual_gradients_of_the_wage_step_match_central_differences() {
+        for x in WAGE_POINTS {
+            let d = step_at(core::array::from_fn(|i| Dual::<6>::var(x[i], i)));
+            assert_eq!(d.v.to_bits(), step_at(x).to_bits());
+            for i in 0..6 {
+                let fd = central(
+                    |v| {
+                        let mut y = x;
+                        y[i] = v;
+                        step_at(y)
+                    },
+                    x[i],
+                );
+                assert!(
+                    close(d.d[i], fd),
+                    "point {x:?} input {i}: {} vs {fd}",
+                    d.d[i]
+                );
+            }
+        }
+        // a binding clip leaves no tangent on the excess
+        assert_eq!(
+            step_at(core::array::from_fn(|i| Dual::<6>::var(
+                WAGE_POINTS[2][i],
+                i
+            )))
+            .d[1],
+            0.0
+        );
+    }
+
+    /// Demand a w^-s against supply l: the root is (a / l)^(1 / s), so its tangents are known.
+    fn power_demand<T: Real>(a: T, s: T) -> impl Fn(T) -> T {
+        move |w| a * w.pow(-s)
+    }
+
+    #[test]
+    fn clearing_wage_tangents_follow_the_implicit_function_theorem() {
+        for (a, s, l) in [(90.0, 0.8, 50.0), (3.0, 1.7, 40.0), (200.0, 0.4, 10.0)] {
+            let (da, ds, dl) = (Dual::<3>::var(a, 0), Dual::var(s, 1), Dual::var(l, 2));
+            let w = clearing_wage_at(1.0, dl, power_demand(da, ds));
+            let release = clearing_wage(1.0, l, power_demand(a, s));
+            assert_eq!(w.v.to_bits(), release.to_bits());
+            let x = [a, s, l];
+            let root = |y: [f64; 3]| clearing_wage(1.0, y[2], power_demand(y[0], y[1]));
+            let exact = [
+                release / (s * a),
+                -release * libm::log(a / l) / (s * s),
+                -release / (s * l),
+            ];
+            for i in 0..3 {
+                let fd = central(
+                    |v| {
+                        let mut y = x;
+                        y[i] = v;
+                        root(y)
+                    },
+                    x[i],
+                );
+                assert!(
+                    close(w.d[i], exact[i]),
+                    "{x:?} input {i}: {} vs {}",
+                    w.d[i],
+                    exact[i]
+                );
+                assert!(close(w.d[i], fd), "{x:?} input {i}: {} vs {fd}", w.d[i]);
+            }
+        }
+    }
+
+    #[test]
+    fn clearing_wage_without_root_has_no_tangent() {
+        let w = clearing_wage_at(1.0, Dual::<1>::var(50.0, 0), |_| Dual::cst(0.0));
+        assert_eq!(w.d[0], 0.0);
+        assert!(w.v > 0.0 && w.v < 1e-30);
     }
 
     const ENTERPRISES: [(f64, f64, f64, f64, f64); 4] = [

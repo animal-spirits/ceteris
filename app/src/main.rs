@@ -10,7 +10,10 @@ use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
+use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
+use ceteris_app::effects::{self, Job, Pairing, Request};
+use ceteris_app::files::{self, Autosave, Document};
 use ceteris_app::fill::Fill;
 use ceteris_app::freight::{Costs, Freight};
 use ceteris_app::halt;
@@ -20,10 +23,11 @@ use ceteris_app::map::{Layer, Map, Picked, Style};
 use ceteris_app::modes::{self, Mode};
 use ceteris_app::pedia;
 use ceteris_app::session::Session;
+use ceteris_app::settings::Settings;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
 use ceteris_app::web::{Counties, Provinces};
-use ceteris_app::workbench::{self, Host, Snapshot};
+use ceteris_app::workbench::{self, Host, Open, Snapshot};
 use ceteris_app::zone;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
@@ -35,11 +39,22 @@ use slint::{Color, Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-/// `$CETERIS_PACK`, else `data/packs/2000` in the repository, as `ceteris_geo::pack::default_dir`.
+/// `$CETERIS_PACK`; else the prebuilt pack staged beside the executable (`pack/`, RFC 0333,
+/// `scripts/package_app.sh`); else `data/packs/2000` in the repository.
 fn pack_dir() -> PathBuf {
-    std::env::var_os("CETERIS_PACK")
-        .map(PathBuf::from)
+    if let Some(dir) = std::env::var_os("CETERIS_PACK") {
+        return dir.into();
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("pack")))
+        .filter(|dir| dir.is_dir())
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/packs/2000"))
+}
+
+/// The format of the pack in `dir`, None when there is no readable pack.
+fn pack_format(dir: &Path) -> Option<String> {
+    ceteris_geo::pack::format_of(dir).ok()
 }
 
 /// The economy's inputs from the pack, at its calibrated steady state when it has one.
@@ -68,24 +83,47 @@ fn econ(dir: &Path) -> Result<Sim<EconWorld>, String> {
     inputs(dir).map(world)
 }
 
-/// The branch session over the pack: the scenario file named by `CETERIS_SCENARIO`, else a new
-/// one with a single root branch. Only a scenario file reproduces a shared run hash; a new one
-/// carries no pack hash (`unpinned`).
-fn branch_session(pack: &Path) -> Result<Session, String> {
-    let engine = ceteris_run::engine_id();
-    let scenario = match std::env::var_os("CETERIS_SCENARIO") {
-        Some(file) => {
-            let text = std::fs::read_to_string(&file)
-                .map_err(|e| format!("{}: {e}", Path::new(&file).display()))?;
-            Scenario::parse(&text).map_err(|e| e.to_string())?
-        }
-        None => ceteris_run::commands::new_scenario("unpinned", &engine, vec![1]),
+/// The build a branch session runs on: this engine and the pack's hash (ADR 0439).
+#[derive(Clone)]
+struct Build {
+    pack: PathBuf,
+    engine: String,
+    pack_hash: String,
+}
+
+/// The branch session for `scenario` (None for a new one with a single root branch), pinned to
+/// this build. A scenario made with another engine or pack does not run: it opens read-only
+/// and the banner names both builds (ADR 0440). The economy loads once, on the first session
+/// that runs.
+fn branch_session(
+    build: &Build,
+    economy: &OnceLock<Arc<EconInputs>>,
+    scenario: Option<Scenario>,
+) -> Result<Session, String> {
+    let Build {
+        pack,
+        engine,
+        pack_hash,
+    } = build;
+    let scenario = match scenario {
+        Some(mut s) => match s.pin(engine, pack_hash) {
+            Ok(()) => s,
+            Err(m) => return Ok(Session::read_only(s, m.to_string())),
+        },
+        None => ceteris_run::commands::new_scenario(pack_hash, engine, vec![1]),
     };
     let seed = Seed(*scenario.seeds.first().ok_or("the scenario has no seed")?);
-    let inputs = inputs(pack)?;
-    let root = workbench::cache_root(&engine);
+    let inputs = match economy.get() {
+        Some(i) => i.clone(),
+        None => {
+            let loaded = inputs(pack)?;
+            economy.get_or_init(|| loaded).clone()
+        }
+    };
+    let root = workbench::cache_root(engine);
     // Opened once here so a store that cannot open is reported; the closure reopens it per fork.
-    ChunkStore::open(&root, &engine).map_err(|e| e.to_string())?;
+    ChunkStore::open(&root, engine).map_err(|e| e.to_string())?;
+    let engine = engine.clone();
     Ok(Session::new(scenario, move |s| {
         let store = ChunkStore::open(&root, &engine).expect("opened above");
         let inputs = inputs.clone();
@@ -97,6 +135,243 @@ fn branch_session(pack: &Path) -> Result<Session, String> {
             store,
         )
     }))
+}
+
+/// The window title's document part: the file name, with a star while unsaved.
+fn document_title(doc: &Document) -> String {
+    match (doc.scenario.is_some(), doc.dirty()) {
+        (false, _) => String::new(),
+        (true, true) => format!("*{}", doc.name()),
+        (true, false) => doc.name(),
+    }
+}
+
+/// The document the app starts on: the scenario file named by `CETERIS_SCENARIO`, else the
+/// unsaved work a session that did not end cleanly left in the autosave ring, else the last
+/// scenario of the settings (#789), else a new one.
+fn first_document(
+    app: &AppWindow,
+    autosave: Option<&Autosave>,
+    settings: Option<&Settings>,
+) -> Open {
+    if let Some(file) = std::env::var_os("CETERIS_SCENARIO").map(PathBuf::from) {
+        match files::read_scenario(&file) {
+            Ok(s) => {
+                return Open {
+                    scenario: Some(s),
+                    path: Some(file),
+                    ..Open::default()
+                };
+            }
+            Err(e) => app.set_error(e.into()),
+        }
+        return Open::default();
+    }
+    match autosave.map(Autosave::pending) {
+        Some(Ok(Some((scenario, entry)))) => {
+            let name = entry
+                .source
+                .as_deref()
+                .and_then(Path::file_name)
+                .map_or_else(
+                    || "an untitled scenario".into(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+            app.set_error(
+                format!("Restored unsaved changes to {name} from the autosave. Save to keep them.")
+                    .into(),
+            );
+            Open {
+                scenario: Some(scenario),
+                path: entry.source,
+                restored: true,
+                at: Some((entry.branch, entry.cursor)),
+            }
+        }
+        Some(Err(e)) => {
+            app.set_error(format!("the autosave could not be read: {e}").into());
+            Open::default()
+        }
+        _ => match settings.map(Settings::last_scenario) {
+            Some(Ok(Some(file))) => match files::read_scenario(&file) {
+                Ok(s) => Open {
+                    scenario: Some(s),
+                    path: Some(file),
+                    ..Open::default()
+                },
+                Err(e) => {
+                    app.set_error(format!("the last scenario did not open: {e}").into());
+                    Open::default()
+                }
+            },
+            Some(Err(e)) => {
+                app.set_error(e.into());
+                Open::default()
+            }
+            _ => Open::default(),
+        },
+    }
+}
+
+/// Keeps the open document's file as the last scenario in the settings.
+fn remember(settings: Option<&mut Settings>, doc: &Document, app: &AppWindow) {
+    if let (Some(settings), Some(path)) = (settings, doc.path.as_deref())
+        && let Err(e) = settings.set_last_scenario(path)
+    {
+        app.set_error(format!("settings: {e}").into());
+    }
+}
+
+fn scenario_dialog(doc: &Document) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().add_filter("Ceteris scenario", &["toml"]);
+    match doc.path.as_deref().and_then(Path::parent) {
+        Some(dir) => dialog.set_directory(dir),
+        None => dialog,
+    }
+}
+
+/// Saves the document to its file, or to one the user picks when it has none or `pick`; false
+/// if the user cancelled or the write failed (the banner says why).
+fn save(state: &Rc<RefCell<State>>, app: &AppWindow, pick: bool) -> bool {
+    let (path, dialog, name) = {
+        let s = state.borrow();
+        (s.doc.path.clone(), scenario_dialog(&s.doc), s.doc.name())
+    };
+    let path = match path.filter(|_| !pick) {
+        Some(p) => p,
+        None => match dialog
+            .set_file_name(format!("{}.toml", name.trim_end_matches(".toml")))
+            .save_file()
+        {
+            Some(p) => p,
+            None => return false,
+        },
+    };
+    let mut guard = state.borrow_mut();
+    let s = &mut *guard;
+    let result = s
+        .doc
+        .save(&path)
+        .and_then(|()| s.autosave.as_mut().map_or(Ok(()), |a| a.record(&s.doc)));
+    app.set_document(document_title(&s.doc).into());
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            app.set_error(e.into());
+            false
+        }
+    }
+}
+
+/// Asks to save unsaved changes before they would be lost; false if the user cancelled.
+fn settle(state: &Rc<RefCell<State>>, app: &AppWindow) -> bool {
+    let (dirty, name) = {
+        let s = state.borrow();
+        (s.doc.dirty(), s.doc.name())
+    };
+    if !dirty {
+        return true;
+    }
+    let (yes, no) = ("Save".to_owned(), "Don't Save".to_owned());
+    let answer = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
+        .set_title("Unsaved changes")
+        .set_description(format!(
+            "Save the changes to {name}? Unsaved changes are lost."
+        ))
+        .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
+            yes.clone(),
+            no.clone(),
+            "Cancel".into(),
+        ))
+        .show();
+    match answer {
+        rfd::MessageDialogResult::Custom(c) if c == yes => save(state, app, false),
+        rfd::MessageDialogResult::Custom(c) if c == no => true,
+        rfd::MessageDialogResult::Yes => save(state, app, false),
+        rfd::MessageDialogResult::No => true,
+        _ => false,
+    }
+}
+
+/// The File menu (ADR 0211): New, Open, Save, Save As, and Re-simulate for a scenario from
+/// another build (ADR 0440).
+fn file_command(state: &Rc<RefCell<State>>, app: &AppWindow, cmd: Command) {
+    let open = |o: Open| state.borrow().branches.open(o);
+    match cmd {
+        Command::FileNew => {
+            if settle(state, app) {
+                open(Open::default());
+            }
+        }
+        Command::FileOpen => {
+            if !settle(state, app) {
+                return;
+            }
+            let dialog = scenario_dialog(&state.borrow().doc);
+            let Some(path) = dialog.pick_file() else {
+                return;
+            };
+            match files::read_scenario(&path) {
+                Ok(s) => open(Open {
+                    scenario: Some(s),
+                    path: Some(path),
+                    ..Open::default()
+                }),
+                Err(e) => app.set_error(e.into()),
+            }
+        }
+        Command::FileSave => {
+            save(state, app, false);
+        }
+        Command::FileSaveAs => {
+            save(state, app, true);
+        }
+        Command::FileResimulate => {
+            let (scenario, source, dialog, build) = {
+                let s = state.borrow();
+                let Some(scenario) = s.doc.scenario.clone().filter(|_| s.doc.read_only.is_some())
+                else {
+                    app.set_error(
+                        "This scenario was made with this build; it runs as it is.".into(),
+                    );
+                    return;
+                };
+                (
+                    scenario,
+                    s.doc.path.clone(),
+                    scenario_dialog(&s.doc),
+                    s.build.clone(),
+                )
+            };
+            let stem = source
+                .as_deref()
+                .and_then(Path::file_stem)
+                .map_or_else(|| "scenario".into(), |n| n.to_string_lossy().into_owned());
+            let Some(path) = dialog
+                .set_file_name(format!("{stem}-{}.toml", build.engine.replace('+', "-")))
+                .save_file()
+            else {
+                return;
+            };
+            if source.as_deref() == Some(path.as_path()) {
+                app.set_error(
+                    "Re-simulating writes a new file and never changes the original.".into(),
+                );
+                return;
+            }
+            let copy = scenario.resimulated(&build.engine, &build.pack_hash);
+            match files::write_atomic(&path, &copy.to_toml()) {
+                Ok(()) => open(Open {
+                    scenario: Some(copy),
+                    path: Some(path),
+                    ..Open::default()
+                }),
+                Err(e) => app.set_error(e.into()),
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Requests a redraw from any thread.
@@ -203,6 +478,11 @@ struct State {
     runner: Runner<View>,
     /// The branch session's thread; its snapshots fill the branch manager.
     branches: Host,
+    /// The open scenario as last published, and where it was saved.
+    doc: Document,
+    autosave: Option<Autosave>,
+    settings: Option<Settings>,
+    build: Build,
     pack: PathBuf,
     /// The issue URL and bundle folder of the halt on show.
     halt: Option<(String, PathBuf)>,
@@ -215,6 +495,13 @@ struct State {
     last_frame: Option<Instant>,
     /// The branch and cursor the map last followed.
     followed: Option<(String, u32)>,
+    /// The branch against its parent at the branch cursor, the effects job, the last request
+    /// sent to it and its newest result (W2).
+    pairing: Option<Pairing>,
+    cursor: u32,
+    effects: Job,
+    requested: Option<Request>,
+    diff: Option<effects::Diff>,
 }
 
 impl State {
@@ -264,14 +551,73 @@ impl State {
         self.costs.as_ref()
     }
 
+    /// The difference-map request for the current mode and branch cursor, when it is on.
+    fn difference(&self, app: &AppWindow) -> Option<Request> {
+        (app.get_difference() && self.mode.moves()).then_some(())?;
+        Some(Request {
+            pairing: self.pairing.clone()?,
+            mode: self.mode,
+            ticks: self.cursor,
+            provinces: self.provinces.len(),
+        })
+    }
+
+    /// The difference map for `request` once the job has it; until then, a request to the job
+    /// and an empty map saying what runs.
+    fn paint_difference(&mut self, request: Request) -> modes::Painted {
+        let p = &request.pairing;
+        let title = format!("{} minus {}", p.branch, p.baseline);
+        if let Some(d) = self.diff.as_ref().filter(|d| d.request == request) {
+            let cells: Vec<Option<Cell>> = d
+                .effects
+                .iter()
+                .map(|e| {
+                    e.map(|e| Cell {
+                        mean: e.interval.mean,
+                        sign_share: e.sign_share,
+                    })
+                })
+                .collect();
+            let mut painted = diffmap::paint(&cells, &format!("{}, {title}", d.title), d.unit);
+            painted.note = format!(
+                "{} Tick {}, {} members.",
+                painted.note,
+                request.ticks,
+                p.seeds.len()
+            );
+            return painted;
+        }
+        let note = format!(
+            "Running {} members of both branches to tick {}.",
+            p.seeds.len(),
+            request.ticks
+        );
+        if self.requested.as_ref() != Some(&request) {
+            self.effects.send(request.clone());
+            self.requested = Some(request);
+        }
+        modes::Painted {
+            title,
+            fill: vec![[0x9a, 0x9a, 0x96, 255]; self.provinces.len()],
+            legend: Vec::new(),
+            note,
+        }
+    }
+
     /// Recolours the map for the current mode and refreshes the legend.
     fn paint(&mut self, app: &AppWindow) {
         zone!("paint");
         let costs = (self.mode == Mode::Cost)
             .then(|| self.costs().map(|c| &c.cost[..]))
             .flatten();
-        let painted = modes::paint(self.mode, &self.provinces, costs, self.current.as_ref());
-        if self.mode.moves() {
+        let difference = self.difference(app);
+        let painted = match difference.clone() {
+            Some(request) => self.paint_difference(request),
+            None => modes::paint(self.mode, &self.provinces, costs, self.current.as_ref()),
+        };
+        if difference.is_some() {
+            self.next_fill = None;
+        } else if self.mode.moves() {
             self.next_fill = self
                 .next
                 .as_ref()
@@ -316,6 +662,11 @@ impl State {
         {
             rows.extend(inspect::economy(v, i, &clock::date(v.tick, 0)));
         }
+        if let Some(request) = self.difference(app)
+            && let Some(d) = self.diff.as_ref().filter(|d| d.request == request)
+        {
+            rows.extend(effects::rows(d, p as usize));
+        }
         app.set_inspector_title(self.provinces.name[p as usize].clone().into());
         app.set_inspector(model(
             rows.into_iter()
@@ -356,6 +707,7 @@ impl State {
             .replace(now)
             .map_or(0.0, |t| now.duration_since(t).as_secs_f64());
         self.show_branches(app);
+        self.show_difference(app);
         let mut changed = self.pull(app);
         let mut crossed = self.clock.advance(seconds, self.next.is_some());
         if self.stepping && self.next.is_some() {
@@ -374,11 +726,12 @@ impl State {
         if crossed && self.selected.is_some() {
             self.inspect(app);
         }
-        self.style.mix = if self.mode.moves() && self.next.is_some() {
-            self.clock.fraction as f32
-        } else {
-            0.0
-        };
+        self.style.mix =
+            if self.mode.moves() && self.next.is_some() && self.difference(app).is_none() {
+                self.clock.fraction as f32
+            } else {
+                0.0
+            };
         let ready = self.current.is_some();
         app.set_running(ready);
         let date = if ready {
@@ -400,7 +753,17 @@ impl State {
 
     /// Shows the newest branch snapshot, if one arrived.
     fn show_branches(&mut self, app: &AppWindow) {
-        let Some(Snapshot {
+        let Some(snap) = self.branches.latest() else {
+            return;
+        };
+        self.doc.update(&snap);
+        if let Some(Err(e)) = self.autosave.as_mut().map(|a| a.record(&self.doc)) {
+            app.set_error(format!("autosave: {e}").into());
+        }
+        remember(self.settings.as_mut(), &self.doc, app);
+        app.set_document(document_title(&self.doc).into());
+        app.set_read_only(self.doc.read_only.is_some());
+        let Snapshot {
             branch,
             cursor,
             rows,
@@ -408,10 +771,19 @@ impl State {
             hash,
             view,
             error,
-        }) = self.branches.latest()
-        else {
-            return;
-        };
+            pairing,
+            ..
+        } = snap;
+        app.set_can_difference(pairing.is_some());
+        if pairing.is_none() {
+            app.set_difference(false);
+        }
+        let moved = self.pairing != pairing || self.cursor != cursor;
+        self.pairing = pairing;
+        self.cursor = cursor;
+        if moved && self.difference(app).is_some() {
+            self.paint(app);
+        }
         app.set_branch_rows(model(
             rows.into_iter()
                 .map(|r| BranchRow {
@@ -445,6 +817,29 @@ impl State {
             self.paint(app);
             if self.selected.is_some() {
                 self.inspect(app);
+            }
+        }
+    }
+
+    /// Shows the effects job's newest result when it is for the map on show.
+    fn show_difference(&mut self, app: &AppWindow) {
+        match self.effects.latest() {
+            None => {}
+            Some(Ok(d)) => {
+                let shown = self.difference(app).is_some_and(|r| r == d.request);
+                self.diff = Some(d);
+                if shown {
+                    self.paint(app);
+                    if self.selected.is_some() {
+                        self.inspect(app);
+                    }
+                }
+            }
+            Some(Err(e)) => {
+                app.set_error(format!("The difference map could not run: {e}").into());
+                app.set_difference(false);
+                self.requested = None;
+                self.paint(app);
             }
         }
     }
@@ -486,6 +881,14 @@ impl State {
         app.set_halt_folder(folder.display().to_string().into());
         app.set_halt_open(true);
         self.halt = Some((halt::issue_url(halt), folder));
+    }
+
+    /// The UI scale setting (ADR 0221): type, spacing and map labels.
+    fn set_ui_scale(&mut self, app: &AppWindow, scale: f64) {
+        self.ui_scale = scale;
+        self.labelled = None;
+        app.global::<Tokens>().set_scale(scale as f32);
+        app.window().request_redraw();
     }
 
     fn execute(&mut self, app: &AppWindow, cmd: Command) {
@@ -534,6 +937,12 @@ impl State {
                     *cam = Camera::fit(v[0], v[1]);
                 }
             }
+            // Run by `file_command`, outside the state borrow.
+            Command::FileNew
+            | Command::FileOpen
+            | Command::FileSave
+            | Command::FileSaveAs
+            | Command::FileResimulate => return,
         }
         self.place_labels();
         // Keep the frame clock from counting the paused time.
@@ -558,17 +967,17 @@ fn mode(app: &AppWindow) -> Mode {
     }
 }
 
-/// Shows the first-run screen over the repository's pack sources and cache. `CETERIS_SETUP`
+/// Shows the first-run screen over the repository's pack sources and cache, also when the pack on
+/// disk has another format (a rebuild from the cache). `CETERIS_SETUP`
 /// shows it over a built pack; `CETERIS_SETUP=fixture` shows the fixture rows instead.
 fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let win = SetupWindow::new()?;
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
-    let built = pack_dir().join("web/provinces.fill").exists();
     let first = if std::env::var_os("CETERIS_SETUP").is_some_and(|v| v == "fixture") {
         setup::fixture()
     } else {
-        setup::Setup::load(&root, built)?
+        setup::Setup::load(&root, pack_format(&pack_dir()))?
     };
     let state = Rc::new(RefCell::new(first));
     let paint = {
@@ -623,7 +1032,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "profile")]
     tracy_client::Client::start();
     let pack = pack_dir();
-    if std::env::var_os("CETERIS_SETUP").is_some() || !pack.join("web/provinces.fill").exists() {
+    if std::env::var_os("CETERIS_SETUP").is_some()
+        || !pack.join("web/provinces.fill").exists()
+        || pack_format(&pack).as_deref() != Some(ceteris_geo::pack::PACK_FORMAT)
+    {
         return run_setup();
     }
     let dir = pack.join("web");
@@ -664,6 +1076,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.set_error(e.into());
     }
     let freight = Freight::spawn(pack.clone(), provinces.id.clone(), waker(&app));
+    let effects = Job::spawn(
+        {
+            let pack = pack.clone();
+            move || inputs(&pack)
+        },
+        waker(&app),
+    );
     let runner = Runner::spawn(
         4,
         {
@@ -679,10 +1098,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         waker(&app),
     );
+    let build = Build {
+        engine: ceteris_run::engine_id(),
+        pack_hash: ceteris_pack::manifest::pack_hash(&pack)?,
+        pack: pack.clone(),
+    };
+    let autosave = match Autosave::default_dir().map(|d| Autosave::open(&d)) {
+        Some(Ok(a)) => Some(a),
+        Some(Err(e)) => {
+            app.set_error(format!("autosave is off: {e}").into());
+            None
+        }
+        None => None,
+    };
+    let settings = match Settings::default_path().map(|p| Settings::load(&p)) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(e)) => {
+            app.set_error(format!("settings are not saved this session: {e}").into());
+            None
+        }
+        None => None,
+    };
+    let first = first_document(&app, autosave.as_ref(), settings.as_ref());
     let branches = Host::spawn(
+        first,
         {
-            let pack = pack.clone();
-            move || branch_session(&pack)
+            let build = build.clone();
+            let economy = OnceLock::new();
+            move |s| branch_session(&build, &economy, s)
         },
         {
             let layout = OnceLock::new();
@@ -726,6 +1169,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bench,
         runner,
         branches,
+        doc: Document::default(),
+        autosave,
+        settings,
+        build,
         pack,
         halt: None,
         clock: Clock::default(),
@@ -734,7 +1181,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stepping: false,
         last_frame: None,
         followed: None,
+        pairing: None,
+        cursor: 0,
+        effects,
+        requested: None,
+        diff: None,
     }));
+    let saved_scale = state.borrow().settings.as_ref().map(Settings::ui_scale);
+    match saved_scale {
+        Some(Ok(Some(scale))) => state.borrow_mut().set_ui_scale(&app, scale),
+        Some(Err(e)) => app.set_error(e.into()),
+        _ => {}
+    }
     state.borrow_mut().paint(&app);
 
     let s = state.clone();
@@ -821,18 +1279,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_ui_scale(move |scale| {
         let Some(app) = weak.upgrade() else { return };
         let mut s = s.borrow_mut();
-        s.ui_scale = f64::from(scale);
-        s.labelled = None;
-        app.global::<Tokens>().set_scale(scale);
-        app.window().request_redraw();
+        s.set_ui_scale(&app, f64::from(scale));
+        if let Some(Err(e)) = s
+            .settings
+            .as_mut()
+            .map(|t| t.set_ui_scale(f64::from(scale)))
+        {
+            app.set_error(format!("settings: {e}").into());
+        }
     });
 
     let s = state.clone();
     let weak = app.as_weak();
     app.on_command(move |name| {
         let Some(app) = weak.upgrade() else { return };
-        if let Some(cmd) = commands::by_name(&name) {
-            s.borrow_mut().execute(&app, cmd);
+        match commands::by_name(&name) {
+            Some(cmd) if cmd.is_file() => file_command(&s, &app, cmd),
+            Some(cmd) => s.borrow_mut().execute(&app, cmd),
+            None => {}
         }
     });
 
@@ -849,8 +1313,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(cmd) = commands::lookup(&chord) else {
             return false;
         };
-        s.borrow_mut().execute(&app, cmd);
+        if cmd.is_file() {
+            // Dialogs run their own event loop: the state is not borrowed across them.
+            let (s, app) = (s.clone(), app.as_weak());
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                app.upgrade().inspect(|a| file_command(&s, a, cmd));
+            });
+        } else {
+            s.borrow_mut().execute(&app, cmd);
+        }
         true
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.window().on_close_requested(move || {
+        let Some(app) = weak.upgrade() else {
+            return slint::CloseRequestResponse::HideWindow;
+        };
+        if !settle(&s, &app) {
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
+        if let Some(Err(e)) = s.borrow_mut().autosave.as_mut().map(Autosave::close) {
+            eprintln!("autosave: {e}");
+        }
+        slint::CloseRequestResponse::HideWindow
     });
 
     app.global::<Pedia>()

@@ -51,6 +51,10 @@ pub struct HalfLife {
     pub no_response: usize,
     /// Markets whose gap did not decay monotonically ([`half_life`] gave `None`).
     pub non_decaying: usize,
+    /// kappa1: the half-life of every market the median is over, for pooling over members.
+    pub lives: Vec<f64>,
+    /// kappa2: the gap of every shocked market by month, for pooling over members.
+    pub gaps: Vec<Vec<f64>>,
 }
 
 /// A run forked at the window's start: the baseline sim and its snapshot, from which every
@@ -134,7 +138,17 @@ fn shiftable(w: &EconWorld, country: usize) -> Vec<usize> {
         .collect()
 }
 
-fn median(mut v: Vec<f64>) -> Option<f64> {
+/// The half-life of the per-month median of `gaps` (month rows, one column per market): the
+/// kappa2 statistic of ADR 0425, also over the markets of several members pooled (ADR 0434).
+pub fn median_gap_half_life(gaps: &[Vec<f64>]) -> Option<f64> {
+    let series: Vec<f64> = gaps
+        .iter()
+        .map(|row| median(row.clone()).unwrap_or(0.0))
+        .collect();
+    half_life(&series)
+}
+
+pub(crate) fn median(mut v: Vec<f64>) -> Option<f64> {
     if v.is_empty() {
         return None;
     }
@@ -204,9 +218,11 @@ pub fn price_half_life(
     }
     Ok(HalfLife {
         markets: lives.len(),
-        median: median(lives),
+        median: median(lives.clone()),
         no_response,
         non_decaying,
+        lives,
+        gaps: Vec::new(),
     })
 }
 
@@ -254,16 +270,18 @@ pub fn inventory_half_life(
     let (mut base, mut shocked) = (Vec::new(), Vec::new());
     fork.run(&[], |w| gaps(w, &mut base))?;
     fork.run(&shocks, |w| gaps(w, &mut shocked))?;
-    let series: Vec<f64> = shocked
+    let gaps: Vec<Vec<f64>> = shocked
         .iter()
         .zip(&base)
-        .map(|(s, b)| median(s.iter().zip(b).map(|(s, b)| s - b).collect()).unwrap_or(0.0))
+        .map(|(s, b)| s.iter().zip(b).map(|(s, b)| s - b).collect())
         .collect();
-    let median = half_life(&series);
+    let median = median_gap_half_life(&gaps);
     Ok(HalfLife {
         markets: watched.len(),
         non_decaying: usize::from(median.is_none() && !watched.is_empty()),
         median,
         no_response: 0,
+        lives: Vec::new(),
+        gaps,
     })
 }

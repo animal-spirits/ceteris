@@ -12,9 +12,10 @@ adds no kernel (ADR 0353 does not apply). No crate but `ceteris-cli` depends on 
 build and calibration cannot link a held-out reader (RFC 0314 D2, option C as the end state).
 Scores are report-only until P9 (RFC 0314 D3): a miss is a row in the report, never an error.
 
-Not here yet: real-time vintages per rolling origin (ADR 0052), the sealed 2019-2024 gate flag
-and Monte Carlo standard errors (ADR 0107), benchmarks and the log score. Both ADRs are
-proposed; their status RFC is P9 Branch 0 (#223).
+Real-time vintages (ADR 0052 as amended by ADRs 0460 to 0462, RFC 0390), the sealed
+2019-2024 gate flag and Monte Carlo standard errors (ADR 0107) are here; both ADRs are accepted
+(RFC 0375). Not here yet: benchmarks and the log score; origin packs from real-time vintages are
+built in the pack pipeline (#226).
 
 ## State components
 
@@ -36,8 +37,29 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   (2 / alpha) (y - u)^+`, `alpha = 1 - level`. **Coverage**: share of values inside their band,
   bounds included.
 - **PIT**: mid-rank, `(#{x < y} + #{x = y} / 2) / m`.
+- **Vintages** (`vintage`). A series is every release `(period, released, value)`, read from a
+  CSV with header `period,released,value`; two releases of one period on one date are refused.
+  `as_of(origin)` gives each period's last release dated on or before the origin (ADR 0462);
+  `outcome(period)` gives the first release, scored, and the latest, reported (ADR 0460).
+- **Sealed window** (`sealed`, ADR 0107). A period in 2019 to 2024 is refused by `as_of` and
+  `outcome` without a `SealedGate`; `SealedGate::open` is the only constructor and first writes
+  `### Sealed gate: <gate> (<date>)` at the top of the changelog's Unreleased section.
+- **Monte Carlo error** (`metrics`, ADR 0107). Probability: `sqrt(p (1 - p) / K)`. Any other
+  statistic: batch means, the statistic on 8 batches of K/8 members in seed order,
+  `sd(batch values) / sqrt(8)`, K a multiple of 8.
 - **T0 checks** (RFC 0314 D3): per-country ratio model/data in `[1/1.5, 1.5]` for at least 70%
   of countries, with median, p10 and p90; Spearman on mid-ranks at least 0.7; log RMSE reported.
+- **IO check** (`t0::io_check`, #500): per economy named by both, the foreign share of the use
+  of the traded goods 0 to 6 (intermediate and final, `1 - home / total`, the pack's
+  `HomeUse`) takes the ratio check; input coefficients `io[k][g]` (`CountryIo::io`), pooled over
+  paired economies where both are finite, take Spearman. It passes when both pass.
+- **MRIO reader** (`mrio`): a WIOD 2013 layout table (35 sectors `c1` to `c35`, final demand
+  `F1` to `F5` per economy) summed onto the 10 goods. Labels are found, not taken at fixed
+  offsets: the header row is the first with all 35 sector codes, economy labels carry across
+  their block and down their rows, rows without a sector code are skipped, and a sheet without
+  the header is refused. Mining (`c2`) counts in full for goods 1 and 2, as in the SEA reader.
+  Output of a sector is its row sum over the intermediate and final columns. ADB economy codes
+  that are not ISO map through `mrio::ADB_ISO`.
 
 ## System order
 
@@ -49,7 +71,9 @@ n/a: no systems.
 |---|---|---|---|
 | One reader | No crate but `ceteris-cli` depends on `ceteris-score` | exact | `tests/heldout.rs` |
 | Register | Every held-out file in `validation.toml` resolves; a pack source is refused | exact | `tests/heldout.rs` |
-| Order-free | Metrics sort members before summing, so member order does not change a score | exact | construction |
+| Order-free | Metrics sort members before summing, so member order does not change a score; batch means take seed order by design | exact | construction |
+| No look-ahead | A run from an origin reads no release dated after it | exact | `tests/vintage.rs` |
+| Sealed | No 2019-2024 value is read without a gate whose opening is in the changelog | exact | `tests/vintage.rs` |
 
 ## Parameters
 
@@ -66,11 +90,23 @@ Pass numbers fixed before the first run.
 - `crps_of_a_uniform_ensemble_matches_the_closed_form`: 2000 grid members, within 1e-4.
 - Quantile, interval score, coverage (90% band covers 0.9 within 0.01), PIT, ratio check at 70%,
   Spearman with ties, log RMSE: exact or within 1e-12 of hand values.
+- MRIO and IO check (`tests/mrio.rs`): a two-economy table in the ADB layout gives the hand
+  values of uses and coefficients exactly; a sheet without sector codes and a sector row
+  before any economy are refused; a table against itself passes with ratio 1 and Spearman 1.
 - Register: refusals for a non-validation source, an H file without pre-registration, a file
   outside `validation.toml`, a moved digest and a missing file; R is never independent; a miss
   renders as a row.
+- `a_2010_origin_forecast_reads_only_data_released_by_then`: 2008 as revised by October 2009,
+  nothing later; a release on the origin day counts; first and latest outcome.
+- `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`:
+  every sealed year refused as outcome and as origin input; the entry text exact.
+- `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`: p = 0.3, K = 32, 20 000
+  replications; mean reported SE within 10% of the empirical sd, binomial and batch means.
 
 ## Open questions
 
+- ADB MRIO's real file is not yet pinned (#758; its hosts are not reachable from the cloud
+  sessions): the reader's layout, the economy codes and the 62-economy grid are verified at the
+  first owner-side fetch.
 - Which benchmarks (random walk, AR(1), small VAR, IMF WEO, ViEWS) land in this crate and which
   run outside it (BeforeIT.jl is AGPL and never embedded).
