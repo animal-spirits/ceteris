@@ -31,6 +31,10 @@ pub struct Config {
     pub patience: usize,
     /// Epochs at most.
     pub max_epochs: usize,
+    /// Sd of the Gaussian error added to each simulated summary before training, the
+    /// Kennedy-O'Hagan scale `sqrt(V_obs + V_md)` of each target (`Target::scale`); empty for
+    /// none.
+    pub noise: Vec<f64>,
     /// Seed of every stream.
     pub seed: u64,
 }
@@ -46,6 +50,7 @@ impl Default for Config {
             validation: 0.1,
             patience: 20,
             max_epochs: 1000,
+            noise: Vec::new(),
             seed: 0,
         }
     }
@@ -132,11 +137,20 @@ where
             let mut s = stream(cfg.seed, NPE, 0, i as u32);
             let u: Vec<f64> = (0..d).map(|_| s.uniform()).collect();
             let theta = prior.from_unit(&u);
-            let x = simulate(&theta, &mut stream(cfg.seed, NPE, 1, i as u32));
+            let mut x = simulate(&theta, &mut stream(cfg.seed, NPE, 1, i as u32));
+            let mut e = stream(cfg.seed, NPE, 4, i as u32);
+            for (v, sd) in x.iter_mut().zip(&cfg.noise) {
+                *v += sd * e.normal();
+            }
             (theta, x)
         })
         .collect();
     let width = sims[0].1.len();
+    if !cfg.noise.is_empty()
+        && (cfg.noise.len() != width || cfg.noise.iter().any(|s| !(*s >= 0.0 && s.is_finite())))
+    {
+        return Err(format!("noise needs {width} finite sds of 0 or more"));
+    }
     if let Some(i) = sims
         .iter()
         .position(|(_, x)| x.len() != width || x.iter().any(|v| !v.is_finite()))

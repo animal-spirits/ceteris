@@ -200,6 +200,10 @@ correction since the proposal is the prior).
   lower held-out loss, or at 1000, and keeps the weights of the lowest. Initial weights: Glorot
   uniform from stage 2, biases 0. Defaults are the `sbi` package's for its MDN: two hidden layers
   of 50, 10 components, rate 5e-4.
+- **Discrepancy** (ADR 0494). With `noise`, each simulated summary `k` gains a Gaussian error of sd
+  `sqrt(V_obs,k + V_md,k)` (`Target::scale`, the ABC distance scale) before standardising, drawn
+  from stage 4, index `i`: the posterior is then the Kennedy-O'Hagan one with that known
+  discrepancy (ADR 0053's robust variant).
 - **Draws.** From the mixture at `x`, mapped back to parameter units; draws outside the prior box
   are rejected, and fewer than 1 in 1000 inside is an error.
 
@@ -336,9 +340,17 @@ sqrt 2)`, correlation `-1 / sqrt 2` away from the edges. Training: 5000 simulati
   each coordinate.
 - `npe_reproduces_across_runs_and_thread_counts`: digest and draws equal on 1 and 4 threads.
 
+- `npe_with_discrepancy_noise_widens_to_the_known_posterior`: the toy with `noise` 0.4 per
+  summary; posterior sd `(0.5, 0.5 sqrt 2)`; the same five points and bounds as above.
+- `discrepancy_noise_restores_calibration_under_misspecification`: data from the toy plus an
+  unmodelled N(0, 0.4^2) error per summary, `R = 300`, `L = 99`, `B = 20`. NPE with `noise` 0.4:
+  p at least 0.01 in each coordinate. NPE without it: p below 1e-3 in each coordinate.
+
 First run (2026-11-30): training stopped at epoch 160, best 139. Mean errors 0.02 to 0.20
 posterior sd (largest at (-1.5, 0.5)), sd ratios 0.91 to 1.06, correlations -0.69 to -0.74; SBC
-p 0.403 and 0.020, the second near its bound.
+p 0.403 and 0.020, the second near its bound. With `noise` 0.4: stopped at epoch 234, best 213;
+mean errors 0.00 to 0.09 posterior sd, sd ratios 0.88 to 1.10, correlations -0.68 to -0.75. Under
+the unmodelled error, SBC p 0.134 and 0.094 with `noise`, 1.3e-29 and 3.3e-29 without.
 
 Branch A (#227):
 
