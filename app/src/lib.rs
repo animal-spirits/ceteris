@@ -9,6 +9,7 @@ pub mod commands;
 pub mod diffmap;
 pub mod econ;
 pub mod fan;
+pub mod files;
 pub mod fill;
 pub mod freight;
 pub mod halt;

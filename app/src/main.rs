@@ -11,6 +11,7 @@ use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
 use ceteris_app::econ::{self, View};
+use ceteris_app::files::{self, Autosave, Document};
 use ceteris_app::fill::Fill;
 use ceteris_app::freight::{Costs, Freight};
 use ceteris_app::halt;
@@ -23,7 +24,7 @@ use ceteris_app::session::Session;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
 use ceteris_app::web::{Counties, Provinces};
-use ceteris_app::workbench::{self, Host, Snapshot};
+use ceteris_app::workbench::{self, Host, Open, Snapshot};
 use ceteris_app::zone;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
@@ -68,27 +69,47 @@ fn econ(dir: &Path) -> Result<Sim<EconWorld>, String> {
     inputs(dir).map(world)
 }
 
-/// The branch session over the pack: the scenario file named by `CETERIS_SCENARIO`, else a new
-/// one with a single root branch, both pinned to this engine and pack. A scenario made with
-/// another engine or pack does not run: the banner names both builds (ADR 0211, RFC 0383).
-fn branch_session(pack: &Path) -> Result<Session, String> {
-    let engine = ceteris_run::engine_id();
-    let pack_hash = ceteris_pack::manifest::pack_hash(pack)?;
-    let scenario = match std::env::var_os("CETERIS_SCENARIO") {
-        Some(file) => {
-            let text = std::fs::read_to_string(&file)
-                .map_err(|e| format!("{}: {e}", Path::new(&file).display()))?;
-            let mut s = Scenario::parse(&text).map_err(|e| e.to_string())?;
-            s.pin(&engine, &pack_hash).map_err(|m| m.to_string())?;
-            s
-        }
-        None => ceteris_run::commands::new_scenario(&pack_hash, &engine, vec![1]),
+/// The build a branch session runs on: this engine and the pack's hash (ADR 0439).
+#[derive(Clone)]
+struct Build {
+    pack: PathBuf,
+    engine: String,
+    pack_hash: String,
+}
+
+/// The branch session for `scenario` (None for a new one with a single root branch), pinned to
+/// this build. A scenario made with another engine or pack does not run: it opens read-only
+/// and the banner names both builds (ADR 0440). The economy loads once, on the first session
+/// that runs.
+fn branch_session(
+    build: &Build,
+    economy: &OnceLock<Arc<EconInputs>>,
+    scenario: Option<Scenario>,
+) -> Result<Session, String> {
+    let Build {
+        pack,
+        engine,
+        pack_hash,
+    } = build;
+    let scenario = match scenario {
+        Some(mut s) => match s.pin(engine, pack_hash) {
+            Ok(()) => s,
+            Err(m) => return Ok(Session::read_only(s, m.to_string())),
+        },
+        None => ceteris_run::commands::new_scenario(pack_hash, engine, vec![1]),
     };
     let seed = Seed(*scenario.seeds.first().ok_or("the scenario has no seed")?);
-    let inputs = inputs(pack)?;
-    let root = workbench::cache_root(&engine);
+    let inputs = match economy.get() {
+        Some(i) => i.clone(),
+        None => {
+            let loaded = inputs(pack)?;
+            economy.get_or_init(|| loaded).clone()
+        }
+    };
+    let root = workbench::cache_root(engine);
     // Opened once here so a store that cannot open is reported; the closure reopens it per fork.
-    ChunkStore::open(&root, &engine).map_err(|e| e.to_string())?;
+    ChunkStore::open(&root, engine).map_err(|e| e.to_string())?;
+    let engine = engine.clone();
     Ok(Session::new(scenario, move |s| {
         let store = ChunkStore::open(&root, &engine).expect("opened above");
         let inputs = inputs.clone();
@@ -100,6 +121,212 @@ fn branch_session(pack: &Path) -> Result<Session, String> {
             store,
         )
     }))
+}
+
+/// The window title's document part: the file name, with a star while unsaved.
+fn document_title(doc: &Document) -> String {
+    match (doc.scenario.is_some(), doc.dirty()) {
+        (false, _) => String::new(),
+        (true, true) => format!("*{}", doc.name()),
+        (true, false) => doc.name(),
+    }
+}
+
+/// The document the app starts on: the scenario file named by `CETERIS_SCENARIO`, else the
+/// unsaved work a session that did not end cleanly left in the autosave ring, else a new one.
+fn first_document(app: &AppWindow, autosave: Option<&Autosave>) -> Open {
+    if let Some(file) = std::env::var_os("CETERIS_SCENARIO").map(PathBuf::from) {
+        match files::read_scenario(&file) {
+            Ok(s) => {
+                return Open {
+                    scenario: Some(s),
+                    path: Some(file),
+                    ..Open::default()
+                };
+            }
+            Err(e) => app.set_error(e.into()),
+        }
+        return Open::default();
+    }
+    match autosave.map(Autosave::pending) {
+        Some(Ok(Some((scenario, entry)))) => {
+            let name = entry
+                .source
+                .as_deref()
+                .and_then(Path::file_name)
+                .map_or_else(
+                    || "an untitled scenario".into(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+            app.set_error(
+                format!("Restored unsaved changes to {name} from the autosave. Save to keep them.")
+                    .into(),
+            );
+            Open {
+                scenario: Some(scenario),
+                path: entry.source,
+                restored: true,
+                at: Some((entry.branch, entry.cursor)),
+            }
+        }
+        Some(Err(e)) => {
+            app.set_error(format!("the autosave could not be read: {e}").into());
+            Open::default()
+        }
+        _ => Open::default(),
+    }
+}
+
+fn scenario_dialog(doc: &Document) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().add_filter("Ceteris scenario", &["toml"]);
+    match doc.path.as_deref().and_then(Path::parent) {
+        Some(dir) => dialog.set_directory(dir),
+        None => dialog,
+    }
+}
+
+/// Saves the document to its file, or to one the user picks when it has none or `pick`; false
+/// if the user cancelled or the write failed (the banner says why).
+fn save(state: &Rc<RefCell<State>>, app: &AppWindow, pick: bool) -> bool {
+    let (path, dialog, name) = {
+        let s = state.borrow();
+        (s.doc.path.clone(), scenario_dialog(&s.doc), s.doc.name())
+    };
+    let path = match path.filter(|_| !pick) {
+        Some(p) => p,
+        None => match dialog
+            .set_file_name(format!("{}.toml", name.trim_end_matches(".toml")))
+            .save_file()
+        {
+            Some(p) => p,
+            None => return false,
+        },
+    };
+    let mut guard = state.borrow_mut();
+    let s = &mut *guard;
+    let result = s
+        .doc
+        .save(&path)
+        .and_then(|()| s.autosave.as_mut().map_or(Ok(()), |a| a.record(&s.doc)));
+    app.set_document(document_title(&s.doc).into());
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            app.set_error(e.into());
+            false
+        }
+    }
+}
+
+/// Asks to save unsaved changes before they would be lost; false if the user cancelled.
+fn settle(state: &Rc<RefCell<State>>, app: &AppWindow) -> bool {
+    let (dirty, name) = {
+        let s = state.borrow();
+        (s.doc.dirty(), s.doc.name())
+    };
+    if !dirty {
+        return true;
+    }
+    let (yes, no) = ("Save".to_owned(), "Don't Save".to_owned());
+    let answer = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
+        .set_title("Unsaved changes")
+        .set_description(format!(
+            "Save the changes to {name}? Unsaved changes are lost."
+        ))
+        .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
+            yes.clone(),
+            no.clone(),
+            "Cancel".into(),
+        ))
+        .show();
+    match answer {
+        rfd::MessageDialogResult::Custom(c) if c == yes => save(state, app, false),
+        rfd::MessageDialogResult::Custom(c) if c == no => true,
+        rfd::MessageDialogResult::Yes => save(state, app, false),
+        rfd::MessageDialogResult::No => true,
+        _ => false,
+    }
+}
+
+/// The File menu (ADR 0211): New, Open, Save, Save As, and Re-simulate for a scenario from
+/// another build (ADR 0440).
+fn file_command(state: &Rc<RefCell<State>>, app: &AppWindow, cmd: Command) {
+    let open = |o: Open| state.borrow().branches.open(o);
+    match cmd {
+        Command::FileNew => {
+            if settle(state, app) {
+                open(Open::default());
+            }
+        }
+        Command::FileOpen => {
+            if !settle(state, app) {
+                return;
+            }
+            let dialog = scenario_dialog(&state.borrow().doc);
+            let Some(path) = dialog.pick_file() else {
+                return;
+            };
+            match files::read_scenario(&path) {
+                Ok(s) => open(Open {
+                    scenario: Some(s),
+                    path: Some(path),
+                    ..Open::default()
+                }),
+                Err(e) => app.set_error(e.into()),
+            }
+        }
+        Command::FileSave => {
+            save(state, app, false);
+        }
+        Command::FileSaveAs => {
+            save(state, app, true);
+        }
+        Command::FileResimulate => {
+            let (scenario, source, dialog, build) = {
+                let s = state.borrow();
+                let Some(scenario) = s.doc.scenario.clone().filter(|_| s.doc.read_only.is_some())
+                else {
+                    app.set_error(
+                        "This scenario was made with this build; it runs as it is.".into(),
+                    );
+                    return;
+                };
+                (
+                    scenario,
+                    s.doc.path.clone(),
+                    scenario_dialog(&s.doc),
+                    s.build.clone(),
+                )
+            };
+            let stem = source
+                .as_deref()
+                .and_then(Path::file_stem)
+                .map_or_else(|| "scenario".into(), |n| n.to_string_lossy().into_owned());
+            let Some(path) = dialog
+                .set_file_name(format!("{stem}-{}.toml", build.engine.replace('+', "-")))
+                .save_file()
+            else {
+                return;
+            };
+            if source.as_deref() == Some(path.as_path()) {
+                app.set_error(
+                    "Re-simulating writes a new file and never changes the original.".into(),
+                );
+                return;
+            }
+            let copy = scenario.resimulated(&build.engine, &build.pack_hash);
+            match files::write_atomic(&path, &copy.to_toml()) {
+                Ok(()) => open(Open {
+                    scenario: Some(copy),
+                    path: Some(path),
+                    ..Open::default()
+                }),
+                Err(e) => app.set_error(e.into()),
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Requests a redraw from any thread.
@@ -206,6 +433,10 @@ struct State {
     runner: Runner<View>,
     /// The branch session's thread; its snapshots fill the branch manager.
     branches: Host,
+    /// The open scenario as last published, and where it was saved.
+    doc: Document,
+    autosave: Option<Autosave>,
+    build: Build,
     pack: PathBuf,
     /// The issue URL and bundle folder of the halt on show.
     halt: Option<(String, PathBuf)>,
@@ -403,7 +634,16 @@ impl State {
 
     /// Shows the newest branch snapshot, if one arrived.
     fn show_branches(&mut self, app: &AppWindow) {
-        let Some(Snapshot {
+        let Some(snap) = self.branches.latest() else {
+            return;
+        };
+        self.doc.update(&snap);
+        if let Some(Err(e)) = self.autosave.as_mut().map(|a| a.record(&self.doc)) {
+            app.set_error(format!("autosave: {e}").into());
+        }
+        app.set_document(document_title(&self.doc).into());
+        app.set_read_only(self.doc.read_only.is_some());
+        let Snapshot {
             branch,
             cursor,
             rows,
@@ -411,10 +651,8 @@ impl State {
             hash,
             view,
             error,
-        }) = self.branches.latest()
-        else {
-            return;
-        };
+            ..
+        } = snap;
         app.set_branch_rows(model(
             rows.into_iter()
                 .map(|r| BranchRow {
@@ -537,6 +775,12 @@ impl State {
                     *cam = Camera::fit(v[0], v[1]);
                 }
             }
+            // Run by `file_command`, outside the state borrow.
+            Command::FileNew
+            | Command::FileOpen
+            | Command::FileSave
+            | Command::FileSaveAs
+            | Command::FileResimulate => return,
         }
         self.place_labels();
         // Keep the frame clock from counting the paused time.
@@ -682,10 +926,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         waker(&app),
     );
+    let build = Build {
+        engine: ceteris_run::engine_id(),
+        pack_hash: ceteris_pack::manifest::pack_hash(&pack)?,
+        pack: pack.clone(),
+    };
+    let autosave = match Autosave::default_dir().map(|d| Autosave::open(&d)) {
+        Some(Ok(a)) => Some(a),
+        Some(Err(e)) => {
+            app.set_error(format!("autosave is off: {e}").into());
+            None
+        }
+        None => None,
+    };
+    let first = first_document(&app, autosave.as_ref());
     let branches = Host::spawn(
+        first,
         {
-            let pack = pack.clone();
-            move || branch_session(&pack)
+            let build = build.clone();
+            let economy = OnceLock::new();
+            move |s| branch_session(&build, &economy, s)
         },
         {
             let layout = OnceLock::new();
@@ -729,6 +989,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bench,
         runner,
         branches,
+        doc: Document::default(),
+        autosave,
+        build,
         pack,
         halt: None,
         clock: Clock::default(),
@@ -834,8 +1097,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = app.as_weak();
     app.on_command(move |name| {
         let Some(app) = weak.upgrade() else { return };
-        if let Some(cmd) = commands::by_name(&name) {
-            s.borrow_mut().execute(&app, cmd);
+        match commands::by_name(&name) {
+            Some(cmd) if cmd.is_file() => file_command(&s, &app, cmd),
+            Some(cmd) => s.borrow_mut().execute(&app, cmd),
+            None => {}
         }
     });
 
@@ -852,8 +1117,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(cmd) = commands::lookup(&chord) else {
             return false;
         };
-        s.borrow_mut().execute(&app, cmd);
+        if cmd.is_file() {
+            // Dialogs run their own event loop: the state is not borrowed across them.
+            let (s, app) = (s.clone(), app.as_weak());
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                app.upgrade().inspect(|a| file_command(&s, a, cmd));
+            });
+        } else {
+            s.borrow_mut().execute(&app, cmd);
+        }
         true
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.window().on_close_requested(move || {
+        let Some(app) = weak.upgrade() else {
+            return slint::CloseRequestResponse::HideWindow;
+        };
+        if !settle(&s, &app) {
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
+        if let Some(Err(e)) = s.borrow_mut().autosave.as_mut().map(Autosave::close) {
+            eprintln!("autosave: {e}");
+        }
+        slint::CloseRequestResponse::HideWindow
     });
 
     app.global::<Pedia>()
