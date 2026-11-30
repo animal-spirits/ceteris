@@ -2205,3 +2205,23 @@ sections = "15.4, 16"
 rows = "0462"
 topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0463"
+topic = "[Two business-cycle processes per country, monthly AR(1) in logs on productivity (PWT rtfpna) and real government consumption (WDI), estimated on 2000-2010 data less a linear trend and never tuned to model output; regional median where data are short](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1"
+
+[[entry]]
+rows = "0464"
+topic = "[Business-cycle innovations are keyed by (seed, process, country, tick), so a branch and its baseline share them](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1, 14.4"
+
+[[entry]]
+rows = "0465"
+topic = "[Members draw initial data where sources disagree or a quantity is imputed: relative spread half the log difference of two sources, or the leave-one-out error of an imputed IO table, then the consistency projection](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1"
+
+[[entry]]
+rows = "0466"
+topic = "[Ensemble-spread spike go/no-go: 90% coverage in [0.80, 0.97] for GDP growth, inflation and unemployment over 2005-2010, kappa1 paired-effect interval at most 1.5 times its priors-only width, bit-identical hashes; no rescaling to pass](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1, 15.4"

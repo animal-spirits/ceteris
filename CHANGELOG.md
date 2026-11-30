@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Ensemble spread: business-cycle generators and initial-data draws, by design (#779)
+
+- RFC 0391 (ADRs 0463 to 0466): the default run will draw two monthly AR(1) processes per country, productivity and real government consumption, estimated on 2000-2010 PWT and WDI data and never tuned to model output, keyed for common random numbers, and initial data where sources disagree or a table is imputed. The one-day spike's go/no-go is registered in PREREGISTRATION.md section 4 before it runs: coverage in the section 4 band, kappa1 paired-effect interval at most 1.5 times its priors-only width, bit-identical hashes. Design and registration only; the build waits for a spike go and the kernel freeze (#629).
+
 ### Real-time vintages, the sealed window and Monte Carlo error in the scorer (#739, #785)
 
 - RFC 0390 (ADRs 0460 to 0462): forecasts are scored against the first release, with the latest-release score beside it; a run from an origin reads only releases dated by its 1 January, and so does the WEO benchmark; origin packs take headline aggregates from the real-time vintage where an open source holds it (pack side in #226). `ceteris_score::vintage` reads a series' releases from CSV and serves `as_of` and `outcome`; `ceteris_score::sealed` refuses 2019 to 2024 without the sealed-gate flag, which is made only by opening the gate and writing a changelog entry; `metrics` gains the ADR 0107 Monte Carlo errors (binomial and batch means over 8 batches). Library only: no kernel, no run path, no golden moves. The vintage files are fetched owner-side.
