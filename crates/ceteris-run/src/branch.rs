@@ -70,7 +70,7 @@ pub fn due(edits: &[Edit], tick: u32) -> Vec<&Edit> {
 }
 
 /// The widest snapshot intervals a thinning proposes: 16 times ADR 0212's, a snapshot every 16
-/// years after the first 25.
+/// years in the first 25 and every 80 after.
 pub const WIDEST: u32 = 16;
 
 /// ADR 0212's retention with both snapshot intervals times `factor`.
