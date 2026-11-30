@@ -8,6 +8,14 @@
 - `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
 - `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
 
+### WDI files re-pinned (#869)
+
+- `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
+
+### Flagship sources checked before the run (#868)
+
+- `scripts/flagship.sh` runs `ceteris pack fetch` in the terminal before it detaches, so a source that no longer matches its pin or a missing manual download stops the command at once instead of voiding the run after the downloads.
+
 ### Export notices and table lineage (#828)
 
 - `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
