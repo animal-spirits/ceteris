@@ -644,6 +644,7 @@ mod tests {
         };
         let stock = edit(13, EditSource::User, EditKind::State, "inventory.0.0", 10.0);
         let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,
@@ -702,6 +703,7 @@ mod tests {
             edits,
         };
         let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,
@@ -760,6 +762,7 @@ mod tests {
 
     fn replayed(start_year: u32, sel: ReplaySel) -> Scenario {
         let mut scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year,
@@ -1035,6 +1038,7 @@ mod tests {
             format!("wage > {}", wages[wages.len() / 2])
         };
         let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,
