@@ -10,6 +10,7 @@ use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
+use ceteris_app::credits::pack_credits;
 use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
 use ceteris_app::effects::{self, Job, Pairing, Request};
@@ -1207,6 +1208,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .require_wgpu_30(wgpu_config)
         .select()?;
     let app = AppWindow::new()?;
+    app.set_version(ceteris_run::engine_id().into());
+    app.set_licence(env!("CARGO_PKG_LICENSE").into());
+    let (credits, note) = pack_credits(&pack);
+    app.set_credits(model(
+        credits
+            .into_iter()
+            .map(|c| CreditRow {
+                name: c.name.into(),
+                provider: c.provider.into(),
+                licence: c.licence.into(),
+                attribution: c.attribution.into(),
+            })
+            .collect(),
+    ));
+    app.set_credits_note(note.into());
     if let Some(e) = county_error {
         app.set_error(e.into());
     }
