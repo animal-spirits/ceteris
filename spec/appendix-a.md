@@ -477,4 +477,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0492 | [NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 | 0493 | [NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 | 0494 | [NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0401-robust-npe-with-known-discrepancy.md) | 15.2 |
+| 0495 | [Firm entry and exit rates read from Census BDS (US), Eurostat business demography (EU, EFTA) and OECD SDBS business demography (other OECD, complement); still not computable until the entry-exit kernel is wired (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md) | 15 |
+| 0496 | [Survey inflation expectations are a held-out test: the ADR 0487 check on 2011 to 2018, with the gain fitted to the surveys on 2000 to 2010 only (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md) | 15 |
 <!-- rows:end -->

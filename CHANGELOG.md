@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Entry-exit and survey-expectation sources (#811)
+
+- Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
+
 ### Numbers and dates through ICU4X (#844 item 4)
 
 - Inspector values, legend numbers, byte sizes, percentages and the clock's date are formatted by ICU4X (`icu_decimal`, `icu_datetime`, compiled CLDR data) in the locale's rules through `ceteris_app::formats` (ADR 0220). The shipped `en` formats as CLDR international English (`en-001`), so dates keep the day first ("15 Mar 2000").

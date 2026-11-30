@@ -115,8 +115,8 @@ Many independent, well-identified moments constrain the model better than a few 
 | Price-change frequency | target | P03a kappa1 on consumer and producer prices (PREREGISTRATION.md section 3); the frequency of posted export prices needs the posted-price layer of 8.2, not built |
 | Intertemporal marginal propensities to consume out of transfers | target | The HANK reference block (ADR 0025, #218; PREREGISTRATION.md section 6) |
 | Job-finding and separation rates | not computable | No matching in 1.0 (ADR 0177 in 1.x, RFC 0207) and no source registered |
-| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired and a source is registered |
-| Survey inflation expectations | not computable | No survey source registered; a held-out test once one is, since P45 is borrowed, not fitted |
+| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired; sources registered: Census BDS, Eurostat business demography, OECD SDBS business demography as complement (ADR 0495) |
+| Survey inflation expectations | held-out test | The Coibion-Gorodnichenko coefficient of area expectations, 2011 to 2018, inside the Philadelphia Fed and ECB SPF coefficient's 90% interval (ADR 0487); the gain is fitted to the surveys over 2000 to 2010 only (ADR 0486); report-only until P9 (ADR 0496) |
 | Exchange-rate pass-through by invoicing currency | not computable | Needs the posted-price layer of 8.2, which already drops it without the layer |
 
 **Targeted additions**
