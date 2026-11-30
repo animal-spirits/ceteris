@@ -2,6 +2,7 @@
 //! (ADR 0010), plus a legend. Ports `app/src/modes.ts`.
 
 use crate::econ::View;
+use crate::strings::tr;
 use crate::web::{Provinces, RESOURCE_GROUPS, TERRAIN};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,8 +130,24 @@ pub fn fmt(x: f64) -> String {
     }
 }
 
+/// A count of mineral sites, singular for exactly one.
+fn sites(range: &str, one: bool) -> String {
+    tr(
+        "legend-sites",
+        &[("range", range), ("one", if one { "yes" } else { "no" })],
+    )
+}
+
+/// A legend label from a class range ("4 to 6", "13+") and whether the range is exactly one.
+type Label<'a> = &'a dyn Fn(&str, bool) -> String;
+
+/// A label of `range` followed by `unit`, the unit's text in the current locale.
+fn with_unit(unit: &str) -> impl Fn(&str, bool) -> String + '_ {
+    move |range, _| tr("legend-range", &[("range", range), ("unit", unit)])
+}
+
 /// Classes are [lower, next lower); counts label their integer ranges, e.g. "4 to 6".
-fn sequential(values: &[f64], unit: &str, zero: Option<&str>) -> (Vec<[u8; 4]>, Vec<LegendItem>) {
+fn sequential(values: &[f64], label: Label, zero: Option<&str>) -> (Vec<[u8; 4]>, Vec<LegendItem>) {
     let breaks = quantile_breaks(values, SEQUENTIAL.len());
     let counts = values.iter().all(|x| x.fract() == 0.0);
     let fill = values
@@ -167,18 +184,13 @@ fn sequential(values: &[f64], unit: &str, zero: Option<&str>) -> (Vec<[u8; 4]>, 
                 .map(|(k, lo)| {
                     let hi = breaks.get(k).map(|&b| if counts { b - 1.0 } else { b });
                     let range = match hi {
-                        None => format!("{}+", fmt(lo)),
+                        None => tr("range-plus", &[("low", &fmt(lo))]),
                         Some(hi) if hi == lo => fmt(lo),
-                        Some(hi) => format!("{} to {}", fmt(lo), fmt(hi)),
-                    };
-                    let unit = if range == "1" {
-                        unit.trim_end_matches('s')
-                    } else {
-                        unit
+                        Some(hi) => tr("range-to", &[("low", &fmt(lo)), ("high", &fmt(hi))]),
                     };
                     LegendItem {
                         colour: SEQUENTIAL[k],
-                        label: format!("{range} {unit}"),
+                        label: label(&range, counts && hi == Some(1.0) && lo == 1.0),
                     }
                 }),
         );
@@ -217,17 +229,29 @@ fn diverging(
             }
         })
         .collect();
-    let range = |lo: f64, hi: Option<f64>| match hi {
-        Some(hi) => format!("{} to {} {unit}", fmt(lo), fmt(hi)),
-        None => format!("{}+ {unit}", fmt(lo)),
+    let range = |side: &str, lo: f64, hi: Option<f64>| {
+        let range = match hi {
+            Some(hi) => tr("range-to", &[("low", &fmt(lo)), ("high", &fmt(hi))]),
+            None => tr("range-plus", &[("low", &fmt(lo))]),
+        };
+        tr(
+            "legend-side",
+            &[("side", side), ("range", &range), ("unit", unit)],
+        )
+    };
+    let under = |side: &str| {
+        tr(
+            "legend-under",
+            &[("side", side), ("value", &fmt(t1)), ("unit", unit)],
+        )
     };
     let legend = [
-        (0, format!("{negative} {}", range(t2, None))),
-        (1, format!("{negative} {}", range(t1, Some(t2)))),
-        (2, format!("{negative} under {} {unit}", fmt(t1))),
-        (3, format!("{positive} under {} {unit}", fmt(t1))),
-        (4, format!("{positive} {}", range(t1, Some(t2)))),
-        (5, format!("{positive} {}", range(t2, None))),
+        (0, range(negative, t2, None)),
+        (1, range(negative, t1, Some(t2))),
+        (2, under(negative)),
+        (3, under(positive)),
+        (4, range(positive, t1, Some(t2))),
+        (5, range(positive, t2, None)),
     ]
     .into_iter()
     .map(|(k, label)| LegendItem {
@@ -253,7 +277,7 @@ pub fn paint(mode: Mode, p: &Provinces, cost: Option<&[f64]>, econ: Option<&View
         return match econ {
             Some(v) => economy(mode, n, v),
             None => Painted {
-                title: "The economy is loading".into(),
+                title: tr("mode-loading", &[]),
                 fill: vec![rgba(NO_DATA); n],
                 legend: Vec::new(),
                 note: String::new(),
@@ -262,13 +286,13 @@ pub fn paint(mode: Mode, p: &Provinces, cost: Option<&[f64]>, econ: Option<&View
     }
     match mode {
         Mode::Political => Painted {
-            title: "Countries, 1 January 2000".into(),
+            title: tr("mode-political", &[]),
             fill: political(p),
             legend: Vec::new(),
-            note: "Colours only separate neighbours; click a province for its country.".into(),
+            note: tr("mode-political-note", &[]),
         },
         Mode::Terrain => Painted {
-            title: "Terrain".into(),
+            title: tr("mode-terrain", &[]),
             fill: p
                 .terrain
                 .iter()
@@ -282,34 +306,37 @@ pub fn paint(mode: Mode, p: &Provinces, cost: Option<&[f64]>, econ: Option<&View
                     label: (*label).into(),
                 })
                 .collect(),
-            note: "From ETOPO 2022 elevation and ruggedness (TRI).".into(),
+            note: tr("mode-terrain-note", &[]),
         },
         Mode::Resources(group) => {
             let values: Vec<f64> = (0..n).map(|i| f64::from(p.sites(group, i))).collect();
-            let (fill, legend) = sequential(&values, "sites", Some("none recorded"));
+            let none = tr("mode-resources-none", &[]);
+            let (fill, legend) = sequential(&values, &sites, Some(&none));
+            let all = tr("mode-resources-all", &[]);
             Painted {
-                title: format!("Mineral sites, {}", group.map_or("all groups", |g| RESOURCE_GROUPS[g])),
+                title: tr(
+                    "mode-resources",
+                    &[("group", group.map_or(all.as_str(), |g| RESOURCE_GROUPS[g]))],
+                ),
                 fill,
                 legend,
-                note: "USGS MRDS producing and past-producing sites; about 89% are in the United States."
-                    .into(),
+                note: tr("mode-resources-note", &[]),
             }
         }
         Mode::Cost => match cost {
             None => Painted {
-                title: "Freight cost per tonne".into(),
+                title: tr("mode-cost", &[]),
                 fill: vec![rgba(NO_DATA); n],
                 legend: Vec::new(),
-                note: "Click a province to set the origin.".into(),
+                note: tr("mode-cost-origin", &[]),
             },
             Some(cost) => {
-                let (fill, legend) = sequential(cost, "USD/t", None);
+                let (fill, legend) = sequential(cost, &with_unit(&tr("unit-usd-t", &[])), None);
                 Painted {
-                    title: "Freight cost per tonne from origin".into(),
+                    title: tr("mode-cost-from", &[]),
                     fill,
                     legend,
-                    note: "Least-cost path over road, rail, sea and air; 2000 USD, prior parameters (P04)."
-                        .into(),
+                    note: tr("mode-cost-note", &[]),
                 }
             }
         },
@@ -321,70 +348,71 @@ pub fn paint(mode: Mode, p: &Provinces, cost: Option<&[f64]>, econ: Option<&View
 /// `None` for a mode that does not move and for net exports of a local good.
 pub struct Series {
     pub title: String,
-    pub unit: &'static str,
+    /// The unit's text in the current locale.
+    pub unit: String,
     pub values: Vec<f64>,
 }
 
 pub fn series(mode: Mode, n: usize, v: &View) -> Option<Series> {
     let goods = &v.layout.goods;
     let name = |g: usize| goods.name[g].to_lowercase();
+    let good = |id: &str, g: usize| tr(id, &[("good", &name(g))]);
     let (title, unit, values) = match mode {
-        Mode::Price(g) => (
-            format!("Price of {}", name(g)),
-            "x world index",
-            v.price_of(n, g),
-        ),
-        Mode::Output(g) => (
-            format!("Output of {}", name(g)),
-            "per month",
-            v.output_of(n, g),
-        ),
+        Mode::Price(g) => (good("mode-price", g), "unit-world-index", v.price_of(n, g)),
+        Mode::Output(g) => (good("mode-output", g), "unit-per-month", v.output_of(n, g)),
         Mode::NetExports(g) if goods.is_traded(g) => (
-            format!("Net exports of {}", name(g)),
-            "per month",
+            good("mode-net-exports", g),
+            "unit-per-month",
             v.net_out_of(n, g),
         ),
-        Mode::Wage => ("Wage".into(), "per labour unit", v.wages(n)),
+        Mode::Wage => (tr("mode-wage", &[]), "unit-per-labour-unit", v.wages(n)),
         Mode::Unemployment => (
-            "Unemployment".into(),
-            "%",
+            tr("mode-unemployment", &[]),
+            "unit-percent",
             v.unemployment(n).iter().map(|u| 100.0 * u).collect(),
         ),
         _ => return None,
     };
     Some(Series {
         title,
-        unit,
+        unit: tr(unit, &[]),
         values,
     })
 }
 
 fn economy(mode: Mode, n: usize, v: &View) -> Painted {
-    let at = format!("tick {}", v.tick);
+    let at = tr("mode-at-tick", &[("tick", &v.tick.to_string())]);
     let Some(s) = series(mode, n, v) else {
         let Mode::NetExports(g) = mode else {
             unreachable!("every other moving mode has a series")
         };
         return Painted {
-            title: format!("Net exports of {}", v.layout.goods.name[g].to_lowercase()),
+            title: tr(
+                "mode-net-exports",
+                &[("good", &v.layout.goods.name[g].to_lowercase())],
+            ),
             fill: vec![rgba(NO_DATA); n],
             legend: Vec::new(),
-            note: "A local good: it does not ship between provinces.".into(),
+            note: tr("mode-net-exports-local", &[]),
         };
     };
     let (fill, legend) = match mode {
-        Mode::NetExports(_) => diverging(&s.values, s.unit, "in", "out"),
-        _ => sequential(&s.values, s.unit, None),
+        Mode::NetExports(_) => diverging(
+            &s.values,
+            &s.unit,
+            &tr("legend-in", &[]),
+            &tr("legend-out", &[]),
+        ),
+        _ => sequential(&s.values, &with_unit(&s.unit), None),
     };
     let note = match mode {
-        Mode::Price(_) => format!("Buyer price over the world price index, {at}."),
-        Mode::Output(_) => format!("At the province's market price, numeraire per month, {at}."),
-        Mode::NetExports(_) => format!(
-            "Sales of the province's market less its buyers' purchases, numeraire per month, {at}."
-        ),
-        Mode::Wage => format!("Numeraire per effective labour unit and month, {at}."),
-        _ => format!("Share of the labour force not employed, {at}."),
+        Mode::Price(_) => "mode-price-note",
+        Mode::Output(_) => "mode-output-note",
+        Mode::NetExports(_) => "mode-net-exports-note",
+        Mode::Wage => "mode-wage-note",
+        _ => "mode-unemployment-note",
     };
+    let note = tr(note, &[("at", &at)]);
     Painted {
         title: s.title,
         fill,
@@ -412,20 +440,20 @@ mod tests {
     #[test]
     fn quantile_classes_and_count_labels() {
         let values: Vec<f64> = (0..=14).map(f64::from).collect();
-        let (fill, legend) = sequential(&values, "sites", Some("none"));
+        let (fill, legend) = sequential(&values, &sites, Some("none"));
         assert_eq!(fill[0], rgba(NO_DATA));
         assert_eq!(fill[1], rgba(SEQUENTIAL[0]));
         assert_eq!(fill[14], rgba(SEQUENTIAL[6]));
         assert_eq!(legend[0].label, "none");
         assert_eq!(legend[1].label, "1 to 2 sites");
         assert_eq!(legend.last().map(|l| l.label.as_str()), Some("13+ sites"));
-        let (_, singles) = sequential(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], "sites", Some("none"));
+        let (_, singles) = sequential(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], &sites, Some("none"));
         assert_eq!(singles[1].label, "1 site");
     }
 
     #[test]
     fn all_zero_values_leave_only_the_zero_class() {
-        let (fill, legend) = sequential(&[0.0, 0.0], "sites", Some("none"));
+        let (fill, legend) = sequential(&[0.0, 0.0], &sites, Some("none"));
         assert_eq!(fill, vec![rgba(NO_DATA); 2]);
         assert_eq!(legend.len(), 1);
     }

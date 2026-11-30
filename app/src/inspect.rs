@@ -3,6 +3,7 @@
 
 use crate::econ::View;
 use crate::freight::Costs;
+use crate::strings::tr;
 use crate::web::{Counties, Provinces, RESOURCE_GROUPS, TERRAIN};
 
 pub struct Row {
@@ -74,15 +75,23 @@ pub fn compact(x: f64) -> String {
     format!("{scaled:.digits$}{suffix}")
 }
 
-const EDUCATION: [&str; 3] = ["Below secondary", "Secondary", "Tertiary"];
+const EDUCATION: [&str; 3] = [
+    "inspect-edu-below-secondary",
+    "inspect-edu-secondary",
+    "inspect-edu-tertiary",
+];
 
 /// The province panel (econ SPEC, App): markets, enterprises and pops of econ province `i`
 /// at the view's tick (ADR 0208: panels show tick values and name the tick).
 pub fn economy(v: &View, i: usize, date: &str) -> Vec<Row> {
     let goods = &v.layout.goods;
     let cell = |g: usize| i * goods.n() + g;
-    let mut rows = vec![heading(&format!("Economy, tick {} ({date})", v.tick))];
-    rows.push(heading("Markets: price, stock, supply, orders"));
+    let tick = v.tick.to_string();
+    let mut rows = vec![heading(&tr(
+        "inspect-economy",
+        &[("tick", &tick), ("date", date)],
+    ))];
+    rows.push(heading(&tr("inspect-markets", &[])));
     rows.extend((0..goods.n()).map(|g| {
         let c = cell(g);
         number(
@@ -96,7 +105,7 @@ pub fn economy(v: &View, i: usize, date: &str) -> Vec<Row> {
             ),
         )
     }));
-    rows.push(heading("Enterprises: employment, output, profit"));
+    rows.push(heading(&tr("inspect-enterprises", &[])));
     rows.extend(v.layout.ents_of(i).map(|e| {
         number(
             &goods.name[usize::from(v.layout.ent_good[e])],
@@ -108,13 +117,16 @@ pub fn economy(v: &View, i: usize, date: &str) -> Vec<Row> {
             ),
         )
     }));
-    rows.push(heading("Pops: labour force, employed, income"));
+    rows.push(heading(&tr("inspect-pops", &[])));
     rows.extend(v.layout.pops_of(i).map(|k| {
         number(
-            EDUCATION
-                .get(usize::from(v.layout.pop_edu[k]))
-                .copied()
-                .unwrap_or("Other"),
+            &tr(
+                EDUCATION
+                    .get(usize::from(v.layout.pop_edu[k]))
+                    .copied()
+                    .unwrap_or("inspect-edu-other"),
+                &[],
+            ),
             format!(
                 "{} · {} · {}",
                 compact(v.layout.labour_force[k]),
@@ -123,7 +135,7 @@ pub fn economy(v: &View, i: usize, date: &str) -> Vec<Row> {
             ),
         )
     }));
-    rows.push(number("Wage", compact(v.wage[i])));
+    rows.push(number(&tr("inspect-wage", &[]), compact(v.wage[i])));
     rows
 }
 
@@ -134,8 +146,16 @@ fn number(key: &str, value: impl Into<String>) -> Row {
     }
 }
 
-fn yes_no(b: bool) -> &'static str {
-    if b { "yes" } else { "no" }
+fn yes_no(b: bool) -> String {
+    tr(if b { "yes" } else { "no" }, &[])
+}
+
+fn km2(x: f64) -> String {
+    tr("unit-km2", &[("value", &num(x, 0))])
+}
+
+fn metres(x: f64, digits: usize) -> String {
+    tr("unit-m", &[("value", &num(x, digits))])
 }
 
 pub fn rows(
@@ -147,56 +167,59 @@ pub fn rows(
 ) -> Vec<Row> {
     let c = p.country[i] as usize;
     let mut rows = vec![
-        text("Province ID", &p.id[i]),
+        text(&tr("inspect-province-id", &[]), &p.id[i]),
         text(
-            "Country (2000)",
+            &tr("inspect-country", &[]),
             format!("{} ({})", p.countries.name[c], p.countries.code[c]),
         ),
-        text("Sovereign", &p.countries.sovereign[c]),
-        number("Area", format!("{} km²", num(p.area_km2[i], 0))),
-        number("Mean elevation", format!("{} m", num(p.elev_mean_m[i], 0))),
-        number("Ruggedness (TRI)", format!("{} m", num(p.tri_m[i], 1))),
-        text("Terrain", TERRAIN[p.terrain[i] as usize]),
-        text("Coastal", yes_no(p.coastal[i])),
-        number("Ports", p.ports[i].to_string()),
-        number("Airports", p.airports[i].to_string()),
-        text("Rail border crossing", yes_no(p.rail[i])),
-        text("Development slice", yes_no(p.dev_slice[i])),
+        text(&tr("inspect-sovereign", &[]), &p.countries.sovereign[c]),
+        number(&tr("inspect-area", &[]), km2(p.area_km2[i])),
+        number(&tr("inspect-elevation", &[]), metres(p.elev_mean_m[i], 0)),
+        number(&tr("inspect-tri", &[]), metres(p.tri_m[i], 1)),
+        text(&tr("inspect-terrain", &[]), TERRAIN[p.terrain[i] as usize]),
+        text(&tr("inspect-coastal", &[]), yes_no(p.coastal[i])),
+        number(&tr("inspect-ports", &[]), p.ports[i].to_string()),
+        number(&tr("inspect-airports", &[]), p.airports[i].to_string()),
+        text(&tr("inspect-rail", &[]), yes_no(p.rail[i])),
+        text(&tr("inspect-dev-slice", &[]), yes_no(p.dev_slice[i])),
     ];
-    rows.extend(
-        RESOURCE_GROUPS
-            .iter()
-            .enumerate()
-            .map(|(g, name)| number(&format!("Sites, {name}"), p.sites(Some(g), i).to_string())),
-    );
+    rows.extend(RESOURCE_GROUPS.iter().enumerate().map(|(g, name)| {
+        number(
+            &tr("inspect-sites", &[("group", name)]),
+            p.sites(Some(g), i).to_string(),
+        )
+    }));
     // A click near a border can hit a county clipped to the neighbouring province; show it only
     // if it nests here.
     if let (Some(k), Some(cs)) = (county.map(|k| k as usize), counties)
         && cs.province[k] as usize == i
     {
         let name = if cs.name[k].is_empty() {
-            "unnamed"
+            tr("inspect-unnamed", &[])
         } else {
-            &cs.name[k]
+            cs.name[k].clone()
         };
         rows.extend([
-            text("County", name),
-            text("County level", &cs.level[k]),
-            number("County area", format!("{} km²", num(cs.area_km2[k], 0))),
+            text(&tr("inspect-county", &[]), name),
+            text(&tr("inspect-county-level", &[]), &cs.level[k]),
+            number(&tr("inspect-county-area", &[]), km2(cs.area_km2[k])),
             number(
-                "County elevation",
-                format!("{} m", num(cs.elev_mean_m[k], 0)),
+                &tr("inspect-county-elevation", &[]),
+                metres(cs.elev_mean_m[k], 0),
             ),
-            number("County TRI", format!("{} m", num(cs.tri_m[k], 1))),
+            number(&tr("inspect-county-tri", &[]), metres(cs.tri_m[k], 1)),
         ]);
     }
     if let Some(costs) = costs {
         rows.extend([
-            text("Origin", &p.name[costs.origin as usize]),
-            number("Freight cost", format!("{} USD/t", num(costs.cost[i], 2))),
+            text(&tr("inspect-origin", &[]), &p.name[costs.origin as usize]),
             number(
-                "Transit time",
-                format!("{} days", num(costs.hours[i] / 24.0, 1)),
+                &tr("inspect-freight", &[]),
+                tr("unit-usd-per-t", &[("value", &num(costs.cost[i], 2))]),
+            ),
+            number(
+                &tr("inspect-transit", &[]),
+                tr("unit-days", &[("value", &num(costs.hours[i] / 24.0, 1))]),
             ),
         ]);
     }

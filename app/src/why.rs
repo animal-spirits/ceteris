@@ -16,6 +16,7 @@ use ceteris_run::ensemble::register_priors;
 use crate::econ::{Layout, View};
 use crate::effects::{Pairing, member_error};
 use crate::modes::{Mode, series};
+use crate::strings::tr;
 
 /// The variable (a map mode), the province and the window (tick 0 to `ticks`) to explain.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,19 +32,20 @@ pub struct Request {
 pub struct Why {
     pub request: Request,
     pub title: String,
-    pub unit: &'static str,
+    pub unit: String,
     /// Mean over members of the branch's effect at `ticks`.
     pub total: f64,
     /// The direct part and each channel's, as shares of `total`; empty when `total` is zero.
     pub channels: Vec<Channel>,
 }
 
-fn name(c: Shut) -> &'static str {
-    match c {
-        Shut::Prices => "prices",
-        Shut::Wages => "wages",
-        Shut::TradeShares => "trade shares",
-    }
+fn name(c: Shut) -> String {
+    let id = match c {
+        Shut::Prices => "why-prices",
+        Shut::Wages => "why-wages",
+        Shut::TradeShares => "why-trade-shares",
+    };
+    tr(id, &[])
 }
 
 /// Splits the effect of the request's branch over the channels for each member (C4 under CRN,
@@ -79,14 +81,18 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Why, String> {
         })
         .collect::<Result<Vec<_>, _>>()
         .map_err(member_error)?;
-    let (title, unit) = title.into_inner().ok_or("this map mode has no values")?;
+    let (title, unit) = title
+        .into_inner()
+        .ok_or_else(|| tr("effects-no-values", &[]))?;
     let totals: Vec<f64> = members.iter().map(|m| m.total).collect();
     if !totals.iter().all(|t| t.is_finite()) {
-        return Err(format!("{title} has no value in this province"));
+        return Err(tr("why-no-value", &[("title", &title)]));
     }
     let total = mean(&totals);
-    let mut parts: Vec<(&str, Vec<f64>)> =
-        vec![("direct", members.iter().map(|m| m.direct).collect())];
+    let mut parts: Vec<(String, Vec<f64>)> = vec![(
+        tr("why-direct", &[]),
+        members.iter().map(|m| m.direct).collect(),
+    )];
     for (i, (c, _)) in members[0].shares.iter().enumerate() {
         parts.push((name(*c), members.iter().map(|m| m.shares[i].1).collect()));
     }
@@ -99,7 +105,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Why, String> {
                 let i = bootstrap_mean(&xs, Seed(1), BOOTSTRAP_REPS, BOOTSTRAP_LEVEL);
                 let (a, b) = (i.lo / total, i.hi / total);
                 Channel {
-                    name: name.into(),
+                    name,
                     share: i.mean / total,
                     lo: a.min(b),
                     hi: a.max(b),
@@ -156,12 +162,14 @@ pub fn lines(channels: &[Channel]) -> Vec<Line> {
     rows.iter()
         .map(|c| Line {
             name: c.name.clone(),
-            text: format!(
-                "{} {} ({} to {})",
-                c.name,
-                pct(c.share),
-                pct(c.lo),
-                pct(c.hi)
+            text: tr(
+                "why-line",
+                &[
+                    ("channel", &c.name),
+                    ("share", &pct(c.share)),
+                    ("low", &pct(c.lo)),
+                    ("high", &pct(c.hi)),
+                ],
             ),
             bar: if top > 0.0 { c.share / top } else { 0.0 },
             uncertain: c.lo <= 0.0 && c.hi >= 0.0,

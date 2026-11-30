@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Rust-side app text through the strings model (#844 item 1)
+
+- Text the app builds in Rust (status lines, errors, dialogs, legends, map-mode notes, inspector rows, the Why panel, setup rows, the Credits note) comes from `app/locales/en/rust.ftl` through `ceteris_app::strings::tr`, so the pseudo-locale reaches it and a translation can replace it (ADR 0220). Worker threads format in the same locale.
+- `app/tests/strings.rs` fails on English text in a Rust literal outside the modules it names (diagnostics shown inside a localized message, the command language, key chords, OS setting keys, profiler labels, month names), on an unused message and on a `tr` id with no message. Dates and compact numbers wait for ICU4X (#844 item 4).
+
 ### High contrast, reduced motion and reduced transparency (#793)
 
 - View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0397, ADRs 0480, 0481 and 0483).

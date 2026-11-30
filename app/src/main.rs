@@ -29,6 +29,7 @@ use ceteris_app::session::Session;
 use ceteris_app::settings::Settings;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
+use ceteris_app::strings::tr;
 use ceteris_app::web::{Counties, Provinces};
 use ceteris_app::why;
 use ceteris_app::workbench::{self, Host, Open, Snapshot};
@@ -47,6 +48,7 @@ include!(concat!(env!("OUT_DIR"), "/strings.rs"));
 /// The strings bundle for `CETERIS_LOCALE` (`en` when unset; `pseudo` for the pseudo-locale).
 fn locale() -> Result<std::rc::Rc<ceteris_app::strings::Bundle>, String> {
     let name = std::env::var("CETERIS_LOCALE").unwrap_or_else(|_| "en".into());
+    ceteris_app::strings::set_locale(&name)?;
     ceteris_app::strings::Bundle::new(&name).map(std::rc::Rc::new)
 }
 
@@ -71,9 +73,9 @@ fn pack_format(dir: &Path) -> Option<String> {
 /// The economy's inputs from the pack, at its calibrated steady state when it has one.
 fn inputs(dir: &Path) -> Result<Arc<EconInputs>, String> {
     let pack = ceteris_geo::pack::Pack::load(dir, &ceteris_geo::graph::TransportParams::default())
-        .map_err(|e| format!("the economy did not load: {e}"))?;
-    let mut inputs =
-        EconInputs::from_pack(&pack, dir).map_err(|e| format!("the economy did not load: {e}"))?;
+        .map_err(|e| tr("economy-not-loaded", &[("error", &e.to_string())]))?;
+    let mut inputs = EconInputs::from_pack(&pack, dir)
+        .map_err(|e| tr("economy-not-loaded", &[("error", &e.to_string())]))?;
     let trade = inputs.trade_params();
     if ceteris_econ::world::drop_stale_calibration(&mut inputs, &EconParams::default(), &trade) {
         eprintln!(
@@ -123,7 +125,12 @@ fn branch_session(
         },
         None => ceteris_run::commands::new_scenario(pack_hash, engine, vec![1]),
     };
-    let seed = Seed(*scenario.seeds.first().ok_or("the scenario has no seed")?);
+    let seed = Seed(
+        *scenario
+            .seeds
+            .first()
+            .ok_or_else(|| tr("scenario-no-seed", &[]))?,
+    );
     let inputs = match economy.get() {
         Some(i) => i.clone(),
         None => {
@@ -185,13 +192,10 @@ fn first_document(
                 .as_deref()
                 .and_then(Path::file_name)
                 .map_or_else(
-                    || "an untitled scenario".into(),
+                    || tr("scenario-untitled", &[]),
                     |n| n.to_string_lossy().into_owned(),
                 );
-            app.set_error(
-                format!("Restored unsaved changes to {name} from the autosave. Save to keep them.")
-                    .into(),
-            );
+            app.set_error(tr("autosave-restored", &[("name", &name)]).into());
             Open {
                 scenario: Some(scenario),
                 path: entry.source,
@@ -200,7 +204,7 @@ fn first_document(
             }
         }
         Some(Err(e)) => {
-            app.set_error(format!("the autosave could not be read: {e}").into());
+            app.set_error(tr("autosave-unreadable", &[("error", &e.to_string())]).into());
             Open::default()
         }
         _ => match settings.map(Settings::last_scenario) {
@@ -211,7 +215,7 @@ fn first_document(
                     ..Open::default()
                 },
                 Err(e) => {
-                    app.set_error(format!("the last scenario did not open: {e}").into());
+                    app.set_error(tr("scenario-last-failed", &[("error", &e.to_string())]).into());
                     Open::default()
                 }
             },
@@ -229,12 +233,12 @@ fn remember(settings: Option<&mut Settings>, doc: &Document, app: &AppWindow) {
     if let (Some(settings), Some(path)) = (settings, doc.path.as_deref())
         && let Err(e) = settings.set_last_scenario(path)
     {
-        app.set_error(format!("settings: {e}").into());
+        app.set_error(tr("settings-error", &[("error", &e.to_string())]).into());
     }
 }
 
 fn scenario_dialog(doc: &Document) -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new().add_filter("Ceteris scenario", &["toml"]);
+    let dialog = rfd::FileDialog::new().add_filter(tr("scenario-filter", &[]), &["toml"]);
     match doc.path.as_deref().and_then(Path::parent) {
         Some(dir) => dialog.set_directory(dir),
         None => dialog,
@@ -283,17 +287,15 @@ fn settle(state: &Rc<RefCell<State>>, app: &AppWindow) -> bool {
     if !dirty {
         return true;
     }
-    let (yes, no) = ("Save".to_owned(), "Don't Save".to_owned());
+    let (yes, no) = (tr("dialog-save", &[]), tr("dialog-dont-save", &[]));
     let answer = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Warning)
-        .set_title("Unsaved changes")
-        .set_description(format!(
-            "Save the changes to {name}? Unsaved changes are lost."
-        ))
+        .set_title(tr("dialog-unsaved", &[]))
+        .set_description(tr("dialog-unsaved-question", &[("name", &name)]))
         .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
             yes.clone(),
             no.clone(),
-            "Cancel".into(),
+            tr("dialog-cancel", &[]),
         ))
         .show();
     match answer {
@@ -343,9 +345,7 @@ fn file_command(state: &Rc<RefCell<State>>, app: &AppWindow, cmd: Command) {
                 let s = state.borrow();
                 let Some(scenario) = s.doc.scenario.clone().filter(|_| s.doc.read_only.is_some())
                 else {
-                    app.set_error(
-                        "This scenario was made with this build; it runs as it is.".into(),
-                    );
+                    app.set_error(tr("resimulate-same-build", &[]).into());
                     return;
                 };
                 (
@@ -355,10 +355,10 @@ fn file_command(state: &Rc<RefCell<State>>, app: &AppWindow, cmd: Command) {
                     s.build.clone(),
                 )
             };
-            let stem = source
-                .as_deref()
-                .and_then(Path::file_stem)
-                .map_or_else(|| "scenario".into(), |n| n.to_string_lossy().into_owned());
+            let stem = source.as_deref().and_then(Path::file_stem).map_or_else(
+                || tr("scenario-file-stem", &[]),
+                |n| n.to_string_lossy().into_owned(),
+            );
             let Some(path) = dialog
                 .set_file_name(format!("{stem}-{}.toml", build.engine.replace('+', "-")))
                 .save_file()
@@ -366,9 +366,7 @@ fn file_command(state: &Rc<RefCell<State>>, app: &AppWindow, cmd: Command) {
                 return;
             };
             if source.as_deref() == Some(path.as_path()) {
-                app.set_error(
-                    "Re-simulating writes a new file and never changes the original.".into(),
-                );
+                app.set_error(tr("resimulate-new-file", &[]).into());
                 return;
             }
             let copy = scenario.resimulated(&build.engine, &build.pack_hash);
@@ -594,7 +592,10 @@ impl State {
     /// and an empty map saying what runs.
     fn paint_difference(&mut self, request: Request) -> modes::Painted {
         let p = &request.pairing;
-        let title = format!("{} minus {}", p.branch, p.baseline);
+        let title = tr(
+            "effects-minus",
+            &[("branch", &p.branch), ("baseline", &p.baseline)],
+        );
         if let Some(d) = self.diff.as_ref().filter(|d| d.request == request) {
             let cells: Vec<Option<Cell>> = d
                 .effects
@@ -606,19 +607,27 @@ impl State {
                     })
                 })
                 .collect();
-            let mut painted = diffmap::paint(&cells, &format!("{}, {title}", d.title), d.unit);
-            painted.note = format!(
-                "{} Tick {}, {} members.",
-                painted.note,
-                request.ticks,
-                p.seeds.len()
+            let mut painted = diffmap::paint(
+                &cells,
+                &tr("diff-title", &[("series", &d.title), ("pair", &title)]),
+                &d.unit,
+            );
+            painted.note = tr(
+                "diff-run-note",
+                &[
+                    ("note", &painted.note),
+                    ("tick", &request.ticks.to_string()),
+                    ("members", &p.seeds.len().to_string()),
+                ],
             );
             return painted;
         }
-        let note = format!(
-            "Running {} members of both branches to tick {}.",
-            p.seeds.len(),
-            request.ticks
+        let note = tr(
+            "diff-running",
+            &[
+                ("members", &p.seeds.len().to_string()),
+                ("tick", &request.ticks.to_string()),
+            ],
         );
         if self.requested.as_ref() != Some(&request) {
             self.effects.send(request.clone());
@@ -775,7 +784,7 @@ impl State {
         let date = if ready {
             self.clock.date()
         } else {
-            "loading the economy".into()
+            tr("economy-loading", &[])
         };
         if app.get_date() != date.as_str() {
             app.set_date(date.into());
@@ -796,7 +805,7 @@ impl State {
         };
         self.doc.update(&snap);
         if let Some(Err(e)) = self.autosave.as_mut().map(|a| a.record(&self.doc)) {
-            app.set_error(format!("autosave: {e}").into());
+            app.set_error(tr("autosave-error", &[("error", &e.to_string())]).into());
         }
         remember(self.settings.as_mut(), &self.doc, app);
         app.set_document(document_title(&self.doc).into());
@@ -826,8 +835,11 @@ impl State {
             rows.into_iter()
                 .map(|r| BranchRow {
                     label: match r.fork_tick {
-                        Some(t) => format!("fork t{t}, {} edits", r.edits),
-                        None => format!("root, {} edits", r.edits),
+                        Some(t) => tr(
+                            "branch-row-fork",
+                            &[("tick", &t.to_string()), ("edits", &r.edits.to_string())],
+                        ),
+                        None => tr("branch-row-root", &[("edits", &r.edits.to_string())]),
                     }
                     .into(),
                     current: r.id == branch,
@@ -869,7 +881,7 @@ impl State {
         let words = fan::Words {
             place,
             series: &d.title,
-            unit: d.unit,
+            unit: &d.unit,
             branch: &pairing.branch,
             baseline: &pairing.baseline,
             members: pairing.seeds.len(),
@@ -922,16 +934,21 @@ impl State {
         if let Some(r) = &request {
             if let Some(w) = self.why_result.as_ref().filter(|w| &w.request == r) {
                 if w.channels.is_empty() {
-                    note = format!("The branch does not move {} here.", w.title.to_lowercase());
+                    note = tr("why-still", &[("series", &w.title.to_lowercase())]);
                 } else {
-                    note = format!(
-                        "{} at {}: {} {}, split over the channels by Shapley value; {} members, {:.0}% intervals.",
-                        w.title,
-                        clock::date(r.ticks, 0),
-                        effects::signed(w.total),
-                        w.unit,
-                        r.pairing.seeds.len(),
-                        ceteris_run::effects::BOOTSTRAP_LEVEL * 100.0,
+                    note = tr(
+                        "why-note",
+                        &[
+                            ("series", &w.title),
+                            ("date", &clock::date(r.ticks, 0)),
+                            ("total", &effects::signed(w.total)),
+                            ("unit", &w.unit),
+                            ("members", &r.pairing.seeds.len().to_string()),
+                            (
+                                "percent",
+                                &format!("{:.0}", ceteris_run::effects::BOOTSTRAP_LEVEL * 100.0),
+                            ),
+                        ],
                     );
                     lines = why::lines(&w.channels)
                         .into_iter()
@@ -943,9 +960,9 @@ impl State {
                         .collect();
                 }
             } else if self.why_requested.as_ref() == Some(r) {
-                note = format!(
-                    "Rerunning {} members with each channel shut in turn.",
-                    r.pairing.seeds.len()
+                note = tr(
+                    "why-running",
+                    &[("members", &r.pairing.seeds.len().to_string())],
                 );
             }
         }
@@ -962,7 +979,7 @@ impl State {
                 self.show_why(app);
             }
             Some(Err(e)) => {
-                app.set_error(format!("The channels could not be split: {e}").into());
+                app.set_error(tr("why-failed", &[("error", &e)]).into());
                 self.why_requested = None;
                 self.show_why(app);
             }
@@ -984,7 +1001,7 @@ impl State {
                 }
             }
             Some(Err(e)) => {
-                app.set_error(format!("The difference map could not run: {e}").into());
+                app.set_error(tr("diff-failed", &[("error", &e)]).into());
                 app.set_difference(false);
                 self.requested = None;
                 self.paint(app);
@@ -1020,11 +1037,17 @@ impl State {
         let folder = match halt::write_bundle(&halt::bundle_root(), &self.pack, halt) {
             Ok(dir) => dir,
             Err(e) => {
-                app.set_error(format!("could not write the repro bundle: {e}").into());
+                app.set_error(tr("halt-bundle-failed", &[("error", &e)]).into());
                 PathBuf::new()
             }
         };
-        app.set_halt_title(format!("Run halted at tick {}: {}", halt.tick, halt.kind).into());
+        app.set_halt_title(
+            tr(
+                "halt-title",
+                &[("tick", &halt.tick.to_string()), ("kind", &halt.kind)],
+            )
+            .into(),
+        );
         app.set_halt_detail(halt.detail.clone().into());
         app.set_halt_folder(folder.display().to_string().into());
         app.set_halt_open(true);
@@ -1195,7 +1218,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let counties = Counties::read(&dir.join("counties.json"));
     let county_error = match (&county_fill, &counties) {
         (Ok(_), Ok(_)) => None,
-        (Err(e), _) | (_, Err(e)) => Some(format!("counties not found, rebuild the pack: {e}")),
+        (Err(e), _) | (_, Err(e)) => Some(tr("counties-missing", &[("error", e)])),
     };
     let county_fill = county_fill.ok().map(Arc::new);
     // Both run while the window and the GPU device start.
@@ -1272,7 +1295,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let autosave = match Autosave::default_dir().map(|d| Autosave::open(&d)) {
         Some(Ok(a)) => Some(a),
         Some(Err(e)) => {
-            app.set_error(format!("autosave is off: {e}").into());
+            app.set_error(tr("autosave-off", &[("error", &e.to_string())]).into());
             None
         }
         None => None,
@@ -1280,7 +1303,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let settings = match Settings::default_path().map(|p| Settings::load(&p)) {
         Some(Ok(s)) => Some(s),
         Some(Err(e)) => {
-            app.set_error(format!("settings are not saved this session: {e}").into());
+            app.set_error(tr("settings-off", &[("error", &e.to_string())]).into());
             None
         }
         None => None,
@@ -1474,7 +1497,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .as_mut()
             .map(|t| t.set_ui_scale(f64::from(scale)))
         {
-            app.set_error(format!("settings: {e}").into());
+            app.set_error(tr("settings-error", &[("error", &e.to_string())]).into());
         }
     });
 
@@ -1490,7 +1513,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .as_mut()
             .map(|t| t.set_flag(key, on))
         {
-            app.set_error(format!("settings: {e}").into());
+            app.set_error(tr("settings-error", &[("error", &e.to_string())]).into());
         }
     });
 
