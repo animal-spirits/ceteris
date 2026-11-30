@@ -74,6 +74,68 @@ clip (0.1), P151 folded into it; trade SPEC price rule, one c_max_g for every go
   base prices within 5% of base at the end (fails at main: output 0 and panic in step 60).
 - Goldens: moved only where a non-storable cell's gap passes 0.1; each move recorded.
 
+## Landing plan
+
+Prepared 2026-11-30 (#723) for D1 A and D2 A, the recommended options; it changes nothing until
+Antonio's decision is recorded and the kernel freeze lifts. Measured on main 4b77628 with a
+measurement-only patch (`price_clip` returns `c_max_storable` for every good; project files
+`rfc0371/price-clip-A.patch`, not merged) and the CI pack calibrated as `scripts/pack-ci.sh` does.
+
+The study's 0.3 / 0.3 counterfactual set `c_max`, which is also the wage clip (P03c, read by
+`systems::labour`), so it ran with a wage clip of 0.3. A as written, price clip 0.3 for every
+good and wage clip 0.1, was run here for the first time: border x10 on the CI pack runs 120 ticks
+without a panic and ends at 0.9917 of base output at base prices (main: panic in step 60).
+
+### Code
+
+1. `TradeParams` (ceteris-trade `params.rs`): `c_max` becomes the price step clip of every good
+   (P03c, 0.3); a new `c_max_wage` (0.1, code from `next-code P` in the landing PR) takes the wage
+   clip; `c_max_storable` and P151 go; `price_clip` and its callers in `market.rs` read `c_max`;
+   `systems::labour` reads `c_max_wage`.
+2. Calibration static digest (`world.rs`, the `TradeParams` destructure): encode `c_max_wage`
+   in the slot `c_max` holds now and leave the price clip out, as `c_max_storable` is left out now
+   (it binds only off a steady state). The digest bytes stay identical, so calibrated packs,
+   the CI pack fixture and the fit cache stay valid.
+3. Snapshot encode and decode (`encode_trade`, `decode_trade`) and the parameter export
+   (`export.rs`, the P03c and P151 rows): a format and public-name change under this RFC; old
+   snapshots are refused, not read with the new meaning.
+4. Spec: section 17.1 P03c split (price 0.3, wage new code), P151 retired; trade SPEC price rule
+   (one c_max for every good), its parameter table, the econ SPEC P03 note; `rows.toml`,
+   `render`, `check`.
+
+### Goldens and tests that change
+
+With the measurement patch, `cargo test --release --workspace` fails in these places; nothing
+else fails. Each move is reviewed and written up in the landing PR and the CHANGELOG
+(`### BEHAVIOUR:`).
+
+| Test | What moves | Landing action |
+|---|---|---|
+| `ceteris-econ` `tests/golden.rs` `p2_fixture_matches_golden_hashes` | `tests/golden/p2-fixture` | rebless; record why |
+| `ceteris-econ` `tests/p3_workbench.rs` `p3_workbench_fixture_matches_golden_hashes` | `tests/golden/p3-workbench.txt` | rebless; record why |
+| `ceteris-trade` `market.rs` `price_rises_with_excess_demand_and_clips`, `clip_lets_expected_inflation_through`, `all_import_province_with_zero_q_stays_finite`, `floor_uses_the_mean_over_active_cells_only` | assert steps of exp(c_max) at 0.1 for non-storables | expected values follow the new c_max |
+| `ceteris-trade` `market.rs` `storable_goods_clip_at_0_3` | asserts the asymmetry itself | becomes "every good clips at c_max" |
+| `ceteris-econ` `tests/p5_price_anchor.rs` `e3_x10_border_shock_survives_700_ticks`, `e3_x10_border_shock_1500_ticks_pins_the_index_gap` | pinned E3 x10 knife-edge (#673) | rescore under E3 and re-pin with a written reason |
+| `ceteris-econ` `world.rs` `fiscal_off_equals_status_quo_and_on_books_the_government_account` | "instrument 3 has no base" on the fiscal fixture | find why instrument 3's base goes to 0; fix the cause or re-state the fixture with a reason |
+| `ceteris-econ` `tests/p2_properties.rs` `exact_fill_equals_converged_iteration`, `local_chain_terminates_on_cycles` | the services and construction cycle fixture (120 ticks, defaults) overflows the ledger ("payment 1.38e15 does not fit") | Right-gate blocker: a larger price clip destabilises this fixture; trace it before landing, never loosen |
+| `ceteris-calibrate` `tests/x10_restart.rs` (new, ignored) | the switch-on test | remove the `ignore` |
+
+Not moved: `p0-toy`, `p1-geo`, `p1-pack`, `p2-pack`, `pack-ci` (pack build hashes),
+`p2-as-built-rule`, and every other unit and property test.
+
+The cycle-fixture overflow is the open risk: A removes the x10 trap on the CI pack but makes one
+fixture overflow. If its trace shows the larger clip itself is the cause, D1 returns to Antonio
+(B or C) rather than landing A with a weakened test.
+
+### Order
+
+1. #703 refit finishes; the Mac brief (project files `rfc0371/mac-brief.md`) runs the full-pack
+   rescore at main and under the patch with the #703 fit.
+2. Trace the cycle-fixture overflow and the fiscal fixture's instrument 3 under the patch.
+3. Freeze lifts and Antonio's D1 and D2 answers are recorded here: one landing PR with the spec
+   rows, code items 1 to 4, the reblessed goldens, the re-pinned E3 tests and the switch-on test
+   un-ignored.
+
 ## Consequences
 
 - Removes the cause of the #216 overflow without touching ledger panics.
