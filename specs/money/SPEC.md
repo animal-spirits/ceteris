@@ -77,7 +77,9 @@ kappa rises with spending on capacity and depreciates slowly (Besley and Persson
 informality shrinks Base. Spending categories as 9.6; deficit `= spending + interest - revenue`,
 financed by borrowing or monetary financing, budgets set by the state AI under institutional
 rules (Section 10). Energy wedges and state energy cells (ADR 0278) enter as per-unit wedges and
-profits to the government account. The government account is a ledger account per country
+profits to the government account, so either needs the fiscal system on and is refused without it
+(the account is untouched while fiscal is off, ADR 0359; tests `energy_policy_without_fiscal_is_refused`
+and `state_cells_without_fiscal_are_refused`, #630). The government account is a ledger account per country
 (ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); spending is paid to pops as
 transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,

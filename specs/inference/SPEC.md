@@ -1,6 +1,6 @@
 # Inference SPEC
 
-Status: draft (Branch B2, the ABC-SMC part of B1 and the E2 moment statistics built; the rest specified for Branches A to G)
+Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1 and the E2 moment statistics built; the rest specified for Branches A to G)
 Phase: P9
 Design sections: [15.2, 15.4 to 15.7](../../spec/15-calibration-estimation-and-validation.md), [19.4](../../spec/19-technology-stack-performance-and-repository.md); ADRs 0052, 0053, 0096, 0107, 0111 (accepted, RFC 0375), 0065 in part (RFC 0375 D3), 0113, 0236, 0241; plan `specs/p9/PLAN.md`; metrics and pass rules in [PREREGISTRATION.md](PREREGISTRATION.md)
 
@@ -69,7 +69,8 @@ are values with a SHA-256 digest of their floats.
 - **Simulation-based calibration** (`sbc`, Talts et al. 2018). For `r = 1..R`: draw
   `theta_r` from the prior, simulate data, draw `L` posterior samples, record the rank of
   `theta_r` among them per coordinate. Ranks are counted in `B` equal bins; uniformity by the
-  chi-square statistic on `B - 1` degrees of freedom.
+  chi-square statistic on `B - 1` degrees of freedom. The rank is the number of draws below
+  `theta_r`; trial `r`'s prior, simulator and posterior draws use stages 0, 1 and 2 of its stream.
 - **Path-signature summaries** (`signature`, ADR 0053 "learned summary statistics"). For a
   series `x_t` of `c` channels with time as an added channel, the level 1 and 2 signature terms
   `S^i = x^i_T - x^i_0` and `S^ij = sum_t (x^i_t - x^i_0)(x^j_{t+1} - x^j_t)`, computed on the
@@ -84,10 +85,18 @@ are values with a SHA-256 digest of their floats.
   density over the K members with Silverman's bandwidth. Weights maximise
   `sum_t ln sum_m w_m p_m(y_t)` on the simplex, by softmax parameters and Nelder-Mead from the
   uniform start. Lanes the data cannot weigh (ADR 0036) are excluded and reported separately.
+  Monte Carlo SE of each weight: its sd over Bayesian-bootstrap replicates of the targets
+  (Rubin 1981), target weights Dirichlet(1) from a Philox stream.
 - **Causal validation** (`causal`, ADR 0053). For an episode of spec 15.5, paired branches with
   and without the shock give the model's true effect per unit; the empirical estimator of the
   literature (difference in differences, synthetic control, or shift-share with exposure
   shares) is run on the simulated panel. Reported: estimate, standard error, true effect, bias.
+  Difference in differences: two-group pre/post means (two-way fixed effects under block
+  adoption), SE clustered by unit. Synthetic control (Abadie et al. 2010) for the mean treated
+  series: simplex weights on control units minimising pre-period squared error (FISTA,
+  2 x 10^4 iterations), SE the root mean square of in-space placebo estimates. Shift-share
+  (Bartik 1991): OLS slope of the outcome on `x_i = sum_s share_is g_s` with intercept, HC1 SE.
+  The effect counts as recovered when it lies within 2 SE of the estimate.
 - **Regime scan** (`regime`, ADR 0053; Gualdi et al. 2015). A run is crisis-prone if a crisis or
   clip-binding count exceeds a threshold per decade, else cyclical if the spectral peak of
   detrended real output between 2 and 12 years exceeds a share of the variance, else stable.
@@ -173,7 +182,26 @@ Built (Branch B2, ABC-SMC):
   First run: 7 of 10 with the latent variance alone, a miss. The toy world is rough at about
   1e-7 (second differences of the output along each input); the fitted nugget has sd 1.5e-7.
   With the nugget in the predictive variance: 9 of 10 (#737).
-- Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction.
+- Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction,
+  simplex projection and least squares on the simplex.
+
+Built (B1 diagnostics, #754, `tests/diagnostics.rs`): the SBC, stacking and causal tests of
+Branch B below (first runs: SBC p 0.282 and 0.248; stacking weight 1.0 on the true variant;
+DiD 1.002 (SE 0.014), synthetic control 1.010 (SE 0.179), shift-share 0.786 (SE 0.014) against
+0.8), and:
+
+- `sbc_flags_an_overconfident_posterior`: the same model with the posterior sd halved; p-value
+  below 1e-6 in each coordinate. First run: p 4e-216 and 5e-238.
+- `stacking_recovers_the_weights_of_a_mixture`: 2000 targets from 0.3 N(-2, 1) + 0.7 N(2, 1),
+  variants N(-2, 1) and N(2, 1) of 400 members each; each weight within 0.03 of (0.3, 0.7), each
+  SE in (0, 0.05) over 50 replicates. First run: (0.297, 0.703), SE 0.013.
+- `causal_runner_standard_errors_are_informative`: the toy panel with effect 0.5 and a
+  shift-share toy (300 regions, 12 sectors, slope 0.8, noise sd 0.1); difference in differences
+  and shift-share SE at most a quarter of the effect. First run: DiD 0.502 (SE 0.014),
+  shift-share 0.786 (SE 0.014).
+- `synthetic_control_placebo_se_is_informative`: the same bound for synthetic control. First run:
+  estimate 0.510, SE 0.179 against 0.125, a miss; strict expected failure until #763.
+- `diagnostics_reproduce_their_digests_across_runs_and_thread_counts`: SBC ranks and stacking.
 
 Branch A (#227):
 
@@ -193,7 +221,10 @@ Branch B (#224):
 - `stacking_puts_most_weight_on_the_true_model_in_a_toy_mixture`: two Gaussian variants, data
   from the first, weight on it at least 0.9 with 200 targets.
 - `causal_validation_runner_recovers_a_planted_effect_in_a_toy_panel`: difference in
-  differences on a toy panel with effect 1, estimate within two standard errors.
+  differences on a toy panel with effect 1, estimate within two standard errors. Toy panel: 40
+  units (20 treated) over 20 periods (10 pre), unit and period effects, a common factor with
+  loadings in [0.5, 1.5], noise sd 0.1. Synthetic control and shift-share are held to the same
+  rule.
 - `fitted_hazards_reproduce_their_published_benchmarks_within_se` (B3).
 - `lanes_off_reproduce_the_goldens`.
 
@@ -225,6 +256,10 @@ Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan
 
 - NPE (spec 15.2 names it beside ABC-SMC) and summary networks need a neural-network crate;
   ABC-SMC and path signatures stand in until one is chosen. Robust NPE waits with them.
+- Synthetic-control SE: in-space placebos of single units overstate it for a mean treated series
+  (#763).
+- Shift-share SE: HC1 ignores correlation across regions with similar shares; the exposure-robust
+  SE of Adao, Kolesar and Morales (2019) is the candidate for the China-shock episode.
 - Sobol indices on Philox draws rather than a low-discrepancy sequence: simpler, slower to
   converge; revisit if emulator-based indices need fewer evaluations. Lanes use a scrambled
   Sobol sequence because their points are few.
