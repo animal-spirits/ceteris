@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Natural-experiment table for 1.0 (#781)
+
+- RFC 0385 (ADRs 0441 to 0443): spec 15.5 tests the China shock at US-state level, the 2018 tariffs in aggregate and the 2022 energy shock in 1.0; 2008 and COVID move to 1.x with their channels named. PREREGISTRATION gains the tape rule for the sealed window and a section 7 row per episode, with benchmarks read in the source (page given). Builds: #814, #815; 1.x: #816.
+
+### Leave-one-region-out runner and every country's region (#247)
+
+- `ceteris_calibrate::inference::loro` runs the protocol of PREREGISTRATION.md section 5 (RFC 0381, ADR 0431): fit and score closures, stability within a factor 1.5 and the register range, transfer of passing moments, skill within 1.2 times the full-sample CRPS, each counted over exactly seven regions (six to pass), fewer reported as incomplete, every failure flagged. The pack now records the World Bank region of every country, ICIO economies included, and the CI subset's rest of world has none (ADR 0430). Offline tool: no kernel, no run path, no golden moves. Rebuild the pack to pick up the regions; the G3 results need the block calibrations and the full pack.
+
+### Flagship rerun in one command (#770)
+
+- `scripts/flagship.sh [PACK_DIR]` runs the flagship check of `reports/flagship-plan-2026-11-17.md` detached (caffeinate on the Mac): econ tables of a pack copy refreshed at the commit, refit and calibration, export, H2 and the benchmark under the default price rule, logs in `~/ceteris-logs/flagship/`. `scripts/flagship_score.sh` scores F1 to F3 and G1 to G3 against the pre-registered RFC 0350 bands (PASS, MISS or VOID). The benchmark's hard Brexit and US-China pins now assert after their numbers print, so x10 and USA welfare are reported whatever the verdict.
+- A shock factor that would take a crossing below tau 1 stops it at 1 (RFC 0370 D3, #775): the Brexit integration term no longer panics the kernel; each shocked run prints the floored cells and the shortfall per floored cell.
+
+### Held-out scorer crate (#246)
+
+- New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.
+
 ### Synthetic-control SE by unit bootstrap (#763)
 
 - The causal-validation runner's synthetic-control SE is the sd over 200 unit bootstraps (Arkhangelsky et al. 2021), replacing in-space placebos that overstated it for a mean treated series (0.179 against the bound 0.125; now 0.016, bound unchanged). A 5x pre-MSPE placebo screen kept no placebos and is recorded as a negative result. `validate_panel` takes a seed.

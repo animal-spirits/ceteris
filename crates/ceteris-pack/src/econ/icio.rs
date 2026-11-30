@@ -133,7 +133,9 @@ pub struct Economy {
     /// ICIO economy an imputed country copies; None for ICIO economies.
     pub donor: Option<String>,
     pub va_basis: Basis,
-    /// World Bank region the donor was looked up in.
+    /// The country's World Bank region (ADR 0098; RFC 0381): the override table's, else that of
+    /// its first economy or sovereign WDI classifies; an imputed country's donor is looked up in
+    /// it. None for an aggregate WDI does not classify (the CI pack's ROW).
     pub region: Option<String>,
     pub income_source: IncomeSource,
     pub io_basis: IoBasis,
@@ -540,14 +542,6 @@ pub fn impute(
     let oil_gas_inputs = py_sum(oil_gas_column);
     let mut out = BTreeMap::new();
     for (code, sovereign) in countries {
-        let own = iso.get(code).unwrap_or(code);
-        if let Some(c) = icio.get(own) {
-            out.insert(code.clone(), Economy::own(c.clone()));
-            continue;
-        }
-        if lookup(rules.inside, code).is_some() {
-            continue;
-        }
         let ps = parts_of(code);
         let parents = parts_of(sovereign);
         let region = lookup(rules.regions, code)
@@ -558,6 +552,16 @@ pub fn impute(
                     .chain(&parents)
                     .find_map(|p| obs.region.get(p).cloned())
             });
+        let own = iso.get(code).unwrap_or(code);
+        if let Some(c) = icio.get(own) {
+            let mut e = Economy::own(c.clone());
+            e.region = region;
+            out.insert(code.clone(), e);
+            continue;
+        }
+        if lookup(rules.inside, code).is_some() {
+            continue;
+        }
         let found = |m: &BTreeMap<String, f64>| -> Vec<f64> {
             ps.iter().filter_map(|p| m.get(p).copied()).collect()
         };

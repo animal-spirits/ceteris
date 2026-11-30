@@ -160,6 +160,7 @@ fn set_param_in(
             let slot = match name {
                 "theta_scale" => &mut t.theta_scale,
                 "kappa1" => &mut t.kappa1,
+                "kappa2" => &mut t.kappa2,
                 "gain_share" => &mut t.gain_share,
                 _ => return Err(unknown()),
             };

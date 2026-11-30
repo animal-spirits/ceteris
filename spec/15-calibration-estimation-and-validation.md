@@ -16,13 +16,13 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | Modular calibration | Each module against its own targets, others held at data | Essential on one laptop |
 | Method of simulated moments | Moments with clear targets (trade shares, unemployment, spreads, fertility) | Common random numbers across draws |
-| Neural posterior estimation / ABC-SMC | Joint posterior of behavioural parameters | Simulation-based inference for ABMs as in Dyer et al. (2024), in Rust in `ceteris-calibrate` (ADR 0113) |
+| Neural posterior estimation / ABC-SMC | Joint posterior of behavioural parameters | Simulation-based inference for ABMs as in Dyer et al. (2024), in Rust in `ceteris-calibrate` (ADR 0113); the networks are in-tree (ADR 0427) |
 | History matching with GP emulators | Ruling out implausible regions first | A few hundred runs |
 | Gradient-based variational inference | Behavioural parameters, through forward-mode derivatives of the Rust core (ADR 0096) | Same code as the golden runs; in Hamid et al. (2025) gradient-based variational inference reached in 300 evaluations a loss ABC had not reached in 30,000 |
 | Direct structural estimation | Parameters whose estimating equation the model nests: theta\_g, border frictions (P05) and mode cost ratios (P04) by PPML gravity on BACI; migration dispersion (P16) by PPML on bilateral migration flows; Koijen-Yogo demand elasticities by their instrument | Outside the simulation (ADR 0022); frees the run budget for behavioural parameters |
 | Multi-fidelity emulation and inference | Low-fidelity simulators (the European slice, gateway-coarsened worlds, short horizons) explore parameter space; full-globe runs correct them (Kennedy and O'Hagan 2000) | Cuts the number of full-globe runs the overnight budget must cover |
 
-**Speed shocks (Branch E2).** kappa1's shock is one branch per US good with household demand, `econ.alpha.<US>.<g>` x 1.01 at January 2005, against one baseline under common random numbers; for each US market of the shocked good the gap is d_t - d_inf, d_t the shocked-minus-baseline log price and d_inf its mean over the last 12 months to December 2010, markets with |d_inf| below 1e-6 left out and counted, and the statistic is the median half-life over all of them (ADR 0424). kappa2's shock is one branch setting every US traded market's stock to 1.1 S at January 2005; the gap is (S - S\*)/S\* in the branch less the baseline's, and the statistic is the half-life of its median over those markets (ADR 0425). Half-lives come from the AR(1) coefficient through the origin, ln 0.5 / ln rho.
+**Speed shocks (Branch E2).** kappa1's shock is one branch per US good with household demand, `econ.alpha.<US>.<g>` x 1.01 at January 2005, against one baseline under common random numbers; for each US market of the shocked good the gap is d_t - d_inf, d_t the shocked-minus-baseline log price and d_inf its mean over the last 12 months to December 2010, markets with |d_inf| below 1e-6 left out and counted, and the statistic is the median half-life over all of them (ADR 0424). kappa2's shock is one branch setting every US traded market's stock to 1.1 S at January 2005; the gap is (S - S\*)/S\* in the branch less the baseline's, and the statistic is the half-life of its median over those markets (ADR 0425). Half-lives come from the AR(1) coefficient through the origin, ln 0.5 / ln rho. The other three statistics read annual country series from each run: the consumption-weighted buyer price level of system 230 in the country's own currency, unemployment 100 (1 - L/LS) over its provinces, real output as each enterprise's output at its 2000 value added per unit, and expected inflation 1200 pi^e (the world expectation, a marked shortcut); annual values are calendar-year means (output the sum), inflation is on annual-mean levels, the Phillips slope uses 2001 to 2010 and the Okun coefficient 2000 to 2010 (ADR 0432). delta_w's share compares December-to-December nominal wage changes of US provinces, 2001 to 2010, in each member's run and its delta_w = 0 branch from tick 0 (ADR 0433). A member is an ensemble seed drawing every register prior except the five calibrated speeds; statistics pool all members' observations or markets, with batch-means Monte Carlo error per member and binomial error for the share (ADR 0434). The Okun share rule counts the 20 economies of Ball, Leigh and Loungani (2017, Table 5), a country missing from the pack counting as outside (ADR 0435). The search is coordinate bisection in rounds (kappa1, kappa2 tried at 0 first, kappa_w, delta_w, eta) on band midpoints inside the priors, at most 8 steps per parameter and 3 rounds at K = 32; a band out of reach at both ends of a prior is a recorded miss, and the edge rule then applies once at K = 256 (ADR 0436).
 
 **Compute budget on the MacBook (estimate to verify in P0).** A headless 25-year run on one core is targeted at 2 to 3 minutes; running 10 to 12 in parallel gives roughly 250 to 350 runs per hour, about 3,000 overnight. Calibration is planned around that number: emulators and modular steps first, joint inference last.
 
@@ -56,15 +56,17 @@ Runs on the observed current-account path (ADR 0100, S22) take the 2000 to 2024 
 
 ### 15.5 Natural-experiment replication
 
-Each episode runs as a subset of replay (ADR 0241): the model is fed the historical shock and its response is compared with the published empirical estimate:
+Each episode runs as a subset of replay (ADR 0241): the model is fed the historical shock and its response is compared with the published empirical estimate, at the model's resolution against a benchmark brought to it (ADR 0442). A tape is built from shock-side data only and frozen, with its hash, in the pre-registration before its first run; an episode in the sealed window is scored only under the sealed-gate flag (ADR 0443):
 
-| Episode | Model test | Empirical benchmark |
-| --- | --- | --- |
-| China shock (2001-2010) | Manufacturing employment response to import exposure across US provinces | Autor, Dorn and Hanson (2013) |
-| 2018-19 US-China tariffs | Import-price pass-through and trade diversion | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) |
-| 2008 financial crisis | Trade collapse and credit-crunch propagation | Great Trade Collapse literature |
-| 2022 Russia sanctions and energy shock | Trade rerouting, European energy prices | Post-2022 trade data |
-| COVID 2020 | Sector output collapse and recovery, supply-chain shortages | Sector data 2020-2022 |
+| Episode | Release | Model test | Empirical benchmark |
+| --- | --- | --- | --- |
+| China shock (2001-2007) | 1.0 | Cross-state slope of manufacturing employment per working-age person on import exposure per worker, US states, WTO-accession tape; national effect reported beside it | Autor, Dorn and Hanson (2013) re-estimated with commuting zones aggregated to states; Adao, Arkolakis and Esposito (2019) |
+| 2018-19 US-China tariffs | 1.0 | Aggregate import-price pass-through and welfare (bands of 15.7) | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) |
+| 2022 energy shock | 1.0 | German natural-gas use, July to December 2022, against the run without the Russian supply tape | Ruhnau et al. (2023) |
+| 2008 financial crisis | 1.x | Trade collapse and credit-crunch propagation; needs ADRs 0170, 0172, 0173 | Great Trade Collapse literature |
+| COVID 2020 | 1.x | Sector output collapse and recovery, supply-chain shortages; needs ADR 0169 | Sector data 2020-2022 |
+
+The financial sanctions of 2022 are P7 (2.0).
 
 ### 15.6 Guarding against overfitting
 
@@ -102,7 +104,7 @@ Many independent, well-identified moments constrain the model better than a few 
 **Guardrails**
 
 - **Ablation.** Every phase switches each module off and measures the change in out-of-sample skill; a mechanism that neither improves holdout scores nor passes a falsification test stays off by default.
-- **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged.
+- **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged. The regions are the World Bank's seven, which the pack records for every country (ADR 0430); the runner counts each pass rule over exactly those seven and reports a run with fewer as incomplete (ADR 0431).
 - **Parameter freeze.** 2011-2024 data stays unseen until scoring.
 - **Fuzz testing.** Random interventions and extreme shocks must never break invariants or produce non-finite values.
 - **Documentation.** The model is described in the ODD protocol (Overview, Design concepts, Details; Grimm et al. 2020) so outsiders can review it.

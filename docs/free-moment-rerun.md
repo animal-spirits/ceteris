@@ -6,6 +6,21 @@ logs in `~/ceteris-logs/`. To be told when a run ends, call `scripts/notify.sh` 
 `CETERIS_PRICE_ANCHOR`: `off` (status quo), `e1` (anchored rule, ADRs 0338, 0340) and `e3`
 (ADR 0343's package). `ceteris run --price-anchor` takes the same names.
 
+## Flagship check (one command)
+
+`scripts/flagship.sh` runs the pre-registered flagship check (`reports/flagship-plan-2026-11-17.md`
+section 2, RFC 0350 bands) end to end on the default price rule and prints the scored table:
+
+```
+git pull && scripts/flagship.sh            # pack: data/packs/2000 (copied, never modified)
+scripts/flagship.sh status                 # progress, then the result table when done
+```
+
+Each run lives in `~/ceteris-logs/flagship/run-STAMP/`: `run.log` (commit, pack hash, step times),
+one log per step, `result.md` (the table and verdict) and `exit`. A test failure in the benchmark
+does not stop the run: the RFC 0370 pins fail by design when Brexit enters its band; the score
+decides. A failed fetch, econ build or calibration stops it (gate A, or a void run).
+
 ## Packs
 
 - `P` = the built 2000 pack with its calibration (`data/packs/2000`).

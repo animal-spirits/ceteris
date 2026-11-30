@@ -1,6 +1,6 @@
 # Inference SPEC
 
-Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1 and the E2 moment statistics built; the rest specified for Branches A to G)
+Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1, the E2 moment statistics and the leave-one-region-out runner built; the rest specified for Branches A to G)
 Phase: P9
 Design sections: [15.2, 15.4 to 15.7](../../spec/15-calibration-estimation-and-validation.md), [19.4](../../spec/19-technology-stack-performance-and-repository.md); ADRs 0052, 0053, 0096, 0107, 0111 (accepted, RFC 0375), 0065 in part (RFC 0375 D3), 0113, 0236, 0241; plan `specs/p9/PLAN.md`; metrics and pass rules in [PREREGISTRATION.md](PREREGISTRATION.md)
 
@@ -17,6 +17,8 @@ Calibration and validation tooling, all of it outside the tick loop:
 - `ceteris-calibrate::speeds`: the moment statistics of PREREGISTRATION.md section 3 (gap
   half-life and Calvo-equivalent frequency, HP-filtered Okun and Phillips slopes, realised
   notional-cut share) with their pass bands; the E2 harness that feeds them is #755.
+- `ceteris-calibrate::inference::loro`: the leave-one-region-out runner of PREREGISTRATION.md
+  section 5 (ADR 0431; Leave-one-region-out runner, below).
 - Parameter lanes (ADR 0107): per-member draws of literature parameters at world construction.
 - The hindcast protocol (Branches D and G): which runs are made, from which origins, and what
   each may read.
@@ -55,10 +57,26 @@ are values with a SHA-256 digest of their floats.
   rejects proposals outside the prior, accepts at distance `<= eps_g`; weight
   `1 / sum_j w_j K(theta | theta_j)`. Distance: Euclidean on summaries divided by `scale`.
 
-- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `mul_add`, `exp`, `ln`,
-  `powf`, `sqrt`, smooth `max` and `min`. `Dual<N>` is a primal `v` and tangents `d[0..N]`,
-  `N <= 16`, contiguous; each operation applies the chain rule to every tangent. Parameter `j`
-  of a gradient run starts with `d[j] = 1`.
+- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `exp`, `ln`, `pow`,
+  `sqrt`, `max` and `min`, whose tangent is the chosen side's (held at its primal outcome, like
+  a discrete event); `mul_add` joins when a kernel needs it. The `f64` methods are the
+  `libm` calls the kernels made before, so the `f64` instantiation is the release code bit for
+  bit. `Dual<N>` is a primal `v` and tangents `d[0..N]`, `N <= 16`, contiguous; each operation
+  applies the chain rule to every tangent. `pow` adds the exponent's term `v ln(base) d_e` only
+  where the exponent carries tangents, so a zero base with a constant exponent stays finite.
+  `clamp` holds a binding bound as a constant (zero tangents). Parameter `j` of a gradient run
+  starts with `d[j] = 1`. Generic kernels so far: PIGL final demand (`demand::PiglAt<T>`,
+  parameters in `PiglKnobs<T>`); the wage step (`labour::wage_step_at`, kappa_w P39 and
+  delta_w P40 as inputs); the clearing wage (`labour::clearing_wage_at`), whose value is the
+  `f64` root and whose tangents follow the implicit function theorem at it,
+  `dw = -w dF / (dF/d ln w)`, `F = demand - supply`, the slope by the solver's central
+  difference; a search that found no root is held (zero tangents); the price step of one cell
+  (`ceteris_trade::market::price_step_at`, gain kappa1_cell, kappa2 and coverage as inputs, the
+  Q_eff and S*_eff floor held); CES value added, its inverse, its marginal product and the
+  labour target (`production`, sigma_FL P08 as an input). At the Cobb-Douglas switch
+  (`|rho| < 1e-9`) the value is the Cobb-Douglas form and the rho tangent is that of the CES
+  form at rho = 0, `d ln(out) / d rho` from its second-order expansion, carried by a factor whose
+  value is exactly 1, so sigma_FL = 1 keeps its tangent.
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
@@ -111,6 +129,16 @@ are values with a SHA-256 digest of their floats.
   Quantiles and slopes: batch means over 8 batches of K/8 members, `sd(batch values) / sqrt(8)`.
   Paired comparisons use common random numbers and report the error of the difference.
 
+## Networks (RFC 0379)
+
+NPE, summary networks and neural surrogates (ADR 0053) use an in-tree network in
+`ceteris_calibrate::inference::nn` (ADR 0427): dense layers, activations, losses and Adam with
+hand-written backward passes, `libm` only. Each layer's backward pass is tested against central
+differences of its forward pass. Sums run in a fixed serial order; parallelism is only over
+independent units (members, simulations, folds), combined in index order. Initial weights and
+minibatch order come from named `ceteris_core::rng` streams. The choice is reopened by RFC when
+a layer would take the module past 2,000 lines, with candle as the default candidate (ADR 0428).
+
 ## Hindcast protocol (Branches D and G)
 
 - **Origins.** Packs for 2005 and 2010 built with the same code (ADR 0241: only initial
@@ -123,6 +151,30 @@ are values with a SHA-256 digest of their floats.
   event below 10% runs at K >= 256 or is reported unresolved.
 - **Validation runs.** Leave-one-region-out and the joint block check per PREREGISTRATION.md
   sections 5 and 6; natural experiments per spec 15.5 with the causal-validation runner.
+
+## Leave-one-region-out runner (ADR 0431; #247)
+
+`loro::run(codes, regions, names, bounds, fit, score)`. Regions are the pack's
+`econ_countries.region` (ADR 0430, `benchmark::regions`), taken in name order; a country with no
+region (the CI pack's rest of world) is never left out and is listed. `fit(kept)` estimates every
+parameter from the targets of the kept countries and says which it held at the full-sample value
+(a moment observed only in the left-out region); `score(params, members)` returns each moment's
+pass, judged by the caller under PREREGISTRATION.md section 2, and the in-window CRPS. Per region:
+
+- **Stable**, per parameter: held, or within a factor 1.5 of the full-sample estimate and inside
+  its register range (`Bounds`).
+- **Transfer:** no moment that passes under the full-sample parameters fails under the leave-out
+  ones (the failing ones are listed as lost).
+- **Skill:** leave-out CRPS at most 1.2 times the full-sample CRPS.
+
+Verdict: Pass when every parameter is stable and transfer and skill hold, each in at least 6
+regions; Fail otherwise; Incomplete unless exactly 7 regions were scored, so a pack with fewer
+regions (the CI pack) never passes. Every parameter unstable in a region and every region that
+loses transfer or skill is flagged, whatever the count. Refused: lengths that disagree, a
+non-finite estimate, a held full-sample parameter, a full-sample estimate of 0 (no factor band),
+a CRPS that is not positive, a moment missing under the leave-out fit. The report is a text table
+and JSON (`Report::report`, `Report::json`). Fits run one region after another; the caller
+parallelises inside a fit.
 
 ## System order
 
@@ -215,7 +267,26 @@ Branch A (#227):
   `ceteris-reference`).
 - Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
   recorded here, and decides the storage switch's timing (RFC 0375 D6).
-- `re_storage_off_equals_status_quo`, if the switch is built (ADR 0111).
+- `re_storage_off_equals_status_quo` (ADR 0111; the switch is built, below).
+
+Spike (law 6; go/no-go numbers fixed on #227 before the run), 2026-11-30: PIGL demand generic
+over `Real`. Built: `dual_gradients_of_pigl_demand_match_central_differences` (f64 kernel equal
+to the release kernel bit for bit; `Dual<10>` tangents on six parameters and four prices within
+1e-6 of each good's largest), `ceteris-core::real` unit tests, and the workspace and release
+goldens unchanged. Benchmark `ceteris-econ/benches/derivatives.rs`, one province and pop over
+the ten P2 goods, 4-core cloud host under load 1.8 to 2.9: f64 0.86 to 0.92 us, `Dual<10>`
+2.30 to 2.42 us, ratio 2.6 to 2.7 against the go number of 11 (break-even with forward
+differences). Verdict: go.
+
+- **Calibration-build budget:** a `Dual<10>` tick costs at most 11 times the release tick
+  (the go number); a kernel over it is a regression.
+- **Storage switch (D6, plan O3):** built in P9 (A2). Estimate, labelled: the spike converted
+  about 40 `f64` sites of the PIGL kernel with its test and benchmark in about one agent-hour;
+  the P2 tick path holds about 830 more (`ceteris-econ` systems, world, labour, production and
+  `ceteris-trade`), about 21 hours of conversion, doubled to quadrupled for the state threading,
+  the smoothed clip and rationing and the golden-scenario test: 40 to 80 agent-hours, 1 to 2
+  owner-weeks at 40 hours each. That is inside ADR 0096's 3 owner-week share of ADR 0207's P9
+  upper end (18 over six ADRs), so RFC 0313's 1.0 upper bound does not move.
 
 Branch B (#224):
 
@@ -254,12 +325,21 @@ Branch G (#225, #247):
 - `replay_all_reproduces_observed_lever_paths_exactly`.
 - `two_branches_differing_in_an_edit_that_misses_a_hazard_share_every_event`.
 
+Built (#247, `tests/leave_one_region_out.rs`, ADR 0431):
+`a_parameter_fitted_on_one_region_is_flagged_and_the_count_still_passes`,
+`a_parameter_unstable_in_two_regions_fails`,
+`an_estimate_outside_its_register_range_is_unstable`,
+`fewer_than_seven_regions_is_incomplete_and_unassigned_countries_are_never_left_out`,
+`a_parameter_held_at_its_full_sample_estimate_is_reported`,
+`transfer_and_skill_are_judged_per_region`, `inconsistent_inputs_are_refused`, and
+`the_runner_covers_every_ci_pack_country_once` (with `CETERIS_PACK`). The leave-out fits
+themselves are the block calibrations of Branch E and the posterior of #224, on the full pack,
+owner-side.
+
 Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan.
 
 ## Open questions
 
-- NPE (spec 15.2 names it beside ABC-SMC) and summary networks need a neural-network crate;
-  ABC-SMC and path signatures stand in until one is chosen. Robust NPE waits with them.
 - Synthetic-control SE with few treated units: the unit bootstrap needs many; Arkhangelsky et al.
   (2021) use random-group placebos then, which need more control than treated units.
 - Shift-share SE: HC1 ignores correlation across regions with similar shares; the exposure-robust
