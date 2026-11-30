@@ -136,7 +136,7 @@ Quarterly and annual processes of spec 4.3 that exist run inside these systems o
 ## 5. Initialization
 
 A run starts from a pack, built reproducibly from pinned sources for one origin year (2000, with
-2005 and 2010 origin packs for validation; ADR 0460) by `ceteris pack build` (spec 16). The pack
+2005 and 2010 origin packs for validation; ADR 0471) by `ceteris pack build` (spec 16). The pack
 gives provinces, transport, population, enterprises with their input coefficients, trade shares
 and wedges, and fiscal and monetary starting values. The economy then starts at its calibrated
 steady state when the pack carries one for this build (`drop_stale_calibration` drops a stale

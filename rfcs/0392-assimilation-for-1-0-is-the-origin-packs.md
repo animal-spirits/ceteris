@@ -1,4 +1,4 @@
-# RFC 0390. Data assimilation for 1.0 is the origin packs; sequential filtering moves to 1.x
+# RFC 0392. Data assimilation for 1.0 is the origin packs; sequential filtering moves to 1.x
 
 Status: accepted
 Date: 2026-11-30
@@ -43,13 +43,13 @@ the drift it would correct.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR 0460
+Row: ADR 0471
 
 ## Spec changes
 
 - 15.7, Data assimilation: for 1.0 each rolling origin starts from its origin pack's data state;
   sequential filtering with the 23.2 projection is 1.x, revisited on drift between origins
-  (ADR 0460).
+  (ADR 0471).
 
 ## Evidence
 
