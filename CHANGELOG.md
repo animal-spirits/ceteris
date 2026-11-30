@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Difference map in the app (#204 W2)
+
+- On a branch with a parent, a Difference toggle beside the economy modes shows any moving mode (price, output, net exports, wage, unemployment) as branch minus parent per province at the branch cursor: both branches run over the scenario's seeds with each member's register-prior draw shared (the runs of `ceteris effects`), on a thread of their own, newest request only. Diverging ramp of `diffmap`; a province whose members disagree on the sign is striped in ink. Picking a province adds the mean difference, its 90% bootstrap interval and the share of members agreeing on the sign.
+
 ### Free-parameter count (#786)
 
 - Spec 17.1 is complete (P53 to P142, P143, P147, P152, P158 added) and each row has a kind, a dof and a scope (RFC 0387, ADR 0447). `ceteris-rows check` fails on a P code with no row, a stale count line or a 1.0 count above its ceiling; `ceteris-rows count` prints totals by scope and module. 1.0 counts 72 free dof against the cap of 60; #805 brings it down by the P9 gate.

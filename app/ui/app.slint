@@ -360,6 +360,9 @@ export component AppWindow inherits Window {
     in property <image> map-texture;
     in property <string> status;
     in property <[MapLabel]> labels;
+    // The current branch has a parent to difference against; the toggle shows only then.
+    in property <bool> can-difference;
+    in-out property <bool> difference;
     in property <string> legend-title;
     in property <[LegendItem]> legend;
     in property <string> legend-note;
@@ -549,6 +552,13 @@ export component AppWindow inherits Window {
                         root.mode = k + 4;
                         root.mode-changed();
                     }
+                }
+                if root.can-difference: Rectangle { width: Tokens.pad; }
+                // W2: the mode as this branch minus its parent, over the scenario's members.
+                if root.can-difference: Toggle {
+                    text: "Difference";
+                    checked <=> root.difference;
+                    clicked => { root.mode-changed(); }
                 }
             }
             if root.mode >= 4 && root.mode <= 6: HorizontalLayout {
