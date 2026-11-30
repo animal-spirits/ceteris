@@ -115,7 +115,7 @@ else fails. Each move is reviewed and written up in the landing PR and the CHANG
 | `ceteris-econ` `tests/p3_workbench.rs` `p3_workbench_fixture_matches_golden_hashes` | `tests/golden/p3-workbench.txt` | rebless; record why |
 | `ceteris-trade` `market.rs` `price_rises_with_excess_demand_and_clips`, `clip_lets_expected_inflation_through`, `all_import_province_with_zero_q_stays_finite`, `floor_uses_the_mean_over_active_cells_only` | assert steps of exp(c_max) at 0.1 for non-storables | expected values follow the new c_max |
 | `ceteris-trade` `market.rs` `storable_goods_clip_at_0_3` | asserts the asymmetry itself | becomes "every good clips at c_max" |
-| `ceteris-econ` `tests/p5_price_anchor.rs` `e3_x10_border_shock_survives_700_ticks`, `e3_x10_border_shock_1500_ticks_pins_the_index_gap` | pinned E3 x10 knife-edge (#673) | rescore under E3 and re-pin with a written reason |
+| `ceteris-econ` `tests/p5_price_anchor.rs` `e3_x10_ensemble_record` (RFC 0378; it replaced the two single-run E3 x10 pins) | ensemble counts of C1 and C2 | if a count leaves its band, record it; a band moves only by RFC (RFC 0378 D3) |
 | `ceteris-econ` `world.rs` `fiscal_off_equals_status_quo_and_on_books_the_government_account` | "instrument 3 has no base" on the fiscal fixture | find why instrument 3's base goes to 0; fix the cause or re-state the fixture with a reason |
 | `ceteris-econ` `tests/p2_properties.rs` `exact_fill_equals_converged_iteration`, `local_chain_terminates_on_cycles` | the services and construction cycle fixture overflowed the ledger | Traced 2026-11-30: not the clip. The fixture ran the cycle on `unbalanced_world`, where gross outputs are not rederived, so traded goods sit in permanent excess demand and price at the clip every tick (main: 1e13 by tick 119; A: ledger overflow at tick 76). Fixed in the trace PR (balanced `cycle_fixture`, stressed run kept for 60 ticks, coverage floor unchanged), green on main and under A. Nothing to do at landing |
 | `ceteris-calibrate` `tests/x10_restart.rs` (new, ignored) | the switch-on test | remove the `ignore` |
@@ -135,8 +135,8 @@ fixture is evidence for A. The ignored switch-on test `cycle_fixture_prices_stay
    rescore at main and under the patch with the #703 fit.
 2. Trace the fiscal fixture's instrument 3 under the patch (the cycle fixture is done).
 3. Freeze lifts and Antonio's D1 and D2 answers are recorded here: one landing PR with the spec
-   rows, code items 1 to 4, the reblessed goldens, the re-pinned E3 tests and the switch-on test
-   un-ignored.
+   rows, code items 1 to 4, the reblessed goldens, the E3 x10 ensemble counts re-recorded
+   (RFC 0378) and the switch-on test un-ignored.
 
 ## Consequences
 
