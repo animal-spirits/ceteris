@@ -2,7 +2,8 @@
 //! linear Gaussian model whose posterior is known: `x = (theta_1, theta_1 + theta_2) + 0.3 e`,
 //! `theta` uniform on [-3, 3]^2. Away from the box edges the posterior is Gaussian with mean
 //! `(x_1, x_2 - x_1)` and covariance `0.09 [[1, -1], [-1, 2]]`, correlation `-1 / sqrt 2`.
-//! Pass numbers were fixed in the SPEC before the first run.
+//! The robust tests add an error of sd 0.4 per summary. Pass numbers were fixed in the SPEC
+//! before the first run.
 
 use std::sync::OnceLock;
 
@@ -45,6 +46,21 @@ fn trained() -> &'static Npe {
     NPE.get_or_init(|| npe::train(simulate, &prior(), &config()).unwrap())
 }
 
+/// Sd of the discrepancy in the robust tests.
+const DISCREPANCY: f64 = 0.4;
+
+/// Trained with the discrepancy as `noise`.
+fn robust() -> &'static Npe {
+    static NPE: OnceLock<Npe> = OnceLock::new();
+    NPE.get_or_init(|| {
+        let cfg = Config {
+            noise: vec![DISCREPANCY; 2],
+            ..config()
+        };
+        npe::train(simulate, &prior(), &cfg).unwrap()
+    })
+}
+
 fn on_threads<T: Send>(n: usize, f: impl FnOnce() -> T + Send) -> T {
     rayon::ThreadPoolBuilder::new()
         .num_threads(n)
@@ -55,8 +71,18 @@ fn on_threads<T: Send>(n: usize, f: impl FnOnce() -> T + Send) -> T {
 
 #[test]
 fn npe_recovers_the_linear_gaussian_posterior() {
-    let npe = trained();
-    let sd = [NOISE, NOISE * 2f64.sqrt()];
+    assert_recovers(trained(), NOISE);
+}
+
+#[test]
+fn npe_with_discrepancy_noise_widens_to_the_known_posterior() {
+    assert_recovers(robust(), (NOISE * NOISE + DISCREPANCY * DISCREPANCY).sqrt());
+}
+
+/// At five noise-free observations: means, sds and correlation of the posterior of the toy
+/// with total noise sd `noise`.
+fn assert_recovers(npe: &Npe, noise: f64) {
+    let sd = [noise, noise * 2f64.sqrt()];
     let truths = [
         [0.0, 0.0],
         [1.0, -1.0],
@@ -101,26 +127,39 @@ fn npe_recovers_the_linear_gaussian_posterior() {
     }
 }
 
-#[test]
-fn npe_passes_simulation_based_calibration() {
-    let npe = trained();
+/// SBC p-values of `npe` on data from the toy plus an error of sd `extra` per summary.
+fn sbc_p(npe: &Npe, extra: f64) -> [f64; 2] {
     let prior = prior();
     let ranks = sbc::run(
         |s: &mut Stream| {
             let u: Vec<f64> = (0..2).map(|_| s.uniform()).collect();
             prior.from_unit(&u)
         },
-        simulate,
+        |theta: &[f64], s: &mut Stream| {
+            let x = simulate(theta, s);
+            x.iter().map(|v| v + extra * s.normal()).collect()
+        },
         |x: &[f64], draws: u32, s: &mut Stream| npe.sample(x, draws as usize, s),
         300,
         99,
         3,
     )
     .unwrap();
-    for d in 0..2 {
-        let u = ranks.uniformity(d, 20).unwrap();
-        assert!(u.p_value >= 0.01, "dim {d}: {u:?}");
-    }
+    [0, 1].map(|d| ranks.uniformity(d, 20).unwrap().p_value)
+}
+
+#[test]
+fn npe_passes_simulation_based_calibration() {
+    let p = sbc_p(trained(), 0.0);
+    assert!(p.iter().all(|p| *p >= 0.01), "{p:?}");
+}
+
+#[test]
+fn discrepancy_noise_restores_calibration_under_misspecification() {
+    let robust = sbc_p(robust(), DISCREPANCY);
+    assert!(robust.iter().all(|p| *p >= 0.01), "with noise: {robust:?}");
+    let plain = sbc_p(trained(), DISCREPANCY);
+    assert!(plain.iter().all(|p| *p < 1e-3), "without: {plain:?}");
 }
 
 #[test]
@@ -163,4 +202,10 @@ fn npe_refuses_bad_settings_and_summaries() {
     let nan = |_: &[f64], _: &mut Stream| vec![f64::NAN, 0.0];
     let err = npe::train(nan, &prior(), &cfg).unwrap_err();
     assert!(err.contains("simulation 0"), "{err}");
+    let cfg = Config {
+        noise: vec![0.1],
+        ..cfg
+    };
+    let err = npe::train(simulate, &prior(), &cfg).unwrap_err();
+    assert!(err.contains("noise"), "{err}");
 }
