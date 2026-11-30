@@ -12,6 +12,10 @@ pub const REGISTRY: &str = "spec/rows.toml";
 pub const APPENDIX: &str = "spec/appendix-a.md";
 pub const RFC_DIR: &str = "rfcs";
 pub const RESEARCH_INDEX: &str = "docs/research/README.md";
+pub const VALIDATION_SPEC: &str = "spec/15-calibration-estimation-and-validation.md";
+pub const PREREGISTRATION: &str = "specs/inference/PREREGISTRATION.md";
+/// The kinds of a V2 fact (ADR 0432).
+pub const V2_KINDS: &[&str] = &["target", "held-out test", "not computable"];
 /// Directories whose `.rs` comments cite rows (the tests' headers).
 pub const TEST_DIRS: &[&str] = &["crates", "tests"];
 pub const CODE_FAMILIES: &[&str] = &["P", "S", "A", "H", "V"];
@@ -483,7 +487,89 @@ pub fn check(root: &Path) -> Result<Vec<String>, String> {
     }
 
     errors.extend(check_codes(&spec_codes(root)?));
+    errors.extend(check_v2(
+        &read(root, VALIDATION_SPEC)?,
+        &read(root, PREREGISTRATION)?,
+    ));
     Ok(errors)
+}
+
+static V_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bV\d+\b").unwrap());
+
+/// The table rows after the first line that starts with `marker`, as their cells.
+fn table_after(text: &str, marker: &str) -> Option<Vec<Vec<String>>> {
+    let mut lines = text.lines().skip_while(|l| !l.starts_with(marker)).skip(1);
+    let rows = lines
+        .by_ref()
+        .skip_while(|l| !l.starts_with('|'))
+        .take_while(|l| l.starts_with('|'))
+        .skip(2)
+        .map(|l| {
+            l.trim_matches('|')
+                .split('|')
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .collect();
+    text.contains(marker).then_some(rows)
+}
+
+/// The text of the pre-registration section numbered `n`.
+fn prereg_section(text: &str, n: u32) -> &str {
+    let head = format!("## {n}.");
+    let Some(start) = text.find(&head) else {
+        return "";
+    };
+    let rest = &text[start + head.len()..];
+    &rest[..rest.find("\n## ").unwrap_or(rest.len())]
+}
+
+/// ADR 0435: every V2 fact has one kind; the held-out codes are exactly those of pre-registration
+/// section 8, and none of them appears in its calibration sections (3 and 6).
+pub fn check_v2(spec: &str, prereg: &str) -> Vec<String> {
+    let Some(rows) = table_after(spec, "**V2 table") else {
+        return vec![format!("{VALIDATION_SPEC}: no V2 table")];
+    };
+    let mut errors = Vec::new();
+    let mut held = BTreeSet::new();
+    for r in &rows {
+        match (r.first(), r.get(2)) {
+            (Some(code), Some(kind)) if V2_KINDS.contains(&kind.as_str()) => {
+                if kind == "held-out test" {
+                    held.insert(code.clone());
+                }
+            }
+            _ => errors.push(format!(
+                "{VALIDATION_SPEC}: V2 row {r:?} has no kind of {V2_KINDS:?}"
+            )),
+        }
+    }
+    let registered: BTreeSet<String> = table_after(prereg_section(prereg, 8), "")
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| r.into_iter().next())
+        .collect();
+    for c in held.difference(&registered) {
+        errors.push(format!(
+            "{PREREGISTRATION}: held-out V2 fact {c} is not in section 8"
+        ));
+    }
+    for c in registered.difference(&held) {
+        errors.push(format!(
+            "{PREREGISTRATION}: section 8 lists {c}, not a held-out V2 fact"
+        ));
+    }
+    for n in [3, 6] {
+        for m in V_CODE.find_iter(prereg_section(prereg, n)) {
+            if held.contains(m.as_str()) {
+                errors.push(format!(
+                    "{PREREGISTRATION}: held-out V2 fact {} is a calibration moment in section {n}",
+                    m.as_str()
+                ));
+            }
+        }
+    }
+    errors
 }
 
 pub fn render_in_place(root: &Path) -> Result<bool, String> {
@@ -500,6 +586,36 @@ pub fn render_in_place(root: &Path) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const V2_SPEC: &str = "**V2 table.** text\n\n| Code | Fact | Kind | Basis |\n| --- | --- | --- | --- |\n| V6 | a | target | x |\n| V7 | b | held-out test | y |\n\nafter\n";
+    const V2_PREREG: &str = "## 3. Speeds\n\nP41 Okun\n\n## 8. Held-out\n\n| Code | Statistic |\n|---|---|\n| V7 | s |\n";
+
+    #[test]
+    fn v2_check_passes_a_consistent_pair() {
+        assert!(check_v2(V2_SPEC, V2_PREREG).is_empty());
+    }
+
+    #[test]
+    fn v2_check_flags_a_held_out_fact_used_as_a_target() {
+        let prereg = V2_PREREG.replace("P41 Okun", "P41 Okun, also scored as V7");
+        let errors = check_v2(V2_SPEC, &prereg);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("V7 is a calibration moment in section 3"));
+    }
+
+    #[test]
+    fn v2_check_flags_unregistered_and_stray_codes_and_bad_kinds() {
+        let prereg = V2_PREREG.replace("| V7 | s |", "| V6 | s |");
+        let errors = check_v2(V2_SPEC, &prereg);
+        assert!(
+            errors.iter().any(|e| e.contains("V7 is not in section 8")),
+            "{errors:?}"
+        );
+        assert!(errors.iter().any(|e| e.contains("lists V6")), "{errors:?}");
+        let spec = V2_SPEC.replace("| target |", "| test |");
+        assert_eq!(check_v2(&spec, V2_PREREG).len(), 1);
+        assert_eq!(check_v2("no table", V2_PREREG).len(), 1);
+    }
 
     fn reg(body: &str) -> Vec<Entry> {
         parse_registry(body).unwrap()

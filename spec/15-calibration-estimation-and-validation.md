@@ -32,10 +32,28 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | V0 | Accounting invariants, determinism, null-branch identity | Zero violations in CI |
 | V1 | Equilibrium nesting: frictions off, ABM steady state vs analytical GE; long-run neutrality of a permanent nominal shock | Prices and flows within 1% where the uniqueness condition holds (ADR 0022); real allocations unchanged in the long run; from P5, impulse responses to rate and transfer shocks within tolerance of the sequence-space HANK reference given matched intertemporal MPCs (ADR 0025) |
-| V2 | Stylized facts | Gravity distance elasticity near the consensus around -0.9 (Disdier and Head 2008); Zipf's law for city sizes; Engel curves; Pareto firm-size tails within cells (ADR 0026); Okun's law; Phillips-curve and Beveridge-curve shapes |
+| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0432) |
 | V3 | Out-of-sample 2011-2024 | See 15.4 |
 | V4 | Natural-experiment replication | See 15.5 |
 | V5 | Expert face validity | Structured review of baseline runs by economists and political scientists |
+
+**V2 table (ADRs 0432, 0434, 0435).** Each stylized fact is one kind: a target (fitted or built in,
+so not a test), a held-out test (produced by the model, fitted by nothing in it, scored under
+PREREGISTRATION.md section 8), or not computable in 1.0. `ceteris-rows check` fails when a
+held-out code is missing from section 8, or appears in a calibration section (3 or 6) there.
+
+| Code | Fact | Kind | Basis |
+| --- | --- | --- | --- |
+| V6 | Gravity distance elasticity near -0.9 (Disdier and Head 2008) | target | Fitted per theta class through the epsilon scale s_c (ADR 0415); a free-moment gate (15.7) |
+| V7 | Gravity distance profile over the six Eaton and Kortum (2002) intervals | held-out test | ADR 0415: the class's pair value on interval dummies, model against data |
+| V8 | Zipf's law for city sizes | not computable | Cities are not agents in 1.0; the province is the finest population unit (23, settlement generation) |
+| V9 | Change in the rank-size slope of urban provinces, 2000 to 2020 | held-out test | The 2000 distribution is an input (GHSL E2000), so only the change is held out; needs settlement classes wired (#732) |
+| V10 | Engel curves | target | Built in: PIGL with the pooled parameters of Alder, Boppart and Mueller (2022), weights inverted to data shares (ADR 0021) |
+| V11 | Income elasticities by PIGL category against Comin, Lashkari and Mestieri (2021) | held-out test | Different form and sample from the PIGL source; weak as a model test, since the elasticities follow mostly from borrowed parameters |
+| V12 | Pareto firm-size tails within cells (ADR 0026) | target | An input: the shape k of the entry-exit kernel (ADR 0202), which is parked |
+| V13 | Okun's law | target | P41 eta, PREREGISTRATION.md section 3 |
+| V14 | Phillips-curve slope | target | P39 kappa_w, PREREGISTRATION.md section 3 |
+| V15 | Beveridge curve | not computable | No vacancies in 1.0: matching (ADR 0177) is in 1.x (RFC 0207); u* is an ILOSTAT wedge |
 
 ### 15.4 Out-of-sample targets (2011-2024)
 
@@ -86,7 +104,16 @@ Accuracy comes first from how the model is fed and judged, second from targeted 
 
 **Targets: micro facts over macro paths**
 
-Many independent, well-identified moments constrain the model better than a few aggregate series: price-change frequencies of posted export prices (8.8), intertemporal marginal propensities to consume out of transfers, job-finding and separation rates, firm entry and exit rates, survey inflation expectations, and exchange-rate pass-through by invoicing currency. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005).
+Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0433):
+
+| Moment | Kind | Basis |
+| --- | --- | --- |
+| Price-change frequency | target | P03a kappa1 on consumer and producer prices (PREREGISTRATION.md section 3); the frequency of posted export prices needs the posted-price layer of 8.2, not built |
+| Intertemporal marginal propensities to consume out of transfers | target | The HANK reference block (ADR 0025, #218; PREREGISTRATION.md section 6) |
+| Job-finding and separation rates | not computable | No matching in 1.0 (ADR 0177 in 1.x, RFC 0207) and no source registered |
+| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired and a source is registered |
+| Survey inflation expectations | not computable | No survey source registered; a held-out test once one is, since P45 is borrowed, not fitted |
+| Exchange-rate pass-through by invoicing currency | not computable | Needs the posted-price layer of 8.2, which already drops it without the layer |
 
 **Targeted additions**
 

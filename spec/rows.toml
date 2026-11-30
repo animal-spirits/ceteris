@@ -2070,3 +2070,23 @@ sections = "15, 16"
 rows = "0431"
 topic = "[The leave-one-region-out runner takes fit and score closures, counts stability, transfer and skill over exactly seven scored regions, at least six each, reports fewer as incomplete, holds a moment seen only in the left-out region at full sample, flags every failure, and refuses inputs the rule cannot judge (#247)](../rfcs/0381-leave-one-region-out-runner.md)"
 sections = "15"
+
+[[entry]]
+rows = "0432"
+topic = "[Each V2 stylized fact is one kind in a coded table of 15.3: a target (fitted or built in, not validation), a held-out test, or not computable in 1.0 with what makes it computable (#777)](../rfcs/0382-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0433"
+topic = "[Each 15.7 micro target is a target, a held-out test or not computable: job flows, entry and exit, survey expectations and invoicing pass-through are not computable in 1.0 (#777)](../rfcs/0382-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0434"
+topic = "[Held-out V2 facts registered before any score: the Eaton and Kortum distance profile, income elasticities against Comin, Lashkari and Mestieri (2021), the 2000 to 2020 change in urban rank-size once #732 is wired (#777)](../rfcs/0382-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
+
+[[entry]]
+rows = "0435"
+topic = "[`ceteris-rows check` fails when a held-out V2 fact is missing from pre-registration section 8 or is a calibration moment there (#777)](../rfcs/0382-v2-facts-target-test-or-not-computable.md)"
+sections = "15"
