@@ -162,7 +162,7 @@ Europe and Central Asia, gave them a European donor; ADR 0098). Every country, I
 included, carries its region in `region`, which leave-one-region-out reads (ADR 0430). A territory inside its
 parent's WDI totals (Somaliland, Aland, Northern Cyprus) takes its population share of the
 parent's VA out of the parent's. Uninhabited territories keep zero VA. Each row carries the
-basis (`icio`, `wdi`, `wdi_gdp`, `donor`, `parent`, `none`) and the income source.
+basis (`icio`, `wdi`, `wdi_gdp`, `donor`, `parent`, `none`) and the income source. The procedure is checked by leave-one-out on the ICIO economies (spec 16, ADRs 0444 to 0446; `ceteris_pack::econ::leave_out`).
 
 **Donor table balance** (`econ::icio::impute`, `econ::ras::balance`; ADR 0098 as amended by ADR
 0286, RFC 0282 D6, which supersedes D3). The donor's coefficients are balanced to the economy's
