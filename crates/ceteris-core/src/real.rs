@@ -6,6 +6,8 @@
 use core::iter::Sum;
 use core::ops::{Add, AddAssign, Div, Mul, Neg, Sub};
 
+use crate::ledger::AccountId;
+
 pub trait Real:
     Copy
     + core::fmt::Debug
@@ -19,6 +21,9 @@ pub trait Real:
 {
     /// A constant: no tangent.
     fn cst(x: f64) -> Self;
+    /// Input `slot` of a gradient run at value `x` (tangent 1 in that slot). Panics if the type
+    /// has no such slot; `f64` has none to fill and returns `x`.
+    fn seed(x: f64, slot: usize) -> Self;
     fn value(self) -> f64;
     fn exp(self) -> Self;
     fn ln(self) -> Self;
@@ -49,6 +54,9 @@ pub trait Real:
 
 impl Real for f64 {
     fn cst(x: f64) -> Self {
+        x
+    }
+    fn seed(x: f64, _: usize) -> Self {
         x
     }
     fn value(self) -> f64 {
@@ -172,6 +180,10 @@ impl<const N: usize> Real for Dual<N> {
     fn cst(v: f64) -> Self {
         Self { v, d: [0.0; N] }
     }
+    fn seed(v: f64, slot: usize) -> Self {
+        assert!(slot < N, "tangent slot {slot} of a Dual<{N}>");
+        Self::var(v, slot)
+    }
     fn value(self) -> f64 {
         self.v
     }
@@ -206,6 +218,69 @@ impl<const N: usize> Real for Dual<N> {
     }
 }
 
+/// The parameters a gradient run differentiates by (ADR 0445), by their edit-path names:
+/// parameter `names[j]` has tangent slot `j`. Empty in release runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seeds {
+    names: Vec<String>,
+}
+
+impl Seeds {
+    /// Panics on a repeated name.
+    pub fn new(names: Vec<String>) -> Self {
+        for (i, n) in names.iter().enumerate() {
+            assert!(!names[..i].contains(n), "parameter {n} seeded twice");
+        }
+        Self { names }
+    }
+
+    pub fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Parameter `name` at value `v`: seeded in its slot if listed, else a constant.
+    pub fn param<T: Real>(&self, name: &str, v: f64) -> T {
+        match self.names.iter().position(|n| n == name) {
+            Some(j) => T::seed(v, j),
+            None => T::cst(v),
+        }
+    }
+}
+
+/// Tangents of money balances in a gradient run (ADR 0444): the ledger keeps each balance in
+/// minor units with no tangent (ADR 0096); this keeps its tangents, in numeraire units, posted
+/// with each flow. Every entry has value exactly 0, so a balance read through it keeps the
+/// ledger's value bit for bit. The rounding of a flow to minor units is held (derivative 1).
+#[derive(Clone, Debug)]
+pub struct BalanceTangents<T> {
+    d: Vec<T>,
+}
+
+impl<T: Real> BalanceTangents<T> {
+    pub fn new(n_accounts: usize) -> Self {
+        Self {
+            d: vec![T::cst(0.0); n_accounts],
+        }
+    }
+
+    /// Posts the tangents of a flow of `amount` (numeraire) from `from` to `to`.
+    pub fn transfer(&mut self, from: AccountId, to: AccountId, amount: T) {
+        let t = amount - T::cst(amount.value());
+        let f = &mut self.d[from.0 as usize];
+        *f = *f - t;
+        self.d[to.0 as usize] += t;
+    }
+
+    /// The balance of `a` whose ledger value is `value` (numeraire), with its tangents.
+    pub fn balance(&self, a: AccountId, value: f64) -> T {
+        T::cst(value) + self.d[a.0 as usize]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,6 +306,39 @@ mod tests {
         assert_eq!(r.v.to_bits(), h(x, y).to_bits());
         assert!(close(r.d[0], central(|x| h(x, y), x)), "{r:?}");
         assert!(close(r.d[1], central(|y| h(x, y), y)), "{r:?}");
+    }
+
+    #[test]
+    fn seeds_fill_their_slots_and_leave_the_rest_constant() {
+        let s = Seeds::new(vec!["econ.kappa_w".into(), "trade.kappa2".into()]);
+        let k: Dual<2> = s.param("trade.kappa2", 0.02);
+        assert_eq!((k.v, k.d), (0.02, [0.0, 1.0]));
+        let c: Dual<2> = s.param("econ.eta", 0.3);
+        assert_eq!(c.d, [0.0, 0.0]);
+        assert_eq!(s.param::<f64>("econ.kappa_w", 0.1), 0.1);
+    }
+
+    #[test]
+    #[should_panic(expected = "seeded twice")]
+    fn a_parameter_is_seeded_once() {
+        Seeds::new(vec!["econ.eta".into(), "econ.eta".into()]);
+    }
+
+    #[test]
+    fn balance_tangents_follow_flows_and_keep_ledger_values() {
+        let (a, b) = (AccountId(0), AccountId(1));
+        let mut t = BalanceTangents::<Dual<1>>::new(2);
+        let wage = Dual::<1>::var(3.0, 0) * Dual::cst(2.5);
+        t.transfer(a, b, wage);
+        t.transfer(b, a, Dual::cst(1.0));
+        assert_eq!(t.balance(b, 7.25).v.to_bits(), 7.25f64.to_bits());
+        assert_eq!(
+            (t.balance(a, -2.0).d[0], t.balance(b, 7.25).d[0]),
+            (-2.5, 2.5)
+        );
+        let mut r = BalanceTangents::<f64>::new(2);
+        r.transfer(a, b, 7.5);
+        assert_eq!(r.balance(b, 7.25).to_bits(), 7.25f64.to_bits());
     }
 
     #[test]
