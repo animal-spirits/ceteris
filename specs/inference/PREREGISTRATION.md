@@ -83,6 +83,15 @@ conditional.
 Z uses the same metrics and rules; its result is recorded, and a Z miss is reported to Antonio,
 never used to change structure.
 
+Ensemble-spread spike (#779, ADR 0466), registered before it runs, K = 32 members, 2000 to 2010.
+Go when all three hold: (1) on the full pack, pooled 90% band coverage of annual GDP growth, CPI
+inflation and unemployment by country over 2005 to 2010 in [0.80, 0.97] for each series, with the
+business-cycle processes and initial-data draws on, reported beside the priors-only figure;
+(2) on the CI pack, the 90% interval width across members of the kappa1 demand-shift paired
+effect (section 3) at most 1.5 times its priors-only width; (3) state and journal hashes of a
+shocked member bit-identical across runs and thread counts. A no-go is recorded; the processes
+are not rescaled to pass.
+
 The T0 held-out checks on the 2000 equilibrium keep the metrics and tolerances of the held-out
 protocol, section 3.3 (shares: ratio in [1/1.5, 1.5] for at least 70% of countries; levels:
 Spearman at least 0.7; signs of welfare responses), and are blocking from P9.
