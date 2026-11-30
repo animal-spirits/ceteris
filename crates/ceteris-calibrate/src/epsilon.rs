@@ -89,6 +89,15 @@ impl Gravity {
         g
     }
 
+    /// ln distw row-major `n` squared, NaN where the pair is not in the sample.
+    pub fn ln_distw_matrix(&self) -> Vec<f64> {
+        let mut m = vec![f64::NAN; self.n * self.n];
+        for ((&e, &i), &l) in self.exporter.iter().zip(&self.importer).zip(&self.ln_distw) {
+            m[e * self.n + i] = l;
+        }
+        m
+    }
+
     /// PPML of the pair values (row-major `n` squared, exporter first) on ln distw and contiguity
     /// with exporter and importer effects, zero flows kept: the distance coefficient and its
     /// Eicker-Huber-White standard error.
@@ -1262,6 +1271,57 @@ fn fit_epsilon_inner(
     })
 }
 
+/// The held-out checks of ADR 0415 (#707) at a fitted trial: the model's data-state pair values at
+/// the trial's epsilon, scales, theta_2 and nu, against the pack's tariffs, distw and BACI flows.
+pub fn held_out_checks(
+    inp: &Inputs,
+    t: &Targets,
+    tr: &Trial,
+    data: &PackData,
+    limits: Limits,
+) -> Result<crate::held_out::HeldOut, CalibrationError> {
+    let inp = if inp.theta[THETA_GOOD] == tr.theta2 {
+        inp.clone()
+    } else {
+        at_theta(inp, THETA_GOOD, tr.theta2)?
+    };
+    let at = at_epsilon(
+        &inp,
+        t.theta_class,
+        t.ln_d,
+        &tr.ln_d0,
+        &tr.scale,
+        tr.epsilon,
+    )?;
+    let nu = tr.fit.nu_of_goods(&at.border_nu);
+    let (spend, supply) = border::spending_at(&at, &nu, limits)?;
+    let pairs = border::data_state_pair_values(&at, &nu, &spend, &supply, limits)?;
+    let (n_c, n_g) = (at.n_countries(), t.theta_class.len());
+    let tariff: Vec<f64> = (0..n_c * n_c * n_g)
+        .map(|k| {
+            let (e, m, g) = (k / (n_c * n_g), k / n_g % n_c, k % n_g);
+            data.tariff[(m * n_c + e) * 2 + data.tariff_group[g]]
+        })
+        .collect();
+    let theta_c: Vec<f64> = (0..border::N_CLASSES)
+        .map(|c| class_goods(t, c).first().map_or(f64::NAN, |&g| at.theta[g]))
+        .collect();
+    let ln_distw = t.gravity.ln_distw_matrix();
+    let panel = crate::held_out::Panel {
+        n_c,
+        n_g,
+        ln_distw: &ln_distw,
+        tariff: &tariff,
+        theta_class: t.theta_class,
+    };
+    Ok(crate::held_out::held_out(
+        &panel,
+        &pairs,
+        t.data_flows,
+        &theta_c,
+    )?)
+}
+
 /// The countries the pack's rest of world absorbed and their GDP, if the pack has them.
 #[allow(clippy::type_complexity)]
 fn read_members(pack: &Path) -> Result<Option<(Vec<String>, Vec<f64>)>, String> {
@@ -1352,6 +1412,11 @@ pub struct PackData {
     pub ln_d: Vec<f64>,
     pub gravity: Gravity,
     pub data_flows: Vec<f64>,
+    /// The importer's tariff rate on the exporter's goods, `[(importer * C + exporter) * 2 + group]`
+    /// (`econ_tariffs`).
+    pub tariff: Vec<f64>,
+    /// The tariff group of each traded good (`econ_goods`).
+    pub tariff_group: Vec<usize>,
 }
 
 /// The model's country-pair distance (pop-weighted distw of the pack's provinces), the data's
@@ -1400,10 +1465,29 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
         ));
     }
     let ln_d = econ.country_distw(&graph).iter().map(|d| d.ln()).collect();
+    let tariffs = Table::open(&pack.join("econ_tariffs.arrow"))?;
+    let (importer, exporter, group, rate) = (
+        tariffs.f64("importer")?,
+        tariffs.f64("exporter")?,
+        tariffs.f64("group")?,
+        tariffs.f64("rate")?,
+    );
+    let mut tariff = vec![0.0; n * n * 2];
+    for r in 0..rate.len() {
+        tariff[(importer[r] as usize * n + exporter[r] as usize) * 2 + group[r] as usize] = rate[r];
+    }
+    let goods = Table::open(&pack.join("econ_goods.arrow"))?;
+    let (traded, tariff_group) = (goods.bool("traded")?, goods.f64("tariff_group")?);
+    let tariff_group = (0..traded.len())
+        .filter(|&g| traded[g])
+        .map(|g| tariff_group[g] as usize)
+        .collect();
     Ok(PackData {
         ln_d,
         gravity: Gravity::new(n, &distw, &contig),
         data_flows,
+        tariff,
+        tariff_group,
     })
 }
 

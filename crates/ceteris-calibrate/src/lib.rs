@@ -15,6 +15,7 @@ pub mod elasticity;
 pub mod epsilon;
 pub mod fit_cache;
 pub mod gravity;
+pub mod held_out;
 pub mod json;
 pub mod newton;
 pub mod pyfmt;

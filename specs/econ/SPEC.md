@@ -1687,6 +1687,19 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
   with tariffs per pair, 1e-6). If a class misses, work stops and the estimates go to the owner.
   The earlier control, ln distance (CEPII population-weighted), is printed as a diagnostic: it
   leaves the costs the model puts on near agreement partners in the tariff coefficient.
+- H2 held-out checks after the per-class s_c fit (ADR 0415, #707; `ceteris_calibrate::held_out`),
+  on the model's data-state pair values against the pack's 2000 BACI flows. Tolerances fixed before
+  any result was read. (a) Theta recovery on ln distw: PPML of each class's flows valued at what the
+  importer pays on ln(1 + tariff) and ln distw (CEPII population-weighted), exporter x good and
+  importer x good effects, foreign pairs with a distw, unordered-pair clusters; theta_c is recovered
+  when minus the tariff coefficient lies within max(2 pair-clustered s.e., 1% of theta_c). Gated for
+  classes 0 and 1 (the classes ADR 0272 D4 names); classes 2 to 4 are reported. A gated miss stops
+  work and goes to the owner. (b) Eaton and Kortum (2002) six distance intervals, in miles
+  [0, 375), [375, 750), [750, 1500), [1500, 3000), [3000, 6000), [6000, inf) at 1.609344 km: per
+  class, PPML of the class's pair value on the dummies of every populated interval but the first,
+  exporter and importer effects, pair-clustered; an interval coefficient of the model is within when
+  it lies within 2 data s.e. of the data's, the same regression on the data flows. Reported against
+  the log form, not gated; the count within is recorded with each refit.
 - 100 years (1,200 ticks) of the default run on the full pack without violation.
 - Budgets (19.2, M4 Pro): demand 10 ms, production and labour 12 ms, markets 2 ms, trade 30 ms
   per tick; criterion benchmarks in CI with the 20% regression gate.

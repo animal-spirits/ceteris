@@ -47,8 +47,8 @@ common scale; per class s_c in [0, 4] and its groups' nu are solved together by 
 coefficient and the shares; alternating the two settled too slowly on the fixture), and a class
 whose nu would fall below 0 takes the share root below its coefficient root (reported as capped); with `theta_fit`, the class of good 2 keeps its s_c
 (theta_2 carries it, RFC 0355 D3). The pooled coefficient is reported, not refitted, after the
-class fit. The theta-recovery and six-interval checks are a follow-up issue. Mac refit and rescore
-pending.
+class fit. The theta-recovery and six-interval checks are #707 (`ceteris_calibrate::held_out`, tolerances in
+the econ SPEC, H2 per theta class). Mac refit and rescore pending.
 Row: ADR 0415
 
 ### D2. How is ADR 0272 D4's ablation read for epsilon's default?

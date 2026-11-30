@@ -1317,7 +1317,22 @@ fn run_epsilon_fit(
         (None, None) => fit_epsilon_cached(inp, &t, limits, cache, progress),
     };
     match fit {
-        Ok(fit) => Ok(Some((fit, data.ln_d))),
+        Ok(fit) => {
+            if !fit.at_zero {
+                match ceteris_calibrate::epsilon::held_out_checks(
+                    inp, &t, &fit.trial, &data, limits,
+                ) {
+                    Ok(h) => {
+                        print!("{}", h.report());
+                        if let Some(l) = log {
+                            l.checkpoint("held_out_checks", h.json());
+                        }
+                    }
+                    Err(e) => eprintln!("held-out checks failed: {e}"),
+                }
+            }
+            Ok(Some((fit, data.ln_d)))
+        }
         Err(e) => {
             eprintln!("no epsilon fit: {e}");
             if let Some(l) = log {
