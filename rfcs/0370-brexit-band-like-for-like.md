@@ -40,6 +40,10 @@ exposure gap D2 owns.
 
 Decision: pending, Antonio.
 
+Applied (issue #713): Table 4 integration term, intra-EU27 NTB fall of 5.63% (soft) and 12.65%
+(hard) over 10 years, as `ntb` factors 0.9437 and 0.8735 on all 702 ordered EU27 pairs in both shock
+files; pin `brexit_shocks_carry_the_integration_term`. Rescore pending (pack, owner Mac).
+
 ### D2. Who owns the remaining like-for-like gap?
 
 Options:

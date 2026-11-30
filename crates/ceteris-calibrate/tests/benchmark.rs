@@ -60,6 +60,39 @@ fn brexit_bands_are_not_like_for_like() {
     assert!(in_band(hard_like, HARD_BREXIT_BAND));
 }
 
+/// RFC 0370 D1 A: each Brexit shock file carries Dhingra et al.'s "No Future EU Integration"
+/// term (Table 4): every ordered intra-EU27 pair's tau falls by 5.63% (soft) and 12.65% (hard).
+#[test]
+fn brexit_shocks_carry_the_integration_term() {
+    for (name, factor) in [
+        ("brexit-soft.shocks", 0.9437),
+        ("brexit-hard.shocks", 0.8735),
+    ] {
+        let text = std::fs::read_to_string(data(name)).unwrap();
+        let mut codes: Vec<String> = EU27.map(String::from).to_vec();
+        codes.push("GBR".into());
+        let shocks = shock::parse(&text, &codes, N_GOODS).unwrap();
+        let gbr = codes.len() - 1;
+        let mut pairs: Vec<(usize, usize)> = shocks
+            .iter()
+            .filter_map(|s| match *s {
+                Shock::Ntb {
+                    exporter,
+                    importer,
+                    factor: f,
+                } if f == factor => {
+                    assert!(exporter != gbr && importer != gbr, "{name}");
+                    Some((exporter, importer))
+                }
+                _ => None,
+            })
+            .collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        assert_eq!(pairs.len(), EU27.len() * (EU27.len() - 1), "{name}");
+    }
+}
+
 fn data(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data/benchmark")
