@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Flagship rerun in one command (#770)
+
+- `scripts/flagship.sh [PACK_DIR]` runs the flagship check of `reports/flagship-plan-2026-11-17.md` detached (caffeinate on the Mac): econ tables of a pack copy refreshed at the commit, refit and calibration, export, H2 and the benchmark under the default price rule, logs in `~/ceteris-logs/flagship/`. `scripts/flagship_score.sh` scores F1 to F3 and G1 to G3 against the pre-registered RFC 0350 bands (PASS, MISS or VOID). The benchmark's hard Brexit and US-China pins now assert after their numbers print, so x10 and USA welfare are reported whatever the verdict.
+- A shock factor that would take a crossing below tau 1 stops it at 1 (RFC 0370 D3, #775): the Brexit integration term no longer panics the kernel; each shocked run prints the floored cells and the shortfall per floored cell.
+
 ### Held-out scorer crate (#246)
 
 - New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.
