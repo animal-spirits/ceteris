@@ -387,8 +387,11 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0393 | [The tick map's stability radius as a standing flagship diagnostic](0393-tick-map-stability-radius.md) | accepted | ADR 0471, ADR 0472 |
 | 0392 | [Threading tangents through the P2 tick](0392-tangents-through-the-p2-tick.md) | accepted | ADR 0473, ADR 0474, ADR 0475 |
 | 0395 | [Goods holdings in the tangent shadow](0395-goods-tangents.md) | accepted | ADR 0479 |
+| 0396 | [Data assimilation for 1.0 is the origin packs; sequential filtering moves to 1.x](0396-assimilation-for-1-0-is-the-origin-packs.md) | accepted | ADR 0482 |
 | 0397 | [High contrast, reduced motion and reduced transparency](0397-high-contrast-reduced-motion-and-transparency.md) | accepted | ADR 0480, ADR 0481, ADR 0483 |
 | 0398 | [Inflation expectations per currency area](0398-inflation-expectations-per-currency-area.md) | accepted | ADR 0484, ADR 0485, ADR 0486, ADR 0487, ADR 0488 |
 | 0399 | [Free parameters of 1.0 to the cap: coverage and sovereign spreads from data](0399-free-dof-to-the-cap.md) | accepted | ADR 0489, ADR 0490, ADR 0491 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
+| 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
+| 0402 | [Sources for firm entry and exit rates and for survey inflation expectations](0402-entry-exit-and-survey-expectation-sources.md) | accepted | ADR 0495, ADR 0496 |

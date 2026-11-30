@@ -935,6 +935,60 @@ confidence = "medium"
 notes = "Merchant wholesalers only (manufacturers' sales branches and offices excluded). Release CB07-100 (May 2007) prints the ratios by NAICS 4231 to 4247. The start of the NAICS-basis monthly series is checked at the fetch (the SIC series runs to March 2001); census.gov is refused by the cloud proxy, so the fetch is owner-side."
 
 [[source]]
+id = "census-bds"
+name = "US Business Dynamics Statistics (BDS): establishment and firm entry and exit"
+provider = "US Census Bureau"
+version = "2023 BDS release, 1978 to 2023; 2000 to 2010 used"
+role = "Firm and establishment entry and exit rates by sector, size and age: the 15.7 moment of P52, US leg (ADR 0495)"
+licence = "LicenseRef-USGov-PublicDomain"
+licence_url = "https://www.census.gov/programs-surveys/bds/about.html"
+attribution = "US Census Bureau, Business Dynamics Statistics (requested)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "US federal work, not subject to copyright (17 U.S.C. 105); the BDS pages state no licence of their own, so the reading rests on the statute, as for census-cbp"
+checked = 2026-11-30
+confidence = "medium"
+notes = "Counts of entering, exiting and continuing establishments and firms; rates are computed from the counts with the BDS FAQ's Davis-Haltiwanger-Schuh denominator (the mean of the year's and the previous year's count). Startups are firms of age 0. Breakdowns read 2026-11-30: sector (NAICS 2 to 4 digit), state, firm and establishment size and age. Annual, released each September about two years after the reference year. census.gov is refused by the cloud proxy, so the fetch is owner-side."
+
+[[source]]
+id = "eurostat-bd"
+name = "Eurostat business demography: enterprise births, deaths and survivals"
+provider = "Eurostat"
+version = "Historical tables (bd_h, NACE Rev 1.1 to 2007) and current tables (NACE Rev 2 from 2008); births from 1998, deaths from 1997; 2000 to 2010 used"
+role = "Enterprise birth and death rates by NACE section and size class: the 15.7 moment of P52, EU and EFTA leg (ADR 0495)"
+licence = "CC-BY-4.0"
+licence_url = "https://ec.europa.eu/eurostat/help/copyright-notice"
+attribution = "Eurostat, business demography (bd_h and current tables, accessed <date>)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "Eurostat data reusable for any purpose with attribution for EU, EFTA and candidate countries (the copyright notice relied on for eurostat-sbs-regional); only EU and EFTA rows are read"
+checked = 2026-11-30
+confidence = "medium"
+notes = "Metadata read 2026-11-30 (bd_sims, bd_h_esms): EU members and EFTA; not every member took part in the first collections, so 2000 coverage is checked per country at the fetch. Derived birth, death and survival rates are published; the death year is final only about two years later. NACE Rev 1.1 sections C to K up to 2007, NACE Rev 2 from 2008: the 2008 break is carried as a flag, not bridged. The licence reading is the October check of the copyright notice, not re-read today; the business-demography pages carry no terms of their own. Fetch owner-side if the proxy refuses the host."
+
+[[source]]
+id = "oecd-sdbs-bd"
+name = "OECD SDBS business demography indicators (ISIC Rev 3)"
+provider = "OECD"
+version = "Business demography indicators, ISIC Rev 3, annual from 1981"
+role = "Birth and death rates of employer enterprises for OECD members outside the EU and EFTA that report: the 15.7 moment of P52, rest-of-OECD leg (ADR 0495)"
+licence = "CC-BY-4.0"
+licence_url = "https://www.oecd.org/en/about/oecd-open-by-default-policy.html"
+attribution = "OECD (year), Structural and Demographic Business Statistics: business demography indicators, <URL> (accessed <date>)"
+commercial_use = true
+share_alike = false
+use = "complement"
+policy = "bundle-aggregates"
+reason = "OECD default licence CC BY 4.0 since July 2024 (the policy relied on for oecd-stats); complements Census BDS and Eurostat where neither reports"
+checked = 2026-11-30
+confidence = "medium"
+notes = "The dataset page read 2026-11-30 gives birth, death, survival and high-growth rates for most OECD countries from 1981, by ISIC Rev 3 industry and some by employment size class; no country list, so coverage per country is checked at the fetch, and a country with no rows for 2000 to 2010 drops out of the moment. The licence reading is the October check of the open-by-default policy, not re-read today. Fetch owner-side if the proxy refuses the host."
+
+[[source]]
 id = "boc-boe-sovereign-default"
 name = "BoC-BoE Sovereign Default Database"
 provider = "Bank of Canada and Bank of England"
