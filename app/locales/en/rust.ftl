@@ -43,6 +43,14 @@ inspect-county-tri = County TRI
 inspect-origin = Origin
 inspect-freight = Freight cost
 inspect-transit = Transit time
+inspect-disputed = Disputed area
+inspect-disputed-kind = Kind
+inspect-disputed-held = Held by (2000)
+inspect-disputed-claimed = Claimed by
+inspect-source = Source
+inspect-disputed-source = Natural Earth disputed areas 5.1.2, 2000 situation
+inspect-pedia = Pedia
+describe-disputed = { $place }; disputed area: { $name }
 
 ## Map modes and legends
 
@@ -188,6 +196,7 @@ why-failed = The channels could not be split: { $error }
 halt-bundle-failed = could not write the repro bundle: { $error }
 halt-title = Run halted at tick { $tick }: { $kind }
 counties-missing = counties not found, rebuild the pack: { $error }
+disputed-missing = disputed areas not found, rebuild the pack: { $error }
 
 ## Files
 

@@ -4,7 +4,7 @@
 use crate::econ::View;
 use crate::freight::Costs;
 use crate::strings::tr;
-use crate::web::{Counties, Provinces, RESOURCE_GROUPS, TERRAIN};
+use crate::web::{Counties, Disputed, Provinces, RESOURCE_GROUPS, TERRAIN};
 
 pub struct Row {
     pub key: String,
@@ -226,6 +226,32 @@ pub fn rows(
     rows
 }
 
+/// The disputed area `k` under the pointer (ADR 0222): who held it on 1 January 2000 and who
+/// claimed it, as `disputed_2000.toml` gives them, and its pedia page.
+pub fn disputed(d: &Disputed, k: usize) -> Vec<Row> {
+    let mut rows = vec![
+        heading(&tr("inspect-disputed", &[])),
+        text(&tr("inspect-area", &[]), &d.name[k]),
+        text(&tr("inspect-disputed-kind", &[]), &d.kind[k]),
+        text(&tr("inspect-disputed-held", &[]), &d.held_by[k]),
+    ];
+    if !d.claimed_by[k].is_empty() {
+        rows.push(text(
+            &tr("inspect-disputed-claimed", &[]),
+            d.claimed_by[k].join(", "),
+        ));
+    }
+    rows.extend([
+        text(
+            &tr("inspect-source", &[]),
+            tr("inspect-disputed-source", &[]),
+        ),
+        // The pedia page id `tools/pedia` gives the area, not text.
+        text(&tr("inspect-pedia", &[]), format!("Disputed {}", d.id[k])),
+    ]);
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,5 +268,27 @@ mod tests {
         assert_eq!(compact(56_700_000.0), "56.7M");
         assert_eq!(compact(-0.5), "-0.50");
         assert_eq!(compact(f64::NAN), "n/a");
+    }
+
+    #[test]
+    fn a_disputed_area_names_its_holder_and_claimants() {
+        let d = Disputed {
+            id: vec!["B05".into(), "B49".into()],
+            name: vec!["Jammu and Kashmir".into(), "UNDOF Zone".into()],
+            kind: vec!["claim".into(), "buffer".into()],
+            held_by: vec!["India".into(), "Syria".into()],
+            claimed_by: vec![vec!["Pakistan".into()], vec![]],
+        };
+        let pairs = |k| -> Vec<(String, String)> {
+            disputed(&d, k)
+                .into_iter()
+                .map(|r| (r.key, r.value))
+                .collect()
+        };
+        let kashmir = pairs(0);
+        assert!(kashmir.contains(&("Held by (2000)".into(), "India".into())));
+        assert!(kashmir.contains(&("Claimed by".into(), "Pakistan".into())));
+        assert!(kashmir.contains(&("Pedia".into(), "Disputed B05".into())));
+        assert!(pairs(1).iter().all(|(key, _)| key != "Claimed by"));
     }
 }

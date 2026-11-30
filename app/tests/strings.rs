@@ -180,21 +180,22 @@ const NOT_UI: [&str; 18] = [
 ];
 
 /// Literals in UI modules that are ids, not text, each with why.
-const RUST_ALLOWED: [(&str, &str); 17] = [
-    ("files.rs", "Ceteris"),  // the app's data folder
-    ("files.rs", "autosave"), // the autosave folder
-    ("inspect.rs", "n/a"),    // compact numbers, ICU4X in #844 item 4
-    ("lib.rs", "profile"),    // the profiling feature
-    ("main.rs", "toml"),      // the scenario file extension
-    ("main.rs", "en"),        // the default locale's id
-    ("main.rs", "pack"),      // the pack folder beside the executable
-    ("main.rs", "fixture"),   // the CETERIS_SETUP value that shows the setup fixture
-    ("main.rs", "profile"),   // the CETERIS_BENCH value that profiles
-    ("main.rs", "default"),   // the CETERIS_BENCH bench name
-    ("main.rs", "web"),       // the pack's web folder
-    ("main.rs", "load"),      // the halt kind of a world that did not load
-    ("main.rs", "Space"),     // a key name in command chords
-    ("setup.rs", "kB"),       // byte units, ICU4X in #844 item 4
+const RUST_ALLOWED: [(&str, &str); 18] = [
+    ("files.rs", "Ceteris"),       // the app's data folder
+    ("files.rs", "autosave"),      // the autosave folder
+    ("inspect.rs", "n/a"),         // compact numbers, ICU4X in #844 item 4
+    ("inspect.rs", "Disputed {}"), // a pedia page id
+    ("lib.rs", "profile"),         // the profiling feature
+    ("main.rs", "toml"),           // the scenario file extension
+    ("main.rs", "en"),             // the default locale's id
+    ("main.rs", "pack"),           // the pack folder beside the executable
+    ("main.rs", "fixture"),        // the CETERIS_SETUP value that shows the setup fixture
+    ("main.rs", "profile"),        // the CETERIS_BENCH value that profiles
+    ("main.rs", "default"),        // the CETERIS_BENCH bench name
+    ("main.rs", "web"),            // the pack's web folder
+    ("main.rs", "load"),           // the halt kind of a world that did not load
+    ("main.rs", "Space"),          // a key name in command chords
+    ("setup.rs", "kB"),            // byte units, ICU4X in #844 item 4
     ("setup.rs", "MB"),
     ("setup.rs", "GB"),
     ("setup.rs", "public domain"), // the setup fixture's licence data

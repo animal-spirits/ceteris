@@ -230,7 +230,7 @@ mod full {
     use crate::geo::raster_terrain::ETOPO;
     use crate::geo::raster_terrain::{Elevation, SAMPLE_DEPTH};
     use crate::geo::transport::{self, Mode, NodeKind, Transport};
-    use crate::geo::{counties, resources, sphere};
+    use crate::geo::{counties, disputed, resources, sphere};
     use crate::json::Json;
     use crate::manifest::manifest;
     use crate::numeric::round;
@@ -343,6 +343,7 @@ mod full {
         sovereigns: Vec<String>,
         sovereign_names: Vec<String>,
         colours: Vec<u8>,
+        disputed: Vec<disputed::Area>,
     }
 
     fn world(
@@ -483,6 +484,7 @@ mod full {
             sovereigns,
             sovereign_names,
             colours,
+            disputed: disputed::areas(cache, disputed::table()?)?,
         })
     }
 
@@ -593,10 +595,14 @@ mod full {
             .map(|c| to_geo(&c.geom))
             .collect::<Result<Vec<_>, _>>()?;
         let layers = web::layers(&provinces, &country, &counties)?;
-        web::write_layers(web, &layers)
+        let mut written = web::write_layers(web, &layers)?;
+        let disputed: Vec<_> = w.disputed.iter().map(|a| a.geom.clone()).collect();
+        written.fill(web, "disputed", &disputed)?;
+        Ok(written)
     }
 
-    /// The map's attribute files, `web/provinces.json` and `web/counties.json`.
+    /// The map's attribute files, `web/provinces.json`, `web/counties.json` and
+    /// `web/disputed.json`.
     fn write_attributes(pack: &mut Pack, w: &World) -> Result<(), String> {
         let provs = &w.provs;
         let index: BTreeMap<&str, i64> = w
@@ -645,7 +651,19 @@ mod full {
             ("elev_mean_m", rounded_ints(&w.cs.means.elev_mean_m)?),
             ("tri_m", rounded(w.cs.means.tri_m.iter().copied(), 1)),
         ]);
-        pack.text("web/counties.json", &county_attrs.text())
+        pack.text("web/counties.json", &county_attrs.text())?;
+        let areas = || w.disputed.iter().map(|a| &a.entry);
+        let disputed_attrs = fields(vec![
+            ("id", Json::list(areas().map(|e| e.id.as_str()))),
+            ("name", Json::list(areas().map(|e| e.name.as_str()))),
+            ("kind", Json::list(areas().map(|e| e.kind.as_str()))),
+            ("held_by", Json::list(areas().map(|e| e.held_by.as_str()))),
+            (
+                "claimed_by",
+                Json::list(areas().map(|e| Json::list(e.claimed_by.iter()))),
+            ),
+        ]);
+        pack.text("web/disputed.json", &disputed_attrs.text())
     }
 
     /// The manifest's build stats: the transport graph's, the build's own, the fills' and the
@@ -695,6 +713,7 @@ mod full {
                 fields(vec![
                     ("provinces", fill("provinces")?),
                     ("counties", fill("counties")?),
+                    ("disputed", fill("disputed")?),
                 ]),
             ),
             ("econ", econ.stats.json()),
