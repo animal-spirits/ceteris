@@ -196,6 +196,7 @@ mod tests {
 
     fn bench(dir: &tempfile::TempDir, branches: Vec<Branch>) -> Workbench<Toy> {
         let scenario = Scenario {
+            format: crate::scenario::FORMAT,
             pack_hash: "p".into(),
             engine: "test+1".into(),
             start_year: 2000,

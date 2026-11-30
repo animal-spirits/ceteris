@@ -5,9 +5,20 @@ use serde::{Deserialize, Serialize};
 
 pub type Hash = [u8; 32];
 
+/// The scenario format this build writes and the newest it reads (RFC 0383). Every change to
+/// the format, additive or not, raises it; a build reads every format from 1 to this one.
+pub const FORMAT: u32 = 1;
+
+/// The engine or pack hash of a template scenario that names no build: opening it pins it to
+/// the build that opens it.
+pub const UNPINNED: &str = "UNPINNED";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScenarioError {
     Parse(String),
+    MissingFormat,
+    BadFormat(String),
+    NewerFormat(i64),
     UnknownEditKind(String),
     DuplicateBranch(String),
     UnknownParent { branch: String, parent: String },
@@ -27,6 +38,16 @@ impl fmt::Display for ScenarioError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Parse(e) => write!(f, "scenario: {e}"),
+            Self::MissingFormat => write!(
+                f,
+                "scenario: no `format`; a file of this build starts `format = {FORMAT}`"
+            ),
+            Self::BadFormat(v) => write!(f, "scenario: `format = {v}` is not a format number"),
+            Self::NewerFormat(n) => write!(
+                f,
+                "scenario: format {n} was written by a later Ceteris; this build reads formats \
+                 1 to {FORMAT}"
+            ),
             Self::UnknownEditKind(k) => write!(f, "scenario: unknown edit kind `{k}`"),
             Self::DuplicateBranch(b) => write!(f, "scenario: branch `{b}` appears twice"),
             Self::UnknownParent { branch, parent } => {
@@ -138,6 +159,7 @@ impl EditOp {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Edit {
     pub tick: u32,
     pub source: EditSource,
@@ -155,6 +177,7 @@ pub struct Edit {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Branch {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,7 +189,11 @@ pub struct Branch {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scenario {
+    /// The format the file is written in ([`FORMAT`]); not in the run hash, which the engine
+    /// and the content determine.
+    pub format: u32,
     pub pack_hash: String,
     pub engine: String,
     /// Calendar year of tick 0: a label of the scenario and of output only (calendar-blind
@@ -191,6 +218,8 @@ impl Scenario {
     pub fn parse(text: &str) -> Result<Self, ScenarioError> {
         let value: toml::Value =
             toml::from_str(text).map_err(|e| ScenarioError::Parse(e.to_string()))?;
+        // Before the fields: a later format's new fields are reported as its format.
+        check_format(&value)?;
         reject_unknown_kinds(&value)?;
         let scenario: Self = value
             .try_into()
@@ -232,6 +261,36 @@ impl Scenario {
             self.lineage(&b.id)?;
         }
         Ok(())
+    }
+
+    /// Pins an [`UNPINNED`] engine or pack hash to the running build, and names the build the
+    /// scenario was made with when it differs from the running one (ADR 0211): its results are
+    /// then read-only, and only a re-simulated copy runs on this build.
+    pub fn pin(&mut self, engine: &str, pack_hash: &str) -> Result<(), BuildMismatch> {
+        let differs = |file: &str, running: &str| {
+            (file != UNPINNED && file != running).then(|| (file.to_owned(), running.to_owned()))
+        };
+        let mismatch = BuildMismatch {
+            engine: differs(&self.engine, engine),
+            pack: differs(&self.pack_hash, pack_hash),
+        };
+        if mismatch.engine.is_some() || mismatch.pack.is_some() {
+            return Err(mismatch);
+        }
+        self.engine = engine.to_owned();
+        self.pack_hash = pack_hash.to_owned();
+        Ok(())
+    }
+
+    /// The same scenario on another build: what "Re-simulate" writes, as a new file beside the
+    /// original, which stays untouched (RFC 0383).
+    pub fn resimulated(&self, engine: &str, pack_hash: &str) -> Scenario {
+        Scenario {
+            format: FORMAT,
+            engine: engine.to_owned(),
+            pack_hash: pack_hash.to_owned(),
+            ..self.clone()
+        }
     }
 
     pub fn branch(&self, id: &str) -> Result<&Branch, ScenarioError> {
@@ -338,6 +397,44 @@ impl Hasher {
     }
 }
 
+/// The build a scenario was made with, beside the running build, where they differ.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildMismatch {
+    /// (the scenario's engine, the running engine)
+    pub engine: Option<(String, String)>,
+    /// (the scenario's pack hash, the running pack's)
+    pub pack: Option<(String, String)>,
+}
+
+impl fmt::Display for BuildMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let mut parts = Vec::new();
+        if let Some((file, running)) = &self.engine {
+            parts.push(format!("engine {file} (this is {running})"));
+        }
+        if let Some((file, running)) = &self.pack {
+            parts.push(format!("pack {file} (this is {running})"));
+        }
+        write!(
+            f,
+            "Made with {}. Its results are read-only on this build; re-simulate it to run it \
+             here.",
+            parts.join(" and ")
+        )
+    }
+}
+
+impl std::error::Error for BuildMismatch {}
+
+fn check_format(value: &toml::Value) -> Result<(), ScenarioError> {
+    let format = value.get("format").ok_or(ScenarioError::MissingFormat)?;
+    match format.as_integer() {
+        Some(n) if (1..=i64::from(FORMAT)).contains(&n) => Ok(()),
+        Some(n) if n > i64::from(FORMAT) => Err(ScenarioError::NewerFormat(n)),
+        _ => Err(ScenarioError::BadFormat(format.to_string())),
+    }
+}
+
 fn reject_unknown_kinds(value: &toml::Value) -> Result<(), ScenarioError> {
     let branches = value.get("branch").and_then(toml::Value::as_array);
     for edit in branches
@@ -361,6 +458,7 @@ mod tests {
 
     const TEXT: &str = r#"
 # a comment
+format = 1
 pack_hash = "abc"
 engine = "0.0.1+x"
 seeds = [1, 2]
@@ -454,6 +552,7 @@ value = 0.25
         let reordered = r#"
 seeds = [1, 2]
 engine = "0.0.1+x"
+format = 1
 pack_hash = "abc"
 replay = "policy"
 [params]
@@ -523,5 +622,88 @@ tick = 24
         assert!(c.to_toml().contains("op = \"mul\""));
         assert_eq!(Scenario::parse(&c.to_toml()).unwrap(), c);
         assert_ne!(hash(&a), hash(&c));
+    }
+
+    #[test]
+    fn the_format_is_required_and_a_later_one_is_named() {
+        assert_eq!(
+            Scenario::parse(&TEXT.replace("format = 1\n", "")),
+            Err(ScenarioError::MissingFormat)
+        );
+        let later = TEXT.replace(
+            "format = 1",
+            &format!("format = {}\nnew_field = 1", FORMAT + 1),
+        );
+        assert_eq!(
+            Scenario::parse(&later),
+            Err(ScenarioError::NewerFormat(i64::from(FORMAT) + 1))
+        );
+        for bad in ["0", "\"1\"", "1.0"] {
+            let text = TEXT.replace("format = 1", &format!("format = {bad}"));
+            assert!(
+                matches!(Scenario::parse(&text), Err(ScenarioError::BadFormat(_))),
+                "{bad}"
+            );
+        }
+        assert!(
+            scenario()
+                .to_toml()
+                .starts_with(&format!("format = {FORMAT}\n"))
+        );
+    }
+
+    #[test]
+    fn an_unknown_field_is_refused_by_name_at_every_level() {
+        let top = TEXT.replace("seeds = [1, 2]", "seeds = [1, 2]\nsead = 3");
+        let branch = TEXT.replace("fork_tick = 24", "fork_tick = 24\nforktick = 24");
+        let edit = TEXT.replace("value = 0.25", "value = 0.25\nvalu = 0.5");
+        for (text, field) in [(top, "sead"), (branch, "forktick"), (edit, "valu")] {
+            let e = Scenario::parse(&text).unwrap_err().to_string();
+            assert!(e.contains(&format!("unknown field `{field}`")), "{e}");
+        }
+    }
+
+    #[test]
+    fn pin_fills_an_unpinned_build_and_names_a_different_one() {
+        let mut s = scenario();
+        assert_eq!(s.pin("0.0.1+x", "abc"), Ok(()));
+        let m = s.pin("0.0.2+y", "def").unwrap_err();
+        assert_eq!(m.engine, Some(("0.0.1+x".into(), "0.0.2+y".into())));
+        assert_eq!(m.pack, Some(("abc".into(), "def".into())));
+        let banner = m.to_string();
+        assert!(
+            banner.contains("engine 0.0.1+x (this is 0.0.2+y)"),
+            "{banner}"
+        );
+        assert!(banner.contains("read-only"), "{banner}");
+        assert_eq!(
+            s.pin("0.0.1+x", "def").unwrap_err().engine,
+            None,
+            "only the differing part is named"
+        );
+        s.engine = UNPINNED.into();
+        s.pack_hash = UNPINNED.into();
+        s.pin("0.0.2+y", "def").unwrap();
+        assert_eq!(
+            (s.engine.as_str(), s.pack_hash.as_str()),
+            ("0.0.2+y", "def")
+        );
+    }
+
+    #[test]
+    fn a_resimulated_copy_keeps_the_content_and_takes_the_new_build() {
+        let a = scenario();
+        let b = a.resimulated("0.0.2+y", "def");
+        assert_eq!(
+            (b.engine.as_str(), b.pack_hash.as_str()),
+            ("0.0.2+y", "def")
+        );
+        assert_eq!(
+            (&b.branches, &b.params, &b.seeds),
+            (&a.branches, &a.params, &a.seeds)
+        );
+        assert_ne!(hash(&a), hash(&b));
+        let mut b = b;
+        assert_eq!(b.pin("0.0.2+y", "def"), Ok(()));
     }
 }

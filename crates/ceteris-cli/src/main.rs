@@ -8,7 +8,9 @@
 //! ceteris pack record-counties
 //! ceteris pack build [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
+//! ceteris pack archive-stage DIR
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
+//! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR
 //! ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
 //! ceteris calibrate stability [--storage] [FIXTURE_DIR]
@@ -124,7 +126,9 @@ const USAGE: &str = "usage:
   ceteris pack record-counties
   ceteris pack build [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
+  ceteris pack archive-stage DIR
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
+  ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR
   ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
   ceteris calibrate stability [--storage] [FIXTURE_DIR]
@@ -642,6 +646,19 @@ fn setup_verb(args: Vec<String>) -> Result<ExitCode, String> {
     })
 }
 
+/// `pack archive-stage DIR`: copies the cached files of the `mirror_ok` sources into DIR for the
+/// release source archive (ADR 0215; `scripts/publish_pack_zenodo.sh DIR` uploads them).
+fn archive_stage(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let (Some(dir), None) = (args.next(), args.next()) else {
+        return Err("usage: ceteris pack archive-stage DIR".into());
+    };
+    let root = sources::workspace_root();
+    let (files, bytes) =
+        ceteris_pack::setup::stage_archive(&root, &root.join(fetch::CACHE_DIR), Path::new(&dir))?;
+    println!("{files} files, {bytes} bytes staged in {dir}");
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `pack record-counties`: rewrites `counties.lock.toml` from the geoBoundaries API, downloading
 /// the chosen files into the cache.
 fn record_counties(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
@@ -765,6 +782,80 @@ fn build_pack(_: Option<PathBuf>) -> Result<ExitCode, String> {
     Err("pack build needs the owner-side `geos` feature, or --econ-only".into())
 }
 
+/// `pack impute-check [--pack DIR]`: the leave-one-out check of the IO imputation on the 2000
+/// sources in the fetch cache. One CSV row per held-out ICIO economy on stdout; the pass rule
+/// over all of them and the medians by income tercile on stderr; exit 1 when a metric fails.
+fn impute_check(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    use ceteris_pack::econ::leave_out::{METRICS, from_cache, terciles, verdicts};
+    let mut pack = None;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--pack" => {
+                pack = Some(PathBuf::from(
+                    args.next().ok_or("--pack needs a directory")?,
+                ))
+            }
+            other => return Err(format!("unknown argument '{other}'")),
+        }
+    }
+    let pack = match pack {
+        Some(pack) => pack,
+        None => ceteris_pack::build::default_out(&sources::workspace_root())?,
+    };
+    let rows = from_cache(&pack, &sources::workspace_root().join(fetch::CACHE_DIR))?;
+    let groups = terciles(&rows);
+    let names = METRICS.join(",");
+    println!(
+        "code,donor,income,tercile,donors,{names},{}",
+        METRICS.map(|m| format!("any_{m}")).join(",")
+    );
+    for (r, t) in rows.iter().zip(&groups) {
+        let nums = |x: &[f64; 4]| x.map(|v| v.to_string()).join(",");
+        println!(
+            "{},{},{},{},{},{},{}",
+            r.code,
+            r.donor,
+            r.income.map_or(String::new(), |x| x.to_string()),
+            t.map_or(String::new(), |t| t.to_string()),
+            r.donors,
+            nums(&r.imputed),
+            nums(&r.any_donor),
+        );
+    }
+    let all = verdicts(&rows);
+    for v in &all {
+        eprintln!(
+            "{}: median {:.4} vs any donor {:.4}, wins {} of {}, p {:.4}, {}",
+            v.metric,
+            v.median_imputed,
+            v.median_any_donor,
+            v.wins,
+            v.n,
+            v.p,
+            if v.pass { "pass" } else { "FAIL" }
+        );
+    }
+    for tercile in 0..3 {
+        let part: Vec<_> = rows
+            .iter()
+            .zip(&groups)
+            .filter(|(_, t)| **t == Some(tercile))
+            .map(|(r, _)| r.clone())
+            .collect();
+        for v in verdicts(&part) {
+            eprintln!(
+                "tercile {tercile} {}: median {:.4} vs any donor {:.4}, wins {} of {}",
+                v.metric, v.median_imputed, v.median_any_donor, v.wins, v.n
+            );
+        }
+    }
+    Ok(if all.iter().all(|v| v.pass) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 /// `pack compare A B [--iterative] [--table NAME]`: exit 1 when the directories differ.
 fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     match args.next().as_deref() {
@@ -774,9 +865,11 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         Some("record-counties") => return record_counties(args),
         Some("build") => return build(args),
         Some("subset") => return subset(args),
+        Some("archive-stage") => return archive_stage(args),
+        Some("impute-check") => return impute_check(args),
         _ => {
             return Err(
-                "expected a pack command, compare, check-sources, fetch, record-counties, build or subset"
+                "expected a pack command, compare, check-sources, fetch, record-counties, build, subset, archive-stage or impute-check"
                     .into(),
             );
         }
@@ -1461,6 +1554,18 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             write(&s)?;
             skipped.iter().for_each(|l| println!("{l}"));
         }
+        "resimulate" => {
+            let out = need("--out")?;
+            if Path::new(out).exists() {
+                return Err(format!(
+                    "{out}: exists; re-simulating never overwrites a file"
+                ));
+            }
+            let pack_hash = ceteris_pack::manifest::pack_hash(Path::new(need("--pack")?))?;
+            let s = read()?.resimulated(&ceteris_run::engine_id(), &pack_hash);
+            std::fs::write(out, s.to_toml()).map_err(|e| format!("{out}: {e}"))?;
+            println!("{out}: engine {}, pack {pack_hash}", s.engine);
+        }
         "share" => {
             let seed = need("--seed")?
                 .parse()
@@ -2034,6 +2139,7 @@ fn main() -> ExitCode {
         "share",
         "rebase",
         "cherry-pick",
+        "resimulate",
     ]
     .contains(&command.as_str())
     {

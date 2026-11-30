@@ -179,7 +179,7 @@ mod tests {
 
     fn scenario() -> Scenario {
         Scenario::parse(
-            "pack_hash = \"abc\"\nengine = \"test+1\"\nseeds = [1]\n\n[[branch]]\nid = \"main\"\n",
+            "format = 1\npack_hash = \"abc\"\nengine = \"test+1\"\nseeds = [1]\n\n[[branch]]\nid = \"main\"\n",
         )
         .unwrap()
     }

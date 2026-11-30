@@ -26,6 +26,8 @@ pub trait Real:
     fn pow(self, e: Self) -> Self;
     /// `f64::max` on the values; the derivative is the chosen side's, held at its primal outcome.
     fn max(self, other: Self) -> Self;
+    /// `f64::min` on the values, the chosen side's derivative, as for `max`.
+    fn min(self, other: Self) -> Self;
 
     /// `f64::clamp` on the value; a binding bound is a constant (zero tangents), held at its
     /// primal outcome like `max`. NaN passes through.
@@ -66,6 +68,9 @@ impl Real for f64 {
     }
     fn max(self, other: Self) -> Self {
         f64::max(self, other)
+    }
+    fn min(self, other: Self) -> Self {
+        f64::min(self, other)
     }
     fn clamp(self, lo: f64, hi: f64) -> Self {
         f64::clamp(self, lo, hi)
@@ -195,6 +200,9 @@ impl<const N: usize> Real for Dual<N> {
     }
     fn max(self, other: Self) -> Self {
         if other.v > self.v { other } else { self }
+    }
+    fn min(self, other: Self) -> Self {
+        if other.v < self.v { other } else { self }
     }
 }
 

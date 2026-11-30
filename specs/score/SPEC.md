@@ -38,6 +38,17 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
 - **PIT**: mid-rank, `(#{x < y} + #{x = y} / 2) / m`.
 - **T0 checks** (RFC 0314 D3): per-country ratio model/data in `[1/1.5, 1.5]` for at least 70%
   of countries, with median, p10 and p90; Spearman on mid-ranks at least 0.7; log RMSE reported.
+- **IO check** (`t0::io_check`, #500): per economy named by both, the foreign share of the use
+  of the traded goods 0 to 6 (intermediate and final, `1 - home / total`, the pack's
+  `HomeUse`) takes the ratio check; input coefficients `io[k][g]` (`CountryIo::io`), pooled over
+  paired economies where both are finite, take Spearman. It passes when both pass.
+- **MRIO reader** (`mrio`): a WIOD 2013 layout table (35 sectors `c1` to `c35`, final demand
+  `F1` to `F5` per economy) summed onto the 10 goods. Labels are found, not taken at fixed
+  offsets: the header row is the first with all 35 sector codes, economy labels carry across
+  their block and down their rows, rows without a sector code are skipped, and a sheet without
+  the header is refused. Mining (`c2`) counts in full for goods 1 and 2, as in the SEA reader.
+  Output of a sector is its row sum over the intermediate and final columns. ADB economy codes
+  that are not ISO map through `mrio::ADB_ISO`.
 
 ## System order
 
@@ -66,11 +77,17 @@ Pass numbers fixed before the first run.
 - `crps_of_a_uniform_ensemble_matches_the_closed_form`: 2000 grid members, within 1e-4.
 - Quantile, interval score, coverage (90% band covers 0.9 within 0.01), PIT, ratio check at 70%,
   Spearman with ties, log RMSE: exact or within 1e-12 of hand values.
+- MRIO and IO check (`tests/mrio.rs`): a two-economy table in the ADB layout gives the hand
+  values of uses and coefficients exactly; a sheet without sector codes and a sector row
+  before any economy are refused; a table against itself passes with ratio 1 and Spearman 1.
 - Register: refusals for a non-validation source, an H file without pre-registration, a file
   outside `validation.toml`, a moved digest and a missing file; R is never independent; a miss
   renders as a row.
 
 ## Open questions
 
+- ADB MRIO's real file is not yet pinned (#758; its hosts are not reachable from the cloud
+  sessions): the reader's layout, the economy codes and the 62-economy grid are verified at the
+  first owner-side fetch.
 - Which benchmarks (random walk, AR(1), small VAR, IMF WEO, ViEWS) land in this crate and which
   run outside it (BeforeIT.jl is AGPL and never embedded).
