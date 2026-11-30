@@ -1,6 +1,6 @@
 //! `manifest.json`, and `pack.toml` in it as `json.dumps` writes what `tomllib` parses.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -71,13 +71,49 @@ fn value_json(value: &toml::Value, order: &DeValue) -> Result<Json, String> {
     })
 }
 
+/// The sources the P1 world reads (`build::full::world`): its provinces, counties, terrain,
+/// mineral sites, transport graph and disputed areas.
+pub const WORLD_SOURCES: [&str; 6] = [
+    "etopo-2022",
+    "geoboundaries",
+    "natural-earth",
+    "natural-earth-admin1",
+    "ourairports",
+    "usgs-mrds",
+];
+
+/// Each written file's lineage (ADR 0213), by build stage: the econ tables, built on the world,
+/// derive from every source in `sources`; every other file from the world's sources. An upper
+/// bound on each table's sources, never a lower one.
+pub fn lineage<'a>(
+    tables: impl IntoIterator<Item = &'a String>,
+    sources: &BTreeSet<String>,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let world: Vec<String> = WORLD_SOURCES.iter().map(|&s| s.to_owned()).collect();
+    if let Some(missing) = world.iter().find(|s| !sources.contains(*s)) {
+        return Err(format!(
+            "the world reads {missing}, which the pack does not fetch"
+        ));
+    }
+    let all: Vec<String> = sources.iter().cloned().collect();
+    Ok(tables
+        .into_iter()
+        .map(|t| {
+            let econ = crate::econ::build::TABLES.contains(&t.as_str());
+            (t.clone(), if econ { all.clone() } else { world.clone() })
+        })
+        .collect())
+}
+
 /// `manifest.json` (before `json.dumps(indent=2)`): the pack format,
 /// year and configuration of `pack.toml` (its text), each fetched file's source, name and
-/// SHA-256, each written file's SHA-256 by path, and the build stats.
+/// SHA-256, each written file's SHA-256 by path, each written file's lineage, and the build
+/// stats.
 pub fn manifest(
     config: &str,
     sources: &[Entry],
     tables: &BTreeMap<String, String>,
+    lineage: &BTreeMap<String, Vec<String>>,
     stats: Json,
 ) -> Result<Json, String> {
     let config = toml_json(config)?;
@@ -107,6 +143,15 @@ pub fn manifest(
         ("config".to_owned(), config),
         ("sources".to_owned(), Json::List(sources)),
         ("tables".to_owned(), Json::object(tables.iter())),
+        (
+            "lineage".to_owned(),
+            Json::Fields(
+                lineage
+                    .iter()
+                    .map(|(t, s)| (t.clone(), Json::list(s.iter())))
+                    .collect(),
+            ),
+        ),
         ("stats".to_owned(), stats),
     ]))
 }
@@ -205,6 +250,12 @@ mod tests {
             ),
             ("share".to_owned(), Json::Float(0.0302)),
         ]);
+        let lineage: BTreeMap<String, Vec<String>> = [
+            ("cells.arrow", vec!["natural-earth"]),
+            ("econ_io.arrow", vec!["natural-earth", "x"]),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.into_iter().map(str::to_owned).collect()))
+        .into();
         let config = "year = 2000\nland_res = 4\n";
         // json.dumps(manifest, indent=2) + "\n".
         let want = "{\n  \"pack_format\": 3,\n  \"year\": 2000,\n  \"config\": {\n    \"year\": 2000,\n    \
@@ -212,16 +263,47 @@ mod tests {
                     \"name\": \"b.zip\",\n      \"sha256\": \"ab\"\n    },\n    {\n      \"source\": \"x\",\n      \
                     \"name\": \"geoboundaries/A-ADM2.geojson\",\n      \"sha256\": \"cd\"\n    }\n  ],\n  \
                     \"tables\": {\n    \"cells.arrow\": \"01\",\n    \"web/map.pmtiles:countries\": \"02\",\n    \
-                    \"web/provinces.json\": \"03\"\n  },\n  \"stats\": {\n    \"ports\": 3,\n    \"fills\": {\n      \
+                    \"web/provinces.json\": \"03\"\n  },\n  \"lineage\": {\n    \"cells.arrow\": [\n      \"natural-earth\"\n    ],\n    \"econ_io.arrow\": [\n      \"natural-earth\",\n      \"x\"\n    ]\n  },\n  \"stats\": {\n    \"ports\": 3,\n    \"fills\": {\n      \
                     \"provinces\": {\n        \"vertices\": 5,\n        \"triangles\": 4\n      }\n    },\n    \
                     \"share\": 0.0302\n  }\n}\n";
-        let got = manifest(config, &sources, &tables, stats.clone())
+        let got = manifest(config, &sources, &tables, &lineage, stats.clone())
             .unwrap()
             .pretty()
             + "\n";
         assert_eq!(got, want);
         let unpinned = [entry("x", "y", None)];
-        assert!(manifest(config, &unpinned, &tables, stats).is_err());
+        assert!(manifest(config, &unpinned, &tables, &lineage, stats).is_err());
+    }
+
+    #[test]
+    fn econ_tables_derive_from_every_source_and_the_rest_from_the_world_s() {
+        let mut sources: BTreeSet<String> = WORLD_SOURCES.iter().map(|&s| s.to_owned()).collect();
+        sources.insert("baci".to_owned());
+        let tables = [
+            "provinces.arrow",
+            "web/map.pmtiles:countries",
+            "econ_io.arrow",
+        ]
+        .map(str::to_owned);
+        let l = lineage(&tables, &sources).unwrap();
+        assert_eq!(l["provinces.arrow"], WORLD_SOURCES);
+        assert_eq!(l["web/map.pmtiles:countries"], WORLD_SOURCES);
+        assert!(l["econ_io.arrow"].contains(&"baci".to_owned()));
+        assert_eq!(l["econ_io.arrow"].len(), WORLD_SOURCES.len() + 1);
+        sources.remove("usgs-mrds");
+        assert!(
+            lineage(&tables, &sources)
+                .unwrap_err()
+                .contains("usgs-mrds")
+        );
+    }
+
+    #[test]
+    fn the_world_s_sources_are_pack_sources() {
+        let used = crate::sources::pack_sources(&crate::sources::workspace_root()).unwrap();
+        for s in WORLD_SOURCES {
+            assert!(used.contains(s), "{s}");
+        }
     }
 
     #[test]

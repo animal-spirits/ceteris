@@ -232,7 +232,7 @@ mod full {
     use crate::geo::transport::{self, Mode, NodeKind, Transport};
     use crate::geo::{counties, disputed, resources, sphere};
     use crate::json::Json;
-    use crate::manifest::manifest;
+    use crate::manifest::{lineage, manifest};
     use crate::numeric::round;
     use crate::read::natural_earth::{ADMIN0, ADMIN1};
     use crate::sources::{CONFIG_DIR, read_table, workspace_root};
@@ -761,7 +761,17 @@ mod full {
         let stats = stats(&w, &written, &report)?;
         let config_text = std::fs::read_to_string(&config_path)
             .map_err(|e| format!("{}: {e}", config_path.display()))?;
-        let text = manifest(&config_text, &entries, &pack.tables, stats.clone())?.pretty() + "\n";
+        let used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+        let lineage = lineage(pack.tables.keys(), &used)?;
+        let text = manifest(
+            &config_text,
+            &entries,
+            &pack.tables,
+            &lineage,
+            stats.clone(),
+        )?
+        .pretty()
+            + "\n";
         let path = out.join("manifest.json");
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Built {
