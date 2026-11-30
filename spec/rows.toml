@@ -2337,18 +2337,18 @@ topic = "[P02 and P21 leave the free count: 1.0 counts 55, the ceiling is the ca
 sections = "15.1, 17.1"
 
 [[entry]]
-rows = "0497"
-topic = "[The direct theta per class takes MAcMap-HS6 2001 bilateral applied tariffs with preferences, fetch only and closed-source-only (CC BY-NC-SA) (#806)](../rfcs/0403-good-level-tariffs-for-theta.md)"
+rows = "0503"
+topic = "[The direct theta per class takes MAcMap-HS6 2001 bilateral applied tariffs with preferences, fetch only and closed-source-only (CC BY-NC-SA) (#806)](../rfcs/0405-good-level-tariffs-for-theta.md)"
 sections = "5.4, 17.1"
 
 [[entry]]
-rows = "0498"
-topic = "[Theta per class is one pooled PPML with directed-pair, exporter-good and importer-good effects on good-level tariffs, simple means of HS lines; without the file a stop rule fires (#806)](../rfcs/0403-good-level-tariffs-for-theta.md)"
+rows = "0504"
+topic = "[Theta per class is one pooled PPML with directed-pair, exporter-good and importer-good effects on good-level tariffs, simple means of HS lines; without the file a stop rule fires (#806)](../rfcs/0405-good-level-tariffs-for-theta.md)"
 sections = "15.2, 17.1"
 
 [[entry]]
-rows = "0499"
-topic = "[The good-level tariffs stay in the cache, the pack format is unchanged, and a theta fitted on them is a research estimate kept out of the paid build (#806)](../rfcs/0403-good-level-tariffs-for-theta.md)"
+rows = "0505"
+topic = "[The good-level tariffs stay in the cache, the pack format is unchanged, and a theta fitted on them is a research estimate kept out of the paid build (#806)](../rfcs/0405-good-level-tariffs-for-theta.md)"
 sections = "5.4, 15.2"
 
 [[entry]]
@@ -2390,3 +2390,18 @@ sections = "15"
 rows = "0496"
 topic = "[Survey inflation expectations are a held-out test: the ADR 0487 check on 2011 to 2018, with the gain fitted to the surveys on 2000 to 2010 only (#811)](../rfcs/0402-entry-exit-and-survey-expectation-sources.md)"
 sections = "15"
+
+[[entry]]
+rows = "0497"
+topic = "[Each pack table's lineage is recorded by build stage: world tables from the world's sources, econ tables from every pack source, an upper bound (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
+
+[[entry]]
+rows = "0498"
+topic = "[An export of the initial state or input tables is written, not refused, with a notice naming the sources whose derived data stay for local use (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
+
+[[entry]]
+rows = "0499"
+topic = "[Every export from a pack carries NOTICE.txt with the credits of its lineage, generated from sources.toml; no credits in file metadata (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
