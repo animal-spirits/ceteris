@@ -45,7 +45,7 @@ while restoring the income channel, and release is untouched.
 
 Decision: A, taken under Antonio's standing no-wait rule (2026-11-28) and his go-ahead of
 2026-11-30 (decide on evidence and proceed); Antonio may override.
-Row: ADR 0471
+Row: ADR 0473
 
 ### D2. How do parameters carry tangents?
 
@@ -63,7 +63,7 @@ Recommendation: A, because it touches only the read sites of the parameters bein
 and leaves every public format alone.
 
 Decision: A, taken under the same rule, 2026-11-30.
-Row: ADR 0472
+Row: ADR 0474
 
 ### D3. How does the world store its float state?
 
@@ -78,7 +78,7 @@ Options:
 Recommendation: A, because it is ADR 0096's design and the only option with one implementation.
 
 Decision: A, taken under the same rule, 2026-11-30.
-Row: ADR 0473
+Row: ADR 0475
 
 ## Order of work
 
