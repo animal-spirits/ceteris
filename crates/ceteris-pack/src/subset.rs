@@ -1038,7 +1038,8 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
 }
 
 /// `manifest.json`: the sources of the input pack less the excluded ones (ADR 0374), the
-/// subset's own configuration and the table digests.
+/// subset's own configuration, the table digests, and, when the input pack records it, each
+/// table's lineage less the excluded sources (ADR 0213).
 fn write_manifest(
     pack: &Path,
     config: &Config,
@@ -1059,7 +1060,7 @@ fn write_manifest(
         .iter()
         .cloned()
         .partition(|s| s["source"].as_str().is_some_and(excluded));
-    let out_manifest = serde_json::json!({
+    let mut out_manifest = serde_json::json!({
         "pack_format": m["pack_format"],
         "year": m["year"],
         "subset": {
@@ -1072,6 +1073,31 @@ fn write_manifest(
         "excluded_sources": drop.iter().map(|s| s["source"].clone()).collect::<Vec<_>>(),
         "tables": digests,
     });
+    if let Some(lineage) = m["lineage"].as_object() {
+        let of = |ids: Vec<&str>| -> Vec<String> {
+            let set: std::collections::BTreeSet<&str> =
+                ids.into_iter().filter(|id| !excluded(id)).collect();
+            set.into_iter().map(str::to_owned).collect()
+        };
+        let all: Vec<&str> = lineage
+            .values()
+            .filter_map(serde_json::Value::as_array)
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        // A table the subset adds (`row_members.arrow`) derives from the whole input pack.
+        let pruned: BTreeMap<&String, Vec<String>> = digests
+            .keys()
+            .map(|t| {
+                let ids = match lineage.get(t).and_then(serde_json::Value::as_array) {
+                    Some(ids) => ids.iter().filter_map(serde_json::Value::as_str).collect(),
+                    None => all.clone(),
+                };
+                (t, of(ids))
+            })
+            .collect();
+        out_manifest["lineage"] = serde_json::json!(pruned);
+    }
     let body = serde_json::to_string_pretty(&out_manifest).map_err(|e| e.to_string())? + "\n";
     std::fs::write(out.join("manifest.json"), body).map_err(|e| e.to_string())
 }

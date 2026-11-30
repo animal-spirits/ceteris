@@ -13,6 +13,10 @@ pub const FORMAT: u32 = 1;
 /// the build that opens it.
 pub const UNPINNED: &str = "UNPINNED";
 
+/// The pack hash of a scenario run on the built-in fixture, which has no manifest: the engine
+/// id already fixes the fixture's content.
+pub const FIXTURE_PACK: &str = "fixture";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScenarioError {
     Parse(String),
