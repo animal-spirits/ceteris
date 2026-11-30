@@ -43,7 +43,7 @@ impl PiglWeights {
 /// Adds to `out` the quantities that `money` buys at fixed spending shares `share` (ADR 0099,
 /// ADR 0305): each good with a share and a finite price gets its share of `money`, the
 /// shares of goods with no reachable origin spread over the others in proportion.
-pub fn fixed_shares(share: &[f64], price: &[f64], money: f64, out: &mut [f64]) {
+pub fn fixed_shares<T: Real>(share: &[f64], price: &[T], money: T, out: &mut [T]) {
     let reachable = |g: &usize| share[*g] > 0.0 && price[*g].is_finite();
     let total: f64 = share.iter().sum();
     let reached: f64 = (0..share.len()).filter(reachable).map(|g| share[g]).sum();
@@ -89,6 +89,18 @@ pub struct PiglKnobs<T> {
 }
 
 impl PiglKnobs<f64> {
+    /// These knobs as constants of `T`.
+    pub fn cst<T: Real>(self) -> PiglKnobs<T> {
+        PiglKnobs {
+            sigma_demand: T::cst(self.sigma_demand),
+            sigma_b: T::cst(self.sigma_b),
+            phi: T::cst(self.phi),
+            gamma: T::cst(self.gamma),
+            theta: self.theta.map(T::cst),
+            eps: T::cst(self.eps),
+        }
+    }
+
     pub fn of(p: &EconParams) -> Self {
         let q = &p.pigl;
         Self {
