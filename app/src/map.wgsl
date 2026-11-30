@@ -15,6 +15,8 @@ struct View {
     selected: u32,
     origin: u32,
     hover: u32,
+    // 1 hatches the disputed areas (ADR 0222).
+    disputed: u32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -58,8 +60,9 @@ fn vs(@location(0) xy: vec2f, @location(1) feature: u32) -> VsOut {
 
 struct FsOut {
     @location(0) colour: vec4f,
-    // Province ids in x, county ids in y; each pipeline's write mask keeps its own channel.
-    @location(1) id: vec2u,
+    // Province ids in x, county ids in y, disputed-area ids in z; each pipeline's write mask
+    // keeps its own channel.
+    @location(1) id: vec4u,
 }
 
 // Alpha 0 marks a province whose difference is not sign-robust: diagonal ink stripes over its
@@ -74,7 +77,7 @@ fn fs(in: VsOut) -> FsOut {
     if in.colour.a < 0.5 && (p.x + p.y) / 3u % 2u == 0u {
         rgb = mix(rgb, view.ink.rgb, 0.5);
     }
-    return FsOut(vec4f(rgb, 1.0), vec2u(in.id));
+    return FsOut(vec4f(rgb, 1.0), vec4u(in.id));
 }
 
 // Full-screen passes: a triangle that covers the viewport.
@@ -94,12 +97,13 @@ fn vs_screen(@builtin(vertex_index) i: u32) -> ScreenOut {
 @fragment
 fn fs_bg(in: ScreenOut) -> FsOut {
     let r = in.ndc / view.k;
-    return FsOut(select(view.sea, view.paper, dot(r, r) > 1.0), vec2u(0u));
+    return FsOut(select(view.sea, view.paper, dot(r, r) > 1.0), vec4u(0u));
 }
 
 // Borders from the id target: where neighbouring pixels differ in country (both sides, so two
 // pixels wide), province or county (one side, one pixel). Sea is country 0. The selected and
 // origin provinces get a two-pixel outline inside their edge; the hovered one is lightened.
+// Disputed areas, when shown, get a dashed edge and diagonal hatching (ADR 0222).
 
 @group(1) @binding(0) var ids: texture_2d<u32>;
 @group(1) @binding(1) var countries: texture_2d<u32>;
@@ -112,9 +116,9 @@ fn country(province: u32) -> u32 {
     return textureLoad(countries, vec2u(i % TEX_WIDTH, i / TEX_WIDTH), 0).r + 1u;
 }
 
-fn id_at(p: vec2i) -> vec2u {
+fn id_at(p: vec2i) -> vec3u {
     let size = vec2i(textureDimensions(ids));
-    return textureLoad(ids, clamp(p, vec2i(0), size - 1), 0).xy;
+    return textureLoad(ids, clamp(p, vec2i(0), size - 1), 0).xyz;
 }
 
 @fragment
@@ -127,6 +131,14 @@ fn fs_borders(in: ScreenOut) -> @location(0) vec4f {
         for (var k = 0; k < 8; k++) {
             if id_at(p + offsets[k % 4] * (1 + k / 4)).x != here.x {
                 return select(view.ink, view.paper, here.x == view.origin);
+            }
+        }
+    }
+    let shown = view.disputed == 1u;
+    if shown && (u32(p.x + p.y) / 4u) % 2u == 0u {
+        for (var k = 0; k < 4; k++) {
+            if id_at(p + offsets[k]).z != here.z {
+                return vec4f(view.ink.rgb, 0.85);
             }
         }
     }
@@ -143,6 +155,9 @@ fn fs_borders(in: ScreenOut) -> @location(0) vec4f {
         if view.county_borders == 1u && there.y != here.y && there.y != 0u && here.y != 0u {
             return vec4f(view.ink.rgb, 0.18);
         }
+    }
+    if shown && here.z != 0u && (u32(p.x - p.y + 65536) / 2u) % 4u == 0u {
+        return vec4f(view.ink.rgb, 0.3);
     }
     if here.x != 0u && here.x == view.hover {
         return vec4f(view.paper.rgb, 0.3);

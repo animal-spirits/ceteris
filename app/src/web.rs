@@ -94,3 +94,21 @@ impl Counties {
         read(path)
     }
 }
+
+/// Disputed areas on 1 January 2000 (ADR 0222), from `web/disputed.json`; index = feature of
+/// `disputed.fill`.
+#[derive(Deserialize)]
+pub struct Disputed {
+    /// Natural Earth BRK_A3; the pedia page is `Disputed <id>`.
+    pub id: Vec<String>,
+    pub name: Vec<String>,
+    pub kind: Vec<String>,
+    pub held_by: Vec<String>,
+    pub claimed_by: Vec<Vec<String>>,
+}
+
+impl Disputed {
+    pub fn read(path: &Path) -> Result<Self, String> {
+        read(path)
+    }
+}

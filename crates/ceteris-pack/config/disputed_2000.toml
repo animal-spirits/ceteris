@@ -1,0 +1,695 @@
+# Disputed areas on 1 January 2000 (ADR 0222), keyed by Natural Earth's BRK_A3 in
+# ne_10m_admin_0_disputed_areas (5.1.2). The map hatches each area and the inspector and pedia
+# name who held it and who claimed it.
+#
+# Natural Earth records the situation of its release. Every feature is listed here once: under
+# [area.<BRK_A3>] with its 2000 situation, or under [excluded] with why it was not a dispute on
+# 1 January 2000. Names are Natural Earth's unless the area was named otherwise in 2000.
+# Claimants follow Natural Earth's NOTE_BRK unless `in_2000` says why they differ.
+#
+# kind       claim (held by one state, claimed by others), self-administered (held by an entity
+#            outside the states that claim it), buffer (a zone patrolled under an armistice or
+#            UN mandate), lease, unclaimed, undemarcated (a boundary not agreed)
+# held_by    who held the area on 1 January 2000; "none" where nobody did
+# claimed_by every other party with a claim; empty for buffer, lease and unclaimed areas
+#            unless a party contests the arrangement
+# in_2000    one descriptive sentence or two: the situation on 1 January 2000
+
+# ---------------------------------------------------------------- South Asia
+
+[area.B05]
+name = "Jammu and Kashmir"
+kind = "claim"
+held_by = "India"
+claimed_by = ["Pakistan"]
+in_2000 = "Held by India since the 1947 accession of the princely state; Pakistan claims it. The 1972 Line of Control separates it from the Pakistani-held parts."
+
+[area.B09]
+name = "Azad Kashmir"
+kind = "claim"
+held_by = "Pakistan"
+claimed_by = ["India"]
+in_2000 = "Held by Pakistan since 1947 and administered as Azad Jammu and Kashmir; India claims it as part of the former princely state."
+
+[area.B08]
+name = "Northern Areas (Gilgit-Baltistan)"
+kind = "claim"
+held_by = "Pakistan"
+claimed_by = ["India"]
+in_2000 = "Held by Pakistan since 1947 and administered as the Northern Areas, renamed Gilgit-Baltistan in 2009; India claims it as part of the former princely state."
+
+[area.B45]
+name = "Siachen Glacier"
+kind = "claim"
+held_by = "India"
+claimed_by = ["Pakistan"]
+in_2000 = "Held by India since 1984; the Line of Control is not drawn north of point NJ9842, and Pakistan claims the glacier."
+
+[area.B07]
+name = "Aksai Chin"
+kind = "claim"
+held_by = "China"
+claimed_by = ["India"]
+in_2000 = "Held by China since the 1950s and after the 1962 war; India claims it as part of Ladakh."
+
+[area.B06]
+name = "Shaksam Valley"
+kind = "claim"
+held_by = "China"
+claimed_by = ["India"]
+in_2000 = "Held by China under the 1963 China-Pakistan boundary agreement; India claims it as part of the former princely state of Jammu and Kashmir."
+
+[area.B00]
+name = "Arunachal Pradesh"
+kind = "claim"
+held_by = "India"
+claimed_by = ["China"]
+in_2000 = "Held by India, a state since 1987, south of the McMahon Line of 1914; China claims most of it."
+
+[area.B03]
+name = "Demchok"
+kind = "claim"
+held_by = "India"
+claimed_by = ["China"]
+in_2000 = "Held by India along the Line of Actual Control in Ladakh; China claims it."
+
+[area.B04]
+name = "Samdu Valleys"
+kind = "claim"
+held_by = "India"
+claimed_by = ["China"]
+in_2000 = "Held by India on the middle sector of the Line of Actual Control; China claims it."
+
+[area.B01]
+name = "Tirpani Valleys"
+kind = "claim"
+held_by = "India"
+claimed_by = ["China"]
+in_2000 = "Held by India on the middle sector of the Line of Actual Control; China claims it."
+
+[area.B02]
+name = "Bara Hotii Valleys"
+kind = "claim"
+held_by = "India"
+claimed_by = ["China"]
+in_2000 = "Held by India on the middle sector of the Line of Actual Control; China claims it."
+
+[area.B88]
+name = "Near Om Parvat"
+kind = "claim"
+held_by = "India"
+claimed_by = ["Nepal"]
+in_2000 = "Held by India; Nepal claims the area east of the Kali River source it reads from the 1816 Sugauli treaty, raised with India in the 1990s."
+
+[area.C01]
+name = "Junagadh and Manavadar"
+kind = "claim"
+held_by = "India"
+claimed_by = ["Pakistan"]
+in_2000 = "Part of India since 1948, after a plebiscite; Pakistan has held that the 1947 accession of the ruler to Pakistan stands, and showed the claim on its official map of 2020."
+
+[area.B75]
+name = "Bhutan (northwest valleys)"
+kind = "claim"
+held_by = "Bhutan"
+claimed_by = ["China"]
+in_2000 = "Held by Bhutan; China claims it, and the two have negotiated the boundary since 1984."
+
+[area.B76]
+name = "Bhutan (Chumbi salient)"
+kind = "claim"
+held_by = "Bhutan"
+claimed_by = ["China"]
+in_2000 = "Held by Bhutan; China claims it, and the two have negotiated the boundary since 1984."
+
+# ---------------------------------------------------------------- East and Southeast Asia
+
+[area.B77]
+name = "Taiwan"
+kind = "self-administered"
+held_by = "Taiwan"
+claimed_by = ["China"]
+in_2000 = "Governed by the Republic of China since 1949; the People's Republic of China claims it, and holds China's UN seat since 1971."
+
+[area.B47]
+name = "Paracel Islands"
+kind = "claim"
+held_by = "China"
+claimed_by = ["Vietnam", "Taiwan"]
+in_2000 = "Held by China, wholly since 1974; Vietnam and Taiwan claim them."
+
+[area.B46]
+name = "Spratly Islands"
+kind = "claim"
+held_by = "China, Malaysia, the Philippines, Taiwan and Vietnam, each some features"
+claimed_by = ["Brunei", "China", "Malaysia", "the Philippines", "Taiwan", "Vietnam"]
+in_2000 = "Features are held by five claimants and claimed in whole or part by six. Natural Earth's note omits Vietnam, which claims all of them and holds the most features."
+
+[area.B70]
+name = "Scarborough Reef"
+kind = "claim"
+held_by = "none"
+claimed_by = ["China", "the Philippines", "Taiwan"]
+in_2000 = "Unoccupied and patrolled by the Philippines; China, the Philippines and Taiwan claim it. China has controlled access since 2012."
+
+[area.B18]
+name = "Pinnacle Islands"
+kind = "claim"
+held_by = "Japan"
+claimed_by = ["China", "Taiwan"]
+in_2000 = "Administered by Japan, by the United States from 1945 until 1972; China and Taiwan claim them."
+
+[area.B29]
+name = "Kuril Islands (southern)"
+kind = "claim"
+held_by = "Russia"
+claimed_by = ["Japan"]
+in_2000 = "Held by the Soviet Union from 1945 and then Russia; Japan claims the four southern islands."
+
+[area.B39]
+name = "Dokdo"
+kind = "claim"
+held_by = "South Korea"
+claimed_by = ["Japan"]
+in_2000 = "Held by South Korea since 1954; Japan claims the islets, which it calls Takeshima."
+
+[area.B10]
+name = "Korean Demilitarized Zone (south)"
+kind = "buffer"
+held_by = "South Korea"
+claimed_by = []
+in_2000 = "Since 1953 a 2 km buffer south of the military demarcation line set by the Korean War armistice."
+
+[area.B11]
+name = "Korean Demilitarized Zone (north)"
+kind = "buffer"
+held_by = "North Korea"
+claimed_by = []
+in_2000 = "Since 1953 a 2 km buffer north of the military demarcation line set by the Korean War armistice."
+
+[area.B84]
+name = "Korean islands under UN jurisdiction"
+kind = "buffer"
+held_by = "South Korea"
+claimed_by = []
+in_2000 = "Islands south of the Northern Limit Line drawn by the UN Command in 1953, held by South Korea; North Korea announced its own maritime line in 1999 but not a claim to the islands."
+
+[area.C04]
+name = "North Borneo"
+kind = "claim"
+held_by = "Malaysia"
+claimed_by = ["the Philippines"]
+in_2000 = "Part of Malaysia as the state of Sabah since 1963; the Philippines has claimed it since 1962 as heir to the Sultanate of Sulu."
+
+# ---------------------------------------------------------------- Middle East
+
+[area.B54]
+name = "West Bank"
+kind = "claim"
+held_by = "Israel, with parts administered by the Palestinian Authority"
+claimed_by = ["Palestine"]
+in_2000 = "Held by Israel since 1967; under the Oslo Accords of 1993 and 1995 the Palestinian Authority administered the towns, and the final status was left to negotiations."
+
+[area.B53]
+name = "Gaza"
+kind = "claim"
+held_by = "Palestinian Authority, with Israeli settlements and security control"
+claimed_by = ["Palestine"]
+in_2000 = "Held by Israel since 1967; under the Oslo Accords most of the Strip was administered by the Palestinian Authority from 1994. Israel withdrew its settlements in 2005."
+
+[area.B98]
+name = "East Jerusalem"
+kind = "claim"
+held_by = "Israel"
+claimed_by = ["Palestine"]
+in_2000 = "Held by Israel since 1967, which applied its law there in 1967 and 1980; the Palestinians claim it, and its status was left to final-status negotiations."
+
+[area.B79]
+name = "No Man's Land (Jerusalem)"
+kind = "claim"
+held_by = "Israel"
+claimed_by = ["Palestine"]
+in_2000 = "A strip between the 1949 armistice lines in Jerusalem, held by Israel since 1967; the Palestinians claim it."
+
+[area.B78]
+name = "No Man's Land (Fort Latrun)"
+kind = "claim"
+held_by = "Israel"
+claimed_by = ["Palestine"]
+in_2000 = "A strip between the 1949 armistice lines near Latrun, held by Israel since 1967; the Palestinians claim it."
+
+[area.B99]
+name = "Mount Scopus"
+kind = "claim"
+held_by = "Israel"
+claimed_by = ["Palestine"]
+in_2000 = "An Israeli enclave under the 1949 armistice, joined to West Jerusalem since 1967; the Palestinians claim it."
+
+[area.B16]
+name = "Golan Heights"
+kind = "claim"
+held_by = "Israel"
+claimed_by = ["Syria"]
+in_2000 = "Held by Israel since 1967, which applied its law there in 1981; Syria claims it."
+
+[area.B49]
+name = "UNDOF Zone"
+kind = "buffer"
+held_by = "Syria"
+claimed_by = []
+in_2000 = "The area of separation between Israeli and Syrian forces under the 1974 disengagement agreement, patrolled by the UN Disengagement Observer Force."
+
+[area.B58]
+name = "Shebaa Farms"
+kind = "claim"
+held_by = "Israel"
+claimed_by = ["Lebanon"]
+in_2000 = "Held by Israel since 1967 as part of the Golan Heights; Lebanon asserted its claim in 2000 as Israel prepared to leave southern Lebanon, and the UN treated the area as Syrian."
+
+[area.B68]
+name = "Tiran and Sanafir Islands"
+kind = "claim"
+held_by = "Egypt"
+claimed_by = ["Saudi Arabia"]
+in_2000 = "Held by Egypt, returned by Israel in 1982; Saudi Arabia claims them. Egypt agreed to transfer them in 2016."
+
+[area.B73]
+name = "Abu Musa Island"
+kind = "claim"
+held_by = "Iran"
+claimed_by = ["United Arab Emirates"]
+in_2000 = "Held by Iran, jointly with Sharjah under a 1971 memorandum and wholly since 1992; the United Arab Emirates claims it."
+
+# ---------------------------------------------------------------- Europe and the Caucasus
+
+[area.B57]
+name = "Kosovo"
+kind = "claim"
+held_by = "UN Interim Administration Mission in Kosovo"
+claimed_by = ["Federal Republic of Yugoslavia"]
+in_2000 = "Under UN administration since June 1999; Security Council resolution 1244 affirms the sovereignty of the Federal Republic of Yugoslavia and leaves the final status open. Kosovo declared independence in 2008."
+
+[area.B35]
+name = "Abkhazia"
+kind = "self-administered"
+held_by = "Abkhazia"
+claimed_by = ["Georgia"]
+in_2000 = "Governed by its own authorities since the 1992-1993 war, with CIS peacekeepers on the ceasefire line; Georgia claims it."
+
+[area.B37]
+name = "South Ossetia"
+kind = "self-administered"
+held_by = "South Ossetia"
+claimed_by = ["Georgia"]
+in_2000 = "Governed in large part by its own authorities since the 1991-1992 war, with joint peacekeeping forces; Georgia claims it."
+
+[area.B38]
+name = "Nagorno-Karabakh"
+kind = "self-administered"
+held_by = "Nagorno-Karabakh Republic"
+claimed_by = ["Azerbaijan"]
+in_2000 = "Governed by the Nagorno-Karabakh Republic, with Armenian support, since the 1994 ceasefire; Azerbaijan claims it. Natural Earth names it Artsakh; Azerbaijan regained it in 2020 and 2023."
+
+[area.B36]
+name = "Transnistria"
+kind = "self-administered"
+held_by = "Transnistria"
+claimed_by = ["Moldova"]
+in_2000 = "Governed by its own authorities since the 1992 war, with Russian troops present; Moldova claims it."
+
+[area.B20]
+name = "Northern Cyprus"
+kind = "self-administered"
+held_by = "Turkish Republic of Northern Cyprus"
+claimed_by = ["Cyprus"]
+in_2000 = "Held since 1974 and declared a republic in 1983, recognised by Turkey alone; the Republic of Cyprus claims it."
+
+[area.B43]
+name = "Cyprus U.N. Buffer Zone"
+kind = "buffer"
+held_by = "UN Peacekeeping Force in Cyprus"
+claimed_by = []
+in_2000 = "The zone between the 1974 ceasefire lines, patrolled by the UN Peacekeeping Force in Cyprus."
+
+[area.B82]
+name = "Dragonja River"
+kind = "claim"
+held_by = "Croatia"
+claimed_by = ["Slovenia"]
+in_2000 = "The land boundary between Croatia and Slovenia was not agreed after 1991; Slovenia claims the strip south of the Dragonja."
+
+[area.B96]
+name = "Vukovar Island"
+kind = "claim"
+held_by = "Federal Republic of Yugoslavia"
+claimed_by = ["Croatia"]
+in_2000 = "A Danube island on the Yugoslav side of the river, which Croatia claims by the cadastral boundary."
+
+[area.B95]
+name = "Sarengrad Island"
+kind = "claim"
+held_by = "Federal Republic of Yugoslavia"
+claimed_by = ["Croatia"]
+in_2000 = "A Danube island on the Yugoslav side of the river, which Croatia claims by the cadastral boundary."
+
+[area.B67]
+name = "Olivenza"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Portugal"]
+in_2000 = "Held by Spain since 1801; Portugal has not recognised the transfer."
+
+[area.B55]
+name = "Gibraltar"
+kind = "claim"
+held_by = "United Kingdom"
+claimed_by = ["Spain"]
+in_2000 = "A British overseas territory since the 1713 Treaty of Utrecht; Spain claims it."
+
+[area.B31]
+name = "Rockall"
+kind = "claim"
+held_by = "United Kingdom"
+claimed_by = ["Ireland", "Denmark", "Iceland"]
+in_2000 = "Annexed by the United Kingdom in 1955 and made part of Scotland in 1972; Ireland, Denmark and Iceland do not recognise the claim."
+
+[area.B21]
+name = "Hans Island"
+kind = "undemarcated"
+held_by = "none"
+claimed_by = ["Canada", "Denmark"]
+in_2000 = "Left out of the 1973 Canada-Denmark boundary agreement; both claimed it. They divided it in 2022."
+
+# ---------------------------------------------------------------- Africa
+
+[area.B19]
+name = "Western Sahara (west of the berm)"
+kind = "claim"
+held_by = "Morocco"
+claimed_by = ["Western Sahara"]
+in_2000 = "Held by Morocco since 1975-1979; the Polisario Front claims it for the Sahrawi Arab Democratic Republic, and the UN lists it as a non-self-governing territory under the 1991 ceasefire."
+
+[area.B28]
+name = "Western Sahara (east of the berm)"
+kind = "self-administered"
+held_by = "Polisario Front"
+claimed_by = ["Morocco"]
+in_2000 = "Held by the Polisario Front east of the Moroccan berm since the 1991 ceasefire; Morocco claims it."
+
+[area.B60]
+name = "Ceuta"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Morocco"]
+in_2000 = "Spanish since 1668; Morocco claims it."
+
+[area.B61]
+name = "Melilla"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Morocco"]
+in_2000 = "Spanish since 1497; Morocco claims it."
+
+[area.B63]
+name = "Penon de Velez de la Gomera"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Morocco"]
+in_2000 = "Spanish since 1564; Morocco claims it."
+
+[area.B64]
+name = "Penon de Alhucemas"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Morocco"]
+in_2000 = "Spanish since 1673; Morocco claims it."
+
+[area.B65]
+name = "Islas Chafarinas"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Morocco"]
+in_2000 = "Spanish since 1848; Morocco claims them."
+
+[area.B62]
+name = "Isla del Perejil"
+kind = "claim"
+held_by = "Spain"
+claimed_by = ["Morocco"]
+in_2000 = "Uninhabited and claimed by Spain and Morocco."
+
+[area.B30]
+name = "Somaliland"
+kind = "self-administered"
+held_by = "Somaliland"
+claimed_by = ["Somalia"]
+in_2000 = "Governed by its own authorities since declaring independence in 1991, recognised by no state; Somalia claims it."
+
+[area.B17]
+name = "Ilemi Triangle"
+kind = "claim"
+held_by = "Kenya"
+claimed_by = ["Sudan"]
+in_2000 = "Administered by Kenya since the colonial era; Sudan claims it under the 1914 boundary. South Sudan took up the claim at independence in 2011."
+
+[area.B74]
+name = "Ilemi Triangle (Sudanese side)"
+kind = "undemarcated"
+held_by = "Sudan"
+claimed_by = ["Kenya"]
+in_2000 = "The part of the Ilemi area north of Kenya's administrative line, where the Kenya-Sudan boundary was not agreed. Natural Earth assigns it to South Sudan."
+
+[area.B94]
+name = "Bir Tawil"
+kind = "unclaimed"
+held_by = "none"
+claimed_by = []
+in_2000 = "Between the 1899 and 1902 Egypt-Sudan lines; each state claims the Halayib Triangle by one line and so claims Bir Tawil by neither."
+
+[area.B93]
+name = "Halayib Triangle"
+kind = "claim"
+held_by = "Egypt"
+claimed_by = ["Sudan"]
+in_2000 = "Held by Egypt, which took full control in the 1990s; Sudan claims it."
+
+[area.B87]
+name = "Doumera Island"
+kind = "undemarcated"
+held_by = "none"
+claimed_by = ["Djibouti", "Eritrea"]
+in_2000 = "The Djibouti-Eritrea boundary at Ras Doumeira was not agreed; Eritrea took the area in 2008."
+
+[area.B52]
+name = "Mbane Island"
+kind = "claim"
+held_by = "Gabon"
+claimed_by = ["Equatorial Guinea"]
+in_2000 = "Held by Gabon since 1972; Equatorial Guinea claims it."
+
+[area.B22]
+name = "Mayotte"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Comoros"]
+in_2000 = "French since Mayotte voted to stay with France in 1974 and 1976; the Comoros claim it."
+
+[area.B23]
+name = "Juan de Nova Island"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Madagascar"]
+in_2000 = "One of France's Scattered Islands; Madagascar claims it."
+
+[area.B26]
+name = "Europa Island"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Madagascar"]
+in_2000 = "One of France's Scattered Islands; Madagascar claims it."
+
+[area.B27]
+name = "Bassas da India"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Madagascar"]
+in_2000 = "One of France's Scattered Islands; Madagascar claims it."
+
+[area.B24]
+name = "Glorioso Islands"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Madagascar"]
+in_2000 = "One of France's Scattered Islands; Madagascar claims them."
+
+[area.B25]
+name = "Tromelin Island"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Mauritius", "Seychelles"]
+in_2000 = "Held by France; Mauritius claims it, and Natural Earth also lists the Seychelles."
+
+[area.B69]
+name = "British Indian Ocean Territory"
+kind = "claim"
+held_by = "United Kingdom"
+claimed_by = ["Mauritius", "Seychelles"]
+in_2000 = "Separated from Mauritius in 1965 and from the Seychelles until 1976; Mauritius claims the Chagos Archipelago, and Natural Earth also lists the Seychelles."
+
+[area.B44]
+name = "Diego Garcia NSF"
+kind = "lease"
+held_by = "United States, from the United Kingdom"
+claimed_by = ["Mauritius", "Seychelles"]
+in_2000 = "A United States naval facility in the British Indian Ocean Territory under a 1966 agreement; Mauritius claims the island."
+
+[area.B40]
+name = "Baykonur"
+kind = "lease"
+held_by = "Russia, from Kazakhstan"
+claimed_by = []
+in_2000 = "Leased by Russia from Kazakhstan under a 1994 agreement, in force for the cosmodrome and its town."
+
+# ---------------------------------------------------------------- Americas and the Pacific
+
+[area.B12]
+name = "Falkland Islands"
+kind = "claim"
+held_by = "United Kingdom"
+claimed_by = ["Argentina"]
+in_2000 = "A British overseas territory since 1833; Argentina claims the islands as the Islas Malvinas."
+
+[area.B32]
+name = "South Georgia"
+kind = "claim"
+held_by = "United Kingdom"
+claimed_by = ["Argentina"]
+in_2000 = "A British overseas territory; Argentina claims it."
+
+[area.B33]
+name = "South Sandwich Islands"
+kind = "claim"
+held_by = "United Kingdom"
+claimed_by = ["Argentina"]
+in_2000 = "A British overseas territory; Argentina claims them."
+
+[area.B97]
+name = "Southern Patagonian Ice Field"
+kind = "undemarcated"
+held_by = "none"
+claimed_by = ["Argentina", "Chile"]
+in_2000 = "The 1998 Argentina-Chile agreement left one section of the boundary to be drawn after a survey."
+
+[area.B56]
+name = "West of Essequibo River"
+kind = "claim"
+held_by = "Guyana"
+claimed_by = ["Venezuela"]
+in_2000 = "Held by Guyana under the 1899 arbitral award; Venezuela has claimed it since 1962, and the 1966 Geneva Agreement left the question open."
+
+[area.B15]
+name = "Courantyne Headwaters"
+kind = "claim"
+held_by = "Guyana"
+claimed_by = ["Suriname"]
+in_2000 = "Held by Guyana; Suriname claims the area between the New River and the Courantyne."
+
+[area.B14]
+name = "Lawa Headwaters"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Suriname"]
+in_2000 = "Held by France as part of French Guiana; Suriname claims the area between the Litani and the Marouini."
+
+[area.B85]
+name = "Brazilian Island"
+kind = "claim"
+held_by = "Brazil"
+claimed_by = ["Uruguay"]
+in_2000 = "An island at the meeting of the Quarai and Uruguay rivers, held by Brazil; Uruguay claims it."
+
+[area.B92]
+name = "Corner of Artigas"
+kind = "claim"
+held_by = "Brazil"
+claimed_by = ["Uruguay"]
+in_2000 = "Held by Brazil; Uruguay claims it under its reading of the 1851 boundary treaty."
+
+[area.B51]
+name = "Belize"
+kind = "claim"
+held_by = "Belize"
+claimed_by = ["Guatemala"]
+in_2000 = "Independent since 1981; Guatemala claims much of its territory under its reading of an 1859 treaty."
+
+[area.B80]
+name = "Sapodilla Cayes"
+kind = "claim"
+held_by = "Belize"
+claimed_by = ["Honduras", "Guatemala"]
+in_2000 = "Held by Belize; Honduras and Guatemala claim them."
+
+[area.B50]
+name = "Guantanamo Bay USNB"
+kind = "lease"
+held_by = "United States, from Cuba"
+claimed_by = ["Cuba"]
+in_2000 = "Leased to the United States since 1903; Cuba has disputed the lease since 1959."
+
+[area.B34]
+name = "Navassa Island"
+kind = "claim"
+held_by = "United States"
+claimed_by = ["Haiti"]
+in_2000 = "Claimed by the United States since 1857; Haiti claims it."
+
+[area.B41]
+name = "Bajo Nuevo Bank (Petrel Islands)"
+kind = "claim"
+held_by = "Colombia"
+claimed_by = ["Jamaica", "Nicaragua", "United States"]
+in_2000 = "Administered by Colombia and claimed by Jamaica, Nicaragua and the United States; Natural Earth lists Colombia among the claimants."
+
+[area.B42]
+name = "Serranilla Bank"
+kind = "claim"
+held_by = "Colombia"
+claimed_by = ["Honduras", "Nicaragua", "United States"]
+in_2000 = "Administered by Colombia and claimed by Honduras, Nicaragua and the United States; Natural Earth lists Colombia among the claimants."
+
+[area.B48]
+name = "Bird Island"
+kind = "claim"
+held_by = "Venezuela"
+claimed_by = ["Dominica"]
+in_2000 = "Held by Venezuela as Isla de Aves; Dominica claims it, and Natural Earth lists the claimants as multiple."
+
+[area.B59]
+name = "Wake Atoll"
+kind = "claim"
+held_by = "United States"
+claimed_by = ["Marshall Islands"]
+in_2000 = "Held by the United States since 1899; the Marshall Islands claim it."
+
+[area.B71]
+name = "Swains Island"
+kind = "claim"
+held_by = "United States"
+claimed_by = ["Tokelau"]
+in_2000 = "Part of American Samoa; Tokelau, a New Zealand territory, claims it."
+
+[area.B66]
+name = "Matthew and Hunter Islands"
+kind = "claim"
+held_by = "France"
+claimed_by = ["Vanuatu"]
+in_2000 = "Administered by France with New Caledonia; Vanuatu has claimed them since 1980."
+
+# ---------------------------------------------------------------- not disputes on 1 January 2000
+
+[excluded]
+B91 = "Israel within the 1949 armistice lines, which Natural Earth carries for its point-of-view maps; it records no administering state or claimant, and the disputed areas around it are listed one by one."
+B89 = "Crimea was part of Ukraine in 2000, its border recognised in the 1997 Russia-Ukraine treaty; Russia has held it since 2014 (borders_2000.toml keeps it in Ukraine)."
+C02 = "The Donetsk People's Republic was proclaimed in 2014; in 2000 the area was administered by Ukraine."
+C03 = "The Luhansk People's Republic was proclaimed in 2014; in 2000 the area was administered by Ukraine."
+B13 = "Abyei was administered by Sudan in 2000; its boundary question arose under the 2005 Comprehensive Peace Agreement, and South Sudan's claim dates from 2011."

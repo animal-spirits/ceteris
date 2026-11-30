@@ -2,6 +2,7 @@
 //! mineral sites, the transport graph, and the map's fill buffers.
 
 pub mod counties;
+pub mod disputed;
 pub mod fills;
 #[cfg(feature = "geos")]
 pub mod overlay;
