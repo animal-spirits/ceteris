@@ -373,3 +373,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0378 | [Score the border x10 criteria on a pre-registered ensemble](0378-x10-scored-on-a-pre-registered-ensemble.md) | accepted | ADR 0426 |
 | 0379 | [The neural networks of simulation-based inference are written in-tree](0379-in-tree-neural-network.md) | accepted | ADR 0427, ADR 0428 |
 | 0380 | [The basis of each PWT price level in the pack](0380-price-level-basis-in-the-pack.md) | accepted | ADR 0429 |
+| 0381 | [Leave-one-region-out: every country's region in the pack, and the runner](0381-leave-one-region-out-runner.md) | accepted | ADR 0430, ADR 0431 |

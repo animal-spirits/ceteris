@@ -71,6 +71,11 @@ pub fn codes(pack: &Path) -> Result<Vec<String>, String> {
     Table::open(&pack.join("econ_countries.arrow"))?.strings("code")
 }
 
+/// The World Bank region of each country (`econ_countries.region`, ADR 0098), in pack order.
+pub fn regions(pack: &Path) -> Result<Vec<String>, String> {
+    Table::open(&pack.join("econ_countries.arrow"))?.strings("region")
+}
+
 /// The pack's goods count (`econ_goods` rows).
 pub fn n_goods(pack: &Path) -> Result<usize, String> {
     Ok(Table::open(&pack.join("econ_goods.arrow"))?.rows())

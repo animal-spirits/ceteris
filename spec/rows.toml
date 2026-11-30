@@ -2060,3 +2060,13 @@ sections = "15.2"
 rows = "0429"
 topic = "[The pack records the basis of each PWT price level, PWT's i_cig of 2000 (for a country of several economies the one furthest from a benchmark; none for a WDI or donor level), in econ_countries price_level_basis, and ADR 0098's real GDP check reads it there; no level moves (#244)](../rfcs/0380-price-level-basis-in-the-pack.md)"
 sections = "16"
+
+[[entry]]
+rows = "0430"
+topic = "[Every pack country carries its World Bank region in econ_countries region (override table, else its first economy's or sovereign's in WDI), ICIO economies included; empty for an aggregate such as the CI subset's rest of world (#247)](../rfcs/0381-leave-one-region-out-runner.md)"
+sections = "15, 16"
+
+[[entry]]
+rows = "0431"
+topic = "[The leave-one-region-out runner takes fit and score closures, counts stability, transfer and skill over exactly seven scored regions, at least six each, reports fewer as incomplete, holds a moment seen only in the left-out region at full sample, flags every failure, and refuses inputs the rule cannot judge (#247)](../rfcs/0381-leave-one-region-out-runner.md)"
+sections = "15"

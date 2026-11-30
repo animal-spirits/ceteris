@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Leave-one-region-out runner and every country's region (#247)
+
+- `ceteris_calibrate::inference::loro` runs the protocol of PREREGISTRATION.md section 5 (RFC 0381, ADR 0431): fit and score closures, stability within a factor 1.5 and the register range, transfer of passing moments, skill within 1.2 times the full-sample CRPS, each counted over exactly seven regions (six to pass), fewer reported as incomplete, every failure flagged. The pack now records the World Bank region of every country, ICIO economies included, and the CI subset's rest of world has none (ADR 0430). Offline tool: no kernel, no run path, no golden moves. Rebuild the pack to pick up the regions; the G3 results need the block calibrations and the full pack.
+
 ### Held-out scorer crate (#246)
 
 - New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.

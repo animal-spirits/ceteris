@@ -1,6 +1,6 @@
 # Inference SPEC
 
-Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1 and the E2 moment statistics built; the rest specified for Branches A to G)
+Status: draft (Branch B2, the ABC-SMC, SBC, stacking and causal-validation parts of B1, the E2 moment statistics and the leave-one-region-out runner built; the rest specified for Branches A to G)
 Phase: P9
 Design sections: [15.2, 15.4 to 15.7](../../spec/15-calibration-estimation-and-validation.md), [19.4](../../spec/19-technology-stack-performance-and-repository.md); ADRs 0052, 0053, 0096, 0107, 0111 (accepted, RFC 0375), 0065 in part (RFC 0375 D3), 0113, 0236, 0241; plan `specs/p9/PLAN.md`; metrics and pass rules in [PREREGISTRATION.md](PREREGISTRATION.md)
 
@@ -17,6 +17,8 @@ Calibration and validation tooling, all of it outside the tick loop:
 - `ceteris-calibrate::speeds`: the moment statistics of PREREGISTRATION.md section 3 (gap
   half-life and Calvo-equivalent frequency, HP-filtered Okun and Phillips slopes, realised
   notional-cut share) with their pass bands; the E2 harness that feeds them is #755.
+- `ceteris-calibrate::inference::loro`: the leave-one-region-out runner of PREREGISTRATION.md
+  section 5 (ADR 0431; Leave-one-region-out runner, below).
 - Parameter lanes (ADR 0107): per-member draws of literature parameters at world construction.
 - The hindcast protocol (Branches D and G): which runs are made, from which origins, and what
   each may read.
@@ -138,6 +140,30 @@ a layer would take the module past 2,000 lines, with candle as the default candi
   event below 10% runs at K >= 256 or is reported unresolved.
 - **Validation runs.** Leave-one-region-out and the joint block check per PREREGISTRATION.md
   sections 5 and 6; natural experiments per spec 15.5 with the causal-validation runner.
+
+## Leave-one-region-out runner (ADR 0431; #247)
+
+`loro::run(codes, regions, names, bounds, fit, score)`. Regions are the pack's
+`econ_countries.region` (ADR 0430, `benchmark::regions`), taken in name order; a country with no
+region (the CI pack's rest of world) is never left out and is listed. `fit(kept)` estimates every
+parameter from the targets of the kept countries and says which it held at the full-sample value
+(a moment observed only in the left-out region); `score(params, members)` returns each moment's
+pass, judged by the caller under PREREGISTRATION.md section 2, and the in-window CRPS. Per region:
+
+- **Stable**, per parameter: held, or within a factor 1.5 of the full-sample estimate and inside
+  its register range (`Bounds`).
+- **Transfer:** no moment that passes under the full-sample parameters fails under the leave-out
+  ones (the failing ones are listed as lost).
+- **Skill:** leave-out CRPS at most 1.2 times the full-sample CRPS.
+
+Verdict: Pass when every parameter is stable and transfer and skill hold, each in at least 6
+regions; Fail otherwise; Incomplete unless exactly 7 regions were scored, so a pack with fewer
+regions (the CI pack) never passes. Every parameter unstable in a region and every region that
+loses transfer or skill is flagged, whatever the count. Refused: lengths that disagree, a
+non-finite estimate, a held full-sample parameter, a full-sample estimate of 0 (no factor band),
+a CRPS that is not positive, a moment missing under the leave-out fit. The report is a text table
+and JSON (`Report::report`, `Report::json`). Fits run one region after another; the caller
+parallelises inside a fit.
 
 ## System order
 
@@ -287,6 +313,17 @@ Branch G (#225, #247):
 
 - `replay_all_reproduces_observed_lever_paths_exactly`.
 - `two_branches_differing_in_an_edit_that_misses_a_hazard_share_every_event`.
+
+Built (#247, `tests/leave_one_region_out.rs`, ADR 0431):
+`a_parameter_fitted_on_one_region_is_flagged_and_the_count_still_passes`,
+`a_parameter_unstable_in_two_regions_fails`,
+`an_estimate_outside_its_register_range_is_unstable`,
+`fewer_than_seven_regions_is_incomplete_and_unassigned_countries_are_never_left_out`,
+`a_parameter_held_at_its_full_sample_estimate_is_reported`,
+`transfer_and_skill_are_judged_per_region`, `inconsistent_inputs_are_refused`, and
+`the_runner_covers_every_ci_pack_country_once` (with `CETERIS_PACK`). The leave-out fits
+themselves are the block calibrations of Branch E and the posterior of #224, on the full pack,
+owner-side.
 
 Branch H (published statistics) is 2.0+ (RFC 0375 D3); its tests leave this plan.
 
