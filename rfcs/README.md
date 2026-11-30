@@ -371,3 +371,14 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0376 | [Moving reference: population on the path and the trend wage step](0376-moving-reference-population-and-trend-wage.md) | accepted | ADR 0421 |
 | 0377 | [Edit targets for a demand shift and an inventory shock, and the E2 speed shocks](0377-demand-and-inventory-edit-targets.md) | accepted | ADR 0422, ADR 0423, ADR 0424, ADR 0425 |
 | 0378 | [Score the border x10 criteria on a pre-registered ensemble](0378-x10-scored-on-a-pre-registered-ensemble.md) | accepted | ADR 0426 |
+| 0379 | [The neural networks of simulation-based inference are written in-tree](0379-in-tree-neural-network.md) | accepted | ADR 0427, ADR 0428 |
+| 0380 | [The basis of each PWT price level in the pack](0380-price-level-basis-in-the-pack.md) | accepted | ADR 0429 |
+| 0381 | [Leave-one-region-out: every country's region in the pack, and the runner](0381-leave-one-region-out-runner.md) | accepted | ADR 0430, ADR 0431 |
+| 0382 | [The E2 macro series, ensembles and calibration search](0382-e2-macro-series-ensembles-and-search.md) | accepted | ADR 0432, ADR 0433, ADR 0434, ADR 0435, ADR 0436 |
+| 0383 | [Scenario format version, the pack hash, and opening a scenario across builds](0383-scenario-format-version-and-opening-across-builds.md) | accepted | ADR 0437 to ADR 0440 |
+| 0385 | [The natural-experiment table for 1.0: episodes, resolution and the sealed window](0385-natural-experiments-for-1-0.md) | accepted | ADR 0441, ADR 0442, ADR 0443 |
+| 0386 | [IO imputation: a leave-one-out check on the ICIO economies](0386-io-imputation-leave-one-out-check.md) | accepted | ADR 0444, ADR 0445, ADR 0446 |
+| 0387 | [The free-parameter count and the cap of 60 in `ceteris-rows check`](0387-free-parameter-count.md) | accepted | ADR 0447 |
+| 0388 | [Save, open and autosave in the app](0388-app-save-open-and-autosave.md) | accepted | ADR 0452 to ADR 0456 |
+| 0389 | [The app's settings file](0389-app-settings-file.md) | accepted | ADR 0457, ADR 0458, ADR 0459 |
+| 0390 | [Scoring against the first release, and real-time data at each origin](0390-first-release-scoring-and-real-time-origins.md) | accepted | ADR 0460, ADR 0461, ADR 0462 |

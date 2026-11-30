@@ -62,12 +62,19 @@ struct FsOut {
     @location(1) id: vec2u,
 }
 
+// Alpha 0 marks a province whose difference is not sign-robust: diagonal ink stripes over its
+// colour. Fills are drawn opaque.
 @fragment
 fn fs(in: VsOut) -> FsOut {
     if in.facing < 0.0 {
         discard;
     }
-    return FsOut(in.colour, vec2u(in.id));
+    var rgb = in.colour.rgb;
+    let p = vec2u(in.pos.xy);
+    if in.colour.a < 0.5 && (p.x + p.y) / 3u % 2u == 0u {
+        rgb = mix(rgb, view.ink.rgb, 0.5);
+    }
+    return FsOut(vec4f(rgb, 1.0), vec2u(in.id));
 }
 
 // Full-screen passes: a triangle that covers the viewport.

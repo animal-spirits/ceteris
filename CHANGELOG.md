@@ -6,6 +6,46 @@
 
 - `ceteris_calibrate::inference` gains the crate-free part of #764: depth-2 path signatures of standardised series with a time channel (Chevyrev and Kormilitzin 2016), Monte Carlo prior-predictive moments for setting the model-discrepancy variance, `Target::scale`, and a regime scan that labels runs stable, cyclical (Fisher's g test on the detrended periodogram, 2 to 12 year periods, 1 percent level) or crisis-prone (more than one episode per decade) and reports posterior mass within one design spacing of a regime boundary. Offline tools: no kernel, no run path, no golden moves. NPE, learned summaries, robust inference and surrogates stay open on #764.
 
+### Real-time vintages, the sealed window and Monte Carlo error in the scorer (#739, #785)
+
+- RFC 0390 (ADRs 0460 to 0462): forecasts are scored against the first release, with the latest-release score beside it; a run from an origin reads only releases dated by its 1 January, and so does the WEO benchmark; origin packs take headline aggregates from the real-time vintage where an open source holds it (pack side in #226). `ceteris_score::vintage` reads a series' releases from CSV and serves `as_of` and `outcome`; `ceteris_score::sealed` refuses 2019 to 2024 without the sealed-gate flag, which is made only by opening the gate and writing a changelog entry; `metrics` gains the ADR 0107 Monte Carlo errors (binomial and batch means over 8 batches). Library only: no kernel, no run path, no golden moves. The vintage files are fetched owner-side.
+### ADB MRIO held-out IO cross-check (#500)
+
+- `sources.toml` registers ADB MRIO (CC BY 3.0 IGO) as `use = "validation"`, class R: its 2000 table builds on WIOD national tables, which share supply-use tables with ICIO, so it is a cross-check, never an independent pass. `ceteris-score` reads a WIOD-layout MRIO onto the 10 goods (`mrio`), and `t0::io_check` scores the foreign share of traded-goods use (ratio check) and input coefficients (Spearman) against the pack's ICIO forms. `ceteris_pack::read::xlsx::each_row` streams a sheet whose labels are not one header row. `adb_mrio_never_calibrates` holds it out of the pack and calibration. The file is fetched and pinned owner-side; no golden moves.
+
+### Settings file in the app (#789)
+
+- The app keeps its UI scale and the last scenario in `settings.toml` in the platform's config folder, read at start and written on each change (RFC 0389, ADRs 0457, 0458). Keys a later build adds are kept, and a bad value is named. At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the last scenario, else a new one (ADR 0459).
+
+### Save, open and autosave in the app (#787)
+
+- The app has a File menu: New, Open, Save, Save As (Ctrl+N, Ctrl+O, Ctrl+S), over the platform's file dialogs; the scenario file is the save (RFC 0388, ADRs 0452, 0453). The title stars unsaved work, and New, Open and closing the window ask to save it. Unsaved changes are autosaved into three slots in the platform's local data folder and reopened after a crash at the branch and cursor they were left at (ADRs 0454, 0455). A scenario from another build opens read-only, and File, Re-simulate on This Build writes a copy pinned to this build as a new file (ADR 0456).
+
+### Difference map in the app (#204 W2)
+
+- On a branch with a parent, a Difference toggle beside the economy modes shows any moving mode (price, output, net exports, wage, unemployment) as branch minus parent per province at the branch cursor: both branches run over the scenario's seeds with each member's register-prior draw shared (the runs of `ceteris effects`), on a thread of their own, newest request only. Diverging ramp of `diffmap`; a province whose members disagree on the sign is striped in ink. Picking a province adds the mean difference, its 90% bootstrap interval and the share of members agreeing on the sign.
+
+### Free-parameter count (#786)
+
+- Spec 17.1 is complete (P53 to P142, P143, P147, P152, P158 added) and each row has a kind, a dof and a scope (RFC 0387, ADR 0447). `ceteris-rows check` fails on a P code with no row, a stale count line or a 1.0 count above its ceiling; `ceteris-rows count` prints totals by scope and module. 1.0 counts 72 free dof against the cap of 60; #805 brings it down by the P9 gate.
+
+### Scenario format version and opening across builds (#788)
+
+- Scenario files start with `format = 1` (RFC 0383, ADR 0437). A file without it, with a later format or with an unknown field is refused with the reason named (ADR 0438); add `format = 1` as the first line of a scenario written before this change. One golden file per released format, with its run hashes, is kept in `tests/fixtures/scenario-format/`. The pack has a hash (ADR 0439). A scenario made with another engine or pack no longer runs on this build: the app names both builds, and `ceteris resimulate FILE --pack DIR --out NEW` writes a copy pinned to this build (ADR 0440). Run hashes and goldens are unchanged.
+
+### Natural-experiment table for 1.0 (#781)
+
+- RFC 0385 (ADRs 0441 to 0443): spec 15.5 tests the China shock at US-state level, the 2018 tariffs in aggregate and the 2022 energy shock in 1.0; 2008 and COVID move to 1.x with their channels named. PREREGISTRATION gains the tape rule for the sealed window and a section 7 row per episode, with benchmarks read in the source (page given). Builds: #814, #815; 1.x: #816.
+
+### Leave-one-region-out runner and every country's region (#247)
+
+- `ceteris_calibrate::inference::loro` runs the protocol of PREREGISTRATION.md section 5 (RFC 0381, ADR 0431): fit and score closures, stability within a factor 1.5 and the register range, transfer of passing moments, skill within 1.2 times the full-sample CRPS, each counted over exactly seven regions (six to pass), fewer reported as incomplete, every failure flagged. The pack now records the World Bank region of every country, ICIO economies included, and the CI subset's rest of world has none (ADR 0430). Offline tool: no kernel, no run path, no golden moves. Rebuild the pack to pick up the regions; the G3 results need the block calibrations and the full pack.
+
+### Flagship rerun in one command (#770)
+
+- `scripts/flagship.sh [PACK_DIR]` runs the flagship check of `reports/flagship-plan-2026-11-17.md` detached (caffeinate on the Mac): econ tables of a pack copy refreshed at the commit, refit and calibration, export, H2 and the benchmark under the default price rule, logs in `~/ceteris-logs/flagship/`. `scripts/flagship_score.sh` scores F1 to F3 and G1 to G3 against the pre-registered RFC 0350 bands (PASS, MISS or VOID). The benchmark's hard Brexit and US-China pins now assert after their numbers print, so x10 and USA welfare are reported whatever the verdict.
+- A shock factor that would take a crossing below tau 1 stops it at 1 (RFC 0370 D3, #775): the Brexit integration term no longer panics the kernel; each shocked run prints the floored cells and the shortfall per floored cell.
+
 ### Held-out scorer crate (#246)
 
 - New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.

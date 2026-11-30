@@ -173,6 +173,56 @@ fn border_shock_scales_only_its_good() {
     }
 }
 
+/// RFC 0370 D3: a factor that would take a crossing below tau 1 stops it at 1 and counts it;
+/// before, the kernel panicked on the leg ("route tau below 1").
+#[test]
+fn a_cut_below_tau_1_stops_at_1_and_is_counted() {
+    let trade = TradeParams::default();
+    let mut inputs = small_world();
+    let up = shock::apply(
+        &mut inputs,
+        &[Shock::Border {
+            factor: 1.1,
+            good: None,
+        }],
+        &trade,
+    );
+    assert!(up.cells > 0);
+    assert_eq!((up.floored, up.shortfall), (0, 0.0));
+
+    let mut base = small_world();
+    base.fold_bulk_into_route_taus(&trade);
+    let before = base.network.route_taus.as_ref().unwrap().crossings.clone();
+    let mut inputs = small_world();
+    let cut = shock::apply(
+        &mut inputs,
+        &[Shock::Border {
+            factor: 0.5,
+            good: None,
+        }],
+        &trade,
+    );
+    let after = &inputs.network.route_taus.as_ref().unwrap().crossings;
+    let (mut floored, mut shortfall) = (0, 0.0);
+    for (b, a) in before.iter().zip(after) {
+        for (&tb, &ta) in b.iter().zip(a) {
+            if tb * 0.5 < 1.0 {
+                assert_eq!(ta, 1.0);
+                floored += 1;
+                shortfall -= (tb * 0.5).ln();
+            } else {
+                assert_eq!(ta, tb * 0.5);
+            }
+        }
+    }
+    assert!(floored > 0, "the fixture has crossings below tau 2");
+    assert_eq!(cut.floored, floored);
+    assert!((cut.shortfall - shortfall).abs() < 1e-12);
+    // the kernel builds on the floored taus
+    let trade = shock::trade_params(&inputs, trade);
+    Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
+}
+
 #[test]
 fn shock_files_name_countries_by_code() {
     let codes: Vec<String> = ["GBR", "FRA", "JPN"].map(String::from).to_vec();
@@ -1105,12 +1155,7 @@ fn benchmark_cases_are_reported() {
         w[country(&pack, "IRL")],
         hard.max_dlnp_last
     );
-    // RFC 0370 pin: a fit that brings hard Brexit into its band updates the study
     let gbr = w[country(&pack, "GBR")];
-    assert!(
-        !in_band(gbr, HARD_BREXIT_BAND),
-        "GBR hard {gbr} now in band"
-    );
 
     // the run may stop on a panic in the model rather than an invariant violation
     let x10 = std::panic::catch_unwind(|| run(&pack, "border-10.shocks"));
@@ -1124,6 +1169,12 @@ fn benchmark_cases_are_reported() {
         ),
         Ok(Err(e)) => eprintln!("border x10: {e}"),
     }
+    // RFC 0370 pin, after x10 so a pass still reports x10: a fit that brings hard Brexit into
+    // its band updates the study
+    assert!(
+        !in_band(gbr, HARD_BREXIT_BAND),
+        "GBR hard {gbr} now in band"
+    );
 }
 
 /// The US-China 2018 tariff case (`us-china-2018.shocks`) on the pack, printed for the record:
@@ -1166,12 +1217,6 @@ fn us_china_2018_is_reported() {
         d.imports,
         (d.dln_income - d.dln_income_row) * d.imports
     );
-    let recorded = us_china_record();
-    assert_eq!(
-        verdict(w[usa]),
-        recorded["verdict"].as_str().unwrap(),
-        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
-    );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
          CHN {d_chn:e}; pass-through proxy {:.3}; max |dlnp| {:e}",
@@ -1179,6 +1224,12 @@ fn us_china_2018_is_reported() {
         w[chn],
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
+    );
+    let recorded = us_china_record();
+    assert_eq!(
+        verdict(w[usa]),
+        recorded["verdict"].as_str().unwrap(),
+        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
     );
 }
 

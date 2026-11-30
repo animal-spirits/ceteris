@@ -160,6 +160,7 @@ fn set_param_in(
             let slot = match name {
                 "theta_scale" => &mut t.theta_scale,
                 "kappa1" => &mut t.kappa1,
+                "kappa2" => &mut t.kappa2,
                 "gain_share" => &mut t.gain_share,
                 _ => return Err(unknown()),
             };
@@ -643,6 +644,7 @@ mod tests {
         };
         let stock = edit(13, EditSource::User, EditKind::State, "inventory.0.0", 10.0);
         let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,
@@ -701,6 +703,7 @@ mod tests {
             edits,
         };
         let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,
@@ -759,6 +762,7 @@ mod tests {
 
     fn replayed(start_year: u32, sel: ReplaySel) -> Scenario {
         let mut scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year,
@@ -1034,6 +1038,7 @@ mod tests {
             format!("wage > {}", wages[wages.len() / 2])
         };
         let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,
