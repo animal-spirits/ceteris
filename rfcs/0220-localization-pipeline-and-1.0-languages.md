@@ -1,6 +1,6 @@
 # 0220. Localization pipeline and 1.0 languages
 
-Status: proposed
+Status: proposed; strings model, no-literal lint and pseudo-locale built (#792), gaps in #844
 Date: 2026-10-28
 Design sections: 20; ADRs 0078, 0088, 0140, 0141, 0143, 0158
 Phase: App shell (pipeline), R (English strings complete)
