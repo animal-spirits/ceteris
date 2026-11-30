@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Flagship rerun against the RFC 0350 bands (reports/flagship-plan-2026-11-17.md): refresh the
 # econ tables, refit and calibrate, export, H2, benchmark, then score F1 to F3 and G1 to G3.
-# Works on macOS (caffeinate) and Linux. Starts detached; logs under ~/ceteris-logs/flagship/.
+# Works on macOS (caffeinate) and Linux. Verifies the sources in the foreground, then runs
+# detached; logs under ~/ceteris-logs/flagship/.
 #   scripts/flagship.sh [PACK_DIR]     start (default data/packs/2000; the pack is not modified)
 #   scripts/flagship.sh status         latest run's state and result
 #   scripts/flagship.sh rescore [RUN]  export, H2, benchmark and score again on a finished run's
@@ -36,6 +37,14 @@ if [ "${1:-}" != --detached ]; then
   else
     mode=full
     src=$(cd "${1:-data/packs/2000}" && pwd)
+    # in the foreground, so a missing or changed source stops here and not after the detach
+    [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+    cargo build -q --release --bin ceteris
+    echo "checking every source file against its pin (downloads what is missing)"
+    "$root/target/release/ceteris" pack fetch || {
+      echo "pack fetch failed: fix the files named above, then run again" >&2
+      exit 2
+    }
     run=$logs/run-$(date -u +%Y%m%dT%H%M%SZ)
     mkdir -p "$run"
   fi
@@ -73,7 +82,6 @@ cargo build --release --bin ceteris
 bin=$root/target/release/ceteris
 pack=$run/pack
 if [ "$mode" = full ]; then
-  step fetch "$bin" pack fetch
   cp -R "$src" "$pack"
   # the econ tables follow the code at this commit; the geo tables are kept
   step econ "$bin" pack build --econ-only --pack "$pack"

@@ -19,7 +19,10 @@ scripts/flagship.sh status                 # progress, then the result table whe
 Each run lives in `~/ceteris-logs/flagship/run-STAMP/`: `run.log` (commit, pack hash, step times),
 one log per step, `result.md` (the table and verdict) and `exit`. A test failure in the benchmark
 does not stop the run: the RFC 0370 pins fail by design when Brexit enters its band; the score
-decides. A failed fetch, econ build or calibration stops it (gate A, or a void run).
+decides. Before it detaches, `ceteris pack fetch` runs in the terminal: it downloads what is
+missing and checks every cached source against its pin in `fetch.toml`, so a changed upstream
+file or a missing manual download (OECD ICIO, saved by hand into `data/cache/`) stops the command
+at once. A failed econ build or calibration stops the run (gate A, or a void run).
 
 ## Packs
 

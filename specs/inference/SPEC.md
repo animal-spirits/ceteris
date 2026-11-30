@@ -19,6 +19,8 @@ Calibration and validation tooling, all of it outside the tick loop:
   notional-cut share) with their pass bands; the E2 harness that feeds them is #755.
 - `ceteris-calibrate::inference::loro`: the leave-one-region-out runner of PREREGISTRATION.md
   section 5 (ADR 0431; Leave-one-region-out runner, below).
+- `ceteris-calibrate::face`: the V5 face-validity files, the run's annual country series and
+  the blinded review set (protocol in [V5.md](V5.md), #782).
 - Parameter lanes (ADR 0107): per-member draws of literature parameters at world construction.
 - The hindcast protocol (Branches D and G): which runs are made, from which origins, and what
   each may read.
