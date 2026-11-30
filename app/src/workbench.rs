@@ -11,6 +11,7 @@ use ceteris_econ::EconWorld;
 use crate::branches::Row;
 use crate::commands::BranchCommand;
 use crate::econ::View;
+use crate::effects::Pairing;
 use crate::session::Session;
 
 pub struct Snapshot {
@@ -24,6 +25,8 @@ pub struct Snapshot {
     pub view: Option<View>,
     /// Why the last command failed, or the session could not start.
     pub error: Option<String>,
+    /// The branch against its parent, for the difference map.
+    pub pairing: Option<Pairing>,
 }
 
 pub struct Host {
@@ -66,6 +69,7 @@ fn snapshot(
         hash,
         view,
         error: error.or(view_error),
+        pairing: session.pairing(),
     }
 }
 
@@ -91,6 +95,7 @@ impl Host {
                         hash: String::new(),
                         view: None,
                         error: Some(e),
+                        pairing: None,
                     });
                     wake();
                     return;
