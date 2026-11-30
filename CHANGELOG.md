@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Scenario format version and opening across builds (#788)
+
+- Scenario files start with `format = 1` (RFC 0383, ADR 0437). A file without it, with a later format or with an unknown field is refused with the reason named (ADR 0438); add `format = 1` as the first line of a scenario written before this change. One golden file per released format, with its run hashes, is kept in `tests/fixtures/scenario-format/`. The pack has a hash (ADR 0439). A scenario made with another engine or pack no longer runs on this build: the app names both builds, and `ceteris resimulate FILE --pack DIR --out NEW` writes a copy pinned to this build (ADR 0440). Run hashes and goldens are unchanged.
+
 ### Leave-one-region-out runner and every country's region (#247)
 
 - `ceteris_calibrate::inference::loro` runs the protocol of PREREGISTRATION.md section 5 (RFC 0381, ADR 0431): fit and score closures, stability within a factor 1.5 and the register range, transfer of passing moments, skill within 1.2 times the full-sample CRPS, each counted over exactly seven regions (six to pass), fewer reported as incomplete, every failure flagged. The pack now records the World Bank region of every country, ICIO economies included, and the CI subset's rest of world has none (ADR 0430). Offline tool: no kernel, no run path, no golden moves. Rebuild the pack to pick up the regions; the G3 results need the block calibrations and the full pack.

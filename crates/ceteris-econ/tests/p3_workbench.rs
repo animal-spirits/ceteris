@@ -36,7 +36,7 @@ fn edit(tick: u32, kind: EditKind, target: &str, value: f64, query: Option<&str>
 
 fn scenario() -> Scenario {
     let mut s = Scenario::parse(
-        "pack_hash = \"fixture\"\nengine = \"test+1\"\nseeds = [0, 1, 2, 3]\n\n[[branch]]\nid = \"main\"\n",
+        "format = 1\npack_hash = \"fixture\"\nengine = \"test+1\"\nseeds = [0, 1, 2, 3]\n\n[[branch]]\nid = \"main\"\n",
     )
     .unwrap();
     s = ceteris_run::commands::fork(&s, "main", 6, "tariff").unwrap();

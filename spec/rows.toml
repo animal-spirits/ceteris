@@ -2095,3 +2095,23 @@ sections = "15.2"
 rows = "0436"
 topic = "[E2 search: coordinate bisection on band midpoints inside the priors, order kappa1, kappa2 (0 first), kappa_w, delta_w, eta, at most 8 steps and 3 rounds at K = 32, a band out of reach recorded as a miss, then the edge rule once at K = 256](../rfcs/0382-e2-macro-series-ensembles-and-search.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0437"
+topic = "[A scenario file starts with its integer format, now 1, raised by every change to the format; a build reads formats 1 to its own, refuses a later or missing one by name, and keeps one golden file per released format with its run hashes; the format is not in the run hash (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0438"
+topic = "[A field the build does not know is refused by name at every level of a scenario file (scenario, branch, edit), never dropped (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "23.3"
+
+[[entry]]
+rows = "0439"
+topic = "[The pack hash is SHA-256 of the line ceteris-pack-hash 1, the pack format and each written file's path and SHA-256 from manifest.json in path order; build stats and sources do not enter it (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0440"
+topic = "[One build per scenario: opening pins an UNPINNED engine or pack to the running build; another engine or pack does not run and is named in the banner; re-simulate writes a copy pinned to this build as a new file and leaves the original untouched (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"

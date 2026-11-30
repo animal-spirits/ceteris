@@ -1,7 +1,9 @@
 //! `manifest.json`, and `pack.toml` in it as `json.dumps` writes what `tomllib` parses.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
+use sha2::{Digest, Sha256};
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 
@@ -109,6 +111,36 @@ pub fn manifest(
     ]))
 }
 
+/// The pack's identity (RFC 0383): SHA-256, in hex, of the domain line `ceteris-pack-hash 1`,
+/// the pack format and each written file's path and SHA-256 from `manifest.json`, in path order.
+/// Equal tables give equal hashes whatever the build stats, sources or machine.
+pub fn pack_hash(pack: &Path) -> Result<String, String> {
+    let path = pack.join("manifest.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let format = json["pack_format"]
+        .as_i64()
+        .ok_or_else(|| format!("{}: no pack_format", path.display()))?;
+    let tables = json["tables"]
+        .as_object()
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| format!("{}: no tables", path.display()))?;
+    let mut hasher = Sha256::new();
+    hasher.update(format!("ceteris-pack-hash 1\npack_format={format}\n"));
+    for (file, sha) in tables.iter().collect::<BTreeMap<_, _>>() {
+        let sha = sha
+            .as_str()
+            .ok_or_else(|| format!("{}: {file}: no hash", path.display()))?;
+        hasher.update(format!("{file} {sha}\n"));
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +222,27 @@ mod tests {
         assert_eq!(got, want);
         let unpinned = [entry("x", "y", None)];
         assert!(manifest(config, &unpinned, &tables, stats).is_err());
+    }
+
+    #[test]
+    fn the_pack_hash_covers_the_format_and_every_table_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |body: &str| std::fs::write(dir.path().join("manifest.json"), body).unwrap();
+        let hash = || pack_hash(dir.path()).unwrap();
+        write(
+            r#"{"pack_format": 3, "year": 2000, "stats": {"s": 1}, "tables": {"b.arrow": "22", "a.arrow": "11"}}"#,
+        );
+        let base = hash();
+        assert_eq!(base.len(), 64);
+        write(
+            r#"{"pack_format": 3, "year": 2000, "stats": {"s": 9}, "sources": [], "tables": {"a.arrow": "11", "b.arrow": "22"}}"#,
+        );
+        assert_eq!(hash(), base, "stats, sources and key order do not enter it");
+        write(r#"{"pack_format": 3, "tables": {"a.arrow": "11", "b.arrow": "23"}}"#);
+        assert_ne!(hash(), base);
+        write(r#"{"pack_format": 4, "tables": {"a.arrow": "11", "b.arrow": "22"}}"#);
+        assert_ne!(hash(), base);
+        write(r#"{"pack_format": 3, "tables": {}}"#);
+        assert!(pack_hash(dir.path()).is_err());
     }
 }
