@@ -376,6 +376,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0381 | [Leave-one-region-out: every country's region in the pack, and the runner](0381-leave-one-region-out-runner.md) | accepted | ADR 0430, ADR 0431 |
 | 0382 | [The E2 macro series, ensembles and calibration search](0382-e2-macro-series-ensembles-and-search.md) | accepted | ADR 0432, ADR 0433, ADR 0434, ADR 0435, ADR 0436 |
 | 0383 | [Scenario format version, the pack hash, and opening a scenario across builds](0383-scenario-format-version-and-opening-across-builds.md) | accepted | ADR 0437 to ADR 0440 |
+| 0384 | [Every V2 fact and 15.7 micro target is a target, a held-out test or not computable](0384-v2-facts-target-test-or-not-computable.md) | accepted | ADR 0467, ADR 0468, ADR 0469, ADR 0470 |
 | 0385 | [The natural-experiment table for 1.0: episodes, resolution and the sealed window](0385-natural-experiments-for-1-0.md) | accepted | ADR 0441, ADR 0442, ADR 0443 |
 | 0386 | [IO imputation: a leave-one-out check on the ICIO economies](0386-io-imputation-leave-one-out-check.md) | accepted | ADR 0444, ADR 0445, ADR 0446 |
 | 0387 | [The free-parameter count and the cap of 60 in `ceteris-rows check`](0387-free-parameter-count.md) | accepted | ADR 0447 |
