@@ -16,6 +16,7 @@ pub mod epsilon;
 pub mod fit_cache;
 pub mod gravity;
 pub mod held_out;
+pub mod inference;
 pub mod json;
 pub mod newton;
 pub mod pyfmt;
