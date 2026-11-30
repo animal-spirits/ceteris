@@ -17,6 +17,9 @@
 //! ([`EconInputs::fold_bulk_into_route_taus`]). Such a world runs with the bulk freight
 //! rate off ([`trade_params`]); its kernel is the default one but for the shocked crossings. An
 //! empty shock list changes nothing.
+//!
+//! A factor below 1 cannot take a crossing below tau 1, where the leg would create goods: such a
+//! crossing stops at 1, the border cost removed in full, and [`Applied`] counts it (RFC 0370 D3).
 
 use ceteris_econ::EconInputs;
 use ceteris_trade::TradeParams;
@@ -128,9 +131,20 @@ pub fn parse(text: &str, codes: &[String], n_goods: usize) -> Result<Vec<Shock>,
     Ok(out)
 }
 
+/// What [`apply`] did to the crossing taus: `cells` crossing-good cells an iceberg shock touched,
+/// `floored` of them stopped at tau 1 (RFC 0370 D3), `shortfall` the sum over those of
+/// ln(1 / (tau x factor)), the part of the shock not delivered.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Applied {
+    pub cells: usize,
+    pub floored: usize,
+    pub shortfall: f64,
+}
+
 /// Applies `shocks` to `inputs`, whose network was built for `trade` (ADR 0247: its bulk legs
 /// match `trade`'s bulk freight rate).
-pub fn apply(inputs: &mut EconInputs, shocks: &[Shock], trade: &TradeParams) {
+pub fn apply(inputs: &mut EconInputs, shocks: &[Shock], trade: &TradeParams) -> Applied {
+    let mut applied = Applied::default();
     let nc = inputs.n_countries();
     if shocks
         .iter()
@@ -156,7 +170,15 @@ pub fn apply(inputs: &mut EconInputs, shocks: &[Shock], trade: &TradeParams) {
                 };
                 for (g, t) in taus.crossings[i].iter_mut().enumerate() {
                     if only.is_none_or(|x| x == g) {
-                        *t *= factor;
+                        applied.cells += 1;
+                        let shocked = *t * factor;
+                        if shocked < 1.0 {
+                            applied.floored += 1;
+                            applied.shortfall -= shocked.ln();
+                            *t = 1.0;
+                        } else {
+                            *t = shocked;
+                        }
                     }
                 }
             }
@@ -193,6 +215,7 @@ pub fn apply(inputs: &mut EconInputs, shocks: &[Shock], trade: &TradeParams) {
             Shock::Ntb { .. } | Shock::Border { .. } => {}
         }
     }
+    applied
 }
 
 /// The trade parameters to run `inputs` with after [`apply`]: `trade` with the bulk freight
