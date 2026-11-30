@@ -104,6 +104,12 @@ pub const REGISTRY: &[Command] = &[
         true,
     ),
     cmd(
+        "resimulate",
+        "resimulate FILE --pack DIR --out NEW",
+        "write the scenario pinned to this engine and the pack in DIR as a new file",
+        true,
+    ),
+    cmd(
         "serve",
         "serve --scenario FILE --tables DIR --token-file F [--port P]",
         "serve the tables read-only on a loopback socket (JSON-RPC, Arrow IPC)",
@@ -120,6 +126,7 @@ pub const REGISTRY: &[Command] = &[
 
 pub fn new_scenario(pack_hash: &str, engine: &str, seeds: Vec<u64>) -> Scenario {
     Scenario {
+        format: crate::scenario::FORMAT,
         pack_hash: pack_hash.to_string(),
         engine: engine.to_string(),
         start_year: 2000,
@@ -258,7 +265,7 @@ mod tests {
         let mut names: Vec<_> = REGISTRY.iter().map(|c| c.name).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 16);
+        assert_eq!(names.len(), 17);
         assert!(REGISTRY.iter().all(|c| c.usage.starts_with(c.name)));
     }
 

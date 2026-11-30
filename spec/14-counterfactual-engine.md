@@ -6,7 +6,7 @@ Every experiment is a branch: a parent run plus an ordered list of timed edits, 
 
 | Object | Definition |
 | --- | --- |
-| Scenario | Data pack version + initial state + parameter vector + optional replay set (ADR 0241) |
+| Scenario | Data pack version + initial state + parameter vector + optional replay set (ADR 0241). Its file names its format, engine and pack hash; a build opens a scenario of another engine or pack read-only and re-simulates it as a new file (ADRs 0211, 0437, 0440) |
 | Branch | Scenario + ordered interventions \[(tick, edit)\], with a parent branch and fork tick |
 | Run | Branch x seed |
 | Ensemble | Branch x K seeds (default K = 32) |

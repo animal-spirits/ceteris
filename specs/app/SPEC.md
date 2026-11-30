@@ -118,7 +118,7 @@ criteria pass and the effect tables of `specs/workbench/SPEC.md` exist.
 
 | View | Content | Test |
 |---|---|---|
-| W1 Branch manager and edit log | Tree of branches, fork at the cursor, step back (seek), run to tick; the edit log with source and god flag | a headless run and an app run of one scenario give the same run hash |
+| W1 Branch manager and edit log | Tree of branches, fork at the cursor, step back (seek), run to tick; the edit log with source and god flag; a scenario opens pinned to this engine and pack, and one from another build does not run and the banner names both builds (ADR 0440) | a headless run and an app run of one scenario give the same run hash |
 | W2 Difference map | Any map mode as branch minus baseline per province, diverging ramp passing the 0221 check, sign-robustness mask hatched; picking shows the paired interval | ramp check in CI |
 | W3 Fan charts | Any series for a branch and its baseline as quantile bands across members, paired-effect panel beside it; 0137 chart tokens | panel tests at 200% |
 | W4 Why panel (0049) | Channel shares with intervals for a variable, province and window, run as a background job | shares sum to the total |

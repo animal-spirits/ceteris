@@ -3,9 +3,8 @@
 
 use std::path::Path;
 
-use ceteris_run::Scenario;
+use ceteris_run::{Scenario, UNPINNED};
 
-const UNPINNED: &str = "UNPINNED";
 const FIELDS: [&str; 6] = [
     "question",
     "edit",

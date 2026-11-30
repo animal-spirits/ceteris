@@ -26,6 +26,21 @@ pub trait Real:
     fn pow(self, e: Self) -> Self;
     /// `f64::max` on the values; the derivative is the chosen side's, held at its primal outcome.
     fn max(self, other: Self) -> Self;
+    /// `f64::min` on the values, the chosen side's derivative, as for `max`.
+    fn min(self, other: Self) -> Self;
+
+    /// `f64::clamp` on the value; a binding bound is a constant (zero tangents), held at its
+    /// primal outcome like `max`. NaN passes through.
+    fn clamp(self, lo: f64, hi: f64) -> Self {
+        let v = self.value();
+        if v < lo {
+            Self::cst(lo)
+        } else if v > hi {
+            Self::cst(hi)
+        } else {
+            self
+        }
+    }
 
     fn is_finite(self) -> bool {
         self.value().is_finite()
@@ -53,6 +68,12 @@ impl Real for f64 {
     }
     fn max(self, other: Self) -> Self {
         f64::max(self, other)
+    }
+    fn min(self, other: Self) -> Self {
+        f64::min(self, other)
+    }
+    fn clamp(self, lo: f64, hi: f64) -> Self {
+        f64::clamp(self, lo, hi)
     }
 }
 
@@ -180,6 +201,9 @@ impl<const N: usize> Real for Dual<N> {
     fn max(self, other: Self) -> Self {
         if other.v > self.v { other } else { self }
     }
+    fn min(self, other: Self) -> Self {
+        if other.v < self.v { other } else { self }
+    }
 }
 
 #[cfg(test)]
@@ -207,6 +231,14 @@ mod tests {
         assert_eq!(r.v.to_bits(), h(x, y).to_bits());
         assert!(close(r.d[0], central(|x| h(x, y), x)), "{r:?}");
         assert!(close(r.d[1], central(|y| h(x, y), y)), "{r:?}");
+    }
+
+    #[test]
+    fn a_binding_clamp_has_no_tangent() {
+        let x = |v| Dual::<1>::var(v, 0).clamp(-1.0, 1.0);
+        assert_eq!((x(0.5).v, x(0.5).d[0]), (0.5, 1.0));
+        assert_eq!((x(3.0).v, x(3.0).d[0]), (1.0, 0.0));
+        assert_eq!((x(-3.0).v, x(-3.0).d[0]), (-1.0, 0.0));
     }
 
     #[test]
