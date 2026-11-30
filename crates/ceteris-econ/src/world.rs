@@ -1471,8 +1471,14 @@ impl EconWorld {
         self
     }
 
-    /// Switches the energy wedges (system 233) on, one set per country.
+    /// Switches the energy wedges (system 233) on, one set per country. Needs the fiscal system:
+    /// excise and subsidy post to the government account, which is untouched while fiscal is off
+    /// (ADR 0359, #630).
     pub fn with_energy_policy(mut self, policy: crate::energy_policy::EnergyPolicy) -> EconWorld {
+        assert!(
+            self.fiscal.is_some(),
+            "energy policy needs the fiscal system on first (ADR 0359)"
+        );
         assert_eq!(policy.countries.len(), self.inputs.n_countries());
         assert!(policy.goods.iter().all(|&g| g < self.inputs.n_goods()));
         self.energy = Some(policy);
@@ -1480,8 +1486,12 @@ impl EconWorld {
     }
 
     /// Switches the state energy cells on: each enterprise's state share of its payout goes to
-    /// its country's government account.
+    /// its country's government account. Needs the fiscal system, as the energy wedges do.
     pub fn with_state_cells(mut self, cells: crate::state_cells::StateCells) -> EconWorld {
+        assert!(
+            self.fiscal.is_some(),
+            "state cells need the fiscal system on first (ADR 0359)"
+        );
         assert_eq!(cells.share.len(), self.inputs.n_enterprises());
         self.state_cells = Some(cells);
         self
@@ -4032,12 +4042,17 @@ mod tests {
         assert_eq!(back.monetary, w.monetary);
     }
 
-    /// With the energy policy off the government accounts stay at zero and the snapshot is the
-    /// status quo's; on, an excise books revenue to each government account from the buyers, a
-    /// subsidy books a cost, households' demand moves with the buyer price, and the section
-    /// survives a snapshot.
+    /// The fiscal-only world the energy wedges and state cells switch on from.
+    fn fiscal_world() -> EconWorld {
+        let nc = world().inputs().n_countries();
+        monetary_sim().world().clone().with_fiscal(government(nc))
+    }
+
+    /// On top of the fiscal system, an excise books revenue to each government account from the
+    /// buyers and a subsidy books a cost against the fiscal-only run, households' demand moves
+    /// with the buyer price, and the section survives a snapshot.
     #[test]
-    fn energy_wedges_off_equals_status_quo_and_on_books_the_government_account() {
+    fn energy_wedges_book_the_government_account_against_the_fiscal_only_run() {
         use crate::energy_policy::{EnergyPolicy, EnergyWedges};
         let nc = world().inputs().n_countries();
         let run = |wedge: [i128; 3]| {
@@ -4046,14 +4061,18 @@ mod tests {
                 countries: vec![EnergyWedges { wedge }; nc],
             };
             let mut sim = Sim::new(
-                world().with_energy_policy(policy),
+                fiscal_world().with_energy_policy(policy),
                 crate::systems::schedule(),
                 crate::systems::SEED,
             );
             sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
             sim
         };
-        let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
+        let mut off = Sim::new(
+            fiscal_world(),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        );
         off.run_until(14).unwrap_or_else(|v| panic!("{v}"));
         let unit = MINOR_PER_UNIT as i128 / 20;
         let excise = run([unit, 0, unit]);
@@ -4066,9 +4085,9 @@ mod tests {
                 .map(|&a| w.ledger.money_wide(a))
                 .collect()
         };
-        assert!(gov(off.world()).iter().all(|&m| m == 0));
-        assert!(gov(excise.world()).iter().sum::<i128>() > 0);
-        assert!(gov(subsidy.world()).iter().sum::<i128>() < 0);
+        let sum = |w: &EconWorld| gov(w).iter().sum::<i128>();
+        assert!(sum(excise.world()) > sum(off.world()));
+        assert!(sum(subsidy.world()) < sum(off.world()));
         let pops = |w: &EconWorld| -> Vec<i64> {
             w.layout
                 .accounts
@@ -4087,11 +4106,11 @@ mod tests {
         assert_eq!(back.energy, excise.world().energy);
     }
 
-    /// With state cells off the government accounts stay at zero; on, the state share of each
-    /// enterprise's payout books to its government account instead of the pops, and the section
-    /// survives a snapshot.
+    /// On top of the fiscal system, the state share of each enterprise's payout books to its
+    /// government account instead of the pops, a share below the threshold changes nothing
+    /// against the fiscal-only run, and the section survives a snapshot.
     #[test]
-    fn state_cells_off_equals_status_quo_and_on_posts_profits_to_the_government_account() {
+    fn state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run() {
         use crate::state_cells::StateCells;
         let n_ent = world().inputs().n_enterprises();
         let run = |share: f64| {
@@ -4099,14 +4118,18 @@ mod tests {
                 share: vec![share; n_ent],
             };
             let mut sim = Sim::new(
-                world().with_state_cells(cells),
+                fiscal_world().with_state_cells(cells),
                 crate::systems::schedule(),
                 crate::systems::SEED,
             );
             sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
             sim
         };
-        let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
+        let mut off = Sim::new(
+            fiscal_world(),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        );
         off.run_until(14).unwrap_or_else(|v| panic!("{v}"));
         let below = run(0.04);
         let on = run(0.5);
@@ -4118,9 +4141,8 @@ mod tests {
                 .map(|&a| w.ledger.money_wide(a))
                 .sum()
         };
-        assert_eq!(gov(off.world()), 0);
-        assert!(gov(on.world()) > 0);
-        assert_eq!(gov(below.world()), 0);
+        assert!(gov(on.world()) > gov(off.world()));
+        assert_eq!(gov(below.world()), gov(off.world()));
         let pops = |w: &EconWorld| -> Vec<i64> {
             w.layout
                 .accounts
@@ -4134,6 +4156,28 @@ mod tests {
         let (bytes, back) = round_trip(on.world());
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.state_cells, on.world().state_cells);
+    }
+
+    /// The government account is untouched while fiscal is off (ADR 0359), so neither switch
+    /// that posts to it can be turned on without fiscal (#630).
+    #[test]
+    #[should_panic(expected = "energy policy needs the fiscal system")]
+    fn energy_policy_without_fiscal_is_refused() {
+        use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+        let nc = world().inputs().n_countries();
+        let _ = world().with_energy_policy(EnergyPolicy {
+            goods: [1, 2, 7],
+            countries: vec![EnergyWedges { wedge: [1, 0, 0] }; nc],
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "state cells need the fiscal system")]
+    fn state_cells_without_fiscal_are_refused() {
+        let n_ent = world().inputs().n_enterprises();
+        let _ = world().with_state_cells(crate::state_cells::StateCells {
+            share: vec![0.5; n_ent],
+        });
     }
 
     /// With the fiscal system on, the government account is minus the debt at every tick, also
@@ -4388,8 +4432,11 @@ mod tests {
             ("hazards", hazard_sim(1.0).world().clone()),
             ("fiscal", monetary.clone().with_fiscal(government(nc))),
             ("hlw", hlw_world(monetary.clone())),
-            ("energy", base.clone().with_energy_policy(energy.clone())),
-            ("state cells", base.clone().with_state_cells(cells.clone())),
+            ("energy", fiscal_world().with_energy_policy(energy.clone())),
+            (
+                "state cells",
+                fiscal_world().with_state_cells(cells.clone()),
+            ),
             ("capital", base.clone().with_capital(capital.clone())),
             (
                 "capital in production",
