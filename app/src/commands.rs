@@ -22,9 +22,28 @@ pub enum Command {
     ToggleBranches,
     /// Open the pedia at the hovered term, or close it (ADR 0158).
     TogglePedia,
+    /// Scenario files (ADR 0211): the scenario file is the save.
+    FileNew,
+    FileOpen,
+    FileSave,
+    FileSaveAs,
+    /// Write a scenario from another build as a new file pinned to this one (ADR 0440).
+    FileResimulate,
 }
 
 impl Command {
+    /// File commands open dialogs, so the window runs them outside its state borrow.
+    pub fn is_file(self) -> bool {
+        matches!(
+            self,
+            Self::FileNew
+                | Self::FileOpen
+                | Self::FileSave
+                | Self::FileSaveAs
+                | Self::FileResimulate
+        )
+    }
+
     pub fn name(self) -> String {
         match self {
             Self::TogglePause => "time.toggle-pause".into(),
@@ -40,6 +59,11 @@ impl Command {
             Self::ZoomReset => "map.zoom-reset".into(),
             Self::ToggleBranches => "view.branches".into(),
             Self::TogglePedia => "view.pedia".into(),
+            Self::FileNew => "file.new".into(),
+            Self::FileOpen => "file.open".into(),
+            Self::FileSave => "file.save".into(),
+            Self::FileSaveAs => "file.save-as".into(),
+            Self::FileResimulate => "file.resimulate".into(),
         }
     }
 }
@@ -111,7 +135,13 @@ pub const STANDARD: &[(&str, Command)] = &[
     ("Ctrl+0", Command::ZoomReset),
     ("B", Command::ToggleBranches),
     ("F1", Command::TogglePedia),
+    ("Ctrl+N", Command::FileNew),
+    ("Ctrl+O", Command::FileOpen),
+    ("Ctrl+S", Command::FileSave),
 ];
+
+/// Commands reached from menus and the palette only: Ctrl+Shift+S is the keymap's fork (0188).
+pub const UNBOUND: &[Command] = &[Command::FileSaveAs, Command::FileResimulate];
 
 /// A chord as the keymap names it: modifiers in Ctrl, Alt, Shift order, then the key, with
 /// letters upper case. Shift is dropped for printable keys, whose text already carries it.
@@ -137,7 +167,11 @@ pub fn chord(key: &str, ctrl: bool, alt: bool, shift: bool) -> String {
 
 /// A command by its registry name, for buttons and menus.
 pub fn by_name(name: &str) -> Option<Command> {
-    STANDARD.iter().map(|&(_, c)| c).find(|c| c.name() == name)
+    STANDARD
+        .iter()
+        .map(|&(_, c)| c)
+        .chain(UNBOUND.iter().copied())
+        .find(|c| c.name() == name)
 }
 
 pub fn lookup(chord: &str) -> Option<Command> {
@@ -170,6 +204,11 @@ mod tests {
         assert_eq!(lookup(&chord(" ", false, false, false)), None);
         assert_eq!(lookup("Space"), Some(Command::TogglePause));
         assert_eq!(by_name("time.speed 4"), Some(Command::Speed(4)));
+        assert_eq!(
+            lookup(&chord("s", true, false, false)),
+            Some(Command::FileSave)
+        );
+        assert_eq!(by_name("file.save-as"), Some(Command::FileSaveAs));
     }
 
     #[test]

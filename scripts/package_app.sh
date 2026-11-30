@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Stage the release app for the host platform into dist/<os>-<arch>/ with SHA256SUMS.
-# Usage: scripts/package_app.sh [extra cargo args]
+# Usage: [PREBUILT_PACK=DIR] scripts/package_app.sh [extra cargo args]
+#   PREBUILT_PACK  the prebuilt redistributable pack (RFC 0333), checked against the release
+#                  profile and staged as pack/ beside the app, which opens it on first run
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +31,11 @@ cargo run --release --locked -p ceteris-notices -- \
   --include "Source Serif 4 font, SIL Open Font License 1.1=app/ui/fonts/LICENSE-SourceSerif4.md" \
   --out "$out/THIRD-PARTY-NOTICES.txt"
 "$out/ceteris" pack credits > "$out/DATA-CREDITS.txt"
+
+if [ -n "${PREBUILT_PACK:-}" ]; then
+  target/release/ceteris pack check-sources --profile release --pack "$PREBUILT_PACK"
+  cp -R "$PREBUILT_PACK" "$out/pack"
+fi
 
 if [ "$os" = linux ]; then
   icons=app/assets/identity/icons

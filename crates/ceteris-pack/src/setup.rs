@@ -202,3 +202,37 @@ fn manual_hint(entry: &Entry, cache: &Path) -> String {
     }
     .to_string()
 }
+
+/// Copies the cached files the release archive may carry (`mirror_ok` sources, ADR 0215) into
+/// `dir`, the input of `scripts/publish_pack_zenodo.sh`. Every such file the pack build reads must
+/// be in the cache and match its pin. Returns the number of files and bytes staged.
+pub fn stage_archive(root: &Path, cache: &Path, dir: &Path) -> Result<(usize, u64), String> {
+    let ok = crate::sources::mirror_ok(root)?;
+    let rows: Vec<Row> = plan(root, cache)?
+        .into_iter()
+        .filter(|r| ok.contains(&r.entry.source))
+        .collect();
+    let unready: Vec<String> = rows
+        .iter()
+        .filter(|r| r.status != Status::Verified)
+        .map(|r| format!("{}: {}", r.entry.name, state(&r.status)))
+        .collect();
+    if !unready.is_empty() {
+        return Err(format!(
+            "{} archive files not verified in {}:\n{}",
+            unready.len(),
+            cache.display(),
+            unready.join("\n")
+        ));
+    }
+    let mut bytes = 0;
+    for r in &rows {
+        let to = dir.join(&r.entry.name);
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        bytes += fs::copy(cache.join(&r.entry.name), &to)
+            .map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    Ok((rows.len(), bytes))
+}
