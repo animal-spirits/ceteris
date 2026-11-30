@@ -55,10 +55,15 @@ are values with a SHA-256 digest of their floats.
   rejects proposals outside the prior, accepts at distance `<= eps_g`; weight
   `1 / sum_j w_j K(theta | theta_j)`. Distance: Euclidean on summaries divided by `scale`.
 
-- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `mul_add`, `exp`, `ln`,
-  `powf`, `sqrt`, smooth `max` and `min`. `Dual<N>` is a primal `v` and tangents `d[0..N]`,
-  `N <= 16`, contiguous; each operation applies the chain rule to every tangent. Parameter `j`
-  of a gradient run starts with `d[j] = 1`.
+- **Real** (`ceteris-core::real`, ADR 0096). Operations: `+ - * /`, `exp`, `ln`, `pow`,
+  `sqrt`, and `max`, whose tangent is the chosen side's (held at its primal outcome, like a
+  discrete event); `min` and `mul_add` join when a kernel needs them. The `f64` methods are the
+  `libm` calls the kernels made before, so the `f64` instantiation is the release code bit for
+  bit. `Dual<N>` is a primal `v` and tangents `d[0..N]`, `N <= 16`, contiguous; each operation
+  applies the chain rule to every tangent. `pow` adds the exponent's term `v ln(base) d_e` only
+  where the exponent carries tangents, so a zero base with a constant exponent stays finite.
+  Parameter `j` of a gradient run starts with `d[j] = 1`. Generic kernels so far: PIGL final
+  demand (`demand::PiglAt<T>`, parameters in `PiglKnobs<T>`).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
@@ -228,7 +233,26 @@ Branch A (#227):
   `ceteris-reference`).
 - Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
   recorded here, and decides the storage switch's timing (RFC 0375 D6).
-- `re_storage_off_equals_status_quo`, if the switch is built (ADR 0111).
+- `re_storage_off_equals_status_quo` (ADR 0111; the switch is built, below).
+
+Spike (law 6; go/no-go numbers fixed on #227 before the run), 2026-11-30: PIGL demand generic
+over `Real`. Built: `dual_gradients_of_pigl_demand_match_central_differences` (f64 kernel equal
+to the release kernel bit for bit; `Dual<10>` tangents on six parameters and four prices within
+1e-6 of each good's largest), `ceteris-core::real` unit tests, and the workspace and release
+goldens unchanged. Benchmark `ceteris-econ/benches/derivatives.rs`, one province and pop over
+the ten P2 goods, 4-core cloud host under load 1.8 to 2.9: f64 0.86 to 0.92 us, `Dual<10>`
+2.30 to 2.42 us, ratio 2.6 to 2.7 against the go number of 11 (break-even with forward
+differences). Verdict: go.
+
+- **Calibration-build budget:** a `Dual<10>` tick costs at most 11 times the release tick
+  (the go number); a kernel over it is a regression.
+- **Storage switch (D6, plan O3):** built in P9 (A2). Estimate, labelled: the spike converted
+  about 40 `f64` sites of the PIGL kernel with its test and benchmark in about one agent-hour;
+  the P2 tick path holds about 830 more (`ceteris-econ` systems, world, labour, production and
+  `ceteris-trade`), about 21 hours of conversion, doubled to quadrupled for the state threading,
+  the smoothed clip and rationing and the golden-scenario test: 40 to 80 agent-hours, 1 to 2
+  owner-weeks at 40 hours each. That is inside ADR 0096's 3 owner-week share of ADR 0207's P9
+  upper end (18 over six ADRs), so RFC 0313's 1.0 upper bound does not move.
 
 Branch B (#224):
 

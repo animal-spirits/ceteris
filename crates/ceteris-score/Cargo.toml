@@ -1,0 +1,18 @@
+[package]
+name = "ceteris-score"
+description = "Held-out scorer of the Ceteris Paribus simulator: the one library reader of validation sources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ceteris-pack = { path = "../ceteris-pack" }
+libm = "0.2.16"
+toml = "1.1.8"
+
+[dev-dependencies]
+tempfile = "3.27.0"

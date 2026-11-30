@@ -47,6 +47,8 @@ crates/
                 GEOS coverage simplification for the owner-side map build
   ceteris-reference/, ceteris-calibrate/
                 independent reference model; steady-state calibration and gravity
+  ceteris-score/ the held-out scorer: the one library reader of validation sources and
+                the scoring metrics (CRPS, coverage, PIT, T0 checks)
   ceteris-cli/  the `ceteris` binary: export, run, pack, reference, calibrate
 app/            native desktop app (Slint, wgpu), its own cargo workspace
 tests/golden/   stored hashes of golden scenarios
