@@ -157,14 +157,16 @@ Pass numbers fixed before the first run.
 
 Built (Branch B2, ABC-SMC):
 
-- `sobol_indices_match_the_analytic_values_of_the_ishigami_function`: `n = 2^16`, every S and ST
+- `sobol_indices_match_the_analytic_values_of_the_ishigami_function` (PLAN.md's
+  `sobol_indices_match_the_analytic_values_of_a_toy_function`): `n = 2^16`, every S and ST
   within 0.02 of the analytic values.
 - `sobol_indices_do_not_depend_on_the_output_mean`: Ishigami plus 1000, same tolerance (added
   after uncentred estimates exceeded 1 on the toy price index; outputs are now centred).
 - `abc_smc_recovers_the_conjugate_normal_posterior`: mean within 0.03, sd ratio in [0.85, 1.2].
 - `history_matching_keeps_the_truth_and_rules_out_most_of_the_box`.
 - `results_reproduce_their_digests_across_runs_and_thread_counts`.
-- `emulator_reproduces_held_out_toy_world_outputs_within_tolerance`: 30 training runs of the
+- `emulator_reproduces_held_out_toy_world_outputs_within_tolerance` (PLAN.md's
+  `emulator_reproduces_held_out_simulator_outputs_within_tolerance`): 30 training runs of the
   two-country toy world (tariff, freight cost), 10 held out; RMSE at most 0.1 of the held-out sd.
   First run: RMSE 4.0e-7 against sd 1.6e-3.
 - `emulator_variance_covers_held_out_toy_world_outputs`: at least 8 of 10 inside 2 emulator sd.
