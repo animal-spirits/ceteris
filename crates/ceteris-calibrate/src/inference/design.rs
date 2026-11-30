@@ -16,7 +16,8 @@ pub const STACKING: u16 = 0xC1D5;
 pub const CAUSAL: u16 = 0xC1D6;
 /// Prior predictive draws.
 pub const PREDICTIVE: u16 = 0xC1D7;
-/// Neural posterior estimation: prior draws, simulations, initial weights, epoch orders.
+/// Neural posterior estimation: prior draws, simulations, initial weights, epoch
+/// orders and discrepancy noise.
 pub const NPE: u16 = 0xC1D8;
 /// The V5 blinding (`crate::face`).
 pub const FACE: u16 = 0xC1D9;
