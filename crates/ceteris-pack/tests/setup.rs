@@ -208,3 +208,84 @@ fn setup_stops_when_the_disk_is_too_small() {
     let error = setup::run(root.path(), None, u64::MAX / 2, &mut Vec::new()).unwrap_err();
     assert!(error.starts_with("not enough disk space in "), "{error}");
 }
+
+#[test]
+fn archive_stages_only_verified_mirror_ok_files() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join(ceteris_pack::sources::CONFIG_DIR);
+    fs::create_dir_all(&config).unwrap();
+    let source = |id: &str, policy: &str, commercial: bool| {
+        format!(
+            "[[source]]\nid = \"{id}\"\nlicence = \"CC-BY-4.0\"\npolicy = \"{policy}\"\n\
+             commercial_use = {commercial}\nconfidence = \"high\"\n"
+        )
+    };
+    fs::write(
+        config.join("sources.toml"),
+        [
+            source("open", "bundle", true),
+            source("aggregates", "bundle-aggregates", true),
+            source("noncommercial", "bundle", false),
+            source("user", "fetch", true),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    fs::write(config.join("validation.toml"), "").unwrap();
+    let (sha, n) = (hex(BODY), BODY.len());
+    let file = |source: &str, name: &str| {
+        format!(
+            "[[file]]\nsource = \"{source}\"\nname = \"{name}\"\nsha256 = \"{sha}\"\nbytes = {n}\nurl = \"{DEAD}/{name}\"\n"
+        )
+    };
+    fs::write(
+        config.join("fetch.toml"),
+        [
+            file("open", "dir/open.bin"),
+            file("aggregates", "aggregates.bin"),
+            file("noncommercial", "nc.bin"),
+            file("user", "user.bin"),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    assert_eq!(
+        ceteris_pack::sources::mirror_ok(root.path()).unwrap(),
+        ["open".to_owned()].into()
+    );
+
+    let cache = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let error = setup::stage_archive(root.path(), cache.path(), out.path()).unwrap_err();
+    assert!(error.contains("dir/open.bin: missing"), "{error}");
+
+    fs::create_dir_all(cache.path().join("dir")).unwrap();
+    for name in ["dir/open.bin", "aggregates.bin", "nc.bin", "user.bin"] {
+        fs::write(cache.path().join(name), BODY).unwrap();
+    }
+    assert_eq!(
+        setup::stage_archive(root.path(), cache.path(), out.path()).unwrap(),
+        (1, n as u64)
+    );
+    assert_eq!(fs::read(out.path().join("dir/open.bin")).unwrap(), BODY);
+    assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
+}
+
+/// The archive carries only what the licence lets anyone redistribute, so a mirror URL is allowed
+/// only on a file of a `mirror_ok` source.
+#[test]
+fn mirrors_point_only_at_mirror_ok_sources() {
+    let root = ceteris_pack::sources::workspace_root();
+    let ok = ceteris_pack::sources::mirror_ok(&root).unwrap();
+    assert!(!ok.is_empty());
+    let wrong: Vec<String> = fetch::entries(&root)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.mirror.is_some() && !ok.contains(&e.source))
+        .map(|e| e.name)
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "mirror on a non-redistributable file: {wrong:?}"
+    );
+}

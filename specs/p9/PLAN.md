@@ -66,7 +66,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch E: `p9/calibration` (#241, #242, the joint block check)
 
-- [ ] **E1** PPML thetas 10.9 to 14.1 against the class spread (#241): cause found in data, estimator or class definition, or recorded as a tier-2 miss with a removal phase.
+- [x] **E1** PPML thetas 10.9 to 14.1 against the class spread (#241): cause found in data, estimator or class definition, or recorded as a tier-2 miss with a removal phase. Done 2026-11-30: data (two-group WDI rates times the agreement dummy carry the agreement effect), `reports/theta-ppml-diagnosis-2026-11-30.md`; remedy #806.
 - [ ] **E2** Price and wage speeds calibrated to the pre-registered moments (#242). Test: `each_speed_parameter_hits_its_moment_within_the_pre_registered_tolerance`.
 - [ ] **E3** The joint check of the block calibrations made at each gate: the blocks calibrated separately are run together and the pre-registered moments re-scored. Test: `joint_block_check_reports_every_moment_and_fails_on_a_planted_break`.
 

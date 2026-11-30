@@ -2193,15 +2193,50 @@ sections = "14.1"
 
 [[entry]]
 rows = "0460"
-topic = "[Ledger balances keep no tangent; a tangent shadow per account, in numeraire units, is posted with each flow in calibration builds, its entries of value exactly 0, so a balance read keeps the ledger value bit for bit and the income channel keeps its tangent (amends ADR 0096's ledger line)](../rfcs/0390-tangents-through-the-p2-tick.md)"
-sections = "15.2"
+topic = "[Forecasts are scored against the first release of the outcome, with the score against the latest release reported beside it; amends ADR 0052](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
 
 [[entry]]
 rows = "0461"
-topic = "[A gradient run seeds up to N parameters by their edit-path names, slot j for the j-th; kernel call sites read parameters through the seed list; `EconParams`, its digest, edits and snapshot stay f64](../rfcs/0390-tangents-through-the-p2-tick.md)"
-sections = "15.2"
+topic = "[Origin packs take the origin year's GDP, prices and unemployment from its real-time vintage where an open source holds it (OECD revisions database, ALFRED for the US); the rest are latest-vintage, flagged and reported apart](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4, 16"
 
 [[entry]]
 rows = "0462"
-topic = "[The float state of the econ world and the trade markets is generic over Real with f64 by default, so release code and types are unchanged and calibration builds instantiate Dual<N>](../rfcs/0390-tangents-through-the-p2-tick.md)"
+topic = "[A run from an origin reads only releases dated on or before 1 January of the origin year, and the WEO benchmark is the last edition published by then](../rfcs/0390-first-release-scoring-and-real-time-origins.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0463"
+topic = "[Two business-cycle processes per country, monthly AR(1) in logs on productivity (PWT rtfpna) and real government consumption (WDI), estimated on 2000-2010 data less a linear trend and never tuned to model output; regional median where data are short](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1"
+
+[[entry]]
+rows = "0464"
+topic = "[Business-cycle innovations are keyed by (seed, process, country, tick), so a branch and its baseline share them](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1, 14.4"
+
+[[entry]]
+rows = "0465"
+topic = "[Members draw initial data where sources disagree or a quantity is imputed: relative spread half the log difference of two sources, or the leave-one-out error of an imputed IO table, then the consistency projection](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1"
+
+[[entry]]
+rows = "0466"
+topic = "[Ensemble-spread spike go/no-go: 90% coverage in [0.80, 0.97] for GDP growth, inflation and unemployment over 2005-2010, kappa1 paired-effect interval at most 1.5 times its priors-only width, bit-identical hashes; no rescaling to pass](../rfcs/0391-ensemble-spread-shocks-and-initial-data.md)"
+sections = "13.1, 15.4"
+
+[[entry]]
+rows = "0467"
+topic = "[Ledger balances keep no tangent; a tangent shadow per account, in numeraire units, is posted with each flow in calibration builds, its entries of value exactly 0, so a balance read keeps the ledger value bit for bit and the income channel keeps its tangent (amends ADR 0096's ledger line)](../rfcs/0392-tangents-through-the-p2-tick.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0468"
+topic = "[A gradient run seeds up to N parameters by their edit-path names, slot j for the j-th; kernel call sites read parameters through the seed list; `EconParams`, its digest, edits and snapshot stay f64](../rfcs/0392-tangents-through-the-p2-tick.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0469"
+topic = "[The float state of the econ world and the trade markets is generic over Real with f64 by default, so release code and types are unchanged and calibration builds instantiate Dual<N>](../rfcs/0392-tangents-through-the-p2-tick.md)"
 sections = "15.2"

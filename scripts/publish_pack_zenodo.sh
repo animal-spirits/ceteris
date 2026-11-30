@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Archive the redistributable source files of a release on Zenodo (ADR 0215), one record per release.
 # Usage: scripts/publish_pack_zenodo.sh [--execute] [--publish] [--sandbox] --version V DIR
-#   DIR       files to archive, already filtered to commercial_use = true / redistributable sources
+#   DIR       files to archive, staged by `ceteris pack archive-stage DIR` (mirror_ok sources only)
 #   (default) dry run: no network, no token; prints the plan, sizes and metadata
 #   --execute create a draft deposition and upload DIR; needs ZENODO_TOKEN
 #   --publish also publish the draft (irreversible: Zenodo records cannot be deleted); implies --execute

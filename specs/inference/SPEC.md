@@ -31,12 +31,12 @@ statistics and S21 (ADR 0065's published layer, 2.0+ per RFC 0375 D3).
 
 None in run state. `Dual<N>` carries N tangents on prices, quantities and parameters in
 calibration builds: the float state of the econ world and the trade markets is generic over
-`Real`, `f64` by default (ADR 0462). Parameters take tangents through a seed list naming up to N
-of them by their edit-path names, slot j for the j-th (`real::Seeds`, ADR 0461); `EconParams`
+`Real`, `f64` by default (ADR 0469). Parameters take tangents through a seed list naming up to N
+of them by their edit-path names, slot j for the j-th (`real::Seeds`, ADR 0468); `EconParams`
 stays `f64`. Ledger balances stay fixed-point i64 without tangents (ADR 0096); their tangents,
 in numeraire units, live in a shadow posted with each flow, every entry of value exactly 0, so a
 balance read through it keeps the ledger's value bit for bit (`real::BalanceTangents`,
-ADR 0460). Tool results are values with a SHA-256 digest of their floats.
+ADR 0467). Tool results are values with a SHA-256 digest of their floats.
 
 ## Equations
 
