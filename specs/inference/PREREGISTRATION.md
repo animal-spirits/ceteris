@@ -42,6 +42,7 @@ with the table; it is never tuned away.
 Calibrated jointly in Branch E2 on the calibration period, US markets and labour cells, on the
 full pack. Test: `each_speed_parameter_hits_its_moment_within_the_pre_registered_tolerance`.
 Shock design and the price gap after a permanent shift: spec 15.2, ADRs 0424 and 0425.
+Series, members, pooling, the Okun country set and the search: spec 15.2, ADRs 0432 to 0436.
 
 | Parameter | Moment (data) | Model statistic | Pass band |
 |---|---|---|---|
@@ -158,7 +159,7 @@ not built; the scorer refuses it.
 | Section 4, natural experiments | One row per episode of spec 15.5 | |
 | Section 5 | The section 3 and T0 tables, split by region | |
 
-## 8. Held-out V2 facts (spec 15.3, ADRs 0432, 0434, 0435)
+## 8. Held-out V2 facts (spec 15.3, ADRs 0437, 0439, 0440)
 
 The V2 facts the model produces and is fitted to by nothing in it. A code here never appears in
 sections 3 or 6, and every held-out code of the spec 15.3 V2 table is here (`ceteris-rows
