@@ -92,7 +92,10 @@ with a SHA-256 digest of their floats.
   (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
   (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
   cells, capital, currencies, disease, the price anchor, partial adjustment); T4 repricing and
-  the expectation update are generic.
+  the expectation update are generic, and so is E1: the labour targets under the input cap,
+  read through the goods shadow, the wage rule or the frictionless clearing wage, the
+  employment allocation and notional employment. Fixed-order sums keep their values bit for bit
+  and add the tangents in order (`Real::fixed_sum`).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,

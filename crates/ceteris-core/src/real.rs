@@ -20,6 +20,10 @@ pub trait Real:
     + AddAssign
     + Sum
 {
+    /// Whether the type carries tangents: false for `f64`, whose generic code can skip the
+    /// work that only tangents need.
+    const TANGENTS: bool;
+
     /// A constant: no tangent.
     fn cst(x: f64) -> Self;
     /// Input `slot` of a gradient run at value `x` (tangent 1 in that slot). Panics if the type
@@ -52,6 +56,9 @@ pub trait Real:
         self.value().is_finite()
     }
 
+    /// [`crate::reduce::fixed_sum`] of the values, bit for bit; the tangents add in order.
+    fn fixed_sum(xs: &[Self]) -> Self;
+
     /// `v` as constants: borrowed for `f64`, so release code copies nothing.
     fn csts(v: &[f64]) -> Cow<'_, [Self]> {
         Cow::Owned(v.iter().map(|&x| Self::cst(x)).collect())
@@ -59,6 +66,8 @@ pub trait Real:
 }
 
 impl Real for f64 {
+    const TANGENTS: bool = false;
+
     fn cst(x: f64) -> Self {
         x
     }
@@ -88,6 +97,9 @@ impl Real for f64 {
     }
     fn clamp(self, lo: f64, hi: f64) -> Self {
         f64::clamp(self, lo, hi)
+    }
+    fn fixed_sum(xs: &[Self]) -> Self {
+        crate::reduce::fixed_sum(xs)
     }
     fn csts(v: &[f64]) -> Cow<'_, [Self]> {
         Cow::Borrowed(v)
@@ -186,6 +198,8 @@ impl<const N: usize> Sum for Dual<N> {
 }
 
 impl<const N: usize> Real for Dual<N> {
+    const TANGENTS: bool = true;
+
     fn cst(v: f64) -> Self {
         Self { v, d: [0.0; N] }
     }
@@ -224,6 +238,19 @@ impl<const N: usize> Real for Dual<N> {
     }
     fn min(self, other: Self) -> Self {
         if other.v < self.v { other } else { self }
+    }
+    fn fixed_sum(xs: &[Self]) -> Self {
+        let values: Vec<f64> = xs.iter().map(|x| x.v).collect();
+        let mut d = [0.0; N];
+        for x in xs {
+            for (t, &u) in d.iter_mut().zip(&x.d) {
+                *t += u;
+            }
+        }
+        Self {
+            v: crate::reduce::fixed_sum(&values),
+            d,
+        }
     }
 }
 
@@ -427,5 +454,25 @@ mod tests {
     fn a_constant_exponent_keeps_a_zero_base_finite() {
         let r = Dual::<1>::var(0.0, 0).pow(Dual::cst(2.0));
         assert_eq!((r.v, r.d[0]), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_dual_fixed_sum_keeps_the_f64_bits_and_adds_the_tangents() {
+        let xs: Vec<Dual<2>> = (0u32..5000)
+            .map(|i| {
+                Dual::var(
+                    0.1 * f64::from(i % 97) + 1e-9 * f64::from(i),
+                    i as usize % 2,
+                )
+            })
+            .collect();
+        let values: Vec<f64> = xs.iter().map(|x| x.v).collect();
+        let s = Dual::fixed_sum(&xs);
+        assert_eq!(s.v.to_bits(), crate::reduce::fixed_sum(&values).to_bits());
+        assert_eq!(s.d, [2500.0, 2500.0]);
+        assert_eq!(
+            <f64 as Real>::fixed_sum(&values),
+            crate::reduce::fixed_sum(&values)
+        );
     }
 }
