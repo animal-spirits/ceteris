@@ -166,3 +166,18 @@ Row: ADR 0436
    run on the P2 fixture.
 2. The pre-registered test `each_speed_parameter_hits_its_moment_within_the_pre_registered_tolerance`
    runs the search on the full pack; it is ignored in CI and run owner-side.
+
+## As built
+
+- ADRs 0432 and 0433: `crates/ceteris-calibrate/src/speed_series.rs` (`Month::read`,
+  `Annual`, `wage_changes`).
+- ADR 0434: `Ensemble` in `crates/ceteris-calibrate/src/speed_search.rs`, with the pooled
+  statistics in `speed_series.rs`. `trade.kappa2` became a parameter edit target so a member
+  can set it at tick 0. On the P2 fixture the two members draw only `trade.gain_share`, and its
+  cap does not bind there, so they coincide and every batch-means error is 0. The regime hazards
+  are off by default. If the full pack's members also coincide, the edge rule has no error to
+  read; the owner-side run reports it (#755).
+- ADR 0435: the 20 ISO3 codes in `crates/ceteris-calibrate/tests/speed_search.rs`.
+- ADR 0436: `search`, tested on synthetic monotone statistics (every band reached, a band out
+  of reach is a miss at the nearer end, the share rule, and the edge rule at K = 256). The
+  pre-registered test is ignored in CI and runs owner-side on the full pack.

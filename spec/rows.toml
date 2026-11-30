@@ -2097,21 +2097,76 @@ topic = "[E2 search: coordinate bisection on band midpoints inside the priors, o
 sections = "15.2"
 
 [[entry]]
+rows = "0437"
+topic = "[A scenario file starts with its integer format, now 1, raised by every change to the format; a build reads formats 1 to its own, refuses a later or missing one by name, and keeps one golden file per released format with its run hashes; the format is not in the run hash (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
 rows = "0438"
+topic = "[A field the build does not know is refused by name at every level of a scenario file (scenario, branch, edit), never dropped (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "23.3"
+
+[[entry]]
+rows = "0439"
+topic = "[The pack hash is SHA-256 of the line ceteris-pack-hash 1, the pack format and each written file's path and SHA-256 from manifest.json in path order; build stats and sources do not enter it (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0440"
+topic = "[One build per scenario: opening pins an UNPINNED engine or pack to the running build; another engine or pack does not run and is named in the banner; re-simulate writes a copy pinned to this build as a new file and leaves the original untouched (#788)](../rfcs/0383-scenario-format-version-and-opening-across-builds.md)"
+sections = "14.1, 23.3"
+
+[[entry]]
+rows = "0441"
+topic = "[The 1.0 natural-experiment table is the China shock, the 2018 US-China tariffs and the 2022 energy shock; 2008 waits on ADRs 0170, 0172, 0173 and COVID on ADR 0169 (1.x); 2022 financial sanctions are P7](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5"
+
+[[entry]]
+rows = "0442"
+topic = "[Each episode is tested at the model resolution against a benchmark brought to it: ADH re-estimated at US states with the national effect reported (Adao, Arkolakis and Esposito 2019), 2018 under the 15.7 bands, 2022 German gas savings against Ruhnau et al. (2023)](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5"
+
+[[entry]]
+rows = "0443"
+topic = "[Episode tapes use shock-side data only and are frozen with their hash in the pre-registration before the first run, and before the seal opens for a sealed-window episode, which is scored only under the sealed-gate flag](../rfcs/0385-natural-experiments-for-1-0.md)"
+sections = "15.5, 15.6"
+
+[[entry]]
+rows = "0444"
+topic = "[The IO imputation is checked by leave-one-out: each ICIO economy with WDI GDP and population is imputed by the production procedure (the pack's rules, BACI trade) from the other ICIO economies](../rfcs/0386-io-imputation-leave-one-out-check.md)"
+sections = "16"
+
+[[entry]]
+rows = "0445"
+topic = "[Leave-one-out errors per economy: coefficients sum |a_hat - a| X / sum a X, mean relative error of the output multipliers 1'(I - A)^-1, half the L1 distance of the VA composition, and the import share M / (X + M - E) at imputed against true output](../rfcs/0386-io-imputation-leave-one-out-check.md)"
+sections = "16"
+
+[[entry]]
+rows = "0446"
+topic = "[A leave-one-out metric passes when the production imputation beats the mean over every other accepted donor in more than half the economies at one-sided sign-test p < 0.05; medians by income tercile are reported, and a failure is an issue on the donor rule, not a build stop](../rfcs/0386-io-imputation-leave-one-out-check.md)"
+sections = "16"
+
+[[entry]]
+rows = "0447"
+topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; every P code mentioned in the spec has a row or is listed without one; `ceteris-rows check` holds the free dof in 1.0 at a ceiling that only falls, from 72 to the cap of 60 by the P9 gate](../rfcs/0387-free-parameter-count.md)"
+sections = "15.1, 17.1"
+
+[[entry]]
+rows = "0448"
 topic = "[Each V2 stylized fact is one kind in a coded table of 15.3: a target (fitted or built in, not validation), a held-out test, or not computable in 1.0 with what makes it computable (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
 sections = "15"
 
 [[entry]]
-rows = "0439"
+rows = "0449"
 topic = "[Each 15.7 micro target is a target, a held-out test or not computable: job flows, entry and exit, survey expectations and invoicing pass-through are not computable in 1.0 (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
 sections = "15"
 
 [[entry]]
-rows = "0440"
+rows = "0450"
 topic = "[Held-out V2 facts registered before any score: the Eaton and Kortum distance profile, income elasticities against Comin, Lashkari and Mestieri (2021), the 2000 to 2020 change in urban rank-size once #732 is wired (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
 sections = "15"
 
 [[entry]]
-rows = "0441"
+rows = "0451"
 topic = "[`ceteris-rows check` fails when a held-out V2 fact is missing from pre-registration section 8 or is a calibration moment there (#777)](../rfcs/0384-v2-facts-target-test-or-not-computable.md)"
 sections = "15"

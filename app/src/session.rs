@@ -151,6 +151,7 @@ mod tests {
 
     fn scenario() -> Scenario {
         Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,

@@ -32,12 +32,12 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | V0 | Accounting invariants, determinism, null-branch identity | Zero violations in CI |
 | V1 | Equilibrium nesting: frictions off, ABM steady state vs analytical GE; long-run neutrality of a permanent nominal shock | Prices and flows within 1% where the uniqueness condition holds (ADR 0022); real allocations unchanged in the long run; from P5, impulse responses to rate and transfer shocks within tolerance of the sequence-space HANK reference given matched intertemporal MPCs (ADR 0025) |
-| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0438) |
+| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0448) |
 | V3 | Out-of-sample 2011-2024 | See 15.4 |
 | V4 | Natural-experiment replication | See 15.5 |
 | V5 | Expert face validity | Structured review of baseline runs by economists and political scientists |
 
-**V2 table (ADRs 0438, 0440, 0441).** Each stylized fact is one kind: a target (fitted or built in,
+**V2 table (ADRs 0448, 0450, 0451).** Each stylized fact is one kind: a target (fitted or built in,
 so not a test), a held-out test (produced by the model, fitted by nothing in it, scored under
 PREREGISTRATION.md section 8), or not computable in 1.0. `ceteris-rows check` fails when a
 held-out code is missing from section 8, or appears in a calibration section (3 or 6) there.
@@ -74,15 +74,17 @@ Runs on the observed current-account path (ADR 0100, S22) take the 2000 to 2024 
 
 ### 15.5 Natural-experiment replication
 
-Each episode runs as a subset of replay (ADR 0241): the model is fed the historical shock and its response is compared with the published empirical estimate:
+Each episode runs as a subset of replay (ADR 0241): the model is fed the historical shock and its response is compared with the published empirical estimate, at the model's resolution against a benchmark brought to it (ADR 0442). A tape is built from shock-side data only and frozen, with its hash, in the pre-registration before its first run; an episode in the sealed window is scored only under the sealed-gate flag (ADR 0443):
 
-| Episode | Model test | Empirical benchmark |
-| --- | --- | --- |
-| China shock (2001-2010) | Manufacturing employment response to import exposure across US provinces | Autor, Dorn and Hanson (2013) |
-| 2018-19 US-China tariffs | Import-price pass-through and trade diversion | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) |
-| 2008 financial crisis | Trade collapse and credit-crunch propagation | Great Trade Collapse literature |
-| 2022 Russia sanctions and energy shock | Trade rerouting, European energy prices | Post-2022 trade data |
-| COVID 2020 | Sector output collapse and recovery, supply-chain shortages | Sector data 2020-2022 |
+| Episode | Release | Model test | Empirical benchmark |
+| --- | --- | --- | --- |
+| China shock (2001-2007) | 1.0 | Cross-state slope of manufacturing employment per working-age person on import exposure per worker, US states, WTO-accession tape; national effect reported beside it | Autor, Dorn and Hanson (2013) re-estimated with commuting zones aggregated to states; Adao, Arkolakis and Esposito (2019) |
+| 2018-19 US-China tariffs | 1.0 | Aggregate import-price pass-through and welfare (bands of 15.7) | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) |
+| 2022 energy shock | 1.0 | German natural-gas use, July to December 2022, against the run without the Russian supply tape | Ruhnau et al. (2023) |
+| 2008 financial crisis | 1.x | Trade collapse and credit-crunch propagation; needs ADRs 0170, 0172, 0173 | Great Trade Collapse literature |
+| COVID 2020 | 1.x | Sector output collapse and recovery, supply-chain shortages; needs ADR 0169 | Sector data 2020-2022 |
+
+The financial sanctions of 2022 are P7 (2.0).
 
 ### 15.6 Guarding against overfitting
 
@@ -104,7 +106,7 @@ Accuracy comes first from how the model is fed and judged, second from targeted 
 
 **Targets: micro facts over macro paths**
 
-Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0439):
+Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0449):
 
 | Moment | Kind | Basis |
 | --- | --- | --- |
