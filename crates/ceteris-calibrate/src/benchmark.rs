@@ -118,7 +118,16 @@ pub fn world(
         return Err(format!("{}: no calibrated steady state", pack.display()));
     }
     let trade = inputs.trade_params();
-    shock::apply(&mut inputs, shocks, &trade);
+    let applied = shock::apply(&mut inputs, shocks, &trade);
+    if applied.floored > 0 {
+        eprintln!(
+            "shock floor (RFC 0370 D3): {} of {} crossing cells stopped at tau 1, {:.4} log points \
+             not delivered per floored cell",
+            applied.floored,
+            applied.cells,
+            applied.shortfall / applied.floored as f64
+        );
+    }
     let trade = TradeParams {
         anchor,
         ..shock::trade_params(&inputs, trade)
