@@ -95,6 +95,27 @@ pub fn sign_share(diffs: &[f64]) -> f64 {
     agree as f64 / diffs.len() as f64
 }
 
+/// The 5th, 50th and 95th percentiles of a sample: the bands of the `effects` and `quantiles`
+/// tables and of the app's fans.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Quantiles {
+    /// 5th percentile.
+    pub p05: f64,
+    /// Median.
+    pub p50: f64,
+    /// 95th percentile.
+    pub p95: f64,
+}
+
+/// The bands of `x` (any order), linear-interpolated as [`quantile`].
+pub fn quantiles(x: &[f64]) -> Quantiles {
+    Quantiles {
+        p05: quantile(x, 0.05),
+        p50: quantile(x, 0.5),
+        p95: quantile(x, 0.95),
+    }
+}
+
 /// One row of the `effects` table: the paired effect of one outcome.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Effect {
@@ -112,11 +133,12 @@ pub const BOOTSTRAP_LEVEL: f64 = 0.9;
 /// keyed by `seed`.
 pub fn effect(branch: &[f64], baseline: &[f64], seed: Seed) -> Effect {
     let d = paired(branch, baseline);
+    let Quantiles { p05, p50, p95 } = quantiles(&d);
     Effect {
         interval: bootstrap_mean(&d, seed, BOOTSTRAP_REPS, BOOTSTRAP_LEVEL),
-        p05: quantile(&d, 0.05),
-        p50: quantile(&d, 0.5),
-        p95: quantile(&d, 0.95),
+        p05,
+        p50,
+        p95,
         sign_share: sign_share(&d),
     }
 }

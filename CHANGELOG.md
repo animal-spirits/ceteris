@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Quantiles, masks and observable tables in workbench/v1 (#751)
+
+- `ceteris ensemble` and `effects` write `quantiles.arrow` (each branch's 5th, 50th and 95th percentiles across members per outcome); `effects` also writes `masks.arrow` (the per-province wage difference with its sign share; the masking threshold stays a view setting). The six observable tables of ADR 0087 are declared in the schema with no writer.
+
 ### Running a scenario pins it to this build (#818)
 
 - `ceteris run`, `fetch`, `ensemble`, `effects`, `explain` and `bisect` refuse a scenario file whose engine or pack differs from the running build, naming both and pointing to `ceteris resimulate` (ADR 0440). Templates (`UNPINNED`) still run on any build. The fixture world pins as pack `fixture`; `resimulate` gains `--fixture`. `serve` stays read-only and reads files from any build.

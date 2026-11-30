@@ -1994,13 +1994,16 @@ fn face_verb(args: Vec<String>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// A member's declared outcomes and per-province outcomes.
+type Outcomes = (Vec<(&'static str, f64)>, Vec<(&'static str, Vec<f64>)>);
+
 /// `ensemble` and `effects`: run a branch (and its baseline) over the scenario's seeds, with
 /// the register priors drawn per member, and write the `outcomes` and `effects` tables.
 fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
-    use ceteris_econ::ensemble::{outcomes, run_pair};
+    use ceteris_econ::ensemble::{Member, outcomes, province_outcomes, run_pair};
     use ceteris_run::effects::effect;
     use ceteris_run::ensemble::register_priors;
-    use ceteris_run::outputs::{Column, batch, ipc};
+    use ceteris_run::outputs::{Column, batch, ipc, masks, quantiles};
 
     let file = args.first().ok_or("expected a scenario FILE")?;
     let flag = |name: &str| -> Option<&str> {
@@ -2074,7 +2077,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         (&baseline_log, &branch_log),
         &scenario.seeds,
         ticks,
-        outcomes,
+        |w| (outcomes(w), province_outcomes(w)),
     )
     .map_err(|e| format!("{e:?}"))?;
 
@@ -2086,7 +2089,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     }
     for (id, ms) in &members {
         for (k, m) in ms.iter().enumerate() {
-            for (o, v) in &m.outcome {
+            for (o, v) in &m.outcome.0 {
                 who.push(id.clone());
                 member.push(k as u32);
                 name.push((*o).to_string());
@@ -2111,11 +2114,37 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     };
     write("outcomes.arrow", ipc(&table).map_err(|e| e.to_string())?)?;
+    let mut bands = Vec::new();
+    for (id, ms) in &members {
+        for (i, (o, _)) in ms[0].outcome.0.iter().enumerate() {
+            bands.push((
+                id.as_str(),
+                *o,
+                ms.iter().map(|m| m.outcome.0[i].1).collect(),
+            ));
+        }
+    }
+    let table = quantiles(ticks, &bands).map_err(|e| e.to_string())?;
+    write("quantiles.arrow", ipc(&table).map_err(|e| e.to_string())?)?;
 
     let Some(baseline) = baseline else {
         return Ok(ExitCode::SUCCESS);
     };
-    let n_out = pair.branch[0].outcome.len();
+    let field = |ms: &[Member<Outcomes>], i: usize| -> Vec<Vec<f64>> {
+        ms.iter().map(|m| m.outcome.1[i].1.clone()).collect()
+    };
+    let fields: Vec<_> = (0..pair.branch[0].outcome.1.len())
+        .map(|i| {
+            (
+                pair.branch[0].outcome.1[i].0,
+                field(&pair.branch, i),
+                field(&pair.baseline, i),
+            )
+        })
+        .collect();
+    let table = masks((branch, &baseline), ticks, &fields).map_err(|e| e.to_string())?;
+    write("masks.arrow", ipc(&table).map_err(|e| e.to_string())?)?;
+    let n_out = pair.branch[0].outcome.0.len();
     let cols: [Vec<f64>; 7] = Default::default();
     let [
         mut mean,
@@ -2128,11 +2157,10 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     ] = cols;
     let mut names = vec![];
     for i in 0..n_out {
-        let pick = |ms: &[ceteris_econ::ensemble::Member<Vec<(&'static str, f64)>>]| {
-            ms.iter().map(|m| m.outcome[i].1).collect::<Vec<f64>>()
-        };
+        let pick =
+            |ms: &[Member<Outcomes>]| ms.iter().map(|m| m.outcome.0[i].1).collect::<Vec<f64>>();
         let e = effect(&pick(&pair.branch), &pick(&pair.baseline), Seed(1));
-        let label = pair.branch[0].outcome[i].0;
+        let label = pair.branch[0].outcome.0[i].0;
         println!(
             "{label}: {:+.6e} [{:+.6e}, {:+.6e}] sign share {:.2}",
             e.interval.mean, e.interval.lo, e.interval.hi, e.sign_share
