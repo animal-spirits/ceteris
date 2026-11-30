@@ -2,6 +2,7 @@
 
 Status: accepted (owner, 2026-10-27); implemented, steps 0 to 5 (2026-10-29)
 Date: 2026-10-27
+Amended: workbench outputs are Arrow IPC only in 1.0, no Parquet writer (owner decision 2026-11-07, #201)
 Design sections: 14.8 (scripting API), 15.2, 16, 16.1, 19.1 (stack), 19.3 (repository layout), 21.1, 22.1 (core language); amends ADRs 0003, 0050, 0096
 
 ## Context
