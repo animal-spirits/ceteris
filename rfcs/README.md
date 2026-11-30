@@ -391,6 +391,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0397 | [High contrast, reduced motion and reduced transparency](0397-high-contrast-reduced-motion-and-transparency.md) | accepted | ADR 0480, ADR 0481, ADR 0483 |
 | 0398 | [Inflation expectations per currency area](0398-inflation-expectations-per-currency-area.md) | accepted | ADR 0484, ADR 0485, ADR 0486, ADR 0487, ADR 0488 |
 | 0399 | [Free parameters of 1.0 to the cap: coverage and sovereign spreads from data](0399-free-dof-to-the-cap.md) | accepted | ADR 0489, ADR 0490, ADR 0491 |
+| 0405 | [Good-level tariffs and pair effects for the direct theta per class](0405-good-level-tariffs-for-theta.md) | accepted | ADR 0503, ADR 0504, ADR 0505 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
