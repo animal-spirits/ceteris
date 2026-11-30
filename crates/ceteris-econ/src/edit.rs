@@ -1,7 +1,8 @@
 //! Applies the edit log (Section 14.2) to an [`EconWorld`] at a tick boundary.
 //!
-//! Targets at P2: scalar economic and trade parameters, border icebergs per good, tariffs, non-tariff barriers, wages per province, and the
-//! frictionless switch. Event injection, decision override and replay entries have no targets
+//! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
+//! within-category weights per country and good, tariffs, non-tariff barriers, wages per
+//! province, merchant stocks per traded market, and the frictionless switch. Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
 use std::fmt;
@@ -81,9 +82,11 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         };
     }
     match e.kind {
+        EditKind::Param if target.starts_with("econ.alpha.") => set_alpha(w, target, e.op, e.value),
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
         EditKind::Policy => set_tariff(w, target, e.value),
+        EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
         EditKind::Switch if e.tick > 0 => Err(EditError::SwitchAfterStart { tick: e.tick }),
         EditKind::Switch => match target {
@@ -164,6 +167,36 @@ fn set_param_in(
         }
         _ => return Err(unknown()),
     }
+    Ok(())
+}
+
+/// `econ.alpha.<country>.<good>`, the household within-category CES weight of one good; the
+/// other goods of its category are rescaled by one factor so the category still sums to 1
+/// (ADR 0422). A good alone in its category, or a weight outside (0, 1), is refused.
+fn set_alpha(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
+    let out = || EditError::OutOfRange(target.to_string());
+    let [c, g] = indices::<2>(target.strip_prefix("econ.").unwrap_or(target), "alpha")
+        .map_err(|_| EditError::UnknownTarget(target.to_string()))?;
+    let mut weights = w.layout().pigl.clone();
+    let pw = weights.get_mut(c).ok_or_else(out)?;
+    if g >= pw.within.len() {
+        return Err(out());
+    }
+    let cat = pw.category[g];
+    let others: Vec<usize> = (0..pw.within.len())
+        .filter(|&k| k != g && pw.category[k] == cat)
+        .collect();
+    let rest: f64 = others.iter().map(|&k| pw.within[k]).sum();
+    let new = combine(op, pw.within[g], v);
+    if !(new > 0.0 && new < 1.0 && rest > 0.0) {
+        return Err(out());
+    }
+    let factor = (1.0 - new) / rest;
+    for k in others {
+        pw.within[k] *= factor;
+    }
+    pw.within[g] = new;
+    w.set_household_weights(weights);
     Ok(())
 }
 
@@ -281,6 +314,20 @@ fn set_state(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     *w.wage
         .get_mut(p)
         .ok_or_else(|| EditError::OutOfRange(target.to_string()))? = v;
+    Ok(())
+}
+
+/// `inventory.<province>.<good>`, god mode: the merchant stock of a traded market (ADR 0423).
+fn set_inventory(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [p, g] = indices::<2>(target, "inventory")?;
+    let inp = w.inputs();
+    if p >= inp.n_provinces() || g >= inp.n_goods() || !inp.goods.is_traded(g) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    if !(v.is_finite() && v >= 0.0) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    w.set_stock(p, g, v);
     Ok(())
 }
 
@@ -410,6 +457,235 @@ mod tests {
             apply_edit(&mut w, &far),
             Err(EditError::OutOfRange(_))
         ));
+    }
+
+    /// A good with demand in country 0 that shares its category with another good with demand.
+    fn shared_good(w: &EconWorld) -> usize {
+        let pw = &w.layout().pigl[0];
+        (0..pw.within.len())
+            .find(|&g| {
+                pw.within[g] > 0.0
+                    && (0..pw.within.len())
+                        .any(|k| k != g && pw.category[k] == pw.category[g] && pw.within[k] > 0.0)
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn demand_shift_moves_one_weight_and_keeps_its_category_summing_to_one() {
+        let mut w = world();
+        let g = shared_good(&w);
+        let before = w.layout().pigl[0].clone();
+        let cat = before.category[g];
+        let shift = Edit {
+            op: EditOp::Mul,
+            ..edit(
+                0,
+                EditSource::User,
+                EditKind::Param,
+                &format!("econ.alpha.0.{g}"),
+                1.01,
+            )
+        };
+        apply_edit(&mut w, &shift).unwrap();
+        let after = &w.layout().pigl[0];
+        assert_eq!(after.within[g], before.within[g] * 1.01);
+        let sum = |pw: &crate::demand::PiglWeights| -> f64 {
+            (0..pw.within.len())
+                .filter(|&k| pw.category[k] == cat)
+                .map(|k| pw.within[k])
+                .sum()
+        };
+        assert!((sum(after) - sum(&before)).abs() < 1e-12);
+        for k in (0..after.within.len()).filter(|&k| after.category[k] != cat) {
+            assert_eq!(after.within[k], before.within[k]);
+        }
+        assert_eq!(w.layout().pigl[1], before_country(1));
+        // a later parameter edit rebuilds the layout from the inputs and keeps the shift
+        let shifted = after.within.clone();
+        apply_edit(
+            &mut w,
+            &edit(0, EditSource::User, EditKind::Param, "econ.kappa_w", 0.2),
+        )
+        .unwrap();
+        assert_eq!(w.layout().pigl[0].within, shifted);
+    }
+
+    fn before_country(c: usize) -> crate::demand::PiglWeights {
+        world().layout().pigl[c].clone()
+    }
+
+    #[test]
+    fn demand_shift_refuses_a_lone_good_a_weight_outside_zero_one_and_other_countries() {
+        let mut w = world();
+        let g = shared_good(&w);
+        let pw = w.layout().pigl[0].clone();
+        let lone = (0..pw.within.len())
+            .find(|&k| (0..pw.within.len()).all(|j| j == k || pw.category[j] != pw.category[k]));
+        let mut bad = vec![
+            edit(
+                0,
+                EditSource::User,
+                EditKind::Param,
+                &format!("econ.alpha.0.{g}"),
+                1.0,
+            ),
+            edit(
+                0,
+                EditSource::User,
+                EditKind::Param,
+                &format!("econ.alpha.0.{g}"),
+                0.0,
+            ),
+            edit(
+                0,
+                EditSource::User,
+                EditKind::Param,
+                &format!("econ.alpha.99.{g}"),
+                0.5,
+            ),
+            edit(0, EditSource::User, EditKind::Param, "econ.alpha.0.99", 0.5),
+        ];
+        if let Some(k) = lone {
+            bad.push(edit(
+                0,
+                EditSource::User,
+                EditKind::Param,
+                &format!("econ.alpha.0.{k}"),
+                0.5,
+            ));
+        }
+        for e in &bad {
+            assert_eq!(
+                apply_edit(&mut w, e),
+                Err(EditError::OutOfRange(e.target.clone())),
+                "{}",
+                e.target
+            );
+        }
+        assert_eq!(w.layout().pigl[0], pw);
+        let malformed = edit(0, EditSource::User, EditKind::Param, "econ.alpha.0", 0.5);
+        assert!(matches!(
+            apply_edit(&mut w, &malformed),
+            Err(EditError::UnknownTarget(_))
+        ));
+    }
+
+    #[test]
+    fn inventory_edit_sets_a_traded_stock_and_the_goods_identity_closes() {
+        let mut w = world();
+        let g = (0..w.inputs().n_goods())
+            .find(|&g| w.inputs().goods.is_traded(g))
+            .unwrap();
+        let ng = w.inputs().n_goods();
+        let held = w.markets.inventory[g];
+        let want = 1.1 * held + 1.0;
+        ceteris_core::sim::State::begin_tick(&mut w);
+        apply_edit(
+            &mut w,
+            &edit(
+                0,
+                EditSource::User,
+                EditKind::State,
+                &format!("inventory.0.{g}"),
+                want,
+            ),
+        )
+        .unwrap();
+        assert_eq!(w.markets.inventory[g], want);
+        let account = w.layout().accounts.market[0];
+        assert!((w.ledger.goods(account, g) - want).abs() < 1e-9 * want);
+        w.ledger.check(0).unwrap();
+        let local = (0..ng).find(|&g| !w.inputs().goods.is_traded(g)).unwrap();
+        for (target, v) in [
+            (format!("inventory.0.{local}"), 1.0),
+            (format!("inventory.0.{g}"), -1.0),
+            (format!("inventory.0.{g}"), f64::NAN),
+            (format!("inventory.999.{g}"), 1.0),
+        ] {
+            let e = edit(0, EditSource::User, EditKind::State, &target, v);
+            assert_eq!(apply_edit(&mut w, &e), Err(EditError::OutOfRange(target)));
+        }
+        let scaled = Edit {
+            op: EditOp::Mul,
+            ..edit(
+                0,
+                EditSource::User,
+                EditKind::State,
+                &format!("inventory.0.{g}"),
+                1.1,
+            )
+        };
+        assert!(matches!(
+            apply_edit(&mut w, &scaled),
+            Err(EditError::MulNotSupported(_))
+        ));
+    }
+
+    #[test]
+    fn demand_and_inventory_branches_replay_through_snapshots() {
+        let g = shared_good(&world());
+        let branch = |id: &str, parent: Option<(&str, u32)>, edits| Branch {
+            id: id.to_string(),
+            parent: parent.map(|(p, _)| p.to_string()),
+            fork_tick: parent.map(|(_, t)| t),
+            edits,
+        };
+        let shift = Edit {
+            op: EditOp::Mul,
+            ..edit(
+                13,
+                EditSource::User,
+                EditKind::Param,
+                &format!("econ.alpha.0.{g}"),
+                1.01,
+            )
+        };
+        let stock = edit(13, EditSource::User, EditKind::State, "inventory.0.0", 10.0);
+        let scenario = Scenario {
+            pack_hash: "fixture".into(),
+            engine: "test+1".into(),
+            start_year: 2000,
+            replay: ReplaySel::Off,
+            seeds: vec![1],
+            params: Default::default(),
+            branches: vec![
+                branch("base", None, vec![]),
+                branch("demand", Some(("base", 12)), vec![shift]),
+                branch("stock", Some(("base", 12)), vec![stock]),
+            ],
+        };
+        let workbench = || {
+            let dir = tempfile::tempdir().unwrap();
+            let store = ChunkStore::open(dir.path().join("cache"), "test+1").unwrap();
+            let wb = Workbench::new(
+                scenario.clone(),
+                Seed(1),
+                |_| {
+                    EconWorld::sim(
+                        Arc::new(small_world()),
+                        EconParams::default(),
+                        TradeParams::default(),
+                    )
+                },
+                apply,
+                store,
+            );
+            (dir, wb)
+        };
+        let base = workbench().1.at("base", 40).unwrap().state_hash();
+        for id in ["demand", "stock"] {
+            let (_dir, mut wb) = workbench();
+            let straight = wb.at(id, 40).unwrap().state_hash();
+            assert_ne!(straight, base, "{id}");
+            // from the snapshot at tick 36, taken after the edit
+            assert_eq!(wb.at(id, 40).unwrap().state_hash(), straight, "{id}");
+            // and back to the base through a world that holds the edit
+            assert_eq!(
+                wb.at(id, 12).unwrap().state_hash(),
+                workbench().1.at("base", 12).unwrap().state_hash()
+            );
+        }
     }
 
     fn apply(w: &mut EconWorld, e: &Edit) -> Result<(), String> {

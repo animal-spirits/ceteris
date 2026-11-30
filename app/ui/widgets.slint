@@ -1,11 +1,22 @@
 // Flat controls built only from tokens (ADR 0137).
 import { Tokens } from "tokens.slint";
 
+// Terms in tooltips (ADR 0158): the hovered term and where its tooltip goes; `tip` is the
+// term's page title from the bundled pedia.
+export global Pedia {
+    pure callback tip(string) -> string;
+    in-out property <string> hovered;
+    in-out property <length> tip-x;
+    in-out property <length> tip-y;
+}
+
 export component Toggle inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
     // Checkable toggles flip on click; plain buttons only report it.
     in property <bool> checkable: true;
+    // A pedia term: hovering shows its tooltip.
+    in property <string> term;
     callback clicked();
     min-width: label.preferred-width + 2 * Tokens.pad;
     min-height: label.preferred-height + Tokens.pad;
@@ -26,6 +37,17 @@ export component Toggle inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
+        changed has-hover => {
+            if root.term != "" {
+                if self.has-hover {
+                    Pedia.hovered = root.term;
+                    Pedia.tip-x = root.absolute-position.x;
+                    Pedia.tip-y = root.absolute-position.y + root.height;
+                } else if Pedia.hovered == root.term {
+                    Pedia.hovered = "";
+                }
+            }
+        }
         clicked => {
             if root.checkable {
                 root.checked = !root.checked;

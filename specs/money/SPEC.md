@@ -77,7 +77,9 @@ kappa rises with spending on capacity and depreciates slowly (Besley and Persson
 informality shrinks Base. Spending categories as 9.6; deficit `= spending + interest - revenue`,
 financed by borrowing or monetary financing, budgets set by the state AI under institutional
 rules (Section 10). Energy wedges and state energy cells (ADR 0278) enter as per-unit wedges and
-profits to the government account. The government account is a ledger account per country
+profits to the government account, so either needs the fiscal system on and is refused without it
+(the account is untouched while fiscal is off, ADR 0359; tests `energy_policy_without_fiscal_is_refused`
+and `state_cells_without_fiscal_are_refused`, #630). The government account is a ledger account per country
 (ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); spending is paid to pops as
 transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
@@ -100,7 +102,7 @@ Housing is cleared per province outside the system against a slowly adjusting st
 demand system clears rates in P5b, each floating currency follows ADR 0228: q_c is the financier
 account's balance in c after the tick's payments, Q_c = q_c e_c(t-1),
 `e_c(t) = m_c(t-1) (1 + i*_t) / (1 + i_c,t + Gamma_c Q_c(t))`, Gamma_c = P184 / Y_c(0), and
-`m_c(t) = m_c(t-1) + (1 - 2^(-1/h)) (e_c(t) - m_c(t-1))` with h = P185; e_c(0) = m_c(0) = 1. The gate of ADR 0407 is a recorded no-go with this expectation, and a relative-purchasing-power anchor (ADR 0413) failed it too and was not adopted (`docs/research/p5-bop-gate-2026-11-28.md`); the closure stays off. Outcome (ADR 0414, RFC 0368): P5a keeps the E3 package, the layer and rule stay off by default as the P5b nesting reference, and the x10 index gap is recorded in `docs/calibration-tolerances.md`. The
+`m_c(t) = m_c(t-1) + (1 - 2^(-1/h)) (e_c(t) - m_c(t-1))` with h = P185; e_c(0) = m_c(0) = 1. The gate of ADR 0407 is scored on the pre-registered ensemble of RFC 0378 (32 money-unit kicks; met only when every member meets it). It is a recorded no-go with this expectation, and a relative-purchasing-power anchor (ADR 0413) failed it too and was not adopted (`docs/research/p5-bop-gate-2026-11-28.md`); the closure stays off. Outcome (ADR 0414, RFC 0368): P5a keeps the E3 package, the layer and rule stay off by default as the P5b nesting reference, and the x10 index gap is recorded in `docs/calibration-tolerances.md`. The
 numeraire is the currency of the largest base nominal GDP. Money is held per currency (ADR 0404):
 one mint and one financier account per currency, cross-currency payments only through the
 financier, conserved exactly per currency (test `bop_money_conserved_per_currency`). Pegs trade

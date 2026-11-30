@@ -2020,3 +2020,28 @@ sections = "15.3"
 rows = "0421"
 topic = "[On the moving reference each pop's effective labour and population grow with its country's labour force, so income per person grows at g_i; the trend wage step is pi^e + g_i + clip(kappa_w (x_i + u*_i)), g_i outside the clip beside pi^e as ADR 0106 has it (amends ADR 0243)](../rfcs/0376-moving-reference-population-and-trend-wage.md)"
 sections = "8.6, 15.2, 15.3"
+
+[[entry]]
+rows = "0422"
+topic = "[A demand shift is a parameter edit `econ.alpha.<country>.<good>` on the household within-category weight of one good, the category's other goods rescaled by one factor to sum to 1; `mul` accepted; a good alone in its category or a result outside (0, 1) is refused](../rfcs/0377-demand-and-inventory-edit-targets.md)"
+sections = "14.2"
+
+[[entry]]
+rows = "0423"
+topic = "[An inventory shock is a god-mode state edit `inventory.<province>.<good>` on a traded market's merchant stock, `set` only, finite and at least 0, local goods refused; the units added or removed are an edit term of the goods invariant](../rfcs/0377-demand-and-inventory-edit-targets.md)"
+sections = "14.2"
+
+[[entry]]
+rows = "0424"
+topic = "[E2's kappa1 shock is one branch per US good, `econ.alpha.<US>.<g>` x 1.01 at January 2005 against one CRN baseline; the gap is the shocked-minus-baseline log price less its mean over the last 12 months to December 2010; median half-life over the shocked good's US markets, non-responding markets left out and counted](../rfcs/0377-demand-and-inventory-edit-targets.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0425"
+topic = "[E2's kappa2 shock is one branch setting every US traded market's stock to 1.1 S at January 2005; the gap is (S - S*)/S* less the baseline's, and the statistic is the half-life of its median over those markets](../rfcs/0377-demand-and-inventory-edit-targets.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0426"
+topic = "[The border x10 criteria (RFC 0342 go number, ADR 0228 gate numbers with and without the closure) are scored on a pre-registered 32-member ensemble of money-unit kicks at tick 0 and met only when every member meets them, confirmed at K = 256 and on the 18 BALANCE states; CI pins the E3-alone counts in bands fixed before the first run](../rfcs/0378-x10-scored-on-a-pre-registered-ensemble.md)"
+sections = "8.8, 9.2, 15.6"
