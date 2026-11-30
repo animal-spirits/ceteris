@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Free-parameter count (#786)
+
+- Spec 17.1 is complete (P53 to P142, P143, P147, P152, P158 added) and each row has a kind, a dof and a scope (RFC 0380, ADR 0429). `ceteris-rows check` fails on a P code with no row, a stale count line or a 1.0 count above its ceiling; `ceteris-rows count` prints totals by scope and module. 1.0 counts 72 free dof against the cap of 60; #805 brings it down by the P9 gate.
+
 ### Held-out scorer crate (#246)
 
 - New crate `ceteris-score`, the one library reader of validation sources: `Register::target` checks `use = "validation"`, the `validation.toml` entry and, for an H source, its `prereg.toml` entry; `open` checks the cached file's sha256. Metrics: fair ensemble CRPS, central interval, interval score, coverage, mid-rank PIT; T0 checks of RFC 0314 D3 (ratio band, Spearman, log RMSE); a markdown report where a miss is a row, report-only until P9. A test keeps every crate but the CLI from depending on it. Offline only; no run calls it, no golden moves.

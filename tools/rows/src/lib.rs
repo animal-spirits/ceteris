@@ -7,6 +7,8 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
+pub mod register;
+
 pub const SPEC_DIR: &str = "spec";
 pub const REGISTRY: &str = "spec/rows.toml";
 pub const APPENDIX: &str = "spec/appendix-a.md";
@@ -483,6 +485,7 @@ pub fn check(root: &Path) -> Result<Vec<String>, String> {
     }
 
     errors.extend(check_codes(&spec_codes(root)?));
+    errors.extend(register::check_repo(root)?);
     Ok(errors)
 }
 

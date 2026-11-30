@@ -2055,3 +2055,8 @@ sections = "15.2"
 rows = "0428"
 topic = "[The in-tree network tests each backward pass against central differences, sums in a fixed serial order, parallelises only over independent units combined in index order, seeds from named rng streams; reopened by RFC past 2,000 lines with candle as the default candidate](../rfcs/0379-in-tree-neural-network.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0429"
+topic = "[Spec 17.1 rows carry a kind, a scalar-equivalent dof and a scope; every P code mentioned in the spec has a row or is listed without one; `ceteris-rows check` holds the free dof in 1.0 at a ceiling that only falls, from 72 to the cap of 60 by the P9 gate](../rfcs/0380-free-parameter-count.md)"
+sections = "15.1, 17.1"
