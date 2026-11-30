@@ -8,6 +8,7 @@
 //! ceteris pack record-counties
 //! ceteris pack build [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
+//! ceteris pack archive-stage DIR
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
 //! ceteris reference solve --inputs DIR --out DIR
 //! ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
@@ -124,6 +125,7 @@ const USAGE: &str = "usage:
   ceteris pack record-counties
   ceteris pack build [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
+  ceteris pack archive-stage DIR
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
   ceteris reference solve --inputs DIR --out DIR
   ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
@@ -642,6 +644,19 @@ fn setup_verb(args: Vec<String>) -> Result<ExitCode, String> {
     })
 }
 
+/// `pack archive-stage DIR`: copies the cached files of the `mirror_ok` sources into DIR for the
+/// release source archive (ADR 0215; `scripts/publish_pack_zenodo.sh DIR` uploads them).
+fn archive_stage(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let (Some(dir), None) = (args.next(), args.next()) else {
+        return Err("usage: ceteris pack archive-stage DIR".into());
+    };
+    let root = sources::workspace_root();
+    let (files, bytes) =
+        ceteris_pack::setup::stage_archive(&root, &root.join(fetch::CACHE_DIR), Path::new(&dir))?;
+    println!("{files} files, {bytes} bytes staged in {dir}");
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `pack record-counties`: rewrites `counties.lock.toml` from the geoBoundaries API, downloading
 /// the chosen files into the cache.
 fn record_counties(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
@@ -774,9 +789,10 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         Some("record-counties") => return record_counties(args),
         Some("build") => return build(args),
         Some("subset") => return subset(args),
+        Some("archive-stage") => return archive_stage(args),
         _ => {
             return Err(
-                "expected a pack command, compare, check-sources, fetch, record-counties, build or subset"
+                "expected a pack command, compare, check-sources, fetch, record-counties, build, subset or archive-stage"
                     .into(),
             );
         }
