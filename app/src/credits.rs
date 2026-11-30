@@ -6,6 +6,8 @@ use std::path::Path;
 use ceteris_pack::credits::{Credit, SOURCES_TOML, credits};
 use ceteris_pack::sources::manifest_sources;
 
+use crate::strings::tr;
+
 /// The credits of the pack at `pack` and a line saying what they cover. Without a readable
 /// manifest, or with a source the register lacks, every source that can feed a pack is listed
 /// and the line says why.
@@ -14,15 +16,12 @@ pub fn pack_credits(pack: &Path) -> (Vec<Credit>, String) {
     match manifest_sources(pack) {
         Ok(used) => match credits(SOURCES_TOML, Some(&used)) {
             Ok(c) => {
-                let note = format!("The {} sources your data pack is built from.", c.len());
+                let note = tr("credits-pack", &[("count", &c.len().to_string())]);
                 (c, note)
             }
-            Err(e) => (all(), format!("{e}. Listing every source a pack can use.")),
+            Err(e) => (all(), tr("credits-unlisted", &[("error", &e)])),
         },
-        Err(_) => (
-            all(),
-            "No data pack manifest found. Listing every source a pack can use.".into(),
-        ),
+        Err(_) => (all(), tr("credits-no-manifest", &[])),
     }
 }
 

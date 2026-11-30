@@ -17,6 +17,7 @@ use crate::econ::{Layout, View};
 use crate::fan::Band;
 use crate::inspect::Row;
 use crate::modes::{Mode, fmt, series};
+use crate::strings::tr;
 
 /// A branch and its baseline (the parent), their edit logs and the seeds of the members.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,7 +53,7 @@ pub struct Fan {
 pub struct Diff {
     pub request: Request,
     pub title: String,
-    pub unit: &'static str,
+    pub unit: String,
     /// Per pack province; `None` where the economy has no province or a member has no value.
     pub effects: Vec<Option<Effect>>,
     /// Per pack province, `None` as for `effects`.
@@ -147,7 +148,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
     )
     .map_err(member_error)?;
     type Path = Vec<(u32, Vec<f64>)>;
-    type Outcome = Vec<(u32, Option<(String, &'static str, Vec<f64>)>)>;
+    type Outcome = Vec<(u32, Option<(String, String, Vec<f64>)>)>;
     let mut take = |members: Vec<Member<Outcome>>| {
         members
             .into_iter()
@@ -155,7 +156,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
                 m.outcome
                     .into_iter()
                     .map(|(tick, o)| {
-                        let (t, unit, v) = o.ok_or("this map mode has no values")?;
+                        let (t, unit, v) = o.ok_or_else(|| tr("effects-no-values", &[]))?;
                         title.get_or_insert((t, unit));
                         Ok((tick, v))
                     })
@@ -164,7 +165,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
             .collect::<Result<Vec<Path>, String>>()
     };
     let (branch, baseline) = (take(pair.branch)?, take(pair.baseline)?);
-    let (title, unit) = title.ok_or("the scenario has no seeds")?;
+    let (title, unit) = title.ok_or_else(|| tr("effects-no-seeds", &[]))?;
     let last = |m: &[Path]| -> Vec<Vec<f64>> {
         m.iter()
             .map(|p| p.last().map(|s| s.1.clone()).unwrap_or_default())
@@ -199,22 +200,43 @@ pub fn rows(d: &Diff, p: usize) -> Vec<Row> {
     let pairing = &d.request.pairing;
     vec![
         Row {
-            key: format!("{} minus {}", pairing.branch, pairing.baseline),
+            key: tr(
+                "effects-minus",
+                &[("branch", &pairing.branch), ("baseline", &pairing.baseline)],
+            ),
             value: String::new(),
             number: false,
             heading: true,
         },
         row(
-            "Mean difference",
-            format!("{} {}", signed(e.interval.mean), d.unit),
+            &tr("effects-mean", &[]),
+            tr(
+                "legend-range",
+                &[("range", &signed(e.interval.mean)), ("unit", &d.unit)],
+            ),
         ),
         row(
-            &format!("{:.0}% interval", BOOTSTRAP_LEVEL * 100.0),
-            format!("{} to {}", signed(e.interval.lo), signed(e.interval.hi)),
+            &tr(
+                "effects-interval",
+                &[("percent", &format!("{:.0}", BOOTSTRAP_LEVEL * 100.0))],
+            ),
+            tr(
+                "range-to",
+                &[
+                    ("low", &signed(e.interval.lo)),
+                    ("high", &signed(e.interval.hi)),
+                ],
+            ),
         ),
         row(
-            "Members agreeing on the sign",
-            format!("{:.0}% of {}", e.sign_share * 100.0, pairing.seeds.len()),
+            &tr("effects-agree", &[]),
+            tr(
+                "effects-share",
+                &[
+                    ("percent", &format!("{:.0}", e.sign_share * 100.0)),
+                    ("members", &pairing.seeds.len().to_string()),
+                ],
+            ),
         ),
     ]
 }
@@ -287,7 +309,7 @@ mod tests {
                 provinces: effects.len(),
             },
             title: "Wage".into(),
-            unit: "per labour unit",
+            unit: "per labour unit".into(),
             effects,
             fans: Vec::new(),
         }
