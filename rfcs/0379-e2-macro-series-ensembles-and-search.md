@@ -1,4 +1,4 @@
-# RFC 0378. The E2 macro series, ensembles and calibration search
+# RFC 0379. The E2 macro series, ensembles and calibration search
 
 Status: accepted
 Date: 2026-11-30
@@ -53,7 +53,7 @@ the only one the model's wage rule reads, where the data use US survey expectati
 
 Decision: A, taken under Antonio's standing approval of recommended options (2026-11-30, his
 queue message), 2026-11-30.
-Row: ADR 0426
+Row: ADR 0427
 
 ### D2. What are the paired delta_w = 0 branch and its observations?
 
@@ -73,7 +73,7 @@ Recommendation: A, the closest analogue of the year-on-year base-wage change of 
 and Yildirmaz (2021).
 
 Decision: A, taken under Antonio's standing approval of recommended options, 2026-11-30.
-Row: ADR 0427
+Row: ADR 0428
 
 ### D3. What is an ensemble member, and how are the statistics pooled over members?
 
@@ -102,7 +102,7 @@ Recommendation: A, because it is the workbench's existing member definition with
 calibrated parameters held, and it gives each statistic the error the registration asks for.
 
 Decision: A, taken under Antonio's standing approval of recommended options, 2026-11-30.
-Row: ADR 0428
+Row: ADR 0429
 
 ### D4. Which 20 advanced economies does the Okun share rule count?
 
@@ -120,7 +120,7 @@ Options:
 Recommendation: A, because the band is the source's spread over these countries.
 
 Decision: A, taken under Antonio's standing approval of recommended options, 2026-11-30.
-Row: ADR 0429
+Row: ADR 0430
 
 ### D5. How are the five parameters searched?
 
@@ -152,11 +152,11 @@ at most 3 x 5 x 8 ensembles, and a band that cannot be reached is found and repo
 forced.
 
 Decision: A, taken under Antonio's standing approval of recommended options, 2026-11-30.
-Row: ADR 0430
+Row: ADR 0431
 
 ## Spec changes
 
-- 15.2: the E2 series, members, pooling, Okun country set and search (ADRs 0426 to 0430).
+- 15.2: the E2 series, members, pooling, Okun country set and search (ADRs 0427 to 0431).
 
 ## Migration
 

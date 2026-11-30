@@ -306,11 +306,9 @@ impl Layout {
     }
 
     /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices.
-    #[allow(clippy::too_many_arguments)]
     pub fn pop_demand_at(
         &self,
         inp: &EconInputs,
-        params: &EconParams,
         k: usize,
         at: &PiglAt,
         price: &[f64],
@@ -329,14 +327,7 @@ impl Layout {
         } else {
             w.household_share() * money
         };
-        at.demand(
-            w,
-            price,
-            household / people,
-            self.sigma_income[c],
-            params,
-            out,
-        );
+        at.demand(w, price, household / people, self.sigma_income[c], out);
         for x in out.iter_mut() {
             *x *= people;
         }
