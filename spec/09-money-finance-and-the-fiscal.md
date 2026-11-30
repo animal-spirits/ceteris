@@ -34,7 +34,7 @@ s_{j,t} = f\left( \frac{\text{debt}}{\text{revenue}}, \; \text{deficit}, \; \tex
 
 Membership in a monetary union without a lender of last resort raises spreads under stress, the mechanism of the euro crisis. Default is a strategic choice of the state AI; consequences are market exclusion, restructuring with haircuts, and financial-sector losses wherever the bonds are held. The IMF is a stylized agent that lends with conditionality (fiscal targets) to states that request it.
 
-Pricing and default are tied: the default probability that prices sovereign debt in 9.10 is the hazard implied by the state AI's own default rule, evaluated on the same state variables (Eaton-Gersovitz consistency), so spreads and realized defaults cannot drift apart. The function above is the prior for that rule, not a second pricing mechanism.
+Pricing and default are tied: the default probability that prices sovereign debt in 9.10 is the hazard implied by the state AI's own default rule, evaluated on the same state variables (Eaton-Gersovitz consistency), so spreads and realized defaults cannot drift apart. The function above is the prior for that rule, not a second pricing mechanism. Its coefficients are estimated outside the simulation: a logit of default onsets for the fiscal, currency, reserve, institution and history terms, and a spread regression of euro members against stand-alone countries for the union term, with the spread the expected loss at the registered haircut (ADR 0490).
 
 ### 9.5 Capital flows and reserves
 

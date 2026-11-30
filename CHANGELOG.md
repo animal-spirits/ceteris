@@ -7,6 +7,20 @@
 - Text the app builds in Rust (status lines, errors, dialogs, legends, map-mode notes, inspector rows, the Why panel, setup rows, the Credits note) comes from `app/locales/en/rust.ftl` through `ceteris_app::strings::tr`, so the pseudo-locale reaches it and a translation can replace it (ADR 0220). Worker threads format in the same locale.
 - `app/tests/strings.rs` fails on English text in a Rust literal outside the modules it names (diagnostics shown inside a localized message, the command language, key chords, OS setting keys, profiler labels, month names), on an unused message and on a `tr` id with no message. Dates and compact numbers wait for ICU4X (#844 item 4).
 
+### Neural posterior estimation (#764)
+
+- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
+- On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
+
+### User and developer guides (#791)
+
+- RFC 0394 (ADRs 0476 to 0478): `docs/book/` is an mdBook with a user guide (install and first run, a first fork, comparing branches, exporting, the command line), methods pointers and a developer guide (building and testing, the pack, determinism rules, decisions, a style note for user-facing text); `mdbook build docs/book` writes it to `target/book`. `ceteris-rows check` now fails on a missing or unlisted page or a broken link in the book. `scripts/check_missing_docs.sh` holds each library crate's undocumented public items to `scripts/missing-docs.toml` (2,000 in all today), so the count only falls; `ceteris-fuzz` and `ceteris-geos-coverage` are fully documented and now warn on a missing doc comment.
+
+### Free parameters of 1.0 within the cap (#805)
+
+- Spec: merchant inventory coverage (P02) is measured from US merchant wholesale inventories over sales and EIA stocks, and the sovereign spread function (P21) is estimated outside the simulation from default onsets and euro-area spreads. 1.0 counts 55 free parameters against the cap of 60 (RFC 0399, ADRs 0489 to 0491). The estimates land owner-side; the coverage values move the goldens after the kernel freeze.
+- Sources: Census Monthly Wholesale Trade Survey and the Bank of Canada and Bank of England Sovereign Default Database registered.
+
 ### Inflation expectations per currency area (#778)
 
 - Spec: expected inflation becomes one per currency area, with its gain set by the area's de facto regime class: floats fitted to the Philadelphia Fed and ECB Surveys of Professional Forecasters (2000 to 2010), pegs following their anchor, freely falling areas a Cagan (1956) gain. A Coibion-Gorodnichenko survey check on 2011 to 2018 is registered, and heuristic switching stays out of 1.0 unless an ablation shows a gain (RFC 0398, ADRs 0484 to 0488). Built with P5a after the kernel freeze.

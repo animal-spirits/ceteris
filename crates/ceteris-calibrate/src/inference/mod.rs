@@ -3,7 +3,8 @@
 //! indices and [`abc`] ABC-SMC posteriors; the diagnostics of ADR 0053: [`sbc`]
 //! simulation-based calibration, [`stacking`] of predictive densities, the [`causal`]
 //! validation runner, path [`signature`] summaries, [`predictive`] moments and [`regime`] scans;
-//! and the [`loro`] leave-one-region-out runner of spec 15.7. All are offline: they call a
+//! [`npe`] neural posterior estimation on the in-tree [`nn`] network (ADR 0427); and the
+//! [`loro`] leave-one-region-out runner of spec 15.7. All are offline: they call a
 //! simulator closure and never touch the run. Every draw is a Philox stream keyed by (seed,
 //! tool, stage, index), every parallel map writes fixed slots, and every result has a
 //! [`digest`] that reproduces across runs and thread counts.
@@ -16,6 +17,8 @@ pub mod gp;
 pub mod history;
 pub mod loro;
 pub mod nelder_mead;
+pub mod nn;
+pub mod npe;
 pub mod predictive;
 pub mod regime;
 pub mod sbc;

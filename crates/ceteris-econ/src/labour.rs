@@ -1,7 +1,6 @@
 //! Employment adjustment, wage rule and the Walrasian clearing wage.
 
 use ceteris_core::real::Real;
-use ceteris_core::reduce::fixed_sum;
 
 use crate::params::EconParams;
 
@@ -72,7 +71,7 @@ pub fn clearing_wage(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -
 /// search's limit is held (zero tangents).
 pub fn clearing_wage_at<T: Real>(w_guess: f64, l_supply: T, demand: impl Fn(T) -> T) -> T {
     let (w, root) = solve(w_guess, l_supply.value(), |w| demand(T::cst(w)).value());
-    if !root {
+    if !root || !T::TANGENTS {
         return T::cst(w);
     }
     let x = libm::log(w);
@@ -157,15 +156,15 @@ fn solve(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -> (f64, bool
 
 /// L_t = prev + eta (target - prev) per enterprise; if the total exceeds `l_supply`, all are
 /// scaled down pro rata. The total is summed in fixed order.
-pub fn allocate(targets: &[f64], prev: &[f64], eta: f64, l_supply: f64, out: &mut [f64]) {
+pub fn allocate<T: Real>(targets: &[T], prev: &[T], eta: T, l_supply: T, out: &mut [T]) {
     for ((o, &t), &p) in out.iter_mut().zip(targets).zip(prev) {
         *o = p + eta * (t - p);
     }
-    let total = fixed_sum(out);
-    if total > l_supply {
+    let total = T::fixed_sum(out);
+    if total.value() > l_supply.value() {
         let scale = l_supply / total;
         for o in out.iter_mut() {
-            *o *= scale;
+            *o = *o * scale;
         }
     }
 }
