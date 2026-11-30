@@ -1,6 +1,6 @@
 # 0222. Disputed borders and neutral presentation
 
-Status: proposed
+Status: proposed; disputed-area layer, inspector field and pedia entries built (#797), for the areas disputed on 1 January 2000 (five later Natural Earth features left out, with reasons, in `crates/ceteris-pack/config/disputed_2000.toml`)
 Date: 2026-10-28
 Design sections: 2.4, 5.2, 22 (sensitive real-world content), 22.1 (Naming), 23.3; ADRs 0006, 0143, 0158, 0219
 Phase: P3 (map and pedia entries), R (review before release)

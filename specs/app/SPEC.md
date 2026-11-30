@@ -23,9 +23,9 @@ comparing runs.
 | Area | In the shell | Later |
 |---|---|---|
 | Window | winit window, Slint 1.18 on the femtovg wgpu renderer (`unstable-wgpu-30`), one wgpu device shared with the map | Multiple windows (0196, 1.x) |
-| Map | Province and county fills from `provinces.fill` and `counties.fill`, feature colour texture (0010), globe only (0250: pan rotates the sphere, north up, centre latitude clamped to 85.05 degrees; labels ranked by area on the sphere), pan and zoom, ID-buffer picking; borders from the id target and labels as Slint text (ADR 0244) | Hillshade (0137), difference maps (P3), units and arcs |
+| Map | Province and county fills from `provinces.fill` and `counties.fill`, feature colour texture (0010), globe only (0250: pan rotates the sphere, north up, centre latitude clamped to 85.05 degrees; labels ranked by area on the sphere), pan and zoom, ID-buffer picking; borders from the id target and labels as Slint text (ADR 0244); disputed areas of 2000 from `disputed.fill`, picked in every mode, dashed edge and hatch in the political mode (ADR 0222) | Hillshade (0137), difference maps (P3), units and arcs |
 | Map modes | P1: political, terrain, resources (by group), freight cost from an origin. P2: price by good, output by sector, net exports by good, wage, unemployment (econ SPEC, App) | Every later phase adds its own |
-| Panels | Mode picker, legend, inspector (province, county), province panel (markets, enterprises, pops), error banner, About with `AboutSlint` | Outliner, edit log, branch manager (P3) |
+| Panels | Mode picker, legend, inspector (province, county, disputed area with holder and claimants), province panel (markets, enterprises, pops), error banner, About with `AboutSlint` | Outliner, edit log, branch manager (P3) |
 | Time | Play, pause, step, speeds 1-5, date counting days between monthly ticks, sim-bound chip; two loops and the run-ahead ring of 0208 | Step back, fork, run to event (P3) |
 | Input | Commands through a registry; the standard keymap's Time and Map groups (0188) | Palette, vim mode, edits from the keyboard |
 | Look | 0137 token set, light and dark, shared by Slint globals and the map shader; bundled OFL fonts; UI scale 85-200% and the ramp check (0221) | Music and sound (0137) |

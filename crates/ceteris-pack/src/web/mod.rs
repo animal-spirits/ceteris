@@ -10,7 +10,7 @@ pub mod tiles;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use geo::Geometry;
+use geo::{Geometry, MultiPolygon};
 use sha2::{Digest, Sha256};
 
 use crate::geo::fills;
@@ -39,7 +39,7 @@ pub struct Written {
 
 /// `map.pmtiles`, `provinces.fill` and `counties.fill` of `layers` in `web`.
 pub fn write_layers(web: &Path, layers: &Layers) -> Result<Written, String> {
-    let mut tables = tiles::write(
+    let tables = tiles::write(
         &web.join("map.pmtiles"),
         &[
             tiles::Layer {
@@ -59,24 +59,38 @@ pub fn write_layers(web: &Path, layers: &Layers) -> Result<Written, String> {
             },
         ],
     )?;
-    let mut stats = BTreeMap::new();
+    let mut written = Written {
+        tables,
+        fills: BTreeMap::new(),
+    };
     for (name, geoms) in [
         ("provinces", &layers.provinces),
         ("counties", &layers.counties),
     ] {
-        let path = web.join(format!("{name}.fill"));
         let polygons: Vec<_> = geoms.iter().map(parts).collect();
-        stats.insert(name.to_owned(), fills::write(&path, &polygons)?);
+        written.fill(web, name, &polygons)?;
+    }
+    Ok(written)
+}
+
+impl Written {
+    /// Writes `web/<name>.fill` and records its digest and counts.
+    pub fn fill(
+        &mut self,
+        web: &Path,
+        name: &str,
+        polygons: &[MultiPolygon],
+    ) -> Result<(), String> {
+        let path = web.join(format!("{name}.fill"));
+        self.fills
+            .insert(name.to_owned(), fills::write(&path, polygons)?);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        tables.insert(
+        self.tables.insert(
             format!("web/{name}.fill"),
             crate::table::hex(Sha256::digest(bytes)),
         );
+        Ok(())
     }
-    Ok(Written {
-        tables,
-        fills: stats,
-    })
 }
 
 /// The layers of the provinces (with their country codes) and the clipped counties:
