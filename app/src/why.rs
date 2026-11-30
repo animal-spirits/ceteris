@@ -1,6 +1,120 @@
-//! W4 why panel data (ADR 0049, specs/p3/PLAN.md Branch W): the channel shares of an effect
-//! with their intervals, ranked and formatted for the panel. Inputs are the C4 attribution
-//! rows (share of the total effect per channel, with a bootstrap interval).
+//! W4 why panel (ADR 0049, specs/p3/PLAN.md Branch W): the channel shares of an effect with
+//! their intervals, run as a background job over the members, ranked and formatted for the
+//! panel.
+
+use std::cell::OnceCell;
+use std::sync::Arc;
+
+use ceteris_core::rng::Seed;
+use ceteris_econ::EconInputs;
+use ceteris_econ::EconParams;
+use ceteris_econ::channels::Channel as Shut;
+use ceteris_econ::ensemble::channel_shares;
+use ceteris_run::effects::{BOOTSTRAP_LEVEL, BOOTSTRAP_REPS, bootstrap_mean, mean};
+use ceteris_run::ensemble::register_priors;
+
+use crate::econ::{Layout, View};
+use crate::effects::{Pairing, member_error};
+use crate::modes::{Mode, series};
+
+/// The variable (a map mode), the province and the window (tick 0 to `ticks`) to explain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Request {
+    pub pairing: Pairing,
+    pub mode: Mode,
+    pub ticks: u32,
+    /// Pack provinces, and the one explained.
+    pub provinces: usize,
+    pub province: usize,
+}
+
+pub struct Why {
+    pub request: Request,
+    pub title: String,
+    pub unit: &'static str,
+    /// Mean over members of the branch's effect at `ticks`.
+    pub total: f64,
+    /// The direct part and each channel's, as shares of `total`; empty when `total` is zero.
+    pub channels: Vec<Channel>,
+}
+
+fn name(c: Shut) -> &'static str {
+    match c {
+        Shut::Prices => "prices",
+        Shut::Wages => "wages",
+        Shut::TradeShares => "trade shares",
+    }
+}
+
+/// Splits the effect of the request's branch over the channels for each member (C4 under CRN,
+/// ADR 0049), then gives each part's mean share of the mean effect with its bootstrap
+/// interval over members.
+pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Why, String> {
+    let base = (EconParams::default(), inputs.trade_params());
+    let p = &r.pairing;
+    let title = OnceCell::new();
+    let value = |w: &ceteris_econ::EconWorld| {
+        let view = View::of(w, r.ticks, &Arc::new(Layout::new(w)));
+        let s = series(r.mode, r.provinces, &view);
+        let v = s.as_ref().map_or(f64::NAN, |s| s.values[r.province]);
+        if let Some(s) = s {
+            title.get_or_init(|| (s.title, s.unit));
+        }
+        vec![v]
+    };
+    let members = p
+        .seeds
+        .iter()
+        .map(|&k| {
+            channel_shares(
+                inputs,
+                &base,
+                &register_priors(),
+                (&p.baseline_log, &p.branch_log),
+                k,
+                r.ticks,
+                value,
+            )
+            .map(|mut m| m.remove(0))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(member_error)?;
+    let (title, unit) = title.into_inner().ok_or("this map mode has no values")?;
+    let totals: Vec<f64> = members.iter().map(|m| m.total).collect();
+    if !totals.iter().all(|t| t.is_finite()) {
+        return Err(format!("{title} has no value in this province"));
+    }
+    let total = mean(&totals);
+    let mut parts: Vec<(&str, Vec<f64>)> =
+        vec![("direct", members.iter().map(|m| m.direct).collect())];
+    for (i, (c, _)) in members[0].shares.iter().enumerate() {
+        parts.push((name(*c), members.iter().map(|m| m.shares[i].1).collect()));
+    }
+    let channels = if total == 0.0 {
+        Vec::new()
+    } else {
+        parts
+            .into_iter()
+            .map(|(name, xs)| {
+                let i = bootstrap_mean(&xs, Seed(1), BOOTSTRAP_REPS, BOOTSTRAP_LEVEL);
+                let (a, b) = (i.lo / total, i.hi / total);
+                Channel {
+                    name: name.into(),
+                    share: i.mean / total,
+                    lo: a.min(b),
+                    hi: a.max(b),
+                }
+            })
+            .collect()
+    };
+    Ok(Why {
+        request: r.clone(),
+        title,
+        unit,
+        total,
+        channels,
+    })
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Channel {

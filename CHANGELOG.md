@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Why panel in the app (#204 W4)
+
+- Under a province's fan charts, "Explain this difference" splits the branch's effect on the map variable at the cursor over the channels that can be shut (prices, wages, trade shares) and the direct part, by Shapley value per member under CRN, as in `ceteris explain` (ADR 0049). The panel ranks the parts as shares of the mean effect with 90% bootstrap intervals over members and signed bars, greying a part whose interval crosses zero. It runs on its own thread; both background jobs share one load of the economy.
+
 ### Fan charts in the app (#204 W3)
 
 - With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.
