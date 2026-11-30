@@ -218,7 +218,7 @@ impl<const N: usize> Real for Dual<N> {
     }
 }
 
-/// The parameters a gradient run differentiates by (ADR 0468), by their edit-path names:
+/// The parameters a gradient run differentiates by (ADR 0472), by their edit-path names:
 /// parameter `names[j]` has tangent slot `j`. Empty in release runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seeds {
@@ -251,7 +251,7 @@ impl Seeds {
     }
 }
 
-/// Tangents of money balances in a gradient run (ADR 0467): the ledger keeps each balance in
+/// Tangents of money balances in a gradient run (ADR 0471): the ledger keeps each balance in
 /// minor units with no tangent (ADR 0096); this keeps its tangents, in numeraire units, posted
 /// with each flow. Every entry has value exactly 0, so a balance read through it keeps the
 /// ledger's value bit for bit. The rounding of a flow to minor units is held (derivative 1).
