@@ -1,13 +1,13 @@
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
-import { Action, Toggle } from "widgets.slint";
+import { Action, Pedia, Toggle } from "widgets.slint";
 import "fonts/IBMPlexSansCondensed-Regular.ttf";
 import "fonts/IBMPlexSansCondensed-SemiBold.ttf";
 import "fonts/IBMPlexMono-Regular.ttf";
 import "fonts/SourceSerif4-Regular.ttf";
 import "fonts/SourceSerif4-Semibold.ttf";
 
-export { Tokens }
+export { Tokens, Pedia }
 
 export struct MapLabel {
     text: string,
@@ -44,6 +44,11 @@ export struct SetupRow {
     manual-page: string,
     ready: bool,
     optional: bool,
+}
+
+export struct PediaLink {
+    label: string,
+    page: string,
 }
 
 component Panel inherits Rectangle {
@@ -130,6 +135,57 @@ component Inspector inherits Panel {
                     }
                 }
             }
+        }
+    }
+}
+
+// A pedia page (ADR 0158): its text, its links as buttons and its source and commit.
+component PediaPanel inherits Panel {
+    in property <string> title;
+    in property <string> body;
+    in property <string> source;
+    in property <[PediaLink]> links;
+    callback open(string);
+    callback close();
+    VerticalLayout {
+        padding: Tokens.pad;
+        spacing: Tokens.pad / 2;
+        HorizontalLayout {
+            spacing: Tokens.pad;
+            Heading {
+                text: root.title;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            Action {
+                text: "Close";
+                clicked => { root.close(); }
+            }
+        }
+        ScrollView {
+            VerticalLayout {
+                padding-right: Tokens.pad * 2;
+                spacing: Tokens.pad / 2;
+                Text {
+                    text: root.body;
+                    color: Tokens.ink;
+                    wrap: word-wrap;
+                }
+                for link in root.links: HorizontalLayout {
+                    alignment: start;
+                    Action {
+                        text: link.label;
+                        clicked => { root.open(link.page); }
+                    }
+                }
+            }
+        }
+        Text {
+            text: root.source;
+            font-family: Tokens.mono;
+            color: Tokens.ink;
+            opacity: 0.7;
+            wrap: word-wrap;
         }
     }
 }
@@ -251,14 +307,17 @@ component Branches inherits Panel {
             alignment: start;
             Action {
                 text: "Fork here";
+                term: "Fork";
                 clicked => { root.command("branch.fork " + field.text); }
             }
             Action {
                 text: "Seek";
+                term: "Seek";
                 clicked => { root.command("time.seek " + field.text); }
             }
             Action {
                 text: "Edit";
+                term: "Edit";
                 clicked => { root.command("branch.edit " + field.text); }
             }
             Action {
@@ -321,6 +380,12 @@ export component AppWindow inherits Window {
     in property <string> branch-hash;
     in property <string> branch-error;
     callback branch-command(string);
+    in-out property <bool> pedia-open;
+    in property <string> pedia-title;
+    in property <string> pedia-body;
+    in property <string> pedia-source;
+    in property <[PediaLink]> pedia-links;
+    callback pedia-page(string);
     // Index into the mode buttons; resource group 0 is all groups.
     in-out property <int> mode;
     in-out property <int> resource-group;
@@ -378,6 +443,10 @@ export component AppWindow inherits Window {
             MenuItem {
                 title: "Branches";
                 activated => { root.command("view.branches"); }
+            }
+            MenuItem {
+                title: "Pedia";
+                activated => { root.command("view.pedia"); }
             }
             for scale in [85, 100, 125, 150, 175, 200]: MenuItem {
                 title: "UI scale " + scale + "%";
@@ -454,6 +523,7 @@ export component AppWindow inherits Window {
                 alignment: start;
                 for name[k] in ["Political", "Terrain", "Resources", "Freight cost"]: Toggle {
                     text: name;
+                    term: name;
                     checkable: false;
                     checked: root.mode == k;
                     clicked => {
@@ -472,6 +542,7 @@ export component AppWindow inherits Window {
                 alignment: start;
                 for name[k] in ["Price", "Output", "Net exports", "Wage", "Unemployment"]: Toggle {
                     text: name;
+                    term: name;
                     checkable: false;
                     checked: root.mode == k + 4;
                     clicked => {
@@ -731,6 +802,34 @@ export component AppWindow inherits Window {
 
     if root.about-open: About {
         close => { root.about-open = false; }
+    }
+
+    if root.pedia-open: PediaPanel {
+        x: (parent.width - self.width) / 2;
+        y: picker-panel.y + picker-panel.height + Tokens.pad;
+        width: min(Tokens.body-size * 34, parent.width - 2 * Tokens.pad);
+        height: min(Tokens.body-size * 32, parent.height - self.y - Tokens.pad);
+        title: root.pedia-title;
+        body: root.pedia-body;
+        source: root.pedia-source;
+        links: root.pedia-links;
+        open(id) => { root.pedia-page(id); }
+        close => { root.pedia-open = false; }
+    }
+
+    // Term tooltip, above everything else.
+    property <string> tip: Pedia.tip(Pedia.hovered);
+    if root.tip != "": Panel {
+        x: max(Tokens.pad, min(Pedia.tip-x, parent.width - self.width - Tokens.pad));
+        y: Pedia.tip-y + 2px;
+        width: tip-text.preferred-width + 2 * Tokens.pad;
+        height: tip-text.preferred-height + Tokens.pad;
+        tip-text := Text {
+            x: Tokens.pad;
+            y: Tokens.pad / 2;
+            text: root.tip;
+            color: Tokens.ink;
+        }
     }
 }
 
