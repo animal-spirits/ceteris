@@ -28,3 +28,12 @@ read_by = ["crates/ceteris-pack/tests/econ_build.rs"]
 sha256 = "68766d928869de7cf3b85ead83a55152061feb8037f444a21597927f0c9f8f70"
 bytes = 886891414
 url = "https://wid.world/bulk_download/wid_all_data.zip"
+
+# ADB MRIO 62-economy table of 2000 (#500, #758): held-out IO cross-check, read only by the scorer's real-file test and the T0 io_check.
+[[file]]
+source = "adb-mrio"
+name = "ADB-MRIO-2000_Mar2022-3.xlsx"
+read_by = ["crates/ceteris-score/tests/mrio_adb.rs"]
+sha256 = "7881415a969890bc9f559ef7a62ced4a0cc1564c48c05576009d0f4223f8da24"
+bytes = 68366341
+url = "https://kidb.adb.org/download/mrio-file/4"
