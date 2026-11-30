@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### ADB MRIO held-out IO cross-check (#500)
+
+- `sources.toml` registers ADB MRIO (CC BY 3.0 IGO) as `use = "validation"`, class R: its 2000 table builds on WIOD national tables, which share supply-use tables with ICIO, so it is a cross-check, never an independent pass. `ceteris-score` reads a WIOD-layout MRIO onto the 10 goods (`mrio`), and `t0::io_check` scores the foreign share of traded-goods use (ratio check) and input coefficients (Spearman) against the pack's ICIO forms. `ceteris_pack::read::xlsx::each_row` streams a sheet whose labels are not one header row. `adb_mrio_never_calibrates` holds it out of the pack and calibration. The file is fetched and pinned owner-side; no golden moves.
+
 ### Settings file in the app (#789)
 
 - The app keeps its UI scale and the last scenario in `settings.toml` in the platform's config folder, read at start and written on each change (RFC 0389, ADRs 0457, 0458). Keys a later build adds are kept, and a bad value is named. At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the last scenario, else a new one (ADR 0459).
