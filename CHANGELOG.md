@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fan charts in the app (#204 W3)
+
+- With the difference map on, picking a province shows its fan chart: the branch (violet) and its parent (ink) as the median and the 5th to 95th percentile of the members, sampled about 48 times from tick 0 to the cursor, and beside it the paired difference with its mean and band against zero. Titles state the finding, subtitles the units, the source line the branches and member count; series are labelled directly (ADR 0137). `ceteris_econ::ensemble::run_pair_path` reads a member's outcome along the way; the hashes are those of `run_pair`.
+
 ### ADB MRIO held-out IO cross-check (#500)
 
 - `sources.toml` registers ADB MRIO (CC BY 3.0 IGO) as `use = "validation"`, class R: its 2000 table builds on WIOD national tables, which share supply-use tables with ICIO, so it is a cross-check, never an independent pass. `ceteris-score` reads a WIOD-layout MRIO onto the 10 goods (`mrio`), and `t0::io_check` scores the foreign share of traded-goods use (ratio check) and input coefficients (Spearman) against the pack's ICIO forms. `ceteris_pack::read::xlsx::each_row` streams a sheet whose labels are not one header row. `adb_mrio_never_calibrates` holds it out of the pack and calibration. The file is fetched and pinned owner-side; no golden moves.
