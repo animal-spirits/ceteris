@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### `ceteris run` for one member (#201)
+
+- `ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR` runs one member of a branch (the seed's position in the scenario's seeds), writes its `outcomes.arrow` and prints the run hash and state hash; its state matches `fetch` for the same branch and seed. Every verb of the P3 plan's F1 list is now built. An end-to-end test (new, fork, edit, ensemble, effects on the fixture) checks the tables and run hash are reproducible. ADRs 0113 and 0197 record the Arrow-IPC-only decision. No golden moves.
+
 ### About, Credits and release notices (#790)
 
 - About shows the engine version and code licence beside AboutSlint, and links a Credits screen that lists every data source of the open pack (or of every source that can feed a pack) with its licence and attribution, generated from `sources.toml` (ADR 0217).
