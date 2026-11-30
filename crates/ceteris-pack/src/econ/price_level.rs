@@ -1,5 +1,6 @@
 //! Price level p_c of each pack country, the base price of its local goods (specs/econ/SPEC.md,
-//! Price levels; ADR 0098 as amended by RFC 0282, D1, D7 and D9).
+//! Price levels; ADR 0098 as amended by RFC 0282, D1, D7 and D9), and the basis of a PWT level
+//! (RFC 0380).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -234,9 +235,47 @@ pub fn price_levels(
         .collect()
 }
 
-/// `econ_countries.arrow` price level columns: `price_level` p_c, `price_level_source`, and
-/// `price_level_imputed` where it is not PWT's.
-pub fn columns(levels: &[Level]) -> Vec<(String, ArrayRef)> {
+/// How far a PWT `i_cig` flag is from an observed benchmark: Benchmark, Interpolated,
+/// Extrapolated, then any other flag.
+fn remoteness(flag: &str) -> u8 {
+    match flag {
+        "Benchmark" => 0,
+        "Interpolated" => 1,
+        "Extrapolated" => 2,
+        _ => 3,
+    }
+}
+
+/// The basis of each PWT level (RFC 0380): PWT's `i_cig` of 2000 (`basis`) for the country's
+/// economies with a PWT level, the one furthest from a benchmark where they differ; `None` for a
+/// WDI or donor level.
+pub fn bases(
+    codes: &[String],
+    parts: &dyn Fn(&str) -> Vec<String>,
+    levels: &[Level],
+    pwt: &BTreeMap<String, f64>,
+    basis: &BTreeMap<String, String>,
+) -> Vec<Option<String>> {
+    codes
+        .iter()
+        .zip(levels)
+        .map(|(c, l)| {
+            if l.source != Source::Pwt {
+                return None;
+            }
+            parts(c)
+                .iter()
+                .filter(|p| pwt.contains_key(*p))
+                .filter_map(|p| basis.get(p))
+                .max_by_key(|f| remoteness(f))
+                .cloned()
+        })
+        .collect()
+}
+
+/// `econ_countries.arrow` price level columns: `price_level` p_c, `price_level_source`,
+/// `price_level_imputed` where it is not PWT's, and `price_level_basis` (`bases`).
+pub fn columns(levels: &[Level], bases: &[Option<String>]) -> Vec<(String, ArrayRef)> {
     vec![
         (
             "price_level".into(),
@@ -256,6 +295,10 @@ pub fn columns(levels: &[Level]) -> Vec<(String, ArrayRef)> {
             Arc::new(StringArray::from_iter_values(
                 levels.iter().map(|l| l.source.as_str()),
             )),
+        ),
+        (
+            "price_level_basis".into(),
+            Arc::new(bases.iter().map(Option::as_deref).collect::<StringArray>()),
         ),
     ]
 }

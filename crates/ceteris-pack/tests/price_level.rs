@@ -9,7 +9,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use ceteris_pack::econ::price_level::{
-    FAR_OUT, Level, Screen, Source, fences, price_levels, relative, wdi_implied,
+    FAR_OUT, Level, Screen, Source, bases, columns, fences, price_levels, relative, wdi_implied,
 };
 use ceteris_pack::read::ByYear;
 use ceteris_pack::read::people::read_pwt;
@@ -323,4 +323,41 @@ fn no_level_and_no_donor_is_an_error() {
     )
     .unwrap_err();
     assert!(err.contains("XXX"), "{err}");
+}
+
+/// RFC 0380: the basis of a PWT level is PWT's i_cig of 2000; a country of several economies
+/// takes the one furthest from a benchmark; a WDI or donor level has none.
+#[test]
+fn a_pwt_level_records_its_basis_and_others_none() {
+    let codes: Vec<String> = ["USA", "YUG", "AAA", "BBB"].map(String::from).to_vec();
+    let parts = |c: &str| match c {
+        "YUG" => vec!["SRB".to_owned(), "MNE".to_owned(), "KOS".to_owned()],
+        _ => vec![c.to_owned()],
+    };
+    let levels = [
+        level(1.0, Source::Pwt),
+        level(0.4, Source::Pwt),
+        level(0.5, Source::Pwt),
+        level(0.6, Source::Wdi),
+    ];
+    let pwt = map(&[("USA", 1.0), ("SRB", 0.4), ("MNE", 0.4), ("AAA", 0.5)]);
+    let basis: BTreeMap<String, String> = [
+        ("USA", "Benchmark"),
+        ("SRB", "Interpolated"),
+        ("MNE", "Extrapolated"),
+        // No PWT level, so its flag does not count.
+        ("KOS", "Benchmark"),
+        ("BBB", "Benchmark"),
+    ]
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .into();
+    let got = bases(&codes, &parts, &levels, &pwt, &basis);
+    assert_eq!(
+        got,
+        [Some("Benchmark"), Some("Extrapolated"), None, None].map(|b| b.map(String::from))
+    );
+    let cols = columns(&levels, &got);
+    let (name, col) = cols.last().unwrap();
+    assert_eq!(name, "price_level_basis");
+    assert_eq!(col.null_count(), 2);
 }
