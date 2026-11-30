@@ -1,3 +1,4 @@
+# One policy for the three workspaces: `scripts/check_deny.sh` runs it on the root, app/ and fuzz/.
 [graph]
 all-features = true
 
@@ -9,6 +10,7 @@ allow = [
     "BSD-3-Clause",
     "ISC",
     "Zlib",
+    "BSL-1.0",
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "MPL-2.0",
@@ -16,5 +18,49 @@ allow = [
 ]
 confidence-threshold = 0.9
 
-# CC0-1.0 is a public-domain dedication. Reached through arrow-array -> ahash -> const-random.
-exceptions = [{ allow = ["CC0-1.0"], crate = "tiny-keccak" }]
+exceptions = [
+    # CC0-1.0 is a public-domain dedication. Reached through arrow-array -> ahash -> const-random.
+    { allow = ["CC0-1.0"], crate = "tiny-keccak" },
+    # libFuzzer's NCSA licence, in fuzz/ only, never shipped.
+    { allow = ["NCSA"], crate = "libfuzzer-sys" },
+    # Slint, in app/ only, under its royalty-free desktop licence (ADRs 0088, 0217); the About
+    # screen carries `AboutSlint`. No other copyleft is admitted.
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "slint" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "slint-build" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "slint-macros" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-android-activity" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-linuxkms" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-selector" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-backend-winit" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-common" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-compiler" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-core" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-core-macros" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-renderer-femtovg" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-renderer-skia" },
+    { allow = ["LicenseRef-Slint-Royalty-free-2.0"], crate = "i-slint-renderer-software" },
+]
+
+# RustSec (#794). Every vulnerability fails; an unmaintained or unsound crate fails when the
+# workspace depends on it directly, and a yanked version always fails. An entry in `ignore`
+# needs the advisory id, the reason and the issue that removes it.
+[advisories]
+unmaintained = "workspace"
+unsound = "workspace"
+yanked = "deny"
+ignore = []
+
+# Duplicate versions are reported, not failed: most come in through arrow and wgpu and are not
+# ours to unify. A wildcard requirement fails, path dependencies inside the workspace excepted.
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+# Only crates.io. A git or other registry source needs an entry here and a reason.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
