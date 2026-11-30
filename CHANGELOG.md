@@ -8,6 +8,13 @@
 - The political mode dashes each disputed area's edge and hatches its inside; every mode picks it, and the inspector names the holder in 2000 and every claimant, with the source (ADR 0222).
 - The pedia has a page per disputed area: holder, claimants, the 2000 situation, the source and the rule the model follows (ADR 0006, ADR 0222).
 
+### High contrast, reduced motion and reduced transparency (#793)
+
+- View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0397, ADRs 0480, 0481 and 0483).
+- High contrast draws the chrome black on white with darkened accents and black rules: text at 7:1 or more, control edges at 3:1. Secondary text in the default theme is now drawn at one opacity that meets WCAG AA everywhere it appears; it was as low as 2.6:1.
+- Reduced motion recolours the map at each tick without easing between ticks; reduced transparency makes rules and hover fills opaque.
+- A test opens every panel at 100% and 200% and fails on clipped text or an unlabelled control. It found the About panel cutting off its version line at 200%: About and Credits now scale with the UI and scroll, and the map has an accessible label.
+
 ### Strings model, no-literal lint and pseudo-locale (#792)
 
 - Every user-facing string in the Slint markup comes from `app/locales/en/app.ftl` through a `Strings` global that `build.rs` generates from the Fluent file: a message is a property, or a function of its variables (ADR 0220).

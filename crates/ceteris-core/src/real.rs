@@ -281,6 +281,51 @@ impl<T: Real> BalanceTangents<T> {
     }
 }
 
+/// Tangents of goods holdings in a gradient run (ADR 0479, beside the money shadow of ADR
+/// 0473): the ledger keeps each holding as a value with no tangent; this keeps its tangents per
+/// account and good, posted with each shipment, creation and destruction, every entry of value
+/// exactly 0, so a holding read through it keeps the ledger's value bit for bit.
+#[derive(Clone, Debug)]
+pub struct GoodsTangents<T> {
+    n_goods: usize,
+    d: Vec<T>,
+}
+
+impl<T: Real> GoodsTangents<T> {
+    pub fn new(n_accounts: usize, n_goods: usize) -> Self {
+        Self {
+            n_goods,
+            d: vec![T::cst(0.0); n_accounts * n_goods],
+        }
+    }
+
+    fn at(&mut self, a: AccountId, good: usize) -> &mut T {
+        &mut self.d[a.0 as usize * self.n_goods + good]
+    }
+
+    /// Posts the tangents of `qty` of `good` shipped from `from` to `to`.
+    pub fn ship(&mut self, from: AccountId, to: AccountId, good: usize, qty: T) {
+        self.destroy(from, good, qty);
+        self.create(to, good, qty);
+    }
+
+    /// Posts the tangents of `qty` of `good` created at `a`.
+    pub fn create(&mut self, a: AccountId, good: usize, qty: T) {
+        *self.at(a, good) += qty - T::cst(qty.value());
+    }
+
+    /// Posts the tangents of `qty` of `good` destroyed at `a`.
+    pub fn destroy(&mut self, a: AccountId, good: usize, qty: T) {
+        let h = self.at(a, good);
+        *h = *h - (qty - T::cst(qty.value()));
+    }
+
+    /// The holding of `good` at `a` whose ledger value is `value`, with its tangents.
+    pub fn goods(&self, a: AccountId, good: usize, value: f64) -> T {
+        T::cst(value) + self.d[a.0 as usize * self.n_goods + good]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +384,26 @@ mod tests {
         let mut r = BalanceTangents::<f64>::new(2);
         r.transfer(a, b, 7.5);
         assert_eq!(r.balance(b, 7.25).to_bits(), 7.25f64.to_bits());
+    }
+
+    #[test]
+    fn goods_tangents_follow_shipments_and_keep_ledger_values() {
+        let (a, b) = (AccountId(0), AccountId(1));
+        let mut t = GoodsTangents::<Dual<2>>::new(2, 3);
+        let q = Dual::<2>::var(4.0, 0) * Dual::var(0.5, 1);
+        t.create(a, 2, q);
+        t.ship(a, b, 2, Dual::<2>::var(1.5, 0));
+        t.destroy(b, 2, Dual::cst(0.25));
+        let (ha, hb) = (t.goods(a, 2, 0.5), t.goods(b, 2, 1.25));
+        assert_eq!(
+            (ha.v.to_bits(), hb.v.to_bits()),
+            (0.5f64.to_bits(), 1.25f64.to_bits())
+        );
+        assert_eq!((ha.d, hb.d), ([-0.5, 4.0], [1.0, 0.0]));
+        assert_eq!(t.goods(a, 1, 3.0).d, [0.0, 0.0]);
+        let mut r = GoodsTangents::<f64>::new(2, 3);
+        r.ship(a, b, 0, 2.0);
+        assert_eq!(r.goods(b, 0, 2.0).to_bits(), 2.0f64.to_bits());
     }
 
     #[test]
