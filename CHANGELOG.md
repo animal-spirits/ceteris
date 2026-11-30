@@ -7,6 +7,10 @@
 - `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
 - `ceteris export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write `NOTICE.txt` beside their output when they read a pack: the credits of every source in the pack's lineage, and the sources that bar redistribution, whose derived initial state and input tables stay for local use (ADRs 0498, 0499). A pack built before this is credited by its manifest's sources.
 
+### Entry-exit and survey-expectation sources (#811)
+
+- Spec and sources: Census Business Dynamics Statistics, Eurostat business demography and OECD SDBS business demography are registered for firm entry and exit rates, the moment of P52 once the entry-exit kernel is wired. Survey inflation expectations become a held-out test on the 2011 to 2018 survey check, the gain being fitted to 2000 to 2010 only (RFC 0402, ADRs 0495 and 0496).
+
 ### Numbers and dates through ICU4X (#844 item 4)
 
 - Inspector values, legend numbers, byte sizes, percentages and the clock's date are formatted by ICU4X (`icu_decimal`, `icu_datetime`, compiled CLDR data) in the locale's rules through `ceteris_app::formats` (ADR 0220). The shipped `en` formats as CLDR international English (`en-001`), so dates keep the day first ("15 Mar 2000").

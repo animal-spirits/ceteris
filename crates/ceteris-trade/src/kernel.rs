@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
 
+use ceteris_core::real::Real;
 use ceteris_core::rows::Rows;
 
 use crate::goods::Goods;
@@ -170,49 +171,50 @@ pub struct Kernel {
 /// with a gateway that has access and a crossing with `k > 0` into it. Each destination
 /// combines its two parts in log space, so neither part is measured in the other's scale, and
 /// a term lost to underflow is below about 1e-308 of its part's scale, kernel factors aside.
+/// Generic over [`Real`] (ADR 0475), its derivatives those of the weights and shifts passed in.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Access {
+pub struct Access<T: Real = f64> {
     /// Origin access at each gateway, `v'_a = sum_{o in A} K_oa w_o`, in A's origin scale.
-    pub v: Vec<f64>,
+    pub v: Vec<T>,
     /// Origin shift per country, as passed in.
-    pub shift: Vec<f64>,
+    pub shift: Vec<T>,
     /// Destination shift per country, 0 for a country that no foreign country supplies.
-    pub dest_shift: Vec<f64>,
+    pub dest_shift: Vec<T>,
     /// `exp(shift_A - dest_shift_B)` at `A * n_countries + B`, at most 1: moves a crossing's
     /// terms from the origin scale of A into the destination scale of B; 0 unless a gateway of
     /// A has access and a crossing with `k > 0` into B.
-    pub carry: Vec<f64>,
+    pub carry: Vec<T>,
     /// Access of each destination gateway to every foreign origin,
     /// `u'_b = sum_a v'_a K_ab carry(A, B)`, in B's destination scale.
-    pub u: Vec<f64>,
+    pub u: Vec<T>,
     /// Home part of each destination's access, `w_d + sum_{o in B} K_od w_o`, in B's origin
     /// scale.
-    pub home: Vec<f64>,
+    pub home: Vec<T>,
     /// Abroad part of each destination's access, `sum_b K_bd u'_b`, in B's destination scale.
-    pub abroad: Vec<f64>,
+    pub abroad: Vec<T>,
     /// Whether some gateway of A with access links to B, at `A * n_countries + B`.
     linked: Vec<bool>,
 }
 
 /// A part of a destination's access below the smallest normal f64 is underflow of kernel
 /// factors, not a path.
-fn present(x: f64) -> bool {
-    x >= f64::MIN_POSITIVE
+fn present<T: Real>(x: T) -> bool {
+    x.value() >= f64::MIN_POSITIVE
 }
 
-impl Access {
+impl<T: Real> Access<T> {
     /// `ln Phi_d` of destination d of country c, relative to the scale of weight 1 at the
     /// shift 0 (`p_min^-theta` for [`crate::source::origin_weights`]); minus infinity when d
     /// reaches no active origin.
-    pub fn ln_phi(&self, d: usize, c: usize) -> f64 {
+    pub fn ln_phi(&self, d: usize, c: usize) -> T {
         let (home, abroad) = (self.home[d], self.abroad[d]);
         let (s, t) = (self.shift[c], self.dest_shift[c]);
         match (present(home), present(abroad)) {
-            (false, false) => f64::NEG_INFINITY,
-            (true, false) => s + libm::log(home),
-            (false, true) => t + libm::log(abroad),
-            (true, true) if t >= s => t + libm::log(abroad + home * libm::exp(s - t)),
-            (true, true) => s + libm::log(home + abroad * libm::exp(t - s)),
+            (false, false) => T::cst(f64::NEG_INFINITY),
+            (true, false) => s + home.ln(),
+            (false, true) => t + abroad.ln(),
+            (true, true) if t.value() >= s.value() => t + (abroad + home * (s - t).exp()).ln(),
+            (true, true) => s + (home + abroad * (t - s).exp()).ln(),
         }
     }
 
@@ -220,29 +222,35 @@ impl Access {
     /// the scale of its home part and of its abroad part; 0 for a part that is not present.
     /// Each is finite, at most `1 / f64::MIN_POSITIVE`; times a spending it can overflow, which
     /// [`crate::source::source`] handles with a binary scale.
-    pub fn reach(&self, d: usize, c: usize) -> (f64, f64) {
+    pub fn reach(&self, d: usize, c: usize) -> (T, T) {
         let (home, abroad) = (self.home[d], self.abroad[d]);
         let (s, t) = (self.shift[c], self.dest_shift[c]);
         let (on_home, on_abroad) = (present(home), present(abroad));
         // the other part in this part's scale; when exp(gap) alone overflows, a part near
         // the smallest normal f64 can still bring the product back into range
-        let cross = |x: f64, gap: f64| {
-            let e = libm::exp(gap);
+        let cross = |x: T, gap: T| {
+            let e = gap.exp();
             if e.is_finite() {
                 x * e
             } else {
-                libm::exp(libm::log(x) + gap)
+                (x.ln() + gap).exp()
             }
         };
         // only a total beyond f64 overflows: its part's share is below part / f64::MAX
-        let inv = |total: f64| if total.is_finite() { 1.0 / total } else { 0.0 };
+        let inv = |total: T| {
+            if total.is_finite() {
+                T::cst(1.0) / total
+            } else {
+                T::cst(0.0)
+            }
+        };
         let at_home = match (on_home, on_abroad) {
-            (false, _) => 0.0,
+            (false, _) => T::cst(0.0),
             (true, false) => inv(home),
             (true, true) => inv(home + cross(abroad, t - s)),
         };
         let at_abroad = match (on_abroad, on_home) {
-            (false, _) => 0.0,
+            (false, _) => T::cst(0.0),
             (true, false) => inv(abroad),
             (true, true) => inv(abroad + cross(home, s - t)),
         };
@@ -401,17 +409,24 @@ impl Kernel {
     /// `u'_b = sum_a v'_a K_ab carry(A, B)` and the two parts of
     /// `Phi_d = w_d + sum_{o in B} K_od w_o + sum_b K_bd u'_b`, home term `K_dd w_d = w_d`
     /// included.
-    pub fn origin_access_into(&self, g: usize, weight: &[f64], shift: &[f64], out: &mut Access) {
+    pub fn origin_access_into<T: Real + Send + Sync>(
+        &self,
+        g: usize,
+        weight: &[T],
+        shift: &[T],
+        out: &mut Access<T>,
+    ) {
         assert_eq!(weight.len(), self.n_provinces);
         assert_eq!(shift.len(), self.n_countries);
         let gk = self.good(g);
         let (gc, nc) = (&self.gateway_country, self.n_countries);
 
+        let zero = T::cst(0.0);
         out.v.clear();
-        out.v.resize(self.n_gateways, 0.0);
+        out.v.resize(self.n_gateways, zero);
         for (o, &w) in weight.iter().enumerate() {
             for e in gk.access.row(o) {
-                out.v[e.col as usize] += e.k * w;
+                out.v[e.col as usize] += w * e.k;
             }
         }
         let v = &out.v;
@@ -422,8 +437,8 @@ impl Kernel {
         out.linked.resize(nc * nc, false);
         let dest = &mut out.dest_shift;
         dest.clear();
-        dest.resize(nc, f64::NEG_INFINITY);
-        for (a, &ca) in gc.iter().enumerate().filter(|&(a, _)| v[a] > 0.0) {
+        dest.resize(nc, T::cst(f64::NEG_INFINITY));
+        for (a, &ca) in gc.iter().enumerate().filter(|&(a, _)| v[a].value() > 0.0) {
             let ca = usize::from(ca);
             let links = &gk.links[a * nc..][..nc];
             for (cb, _) in links.iter().enumerate().filter(|(_, l)| **l) {
@@ -431,19 +446,19 @@ impl Kernel {
                 dest[cb] = dest[cb].max(shift[ca]);
             }
         }
-        for s in dest.iter_mut().filter(|s| **s == f64::NEG_INFINITY) {
-            *s = 0.0;
+        for s in dest.iter_mut().filter(|s| s.value() == f64::NEG_INFINITY) {
+            *s = zero;
         }
         let (dest, linked) = (&out.dest_shift, &out.linked);
         out.carry.clear();
-        out.carry.resize(nc * nc, 0.0);
+        out.carry.resize(nc * nc, zero);
         out.carry
             .par_chunks_mut(nc.max(1))
             .zip(linked.par_chunks(nc.max(1)))
             .enumerate()
             .for_each(|(ca, (row, linked))| {
                 for ((x, &d), _) in row.iter_mut().zip(dest).zip(linked).filter(|(_, l)| **l) {
-                    *x = libm::exp(shift[ca] - d);
+                    *x = (shift[ca] - d).exp();
                 }
             });
         let carry = &out.carry;
@@ -452,7 +467,7 @@ impl Kernel {
         // rows feeding them, and run in parallel
         let u = &mut out.u;
         u.clear();
-        u.resize(self.n_gateways, 0.0);
+        u.resize(self.n_gateways, zero);
         u.par_iter_mut().enumerate().for_each(|(b, u)| {
             let cb = usize::from(gc[b]);
             for &(a, j) in self.crossings_by_target.column(b) {
@@ -464,7 +479,7 @@ impl Kernel {
         out.home.clear();
         out.home.extend_from_slice(weight);
         out.abroad.clear();
-        out.abroad.resize(self.n_provinces, 0.0);
+        out.abroad.resize(self.n_provinces, zero);
         out.home
             .par_iter_mut()
             .zip(out.abroad.par_iter_mut())
@@ -472,13 +487,13 @@ impl Kernel {
             .with_min_len(64)
             .for_each(|(d, (home, abroad))| {
                 for &(o, j) in self.domestic_by_destination.column(d) {
-                    *home += gk.domestic.entries[j as usize].k * weight[o as usize];
+                    *home += weight[o as usize] * gk.domestic.entries[j as usize].k;
                 }
                 *abroad = gk
                     .access
                     .row(d)
                     .iter()
-                    .map(|e| e.k * u[e.col as usize])
+                    .map(|e| u[e.col as usize] * e.k)
                     .sum();
             });
     }

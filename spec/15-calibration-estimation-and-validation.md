@@ -100,7 +100,7 @@ Accuracy comes first from how the model is fed and judged, second from targeted 
 
 **Methods (no new mechanisms)**
 
-- **Data assimilation.** During the calibration window and at every rolling origin, the simulated state is nudged toward observed data with an ensemble Kalman or particle filter (sequential Monte Carlo for ABMs, as in Lux 2018), so forecasts start from data-consistent states. Each analysis step is followed by a projection through the consistency solver (23.2), so assimilated states satisfy the invariants of 4.6.
+- **Data assimilation.** For 1.0 every rolling origin starts from its origin pack's data state, a full re-initialisation, so forecasts start from data-consistent states and no state carries over from an earlier run (ADR 0482). Sequential filtering between origins, an ensemble Kalman or particle filter (sequential Monte Carlo for ABMs, as in Lux 2018) with each analysis step projected through the consistency solver (23.2) onto the invariants of 4.6, is 1.x; it returns when the 1.0 scorecard shows a metric degrading from the 2000 to the 2005 to the 2010 origin beyond its ensemble standard error.
 - **Posterior ensembles.** Ensemble members draw parameters from the posterior, so reported uncertainty includes parameter uncertainty, not only shock noise.
 - **Model discrepancy.** Calibration includes an explicit discrepancy term (Kennedy and O'Hagan 2001) so parameters do not absorb structural error.
 - **Stacking across structural switches.** Plausible module alternatives (17.2) run side by side and are weighted by out-of-sample skill (Bayesian stacking).
@@ -115,8 +115,8 @@ Many independent, well-identified moments constrain the model better than a few 
 | Price-change frequency | target | P03a kappa1 on consumer and producer prices (PREREGISTRATION.md section 3); the frequency of posted export prices needs the posted-price layer of 8.2, not built |
 | Intertemporal marginal propensities to consume out of transfers | target | The HANK reference block (ADR 0025, #218; PREREGISTRATION.md section 6) |
 | Job-finding and separation rates | not computable | No matching in 1.0 (ADR 0177 in 1.x, RFC 0207) and no source registered |
-| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired and a source is registered |
-| Survey inflation expectations | not computable | No survey source registered; a held-out test once one is, since P45 is borrowed, not fitted |
+| Firm entry and exit rates | not computable | Target of P52 once the entry-exit kernel (ADR 0202) is wired; sources registered: Census BDS, Eurostat business demography, OECD SDBS business demography as complement (ADR 0495) |
+| Survey inflation expectations | held-out test | The Coibion-Gorodnichenko coefficient of area expectations, 2011 to 2018, inside the Philadelphia Fed and ECB SPF coefficient's 90% interval (ADR 0487); the gain is fitted to the surveys over 2000 to 2010 only (ADR 0486); report-only until P9 (ADR 0496) |
 | Exchange-rate pass-through by invoicing currency | not computable | Needs the posted-price layer of 8.2, which already drops it without the layer |
 
 **Targeted additions**
