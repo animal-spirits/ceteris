@@ -8,6 +8,8 @@ use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_geo::paths::PathCache;
 
+use crate::strings::tr;
+
 /// USD per tonne and hours from `origin` to each province.
 pub struct Costs {
     pub origin: u32,
@@ -28,12 +30,12 @@ impl Freight {
         let (outbox, results) = channel();
         std::thread::spawn(move || {
             let pack = Pack::load(&dir, &TransportParams::default())
-                .map_err(|e| format!("freight cost unavailable: {e}"))
+                .map_err(|e| tr("freight-unavailable", &[("error", &e.to_string())]))
                 .and_then(|pack| {
                     if pack.provinces.id == ids {
                         Ok(pack)
                     } else {
-                        Err("freight cost unavailable: the pack's provinces.arrow and web/provinces.json differ; rebuild the pack".into())
+                        Err(tr("freight-mismatch", &[]))
                     }
                 });
             let pack = match pack {

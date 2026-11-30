@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Rust-side app text through the strings model (#844 item 1)
+
+- Text the app builds in Rust (status lines, errors, dialogs, legends, map-mode notes, inspector rows, the Why panel, setup rows, the Credits note) comes from `app/locales/en/rust.ftl` through `ceteris_app::strings::tr`, so the pseudo-locale reaches it and a translation can replace it (ADR 0220). Worker threads format in the same locale.
+- `app/tests/strings.rs` fails on English text in a Rust literal outside the modules it names (diagnostics shown inside a localized message, the command language, key chords, OS setting keys, profiler labels, month names), on an unused message and on a `tr` id with no message. Dates and compact numbers wait for ICU4X (#844 item 4).
+
 ### Neural posterior estimation (#764)
 
 - `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0400, ADRs 0492 and 0493). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.

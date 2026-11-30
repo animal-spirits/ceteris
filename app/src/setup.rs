@@ -8,6 +8,8 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
+use crate::strings::tr;
+
 /// What the cache holds for a source; mirrors `ceteris_pack::fetch::Status`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -50,12 +52,12 @@ impl Source {
     /// One short line for the row.
     pub fn status(&self) -> String {
         match (&self.state, &self.manual) {
-            (State::Verified, _) => "ready".into(),
-            (State::Partial(done), _) => format!("resumes at {}", size(*done)),
-            (State::Wrong, Some(_)) => "wrong file, replace it".into(),
-            (State::Wrong, None) => "checksum mismatch, fetched again".into(),
-            (State::Missing, Some(_)) => "download by hand".into(),
-            (State::Missing, None) => "waiting".into(),
+            (State::Verified, _) => tr("setup-ready", &[]),
+            (State::Partial(done), _) => tr("setup-resumes", &[("size", &size(*done))]),
+            (State::Wrong, Some(_)) => tr("setup-wrong-manual", &[]),
+            (State::Wrong, None) => tr("setup-wrong", &[]),
+            (State::Missing, Some(_)) => tr("setup-status-manual", &[]),
+            (State::Missing, None) => tr("setup-waiting", &[]),
         }
     }
 }
@@ -98,11 +100,12 @@ impl Setup {
 
     pub fn disk_line(&self) -> String {
         let (need, free) = (size(self.needed()), size(self.free));
-        if self.disk_ok() {
-            format!("Needs {need}; {free} free.")
+        let id = if self.disk_ok() {
+            "setup-disk"
         } else {
-            format!("Needs {need} but only {free} is free. Free some space to continue.")
-        }
+            "setup-disk-short"
+        };
+        tr(id, &[("need", &need), ("free", &free)])
     }
 
     /// A pack of another format rebuilds from the cached sources, without downloading again. A
@@ -111,10 +114,7 @@ impl Setup {
         let found = self.schema.found.as_ref()?;
         (*found != self.schema.needed).then(|| {
             let mins = self.rebuild_secs.div_ceil(60);
-            format!(
-                "The pack on disk predates this version. It will be rebuilt from the cached \
-                 sources, with no new download, in about {mins} min."
-            )
+            tr("setup-rebuild", &[("minutes", &mins.to_string())])
         })
     }
 
@@ -148,9 +148,9 @@ impl Setup {
         {
             let _ = write!(expected, "\n{} ({})", s.name, size(s.bytes));
         }
-        Err(format!(
-            "Not one of the expected files (got {}). Still expected:{expected}",
-            size(bytes)
+        Err(tr(
+            "setup-unexpected",
+            &[("got", &size(bytes)), ("expected", &expected)],
         ))
     }
 }
