@@ -175,7 +175,7 @@ component Credits inherits Panel {
         Text {
             text: root.note;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             wrap: word-wrap;
         }
         ScrollView {
@@ -195,7 +195,7 @@ component Credits inherits Panel {
                     Text {
                         text: row.provider + ", " + row.licence;
                         color: Tokens.ink;
-                        opacity: 0.7;
+                        opacity: Tokens.muted;
                         wrap: word-wrap;
                     }
                     Text {
@@ -225,7 +225,7 @@ component FanChart inherits VerticalLayout {
     Text {
         text: root.figure.subtitle;
         color: Tokens.ink;
-        opacity: 0.7;
+        opacity: Tokens.muted;
         wrap: word-wrap;
     }
     Rectangle {
@@ -284,7 +284,7 @@ component FanChart inherits VerticalLayout {
             text: label.text;
             font-family: Tokens.mono;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             horizontal-alignment: right;
         }
         Text {
@@ -309,19 +309,19 @@ component FanChart inherits VerticalLayout {
         Text {
             text: root.figure.start;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
         }
         Text {
             text: root.figure.end;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             horizontal-alignment: right;
         }
     }
     Text {
         text: root.figure.source;
         color: Tokens.ink;
-        opacity: 0.55;
+        opacity: Tokens.muted;
         wrap: word-wrap;
     }
 }
@@ -361,7 +361,7 @@ component Inspector inherits Panel {
                     Text {
                         text: row.key;
                         color: Tokens.ink;
-                        opacity: row.heading ? 1 : 0.7;
+                        opacity: row.heading ? 1 : Tokens.muted;
                         font-weight: row.heading ? 600 : 400;
                         wrap: word-wrap;
                         width: root.width * (row.heading ? 0.85 : 0.35);
@@ -396,7 +396,7 @@ component Inspector inherits Panel {
                     if root.why-note != "": Text {
                         text: root.why-note;
                         color: Tokens.ink;
-                        opacity: 0.7;
+                        opacity: Tokens.muted;
                         wrap: word-wrap;
                     }
                     for line in root.why-lines: VerticalLayout {
@@ -405,7 +405,7 @@ component Inspector inherits Panel {
                             text: line.text;
                             font-family: Tokens.mono;
                             color: Tokens.ink;
-                            opacity: line.uncertain ? 0.6 : 1;
+                            opacity: line.uncertain ? Tokens.muted : 1;
                         }
                         Rectangle {
                             height: Tokens.pad * 0.75;
@@ -472,7 +472,7 @@ component PediaPanel inherits Panel {
             text: root.source;
             font-family: Tokens.mono;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             wrap: word-wrap;
         }
     }
@@ -514,7 +514,7 @@ component Branches inherits Panel {
             text: root.hash;
             font-family: Tokens.mono;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             overflow: elide;
         }
         if root.error != "": Text {
@@ -528,7 +528,7 @@ component Branches inherits Panel {
             VerticalLayout {
                 for row in root.rows: Rectangle {
                     height: Tokens.body-size * 1.8;
-                    background: row.current ? Tokens.fork : touch.has-hover ? Tokens.rule : transparent;
+                    background: row.current ? Tokens.fork : touch.has-hover ? Tokens.hover : transparent;
                     accessible-role: button;
                     accessible-label: row.id;
                     accessible-action-default => { touch.clicked(); }
@@ -545,7 +545,7 @@ component Branches inherits Panel {
                             text: row.label;
                             font-family: Tokens.mono;
                             color: row.current ? Tokens.paper : Tokens.ink;
-                            opacity: 0.8;
+                            opacity: Tokens.muted;
                             vertical-alignment: center;
                             overflow: elide;
                         }
@@ -565,7 +565,7 @@ component Branches inherits Panel {
                 x: Tokens.pad / 2;
                 text: "id or tick; Enter sends a registry line";
                 color: Tokens.ink;
-                opacity: 0.45;
+                opacity: Tokens.muted;
                 vertical-alignment: center;
                 visible: field.text == "";
             }
@@ -628,7 +628,7 @@ component Branches inherits Panel {
                 if root.log.length == 0: Text {
                     text: "no edits on this branch";
                     color: Tokens.ink;
-                    opacity: 0.7;
+                    opacity: Tokens.muted;
                 }
             }
         }
@@ -708,6 +708,8 @@ export component AppWindow inherits Window {
     callback counties(bool);
     callback mode-changed();
     callback ui-scale(float);
+    // An accessibility flag the View menu changed, by its settings key (RFC 0395).
+    callback accessibility(string, bool);
     callback dismiss-error();
     callback dismiss-halt();
     callback open-bundle();
@@ -784,6 +786,24 @@ export component AppWindow inherits Window {
             for scale in [85, 100, 125, 150, 175, 200]: MenuItem {
                 title: "UI scale " + scale + "%";
                 activated => { root.ui-scale(scale / 100); }
+            }
+            MenuItem {
+                title: "High Contrast";
+                checkable: true;
+                checked <=> Tokens.high-contrast;
+                activated => { root.accessibility("high_contrast", self.checked); }
+            }
+            MenuItem {
+                title: "Reduce Motion";
+                checkable: true;
+                checked <=> Tokens.reduced-motion;
+                activated => { root.accessibility("reduced_motion", self.checked); }
+            }
+            MenuItem {
+                title: "Reduce Transparency";
+                checkable: true;
+                checked <=> Tokens.reduced-transparency;
+                activated => { root.accessibility("reduced_transparency", self.checked); }
             }
         }
     }
@@ -956,7 +976,7 @@ export component AppWindow inherits Window {
                 text: root.running ? "tick " + root.tick : "";
                 font-family: Tokens.mono;
                 color: Tokens.ink;
-                opacity: 0.7;
+                opacity: Tokens.muted;
                 vertical-alignment: center;
             }
             if root.sim-bound: Rectangle {
@@ -1029,7 +1049,7 @@ export component AppWindow inherits Window {
             width: parent.width - 2 * Tokens.pad;
             text: root.legend-note;
             color: Tokens.ink;
-            opacity: 0.7;
+            opacity: Tokens.muted;
             wrap: word-wrap;
         }
     }
@@ -1249,7 +1269,7 @@ export component SetupWindow inherits Window {
                             Text {
                                 text: row.licence + (row.optional ? ", optional upgrade" : "");
                                 color: Tokens.ink;
-                                opacity: 0.7;
+                                opacity: Tokens.muted;
                                 overflow: elide;
                             }
                         }

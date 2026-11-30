@@ -1,6 +1,6 @@
 ## 20. Interface and Visualization
 
-The interface is a Paradox-style map with time controls, plus two things Paradox games lack: a branch manager for comparing histories and an explainer that decomposes any number into its causes. 1.0 has one neutral chrome; narration, country flavour and seat chrome come after 1.0 (ADR 0240).
+The interface is a Paradox-style map with time controls, plus two things Paradox games lack: a branch manager for comparing histories and an explainer that decomposes any number into its causes. 1.0 has one neutral chrome; narration, country flavour and seat chrome come after 1.0 (ADR 0240). The chrome has a high-contrast set meeting WCAG 2.2 AA with margin (ADR 0479); high contrast, reduced motion and reduced transparency follow the OS and can be set in View (ADR 0480); reduced motion stops the map's ease between ticks and reduced transparency makes rules and hover fills opaque, while chart bands keep their overlap (ADR 0481).
 
 ### 20.1 Map modes
 

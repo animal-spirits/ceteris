@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use ceteris_app::a11y;
 use ceteris_app::bench::Bench;
 use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
@@ -752,12 +753,16 @@ impl State {
         if crossed && self.selected.is_some() {
             self.inspect(app);
         }
-        self.style.mix =
-            if self.mode.moves() && self.next.is_some() && self.difference(app).is_none() {
-                self.clock.fraction as f32
-            } else {
-                0.0
-            };
+        // Reduced motion (RFC 0395): the map recolours at the tick, with no ease between ticks.
+        self.style.mix = if self.mode.moves()
+            && self.next.is_some()
+            && self.difference(app).is_none()
+            && !app.global::<Tokens>().get_reduced_motion()
+        {
+            self.clock.fraction as f32
+        } else {
+            0.0
+        };
         let ready = self.current.is_some();
         app.set_running(ready);
         let date = if ready {
@@ -1348,6 +1353,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(Err(e)) => app.set_error(e.into()),
         _ => {}
     }
+    let (flags, errors) = a11y::Flags::resolve(a11y::from_os(), state.borrow().settings.as_ref());
+    let tokens = app.global::<Tokens>();
+    tokens.set_high_contrast(flags.high_contrast);
+    tokens.set_reduced_motion(flags.reduced_motion);
+    tokens.set_reduced_transparency(flags.reduced_transparency);
+    if !errors.is_empty() {
+        app.set_error(errors.join("; ").into());
+    }
     state.borrow_mut().paint(&app);
 
     let s = state.clone();
@@ -1451,6 +1464,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .settings
             .as_mut()
             .map(|t| t.set_ui_scale(f64::from(scale)))
+        {
+            app.set_error(format!("settings: {e}").into());
+        }
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_accessibility(move |key, on| {
+        let Some(app) = weak.upgrade() else { return };
+        app.window().request_redraw();
+        if let Some(Err(e)) = s
+            .borrow_mut()
+            .settings
+            .as_mut()
+            .map(|t| t.set_flag(&key, on))
         {
             app.set_error(format!("settings: {e}").into());
         }

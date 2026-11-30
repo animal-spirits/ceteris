@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### High contrast, reduced motion and reduced transparency (#793)
+
+- View has High Contrast, Reduce Motion and Reduce Transparency. Each follows the OS at start (macOS universal access, GNOME) and a value set in View is kept in the settings file (RFC 0395, ADRs 0479 to 0481).
+- High contrast draws the chrome black on white with darkened accents and black rules: text at 7:1 or more, control edges at 3:1. Secondary text in the default theme is now drawn at one opacity that meets WCAG AA everywhere it appears; it was as low as 2.6:1.
+- Reduced motion recolours the map at each tick without easing between ticks; reduced transparency makes rules and hover fills opaque.
+
 ### `ceteris run` for one member (#201)
 
 - `ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR` runs one member of a branch (the seed's position in the scenario's seeds), writes its `outcomes.arrow` and prints the run hash and state hash; its state matches `fetch` for the same branch and seed. Every verb of the P3 plan's F1 list is now built. An end-to-end test (new, fork, edit, ensemble, effects on the fixture) checks the tables and run hash are reproducible. ADRs 0113 and 0197 record the Arrow-IPC-only decision. No golden moves.

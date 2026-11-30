@@ -1,12 +1,21 @@
-// Modern Atlas tokens (ADR 0137), shared with the map shader through `src/tokens.rs`.
-// Light (paper) theme; the dark (slate) set arrives with the panels.
+// Modern Atlas tokens (ADR 0137), shared with the map shader through `src/tokens.rs`, which
+// holds the same palettes and tests them against WCAG 2.2 AA. Light (paper) theme; the dark
+// (slate) set arrives with the panels. Each colour reads `high contrast ? HC : default`; `rule`
+// and `hover` add the opaque colour reduced transparency uses between the two.
 export global Tokens {
-    out property <color> paper: #EDEFEA;
-    out property <color> ink: #1C292F;
-    out property <color> sea: #BCD1DB;
-    out property <color> rule: #1C292F33;
-    out property <color> edit: #AE2459;
-    out property <color> fork: #5E45A3;
+    // Accessibility flags (RFC 0395): from the OS at start, overridable in View, persisted.
+    in-out property <bool> high-contrast;
+    in-out property <bool> reduced-motion;
+    in-out property <bool> reduced-transparency;
+    out property <color> paper: high-contrast ? #FFFFFF : #EDEFEA;
+    out property <color> ink: high-contrast ? #000000 : #1C292F;
+    out property <color> sea: high-contrast ? #FFFFFF : #BCD1DB;
+    out property <color> rule: high-contrast ? #000000 : reduced-transparency ? #C3C7C5 : #1C292F33;
+    out property <color> hover: high-contrast ? #D6D6D6 : reduced-transparency ? #C3C7C5 : #1C292F33;
+    out property <color> edit: high-contrast ? #8C1A45 : #AE2459;
+    out property <color> fork: high-contrast ? #45307F : #5E45A3;
+    // Opacity of secondary text: AA on paper, sea, hover and fork at the default.
+    out property <float> muted: high-contrast ? 1 : 0.8;
     out property <length> hairline: 1px;
     // UI scale, 0.85 to 2 (ADR 0221); body text never below 11px at 1.
     in-out property <float> scale: 1;

@@ -75,6 +75,22 @@ impl Settings {
         self.set("last_scenario", toml::Value::String(text.into()))
     }
 
+    /// An on-off setting, such as the accessibility flags of RFC 0395; none if unset.
+    pub fn flag(&self, key: &str) -> Result<Option<bool>, String> {
+        match self.table.get(key) {
+            None => Ok(None),
+            Some(toml::Value::Boolean(on)) => Ok(Some(*on)),
+            Some(v) => Err(format!(
+                "{}: {key} is {v}, not true or false",
+                self.path.display()
+            )),
+        }
+    }
+
+    pub fn set_flag(&mut self, key: &str, on: bool) -> Result<(), String> {
+        self.set(key, toml::Value::Boolean(on))
+    }
+
     fn set(&mut self, key: &str, value: toml::Value) -> Result<(), String> {
         if self.table.get(key) == Some(&value) {
             return Ok(());
