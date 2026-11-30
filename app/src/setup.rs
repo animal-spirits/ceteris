@@ -60,11 +60,12 @@ impl Source {
     }
 }
 
-/// The pack schema the app needs against the one on disk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The pack format the app reads against the one on disk (`ceteris_geo::pack::PACK_FORMAT`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Schema {
-    pub needed: u32,
-    pub found: Option<u32>,
+    pub needed: String,
+    /// None when no pack is on disk.
+    pub found: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,9 +105,11 @@ impl Setup {
         }
     }
 
-    /// A schema mismatch rebuilds from the cached sources, without downloading again.
+    /// A pack of another format rebuilds from the cached sources, without downloading again. A
+    /// first run, with no pack on disk, has nothing to rebuild.
     pub fn rebuild_notice(&self) -> Option<String> {
-        (self.schema.found != Some(self.schema.needed)).then(|| {
+        let found = self.schema.found.as_ref()?;
+        (*found != self.schema.needed).then(|| {
             let mins = self.rebuild_secs.div_ceil(60);
             format!(
                 "The pack on disk predates this version. It will be rebuilt from the cached \
@@ -154,8 +157,8 @@ impl Setup {
 
 impl Setup {
     /// The cache state of every pack source under `root` (the repository), with the disk free where
-    /// the cache lives. `pack_built` tells whether a pack of the current schema is on disk.
-    pub fn load(root: &Path, pack_built: bool) -> Result<Self, String> {
+    /// the cache lives. `found` is the format of the pack on disk, if there is one.
+    pub fn load(root: &Path, found: Option<String>) -> Result<Self, String> {
         use ceteris_pack::fetch::{self, Status};
         let cache = root.join(fetch::CACHE_DIR);
         std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
@@ -191,8 +194,8 @@ impl Setup {
             free: ceteris_pack::setup::free_bytes(&cache)?,
             build_bytes: ceteris_pack::setup::BUILD_BYTES,
             schema: Schema {
-                needed: 1,
-                found: pack_built.then_some(1),
+                needed: ceteris_geo::pack::PACK_FORMAT.into(),
+                found,
             },
             rebuild_secs: 540,
         })
@@ -280,8 +283,8 @@ pub fn fixture() -> Setup {
         free: 50_000_000_000,
         build_bytes: 3_000_000_000,
         schema: Schema {
-            needed: 3,
-            found: Some(2),
+            needed: "3".into(),
+            found: Some("2".into()),
         },
         rebuild_secs: 540,
     }
@@ -294,11 +297,12 @@ mod tests {
     #[test]
     fn load_reads_the_repository_sources_and_the_cache() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let s = Setup::load(&root, false).unwrap();
+        let s = Setup::load(&root, None).unwrap();
         assert!(!s.sources.is_empty());
         assert!(s.sources.iter().any(|r| !r.licence.is_empty()));
         assert!(s.free > 0);
-        assert!(s.rebuild_notice().is_some());
+        assert_eq!(s.schema.needed, ceteris_geo::pack::PACK_FORMAT);
+        assert_eq!(s.rebuild_notice(), None);
     }
 
     #[test]
@@ -330,10 +334,14 @@ mod tests {
     fn schema_mismatch_announces_a_rebuild_with_its_duration() {
         let mut s = fixture();
         assert!(s.rebuild_notice().unwrap().contains("about 9 min"));
-        s.schema.found = Some(s.schema.needed);
+        s.schema.found = Some(s.schema.needed.clone());
         assert_eq!(s.rebuild_notice(), None);
-        s.schema.found = None;
+        // A pack older than the format field reads as "".
+        s.schema.found = Some(String::new());
         assert!(s.rebuild_notice().is_some());
+        // A first run has no pack to rebuild.
+        s.schema.found = None;
+        assert_eq!(s.rebuild_notice(), None);
     }
 
     #[test]

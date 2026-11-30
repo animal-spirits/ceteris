@@ -417,6 +417,22 @@ fn profile_problems(source: &Table, profile: Profile) -> Vec<String> {
     found
 }
 
+/// Sources whose pinned files the release archive may carry (ADR 0215 `mirror_ok`): bundled whole
+/// (`policy = "bundle"`) with nothing the release profile objects to.
+pub fn mirror_ok(root: &Path) -> Result<BTreeSet<String>, String> {
+    let manifest = read_table(&root.join(CONFIG_DIR).join("sources.toml"))?;
+    Ok(manifest
+        .get("source")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_table)
+        .filter(|s| text(s, "policy") == Some("bundle"))
+        .filter(|s| profile_problems(s, Profile::Release).is_empty())
+        .filter_map(|s| text(s, "id").map(str::to_owned))
+        .collect())
+}
+
 /// Source ids named by a built or subset pack's `manifest.json`.
 pub fn manifest_sources(pack: &Path) -> Result<BTreeSet<String>, String> {
     let path = pack.join("manifest.json");

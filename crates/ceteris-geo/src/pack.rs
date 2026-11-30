@@ -44,6 +44,20 @@ pub fn read_table(path: &Path) -> Result<RecordBatch, PackError> {
     }
 }
 
+/// The `pack_format` the pack in `dir` was built with, read from the provinces table's schema;
+/// empty for a pack older than the field.
+pub fn format_of(dir: &Path) -> Result<String, PackError> {
+    let path = dir.join("provinces.arrow");
+    let file = File::open(&path).map_err(|e| err(format!("{}: {e}", path.display())))?;
+    let reader = FileReader::try_new(file, None).map_err(err)?;
+    Ok(reader
+        .schema()
+        .metadata()
+        .get("pack_format")
+        .cloned()
+        .unwrap_or_default())
+}
+
 fn column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a dyn Array, PackError> {
     batch
         .column_by_name(name)
@@ -128,18 +142,13 @@ pub struct Pack {
 
 impl Pack {
     pub fn load(dir: &Path, params: &TransportParams) -> Result<Self, PackError> {
-        let p = read_table(&dir.join("provinces.arrow"))?;
-        let format = p
-            .schema()
-            .metadata()
-            .get("pack_format")
-            .cloned()
-            .unwrap_or_default();
+        let format = format_of(dir)?;
         if format != PACK_FORMAT {
             return Err(err(format!(
                 "pack format '{format}', expected '{PACK_FORMAT}'; rebuild the pack"
             )));
         }
+        let p = read_table(&dir.join("provinces.arrow"))?;
         let provinces = Provinces {
             id: strings(&p, "id")?,
             name: strings(&p, "name")?,
