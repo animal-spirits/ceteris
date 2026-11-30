@@ -123,13 +123,14 @@ pub const TEXTS: [(&str, &str); 4] = [
 ];
 
 /// The licences whose standard texts cover `expr`: every id of an `AND`, the first preferred id
-/// of an `OR`; `None` when a text is missing or the expression mixes the two.
+/// of an `OR` (or of cargo's older `A/B`); `None` when a text is missing or the expression mixes
+/// the two.
 pub fn standard(expr: &str) -> Option<Vec<&'static str>> {
-    if expr.contains(" AND ") && expr.contains(" OR ") {
+    if expr.contains(" AND ") && (expr.contains(" OR ") || expr.contains('/')) {
         return None;
     }
     let ids = |e: &str| -> Vec<String> {
-        e.split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+        e.split(|c: char| c.is_whitespace() || "()/".contains(c))
             .filter(|t| !t.is_empty() && !["OR", "AND", "WITH"].contains(t))
             .map(str::to_owned)
             .collect()
@@ -282,6 +283,7 @@ mod tests {
     #[test]
     fn a_package_without_files_gets_its_preferred_standard_text() {
         assert_eq!(standard("Zlib OR Apache-2.0 OR MIT"), Some(vec!["MIT"]));
+        assert_eq!(standard("Apache-2.0/MIT"), Some(vec!["MIT"]));
         assert_eq!(
             standard("GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0"),
             Some(vec!["LicenseRef-Slint-Royalty-free-2.0"])

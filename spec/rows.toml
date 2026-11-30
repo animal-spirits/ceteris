@@ -2272,6 +2272,10 @@ topic = "[The float state of the econ world and the trade markets is generic ove
 sections = "15.2"
 
 [[entry]]
+rows = "0479"
+topic = "[Goods holdings, which the ledger keeps as values with no tangent, carry a tangent shadow per account and good, posted with each shipment, creation and destruction](../rfcs/0395-goods-tangents.md)"
+sections = "15.2"
+[[entry]]
 rows = "0476"
 topic = "[The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md)"
 sections = "15.7, 21.1"

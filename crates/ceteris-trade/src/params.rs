@@ -1,6 +1,7 @@
 //! Trade parameters with their register IDs (`specs/trade/SPEC.md`, Parameters).
 
 use crate::goods::{Goods, p2};
+use ceteris_core::real::Real;
 
 /// Theta classes of P01 (ADR 0023, Amendment 2026-10-29).
 pub const N_CLASSES: usize = 5;
@@ -344,9 +345,11 @@ impl TradeParams {
     /// 0280): s_g D max(0, 1 + pi / (zeta (k + delta))), the cover at which ADR 0091's expected
     /// net return pi + (k + delta)(z^-zeta - 1) is zero, to first order in pi (Working 1949). At
     /// pi = 0 it is P02 cover; with no buyers it is 0.
-    pub fn storage_target(&self, g: usize, d: f64, pi: f64) -> f64 {
+    pub fn storage_target<T: Real>(&self, g: usize, d: T, pi: T) -> T {
         let carry = self.storage_cost[g] + self.storage_loss[g];
-        self.coverage[g] * d * (1.0 + pi / (self.convenience[g] * carry)).max(0.0)
+        T::cst(self.coverage[g])
+            * d
+            * (T::cst(1.0) + pi / T::cst(self.convenience[g] * carry)).max(T::cst(0.0))
     }
 
     /// The price step clip of good `g`: P151 for storable commodities, else P03c.
