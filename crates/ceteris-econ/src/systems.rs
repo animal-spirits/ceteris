@@ -20,6 +20,7 @@ use rayon::prelude::*;
 
 use ceteris_core::entity::EntityId;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
+use ceteris_core::real::Real;
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::{Cadence, Ctx, Schedule, SystemDef, SystemId};
@@ -1825,8 +1826,13 @@ pub fn reprice(w: &mut EconWorld) {
         w.update_expectation();
         return;
     }
-    w.markets
-        .reprice(&w.trade, &w.layout.price_gain, w.expected_inflation);
+    reprice_rule(w);
+}
+
+/// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]).
+pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
+    let gain = T::csts(&w.layout.price_gain);
+    w.markets.reprice(&w.trade, &gain, w.expected_inflation);
     w.update_expectation();
 }
 
@@ -2886,5 +2892,76 @@ mod tests {
     fn largest_takes_the_first_maximum() {
         assert_eq!(largest([0.0, 2.0, 1.0, 2.0].into_iter()), Some(1));
         assert_eq!(largest([0.0, -1.0].into_iter()), None);
+    }
+
+    /// T4 on a lifted world (ADR 0475): the Dual values equal the f64 run bit for bit, and the
+    /// tangents of every posted price and of expected inflation, seeded in expected inflation
+    /// and in one market's supply, match central differences.
+    #[test]
+    fn dual_gradients_of_repricing_match_central_differences() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_core::real::Dual;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        let mut sim = EconWorld::sim(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world().clone();
+        let at = |cell: usize, pi: f64, q: f64| {
+            let mut f = w.clone();
+            f.expected_inflation = pi;
+            f.markets.supply[cell] = q;
+            reprice_rule(&mut f);
+            let mut out = f.markets.price.clone();
+            out.push(f.expected_inflation);
+            out
+        };
+        let pi = w.expected_inflation;
+        // an active market whose price its supply moves (no binding clip)
+        let cell = (0..w.markets.price.len())
+            .find(|&i| {
+                let q = w.markets.supply[i];
+                w.markets.active[i] && q > 0.0 && at(i, pi, q * 1.01)[i] != at(i, pi, q)[i]
+            })
+            .expect("an active market whose price its supply moves");
+        let at = |pi: f64, q: f64| at(cell, pi, q);
+        let q = w.markets.supply[cell];
+        let mut d = w.lift::<Dual<2>>();
+        d.expected_inflation = Dual::var(pi, 0);
+        d.markets.supply[cell] = Dual::var(q, 1);
+        reprice_rule(&mut d);
+        let mut dual = d.markets.price.clone();
+        dual.push(d.expected_inflation);
+        let base = at(pi, q);
+        for (x, y) in dual.iter().zip(&base) {
+            assert_eq!(x.v.to_bits(), y.to_bits());
+        }
+        let (h0, h1) = (1e-6, 1e-6 * q);
+        let (up0, dn0) = (at(pi + h0, q), at(pi - h0, q));
+        let (up1, dn1) = (at(pi, q + h1), at(pi, q - h1));
+        let mut moved = 0;
+        for (i, x) in dual.iter().enumerate() {
+            let fd = [
+                (up0[i] - dn0[i]) / (2.0 * h0),
+                (up1[i] - dn1[i]) / (2.0 * h1),
+            ];
+            for (j, (&t, f)) in x.d.iter().zip(fd).enumerate() {
+                assert!(
+                    (t - f).abs() <= 1e-6 * (1.0 + f.abs()),
+                    "output {i} slot {j}: dual {t} fd {f}"
+                );
+            }
+            moved += usize::from(x.d[1] != 0.0);
+        }
+        assert!(
+            dual[cell].d[1] != 0.0,
+            "the seeded market's price moves with its supply"
+        );
+        assert!(moved >= 1 && dual[cell].d[0] != 0.0);
     }
 }
