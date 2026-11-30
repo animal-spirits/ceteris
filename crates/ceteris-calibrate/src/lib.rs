@@ -24,6 +24,7 @@ pub mod rho;
 pub mod rho_panel;
 pub mod run_log;
 pub mod shock;
+pub mod speed_shocks;
 pub mod speeds;
 pub mod stability;
 pub mod steady;
