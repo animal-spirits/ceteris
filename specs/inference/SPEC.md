@@ -110,7 +110,13 @@ with a SHA-256 digest of their floats.
   (`local::fill_tangents`): each fill strictly between 0 and 1 is tight (its users' uncovered
   need equals the output left for it, within `local::TIGHT`), and a singular Jacobian holds
   the fills. A gradient run refuses a fill that stops above its balance (#854). A wage bill's
-  split among pops carries tangents in proportion to effective labour.
+  split among pops carries tangents in proportion to effective labour. The price index
+  refresh, E3 demand and its credit scaling, T2 sourcing, T3 clearing, T2b dispatch with the
+  sales payout, and E4 distribution are generic: each good's or province's task records its
+  money and goods tangents (`world::Post`) and posts them after the ledger, in task order. A
+  split of a rounded total into parts (gateway legs, pools, transfers, the write-off) gives
+  each part the tangent of total times weight over the weights' sum, its rounding held, the
+  carriers kept in numeraire values since a product's tangent reads its factors' values.
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
