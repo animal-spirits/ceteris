@@ -179,7 +179,8 @@ fn pack(dir: &Path) {
         r#"{"pack_format":3,"year":2000,"sources":[
             {"source":"baci","name":"b.zip","sha256":"1"},
             {"source":"epr-v1","name":"e.zip","sha256":"2"},
-            {"source":"exiobase-3","name":"x.zip","sha256":"3"}]}"#,
+            {"source":"exiobase-3","name":"x.zip","sha256":"3"}],
+            "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"]}}"#,
     )
     .unwrap();
 }
@@ -317,6 +318,19 @@ fn manifest_excludes_share_alike_and_validation_sources() {
     assert_eq!(
         m["excluded_sources"],
         serde_json::json!(["epr-v1", "exiobase-3"])
+    );
+    // every table keeps its lineage less the excluded sources; one the subset adds takes the
+    // whole input pack's (ADR 0213)
+    let lineage = m["lineage"].as_object().unwrap();
+    let tables = m["tables"].as_object().unwrap();
+    assert_eq!(
+        lineage.keys().collect::<Vec<_>>(),
+        tables.keys().collect::<Vec<_>>()
+    );
+    assert!(
+        lineage
+            .values()
+            .all(|ids| ids == &serde_json::json!(["baci"]))
     );
 }
 
