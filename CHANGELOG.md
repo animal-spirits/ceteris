@@ -8,6 +8,11 @@
 - A process-wide panic hook logs every panic; one on any thread but the sim's writes a repro bundle and prints its folder and the prefilled issue URL, so a UI or GPU thread panic is no longer lost. Sim-thread panics stay halts the window shows.
 - Every bundle now adds `build` (engine id), `pack-hash` (SHA-256 of the pack's `manifest.json`), the scenario file named by `CETERIS_SCENARIO` as `scenario.toml`, and `log-tail.txt` (last 200 lines). `ceteris replay` ignores the new keys, so bundles stay version 1.
 
+### Good-level tariffs for the direct theta per class (#806)
+
+- `ceteris gravity` fits theta per class by one pooled PPML with directed-pair effects on good-level applied tariffs from MAcMap-HS6 2001 when the cache holds `macmap-hs6-2001.csv`; without it the two-group tariffs read the agreement effect as theta (#241), so a stop rule fires and nothing is written (RFC 0405, ADRs 0503 to 0505). The tariffs are non-commercial and stay out of the pack; the estimate is a research one, fetched and run owner-side.
+- Sources: CEPII MAcMap-HS6 registered (fetch only, closed-source-only).
+
 ### WDI files re-pinned (#869)
 
 - `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
