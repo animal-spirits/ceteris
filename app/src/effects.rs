@@ -119,6 +119,14 @@ pub fn fans(
         .collect()
 }
 
+/// A member's failure in words.
+pub fn member_error(e: MemberError) -> String {
+    match e {
+        MemberError::Edit(e) => e.to_string(),
+        MemberError::Invariant(v) => v.to_string(),
+    }
+}
+
 /// Runs a request over `inputs` with the parameters the app's worlds use.
 pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
     let base = (EconParams::default(), inputs.trade_params());
@@ -137,10 +145,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
         (r.ticks, r.ticks.div_ceil(SAMPLES)),
         values,
     )
-    .map_err(|e| match e {
-        MemberError::Edit(e) => e.to_string(),
-        MemberError::Invariant(v) => v.to_string(),
-    })?;
+    .map_err(member_error)?;
     type Path = Vec<(u32, Vec<f64>)>;
     type Outcome = Vec<(u32, Option<(String, &'static str, Vec<f64>)>)>;
     let mut take = |members: Vec<Member<Outcome>>| {
@@ -174,7 +179,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
     })
 }
 
-fn signed(x: f64) -> String {
+pub fn signed(x: f64) -> String {
     let s = fmt(x);
     if x > 0.0 { format!("+{s}") } else { s }
 }
@@ -214,29 +219,28 @@ pub fn rows(d: &Diff, p: usize) -> Vec<Row> {
     ]
 }
 
-/// The job's thread: it builds its inputs once, then runs the newest request waiting, so a
-/// request overtaken by another while it waits is never run.
-pub struct Job {
-    requests: Sender<Request>,
-    results: Receiver<Result<Diff, String>>,
+/// A background job: its thread builds its inputs on the first request, then runs the newest
+/// request waiting, so a request overtaken by another while it waits is never run.
+pub struct Job<Q, R> {
+    requests: Sender<Q>,
+    results: Receiver<Result<R, String>>,
 }
 
-impl Job {
+impl<Q: Send + 'static, R: Send + 'static> Job<Q, R> {
     pub fn spawn(
         build: impl FnOnce() -> Result<Arc<EconInputs>, String> + Send + 'static,
+        run: impl Fn(&Arc<EconInputs>, &Q) -> Result<R, String> + Send + 'static,
         wake: impl Fn() + Send + 'static,
     ) -> Self {
-        let (requests, input) = channel::<Request>();
+        let (requests, input) = channel::<Q>();
         let (output, results) = channel();
         std::thread::spawn(move || {
             let mut inputs = None;
             let mut build = Some(build);
             while let Ok(first) = input.recv() {
                 let request = input.try_iter().last().unwrap_or(first);
-                if inputs.is_none() {
-                    inputs = Some(build.take().expect("built once")());
-                }
-                let result = match inputs.as_ref().expect("set above") {
+                let inputs = inputs.get_or_insert_with(|| build.take().expect("built once")());
+                let result = match inputs {
                     Ok(i) => run(i, &request),
                     Err(e) => Err(e.clone()),
                 };
@@ -249,17 +253,17 @@ impl Job {
         Self { requests, results }
     }
 
-    pub fn send(&self, request: Request) {
+    pub fn send(&self, request: Q) {
         let _ = self.requests.send(request);
     }
 
     /// The newest result published since the last call. Never blocks.
-    pub fn latest(&self) -> Option<Result<Diff, String>> {
+    pub fn latest(&self) -> Option<Result<R, String>> {
         self.results.try_iter().last()
     }
 
     /// Blocks for the next result; for tests.
-    pub fn wait(&self) -> Option<Result<Diff, String>> {
+    pub fn wait(&self) -> Option<Result<R, String>> {
         self.results.recv().ok()
     }
 }

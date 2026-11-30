@@ -54,6 +54,13 @@ export struct Figure {
     end: string,
 }
 
+// One channel of the why panel (W4): its share as text and a signed bar, -1 to 1.
+export struct WhyLine {
+    text: string,
+    bar: float,
+    uncertain: bool,
+}
+
 export struct BranchRow {
     id: string,
     label: string,
@@ -238,7 +245,11 @@ component Inspector inherits Panel {
     in property <string> title;
     in property <[Row]> rows;
     in property <[Figure]> figures;
+    in property <bool> can-explain;
+    in property <string> why-note;
+    in property <[WhyLine]> why-lines;
     callback close();
+    callback explain();
     VerticalLayout {
         padding: Tokens.pad;
         spacing: Tokens.pad / 2;
@@ -280,6 +291,50 @@ component Inspector inherits Panel {
                 for figure in root.figures: FanChart {
                     padding-top: Tokens.pad;
                     figure: figure;
+                }
+                if root.can-explain: VerticalLayout {
+                    padding-top: Tokens.pad;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        Text {
+                            text: "Why";
+                            color: Tokens.ink;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        if root.why-lines.length == 0: Action {
+                            text: "Explain this difference";
+                            clicked => { root.explain(); }
+                        }
+                    }
+                    if root.why-note != "": Text {
+                        text: root.why-note;
+                        color: Tokens.ink;
+                        opacity: 0.7;
+                        wrap: word-wrap;
+                    }
+                    for line in root.why-lines: VerticalLayout {
+                        spacing: 1px;
+                        Text {
+                            text: line.text;
+                            font-family: Tokens.mono;
+                            color: Tokens.ink;
+                            opacity: line.uncertain ? 0.6 : 1;
+                        }
+                        Rectangle {
+                            height: Tokens.pad * 0.75;
+                            Rectangle {
+                                x: line.bar < 0 ? parent.width / 2 * (1 + line.bar) : parent.width / 2;
+                                width: parent.width / 2 * abs(line.bar);
+                                background: line.uncertain ? Tokens.ink.with-alpha(0.25) : Tokens.fork;
+                            }
+                            Rectangle {
+                                x: parent.width / 2;
+                                width: Tokens.hairline;
+                                background: Tokens.ink;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -520,6 +575,10 @@ export component AppWindow inherits Window {
     in property <string> inspector-title;
     in property <[Row]> inspector;
     in property <[Figure]> inspector-figures;
+    in property <bool> can-explain;
+    in property <string> why-note;
+    in property <[WhyLine]> why-lines;
+    callback explain();
     in property <bool> inspector-open;
     in property <string> error;
     in property <bool> halt-open;
@@ -907,6 +966,10 @@ export component AppWindow inherits Window {
         title: root.inspector-title;
         rows: root.inspector;
         figures: root.inspector-figures;
+        can-explain: root.can-explain;
+        why-note: root.why-note;
+        why-lines: root.why-lines;
+        explain => { root.explain(); }
         close => { root.close-inspector(); }
     }
 
