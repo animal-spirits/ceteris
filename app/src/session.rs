@@ -8,11 +8,17 @@ use ceteris_run::{Branch, RunError, Scenario, Workbench};
 
 use crate::branches::{self, Node, Row};
 use crate::commands::BranchCommand;
+use crate::effects::Pairing;
+
+type Make = Box<dyn Fn(Scenario) -> Workbench<EconWorld>>;
 
 pub struct Session {
     scenario: Scenario,
-    make: Box<dyn Fn(Scenario) -> Workbench<EconWorld>>,
-    bench: Workbench<EconWorld>,
+    /// None for a scenario made with another build: it shows its tree and log, and never runs
+    /// (ADR 0440).
+    run: Option<(Make, Workbench<EconWorld>)>,
+    /// Why the scenario does not run here: the build mismatch, naming both builds.
+    read_only: Option<String>,
     branch: String,
     cursor: u32,
     last_tick: u32,
@@ -25,15 +31,57 @@ impl Session {
         scenario: Scenario,
         make: impl Fn(Scenario) -> Workbench<EconWorld> + 'static,
     ) -> Self {
-        let branch = scenario.branches[0].id.clone();
         let bench = make(scenario.clone());
+        Self::build(scenario, Some((Box::new(make), bench)), None)
+    }
+
+    /// A scenario from another build (ADR 0440): `reason` names both builds.
+    pub fn read_only(scenario: Scenario, reason: String) -> Self {
+        Self::build(scenario, None, Some(reason))
+    }
+
+    fn build(
+        scenario: Scenario,
+        run: Option<(Make, Workbench<EconWorld>)>,
+        read_only: Option<String>,
+    ) -> Self {
         Self {
+            branch: scenario.branches[0].id.clone(),
             scenario,
-            make: Box::new(make),
-            bench,
-            branch,
+            run,
+            read_only,
             cursor: 0,
             last_tick: 0,
+        }
+    }
+
+    pub fn scenario(&self) -> &Scenario {
+        &self.scenario
+    }
+
+    pub fn read_only_reason(&self) -> Option<&str> {
+        self.read_only.as_deref()
+    }
+
+    /// Puts the cursor back where an autosave left it: the view runs the branch there.
+    pub fn restore(&mut self, branch: &str, cursor: u32) -> Result<(), String> {
+        let b = self.scenario.branch(branch).map_err(|e| e.to_string())?;
+        self.cursor = cursor.max(b.fork_tick.unwrap_or(0));
+        self.branch = branch.into();
+        self.last_tick = self.cursor;
+        Ok(())
+    }
+
+    fn bench(&mut self) -> Result<&mut Workbench<EconWorld>, String> {
+        match (&mut self.run, &self.read_only) {
+            (Some((_, bench)), _) => Ok(bench),
+            (None, reason) => Err(reason.clone().unwrap_or_default()),
+        }
+    }
+
+    fn rebuild(&mut self) {
+        if let Some((make, bench)) = &mut self.run {
+            *bench = make(self.scenario.clone());
         }
     }
 
@@ -80,13 +128,36 @@ impl Session {
             .collect()
     }
 
-    /// The sim of the current branch at the cursor.
-    pub fn view(&mut self) -> Result<Sim<EconWorld>, RunError> {
-        self.bench.at(&self.branch, self.cursor)
+    /// The current branch against its parent, for the effects job; `None` on a root branch or a
+    /// scenario from another build, which never runs here (ADR 0456).
+    pub fn pairing(&self) -> Option<Pairing> {
+        if self.read_only.is_some() {
+            return None;
+        }
+        let baseline = self.scenario.branch(&self.branch).ok()?.parent.clone()?;
+        Some(Pairing {
+            branch: self.branch.clone(),
+            branch_log: self.scenario.edits_of(&self.branch).ok()?,
+            baseline_log: self.scenario.edits_of(&baseline).ok()?,
+            baseline,
+            seeds: self.scenario.seeds.clone(),
+        })
     }
 
-    /// Runs one registry verb. Run-to and seek move the cursor within the branch's reach.
+    /// The sim of the current branch at the cursor.
+    pub fn view(&mut self) -> Result<Sim<EconWorld>, String> {
+        let (branch, cursor) = (self.branch.clone(), self.cursor);
+        self.bench()?
+            .at(&branch, cursor)
+            .map_err(|e: RunError| e.to_string())
+    }
+
+    /// Runs one registry verb. Run-to and seek move the cursor within the branch's reach. A
+    /// read-only session only switches branches.
     pub fn execute(&mut self, cmd: BranchCommand) -> Result<(), String> {
+        if !matches!(cmd, BranchCommand::Switch(_)) {
+            self.bench()?;
+        }
         match cmd {
             BranchCommand::Fork(id) => {
                 if self.scenario.branch(id).is_ok() {
@@ -98,7 +169,7 @@ impl Session {
                     fork_tick: Some(self.cursor),
                     edits: vec![],
                 });
-                self.bench = (self.make)(self.scenario.clone());
+                self.rebuild();
                 self.branch = id.into();
             }
             BranchCommand::Switch(id) => {
@@ -118,11 +189,12 @@ impl Session {
                 let edit = ceteris_run::commands::user_edit(self.cursor, kind, target, value, None);
                 self.scenario = ceteris_run::commands::add_edit(&self.scenario, &self.branch, edit)
                     .map_err(|e| e.to_string())?;
-                self.bench = (self.make)(self.scenario.clone());
+                self.rebuild();
                 self.last_tick = self.last_tick.min(self.cursor);
             }
             BranchCommand::RunTo(t) => {
-                self.bench.at(&self.branch, t).map_err(|e| e.to_string())?;
+                let branch = self.branch.clone();
+                self.bench()?.at(&branch, t).map_err(|e| e.to_string())?;
                 self.cursor = t;
                 self.last_tick = self.last_tick.max(t);
             }

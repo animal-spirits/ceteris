@@ -98,3 +98,27 @@ pub fn sheet(path: &Path, name: &str) -> Result<impl Iterator<Item = Row>, Strin
         .collect();
     Ok(out.into_iter())
 }
+
+/// Calls `f` with every row of the first worksheet, cell by cell from column A (`None` where a
+/// cell has no value), for sheets whose labels are not one header row.
+pub fn each_row(
+    path: &Path,
+    mut f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut book: Xlsx<_> = open_workbook(path).map_err(|e| err(path, e))?;
+    let range = book
+        .worksheet_range_at(0)
+        .ok_or_else(|| err(path, "no worksheet"))?
+        .map_err(|e| err(path, e))?;
+    let (top, left) = range.start().unwrap_or((0, 0));
+    let blank = || vec![None; left as usize];
+    for _ in 0..top {
+        f(Vec::new())?;
+    }
+    for row in range.rows() {
+        let mut cells = blank();
+        cells.extend(row.iter().map(value));
+        f(cells)?;
+    }
+    Ok(())
+}
