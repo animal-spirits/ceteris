@@ -52,7 +52,7 @@ and rounding channel; a fix scored on them is checked once on B before it is rec
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option); Antonio may override.
-Row: ADR (assigned in the landing commit)
+Row: ADR 0422
 
 ### D2. When is a criterion met?
 
@@ -70,7 +70,7 @@ noise around a value: a rule under which one run in ten freezes the world has no
 would accept that; C would accept a rule that fails in 49% of runs.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR (assigned in the landing commit)
+Row: ADR 0422
 
 ### D3. What does CI keep?
 
@@ -93,7 +93,7 @@ Recommendation: A, because it keeps a pin that fails when the gap grows or close
 asked, without pinning a draw.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR (assigned in the landing commit)
+Row: ADR 0422
 
 ## Consequences
 
@@ -124,4 +124,23 @@ Row: ADR (assigned in the landing commit)
 
 ## Result
 
-Filled after the first run of the ensemble.
+First run, 2026-11-30, main 8f28341, test profile, after this RFC's pass rule and bands were
+committed (3c78cbc).
+
+| Criterion | Members meeting it | Band (D3) | D2 verdict |
+|---|---|---|---|
+| C1, RFC 0342 go number | 10 of 32 | 3 to 24 | not met |
+| C2, gate numbers, E3 alone | 0 of 32 | 0 to 12 | not met |
+| C3, gate under the ADR 0228 closure | 0 of 32 | none (ignored test) | not met |
+
+- E3 alone: 10 members survive (index max 1.069 to 1.086 over 1,500 ticks, output 0.989), 15
+  freeze (index 16.4 to 25, output 0), 7 run away (index 190 to 9e5). The unkicked member
+  reproduces the old pin (1.0712, 0.9892); no survivor stays at or below 1.07 for 1,500 ticks
+  (lowest 1.0686, a member that stopped at tick 1,292). Four members (two survivors) stop on
+  the price-bounds invariant between ticks 1,221 and 1,292 when a province's wage reaches 0,
+  the outcome the study saw only under its rejected variant B.
+- Under the closure (own-past expectation, P184 = 1, P185 = 12) every member runs 1,500 ticks
+  without a halt and every member fails on output: minimum 0.40 to 0.89, index max 1.052 to
+  2.18. The single-run record (1.0522, 0.8867) is member 0.
+- Both record counts lie inside their bands. RFC 0342's go and the gate stay recorded misses;
+  `docs/calibration-tolerances.md` carries the counts.

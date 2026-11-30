@@ -1,4 +1,7 @@
 //! P5 Branch E1: the money-anchored price rule (ADR 0338, trade SPEC Money-anchored rule).
+#[path = "common/x10_ensemble.rs"]
+mod x10_ensemble;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -138,54 +141,40 @@ fn e3_nominal_shock_returns_within_30_ticks() {
     assert!(off < 0.01, "index {off:.4} log points off the new level");
 }
 
-/// RFC 0342 go number: x10 survives 700 ticks, the index within 1.10 of base, output near base.
-#[test]
-fn e3_x10_border_shock_survives_700_ticks() {
-    let mut w = settled_with(EconParams::frictionless(), E3);
-    let (i0, y0) = (w.world_price_index(), w.output.iter().sum::<f64>());
-    let mut wedges = ceteris_trade::network::Wedges::none(w.inputs().n_countries());
-    wedges.ntb = vec![10.0; wedges.tariff.len()];
-    w.set_wedges(wedges);
-    let mut sim = Sim::new(w, schedule(), SEED);
-    let (mut imax, mut ymin) = (1.0f64, f64::INFINITY);
-    for t in 1..=700 {
-        sim.run_until(t).unwrap();
-        let w = sim.world();
-        imax = imax.max(w.world_price_index() / i0);
-        if t > 20 {
-            ymin = ymin.min(w.output.iter().sum::<f64>() / y0);
-        }
-    }
-    assert!(imax < 1.10, "index reached {imax:.3} of base");
-    assert!(ymin > 0.9, "output fell to {ymin:.3} of base");
+fn e3_world() -> EconWorld {
+    settled_with(EconParams::frictionless(), E3)
 }
 
-/// RFC 0368: the gap to the P5a x10 gate that the E3 package leaves, pinned. Over 1,500 ticks
-/// the index peaks at 1.0712 of base against the 1.07 of RFC 0365 D2 (a slow drift between
-/// countries 0 and 1) and output stays at 0.989: the test fails if the gap grows or closes, so a
-/// change to it is seen and recorded.
+/// RFC 0377 D3: the E3-alone ensemble's counts of members meeting C1 (RFC 0342 go number) and C2
+/// (ADR 0228 gate numbers), in bands fixed before the first run. A count outside its band means
+/// the x10 path changed: record it (`docs/calibration-tolerances.md`); a band moves only by RFC.
 #[test]
-fn e3_x10_border_shock_1500_ticks_pins_the_index_gap() {
-    let mut w = settled_with(EconParams::frictionless(), E3);
-    let (i0, y0) = (w.world_price_index(), w.output.iter().sum::<f64>());
-    let mut wedges = ceteris_trade::network::Wedges::none(w.inputs().n_countries());
-    wedges.ntb = vec![10.0; wedges.tariff.len()];
-    w.set_wedges(wedges);
-    let mut sim = Sim::new(w, schedule(), SEED);
-    let (mut imax, mut ymin) = (1.0f64, f64::INFINITY);
-    for t in 1..=1500 {
-        sim.run_until(t).unwrap();
-        let w = sim.world();
-        imax = imax.max(w.world_price_index() / i0);
-        if t > 20 {
-            ymin = ymin.min(w.output.iter().sum::<f64>() / y0);
-        }
-    }
-    assert!(
-        (1.0705..1.0720).contains(&imax),
-        "index peaked at {imax:.4} of base"
-    );
-    assert!(ymin > 0.985, "output fell to {ymin:.4} of base");
+fn e3_x10_ensemble_record() {
+    let members = x10_ensemble::run(x10_ensemble::K, e3_world);
+    let c1 = x10_ensemble::count(&members, x10_ensemble::Member::c1);
+    let c2 = x10_ensemble::count(&members, x10_ensemble::Member::gate);
+    eprintln!("C1 {c1} of 32, C2 {c2} of 32");
+    assert!((3..=24).contains(&c1), "C1 met by {c1} of 32, band 3 to 24");
+    assert!(c2 <= 12, "C2 met by {c2} of 32, band 0 to 12");
+}
+
+/// RFC 0377 D2: the RFC 0342 go number holds when every member meets it.
+#[test]
+#[ignore = "recorded miss, RFC 0377 result; on demand, CETERIS_X10_K sets K"]
+fn e3_x10_go_number_holds_on_the_ensemble() {
+    let members = x10_ensemble::run(x10_ensemble::k_from_env(), e3_world);
+    let n = x10_ensemble::count(&members, x10_ensemble::Member::c1);
+    assert_eq!(n, members.len(), "C1 met by {n} of {}", members.len());
+}
+
+/// RFC 0377 D2: the ADR 0228 gate numbers hold for the E3 package alone when every member meets
+/// them.
+#[test]
+#[ignore = "recorded miss, RFC 0368 and RFC 0377 result; on demand, CETERIS_X10_K sets K"]
+fn e3_x10_gate_numbers_hold_on_the_ensemble() {
+    let members = x10_ensemble::run(x10_ensemble::k_from_env(), e3_world);
+    let n = x10_ensemble::count(&members, x10_ensemble::Member::gate);
+    assert_eq!(n, members.len(), "C2 met by {n} of {}", members.len());
 }
 
 /// The chain, the consignments and the flag are state: a restored world replays the run.
