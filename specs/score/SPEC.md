@@ -12,7 +12,7 @@ adds no kernel (ADR 0353 does not apply). No crate but `ceteris-cli` depends on 
 build and calibration cannot link a held-out reader (RFC 0314 D2, option C as the end state).
 Scores are report-only until P9 (RFC 0314 D3): a miss is a row in the report, never an error.
 
-Real-time vintages (ADR 0052 as amended by ADRs 0447 to 0449, RFC 0387), the sealed
+Real-time vintages (ADR 0052 as amended by ADRs 0448 to 0450, RFC 0388), the sealed
 2019-2024 gate flag and Monte Carlo standard errors (ADR 0107) are here; both ADRs are accepted
 (RFC 0375). Not here yet: benchmarks and the log score; origin packs from real-time vintages are
 built in the pack pipeline (#226).
@@ -39,8 +39,8 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
 - **PIT**: mid-rank, `(#{x < y} + #{x = y} / 2) / m`.
 - **Vintages** (`vintage`). A series is every release `(period, released, value)`, read from a
   CSV with header `period,released,value`; two releases of one period on one date are refused.
-  `as_of(origin)` gives each period's last release dated on or before the origin (ADR 0449);
-  `outcome(period)` gives the first release, scored, and the latest, reported (ADR 0447).
+  `as_of(origin)` gives each period's last release dated on or before the origin (ADR 0450);
+  `outcome(period)` gives the first release, scored, and the latest, reported (ADR 0448).
 - **Sealed window** (`sealed`, ADR 0107). A period in 2019 to 2024 is refused by `as_of` and
   `outcome` without a `SealedGate`; `SealedGate::open` is the only constructor and first writes
   `### Sealed gate: <gate> (<date>)` at the top of the changelog's Unreleased section.

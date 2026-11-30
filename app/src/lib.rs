@@ -8,6 +8,7 @@ pub mod clock;
 pub mod commands;
 pub mod diffmap;
 pub mod econ;
+pub mod effects;
 pub mod fan;
 pub mod fill;
 pub mod freight;

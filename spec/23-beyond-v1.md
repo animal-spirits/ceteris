@@ -62,7 +62,14 @@ Because step 5 reuses 2000 cross-country relationships, synthetic worlds inherit
 
 Pre-1995 packs are extended-profile until a historical hindcast exists to score them.
 
-**Modding.** The data-pack schema, scenario and intervention formats are already public API (roadmap, versioning policy). Modding adds:
+**Modding.** The data-pack schema, scenario and intervention formats are already public API. The intervention list is the scenario file's edits, so it shares the scenario's format. Versioning policy (ADRs 0211, 0437, 0438):
+
+- Every scenario file starts with its integer `format`. Every change to the format, additive or not, raises it. A build reads every format from 1 to its own, refuses a later one by name, and refuses a field it does not know by name.
+- Within a major the scenario format and the edit vocabulary change only additively, so a 1.x scenario opens in any later 1.x. A break waits for a major and comes with `ceteris migrate`. The local API schema follows the scenario format.
+- The pack schema may change in a minor; that rebuilds the pack from cached sources. A pack is identified by its pack hash (ADR 0439).
+- Results are tied to the engine and pack that produced them: a scenario from another engine or pack opens read-only and runs only as a re-simulated copy (ADR 0440).
+
+Modding adds:
 
 - A documented mod manifest that layers packs, intervention lists and X-register parameter overrides, with load order and conflict reporting.
 - Module hooks: a module ABI so a third-party crate can register systems at a fixed pipeline slot, declare its state components and parameters, and pass the V0 invariants.

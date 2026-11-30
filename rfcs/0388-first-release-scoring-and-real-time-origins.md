@@ -1,4 +1,4 @@
-# RFC 0387. Scoring against the first release, and real-time data at each origin
+# RFC 0388. Scoring against the first release, and real-time data at each origin
 
 Status: accepted
 Date: 2026-11-30
@@ -40,7 +40,7 @@ second score shows how much of the error is revision.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30 (decide by evidence,
 accepted now); Antonio may override.
-Row: ADR 0447
+Row: ADR 0448
 
 ### D2. What data does an origin pack start from?
 
@@ -58,7 +58,7 @@ visible rather than hiding it or shrinking the sample.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30; Antonio may
 override.
-Row: ADR 0448
+Row: ADR 0449
 
 ### D3. What may a run from an origin read?
 
@@ -74,7 +74,7 @@ Recommendation: A, because the run starts on 1 January and both sides then know 
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30; Antonio may
 override.
-Row: ADR 0449
+Row: ADR 0450
 
 ### D4. How does the scorer apply ADR 0107's sealed window?
 
@@ -94,7 +94,7 @@ Row: none; ADR 0107 as built.
 
 ## Spec changes
 
-- 15.4: one paragraph on the outcome vintage, origin data and the read rule (ADRs 0447 to 0449).
+- 15.4: one paragraph on the outcome vintage, origin data and the read rule (ADRs 0448 to 0450).
 - specs/score/SPEC.md: vintages, the sealed gate and Monte Carlo error move from "not here yet"
   to the crate's contents; ADRs 0052 and 0107 read accepted (RFC 0375).
 

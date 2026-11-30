@@ -8,6 +8,7 @@ use ceteris_run::{Branch, RunError, Scenario, Workbench};
 
 use crate::branches::{self, Node, Row};
 use crate::commands::BranchCommand;
+use crate::effects::Pairing;
 
 pub struct Session {
     scenario: Scenario,
@@ -78,6 +79,18 @@ impl Session {
                 )
             })
             .collect()
+    }
+
+    /// The current branch against its parent, for the effects job; `None` on a root branch.
+    pub fn pairing(&self) -> Option<Pairing> {
+        let baseline = self.scenario.branch(&self.branch).ok()?.parent.clone()?;
+        Some(Pairing {
+            branch: self.branch.clone(),
+            branch_log: self.scenario.edits_of(&self.branch).ok()?,
+            baseline_log: self.scenario.edits_of(&baseline).ok()?,
+            baseline,
+            seeds: self.scenario.seeds.clone(),
+        })
     }
 
     /// The sim of the current branch at the cursor.
@@ -151,6 +164,7 @@ mod tests {
 
     fn scenario() -> Scenario {
         Scenario {
+            format: ceteris_run::scenario::FORMAT,
             pack_hash: "fixture".into(),
             engine: "test+1".into(),
             start_year: 2000,

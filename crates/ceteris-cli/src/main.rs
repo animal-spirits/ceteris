@@ -1538,6 +1538,18 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             write(&s)?;
             skipped.iter().for_each(|l| println!("{l}"));
         }
+        "resimulate" => {
+            let out = need("--out")?;
+            if Path::new(out).exists() {
+                return Err(format!(
+                    "{out}: exists; re-simulating never overwrites a file"
+                ));
+            }
+            let pack_hash = ceteris_pack::manifest::pack_hash(Path::new(need("--pack")?))?;
+            let s = read()?.resimulated(&ceteris_run::engine_id(), &pack_hash);
+            std::fs::write(out, s.to_toml()).map_err(|e| format!("{out}: {e}"))?;
+            println!("{out}: engine {}, pack {pack_hash}", s.engine);
+        }
         "share" => {
             let seed = need("--seed")?
                 .parse()
@@ -2111,6 +2123,7 @@ fn main() -> ExitCode {
         "share",
         "rebase",
         "cherry-pick",
+        "resimulate",
     ]
     .contains(&command.as_str())
     {
