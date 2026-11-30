@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Leave-one-region-out runner and every country's region (#247)
+
+- `ceteris_calibrate::inference::loro` runs the protocol of PREREGISTRATION.md section 5 (RFC 0381, ADR 0431): fit and score closures, stability within a factor 1.5 and the register range, transfer of passing moments, skill within 1.2 times the full-sample CRPS, each counted over exactly seven regions (six to pass), fewer reported as incomplete, every failure flagged. The pack now records the World Bank region of every country, ICIO economies included, and the CI subset's rest of world has none (ADR 0430). Offline tool: no kernel, no run path, no golden moves. Rebuild the pack to pick up the regions; the G3 results need the block calibrations and the full pack.
+
 ### Flagship rerun in one command (#770)
 
 - `scripts/flagship.sh [PACK_DIR]` runs the flagship check of `reports/flagship-plan-2026-11-17.md` detached (caffeinate on the Mac): econ tables of a pack copy refreshed at the commit, refit and calibration, export, H2 and the benchmark under the default price rule, logs in `~/ceteris-logs/flagship/`. `scripts/flagship_score.sh` scores F1 to F3 and G1 to G3 against the pre-registered RFC 0350 bands (PASS, MISS or VOID). The benchmark's hard Brexit and US-China pins now assert after their numbers print, so x10 and USA welfare are reported whatever the verdict.

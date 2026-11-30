@@ -94,9 +94,11 @@ episode.
 
 ## 5. Leave-one-region-out (spec 15.7, #247)
 
-Regions: the seven World Bank regions the pack assigns (ADR 0098): East Asia and Pacific, Europe
-and Central Asia, Latin America and Caribbean, Middle East and North Africa, North America, South
-Asia, Sub-Saharan Africa.
+Regions: the seven World Bank regions the pack assigns (ADR 0098; every country's in
+`econ_countries.region`, ADR 0430): East Asia and Pacific, Europe and Central Asia, Latin America
+and Caribbean, Middle East and North Africa, North America, South Asia, Sub-Saharan Africa.
+Runner: `ceteris-calibrate::inference::loro` (ADR 0431; inference SPEC, Leave-one-region-out
+runner).
 
 Protocol, per region r, on the calibration period:
 

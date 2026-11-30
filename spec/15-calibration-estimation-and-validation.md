@@ -102,7 +102,7 @@ Many independent, well-identified moments constrain the model better than a few 
 **Guardrails**
 
 - **Ablation.** Every phase switches each module off and measures the change in out-of-sample skill; a mechanism that neither improves holdout scores nor passes a falsification test stays off by default.
-- **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged.
+- **Leave-one-region-out calibration.** Parameters are re-estimated without each world region and tested on it; parameters that only work where fitted are flagged. The regions are the World Bank's seven, which the pack records for every country (ADR 0430); the runner counts each pass rule over exactly those seven and reports a run with fewer as incomplete (ADR 0431).
 - **Parameter freeze.** 2011-2024 data stays unseen until scoring.
 - **Fuzz testing.** Random interventions and extreme shocks must never break invariants or produce non-finite values.
 - **Documentation.** The model is described in the ODD protocol (Overview, Design concepts, Details; Grimm et al. 2020) so outsiders can review it.
