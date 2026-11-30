@@ -80,7 +80,11 @@ pub struct View {
 
 impl View {
     pub fn new(sim: &Sim<EconWorld>, layout: &Arc<Layout>) -> Self {
-        let w = sim.world();
+        Self::of(sim.world(), sim.tick(), layout)
+    }
+
+    /// The view of a world at `tick`, for runs that hold the world without its `Sim`.
+    pub fn of(w: &EconWorld, tick: u32, layout: &Arc<Layout>) -> Self {
         let n = layout.provinces();
         let s = &w.scratch;
         let sold: Vec<f64> = (0..n * layout.goods.n())
@@ -92,7 +96,7 @@ impl View {
             .map(|(c, sold)| sold - s.class_spend.get(c).map_or(0.0, |[a, b]| a + b))
             .collect();
         Self {
-            tick: sim.tick(),
+            tick,
             layout: Arc::clone(layout),
             world_price: w.world_price_index(),
             buyer_price: w.price_index.clone(),

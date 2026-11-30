@@ -32,6 +32,7 @@ When: **T0** 2000 cross-section, scorable now; **S** 2011-2018 selection; **Z** 
 | IO / production | Eora26 or full MRIO 2000* | free academic NC, registration | H | T0 | foreign input shares by country and class; IO coefficient rank correlation (non-ICIO construction, 190 countries, covers the non-ICIO economies the model imputes) |
 | IO / production | WIOD 2013/2016 NIOT, WIOT 2000 | CC BY 4.0 | R | T0 | same as Eora, 40 economies; shares national SUTs with ICIO |
 | IO / production | EXIOBASE 3.9+* | NC | H | T0 | sector output by country, energy and metals rows |
+| IO / production | ADB MRIO, 62 economies, 2000 (added 2026-11-30, #500) | CC BY 3.0 IGO | R | T0 | foreign share of traded-goods use and IO coefficient rank correlation; the 2000 table builds on WIOD national tables, so it shares SUTs with ICIO |
 | Energy | IEA World Energy Balances (free tier)* | CC BY-NC-SA 4.0 IGO | H | T0, S, Z | coal, oil, gas production and final use by country (EIA is C for US states and prices only) |
 | Energy | Energy Institute Statistical Review* | free, no reuse licence | H | T0, S, Z | same, second opinion |
 | Trade | IMF DOTS (in `imf-data`) | IMF terms, closed | H | T0, S, Z | bilateral goods totals; partly independent of Comtrade/BACI reporting |
