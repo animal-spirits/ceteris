@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish = false
 
 # Not the workspace lints: the one FFI call needs unsafe, which the workspace forbids. Allowed
 # only on that function.
