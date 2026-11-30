@@ -21,6 +21,7 @@ pub mod modes;
 pub mod pedia;
 pub mod ramps;
 pub mod session;
+pub mod settings;
 pub mod setup;
 pub mod sim;
 pub mod tokens;

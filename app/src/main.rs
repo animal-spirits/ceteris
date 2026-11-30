@@ -23,6 +23,7 @@ use ceteris_app::map::{Layer, Map, Picked, Style};
 use ceteris_app::modes::{self, Mode};
 use ceteris_app::pedia;
 use ceteris_app::session::Session;
+use ceteris_app::settings::Settings;
 use ceteris_app::setup;
 use ceteris_app::sim::{Halt, Runner};
 use ceteris_app::web::{Counties, Provinces};
@@ -135,8 +136,13 @@ fn document_title(doc: &Document) -> String {
 }
 
 /// The document the app starts on: the scenario file named by `CETERIS_SCENARIO`, else the
-/// unsaved work a session that did not end cleanly left in the autosave ring, else a new one.
-fn first_document(app: &AppWindow, autosave: Option<&Autosave>) -> Open {
+/// unsaved work a session that did not end cleanly left in the autosave ring, else the last
+/// scenario of the settings (#789), else a new one.
+fn first_document(
+    app: &AppWindow,
+    autosave: Option<&Autosave>,
+    settings: Option<&Settings>,
+) -> Open {
     if let Some(file) = std::env::var_os("CETERIS_SCENARIO").map(PathBuf::from) {
         match files::read_scenario(&file) {
             Ok(s) => {
@@ -175,7 +181,33 @@ fn first_document(app: &AppWindow, autosave: Option<&Autosave>) -> Open {
             app.set_error(format!("the autosave could not be read: {e}").into());
             Open::default()
         }
-        _ => Open::default(),
+        _ => match settings.map(Settings::last_scenario) {
+            Some(Ok(Some(file))) => match files::read_scenario(&file) {
+                Ok(s) => Open {
+                    scenario: Some(s),
+                    path: Some(file),
+                    ..Open::default()
+                },
+                Err(e) => {
+                    app.set_error(format!("the last scenario did not open: {e}").into());
+                    Open::default()
+                }
+            },
+            Some(Err(e)) => {
+                app.set_error(e.into());
+                Open::default()
+            }
+            _ => Open::default(),
+        },
+    }
+}
+
+/// Keeps the open document's file as the last scenario in the settings.
+fn remember(settings: Option<&mut Settings>, doc: &Document, app: &AppWindow) {
+    if let (Some(settings), Some(path)) = (settings, doc.path.as_deref())
+        && let Err(e) = settings.set_last_scenario(path)
+    {
+        app.set_error(format!("settings: {e}").into());
     }
 }
 
@@ -438,6 +470,7 @@ struct State {
     /// The open scenario as last published, and where it was saved.
     doc: Document,
     autosave: Option<Autosave>,
+    settings: Option<Settings>,
     build: Build,
     pack: PathBuf,
     /// The issue URL and bundle folder of the halt on show.
@@ -716,6 +749,7 @@ impl State {
         if let Some(Err(e)) = self.autosave.as_mut().map(|a| a.record(&self.doc)) {
             app.set_error(format!("autosave: {e}").into());
         }
+        remember(self.settings.as_mut(), &self.doc, app);
         app.set_document(document_title(&self.doc).into());
         app.set_read_only(self.doc.read_only.is_some());
         let Snapshot {
@@ -836,6 +870,14 @@ impl State {
         app.set_halt_folder(folder.display().to_string().into());
         app.set_halt_open(true);
         self.halt = Some((halt::issue_url(halt), folder));
+    }
+
+    /// The UI scale setting (ADR 0221): type, spacing and map labels.
+    fn set_ui_scale(&mut self, app: &AppWindow, scale: f64) {
+        self.ui_scale = scale;
+        self.labelled = None;
+        app.global::<Tokens>().set_scale(scale as f32);
+        app.window().request_redraw();
     }
 
     fn execute(&mut self, app: &AppWindow, cmd: Command) {
@@ -1055,7 +1097,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => None,
     };
-    let first = first_document(&app, autosave.as_ref());
+    let settings = match Settings::default_path().map(|p| Settings::load(&p)) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(e)) => {
+            app.set_error(format!("settings are not saved this session: {e}").into());
+            None
+        }
+        None => None,
+    };
+    let first = first_document(&app, autosave.as_ref(), settings.as_ref());
     let branches = Host::spawn(
         first,
         {
@@ -1107,6 +1157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         branches,
         doc: Document::default(),
         autosave,
+        settings,
         build,
         pack,
         halt: None,
@@ -1122,6 +1173,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         requested: None,
         diff: None,
     }));
+    let saved_scale = state.borrow().settings.as_ref().map(Settings::ui_scale);
+    match saved_scale {
+        Some(Ok(Some(scale))) => state.borrow_mut().set_ui_scale(&app, scale),
+        Some(Err(e)) => app.set_error(e.into()),
+        _ => {}
+    }
     state.borrow_mut().paint(&app);
 
     let s = state.clone();
@@ -1208,10 +1265,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_ui_scale(move |scale| {
         let Some(app) = weak.upgrade() else { return };
         let mut s = s.borrow_mut();
-        s.ui_scale = f64::from(scale);
-        s.labelled = None;
-        app.global::<Tokens>().set_scale(scale);
-        app.window().request_redraw();
+        s.set_ui_scale(&app, f64::from(scale));
+        if let Some(Err(e)) = s
+            .settings
+            .as_mut()
+            .map(|t| t.set_ui_scale(f64::from(scale)))
+        {
+            app.set_error(format!("settings: {e}").into());
+        }
     });
 
     let s = state.clone();
