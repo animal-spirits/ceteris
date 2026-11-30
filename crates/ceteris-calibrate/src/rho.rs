@@ -103,7 +103,7 @@ pub fn parse_panel(text: &str) -> Result<Vec<Row>, String> {
 }
 
 /// OLS slope and its homoskedastic standard error of `y` on `x` with a constant.
-fn slope(x: &[f64], y: &[f64]) -> Option<(f64, f64)> {
+pub(crate) fn slope(x: &[f64], y: &[f64]) -> Option<(f64, f64)> {
     let n = x.len();
     if n < 3 {
         return None;
