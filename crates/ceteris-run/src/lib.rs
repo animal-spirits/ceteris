@@ -21,8 +21,8 @@ pub use branch::{RunError, Workbench, due};
 pub use query::{Query, QueryError};
 pub use replay::{ReplayError, check_table_read, replay_edits};
 pub use scenario::{
-    Branch, BuildMismatch, Edit, EditKind, EditOp, EditSource, FORMAT, ReplaySel, Scenario,
-    ScenarioError, UNPINNED,
+    Branch, BuildMismatch, Edit, EditKind, EditOp, EditSource, FIXTURE_PACK, FORMAT, ReplaySel,
+    Scenario, ScenarioError, UNPINNED,
 };
 
 /// Crate version plus the git commit of the build; a dirty tree appends `+dirty` and its runs

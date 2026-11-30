@@ -2,6 +2,8 @@
 
 Status: proposed (owner chose the sharing option, 2026-10-28)
 Date: 2026-10-28
+Amended: lineage by build stage; a tick-0 or input export carries a notice naming its restricted
+sources instead of a refusal; credits go in `NOTICE.txt` only (RFC 0403, ADRs 0497 to 0499)
 Design sections: 2.5 (principle 9), 14.3, 16, 19.1; ADRs 0005, 0050, 0128, 0197, 0211, 0217
 Phase: P3
 
