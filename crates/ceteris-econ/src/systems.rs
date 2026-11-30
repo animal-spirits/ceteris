@@ -20,7 +20,7 @@ use rayon::prelude::*;
 
 use ceteris_core::entity::EntityId;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
-use ceteris_core::real::Real;
+use ceteris_core::real::{GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::{Cadence, Ctx, Schedule, SystemDef, SystemId};
@@ -512,7 +512,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 /// inputs used are destroyed from stock; each local input is drawn from this tick's output at
 /// the province market, paid at its price, and the rest of its use from the enterprise's
 /// stock. Wages are paid to the pops of the province by effective employed labour.
-pub fn produce(w: &mut EconWorld) {
+pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
     {
         let _span = timing::span("e2.cap", NONE);
@@ -525,9 +525,10 @@ pub fn produce(w: &mut EconWorld) {
     let (inp, lay) = (&*inp, &*lay);
     let acc = &lay.accounts;
     let edu_eff = w.params.edu_eff;
+    let zero = T::cst(0.0);
 
-    w.markets.supply.fill(0.0);
-    w.scratch.drawn.fill(0.0);
+    w.markets.supply.fill(zero);
+    w.scratch.drawn.fill(zero);
     {
         let _span = timing::span("e2.local_chain", NONE);
         local::chain_all(w);
@@ -548,7 +549,7 @@ pub fn produce(w: &mut EconWorld) {
     let from_output = &sc.from_output;
     let produced = &sc.produced;
     let setup = timing::span("e2.setup", NONE);
-    let mut tasks: Vec<ProduceTask<'_>> = {
+    let mut tasks: Vec<ProduceTask<'_, T>> = {
         let ents = (0..np).map(|i| lay.enterprises(i));
         let pops = (0..np).map(|i| lay.pops(i));
         let mut ledgers = w.ledger.province_slices(&ranges).into_iter();
@@ -574,21 +575,37 @@ pub fn produce(w: &mut EconWorld) {
                 income_paid: paid.next().expect("one slice per province"),
                 drawn: drawn.next().expect("one slice per province"),
                 supply: supply.next().expect("one slice per province"),
+                posts: Vec::new(),
             })
             .collect()
     };
     let (price, wage, employment, employed) =
         (&w.markets.price, &w.wage, &w.employment, &w.employed);
+    let goods_t = w.goods_t.as_ref();
     let on_sales = w.trade.anchor.is_some_and(|a| a.e3);
     drop(setup);
     let run = timing::span("e2.run", NONE);
     tasks.par_iter_mut().for_each(|t| {
         let i = t.i;
-        let effective: Vec<f64> = t
+        let market = acc.market[i];
+        let effective: Vec<T> = t
             .pops
             .clone()
-            .map(|k| edu_eff[usize::from(inp.pops.edu[k])] * employed[k])
+            .map(|k| T::cst(edu_eff[usize::from(inp.pops.edu[k])]) * employed[k])
             .collect();
+        let effective_sum: T = if T::TANGENTS {
+            effective.iter().copied().sum()
+        } else {
+            zero
+        };
+        // the market's local goods tangents as this province's postings move them
+        let mut at_market: Vec<T> = if T::TANGENTS {
+            (nt..ng)
+                .map(|k| GoodsTangents::held(goods_t, market, k, 0.0))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut parts = Vec::new();
         for e in t.ents.clone() {
             let (g, y) = (usize::from(inp.enterprises.good[e]), produced[e]);
@@ -596,30 +613,53 @@ pub fn produce(w: &mut EconWorld) {
             let (le, lk) = (e - t.ents.start, t.pops.start);
             for k in 0..nt {
                 let a = lay.coef[e][k];
-                let before = t.ledger.goods(account, k);
+                let held = t.ledger.goods(account, k);
+                let before = GoodsTangents::held(goods_t, account, k, held);
+                let qty = (T::cst(a) * y).min(before);
                 if a > 0.0 {
-                    t.ledger.destroy(account, k, (a * y).min(before));
+                    t.ledger.destroy(account, k, qty.value());
+                    t.post(Post::Destroy(account, k, qty));
                 }
                 t.input_before[le * ng + k] = before;
-                t.input_used[le * ng + k] = before - t.ledger.goods(account, k);
+                let used = held - t.ledger.goods(account, k);
+                t.input_used[le * ng + k] = if a > 0.0 {
+                    qty.with_value(used)
+                } else {
+                    T::cst(used)
+                };
             }
             t.output[le] = y;
-            if y > 0.0 {
-                t.ledger.create(account, g, y);
-                t.ledger.ship(account, acc.market[i], g, y);
+            if y.value() > 0.0 {
+                t.ledger.create(account, g, y.value());
+                t.ledger.ship(account, market, g, y.value());
+                t.post(Post::Create(account, g, y));
+                t.post(Post::Ship(account, market, g, y));
+                if T::TANGENTS && g >= nt {
+                    at_market[g - nt] += y.tangent();
+                }
             }
             if !on_sales {
                 let sale = price[cell] * y;
                 t.sales[le] = sale;
-                pay_in(&mut t.ledger, SALE, acc.market[i], account, to_minor(sale));
+                pay_in(&mut t.ledger, SALE, market, account, to_minor(sale.value()));
+                t.post(Post::Money(market, account, sale));
             }
             t.supply[g] += y;
 
-            let bill = to_minor(wage[i] * employment[e]);
-            split(bill, effective.iter().copied(), &mut parts);
-            for (k, &part) in t.pops.clone().zip(parts.iter()) {
+            let bill = wage[i] * employment[e];
+            split(
+                to_minor(bill.value()),
+                effective.iter().map(|x| x.value()),
+                &mut parts,
+            );
+            for (j, (k, &part)) in t.pops.clone().zip(parts.iter()).enumerate() {
                 pay_in(&mut t.ledger, WAGE, account, acc.pop[k], part);
                 t.income_paid[k - lk] += part;
+                if T::TANGENTS && effective_sum.value() > 0.0 {
+                    let share = bill * effective[j] / effective_sum;
+                    t.post(Post::Money(account, acc.pop[k], share));
+                    t.post(Post::Income(k, share));
+                }
             }
         }
         // local inputs: this tick's output at the market first, the stock second
@@ -628,18 +668,43 @@ pub fn produce(w: &mut EconWorld) {
             let le = e - t.ents.start;
             for k in nt..ng {
                 let (at, cell) = (e * ng + k, i * ng + k);
-                let need = lay.coef[e][k] * produced[e];
-                let stock = t.ledger.goods(account, k);
-                let take = from_output[at].min(t.ledger.goods(acc.market[i], k));
-                if take > 0.0 {
-                    t.ledger.ship(acc.market[i], account, k, take);
-                    let value = to_minor(price[cell] * take);
-                    pay_in(&mut t.ledger, PURCHASE, account, acc.market[i], value);
-                    t.drawn[k] += take;
+                let need = T::cst(lay.coef[e][k]) * produced[e];
+                let stock = GoodsTangents::held(goods_t, account, k, t.ledger.goods(account, k));
+                let mut there = T::cst(t.ledger.goods(market, k));
+                if T::TANGENTS {
+                    there += at_market[k - nt];
                 }
-                let used = take + (need - take).clamp(0.0, stock);
-                if used > 0.0 {
-                    t.ledger.destroy(account, k, used);
+                let take = from_output[at].min(there);
+                if take.value() > 0.0 {
+                    t.ledger.ship(market, account, k, take.value());
+                    let value = price[cell] * take;
+                    pay_in(
+                        &mut t.ledger,
+                        PURCHASE,
+                        account,
+                        market,
+                        to_minor(value.value()),
+                    );
+                    t.drawn[k] += take;
+                    t.post(Post::Ship(market, account, k, take));
+                    t.post(Post::Money(account, market, value));
+                    if T::TANGENTS {
+                        at_market[k - nt] = at_market[k - nt] - take.tangent();
+                    }
+                }
+                // (need - take) clamped to [0, stock], the bound held at its primal outcome
+                let rest = need - take;
+                let rest = if rest.value() < 0.0 {
+                    zero
+                } else if rest.value() > stock.value() {
+                    stock
+                } else {
+                    rest
+                };
+                let used = take + rest;
+                if used.value() > 0.0 {
+                    t.ledger.destroy(account, k, used.value());
+                    t.post(Post::Destroy(account, k, used));
                 }
                 t.input_before[le * ng + k] = stock + take;
                 t.input_used[le * ng + k] = used;
@@ -648,8 +713,18 @@ pub fn produce(w: &mut EconWorld) {
     });
     drop(run);
     let _put = timing::span("e2.put", NONE);
-    let done = tasks.into_iter().map(|t| t.ledger.finish()).collect();
+    let mut posts = Vec::new();
+    let done = tasks
+        .into_iter()
+        .map(|t| {
+            posts.extend(t.posts);
+            t.ledger.finish()
+        })
+        .collect();
     w.ledger.put_province_slices(done);
+    for p in posts {
+        p.apply(w);
+    }
     if on_sales {
         for (c, &y) in w.consigned.iter_mut().zip(&w.output) {
             *c += y;
@@ -718,18 +793,69 @@ pub fn pay_sales(w: &mut EconWorld) {
 }
 
 /// One province's slices of E2's tables and its accounts.
-struct ProduceTask<'a> {
+struct ProduceTask<'a, T: Real> {
     i: usize,
     pops: std::ops::Range<usize>,
     ents: std::ops::Range<usize>,
     ledger: ceteris_core::ledger::ProvinceLedger<'a>,
-    input_before: &'a mut [f64],
-    input_used: &'a mut [f64],
-    output: &'a mut [f64],
-    sales: &'a mut [f64],
+    input_before: &'a mut [T],
+    input_used: &'a mut [T],
+    output: &'a mut [T],
+    sales: &'a mut [T],
     income_paid: &'a mut [i64],
-    drawn: &'a mut [f64],
-    supply: &'a mut [f64],
+    drawn: &'a mut [T],
+    supply: &'a mut [T],
+    /// The task's tangent postings in a gradient run, in order; empty in release.
+    posts: Vec<Post<T>>,
+}
+
+impl<T: Real> ProduceTask<'_, T> {
+    fn post(&mut self, p: Post<T>) {
+        if T::TANGENTS {
+            self.posts.push(p);
+        }
+    }
+}
+
+/// A tangent posting of a province's E2 task, applied to the shadows (ADRs 0473, 0479) after
+/// every task, in province order: the tasks hold only their province's ledger slices.
+enum Post<T> {
+    /// Money from, to, amount in numeraire.
+    Money(AccountId, AccountId, T),
+    Ship(AccountId, AccountId, usize, T),
+    Create(AccountId, usize, T),
+    Destroy(AccountId, usize, T),
+    /// Income paid to pop k, numeraire.
+    Income(usize, T),
+}
+
+impl<T: Real> Post<T> {
+    fn apply(self, w: &mut EconWorld<T>) {
+        let (money, goods) = (w.balance_t.as_mut(), w.goods_t.as_mut());
+        match self {
+            Post::Money(from, to, x) => {
+                if let Some(m) = money {
+                    m.transfer(from, to, x);
+                }
+            }
+            Post::Ship(from, to, g, x) => {
+                if let Some(s) = goods {
+                    s.ship(from, to, g, x);
+                }
+            }
+            Post::Create(a, g, x) => {
+                if let Some(s) = goods {
+                    s.create(a, g, x);
+                }
+            }
+            Post::Destroy(a, g, x) => {
+                if let Some(s) = goods {
+                    s.destroy(a, g, x);
+                }
+            }
+            Post::Income(k, x) => w.scratch.income_t[k] += x.tangent(),
+        }
+    }
 }
 
 fn pay_in(
@@ -772,13 +898,13 @@ fn split_runs<T>(mut slice: &mut [T], lens: impl Iterator<Item = usize>) -> Vec<
 
 /// E2's first step: each enterprise's output capped by capacity and its traded input stocks,
 /// into `Scratch::produced`, the start of the same-tick chain.
-pub fn cap_output(w: &mut EconWorld) {
+pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let nt = w.inputs.goods.traded;
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
-    let r = rho(w.params.sigma_fl);
-    let (ledger, employment) = (&w.ledger, &w.employment);
-    let capped: Vec<f64> = (0..inp.n_enterprises())
+    let r = rho(T::cst(w.params.sigma_fl));
+    let (ledger, employment, goods_t) = (&w.ledger, &w.employment, w.goods_t.as_ref());
+    let capped: Vec<T> = (0..inp.n_enterprises())
         .into_par_iter()
         .map(|e| {
             let ent = &inp.enterprises;
@@ -786,12 +912,15 @@ pub fn cap_output(w: &mut EconWorld) {
                 inp.ent_s_l(e),
                 tech(inp, &w.scratch.drift, &w.scratch.cap, e),
             );
-            let va = value_added(a, ent.va0[e], l0, s_l, r, employment[e]);
-            let mut y = va / lay.a_va[e];
+            let c = |x| T::cst(x);
+            let va = value_added(c(a), c(ent.va0[e]), c(l0), c(s_l), r, employment[e]);
+            let mut y = va / c(lay.a_va[e]);
             for k in 0..nt {
                 let a = lay.coef[e][k];
                 if a > 0.0 {
-                    y = y.min(ledger.goods(acc.enterprise[e], k) / a);
+                    let account = acc.enterprise[e];
+                    let held = GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
+                    y = y.min(held / c(a));
                 }
             }
             y
@@ -3068,6 +3197,112 @@ mod tests {
                 params.frictionless || moved[1] > 0,
                 "expected inflation moves wages"
             );
+        }
+    }
+
+    /// E2's tangents against central differences: outputs, sales, supply, draws, input use and
+    /// holdings in an enterprise's employment and its province's price of a local input it uses,
+    /// and money balances and income, whose minor-unit rounding takes a wider step.
+    #[test]
+    fn dual_gradients_of_production_match_central_differences() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_core::real::Dual;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        fn quantities<T: Real>(w: &EconWorld<T>) -> Vec<T> {
+            let sc = &w.scratch;
+            let mut v: Vec<T> = [
+                &w.output,
+                &w.sales,
+                &w.markets.supply,
+                &sc.drawn,
+                &sc.input_before,
+                &sc.input_used,
+                &sc.from_output,
+                &sc.produced,
+            ]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+            let acc = &w.layout.accounts;
+            for &a in acc.enterprise.iter().chain(&acc.market) {
+                v.extend((0..w.inputs.n_goods()).map(|g| w.held(a, g)));
+            }
+            v
+        }
+        fn money<T: Real>(w: &EconWorld<T>) -> Vec<T> {
+            let acc = &w.layout.accounts;
+            let mut v: Vec<T> = acc
+                .enterprise
+                .iter()
+                .chain(&acc.market)
+                .chain(&acc.pop)
+                .map(|&a| w.money(a))
+                .collect();
+            v.extend((0..w.inputs.n_pops()).map(|k| w.income_paid(k)));
+            v
+        }
+
+        let mut sim = EconWorld::sim(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world().clone();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        let uses = |e: usize| (nt..ng).find(|&k| w.layout.coef[e][k] > 0.0);
+        let e = (0..w.inputs.n_enterprises())
+            .find(|&e| w.employment[e] > 0.0 && uses(e).is_some())
+            .expect("an employer using a local input");
+        let cell = w.inputs.enterprises.province[e] as usize * ng + uses(e).expect("a local input");
+        let at = |l: f64, p: f64| {
+            let mut f = w.clone();
+            f.employment[e] = l;
+            f.markets.price[cell] = p;
+            produce(&mut f);
+            (quantities(&f), money(&f))
+        };
+        let (l, p) = (w.employment[e], w.markets.price[cell]);
+        let mut d = w.lift::<Dual<2>>();
+        d.employment[e] = Dual::var(l, 0);
+        d.markets.price[cell] = Dual::var(p, 1);
+        produce(&mut d);
+        let (dq, dm) = (quantities(&d), money(&d));
+        let (bq, bm) = at(l, p);
+        for (x, y) in dq.iter().zip(&bq).chain(dm.iter().zip(&bm)) {
+            assert_eq!(x.v.to_bits(), y.to_bits());
+        }
+        // money moves in minor units: a step of 1e-3, and a rounding term of one unit per flow
+        for (dual, rel, which) in [(&dq, 1e-6, 0), (&dm, 1e-3, 1)] {
+            let h = [rel * l, rel * p];
+            let pick = |r: (Vec<f64>, Vec<f64>)| if which == 0 { r.0 } else { r.1 };
+            let (up0, dn0) = (pick(at(l + h[0], p)), pick(at(l - h[0], p)));
+            let (up1, dn1) = (pick(at(l, p + h[1])), pick(at(l, p - h[1])));
+            let mut moved = [0; 2];
+            for (i, x) in dual.iter().enumerate() {
+                let fd = [
+                    (up0[i] - dn0[i]) / (2.0 * h[0]),
+                    (up1[i] - dn1[i]) / (2.0 * h[1]),
+                ];
+                for (j, (&t, f)) in x.d.iter().zip(fd).enumerate() {
+                    let rounding = if which == 1 {
+                        64.0 / crate::world::MINOR_PER_UNIT / (2.0 * h[j])
+                    } else {
+                        0.0
+                    };
+                    assert!(
+                        (t - f).abs() <= 1e-5 * (1.0 + f.abs()) + rounding,
+                        "{} {i} slot {j}: dual {t} fd {f}",
+                        ["quantity", "money"][which]
+                    );
+                    moved[j] += usize::from(t != 0.0);
+                }
+            }
+            assert!(moved[0] > 0 && moved[1] > 0, "{moved:?}");
         }
     }
 }
