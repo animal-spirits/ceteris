@@ -375,3 +375,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0380 | [The basis of each PWT price level in the pack](0380-price-level-basis-in-the-pack.md) | accepted | ADR 0429 |
 | 0381 | [Leave-one-region-out: every country's region in the pack, and the runner](0381-leave-one-region-out-runner.md) | accepted | ADR 0430, ADR 0431 |
 | 0382 | [The E2 macro series, ensembles and calibration search](0382-e2-macro-series-ensembles-and-search.md) | accepted | ADR 0432, ADR 0433, ADR 0434, ADR 0435, ADR 0436 |
+| 0385 | [The natural-experiment table for 1.0: episodes, resolution and the sealed window](0385-natural-experiments-for-1-0.md) | accepted | ADR 0441, ADR 0442, ADR 0443 |
