@@ -4697,3 +4697,27 @@ sha256 = "54c6d6c2983e8ffd9cb34d2ae7259877f74bb17de52ce135489c19f3c8d51a72"
 bytes = 131945102
 optional = true
 url = "https://zenodo.org/api/records/13752654/files/Guetschow_et_al_2024a-PRIMAP-hist_v2.6_final_no_rounding_13-Sep-2024.csv/content"
+
+[[file]]
+source = "malaria-atlas"
+name = "map_Pf_Parasite_Rate_202608_2000.tif"
+optional = true
+sha256 = "b5d733d84554e3136b64b15327277961a169f7670ae1d22bf839efedca670604"
+bytes = 499123560
+url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202608_Global_Pf_Parasite_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
+
+[[file]]
+source = "malaria-atlas"
+name = "map_Pf_Incidence_Rate_202608_2000.tif"
+optional = true
+sha256 = "680a753b9cca22bd22cc0907a3b15482a6fe947d56accff37486a43a8c5e24f6"
+bytes = 499123560
+url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202608_Global_Pf_Incidence_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
+
+[[file]]
+source = "malaria-atlas"
+name = "map_Pf_Mortality_Rate_202508_2000.tif"
+optional = true
+sha256 = "cad8787858de8d0b871427ef796c2b75e979c5c26632adb85899da61d2d187d8"
+bytes = 499123560
+url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202508_Global_Pf_Mortality_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
