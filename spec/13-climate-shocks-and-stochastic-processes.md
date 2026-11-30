@@ -12,6 +12,8 @@ Climate is an endogenous feedback loop (the economy emits, temperature responds,
 
 Replay is a set of interventions (14.2), logged like any user edit, and never part of a default run (ADR 0241).
 
+The default run's fitted generators include two business-cycle processes per country, monthly AR(1) in logs on productivity and on real government consumption, estimated once on 2000-2010 PWT and WDI data less a linear trend and never tuned to model output, a country without the data taking its World Bank region's median (ADR 0463), and draws of initial data where sources disagree or a quantity is imputed (ADR 0465). Innovations and initial-data draws are keyed by (seed, process, entity, tick), so a branch and its baseline share them (14.4; ADR 0464). Recessions remain endogenous: the processes are innovations, and the propagation is the model's. They are built after a spike go (PREREGISTRATION.md section 4; ADR 0466) and the kernel freeze (#629).
+
 ### 13.2 Climate emulator
 
 The emulator and damages ship in 1.1; 1.0 computes emissions only (ADR 0207).

@@ -975,3 +975,123 @@ fn fixture_defaults_match_the_calibration_constants() {
     let defaults: Vec<f64> = CLASSES.iter().map(|m| theta[m[0]]).collect();
     assert_eq!(defaults, THETA_DEFAULT);
 }
+
+// #241 diagnosis (reports/theta-ppml-diagnosis-2026-11-30.md): pass numbers fixed there first.
+
+/// True theta per good from the P01 class values.
+const CLASS_THETA: [f64; 7] = [7.68, 16.91, 9.27, 2.91, 7.68, 2.91, 4.14];
+/// Illustrative per-good MFN rate relative to the importer's group rate.
+const MFN_MULTIPLIER: [f64; 7] = [1.5, 0.2, 0.3, 2.0, 1.3, 0.7, 1.0];
+/// Illustrative agreement effect on trade, log points, every good.
+const AGREEMENT_EFFECT: f64 = 0.5;
+
+/// International flows with log mean `a_o + b_d - theta_g (ln(1 + t_odg) + ln tau) + beta A_od`,
+/// `t_odg = own_d m_g (1 - A_od)`. The sample's tariff is the pack's group rate `own_d (1 - A_od)`;
+/// also returned: `ln(1 + t_odg)` per row and the ordered pair of each row.
+fn agreement_sample(theta: &[f64; 7], beta: f64) -> (Sample, Vec<f64>, Vec<i64>) {
+    let n = 30;
+    let (q, rate) = world(n, 11);
+    let own: Vec<f64> = (0..n)
+        .map(|d| (0..n).map(|o| rate[o * n + d]).fold(0.0, f64::max))
+        .collect();
+    let weight = [0.0005, 0.0008, 0.002, 0.0016, 0.0003, 0.0008, 0.0001];
+    let mut r = Draws(7);
+    let (mut s, mut ln_t, mut pair) = (Sample::default(), Vec::new(), Vec::new());
+    for g in 0..theta.len() {
+        let a: Vec<f64> = (0..n).map(|_| r.normal()).collect();
+        let b: Vec<f64> = (0..n).map(|_| r.normal()).collect();
+        let mut rows = Vec::new();
+        for (o, &ao) in a.iter().enumerate() {
+            for (d, &bd) in b.iter().enumerate().filter(|&(d, _)| d != o) {
+                let i = o * n + d;
+                let agreed = rate[i] == 0.0;
+                let t = if agreed {
+                    0.0
+                } else {
+                    own[d] * MFN_MULTIPLIER[g]
+                };
+                let c: f64 = (0..4).map(|m| q[i][m] * COST[m]).sum::<f64>() + q[i][Q_FEE];
+                let tau = 1.0 + weight[g] * c + TIME_COST[g] * q[i][Q_HOURS] / 24.0;
+                let ln_mu =
+                    ao + bd - theta[g] * (t.ln_1p() + tau.ln()) + if agreed { beta } else { 0.0 };
+                rows.push((o, d, i, t.ln_1p(), tau, ln_mu.exp()));
+            }
+        }
+        let mean = rows.iter().map(|x| x.5).sum::<f64>() / rows.len() as f64;
+        for (o, d, i, lt, tau, mu) in rows {
+            s.exporter.push(o);
+            s.importer.push(d);
+            s.good.push(g);
+            s.flow.push(r.poisson(mu * 500.0 / mean));
+            s.tariff.push(rate[i]);
+            s.tau.push(tau);
+            s.q.push(q[i]);
+            s.weight.push(weight[g]);
+            s.time_cost.push(TIME_COST[g]);
+            ln_t.push(lt);
+            pair.push(i as i64);
+        }
+    }
+    (s, ln_t, pair)
+}
+
+#[test]
+fn theta_by_class_reads_an_agreement_effect_as_a_tariff_elasticity() {
+    let (s, _, _) = agreement_sample(&[0.0; 7], AGREEMENT_EFFECT);
+    for (c, e) in gravity::theta_by_class(&s, &CLASSES)
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        assert!(e.theta > 1.0 && e.theta > 2.0 * e.se, "{c}: {e:?}");
+    }
+}
+
+#[test]
+fn theta_by_class_on_group_tariffs_compresses_the_class_spread() {
+    let (s, _, _) = agreement_sample(&CLASS_THETA, AGREEMENT_EFFECT);
+    let est: Vec<f64> = gravity::theta_by_class(&s, &CLASSES)
+        .unwrap()
+        .iter()
+        .map(|e| e.theta)
+        .collect();
+    let (lo, hi) = est
+        .iter()
+        .fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
+    assert!(lo > 0.0 && hi / lo < 2.9, "{est:?}");
+}
+
+#[test]
+fn pair_effects_and_good_level_tariffs_recover_the_class_thetas() {
+    let (s, ln_t, pair) = agreement_sample(&CLASS_THETA, AGREEMENT_EFFECT);
+    let [o, d] = s.fixed_effects();
+    let ln_tau: Vec<f64> = s.tau.iter().map(|t| t.ln()).collect();
+    let in_class = |c: usize, v: &[f64]| -> Vec<f64> {
+        v.iter()
+            .zip(&s.good)
+            .map(|(x, g)| if CLASSES[c].contains(g) { *x } else { 0.0 })
+            .collect()
+    };
+    let names: Vec<(String, String)> = (0..CLASSES.len())
+        .map(|c| (format!("ln_tariff_{c}"), format!("ln_tau_{c}")))
+        .collect();
+    let cols: Vec<(Vec<f64>, Vec<f64>)> = (0..CLASSES.len())
+        .map(|c| (in_class(c, &ln_t), in_class(c, &ln_tau)))
+        .collect();
+    let regressors: Vec<(&str, &[f64])> = names
+        .iter()
+        .zip(&cols)
+        .flat_map(|((nt, nc), (t, c))| [(nt.as_str(), t.as_slice()), (nc.as_str(), c.as_slice())])
+        .collect();
+    let fit =
+        ceteris_reference::ppml::hdfe(&s.flow, &[&pair, &o, &d], &regressors, Some(&s.pairs()))
+            .unwrap();
+    for (c, goods) in CLASSES.iter().enumerate() {
+        let theta = -fit.coef(&names[c].0);
+        eprintln!(
+            "pair-effect class {c}: {theta:.3} (se {:.3})",
+            fit.se(&names[c].0)
+        );
+        approx(theta, CLASS_THETA[goods[0]], 0.10, &format!("class {c}"));
+    }
+}
