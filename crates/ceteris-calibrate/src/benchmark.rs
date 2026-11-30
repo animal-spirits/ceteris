@@ -116,8 +116,11 @@ pub fn world(
     let applied = shock::apply(&mut inputs, shocks, &trade);
     if applied.floored > 0 {
         eprintln!(
-            "shock floor (RFC 0370 D3): {} of {} crossing cells stopped at tau 1, {:.4} log points not delivered",
-            applied.floored, applied.cells, applied.shortfall
+            "shock floor (RFC 0370 D3): {} of {} crossing cells stopped at tau 1, {:.4} log points \
+             not delivered per floored cell",
+            applied.floored,
+            applied.cells,
+            applied.shortfall / applied.floored as f64
         );
     }
     let trade = TradeParams {
