@@ -223,10 +223,12 @@ W1 to W4 are the views the gate names. W5 and W6 belong to the lab-UI track afte
 ### Task J1: Golden scenario and 100-year run
 
 - [ ] `tests/golden/p3-workbench.txt`: the fixture scenario with a fork, a tariff edit, an edit by query and a 4-member ensemble; state hashes per branch and member. Full pack: 100 years, invariants hold, budgets met.
+  - CI pack, 2026-11-30 (#205): gate items 1 and 2 pass in `crates/ceteris-calibrate/tests/p3_gate_ci.rs`, run by `scripts/pack-ci.sh`; report `tests/perf/p3-gate.md`. The fixture golden is the golden scenario; the calibrated CI pack has none (its hashes move with calibration). The 100-year full-pack run is owner-side.
 
 ### Task J2: The tariff experiment
 
 - [ ] Full pack, K = 32: baseline and a branch with US +25% on manufactured imports from China at month 24. Paired effects under CRN and under independent seeds (members of the branch take seeds K+1 to 2K); CRN intervals narrower on every declared outcome. Long-run effect compared with the `ceteris-reference` counterfactual (C4). Report in `tests/perf/p3-gate.md`.
+  - CI pack, K = 8, horizon month 48, 2026-11-30 (#205): CRN narrower on all four declared outcomes (`tests/perf/p3-gate.md`). Full pack at K = 32 and the C4 comparison are owner-side.
 
 ### Task J3: Close
 
