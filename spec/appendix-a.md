@@ -477,4 +477,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0492 | [NPE outputs a mixture of full-covariance Gaussians, each precision an upper-triangular factor's square with a log diagonal (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 | 0493 | [NPE trains on one amortised round of prior simulations with sbi's defaults and held-out early stopping; draws outside the prior box are rejected (#764)](../rfcs/0400-neural-posterior-estimation.md) | 15.2 |
 | 0494 | [NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0401-robust-npe-with-known-discrepancy.md) | 15.2 |
+| 0497 | [Each pack table's lineage is recorded by build stage: world tables from the world's sources, econ tables from every pack source, an upper bound (#828)](../rfcs/0403-export-notices-and-table-lineage.md) | 16 |
+| 0498 | [An export of the initial state or input tables is written, not refused, with a notice naming the sources whose derived data stay for local use (#828)](../rfcs/0403-export-notices-and-table-lineage.md) | 16 |
+| 0499 | [Every export from a pack carries NOTICE.txt with the credits of its lineage, generated from sources.toml; no credits in file metadata (#828)](../rfcs/0403-export-notices-and-table-lineage.md) | 16 |
 <!-- rows:end -->

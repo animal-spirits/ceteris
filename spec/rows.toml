@@ -2360,3 +2360,18 @@ sections = "15.2"
 rows = "0494"
 topic = "[NPE trains on simulated summaries plus a Gaussian error of sd sqrt(V_obs + V_md), the ABC scale, so its posterior carries the Kennedy-O'Hagan discrepancy (#764)](../rfcs/0401-robust-npe-with-known-discrepancy.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0497"
+topic = "[Each pack table's lineage is recorded by build stage: world tables from the world's sources, econ tables from every pack source, an upper bound (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
+
+[[entry]]
+rows = "0498"
+topic = "[An export of the initial state or input tables is written, not refused, with a notice naming the sources whose derived data stay for local use (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"
+
+[[entry]]
+rows = "0499"
+topic = "[Every export from a pack carries NOTICE.txt with the credits of its lineage, generated from sources.toml; no credits in file metadata (#828)](../rfcs/0403-export-notices-and-table-lineage.md)"
+sections = "16"

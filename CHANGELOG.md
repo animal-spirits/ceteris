@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Export notices and table lineage (#828)
+
+- `manifest.json` records each table's `lineage`, the sources it derives from, by build stage (RFC 0403, ADR 0497); `pack subset` keeps it less the excluded sources. It is not in the pack hash.
+- `ceteris export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write `NOTICE.txt` beside their output when they read a pack: the credits of every source in the pack's lineage, and the sources that bar redistribution, whose derived initial state and input tables stay for local use (ADRs 0498, 0499). A pack built before this is credited by its manifest's sources.
+
 ### Numbers and dates through ICU4X (#844 item 4)
 
 - Inspector values, legend numbers, byte sizes, percentages and the clock's date are formatted by ICU4X (`icu_decimal`, `icu_datetime`, compiled CLDR data) in the locale's rules through `ceteris_app::formats` (ADR 0220). The shipped `en` formats as CLDR international English (`en-001`), so dates keep the day first ("15 Mar 2000").
