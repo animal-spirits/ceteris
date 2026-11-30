@@ -172,11 +172,11 @@ fn emulator_reproduces_held_out_toy_world_outputs_within_tolerance() {
 
 /// Recorded on the first run: 7 of 10 inside 2 sd against the pass number of 8. The errors are
 /// tiny (RMSE 4.0e-7 on a held-out sd of 1.6e-3) but the emulator's sd is 1e-7 to 4e-7, so it
-/// is overconfident by about 2x at the scale of the simulator's own numerical jitter. Suspects:
-/// the predictive variance leaves out the nugget, and 30 runs cannot identify jitter of 1e-7.
-/// The test stays at 8 of 10 and is ignored until that is explained; run it with `--ignored`.
+/// is overconfident by about 2x at the scale of the simulator's own numerical jitter. Strict
+/// expected failure until #737 (a noise term fitted to that jitter): it fails once coverage
+/// reaches 8, so the marker comes off with the fix and the pass number stays.
 #[test]
-#[ignore = "emulator overconfident at the 1e-7 scale, see comment"]
+#[should_panic(expected = "inside 2 sd")]
 fn emulator_variance_covers_held_out_toy_world_outputs() {
     let inside = held_out_toy_world()
         .iter()

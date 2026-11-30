@@ -73,8 +73,8 @@ Pass numbers fixed before the first run.
   two-country toy world (tariff, freight cost), 10 held out; RMSE at most 0.1 of the held-out sd.
   First run: RMSE 4.0e-7 against sd 1.6e-3.
 - `emulator_variance_covers_held_out_toy_world_outputs`: at least 8 of 10 inside 2 emulator sd.
-  First run: 7 of 10, a miss; ignored with the finding recorded in the test (overconfident by
-  about 2x at the simulator's 1e-7 jitter).
+  First run: 7 of 10, a miss; strict expected failure until #737, finding recorded in the
+  test (overconfident by about 2x at the simulator's 1e-7 jitter).
 - Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction.
 
 ## Open questions
@@ -82,6 +82,6 @@ Pass numbers fixed before the first run.
 - NPE (spec 15.2 names it beside ABC-SMC) needs a neural-network crate; deferred until ADR 0053
   is decided.
 - Emulator variance at the simulator's numerical jitter: include the nugget in the predictive
-  variance, or fit it from replicate runs (see the ignored coverage test).
+  variance, or fit it from replicate runs (#737).
 - Sobol on Philox draws rather than a Sobol low-discrepancy sequence: simpler, slower to converge;
   revisit if emulator-based indices need fewer evaluations.
