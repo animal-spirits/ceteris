@@ -45,6 +45,7 @@ Earlier phases' constraints carry over (determinism, exact money, goldens only r
 ## Branch 0: `r/records` (before code)
 
 - [ ] Write `specs/release/SPEC.md` from `specs/TEMPLATE.md`.
+  - Started 2026-11-30 with the Pedia section (#229); the other sections land with their branches.
 - [ ] RFC for O1 with one decision per ADR; record the decisions table above and O2 and O3.
 - [ ] Commit `docs(release): r spec and accepted release adrs`.
 
@@ -71,6 +72,7 @@ Earlier phases' constraints carry over (determinism, exact money, goldens only r
 ## Branch E: `r/pedia` (ADR 0158; #229)
 
 - [ ] Terms in tooltips link to concept pages generated from `spec/` and `rfcs/` at build time: the equation, current parameter values with sources and register ids, and the deciding ADRs (the parameter pages of ADR 0127 are the same pages). Failing tests: `every_pedia_page_names_a_source_file_and_commit`; `build_fails_on_a_dangling_term_link`. Acceptance (#229): the pedia ships with the 1.0 app.
+  - Generator, terms file and both tests landed (2026-11-30, #229): `tools/pedia`, `docs/pedia/terms.toml`, `specs/release/SPEC.md` Pedia. Open: bundling the pages in the app and the tooltip links.
 
 ## Branch F: `r/open-distribution` (#230)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Small-pack CI job (RFC 0353 D2, ADRs 0371, 0372): calibrate tests/fixtures/pack-ci with the
-# fit cache, then run the benchmark on it. Report-only: the caller decides whether to fail.
+# fit cache, then run P3 gate items 1 to 3 and the benchmark on it. Report-only: the caller
+# decides whether to fail.
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 set -euo pipefail
 
@@ -26,4 +27,5 @@ step() {
 step calibrate cargo run --release --bin ceteris -- calibrate "${calib_args[@]}"
 cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK="$work/pack"
+step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
 step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored --nocapture
