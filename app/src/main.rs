@@ -69,17 +69,20 @@ fn econ(dir: &Path) -> Result<Sim<EconWorld>, String> {
 }
 
 /// The branch session over the pack: the scenario file named by `CETERIS_SCENARIO`, else a new
-/// one with a single root branch. Only a scenario file reproduces a shared run hash; a new one
-/// carries no pack hash (`unpinned`).
+/// one with a single root branch, both pinned to this engine and pack. A scenario made with
+/// another engine or pack does not run: the banner names both builds (ADR 0211, RFC 0383).
 fn branch_session(pack: &Path) -> Result<Session, String> {
     let engine = ceteris_run::engine_id();
+    let pack_hash = ceteris_pack::manifest::pack_hash(pack)?;
     let scenario = match std::env::var_os("CETERIS_SCENARIO") {
         Some(file) => {
             let text = std::fs::read_to_string(&file)
                 .map_err(|e| format!("{}: {e}", Path::new(&file).display()))?;
-            Scenario::parse(&text).map_err(|e| e.to_string())?
+            let mut s = Scenario::parse(&text).map_err(|e| e.to_string())?;
+            s.pin(&engine, &pack_hash).map_err(|m| m.to_string())?;
+            s
         }
-        None => ceteris_run::commands::new_scenario("unpinned", &engine, vec![1]),
+        None => ceteris_run::commands::new_scenario(&pack_hash, &engine, vec![1]),
     };
     let seed = Seed(*scenario.seeds.first().ok_or("the scenario has no seed")?);
     let inputs = inputs(pack)?;

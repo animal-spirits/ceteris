@@ -190,6 +190,7 @@ mod tests {
 
     fn scenario(branches: Vec<Branch>) -> Scenario {
         Scenario {
+            format: crate::scenario::FORMAT,
             pack_hash: "p".into(),
             engine: "test+1".into(),
             start_year: 2000,

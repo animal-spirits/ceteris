@@ -2,7 +2,7 @@ use ceteris_rows as rows;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: rows check | next [N] | next-code FAMILY | render";
+const USAGE: &str = "usage: rows check | next [N] | next-code FAMILY | render | count";
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -38,6 +38,24 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["render"] => {
             if rows::render_in_place(&root)? {
                 println!("rows: rewrote {}", rows::APPENDIX);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        ["count"] => {
+            let text = rows::read(&root, rows::register::REGISTER)?;
+            let (params, _) = rows::register::parse(&text);
+            for (scope, dof) in rows::register::totals(&params) {
+                println!("{scope}\t{dof}");
+            }
+            let mut by_module = std::collections::BTreeMap::<&str, u32>::new();
+            for p in params
+                .iter()
+                .filter(|p| p.kind == "free" && p.scope == rows::register::CAPPED)
+            {
+                *by_module.entry(&p.module).or_default() += p.dof;
+            }
+            for (module, dof) in by_module {
+                println!("{}\t{module}\t{dof}", rows::register::CAPPED);
             }
             Ok(ExitCode::SUCCESS)
         }
