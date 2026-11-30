@@ -27,39 +27,51 @@ fn bundle(locale: &str) -> std::rc::Rc<ceteris_app::strings::Bundle> {
 }
 
 /// The main window in `locale` with every panel open and plausible, long content.
+/// Text the app builds in Rust comes from `rust.ftl` in `locale`, as in the running app.
 fn every_panel(locale: &str) -> AppWindow {
+    ceteris_app::strings::set_locale(locale).unwrap();
     let app = AppWindow::new().unwrap();
     install_strings(&app.global::<Strings>(), &bundle(locale));
     app.set_document(s("Tariff war 2018, high pass-through.toml*"));
-    app.set_status(s("Loading the pack and building the economy"));
+    app.set_status(tr("economy-loading", &[]).into());
     app.set_legend_title(s("GDP per capita, PPP"));
     app.set_legend(model(vec![
         LegendItem {
             colour: slint::Color::from_rgb_u8(0x5E, 0x45, 0xA3),
-            label: s("above 40,000"),
+            label: tr(
+                "legend-side",
+                &[
+                    ("side", &tr("legend-out", &[])),
+                    ("range", &tr("range-plus", &[("low", "40,000")])),
+                    ("unit", &tr("unit-per-labour-unit", &[])),
+                ],
+            )
+            .into(),
         };
         5
     ]));
-    app.set_legend_note(s(
-        "Provinces whose sign is not robust across seeds are hatched.",
-    ));
+    app.set_legend_note(tr("diff-note", &[("percent", "90")]).into());
     app.set_inspector_open(true);
     app.set_inspector_title(s("Guangdong, China"));
     app.set_inspector(model(vec![
         Row {
-            key: s("Population"),
+            key: tr("inspect-county-elevation", &[]).into(),
             value: s("126,012,510"),
             number: true,
             heading: false,
         },
         Row {
-            key: s("Economy"),
+            key: tr(
+                "inspect-economy",
+                &[("tick", "214"), ("date", "14 March 2018")],
+            )
+            .into(),
             value: s(""),
             number: false,
             heading: true,
         },
         Row {
-            key: s("Price of manufactures"),
+            key: tr("inspect-disputed-held", &[]).into(),
             value: s("1.0423"),
             number: true,
             heading: false,
@@ -89,26 +101,62 @@ fn every_panel(locale: &str) -> AppWindow {
     };
     app.set_inspector_figures(model(vec![figure; 2]));
     app.set_can_explain(true);
-    app.set_why_note(s(
-        "Shares of the mean effect, 90% intervals over 32 members.",
-    ));
+    app.set_why_note(
+        tr(
+            "why-note",
+            &[
+                ("series", "Real GDP"),
+                ("date", "14 March 2018"),
+                ("total", "-1.8"),
+                ("unit", "%"),
+                ("members", "32"),
+                ("percent", "90"),
+            ],
+        )
+        .into(),
+    );
+    let why = |channel: &str, share, low, high| {
+        tr(
+            "why-line",
+            &[
+                ("channel", &tr(channel, &[])),
+                ("share", share),
+                ("low", low),
+                ("high", high),
+            ],
+        )
+        .into()
+    };
     app.set_why_lines(model(vec![
         WhyLine {
-            text: s("prices 35% (28% to 41%)"),
+            text: why("why-prices", "35%", "28%", "41%"),
             bar: 0.35,
             uncertain: false,
         },
         WhyLine {
-            text: s("trade shares -4% (-9% to 2%)"),
+            text: why("why-trade-shares", "-4%", "-9%", "2%"),
             bar: -0.04,
             uncertain: true,
         },
     ]));
-    app.set_error(s(
-        "settings: /home/user/.config/ceteris/settings.toml: permission denied",
-    ));
+    app.set_error(
+        tr(
+            "settings-off",
+            &[(
+                "error",
+                "/home/user/.config/ceteris/settings.toml: permission denied",
+            )],
+        )
+        .into(),
+    );
     app.set_halt_open(true);
-    app.set_halt_title(s("Run halted at tick 214: market did not clear"));
+    app.set_halt_title(
+        tr(
+            "halt-title",
+            &[("tick", "214"), ("kind", "market did not clear")],
+        )
+        .into(),
+    );
     app.set_halt_detail(s(
         "Good 7 at node 112 kept an excess demand of 3.2e-4 after 200 steps.",
     ));
@@ -128,7 +176,7 @@ fn every_panel(locale: &str) -> AppWindow {
         };
         3
     ]));
-    app.set_credits_note(s("Sources of the open pack."));
+    app.set_credits_note(tr("credits-no-manifest", &[]).into());
     app.set_branches_open(true);
     app.set_branch_rows(model(vec![
         BranchRow {
@@ -147,13 +195,19 @@ fn every_panel(locale: &str) -> AppWindow {
     app.set_branch_log(model(vec![s("2018-03 tariff 25% on steel, United States")]));
     app.set_branch_name(s("Tariff war"));
     app.set_branch_hash(s("run 3f2a9c1d"));
-    app.set_branch_error(s("no branch named b9"));
+    app.set_branch_error(tr("diff-failed", &[("error", "no branch named b9")]).into());
     app.set_pedia_open(true);
     app.set_pedia_title(s("Price formation"));
     app.set_pedia_body(s(
         "Each node clears every good by a tatonnement over the tick.",
     ));
-    app.set_pedia_source(s("spec 8.2, ADR 0031"));
+    app.set_pedia_source(
+        tr(
+            "pedia-source",
+            &[("file", "docs/pedia/terms.toml"), ("commit", "3f2a9c1")],
+        )
+        .into(),
+    );
     app.set_pedia_links(model(vec![PediaLink {
         label: s("Trade nodes"),
         page: s("trade-nodes"),
@@ -309,6 +363,7 @@ fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
     for locale in ["en", "pseudo"] {
         check_windows(locale);
     }
+    ceteris_app::strings::set_locale("en").unwrap();
 }
 
 fn check_windows(locale: &str) {
@@ -340,20 +395,12 @@ fn check_windows(locale: &str) {
 
     let setup = SetupWindow::new().unwrap();
     install_strings(&setup.global::<Strings>(), &bundle(locale));
-    setup.set_rows(model(vec![
-        SetupRow {
-            name: s("Global Administrative Areas (GADM 4.1)"),
-            licence: s("GADM licence, non-commercial"),
-            size: s("1.4 GB"),
-            status: s("needs the file, drop it here"),
-            manual_page: s("https://gadm.org/download_world.html"),
-            ready: false,
-            optional: true,
-        };
-        4
-    ]));
-    setup.set_disk(s("38 GB free on /home, 12 GB needed"));
-    setup.set_notice(s("Some sources ask you to download them yourself."));
+    // The fixture with every status a row can show and too little disk, the longest lines.
+    let mut fixture = setup::fixture();
+    fixture.sources[0].name = "Global Administrative Areas (GADM 4.1)".into();
+    fixture.sources[2].state = setup::State::Wrong;
+    fixture.free = 1_000_000;
+    show_setup(&setup, &fixture);
     setup.set_message(s("Building the pack: 3 of 11 sources"));
     for scale in [1.0, 2.0] {
         setup.global::<Tokens>().set_scale(scale);

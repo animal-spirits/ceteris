@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Pseudo-locale render covers Rust-side text (#844 item 2)
+
+- The every-panel test (#793) now fills the panels with text formatted from `rust.ftl` in the locale under test (status, legend, inspector, Why panel, errors, halt title, Credits and pedia lines) and paints the setup window through the app's own code, so the pseudo-locale's longer strings are checked for clipping at 100% and 200%. The setup window's painting moves into one function the app and the test share.
+
 ### Rust-side app text through the strings model (#844 item 1)
 
 - Text the app builds in Rust (status lines, errors, dialogs, legends, map-mode notes, inspector rows, the Why panel, setup rows, the Credits note) comes from `app/locales/en/rust.ftl` through `ceteris_app::strings::tr`, so the pseudo-locale reaches it and a translation can replace it (ADR 0220). Worker threads format in the same locale.
