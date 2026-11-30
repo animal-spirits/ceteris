@@ -92,7 +92,10 @@ with a SHA-256 digest of their floats.
   (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
   (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
   cells, capital, currencies, disease, the price anchor, partial adjustment); T4 repricing and
-  the expectation update are generic.
+  the expectation update are generic, and so is E1: the labour targets under the input cap,
+  read through the goods shadow, the wage rule or the frictionless clearing wage, the
+  employment allocation and notional employment. Fixed-order sums keep their values bit for bit
+  and add the tangents in order (`Real::fixed_sum`).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
@@ -168,7 +171,7 @@ independent units (members, simulations, folds), combined in index order. Initia
 minibatch order come from named `ceteris_core::rng` streams. The choice is reopened by RFC when
 a layer would take the module past 2,000 lines, with candle as the default candidate (ADR 0428).
 
-### Neural posterior estimation (`npe`; ADR 0484, ADR 0485; #764)
+### Neural posterior estimation (`npe`; ADR 0489, ADR 0490; #764)
 
 A mixture density network (Bishop 1994) estimates `p(theta | x)` from one round of simulations
 drawn from the uniform prior (amortised; Papamakarios and Murray 2016, without their proposal

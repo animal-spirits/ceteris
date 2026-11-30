@@ -388,4 +388,5 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0392 | [Threading tangents through the P2 tick](0392-tangents-through-the-p2-tick.md) | accepted | ADR 0473, ADR 0474, ADR 0475 |
 | 0395 | [Goods holdings in the tangent shadow](0395-goods-tangents.md) | accepted | ADR 0479 |
 | 0397 | [High contrast, reduced motion and reduced transparency](0397-high-contrast-reduced-motion-and-transparency.md) | accepted | ADR 0480, ADR 0481, ADR 0483 |
-| 0398 | [Neural posterior estimation: a mixture density network trained on one prior round](0398-neural-posterior-estimation.md) | accepted | ADR 0484, ADR 0485 |
+| 0398 | [Inflation expectations per currency area](0398-inflation-expectations-per-currency-area.md) | accepted | ADR 0484, ADR 0485, ADR 0486, ADR 0487, ADR 0488 |
+| 0399 | [Neural posterior estimation: a mixture density network trained on one prior round](0399-neural-posterior-estimation.md) | accepted | ADR 0489, ADR 0490 |

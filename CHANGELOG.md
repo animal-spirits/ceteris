@@ -4,8 +4,13 @@
 
 ### Neural posterior estimation (#764)
 
-- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0398, ADRs 0484 and 0485). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
+- `ceteris_calibrate::inference::npe` trains a mixture density network on simulations from the prior and draws posterior samples for any observed summaries (RFC 0399, ADRs 0489 and 0490). It runs on the in-tree network of ADR 0427 (`inference::nn`: tanh layers, Adam and the mixture head, each gradient checked against central differences). Calibration-side only; nothing in a run changes.
 - On a linear Gaussian toy it recovers the known posterior (means within a quarter of a posterior sd, sds within 10 percent, the correlation within 0.04) and passes simulation-based calibration; trained networks reproduce bit for bit across runs and thread counts.
+
+### Inflation expectations per currency area (#778)
+
+- Spec: expected inflation becomes one per currency area, with its gain set by the area's de facto regime class: floats fitted to the Philadelphia Fed and ECB Surveys of Professional Forecasters (2000 to 2010), pegs following their anchor, freely falling areas a Cagan (1956) gain. A Coibion-Gorodnichenko survey check on 2011 to 2018 is registered, and heuristic switching stays out of 1.0 unless an ablation shows a gain (RFC 0398, ADRs 0484 to 0488). Built with P5a after the kernel freeze.
+- Sources: Philadelphia Fed SPF (closed-source-only: no reuse licence stated), ECB SPF and BLS CPI-U registered for the gain fit.
 
 ### Disputed areas on the map (#797)
 

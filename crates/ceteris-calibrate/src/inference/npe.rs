@@ -1,5 +1,5 @@
-//! Neural posterior estimation (Papamakarios and Murray 2016; ADR 0053; RFC 0398, ADRs 0484 and
-//! 0485): a mixture density network, trained on simulations drawn from a uniform prior, maps summaries to a Gaussian
+//! Neural posterior estimation (Papamakarios and Murray 2016; ADR 0053; RFC 0399, ADRs 0489 and
+//! 0490): a mixture density network, trained on simulations drawn from a uniform prior, maps summaries to a Gaussian
 //! mixture over the parameters. One training round serves every observation (amortised); draws
 //! outside the prior box are rejected. Simulations run in parallel on their own Philox streams;
 //! training is serial, so a trained network reproduces bit for bit across thread counts.
