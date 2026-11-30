@@ -2190,3 +2190,13 @@ sections = "14.1"
 rows = "0459"
 topic = "[At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md)"
 sections = "14.1"
+
+[[entry]]
+rows = "0463"
+topic = "[The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0391-tick-map-stability-radius.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0464"
+topic = "[The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0391-tick-map-stability-radius.md)"
+sections = "15.7"

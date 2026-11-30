@@ -443,4 +443,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0457 | [The app keeps its settings in settings.toml in the platform config folder, read at start and written whole on each change; keys this build does not know are kept, a bad value is named and its default used (#789)](../rfcs/0389-app-settings-file.md) | 14.1 |
 | 0458 | [The settings file holds ui_scale and last_scenario; reduced motion and high contrast land with their features (#793), a language key with a second shipped locale (#789)](../rfcs/0389-app-settings-file.md) | 14.1 |
 | 0459 | [At start the app opens the file named by CETERIS_SCENARIO, else unsaved work a crash left, else the last scenario, else a new one; a last scenario that no longer opens is named (#789)](../rfcs/0389-app-settings-file.md) | 14.1 |
+| 0463 | [The flagship measures the tick map's stability radius by a free-run perturbation of ln p through the real tick (norm 1e-9, stop at 1e-4, 1e-14 or 120 ticks), with its sign, mode, term shares and ablation radii (#776)](../rfcs/0391-tick-map-stability-radius.md) | 15.7 |
+| 0464 | [The stability radius and the tick-length check are reported beside the flagship gates, not scored; a band is a later RFC fixed before the run it judges (#776)](../rfcs/0391-tick-map-stability-radius.md) | 15.7 |
 <!-- rows:end -->

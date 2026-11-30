@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Stability radius in the flagship report (#776)
+
+- `scripts/flagship.sh` measures the tick map's stability radius at the calibrated state for the run's price rule and `flagship_score.sh` reports it, with a tick-length check, under "Reported, not scored" (RFC 0391, ADRs 0463, 0464). `cargo test --release -p ceteris-calibrate --test stability_radius -- --ignored --nocapture` prints the full decomposition: growth per tick, mode by good and country, each term's share and ablation radius.
+
 ### Settings file in the app (#789)
 
 - The app keeps its UI scale and the last scenario in `settings.toml` in the platform's config folder, read at start and written on each change (RFC 0389, ADRs 0457, 0458). Keys a later build adds are kept, and a bad value is named. At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the last scenario, else a new one (ADR 0459).
