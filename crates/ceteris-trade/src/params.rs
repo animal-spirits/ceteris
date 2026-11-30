@@ -211,6 +211,40 @@ impl TradeParams {
         Some((classes, rate.0, rate.1))
     }
 
+    /// These parameters for the goods table `goods`: each good takes the value of a good of the
+    /// same kind in the current table (traded from traded, local from local, in turn). The
+    /// identity when `goods` is the current table.
+    #[must_use]
+    pub fn for_goods(self, goods: Goods) -> Self {
+        if goods == self.goods {
+            return self;
+        }
+        let (td, nl) = (self.goods.traded, self.goods.n_local());
+        let src: Vec<usize> = (0..goods.n())
+            .map(|g| {
+                if goods.is_traded(g) {
+                    g % td
+                } else {
+                    td + (g - goods.traded) % nl
+                }
+            })
+            .collect();
+        let pick = |v: &[f64]| src.iter().map(|&s| v[s]).collect::<Vec<_>>();
+        Self {
+            theta: pick(&self.theta),
+            theta_class: src.iter().map(|&s| self.theta_class[s]).collect(),
+            coverage: pick(&self.coverage),
+            border_nu: pick(&self.border_nu),
+            time_cost: pick(&self.time_cost),
+            storage_loss: pick(&self.storage_loss),
+            storage_cost: pick(&self.storage_cost),
+            speculation: pick(&self.speculation),
+            convenience: pick(&self.convenience),
+            goods,
+            ..self
+        }
+    }
+
     /// These parameters with the bulk freight rate off (P154 and P155 at 1 for every class), for
     /// a network without bulk legs: one built without a graph, or one with route taus.
     #[must_use]
