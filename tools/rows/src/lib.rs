@@ -14,7 +14,7 @@ pub const RFC_DIR: &str = "rfcs";
 pub const RESEARCH_INDEX: &str = "docs/research/README.md";
 pub const VALIDATION_SPEC: &str = "spec/15-calibration-estimation-and-validation.md";
 pub const PREREGISTRATION: &str = "specs/inference/PREREGISTRATION.md";
-/// The kinds of a V2 fact (ADR 0437).
+/// The kinds of a V2 fact (ADR 0438).
 pub const V2_KINDS: &[&str] = &["target", "held-out test", "not computable"];
 /// Directories whose `.rs` comments cite rows (the tests' headers).
 pub const TEST_DIRS: &[&str] = &["crates", "tests"];
@@ -524,7 +524,7 @@ fn prereg_section(text: &str, n: u32) -> &str {
     &rest[..rest.find("\n## ").unwrap_or(rest.len())]
 }
 
-/// ADR 0440: every V2 fact has one kind; the held-out codes are exactly those of pre-registration
+/// ADR 0441: every V2 fact has one kind; the held-out codes are exactly those of pre-registration
 /// section 8, and none of them appears in its calibration sections (3 and 6).
 pub fn check_v2(spec: &str, prereg: &str) -> Vec<String> {
     let Some(rows) = table_after(spec, "**V2 table") else {

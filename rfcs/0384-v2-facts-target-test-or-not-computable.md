@@ -1,4 +1,4 @@
-# RFC 0383. Every V2 fact and 15.7 micro target is a target, a held-out test or not computable
+# RFC 0384. Every V2 fact and 15.7 micro target is a target, a held-out test or not computable
 
 Status: accepted
 Date: 2026-11-30
@@ -45,7 +45,7 @@ visible without counting them as tests.
 
 Decision: A, recommended, under Antonio's standing go-ahead of 2026-11-30 (accepts every
 recommended option; #777 records it); Antonio may override.
-Row: ADR 0437
+Row: ADR 0438
 
 ### D2. What is each 15.7 micro target?
 
@@ -65,7 +65,7 @@ Recommendation: A, because it says what 1.0 can and cannot claim and what makes 
 available.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0438
+Row: ADR 0439
 
 ### D3. Which held-out facts replace the lost tests?
 
@@ -87,7 +87,7 @@ data. The income-elasticity test is weak as a model test (the elasticities follo
 borrowed PIGL parameters and the data-state weights) and says so in its row.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0439
+Row: ADR 0440
 
 ### D4. How is the separation enforced?
 
@@ -102,16 +102,16 @@ Options:
 Recommendation: A, because the rows check already guards the spec on every PR.
 
 Decision: A, recommended, under the same go-ahead, 2026-11-30.
-Row: ADR 0440
+Row: ADR 0441
 
 ## Spec changes
 
 - Section 15.3: the V2 row points to a new V2 table, one coded row per fact with its kind and
-  basis (D1, D3); ADRs 0437, 0439.
-- Section 15.7, Targets: the micro-target list becomes a table with the same kinds (D2); ADR 0438.
+  basis (D1, D3); ADRs 0438, 0440.
+- Section 15.7, Targets: the micro-target list becomes a table with the same kinds (D2); ADR 0439.
 - PREREGISTRATION.md section 8: the held-out V2 facts, their statistics, data and bands (D3); ADR
-  0439.
-- `tools/rows`: the V2 separation check and its test (D4); ADR 0440.
+  0440.
+- `tools/rows`: the V2 separation check and its test (D4); ADR 0441.
 
 ## Build
 

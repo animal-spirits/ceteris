@@ -159,7 +159,7 @@ not built; the scorer refuses it.
 | Section 4, natural experiments | One row per episode of spec 15.5 | |
 | Section 5 | The section 3 and T0 tables, split by region | |
 
-## 8. Held-out V2 facts (spec 15.3, ADRs 0437, 0439, 0440)
+## 8. Held-out V2 facts (spec 15.3, ADRs 0438, 0440, 0441)
 
 The V2 facts the model produces and is fitted to by nothing in it. A code here never appears in
 sections 3 or 6, and every held-out code of the spec 15.3 V2 table is here (`ceteris-rows

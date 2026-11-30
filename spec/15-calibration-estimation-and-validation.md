@@ -32,12 +32,12 @@ This follows the data-driven ABM program: Poledna, Miess, Hommes and Rabitsch (2
 | --- | --- | --- |
 | V0 | Accounting invariants, determinism, null-branch identity | Zero violations in CI |
 | V1 | Equilibrium nesting: frictions off, ABM steady state vs analytical GE; long-run neutrality of a permanent nominal shock | Prices and flows within 1% where the uniqueness condition holds (ADR 0022); real allocations unchanged in the long run; from P5, impulse responses to rate and transfer shocks within tolerance of the sequence-space HANK reference given matched intertemporal MPCs (ADR 0025) |
-| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0437) |
+| V2 | Stylized facts | The held-out facts of the V2 table below, each within the band PREREGISTRATION.md section 8 registers; facts the model is fitted to are listed there as targets and are not validation (ADR 0438) |
 | V3 | Out-of-sample 2011-2024 | See 15.4 |
 | V4 | Natural-experiment replication | See 15.5 |
 | V5 | Expert face validity | Structured review of baseline runs by economists and political scientists |
 
-**V2 table (ADRs 0437, 0439, 0440).** Each stylized fact is one kind: a target (fitted or built in,
+**V2 table (ADRs 0438, 0440, 0441).** Each stylized fact is one kind: a target (fitted or built in,
 so not a test), a held-out test (produced by the model, fitted by nothing in it, scored under
 PREREGISTRATION.md section 8), or not computable in 1.0. `ceteris-rows check` fails when a
 held-out code is missing from section 8, or appears in a calibration section (3 or 6) there.
@@ -104,7 +104,7 @@ Accuracy comes first from how the model is fed and judged, second from targeted 
 
 **Targets: micro facts over macro paths**
 
-Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0438):
+Many independent, well-identified moments constrain the model better than a few aggregate series. Targets span several scales at once, following pattern-oriented modelling (Grimm et al. 2005), and a moment used as a target is never also a test. Each micro moment is one kind (ADR 0439):
 
 | Moment | Kind | Basis |
 | --- | --- | --- |
