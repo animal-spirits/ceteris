@@ -167,7 +167,7 @@ impl EconInputs {
     pub fn calibrate(&mut self, dir: &Path) -> Result<(), PackError> {
         let ent_table = table(dir, "econ_calib.arrow")?;
         let digest = |trade: &TradeParams| hex(&static_digest(self, &EconParams::default(), trade));
-        let want = digest(&TradeParams::default());
+        let want = digest(&TradeParams::default().for_goods(self.goods.clone()));
         let found = calibrated_digest(&ent_table)?;
         // a calibration solved under the approved storage values runs with storage on (RFC 0286
         // screen), and one solved at the fitted good-2 theta runs at it (#667); its digest says
