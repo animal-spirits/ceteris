@@ -33,6 +33,10 @@
 //! arguments of the run and the halt record. `replay` runs it again and exits 0 when the same
 //! halt recurs.
 //!
+//! What `export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write from a pack
+//! carries `NOTICE.txt`, the credits of the pack's lineage and the sources whose derived tick-0
+//! and input tables stay for local use (RFC 0403).
+//!
 //! `--pack` loads the 2000 world of a built pack (`EconInputs::from_pack`) instead of the
 //! generated fixture: `run` starts from its calibrated steady state when the pack holds the
 //! calibration tables (ADR 0089), `export` writes its uncalibrated data state, which the
@@ -312,7 +316,8 @@ fn export(args: &Args) -> Result<(), String> {
         );
     }
     if let Source::Pack(dir) = &args.source {
-        return ceteris_calibrate::export_pack(dir, &args.out, args.storage);
+        ceteris_calibrate::export_pack(dir, &args.out, args.storage)?;
+        return notice(&args.source, &args.out);
     }
     if args.storage {
         return Err("--storage needs --pack".into());
@@ -321,6 +326,15 @@ fn export(args: &Args) -> Result<(), String> {
     let (params, trade) = (EconParams::default(), TradeParams::default());
     let kernel = Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
     write_inputs(&args.out, &inputs, &kernel, &params, &trade).map_err(|e| e.to_string())
+}
+
+/// Writes the export notice (ADR 0213) into `out` when the verb read a pack; the fixture is
+/// synthetic and credits no source.
+fn notice(source: &Source, out: &Path) -> Result<(), String> {
+    match source {
+        Source::Pack(dir) => ceteris_pack::notice::write(dir, out),
+        Source::Fixture => Ok(()),
+    }
 }
 
 enum RunFailure {
@@ -516,6 +530,7 @@ fn run_core(args: &Args) -> Result<(), RunFailure> {
     if args.timing {
         write_timing(&args.out, &timing::take()).map_err(|e| e.to_string())?;
     }
+    notice(&args.source, &args.out)?;
     Ok(())
 }
 
@@ -1826,6 +1841,7 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
     )
     .map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    notice(&source, &out)?;
     let path = out.join("outcomes.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -2055,7 +2071,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         return blame(&inputs, &base, &priors, &own, &scenario.seeds, ticks);
     }
     if verb == "explain" {
-        return explain(
+        let code = explain(
             &inputs,
             &base,
             &priors,
@@ -2065,7 +2081,9 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             branch,
             &out,
             args.iter().any(|a| a == "--reference"),
-        );
+        )?;
+        notice(&source, &out)?;
+        return Ok(code);
     }
     let pair = run_pair(
         &inputs,
@@ -2079,6 +2097,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     .map_err(|e| format!("{e:?}"))?;
 
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    notice(&source, &out)?;
     let (mut who, mut member, mut name, mut value) = (vec![], vec![], vec![], vec![]);
     let mut members = vec![(branch.to_string(), &pair.branch)];
     if let Some(b) = &baseline {

@@ -80,11 +80,16 @@ pub fn credits(sources: &str, used: Option<&BTreeSet<String>>) -> Result<Vec<Cre
 
 /// The plain-text credits file: one block per source.
 pub fn text(credits: &[Credit]) -> String {
-    let mut s = String::from(
+    String::from(
         "Ceteris Paribus data credits\n\n\
          The data pack is built from these sources. Each keeps its own licence; the attribution \
          line is the credit the source asks for.\n",
-    );
+    ) + &blocks(credits)
+}
+
+/// One block per source: name, provider, licence and attribution line.
+pub fn blocks(credits: &[Credit]) -> String {
+    let mut s = String::new();
     for c in credits {
         let _ = write!(
             s,
