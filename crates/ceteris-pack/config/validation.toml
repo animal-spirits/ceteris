@@ -29,6 +29,14 @@ sha256 = "c107eb456096d0dfc76c6e61977d545d7897d7f7fd3e8789af7db0de50c7691e"
 bytes = 819884358
 url = "https://wid.world/bulk_download/wid_all_data.zip"
 
+# ADB MRIO 62-economy table of 2000 (#500, #758): held-out IO cross-check, read only by the scorer's real-file test and the T0 io_check.
+[[file]]
+source = "adb-mrio"
+name = "ADB-MRIO-2000_Mar2022-3.xlsx"
+read_by = ["crates/ceteris-score/tests/mrio_adb.rs"]
+sha256 = "7881415a969890bc9f559ef7a62ced4a0cc1564c48c05576009d0f4223f8da24"
+bytes = 68366341
+url = "https://kidb.adb.org/download/mrio-file/4"
 # MAcMap-HS6 2001 table (#864): year 2001 of Replic_FGO.zip (see the cepii-macmap-hs6 note for the source file and the filter). CC BY-NC-SA, cache only.
 # manual = true: made by filtering a 8 GB source zip, not downloaded as one URL.
 [[file]]

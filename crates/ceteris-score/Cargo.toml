@@ -16,4 +16,6 @@ libm = "0.2.16"
 toml = "1.1.8"
 
 [dev-dependencies]
+arrow-array = "60.0.0"
+arrow-ipc = { version = "60.0.0", features = ["zstd"] }
 tempfile = "3.27.0"
