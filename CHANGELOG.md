@@ -6,6 +6,10 @@
 
 - `wdi_NY.GDP.MKTP.PP.CD.zip` and `wid_all_data.zip` in `validation.toml` are pinned to the current upstream files (95240 and 819884358 bytes; WID is 67 MB smaller than the old pin). Only the full-pack `econ_build` tests read them; no pack table changes.
 
+### Quantiles, masks and observable tables in workbench/v1 (#751)
+
+- `ceteris ensemble` and `effects` write `quantiles.arrow` (each branch's 5th, 50th and 95th percentiles across members per outcome); `effects` also writes `masks.arrow` (the per-province wage difference with its sign share; the masking threshold stays a view setting). The six observable tables of ADR 0087 are declared in the schema with no writer.
+
 ### Crash path: panic hook, app log and fuller repro bundle (#578)
 
 - The app logs with `tracing` to `ceteris.log` in its log folder (`~/Library/Logs/Ceteris` on macOS, `$XDG_STATE_HOME/ceteris` or `~/.local/state/ceteris` elsewhere), rotated to `ceteris.log.1` past 4 MiB, `info` by default and `debug` with `CETERIS_LOG=debug`; library `log` records go there too. Halts and panics are logged, run contents are not (ADR 0214).
