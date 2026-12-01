@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore: ["rfcs/**", "spec/**", "specs/**", "docs/**", "research/**", "**/*.md"]
   pull_request:
+  merge_group:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
