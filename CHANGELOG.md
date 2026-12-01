@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Branch snapshots follow the retention tiers and thin before tiers change (#838, part)
+### Quantiles, masks and observable tables in workbench/v1 (#751)
 
-- The workbench takes each branch's snapshots on the ADR 0212 grid (every 12 ticks for 25 years, then every 60). Over a disk budget it proposes the smallest widening of the other branches' snapshot intervals that fits and the bytes it frees, and applies it on the user's yes, leaving the live branch and every state hash unchanged. A chunk deleted from the store makes the branch replay from an earlier snapshot instead of failing. The app's prompt follows the cache budget (#796).
+- `ceteris ensemble` and `effects` write `quantiles.arrow` (each branch's 5th, 50th and 95th percentiles across members per outcome); `effects` also writes `masks.arrow` (the per-province wage difference with its sign share; the masking threshold stays a view setting). The six observable tables of ADR 0087 are declared in the schema with no writer.
 
 ### Crash path: panic hook, app log and fuller repro bundle (#578)
 
@@ -20,6 +20,10 @@
 ### WDI files re-pinned (#869)
 
 - `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
+
+### Branch snapshots follow the retention tiers and thin before tiers change (#838, part)
+
+- The workbench takes each branch's snapshots on the ADR 0212 grid (every 12 ticks for 25 years, then every 60). Over a disk budget it proposes the smallest widening of the other branches' snapshot intervals that fits and the bytes it frees, and applies it on the user's yes, leaving the live branch and every state hash unchanged. A chunk deleted from the store makes the branch replay from an earlier snapshot instead of failing. The app's prompt follows the cache budget (#796).
 
 ### Flagship sources checked before the run (#868)
 
