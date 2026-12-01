@@ -1465,6 +1465,21 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
         ));
     }
     let ln_d = econ.country_distw(&graph).iter().map(|d| d.ln()).collect();
+    let (tariff, tariff_group) = pack_tariffs(pack, &econ)?;
+    Ok(PackData {
+        ln_d,
+        gravity: Gravity::new(n, &distw, &contig),
+        data_flows,
+        tariff,
+        tariff_group,
+    })
+}
+
+/// The pack's 2000 tariff rates by importer, exporter and tariff group (`econ_tariffs`), and the
+/// tariff group of each traded good. The groups come from the goods `econ` read from
+/// `econ_goods`, which holds them only as columns in packs with goods other than P2's.
+pub fn pack_tariffs(pack: &Path, econ: &EconInputs) -> Result<(Vec<f64>, Vec<usize>), String> {
+    let n = econ.n_countries();
     let tariffs = Table::open(&pack.join("econ_tariffs.arrow"))?;
     let (importer, exporter, group, rate) = (
         tariffs.f64("importer")?,
@@ -1476,19 +1491,12 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
     for r in 0..rate.len() {
         tariff[(importer[r] as usize * n + exporter[r] as usize) * 2 + group[r] as usize] = rate[r];
     }
-    let goods = Table::open(&pack.join("econ_goods.arrow"))?;
-    let (traded, tariff_group) = (goods.bool("traded")?, goods.f64("tariff_group")?);
-    let tariff_group = (0..traded.len())
-        .filter(|&g| traded[g])
-        .map(|g| tariff_group[g] as usize)
+    let goods = &econ.goods;
+    let tariff_group = goods
+        .traded_goods()
+        .map(|g| goods.tariff_group(g))
         .collect();
-    Ok(PackData {
-        ln_d,
-        gravity: Gravity::new(n, &distw, &contig),
-        data_flows,
-        tariff,
-        tariff_group,
-    })
+    Ok((tariff, tariff_group))
 }
 
 /// The numbers of an `epsilon.json` ([`EpsilonFit::json`]) a calibration applies.

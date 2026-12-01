@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Calibrate reads packs built by the pipeline again (#891)
+
+- The epsilon fit took each traded good's tariff group from an `econ_goods` column that the econ build never writes, so `ceteris calibrate --pack` failed on every built pack after #714. It now uses the goods the economy reads, which supplies the P2 groups.
+
 ### Source archive of chosen sources, with credits (#889)
 
 - `ceteris pack archive-stage DIR --source ID` stages only the named redistributable sources, so the World Bank and EIA files, which their publishers replace in place, can be mirrored ahead of a release. Every stage writes `NOTICE.txt` with the licence and attribution of each staged source.

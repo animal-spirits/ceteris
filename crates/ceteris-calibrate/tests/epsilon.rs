@@ -919,3 +919,26 @@ fn held_out_checks_run_at_a_fitted_trial() {
     assert!(!h.intervals.is_empty());
     assert!(h.json().compact().contains("theta_recovery"));
 }
+
+/// The econ build writes `econ_goods` without `tariff_group` (P2 goods, format 3), as the CI
+/// pack holds it; the epsilon fit's tariffs must read such a pack (#891).
+#[test]
+fn pack_tariffs_read_a_pack_without_tariff_group_columns() {
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
+    let goods = std::fs::read(pack.join("econ_goods.arrow")).unwrap();
+    assert!(
+        !goods.windows(12).any(|w| w == b"tariff_group"),
+        "the fixture no longer stands for an econ-build pack"
+    );
+    let graph =
+        ceteris_geo::pack::Pack::load(&pack, &ceteris_geo::graph::TransportParams::default())
+            .unwrap();
+    let econ = ceteris_econ::EconInputs::from_pack_data(&graph, &pack).unwrap();
+    let (tariff, group) = epsilon::pack_tariffs(&pack, &econ).unwrap();
+    let p2 = ceteris_trade::goods::Goods::p2();
+    let expected: Vec<usize> = p2.traded_goods().map(|g| p2.tariff_group(g)).collect();
+    assert_eq!(group, expected);
+    let n = econ.n_countries();
+    assert_eq!(tariff.len(), n * n * 2);
+    assert!(tariff.iter().any(|&t| t > 0.0));
+}
