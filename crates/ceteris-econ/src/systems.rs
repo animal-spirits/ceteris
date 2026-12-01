@@ -146,7 +146,7 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
 }
 
 /// E0: this tick's drift multipliers into `Scratch::drift`.
-pub fn drift(w: &mut EconWorld, tick: u32) {
+pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
     w.scratch.cap = match &w.capital {
         Some(c) => (0..w.inputs.n_enterprises())
@@ -230,7 +230,7 @@ fn largest(values: impl Iterator<Item = f64>) -> Option<usize> {
 
 /// T1: goods due this tick move from the transit accounts to their buyers: pops consume
 /// them on arrival, enterprises add them to their input stocks.
-pub fn deliver(w: &mut EconWorld) {
+pub fn deliver<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>) {
     w.start_refresh();
     let lay = &*w.layout;
     let acc = &lay.accounts;
@@ -247,43 +247,70 @@ pub fn deliver(w: &mut EconWorld) {
         }
     };
     let n_traded = acc.transit.len();
+    let goods_t = w.goods_t.as_ref();
+    let zero = T::cst(0.0);
     // each traded good on its own ledger column, in parallel: its deliveries in buyer order,
-    // then its largest, as one good after another
+    // then its largest, as one good after another; the tangent postings of each good are
+    // applied after every good in good order (ADR 0479)
     {
         let _span = timing::span("deliver.take", NONE);
         w.ledger.take_columns(0..n_traded, &mut w.scratch.stock);
     }
-    w.scratch.stock.par_iter_mut().for_each(|stock| {
-        let g = stock.good();
-        let transit = acc.transit[g];
-        let run = &due[g * n_buyers..(g + 1) * n_buyers];
-        // the first largest delivery, as `largest` finds it
-        let mut last: Option<(usize, f64)> = None;
-        for (b, &x) in run.iter().enumerate() {
-            if x > 0.0 && last.is_none_or(|(_, v)| x > v) {
-                last = Some((b, x));
+    let posts: Vec<Vec<Post<T>>> = w
+        .scratch
+        .stock
+        .par_iter_mut()
+        .map(|stock| {
+            let mut posts = Vec::new();
+            let g = stock.good();
+            let transit = acc.transit[g];
+            let run = &due[g * n_buyers..(g + 1) * n_buyers];
+            // the first largest delivery, as `largest` finds it
+            let mut last: Option<(usize, f64)> = None;
+            for (b, x) in run.iter().enumerate() {
+                let x = x.value();
+                if x > 0.0 && last.is_none_or(|(_, v)| x > v) {
+                    last = Some((b, x));
+                }
             }
-        }
-        let receive = |stock: &mut GoodColumn, b: usize, x: f64| {
-            stock.ship(transit, account(b), x);
-            if b < n_pops {
-                stock.destroy(account(b), x);
+            // the transit holding with its tangents as the deliveries draw it down
+            let mut held = GoodsTangents::held(goods_t, transit, g, stock.goods(transit));
+            let mut receive = |stock: &mut GoodColumn, b: usize, x: T| {
+                stock.ship(transit, account(b), x.value());
+                if b < n_pops {
+                    stock.destroy(account(b), x.value());
+                }
+                if T::TANGENTS {
+                    posts.push(Post::Ship(transit, account(b), g, x));
+                    if b < n_pops {
+                        posts.push(Post::Destroy(account(b), g, x));
+                    }
+                }
+            };
+            for (b, &x) in run.iter().enumerate() {
+                if x.value() > 0.0 && last.is_some_and(|(l, _)| l != b) {
+                    let x = x.min(held).with_value(x.value().min(stock.goods(transit)));
+                    receive(stock, b, x);
+                    held = (held - x).with_value(stock.goods(transit));
+                }
             }
-        };
-        for (b, &x) in run.iter().enumerate() {
-            if x > 0.0 && last.is_some_and(|(l, _)| l != b) {
-                let x = x.min(stock.goods(transit));
+            // the largest delivery takes what the account holds beyond the goods still in flight
+            if let Some((b, _)) = last {
+                let x = (held - in_flight[g])
+                    .max(zero)
+                    .with_value((stock.goods(transit) - in_flight[g].value()).max(0.0));
                 receive(stock, b, x);
             }
-        }
-        // the largest delivery takes what the account holds beyond the goods still in flight
-        if let Some((b, _)) = last {
-            let x = (stock.goods(transit) - in_flight[g]).max(0.0);
-            receive(stock, b, x);
-        }
-    });
-    let _span = timing::span("deliver.put", NONE);
-    w.ledger.put_columns(&w.scratch.stock);
+            posts
+        })
+        .collect();
+    {
+        let _span = timing::span("deliver.put", NONE);
+        w.ledger.put_columns(&w.scratch.stock);
+    }
+    for p in posts.into_iter().flatten() {
+        p.apply(w);
+    }
 }
 
 /// Value-added price `(p_g - sum_k a_kg P_k) / a_VA` of a sector with input coefficients
@@ -3583,7 +3610,7 @@ mod tests {
         sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
         let tick = sim.tick();
         let mut w = sim.world().clone();
-        // the next tick's systems before production, in release (not yet generic)
+        // the next tick's systems before production, in release
         w.advance_kernel();
         drift(&mut w, tick);
         deliver(&mut w);
@@ -3773,6 +3800,27 @@ mod tests {
         money.extend(others.map(|&a| w.money(a)));
         money.extend(w.income.iter().chain(&w.profit).copied());
         [Vec::new(), money]
+    }
+
+    /// The tick after [`distributed`] up to its deliveries: E0 and T1.
+    fn delivered<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>) -> [Vec<T>; 2] {
+        let [_, money] = distributed(w);
+        w.advance_kernel();
+        drift(w, 25);
+        deliver(w);
+        let [mut goods, _] = holdings(w);
+        let acc = &w.layout.accounts;
+        goods.extend((0..acc.transit.len()).map(|g| w.held(acc.transit[g], g)));
+        goods.extend(w.pipeline.in_flight_all());
+        [goods, money]
+    }
+
+    /// T1 tangents, the tick after the seeds: every account's goods, transit included, and the
+    /// goods still in flight after the deliveries.
+    #[test]
+    fn dual_delivery_matches_central_differences() {
+        check_tangents(traded_cell, delivered, delivered);
+        check_tangents(local_cell, delivered, delivered);
     }
 
     /// E4 tangents: every account's money (pools, transfers and foreign owners included), each
