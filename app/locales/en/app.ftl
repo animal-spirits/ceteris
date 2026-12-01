@@ -110,3 +110,8 @@ setup-open-page = Open page
 setup-manual = Files downloaded by hand: type or paste the file's path and press Enter. It is accepted when it matches the expected checksum.
 setup-path = Path of a downloaded file
 setup-build = Build the pack
+
+## Branch caches
+
+caches-delete = Delete
+caches-keep = Keep

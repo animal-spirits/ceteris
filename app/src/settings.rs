@@ -91,6 +91,35 @@ impl Settings {
         self.set(key, toml::Value::Boolean(on))
     }
 
+    /// Engines whose branch caches the user chose to keep (#796): not offered for deletion again.
+    pub fn kept_caches(&self) -> Result<Vec<String>, String> {
+        let bad = |v: &toml::Value| {
+            format!(
+                "{}: kept_caches is {v}, not a list of names",
+                self.path.display()
+            )
+        };
+        match self.table.get("kept_caches") {
+            None => Ok(Vec::new()),
+            Some(toml::Value::Array(a)) => a
+                .iter()
+                .map(|v| v.as_str().map(String::from).ok_or_else(|| bad(v)))
+                .collect(),
+            Some(v) => Err(bad(v)),
+        }
+    }
+
+    pub fn keep_caches(&mut self, engines: &[String]) -> Result<(), String> {
+        let mut kept = self.kept_caches().unwrap_or_default();
+        for e in engines {
+            if !kept.contains(e) {
+                kept.push(e.clone());
+            }
+        }
+        let list = kept.into_iter().map(toml::Value::String).collect();
+        self.set("kept_caches", toml::Value::Array(list))
+    }
+
     fn set(&mut self, key: &str, value: toml::Value) -> Result<(), String> {
         if self.table.get(key) == Some(&value) {
             return Ok(());
@@ -114,6 +143,7 @@ mod tests {
         let mut s = Settings::load(&path).unwrap();
         assert_eq!(s.ui_scale(), Ok(None));
         assert_eq!(s.last_scenario(), Ok(None));
+        assert_eq!(s.kept_caches(), Ok(vec![]));
         s.set_ui_scale(1.25).unwrap();
         s.set_last_scenario(Path::new("/tmp/tariff.toml")).unwrap();
 
@@ -129,6 +159,10 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("reduced_motion = true"), "{text}");
         assert!(text.contains("ui_scale = 1.5"), "{text}");
+        s.keep_caches(&["0.1+a".into()]).unwrap();
+        s.keep_caches(&["0.1+a".into(), "0.1+b".into()]).unwrap();
+        let s = Settings::load(&path).unwrap();
+        assert_eq!(s.kept_caches(), Ok(vec!["0.1+a".into(), "0.1+b".into()]));
     }
 
     #[test]
