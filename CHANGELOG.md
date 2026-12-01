@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Flagship runs copy a symlinked pack and record a kill (#893)
+
+- `scripts/flagship.sh` resolves the source pack with `pwd -P`. With `data/packs/2000` a symlink to another checkout's pack, `cp -R` copied the link, so the econ step and the calibrate copy wrote into that pack and the logged source hash was the hash of empty input. The script now also stops if the run's pack is a symlink.
+- A run stopped with SIGTERM or SIGINT records exit 143 or 130. It recorded 0, so a killed run read as finished and `notify.sh` reported "flagship ok".
+
 ### Calibrate reads packs built by the pipeline again (#891)
 
 - The epsilon fit took each traded good's tariff group from an `econ_goods` column that the econ build never writes, so `ceteris calibrate --pack` failed on every built pack after #714. It now uses the goods the economy reads, which supplies the P2 groups.

@@ -36,7 +36,8 @@ if [ "${1:-}" != --detached ]; then
     done
   else
     mode=full
-    src=$(cd "${1:-data/packs/2000}" && pwd)
+    # -P: a symlinked pack (data/packs/2000 -> another checkout) is copied, not linked (#893)
+    src=$(cd "${1:-data/packs/2000}" && pwd -P)
     # in the foreground, so a missing or changed source stops here and not after the detach
     [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
     cargo build -q --release --bin ceteris
@@ -61,6 +62,9 @@ fi
 
 mode=$2 src=$3 run=$4
 trap 'echo $? > "$run/exit"; [ -x scripts/notify.sh ] && scripts/notify.sh "$(cat "$run/exit")" "$run/run.log" flagship' EXIT
+# a killed run records 143 or 130, not the last command's 0 (#893)
+trap 'exit 143' TERM
+trap 'exit 130' INT
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 step() {
@@ -83,6 +87,7 @@ bin=$root/target/release/ceteris
 pack=$run/pack
 if [ "$mode" = full ]; then
   cp -R "$src" "$pack"
+  [ ! -L "$pack" ] || { echo "$pack is a symlink: the run would write into $src" >&2; exit 2; }
   # the econ tables follow the code at this commit; the geo tables are kept
   step econ "$bin" pack build --econ-only --pack "$pack"
   cache=$HOME/ceteris-fit-cache/$(git rev-parse 'HEAD^{tree}')
