@@ -42,6 +42,8 @@
 
 use std::ops::Range;
 
+use rayon::prelude::*;
+
 use crate::demand::{self, Weights};
 use crate::io::{Inputs, Mat, pairwise_sum};
 
@@ -63,20 +65,69 @@ struct LegIndex {
     c_to: Vec<usize>,
 }
 
-/// Each good's legs in the kernel tables, which list them good by good.
-struct GoodLegs {
-    dom: Vec<Range<usize>>,
-    acc: Vec<Range<usize>>,
-    cro: Vec<Range<usize>>,
+/// Legs grouped by the bin a scatter adds them into, each bin's legs in table order: a gather
+/// over a bin adds the same terms in the same order from 0, so it gives the scatter's sums.
+struct Bins {
+    start: Vec<usize>,
+    leg: Vec<usize>,
 }
 
-fn by_good(good: &[usize], n_g: usize, table: &str) -> Result<Vec<Range<usize>>, String> {
-    if good.windows(2).any(|w| w[0] > w[1]) {
-        return Err(format!("the {table} legs are not sorted by good"));
+impl Bins {
+    /// The legs of every bin `key[j]` of `n` bins, by a stable counting sort.
+    fn new(key: &[usize], n: usize) -> Bins {
+        let mut start = vec![0; n + 1];
+        for &k in key {
+            start[k + 1] += 1;
+        }
+        for b in 0..n {
+            start[b + 1] += start[b];
+        }
+        let mut next = start.clone();
+        let mut leg = vec![0; key.len()];
+        for (j, &k) in key.iter().enumerate() {
+            leg[next[k]] = j;
+            next[k] += 1;
+        }
+        Bins { start, leg }
     }
-    Ok((0..n_g)
-        .map(|g| good.partition_point(|&x| x < g)..good.partition_point(|&x| x <= g))
-        .collect())
+
+    /// The sum of `term` over the legs of each bin in `range`, in table order from 0. Bins run
+    /// in chunks of [`GATHER_CHUNK`] on the rayon pool and come back in bin order, so the result
+    /// is the same on any number of threads.
+    fn gather(&self, range: Range<usize>, term: impl Fn(usize) -> f64 + Sync) -> Vec<f64> {
+        let one = |bin: usize| {
+            let mut sum = 0.0;
+            for &j in &self.leg[self.start[bin]..self.start[bin + 1]] {
+                sum += term(j);
+            }
+            sum
+        };
+        if range.len() <= GATHER_CHUNK {
+            return range.map(one).collect();
+        }
+        let end = range.end;
+        let parts: Vec<Vec<f64>> = range
+            .step_by(GATHER_CHUNK)
+            .collect::<Vec<_>>()
+            .into_par_iter()
+            .map(|lo| (lo..(lo + GATHER_CHUNK).min(end)).map(one).collect())
+            .collect();
+        parts.concat()
+    }
+}
+
+/// Bins per task of [`Bins::gather`].
+const GATHER_CHUNK: usize = 512;
+
+/// Each scatter of the per-good sums as gathers: access legs by gateway and by province,
+/// crossing legs by either end, domestic legs by either end.
+struct LegBins {
+    a_gate: Bins,
+    a_prov: Bins,
+    c_from: Bins,
+    c_to: Bins,
+    d_from: Bins,
+    d_to: Bins,
 }
 
 /// Per-leg factors of one routing pass: domestic, access and crossing legs, in the order of the
@@ -110,7 +161,7 @@ pub struct Model<'a> {
     /// elsewhere and for inputs without coverage.
     pub spoilage: Vec<f64>,
     legs: LegIndex,
-    good_legs: GoodLegs,
+    leg_bins: LegBins,
     ent_country: Vec<usize>,
     pop_country: Vec<usize>,
     /// e_k LF_k / L^s of the pop's province.
@@ -294,10 +345,14 @@ impl<'a> Model<'a> {
             c_from: flat(&cro.good, &cro.row, n_n),
             c_to: flat(&cro.good, &cro.col, n_n),
         };
-        let good_legs = GoodLegs {
-            dom: by_good(&dom.good, inp.n_goods(), "domestic")?,
-            acc: by_good(&acc.good, inp.n_goods(), "access")?,
-            cro: by_good(&cro.good, inp.n_goods(), "crossing")?,
+        let (n_gp, n_gn) = (inp.n_goods() * n_p, inp.n_goods() * n_n);
+        let leg_bins = LegBins {
+            a_gate: Bins::new(&legs.a_gate, n_gn),
+            a_prov: Bins::new(&legs.a_prov, n_gp),
+            c_from: Bins::new(&legs.c_from, n_gn),
+            c_to: Bins::new(&legs.c_to, n_gn),
+            d_from: Bins::new(&legs.d_from, n_gp),
+            d_to: Bins::new(&legs.d_to, n_gp),
         };
         let times =
             |a: &[f64], b: &[f64]| -> Vec<f64> { a.iter().zip(b).map(|(x, y)| x * y).collect() };
@@ -340,6 +395,7 @@ impl<'a> Model<'a> {
             })
             .collect();
         Ok(Model {
+            leg_bins,
             spoilage,
             ent_inputs: inp.ent_inputs(),
             ent_a_va: inp.ent_a_va(),
@@ -351,7 +407,6 @@ impl<'a> Model<'a> {
             market_floor,
             active_cells,
             legs,
-            good_legs,
             ent_country: inp.ent_country(),
             pop_country,
             pop_labour_share,
@@ -457,50 +512,36 @@ impl<'a> Model<'a> {
     /// good's slice of the all-goods sums, because the legs of different goods share no bin and
     /// each bin adds its legs in table order either way.
     pub fn origin_sums_good(&self, g: usize, w: &[f64], f: Factors) -> Vec<f64> {
-        let (l, gl) = (&self.legs, &self.good_legs);
+        let (l, lb) = (&self.legs, &self.leg_bins);
         let (n_p, n_n) = (self.inp.n_provinces(), self.inp.n_gateways());
         let (op, on) = (g * n_p, g * n_n);
-        let mut v = vec![0.0; n_n];
-        for j in gl.acc[g].clone() {
-            v[l.a_gate[j] - on] += f.acc[j] * w[l.a_prov[j] - op];
-        }
-        let mut u = vec![0.0; n_n];
-        for j in gl.cro[g].clone() {
-            u[l.c_to[j] - on] += f.cro[j] * v[l.c_from[j] - on];
-        }
-        let mut dom = vec![0.0; n_p];
-        for j in gl.dom[g].clone() {
-            dom[l.d_to[j] - op] += f.dom[j] * w[l.d_from[j] - op];
-        }
-        let mut acc = vec![0.0; n_p];
-        for j in gl.acc[g].clone() {
-            acc[l.a_prov[j] - op] += f.acc[j] * u[l.a_gate[j] - on];
-        }
+        let (cells, gates) = (op..op + n_p, on..on + n_n);
+        let v = lb
+            .a_gate
+            .gather(gates.clone(), |j| f.acc[j] * w[l.a_prov[j] - op]);
+        let u = lb.c_to.gather(gates, |j| f.cro[j] * v[l.c_from[j] - on]);
+        let dom = lb
+            .d_to
+            .gather(cells.clone(), |j| f.dom[j] * w[l.d_from[j] - op]);
+        let acc = lb.a_prov.gather(cells, |j| f.acc[j] * u[l.a_gate[j] - on]);
         (0..n_p).map(|j| w[j] + dom[j] + acc[j]).collect()
     }
 
     /// [`Model::destination_sums`] of good `g` alone, from its weights `r` (P,); bit-identical to
     /// the good's slice of the all-goods sums (see [`Model::origin_sums_good`]).
     pub fn destination_sums_good(&self, g: usize, r: &[f64], f: Factors) -> Vec<f64> {
-        let (l, gl) = (&self.legs, &self.good_legs);
+        let (l, lb) = (&self.legs, &self.leg_bins);
         let (n_p, n_n) = (self.inp.n_provinces(), self.inp.n_gateways());
         let (op, on) = (g * n_p, g * n_n);
-        let mut y = vec![0.0; n_n];
-        for j in gl.acc[g].clone() {
-            y[l.a_gate[j] - on] += f.acc[j] * r[l.a_prov[j] - op];
-        }
-        let mut z = vec![0.0; n_n];
-        for j in gl.cro[g].clone() {
-            z[l.c_from[j] - on] += f.cro[j] * y[l.c_to[j] - on];
-        }
-        let mut dom = vec![0.0; n_p];
-        for j in gl.dom[g].clone() {
-            dom[l.d_from[j] - op] += f.dom[j] * r[l.d_to[j] - op];
-        }
-        let mut acc = vec![0.0; n_p];
-        for j in gl.acc[g].clone() {
-            acc[l.a_prov[j] - op] += f.acc[j] * z[l.a_gate[j] - on];
-        }
+        let (cells, gates) = (op..op + n_p, on..on + n_n);
+        let y = lb
+            .a_gate
+            .gather(gates.clone(), |j| f.acc[j] * r[l.a_prov[j] - op]);
+        let z = lb.c_from.gather(gates, |j| f.cro[j] * y[l.c_to[j] - on]);
+        let dom = lb
+            .d_from
+            .gather(cells.clone(), |j| f.dom[j] * r[l.d_to[j] - op]);
+        let acc = lb.a_prov.gather(cells, |j| f.acc[j] * z[l.a_gate[j] - on]);
         (0..n_p).map(|j| r[j] + dom[j] + acc[j]).collect()
     }
 
@@ -1066,4 +1107,44 @@ pub fn excess(x: &[f64], m: &Model) -> Vec<f64> {
 /// [`excess`] with the dropped labour equation replaced by ln(world price index).
 pub fn residual(x: &[f64], m: &Model) -> Vec<f64> {
     m.market_residual(&evaluate(x, m, &m.inp.ent_a))
+}
+
+#[cfg(test)]
+mod bin_tests {
+    use super::{Bins, GATHER_CHUNK};
+
+    /// A gather over bins of several chunks gives the scatter's sums bit for bit, on any number of
+    /// threads.
+    #[test]
+    fn gather_is_the_scatter_bit_for_bit() {
+        let n = 3 * GATHER_CHUNK + 7;
+        let legs = 40 * n;
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let key: Vec<usize> = (0..legs).map(|_| (next() % n as u64) as usize).collect();
+        let term: Vec<f64> = (0..legs)
+            .map(|_| (next() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 0.7)
+            .collect();
+        let mut scatter = vec![0.0; n];
+        for (&k, t) in key.iter().zip(&term) {
+            scatter[k] += t;
+        }
+        let bins = Bins::new(&key, n);
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for threads in [1, 2, 4] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            let got = pool.install(|| bins.gather(0..n, |j| term[j]));
+            assert_eq!(bits(&got), bits(&scatter), "{threads} threads");
+        }
+        let tail = bins.gather(n - 5..n, |j| term[j]);
+        assert_eq!(bits(&tail), bits(&scatter[n - 5..]));
+    }
 }

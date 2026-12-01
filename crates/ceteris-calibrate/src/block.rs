@@ -661,7 +661,8 @@ pub fn blocks(
     for a in (0..n_g * n_n).filter(|&a| z2[a] > 0.0) {
         add_pairs(&via_gate[a], z2[a]);
     }
-    pairs.sort_by_key(|&(i, j, _)| (i, j));
+    // a stable sort: the pairs of one (i, j) keep their order, so T2 adds them alike on any pool
+    pairs.par_sort_by_key(|&(i, j, _)| (i, j));
 
     // the storage order's factor on each stored good's order terms (ADR 0091; trade SPEC, Block
     // gain), by good
