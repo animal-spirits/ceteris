@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   rows:
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push') && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +25,8 @@ jobs:
         run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/../target/rows" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Agent branches stay out of owner-only paths
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/')
         run: |
