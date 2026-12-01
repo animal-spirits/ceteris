@@ -19,22 +19,31 @@ use crate::t0::Coefficients;
 /// Rows searched for the header row before the reader refuses the sheet.
 const HEADER_ROWS: usize = 20;
 /// Economy codes of ADB MRIO that are not ISO 3166 alpha-3, as ADB writes them.
-pub const ADB_ISO: [(&str, &str); 16] = [
+pub const ADB_ISO: [(&str, &str); 25] = [
     ("BAN", "BGD"),
     ("BHU", "BTN"),
     ("BRU", "BRN"),
     ("CAM", "KHM"),
+    ("DEN", "DNK"),
     ("FIJ", "FJI"),
+    ("GER", "DEU"),
     ("INO", "IDN"),
+    ("IRE", "IRL"),
     ("MAL", "MYS"),
     ("MLD", "MDV"),
     ("MON", "MNG"),
     ("NEP", "NPL"),
+    ("NET", "NLD"),
     ("PHI", "PHL"),
+    ("POR", "PRT"),
     ("PRC", "CHN"),
+    ("ROM", "ROU"),
     ("SIN", "SGP"),
+    ("SPA", "ESP"),
     ("SRI", "LKA"),
+    ("SWI", "CHE"),
     ("TAP", "TWN"),
+    ("UKG", "GBR"),
     ("VIE", "VNM"),
 ];
 
