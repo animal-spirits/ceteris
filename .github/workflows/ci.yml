@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths-ignore: ["rfcs/**", "spec/**", "specs/**", "docs/**", "research/**", "**/*.md"]
   pull_request:
-    paths-ignore: ["rfcs/**", "spec/**", "specs/**", "docs/**", "research/**", "**/*.md"]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -21,11 +20,33 @@ permissions:
   contents: read
 
 jobs:
+  # Every PR gets a `rust` status so it can be a required check. A PR that changes only docs,
+  # spec, RFCs or research skips `rust`, which GitHub counts as passing. If `changes` fails,
+  # `rust` runs.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qvE '^(rfcs|spec|specs|docs|research)/|\.md$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # Pull requests, including forks, run only on GitHub-hosted runners. Push to main, nightly and
   # on-demand jobs run on the owner's self-hosted Mac (aarch64-darwin), which fork code never
   # reaches. Self-hosted target dirs sit outside the checkout so they survive the clean
   # checkout between runs; hosted runners use the default target dir, restored by rust-cache.
   rust:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
     steps:
       - uses: actions/checkout@v4
