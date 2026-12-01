@@ -9,3 +9,11 @@ source = "wid"
 metric = "per-country ratio model/data of the top-10% wealth share, non-US countries"
 tolerance = "ratio in [1/1.5, 1.5] for at least 70% of countries; median, p10 and p90 reported; report-only"
 target_sha256 = "68766d928869de7cf3b85ead83a55152061feb8037f444a21597927f0c9f8f70"
+
+# The same check against WID's republished bulk file (re-pinned 2026-11-30, #885). Metric and
+# tolerance unchanged; the entry above stays for the earlier target.
+[[entry]]
+source = "wid"
+metric = "per-country ratio model/data of the top-10% wealth share, non-US countries"
+tolerance = "ratio in [1/1.5, 1.5] for at least 70% of countries; median, p10 and p90 reported; report-only"
+target_sha256 = "c107eb456096d0dfc76c6e61977d545d7897d7f7fd3e8789af7db0de50c7691e"
