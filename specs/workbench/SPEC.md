@@ -117,7 +117,7 @@ Drawn at 1.0 (ids key the streams and are never reused):
 |---|---|---|---|
 | 1 | P03a price adjustment speed | `trade.kappa1` | log-uniform 0.05 to 0.5 per month |
 | 2 | P03d stability margin share | `trade.gain_share` | uniform 0 to 1 |
-| 3 | P39 wage adjustment speed | `econ.kappa_w` | uniform 0.05 to 0.5 per month |
+| 3 | P39 wage adjustment speed | `econ.kappa_w` | uniform 0.01 to 0.15 per month (ADR 0512) |
 | 4 | P41 employment adjustment speed | `econ.eta` | uniform 0.1 to 1 per month |
 
 P45 and P53 join when they have edit targets.

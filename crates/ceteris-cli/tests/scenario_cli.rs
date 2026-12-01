@@ -201,7 +201,7 @@ fn blame_ranks_the_edits_of_a_branch() {
             "--target",
             "econ.kappa_w",
             "--value",
-            "0.2501",
+            "0.0751",
         ],
         vec![
             "edit",

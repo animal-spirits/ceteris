@@ -5,7 +5,7 @@
 //! member, as in the E2 ensemble. On a pack the design is the E2 one (`Design::default`), the US
 //! and the 20 Okun economies; on the fixture 48 months and its two countries.
 //!
-//! cargo run --release -p ceteris-calibrate --example identification -- [screen|local|sobol|growth N]
+//! cargo run --release -p ceteris-calibrate --example identification -- [screen|local|sobol|growth N|probe X1..X8]
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -107,7 +107,7 @@ fn bounds() -> Bounds {
         vec![
             libm::log(0.05),
             0.0,
-            0.05,
+            0.01,
             0.0,
             0.1,
             0.05,
@@ -117,7 +117,7 @@ fn bounds() -> Bounds {
         vec![
             libm::log(0.5),
             0.5,
-            0.5,
+            0.15,
             1.0,
             1.0,
             0.2,
@@ -210,12 +210,70 @@ fn path(w: &Setup, (e, t): (EconParams, TradeParams)) -> Vec<Vec<f64>> {
         .collect()
 }
 
+/// The largest |ln w - ln w_base| over provinces, by month, after every province's wage is
+/// raised 1e-6 in log at the start: the wage dynamics' own growth, against the coupled
+/// block's spectral radius (#910).
+fn probe(w: &Setup, x: &[f64]) {
+    let run = |shock: f64| {
+        let mut sim = EconWorld::sim(Arc::clone(&w.inputs), params(w, x).0, params(w, x).1);
+        sim.world_mut()
+            .wage
+            .iter_mut()
+            .for_each(|v| *v *= libm::exp(shock));
+        (0..48)
+            .map(|_| {
+                sim.step().expect("tick");
+                sim.world()
+                    .wage
+                    .iter()
+                    .map(|v| libm::log(*v))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let (base, hit) = (run(0.0), run(1e-6));
+    for (t, (b, h)) in base.iter().zip(&hit).enumerate() {
+        let d = b
+            .iter()
+            .zip(h)
+            .map(|(a, c)| (c - a).abs())
+            .fold(0.0, f64::max);
+        println!("month {t} max |d ln w| {d:.3e}");
+    }
+}
+
+/// Share of province ticks over 48 months at which the wage step's clip c_max bound, and share
+/// of provinces whose wage change flipped sign every month from 36 to 47 (the wage rule's
+/// sawtooth, which a clip-bound cycle hides from the growth measure).
+fn wage_cycles(w: &Setup, (e, t): (EconParams, TradeParams)) -> (f64, f64) {
+    let mut sim = EconWorld::sim(Arc::clone(&w.inputs), e, t);
+    let mut wages = Vec::new();
+    for month in 0..48 {
+        sim.step().expect("tick");
+        if month >= 35 {
+            wages.push(sim.world().wage.clone());
+        }
+    }
+    let ticks = &sim.world().wage_clip_ticks;
+    let clip = ticks.iter().map(|&n| f64::from(n)).sum::<f64>() / (48.0 * ticks.len() as f64);
+    let saws = (0..ticks.len())
+        .filter(|&i| {
+            let d: Vec<f64> = wages
+                .windows(2)
+                .map(|p| libm::log(p[1][i] / p[0][i]))
+                .collect();
+            d.windows(2).all(|d| d[0] * d[1] < 0.0)
+        })
+        .count();
+    (clip, saws as f64 / ticks.len() as f64)
+}
+
 /// For `n` Latin hypercube points of the box: the growth from month 24 to month 47 of the
 /// largest derivative of the monthly aggregates in ln kappa1 (central difference, step 1e-9,
 /// where the paths are linear in the step). A ratio far above 1 marks a path that diverges.
 fn growth(w: &Setup, n: usize) {
     let xs = latin_hypercube(&bounds(), n, 7, 0);
-    let rows: Vec<(&Vec<f64>, f64)> = xs
+    let rows: Vec<(&Vec<f64>, f64, (f64, f64))> = xs
         .par_iter()
         .map(|x| {
             let h = 1e-9;
@@ -232,18 +290,22 @@ fn growth(w: &Setup, n: usize) {
                     .map(|(a, b)| ((a - b) / (2.0 * h)).abs())
                     .fold(0.0, f64::max)
             };
-            (x, d(47) / d(24))
+            (x, d(47) / d(24), wage_cycles(w, params(w, x)))
         })
         .collect();
-    for (x, r) in &rows {
+    for (x, r, (c, saw)) in &rows {
         println!(
-            "kappa1 {:.3} kappa2 {:.3} growth {r:.3e} at {x:.3?}",
+            "kappa1 {:.3} kappa2 {:.3} growth {r:.3e} clip {c:.3} saw {saw:.3} at {x:.3?}",
             libm::exp(x[0]),
             x[1]
         );
     }
     let diverging = rows.iter().filter(|r| r.1 > 10.0).count();
-    println!("growth: {n} points, {diverging} with growth above 10");
+    let sawing = rows.iter().filter(|r| r.2.1 > 0.0).count();
+    let either = rows.iter().filter(|r| r.1 > 10.0 || r.2.1 > 0.0).count();
+    println!(
+        "growth: {n} points, {diverging} with growth above 10, {sawing} with a wage sawtooth, {either} either"
+    );
 }
 
 fn screen(w: &Setup, n: usize) {
@@ -341,8 +403,12 @@ fn main() {
         }
         Some("sobol") => global(inputs, n(1, 32)),
         Some("growth") => growth(inputs, n(1, 64)),
+        Some("probe") => {
+            let x: Vec<f64> = args[1..9].iter().map(|s| s.parse().unwrap()).collect();
+            probe(inputs, &x)
+        }
         _ => eprintln!(
-            "usage: [CETERIS_PACK=dir] [KAPPA2=v] [MEMBERS=n] identification screen [N] | local S1..S5 STEP_PERMILLE | sobol [N] | growth [N]"
+            "usage: [CETERIS_PACK=dir] [KAPPA2=v] [MEMBERS=n] identification screen [N] | local S1..S5 STEP_PERMILLE | sobol [N] | growth [N] | probe X1..X8"
         ),
     }
 }

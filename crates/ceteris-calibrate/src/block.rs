@@ -35,8 +35,18 @@ pub enum Wage {
     /// Frictionless: each province's wage clears its labour market within the tick.
     Clearing,
     /// The wage rule dlnw = kappa_w x (P39) on last tick's wage, at the gain of a rise and of a
-    /// cut, (1 - delta_w) kappa_w (P40): the block is stable when the map is under both.
-    Rule { rise: f64, cut: f64 },
+    /// cut, (1 - delta_w) kappa_w (P40): the block is stable when the map is under both. Each
+    /// province's gains are capped as the run caps them (econ SPEC, Wage rule): scaled by
+    /// min(1, 2 share / (kappa_w Lambda_p)), share the gain share P03d and Lambda_p = sum L beta
+    /// of its enterprises.
+    Rule {
+        /// kappa_w, the gain of a rise.
+        rise: f64,
+        /// (1 - delta_w) kappa_w, the gain of a cut.
+        cut: f64,
+        /// The gain share P03d of the cap.
+        share: f64,
+    },
 }
 
 /// An enterprise of the block's country.
@@ -221,7 +231,7 @@ impl Block {
     fn wage_gains(&self) -> Vec<f64> {
         match self.wage {
             Wage::Given | Wage::Clearing => vec![0.0],
-            Wage::Rule { rise, cut } => vec![rise, cut],
+            Wage::Rule { rise, cut, .. } => vec![rise, cut],
         }
     }
 
@@ -291,7 +301,14 @@ impl Block {
                 Wage::Given => (0.0, 0.0),
                 Wage::Clearing if den > 0.0 => (num / den, num / den),
                 Wage::Clearing => (0.0, 0.0),
-                Wage::Rule { .. } => (last, last + wage_gain * (num - den * last)),
+                Wage::Rule { rise, share, .. } => {
+                    let cap = if rise * den > 2.0 * share {
+                        2.0 * share / (rise * den)
+                    } else {
+                        1.0
+                    };
+                    (last, last + cap * wage_gain * (num - den * last))
+                }
             };
             w.bill[p] = w.omega[p];
         }
@@ -874,6 +891,7 @@ pub fn blocks(
         Wage::Rule {
             rise: params.kappa_w,
             cut: (1.0 - params.delta_w) * params.kappa_w,
+            share: trade.gain_share,
         }
     };
     countries
@@ -1092,15 +1110,16 @@ mod tests {
         }
     }
 
-    /// A wage rule that overshoots by itself (kappa_w sum L beta = 3, root -2) is unstable at
-    /// every price gain: no scale of the grid is stable, and the scale says so with 0 instead of
-    /// the smallest grid step, at which the block is unstable.
+    /// A wage rule that overshoots by itself (kappa_w sum L beta = 3, root -2, its cap moved out
+    /// of the way) is unstable at every price gain: no scale of the grid is stable, and the scale
+    /// says so with 0 instead of the smallest grid step, at which the block is unstable.
     #[test]
     fn a_block_unstable_at_every_scale_has_scale_zero() {
         let mut b = market(10.0, 6.0);
         b.wage = Wage::Rule {
             rise: 3.0,
             cut: 3.0,
+            share: f64::INFINITY,
         };
         b.enterprises[0].wage = 1.0;
         b.enterprises[0].labour = 1.0;
@@ -1212,9 +1231,40 @@ mod tests {
         b.wage = Wage::Rule {
             rise: 0.1,
             cut: 0.05,
+            share: SHARE,
         };
         let (rise, cut) = (b.radius_at(1.0, 0.3, 0.1), b.radius_at(1.0, 0.3, 0.05));
         assert_ne!(rise, cut);
         assert_eq!(b.spectral_radius(1.0, 0.3), rise.max(cut));
+    }
+
+    /// The wage gain cap: a rule past its own limit (kappa_w sum L beta = 3) runs at the share
+    /// m of the limit, kappa_w sum L beta = 2 m, and its block is stable at every scale up to 1.
+    #[test]
+    fn the_rule_is_capped_at_the_share_of_its_limit() {
+        let mut b = market(10.0, 6.0);
+        b.enterprises[0].wage = 1.0;
+        b.enterprises[0].labour = 1.0;
+        b.provinces[0].employed = 0.95;
+        b.wage = Wage::Rule {
+            rise: 3.0,
+            cut: 3.0,
+            share: SHARE,
+        };
+        let mut capped = b.clone();
+        capped.wage = Wage::Rule {
+            rise: 2.0 * SHARE,
+            cut: 2.0 * SHARE,
+            share: f64::INFINITY,
+        };
+        let state: Vec<f64> = (0..b.dimension()).map(start).collect();
+        let (a, c) = (
+            b.apply(1.0, 1.0, 3.0, &state),
+            capped.apply(1.0, 1.0, 2.0 * SHARE, &state),
+        );
+        for (x, y) in a.iter().zip(&c) {
+            assert!((x - y).abs() <= 1e-15 * x.abs().max(1.0), "{x} vs {y}");
+        }
+        assert!(b.spectral_radius(1.0, 1.0) <= 1.0 + TOLERANCE);
     }
 }

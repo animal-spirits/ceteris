@@ -394,6 +394,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0405 | [Good-level tariffs and pair effects for the direct theta per class](0405-good-level-tariffs-for-theta.md) | accepted | ADR 0503, ADR 0504, ADR 0505 |
 | 0406 | [The inventory gain inside the price rule's stability region](0406-inventory-gain-inside-the-stability-region.md) | accepted | ADR 0506, ADR 0507, ADR 0508 |
 | 0407 | [How the loss write-off threshold P148 is identified](0407-write-off-threshold-identification.md) | accepted | ADR 0509 |
+| 0408 | [The wage rule's stability condition, a per-province gain cap, and P39's range](0408-wage-rule-stability-and-gain-cap.md) | accepted | ADR 0510, ADR 0511, ADR 0512, ADR 0513 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

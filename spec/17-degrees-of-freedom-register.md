@@ -47,7 +47,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P36 | Nuclear escalation cost term | War | Large | Absence of direct war between nuclear powers | Calibrated | free | 1 | 2.0 |
 | P37 | Consumption propensity m, wealth correction lambda, target wealth ratio w\* | Households | m 0.5 to 1 by wealth bracket; lambda 0.01 to 0.05 per month | Intertemporal MPCs (Fagereng, Holm and Natvik 2021; Auclert, Rognlie and Straub 2024); wealth-to-income by bracket (WID) | Calibrated | free | 4 | 1.0 |
 | P38 | Long-run input substitution elasticity (putty-clay) | Production | 0.3 to 1 | Drift of input-output coefficients across ICIO years 1995-2022 | Literature + calibrated | literature | 0 | 1.0 |
-| P39 | Wage adjustment speed kappa\_w | Labour | 0.05 to 0.5 per month, start 0.1 | Wage inflation persistence (P2 econ spec, ADR 0019) | Free | free | 1 | 1.0 |
+| P39 | Wage adjustment speed kappa\_w | Labour | 0.01 to 0.15 per month (wage Phillips estimates: Gali 2011, Gali and Gambetti 2019, Leduc and Wilson 2017), start 0.1 until the E2 search sets it; each province capped at the share P03d of its limit 2 / Lambda_i (ADRs 0511, 0512) | Wage inflation persistence (P2 econ spec, ADR 0019) | Free | free | 1 | 1.0 |
 | P40 | Downward wage rigidity delta\_w | Labour | 0 to 1, start 0.5 | Mass of nominal wage changes at zero | Free | free | 1 | 1.0 |
 | P41 | Employment adjustment speed eta | Labour | 0.1 to 1 per month, start 0.3 | Job creation and destruction rates | Free | free | 1 | 1.0 |
 | P42 | Education efficiency e\_k | Labour | Below secondary 1; secondary 1.4 to 1.6; tertiary 2.0 to 2.6 | Mincer returns of about 8 to 12% per year | Literature | literature | 0 | 1.0 |

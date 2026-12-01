@@ -722,7 +722,8 @@ sum_k (1 - s_L) a_VA V_k):
   (P39) the targets are set at last tick's wage and the rule steps it on their excess demand.
   Downward rigidity (P40) makes the rule's gain kappa_w on a rise and (1 - delta_w) kappa_w on a
   cut: the block's radius is the larger of the map's at the two gains (each branch is the tick's
-  linearization on one side). W_p is the wage bill paid at E2, B_p its size.
+  linearization on one side). Each province's gains are scaled by min(1, 2 m / (kappa_w
+  Lambda_p)), Lambda_p = sum_k L_k beta_k, as the run caps them (econ SPEC, Wages; ADR 0511). W_p is the wage bill paid at E2, B_p its size.
 - At a competitively stored good's origin the order terms of its row (E_ij and u_is) carry the
   same factor r_i = (1 + psi c) / (1 + delta s) as its E_cell: every change in its buyers' orders
   moves the storage order with it, and the row is normalized by Q = D / rho. o_i is then r_i

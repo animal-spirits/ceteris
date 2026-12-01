@@ -2440,3 +2440,23 @@ sections = "16"
 rows = "0509"
 topic = "[P148 is held at the 3 months of ADR 0112's ruling: no P2 moment identifies it, and its target, time from persistent losses to default, waits for firm exit and credit (#906)](../rfcs/0407-write-off-threshold-identification.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "0510"
+topic = "[The wage rule is stable in a province when kappa_w Lambda_i < 2, Lambda_i its labour-demand slope, for every sign of pi^e and with downward rigidity (written proof); the coupled tick stays measured per branch by the ADR 0267 block; Lean waits for a CI check (#910)](../rfcs/0408-wage-rule-stability-and-gain-cap.md)"
+sections = "8.6"
+
+[[entry]]
+rows = "0511"
+topic = "[Each province's wage gain is capped at the share P03d of its limit, min(kappa_w, 2 m / Lambda_i), Lambda_i read each tick from its targets and held at its primal; the coupled block applies the same cap (#910)](../rfcs/0408-wage-rule-stability-and-gain-cap.md)"
+sections = "8.6, 15.2"
+
+[[entry]]
+rows = "0512"
+topic = "[P39 kappa_w ranges 0.01 to 0.15 per month (wage Phillips estimates), start 0.1 until the E2 search sets it; the ensemble draw and the search box follow (#910)](../rfcs/0408-wage-rule-stability-and-gain-cap.md)"
+sections = "15.2, 17.1"
+
+[[entry]]
+rows = "0513"
+topic = "[The S2 harness counts a point unstable on growth of the kappa1 derivative or on a monthly wage sawtooth, which a clip-bound cycle hides from growth (#910)](../rfcs/0408-wage-rule-stability-and-gain-cap.md)"
+sections = "15.2"

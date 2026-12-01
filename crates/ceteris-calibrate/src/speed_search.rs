@@ -33,7 +33,7 @@ pub const TARGETS: [&str; 5] = [
 pub const PRIORS: [(f64, f64, bool); 5] = [
     (0.05, 0.5, true),
     (0.0, 0.5, false),
-    (0.05, 0.5, false),
+    (0.01, 0.15, false),
     (0.0, 1.0, false),
     (0.1, 1.0, false),
 ];

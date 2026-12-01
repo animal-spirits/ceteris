@@ -358,6 +358,8 @@ pub fn scarcest_inputs<T: Real>(w: &EconWorld<T>, e: usize) -> u64 {
 /// Relative rounding within which a traded input ties for the scarcest (ADR 0266): the data
 /// state holds one month of every input, so their ratios agree only to the last bits.
 pub const SCARCEST: f64 = 1e-9;
+/// Step in ln w of the central difference that reads a province's labour-demand slope Lambda_i.
+const SLOPE_STEP: f64 = 1e-6;
 
 /// Whether the input cap cut a labour target (ADR 0266, `Scratch::short`): the target without
 /// the cap exceeds the cap by more than [`SCARCEST`], relative. Frictionless, the rationed wage
@@ -380,7 +382,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let ng = w.inputs.n_goods();
     let world = &*w;
     let (inp, lay, params) = (&*w.inputs, &*w.layout, &w.params);
-    let c_max = w.trade.c_max;
+    let (c_max, gain_share) = (w.trade.c_max, w.trade.gain_share);
     let r = rho(T::cst(params.sigma_fl));
     let (price, wage, prev) = (&w.markets.price, &w.wage, &w.employment);
     let (index, pi) = (&w.price_index, w.expected_inflation);
@@ -482,8 +484,18 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             } else {
                 let t = targets(w0);
                 let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
-                let clipped = (params.kappa_w * (excess.value() + u_star)).abs() > c_max;
-                let (kappa_w, delta_w) = (c(params.kappa_w), c(params.delta_w));
+                // wage gain cap (econ SPEC, Wage rule): at most the share P03d of the
+                // province's limit 2 / Lambda_i, Lambda_i = -dx_i / d ln w of the targets,
+                // held at its primal
+                let at = |h: f64| T::fixed_sum(&targets(w0 * c(h).exp())).value();
+                let slope = (at(-SLOPE_STEP) - at(SLOPE_STEP)) / (2.0 * SLOPE_STEP * supply);
+                let kappa_w = if params.kappa_w * slope > 2.0 * gain_share {
+                    c(2.0 * gain_share / slope)
+                } else {
+                    c(params.kappa_w)
+                };
+                let clipped = (kappa_w.value() * (excess.value() + u_star)).abs() > c_max;
+                let delta_w = c(params.delta_w);
                 let w1 = wage_step_at(w0, excess, c(u_star), pi, kappa_w, delta_w, c_max);
                 (w1, t, clipped)
             };

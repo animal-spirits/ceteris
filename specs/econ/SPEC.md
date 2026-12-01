@@ -767,6 +767,25 @@ so expected inflation passes through unclipped (ADR 0106), and the rigidity appl
 to the whole step when it is a nominal cut. Every tick the clip binds is counted per province
 (`clip_ticks` in `run_wages`).
 
+**Stability and the gain cap (ADRs 0510, 0511).** Near the steady state a province's real-wage
+deviation moves by 1 - kappa_w Lambda_i a month at a rise and 1 - (1 - delta_w) kappa_w Lambda_i
+at a cut, Lambda_i = -dx_i / d ln w its labour-demand slope. The rule is stable in the province,
+for every sign of pi^e and with rigidity and the clip, when kappa_w Lambda_i < 2 (proof:
+[study](../../docs/research/wage-rule-stability-2026-12-01.md), Lemmas 2 and 4); past it the wage
+saws and grows. Each tick E1 reads Lambda_i from the province's own targets by central difference
+(step 1e-6 in ln w, `SLOPE_STEP`) and runs the step at
+
+```
+kappa_w,i = min( kappa_w, 2 m / Lambda_i )      (P39, P03d)
+```
+
+m the gain share P03d of the price caps (ADR 0263), held at its primal for tangents as the clip is
+(ADR 0096); the counted clip uses kappa_w,i. At kappa_w 0.1 it binds nowhere on the fixture
+(largest Lambda 1.88) or the CI pack (7.6). The coupled tick is measured, not proved: the block
+(trade SPEC, Block gain) applies the same cap
+(`wage_gain_cap_keeps_the_rule_inside_its_limit`: at kappa_w 3 on the fixture the capped rule
+neither saws nor clips over months 36 to 48, and with P03d 1.5 it saws).
+
 Frictionless mode (V1): w_i solves sum_g min(L*_ig(w), L_in,ig) = (1 - u*_i) L^s_i on the
 targets without the L^s cap but with the input cap (monotone in w; safeguarded Newton in ln w;
 ADRs 0093, 0266), so the wage follows the closed form where one target alone reaches L^s; only
@@ -1475,7 +1494,7 @@ New register IDs (Section 17 extension, applied to the design doc with the next 
 | P46 | PIGL price parameters: sigma_B (aggregator B), phi (aggregator Dt), gamma (curvature of D), with the Dt weights theta_A, theta_M, theta_S | start sigma_B 0.26 (s.e. 0.05), phi 0.00 (at its bound), gamma 0.71 (s.e. 0.01), theta 0.634, 0.082, 0.284; country estimates sigma_B 0.09 to 0.55, gamma 0 to 0.90, phi 0 to 7.32 | Literature: Alder, Boppart and Mueller (2022), pooled PIGL, Tables 3 and A3 column 3 |
 | P47 | PIGL Engel parameter eps | start 0.71 (s.e. 0.01); country estimates 0.34 to 0.90 | Literature: same column |
 | P08 | F-L substitution sigma_FL | 0.5 to 1.2, start 0.8 | Literature |
-| P39 | Wage adjustment speed kappa_w | 0.05 to 0.5 per month, start 0.1 | Free |
+| P39 | Wage adjustment speed kappa_w | 0.01 to 0.15 per month, start 0.1 (ADR 0512) | Free |
 | P40 | Downward wage rigidity delta_w | 0 to 1, start 0.5 | Free |
 | P41 | Employment adjustment speed eta | 0.1 to 1 per month, start 0.3 | Free |
 | P42 | Education efficiency e_k | below secondary 1; secondary 1.4 to 1.6; tertiary 2.0 to 2.6 (Mincer returns about 8 to 12% per year) | Literature |
