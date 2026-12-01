@@ -9,7 +9,7 @@
 //! ceteris pack record-counties
 //! ceteris pack build [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
-//! ceteris pack archive-stage DIR
+//! ceteris pack archive-stage DIR [--source ID]...
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
 //! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR
@@ -134,7 +134,7 @@ const USAGE: &str = "usage:
   ceteris pack record-counties
   ceteris pack build [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
-  ceteris pack archive-stage DIR
+  ceteris pack archive-stage DIR [--source ID]...
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
   ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR
@@ -688,15 +688,29 @@ fn setup_verb(args: Vec<String>) -> Result<ExitCode, String> {
     })
 }
 
-/// `pack archive-stage DIR`: copies the cached files of the `mirror_ok` sources into DIR for the
-/// release source archive (ADR 0215; `scripts/publish_pack_zenodo.sh DIR` uploads them).
+/// `pack archive-stage DIR [--source ID]...`: copies the cached files of the `mirror_ok` sources,
+/// or of the named ones, into DIR for the source archive (ADR 0215;
+/// `scripts/publish_pack_zenodo.sh DIR` uploads them).
 fn archive_stage(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
-    let (Some(dir), None) = (args.next(), args.next()) else {
-        return Err("usage: ceteris pack archive-stage DIR".into());
-    };
+    let usage = || "usage: ceteris pack archive-stage DIR [--source ID]...".to_owned();
+    let (mut dir, mut only) = (None, std::collections::BTreeSet::new());
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--source" => {
+                only.insert(args.next().ok_or("--source needs a source id")?);
+            }
+            _ if a.starts_with('-') || dir.is_some() => return Err(usage()),
+            _ => dir = Some(a),
+        }
+    }
+    let dir = dir.ok_or_else(usage)?;
     let root = sources::workspace_root();
-    let (files, bytes) =
-        ceteris_pack::setup::stage_archive(&root, &root.join(fetch::CACHE_DIR), Path::new(&dir))?;
+    let (files, bytes) = ceteris_pack::setup::stage_archive(
+        &root,
+        &root.join(fetch::CACHE_DIR),
+        Path::new(&dir),
+        &only,
+    )?;
     println!("{files} files, {bytes} bytes staged in {dir}");
     Ok(ExitCode::SUCCESS)
 }
