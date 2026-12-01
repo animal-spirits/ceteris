@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### WDI and EIA international files re-pinned (#887)
+
+- Twelve WDI indicator zips (sector shares, GDP, resource rents, current account, exchange rate, tariffs) and EIA `INTL.zip` in `fetch.toml` are pinned to the current upstream files. With #869 and #885 every WDI pin now matches the World Bank's republication of 2026-11-11. Year-2000 values were not compared with the old files; a pack built from them can differ from one built before.
+
 ### WDI PPP and WID validation files re-pinned (#885)
 
 - `wdi_NY.GDP.MKTP.PP.CD.zip` and `wid_all_data.zip` in `validation.toml` are pinned to the current upstream files (95240 and 819884358 bytes; WID is 67 MB smaller than the old pin). Only the full-pack `econ_build` tests read them; no pack table changes.
