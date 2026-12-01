@@ -528,6 +528,7 @@ dependencies = [
  "arrow-ipc",
  "arrow-schema",
  "proptest",
+ "rayon",
  "serde_json",
  "statrs",
 ]

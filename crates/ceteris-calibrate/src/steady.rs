@@ -626,6 +626,9 @@ pub fn sinkhorn_traced(
     (out, stats)
 }
 
+/// Pops per chunk of [`Setup::households`]' shares.
+const POP_CHUNK: usize = 64;
+
 #[allow(clippy::too_many_arguments)]
 fn sinkhorn_run(
     m: &Model,
@@ -681,7 +684,7 @@ fn sinkhorn_run(
         acc: &acc.k,
         cro: &net,
     };
-    let depth: Vec<f64> = (0..n_g).map(|g| summation_depth(inp, g)).collect();
+    let depth = summation_depths(inp);
     // One good at `lw`: the weights, the two kernel sums, the gap F and r. Goods share no state, so
     // goods may run on any number of threads: each good's operations and their order are the same
     // either way, and the results are combined in good order.
@@ -1121,18 +1124,39 @@ fn sinkhorn_run(
 /// of that sum (by origin or by destination, whichever is larger). The Sinkhorn gap rounds by
 /// up to eps (2L + 2T + D_g + 4.5), derived at `sinkhorn_is_unique_up_to_scale`.
 pub fn summation_depth(inp: &Inputs, g: usize) -> f64 {
-    let most = |good: &[usize], key: &[usize]| -> usize {
-        let mut count = std::collections::BTreeMap::new();
-        for (_, &k) in good.iter().zip(key).filter(|&(&h, _)| h == g) {
-            *count.entry(k).or_insert(0usize) += 1;
+    summation_depths(inp)[g]
+}
+
+/// [`summation_depth`] of every good, in one pass over the legs.
+pub fn summation_depths(inp: &Inputs) -> Vec<f64> {
+    let n_g = inp.n_goods();
+    let most = |good: &[usize], key: &[usize]| -> Vec<usize> {
+        let width = key.iter().max().map_or(0, |&k| k + 1);
+        let mut count = vec![0usize; n_g * width];
+        for (&h, &k) in good.iter().zip(key) {
+            count[h * width + k] += 1;
         }
-        count.into_values().max().unwrap_or(0)
+        (0..n_g)
+            .map(|h| {
+                count[h * width..(h + 1) * width]
+                    .iter()
+                    .copied()
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect()
     };
     let (d, a, c) = (&inp.domestic, &inp.access, &inp.crossing);
-    let dom = most(&d.good, &d.row).max(most(&d.good, &d.col));
-    let cross = most(&c.good, &c.row).max(most(&c.good, &c.col));
-    let chain = most(&a.good, &a.col) + cross + most(&a.good, &a.row);
-    (dom.max(chain) + 2) as f64
+    let (d_row, d_col) = (most(&d.good, &d.row), most(&d.good, &d.col));
+    let (c_row, c_col) = (most(&c.good, &c.row), most(&c.good, &c.col));
+    let (a_row, a_col) = (most(&a.good, &a.row), most(&a.good, &a.col));
+    (0..n_g)
+        .map(|g| {
+            let dom = d_row[g].max(d_col[g]);
+            let chain = a_col[g] + c_row[g].max(c_col[g]) + a_row[g];
+            (dom.max(chain) + 2) as f64
+        })
+        .collect()
 }
 
 /// SLOTS + 1 matrices (P, G): units arriving at each destination per unit spent, by arrival
@@ -1318,6 +1342,8 @@ struct Setup<'a> {
     /// (P,) the province's pops' dividend shares of their country's profit pool (ADR 0104).
     province_share: Vec<f64>,
     s_l: Vec<f64>,
+    /// (C,) the within-pop dispersion (ADR 0094), fixed by the inputs.
+    sigma_c: Vec<f64>,
     sigma_k: Vec<f64>,
     v_data: Vec<f64>,
     local: Vec<usize>,
@@ -1383,6 +1409,7 @@ impl<'a> Setup<'a> {
             spoilage,
             ent_country,
             sigma_k: kc.iter().map(|&k| sigma_within[k]).collect(),
+            sigma_c: sigma_within,
             pop_country: kc,
             wage_share,
             people_share,
@@ -1490,16 +1517,32 @@ impl<'a> Setup<'a> {
             .zip(&inp.pop_population)
             .map(|(&i, &n)| divide_where(i, n, n > 0.0, 0.0))
             .collect();
-        let share = demand::shares(
-            weights,
-            kc,
-            &q.select_rows(kp),
-            &per_person,
-            &self.sigma_k,
-            &inp.category,
-            inp.sigma_demand,
-            &inp.pigl,
-        );
+        // each pop's shares are its own row's arithmetic, so pops may run in chunks on any number
+        // of threads with the same result
+        let price = q.select_rows(kp);
+        let parts: Vec<Mat> = (0..kp.len())
+            .step_by(POP_CHUNK)
+            .collect::<Vec<_>>()
+            .into_par_iter()
+            .map(|lo| {
+                let rows = lo..(lo + POP_CHUNK).min(kp.len());
+                demand::shares(
+                    weights,
+                    &kc[rows.clone()],
+                    &price.select_rows(&rows.clone().collect::<Vec<_>>()),
+                    &per_person[rows.clone()],
+                    &self.sigma_k[rows],
+                    &inp.category,
+                    inp.sigma_demand,
+                    &inp.pigl,
+                )
+            })
+            .collect();
+        let share = Mat {
+            rows: kp.len(),
+            cols: n_g,
+            data: parts.into_iter().flat_map(|m| m.data).collect(),
+        };
         let pop_spend = Mat::from_fn(kp.len(), n_g, |k, g| {
             if spending[k] > 0.0 {
                 share[(k, g)] * spending[k]
@@ -1646,7 +1689,7 @@ impl<'a> Setup<'a> {
                 income: &per_person,
                 spend: &budget,
             },
-            &inp.within_sigma(),
+            &self.sigma_c,
             &inp.category,
             inp.sigma_demand,
             &inp.pigl,
