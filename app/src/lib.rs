@@ -21,6 +21,7 @@ pub mod ftl;
 pub mod halt;
 pub mod inspect;
 pub mod labels;
+pub mod log;
 pub mod map;
 pub mod modes;
 pub mod pedia;
