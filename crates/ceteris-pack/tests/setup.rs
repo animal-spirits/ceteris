@@ -267,7 +267,7 @@ fn archive_stages_only_verified_mirror_ok_files() {
         setup::stage_archive(root.path(), cache.path(), out.path()).unwrap(),
         (1, n as u64)
     );
-    assert_eq!(fs::read(out.path().join("dir/open.bin")).unwrap(), BODY);
+    assert_eq!(fs::read(out.path().join("dir__open.bin")).unwrap(), BODY);
     assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
 }
 
@@ -288,4 +288,24 @@ fn mirrors_point_only_at_mirror_ok_sources() {
         wrong.is_empty(),
         "mirror on a non-redistributable file: {wrong:?}"
     );
+}
+
+/// The archive is flat (Zenodo stores files by name), so a mirror URL ends with the file's
+/// archive name, and no two cached files share one.
+#[test]
+fn mirror_urls_end_with_the_files_archive_name() {
+    let root = ceteris_pack::sources::workspace_root();
+    let entries = fetch::entries(&root).unwrap();
+    let mut seen = std::collections::BTreeSet::new();
+    for e in &entries {
+        let name = setup::archive_name(&e.name);
+        if let Some(mirror) = &e.mirror {
+            assert!(
+                mirror.ends_with(&format!("/{name}")),
+                "{}: {mirror}",
+                e.name
+            );
+        }
+        assert!(seen.insert(name), "{} collides once flattened", e.name);
+    }
 }
