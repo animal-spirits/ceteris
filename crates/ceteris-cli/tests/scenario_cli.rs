@@ -571,8 +571,13 @@ fn new_fork_edit_ensemble_effects_write_stable_tables() {
             ]);
             assert!(ok, "{verb}: {stdout}");
         }
-        ["outcomes.arrow", "effects.arrow"]
-            .map(|t| std::fs::read(std::path::Path::new(out).join(t)).unwrap())
+        [
+            "outcomes.arrow",
+            "effects.arrow",
+            "quantiles.arrow",
+            "masks.arrow",
+        ]
+        .map(|t| std::fs::read(std::path::Path::new(out).join(t)).unwrap())
     };
     let a = dir.path().join("a");
     let b = dir.path().join("b");
@@ -592,6 +597,9 @@ fn new_fork_edit_ensemble_effects_write_stable_tables() {
     // Two branches, two members, two outcomes; one effect row per outcome.
     assert_eq!(rows(&first[0]), 8);
     assert_eq!(rows(&first[1]), 2);
+    // One band per branch and outcome; the sign field of the wage per province.
+    assert_eq!(rows(&first[2]), 4);
+    assert!(rows(&first[3]) > 0);
     let share = || ceteris(&["share", f, "--branch", "tariff", "--seed", "1"]).1;
     assert_eq!(share(), share(), "the run hash is stable");
 }
