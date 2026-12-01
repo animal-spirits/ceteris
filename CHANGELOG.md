@@ -2,11 +2,9 @@
 
 ## Unreleased
 
-### A download runs outside a checkout; macOS app bundle; flat source archive (#802)
+### Quantiles, masks and observable tables in workbench/v1 (#751)
 
-- A downloaded build reads the pack configuration shipped with it and keeps its cache and the packs it builds in the per-user data folder (`~/Library/Application Support/Ceteris`, `~/.local/share/ceteris`), so `ceteris setup` and the app's first-run screen work outside the repository; the app opens a fuller pack once built, else the shipped prebuilt pack (RFC 0404, ADR 0500).
-- `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
-- `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
+- `ceteris ensemble` and `effects` write `quantiles.arrow` (each branch's 5th, 50th and 95th percentiles across members per outcome); `effects` also writes `masks.arrow` (the per-province wage difference with its sign share; the masking threshold stays a view setting). The six observable tables of ADR 0087 are declared in the schema with no writer.
 
 ### Crash path: panic hook, app log and fuller repro bundle (#578)
 
@@ -22,6 +20,12 @@
 ### WDI files re-pinned (#869)
 
 - `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
+
+### A download runs outside a checkout; macOS app bundle; flat source archive (#802)
+
+- A downloaded build reads the pack configuration shipped with it and keeps its cache and the packs it builds in the per-user data folder (`~/Library/Application Support/Ceteris`, `~/.local/share/ceteris`), so `ceteris setup` and the app's first-run screen work outside the repository; the app opens a fuller pack once built, else the shipped prebuilt pack (RFC 0404, ADR 0500).
+- `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
+- `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
 
 ### Flagship sources checked before the run (#868)
 
