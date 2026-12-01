@@ -887,6 +887,8 @@ dependencies = [
  "slint-build",
  "tempfile",
  "toml",
+ "tracing",
+ "tracing-subscriber",
  "tracy-client",
  "unic-langid",
 ]
