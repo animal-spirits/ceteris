@@ -2121,7 +2121,9 @@ pub fn reprice(w: &mut EconWorld) {
 /// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]).
 pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
     let gain = T::csts(&w.layout.price_gain);
-    w.markets.reprice(&w.trade, &gain, w.expected_inflation);
+    let stock_gain = T::csts(&w.layout.inventory_gain);
+    w.markets
+        .reprice(&w.trade, &gain, &stock_gain, w.expected_inflation);
     w.update_expectation();
 }
 

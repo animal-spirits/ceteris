@@ -58,7 +58,7 @@ fn simulate_storage(e: f64, eta: f64, eps: f64, kappa: f64, x0: f64, steps: usiz
         m.demand_hh[AG] = libm::exp(-e * x);
         m.store(&p, &mut spoiled);
         m.clear(Rationing::Proportional, &mut fill);
-        m.reprice(&p, &[kappa; N_GOODS], 0.0);
+        m.reprice(&p, &[kappa; N_GOODS], &[p.kappa2; N_GOODS], 0.0);
         if t + 100 >= steps {
             let s = m.inventory[AG] / s_star - 1.0;
             late = late
@@ -141,7 +141,7 @@ fn toy_state(
         m.demand_hh[g] = libm::exp(-e * x);
         m.store(&p, &mut spoiled);
         m.clear(Rationing::Proportional, &mut fill);
-        m.reprice(&p, &[kappa; N_GOODS], 0.0);
+        m.reprice(&p, &[kappa; N_GOODS], &[p.kappa2; N_GOODS], 0.0);
     }
     [
         libm::log(m.price[g]),

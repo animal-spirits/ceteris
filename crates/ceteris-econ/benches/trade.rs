@@ -224,6 +224,7 @@ fn bench(c: &mut Criterion) {
     }
     let (rationing, pi) = (w.params().rationing, w.expected_inflation);
     let gain = w.layout().price_gain.clone();
+    let stock_gain = w.layout().inventory_gain.clone();
     g.bench_function("clear_reprice", |b| {
         b.iter_batched(
             || markets.clone(),
@@ -231,7 +232,7 @@ fn bench(c: &mut Criterion) {
                 m.store(&trade, &mut spoiled);
                 m.clear(rationing, &mut fill);
                 m.clear_local(&mut spoiled);
-                m.reprice(&trade, &gain, pi);
+                m.reprice(&trade, &gain, &stock_gain, pi);
                 m
             },
             BatchSize::LargeInput,

@@ -70,7 +70,8 @@ pub struct TradeParams {
     /// the region ends at kappa2 0.049 to 0.392 in the default mode and 0.059 to 0.347
     /// frictionless. With pi^e = 0, kappa2 = 0.05 overflows the ledger in the default mode at
     /// kappa1 0.02 and grows at 0.05 (1.0014), and decays frictionless at kappa1 0.02 and 0.05
-    /// (0.9876, 0.9738).
+    /// (0.9876, 0.9738). Each calibrated market runs kappa2 capped at the share P03d of its
+    /// limit at its kappa1_cell (RFC 0406, [`TradeParams::inventory_gain`]).
     pub kappa2: f64,
     /// P03c price step clip in log points per month, also the wage step clip; it bounds the gap
     /// terms only, expected inflation passes through (ADR 0106). Every tick it binds is counted
@@ -262,6 +263,22 @@ impl TradeParams {
     /// kappa1 when uncapped.
     pub fn price_gain(&self, j: f64) -> f64 {
         self.kappa1 * (2.0 * self.gain_share / (self.kappa1 * j)).min(1.0)
+    }
+
+    /// kappa2_cell of a market with price gain `k1` (kappa1_cell), demand elasticity `e`,
+    /// employment speed `eta` (P41), supply elasticity `eps` and coverage `cover` (P02): kappa2
+    /// capped at the share m (P03d) of the market's kappa2 limit at `k1`
+    /// ([`crate::stability::kappa2_limit`]; trade SPEC, Per-market inventory gain), so every
+    /// market stays inside its region with the margin its price gain keeps. 0 at kappa2 0.
+    pub fn inventory_gain(&self, k1: f64, e: f64, eta: f64, eps: f64, cover: f64) -> f64 {
+        if self.kappa2 == 0.0 || self.gain_share <= 0.0 {
+            return 0.0;
+        }
+        let upto = self.kappa2 / self.gain_share;
+        match crate::stability::kappa2_limit(e, eta, eps, cover, k1, upto) {
+            Some(limit) => self.kappa2.min(self.gain_share * limit),
+            None => self.kappa2,
+        }
     }
 
     /// These parameters with competitive storage on at the owner-approved values (2026-10-30;
@@ -476,6 +493,28 @@ mod tests {
 
     /// ADR 0263: below J_ref = 2 m / kappa1 the gain is kappa1 bit for bit; above it the loop
     /// gain kappa1_cell J is 2 m.
+    /// kappa2_cell: 0 when the inventory term is off; kappa2 where the market's limit is above
+    /// kappa2 / m; else the share m of the limit, inside the region at the cell's kappa1.
+    #[test]
+    fn inventory_gain_caps_at_the_share_of_the_limit() {
+        let p = TradeParams::default();
+        assert_eq!(p.inventory_gain(0.05, 0.6, 0.3, 2.61, 1.0), 0.0);
+        let on = |kappa2| TradeParams {
+            kappa2,
+            ..p.clone()
+        };
+        // oil, default mode: limit about 0.040 at kappa1 0.05
+        let limit = crate::stability::kappa2_limit(0.6, 0.3, 2.61, 1.0, 0.05, 1.0).unwrap();
+        assert_eq!(on(0.01).inventory_gain(0.05, 0.6, 0.3, 2.61, 1.0), 0.01);
+        for kappa2 in [0.03, 0.05, 0.5] {
+            let k = on(kappa2).inventory_gain(0.05, 0.6, 0.3, 2.61, 1.0);
+            assert_eq!(k, 0.5 * limit, "kappa2 {kappa2}");
+            assert!(crate::stability::stable(0.6, 0.3, 2.61, 1.0, 0.05, k));
+        }
+        // a market whose region reaches past kappa2 / m keeps kappa2
+        assert_eq!(on(0.05).inventory_gain(0.05, 0.6, 0.3, 0.9, 3.0), 0.05);
+    }
+
     #[test]
     fn price_gain_caps_at_the_share_of_the_limit() {
         let p = TradeParams::default();

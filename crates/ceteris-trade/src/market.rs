@@ -264,9 +264,18 @@ impl<T: Real> Markets<T> {
     /// [`Markets::store`] joins D and the stock term is off (ADR 0091): the gap is kappa1_cell
     /// (D + b - Q) / Q_eff, and the cell's expectation moves by g_s (P146) toward the step,
     /// pi^e_og <- pi^e_og + g_s (dlnp - pi^e_og). A good whose world mean Q is 0 keeps its
-    /// prices. Each cell whose gap terms are clipped counts the tick in `clip_ticks`.
-    pub fn reprice(&mut self, p: &TradeParams, gain: &[T], expected_inflation: T) {
+    /// prices. Each cell whose gap terms are clipped counts the tick in `clip_ticks`. The stock
+    /// term's gain is `stock_gain[i]`, kappa2_cell ([`TradeParams::inventory_gain`]; `p.kappa2`
+    /// in a world without a calibration).
+    pub fn reprice(
+        &mut self,
+        p: &TradeParams,
+        gain: &[T],
+        stock_gain: &[T],
+        expected_inflation: T,
+    ) {
         assert_eq!(gain.len(), self.price.len());
+        assert_eq!(stock_gain.len(), self.price.len());
         let floor = self.floors();
         for (i, &gain) in gain.iter().enumerate() {
             let g = i % self.n_goods;
@@ -279,7 +288,7 @@ impl<T: Real> Markets<T> {
                 StockGap::Stock {
                     inventory: self.inventory[i],
                     coverage: T::cst(p.coverage[g]),
-                    kappa2: T::cst(p.kappa2),
+                    kappa2: stock_gain[i],
                 }
             } else {
                 StockGap::None
@@ -534,7 +543,12 @@ mod tests {
             };
             m.reprice_anchored(&p, &a, &[x[6]]);
         } else {
-            m.reprice(&p, &vec![T::cst(p.kappa1); n], x[6]);
+            m.reprice(
+                &p,
+                &vec![T::cst(p.kappa1); n],
+                &vec![T::cst(p.kappa2); n],
+                x[6],
+            );
         }
         let mut out = Vec::new();
         for v in [
@@ -615,6 +629,10 @@ mod tests {
         vec![p.kappa1; m.price.len()]
     }
 
+    fn kappa2(p: &TradeParams, m: &Markets) -> Vec<f64> {
+        vec![p.kappa2; m.price.len()]
+    }
+
     fn one() -> (Markets, TradeParams) {
         (Markets::new(1, &Goods::p2()), rule())
     }
@@ -669,7 +687,7 @@ mod tests {
         clear(&mut m);
         // S' = 2.3 + 1.0 - 1.1 = 2.2 = S*, so only the flow term: 0.2 * 0.1
         let before = m.price[G];
-        m.reprice(&p, &kappa1(&p, &m), 0.0);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         let want = before * libm::exp(0.2 * (1.1 - 1.0));
         assert!((m.price[G] - want).abs() < 1e-12, "{}", m.price[G]);
         assert!(m.price[G] > before);
@@ -678,14 +696,14 @@ mod tests {
         let (mut m, p) = one();
         set(&mut m, G, 0.0, 1.0, 50.0);
         clear(&mut m);
-        m.reprice(&p, &kappa1(&p, &m), 0.0);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         assert_eq!(m.price[G], libm::exp(p.c_max));
 
         // clipped below: glut with stock far above target falls by exactly exp(-c_max)
         let (mut m, p) = one();
         set(&mut m, G, 100.0, 10.0, 0.1);
         clear(&mut m);
-        m.reprice(&p, &kappa1(&p, &m), 0.0);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         assert_eq!(m.price[G], libm::exp(-p.c_max));
     }
 
@@ -707,7 +725,7 @@ mod tests {
                 - p.kappa2 * (m.inventory[G] - target) / target.max(floor);
             let c = p.price_clip(G);
             let old = m.price[G] * libm::exp(gap.clamp(-c, c));
-            m.reprice(&p, &kappa1(&p, &m), 0.0);
+            m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
             assert_eq!(m.price[G].to_bits(), old.to_bits(), "{s} {q} {d}");
         }
     }
@@ -723,7 +741,7 @@ mod tests {
         m.clear_local(&mut spoiled);
         assert_eq!(m.inventory[G], p.coverage[G] * m.demand[G]);
         let pi = 0.0123;
-        m.reprice(&p, &kappa1(&p, &m), pi);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), pi);
         for c in [G, L] {
             assert_eq!(m.price[c], libm::exp(pi), "cell {c}");
         }
@@ -732,7 +750,7 @@ mod tests {
         let (mut m, p) = one();
         set(&mut m, G, 2.0, 1.0, 1.0);
         clear(&mut m);
-        m.reprice(&p, &kappa1(&p, &m), -0.004);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), -0.004);
         assert_eq!(m.price[G], libm::exp(-0.004));
     }
 
@@ -742,7 +760,7 @@ mod tests {
         let (mut m, p) = one();
         set(&mut m, G, 2.0, 1.0, 1.0);
         clear(&mut m);
-        m.reprice(&p, &kappa1(&p, &m), 0.2);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.2);
         assert_eq!(m.price[G], libm::exp(0.2));
         assert_eq!(m.clip_ticks[G], 0);
         // a clipped gap adds to pi^e: huge excess demand at pi^e 0.2 and at -0.2
@@ -750,7 +768,7 @@ mod tests {
             let (mut m, p) = one();
             set(&mut m, G, 0.0, 1.0, 50.0);
             clear(&mut m);
-            m.reprice(&p, &kappa1(&p, &m), pi);
+            m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), pi);
             assert_eq!(m.price[G], libm::exp(pi + p.c_max));
             assert_eq!(m.clip_ticks[G], 1);
         }
@@ -768,7 +786,7 @@ mod tests {
                 if g < TRADED {
                     clear(&mut m);
                 }
-                m.reprice(&p, &kappa1(&p, &m), 0.0);
+                m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
                 let c_max = if storable { 0.3 } else { p.c_max };
                 assert_eq!(m.price[g], libm::exp(sign * c_max), "good {g}");
                 assert_eq!(m.clip_ticks[g], 1, "good {g}");
@@ -794,7 +812,7 @@ mod tests {
             clear(m);
             let mut spoiled = vec![0.0; 2 * N_GOODS];
             m.clear_local(&mut spoiled);
-            m.reprice(&p, &kappa1(&p, m), pi);
+            m.reprice(&p, &kappa1(&p, m), &kappa2(&p, m), pi);
             cells.map(|c| m.clip_ticks[c])
         };
         assert_eq!(tick(&mut m, 0.0), [1, 1, 0, 0]);
@@ -826,7 +844,7 @@ mod tests {
         let mut gain = kappa1(&p, &m);
         gain[N_GOODS + G] = 0.05;
         gain[N_GOODS + L] = 0.08;
-        m.reprice(&p, &gain, 0.0);
+        m.reprice(&p, &gain, &kappa2(&p, &m), 0.0);
         // S' = S* at the traded cells, so only the flow term moves them
         let step = |i: usize| libm::log(m.price[i]);
         assert!((step(G) - 0.2 * 0.1).abs() < 1e-15);
@@ -845,7 +863,7 @@ mod tests {
         let mut spoiled = vec![f64::NAN; m.price.len()];
         m.store(p, &mut spoiled);
         clear(m);
-        m.reprice(p, &kappa1(p, m), 0.0);
+        m.reprice(p, &kappa1(p, m), &kappa2(p, m), 0.0);
         spoiled
     }
 
@@ -960,7 +978,7 @@ mod tests {
         set(&mut m, L, 1e6, 1.0, 1.1);
         // a stock far from the target, with the inventory term on: only the first term applies
         assert!(p.kappa2 > 0.0 && p.coverage[L] == 0.0);
-        m.reprice(&p, &kappa1(&p, &m), 0.0);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         assert!((m.price[L] - libm::exp(0.2 * 0.1)).abs() < 1e-12);
     }
 
@@ -990,7 +1008,7 @@ mod tests {
         assert_eq!(fill[G], 0.5);
         assert!(fill[N_GOODS + G].is_nan() && fill[L].is_nan());
         assert_eq!((m.sales[N_GOODS + G], m.sales[L]), (0.0, 0.0));
-        m.reprice(&rule(), &kappa1(&rule(), &m), 0.0);
+        m.reprice(&rule(), &kappa1(&rule(), &m), &kappa2(&rule(), &m), 0.0);
         assert_eq!(m.price[N_GOODS + G], 3.0);
     }
 
@@ -1006,7 +1024,7 @@ mod tests {
         let mut fill = vec![0.0; 2 * N_GOODS];
         for _ in 0..50 {
             fill = clear(&mut m);
-            m.reprice(&p, &kappa1(&p, &m), 0.0);
+            m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
             assert!(m.price.iter().all(|x| x.is_finite() && *x > 0.0));
             assert!(m.inventory.iter().all(|&s| s >= 0.0));
             for g in 0..7 {
@@ -1026,7 +1044,7 @@ mod tests {
         set(&mut m, G, 0.0, 0.0, 4.0);
         m.price[G] = 2.5;
         clear(&mut m);
-        m.reprice(&p, &kappa1(&p, &m), 0.0);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         assert_eq!(m.price[G], 2.5);
     }
 
@@ -1040,7 +1058,7 @@ mod tests {
         set(&mut m, 2 * N_GOODS + G, 0.0, 1e12, 1.0);
         m.active[2 * N_GOODS + G] = false;
         clear(&mut m);
-        m.reprice(&p, &kappa1(&p, &m), 0.0);
+        m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         // province 1: floor = 1e-9 * 2, flow term 0.2 * 1 / 2e-9 clips; stock term pushes down
         // from S' = 0 vs S* = 2 (kappa2 * 1) but the clip still binds upward
         assert_eq!(m.price[N_GOODS + G], libm::exp(p.c_max));
@@ -1069,7 +1087,7 @@ mod tests {
         for _ in 0..10 {
             clear(&mut m);
             m.clear_local(&mut spoiled);
-            m.reprice(&p, &kappa1(&p, &m), 0.0);
+            m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
         }
         for (a, b) in m.price.iter().zip(&before) {
             assert_eq!(a.to_bits(), b.to_bits());

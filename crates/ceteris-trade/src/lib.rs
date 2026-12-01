@@ -9,6 +9,7 @@ pub mod network;
 pub mod params;
 pub mod pipeline;
 pub mod source;
+pub mod stability;
 
 pub use goods::Goods;
 pub use kernel::{Access, Kernel};

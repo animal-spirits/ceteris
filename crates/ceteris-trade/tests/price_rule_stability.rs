@@ -91,7 +91,7 @@ impl Toy {
             m.demand_int[G] = 0.0;
             m.demand_hh[G] = libm::exp(-self.e * x);
             m.clear(Rationing::Proportional, &mut fill);
-            m.reprice(&p, &[k1; N_GOODS], 0.0);
+            m.reprice(&p, &[k1; N_GOODS], &[p.kappa2; N_GOODS], 0.0);
             if t + 100 >= steps {
                 let s = m.inventory[G] / self.cover - 1.0;
                 late = [late[0].max(x.abs()).max(q.abs()), late[1].max(s.abs())];
@@ -229,7 +229,7 @@ fn harvest(shock: f64, months: usize) -> (f64, f64) {
         m.demand_hh[AG] = libm::exp(-0.6 * x);
         m.store(&p, &mut spoiled);
         m.clear(Rationing::Proportional, &mut fill);
-        m.reprice(&p, &[p.kappa1; N_GOODS], 0.0);
+        m.reprice(&p, &[p.kappa1; N_GOODS], &[p.kappa2; N_GOODS], 0.0);
         peak = peak.max(libm::log(m.price[AG]).abs());
         low_stock = low_stock.min(m.inventory[AG]);
     }
@@ -290,7 +290,7 @@ fn stockout_spike_stays_below_flow_clearing() {
         m.demand_hh[FUEL] = if t == 0 { 2.0 } else { 1.0 } * libm::exp(-e * x);
         m.store(&p, &mut spoiled);
         m.clear(Rationing::Proportional, &mut fill);
-        m.reprice(&p, &[p.kappa1; N_GOODS], 0.0);
+        m.reprice(&p, &[p.kappa1; N_GOODS], &[p.kappa2; N_GOODS], 0.0);
         peak = peak.max(libm::log(m.price[FUEL]));
     }
     let clearing = libm::log(2.0) / e;
