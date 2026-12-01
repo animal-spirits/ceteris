@@ -181,7 +181,7 @@ an empty cell is not built.
 |---|---|---|---|---|
 | China shock 2001-2007 (#814) | Autor, Dorn and Hanson, NBER WP 18054, Table 3 column 6 specification, re-estimated with commuting zones aggregated to US states on the replication data (openICPSR 112670) | State-level: not built. Context, not a bound: commuting zones -0.596 (s.e. 0.099), p. 16; exposure rise $1,839 per worker 2000-2007, p. 19 | WTO-accession tape: China's tariff path (WTO schedule CLII, WITS TRAINS 2001-2007), textile and clothing quotas ending January 2005, US PNTR from January 2002 sized by the NTR gap of Pierce and Schott (2016) | |
 | US-China 2018 | Spec 15.7 bands (RFC 0350): Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020) | Pass-through [0.8, 1.2]; welfare [-0.1%, -0.02%] of GDP | `crates/ceteris-calibrate/tests/data/benchmark/us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I) | |
-| 2022 energy shock, Z (#815) | Ruhnau, Stiewe, Muessel and Hirth (2023), Nature Energy, abstract: temperature-adjusted gas savings, second half of 2022, all sectors | 23%; no interval printed, pass 11.5% to 46% | Russian pipeline gas to EU entry points, monthly 2021-2022 (ENTSOG Transparency Platform) | |
+| 2022 energy shock, Z (#815) | Ruhnau, Stiewe, Muessel and Hirth (2023), Nature Energy, abstract: temperature-adjusted gas savings, second half of 2022, all sectors | 23%; no interval printed, pass 11.5% to 46% | Russian pipeline gas to EU entry points, monthly 2021-2022 (ENTSOG Transparency Platform); daily file `entsog-russia-eu-entry-physical-flow-2021-2022.csv`, summed to months by the reader; Greifswald has no data on the platform | `796ee0ecf5a1f11e8df4bc3706d0faab09717e51a3161fd7670c815511ff5f85` |
 
 ## 8. Held-out V2 facts (spec 15.3, ADRs 0467, 0469, 0470)
 

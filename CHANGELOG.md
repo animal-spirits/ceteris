@@ -31,6 +31,10 @@
 - `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
 - `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
 
+### Branch snapshots follow the retention tiers and thin before tiers change (#838, part)
+
+- The workbench takes each branch's snapshots on the ADR 0212 grid (every 12 ticks for 25 years, then every 60). Over a disk budget it proposes the smallest widening of the other branches' snapshot intervals that fits and the bytes it frees, and applies it on the user's yes, leaving the live branch and every state hash unchanged. A chunk deleted from the store makes the branch replay from an earlier snapshot instead of failing. The app's prompt follows the cache budget (#796).
+
 ### Flagship sources checked before the run (#868)
 
 - `scripts/flagship.sh` runs `ceteris pack fetch` in the terminal before it detaches, so a source that no longer matches its pin or a missing manual download stops the command at once instead of voiding the run after the downloads.

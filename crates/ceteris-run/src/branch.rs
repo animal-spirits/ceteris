@@ -4,14 +4,20 @@
 //! to the snapshot of tick `t` (taken before them), so a child forked at `t` does not inherit
 //! the parent's edits at `t`. Snapshots go to the content-addressed store, so a child shares
 //! the parent's chunks up to the fork.
+//!
+//! Snapshots follow the retention tiers (ADR 0212). Over the disk budget, the snapshot intervals
+//! of the branches other than the live one widen first (`Workbench::thinning`), on the user's
+//! yes (`Workbench::thin`). A chunk another session deleted is a cache miss: the branch replays
+//! from an earlier snapshot.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use ceteris_core::rng::Seed;
-use ceteris_core::sim::{SNAPSHOT_EVERY, Sim, SimError, State};
-use ceteris_core::snapshot::canonical;
+use ceteris_core::sim::{Sim, SimError, State};
+use ceteris_core::snapshot::{Hash, canonical};
 
+use crate::retention::Retention;
 use crate::scenario::{Edit, Scenario, ScenarioError};
 use crate::store::{ChunkStore, Manifest, StoreError};
 
@@ -63,6 +69,35 @@ pub fn due(edits: &[Edit], tick: u32) -> Vec<&Edit> {
     due.into_iter().map(|(_, e)| e).collect()
 }
 
+/// The widest snapshot intervals a thinning proposes: 16 times ADR 0212's, a snapshot every 16
+/// years in the first 25 and every 80 after.
+pub const WIDEST: u32 = 16;
+
+/// ADR 0212's retention with both snapshot intervals times `factor`.
+fn widen(factor: u32) -> Retention {
+    let r = Retention::default();
+    Retention {
+        snapshot_early: r.snapshot_early * factor,
+        snapshot_late: r.snapshot_late * factor,
+        ..r
+    }
+}
+
+/// A proposal to widen the snapshot intervals of the branches other than the live one by
+/// `factor`, made when the store is over its budget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thinning {
+    /// The branches it widens: every branch with snapshots but the live one.
+    pub branches: Vec<String>,
+    /// Both snapshot intervals times this, a power of two up to `WIDEST`.
+    pub factor: u32,
+    /// Bytes the deleted chunks occupy.
+    pub frees: u64,
+    /// The store is within the budget afterwards; false when even `WIDEST` does not reach it,
+    /// and the tiers themselves would have to change (an RFC, not a setting).
+    pub fits: bool,
+}
+
 pub struct Workbench<W> {
     scenario: Scenario,
     seed: Seed,
@@ -70,6 +105,9 @@ pub struct Workbench<W> {
     apply: fn(&mut W, &Edit) -> Result<(), String>,
     store: ChunkStore,
     manifests: BTreeMap<(String, u32), Manifest>,
+    live: Option<String>,
+    /// Widening factor per branch; absent is 1.
+    widened: BTreeMap<String, u32>,
 }
 
 impl<W: State> Workbench<W> {
@@ -88,11 +126,120 @@ impl<W: State> Workbench<W> {
             apply,
             store,
             manifests: BTreeMap::new(),
+            live: None,
+            widened: BTreeMap::new(),
         }
     }
 
     pub fn store(&self) -> &ChunkStore {
         &self.store
+    }
+
+    /// The branch the user is looking at; a thinning never widens it.
+    pub fn set_live(&mut self, branch: &str) {
+        self.live = Some(branch.to_string());
+    }
+
+    /// The snapshot retention of `branch`: ADR 0212's, widened by any thinning applied to it.
+    pub fn retention(&self, branch: &str) -> Retention {
+        widen(self.factor(branch))
+    }
+
+    fn factor(&self, branch: &str) -> u32 {
+        self.widened.get(branch).copied().unwrap_or(1)
+    }
+
+    /// The ticks of the snapshots `branch` holds.
+    pub fn snapshot_ticks(&self, branch: &str) -> Vec<u32> {
+        self.manifests
+            .range((branch.to_string(), 0)..=(branch.to_string(), u32::MAX))
+            .map(|((_, t), _)| *t)
+            .collect()
+    }
+
+    /// The smallest widening of the branches other than the live one that brings the store
+    /// within `budget` bytes, or the widest when none does; None when the store is within it.
+    pub fn thinning(&self, budget: u64) -> Option<Thinning> {
+        let used = self.store.disk_bytes();
+        if used <= budget {
+            return None;
+        }
+        let branches: Vec<String> = self
+            .manifests
+            .keys()
+            .map(|(b, _)| b.clone())
+            .filter(|b| self.live.as_ref() != Some(b))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut plan = Thinning {
+            branches,
+            factor: 1,
+            frees: 0,
+            fits: false,
+        };
+        let mut factor = 2;
+        while factor <= WIDEST {
+            plan.factor = factor;
+            plan.frees = self
+                .freed(&self.dropped(&plan))
+                .iter()
+                .map(|h| self.store.chunk_bytes(h))
+                .sum();
+            if used - plan.frees <= budget {
+                plan.fits = true;
+                break;
+            }
+            factor *= 2;
+        }
+        Some(plan)
+    }
+
+    /// Applies a thinning the user accepted and returns the bytes freed. Later snapshots of its
+    /// branches follow the widened intervals.
+    pub fn thin(&mut self, plan: &Thinning) -> Result<u64, RunError> {
+        let dropped = self.dropped(plan);
+        let chunks = self.freed(&dropped);
+        for key in &dropped {
+            self.manifests.remove(key);
+        }
+        for b in &plan.branches {
+            let f = self.widened.entry(b.clone()).or_insert(1);
+            *f = (*f).max(plan.factor);
+        }
+        Ok(self.store.remove(chunks)?)
+    }
+
+    /// The snapshots of `plan`'s branches off their widened grid; a fork snapshot stays.
+    fn dropped(&self, plan: &Thinning) -> Vec<(String, u32)> {
+        let mut out = Vec::new();
+        for b in &plan.branches {
+            let r = widen(self.factor(b).max(plan.factor));
+            let fork = self.scenario.branch(b).ok().and_then(|b| b.fork_tick);
+            for t in self.snapshot_ticks(b) {
+                if Some(t) != fork && !r.keeps_snapshot(t) {
+                    out.push((b.clone(), t));
+                }
+            }
+        }
+        out
+    }
+
+    /// The chunks only the `dropped` snapshots reference.
+    fn freed(&self, dropped: &[(String, u32)]) -> BTreeSet<Hash> {
+        let dropped: BTreeSet<_> = dropped.iter().collect();
+        let kept: BTreeSet<&Hash> = self
+            .manifests
+            .iter()
+            .filter(|(k, _)| !dropped.contains(k))
+            .flat_map(|(_, m)| &m.chunks)
+            .collect();
+        dropped
+            .iter()
+            .flat_map(|k| &self.manifests[*k].chunks)
+            .filter(|h| !kept.contains(h))
+            .copied()
+            .collect()
     }
 
     /// The sim of `branch` at `tick`, before that tick's edits.
@@ -115,9 +262,10 @@ impl<W: State> Workbench<W> {
                 None => (self.build)(self.seed),
             },
         };
+        let retention = self.retention(branch);
         while sim.tick() < tick {
             let t = sim.tick();
-            if t.is_multiple_of(SNAPSHOT_EVERY) {
+            if retention.keeps_snapshot(t) {
                 self.record(branch, t, &sim)?;
             }
             for e in due(&b.edits, t) {
@@ -137,24 +285,35 @@ impl<W: State> Workbench<W> {
         Ok(())
     }
 
-    /// The branch's own latest snapshot in `from..=tick`, loaded into a fresh sim.
+    /// The branch's own latest snapshot in `from..=tick`, loaded into a fresh sim. A snapshot
+    /// whose chunk is gone is forgotten and the next earlier one tried.
     fn start_from_snapshot(
-        &self,
+        &mut self,
         branch: &str,
         from: u32,
         tick: u32,
     ) -> Result<Option<Sim<W>>, RunError> {
-        let Some((_, m)) = self
-            .manifests
-            .range((branch.to_string(), from)..=(branch.to_string(), tick))
-            .next_back()
-        else {
-            return Ok(None);
-        };
-        let mut sim = (self.build)(self.seed);
-        sim.load(&self.store.get(m)?)
-            .map_err(|e| RunError::Sim(e.into()))?;
-        Ok(Some(sim))
+        loop {
+            let Some((key, m)) = self
+                .manifests
+                .range((branch.to_string(), from)..=(branch.to_string(), tick))
+                .next_back()
+            else {
+                return Ok(None);
+            };
+            let bytes = match self.store.get(m) {
+                Ok(b) => b,
+                Err(StoreError::MissingChunk(_)) => {
+                    let key = key.clone();
+                    self.manifests.remove(&key);
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            };
+            let mut sim = (self.build)(self.seed);
+            sim.load(&bytes).map_err(|e| RunError::Sim(e.into()))?;
+            return Ok(Some(sim));
+        }
     }
 }
 
@@ -163,6 +322,7 @@ mod tests {
     use ceteris_core::toy::Toy;
 
     use super::*;
+    use crate::retention::Retention;
     use crate::scenario::EditOp;
     use crate::scenario::{Branch, EditKind, EditSource, ReplaySel};
 
@@ -292,5 +452,65 @@ mod tests {
         );
         assert_eq!(hash(&mut wb, "child", 20), hash(&mut wb, "none", 20));
         assert_ne!(hash(&mut wb, "base", 20), hash(&mut wb, "none", 20));
+    }
+
+    #[test]
+    fn snapshots_follow_the_retention_tiers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(&dir, vec![branch("base", None, vec![])]);
+        wb.at("base", 400).unwrap();
+        let r = Retention::default();
+        let want: Vec<u32> = (0..400).filter(|&t| r.keeps_snapshot(t)).collect();
+        assert_eq!(wb.snapshot_ticks("base"), want);
+        assert_eq!(want.last(), Some(&360));
+    }
+
+    #[test]
+    fn thinning_widens_the_other_branches_and_keeps_their_hashes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(
+            &dir,
+            vec![
+                branch("base", None, vec![edit(3, 0, 2.0)]),
+                branch("alt", Some(("base", 12)), vec![edit(14, 1, 0.5)]),
+            ],
+        );
+        wb.set_live("base");
+        let live = hash(&mut wb, "base", 200);
+        let other = hash(&mut wb, "alt", 200);
+        let base_ticks = wb.snapshot_ticks("base");
+        let used = wb.store().disk_bytes();
+        assert_eq!(wb.thinning(used), None);
+
+        let plan = wb.thinning(used - 1).unwrap();
+        assert_eq!(plan.branches, ["alt"]);
+        assert_eq!(plan.factor, 2);
+        assert!(plan.fits && plan.frees > 0);
+        assert_eq!(wb.thin(&plan).unwrap(), plan.frees);
+        assert_eq!(wb.store().disk_bytes(), used - plan.frees);
+
+        assert_eq!(wb.snapshot_ticks("base"), base_ticks);
+        assert!(
+            wb.snapshot_ticks("alt")
+                .iter()
+                .all(|&t| t == 12 || t % 24 == 0)
+        );
+        assert_eq!(wb.retention("alt").snapshot_early, 24);
+        assert_eq!(hash(&mut wb, "alt", 200), other);
+        assert_eq!(hash(&mut wb, "base", 200), live);
+
+        let widest = wb.thinning(0).unwrap();
+        assert_eq!((widest.factor, widest.fits), (WIDEST, false));
+        assert_eq!(widest.branches, ["alt"]);
+    }
+
+    #[test]
+    fn a_deleted_chunk_replays_from_an_earlier_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(&dir, vec![branch("base", None, vec![edit(5, 0, 2.0)])]);
+        let want = hash(&mut wb, "base", 100);
+        std::fs::remove_dir_all(wb.store().dir().join("chunks")).unwrap();
+        assert_eq!(hash(&mut wb, "base", 100), want);
+        assert_eq!(hash(&mut wb, "base", 100), want);
     }
 }
