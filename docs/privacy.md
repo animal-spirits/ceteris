@@ -10,6 +10,8 @@ Status: draft for owner review. Not legal advice; to be checked before the store
   see your IP address as for any download; this project does not receive it.
 - Steam itself processes your account and play-time data under Valve's privacy policy.
 - Crash and halt bundles (ADR 0214) are written locally. They are sent only if you choose
-  "report a problem" and attach them.
+  "report a problem" and attach them. A bundle holds the pack's folder path, the run's scenario
+  file if it has one, and the last lines of the app's log, which records halts and panics but no
+  run contents.
 
 Contact: open an issue in the project repository.
