@@ -2585,6 +2585,24 @@ confidence = "medium"
 notes = "Licence read from the study (reports/data-sources-research-2026-11-11.md), not re-checked on the record: cloud host cannot reach zenodo.org. No fetch.toml entry yet: tile file names, sizes and hashes unverified from here; add with `pack fetch --record` on a host that reaches Zenodo. Use the 2000 epoch for T0."
 
 [[source]]
+id = "entsog"
+name = "ENTSOG Transparency Platform, physical gas flows"
+provider = "ENTSOG"
+version = "operationalData, indicator Physical Flow, daily, 2021-01-01 to 2022-12-31, fetched 2026-11-30"
+role = "Supply tape of the 2022 energy-shock natural experiment: pipeline gas from Russia at EU entry points (spec 15.5, #815)"
+licence = "LicenseRef-ENTSOG-Terms"
+licence_url = "https://transparency.entsog.eu/"
+attribution = "ENTSOG Transparency Platform"
+commercial_use = false
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "Public platform data; no reuse licence was found on the platform or on entsog.eu on 2026-11-30 (legal notice pages returned nothing readable), so commercial use is recorded as not granted and the file stays out of the pack and the release"
+checked = 2026-11-30
+confidence = "low"
+notes = "Shock side only, no price series. The API has no monthly period type (404), so daily flows are fetched and summed to months by the tape reader. Points: every ENTSOG interconnection point whose from-country is RU, BY, UA, TR or MD and to-country an EU member state (21 points listed in the fetch comment). Gaps: Greifswald (ITP-00120, Nord Stream 1), Strandzha (ITP-00041) and the other entry points that returned no result are absent; Lubmin II and Narva report zero. Whether the tape needs another source for Nord Stream 1 is for the owner. The API answers a valid query with 404 now and then; the fetcher retried. The pin is the record: the platform revises past values. No fetch.toml entry yet: the file is made by a query, not one URL, and a held-out registration would need a metric and tolerance, which are the owner's; its sha256 is in PREREGISTRATION section 7 and the query script is in the PR description of #815."
+
+[[source]]
 id = "malaria-atlas"
 name = "Malaria Atlas Project, Plasmodium falciparum surfaces, 5 km"
 provider = "Malaria Atlas Project, Telethon Kids Institute and University of Oxford"

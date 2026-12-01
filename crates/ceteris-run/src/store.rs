@@ -213,6 +213,25 @@ impl ChunkStore {
             .sum()
     }
 
+    /// Bytes one chunk occupies on disk; 0 when it is absent.
+    pub fn chunk_bytes(&self, h: &Hash) -> u64 {
+        fs::metadata(self.chunk_path(h)).map_or(0, |m| m.len())
+    }
+
+    /// Deletes chunks and returns the bytes freed. An absent chunk is skipped.
+    pub fn remove(&self, chunks: impl IntoIterator<Item = Hash>) -> Result<u64, StoreError> {
+        let mut freed = 0;
+        for h in chunks {
+            let bytes = self.chunk_bytes(&h);
+            match fs::remove_file(self.chunk_path(&h)) {
+                Ok(()) => freed += bytes,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(freed)
+    }
+
     pub fn chunk_count(&self) -> usize {
         fs::read_dir(self.dir.join("chunks"))
             .into_iter()

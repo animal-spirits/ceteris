@@ -89,8 +89,17 @@ the platform cache folder (`branches/<engine>`). At start the app lists the stor
 engines with their size and offers to delete them; nothing is deleted without the user's press,
 and engines the user keeps (`kept_caches` in the settings file) are not offered again. A store is
 deleted only if its `ENGINE` stamp still names the engine it was listed with, and never the
-running build's own. The running build's store over the run budget is named at start. Thinning
-by tier waits for the retention recorder to write the app's store (#838).
+running build's own. The running build's store over the run budget is named at start.
+Thinning by tier is below; the app's prompt for it is open under #838.
+
+The workbench's branches take their snapshots on the tier grid (`Retention::keeps_snapshot`). Over
+a budget, `Workbench::thinning` proposes the smallest power-of-two widening (2 to 16 times, `WIDEST`)
+of both snapshot intervals of every branch but the live one that brings the store within it, and
+the bytes it frees; a fork snapshot stays. It names the branches, and says when even 16 times does
+not fit, in which case the tiers themselves would change (an RFC). `Workbench::thin` applies it on
+the user's yes (ADR 0212), deleting the chunks only the dropped snapshots referenced. A chunk gone
+from the store (another session's thinning, a cache cleanup) is a cache miss: the branch replays
+from its next earlier snapshot.
 
 ## Ensembles and common random numbers
 
@@ -168,6 +177,7 @@ after the gate (0323).
 | Edit ordering | Edits at one tick apply in (source, sequence) order | exact | `edits_at_one_tick_apply_in_source_then_sequence_order` |
 | Store round trip | `restore` of a manifest equals the canonical state | bit for bit | `chunk_store_restore_equals_canonical` |
 | Recompute equality | A series recomputed from a snapshot equals the dense series | bit for bit | `recomputed_series_equals_dense_series` |
+| Thinning | Widening the other branches' snapshot intervals frees exactly the bytes proposed, leaves the live branch's snapshots, and changes no state hash; a deleted chunk replays from an earlier snapshot | bit for bit | `thinning_widens_the_other_branches_and_keeps_their_hashes`, `a_deleted_chunk_replays_from_an_earlier_snapshot`, `snapshots_follow_the_retention_tiers` |
 | Lane equality | Lane k of an `L`-lane run equals the scalar run with seed k | bit for bit | `lane_k_equals_scalar_run_with_seed_k` |
 | Calendar blindness | Relabelling the start year (2000 to 2100) changes labels only | hash unchanged | `year_relabel_2000_to_2100_keeps_golden_hash` |
 | Null paired effect | The paired effect of a null edit is exactly zero | 0 | `paired_effect_of_null_edit_is_exactly_zero` |
