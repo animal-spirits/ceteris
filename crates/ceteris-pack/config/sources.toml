@@ -2651,7 +2651,7 @@ commercial_use = false
 share_alike = false
 use = "primary"
 policy = "fetch"
-reason = "FRED API terms not re-read here; the series are US federal statistics (BEA, BLS) but the API terms restrict redistribution and storage, so the files stay in the cache and out of the pack until the terms are read"
+reason = "FRED API terms not re-read here; the series are US federal statistics (BEA, BLS) but the API terms restrict redistribution and storage, so ALFRED stays out of fetch.toml and every pack (as philly-fed-spf) until the terms are read"
 checked = 2026-11-30
 confidence = "low"
-notes = "Needs a free API key (ALFRED_API_KEY, passed as api_key); the key is never part of a URL in this repository, so the entries are manual = true and the URLs below omit it. The vintage is the one in force on 1 January 2000, the read rule of RFC 0390."
+notes = "Needs a free API key (ALFRED_API_KEY, passed as api_key); the key is never part of a URL in this repository, so the entries are manual = true and the URLs below omit it. The vintage is the one in force on 1 January 2000, the read rule of RFC 0390. Not in fetch.toml, so neither pack reads it; fetched owner-side, the pinned files are alfred_GDP_asof_2000-01-01.json (19332 bytes, sha256 cd93fade716c7478f978890f2f04d19faf9e59fc4d60bfc00be41f8e29202d02), alfred_GDPC1_asof_2000-01-01.json (19369 bytes, sha256 f5cb01a7153abeeac6fe9bdd9b06b5a8fe230327f9de3719a9cbdd470b765aa8), alfred_CPIAUCSL_asof_2000-01-01.json (57573 bytes, sha256 458b1d8910ff69c09d8d4ffa39ec56f0da765238a8f59eb998ea1de3f0aa9322) and alfred_UNRATE_asof_2000-01-01.json (56592 bytes, sha256 19e44605effed4db64ad98b38964166742744b5986e7bf527b6ad981ac35b2bc), each from api.stlouisfed.org/fred/series/observations with series_id, file_type=json, realtime_start=realtime_end=2000-01-01 and observation_start=1950-01-01, observation_end=2000-01-01."
