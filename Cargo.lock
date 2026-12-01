@@ -561,6 +561,8 @@ dependencies = [
 name = "ceteris-score"
 version = "0.0.1"
 dependencies = [
+ "arrow-array",
+ "arrow-ipc",
  "ceteris-pack",
  "libm",
  "tempfile",
