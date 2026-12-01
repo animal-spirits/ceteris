@@ -1,5 +1,6 @@
 //! Arrow outputs of the workbench, schema `workbench/v1` (`specs/workbench/SPEC.md`, Outputs).
-//! [`TABLES`] lists every table and column; a test holds the Arrow schemas to it.
+//! [`TABLES`] lists every table and column; a test holds the Arrow schemas to it. The
+//! observable tables of ADR 0087 are declared with no writer until their operators land.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -7,6 +8,8 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, RecordBatch, StringArray, UInt32Array};
 use arrow_ipc::writer::StreamWriter;
 use arrow_schema::{ArrowError, DataType, Field, Schema};
+
+use crate::effects::{self, Quantiles};
 
 pub const VERSION: &str = "workbench/v1";
 
@@ -56,6 +59,30 @@ pub const TABLES: &[(&str, &[(&str, Col)])] = &[
         ],
     ),
     (
+        "quantiles",
+        &[
+            ("branch", Col::Text),
+            ("outcome", Col::Text),
+            ("tick", Col::Tick),
+            ("members", Col::Tick),
+            ("p05", Col::Real),
+            ("p50", Col::Real),
+            ("p95", Col::Real),
+        ],
+    ),
+    (
+        "masks",
+        &[
+            ("branch", Col::Text),
+            ("baseline", Col::Text),
+            ("outcome", Col::Text),
+            ("province", Col::Tick),
+            ("tick", Col::Tick),
+            ("mean", Col::Real),
+            ("sign_share", Col::Real),
+        ],
+    ),
+    (
         "channel_shares",
         &[
             ("branch", Col::Text),
@@ -66,6 +93,32 @@ pub const TABLES: &[(&str, &[(&str, Col)])] = &[
             ("hi", Col::Real),
         ],
     ),
+    ("night_lights", OBSERVABLE),
+    ("no2", OBSERVABLE),
+    ("built_up", OBSERVABLE),
+    ("shipping_density", OBSERVABLE),
+    ("flaring", OBSERVABLE),
+    ("greenness", OBSERVABLE),
+];
+
+/// Columns of each synthetic observable of ADR 0087: one value per province, member and tick.
+const OBSERVABLE: &[(&str, Col)] = &[
+    ("branch", Col::Text),
+    ("member", Col::Tick),
+    ("tick", Col::Tick),
+    ("province", Col::Tick),
+    ("value", Col::Real),
+];
+
+/// The tables of ADR 0087's observables, in [`TABLES`] with no writer until their operators
+/// are fitted (P9).
+pub const OBSERVABLES: [&str; 6] = [
+    "night_lights",
+    "no2",
+    "built_up",
+    "shipping_density",
+    "flaring",
+    "greenness",
 ];
 
 pub fn schema(table: &str) -> Option<Schema> {
@@ -111,6 +164,66 @@ pub fn ipc(batch: &RecordBatch) -> Result<Vec<u8>, ArrowError> {
     Ok(out)
 }
 
+/// The `quantiles` table at `tick`: per (branch, outcome), its members' values.
+pub fn quantiles(tick: u32, rows: &[(&str, &str, Vec<f64>)]) -> Result<RecordBatch, ArrowError> {
+    let q: Vec<Quantiles> = rows.iter().map(|(_, _, v)| effects::quantiles(v)).collect();
+    batch(
+        "quantiles",
+        vec![
+            Column::Text(rows.iter().map(|r| r.0.to_string()).collect()),
+            Column::Text(rows.iter().map(|r| r.1.to_string()).collect()),
+            Column::Tick(vec![tick; rows.len()]),
+            Column::Tick(rows.iter().map(|r| r.2.len() as u32).collect()),
+            Column::Real(q.iter().map(|q| q.p05).collect()),
+            Column::Real(q.iter().map(|q| q.p50).collect()),
+            Column::Real(q.iter().map(|q| q.p95).collect()),
+        ],
+    )
+}
+
+/// One per-province outcome of a pair: its name, then the branch's and the baseline's values as
+/// `[member][province]`.
+pub type ProvinceField<'a> = (&'a str, Vec<Vec<f64>>, Vec<Vec<f64>>);
+
+/// The `masks` table at `tick` for `branch` against `baseline`: per outcome and province, the
+/// mean paired difference and the share of members agreeing with its sign. `fields` holds per
+/// outcome each branch's values as `[member][province]`, members paired by position. The sign
+/// threshold is the reader's (a view setting); a province where a member has no finite value is
+/// left out.
+pub fn masks(
+    (branch, baseline): (&str, &str),
+    tick: u32,
+    fields: &[ProvinceField],
+) -> Result<RecordBatch, ArrowError> {
+    let (mut outcome, mut province, mut mean, mut share) = (vec![], vec![], vec![], vec![]);
+    for (name, b, a) in fields {
+        for p in 0..b.first().map_or(0, Vec::len) {
+            let (b, a): (Vec<f64>, Vec<f64>) = b.iter().zip(a).map(|(b, a)| (b[p], a[p])).unzip();
+            if !b.iter().chain(&a).all(|x| x.is_finite()) {
+                continue;
+            }
+            let d = effects::paired(&b, &a);
+            outcome.push(name.to_string());
+            province.push(p as u32);
+            mean.push(effects::mean(&d));
+            share.push(effects::sign_share(&d));
+        }
+    }
+    let rows = outcome.len();
+    batch(
+        "masks",
+        vec![
+            Column::Text(vec![branch.to_string(); rows]),
+            Column::Text(vec![baseline.to_string(); rows]),
+            Column::Text(outcome),
+            Column::Tick(province),
+            Column::Tick(vec![tick; rows]),
+            Column::Real(mean),
+            Column::Real(share),
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use arrow_ipc::reader::StreamReader;
@@ -153,6 +266,53 @@ mod tests {
         let mut r = StreamReader::try_new(bytes.as_slice(), None).unwrap();
         assert_eq!(r.next().unwrap().unwrap(), b);
         assert_eq!(r.schema().metadata()["schema"], VERSION);
+    }
+
+    #[test]
+    fn every_observable_of_adr_0087_has_a_province_table() {
+        for t in OBSERVABLES {
+            let s = schema(t).unwrap();
+            assert!(s.field_with_name("province").is_ok(), "{t}");
+            assert!(s.field_with_name("value").is_ok(), "{t}");
+        }
+    }
+
+    #[test]
+    fn quantiles_rows_carry_the_members_bands() {
+        let b = quantiles(12, &[("tariff", "gdp", vec![3.0, 1.0, 2.0])]).unwrap();
+        assert_eq!(b.num_rows(), 1);
+        let q: Vec<f64> = (4..7).map(|i| real_of(&b, i)[0]).collect();
+        let want = effects::quantiles(&[1.0, 2.0, 3.0]);
+        assert_eq!(q, vec![want.p05, want.p50, want.p95]);
+        assert_eq!(want.p50, 2.0);
+        let members = b.column(3).as_any().downcast_ref::<UInt32Array>().unwrap();
+        assert_eq!(members.value(0), 3);
+    }
+
+    #[test]
+    fn masks_hold_the_sign_field_and_skip_undefined_provinces() {
+        let branch = vec![vec![2.0, 1.0, f64::NAN], vec![3.0, -1.0, 1.0]];
+        let baseline = vec![vec![1.0, 0.0, 0.0], vec![1.0, 0.0, 0.0]];
+        let b = masks(("tariff", "main"), 6, &[("wage", branch, baseline)]).unwrap();
+        assert_eq!(b.num_rows(), 2);
+        assert_eq!(real_of(&b, 5), vec![1.5, 0.0]);
+        assert_eq!(real_of(&b, 6), vec![1.0, 0.0]);
+        let null = masks(
+            ("a", "a"),
+            0,
+            &[("wage", vec![vec![1.0]; 3], vec![vec![1.0]; 3])],
+        )
+        .unwrap();
+        assert_eq!(real_of(&null, 6), vec![0.0]);
+    }
+
+    fn real_of(b: &RecordBatch, i: usize) -> Vec<f64> {
+        b.column(i)
+            .as_any()
+            .downcast_ref::<Float64Array>()
+            .unwrap()
+            .values()
+            .to_vec()
     }
 
     #[test]

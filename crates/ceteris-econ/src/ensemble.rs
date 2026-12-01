@@ -292,6 +292,12 @@ pub fn outcomes(w: &EconWorld) -> Vec<(&'static str, f64)> {
 
 pub const OUTCOME_NAMES: [&str; 2] = ["world_price_index", "mean_wage"];
 
+/// The declared per-province outcomes read from a final world, by name: the fields of the
+/// `masks` table.
+pub fn province_outcomes(w: &EconWorld) -> Vec<(&'static str, Vec<f64>)> {
+    vec![("wage", w.wage.clone())]
+}
+
 #[cfg(test)]
 mod tests {
     use ceteris_run::ensemble::Prior;

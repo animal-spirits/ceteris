@@ -10,10 +10,17 @@ the columns of the `workbench/v1` schema
 | --- | --- |
 | `outcomes.arrow` | branch, member, tick, outcome, value |
 | `effects.arrow` | branch, baseline, outcome, tick, mean, lo, hi, sign_share |
+| `quantiles.arrow` | branch, outcome, tick, members, p05, p50, p95 |
+| `masks.arrow` | branch, baseline, outcome, province, tick, mean, sign_share |
 | `channel_shares.arrow` | branch, outcome, channel, share, lo, hi |
 
 `lo` and `hi` bound the 90 percent bootstrap interval over members; `sign_share` is the share
-of members whose difference has the sign of the mean. There is no Parquet writer in 1.0.
+of members whose difference has the sign of the mean. `quantiles` gives each branch's spread
+across members; `masks` gives the per-province difference of the wage with its sign share, so a
+reader masks provinces below the share it chooses (`ensemble` writes `quantiles`, `effects` both).
+The schema also declares the synthetic observables of ADR 0087 (`night_lights`, `no2`,
+`built_up`, `shipping_density`, `flaring`, `greenness`: branch, member, tick, province, value);
+no verb writes them until their operators are fitted. There is no Parquet writer in 1.0.
 
 The files are Arrow streams, so use the stream readers. In Polars:
 
