@@ -35,6 +35,6 @@ release`; non-commercial and no-redistribution sources never go in).
 - `--sandbox` targets sandbox.zenodo.org; rehearse there first.
 - The token is read from `ZENODO_TOKEN` only. Keep it in the keychain, never in the repo.
 
-After publishing, add each file's record URL as the `mirror` in `fetch.toml` (ADR 0215).
+Stage `DIR` with `ceteris pack archive-stage DIR`: names are flat (`dir/file` becomes `dir__file`), as Zenodo keeps only file names, and the script refuses a directory with subdirectories (ADR 0502). After publishing, add each file's record URL as the `mirror` in `fetch.toml` (ADR 0215); it must end with that flat name.
 Not covered yet: new versions under an existing concept DOI, and splitting beyond 100 files per
 record (tar the files first).

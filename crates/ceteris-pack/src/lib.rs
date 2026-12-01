@@ -7,6 +7,7 @@ pub mod credits;
 pub mod econ;
 pub mod fetch;
 pub mod geo;
+pub mod install;
 pub mod json;
 pub mod manifest;
 pub mod notice;

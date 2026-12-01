@@ -53,17 +53,22 @@ fn locale() -> Result<std::rc::Rc<ceteris_app::strings::Bundle>, String> {
     ceteris_app::strings::Bundle::new(&name).map(std::rc::Rc::new)
 }
 
-/// `$CETERIS_PACK`; else the prebuilt pack staged beside the executable (`pack/`, RFC 0333,
-/// `scripts/package_app.sh`); else `data/packs/2000` in the repository.
+/// `$CETERIS_PACK`; else a pack of this build's format under the workspace root (the
+/// repository's `data/packs/2000`, or in a download the fuller pack built into the per-user
+/// folder); else the prebuilt pack shipped with the app (`pack/` beside it or in the bundle's
+/// `Resources`, RFCs 0333 and 0404); else the root's pack, which setup builds or rebuilds.
 fn pack_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("CETERIS_PACK") {
         return dir.into();
     }
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("pack")))
+    let built = ceteris_pack::build::default_out(&ceteris_pack::sources::workspace_root())
+        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/packs/2000"));
+    if pack_format(&built).as_deref() == Some(ceteris_geo::pack::PACK_FORMAT) {
+        return built;
+    }
+    ceteris_pack::install::shipped("pack")
         .filter(|dir| dir.is_dir())
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/packs/2000"))
+        .unwrap_or(built)
 }
 
 /// The format of the pack in `dir`, None when there is no readable pack.
@@ -1155,13 +1160,14 @@ fn mode(app: &AppWindow) -> Mode {
     }
 }
 
-/// Shows the first-run screen over the repository's pack sources and cache, also when the pack on
-/// disk has another format (a rebuild from the cache). `CETERIS_SETUP`
-/// shows it over a built pack; `CETERIS_SETUP=fixture` shows the fixture rows instead.
+/// Shows the first-run screen over the workspace root's pack sources and cache (the repository,
+/// or a download's per-user folder), also when the pack on disk has another format (a rebuild
+/// from the cache). `CETERIS_SETUP` shows it over a built pack; `CETERIS_SETUP=fixture` shows the
+/// fixture rows instead.
 fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let win = SetupWindow::new()?;
     install_strings(&win.global::<Strings>(), &locale()?);
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let root = ceteris_pack::sources::workspace_root();
     let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
     let first = if std::env::var_os("CETERIS_SETUP").is_some_and(|v| v == "fixture") {
         setup::fixture()
