@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### WDI PPP and WID validation files re-pinned (#885)
+
+- `wdi_NY.GDP.MKTP.PP.CD.zip` and `wid_all_data.zip` in `validation.toml` are pinned to the current upstream files (95240 and 819884358 bytes; WID is 67 MB smaller than the old pin). Only the full-pack `econ_build` tests read them; no pack table changes.
+
 ### Good-level tariffs for the direct theta per class (#806)
 
 - `ceteris gravity` fits theta per class by one pooled PPML with directed-pair effects on good-level applied tariffs from MAcMap-HS6 2001 when the cache holds `macmap-hs6-2001.csv`; without it the two-group tariffs read the agreement effect as theta (#241), so a stop rule fires and nothing is written (RFC 0405, ADRs 0503 to 0505). The tariffs are non-commercial and stay out of the pack; the estimate is a research one, fetched and run owner-side.
