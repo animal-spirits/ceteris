@@ -25,6 +25,12 @@
 
 - `wdi_SI.POV.GINI.zip`, `wdi_SP.POP.TOTL.zip` and `wdi_SP.POP.1564.TO.ZS.zip` are pinned to the World Bank's republication of 2026-11-11 (4 to 6 bytes larger). Year-2000 population and working-age shares of GBR, USA, CHN, DEU and JPN equal the values in the CI pack built from the old files; those countries take their Gini from SWIID.
 
+### A download runs outside a checkout; macOS app bundle; flat source archive (#802)
+
+- A downloaded build reads the pack configuration shipped with it and keeps its cache and the packs it builds in the per-user data folder (`~/Library/Application Support/Ceteris`, `~/.local/share/ceteris`), so `ceteris setup` and the app's first-run screen work outside the repository; the app opens a fuller pack once built, else the shipped prebuilt pack (RFC 0404, ADR 0500).
+- `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
+- `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
+
 ### Branch snapshots follow the retention tiers and thin before tiers change (#838, part)
 
 - The workbench takes each branch's snapshots on the ADR 0212 grid (every 12 ticks for 25 years, then every 60). Over a disk budget it proposes the smallest widening of the other branches' snapshot intervals that fits and the bytes it frees, and applies it on the user's yes, leaving the live branch and every state hash unchanged. A chunk deleted from the store makes the branch replay from an earlier snapshot instead of failing. The app's prompt follows the cache budget (#796).

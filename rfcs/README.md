@@ -397,3 +397,4 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
 | 0402 | [Sources for firm entry and exit rates and for survey inflation expectations](0402-entry-exit-and-survey-expectation-sources.md) | accepted | ADR 0495, ADR 0496 |
 | 0403 | [Export notices and table lineage](0403-export-notices-and-table-lineage.md) | accepted | ADR 0497, ADR 0498, ADR 0499 |
+| 0404 | [Installed layout, macOS app bundle and flat source-archive names](0404-installed-layout-macos-bundle-and-archive-names.md) | accepted | ADR 0500, ADR 0501, ADR 0502 |
