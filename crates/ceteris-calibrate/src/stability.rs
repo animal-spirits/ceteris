@@ -23,23 +23,9 @@ pub const NAMES: [&str; 7] = [
 pub const SIGMA_DEMAND: f64 = 0.6;
 /// Default mode, frictionless (P41).
 pub const ETAS: [f64; 2] = [0.3, 1.0];
-pub const STEP: f64 = 0.0005;
+pub use ceteris_trade::stability::{STEP, stable};
 /// kappa1 limit "as kappa2 goes to 0".
 pub const TINY: f64 = 1e-9;
-
-pub fn stable(e: f64, eta: f64, eps: f64, cover: f64, k1: f64, k2: f64) -> bool {
-    let a2 = e * (k1 + k2) + e * k2 / cover + eps * eta * (k1 + k2 / cover) + eta - 3.0;
-    let a1 =
-        (eta - 2.0) * e * (k1 + k2) + (eta - 1.0) * e * k2 / cover - eps * eta * k1 - 2.0 * eta
-            + 3.0;
-    let a0 = (1.0 - eta) * (e * (k1 + k2) - 1.0);
-    // Zero on the kappa2 = 0 edge, which counts as inside.
-    let p1 = 1.0 + a2 + a1 + a0;
-    (p1 > 0.0 || p1.abs() < 1e-12)
-        && -1.0 + a2 - a1 + a0 < 0.0
-        && a0.abs() < 1.0
-        && 1.0 - a0 * a0 > (a1 - a0 * a2).abs()
-}
 
 /// Competitive storage at one origin market (ADR 0091): P56 delta and k, P145 zeta, P144 psi,
 /// P146 g_s.

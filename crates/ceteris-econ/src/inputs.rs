@@ -48,6 +48,26 @@ impl MarketElasticity {
             .price_gain(self.j(i, params.eta, trade))
             .min(trade.gain_share * self.limit[mode][i])
     }
+
+    /// kappa2_cell of cell `i` (trade SPEC, Per-market inventory gain): kappa2 capped at the
+    /// share P03d of the cell's kappa2 limit at its price gain `k1` ([`Self::price_gain`]), E
+    /// and eps the calibration's, at the run's eta and the good's coverage
+    /// ([`TradeParams::inventory_gain`]). kappa2 where the good has no stock term (a local good,
+    /// coverage 0, or a good whose origin stores, ADR 0091), which reads none.
+    pub fn inventory_gain(
+        &self,
+        i: usize,
+        k1: f64,
+        params: &EconParams,
+        trade: &TradeParams,
+    ) -> f64 {
+        let g = i % trade.goods.n();
+        let cover = trade.coverage[g];
+        if cover <= 0.0 || trade.stores(g) {
+            return trade.kappa2;
+        }
+        trade.inventory_gain(k1, self.demand[i], params.eta, self.supply[i], cover)
+    }
 }
 
 /// Education levels of a pop: below secondary, secondary, tertiary.

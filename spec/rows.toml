@@ -2352,6 +2352,21 @@ topic = "[The good-level tariffs stay in the cache, the pack format is unchanged
 sections = "5.4, 15.2"
 
 [[entry]]
+rows = "0506"
+topic = "[Each market's inventory gain kappa2 is capped at the share P03d of its stability limit at its own kappa1_cell, continuous in the speeds; uncalibrated inputs run kappa2 (#904)](../rfcs/0406-inventory-gain-inside-the-stability-region.md)"
+sections = "8.2, 15.2"
+
+[[entry]]
+rows = "0507"
+topic = "[The five pre-registered E2 statistics stay; their jumps on the fixture came from runs outside the stability region, and gradient work differentiates smooth outputs, not the cut share count (#904)](../rfcs/0406-inventory-gain-inside-the-stability-region.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0508"
+topic = "[P03b kappa2 ranges 0 to 0.5 per month, start 0, its moment the inventory half-life (#904)](../rfcs/0406-inventory-gain-inside-the-stability-region.md)"
+sections = "17.1"
+
+[[entry]]
 rows = "0476"
 topic = "[The user guide, methods pointers and developer guide are one mdBook under docs/book/, linking repository files by their GitHub address; ODD and scorecard methods pages join it (#791)](../rfcs/0394-user-and-developer-guides.md)"
 sections = "15.7, 21.1"
@@ -2420,3 +2435,8 @@ sections = "19.1"
 rows = "0502"
 topic = "[The source archive is flat: cache paths with / replaced by __, collisions refused at staging, mirror URLs ending with the archive name (#802)](../rfcs/0404-installed-layout-macos-bundle-and-archive-names.md)"
 sections = "16"
+
+[[entry]]
+rows = "0509"
+topic = "[P148 is held at the 3 months of ADR 0112's ruling: no P2 moment identifies it, and its target, time from persistent losses to default, waits for firm exit and credit (#906)](../rfcs/0407-write-off-threshold-identification.md)"
+sections = "17.1"

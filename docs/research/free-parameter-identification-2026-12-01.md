@@ -49,8 +49,8 @@ parameters; each cell is first-order / total.
 A first run at n = 512 (5,120 evaluations, one failure, which voids the kappa1 row) gives the same
 pattern: first-order indices within 0.2 of zero, totals 0.1 to 1.0.
 
-Local sensitivity at the E2 start (Brun et al. 2001: slope times box width over the statistic's
-spread), central differences. Largest entry per step:
+Local sensitivity at the harness's first start, kappa2 0.05 (Brun et al. 2001: slope times box
+width over the statistic's spread), central differences. Largest entry per step:
 
 | Step (share of box) | Largest scaled slope | Typical entry |
 |---|---|---|
@@ -58,41 +58,70 @@ spread), central differences. Largest entry per step:
 | 0.5% | 557 | 5 to 560 |
 | 0.1% | 1,427 | 10 to 1,430 |
 
-Slopes grow by about the step ratio, so the statistics jump between nearby parameter values.
+### Why the slopes grow: the box leaves the stability region
+
+The first reading of these results blamed the statistics. It was wrong. Each estimator but the
+cut share is continuous in the paths, and the paths are smooth: a finite difference of the
+monthly aggregates in ln kappa1 gives the same value at steps 1e-9 and 1e-10, and ledger rounding
+shows only near 1e-13. What grows is the paths' sensitivity itself. The stock-flow price rule is
+stable only inside the region of the trade SPEC (Stability region); at kappa1 0.05 kappa2 must
+stay below 0.040 for oil and 0.048 for mining, and kappa1 below 0.110 for the theta-16.91 goods.
+The generated fixture has no calibration, so neither speed is capped per market (ADR 0263 caps
+kappa1 only on calibrated inputs; nothing capped kappa2), and the harness started at kappa2
+0.05, outside the region (the register's start is 0, off).
+
+Growth of the largest derivative of the monthly aggregates (unemployment, 100 ln price level,
+100 ln output) in ln kappa1, step 1e-9, from month 24 to month 47, at 64 Latin hypercube points of
+the box: 60 grow more than tenfold, up to 1.4e6. Three of the 4 below 10 have kappa2 below 0.03
+and kappa1 near 0.08, inside the region; the fourth grows 9.5 times. A diverging run turns small parameter moves into large statistic moves, which
+is the rough surface above.
+
+Inside the region, at kappa2 0 (`KAPPA2=0`) and the start kappa1 0.05, the local matrix is
+steady as the step shrinks (scaled slopes; rows parameters, columns kappa1 frequency, ln
+inventory half-life, Phillips slope, cut share, Okun coefficient):
+
+| Parameter | 0.5% step | 0.1% step |
+|---|---|---|
+| ln kappa1 | 2.78, -0.36, -0.06, 0, 0.68 | 2.77, -0.35, -0.07, 0, 0.69 |
+| kappa_w | -0.08, -0.64, -0.09, 0, 0.39 | -0.09, -0.64, -0.09, 0, 0.39 |
+| delta_w | 0.02, 0.28, 0.02, 0, -0.18 | 0.02, 0.28, 0.02, 0, -0.18 |
+| eta | -0.25, 0.12, 0.01, 0, -0.53 | -0.24, 0.12, 0.01, 0, -0.53 |
+| c_max | 0.00, 0.01, 0.01, 0, 0.00 | 0.00, 0.01, 0.01, 0, 0.00 |
+| ln expectation gain | 0.00, 0.02, -0.02, 0, 0.02 | 0.01, 0.02, -0.02, 0, 0.02 |
+| ln write-off months | 0, 0, 0, 0, 0 | 0, 0, 0, 0, 0 |
+
+Sobol at kappa2 0 (n = 256, 2,304 evaluations) still crosses kappa1's limit in the upper part of
+its box; 3 evaluations failed and void the ln kappa1 and kappa_w rows.
 
 ## Reading
 
-1. **On the fixture no parameter is identified by these moments.** First-order indices are zero
-   within estimator error and the totals sum to 3.7 to 5.7 per statistic (1 for an additive function); the
-   output varies, but only through jumps and interactions. The two own-moment signals are weak:
-   kappa2 on its half-life (first-order 0.11 at n = 256, 0.13 at n = 512) and delta_w on the cut
-   share (0.06 and 0.17).
-2. **The statistics are discontinuous**, and on the fixture that, not the model, decides the
-   result. The cut share counts signs; the price half-life is a median over markets whose AR(1)
-   fit qualifies or not; Okun and Phillips slopes come from four annual points (48 months). The
-   pack design has 132 months (11 annual points) and members that differ, so this is a lower
-   bound on identification, not a verdict on the pack.
-3. **write_off_months (P148) is not identified by any E2 moment**: zero local effect, totals at
-   most 0.24. It needs a target of its own.
-4. **Consequence for #227.** A common-random-numbers gradient of a step function is zero almost
-   everywhere, so gradient calibration of E2 needs continuous statistics. The A1 gradient test on
-   the P2 golden (step 3) should use smooth outputs, as RFC 0392 plans.
-
-Redundancy (two parameters with collinear effects) cannot be judged from a surface this rough;
-with five statistics at most five of the eight can be identified locally in any case.
+1. **The non-identification on the fixture is instability, not the estimators.** Most of the E2
+   box lies outside the price rule's stability region, and diverging runs make every statistic
+   jump. Inside it the slopes are steady.
+2. **Inside the region the own-moment signals show.** kappa1 moves the price frequency (2.8) and
+   eta the Okun coefficient (-0.5). kappa_w barely moves the Phillips slope (-0.09) and moves the
+   inventory half-life and Okun more; with four annual points (48 months) the slope is a weak
+   moment for it on the fixture. delta_w leaves the cut share locally flat: a count of a handful
+   of province wage changes moves in steps. The pack's design has 132 months and hundreds of wage
+   changes per member, so the fixture is a lower bound on identification.
+3. **write_off_months (P148) is not identified by any E2 moment**: zero local effect, Sobol
+   totals at most 0.24 outside the region and 0 inside. It needs a target of its own.
+4. **Global identification needs calibrated inputs.** Without a calibration nothing keeps kappa1
+   inside the region, so a Sobol design over the full kappa1 box always includes diverging runs.
 
 ## Recommendations
 
-- **R1 (#904; RFC).** Continuous estimators for the five E2 statistics, with the same
-  pre-registered targets: a pooled AR(1) coefficient for the price and inventory half-lives,
-  a smoothed cut share, monthly Okun and Phillips slopes. Test: slopes stable as the step
-  shrinks. Before #227's gradient calibration and #224's emulators use these moments.
-- **R2 (#905; owner-side).** Run the harness on the CI pack and the full pack with
-  `Design::default` once R1 lands, where members differ and the gain share binds.
-- **R3 (#906).** Give P148 its own target or record it as weakly identified with its default.
+- **R1 (#904, RFC 0406).** Cap kappa2 per market at the share P03d of its stability limit at its
+  own kappa1_cell, as ADR 0263 caps kappa1, and keep the five pre-registered statistics. The
+  register's P03b range when on (0.05 to 0.5) starts outside the region and becomes 0 to 0.5.
+- **R2 (#905).** Rerun on calibrated inputs, where both caps apply: the CI pack here, the full
+  pack owner-side.
+- **R3 (#906, RFC 0407).** Hold P148 at ADR 0112's 3 months; its target waits for firm exit and
+  credit (#909).
 - **R4 (no action).** The 46 unwired free parameters get their identification check when their
   modules are wired (wire-or-park, ADR 0353); the harness takes a new dimension in one line.
 
 Reproduce: `cargo run --release -p ceteris-calibrate --example identification -- sobol 256`;
-`-- local 0.070 1.92 5.84 0.179 0.89 50` (steps 50, 5 and 1 per mille); `MEMBERS=8` for the member
-check.
+`-- local 0.070 1.92 5.84 0.179 0.89 50` (steps 50, 5 and 1 per mille) with `KAPPA2=0.05` for
+the first start; `-- growth 64`; `KAPPA2=0` fixes kappa2 at 0; `MEMBERS=8` for the member check;
+`CETERIS_PACK=<calibrated pack>` for a pack.

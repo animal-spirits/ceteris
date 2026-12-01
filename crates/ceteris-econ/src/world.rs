@@ -186,6 +186,8 @@ pub struct Layout {
     pub gamma: Vec<Vec<f64>>,
     /// Price gain kappa1_cell of each market (ADR 0263), [`price_gains`].
     pub price_gain: Vec<f64>,
+    /// Inventory gain kappa2_cell of each market, [`inventory_gains`].
+    pub inventory_gain: Vec<f64>,
 }
 
 impl Layout {
@@ -240,6 +242,7 @@ impl Layout {
             coef,
             gamma: gamma_columns(&inp.provinces.gamma, &inp.goods),
             price_gain: price_gains(inp, params, trade),
+            inventory_gain: inventory_gains(inp, params, trade),
         }
     }
 
@@ -1101,6 +1104,21 @@ pub fn price_gains(inp: &EconInputs, params: &EconParams, trade: &TradeParams) -
     match &inp.market_elasticity {
         Some(m) => (0..n).map(|i| m.price_gain(i, params, trade)).collect(),
         None => vec![trade.kappa1; n],
+    }
+}
+
+/// kappa2_cell of every cell (trade SPEC, Per-market inventory gain): kappa2 capped at the share
+/// P03d of the cell's kappa2 limit at its price gain kappa1_cell ([`price_gains`]), E and eps
+/// from the calibration's market elasticities at the run's eta
+/// ([`MarketElasticity::inventory_gain`]); kappa2 in every cell of inputs without a
+/// calibration, as kappa1 is.
+pub fn inventory_gains(inp: &EconInputs, params: &EconParams, trade: &TradeParams) -> Vec<f64> {
+    let n = inp.n_provinces() * inp.n_goods();
+    match &inp.market_elasticity {
+        Some(m) => (0..n)
+            .map(|i| m.inventory_gain(i, m.price_gain(i, params, trade), params, trade))
+            .collect(),
+        None => vec![trade.kappa2; n],
     }
 }
 
@@ -5165,6 +5183,60 @@ mod tests {
         }
         w.set_network(net);
         assert_eq!(w.layout().price_gain, frictionless);
+    }
+
+    /// Per-market inventory gain: kappa2 in every cell without a calibration and 0 at kappa2
+    /// 0; with one, every stocked cell keeps (kappa1_cell, kappa2_cell) inside its region at
+    /// the run's eta, oil's cells capped in the default mode (limit about 0.04 at total demand
+    /// E 0.6), and local goods keep kappa2.
+    #[test]
+    fn inventory_gain_per_cell_stays_inside_the_region() {
+        let trade = TradeParams {
+            kappa2: 0.3,
+            ..TradeParams::default()
+        };
+        let mut inputs = small_world();
+        let n = inputs.n_provinces() * N_GOODS;
+        let params = EconParams::default();
+        assert!(
+            inventory_gains(&inputs, &params, &trade)
+                .iter()
+                .all(|&k| k == 0.3)
+        );
+        inputs.market_elasticity = Some(MarketElasticity {
+            demand: vec![0.6; n],
+            supply: vec![2.61; n],
+            limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+        });
+        assert!(
+            inventory_gains(&inputs, &params, &TradeParams::default())
+                .iter()
+                .all(|&k| k == 0.0)
+        );
+        for params in [EconParams::default(), EconParams::frictionless()] {
+            let k1 = price_gains(&inputs, &params, &trade);
+            let k2 = inventory_gains(&inputs, &params, &trade);
+            for i in 0..n {
+                let g = i % N_GOODS;
+                let cover = trade.coverage[g];
+                if cover == 0.0 {
+                    assert_eq!(k2[i], 0.3);
+                    continue;
+                }
+                assert!(k2[i] <= 0.3);
+                let inside =
+                    ceteris_trade::stability::stable(0.6, params.eta, 2.61, cover, k1[i], k2[i]);
+                assert!(inside, "cell {i}: {} {}", k1[i], k2[i]);
+                if g == 1 && !params.frictionless {
+                    assert!(k2[i] < 0.05, "cell {i}: {}", k2[i]);
+                }
+            }
+        }
+        let w = EconWorld::new(Arc::new(inputs), params, trade.clone());
+        assert_eq!(
+            w.layout().inventory_gain,
+            inventory_gains(w.inputs(), w.params(), &trade)
+        );
     }
 
     /// ADR 0267: each cell's gain is the per-market cap at the run's settings, capped at the

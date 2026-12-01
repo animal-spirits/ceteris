@@ -640,6 +640,18 @@ pending B8 and an owner ruling (ADR 0263, As built). Frictionless it slows the t
 above 20 (298 on the 0256 pack) and removes the São Tomé cycle below. J2 bounds one market only: coupled modes
 across goods (Albania g5 to g1 and g2) are bounded by the block gain below (ADR 0267).
 
+Per-market inventory gain (ADR 0506). Each stocked cell's inventory gain is kappa2_cell =
+min(kappa2, m L2_cell), m = P03d, where L2_cell is the cell's kappa2 limit at its own gain
+kappa1_cell: the first kappa2 on the 0.0005 grid of the table above at which the cell's
+(kappa1_cell, kappa2) fails J1 to J4 at E_cell, eps_cell, s_g and the run's eta, refined by 64
+bisections to the boundary in the step before it, so kappa2_cell is continuous in kappa1, eta and
+m (`ceteris_trade::stability::kappa2_limit`, `TradeParams::inventory_gain`). A cell whose region
+reaches past kappa2 / m keeps kappa2; kappa2 0 gives 0. It is computed with kappa1_cell, once,
+like it, from the calibration's E_cell and eps_cell (`MarketElasticity::inventory_gain`,
+`inventory_gains`); inputs without a calibration run kappa2 in every market, as they run kappa1.
+The stock term of the rule reads kappa2_cell. The money-anchored rule keeps kappa2 and the block
+gain below is computed at kappa2 = 0 (both #908).
+
 Block gain (ADR 0267). A country's markets move together through the tick: buyers substitute
 between the country's origins of a good, its enterprises order inputs from its markets in
 proportion to their output and to the months their inputs spend in transit, their output answers
@@ -982,7 +994,11 @@ miss is for the owner (B8).
   (`reprice_uses_the_gain_of_each_cell`), E_cell against a finite difference of the orders on
   the calibrated fixture (`own_price_elasticity_matches_finite_difference`, calibrate crate),
   eps_cell (`supply_elasticity_is_the_enterprise_maximum`) and J at the run's eta
-  (`gain_per_cell_follows_eta`, econ crate). Block gain (ADR 0267): the single-market block at given wages is
+  (`gain_per_cell_follows_eta`, econ crate). Per-market inventory gain (ADR 0506): the limit is
+  the region's boundary (`kappa2_limit_is_the_region_boundary`) and continuous in kappa1
+  (`kappa2_limit_is_continuous_in_kappa1`), the cap (`inventory_gain_caps_at_the_share_of_the_limit`)
+  and every stocked cell inside its region at both etas (`inventory_gain_per_cell_stays_inside_the_region`,
+  econ crate). Block gain (ADR 0267): the single-market block at given wages is
   the J2 map (`single_market_is_the_j2_map`), a clearing wage absorbs the own price of a
   province's only enterprise (`a_clearing_wage_absorbs_the_own_price`), the wage rule takes the
   larger radius of its two branches (`the_rule_takes_the_larger_radius_of_its_branches`), a pair
