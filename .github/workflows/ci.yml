@@ -48,7 +48,7 @@ jobs:
   rust:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Target dir outside the checkout (self-hosted)

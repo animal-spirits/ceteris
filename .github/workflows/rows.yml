@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   rows:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '"ubuntu-latest"' || '["self-hosted","macOS","ARM64","ceteris"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
