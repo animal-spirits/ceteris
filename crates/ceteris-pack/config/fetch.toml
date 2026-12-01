@@ -4753,3 +4753,10 @@ optional = true
 sha256 = "cad8787858de8d0b871427ef796c2b75e979c5c26632adb85899da61d2d187d8"
 bytes = 499123560
 url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202508_Global_Pf_Mortality_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
+# OECD short-term economic statistics revisions, whole dataflow (#785). startPeriod and endPeriod do not filter editions; without them the response exceeds 8 GB.
+[[file]]
+source = "oecd-stes-revisions"
+name = "oecd_stes_revisions_2000q1.csv"
+sha256 = "90bb752f37e8be9c35dbbebf56a631836fc96f22edcdf1a04591aec82306528e"
+bytes = 148024287
+url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES_REVISIONS@DF_STES_REVISIONS,4.0/?startPeriod=2000-Q1&endPeriod=2000-Q1&format=csvfilewithlabels"
