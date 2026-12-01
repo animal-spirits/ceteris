@@ -54,45 +54,51 @@ impl<V: Send + 'static> Runner<V> {
         wake: impl Fn() + Send + 'static,
     ) -> Self {
         let (ring, views) = sync_channel(ring);
-        std::thread::spawn(move || {
-            #[cfg(feature = "profile")]
-            tracy_client::set_thread_name!("sim");
-            let mut sim = match build() {
-                Ok(sim) => sim,
-                Err(e) => {
-                    let _ = ring.send(Err(Halt::load(e)));
+        let thread = std::thread::Builder::new().name(crate::halt::SIM_THREAD.into());
+        thread
+            .spawn(move || {
+                #[cfg(feature = "profile")]
+                tracy_client::set_thread_name!("sim");
+                let mut sim = match build() {
+                    Ok(sim) => sim,
+                    Err(e) => {
+                        let _ = ring.send(Err(Halt::load(e)));
+                        wake();
+                        return;
+                    }
+                };
+                loop {
+                    // Blocks while the ring is full; ends when the app drops the runner.
+                    let published = {
+                        crate::zone!("view");
+                        view(&sim)
+                    };
+                    if ring.send(Ok(published)).is_err() {
+                        return;
+                    }
+                    wake();
+                    let stepped = {
+                        crate::zone!("step");
+                        catch_unwind(AssertUnwindSafe(|| sim.step()))
+                    };
+                    let halt = match stepped {
+                        Ok(Ok(())) => {
+                            crate::halt::set_tick(sim.tick());
+                            continue;
+                        }
+                        Ok(Err(v)) => Halt {
+                            tick: v.tick,
+                            kind: v.invariant.into(),
+                            detail: v.detail,
+                        },
+                        Err(payload) => Halt::panic(sim.tick() + 1, payload.as_ref()),
+                    };
+                    let _ = ring.send(Err(halt));
                     wake();
                     return;
                 }
-            };
-            loop {
-                // Blocks while the ring is full; ends when the app drops the runner.
-                let published = {
-                    crate::zone!("view");
-                    view(&sim)
-                };
-                if ring.send(Ok(published)).is_err() {
-                    return;
-                }
-                wake();
-                let stepped = {
-                    crate::zone!("step");
-                    catch_unwind(AssertUnwindSafe(|| sim.step()))
-                };
-                let halt = match stepped {
-                    Ok(Ok(())) => continue,
-                    Ok(Err(v)) => Halt {
-                        tick: v.tick,
-                        kind: v.invariant.into(),
-                        detail: v.detail,
-                    },
-                    Err(payload) => Halt::panic(sim.tick() + 1, payload.as_ref()),
-                };
-                let _ = ring.send(Err(halt));
-                wake();
-                return;
-            }
-        });
+            })
+            .expect("spawn the sim thread");
         Self { views }
     }
 
