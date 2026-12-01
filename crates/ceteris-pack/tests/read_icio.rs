@@ -1,4 +1,4 @@
-//! The ICIO reader (`aggregate`, `exports`) on hand-made tables and on the 2000 file, and the
+//! The ICIO reader (`aggregate`, `exports`, `bilateral`) on hand-made tables and on the 2000 file, and the
 //! income series.
 
 mod common;
@@ -8,8 +8,11 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+use ceteris_pack::econ::goods::TRADED;
 use ceteris_pack::numeric::repr_f64;
-use ceteris_pack::read::icio::{CountryIo, N_GOODS, aggregate, exports, home_use, income_by_year};
+use ceteris_pack::read::icio::{
+    CountryIo, N_GOODS, aggregate, bilateral, exports, home_use, income_by_year,
+};
 use common::{Uniform, approx, cached, write_zip};
 
 // Industries of the hand-made table and their goods: A01 and A02 are good 0, B06 good 1, C10T12 good 3, G and K good 9.
@@ -187,6 +190,91 @@ fn exports_sum_sales_to_foreign_columns() {
         for (g, w) in got[*code].iter().zip(want) {
             assert!(approx(*g, w, 1e-12), "{code}");
         }
+    }
+}
+
+#[test]
+fn bilateral_sales_are_the_buyer_columns_and_sum_to_exports() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
+    let got = bilateral(&path, 2000).unwrap();
+    let n_fd = FINAL.len();
+    let economies = ["AAA", "BBB"];
+    for (k, seller) in economies.iter().enumerate() {
+        for (b, buyer) in economies.iter().enumerate() {
+            let mut want = [0.0; N_GOODS];
+            for i in k * 6..k * 6 + 6 {
+                want[GOOD[i % 6]] += (b * 6..b * 6 + 6).map(|j| parts.z[i][j]).sum::<f64>()
+                    + (b * n_fd..(b + 1) * n_fd)
+                        .map(|j| parts.fd[i][j])
+                        .sum::<f64>();
+            }
+            for (g, w) in got[*seller][*buyer].iter().zip(want) {
+                assert!(approx(*g, w, 1e-12), "{seller} to {buyer}");
+            }
+        }
+    }
+    let abroad = exports(&path, 2000).unwrap();
+    for (seller, buyers) in &got {
+        for g in 0..N_GOODS {
+            let sum: f64 = buyers
+                .iter()
+                .filter(|(b, _)| *b != seller)
+                .map(|(_, v)| v[g])
+                .sum();
+            assert!(approx(sum, abroad[seller][g], 1e-12), "{seller} good {g}");
+        }
+    }
+}
+
+/// The EU's 27 members after Brexit.
+const EU27: [&str; 27] = [
+    "AUT", "BEL", "BGR", "HRV", "CYP", "CZE", "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN",
+    "IRL", "ITA", "LVA", "LTU", "LUX", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "ESP",
+    "SWE",
+];
+
+/// #560's report-only exposure comparison (structure contingency 2026-11-30, section 3 A): GBR
+/// trade with the EU27, as a share of GBR value added, in 2000 (the base year) and 2014 (the
+/// year before the referendum), split into the goods the model trades (the first `TRADED`) and
+/// the rest (utilities, construction, services). Owner-side: run with
+/// `cargo test -p ceteris-pack --release --test read_icio -- --ignored --nocapture gbr_eu27`.
+#[test]
+#[ignore = "owner-side: reads the 1995-2000 and 2011-2015 ICIO packages"]
+fn gbr_eu27_exposure_2000_against_2014() {
+    let mut rows = Vec::new();
+    for (file, year) in [("1995-2000_SML.zip", 2000), ("2011-2015_SML.zip", 2014)] {
+        let path =
+            cached(file).unwrap_or_else(|| panic!("no {file}; fetch it with `ceteris pack fetch`"));
+        let va: f64 = aggregate(&path, year).unwrap()["GBR"].va.iter().sum();
+        let trade = bilateral(&path, year).unwrap();
+        let mut traded = [0.0; 2];
+        let mut untraded = [0.0; 2];
+        for eu in EU27 {
+            for (k, v) in [trade["GBR"][eu], trade[eu]["GBR"]].iter().enumerate() {
+                traded[k] += v[..TRADED].iter().sum::<f64>();
+                untraded[k] += v[TRADED..].iter().sum::<f64>();
+            }
+        }
+        let share = |x: f64| 100.0 * x / va;
+        let total = traded.iter().chain(&untraded).sum::<f64>();
+        rows.push(format!(
+            "| {year} | {:.0} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.1} |",
+            va,
+            share(traded[0]),
+            share(traded[1]),
+            share(untraded[0]),
+            share(untraded[1]),
+            share(total),
+            100.0 * untraded.iter().sum::<f64>() / total,
+        ));
+        assert!(total > 0.0 && va > 0.0, "{year}");
+    }
+    println!(
+        "| year | GBR value added (million USD) | traded goods exports to EU27 (% of VA) | traded goods imports from EU27 | untraded exports | untraded imports | total two-way | untraded part of two-way (%) |\n|---|---|---|---|---|---|---|---|"
+    );
+    for r in rows {
+        println!("{r}");
     }
 }
 
