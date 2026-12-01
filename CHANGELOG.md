@@ -8,6 +8,12 @@
 - `scripts/package_app.sh` stages `Ceteris.app` on macOS (app and CLI in `Contents/MacOS`, configuration, prebuilt pack, icon and notices in `Contents/Resources`; ADR 0501). The macOS Steam depot now maps subdirectories.
 - `ceteris pack archive-stage` writes flat names (`dir/file` becomes `dir__file`) and refuses colliding names; `scripts/publish_pack_zenodo.sh` refuses a directory with subdirectories (ADR 0502).
 
+### Crash path: panic hook, app log and fuller repro bundle (#578)
+
+- The app logs with `tracing` to `ceteris.log` in its log folder (`~/Library/Logs/Ceteris` on macOS, `$XDG_STATE_HOME/ceteris` or `~/.local/state/ceteris` elsewhere), rotated to `ceteris.log.1` past 4 MiB, `info` by default and `debug` with `CETERIS_LOG=debug`; library `log` records go there too. Halts and panics are logged, run contents are not (ADR 0214).
+- A process-wide panic hook logs every panic; one on any thread but the sim's writes a repro bundle and prints its folder and the prefilled issue URL, so a UI or GPU thread panic is no longer lost. Sim-thread panics stay halts the window shows.
+- Every bundle now adds `build` (engine id), `pack-hash` (SHA-256 of the pack's `manifest.json`), the scenario file named by `CETERIS_SCENARIO` as `scenario.toml`, and `log-tail.txt` (last 200 lines). `ceteris replay` ignores the new keys, so bundles stay version 1.
+
 ### Good-level tariffs for the direct theta per class (#806)
 
 - `ceteris gravity` fits theta per class by one pooled PPML with directed-pair effects on good-level applied tariffs from MAcMap-HS6 2001 when the cache holds `macmap-hs6-2001.csv`; without it the two-group tariffs read the agreement effect as theta (#241), so a stop rule fires and nothing is written (RFC 0405, ADRs 0503 to 0505). The tariffs are non-commercial and stay out of the pack; the estimate is a research one, fetched and run owner-side.
@@ -125,6 +131,7 @@
 ### Real-time vintages, the sealed window and Monte Carlo error in the scorer (#739, #785)
 
 - RFC 0390 (ADRs 0460 to 0462): forecasts are scored against the first release, with the latest-release score beside it; a run from an origin reads only releases dated by its 1 January, and so does the WEO benchmark; origin packs take headline aggregates from the real-time vintage where an open source holds it (pack side in #226). `ceteris_score::vintage` reads a series' releases from CSV and serves `as_of` and `outcome`; `ceteris_score::sealed` refuses 2019 to 2024 without the sealed-gate flag, which is made only by opening the gate and writing a changelog entry; `metrics` gains the ADR 0107 Monte Carlo errors (binomial and batch means over 8 batches). Library only: no kernel, no run path, no golden moves. The vintage files are fetched owner-side.
+
 ### ADB MRIO held-out IO cross-check (#500)
 
 - `sources.toml` registers ADB MRIO (CC BY 3.0 IGO) as `use = "validation"`, class R: its 2000 table builds on WIOD national tables, which share supply-use tables with ICIO, so it is a cross-check, never an independent pass. `ceteris-score` reads a WIOD-layout MRIO onto the 10 goods (`mrio`), and `t0::io_check` scores the foreign share of traded-goods use (ratio check) and input coefficients (Spearman) against the pack's ICIO forms. `ceteris_pack::read::xlsx::each_row` streams a sheet whose labels are not one header row. `adb_mrio_never_calibrates` holds it out of the pack and calibration. The file is fetched and pinned owner-side; no golden moves.
@@ -1344,6 +1351,7 @@ Goldens re-blessed:
 - `tests/golden/p2-fixture/params.json` (P151) and `tests/golden/p2-fixture/calibration` (the
   nominal level). The fixture reference is unchanged.
 - `tests/golden/p1-geo.txt`, `p1-pack.txt` and `p2-pack.txt` do not move.
+
 ### BEHAVIOUR: provinces are whole first-level regions (ADR 0251)
 
 - `data/packs/2000` is rebuilt without the 250,000 km² split: 4,594 provinces (from 4,796; the
