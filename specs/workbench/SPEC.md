@@ -84,6 +84,14 @@ Retention (ADR 0212, first estimates until the A3 benchmark):
 Budgets: one run to 2150 within 20 GB on disk, an ensemble of 32 to 2050 within 50 GB. If the
 measurement misses, snapshot intervals widen before the tiers change.
 
+Caches on disk (ADRs 0211, 0212; #796; `ceteris_run::cache`): one store per engine build under
+the platform cache folder (`branches/<engine>`). At start the app lists the stores of other
+engines with their size and offers to delete them; nothing is deleted without the user's press,
+and engines the user keeps (`kept_caches` in the settings file) are not offered again. A store is
+deleted only if its `ENGINE` stamp still names the engine it was listed with, and never the
+running build's own. The running build's store over the run budget is named at start.
+Thinning by tier is below; the app's prompt for it is open under #838.
+
 The workbench's branches take their snapshots on the tier grid (`Retention::keeps_snapshot`). Over
 a budget, `Workbench::thinning` proposes the smallest power-of-two widening (2 to 16 times, `WIDEST`)
 of both snapshot intervals of every branch but the live one that brings the store within it, and
