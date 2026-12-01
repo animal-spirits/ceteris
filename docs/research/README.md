@@ -11,6 +11,7 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-12-01 | [Identification of the free parameters on the CI fixture](free-parameter-identification-2026-12-01.md) | Queue S2, #224, #805 (55 free in 1.0, 9 reach a run); on the fixture no parameter is identified by the E2 moments: statistics jump (slopes grow with smaller steps, first-order Sobol near 0); continuous estimators #904, pack run owner-side #905, P148 own target #906 |
 | 2026-12-01 | [What players and critics value in economic and grand-strategy sims](economic-sim-player-research-2026-12-01.md) | Queue S3; spec 20 explainer, branch manager and Pedia confirmed; gaps filed: nested tooltips #899, goods balance view and exports #900, first divergence and edit preview #901, watch conditions and no headline score #902 |
 | 2026-12-01 | [Comparable models against the RFC 0350 bands](comparable-model-benchmarks-2026-12-01.md) | Queue S1; no surveyed macro ABM validates trade; bands kept except US-China welfare, whose sign the literature does not settle (+0.02% to -0.14%): #896 (RFC, post-result, feeds RFC 0372); comparators named per band #897; ex-post sector benchmark #898 |
 | 2026-11-30 | [Good-level tariffs for the direct theta per class: source and estimator](theta-tariff-source-2026-11-30.md) | #806; MAcMap-HS6 2001 the only open bilateral applied source with preferences (CC BY-NC-SA, fetch only, estimation only); pooled PPML with directed-pair effects; simple means of HS lines; RFC 0405, ADRs 0503 to 0505 |
