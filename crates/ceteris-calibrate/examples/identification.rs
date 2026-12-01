@@ -215,7 +215,7 @@ fn path(w: &Setup, (e, t): (EconParams, TradeParams)) -> Vec<Vec<f64>> {
 /// where the paths are linear in the step). A ratio far above 1 marks a path that diverges.
 fn growth(w: &Setup, n: usize) {
     let xs = latin_hypercube(&bounds(), n, 7, 0);
-    let rows: Vec<(f64, f64, f64)> = xs
+    let rows: Vec<(&Vec<f64>, f64)> = xs
         .par_iter()
         .map(|x| {
             let h = 1e-9;
@@ -232,13 +232,17 @@ fn growth(w: &Setup, n: usize) {
                     .map(|(a, b)| ((a - b) / (2.0 * h)).abs())
                     .fold(0.0, f64::max)
             };
-            (libm::exp(x[0]), x[1], d(47) / d(24))
+            (x, d(47) / d(24))
         })
         .collect();
-    for (k1, k2, r) in &rows {
-        println!("kappa1 {k1:.3} kappa2 {k2:.3} growth {r:.3e}");
+    for (x, r) in &rows {
+        println!(
+            "kappa1 {:.3} kappa2 {:.3} growth {r:.3e} at {x:.3?}",
+            libm::exp(x[0]),
+            x[1]
+        );
     }
-    let diverging = rows.iter().filter(|r| r.2 > 10.0).count();
+    let diverging = rows.iter().filter(|r| r.1 > 10.0).count();
     println!("growth: {n} points, {diverging} with growth above 10");
 }
 
