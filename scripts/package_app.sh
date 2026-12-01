@@ -43,7 +43,9 @@ cargo run --release --locked -p ceteris-notices -- \
   --include "IBM Plex fonts, SIL Open Font License 1.1=app/ui/fonts/LICENSE-IBMPlex.txt" \
   --include "Source Serif 4 font, SIL Open Font License 1.1=app/ui/fonts/LICENSE-SourceSerif4.md" \
   --out "$res/THIRD-PARTY-NOTICES.txt"
-"$bin/ceteris" pack credits > "$res/DATA-CREDITS.txt"
+# Not the staged binary: its first run, with its output written into the bundle, fails with EIO
+# on macOS. The target binary has run already.
+target/release/ceteris pack credits > "$res/DATA-CREDITS.txt"
 
 if [ -n "${PREBUILT_PACK:-}" ]; then
   target/release/ceteris pack check-sources --profile release --pack "$PREBUILT_PACK"
