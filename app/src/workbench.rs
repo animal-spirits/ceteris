@@ -63,15 +63,7 @@ pub struct Host {
 /// Where the chunk store of branch runs lives: the platform's cache folder, one per engine
 /// build, because a store refuses to open under another engine.
 pub fn cache_root(engine: &str) -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let xdg = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from);
-    let base = match (cfg!(target_os = "macos"), home, xdg) {
-        (true, Some(h), _) => h.join("Library/Caches/Ceteris"),
-        (_, _, Some(x)) => x.join("ceteris"),
-        (_, Some(h), _) => h.join(".cache/ceteris"),
-        _ => std::env::temp_dir().join("ceteris-cache"),
-    };
-    base.join("branches").join(engine)
+    ceteris_run::cache::store_dir(&ceteris_run::cache::default_root(), engine)
 }
 
 fn hex(hash: [u8; 32]) -> String {

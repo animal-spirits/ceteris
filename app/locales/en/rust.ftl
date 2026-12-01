@@ -209,3 +209,12 @@ disputed-missing = disputed areas not found, rebuild the pack: { $error }
 document-untitled = Untitled
 file-no-name = not a file name
 file-none-open = no scenario is open
+
+## Branch caches (#796)
+
+caches-offer = Branch caches from { $one ->
+        [yes] another build
+       *[no] { $count } other builds
+    } use { $size }. Each can be recomputed from its scenario.
+caches-deleted = Deleted, { $size } freed.
+caches-over-budget = This build's branch cache holds { $size } of its { $budget } budget.

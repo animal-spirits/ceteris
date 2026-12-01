@@ -710,6 +710,10 @@ export component AppWindow inherits Window {
     // An accessibility flag the View menu changed, by its place in `a11y::KEYS` (RFC 0397).
     callback accessibility(int, bool);
     callback dismiss-error();
+    // Other builds' branch caches offered for deletion at start (#796).
+    in property <string> cache-offer;
+    callback delete-caches();
+    callback keep-caches();
     callback dismiss-halt();
     callback open-bundle();
     callback report-problem();
@@ -1119,6 +1123,33 @@ export component AppWindow inherits Window {
             Action {
                 text: Strings.dismiss;
                 clicked => { root.dismiss-error(); }
+            }
+        }
+    }
+
+    if root.cache-offer != "": Panel {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - Tokens.pad;
+        width: min(parent.width - 2 * Tokens.pad, Tokens.body-size * 48);
+        height: offer-box.preferred-height;
+        border-color: Tokens.ink;
+        border-width: 2px;
+        offer-box := HorizontalLayout {
+            padding: Tokens.pad;
+            spacing: Tokens.pad;
+            Text {
+                text: root.cache-offer;
+                color: Tokens.ink;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            Action {
+                text: Strings.caches-delete;
+                clicked => { root.delete-caches(); }
+            }
+            Action {
+                text: Strings.caches-keep;
+                clicked => { root.keep-caches(); }
             }
         }
     }
