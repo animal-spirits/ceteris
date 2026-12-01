@@ -156,9 +156,9 @@ const SRC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
 
 /// Modules whose literals are not window text, or are left to a later item of #844: diagnostics
 /// shown inside a localized message (`{ $error }`), the command language and its edit log, key
-/// chords, OS setting keys, profiler and GPU labels, and the halt report filed on the issue
-/// tracker.
-const NOT_UI: [&str; 17] = [
+/// chords, OS setting keys, profiler and GPU labels, the halt report filed on the issue
+/// tracker, and the log file.
+const NOT_UI: [&str; 18] = [
     "a11y.rs",
     "bench.rs",
     "branches.rs",
@@ -166,6 +166,7 @@ const NOT_UI: [&str; 17] = [
     "fill.rs",
     "ftl.rs",
     "halt.rs",
+    "log.rs",
     "map.rs",
     "ramps.rs",
     "session.rs",
@@ -248,10 +249,16 @@ fn rust_literals(src: &str) -> Vec<(usize, String)> {
 }
 
 /// Byte ranges of the calls in `src` whose literals are not text: `tr` (ids and variable
-/// names), output to the terminal, panics, assertions, profiler zones and compile-time paths.
+/// names), output to the terminal and the log, panics, assertions, profiler zones and
+/// compile-time paths.
 fn exempt_spans(src: &str) -> Vec<(usize, usize)> {
-    const CALLS: [&str; 14] = [
+    const CALLS: [&str; 19] = [
         "tr(",
+        "error!(",
+        "warn!(",
+        "info!(",
+        "debug!(",
+        "trace!(",
         "eprintln!(",
         "println!(",
         "panic!(",
