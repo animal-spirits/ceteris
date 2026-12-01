@@ -25,6 +25,8 @@ serde_json = "1"
 libm = "0.2.16"
 tracy-client = { version = "0.18", optional = true }
 sha2 = "0.10"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "tracing-log"] }
 # Scenario files (#787): native open and save dialogs, the platform's data folder for autosaves.
 rfd = "0.18"
 directories = "6"
