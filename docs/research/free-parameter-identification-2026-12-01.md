@@ -93,6 +93,67 @@ inventory half-life, Phillips slope, cut share, Okun coefficient):
 Sobol at kappa2 0 (n = 256, 2,304 evaluations) still crosses kappa1's limit in the upper part of
 its box; 3 evaluations failed and void the ln kappa1 and kappa_w rows.
 
+## Rerun on the calibrated CI pack (#905)
+
+Date: 2026-12-01, main 76fcb4b (RFC 0406's per-market kappa2 cap built). The CI pack
+(`CETERIS_PACK`), the E2 design (`Design::default`, 132 months), the US and the 20 Okun economies,
+2 members. One evaluation takes about 2 minutes on 4 cores, so Sobol (thousands of evaluations) is
+owner-side; this rerun does what fits: growth over the box, a screen for the spreads, the local
+matrix. The full pack stays owner-side.
+
+**Growth over the box** (32 Latin hypercube points, measure as above). With kappa2 drawn over
+0 to 0.5 and capped per market, 20 of 32 points still grow more than tenfold, up to 2.0e6. With
+kappa2 fixed at 0 (`KAPPA2=0`), 5 of 32 do, and all 5 have kappa_w above 0.4 (0.41 to 0.48); no
+point with kappa_w below 0.4 grows, and 2 of the 7 above 0.4 do not. So two instabilities remain
+on calibrated inputs:
+
+1. kappa2 on: the per-market cap keeps each market inside its own region, but 15 points that are
+   stable at kappa2 0 diverge with it on, at every kappa_w. The coupled block limit (ADR 0267) is
+   computed at kappa2 0 (#908, item 2); this is the evidence that it binds.
+2. kappa_w above about 0.4: the wage rule has no derived stability limit, and the upper part of
+   P39's prior (0.05 to 0.5) diverges on the pack. #910 derives the condition for both.
+
+**Spreads** (8 screen points, standard deviations, the scale of the local matrix): kappa1
+frequency 0.025, ln half-life 0.34, Phillips slope 1.39, cut share 0.34, Okun 0.34. Means 0.072,
+1.64, 1.59, 0.70, -1.17. No evaluation failed.
+
+**Local matrix at the E2 start** (kappa1 0.05, kappa2 0, the register's other starts), scaled
+slopes; columns kappa1 frequency, ln half-life, Phillips slope, cut share, Okun coefficient:
+
+| Parameter | 0.5% step | 0.1% step |
+|---|---|---|
+| ln kappa1 | -0.31, 0, -0.02, 0, 0.21 | -1.01, 0, -0.02, 0, 0.21 |
+| kappa2 | -295, -2165, 17, 0, 48 | -131, -6166, 22, 0, 50 |
+| kappa_w | -0.01, 0, 3.49, 0, 5.80 | -0.01, 0, 3.49, 0, 5.80 |
+| delta_w | -0.06, 0, -0.26, 0, -1.06 | -0.06, 0, -0.26, 0, -1.06 |
+| eta | -4.25, 0, -0.19, 0, 0.05 | -4.61, 0, -0.19, 0, 0.05 |
+| c_max | 0, 0, 0, 0, 0 | 0, 0, 0, 0, 0 |
+| ln expectation gain | 0.03, 0, -0.12, 0, -0.06 | 0.03, 0, -0.12, 0, -0.06 |
+| ln write-off months | 0, 0, 0, 0, 0 | 0, 0, 0, 0, 0 |
+
+Reading of the pack rerun:
+
+1. Inside the region the paths are smooth: the Phillips and Okun columns and the kappa_w,
+   delta_w and expectation-gain rows agree to three digits across steps.
+2. kappa_w is identified by the Phillips slope (3.5) and also moves Okun (5.8).
+3. The kappa1 frequency column is rough: its own slope moves from -0.31 to -1.01 as the step
+   shrinks, while eta moves it by -4.6. The statistic is a median of per-market half-lives, so it
+   kinks when the median market changes; kappa1 is weakly identified at the start.
+4. eta barely moves the Okun coefficient (0.05) on the pack; Okun is carried by kappa_w and
+   delta_w. The continuous statistics give three directions for four parameters (singular values
+   6.9, 4.7, 0.33; the weakest is mostly ln kappa1). The fourth would come from the cut share,
+   which is locally flat at the start (a count).
+5. kappa2's row is not a slope: at kappa2 0 the inventory half-life is undefined (the stock term
+   is off), so its one-sided step switches the statistic on. kappa2's identification needs a start
+   inside (0, cap], which needs #908 first.
+6. c_max and P148 move nothing, as on the fixture.
+
+**Recommendations from the rerun.** R5: #908 (block limit with the stock term) before E2 searches
+kappa2. R6 (#910): derive the stability condition of the price and wage dynamics, including
+kappa_w's, and cap or narrow P39 by it. R7: the E2 search keeps kappa2 at 0 until R5 lands; kappa1's
+moment needs the full pack's many markets or a smoothed median before gradient search (#227); the
+full-pack Sobol stays owner-side.
+
 ## Reading
 
 1. **The non-identification on the fixture is instability, not the estimators.** Most of the E2
@@ -124,4 +185,5 @@ its box; 3 evaluations failed and void the ln kappa1 and kappa_w rows.
 Reproduce: `cargo run --release -p ceteris-calibrate --example identification -- sobol 256`;
 `-- local 0.070 1.92 5.84 0.179 0.89 50` (steps 50, 5 and 1 per mille) with `KAPPA2=0.05` for
 the first start; `-- growth 64`; `KAPPA2=0` fixes kappa2 at 0; `MEMBERS=8` for the member check;
-`CETERIS_PACK=<calibrated pack>` for a pack.
+`CETERIS_PACK=<calibrated pack>` for a pack; the pack rerun used `-- growth 32`, `-- screen 8`
+and `-- local 0.0246 0.3356 1.3909 0.3419 0.3401 5` (and `1`).
