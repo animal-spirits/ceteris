@@ -1,6 +1,7 @@
 //! The first-run path against a local HTTP server: mirror fallback, resuming, manual files and
 //! the setup run with the upstream host unreachable (ADR 0215).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -216,7 +217,9 @@ fn archive_stages_only_verified_mirror_ok_files() {
     fs::create_dir_all(&config).unwrap();
     let source = |id: &str, policy: &str, commercial: bool| {
         format!(
-            "[[source]]\nid = \"{id}\"\nlicence = \"CC-BY-4.0\"\npolicy = \"{policy}\"\n\
+            "[[source]]\nid = \"{id}\"\nname = \"{id} data\"\nprovider = \"Agency\"\n\
+             licence = \"CC-BY-4.0\"\nlicence_url = \"https://example.org/licence\"\n\
+             attribution = \"Agency: {id}\"\npolicy = \"{policy}\"\n\
              commercial_use = {commercial}\nconfidence = \"high\"\n"
         )
     };
@@ -256,7 +259,8 @@ fn archive_stages_only_verified_mirror_ok_files() {
 
     let cache = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
-    let error = setup::stage_archive(root.path(), cache.path(), out.path()).unwrap_err();
+    let all = BTreeSet::new();
+    let error = setup::stage_archive(root.path(), cache.path(), out.path(), &all).unwrap_err();
     assert!(error.contains("dir/open.bin: missing"), "{error}");
 
     fs::create_dir_all(cache.path().join("dir")).unwrap();
@@ -264,11 +268,29 @@ fn archive_stages_only_verified_mirror_ok_files() {
         fs::write(cache.path().join(name), BODY).unwrap();
     }
     assert_eq!(
-        setup::stage_archive(root.path(), cache.path(), out.path()).unwrap(),
+        setup::stage_archive(root.path(), cache.path(), out.path(), &all).unwrap(),
         (1, n as u64)
     );
     assert_eq!(fs::read(out.path().join("dir__open.bin")).unwrap(), BODY);
-    assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
+    let notice = fs::read_to_string(out.path().join(setup::NOTICE)).unwrap();
+    assert!(notice.contains("Agency: open"), "{notice}");
+    assert!(!notice.contains("Agency: user"), "{notice}");
+    assert_eq!(fs::read_dir(out.path()).unwrap().count(), 2);
+
+    let named = |ids: &[&str]| ids.iter().map(|s| (*s).to_owned()).collect::<BTreeSet<_>>();
+    let error = setup::stage_archive(
+        root.path(),
+        cache.path(),
+        out.path(),
+        &named(&["open", "user"]),
+    )
+    .unwrap_err();
+    assert!(error.contains("user") && !error.contains("open"), "{error}");
+    let only = tempfile::tempdir().unwrap();
+    assert_eq!(
+        setup::stage_archive(root.path(), cache.path(), only.path(), &named(&["open"])).unwrap(),
+        (1, n as u64)
+    );
 }
 
 /// The archive carries only what the licence lets anyone redistribute, so a mirror URL is allowed

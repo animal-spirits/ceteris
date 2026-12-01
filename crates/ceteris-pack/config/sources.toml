@@ -2621,6 +2621,25 @@ confidence = "medium"
 notes = "Fetched from the MAP GeoServer WCS 2.0.1 (data.malariaatlas.org/geoserver/ows, GetCoverage, format image/geotiff, subset time 2000-01-01), coverages Malaria__202608_Global_Pf_Parasite_Rate, Malaria__202608_Global_Pf_Incidence_Rate and Malaria__202508_Global_Pf_Mortality_Rate; each file is uncompressed (about 499 MB), 8640 x 3480 cells of 2.5 arc minutes (the coverage grid step is 0.04167 degrees) over -60 to 85 degrees latitude, and two requests gave identical bytes. The WCS keeps no versioned URL, so the pinned hash is the record; a release the server drops cannot be re-fetched. Whether a more recent release of one layer replaces the pinned one is an owner call. No reader yet: entries are optional until the B2 kernel reads them."
 
 [[source]]
+id = "cepii-macmap-hs6"
+name = "CEPII MAcMap-HS6, ad valorem equivalent tariffs by importer, exporter and HS6 line, 2001"
+provider = "CEPII (Fontagne, Guimbard and Orefice 2022 replication source data)"
+version = "Replic_FGO.zip, HS6 revision 2007, 152 importers and 189 exporters, year 2001 extracted"
+role = "Pair-level applied tariffs for the pair-effect theta of the gravity estimator (RFC 0403, ADRs 0497 to 0499, #806, #864)"
+licence = "CC-BY-NC-SA-4.0"
+licence_url = "https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=12"
+attribution = "Guimbard, Jean, Mimouni and Pichot (2012), MAcMap-HS6 2007; Fontagne, Guimbard and Orefice (2022), Journal of International Economics 137"
+commercial_use = false
+share_alike = true
+use = "validation"
+policy = "fetch"
+reason = "CEPII page states Creative Commons BY NC SA: cache only, never in a pack or a release; a theta fitted on it is a research estimate (ADR 0499)"
+checked = 2026-11-30
+confidence = "medium"
+closed_source_only = true
+notes = "The Mendeley replication package (DOI 10.17632/wd52cwgw73.10) holds only the elasticity estimates, figures and code. The tariff panel is the source data it points to: READ_ME_SOURCE_DATA_v3.txt links https://www.dropbox.com/scl/fi/3ywkeocpjg5p7q0b9px0g/Replic_FGO.zip?rlkey=zilz3xp3x2c1xq6d2yhrq3dus&dl=1 (7997972956 bytes, sha256 c216f1c8b24507c0ad30e9cd5561212e09e14ad02be041132b1bdb7361b1e9f1), 5052 files Sigma_HS6_<hs6>.csv, semicolon separated, columns i (exporter, ISO alpha-3), j (importer, ISO alpha-3), year (2001, 2004, 2007, 2010, 2013, 2016), v, q, ADV (AVE of the preferential applied tariff as a fraction, 0.02 = 2%) and others. macmap-hs6-2001.csv is those files filtered to year 2001 with importer = j, exporter = i, hs6 from the file name, ave = ADV x 100 (exact decimal), header importer,exporter,hs6,ave: 143457348 rows, no empty ADV in 2001, ISO alpha-3 codes, HS6 revision 2007. Rows cover the full pair grid, not only pairs with trade."
+
+[[source]]
 id = "oecd-stes-revisions"
 name = "OECD short-term economic statistics revisions (original release data and revisions)"
 provider = "OECD"

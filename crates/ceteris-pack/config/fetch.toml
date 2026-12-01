@@ -297,50 +297,50 @@ url = "https://webfs-sti.oecd.org/files/STI-PIE/ICIO/2025/2016-2022_EXT.zip"
 [[file]]
 source = "wdi"
 name = "wdi_NV.AGR.TOTL.ZS.zip"
-sha256 = "b74440759337932e724a3e623a94914c384c2a7c2408f41491e0b710f5185895"
-bytes = 114978
+sha256 = "adb17a1cd49f70015f966cbf2a449305c7b511084c3a46872963c3a4458fbe32"
+bytes = 115190
 url = "https://api.worldbank.org/v2/en/indicator/NV.AGR.TOTL.ZS?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_NV.IND.TOTL.ZS.zip"
-sha256 = "dc9ee04da6fcdc3d22b125de391204e30ad369143eedf795b42a82966373d265"
-bytes = 113516
+sha256 = "5c987a4319aaff7f7f077a534c15b826fe7f09ced15e7349edf7dde8387579d9"
+bytes = 113521
 url = "https://api.worldbank.org/v2/en/indicator/NV.IND.TOTL.ZS?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_NV.IND.MANF.ZS.zip"
-sha256 = "8cf1fcc0f5b7a0f5ebeaccc86ffbca6cc051197c4f4da3a3cdd574377354f3e2"
-bytes = 101959
+sha256 = "c82c59072c1c53cc744c2366f0727141c5310115984788fe9a0c4325d4d1f342"
+bytes = 101964
 url = "https://api.worldbank.org/v2/en/indicator/NV.IND.MANF.ZS?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_NV.SRV.TOTL.ZS.zip"
-sha256 = "796663c59cdd989af2772da9c81669885e6683400af2ab45b599f5dacef52234"
-bytes = 108912
+sha256 = "fc8835a35b241e05a5a836ea95cff04e08abf4ca70964d00932b24849dfb3fe0"
+bytes = 108917
 url = "https://api.worldbank.org/v2/en/indicator/NV.SRV.TOTL.ZS?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_NY.GDP.MKTP.CD.zip"
-sha256 = "ec349303c263d3b36924e83a9780e5002ce7a1809ecaf29e7829db946ec01d81"
-bytes = 142891
+sha256 = "c39eef23a84975b93bbb922e323c31812064407a005ea3d5465445187df52547"
+bytes = 142901
 url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.MKTP.CD?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_NY.GDP.PETR.RT.ZS.zip"
-sha256 = "f28ef1dac1fb4651a8df845097cb527dab18433c79eba6571abada54d36a1f63"
-bytes = 79131
+sha256 = "58b2bcca8df96e314fce18f824685dcd9cb98ff8dbac16ba5dde500cfed9fdf1"
+bytes = 79136
 url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.PETR.RT.ZS?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_NY.GDP.NGAS.RT.ZS.zip"
-sha256 = "e77b29f91026cee0df109141c15be90a6e268915f64255f5551293772cea1f60"
-bytes = 72497
+sha256 = "57afe47d3eddbcbb42f3fc2c73284cce97b6dc85ce14a1e20bce4e7c667d72b5"
+bytes = 72495
 url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.NGAS.RT.ZS?downloadformat=csv"
 
 # GDP per person at PPP, current international dollars: with GDP and population, the WDI price level
@@ -348,8 +348,8 @@ url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.NGAS.RT.ZS?downloadforma
 [[file]]
 source = "wdi"
 name = "wdi_NY.GDP.PCAP.PP.CD.zip"
-sha256 = "c7f9101196b72ca1a93b367a93f4b92ab70434685f8036e946268f3eab486822"
-bytes = 95109
+sha256 = "cacc2ddaba03aa0cf496bd052a488e68e532f6a34b50fb697c21bc14c7a327bd"
+bytes = 95113
 url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.PCAP.PP.CD?downloadformat=csv"
 
 # Current account balance, BoP, current USD, 2000 to 2024: the trade-imbalance transfers (ADR 0100
@@ -357,15 +357,15 @@ url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.PCAP.PP.CD?downloadforma
 [[file]]
 source = "wdi"
 name = "wdi_BN.CAB.XOKA.CD.zip"
-sha256 = "f9542418071ee4092be0707e53c7e67513a3efc64670caea5c15bc5fc2af6c3f"
-bytes = 80724
+sha256 = "6cb07dcb530404f2aedbafa66b20214b785588759b21defe1f41afe4396f114a"
+bytes = 80729
 url = "https://api.worldbank.org/v2/en/indicator/BN.CAB.XOKA.CD?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_PA.NUS.FCRF.zip"
-sha256 = "1d1be3c600d944debe490c71b0a81028cef87ee6a273c17c38233dfd8e6b9b2a"
-bytes = 68682
+sha256 = "a565ae178924699a3a254159b4a93e99f077270ffa7f7941c4bfb687883927ce"
+bytes = 68687
 url = "https://api.worldbank.org/v2/en/indicator/PA.NUS.FCRF?downloadformat=csv"
 
 # National population where WDI has none, such as Western Sahara (ADR 0098).
@@ -420,8 +420,8 @@ url = "https://www.eia.gov/state/seds/CDF/Complete_SEDS.csv"
 [[file]]
 source = "eia"
 name = "INTL.zip"
-sha256 = "2a79be689b8d93787745b129630b1a5a97365ecb4528381d02da490264628857"
-bytes = 24714575
+sha256 = "fcc89cff31122a166a02c6e62e8b33932cc3a5f099426c20ad88f426fa33b957"
+bytes = 24148612
 url = "https://www.eia.gov/opendata/bulk/INTL.zip"
 
 # Dryad serves files only with an API bearer token (401) or a browser session (403).
@@ -489,15 +489,15 @@ manual = true
 [[file]]
 source = "wdi"
 name = "wdi_TM.TAX.TCOM.WM.AR.ZS.zip"
-sha256 = "a79f2589136cec8136f9b2e9af57d875264d551a04285ddaa46aa07448c2ef73"
-bytes = 23394
+sha256 = "021fffe3d87c1540b5558541cd5e93ab35e97e96ab7fa2512edfe1d12dfdf42b"
+bytes = 23392
 url = "https://api.worldbank.org/v2/en/indicator/TM.TAX.TCOM.WM.AR.ZS?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_TM.TAX.MANF.WM.AR.ZS.zip"
-sha256 = "0e1cdd868fd2cd152bee4aa941118b42d2bcf9c3a1613ff5185fab959744a8ca"
-bytes = 23110
+sha256 = "89ca9be23e1fb24f041e71af80aecd91095c08c533d502cc4f417476f1ee6f6a"
+bytes = 23108
 url = "https://api.worldbank.org/v2/en/indicator/TM.TAX.MANF.WM.AR.ZS?downloadformat=csv"
 
 [[file]]
