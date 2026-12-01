@@ -11,6 +11,8 @@ superset of what the study decided.
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-12-01 | [What players and critics value in economic and grand-strategy sims](economic-sim-player-research-2026-12-01.md) | Queue S3; spec 20 explainer, branch manager and Pedia confirmed; gaps filed: nested tooltips #899, goods balance view and exports #900, first divergence and edit preview #901, watch conditions and no headline score #902 |
+| 2026-12-01 | [Comparable models against the RFC 0350 bands](comparable-model-benchmarks-2026-12-01.md) | Queue S1; no surveyed macro ABM validates trade; bands kept except US-China welfare, whose sign the literature does not settle (+0.02% to -0.14%): #896 (RFC, post-result, feeds RFC 0372); comparators named per band #897; ex-post sector benchmark #898 |
 | 2026-11-30 | [Good-level tariffs for the direct theta per class: source and estimator](theta-tariff-source-2026-11-30.md) | #806; MAcMap-HS6 2001 the only open bilateral applied source with preferences (CC BY-NC-SA, fetch only, estimation only); pooled PPML with directed-pair effects; simple means of HS lines; RFC 0405, ADRs 0503 to 0505 |
 | 2026-11-30 | [Cutting 1.0 free parameters to the cap: evidence for P02 and P21](free-dof-cut-2026-11-30.md) | #805; Census wholesale inventories over sales and EIA stocks for P02; BoC-BoE default onsets and De Grauwe-Ji union spreads for P21; RFC 0399, ADRs 0489 to 0491 |
 | 2026-11-30 | [Inflation expectations per currency area: rule, gain and survey sources](expectations-per-area-2026-11-30.md) | #778; ECB SPF reusable with attribution, Philadelphia Fed SPF all rights reserved (closed-source-only), BLS CPI public domain; RFC 0398, ADRs 0484 to 0488 |
