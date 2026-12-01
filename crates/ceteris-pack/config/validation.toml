@@ -37,3 +37,13 @@ read_by = ["crates/ceteris-score/tests/mrio_adb.rs"]
 sha256 = "7881415a969890bc9f559ef7a62ced4a0cc1564c48c05576009d0f4223f8da24"
 bytes = 68366341
 url = "https://kidb.adb.org/download/mrio-file/4"
+# MAcMap-HS6 2001 table (#864): year 2001 of Replic_FGO.zip (see the cepii-macmap-hs6 note for the source file and the filter). CC BY-NC-SA, cache only.
+# manual = true: made by filtering a 8 GB source zip, not downloaded as one URL.
+[[file]]
+source = "cepii-macmap-hs6"
+name = "macmap-hs6-2001.csv"
+read_by = ["crates/ceteris-calibrate/src/gravity.rs"]
+manual = true
+sha256 = "45ffe1458ed99836fd04cb5e2786b840a805006eb80a11f10be62bce5d01cb3e"
+bytes = 2675439249
+url = "https://www.dropbox.com/scl/fi/3ywkeocpjg5p7q0b9px0g/Replic_FGO.zip?rlkey=zilz3xp3x2c1xq6d2yhrq3dus&dl=1"
