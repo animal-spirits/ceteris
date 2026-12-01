@@ -2601,3 +2601,21 @@ reason = "Public platform data; no reuse licence was found on the platform or on
 checked = 2026-11-30
 confidence = "low"
 notes = "Shock side only, no price series. The API has no monthly period type (404), so daily flows are fetched and summed to months by the tape reader. Points: every ENTSOG interconnection point whose from-country is RU, BY, UA, TR or MD and to-country an EU member state (21 points listed in the fetch comment). Gaps: Greifswald (ITP-00120, Nord Stream 1), Strandzha (ITP-00041) and the other entry points that returned no result are absent; Lubmin II and Narva report zero. Whether the tape needs another source for Nord Stream 1 is for the owner. The API answers a valid query with 404 now and then; the fetcher retried. The pin is the record: the platform revises past values. No fetch.toml entry yet: the file is made by a query, not one URL, and a held-out registration would need a metric and tolerance, which are the owner's; its sha256 is in PREREGISTRATION section 7 and the query script is in the PR description of #815."
+
+[[source]]
+id = "malaria-atlas"
+name = "Malaria Atlas Project, Plasmodium falciparum surfaces, 5 km"
+provider = "Malaria Atlas Project, Telethon Kids Institute and University of Oxford"
+version = "Pf parasite rate and incidence rate of the 2026-08 release, Pf mortality rate of the 2025-08 release; year 2000 slice"
+role = "Initial malaria prevalence, incidence and mortality by province for the B2 disease kernel (ADR 0167, #501)"
+licence = "CC-BY-3.0"
+licence_url = "https://malariaatlas.org/?p=641"
+attribution = "Malaria Atlas Project, CC BY 3.0 Unported, https://malariaatlas.org"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "CC BY 3.0 Unported per the MAP licence page (re-read 2026-11-30: maps are available to all users under that licence, with the correct citation asked for); 5 km global rasters are aggregated to provinces at build time and only aggregates ship"
+checked = 2026-11-30
+confidence = "medium"
+notes = "Fetched from the MAP GeoServer WCS 2.0.1 (data.malariaatlas.org/geoserver/ows, GetCoverage, format image/geotiff, subset time 2000-01-01), coverages Malaria__202608_Global_Pf_Parasite_Rate, Malaria__202608_Global_Pf_Incidence_Rate and Malaria__202508_Global_Pf_Mortality_Rate; each file is uncompressed (about 499 MB), 8640 x 3480 cells of 2.5 arc minutes (the coverage grid step is 0.04167 degrees) over -60 to 85 degrees latitude, and two requests gave identical bytes. The WCS keeps no versioned URL, so the pinned hash is the record; a release the server drops cannot be re-fetched. Whether a more recent release of one layer replaces the pinned one is an owner call. No reader yet: entries are optional until the B2 kernel reads them."

@@ -4729,3 +4729,27 @@ name = "boc-boe-database.xlsx"
 sha256 = "abb4b898750b0be8b245be634d3c07b695dddbb55037df5cd910f47e7c6ba733"
 bytes = 1039214
 url = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/research-datasets/boc-boe-database.xlsx"
+
+[[file]]
+source = "malaria-atlas"
+name = "map_Pf_Parasite_Rate_202608_2000.tif"
+optional = true
+sha256 = "b5d733d84554e3136b64b15327277961a169f7670ae1d22bf839efedca670604"
+bytes = 499123560
+url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202608_Global_Pf_Parasite_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
+
+[[file]]
+source = "malaria-atlas"
+name = "map_Pf_Incidence_Rate_202608_2000.tif"
+optional = true
+sha256 = "680a753b9cca22bd22cc0907a3b15482a6fe947d56accff37486a43a8c5e24f6"
+bytes = 499123560
+url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202608_Global_Pf_Incidence_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
+
+[[file]]
+source = "malaria-atlas"
+name = "map_Pf_Mortality_Rate_202508_2000.tif"
+optional = true
+sha256 = "cad8787858de8d0b871427ef796c2b75e979c5c26632adb85899da61d2d187d8"
+bytes = 499123560
+url = "https://data.malariaatlas.org/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Malaria__202508_Global_Pf_Mortality_Rate&format=image/geotiff&subset=time(%222000-01-01T00:00:00.000Z%22)"
