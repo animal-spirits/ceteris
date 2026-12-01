@@ -4698,6 +4698,38 @@ bytes = 131945102
 optional = true
 url = "https://zenodo.org/api/records/13752654/files/Guetschow_et_al_2024a-PRIMAP-hist_v2.6_final_no_rounding_13-Sep-2024.csv/content"
 
+# Census Monthly Wholesale Trade Survey, table 1: revised seasonally adjusted sales, inventories and ratios by NAICS kind of business, January 1992 to September 2026 (release of 2026-11-09, #859). The pin breaks at every monthly release, by design.
+[[file]]
+source = "census-mwts"
+name = "mwts_timeseries1.xlsx"
+sha256 = "c0110f294022471f68fd746fc463525b61348efacf271a296a9b1d870af5f72c"
+bytes = 183741
+url = "https://www.census.gov/wholesale/xls/mwts/timeseries1.xlsx"
+
+# EIA petroleum bulk file (PET.txt), current release on 2026-11-30: stocks and product supplied, monthly (#859, ADR 0489). The pin breaks when EIA republishes the file, by design.
+[[file]]
+source = "eia"
+name = "EIA_PET.zip"
+sha256 = "8f3a6b2e4768a274f52af5f4e52b5e50a0c44c6be7bfc956eccd85ca3396dfc2"
+bytes = 55121219
+url = "https://www.eia.gov/opendata/bulk/PET.zip"
+
+# EIA coal bulk file (COAL.txt), current release on 2026-11-30: stocks and consumption (#859, ADR 0489). The pin breaks when EIA republishes the file, by design.
+[[file]]
+source = "eia"
+name = "EIA_COAL.zip"
+sha256 = "a02eeaae9e7eeb15317bb707c95fc74fe6fd261813ff6e78ec125f36cd06a417"
+bytes = 14522219
+url = "https://www.eia.gov/opendata/bulk/COAL.zip"
+
+# BoC-BoE Sovereign Default Database, 2024 edition (data to 2023), from the Bank of England research datasets page (#859, ADR 0490).
+[[file]]
+source = "boc-boe-sovereign-default"
+name = "boc-boe-database.xlsx"
+sha256 = "abb4b898750b0be8b245be634d3c07b695dddbb55037df5cd910f47e7c6ba733"
+bytes = 1039214
+url = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/research-datasets/boc-boe-database.xlsx"
+
 [[file]]
 source = "malaria-atlas"
 name = "map_Pf_Parasite_Rate_202608_2000.tif"
