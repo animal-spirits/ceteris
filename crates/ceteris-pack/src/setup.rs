@@ -1,6 +1,7 @@
 //! First-run setup (ADR 0215, RFC 0333): what the cache holds per source, the disk check, the
 //! downloads, and the manual files the user drops in.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -204,10 +205,27 @@ fn manual_hint(entry: &Entry, cache: &Path) -> String {
 }
 
 /// Copies the cached files the release archive may carry (`mirror_ok` sources, ADR 0215) into
-/// `dir`, the input of `scripts/publish_pack_zenodo.sh`. Every such file the pack build reads must
-/// be in the cache and match its pin. Returns the number of files and bytes staged.
-pub fn stage_archive(root: &Path, cache: &Path, dir: &Path) -> Result<(usize, u64), String> {
-    let ok = crate::sources::mirror_ok(root)?;
+/// `dir`, the input of `scripts/publish_pack_zenodo.sh`, with a `NOTICE.txt` crediting their
+/// sources (ADR 0217). A non-empty `only` limits the archive to those sources, each of which must
+/// be `mirror_ok`. Every staged file the pack build reads must be in the cache and match its pin.
+/// Returns the number of files and bytes staged, the notice left out.
+pub fn stage_archive(
+    root: &Path,
+    cache: &Path,
+    dir: &Path,
+    only: &BTreeSet<String>,
+) -> Result<(usize, u64), String> {
+    let mut ok = crate::sources::mirror_ok(root)?;
+    if !only.is_empty() {
+        let refused: Vec<&str> = only.difference(&ok).map(String::as_str).collect();
+        if !refused.is_empty() {
+            return Err(format!(
+                "not redistributable or not in sources.toml: {}",
+                refused.join(", ")
+            ));
+        }
+        ok = only.clone();
+    }
     let rows: Vec<Row> = plan(root, cache)?
         .into_iter()
         .filter(|r| ok.contains(&r.entry.source))
@@ -235,14 +253,27 @@ pub fn stage_archive(root: &Path, cache: &Path, dir: &Path) -> Result<(usize, u6
             ));
         }
     }
+    if names.contains_key(NOTICE) {
+        return Err(format!(
+            "a cached file is named {NOTICE}, which the archive keeps for credits"
+        ));
+    }
+    let staged: BTreeSet<String> = rows.iter().map(|r| r.entry.source.clone()).collect();
+    let sources = fs::read_to_string(root.join(CONFIG_DIR).join("sources.toml"))
+        .map_err(|e| format!("sources.toml: {e}"))?;
+    let notice = crate::credits::text(&crate::credits::credits(&sources, Some(&staged))?);
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut bytes = 0;
     for (name, file) in names {
         let to = dir.join(name);
         bytes += fs::copy(cache.join(file), &to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
+    fs::write(dir.join(NOTICE), notice).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok((rows.len(), bytes))
 }
+
+/// The credits file of the source archive.
+pub const NOTICE: &str = "NOTICE.txt";
 
 /// The file name of a cached file in the flat source archive, which the `mirror` URL in
 /// `fetch.toml` ends with (RFC 0404 D3): subdirectories joined by `__`.

@@ -35,6 +35,8 @@ release`; non-commercial and no-redistribution sources never go in).
 - `--sandbox` targets sandbox.zenodo.org; rehearse there first.
 - The token is read from `ZENODO_TOKEN` only. Keep it in the keychain, never in the repo.
 
-Stage `DIR` with `ceteris pack archive-stage DIR`: names are flat (`dir/file` becomes `dir__file`), as Zenodo keeps only file names, and the script refuses a directory with subdirectories (ADR 0502). After publishing, add each file's record URL as the `mirror` in `fetch.toml` (ADR 0215); it must end with that flat name.
+Stage `DIR` with `ceteris pack archive-stage DIR`: names are flat (`dir/file` becomes `dir__file`), as Zenodo keeps only file names, and the script refuses a directory with subdirectories (ADR 0502). `--source ID`, repeatable, stages only those `mirror_ok` sources, for a record of the sources whose upstream files are replaced in place (World Bank, EIA) ahead of a release. The stage writes `NOTICE.txt` with the licence and attribution of each staged source (ADR 0217); the record is CC BY 4.0 and each file keeps its source licence. After publishing, add each file's record URL, `https://zenodo.org/records/ID/files/NAME`, as the `mirror` in `fetch.toml` (ADR 0215); it must end with that flat name.
+
+The script runs on macOS and Linux. To publish a draft made by `--execute`, review it at the printed URL and press Publish there; `--publish` makes a new deposition instead.
 Not covered yet: new versions under an existing concept DOI, and splitting beyond 100 files per
 record (tar the files first).

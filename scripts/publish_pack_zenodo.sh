@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Archive the redistributable source files of a release on Zenodo (ADR 0215), one record per release.
+# Archive redistributable pinned source files on Zenodo (ADR 0215), one record per release or set.
 # Usage: scripts/publish_pack_zenodo.sh [--execute] [--publish] [--sandbox] --version V DIR
-#   DIR       files to archive, staged by `ceteris pack archive-stage DIR` (mirror_ok sources only)
+#   DIR       files to archive, staged by `ceteris pack archive-stage DIR [--source ID]...`
 #   (default) dry run: no network, no token; prints the plan, sizes and metadata
 #   --execute create a draft deposition and upload DIR; needs ZENODO_TOKEN
 #   --publish also publish the draft (irreversible: Zenodo records cannot be deleted); implies --execute
@@ -31,14 +31,18 @@ fi
 api=https://$host/api
 manifest=$(mktemp)
 trap 'rm -f "$manifest"' EXIT
-(cd "$dir" && find . -type f ! -name SHA256SUMS | sort | xargs -d '\n' sha256sum) > "$manifest"
+sum=sha256sum
+command -v sha256sum > /dev/null || sum="shasum -a 256"
+# shellcheck disable=SC2086 # $sum is a command and its flags
+(cd "$dir" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 $sum) > "$manifest"
 count=$(wc -l < "$manifest" | tr -d ' ')
 bytes=$(cd "$dir" && find . -type f ! -name SHA256SUMS -exec wc -c {} + | awk '$2 != "total" { s += $1 } END { print s + 0 }')
 
 metadata=$(jq -n --arg v "$version" '{metadata: {
   title: ("Ceteris Paribus source archive " + $v),
   upload_type: "dataset",
-  description: ("Redistributable pinned source files for Ceteris Paribus release " + $v + ". SHA256SUMS lists every file; fetch.toml mirror URLs point here."),
+  description: ("Pinned source files that the Ceteris Paribus data pack is built from (" + $v + "), archived so a build can verify them when a publisher replaces its copy. Each file keeps its source licence; NOTICE.txt gives the licence and attribution of each source, and SHA256SUMS lists every file."),
+  license: "cc-by-4.0",
   version: $v,
   creators: [{name: "Ceteris Paribus maintainers"}],
   access_right: "open"
@@ -75,4 +79,5 @@ if [ "$publish" -eq 1 ]; then
   echo "published: https://doi.org/$doi"
 else
   echo "draft left unpublished: https://$host/deposit/$id"
+  echo "mirror URLs once published: https://$host/records/$id/files/NAME"
 fi

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Source archive of chosen sources, with credits (#889)
+
+- `ceteris pack archive-stage DIR --source ID` stages only the named redistributable sources, so the World Bank and EIA files, which their publishers replace in place, can be mirrored ahead of a release. Every stage writes `NOTICE.txt` with the licence and attribution of each staged source.
+- `scripts/publish_pack_zenodo.sh` runs on macOS, and the record states CC BY 4.0 with each file keeping its source licence.
+
 ### WDI and EIA international files re-pinned (#887)
 
 - Twelve WDI indicator zips (sector shares, GDP, resource rents, current account, exchange rate, tariffs) and EIA `INTL.zip` in `fetch.toml` are pinned to the current upstream files. With #869 and #885 every WDI pin now matches the World Bank's republication of 2026-11-11. Year-2000 values were not compared with the old files; a pack built from them can differ from one built before.
