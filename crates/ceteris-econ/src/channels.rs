@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use crate::world::EconWorld;
+use ceteris_core::real::Real;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
@@ -61,29 +62,38 @@ impl Channels {
 }
 
 /// After E1: holds the wages of a shut wage channel at the baseline's, then records them.
-pub fn after_labour(w: &mut EconWorld, tick: u32) {
+pub fn after_labour<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     let ch = &mut w.scratch.channels;
     if ch.is_shut(Channel::Wages)
         && let Some((path, _)) = &ch.shut
         && let Some(row) = Path::at(&path.wage, path.first_tick, tick)
     {
-        w.wage.copy_from_slice(row);
+        fixed(&mut w.wage, row);
     }
     if let Some(rec) = &mut w.scratch.channels.record {
-        rec.wage.push(w.wage.clone());
+        rec.wage.push(w.wage.iter().map(|x| x.value()).collect());
     }
 }
 
 /// After the repricing: the same for the posted prices.
-pub fn after_reprice(w: &mut EconWorld, tick: u32) {
+pub fn after_reprice<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     let ch = &w.scratch.channels;
     if ch.is_shut(Channel::Prices)
         && let Some((path, _)) = &ch.shut
         && let Some(row) = Path::at(&path.price, path.first_tick, tick)
     {
-        w.markets.price.copy_from_slice(row);
+        fixed(&mut w.markets.price, row);
     }
     if let Some(rec) = &mut w.scratch.channels.record {
-        rec.price.push(w.markets.price.clone());
+        rec.price
+            .push(w.markets.price.iter().map(|x| x.value()).collect());
+    }
+}
+
+/// A shut channel's recorded path: constants, whose tangents are zero.
+fn fixed<T: Real>(to: &mut [T], row: &[f64]) {
+    assert_eq!(to.len(), row.len());
+    for (x, &v) in to.iter_mut().zip(row) {
+        *x = T::cst(v);
     }
 }

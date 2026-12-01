@@ -119,6 +119,10 @@ with a SHA-256 digest of their floats.
   split of a rounded total into parts (gateway legs, pools, transfers, the write-off) gives
   each part the tangent of total times weight over the weights' sum, its rounding held, the
   carriers kept in numeraire values since a product's tangent reads its factors' values.
+  E0 (drift and the kernel step, its origin-price smoothing over `Real`) and T1 deliveries are
+  generic: each good's deliveries draw the transit holding with its tangents, the largest
+  taking that holding less the goods still in flight. A shut channel's path enters as
+  constants. With these, the econ tick from E0 to E4 is generic (T4 by `reprice_rule`).
 - **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
   `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
   with temperature `tau` (a build setting, not a register parameter). Discrete events (default,

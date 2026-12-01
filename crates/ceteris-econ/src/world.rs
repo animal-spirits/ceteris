@@ -2021,46 +2021,6 @@ impl EconWorld {
         }
     }
 
-    /// Begins E3's price refresh on the thread pool, from the posted prices and active markets,
-    /// which nothing changes between T1 and E3 (T4 reprices), so it overlaps T1 to E2;
-    /// [`EconWorld::refresh_price_index`] then takes its result, the same as computing it
-    /// there. It writes a new index and lead: E1 still reads last tick's index.
-    pub fn start_refresh(&mut self) {
-        let sc = &mut self.scratch;
-        // one begun and never taken (systems run singly) is dropped: prices may have moved
-        if let Some(stale) = sc.refresh.0.take() {
-            let parts = Refresh::wait(&stale);
-            (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
-        }
-        let slot = Arc::new(Mutex::new(None));
-        sc.refresh = Refresh(Some(Arc::clone(&slot)));
-        let mut parts = RefreshParts {
-            sourced: std::mem::take(&mut sc.sourced),
-            columns: std::mem::take(&mut sc.columns),
-            index: self.price_index.clone(),
-            lead: sc.lead.clone(),
-        };
-        let (kernel, layout) = (Arc::clone(&self.kernel), Arc::clone(&self.layout));
-        let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
-        let weight_price = self.weight_price.clone();
-        rayon::spawn(move || {
-            let _span = timing::span("e3.refresh_early", timing::NONE);
-            delivered_prices(
-                false,
-                &kernel,
-                &price,
-                &weight_price,
-                &active,
-                &layout.gamma,
-                &mut parts.sourced,
-                &mut parts.columns,
-                &mut parts.index,
-                &mut parts.lead,
-            );
-            *slot.lock().expect("refresh lock") = Some(parts);
-        });
-    }
-
     /// Sets every crossing's transit lag to `lag` months (`Kernel::set_crossing_lags`), on
     /// a world with nothing in flight. Lags only time deliveries, so steady states stay;
     /// for nesting tests and stability studies. The lags are not in the static digest:
@@ -2077,73 +2037,6 @@ impl EconWorld {
         } else {
             self.kernel = Arc::clone(&self.target);
         }
-    }
-
-    /// Blends the posted prices into the smoothed origin prices (P53) and refreshes the prices
-    /// the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
-    /// of its smoothed value read the posted price.
-    fn advance_smoothing(&mut self) {
-        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
-        let cells = self.markets.price.len();
-        let fresh = self.smooth.len() != cells;
-        if fresh {
-            self.smooth = vec![0.0; cells];
-        }
-        for cell in 0..cells {
-            let g = cell % ng;
-            let p = self.markets.price[cell];
-            if g >= nt || p <= 0.0 || !self.markets.active[cell] {
-                continue;
-            }
-            let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
-            let now = -theta * libm::log(p);
-            let held = &mut self.smooth[cell];
-            *held = if fresh || rho >= 1.0 {
-                now
-            } else {
-                let (a, b) = (libm::log(1.0 - rho) + *held, libm::log(rho) + now);
-                let top = a.max(b);
-                top + libm::log(libm::exp(a - top) + libm::exp(b - top))
-            };
-            if (*held - now).abs() < 1e-12 {
-                *held = now;
-            }
-        }
-        self.refresh_weight_prices();
-    }
-
-    /// `p~` of every cell from [`EconWorld::smooth`]; the posted price where it equals the
-    /// current one in logs, for local goods and for inactive markets.
-    fn refresh_weight_prices(&mut self) {
-        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
-        self.weight_price.clear();
-        self.weight_price.extend((0..self.smooth.len()).map(|cell| {
-            let g = cell % ng;
-            let p = self.markets.price[cell];
-            if g >= nt || p <= 0.0 || !self.markets.active[cell] {
-                return p;
-            }
-            let theta = self.kernel.theta(g);
-            if self.smooth[cell] == -theta * libm::log(p) {
-                p
-            } else {
-                libm::exp(-self.smooth[cell] / theta)
-            }
-        }));
-    }
-
-    /// E0: under partial adjustment (S12), moves the lagged crossings toward the target
-    /// kernel by their classes' rates (P53, `Kernel::adjust_toward`). Instant adjustment
-    /// has nothing to do.
-    pub fn advance_kernel(&mut self) {
-        if !self.trade.partial_adjustment() {
-            self.smooth.clear();
-            self.weight_price.clear();
-            return;
-        }
-        self.advance_smoothing();
-        let trade = &self.trade;
-        Arc::make_mut(&mut self.kernel).adjust_toward(&self.target, |g| trade.rho_of(g));
     }
 
     /// Replaces the trade network (system T0 of the trade SPEC: the kernel follows the graph
@@ -2633,6 +2526,119 @@ fn decode_trade(
 }
 
 impl<T: Real + Send + Sync> EconWorld<T> {
+    /// Begins E3's price refresh on the thread pool, from the posted prices and active markets,
+    /// which nothing changes between T1 and E3 (T4 reprices), so it overlaps T1 to E2;
+    /// [`EconWorld::refresh_price_index`] then takes its result, the same as computing it
+    /// there. It writes a new index and lead: E1 still reads last tick's index.
+    pub fn start_refresh(&mut self)
+    where
+        T: 'static,
+    {
+        let sc = &mut self.scratch;
+        // one begun and never taken (systems run singly) is dropped: prices may have moved
+        if let Some(stale) = sc.refresh.0.take() {
+            let parts = Refresh::wait(&stale);
+            (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
+        }
+        let slot = Arc::new(Mutex::new(None));
+        sc.refresh = Refresh(Some(Arc::clone(&slot)));
+        let mut parts = RefreshParts {
+            sourced: std::mem::take(&mut sc.sourced),
+            columns: std::mem::take(&mut sc.columns),
+            index: self.price_index.clone(),
+            lead: sc.lead.clone(),
+        };
+        let (kernel, layout) = (Arc::clone(&self.kernel), Arc::clone(&self.layout));
+        let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
+        let weight_price = self.weight_price.clone();
+        rayon::spawn(move || {
+            let _span = timing::span("e3.refresh_early", timing::NONE);
+            delivered_prices(
+                false,
+                &kernel,
+                &price,
+                &weight_price,
+                &active,
+                &layout.gamma,
+                &mut parts.sourced,
+                &mut parts.columns,
+                &mut parts.index,
+                &mut parts.lead,
+            );
+            *slot.lock().expect("refresh lock") = Some(parts);
+        });
+    }
+
+    /// Blends the posted prices into the smoothed origin prices (P53) and refreshes the prices
+    /// the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
+    /// of its smoothed value read the posted price.
+    fn advance_smoothing(&mut self) {
+        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        let cells = self.markets.price.len();
+        let fresh = self.smooth.len() != cells;
+        if fresh {
+            self.smooth = vec![T::cst(0.0); cells];
+        }
+        for cell in 0..cells {
+            let g = cell % ng;
+            let p = self.markets.price[cell];
+            if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
+                continue;
+            }
+            let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
+            let now = T::cst(-theta) * p.ln();
+            let held = &mut self.smooth[cell];
+            *held = if fresh || rho >= 1.0 {
+                now
+            } else {
+                let (a, b) = (
+                    T::cst(libm::log(1.0 - rho)) + *held,
+                    T::cst(libm::log(rho)) + now,
+                );
+                let top = a.max(b);
+                top + ((a - top).exp() + (b - top).exp()).ln()
+            };
+            if (held.value() - now.value()).abs() < 1e-12 {
+                *held = now;
+            }
+        }
+        self.refresh_weight_prices();
+    }
+
+    /// `p~` of every cell from [`EconWorld::smooth`]; the posted price where it equals the
+    /// current one in logs, for local goods and for inactive markets.
+    fn refresh_weight_prices(&mut self) {
+        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        self.weight_price.clear();
+        self.weight_price.extend((0..self.smooth.len()).map(|cell| {
+            let g = cell % ng;
+            let p = self.markets.price[cell];
+            if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
+                return p;
+            }
+            let theta = self.kernel.theta(g);
+            if self.smooth[cell].value() == -theta * libm::log(p.value()) {
+                p
+            } else {
+                (-self.smooth[cell] / T::cst(theta)).exp()
+            }
+        }));
+    }
+
+    /// E0: under partial adjustment (S12), moves the lagged crossings toward the target
+    /// kernel by their classes' rates (P53, `Kernel::adjust_toward`). Instant adjustment
+    /// has nothing to do.
+    pub fn advance_kernel(&mut self) {
+        if !self.trade.partial_adjustment() {
+            self.smooth.clear();
+            self.weight_price.clear();
+            return;
+        }
+        self.advance_smoothing();
+        let trade = &self.trade;
+        Arc::make_mut(&mut self.kernel).adjust_toward(&self.target, |g| trade.rho_of(g));
+    }
+
     /// Recomputes [`EconWorld::price_index`] and `Scratch::lead` at the current prices. For a
     /// traded good, every destination spends one unit, sourced over the origin weights
     /// (`ceteris_trade::source`) and dispatched in full: q_d = Gamma_d P_d (ADR 0200), and the
