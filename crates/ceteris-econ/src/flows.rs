@@ -9,6 +9,7 @@
 //! province's own price. A province's absorption is everything it buys, at origin prices: home
 //! purchases, domestic pairs and imports, its payment net of tariff.
 
+use ceteris_core::real::Real;
 use ceteris_trade::{Kernel, Sourced};
 
 /// Ticks averaged by the export.
@@ -55,14 +56,14 @@ impl GoodFlows {
 
     /// Adds the flows of traded good `g` dispatched this tick. `price` is per province, as
     /// given to `dispatch`; `province_country` and `gateway_country` come from the network.
-    pub fn record(
+    pub fn record<T: Real>(
         &mut self,
         kernel: &Kernel,
         province_country: &[u16],
         gateway_country: &[u16],
         g: usize,
-        price: &[f64],
-        r: &Sourced,
+        price: &[T],
+        r: &Sourced<T>,
     ) {
         let nc = self.n_countries;
         if nc == 0 {
@@ -73,22 +74,22 @@ impl GoodFlows {
 
         for o in 0..kernel.n_provinces() {
             let home = r.home[o][0] + r.home[o][1];
-            self.home_value[o] += price[o] * home;
-            self.home_units[o] += home;
-            self.absorption[o] += r.paid[o] - r.tariff[o];
+            self.home_value[o] += (price[o] * home).value();
+            self.home_units[o] += home.value();
+            self.absorption[o] += (r.paid[o] - r.tariff[o]).value();
             let at = pair(province_country[o], province_country[o]);
             let legs = gk.domestic.offsets[o] as usize..gk.domestic.offsets[o + 1] as usize;
             for j in legs {
-                self.pair_value[at] += r.domestic_value[j];
-                self.pair_units[at] += r.domestic_value[j] / price[o];
+                self.pair_value[at] += r.domestic_value[j].value();
+                self.pair_units[at] += (r.domestic_value[j] / price[o]).value();
             }
         }
         for a in 0..kernel.n_gateways() {
             let lo = gk.crossings.offsets[a] as usize;
             for (j, e) in gk.crossings.row(a).iter().enumerate() {
                 let at = pair(gateway_country[a], gateway_country[e.col as usize]);
-                self.pair_value[at] += r.crossing_value[lo + j];
-                self.pair_units[at] += r.crossing_units[lo + j];
+                self.pair_value[at] += r.crossing_value[lo + j].value();
+                self.pair_units[at] += r.crossing_units[lo + j].value();
             }
         }
     }
@@ -158,14 +159,14 @@ impl FlowWindow {
     }
 
     /// Adds the flows of traded good `g` dispatched this tick ([`GoodFlows::record`]).
-    pub fn record(
+    pub fn record<T: Real>(
         &mut self,
         kernel: &Kernel,
         province_country: &[u16],
         gateway_country: &[u16],
         g: usize,
-        price: &[f64],
-        r: &Sourced,
+        price: &[T],
+        r: &Sourced<T>,
     ) {
         self.current()[g].record(kernel, province_country, gateway_country, g, price, r);
     }

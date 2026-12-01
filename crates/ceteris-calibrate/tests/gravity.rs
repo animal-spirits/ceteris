@@ -538,6 +538,10 @@ fn estimates(modes: Result<gravity::Modes, String>) -> gravity::Estimates {
         .collect();
     let border = gravity::border_friction(&s, &SYNTHETIC_CLASSES, Some(&[0.1, 0.4, 0.5])).unwrap();
     gravity::Estimates {
+        tariffs: gravity::Tariffs::Goods {
+            lines: 0,
+            unkeyed: 0,
+        },
         theta: gravity::theta_by_class(&s.rows(&international), &SYNTHETIC_CLASSES).unwrap(),
         border,
         modes,
@@ -1063,35 +1067,60 @@ fn theta_by_class_on_group_tariffs_compresses_the_class_spread() {
 
 #[test]
 fn pair_effects_and_good_level_tariffs_recover_the_class_thetas() {
-    let (s, ln_t, pair) = agreement_sample(&CLASS_THETA, AGREEMENT_EFFECT);
-    let [o, d] = s.fixed_effects();
-    let ln_tau: Vec<f64> = s.tau.iter().map(|t| t.ln()).collect();
-    let in_class = |c: usize, v: &[f64]| -> Vec<f64> {
-        v.iter()
-            .zip(&s.good)
-            .map(|(x, g)| if CLASSES[c].contains(g) { *x } else { 0.0 })
-            .collect()
-    };
-    let names: Vec<(String, String)> = (0..CLASSES.len())
-        .map(|c| (format!("ln_tariff_{c}"), format!("ln_tau_{c}")))
-        .collect();
-    let cols: Vec<(Vec<f64>, Vec<f64>)> = (0..CLASSES.len())
-        .map(|c| (in_class(c, &ln_t), in_class(c, &ln_tau)))
-        .collect();
-    let regressors: Vec<(&str, &[f64])> = names
+    let (mut s, ln_t, _) = agreement_sample(&CLASS_THETA, AGREEMENT_EFFECT);
+    s.tariff = ln_t.iter().map(|x| x.exp_m1()).collect();
+    for (c, e) in gravity::theta_pairs(&s, &CLASSES)
+        .unwrap()
         .iter()
-        .zip(&cols)
-        .flat_map(|((nt, nc), (t, c))| [(nt.as_str(), t.as_slice()), (nc.as_str(), c.as_slice())])
-        .collect();
-    let fit =
-        ceteris_reference::ppml::hdfe(&s.flow, &[&pair, &o, &d], &regressors, Some(&s.pairs()))
-            .unwrap();
-    for (c, goods) in CLASSES.iter().enumerate() {
-        let theta = -fit.coef(&names[c].0);
-        eprintln!(
-            "pair-effect class {c}: {theta:.3} (se {:.3})",
-            fit.se(&names[c].0)
+        .enumerate()
+    {
+        eprintln!("pair-effect class {c}: {:.3} (se {:.3})", e.theta, e.se);
+        approx(
+            e.theta,
+            CLASS_THETA[e.goods[0]],
+            0.10,
+            &format!("class {c}"),
         );
-        approx(theta, CLASS_THETA[goods[0]], 0.10, &format!("class {c}"));
     }
+}
+
+/// Two groups give a class no tariff contrast within a pair beyond primary against
+/// manufactured: the stop rule fires and nothing is written.
+#[test]
+fn group_tariffs_fire_the_stop_rule() {
+    let mut est = estimates(Err("forced".to_owned()));
+    est.tariffs = gravity::Tariffs::Groups;
+    let fired = gravity::stop_rules(&est);
+    assert!(fired[0].starts_with("P01: two-group tariffs"), "{fired:?}");
+    assert!(gravity::report(&est).contains("the pack's two groups"));
+}
+
+/// MAcMap lines go to goods by the HS 2007 key and average within the good; economies outside
+/// the pack are skipped and a header that differs is an error.
+#[test]
+fn good_tariffs_average_lines_within_a_good() {
+    let tmp = tempfile::tempdir().unwrap();
+    let key = std::collections::BTreeMap::from([(10110, 0), (10120, 0), (840110, 5)]);
+    let (codes, iso) = (
+        vec!["FRA".to_owned(), "USA".to_owned()],
+        ceteris_pack::read::natural_earth::IsoCodes::default(),
+    );
+    let csv = tmp.path().join(gravity::MACMAP);
+    std::fs::write(
+        &csv,
+        "importer,exporter,hs6,ave\nUSA,FRA,010110,4\nUSA,FRA,010120,8\nUSA,FRA,999999,1\n\
+         USA,XXX,010110,50\nFRA,USA,840110,2.5\n",
+    )
+    .unwrap();
+    let t = gravity::good_tariffs(&csv, &key, &codes, &iso).unwrap();
+    let n = gravity::N_TRADED;
+    let at = |d: usize, o: usize, g: usize| t.rate[(d * 2 + o) * n + g];
+    assert!((at(1, 0, 0) - 0.06).abs() < 1e-12, "{:?}", t.rate);
+    assert!((at(0, 1, 5) - 0.025).abs() < 1e-12, "{:?}", t.rate);
+    assert!(at(1, 0, 1).is_nan() && at(0, 0, 0).is_nan());
+    assert_eq!((t.lines, t.unkeyed), (4, 1));
+
+    std::fs::write(&csv, "reporter,partner,hs6,ave\n").unwrap();
+    let e = gravity::good_tariffs(&csv, &key, &codes, &iso).unwrap_err();
+    assert!(e.contains("expected"), "{e}");
 }

@@ -173,15 +173,15 @@ url = "https://www.oecd.org/content/dam/oecd/en/data/datasets/global-value-chain
 [[file]]
 source = "wdi"
 name = "wdi_SI.POV.GINI.zip"
-sha256 = "ee7af858347bc313934732f51830864df83bcd77def0be4a2556cff5447639de"
-bytes = 20080
+sha256 = "3af553ed7d6a4f73d69ed070e53a5a00b81e5e294355b638daf898bed6e90c83"
+bytes = 20084
 url = "https://api.worldbank.org/v2/en/indicator/SI.POV.GINI?downloadformat=csv"
 
 [[file]]
 source = "wdi"
 name = "wdi_SP.POP.TOTL.zip"
-sha256 = "9c8a27460bb951b2b6e18fe9c01fac3938c78fd6b8862a84240d01f218b649b0"
-bytes = 90332
+sha256 = "f9340a4c8ffad67dfd6b50b6753e234c15f4024611687f3ff22a55cd6d275fde"
+bytes = 90337
 url = "https://api.worldbank.org/v2/en/indicator/SP.POP.TOTL?downloadformat=csv"
 
 [[file]]
@@ -194,8 +194,8 @@ url = "https://dataverse.harvard.edu/api/access/datafile/13657070"
 [[file]]
 source = "wdi"
 name = "wdi_SP.POP.1564.TO.ZS.zip"
-sha256 = "0488393fecd4589401b8017b8d34efa8e42fbaf4f9a24f1c41756d6cee1d1a39"
-bytes = 160605
+sha256 = "1cd456a8969f5ebfa858601b048e172635985121b1d07da85bd6d0043596d524"
+bytes = 160611
 url = "https://api.worldbank.org/v2/en/indicator/SP.POP.1564.TO.ZS?downloadformat=csv"
 
 [[file]]
