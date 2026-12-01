@@ -49,6 +49,17 @@ const UNBALANCED_RESIDUAL: f64 = -1.0;
 const SCALE_ROUNDS: usize = 100;
 /// A residual at scale 1 this small counts as the target met there.
 const SCALE_FLAT: f64 = 1e-9;
+/// A root search whose residual at an end of its bracket is within this share of its target
+/// counts as met at that end, not as a target outside the model's (#917). Six significant
+/// digits: the shares and coefficients the fit matches are data whose mirror statistics
+/// disagree at the percent level, and the chain that computes the model's side carries noise
+/// near 1e-8 of the target (the flagship of 2026-12-01 stopped on a class 3 miss of 1.2e-8).
+pub const MET_REL: f64 = 1e-6;
+
+/// Whether residual `f` is within [`MET_REL`] of `target`.
+fn met(f: f64, target: f64) -> bool {
+    f.abs() <= MET_REL * target.abs()
+}
 /// A group of a scaled class whose nu is at most this counts as pinned at 0.
 const PIN_NU: f64 = 1e-6;
 /// Refits of nu and s_c against each other before the trial gives up.
@@ -344,26 +355,20 @@ fn solve_scale(
             border::data_state_parts_from(&at, nu, &groups, t.icio, limits, start),
             || format!("epsilon {epsilon}: s_c of class {c} probed at {s}, scales {sc:?}"),
         )?;
-        let (miss, all) = ks.iter().fold((0.0, 0.0), |(m, a), &k| {
+        let (miss, target, all) = ks.iter().fold((0.0, 0.0, 0.0), |(m, g, a), &k| {
             (
                 m + p.abroad[k] - t.nu_target[k] * p.total[k],
+                g + t.nu_target[k] * p.total[k],
                 a + p.total[k],
             )
         });
-        Ok((miss / all, p.reference))
+        Ok((miss / all, target / all, p.reference))
     };
-    let (f_lo, reference) = eval(0.0, None)?;
+    let (f_lo, target, reference) = eval(0.0, None)?;
     let f = |s: f64| -> Result<f64, CalibrationError> { Ok(eval(s, Some(&reference))?.0) };
     let f_hi = f(hi)?;
-    // Short of the target even without distance cost. The first time it can be the nu of the other
-    // groups, not yet refitted: s = 0, and the next refit says. Once refitted it is infeasible.
-    if f_lo < -SCALE_FLAT {
-        if settled {
-            return Err(CalibrationError::Infeasible(format!(
-                "class {c}: target cross-border share outside the model's even at scale 0 (residual {f_lo})"
-            )));
-        }
-        return Ok(0.0);
+    if let Some(s) = scale_floor(c, f_lo, target, settled)? {
+        return Ok(s);
     }
     if f_hi >= 0.0 {
         return Ok(hi);
@@ -376,6 +381,28 @@ fn solve_scale(
         brent.update(f(s)?);
     }
     Ok(brent.root())
+}
+
+/// The s_c solve's lower end, the class's share at scale 0 against its pooled `target`: 0 when
+/// short there, None when the root is above it. The first time the shortfall can be the nu of the
+/// other groups, not yet refitted: s = 0, and the next refit says. Once refitted (`settled`) it is
+/// infeasible, unless within [`MET_REL`] of the target: then the target is met at s = 0.
+fn scale_floor(
+    c: usize,
+    f_lo: f64,
+    target: f64,
+    settled: bool,
+) -> Result<Option<f64>, CalibrationError> {
+    if f_lo >= -SCALE_FLAT {
+        return Ok(None);
+    }
+    if settled && !met(f_lo, target) {
+        return Err(CalibrationError::Infeasible(format!(
+            "class {c}: target cross-border share {target} outside the model's even at scale 0 (residual {f_lo}, {} of the target)",
+            f_lo / target
+        )));
+    }
+    Ok(Some(0.0))
 }
 
 /// The traded goods of theta class `c`.
@@ -421,7 +448,8 @@ fn model_coefficients(
 /// s in [0, [`SCALE_MAX`]] at which class `c`'s model distance coefficient equals `data`, the
 /// other classes at `scale` and every good at `nu`, by Brent's method; the coefficient falls as s
 /// rises. A class whose data coefficient is at or above the model's at s = 0 takes 0 (P179's
-/// floor); one still above the data at [`SCALE_MAX`] is an error, not a clamp.
+/// floor); one still above the data at [`SCALE_MAX`] is an error, not a clamp, unless within
+/// [`MET_REL`] of it: then it takes [`SCALE_MAX`].
 #[allow(clippy::too_many_arguments)]
 fn coefficient_root(
     inp: &Inputs,
@@ -448,6 +476,9 @@ fn coefficient_root(
         return Ok(0.0);
     }
     let f_hi = f(SCALE_MAX)?;
+    if f_hi > 0.0 && met(f_hi, data) {
+        return Ok(SCALE_MAX);
+    }
     if f_hi > 0.0 {
         return Err(format!(
             "epsilon {epsilon}: class {c}'s distance coefficient is still above the data's {data} at s_c {SCALE_MAX} (residual {f_hi})"
@@ -795,7 +826,7 @@ fn fit_theta(
         )?;
         Ok(shares[k] - target)
     };
-    let theta = theta_root(f, |f_lo, f_hi| {
+    let theta = theta_root(f, target, |f_lo, f_hi| {
         format!(
             "epsilon {epsilon}: good {THETA_GOOD}'s share at nu 0 misses its target {target} for every theta in {THETA_BAND:?} (residuals {f_lo} and {f_hi})"
         )
@@ -805,9 +836,11 @@ fn fit_theta(
 
 /// The root of `f` (share minus target, falling in theta) in [`THETA_BAND`]. A probe whose
 /// Sinkhorn has no balanced scaling is past the root and reads as [`UNBALANCED_RESIDUAL`]; the
-/// band's lower end must balance. A band that does not bracket the root is an error, not a clamp.
+/// band's lower end must balance. A band that does not bracket the root is an error, not a clamp,
+/// unless an end is within [`MET_REL`] of `target`: then the root is that end.
 fn theta_root(
     f: impl Fn(f64) -> Result<f64, CalibrationError>,
+    target: f64,
     misses: impl FnOnce(f64, f64) -> String,
 ) -> Result<f64, CalibrationError> {
     let probe = |theta: f64| match f(theta) {
@@ -815,8 +848,14 @@ fn theta_root(
         r => r,
     };
     let (f_lo, f_hi) = (probe(THETA_BAND.0)?, probe(THETA_BAND.1)?);
-    if f_lo < 0.0 || f_hi > 0.0 {
+    if (f_lo < 0.0 && !met(f_lo, target)) || (f_hi > 0.0 && !met(f_hi, target)) {
         return Err(misses(f_lo, f_hi).into());
+    }
+    if f_lo < 0.0 {
+        return Ok(THETA_BAND.0);
+    }
+    if f_hi > 0.0 {
+        return Ok(THETA_BAND.1);
     }
     let mut brent = Brent::new(THETA_BAND.0, f_lo, THETA_BAND.1, f_hi);
     for _ in 0..THETA_ROUNDS {
@@ -1607,14 +1646,32 @@ mod tests {
                 Ok(0.01 * (root - theta))
             }
         };
-        let got = theta_root(f, |_, _| "miss".into()).unwrap();
+        let got = theta_root(f, 0.5, |_, _| "miss".into()).unwrap();
         assert!((got - root).abs() < 1e-5, "{got}");
     }
 
     #[test]
     fn an_unbalanced_lower_end_of_the_band_is_an_error() {
         let f = |_: f64| Err(CalibrationError::Unbalanced("flat".into()));
-        assert!(theta_root(f, |_, _| "miss".into()).is_err());
+        assert!(theta_root(f, 0.5, |_, _| "miss".into()).is_err());
+    }
+
+    /// #917: the flagship of 2026-12-01 (run-20261201T151213Z) stopped at epsilon 0.3597 on
+    /// class 3 short at scale 0 by 3.0e-9 of a 0.2583 target, 1.2e-8 of it.
+    #[test]
+    fn a_miss_at_the_solvers_noise_is_met_at_the_end() {
+        let (f_lo, target) = (-0.00000000301639720812642, 0.258297870570);
+        assert_eq!(scale_floor(3, f_lo, target, true).unwrap(), Some(0.0));
+        assert!(scale_floor(3, -1e-3, target, true).is_err());
+        assert_eq!(scale_floor(3, -1e-3, target, false).unwrap(), Some(0.0));
+        assert_eq!(scale_floor(3, 1e-3, target, true).unwrap(), None);
+        // theta's band: an end within MET_REL of the target is the root, a wider miss an error
+        let shifted = |by: f64| move |theta: f64| Ok(0.01 * (THETA_BAND.0 - theta) + by);
+        assert_eq!(
+            theta_root(shifted(-1e-8), 0.25, |_, _| "miss".into()).unwrap(),
+            THETA_BAND.0
+        );
+        assert!(theta_root(shifted(-1e-3), 0.25, |_, _| "miss".into()).is_err());
     }
 
     #[test]
