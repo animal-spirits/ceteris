@@ -2258,8 +2258,17 @@ fn bisection_iteration(p: &Province, flush: bool) -> Option<[f64; 3]> {
     None
 }
 
+/// How far above the bisection reference a strict fixed point may lie (RFC 0410): f64 rounding
+/// on a near-flat pass map, as RFC 0093 bounds the reference's drift (up to 1.4e-10 in the
+/// calibrated form), with a margin.
+const FLAT_GAP: f64 = 1e-9;
+
 /// Checks that every good fits at the exact fills and, where the fill iteration converges,
-/// that they are its limit. Returns the passes of the exact solve and whether it compared.
+/// that they are its limit: within 1e-12 of the bisection reference, or (RFC 0410) a fixed point
+/// of the stated iteration, every good fitting strictly so that no step moves, at most
+/// [`FLAT_GAP`] above the reference and nowhere below it. Monotone passes from F = 1 stay above
+/// every such point in exact arithmetic, so the reference ending below one is its own rounding.
+/// Returns the passes of the exact solve and whether it compared.
 fn fills_match(p: &Province, what: &str) -> (usize, bool) {
     let local::Fills {
         fills: exact,
@@ -2275,17 +2284,22 @@ fn fills_match(p: &Province, what: &str) -> (usize, bool) {
     let Some(iterated) = converged_fills(p) else {
         return (passes, false);
     };
+    let gap = (0..3).fold(0.0f64, |m, j| m.max((exact[j] - iterated[j]).abs()));
+    let flat = gap > 1e-12
+        && (0..3).all(|j| fits_at(p, j, &exact) && exact[j] >= iterated[j] - 1e-12)
+        && gap <= FLAT_GAP;
     for j in 0..3 {
         assert!(
-            (exact[j] - iterated[j]).abs() <= 1e-12,
+            flat || (exact[j] - iterated[j]).abs() <= 1e-12,
             "{what}: good {j}: exact {exact:?}, iterated {iterated:?}, {p:?}"
         );
     }
-    // fills agree to 1e-12, so outputs to 1e-12 of capacity
+    // fills agree to the gap, so outputs to the gap of capacity, plus rounding
+    let tol = gap + 1e-12;
     let (a, b) = (outputs_at(p, &exact), outputs_at(p, &iterated));
     for (u, (x, y)) in a.iter().zip(&b).enumerate() {
         assert!(
-            (x - y).abs() <= 1e-12 * p.cap[u],
+            (x - y).abs() <= tol * p.cap[u],
             "{what}: enterprise {u}: {x} vs {y}"
         );
     }
@@ -2345,14 +2359,29 @@ fn random_province_with(seed: u64, extra: usize, coef_max: f64, no_stock: f64) -
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(4000))]
+    // RFC 0410: the cases come from a fixed seed, so the required suite draws the same 4000
+    #![proptest_config(ProptestConfig {
+        cases: 4000,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0),
+        ..ProptestConfig::default()
+    })]
     /// ADR 0093, Amendment: on random small provinces every good fits at the exact fills, and
-    /// they are the converged iteration's (1e-12) wherever it converges (about 98% of draws;
-    /// the rest fall towards 0 below 1e-200, where bisection underflows good by good).
+    /// they are the converged iteration's limit (`fills_match`) wherever it converges (about 98%
+    /// of draws; the rest fall towards 0 below 1e-200, where bisection underflows good by good).
     #[test]
     fn exact_fill_equals_converged_iteration_on_random_provinces(seed in any::<u64>()) {
         fills_match(&random_province(seed), &format!("seed {seed}"));
     }
+}
+
+/// #925: the exact fills fit strictly and lie 2.7e-12 (good 0) to 1.1e-11 above the bisection
+/// reference, which ends on a lower fixed point along a direction the pass map barely moves
+/// (good 1 binds at both). It failed the 1e-12 comparison in the merge queue at random.
+#[test]
+fn exact_fills_above_the_reference_on_a_flat_province_are_its_limit() {
+    let p = random_province(12325097198255997980);
+    let (_, compared) = fills_match(&p, "seed 12325097198255997980");
+    assert!(compared);
 }
 
 /// The exact fills of `p` against the fill iteration run to convergence by bisection, which must

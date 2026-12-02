@@ -2465,3 +2465,13 @@ sections = "15.2"
 rows = "0514"
 topic = "[In the epsilon fit a class short of its target share at scale 0 holds s_c 0 until the class fit settles and is judged there once: every class at s_c 0 whose groups nu cannot bring to target meets its pooled target within MET_REL or the fit fails with the typed error naming the class and epsilon; trials and earlier passes give no verdict (amends ADR 0387)](../rfcs/0409-short-at-scale-zero-at-the-settled-state.md)"
 sections = "17"
+
+[[entry]]
+rows = "0515"
+topic = "[Exact local fills are the fill iteration's limit against a bisection reference when within 1e-12 of it, or, where they differ by more, when every good fits strictly at them (a fixed point of the stated iteration) and they lie no lower than the reference and at most 1e-9 above it; outputs compared to that gap of capacity plus 1e-12 (amends the test rule of ADR 0093's amendment)](../rfcs/0410-fill-reference-on-flat-provinces.md)"
+sections = "19.4"
+
+[[entry]]
+rows = "0516"
+topic = "[The random-province fill property draws its cases from a fixed proptest seed, with each failing seed pinned as its own test, so the required suite is deterministic](../rfcs/0410-fill-reference-on-flat-provinces.md)"
+sections = "19.4"
