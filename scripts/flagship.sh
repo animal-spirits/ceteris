@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Flagship rerun against the RFC 0350 bands (reports/flagship-plan-2026-11-17.md): refresh the
-# econ tables, refit and calibrate, export, H2, benchmark, then score F1 to F3 and G1 to G3.
+# econ tables, refit and calibrate, export, H2, benchmark, radius, the US-China envelope, then
+# score F1 to F3 and G1 to G3.
 # Works on macOS (caffeinate) and Linux. Verifies the sources in the foreground, then runs
 # detached; logs under ~/ceteris-logs/flagship/.
 #   scripts/flagship.sh [PACK_DIR]     start (default data/packs/2000; the pack is not modified)
@@ -37,7 +38,7 @@ if [ "${1:-}" != --detached ]; then
     [ "$mode" = rescore ] || [ -f "$run/fit/epsilon.json" ] || { echo "no saved fit in $run/fit" >&2; exit 2; }
     run=$(cd "$run" && pwd) src=$run/pack
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
-    for f in run.log econ.log calibrate.log export.log h2.log benchmark.log radius.log result.md exit; do
+    for f in run.log econ.log calibrate.log export.log h2.log benchmark.log radius.log envelope.log result.md exit; do
       [ -f "$run/$f" ] && mv "$run/$f" "$run/$f.$stamp"
     done
   else
@@ -127,5 +128,8 @@ step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- \
 # #776: the tick map's stability radius at the calibrated state, reported beside the gates
 step radius cargo test --release -p ceteris-calibrate --test stability_radius \
   stability_radius_of_the_switch_set -- --ignored --nocapture || true
+# #896: the US-China welfare envelope (terms of trade by partner, tariff revenue), kept in the run
+step envelope cargo test --release -p ceteris-calibrate --test us_china_envelope -- \
+  --ignored --nocapture || true
 
 scripts/flagship_score.sh "$run" | tee "$run/result.md"
