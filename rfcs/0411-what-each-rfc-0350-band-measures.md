@@ -38,7 +38,7 @@ object, and the study found exactly that for pass-through (D2). No band moves.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30 (decide by
 evidence, accepted now); Antonio may override.
-Row: ADR NNNN
+Row: ADR 0517
 
 ### D2. How is the US-China pass-through scored?
 
@@ -56,7 +56,7 @@ pass while the border price does not.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30 (decide by
 evidence, accepted now); Antonio may override.
-Row: ADR NNNN
+Row: ADR 0518
 
 ## As built
 
@@ -73,6 +73,6 @@ Row: ADR NNNN
 ## Spec changes
 
 - 15.7: the H2, US-China pass-through and short-run elasticity bands name their comparators
-  (D1, D2).
+  (ADR 0517); the pass-through is scored on the border price (ADR 0518).
 - econ SPEC, the US-China row: pass-through is scored on the border price; the proxy is
-  reported beside it.
+  reported beside it (ADR 0518).
