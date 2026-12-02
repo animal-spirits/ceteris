@@ -535,10 +535,9 @@ const JOINT_STEP: f64 = 1e-6;
 
 /// s_c and the nu of class `c`'s groups `ks` solved together (ADR 0415): the class's model
 /// distance coefficient at `data` and each group's cross-border share at its target, the other
-/// classes at `scale` and the other goods at `nu`, by Newton's method on forward differences from
-/// `start` (s_c first, then nu per group of `ks`), halving a step that leaves s_c's bracket [0,
-/// [`SCALE_MAX`]] or does not reduce the residual. A full step that takes a group's nu below 0
-/// returns those groups instead: nu cannot go below 0, so the share caps s_c there.
+/// classes at `scale` and the other goods at `nu`, by [`joint_newton`] from `start` (s_c first,
+/// then nu per group of `ks`). A full step that takes a group's nu below 0 returns those groups
+/// instead: nu cannot go below 0, so the share caps s_c there.
 #[allow(clippy::too_many_arguments)]
 fn joint_root(
     inp: &Inputs,
@@ -574,64 +573,109 @@ fn joint_root(
         r.extend(ks.iter().map(|&k| shares[k] - t.nu_target[k]));
         Ok(r)
     };
-    let norm = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>();
+    Ok(
+        joint_newton(residual, start, &format!("epsilon {epsilon}: class {c}"))?
+            .map_err(|below| below.into_iter().map(|i| ks[i]).collect()),
+    )
+}
+
+/// The root of `residual` (s_c's distance coefficient first, then one share per nu) by Newton's
+/// method on forward differences from `start`, s_c in [0, [`SCALE_MAX`]], halving a step that
+/// leaves that bracket or does not reduce the residual. A full step that takes a nu below 0
+/// returns their indices among the nu.
+///
+/// A full step below s_c 0 that no halving keeps in the bracket while reducing the residual
+/// holds s_c at 0, P179's floor as in [`coefficient_root`], and solves the shares for the nu
+/// alone (#928): the coefficient falls as s_c rises, so one still below the data's at s_c 0 has
+/// its root below the bracket. That solution is the root when the coefficient there is at or
+/// below the data's; otherwise the floor is released once and the whole system solved from it.
+/// A step no larger than [`SCALE_TOL`] that no halving improves is settled where it stands.
+fn joint_newton(
+    residual: impl Fn(&[f64]) -> Result<Vec<f64>, CalibrationError>,
+    start: Vec<f64>,
+    what: &str,
+) -> Result<Result<Vec<f64>, Vec<usize>>, CalibrationError> {
     let n = start.len();
     let mut x = start;
     let mut r = residual(&x)?;
+    let mut floor = false;
+    let mut released = false;
     for _ in 0..SCALE_ROUNDS {
-        let mut jac = vec![0.0; n * n];
-        for j in 0..n {
+        // with s_c at its floor the coefficient row and s_c column drop out
+        let free = usize::from(floor);
+        let m = n - free;
+        let norm = |r: &[f64]| r[free..].iter().map(|v| v * v).sum::<f64>();
+        let mut jac = vec![0.0; m * m];
+        for j in 0..m {
             let mut xh = x.clone();
-            let h = JOINT_STEP * x[j].abs().max(1.0);
-            xh[j] += h;
+            let h = JOINT_STEP * x[free + j].abs().max(1.0);
+            xh[free + j] += h;
             let rh = residual(&xh)?;
-            for i in 0..n {
-                jac[i * n + j] = (rh[i] - r[i]) / h;
+            for i in 0..m {
+                jac[i * m + j] = (rh[free + i] - r[free + i]) / h;
             }
         }
-        let step = solve_dense(jac, r.iter().map(|v| -v).collect()).ok_or_else(|| {
-            format!("epsilon {epsilon}: class {c}: singular joint Jacobian at {x:?}")
-        })?;
-        let below: Vec<usize> = ks
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| x[1 + i] + step[1 + i] < 0.0)
-            .map(|(_, &k)| k)
+        let step = solve_dense(jac, r[free..].iter().map(|v| -v).collect())
+            .ok_or_else(|| format!("{what}: singular joint Jacobian at {x:?}"))?;
+        let step = if floor {
+            [&[0.0][..], &step].concat()
+        } else {
+            step
+        };
+        let below: Vec<usize> = (1..n)
+            .filter(|&i| x[i] + step[i] < 0.0)
+            .map(|i| i - 1)
             .collect();
         if !below.is_empty() {
             return Ok(Err(below));
         }
         let mut lambda = 1.0;
-        let (next, r_next) = loop {
+        let found = loop {
             let cand: Vec<f64> = x.iter().zip(&step).map(|(a, d)| a + lambda * d).collect();
             if (0.0..=SCALE_MAX).contains(&cand[0]) {
                 let rc = residual(&cand)?;
                 if norm(&rc) < norm(&r) {
-                    break (cand, rc);
+                    break Some((cand, rc));
                 }
             }
             lambda *= 0.5;
             if lambda < 1e-6 {
-                return Err(format!(
-                    "epsilon {epsilon}: class {c}: joint Newton stalled at {x:?}, residuals {r:?}"
-                )
-                .into());
+                break None;
             }
         };
-        let moved = next
-            .iter()
-            .zip(&x)
-            .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
-        x = next;
-        r = r_next;
-        if moved <= SCALE_TOL {
+        let settled = match found {
+            Some((next, r_next)) => {
+                let moved = next
+                    .iter()
+                    .zip(&x)
+                    .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+                x = next;
+                r = r_next;
+                moved <= SCALE_TOL
+            }
+            None if !floor && !released && x[0] + step[0] < 0.0 => {
+                floor = true;
+                x[0] = 0.0;
+                r = residual(&x)?;
+                continue;
+            }
+            None if step.iter().all(|d| d.abs() <= SCALE_TOL) => true,
+            None => {
+                return Err(
+                    format!("{what}: joint Newton stalled at {x:?}, residuals {r:?}").into(),
+                );
+            }
+        };
+        if settled {
+            if floor && r[0] > 0.0 {
+                floor = false;
+                released = true;
+                continue;
+            }
             return Ok(Ok(x));
         }
     }
-    Err(format!(
-        "epsilon {epsilon}: class {c}: joint Newton did not settle at {x:?}, residuals {r:?}"
-    )
-    .into())
+    Err(format!("{what}: joint Newton did not settle at {x:?}, residuals {r:?}").into())
 }
 
 /// The trial `tr` with s_c fitted per theta class to the class's own distance coefficient on
@@ -1689,6 +1733,60 @@ mod tests {
             THETA_BAND.0
         );
         assert!(theta_root(shifted(-1e-3), 0.25, |_, _| "miss".into()).is_err());
+    }
+
+    /// #928: the flagship of 2026-12-02 (run-20261202T004133Z) stopped at epsilon 0.3895 on
+    /// class 2: s_c at 5.6e-8, its coefficient 0.0138 below the data's and falling in s_c, its
+    /// share met. No halving of the Newton step kept s_c in [0, SCALE_MAX]; the class takes s_c 0
+    /// with its nu at the share, as `coefficient_root` gives a class short at s_c 0.
+    #[test]
+    fn a_coefficient_below_the_data_at_s_c_zero_takes_the_floor() {
+        let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+            Ok(vec![
+                -0.013835563346393576 - 0.01 * x[0] + 0.002 * (x[1] - 0.4099),
+                0.8 * (0.4099 - x[1]) - 0.05 * x[0],
+            ])
+        };
+        for start in [
+            vec![5.5889382413726375e-8, 0.4099007743624449],
+            vec![0.0, 0.4099007743624449],
+            vec![0.3, 0.2],
+        ] {
+            let x = joint_newton(residual, start.clone(), "class 2")
+                .unwrap()
+                .unwrap();
+            assert_eq!(x[0], 0.0, "{start:?}");
+            assert!((x[1] - 0.4099).abs() < 1e-9, "{start:?}: {x:?}");
+        }
+    }
+
+    /// An interior root is the joint root; a nu whose full step goes below 0 is returned; a
+    /// coefficient that rises in s_c at the floor is an error, not the floor.
+    #[test]
+    fn the_joint_newton_keeps_interior_roots_and_its_bounds() {
+        let interior = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+            Ok(vec![
+                0.001 - 0.01 * x[0] + 0.002 * (x[1] - 0.4),
+                0.8 * (0.4 - x[1]) - 0.05 * x[0],
+            ])
+        };
+        let x = joint_newton(interior, vec![0.0, 0.3], "c")
+            .unwrap()
+            .unwrap();
+        // s_c = 0.001 / 0.010125, nu = 0.4 - s_c / 16
+        assert!((x[0] - 0.001 / 0.010125).abs() < 1e-9, "{x:?}");
+        assert!((x[1] - (0.4 - x[0] / 16.0)).abs() < 1e-9, "{x:?}");
+        let below = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+            Ok(vec![0.001 - 0.01 * x[0], -0.5 - x[1], 0.1 - x[2]])
+        };
+        assert_eq!(
+            joint_newton(below, vec![0.5, 0.2, 0.2], "c").unwrap(),
+            Err(vec![0])
+        );
+        let rising = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+            Ok(vec![0.0138 + 0.01 * x[0], 0.8 * (0.41 - x[1])])
+        };
+        assert!(joint_newton(rising, vec![5.6e-8, 0.41], "c").is_err());
     }
 
     #[test]
