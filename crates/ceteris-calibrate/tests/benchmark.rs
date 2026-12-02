@@ -355,6 +355,9 @@ fn welfare_and_acr_match_the_hand_computed_toy() {
             province_income: vec![income * price[0]],
             province_buyer_price: Rows::from_rows(N_GOODS, [q]),
             province_home_share: Rows::from_rows(N_GOODS, [home]),
+            pair_value: Vec::new(),
+            pair_units: Vec::new(),
+            pair_tariff: Vec::new(),
             max_dlnp_last: 0.0,
             ticks: 0,
         }
@@ -431,6 +434,9 @@ fn outcomes(omega: &[(usize, f64)], home: &[(usize, f64, f64)]) -> (Outcome, Out
             province_income: vec![1.0],
             province_buyer_price: Rows::filled(1, N_GOODS, 1.0),
             province_home_share: Rows::from_rows(N_GOODS, [h]),
+            pair_value: Vec::new(),
+            pair_units: Vec::new(),
+            pair_tariff: Vec::new(),
             max_dlnp_last: 0.0,
             ticks: 0,
         }
@@ -551,6 +557,9 @@ fn provinces(omega: &[(usize, f64)], rows: &[[(f64, f64, f64); 2]]) -> (Outcome,
             province_income: income,
             province_buyer_price: q,
             province_home_share: home,
+            pair_value: Vec::new(),
+            pair_units: Vec::new(),
+            pair_tariff: Vec::new(),
             max_dlnp_last: 0.0,
             ticks: 0,
         }
@@ -1177,12 +1186,58 @@ fn benchmark_cases_are_reported() {
     );
 }
 
+/// Two countries, two traded goods; country 0 exports both to country 1 at a base unit value of
+/// 2, and country 1 raises its tariff on good 0 only, by 10 points from 5%.
+fn pair_outcome(uv: [f64; 2], tariff: [f64; 2]) -> Outcome {
+    let (nc, ng) = (2, 2);
+    let mut o = Outcome {
+        traded: ng,
+        income: vec![1.0; nc],
+        omega: Rows::filled(nc, ng, 0.5),
+        buyer_price: Rows::filled(nc, ng, 1.0),
+        home_share: Rows::filled(nc, ng, 0.5),
+        absorption: Rows::filled(nc, ng, 1.0),
+        province_country: vec![0, 1],
+        province_income: vec![1.0; nc],
+        province_buyer_price: Rows::filled(nc, ng, 1.0),
+        province_home_share: Rows::filled(nc, ng, 0.5),
+        pair_value: vec![0.0; nc * nc * ng],
+        pair_units: vec![0.0; nc * nc * ng],
+        pair_tariff: vec![0.0; nc * nc * ng],
+        max_dlnp_last: 0.0,
+        ticks: 0,
+    };
+    for g in 0..ng {
+        let k = ng + g; // exporter 0, importer 1
+        o.pair_units[k] = 3.0;
+        o.pair_value[k] = 3.0 * uv[g];
+        o.pair_tariff[k] = tariff[g];
+    }
+    o
+}
+
+#[test]
+fn border_pass_through_reads_the_exporter_price_of_the_goods_whose_tariff_moved() {
+    let base = pair_outcome([2.0, 2.0], [0.05, 0.05]);
+    // exporter price unchanged: complete pass-through, whatever good 1 (untaxed change) does
+    let full = pair_outcome([2.0, 2.6], [0.15, 0.05]);
+    assert!((benchmark::border_pass_through(&base, &full, 0, 1) - 1.0).abs() < 1e-15);
+    // exporter absorbs a quarter of the tariff change in log points
+    let dt = (1.15f64 / 1.05).ln();
+    let part = pair_outcome([2.0 * (-0.25 * dt).exp(), 2.0], [0.15, 0.05]);
+    let pt = benchmark::border_pass_through(&base, &part, 0, 1);
+    assert!((pt - 0.75).abs() < 1e-12, "{pt}");
+    // the other direction carries no tariff change
+    assert!(benchmark::border_pass_through(&base, &part, 1, 0).is_nan());
+}
+
 /// The US-China 2018 tariff case (`us-china-2018.shocks`) on the pack, printed for the record:
 /// the literature reads near-complete pass-through of the tariffs to US buyer prices (Amiti,
 /// Redding and Weinstein 2019; Fajgelbaum et al. 2020) and a US welfare loss of about 0.04% of
-/// GDP. Pass-through is proxied by 1 + d ln q_CHN / d ln (1 + t), q_CHN the Chinese
-/// population-weighted buyer price of the traded goods the tariff covers: the Chinese price is
-/// the origin price of the goods the US buys, up to China's own tariff-free local price index.
+/// GDP. Pass-through is scored on the US border price of Chinese goods
+/// ([`benchmark::border_pass_through`], RFC 0411); the earlier proxy, 1 + d ln q_CHN / d ln
+/// (1 + t) with q_CHN China's population-weighted buyer price of traded goods, is printed beside
+/// it for comparison with the records made before.
 #[test]
 #[ignore = "report only; about 2 minutes on the pack in release"]
 fn us_china_2018_is_reported() {
@@ -1219,9 +1274,12 @@ fn us_china_2018_is_reported() {
     );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
-         CHN {d_chn:e}; pass-through proxy {:.3}; max |dlnp| {:e}",
+         CHN {d_chn:e}; border pass-through {:.3} (band [{}, {}]), proxy {:.3}; max |dlnp| {:e}",
         w[usa],
         w[chn],
+        benchmark::border_pass_through(base, &shocked, chn, usa),
+        US_CHINA_PASS_THROUGH_BAND[0],
+        US_CHINA_PASS_THROUGH_BAND[1],
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
     );
@@ -1232,6 +1290,9 @@ fn us_china_2018_is_reported() {
         "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
     );
 }
+
+/// RFC 0350 US-China 2018 pass-through band, into the US border price of Chinese goods (RFC 0411).
+const US_CHINA_PASS_THROUGH_BAND: [f64; 2] = [0.8, 1.2];
 
 /// RFC 0350 US-China 2018 welfare band, share of GDP.
 const US_CHINA_WELFARE_BAND: [f64; 2] = [-1e-3, -2e-4];

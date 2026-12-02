@@ -198,3 +198,23 @@ fn z20_hulten_real_income_moves_by_the_value_added_share() {
         assert!(m <= tol, "x{factor}: welfare {w} vs Hulten {want}");
     }
 }
+
+/// RFC 0411 switch-on: in the Armington toy a tariff of country 1 on country 0 moves country 0's
+/// border price by less than the tariff, so the pass-through into country 1's tariff-inclusive
+/// price lies in (0, 1]; the untaxed direction scores nothing. Bounds fixed before the first run.
+#[test]
+fn a_tariff_passes_through_to_the_border_price_by_at_most_its_size() {
+    let (inputs, trade) = calibrated(&two_countries(0.0));
+    let base = run(&inputs, &trade, &[]);
+    let tariff = Shock::Tariff {
+        importer: 1,
+        exporter: 0,
+        group: None,
+        add: 0.1,
+    };
+    let shocked = run(&inputs, &trade, &[tariff]);
+    let pt = benchmark::border_pass_through(&base, &shocked, 0, 1);
+    eprintln!("Armington toy border pass-through {pt}");
+    assert!(pt > 0.0 && pt <= 1.0 + 1e-9, "{pt}");
+    assert!(benchmark::border_pass_through(&base, &shocked, 1, 0).is_nan());
+}

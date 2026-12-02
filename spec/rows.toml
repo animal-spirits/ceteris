@@ -2475,3 +2475,13 @@ sections = "19.4"
 rows = "0516"
 topic = "[The random-province fill property draws its cases from a fixed proptest seed, with each failing seed pinned as its own test, so the required suite is deterministic](../rfcs/0410-fill-reference-on-flat-provinces.md)"
 sections = "19.4"
+
+[[entry]]
+rows = "0517"
+topic = "[Each RFC 0350 band names its literature comparator in 15.7: H2 is the PPML distance coefficient with exporter and importer fixed effects (Yotov et al. 2016, -0.84), US-China pass-through is into the US tariff-inclusive border price of Chinese goods (Amiti, Redding and Weinstein 2019), and the short-run trade elasticity is the one-year response after the tariff change (Boehm, Levchenko and Pandalai-Nayar 2023); no band moves (#897)](../rfcs/0411-what-each-rfc-0350-band-measures.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0518"
+topic = "[The US-China 2018 pass-through is scored on the US border price of Chinese goods: change in ln of origin unit value times (1 + tariff) over the change in ln (1 + tariff), over the traded goods whose tariff moved and that ship in both runs, base-value weighted; China's buyer-price proxy is reported beside it (#897)](../rfcs/0411-what-each-rfc-0350-band-measures.md)"
+sections = "15.7"
