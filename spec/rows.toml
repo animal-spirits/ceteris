@@ -2460,3 +2460,8 @@ sections = "15.2, 17.1"
 rows = "0513"
 topic = "[The S2 harness counts a point unstable on growth of the kappa1 derivative or on a monthly wage sawtooth, which a clip-bound cycle hides from growth (#910)](../rfcs/0408-wage-rule-stability-and-gain-cap.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0514"
+topic = "[In the epsilon fit a class short of its target share at scale 0 holds s_c 0 until the class fit settles and is judged there once: every class at s_c 0 whose groups nu cannot bring to target meets its pooled target within MET_REL or the fit fails with the typed error naming the class and epsilon; trials and earlier passes give no verdict (amends ADR 0387)](../rfcs/0409-short-at-scale-zero-at-the-settled-state.md)"
+sections = "17"
