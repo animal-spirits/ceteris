@@ -651,6 +651,46 @@ fn a_class_short_at_scale_zero_mid_fit_is_judged_at_the_settled_state() {
     }
 }
 
+/// #931: targets made at epsilon 0.4 with class 0 at s_c 0. Class 3's coefficient and share
+/// answer s_c and nu almost alike, so its joint Newton crept along the valley to the floor and
+/// stalled; the reduced solve recovers every class's scale at the true epsilon.
+#[test]
+fn a_near_singular_class_recovers_its_scale_at_the_true_epsilon() {
+    let w = world();
+    let (e0, truth) = (0.4, [0.0, 1.0, 1.0, 1.0, 1.0]);
+    let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.15, 0.6, 0.35, 0.2, 0.5]);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let fit =
+        epsilon::fit_epsilon_at(&w.inp, &t, e0, Limits::default(), None, &mut quiet()).unwrap();
+    for (c, (got, want)) in fit.trial.scale.iter().zip(truth).enumerate() {
+        assert!(
+            (got - want).abs() < 1e-6,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
+}
+
+/// #931: targets made at epsilon 0.4, fitted at 1.5, where s_c times epsilon is identified.
+/// Class 3's first full Newton step took its nu below 0 though its share holds nu 0.2 at the
+/// root; the reduced solve recovers every class at the truth times 0.4 / 1.5.
+#[test]
+fn a_below_zero_step_off_the_root_is_no_verdict() {
+    let w = world();
+    let (e0, e, truth) = (0.4, 1.5, [1.4, 0.8, 1.0, 1.0, 1.0]);
+    let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.15, 0.6, 0.35, 0.2, 0.5]);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let fit =
+        epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut quiet()).unwrap();
+    for (c, (got, want)) in fit.trial.scale.iter().zip(truth).enumerate() {
+        assert!(
+            (got - want * e0 / e).abs() < 1e-6,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
+}
+
 /// d_0 is the smallest linked distance for every class (ADR 0412): a trial holds it, so every
 /// crossing has `D >= 1`, and targets made there come back.
 #[test]
