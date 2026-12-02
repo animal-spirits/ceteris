@@ -60,6 +60,12 @@ pub struct Outcome {
     /// lambda per province: what it buys from itself over what it buys from every origin, by
     /// value at origin prices; NaN for local goods and where its absorption is 0.
     pub province_home_share: Rows<f64>,
+    /// Value the exporter receives (net of tariff) and units shipped, per country pair, and the
+    /// importer's ad valorem tariff on the pair, `[(exporter * n_countries + importer) * n_goods
+    /// + g]`; 0 for local goods.
+    pub pair_value: Vec<f64>,
+    pub pair_units: Vec<f64>,
+    pub pair_tariff: Vec<f64>,
     /// Largest |ln(p_T / p_{T - LAST})| over the active markets (from tick 0 if the run is
     /// shorter).
     pub max_dlnp_last: f64,
@@ -242,9 +248,54 @@ pub fn outcome(w: &EconWorld, max_dlnp_last: f64, ticks: u32) -> Outcome {
         province_income,
         province_buyer_price: Rows::from_flat(w.price_index[..np * ng].to_vec(), ng),
         province_home_share,
+        pair_value: mean.pair_value.clone(),
+        pair_units: mean.pair_units.clone(),
+        pair_tariff: pair_tariff(inp, ng, nt),
         max_dlnp_last,
         ticks,
     }
+}
+
+fn pair_tariff(inp: &EconInputs, ng: usize, nt: usize) -> Vec<f64> {
+    let nc = inp.n_countries();
+    let mut t = vec![0.0; nc * nc * ng];
+    for ex in 0..nc {
+        for im in (0..nc).filter(|&im| im != ex) {
+            for g in 0..nt {
+                let r = inp.wedges.tariff[(im * nc + ex) * 2 + inp.goods.tariff_group(g)];
+                t[(ex * nc + im) * ng + g] = f64::from(r);
+            }
+        }
+    }
+    t
+}
+
+/// Pass-through of a tariff change on `exporter`'s goods into `importer`'s tariff-inclusive
+/// border price, the object of Amiti, Redding and Weinstein (2019): the change in ln of unit
+/// value times (1 + tariff) over the change in ln (1 + tariff), summed over the traded goods
+/// whose tariff moved and that ship in both runs, weighted by base value. The unit value is
+/// what the exporter receives per unit, so 1 means the exporter's price did not move. NaN where
+/// no such good ships.
+pub fn border_pass_through(
+    base: &Outcome,
+    shocked: &Outcome,
+    exporter: usize,
+    importer: usize,
+) -> f64 {
+    let (nc, ng) = (base.income.len(), base.omega.width());
+    let (mut num, mut den) = (0.0, 0.0);
+    for g in 0..base.traded {
+        let k = (exporter * nc + importer) * ng + g;
+        let dt = libm::log((1.0 + shocked.pair_tariff[k]) / (1.0 + base.pair_tariff[k]));
+        let (u0, u1) = (base.pair_units[k], shocked.pair_units[k]);
+        if dt == 0.0 || u0 <= 0.0 || u1 <= 0.0 {
+            continue;
+        }
+        let duv = libm::log((shocked.pair_value[k] / u1) / (base.pair_value[k] / u0));
+        num += base.pair_value[k] * (duv + dt);
+        den += base.pair_value[k] * dt;
+    }
+    if den == 0.0 { f64::NAN } else { num / den }
 }
 
 /// `num / den` per entry where `den > 0`, else NaN.
