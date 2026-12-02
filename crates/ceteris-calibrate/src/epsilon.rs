@@ -593,8 +593,9 @@ const JOINT_STEP: f64 = 1e-6;
 /// s_c and the nu of class `c`'s groups `ks` solved together (ADR 0415): the class's model
 /// distance coefficient at `data` and each group's cross-border share at its target, the other
 /// classes at `scale` and the other goods at `nu`, by [`joint_newton`] from `start` (s_c first,
-/// then nu per group of `ks`). A full step that takes a group's nu below 0 returns those groups
-/// instead: nu cannot go below 0, so the share caps s_c there.
+/// then nu per group of `ks`), or by [`reduced_root`] when that does not settle or steps a nu
+/// below 0. Groups whose nu the shares take below 0 at the root are returned instead: nu cannot
+/// go below 0, so the share caps s_c there.
 #[allow(clippy::too_many_arguments)]
 fn joint_root(
     inp: &Inputs,
@@ -630,10 +631,36 @@ fn joint_root(
         r.extend(ks.iter().map(|&k| shares[k] - t.nu_target[k]));
         Ok(r)
     };
-    Ok(
-        joint_newton(residual, start, &format!("epsilon {epsilon}: class {c}"))?
-            .map_err(|below| below.into_iter().map(|i| ks[i]).collect()),
-    )
+    let what = format!("epsilon {epsilon}: class {c}");
+    // a full step below nu 0 is no verdict in a near-singular valley: the reduced solve decides
+    let found = match joint_newton(residual, start.clone())? {
+        Joint::Unsettled(x) => reduced_root(residual, x, data, &what)?,
+        Joint::Below(_) => reduced_root(residual, start, data, &what)?,
+        found => found,
+    };
+    Ok(match found {
+        Joint::Root(x) => Ok(x),
+        Joint::Below(below) => Err(below.into_iter().map(|i| ks[i]).collect()),
+        Joint::Unsettled(x) => unreachable!("reduced_root settles or errs, at {x:?}"),
+    })
+}
+
+/// The indices among the nu whose full Newton step goes below 0.
+type Below = Vec<usize>;
+
+/// A point of the joint solve (s_c first, then nu) and its residuals.
+type Point = (Vec<f64>, Vec<f64>);
+
+/// What [`joint_newton`] found.
+#[derive(Debug, PartialEq)]
+enum Joint {
+    /// The root, s_c first.
+    Root(Vec<f64>),
+    /// The indices among the nu whose full step goes below 0.
+    Below(Vec<usize>),
+    /// A singular Jacobian, no halving that reduces the residual, or no settling in
+    /// [`SCALE_ROUNDS`]: the last point, for [`reduced_root`] to start from.
+    Unsettled(Vec<f64>),
 }
 
 /// The root of `residual` (s_c's distance coefficient first, then one share per nu) by Newton's
@@ -650,8 +677,7 @@ fn joint_root(
 fn joint_newton(
     residual: impl Fn(&[f64]) -> Result<Vec<f64>, CalibrationError>,
     start: Vec<f64>,
-    what: &str,
-) -> Result<Result<Vec<f64>, Vec<usize>>, CalibrationError> {
+) -> Result<Joint, CalibrationError> {
     let n = start.len();
     let mut x = start;
     let mut r = residual(&x)?;
@@ -672,8 +698,9 @@ fn joint_newton(
                 jac[i * m + j] = (rh[free + i] - r[free + i]) / h;
             }
         }
-        let step = solve_dense(jac, r[free..].iter().map(|v| -v).collect())
-            .ok_or_else(|| format!("{what}: singular joint Jacobian at {x:?}"))?;
+        let Some(step) = solve_dense(jac, r[free..].iter().map(|v| -v).collect()) else {
+            return Ok(Joint::Unsettled(x));
+        };
         let step = if floor {
             [&[0.0][..], &step].concat()
         } else {
@@ -684,7 +711,7 @@ fn joint_newton(
             .map(|i| i - 1)
             .collect();
         if !below.is_empty() {
-            return Ok(Err(below));
+            return Ok(Joint::Below(below));
         }
         let mut lambda = 1.0;
         let found = loop {
@@ -717,11 +744,7 @@ fn joint_newton(
                 continue;
             }
             None if step.iter().all(|d| d.abs() <= SCALE_TOL) => true,
-            None => {
-                return Err(
-                    format!("{what}: joint Newton stalled at {x:?}, residuals {r:?}").into(),
-                );
-            }
+            None => return Ok(Joint::Unsettled(x)),
         };
         if settled {
             if floor && r[0] > 0.0 {
@@ -729,10 +752,166 @@ fn joint_newton(
                 released = true;
                 continue;
             }
-            return Ok(Ok(x));
+            return Ok(Joint::Root(x));
         }
     }
-    Err(format!("{what}: joint Newton did not settle at {x:?}, residuals {r:?}").into())
+    Ok(Joint::Unsettled(x))
+}
+
+/// The joint root reduced to s_c alone (#931): at each s_c the nu solve the shares
+/// ([`nu_newton`]), and s_c is found by Brent's method on the coefficient's residual, which falls
+/// as s_c rises. Where the coefficient and the shares answer s_c and nu almost alike, the joint
+/// Jacobian is near singular and its Newton steps run along the valley without settling; the
+/// shares alone are well conditioned in nu. The ends are [`coefficient_root`]'s: a residual at or
+/// below 0 at s_c 0 takes 0 (P179's floor), one still above 0 at [`SCALE_MAX`] is an error unless
+/// within [`MET_REL`] of `data`. A nu whose full step goes below 0 returns those groups.
+fn reduced_root(
+    residual: impl Fn(&[f64]) -> Result<Vec<f64>, CalibrationError>,
+    start: Vec<f64>,
+    data: f64,
+    what: &str,
+) -> Result<Joint, CalibrationError> {
+    let mut warm = start[1..].to_vec();
+    let mut at = |s: f64| -> Result<Result<(f64, Vec<f64>), Below>, CalibrationError> {
+        let mut x = vec![s];
+        x.extend(&warm);
+        Ok(match nu_newton(&residual, x, what)? {
+            Ok((x, r)) => {
+                warm = x[1..].to_vec();
+                Ok((r[0], x))
+            }
+            Err(below) => Err(below),
+        })
+    };
+    let (f_lo, x_lo) = match at(0.0)? {
+        Ok(v) => v,
+        Err(below) => return Ok(Joint::Below(below)),
+    };
+    if f_lo <= 0.0 {
+        return Ok(Joint::Root(x_lo));
+    }
+    // Past the s_c where a nu reaches 0 the shares have no root at nu >= 0: bisect for the
+    // coefficient's sign change below that cap, or the cap itself.
+    let (mut lo, mut hi) = (0.0, SCALE_MAX);
+    let f_hi = loop {
+        match at(hi)? {
+            Ok((f, x)) if f > 0.0 && hi == SCALE_MAX => {
+                if met(f, data) {
+                    return Ok(Joint::Root(x));
+                }
+                return Err(format!(
+                    "{what}'s distance coefficient is still above the data's {data} at s_c {SCALE_MAX} with its nu at the shares (residual {f})"
+                )
+                .into());
+            }
+            Ok((f, _)) if f > 0.0 => (lo, hi) = (hi, SCALE_MAX),
+            Ok((f, _)) => break f,
+            Err(below) if hi - lo <= SCALE_TOL => return Ok(Joint::Below(below)),
+            Err(_) => hi = 0.5 * (lo + hi),
+        }
+    };
+    let f_lo = if lo == 0.0 {
+        f_lo
+    } else {
+        match at(lo)? {
+            Ok((f, _)) => f,
+            Err(below) => return Ok(Joint::Below(below)),
+        }
+    };
+    let mut brent = Brent::new(lo, f_lo, hi, f_hi);
+    for _ in 0..SCALE_ROUNDS {
+        let Some(s) = brent.next(SCALE_TOL) else {
+            break;
+        };
+        match at(s)? {
+            Ok((f, _)) => brent.update(f),
+            Err(below) => return Ok(Joint::Below(below)),
+        }
+    }
+    Ok(match at(brent.root())? {
+        Ok((_, x)) => Joint::Root(x),
+        Err(below) => Joint::Below(below),
+    })
+}
+
+/// The nu (`x[1..]`) at which the shares (`residual(x)[1..]`) meet their targets, s_c (`x[0]`)
+/// held, by Newton's method on forward differences, halving a step that does not reduce them;
+/// the point and its residuals. A full step that takes a nu below 0 returns their indices.
+fn nu_newton(
+    residual: impl Fn(&[f64]) -> Result<Vec<f64>, CalibrationError>,
+    mut x: Vec<f64>,
+    what: &str,
+) -> Result<Result<Point, Below>, CalibrationError> {
+    let m = x.len() - 1;
+    let norm = |r: &[f64]| r[1..].iter().map(|v| v * v).sum::<f64>();
+    let mut r = residual(&x)?;
+    for _ in 0..SCALE_ROUNDS {
+        let mut jac = vec![0.0; m * m];
+        for j in 0..m {
+            let mut xh = x.clone();
+            let h = JOINT_STEP * x[1 + j].abs().max(1.0);
+            xh[1 + j] += h;
+            let rh = residual(&xh)?;
+            for i in 0..m {
+                jac[i * m + j] = (rh[1 + i] - r[1 + i]) / h;
+            }
+        }
+        let step = solve_dense(jac, r[1..].iter().map(|v| -v).collect()).ok_or_else(|| {
+            format!(
+                "{what}: singular share Jacobian at s_c {} and nu {:?}",
+                x[0],
+                &x[1..]
+            )
+        })?;
+        let below: Vec<usize> = (0..m).filter(|&i| x[1 + i] + step[i] < 0.0).collect();
+        if !below.is_empty() {
+            return Ok(Err(below));
+        }
+        let mut lambda = 1.0;
+        let found = loop {
+            let mut cand = x.clone();
+            for i in 0..m {
+                cand[1 + i] += lambda * step[i];
+            }
+            let rc = residual(&cand)?;
+            if norm(&rc) < norm(&r) {
+                break Some((cand, rc));
+            }
+            lambda *= 0.5;
+            if lambda < 1e-6 {
+                break None;
+            }
+        };
+        match found {
+            Some((next, r_next)) => {
+                let moved = next
+                    .iter()
+                    .zip(&x)
+                    .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+                (x, r) = (next, r_next);
+                if moved <= SCALE_TOL {
+                    return Ok(Ok((x, r)));
+                }
+            }
+            None if step.iter().all(|d| d.abs() <= SCALE_TOL) => return Ok(Ok((x, r))),
+            None => {
+                return Err(format!(
+                    "{what}: the shares stalled at s_c {} and nu {:?}, residuals {:?}",
+                    x[0],
+                    &x[1..],
+                    &r[1..]
+                )
+                .into());
+            }
+        }
+    }
+    Err(format!(
+        "{what}: the shares did not settle at s_c {} and nu {:?}, residuals {:?}",
+        x[0],
+        &x[1..],
+        &r[1..]
+    )
+    .into())
 }
 
 /// The trial `tr` with s_c fitted per theta class to the class's own distance coefficient on
@@ -1809,12 +1988,56 @@ mod tests {
             vec![0.0, 0.4099007743624449],
             vec![0.3, 0.2],
         ] {
-            let x = joint_newton(residual, start.clone(), "class 2")
-                .unwrap()
-                .unwrap();
+            let Joint::Root(x) = joint_newton(residual, start.clone()).unwrap() else {
+                panic!("{start:?}");
+            };
             assert_eq!(x[0], 0.0, "{start:?}");
             assert!((x[1] - 0.4099).abs() < 1e-9, "{start:?}: {x:?}");
         }
+    }
+
+    /// #931: a coefficient and a share that answer s_c and nu almost alike (the Jacobian's
+    /// determinant 1.6e-4 of its scale, as class 3 on the P2 fixture at epsilon 0.39), with
+    /// curvature along the valley: the reduced solve finds the root, the nu at its share, and
+    /// gives P179's floor and the error past SCALE_MAX as `coefficient_root` does; a nu taken
+    /// below 0 above the root caps the search there, and one below 0 throughout is returned.
+    #[test]
+    fn the_reduced_solve_finds_a_root_in_a_near_singular_valley() {
+        let bent = |root: f64, nu: f64, bend: f64| {
+            move |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+                let nu_of = nu - 0.0307 * (x[0] - root) + bend * (x[0] - root).powi(2);
+                Ok(vec![
+                    -0.8207 * (x[0] - root) - 26.71 * (x[1] - nu_of)
+                        + 26.71 * 0.0307 * (x[0] - root)
+                        - 0.0063 * (x[0] - root),
+                    -0.025 * (x[1] - nu_of),
+                ])
+            }
+        };
+        let valley = |root: f64| bent(root, 0.2, 0.01);
+        let Joint::Root(x) = reduced_root(valley(1.0256), vec![1.1389, 0.1966], -2.7, "c").unwrap()
+        else {
+            panic!("interior");
+        };
+        assert!((x[0] - 1.0256).abs() < 1e-5, "{x:?}");
+        assert!((x[1] - 0.2).abs() < 1e-6, "{x:?}");
+        let Joint::Root(x) = reduced_root(valley(-0.5), vec![1.0, 0.2], -2.7, "c").unwrap() else {
+            panic!("floor");
+        };
+        assert_eq!(x[0], 0.0);
+        assert!(reduced_root(valley(5.0), vec![1.0, 0.2], -2.7, "c").is_err());
+        // the shares take nu below 0 at SCALE_MAX, above the root: the cap is searched below it
+        let Joint::Root(x) =
+            reduced_root(bent(1.0, 0.2, -0.02), vec![1.0, 0.2], -2.7, "c").unwrap()
+        else {
+            panic!("below the cap");
+        };
+        assert!((x[0] - 1.0).abs() < 1e-5, "{x:?}");
+        // nu below 0 at the root and at s_c 0: the groups are returned
+        assert_eq!(
+            reduced_root(bent(1.0, -0.05, -0.02), vec![1.0, 0.0], -2.7, "c").unwrap(),
+            Joint::Below(vec![0])
+        );
     }
 
     /// An interior root is the joint root; a nu whose full step goes below 0 is returned; a
@@ -1827,9 +2050,9 @@ mod tests {
                 0.8 * (0.4 - x[1]) - 0.05 * x[0],
             ])
         };
-        let x = joint_newton(interior, vec![0.0, 0.3], "c")
-            .unwrap()
-            .unwrap();
+        let Joint::Root(x) = joint_newton(interior, vec![0.0, 0.3]).unwrap() else {
+            panic!("interior");
+        };
         // s_c = 0.001 / 0.010125, nu = 0.4 - s_c / 16
         assert!((x[0] - 0.001 / 0.010125).abs() < 1e-9, "{x:?}");
         assert!((x[1] - (0.4 - x[0] / 16.0)).abs() < 1e-9, "{x:?}");
@@ -1837,13 +2060,16 @@ mod tests {
             Ok(vec![0.001 - 0.01 * x[0], -0.5 - x[1], 0.1 - x[2]])
         };
         assert_eq!(
-            joint_newton(below, vec![0.5, 0.2, 0.2], "c").unwrap(),
-            Err(vec![0])
+            joint_newton(below, vec![0.5, 0.2, 0.2]).unwrap(),
+            Joint::Below(vec![0])
         );
         let rising = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
             Ok(vec![0.0138 + 0.01 * x[0], 0.8 * (0.41 - x[1])])
         };
-        assert!(joint_newton(rising, vec![5.6e-8, 0.41], "c").is_err());
+        let Joint::Unsettled(x) = joint_newton(rising, vec![5.6e-8, 0.41]).unwrap() else {
+            panic!("rising");
+        };
+        assert!(reduced_root(rising, x, -0.75, "c").is_err());
     }
 
     #[test]
