@@ -325,6 +325,44 @@ pub fn exports(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; N_GOODS]
     Ok(out)
 }
 
+/// Seller economy to buyer economy to sales by good (million USD): intermediate use and final
+/// demand of the buyer's columns, as [`exports`] counts them, home sales included. Report-only
+/// (the 2000 against 2014 exposure comparison of #560); no pack table reads it.
+pub fn bilateral(
+    path: &Path,
+    year: i64,
+) -> Result<BTreeMap<String, BTreeMap<String, [f64; N_GOODS]>>, String> {
+    let table = open_table(path, year)?;
+    let (mut rows, mut seller, mut good) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, label) in table.labels.iter().enumerate() {
+        if !SPECIAL_ROWS.contains(&label.as_str()) {
+            let (code, industry) = split_once(label);
+            rows.push(i);
+            seller.push(code);
+            good.push(icio_good(
+                industry.ok_or_else(|| format!("row label {label} has no industry"))?,
+            )?);
+        }
+    }
+    let mut sums: BTreeMap<&str, BTreeMap<&str, [f64; N_GOODS]>> = BTreeMap::new();
+    for (name, x) in table.names.iter().zip(&table.columns) {
+        let buyer = split_once(name).0;
+        for ((&i, s), &g) in rows.iter().zip(&seller).zip(&good) {
+            sums.entry(s)
+                .or_default()
+                .entry(buyer)
+                .or_insert([0.0; N_GOODS])[g] += x[i];
+        }
+    }
+    Ok(sums
+        .into_iter()
+        .map(|(s, m)| {
+            let m = m.into_iter().map(|(b, v)| (b.to_owned(), v)).collect();
+            (s.to_owned(), m)
+        })
+        .collect())
+}
+
 /// One economy's use of each good (million USD): intermediate use by its industries plus the
 /// `FINAL_DEMAND` columns, from home and from every source economy.
 #[derive(Debug, Clone, PartialEq)]
