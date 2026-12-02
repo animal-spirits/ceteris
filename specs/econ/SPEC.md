@@ -1914,8 +1914,11 @@ texture fed from core columns.
   (`a_stocked_user_is_not_cut_by_the_fill`, `local::tests::stock_is_a_floor_under_the_fill`);
   the exact fills equal
   the fill iteration run to convergence, with its steps found by bisection, on every province tick
-  of the fixture runs and on random small provinces, at 1e-12, wherever it converges
-  (`exact_fill_equals_converged_iteration`, `exact_fill_equals_converged_iteration_on_random_provinces`);
+  of the fixture runs and on random small provinces, at 1e-12, wherever it converges, or, where
+  the reference lands on a lower fixed point of a near-flat pass map, fit strictly and lie at most
+  1e-9 above it (ADR 0515; random provinces from a fixed seed, ADR 0516)
+  (`exact_fill_equals_converged_iteration`, `exact_fill_equals_converged_iteration_on_random_provinces`,
+  `exact_fills_above_the_reference_on_a_flat_province_are_its_limit`);
   S11 Proportional gives one fill ratio (`proportional_rationing_switch`); `split` in `local.rs`.
 - Transfers (ADR 0100, RFC 0308): the world transfer account ends every tick at zero and every
   pop's transfer is its country's D_c split by income, over 120 ticks of the fixture with
