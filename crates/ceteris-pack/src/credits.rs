@@ -175,4 +175,30 @@ use = "rejected"
         assert!(all.len() > 50);
         assert!(all.iter().all(|c| !c.attribution.is_empty()));
     }
+
+    // #936: these print their template as written; shrink the set as each is filled
+    #[test]
+    fn the_shipped_register_names_its_placeholder_attributions() {
+        let all = credits(SOURCES_TOML, None).unwrap();
+        let mut templated: Vec<&str> = all
+            .iter()
+            .filter(|c| c.attribution.contains('<'))
+            .map(|c| c.id.as_str())
+            .collect();
+        templated.sort_unstable();
+        assert_eq!(
+            templated,
+            [
+                "cia-factbook",
+                "era5",
+                "eurostat-bd",
+                "ilostat",
+                "imf-data",
+                "oecd-aamne",
+                "oecd-icio",
+                "oecd-sdbs-bd",
+                "oecd-stats"
+            ]
+        );
+    }
 }
