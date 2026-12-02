@@ -331,11 +331,50 @@ fn sums(values: &[f64], n_pairs: usize, stride: usize, goods: &[usize]) -> Vec<f
         .collect()
 }
 
+/// The pooled miss of the groups `ks` of class `c` at `scale` and `nu`: the value they buy from
+/// abroad less their target share of the total, over their total, then the target over the
+/// total, and the scalings to start the next evaluation from (RFC 0361 D5).
+#[allow(clippy::too_many_arguments)]
+fn pooled_miss(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    c: usize,
+    ks: &[usize],
+    nu: &[f64],
+    limits: Limits,
+    start: Option<&border::Reference>,
+) -> Result<(f64, f64, border::Reference), CalibrationError> {
+    let groups = border::friction_groups(t.theta_class);
+    let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, scale, epsilon)?;
+    let p = within(
+        border::data_state_parts_from(&at, nu, &groups, t.icio, limits, start),
+        || {
+            format!(
+                "epsilon {epsilon}: s_c of class {c} probed at {}, scales {scale:?}",
+                scale[c]
+            )
+        },
+    )?;
+    let (miss, target, all) = ks.iter().fold((0.0, 0.0, 0.0), |(m, g, a), &k| {
+        (
+            m + p.abroad[k] - t.nu_target[k] * p.total[k],
+            g + t.nu_target[k] * p.total[k],
+            a + p.total[k],
+        )
+    });
+    Ok((miss / all, target / all, p.reference))
+}
+
 /// s in [0, `hi`] such that the groups `ks` of class `c`, held at nu 0 with the other groups at
 /// `nu`, buy their target cross-border share pooled (ADR 0376), by Brent's method. The residual is
 /// the value bought from abroad less the target share of the total, over the groups' total; the
 /// share rises as s falls. A share at or above the target at `hi` returns `hi`: the groups' nu
-/// takes up the rest.
+/// takes up the rest. A share short of the target at s = 0 returns 0: the other classes' s_c and
+/// nu may still move, so whether the target is met there is checked once they have settled
+/// ([`check_short_at_zero`]).
 #[allow(clippy::too_many_arguments)]
 fn solve_scale(
     inp: &Inputs,
@@ -346,36 +385,22 @@ fn solve_scale(
     c: usize,
     ks: &[usize],
     nu: &[f64],
-    settled: bool,
     hi: f64,
     limits: Limits,
 ) -> Result<f64, CalibrationError> {
-    let groups = border::friction_groups(t.theta_class);
     // Every evaluation but the first starts its scalings from the s = 0 evaluation's (RFC 0361 D5):
     // f(s) is a function of s and the call's arguments, not of Brent's path.
-    let eval = |s: f64, start: Option<&border::Reference>| -> Result<_, CalibrationError> {
+    let eval = |s: f64, start: Option<&border::Reference>| {
         let mut sc = scale.to_vec();
         sc[c] = s;
-        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
-        let p = within(
-            border::data_state_parts_from(&at, nu, &groups, t.icio, limits, start),
-            || format!("epsilon {epsilon}: s_c of class {c} probed at {s}, scales {sc:?}"),
-        )?;
-        let (miss, target, all) = ks.iter().fold((0.0, 0.0, 0.0), |(m, g, a), &k| {
-            (
-                m + p.abroad[k] - t.nu_target[k] * p.total[k],
-                g + t.nu_target[k] * p.total[k],
-                a + p.total[k],
-            )
-        });
-        Ok((miss / all, target / all, p.reference))
+        pooled_miss(inp, t, ln_d0, &sc, epsilon, c, ks, nu, limits, start)
     };
-    let (f_lo, target, reference) = eval(0.0, None)?;
+    let (f_lo, _, reference) = eval(0.0, None)?;
+    if f_lo < -SCALE_FLAT {
+        return Ok(0.0);
+    }
     let f = |s: f64| -> Result<f64, CalibrationError> { Ok(eval(s, Some(&reference))?.0) };
     let f_hi = f(hi)?;
-    if let Some(s) = scale_floor(c, f_lo, target, settled)? {
-        return Ok(s);
-    }
     if f_hi >= 0.0 {
         return Ok(hi);
     }
@@ -389,26 +414,58 @@ fn solve_scale(
     Ok(brent.root())
 }
 
-/// The s_c solve's lower end, the class's share at scale 0 against its pooled `target`: 0 when
-/// short there, None when the root is above it. The first time the shortfall can be the nu of the
-/// other groups, not yet refitted: s = 0, and the next refit says. Once refitted (`settled`) it is
-/// infeasible, unless within [`MET_REL`] of the target: then the target is met at s = 0.
-fn scale_floor(
-    c: usize,
-    f_lo: f64,
-    target: f64,
-    settled: bool,
-) -> Result<Option<f64>, CalibrationError> {
-    if f_lo >= -SCALE_FLAT {
-        return Ok(None);
+/// A class's pooled miss `f_lo` at scale 0 against its `target` share, at the settled state:
+/// short by more than [`MET_REL`] of the target is infeasible (ADR 0387), a miss within it is
+/// met at s = 0.
+fn floor_met(c: usize, f_lo: f64, target: f64) -> Result<(), CalibrationError> {
+    if f_lo >= -SCALE_FLAT || met(f_lo, target) {
+        return Ok(());
     }
-    if settled && !met(f_lo, target) {
-        return Err(CalibrationError::Infeasible(format!(
-            "class {c}: target cross-border share {target} outside the model's even at scale 0 (residual {f_lo}, {} of the target)",
-            f_lo / target
-        )));
+    Err(CalibrationError::Infeasible(format!(
+        "class {c}: target cross-border share {target} outside the model's even at scale 0 (residual {f_lo}, {} of the target)",
+        f_lo / target
+    )))
+}
+
+/// At the settled state of the class fit, every class at s_c 0 whose groups nu cannot bring to
+/// their targets (clamped at nu 0, or at most [`PIN_NU`]) meets their pooled target there within
+/// [`MET_REL`], or the fit is infeasible (ADR 0387). Checked here, not where s_c first reaches 0:
+/// until every class's s_c and nu have settled, a shortfall there can still close.
+#[allow(clippy::too_many_arguments)]
+fn check_short_at_zero(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    fit: &border::Fit,
+    nu: &[f64],
+    limits: Limits,
+) -> Result<(), CalibrationError> {
+    let groups = border::friction_groups(t.theta_class);
+    for c in (0..border::N_CLASSES).filter(|&c| scale[c] == 0.0) {
+        let short: Vec<usize> = (0..groups.len())
+            .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
+            .filter(|&k| fit.clamped[k] || fit.nu[k] <= PIN_NU)
+            .collect();
+        if short.is_empty() {
+            continue;
+        }
+        let mut nu_k = nu.to_vec();
+        for &g in short.iter().flat_map(|&k| &groups[k]) {
+            nu_k[g] = 0.0;
+        }
+        let (f_lo, target, _) = pooled_miss(
+            inp, t, ln_d0, scale, epsilon, c, &short, &nu_k, limits, None,
+        )?;
+        floor_met(c, f_lo, target).map_err(|e| match e {
+            CalibrationError::Infeasible(e) => {
+                CalibrationError::Infeasible(format!("epsilon {epsilon}: {e}"))
+            }
+            e => e,
+        })?;
     }
-    Ok(Some(0.0))
+    Ok(())
 }
 
 /// The traded goods of theta class `c`.
@@ -781,7 +838,7 @@ pub fn fit_class_scales(
             let s_coef =
                 coefficient_root(&inp, t, &ln_d0, &scale, epsilon, c, data[c], &nu_k, limits)?;
             let s = solve_scale(
-                &inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, true, s_coef, limits,
+                &inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, s_coef, limits,
             )?;
             moved |= (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
@@ -796,6 +853,7 @@ pub fn fit_class_scales(
             ));
         }
         if !moved {
+            check_short_at_zero(&inp, t, &ln_d0, &scale, epsilon, &fit, &nu, limits)?;
             let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
                 format!("epsilon {epsilon}: pair values at the class fit, scales {scale:?}")
             })?;
@@ -1010,7 +1068,7 @@ fn trial(
                 nu_k[g] = 0.0;
             }
             let s = solve_scale(
-                inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, scaled[c], 1.0, limits,
+                inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, 1.0, limits,
             )?;
             moved |= !scaled[c] || (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
@@ -1722,10 +1780,9 @@ mod tests {
     #[test]
     fn a_miss_at_the_solvers_noise_is_met_at_the_end() {
         let (f_lo, target) = (-0.00000000301639720812642, 0.258297870570);
-        assert_eq!(scale_floor(3, f_lo, target, true).unwrap(), Some(0.0));
-        assert!(scale_floor(3, -1e-3, target, true).is_err());
-        assert_eq!(scale_floor(3, -1e-3, target, false).unwrap(), Some(0.0));
-        assert_eq!(scale_floor(3, 1e-3, target, true).unwrap(), None);
+        assert!(floor_met(3, f_lo, target).is_ok());
+        assert!(floor_met(3, -1e-3, target).is_err());
+        assert!(floor_met(3, 1e-3, target).is_ok());
         // theta's band: an end within MET_REL of the target is the root, a wider miss an error
         let shifted = |by: f64| move |theta: f64| Ok(0.01 * (THETA_BAND.0 - theta) + by);
         assert_eq!(

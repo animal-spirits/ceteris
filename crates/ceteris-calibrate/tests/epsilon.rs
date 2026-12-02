@@ -629,6 +629,28 @@ fn a_target_above_the_zero_friction_share_is_infeasible_not_too_little_cost() {
     assert!(e.starts_with("epsilon "), "{e}");
 }
 
+/// #930: two classes made at s_c 0 with their groups at nu 0. The trial holds the other classes
+/// at scale 1, so a class at s_c 0 there misses its target by 1e-4 to 1e-3 until the class fit
+/// moves them; that miss is not infeasibility, and the fit at the true epsilon recovers the
+/// scales the data were made at.
+#[test]
+fn a_class_short_at_scale_zero_mid_fit_is_judged_at_the_settled_state() {
+    let w = world();
+    let (e0, truth) = (0.4, [1.0, 0.0, 1.0, 0.0, 1.0]);
+    let nu_group = [0.15, 0.6, 0.35, 0.0, 0.0];
+    let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &nu_group);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let fit =
+        epsilon::fit_epsilon_at(&w.inp, &t, e0, Limits::default(), None, &mut quiet()).unwrap();
+    for (c, (got, want)) in fit.trial.scale.iter().zip(truth).enumerate() {
+        assert!(
+            (got - want).abs() < 1e-3,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
+}
+
 /// d_0 is the smallest linked distance for every class (ADR 0412): a trial holds it, so every
 /// crossing has `D >= 1`, and targets made there come back.
 #[test]
