@@ -42,6 +42,12 @@ pub const THETA_GOOD: usize = 2;
 pub const THETA_BAND: (f64, f64) = (6.2, 20.9);
 /// theta_2 moves less than this between refits: settled.
 const THETA_SETTLE: f64 = 1e-4;
+
+/// Whether a fit's theta_2 `fitted` is the inputs' `inputs` to within the fit's own settling,
+/// so a calibration at the inputs' theta_2 is the one the fit made.
+pub fn theta_matches(fitted: f64, inputs: f64) -> bool {
+    (fitted - inputs).abs() <= THETA_SETTLE
+}
 const THETA_TOL: f64 = 1e-6;
 const THETA_ROUNDS: usize = 100;
 /// The residual read at a theta whose Sinkhorn has no balanced scaling: far below any share miss.
@@ -1635,6 +1641,17 @@ mod row_members_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fit's theta_2 within its settling of the inputs' is the inputs' (calibrated as it
+    /// stands); one further off is a theta_2 the run does not take.
+    #[test]
+    fn a_fit_theta_within_its_settling_is_the_inputs_theta() {
+        let inputs = ceteris_trade::params::GOOD2_THETA_FITTED;
+        assert!(theta_matches(inputs, inputs));
+        assert!(theta_matches(inputs + 0.5 * THETA_SETTLE, inputs));
+        assert!(!theta_matches(inputs + 2.0 * THETA_SETTLE, inputs));
+        assert!(!theta_matches(9.27, inputs));
+    }
 
     #[test]
     fn an_unbalanced_theta_probe_is_past_the_root() {

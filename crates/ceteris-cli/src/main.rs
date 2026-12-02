@@ -1314,13 +1314,9 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                     // the tables' static digest holds P01 at the inputs' theta: a fit made at
                     // another theta_2 belongs to other inputs
                     if let Some(t) = fit.theta2
-                        && t != inp.theta[epsilon::THETA_GOOD]
+                        && !epsilon::theta_matches(t, inp.theta[epsilon::THETA_GOOD])
                     {
-                        return Err(format!(
-                            "{}: fitted theta_2 {t} is not the inputs' {}; export the pack at it (TradeParams::fitted)",
-                            file.display(),
-                            inp.theta[epsilon::THETA_GOOD]
-                        ));
+                        return Err(theta_moved(file, t, inp.theta[epsilon::THETA_GOOD]));
                     }
                     let epsilon::FitFile {
                         epsilon,
@@ -1358,6 +1354,19 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                          epsilon scale {:?}",
                         t.epsilon, fit.evaluations, t.pooled, fit.data_pooled, t.scale
                     );
+                    // kept before anything else can fail, so the steady state can be solved again
+                    // from it with --epsilon-from instead of a second fit
+                    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+                    let file = out.join("epsilon.json");
+                    std::fs::write(&file, fit.json().pretty())
+                        .map_err(|e| format!("{}: {e}", file.display()))?;
+                    println!("wrote {}", file.display());
+                    // the tables' static digest holds P01 at the inputs' theta_2, which the run
+                    // takes (TradeParams::fitted): nu and s_c fitted at another theta_2 would be
+                    // solved at a theta the run does not use
+                    if !epsilon::theta_matches(t.theta2, inp.theta[epsilon::THETA_GOOD]) {
+                        return Err(theta_moved(&file, t.theta2, inp.theta[epsilon::THETA_GOOD]));
+                    }
                     (
                         t.epsilon,
                         t.ln_d0.clone(),
@@ -1424,6 +1433,16 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     println!("{}", summary::summary(&inp, &s).pretty());
     println!("wrote {}", out.display());
     Ok(ExitCode::SUCCESS)
+}
+
+/// The refusal of a fit in `file` whose theta_2 is not the inputs' own.
+fn theta_moved(file: &Path, fitted: f64, inputs: f64) -> String {
+    format!(
+        "{}: fitted theta_2 {fitted} is not the inputs' {inputs}; set GOOD2_THETA_FITTED to it, \
+         then calibrate again with --epsilon-from {} (scripts/flagship.sh resume)",
+        file.display(),
+        file.display()
+    )
 }
 
 /// The dark distance cost of ADR 0272 fitted to the data's pooled distance coefficient, the

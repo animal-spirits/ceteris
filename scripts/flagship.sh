@@ -7,6 +7,11 @@
 #   scripts/flagship.sh status         latest run's state and result
 #   scripts/flagship.sh rescore [RUN]  export, H2, benchmark and score again on a finished run's
 #                                      calibrated pack at the checked-out commit (default: latest run)
+#   scripts/flagship.sh resume [RUN]   the steady state onward from the run's saved epsilon fit, at
+#                                      the checked-out commit: after a refusal of the fitted theta_2
+#                                      (set GOOD2_THETA_FITTED to it first) or a failure past the fit
+# The epsilon fit (hours) and the steady state are two steps: the fit is saved in RUN/fit before
+# the steady state is solved, so nothing after it costs a second fit.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -25,13 +30,14 @@ fi
 if [ "${1:-}" != --detached ]; then
   [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "dirty tree: commit or stash first" >&2; exit 2; }
   [ -z "$(find data/cache -type l 2>/dev/null)" ] || { echo "symlinks in data/cache" >&2; exit 2; }
-  if [ "${1:-}" = rescore ]; then
-    mode=rescore
+  if [ "${1:-}" = rescore ] || [ "${1:-}" = resume ]; then
+    mode=$1
     run=${2:-$(ls -td "$logs"/run-* 2>/dev/null | head -1 || true)}
-    [ -n "$run" ] && [ -d "$run/pack" ] && [ -f "$run/exit" ] || { echo "no finished run to rescore" >&2; exit 2; }
+    [ -n "$run" ] && [ -d "$run/pack" ] && [ -f "$run/exit" ] || { echo "no finished run to $mode" >&2; exit 2; }
+    [ "$mode" = rescore ] || [ -f "$run/fit/epsilon.json" ] || { echo "no saved fit in $run/fit" >&2; exit 2; }
     run=$(cd "$run" && pwd) src=$run/pack
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
-    for f in run.log h2.log benchmark.log radius.log result.md exit; do
+    for f in run.log econ.log calibrate.log export.log h2.log benchmark.log radius.log result.md exit; do
       [ -f "$run/$f" ] && mv "$run/$f" "$run/$f.$stamp"
     done
   else
@@ -92,12 +98,25 @@ if [ "$mode" = full ]; then
   step econ "$bin" pack build --econ-only --pack "$pack"
   cache=$HOME/ceteris-fit-cache/$(git rev-parse 'HEAD^{tree}')
   mkdir -p "$cache"
-  step calibrate "$bin" calibrate --pack "$pack" --fit-cache "$cache" --out "$run/calib"
+  # FLAGSHIP_SEED_CACHE=DIR starts an empty cache from an earlier revision's trials, for changes
+  # known to leave every completed trial bit for bit the same: the trial key covers the inputs,
+  # targets and limits, not the code (fit_cache.rs)
+  if [ -n "${FLAGSHIP_SEED_CACHE:-}" ] && [ -z "$(ls -A "$cache")" ]; then
+    cp -R "$FLAGSHIP_SEED_CACHE"/. "$cache"/
+    echo "fit cache seeded from $FLAGSHIP_SEED_CACHE: $(ls "$cache" | wc -l) trials"
+  fi
+  # preflight checks first, then the fit, saved as fit/epsilon.json
+  step fit "$bin" calibrate --pack "$pack" --fit-epsilon --fit-cache "$cache" --out "$run/fit"
+fi
+if [ "$mode" != rescore ]; then
+  [ "$mode" = full ] || step econ "$bin" pack build --econ-only --pack "$pack"
+  # refuses at once when the fitted theta_2 is not GOOD2_THETA_FITTED (then: set it, resume)
+  step calibrate "$bin" calibrate --pack "$pack" --epsilon-from "$run/fit/epsilon.json" --out "$run/calib"
   cp "$run"/calib/* "$pack/"
 else
   echo "rescore of $run: calibrated at $(head -1 "$(ls "$run"/run.log.* | head -1)")"
-  rm -rf "$run/export"
 fi
+rm -rf "$run/export"
 
 export CETERIS_PACK=$pack CETERIS_PACK_EXPORT=$run/export CETERIS_PRICE_ANCHOR=off
 step export "$bin" export --pack "$pack" --out "$CETERIS_PACK_EXPORT"
