@@ -20,6 +20,11 @@ Data licence terms that bind users and redistributors of the pack:
   commercial builds.
 - Global Flood Database, CC BY-NC 4.0: non-commercial. Not included in commercial builds.
 - Wittgenstein Centre human capital projections (IIASA), CC BY 4.0: attribution.
+- Global Energy Monitor Global Coal Mine, Oil and Gas Extraction, and Iron and Steel Trackers,
+  CC BY 4.0: attribution and a note that the data were modified. The pack carries province
+  aggregates derived from them, never the tracker files.
+- Global database of cement production assets (Tkachenko et al. 2023, Spatial Finance Initiative,
+  Dryad), CC0 1.0: no conditions; credited as a courtesy.
 - FAOSTAT and FAO GAEZ/GAUL, per FAO terms (FAOSTAT CC BY 4.0): attribution.
 - UN WPP, UN IMS, UNCTADstat, OCHA COD-AB, CC BY 3.0 IGO: attribution; the provider's
   endorsement is not implied.
