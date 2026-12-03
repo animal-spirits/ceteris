@@ -1,7 +1,8 @@
 //! EIA International Energy Statistics bulk file (`INTL.zip`, JSON lines): annual country coal,
 //! crude oil, dry gas and petroleum production and consumption in million tonnes of oil
 //! equivalent, the calibration source of the spec 07 energy rows (ADR 0357). Only EIA-collected
-//! series are read; aggregates (geography codes with `+`) and the world row are left out.
+//! series are read; aggregates (geography codes with `+`) and the world row are left out, except
+//! by [`world_production`], which reads the world row alone (the supply-shock sizes, #960).
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
@@ -12,6 +13,8 @@ use serde_json::Value;
 use super::{ByYear, WINDOW, YEAR, err, nearest_year, with_member};
 
 const UNIT: &str = "MTOE";
+/// The EIA's codes of the world total: `WORL` in the bulk files, `WLD` in older ones.
+const WORLD: [&str; 2] = ["WORL", "WLD"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Fuel {
@@ -38,6 +41,57 @@ fn series(product: &str, activity: &str) -> Option<(Fuel, Flow)> {
         ("26", "2") => (Fuel::Gas, Flow::Use),
         _ => return None,
     })
+}
+
+fn points(row: &Value) -> ByYear {
+    let mut values = ByYear::new();
+    for point in row["data"].as_array().into_iter().flatten() {
+        let (Some(year), Some(v)) = (
+            point[0].as_str().and_then(|y| y.parse::<i64>().ok()),
+            point[1].as_f64(),
+        ) else {
+            continue;
+        };
+        values.insert(year, v);
+    }
+    values
+}
+
+/// The world's yearly production of each fuel in MTOE (the world row of each production
+/// series), every year the file holds.
+pub fn world_production(path: &Path) -> Result<BTreeMap<Fuel, ByYear>, String> {
+    with_member(
+        path,
+        |n| n.ends_with("INTL.txt"),
+        |r| {
+            let mut out = BTreeMap::new();
+            for line in BufReader::new(r).lines() {
+                let line = line.map_err(|e| err(path, e))?;
+                if !line.contains("-MTOE.A\"") {
+                    continue;
+                }
+                let row: Value = serde_json::from_str(&line).map_err(|e| err(path, e))?;
+                let Some(id) = row["series_id"].as_str() else {
+                    continue;
+                };
+                let parts: Vec<&str> = id.strip_prefix("INTL.").unwrap_or(id).split('-').collect();
+                let [product, activity, country, unit] = parts[..] else {
+                    continue;
+                };
+                let unit = unit.strip_suffix(".A").unwrap_or(unit);
+                let Some((fuel, Flow::Production)) = series(product, activity) else {
+                    continue;
+                };
+                if unit == UNIT
+                    && WORLD.contains(&country)
+                    && out.insert(fuel, points(&row)).is_some()
+                {
+                    return Err(err(path, format!("two world rows of {fuel:?} production")));
+                }
+            }
+            Ok(out)
+        },
+    )
 }
 
 /// Nearest-year (within the window of 2000) MTOE by country (ISO 3166 alpha-3 or the EIA code of
@@ -69,16 +123,7 @@ pub fn read_intl(path: &Path) -> Result<BTreeMap<(String, Fuel, Flow), f64>, Str
                 if unit != UNIT || country == "WLD" || country.contains('+') {
                     continue;
                 }
-                let mut values = ByYear::new();
-                for point in row["data"].as_array().into_iter().flatten() {
-                    let (Some(year), Some(v)) = (
-                        point[0].as_str().and_then(|y| y.parse::<i64>().ok()),
-                        point[1].as_f64(),
-                    ) else {
-                        continue;
-                    };
-                    values.insert(year, v);
-                }
+                let values = points(&row);
                 if let Some(v) = nearest_year(&values, YEAR, WINDOW) {
                     out.insert((country.to_owned(), key.0, key.1), v);
                 }

@@ -12,6 +12,7 @@ pub mod leave_out;
 pub mod people;
 pub mod price_level;
 pub mod ras;
+pub mod shocks;
 pub mod tariffs;
 pub mod theta;
 pub mod transfers;

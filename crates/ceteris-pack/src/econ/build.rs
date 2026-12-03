@@ -15,7 +15,9 @@ use arrow_ipc::reader::FileReader;
 use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
-use super::{drift, factors, foreign, goods, icio, people, price_level, tariffs, transfers};
+use super::{
+    drift, factors, foreign, goods, icio, people, price_level, shocks, tariffs, transfers,
+};
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
 use crate::raster::geotiff;
@@ -31,7 +33,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 8] = [
+pub const TABLES: [&str; 9] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -40,6 +42,7 @@ pub const TABLES: [&str; 8] = [
     "econ_tariffs.arrow",
     "gateways.arrow",
     "econ_home_shares.arrow",
+    "econ_supply_shocks.arrow",
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -489,7 +492,9 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         tariffs_t,
         gateways_t,
         home_shares_t,
+        shocks_t,
     ] = TABLES;
+    let supply_shocks = shocks::shocks(cache)?;
     let tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
@@ -507,6 +512,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             home_shares_t,
             icio::home_share_columns(&codes, &home_use(&cache.join(icio::ICIO), YEAR)?, &iso)?,
         )?,
+        write(out, shocks_t, shocks::columns(&supply_shocks))?,
     ];
     Ok(BuildReport {
         tables,
@@ -519,6 +525,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             price_level::report(&levels, &screen),
             transfers::report(&imbalances, &codes, &pack_gdp),
             drift::report(&drifts, &codes),
+            shocks::report(&supply_shocks),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))

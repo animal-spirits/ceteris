@@ -407,6 +407,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0418 | [The price and wage criterion of the 12-tick check](0418-price-and-wage-criterion-of-the-12-tick-check.md) | accepted | ADR 0534 |
 | 0419 | [The rational-expectations storage switch](0419-rational-expectations-storage-switch.md) | accepted | ADRs 0535 to 0542 |
 | 0420 | [The E3 x10 ensemble's C1 band under one price clip](0420-e3-x10-ensemble-band-under-one-price-clip.md) | accepted | ADR 0545 |
+| 0421 | [The supply-shock table and the series behind each stored good's sigma](0421-supply-shock-table-and-series.md) | accepted | ADRs 0546 to 0548 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

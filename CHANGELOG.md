@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: supply-shock table of the stored goods (RFC 0421, #960)
+
+- The econ build writes `econ_supply_shocks.arrow`: for goods 0, 1, 2 and 5, sigma_g (P189) = sqrt(12) times the sd of log world production about a linear trend, 1980 to 1999, with the series measured and its source (ADRs 0546 to 0548). Good 0 is FAOSTAT world cereals, goods 1 and 2 EIA world oil plus gas and coal in MTOE, good 5 six USGS DS140 base metals at 2000 unit values. `pack subset` copies the table.
+- `fetch.toml`: the FAOSTAT crops and livestock file is required (it was optional); six DS140 workbooks are new manual entries, pinned at the first `pack fetch --record`. A pack build without them stops and names the file.
+
 ### BEHAVIOUR: one price clip of 0.3 for every good, wage clip P191 (RFC 0371, #723)
 
 - The price step clip `c_max` (P03c) is 0.3 log points a month for every good; P151, the storable goods' separate 0.3, is retired, and the wage step clip is the new `c_max_wage` (P191, 0.1) (ADR 0543, amends ADR 0106). With 0.1 on non-storable goods, a local good made from storable imported inputs could not raise its price as fast as its input cost, so after the border x10 shock its value added stayed negative and output stayed at 0. Border x10 on the CI pack now runs 120 ticks without a ledger panic and ends at 0.9904 of base output at base prices (main: panic in step 60); `x10_restart` (switch-on test, ADR 0544) runs in `scripts/pack-ci.sh`.
