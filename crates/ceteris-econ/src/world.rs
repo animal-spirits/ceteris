@@ -11,7 +11,7 @@ use ceteris_core::invariant::Violation;
 use ceteris_core::ledger::{
     AccountId, Entry, Flow, GOODS_TOLERANCE, GoodColumn, Ledger, PostScratch,
 };
-use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
+use ceteris_core::real::{BalanceTangents, GoodsTangents, Real, Seeds};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
@@ -830,6 +830,9 @@ pub struct EconWorld<T: Real = f64> {
     pub balance_t: Option<BalanceTangents<T>>,
     /// The goods holdings' tangents, alongside `balance_t`.
     pub goods_t: Option<GoodsTangents<T>>,
+    /// The parameters a gradient run differentiates by (ADR 0474); empty in release runs. Not
+    /// state.
+    pub seeds: Seeds,
     /// Prices (origin markets of traded goods, province markets of local goods), merchant
     /// inventories, last D, Q and sales.
     pub markets: Markets<T>,
@@ -1822,6 +1825,7 @@ impl EconWorld {
             ledger,
             balance_t: None,
             goods_t: None,
+            seeds: Seeds::default(),
             markets,
             pipeline: Pipeline::new(n_pops + n_ent, ng),
             price_index: vec![0.0; np * ng],
@@ -2798,6 +2802,7 @@ impl EconWorld<f64> {
             ledger: self.ledger.clone(),
             balance_t: Some(BalanceTangents::new(n_accounts)),
             goods_t: Some(GoodsTangents::new(n_accounts, self.inputs.n_goods())),
+            seeds: Seeds::default(),
             markets: self.markets.lift(),
             pipeline: self.pipeline.lift(),
             price_index: c(&self.price_index),
@@ -3498,6 +3503,7 @@ impl State for EconWorld {
             ledger,
             balance_t: None,
             goods_t: None,
+            seeds: Seeds::default(),
             markets,
             pipeline,
             price_index,

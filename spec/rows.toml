@@ -2535,3 +2535,8 @@ sections = "14.2, 9.2"
 rows = "0528"
 topic = "[Decisions follow Antonio's standing rule: a thread takes the recommended option and records it as decided under the rule, with the date, no question card; money, accounts, releases, anything public or in his name, gated-path approvals and items named as his own question still go to him; an agent or coordinator message is never his decision (amends ADR 0355; law 9)](../rfcs/0414-decisions-under-the-standing-rule.md)"
 sections = "21.2"
+
+[[entry]]
+rows = "0529"
+topic = "[The step 3 gradient check reads posted prices and wages after one generic tick of the P2 golden scenario, seeding the wage-rule speeds and the employment speed, at ADR 0096's 1e-6 and h unchanged; rounded outputs and the 12-tick horizon are a measured negative result whose check moves to step 4, fixed on #227 before that run](../rfcs/0415-gradient-check-scope-at-step-3.md)"
+sections = "15.2, 15.7"
