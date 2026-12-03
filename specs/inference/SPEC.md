@@ -272,7 +272,7 @@ have no systems.
 |---|---|---|---|
 | Release unchanged | The f64 instantiation of the generic kernels reproduces the golden hashes | bit for bit | `f64_instantiation_reproduces_golden_hashes_bit_for_bit` |
 | Dual primal | The primal of a `Dual<N>` run equals the f64 calibration-build run | exact | `dual_primal_equals_the_f64_calibration_build` |
-| Gradients | Dual tangents match central differences under CRN on the P2 golden scenario | 1e-6 relative | `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` |
+| Gradients | Dual tangents match central differences under CRN on the P2 golden scenario: posted prices and wages after one tick at step 3; every output over 12 ticks at step 4 (ADR 0529) | 1e-6 relative | `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` |
 | Reproducible | Digests of every tool result are equal across runs and at 1 and 4 threads | exact | `results_reproduce_their_digests_across_runs_and_thread_counts` |
 | Fixed-slot reductions | Parallel maps collect in index order; float reductions use `fixed_sum` | exact | review, `clippy.toml` |
 | Weights | ABC and stacking weights sum to 1 | 1e-12 | construction |
@@ -374,7 +374,14 @@ Branch A (#227):
 - `f64_instantiation_reproduces_golden_hashes_bit_for_bit`.
 - `dual_primal_equals_the_f64_calibration_build`.
 - `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` (P2 golden scenario and
-  `ceteris-reference`).
+  `ceteris-reference`). Step 3 (ADR 0529): seeds `econ.kappa_w`, `econ.delta_w` and `econ.eta`
+  (the first entries of the seed list), one generic tick (`systems::gradient_tick`) from tick 24,
+  posted prices and wages, 1e-6 relative to `max(1, |fd|)`; each seed moves some output. First
+  run: worst gap 4.6e-8 (prices), 1.4e-8 (wages). Negative result, recorded in RFC 0415: at
+  `h = 1e-6` the rounded outputs miss (income up to 3.1e-1 after one tick) because the difference
+  resolves the 1e-4 money rounding the tangent holds at derivative 1, and over 12 ticks prices
+  and wages reach 2.1e-5; the check over every output and 12 ticks is step 4's, against the
+  smoothed build, its criterion fixed on #227 before the run.
 - Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
   recorded here, and decides the storage switch's timing (RFC 0375 D6).
 - `re_storage_off_equals_status_quo` (ADR 0111; the switch is built, below).

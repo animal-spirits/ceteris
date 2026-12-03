@@ -122,6 +122,36 @@ pub fn schedule() -> Schedule<EconWorld> {
     ])
 }
 
+/// Systems 201 to 209 of tick `tick` in a gradient run (ADR 0475): the release schedule's E0 to
+/// E4 in its order, T4 by [`reprice_rule`] (the price anchor is off in a lifted world). The
+/// mechanisms [`EconWorld::lift`] refuses are off, so their systems do nothing, and system 210
+/// only checks; a release world run through this equals the schedule bit for bit.
+pub fn gradient_tick<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>, tick: u32) {
+    // the f64 world's `State::begin_tick`
+    w.ledger.track(&[
+        crate::world::WAGE,
+        crate::world::DIVIDEND,
+        crate::world::REBATE,
+    ]);
+    w.ledger.begin_tick();
+    w.clear_income();
+    w.scratch.flows.advance();
+    w.advance_kernel();
+    drift(w, tick);
+    deliver(w);
+    labour(w);
+    crate::channels::after_labour(w, tick);
+    produce(w);
+    demand(w);
+    source(w);
+    clear(w);
+    dispatch(w);
+    pay_sales(w);
+    reprice_rule(w);
+    crate::channels::after_reprice(w, tick);
+    distribute(w, tick);
+}
+
 /// Each country's multipliers of A and L0 at `tick` from the initial drift (ADR 0103, S23 and
 /// P153): with fade(t) = 1 - 2^(-t / h), t = tick / 12 years, ln alpha = g_A h / ln 2 fade(t)
 /// (TFP growing at g_A 2^(-t / h)) and ln phi = f fade(t) (the fixed factor F closing its log gap
@@ -383,6 +413,13 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let world = &*w;
     let (inp, lay, params) = (&*w.inputs, &*w.layout, &w.params);
     let (c_max, gain_share) = (w.trade.c_max, w.trade.gain_share);
+    // the wage rule's speeds and the employment speed, through the seed list (ADR 0474)
+    let seed = |name: &str, v: f64| w.seeds.param::<T>(name, v);
+    let (kappa_w, delta_w, eta) = (
+        seed("econ.kappa_w", params.kappa_w),
+        seed("econ.delta_w", params.delta_w),
+        seed("econ.eta", params.eta),
+    );
     let r = rho(T::cst(params.sigma_fl));
     let (price, wage, prev) = (&w.markets.price, &w.wage, &w.employment);
     let (index, pi) = (&w.price_index, w.expected_inflation);
@@ -492,15 +529,14 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 let kappa_w = if params.kappa_w * slope > 2.0 * gain_share {
                     c(2.0 * gain_share / slope)
                 } else {
-                    c(params.kappa_w)
+                    kappa_w
                 };
                 let clipped = (kappa_w.value() * (excess.value() + u_star)).abs() > c_max;
-                let delta_w = c(params.delta_w);
                 let w1 = wage_step_at(w0, excess, c(u_star), pi, kappa_w, delta_w, c_max);
                 (w1, t, clipped)
             };
             let mut l = vec![c(0.0); t.len()];
-            allocate(&t, &prev[ents.clone()], c(params.eta), c(supply), &mut l);
+            allocate(&t, &prev[ents.clone()], eta, c(supply), &mut l);
             // the wage the targets were set at
             let wt = if params.frictionless { w1 } else { w0 };
             let free: Vec<T> = ents
@@ -525,7 +561,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 .collect();
             let notional = if short.iter().any(|&s| s != 0) {
                 let mut n = vec![c(0.0); t.len()];
-                allocate(&free, &prev[ents], c(params.eta), c(supply), &mut n);
+                allocate(&free, &prev[ents], eta, c(supply), &mut n);
                 n
             } else {
                 l.clone()
@@ -3991,6 +4027,185 @@ mod tests {
                 }
             }
             assert!(moved[0] > 0 && moved[1] > 0, "{moved:?}");
+        }
+    }
+
+    /// The P2 golden world after tick 24 and the number of the tick that follows.
+    fn p2_at_24() -> (EconWorld, u32) {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        let mut sim = EconWorld::sim(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        (sim.world().clone(), sim.tick())
+    }
+
+    /// The outputs a gradient check reads: posted prices, wages, employment, employed labour,
+    /// output, sales and pops' income.
+    fn outputs<T: Real>(w: &EconWorld<T>) -> Vec<T> {
+        [
+            &w.markets.price,
+            &w.wage,
+            &w.employment,
+            &w.employed,
+            &w.output,
+            &w.sales,
+            &w.income,
+        ]
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect()
+    }
+
+    /// Posted prices and wages, the outputs no rounding reaches within a tick.
+    fn prices_and_wages<T: Real>(w: &EconWorld<T>) -> Vec<T> {
+        w.markets.price.iter().chain(&w.wage).copied().collect()
+    }
+
+    /// The seeded parameters of the P2 gradient checks (ADR 0474) and their values in `w`.
+    const SEEDED: [&str; 3] = ["econ.kappa_w", "econ.delta_w", "econ.eta"];
+
+    fn seeded_values(w: &EconWorld) -> [f64; 3] {
+        [w.params.kappa_w, w.params.delta_w, w.params.eta]
+    }
+
+    /// `w` with the seeded parameters at `theta`, run through `ticks` gradient ticks from
+    /// `tick`.
+    fn run_at(w: &EconWorld, tick: u32, ticks: u32, theta: [f64; 3]) -> EconWorld {
+        let mut f = w.clone();
+        (f.params.kappa_w, f.params.delta_w, f.params.eta) = (theta[0], theta[1], theta[2]);
+        for k in 0..ticks {
+            gradient_tick(&mut f, tick + k);
+        }
+        f
+    }
+
+    /// `w` lifted with the seeded parameters in slots 0 to 2, run through `ticks` gradient
+    /// ticks from `tick`.
+    fn run_dual(w: &EconWorld, tick: u32, ticks: u32) -> EconWorld<ceteris_core::real::Dual<3>> {
+        use ceteris_core::real::Seeds;
+        let mut d = w.lift();
+        d.seeds = Seeds::new(SEEDED.iter().map(|s| s.to_string()).collect());
+        for k in 0..ticks {
+            gradient_tick(&mut d, tick + k);
+        }
+        d
+    }
+
+    /// Twelve gradient ticks of the P2 golden world from tick 24 (ADR 0096, RFC 0392): run in
+    /// `f64` they equal the release schedule bit for bit, ledger included, and the `Dual<3>`
+    /// run with the wage-rule speeds and the employment speed seeded has those values as its
+    /// primal.
+    #[test]
+    fn dual_primal_equals_the_f64_calibration_build() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        let mut sim = EconWorld::sim(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let (w, tick) = (sim.world().clone(), sim.tick());
+        sim.run_until(36).unwrap_or_else(|v| panic!("{v}"));
+        let release = sim.world();
+        let f = run_at(&w, tick, 12, seeded_values(&w));
+        let d = run_dual(&w, tick, 12);
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&outputs(&f)), bits(&outputs(release)));
+        assert_eq!(f.ledger, release.ledger);
+        let primal: Vec<f64> = outputs(&d).iter().map(|x| x.v).collect();
+        assert_eq!(bits(&primal), bits(&outputs(release)));
+        assert_eq!(d.ledger, release.ledger);
+    }
+
+    /// RFC 0415 D1: from tick 24 of the P2 golden world, one gradient tick (E0 to E4) with the
+    /// wage-rule speeds and the employment speed seeded; the tangents of every posted price and
+    /// wage match central differences under common random numbers (the same world, cloned)
+    /// with h = 1e-6 max(1, |theta_j|), to 1e-6 relative to max(1, |fd|) (ADR 0096). Each seed
+    /// moves some price or wage.
+    #[test]
+    fn dual_gradients_match_central_finite_differences_under_crn_to_1e_6() {
+        let (w, tick) = p2_at_24();
+        let base = seeded_values(&w);
+        let d = run_dual(&w, tick, 1);
+        let dual = prices_and_wages(&d);
+        for j in 0..3 {
+            let h = 1e-6 * base[j].abs().max(1.0);
+            let (mut up, mut down) = (base, base);
+            up[j] += h;
+            down[j] -= h;
+            let up = prices_and_wages(&run_at(&w, tick, 1, up));
+            let down = prices_and_wages(&run_at(&w, tick, 1, down));
+            let mut moved = 0;
+            for (i, x) in dual.iter().enumerate() {
+                let fd = (up[i] - down[i]) / (2.0 * h);
+                assert!(
+                    (x.d[j] - fd).abs() <= 1e-6 * fd.abs().max(1.0),
+                    "{} output {i}: dual {} fd {fd}",
+                    SEEDED[j],
+                    x.d[j]
+                );
+                moved += usize::from(x.d[j] != 0.0);
+            }
+            assert!(moved > 0, "{} moves no price or wage", SEEDED[j]);
+        }
+    }
+
+    /// RFC 0415's measurement, run by hand (`--ignored --nocapture`): the largest gap between
+    /// tangents and central differences per output block (prices, wages, employment, employed,
+    /// output, sales, income) after 1, 3 and 12 gradient ticks, at three steps. Gaps that
+    /// shrink tenfold with each tenfold step are the differences resolving the ledger's and
+    /// the floors' rounding, which the tangents hold at derivative 1 (ADR 0473).
+    #[test]
+    #[ignore]
+    fn full_tick_gradient_gaps() {
+        let (w, tick) = p2_at_24();
+        let base = seeded_values(&w);
+        let lens = [
+            w.markets.price.len(),
+            w.wage.len(),
+            w.employment.len(),
+            w.employed.len(),
+            w.output.len(),
+            w.sales.len(),
+            w.income.len(),
+        ];
+        for ticks in [1u32, 3, 12] {
+            let dual = outputs(&run_dual(&w, tick, ticks));
+            for j in 0..3 {
+                for rel in [1e-6, 1e-5, 1e-4] {
+                    let h = rel * base[j].abs().max(1.0);
+                    let (mut up, mut down) = (base, base);
+                    up[j] += h;
+                    down[j] -= h;
+                    let up = outputs(&run_at(&w, tick, ticks, up));
+                    let down = outputs(&run_at(&w, tick, ticks, down));
+                    let mut start = 0;
+                    let gaps: Vec<String> = lens
+                        .iter()
+                        .map(|&n| {
+                            let gap = (start..start + n).fold(0.0f64, |m, i| {
+                                let fd = (up[i] - down[i]) / (2.0 * h);
+                                m.max((dual[i].d[j] - fd).abs() / fd.abs().max(1.0))
+                            });
+                            start += n;
+                            format!("{gap:.1e}")
+                        })
+                        .collect();
+                    eprintln!("{ticks} {} {rel:e}: {}", SEEDED[j], gaps.join(" "));
+                }
+            }
         }
     }
 }

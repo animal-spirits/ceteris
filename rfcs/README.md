@@ -401,6 +401,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0412 | [Skill groups and sector switching: acceptance and landing](0412-skill-groups-and-sector-switching-landing.md) | accepted | ADR 0519, ADR 0520, ADR 0521, ADR 0522, ADR 0523, ADR 0524 |
 | 0413 | [The country-to-currency table and the currency switches](0413-country-currency-table.md) | accepted | ADR 0525, ADR 0526, ADR 0527 |
 | 0414 | [Decisions under Antonio's standing rule](0414-decisions-under-the-standing-rule.md) | accepted | ADR 0528 |
+| 0415 | [The scope of the P2 gradient check at RFC 0392 step 3](0415-gradient-check-scope-at-step-3.md) | accepted | ADR 0529 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
