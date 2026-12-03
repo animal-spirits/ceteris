@@ -142,6 +142,10 @@ pub struct TradeParams {
     /// ADR 0338 money-anchored price rule (trade SPEC, Money-anchored rule); `None` is the
     /// aggregate rule as built, bit for bit.
     pub anchor: Option<PriceAnchor>,
+    /// The rational-expectations storage switch (ADR 0111, RFC 0419): `Some` replaces the
+    /// stored goods' adaptive target by Deaton and Laroque's policy ([`ReStorage`]); `None`, the
+    /// default, is the release rule. Encoded only when `Some`.
+    pub re_storage: Option<ReStorage>,
     /// P53 monthly adjustment rate of cross-border sourcing by theta class (ADR 0027), in
     /// (0, 1]. Each crossing's kernel moves toward its target in logs at this rate, so a
     /// permanent tariff change has the short-run elasticity rho theta in month one and theta
@@ -321,6 +325,30 @@ impl TradeParams {
                 self.storage_loss[g]
             ));
         }
+        if let Some(re) = &self.re_storage {
+            if re.sigma.len() != self.goods.n() {
+                return Err(format!(
+                    "the storage switch has {} shock sizes for {} goods",
+                    re.sigma.len(),
+                    self.goods.n()
+                ));
+            }
+            if !(re.normal_gain > 0.0 && re.normal_gain <= 1.0) {
+                return Err(format!(
+                    "the storage switch's normal-supply gain (P190) is {}, outside (0, 1]",
+                    re.normal_gain
+                ));
+            }
+            if let Some(g) = (0..self.goods.n())
+                .find(|&g| self.stores(g) && !(re.sigma[g] > 0.0 && re.sigma[g].is_finite()))
+            {
+                return Err(format!(
+                    "good {g} is stored under the storage switch with shock size (P189) {}; \
+                     the pack supplies it (#960)",
+                    re.sigma[g]
+                ));
+            }
+        }
         for g in (0..self.goods.n()).filter(|&g| self.stores(g)) {
             let carry = self.storage_cost[g] + self.storage_loss[g];
             for (name, x) in [
@@ -427,9 +455,27 @@ impl Default for TradeParams {
             convenience: vec![1.8, 13.0, 3.5, 0.0, 0.0, 3.5, 0.0, 0.0, 0.0, 0.0],
             storage_gain: 0.006,
             anchor: None,
+            re_storage: None,
             rho: [1.0; N_CLASSES],
         }
     }
+}
+
+/// The rational-expectations storage switch's parameters (RFC 0419).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReStorage {
+    /// P189 log sd sigma_g of the supply shock per tick of each good, used at the stored goods
+    /// (ADR 0536): sqrt(12) times the sd of log world production about a linear trend, annual
+    /// 1980 to 1999, from the pack (#960); agriculture's literature check 0.0727.
+    pub sigma: Vec<f64>,
+    /// P190 gain g_n of each stored market's normal supply per month (ADR 0538).
+    pub normal_gain: f64,
+}
+
+impl ReStorage {
+    /// P190's value, 2/13: mean age 5.5 months, that of a 12-month window (Gorton, Hayashi and
+    /// Rouwenhorst 2013).
+    pub const NORMAL_GAIN: f64 = 2.0 / 13.0;
 }
 
 /// Gains of the money-anchored price rule (ADR 0338).

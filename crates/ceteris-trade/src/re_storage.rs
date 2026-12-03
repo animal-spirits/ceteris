@@ -4,7 +4,7 @@
 //! storage loss `delta` and carrying cost `k` per tick as a share of the price. Competitive
 //! storers carry `I >= 0`, with `(1 + k) p = (1 - delta) E[p']` where `I > 0`.
 
-use ceteris_core::real::Real;
+use ceteris_core::real::{Dual, Real};
 use rayon::prelude::*;
 
 /// Points of the storage grid, Gauss-Hermite nodes, and the relative change of every grid price
@@ -214,9 +214,10 @@ impl Table {
     pub fn build(loss: f64, cost: f64, sigma: f64, e_lo: f64, e_hi: f64) -> Self {
         assert!(0.0 < e_lo && e_lo <= e_hi, "elasticities {e_lo} to {e_hi}");
         let (lo, hi) = (libm::log(e_lo), libm::log(e_hi));
-        let n = (((hi - lo) / libm::log(E_RATIO)).ceil() as usize).max(1) + 1;
-        let log_e: Vec<f64> = (0..n)
-            .map(|j| lo + (hi - lo) * j as f64 / (n - 1) as f64)
+        // one policy where every cell has the same elasticity
+        let steps = ((hi - lo) / libm::log(E_RATIO)).ceil() as usize;
+        let log_e: Vec<f64> = (0..=steps)
+            .map(|j| lo + (hi - lo) * j as f64 / steps.max(1) as f64)
             .collect();
         let policies = log_e
             .par_iter()
@@ -248,12 +249,42 @@ impl Table {
         let u = ((l - self.log_e[j]) / (self.log_e[j + 1] - self.log_e[j])).clamp(0.0, 1.0);
         self.policies[j].carry_at(x) * (1.0 - u) + self.policies[j + 1].carry_at(x) * u
     }
+
+    /// The deterministic steady state at elasticity `e` and storage loss `loss`: the fixed point
+    /// `x_n` of `x = 1 + (1 - delta) I(x)`, the carry-out `I_n` there and the slope `I'(x_n)`
+    /// of [`Table::carry_at`] (RFC 0419 D3, D7).
+    pub fn steady(&self, e: f64, loss: f64) -> Steady {
+        let mut x = 1.0;
+        for _ in 0..MAX_ITER {
+            let next = 1.0 + (1.0 - loss) * self.carry_at(e, x);
+            if (next - x).abs() <= 1e-15 * next {
+                let c = self.carry_at(e, Dual::<1>::seed(next, 0));
+                return Steady {
+                    x: next,
+                    carry: c.v,
+                    slope: c.d[0],
+                };
+            }
+            x = next;
+        }
+        panic!("elasticity {e}: no steady state");
+    }
+}
+
+/// A policy's deterministic steady state ([`Table::steady`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Steady {
+    /// x_n, availability in units of normal supply.
+    pub x: f64,
+    /// I_n, the carry-out at `x_n`.
+    pub carry: f64,
+    /// I'(x_n).
+    pub slope: f64,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ceteris_core::real::Dual;
 
     const SQRT_2: f64 = core::f64::consts::SQRT_2;
 

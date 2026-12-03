@@ -3,9 +3,9 @@
 //! `ceteris_calibrate::stability::storage_matrix`, against the toy market of agriculture run
 //! through `Markets::store`, `clear` and `reprice`.
 
-use ceteris_calibrate::stability::{Storage, storage_matrix};
+use ceteris_calibrate::stability::{ReSwitch, Storage, storage_matrix, storage_matrix_re};
 use ceteris_trade::goods::p2::N as N_GOODS;
-use ceteris_trade::{Goods, Markets, Rationing, TradeParams};
+use ceteris_trade::{Goods, Markets, Rationing, ReStorage, TradeParams};
 
 /// Agriculture, competitively stored (ADR 0091).
 const AG: usize = 0;
@@ -184,6 +184,125 @@ fn partial_adjustment_keeps_the_storage_loop() {
                     let up = toy_state(g, e, eta, eps, kappa, v, steps);
                     v[j] = -H;
                     let down = toy_state(g, e, eta, eps, kappa, v, steps);
+                    for i in 0..4 {
+                        let tangent = (up[i] - down[i]) / (2.0 * H);
+                        assert!(
+                            (tangent - power[i][j]).abs() < 1e-7,
+                            "good {g} E {e} eta {eta} ticks {steps} [{i}][{j}]: {tangent} map {}",
+                            power[i][j]
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Agriculture's shock a tick (ADR 0536), for the switch's tests.
+const SIGMA: f64 = 0.0727;
+
+/// The approved storage values with the rational-expectations switch (RFC 0419).
+fn re_params() -> TradeParams {
+    TradeParams {
+        re_storage: Some(ReStorage {
+            sigma: vec![SIGMA; N_GOODS],
+            normal_gain: ReStorage::NORMAL_GAIN,
+        }),
+        ..TradeParams::default().with_storage()
+    }
+}
+
+/// [`toy_state`] under the switch, the state (x, q_{t-1}, sigma, n), n = Q_bar / Q* - 1.
+fn toy_state_re(
+    g: usize,
+    e: f64,
+    eta: f64,
+    eps: f64,
+    kappa: f64,
+    v: [f64; 4],
+    steps: usize,
+) -> [f64; 4] {
+    let p = re_params();
+    let s_star = p.coverage[g];
+    let q_star = 1.0 + p.storage_loss[g] * s_star;
+    let mut m = Markets::new(1, &Goods::p2());
+    m.active = (0..N_GOODS).map(|k| k == g).collect();
+    m.supply[g] = q_star;
+    m.enable_re_storage(&p, &[e; N_GOODS]).unwrap();
+    m.re.as_mut().unwrap().normal[g] = q_star * (1.0 + v[3]);
+    m.price[g] = libm::exp(v[0]);
+    m.inventory[g] = s_star * (1.0 + v[2]);
+    let mut fill = vec![[1.0; 2]; N_GOODS];
+    let mut spoiled = vec![0.0; N_GOODS];
+    let mut q = v[1];
+    for _ in 0..steps {
+        let x = libm::log(m.price[g]);
+        q = (1.0 - eta) * q + eta * eps * x;
+        m.supply[g] = q_star * libm::exp(q);
+        m.demand_int[g] = 0.0;
+        m.demand_hh[g] = libm::exp(-e * x);
+        m.store(&p, &mut spoiled);
+        m.clear(Rationing::Proportional, &mut fill);
+        m.reprice(&p, &[kappa; N_GOODS], &[p.kappa2; N_GOODS], 0.0);
+    }
+    [
+        libm::log(m.price[g]),
+        q,
+        m.inventory[g] / s_star - 1.0,
+        m.re.as_ref().unwrap().normal[g] / q_star - 1.0,
+    ]
+}
+
+/// ADR 0541: under the switch the toy market's tangent map over 1 and 5 ticks, by central
+/// differences, equals [`storage_matrix_re`] and its fifth power to 1e-7 for each stored good,
+/// at elasticities where the speculative stock is positive (E 0.6) and none (E 8.68, I' = 0,
+/// where it is the release map without its expectation row).
+#[test]
+fn switch_tangent_is_the_storage_loop_under_it() {
+    const H: f64 = 1e-6;
+    let p = re_params();
+    for g in [0, 1, 2, 5] {
+        let st = Storage {
+            delta: p.storage_loss[g],
+            cost: p.storage_cost[g],
+            zeta: p.convenience[g],
+            psi: p.speculation[g],
+            gain: p.storage_gain,
+        };
+        for (e, eta, eps, kappa) in [(0.6, 0.3, 2.61, 0.05), (8.68, 1.0, 1.5, 0.03)] {
+            let mut probe = Markets::new(1, &Goods::p2());
+            probe.active = (0..N_GOODS).map(|k| k == g).collect();
+            probe.supply[g] = 1.0;
+            probe.enable_re_storage(&p, &[e; N_GOODS]).unwrap();
+            let steady = probe.re.unwrap().cells[g].as_ref().unwrap().steady;
+            let re = ReSwitch {
+                steady,
+                normal_gain: ReStorage::NORMAL_GAIN,
+            };
+            let m = storage_matrix_re(e, eta, eps, p.coverage[g], kappa, st, re);
+            if steady.slope == 0.0 {
+                let release = storage_matrix(e, eta, eps, p.coverage[g], kappa, st);
+                for i in 0..3 {
+                    for j in 0..3 {
+                        assert!((m[i][j] - release[i][j]).abs() < 1e-15, "[{i}][{j}]");
+                    }
+                }
+            }
+            let mut power = m;
+            for steps in [1, 5] {
+                if steps == 5 {
+                    for _ in 1..5 {
+                        power = std::array::from_fn(|i| {
+                            std::array::from_fn(|j| (0..4).map(|k| power[i][k] * m[k][j]).sum())
+                        });
+                    }
+                }
+                for j in 0..4 {
+                    let mut v = [0.0; 4];
+                    v[j] = H;
+                    let up = toy_state_re(g, e, eta, eps, kappa, v, steps);
+                    v[j] = -H;
+                    let down = toy_state_re(g, e, eta, eps, kappa, v, steps);
                     for i in 0..4 {
                         let tangent = (up[i] - down[i]) / (2.0 * H);
                         assert!(

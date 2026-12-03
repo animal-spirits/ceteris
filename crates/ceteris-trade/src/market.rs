@@ -10,11 +10,14 @@
 //! capacity, a local cell anyone in the province buys. Prices of inactive cells are not read;
 //! `clear`, `clear_local` and `reprice` skip inactive cells.
 
+use std::sync::Arc;
+
 use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder};
 
 use crate::goods::Goods;
 use crate::params::{PriceAnchor, TradeParams};
+use crate::re_storage::{Steady, Table};
 
 /// Q_floor as a fraction of the good's world mean Q over active cells.
 const Q_FLOOR_FRACTION: f64 = 1e-9;
@@ -160,6 +163,31 @@ pub struct Markets<T = f64> {
     /// step clips are soft clamps and the `Priority` and `Mixed` fills soft ([`Rationing::fill_soft`]); `None` in
     /// release builds. Not state: never encoded, `None` on decode.
     pub smooth: Option<f64>,
+    /// The rational-expectations storage switch at the stored goods' origin markets (RFC 0419),
+    /// set by [`Markets::enable_re_storage`]; `None` without the switch. Its normal supply is
+    /// state that [`Encode`] leaves to the caller, written only under the switch.
+    pub re: Option<ReMarkets<T>>,
+}
+
+/// The rational-expectations storage switch at each market (RFC 0419).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReMarkets<T = f64> {
+    /// Q_bar, each stored market's normal supply (ADR 0538); state, 0 at other cells and at a
+    /// stored market before its first supply (a data-state start), which starts it there.
+    pub normal: Vec<T>,
+    /// Each cell's policy, `None` where the cell holds no competitive stock; not state.
+    pub cells: Vec<Option<CellPolicy>>,
+}
+
+/// One stored market's policy under the switch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellPolicy {
+    /// E_cell, the elasticity the policy is read at.
+    pub elasticity: f64,
+    /// The policy's deterministic steady state at E_cell.
+    pub steady: Steady,
+    /// The good's policies over E (ADR 0539).
+    pub table: Arc<Table>,
 }
 
 impl<T: Real> Markets<T> {
@@ -181,7 +209,72 @@ impl<T: Real> Markets<T> {
             expectation: vec![T::cst(0.0); n],
             storage: vec![T::cst(0.0); n],
             smooth: None,
+            re: None,
         }
+    }
+
+    /// Turns the rational-expectations storage switch on (RFC 0419): for each good
+    /// [`TradeParams::stores`], the good's policies over the elasticities `elasticity[i]` of its
+    /// active origin markets ([`Table::build`], ADR 0539), each market's steady state there, and
+    /// its normal supply started at this `supply`, the steady supply (at a data-state start, 0
+    /// until [`Markets::store`] sees the first). Refuses a switch without
+    /// parameters, an active stored market without a positive elasticity, and one whose
+    /// speculative steady stock exceeds its cover, s rho < I_n (ADR 0537).
+    pub fn enable_re_storage(&mut self, p: &TradeParams, elasticity: &[f64]) -> Result<(), String> {
+        let re = p
+            .re_storage
+            .as_ref()
+            .ok_or("the storage switch has no parameters")?;
+        assert_eq!(elasticity.len(), self.price.len());
+        let ng = self.n_goods;
+        let mut cells = vec![None; self.price.len()];
+        for g in (0..ng).filter(|&g| p.stores(g)) {
+            let stored: Vec<usize> = (g..self.price.len())
+                .step_by(ng)
+                .filter(|&i| self.active[i])
+                .collect();
+            if let Some(&i) = stored
+                .iter()
+                .find(|&&i| !(elasticity[i] > 0.0 && elasticity[i].is_finite()))
+            {
+                return Err(format!(
+                    "market {i} of stored good {g} has elasticity {}: the storage switch reads \
+                     the calibration's elasticities",
+                    elasticity[i]
+                ));
+            }
+            let Some((lo, hi)) = stored.iter().fold(None, |r: Option<(f64, f64)>, &i| {
+                let e = elasticity[i];
+                Some(r.map_or((e, e), |(lo, hi)| (lo.min(e), hi.max(e))))
+            }) else {
+                continue;
+            };
+            let (loss, cover) = (p.storage_loss[g], p.coverage[g]);
+            let table = Arc::new(Table::build(loss, p.storage_cost[g], re.sigma[g], lo, hi));
+            for i in stored {
+                let steady = table.steady(elasticity[i], loss);
+                if cover / (1.0 + loss * cover) < steady.carry {
+                    return Err(format!(
+                        "market {i} of good {g}: the speculative steady stock {} exceeds the \
+                         cover s rho {}",
+                        steady.carry,
+                        cover / (1.0 + loss * cover)
+                    ));
+                }
+                cells[i] = Some(CellPolicy {
+                    elasticity: elasticity[i],
+                    steady,
+                    table: Arc::clone(&table),
+                });
+            }
+        }
+        let normal = cells
+            .iter()
+            .zip(&self.supply)
+            .map(|(c, &q)| if c.is_some() { q } else { T::cst(0.0) })
+            .collect();
+        self.re = Some(ReMarkets { normal, cells });
+        Ok(())
     }
 
     pub fn n_provinces(&self) -> usize {
@@ -220,7 +313,9 @@ impl<T: Real> Markets<T> {
     /// every other cell) for the caller to destroy in the ledger, and the merchants' order
     /// b = max(delta S + lambda (S* - S), -(1 - delta) S) goes to `storage`: partial adjustment
     /// (ADR 0280) at [`TradeParams::storage_adjustment`] toward [`TradeParams::storage_target`]
-    /// at D = `demand_int + demand_hh` and the cell's expectation. `reprice` reads it.
+    /// at D = `demand_int + demand_hh` and the cell's expectation, or under the storage switch
+    /// toward the policy's target (RFC 0419 D3), which then moves the normal supply.
+    /// `reprice` reads it.
     pub fn store(&mut self, p: &TradeParams, spoiled: &mut [T]) {
         assert_eq!(spoiled.len(), self.price.len());
         spoiled.fill(T::cst(0.0));
@@ -232,9 +327,31 @@ impl<T: Real> Markets<T> {
             let s = self.inventory[i];
             let d = self.demand_int[i] + self.demand_hh[i];
             let loss = T::cst(p.storage_loss[g]) * s;
-            let order = loss
-                + T::cst(p.storage_adjustment(g))
-                    * (p.storage_target(g, d, self.expectation[i]) - s);
+            let target = match &mut self.re {
+                Some(re) => {
+                    if re.normal[i].value() == 0.0 {
+                        re.normal[i] = self.supply[i];
+                    }
+                    let gain = p
+                        .re_storage
+                        .as_ref()
+                        .expect("switch parameters")
+                        .normal_gain;
+                    let target = re_target(
+                        p,
+                        g,
+                        re.cells[i].as_ref(),
+                        s,
+                        d,
+                        self.supply[i],
+                        re.normal[i],
+                    );
+                    re.normal[i] = re.normal[i] + T::cst(gain) * (self.supply[i] - re.normal[i]);
+                    target
+                }
+                None => p.storage_target(g, d, self.expectation[i]),
+            };
+            let order = loss + T::cst(p.storage_adjustment(g)) * (target - s);
             *spoil = loss;
             self.inventory[i] = s - loss;
             self.storage[i] = order.max(-self.inventory[i]);
@@ -348,7 +465,7 @@ impl<T: Real> Markets<T> {
                 self.clip_ticks[i] += 1;
             }
             self.price[i] = self.price[i] * step.exp();
-            if p.stores(g) {
+            if p.stores(g) && self.re.is_none() {
                 let pi = self.expectation[i];
                 self.expectation[i] = pi + T::cst(p.storage_gain) * (step - pi);
             }
@@ -418,12 +535,42 @@ impl<T: Real> Markets<T> {
             }
             let step = gap.clip(c_max, self.smooth);
             self.price[i] = self.price[i] * step.exp();
-            if p.stores(g) {
+            if p.stores(g) && self.re.is_none() {
                 let pi = self.expectation[i];
                 self.expectation[i] = pi + T::cst(p.storage_gain) * (step - pi);
             }
         }
     }
+}
+
+/// The target stock of a stored market under the storage switch (RFC 0419 D3, ADR 0537), from
+/// stock `s` before its loss, orders `d`, supply `q` and normal supply `normal`: the working stock
+/// w = (s_g D - Q_bar I_n) / (1 - delta I_n), normal net supply N = Q_bar - delta w, availability
+/// x_hat = ((1 - delta) S + Q - w) / N and T = w + N I(x_hat), so T = s_g D at the steady state;
+/// floored at 0, and w where N is not positive (a market without supply). `policy` is `None`
+/// only at an inactive market, whose target is 0.
+fn re_target<T: Real>(
+    p: &TradeParams,
+    g: usize,
+    policy: Option<&CellPolicy>,
+    s: T,
+    d: T,
+    q: T,
+    normal: T,
+) -> T {
+    let Some(c) = policy else {
+        return T::cst(0.0);
+    };
+    let (loss, i_n) = (p.storage_loss[g], c.steady.carry);
+    let w = (T::cst(p.coverage[g]) * d - normal * T::cst(i_n)) / T::cst(1.0 - loss * i_n);
+    let n = normal - T::cst(loss) * w;
+    let target = if n.value() > 0.0 {
+        let x = (T::cst(1.0 - loss) * s + q - w) / n;
+        w + n * c.table.carry_at(c.elasticity, x)
+    } else {
+        w
+    };
+    target.max(T::cst(0.0))
 }
 
 impl Encode for Markets<f64> {
@@ -461,6 +608,10 @@ impl Markets<f64> {
             expectation: c(&self.expectation),
             storage: c(&self.storage),
             smooth: self.smooth,
+            re: self.re.as_ref().map(|re| ReMarkets {
+                normal: c(&re.normal),
+                cells: re.cells.clone(),
+            }),
         }
     }
 
@@ -481,6 +632,7 @@ impl Markets<f64> {
             expectation: d.f64s()?,
             storage: d.f64s()?,
             smooth: None,
+            re: None,
         };
         let n = m.price.len();
         let lens = [

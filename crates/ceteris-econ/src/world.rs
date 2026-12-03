@@ -19,7 +19,8 @@ use ceteris_core::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder, Hash
 use ceteris_core::timing;
 use ceteris_trade::source::{INTERMEDIATE, arrivals, dispatch, source_weighted};
 use ceteris_trade::{
-    Goods, Kernel, Markets, Network, Pipeline, PriceAnchor, Rationing, Sourced, TradeParams,
+    Goods, Kernel, Markets, Network, Pipeline, PriceAnchor, Rationing, ReMarkets, ReStorage,
+    Sourced, TradeParams,
 };
 
 use crate::calibration::Steady;
@@ -977,6 +978,7 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
         convenience,
         storage_gain,
         anchor,
+        re_storage,
     } = trade;
     let mut e = Encoder::default();
     inputs.digest().iter().for_each(|&b| e.u8(b));
@@ -1036,6 +1038,10 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
     // instant adjustment is the same dynamics at any class rate
     if trade.partial_adjustment() {
         e.f64s(rho);
+    }
+    // off, the status quo's digest
+    if let Some(re) = re_storage {
+        encode_re_storage(&mut e, re);
     }
     state_hash(&e.into_bytes())
 }
@@ -1871,6 +1877,20 @@ impl EconWorld {
                 w.start_data_state()
             }
         }
+        if w.trade.re_storage.is_some() {
+            let elasticity = &w
+                .inputs
+                .market_elasticity
+                .as_ref()
+                .expect(
+                    "the storage switch reads the calibration's market elasticities (ADR 0535); \
+                     start from calibrated inputs",
+                )
+                .demand;
+            w.markets
+                .enable_re_storage(&w.trade, elasticity)
+                .unwrap_or_else(|e| panic!("{e}"));
+        }
         w
     }
 
@@ -2430,6 +2450,7 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         convenience,
         storage_gain,
         anchor,
+        re_storage,
     } = trade;
     e.f64s(theta);
     e.count(theta_class.len());
@@ -2469,12 +2490,24 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
             e.f64s(&gains);
         }
     }
+    // likewise the storage switch (ADR 0542)
+    if let Some(re) = re_storage {
+        encode_re_storage(e, re);
+    }
 }
 
+fn encode_re_storage(e: &mut Encoder, re: &ReStorage) {
+    let ReStorage { sigma, normal_gain } = re;
+    e.f64s(sigma);
+    e.f64(*normal_gain);
+}
+
+/// `anchored` and `re_storage` are the restoring world's settings, which the snapshot has.
 fn decode_trade(
     d: &mut Decoder,
     goods: &Goods,
     anchored: bool,
+    re_storage: bool,
 ) -> Result<TradeParams, DecodeError> {
     let theta = d.f64s()?;
     let theta_class = (0..d.count()?).map(|_| d.u8()).collect::<Result<_, _>>()?;
@@ -2538,6 +2571,14 @@ fn decode_trade(
                 kappa_b,
                 kappa_m,
                 e3,
+            })
+        } else {
+            None
+        },
+        re_storage: if re_storage {
+            Some(ReStorage {
+                sigma: d.f64s()?,
+                normal_gain: d.f64()?,
             })
         } else {
             None
@@ -2862,6 +2903,10 @@ impl Encode for EconWorld {
         encode_trade(e, &self.trade);
         self.ledger.encode(e);
         self.markets.encode(e);
+        // Q_bar, written only under the storage switch (ADR 0538)
+        if let Some(re) = &self.markets.re {
+            e.f64s(&re.normal);
+        }
         self.pipeline.encode(e);
         for column in [
             &self.wage,
@@ -3317,9 +3362,23 @@ impl State for EconWorld {
                 (self.params.drift, self.params.drift_half_life),
             ),
         )?;
-        let trade = decode_trade(d, &self.inputs.goods, self.trade.anchor.is_some())?;
+        let trade = decode_trade(
+            d,
+            &self.inputs.goods,
+            self.trade.anchor.is_some(),
+            self.trade.re_storage.is_some(),
+        )?;
         let ledger = Ledger::decode(d)?;
-        let markets = Markets::decode(d, &self.inputs.goods)?;
+        let mut markets = Markets::decode(d, &self.inputs.goods)?;
+        // the policies are the restoring world's, built from the same parameters (ADR 0539)
+        if let Some(re) = &self.markets.re {
+            let normal = d.f64s()?;
+            expect_len("normal supplies", normal.len(), re.cells.len())?;
+            markets.re = Some(ReMarkets {
+                normal,
+                cells: re.cells.clone(),
+            });
+        }
         let pipeline = Pipeline::decode(d, ng)?;
         let mut columns = Vec::with_capacity(8);
         for _ in 0..8 {
@@ -5081,6 +5140,89 @@ mod tests {
         w.advance_kernel();
         back.advance_kernel();
         assert_eq!(back.weight_price, w.weight_price);
+    }
+
+    /// `small_world` with competitive storage at the approved values and market elasticities
+    /// `e` at every cell, as a calibration leaves them, and its trade parameters with the
+    /// storage switch at agriculture's shock (ADR 0536) when `re` holds.
+    fn stored(e: f64, re: bool) -> (EconInputs, TradeParams) {
+        let mut inp = small_world();
+        inp.storage = true;
+        let n = inp.n_provinces() * inp.n_goods();
+        inp.market_elasticity = Some(MarketElasticity {
+            demand: vec![e; n],
+            supply: vec![1.0; n],
+            limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+        });
+        let trade = TradeParams {
+            re_storage: re.then(|| ReStorage {
+                sigma: vec![0.0727; N_GOODS],
+                normal_gain: ReStorage::NORMAL_GAIN,
+            }),
+            ..inp.trade_params()
+        };
+        (inp, trade)
+    }
+
+    /// ADR 0542: with the switch off nothing of it is encoded, so the snapshot is the switch-on
+    /// snapshot less the switch's parameters and normal supplies, and the digest is the status
+    /// quo's; the goldens, unchanged, show the run is.
+    #[test]
+    fn re_storage_off_equals_status_quo() {
+        let (inp, off) = stored(0.6, false);
+        let (_, on) = stored(0.6, true);
+        assert_eq!(off, inp.trade_params());
+        let inputs = Arc::new(inp);
+        let w_off = EconWorld::new(Arc::clone(&inputs), EconParams::default(), off.clone());
+        let w_on = EconWorld::new(inputs, EconParams::default(), on.clone());
+        assert!(w_off.markets.re.is_none());
+        assert_ne!(w_on.digest, w_off.digest);
+        let mut e = Encoder::default();
+        encode_re_storage(&mut e, on.re_storage.as_ref().unwrap());
+        e.f64s(&w_on.markets.re.as_ref().unwrap().normal);
+        let extra = e.into_bytes().len();
+        assert_eq!(
+            canonical(12, &w_on).len(),
+            canonical(12, &w_off).len() + extra
+        );
+    }
+
+    /// RFC 0419: a world under the switch keeps every invariant for 36 ticks off its data state,
+    /// orders other stocks than without it, and its normal supplies are snapshot state.
+    #[test]
+    fn re_storage_runs_and_round_trips() {
+        let run = |re| {
+            let (inp, trade) = stored(0.6, re);
+            let mut sim = EconWorld::sim(Arc::new(inp), EconParams::default(), trade);
+            sim.run_until(36).unwrap_or_else(|v| panic!("{v}"));
+            sim
+        };
+        let mut sim = run(true);
+        let off = run(false);
+        let w = sim.world_mut();
+        let re = w.markets.re.clone().unwrap();
+        let stored: Vec<usize> = (0..re.cells.len())
+            .filter(|&i| re.cells[i].is_some())
+            .collect();
+        assert!(!stored.is_empty());
+        assert!(stored.iter().all(|&i| re.normal[i] > 0.0));
+        assert!(
+            stored
+                .iter()
+                .any(|&i| w.markets.storage[i] != off.world().markets.storage[i])
+        );
+        let (bytes, back) = round_trip(w);
+        assert_eq!(canonical(12, &back), bytes);
+        assert_eq!(back.markets.re, w.markets.re);
+    }
+
+    /// ADR 0535: the switch reads the calibration's elasticities, so inputs without them refuse.
+    #[test]
+    #[should_panic(expected = "the storage switch reads the calibration's market elasticities")]
+    fn re_storage_refuses_inputs_without_elasticities() {
+        let (mut inp, trade) = stored(0.6, true);
+        inp.market_elasticity = None;
+        EconWorld::new(Arc::new(inp), EconParams::default(), trade);
     }
 
     /// Lagged crossings are snapshot state.
