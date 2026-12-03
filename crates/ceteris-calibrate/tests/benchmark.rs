@@ -1394,3 +1394,181 @@ fn us_china_2018_record_is_the_wrong_sign_miss() {
             .exists()
     );
 }
+
+/// #942 diagnosis: the x10 border case tick by tick, naming the account, tick and province of
+/// the ledger overflow and the price index extremes before it.
+#[test]
+#[ignore = "pack-gated; needs CETERIS_PACK"]
+fn x10_overflow_diagnosis() {
+    let Some(pack) = pack() else { return };
+    let file = std::env::var("X10_FILE").unwrap_or("border-10.shocks".into());
+    let text = std::fs::read_to_string(data(&file)).unwrap();
+    let shocks = shock::parse(&text, codes(&pack), benchmark::n_goods(&pack).unwrap()).unwrap();
+    let mut sim = Sim::new(
+        benchmark::world(&pack, &shocks, anchor()).unwrap(),
+        schedule(),
+        SEED,
+    );
+    eprintln!("case {file}");
+    let stats = |sim: &Sim<EconWorld>| {
+        let w = sim.world();
+        let inp = w.inputs();
+        let ng = inp.goods.n();
+        let (mut hi, mut lo) = ((f64::MIN, 0, 0), (f64::MAX, 0, 0));
+        for (k, &p) in w
+            .price_index
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.is_finite() && **p > 0.0)
+        {
+            if p > hi.0 {
+                hi = (p, k / ng, k % ng);
+            }
+            if p < lo.0 {
+                lo = (p, k / ng, k % ng);
+            }
+        }
+        format!(
+            "tick {} price index max {:e} (province {}, good {}), min {:e} (province {}, good {})",
+            sim.tick(),
+            hi.0,
+            hi.1,
+            hi.2,
+            lo.0,
+            lo.1,
+            lo.2
+        )
+    };
+    for t in 1..=TICKS {
+        let before = stats(&sim);
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sim.run_until(t)));
+        if t >= 60 {
+            let w = sim.world();
+            eprintln!(
+                "BILL t {t}: province 3901 wage {:.6e}, enterprise 35741 employment {:.6e}, product {:.6e}",
+                w.wage[3901],
+                w.employment[35741],
+                w.wage[3901] * w.employment[35741]
+            );
+        }
+        if t <= 12 || t % 8 == 0 {
+            let w = sim.world();
+            let ne = w.inputs().n_enterprises();
+            let zombie = (0..ne)
+                .filter(|&e| w.output[e] == 0.0 && w.employment[e] > 0.0)
+                .count();
+            let idle = (0..ne)
+                .filter(|&e| w.output[e] == 0.0 && w.employment[e] == 0.0)
+                .count();
+            let live = (0..ne).filter(|&e| w.output[e] > 0.0).count();
+            let sup0 = w
+                .markets
+                .supply
+                .iter()
+                .zip(&w.markets.demand)
+                .zip(&w.markets.active)
+                .filter(|((s, d), a)| **a && **s == 0.0 && **d > 0.0)
+                .count();
+            eprintln!(
+                "FIRMS t {t}: producing {live}, employing with zero output {zombie}, idle {idle} of {ne}; active cells with demand and zero supply {sup0}"
+            );
+        }
+        if t >= 20 && t % 4 == 0 {
+            let w = sim.world();
+            let ng = w.inputs().goods.n();
+            let (cell, p) = w
+                .markets
+                .price
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.is_finite())
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .map(|(k, p)| (k, *p))
+                .unwrap();
+            let (prov, g) = (cell / ng, cell % ng);
+            let wmax = w.wage.iter().cloned().fold(f64::MIN, f64::max);
+            let wmed = {
+                let mut v = w.wage.clone();
+                v.sort_by(|a, b| a.total_cmp(b));
+                v[v.len() / 2]
+            };
+            let mp = w.markets.price.iter().filter(|p| p.is_finite()).count();
+            let hi = w
+                .markets
+                .price
+                .iter()
+                .filter(|p| p.is_finite() && **p > 10.0)
+                .count();
+            if t == 36 || t == 56 || t == 64 {
+                let inp = w.inputs();
+                for e in (0..inp.n_enterprises())
+                    .filter(|&e| inp.enterprises.province[e] as usize == prov)
+                {
+                    eprintln!(
+                        "ENT t {t} prov {prov} ent {e} good {} A {:.3e} L0 {:.3e} employment {:.3e} output {:.3e} sales {:.3e} profit {:.3e} money {}",
+                        inp.enterprises.good[e],
+                        inp.enterprises.a[e],
+                        inp.enterprises.l0[e],
+                        w.employment[e],
+                        w.output[e],
+                        w.sales[e],
+                        w.profit[e],
+                        w.ledger
+                            .money(ceteris_core::ledger::AccountId((inp.n_pops() + e) as u32))
+                    );
+                }
+            }
+            eprintln!(
+                "CELL t {t} prov {prov} good {g} price {p:.4e} supply {:.4e} demand {:.4e} inv {:.4e} active {} | pi_e {:.4} | wage max {wmax:.3e} median {wmed:.3e} | cells price>10: {hi} of {mp}",
+                w.markets.supply[cell],
+                w.markets.demand[cell],
+                w.markets.inventory[cell],
+                w.markets.active[cell],
+                w.expected_inflation
+            );
+        }
+        if t % 5 == 0 || t < 3 {
+            let w = sim.world();
+            let inp = w.inputs();
+            let hi = w
+                .price_index
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.is_finite())
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .map(|(k, _)| k / inp.goods.n())
+                .unwrap();
+            let nent = inp
+                .enterprises
+                .province
+                .iter()
+                .filter(|&&q| q as usize == hi)
+                .count();
+            let pm = |a: usize| w.ledger.money(ceteris_core::ledger::AccountId(a as u32));
+            eprintln!(
+                "{} | max province {hi} country {} pop {} enterprises {nent} | pop money min {} max {} negative pops {} | pop0 money {}",
+                stats(&sim),
+                codes(&pack)[inp.country_of(hi)],
+                inp.provinces.population[hi],
+                (0..inp.n_pops()).map(pm).min().unwrap(),
+                (0..inp.n_pops()).map(pm).max().unwrap(),
+                (0..inp.n_pops()).filter(|&a| pm(a) < 0).count(),
+                pm(0)
+            );
+        }
+        if let Err(e) = r {
+            let msg = e
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_default();
+            eprintln!(
+                "PANIC while running to tick {t} (last completed {}): {msg}",
+                sim.tick()
+            );
+            eprintln!("last good: {before}");
+            return;
+        }
+    }
+    eprintln!("x10 completed {TICKS} ticks without a panic");
+}
