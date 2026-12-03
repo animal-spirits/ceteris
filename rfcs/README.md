@@ -402,6 +402,9 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0413 | [The country-to-currency table and the currency switches](0413-country-currency-table.md) | accepted | ADR 0525, ADR 0526, ADR 0527 |
 | 0414 | [Decisions under Antonio's standing rule](0414-decisions-under-the-standing-rule.md) | accepted | ADR 0528 |
 | 0415 | [The scope of the P2 gradient check at RFC 0392 step 3](0415-gradient-check-scope-at-step-3.md) | accepted | ADR 0529 |
+| 0416 | [The smoothed calibration build and the RFC 0392 step 4 checks](0416-smoothed-build-and-the-step-4-checks.md) | accepted | ADRs 0530 to 0532 |
+| 0417 | [A soft clamp for the smoothed step clip](0417-soft-clamp-for-the-smoothed-step-clip.md) | accepted | ADR 0533 |
+| 0418 | [The price and wage criterion of the 12-tick check](0418-price-and-wage-criterion-of-the-12-tick-check.md) | accepted | ADR 0534 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

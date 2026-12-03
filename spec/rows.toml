@@ -2540,3 +2540,28 @@ sections = "21.2"
 rows = "0529"
 topic = "[The step 3 gradient check reads posted prices and wages after one generic tick of the P2 golden scenario, seeding the wage-rule speeds and the employment speed, at ADR 0096's 1e-6 and h unchanged; rounded outputs and the 12-tick horizon are a measured negative result whose check moves to step 4, fixed on #227 before that run](../rfcs/0415-gradient-check-scope-at-step-3.md)"
 sections = "15.2, 15.7"
+
+[[entry]]
+rows = "0530"
+topic = "[The smoothed calibration build turns every step clip into c tanh(x / c) and the min and max of Priority and Mixed rationing into soft forms at temperature tau, the largest of 1e-2, 1e-3 and 1e-4 keeping 12-tick prices and wages within 1e-3 of release; other branches keep their primal outcome; the switch is not state and off it is the release build](../rfcs/0416-smoothed-build-and-the-step-4-checks.md)"
+sections = "15.2, 15.7"
+
+[[entry]]
+rows = "0531"
+topic = "[The check against ceteris-reference is an implicit-derivative check: econ.sigma_fl seeded, the frictionless fixture run to its long-run state in Dual, against the central difference of the reference equilibrium at sigma_fl (1 +- 1e-4); within 1% of each block's largest derivative, signs equal above 10% of it](../rfcs/0416-smoothed-build-and-the-step-4-checks.md)"
+sections = "15.2, 15.7"
+
+[[entry]]
+rows = "0532"
+topic = "[The step 4 check on the P2 golden scenario: smoothed build, four seeds, 12 ticks; prices and wages at ADR 0096's 1e-6 and h; rounded outputs against central differences on an h ladder with the a posteriori bound |D(h) - D(10 h)|, unresolved components reported, none allowed for prices and wages](../rfcs/0416-smoothed-build-and-the-step-4-checks.md)"
+sections = "15.2, 15.7"
+
+[[entry]]
+rows = "0533"
+topic = "[The smoothed step clip is the soft clamp smax(-c, smin(c, x)) at the rationing's temperature tau, not c tanh(x / c), whose bias missed ADR 0530's budget at every tau; the budget is unchanged (amends ADRs 0096 and 0530)](../rfcs/0417-soft-clamp-for-the-smoothed-step-clip.md)"
+sections = "15.2, 15.7"
+
+[[entry]]
+rows = "0534"
+topic = "[The 12-tick check judges prices and wages by the h ladder with none unresolved, since rounding reaches wages after the first tick; the one-tick check keeps ADR 0096's single step (amends ADR 0532)](../rfcs/0418-price-and-wage-criterion-of-the-12-tick-check.md)"
+sections = "15.2, 15.7"

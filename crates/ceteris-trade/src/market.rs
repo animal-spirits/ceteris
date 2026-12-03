@@ -35,8 +35,10 @@ pub enum StockGap<T> {
 
 /// The price gap and step of one cell (spec 8.2, ADR 0106) over [`Real`] (ADR 0096), as
 /// [`Markets::reprice`] takes them: gap = gain (D [+ b] - Q) / Q_eff [- kappa2 (S' - S*) /
-/// S*_eff], step = pi^e + clip(gap, -c_max, c_max). `floor` floors Q_eff and S*_eff and is held
-/// (no tangent), as is a binding clip. Returns (gap, step).
+/// S*_eff], step = pi^e + clip(gap, -c_max, c_max), the soft clamp at temperature `smooth`
+/// when set (ADR 0533). `floor` floors Q_eff and S*_eff and is held (no tangent), as is a
+/// binding hard clip. Returns (gap, step).
+#[allow(clippy::too_many_arguments)]
 pub fn price_step_at<T: Real>(
     q: T,
     d: T,
@@ -45,6 +47,7 @@ pub fn price_step_at<T: Real>(
     floor: f64,
     expected_inflation: T,
     c_max: f64,
+    smooth: Option<f64>,
 ) -> (T, T) {
     let q_eff = q.max(T::cst(floor));
     let gap = match stock {
@@ -59,7 +62,7 @@ pub fn price_step_at<T: Real>(
         }
         StockGap::None => gain * (d - q) / q_eff,
     };
-    (gap, expected_inflation + gap.clamp(-c_max, c_max))
+    (gap, expected_inflation + gap.clip(c_max, smooth))
 }
 
 /// S11: how a shortfall is shared between the two buyer classes (`specs/trade/SPEC.md`,
@@ -97,6 +100,30 @@ impl Rationing {
             Rationing::Priority | Rationing::Mixed => [one, (avail - d_int) / d_hh],
         }
     }
+
+    /// The fill ratios of `Priority` and `Mixed` in the smoothed calibration build (ADR 0530):
+    /// intermediate orders fill f = smin(1, A / D_int) and household orders
+    /// smin(1, (A - f D_int) / D_hh), both soft minima at temperature `tau`. The residual
+    /// A - f D_int is D_int softplus(A / D_int - 1), the soft form of max(A - D_int, 0) in
+    /// fill-ratio units, so it is never negative and the two classes never buy more than A.
+    /// A class with no orders fills 1. `Proportional` keeps [`Rationing::fill`].
+    pub fn fill_soft<T: Real>(self, avail: T, d_int: T, d_hh: T, tau: f64) -> [T; 2] {
+        let one = T::cst(1.0);
+        let ratio = |x: T, d: T| {
+            if d.value() > 0.0 {
+                one.soft_min(x / d, tau)
+            } else {
+                one
+            }
+        };
+        match self {
+            Rationing::Proportional => self.fill(avail, d_int, d_hh),
+            Rationing::Priority | Rationing::Mixed => {
+                let f = ratio(avail, d_int);
+                [f, ratio(avail - f * d_int, d_hh)]
+            }
+        }
+    }
 }
 
 /// The float state is generic over [`Real`] (ADR 0475): `f64` in release runs, `Dual<N>` in
@@ -129,6 +156,10 @@ pub struct Markets<T = f64> {
     /// The merchants' storage order b of this tick at a storable good's origin market, written by
     /// [`Markets::store`] and read by `reprice`; 0 at other cells.
     pub storage: Vec<T>,
+    /// The smoothing temperature tau of a calibration build (ADRs 0530 and 0533): with it the
+    /// step clips are soft clamps and the `Priority` and `Mixed` fills soft ([`Rationing::fill_soft`]); `None` in
+    /// release builds. Not state: never encoded, `None` on decode.
+    pub smooth: Option<f64>,
 }
 
 impl<T: Real> Markets<T> {
@@ -149,6 +180,7 @@ impl<T: Real> Markets<T> {
             clip_ticks: vec![0; n],
             expectation: vec![T::cst(0.0); n],
             storage: vec![T::cst(0.0); n],
+            smooth: None,
         }
     }
 
@@ -225,6 +257,13 @@ impl<T: Real> Markets<T> {
             let d = d_int + d_hh;
             self.demand[i] = d;
             let avail = s + q;
+            if let (Some(tau), Rationing::Priority | Rationing::Mixed) = (self.smooth, rationing) {
+                *fill = rationing.fill_soft(avail, d_int, d_hh, tau);
+                let sold = d_int * fill[0] + d_hh * fill[1];
+                self.sales[i] = sold;
+                self.inventory[i] = (avail - sold).max(T::cst(0.0));
+                continue;
+            }
             *fill = rationing.fill(avail, d_int, d_hh);
             if d.value() <= avail.value() {
                 self.sales[i] = d;
@@ -303,6 +342,7 @@ impl<T: Real> Markets<T> {
                 floor[g],
                 expected_inflation,
                 c_max,
+                self.smooth,
             );
             if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
@@ -376,7 +416,7 @@ impl<T: Real> Markets<T> {
             if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
-            let step = gap.clamp(-c_max, c_max);
+            let step = gap.clip(c_max, self.smooth);
             self.price[i] = self.price[i] * step.exp();
             if p.stores(g) {
                 let pi = self.expectation[i];
@@ -420,6 +460,7 @@ impl Markets<f64> {
             clip_ticks: self.clip_ticks.clone(),
             expectation: c(&self.expectation),
             storage: c(&self.storage),
+            smooth: self.smooth,
         }
     }
 
@@ -439,6 +480,7 @@ impl Markets<f64> {
             clip_ticks: d.u32s()?,
             expectation: d.f64s()?,
             storage: d.f64s()?,
+            smooth: None,
         };
         let n = m.price.len();
         let lens = [
@@ -476,7 +518,7 @@ mod tests {
             },
             _ => StockGap::None,
         };
-        price_step_at(x[0], x[1], x[2], stock, 1e-6, x[3], 0.1).1
+        price_step_at(x[0], x[1], x[2], stock, 1e-6, x[3], 0.1, None).1
     }
 
     #[test]
@@ -1190,6 +1232,55 @@ mod tests {
         m.clear(Rationing::Proportional, &mut fill);
         assert_eq!(fill[G], [0.5, 0.5]);
         assert_eq!((m.sales[G], m.inventory[G]), (3.0, 0.0));
+    }
+
+    /// ADR 0530's soft fills under `Priority`: the two classes never buy more than is
+    /// available, the fills approach the hard ones as `tau` falls, their tangents match central
+    /// differences, and with the switch set `clear` sells what they fill. `Proportional` keeps
+    /// the hard fill.
+    #[test]
+    fn soft_fills_conserve_goods_and_approach_the_hard_fills() {
+        let cases = [
+            (2.0, 1.6, 2.0),
+            (2.0, 2.5, 3.0),
+            (2.0, 0.5, 0.7),
+            (2.0, 0.0, 3.0),
+        ];
+        for (avail, d_int, d_hh) in cases {
+            let hard = Rationing::Mixed.fill(avail, d_int, d_hh);
+            for tau in [1e-2, 1e-3, 1e-4] {
+                let f = Rationing::Priority.fill_soft(avail, d_int, d_hh, tau);
+                assert!(
+                    f[0] * d_int + f[1] * d_hh <= avail,
+                    "{avail} {d_int} {d_hh} {tau}"
+                );
+                for c in 0..2 {
+                    assert!((f[c] - hard[c]).abs() <= 2.0 * tau, "{f:?} {hard:?} {tau}");
+                }
+            }
+            let x = Dual::<1>::var(avail, 0);
+            let f = Rationing::Mixed.fill_soft(x, Dual::cst(d_int), Dual::cst(d_hh), 1e-2);
+            for c in 0..2 {
+                let h = 1e-6;
+                let at = |a: f64| Rationing::Mixed.fill_soft(a, d_int, d_hh, 1e-2)[c];
+                let fd = (at(avail + h) - at(avail - h)) / (2.0 * h);
+                assert!(
+                    (f[c].d[0] - fd).abs() <= 1e-6 * fd.abs().max(1.0),
+                    "{f:?} {fd}"
+                );
+            }
+            assert_eq!(
+                Rationing::Proportional.fill_soft(avail, d_int, d_hh, 1e-2),
+                Rationing::Proportional.fill(avail, d_int, d_hh)
+            );
+        }
+        let (mut m, _) = one();
+        m.smooth = Some(1e-2);
+        let mut fill = vec![[0.0; 2]; N_GOODS];
+        order(&mut m, G, 0.5, 1.5, 1.6, 2.0);
+        m.clear(Rationing::Priority, &mut fill);
+        let sold = fill[G][0] * 1.6 + fill[G][1] * 2.0;
+        assert_eq!((m.sales[G], m.inventory[G]), (sold, 2.0 - sold));
     }
 
     /// Mixed proportional/priority rationing of Pichler and Farmer (2022, Algorithm 2, eqs.

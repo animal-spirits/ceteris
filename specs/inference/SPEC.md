@@ -123,10 +123,20 @@ with a SHA-256 digest of their floats.
   generic: each good's deliveries draw the transit holding with its tangents, the largest
   taking that holding less the goods still in flight. A shut channel's path enters as
   constants. With these, the econ tick from E0 to E4 is generic (T4 by `reprice_rule`).
-- **Calibration-build smoothing** (ADR 0096). The price-step clip `clip(x, -c, c)` becomes
-  `c tanh(x / c)`, with `c` the registered clip; priority rationing becomes a softmax ordering
-  with temperature `tau` (a build setting, not a register parameter). Discrete events (default,
-  entry, exit) keep their primal outcome and gradients are reported conditional on that path.
+- **Calibration-build smoothing** (ADRs 0096, 0530, 0533). With `Markets::smooth = Some(tau)`
+  every step clip `clip(x, -c, c)` (the wage rule, the price rule and the anchored price rule)
+  becomes the soft clamp `smax(-c, smin(c, x))`, `smin(a, b) = -tau ln(e^(-a / tau) +
+  e^(-b / tau))`, `smax(a, b) = -smin(-a, -b)`, and `Priority` and `Mixed` rationing fill
+  `f = smin(1, A / D_int)` of intermediate orders and `smin(1, (A - f D_int) / D_hh)` of
+  household orders (`Rationing::fill_soft`), so no more than `A` is sold. `tau` is the largest
+  of 1e-2, 1e-3 and 1e-4 at which posted prices and wages after 12 ticks of the P2 golden
+  scenario from tick 24 stay within 1e-3 relative of the release build (first run: 1e-2, gap
+  8.0e-5). Every other branch (the downward wage rigidity, the wage gain cap, the `max(0)`
+  floors, the clearing test, `Proportional` rationing) and the discrete events (default, entry,
+  exit) keep their primal outcome and gradients are conditional on that path. The setting is
+  not state (never encoded, `None` on decode); `None` is the release build. Negative result,
+  RFC 0417: ADR 0096's `c tanh(x / c)` missed the budget at every `tau` (1.62e-3), its bias
+  being independent of `tau`.
   Each posterior mean is re-run in a release build before it is reported.
 - **Gradient check.** Central differences under common random numbers,
   `(f(theta + h e_j) - f(theta - h e_j)) / 2h`, `h = 1e-6 max(1, |theta_j|)`.
@@ -272,7 +282,10 @@ have no systems.
 |---|---|---|---|
 | Release unchanged | The f64 instantiation of the generic kernels reproduces the golden hashes | bit for bit | `f64_instantiation_reproduces_golden_hashes_bit_for_bit` |
 | Dual primal | The primal of a `Dual<N>` run equals the f64 calibration-build run | exact | `dual_primal_equals_the_f64_calibration_build` |
-| Gradients | Dual tangents match central differences under CRN on the P2 golden scenario: posted prices and wages after one tick at step 3; every output over 12 ticks at step 4 (ADR 0529) | 1e-6 relative | `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` |
+| Gradients | Dual tangents match central differences under CRN on the P2 golden scenario: posted prices and wages after one tick at step 3 (ADR 0529) | 1e-6 relative | `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` |
+| Gradients, 12 ticks | On the smoothed build, every price and wage after 12 ticks resolved on the h ladder; unresolved rounded outputs reported (ADRs 0532, 0534) | ladder, 1e-6 plus e(h) | `smoothed_build_gradients_over_12_ticks_match_the_h_ladder` |
+| Smoothing bias | Smoothed 12-tick prices and wages against the release build at the chosen `tau` (ADRs 0530, 0533) | 1e-3 relative | `smoothed_build_has_a_temperature_within_the_bias_budget` |
+| Reference gradient | `econ.sigma_fl` tangents of the frictionless long-run log prices and wages against the reference equilibrium's central difference (ADR 0531) | 1% of the block's largest, signs above 10% | `sigma_fl_tangents_of_the_long_run_state_match_the_reference` |
 | Reproducible | Digests of every tool result are equal across runs and at 1 and 4 threads | exact | `results_reproduce_their_digests_across_runs_and_thread_counts` |
 | Fixed-slot reductions | Parallel maps collect in index order; float reductions use `fixed_sum` | exact | review, `clippy.toml` |
 | Weights | ABC and stacking weights sum to 1 | 1e-12 | construction |
@@ -382,6 +395,21 @@ Branch A (#227):
   resolves the 1e-4 money rounding the tangent holds at derivative 1, and over 12 ticks prices
   and wages reach 2.1e-5; the check over every output and 12 ticks is step 4's, against the
   smoothed build, its criterion fixed on #227 before the run.
+- Step 4 (RFCs 0416 to 0418), criteria fixed before the first smoothed run:
+  `smoothed_build_has_a_temperature_within_the_bias_budget` (ADR 0530's `tau`: 1e-2, gap 8.0e-5
+  after the tanh clip's negative result, RFC 0417);
+  `smoothed_build_gradients_over_12_ticks_match_the_h_ladder` (ADRs 0532 and 0534; seeds
+  `econ.kappa_w`, `econ.delta_w`, `econ.eta`, `econ.sigma_fl`, 12 ticks from tick 24; first
+  run: no price or wage unresolved; unresolved rounded outputs per seed: employment 0, 1, 0, 2
+  of 177, output 0, 1, 0, 1 of 177, sales 0, 0, 0, 7 of 177, income 1, 1, 5, 4 of 75, employed
+  none; negative result, RFC 0418: 55 wages missed the single step at `h = 1e-6`, up to
+  2.2e-5, and all resolve on the ladder); and, in `ceteris-calibrate`,
+  `sigma_fl_tangents_of_the_long_run_state_match_the_reference` (ADR 0531; the frictionless
+  fixture over V1's horizon in `Dual<1>`; first run: worst gap 4.0e-6 of the largest price
+  derivative 0.72, 3.8e-6 of the largest wage derivative 0.53). The first reference run found
+  NaN tangents of the CES at zero labour (`value_added` and `labour_for_value_added` at 0, an
+  infinite derivative times a zero tangent); both return the release values with finite
+  tangents.
 - Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
   recorded here, and decides the storage switch's timing (RFC 0375 D6).
 - `re_storage_off_equals_status_quo` (ADR 0111; the switch is built, below).

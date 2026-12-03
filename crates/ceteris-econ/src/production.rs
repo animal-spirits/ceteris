@@ -37,6 +37,15 @@ pub fn value_added<T: Real>(a: T, va0: T, l0: T, s_l: T, rho: T, l: T) -> T {
         let k = s_l * (one::<T>() - s_l) * ln_x * ln_x * T::cst(0.5);
         return cd_limit(a * va0 * x.pow(s_l), rho, k);
     }
+    if x.value() == 0.0 {
+        // VA(0): (L/L0)^rho is infinite (rho < 0) or 0 (rho > 0), and its tangents 0 times an
+        // infinite derivative; the values are the release build's
+        return if rho.value() < 0.0 {
+            T::cst(0.0)
+        } else {
+            a * va0 * (one::<T>() - s_l).pow(one::<T>() / rho)
+        };
+    }
     a * va0 * ((one::<T>() - s_l) + s_l * x.pow(rho)).pow(one::<T>() / rho)
 }
 
@@ -61,6 +70,11 @@ pub fn labour_for_value_added<T: Real>(va: T, a: T, va0: T, l0: T, s_l: T, rho: 
         let ln_z = z.ln();
         let k = -(ln_z * ln_z * (one::<T>() - s_l) / (T::cst(2.0) * s_l * s_l));
         return cd_limit(l0 * z.pow(one::<T>() / s_l), rho, k);
+    }
+    if z.value() == 0.0 {
+        // no value added needs no labour; z^rho would be infinite or 0 with its tangents 0
+        // times an infinite derivative
+        return T::cst(0.0);
     }
     let bracket = (z.pow(rho) - (one::<T>() - s_l)) / s_l;
     if bracket.value() <= 0.0 {
@@ -272,6 +286,35 @@ mod tests {
                     "sigma {sigma} L {l}: {back}"
                 );
             }
+        }
+    }
+
+    /// At zero labour or zero value added the CES keeps the release values, and a seeded
+    /// elasticity's tangent is 0 rather than 0 times an infinite derivative.
+    #[test]
+    fn zero_labour_has_finite_tangents_in_the_elasticity() {
+        let (a, va0, l0, s_l) = (1.1, 2.0, 3.0, 0.6);
+        for sigma in [0.5, 0.8, 1.2] {
+            let r = rho(Dual::<1>::var(sigma, 0));
+            let c = Dual::cst;
+            let va = value_added(c(a), c(va0), c(l0), c(s_l), r, c(0.0));
+            assert_eq!(
+                va.v.to_bits(),
+                value_added(a, va0, l0, s_l, rho(sigma), 0.0).to_bits()
+            );
+            let h = 1e-6;
+            let at = |s: f64| value_added(a, va0, l0, s_l, rho(s), 0.0);
+            let fd = (at(sigma + h) - at(sigma - h)) / (2.0 * h);
+            assert!(
+                (va.d[0] - fd).abs() <= 1e-6 * fd.abs().max(1.0),
+                "{sigma}: {va:?} {fd}"
+            );
+            let l = labour_for_value_added(c(0.0), c(a), c(va0), c(l0), c(s_l), r);
+            assert_eq!((l.v, l.d), (0.0, [0.0]));
+            assert_eq!(
+                labour_for_value_added(0.0, a, va0, l0, s_l, rho(sigma)),
+                0.0
+            );
         }
     }
 
