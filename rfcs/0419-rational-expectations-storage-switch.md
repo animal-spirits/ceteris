@@ -185,8 +185,7 @@ Three PRs on #227: (A) this RFC, the study, the spec and register rows, and the 
 `ceteris_trade::re_storage` with its tests; (B) the switch in `TradeParams`, `Q_bar` in `Markets`,
 the target in `Markets::store`, the tables built in `EconWorld::new`, the encoding and refusals,
 and `re_storage_off_equals_status_quo`; (C) `M_RE` in `ceteris-calibrate` (`storage_matrix`, the
-block map, J) with the tangent test. The per-good sigma from the pack's sources is a follow-up
-issue (D2).
+block map, J) with the tangent test. The per-good sigma from the pack's sources is #960 (D2).
 
 ## Spec changes
 
