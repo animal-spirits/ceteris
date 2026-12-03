@@ -213,68 +213,17 @@ impl<T: Real> Markets<T> {
         }
     }
 
-    /// Turns the rational-expectations storage switch on (RFC 0419): for each good
-    /// [`TradeParams::stores`], the good's policies over the elasticities `elasticity[i]` of its
-    /// active origin markets ([`Table::build`], ADR 0539), each market's steady state there, and
-    /// its normal supply started at this `supply`, the steady supply (at a data-state start, 0
-    /// until [`Markets::store`] sees the first). Refuses a switch without
-    /// parameters, an active stored market without a positive elasticity, and one whose
-    /// speculative steady stock exceeds its cover, s rho < I_n (ADR 0537).
-    pub fn enable_re_storage(&mut self, p: &TradeParams, elasticity: &[f64]) -> Result<(), String> {
-        let re = p
-            .re_storage
-            .as_ref()
-            .ok_or("the storage switch has no parameters")?;
-        assert_eq!(elasticity.len(), self.price.len());
-        let ng = self.n_goods;
-        let mut cells = vec![None; self.price.len()];
-        for g in (0..ng).filter(|&g| p.stores(g)) {
-            let stored: Vec<usize> = (g..self.price.len())
-                .step_by(ng)
-                .filter(|&i| self.active[i])
-                .collect();
-            if let Some(&i) = stored
-                .iter()
-                .find(|&&i| !(elasticity[i] > 0.0 && elasticity[i].is_finite()))
-            {
-                return Err(format!(
-                    "market {i} of stored good {g} has elasticity {}: the storage switch reads \
-                     the calibration's elasticities",
-                    elasticity[i]
-                ));
-            }
-            let Some((lo, hi)) = stored.iter().fold(None, |r: Option<(f64, f64)>, &i| {
-                let e = elasticity[i];
-                Some(r.map_or((e, e), |(lo, hi)| (lo.min(e), hi.max(e))))
-            }) else {
-                continue;
-            };
-            let (loss, cover) = (p.storage_loss[g], p.coverage[g]);
-            let table = Arc::new(Table::build(loss, p.storage_cost[g], re.sigma[g], lo, hi));
-            for i in stored {
-                let steady = table.steady(elasticity[i], loss);
-                if cover / (1.0 + loss * cover) < steady.carry {
-                    return Err(format!(
-                        "market {i} of good {g}: the speculative steady stock {} exceeds the \
-                         cover s rho {}",
-                        steady.carry,
-                        cover / (1.0 + loss * cover)
-                    ));
-                }
-                cells[i] = Some(CellPolicy {
-                    elasticity: elasticity[i],
-                    steady,
-                    table: Arc::clone(&table),
-                });
-            }
-        }
+    /// Turns the rational-expectations storage switch on (RFC 0419) with the stored markets'
+    /// policies `cells` ([`cell_policies`]), their normal supply started at this `supply`, the
+    /// steady supply (at a data-state start, 0 until [`Markets::store`] sees the first).
+    pub fn enable_re_storage(&mut self, cells: Vec<Option<CellPolicy>>) {
+        assert_eq!(cells.len(), self.price.len());
         let normal = cells
             .iter()
             .zip(&self.supply)
             .map(|(c, &q)| if c.is_some() { q } else { T::cst(0.0) })
             .collect();
         self.re = Some(ReMarkets { normal, cells });
-        Ok(())
     }
 
     pub fn n_provinces(&self) -> usize {
@@ -541,6 +490,66 @@ impl<T: Real> Markets<T> {
             }
         }
     }
+}
+
+/// The policies of the stored markets under the storage switch (RFC 0419), cells `p * G + g` as
+/// [`Markets`] numbers them: for each good [`TradeParams::stores`], one [`Table`] over the
+/// elasticities `elasticity[i]` of its `active` markets (ADR 0539), and each market's steady
+/// state there. Refuses a switch without parameters, an active stored market without a positive
+/// elasticity, and one whose speculative steady stock exceeds its cover, s rho < I_n (ADR 0537).
+pub fn cell_policies(
+    p: &TradeParams,
+    active: &[bool],
+    elasticity: &[f64],
+) -> Result<Vec<Option<CellPolicy>>, String> {
+    let re = p
+        .re_storage
+        .as_ref()
+        .ok_or("the storage switch has no parameters")?;
+    assert_eq!(elasticity.len(), active.len());
+    let ng = p.goods.n();
+    let mut cells = vec![None; active.len()];
+    for g in (0..ng).filter(|&g| p.stores(g)) {
+        let stored: Vec<usize> = (g..active.len())
+            .step_by(ng)
+            .filter(|&i| active[i])
+            .collect();
+        if let Some(&i) = stored
+            .iter()
+            .find(|&&i| !(elasticity[i] > 0.0 && elasticity[i].is_finite()))
+        {
+            return Err(format!(
+                "market {i} of stored good {g} has elasticity {}: the storage switch reads the \
+                 calibration's elasticities",
+                elasticity[i]
+            ));
+        }
+        let Some((lo, hi)) = stored.iter().fold(None, |r: Option<(f64, f64)>, &i| {
+            let e = elasticity[i];
+            Some(r.map_or((e, e), |(lo, hi)| (lo.min(e), hi.max(e))))
+        }) else {
+            continue;
+        };
+        let (loss, cover) = (p.storage_loss[g], p.coverage[g]);
+        let table = Arc::new(Table::build(loss, p.storage_cost[g], re.sigma[g], lo, hi));
+        for i in stored {
+            let steady = table.steady(elasticity[i], loss);
+            let held = cover / (1.0 + loss * cover);
+            if held < steady.carry {
+                return Err(format!(
+                    "market {i} of good {g}: the speculative steady stock {} exceeds the cover \
+                     s rho {held}",
+                    steady.carry
+                ));
+            }
+            cells[i] = Some(CellPolicy {
+                elasticity: elasticity[i],
+                steady,
+                table: Arc::clone(&table),
+            });
+        }
+    }
+    Ok(cells)
 }
 
 /// The target stock of a stored market under the storage switch (RFC 0419 D3, ADR 0537), from

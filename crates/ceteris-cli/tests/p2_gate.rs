@@ -270,8 +270,8 @@ fn frictionless_gains(inputs: &EconInputs) -> Gains {
     let at =
         |f: &dyn Fn(usize) -> f64| Mat::from_fn(inputs.n_provinces(), n_g, |p, g| f(p * n_g + g));
     Gains {
-        kappa: at(&|i| m.price_gain(i, &params, &trade)),
-        j: at(&|i| m.j(i, params.eta, &trade)),
+        kappa: at(&|i| m.price_gain(i, &params, &trade, None)),
+        j: at(&|i| m.j(i, params.eta, &trade, None)),
     }
 }
 

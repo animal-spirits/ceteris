@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ceteris_trade::re_storage::Steady;
+use ceteris_trade::ReLoop;
 
 use crate::write::Table;
 
@@ -79,55 +79,37 @@ pub fn storage_matrix(
     ]
 }
 
-/// A stored market under the rational-expectations storage switch (RFC 0419): its policy's
-/// steady state at the market's E and the normal supply's gain g_n (P190).
-#[derive(Clone, Copy, Debug)]
-pub struct ReSwitch {
-    pub steady: Steady,
-    pub normal_gain: f64,
-}
-
 /// The transition matrix M_RE of (x_t, q_{t-1}, sigma_t, n_t) of a competitively stored good's
 /// origin market under the rational-expectations storage switch at price gain `kappa` (RFC 0419
-/// D7, ADR 0541) `re`, n the deviation of the normal supply Q_bar (ADR 0538). At a zero slope it is the release
-/// map of [`storage_matrix`] without its expectation row.
+/// D7, ADR 0541): storage loss `delta`, the loop's coefficients `lp` ([`TradeParams::re_loop`]),
+/// n the deviation of the normal supply Q_bar (ADR 0538). At a zero slope it is the release map
+/// of [`storage_matrix`] without its expectation row.
+///
+/// [`TradeParams::re_loop`]: ceteris_trade::TradeParams::re_loop
 pub fn storage_matrix_re(
     e: f64,
     eta: f64,
     eps: f64,
     cover: f64,
     kappa: f64,
-    st: Storage,
-    re: ReSwitch,
+    delta: f64,
+    lp: ReLoop,
 ) -> [[f64; 4]; 4] {
-    let big_lambda = st.psi * st.zeta * (st.cost + st.delta);
-    let lambda = big_lambda / cover;
-    let rho = 1.0 / (1.0 + st.delta * cover);
+    let rho = 1.0 / (1.0 + delta * cover);
     let b = 1.0 - eta;
-    let Steady {
-        x: x_n,
-        carry: i_n,
-        slope,
-    } = re.steady;
-    let kappa_w = (1.0 - st.delta * x_n) / (1.0 - st.delta * i_n);
-    let r = 1.0 + big_lambda * (1.0 - slope * kappa_w);
-    let a = 1.0 - lambda * slope;
-    let big_a = rho * e * r + a * eta * eps;
-    let big_c = st.delta * cover - big_lambda * (1.0 - (1.0 - st.delta) * slope);
-    let m = x_n - kappa_w * i_n;
-    let g = re.normal_gain;
+    let g = lp.gain;
     [
         [
-            1.0 - kappa * big_a,
-            -kappa * a * b,
-            kappa * rho * big_c,
-            -kappa * lambda * slope * m,
+            1.0 - kappa * (e * lp.demand + lp.supply * eta * eps),
+            -kappa * lp.supply * b,
+            kappa * lp.stock,
+            -kappa * lp.normal,
         ],
         [eta * eps, b, 0.0, 0.0],
         [
             (e + eta * eps / rho) / cover,
             b / (rho * cover),
-            1.0 - st.delta,
+            1.0 - delta,
             0.0,
         ],
         [g * eta * eps, g * b, 0.0, 1.0 - g],

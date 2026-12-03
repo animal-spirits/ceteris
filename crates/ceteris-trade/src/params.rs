@@ -1,6 +1,7 @@
 //! Trade parameters with their register IDs (`specs/trade/SPEC.md`, Parameters).
 
 use crate::goods::{Goods, p2};
+use crate::re_storage::Steady;
 use ceteris_core::real::Real;
 
 /// Theta classes of P01 (ADR 0023, Amendment 2026-10-29).
@@ -373,6 +374,10 @@ impl TradeParams {
         if !self.stores(g) {
             return 1.0;
         }
+        debug_assert!(
+            self.re_storage.is_none(),
+            "under the storage switch the response is per market (`TradeParams::re_loop`)"
+        );
         let c = self.convenience[g] * (self.storage_cost[g] + self.storage_loss[g]);
         (1.0 + self.speculation[g] * c) / (1.0 + self.storage_loss[g] * self.coverage[g])
     }
@@ -476,6 +481,50 @@ impl ReStorage {
     /// P190's value, 2/13: mean age 5.5 months, that of a 12-month window (Gorton, Hayashi and
     /// Rouwenhorst 2013).
     pub const NORMAL_GAIN: f64 = 2.0 / 13.0;
+}
+
+/// The storage loop's coefficients at a stored market under the switch, linearised at its
+/// policy's steady state (RFC 0419 D7, ADR 0541; trade SPEC, Storage loop), in units of its
+/// steady supply.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReLoop {
+    /// rho R: the orders' response to the buyers' orders, J's storage factor on demand.
+    pub demand: f64,
+    /// a = 1 - lambda I': the orders' response to supply, J's storage factor on supply.
+    pub supply: f64,
+    /// rho C': the orders' response to the stock deviation sigma.
+    pub stock: f64,
+    /// lambda I' m: the orders' fall per unit deviation n of the normal supply.
+    pub normal: f64,
+    /// g_n (P190).
+    pub gain: f64,
+}
+
+impl TradeParams {
+    /// [`ReLoop`] of a market of stored good `g` whose policy has steady state `steady`:
+    /// `kappa_w = (1 - delta x_n) / (1 - delta I_n)`, `R = 1 + Lambda (1 - I' kappa_w)`,
+    /// `C' = delta s - Lambda (1 - (1 - delta) I')`, `m = x_n - kappa_w I_n`, `Lambda = psi c =
+    /// lambda s` (ADR 0280). At `I' = 0` it is the release rule's `r` with no expectation.
+    pub fn re_loop(&self, g: usize, steady: Steady) -> ReLoop {
+        let re = self.re_storage.as_ref().expect("the storage switch");
+        let (delta, cover) = (self.storage_loss[g], self.coverage[g]);
+        let big_lambda = self.storage_adjustment(g) * cover;
+        let lambda = self.storage_adjustment(g);
+        let rho = 1.0 / (1.0 + delta * cover);
+        let Steady {
+            x: x_n,
+            carry: i_n,
+            slope,
+        } = steady;
+        let kappa_w = (1.0 - delta * x_n) / (1.0 - delta * i_n);
+        ReLoop {
+            demand: rho * (1.0 + big_lambda * (1.0 - slope * kappa_w)),
+            supply: 1.0 - lambda * slope,
+            stock: rho * (delta * cover - big_lambda * (1.0 - (1.0 - delta) * slope)),
+            normal: lambda * slope * (x_n - kappa_w * i_n),
+            gain: re.normal_gain,
+        }
+    }
 }
 
 /// Gains of the money-anchored price rule (ADR 0338).

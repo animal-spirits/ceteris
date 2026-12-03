@@ -7,7 +7,8 @@ use std::sync::Arc;
 use ceteris_core::rows::Rows;
 use ceteris_core::snapshot::{Encoder, Hash, state_hash};
 use ceteris_trade::{
-    BulkLegs, GoodLegs, Goods, Leg, LegSet, LegTaus, Network, PairDistance, TradeParams, Wedges,
+    BulkLegs, GoodLegs, Goods, Leg, LegSet, LegTaus, Network, PairDistance, ReLoop, TradeParams,
+    Wedges,
 };
 
 use crate::calibration::Steady;
@@ -32,20 +33,33 @@ pub struct MarketElasticity {
 impl MarketElasticity {
     /// J of cell `i` at employment speed `eta` (P41) under `trade`: E r + eta eps / (2 - eta), r
     /// the storage order's factor on the orders' elasticity at a competitively stored good's
-    /// origin ([`TradeParams::order_response`], ADR 0091; 1 elsewhere).
-    pub fn j(&self, i: usize, eta: f64, trade: &TradeParams) -> f64 {
-        self.demand[i] * trade.order_response(i % trade.goods.n())
-            + eta * self.supply[i] / (2.0 - eta)
+    /// origin ([`TradeParams::order_response`], ADR 0091; 1 elsewhere). Under the storage switch
+    /// at a stored cell, its loop `re` ([`TradeParams::re_loop`], RFC 0419): E rho R + a eta eps
+    /// / (2 - eta).
+    pub fn j(&self, i: usize, eta: f64, trade: &TradeParams, re: Option<ReLoop>) -> f64 {
+        let supply = eta * self.supply[i] / (2.0 - eta);
+        match re {
+            Some(lp) => self.demand[i] * lp.demand + lp.supply * supply,
+            // under the switch every market of a stored good has its loop, so this cell has none
+            None if trade.re_storage.is_some() && trade.stores(i % trade.goods.n()) => supply,
+            None => self.demand[i] * trade.order_response(i % trade.goods.n()) + supply,
+        }
     }
 
     /// kappa1_cell of cell `i` in a run under `params` and `trade` (ADRs 0263, 0267): the
     /// per-market cap at the run's eta, kappa1 and P03d, capped again at the share P03d of the
     /// block limit gain of the run's wage regime (frictionless or the wage rule). J carries the
     /// storage response of `trade`; the limit is the calibration's, at its storage parameters.
-    pub fn price_gain(&self, i: usize, params: &EconParams, trade: &TradeParams) -> f64 {
+    pub fn price_gain(
+        &self,
+        i: usize,
+        params: &EconParams,
+        trade: &TradeParams,
+        re: Option<ReLoop>,
+    ) -> f64 {
         let mode = usize::from(params.frictionless);
         trade
-            .price_gain(self.j(i, params.eta, trade))
+            .price_gain(self.j(i, params.eta, trade, re))
             .min(trade.gain_share * self.limit[mode][i])
     }
 

@@ -11,7 +11,7 @@ use ceteris_econ::EconParams;
 use ceteris_reference::demand;
 use ceteris_reference::io::Mat;
 use ceteris_reference::model::{Factors, Model, Sourcing, good_major};
-use ceteris_trade::TradeParams;
+use ceteris_trade::{ReLoop, TradeParams, cell_policies};
 
 use crate::steady::{COVER, Steady};
 
@@ -136,6 +136,10 @@ pub struct Stored {
     pub psi: f64,
     /// P146 g_s.
     pub gain: f64,
+    /// Under the storage switch (RFC 0419, ADR 0541) the cell's loop
+    /// ([`TradeParams::re_loop`]), which replaces `pull`, `psi` and `gain`, with the normal
+    /// supply's deviation n in place of pi.
+    pub re: Option<ReLoop>,
 }
 
 /// The linearized tick of one country's cells (trade SPEC, Block gain). With x the log price
@@ -162,6 +166,14 @@ pub struct Stored {
 ///
 /// with r_i the storage order's factor on a stored cell's orders (1 elsewhere): o_i / r_i is
 /// the relative change of its buyers' orders D, which its sales and so its revenue follow.
+/// Under the storage switch (RFC 0419, ADR 0541) a stored cell's r_i is rho R and its states
+/// are (sigma, n), n the normal supply's deviation, with its loop's coefficients
+/// ([`TradeParams::re_loop`]):
+///
+/// ```text
+/// e_i     = o_i - a sum_(k own i) w_k q_k + C' sigma_i - lambda I' m n_i
+/// n_i,t+1 = (1 - g_n) n_i + g_n sum_(k own i) w_k q_k
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
     /// kappa_cell of each cell (ADR 0263).
@@ -181,7 +193,8 @@ pub struct Block {
     /// r_i of each cell: the storage order's factor on its orders' elasticity
     /// (`TradeParams::order_response`), 1 for a cell whose good is not stored.
     pub response: Vec<f64>,
-    /// The stored cells, whose stock and expectation are states.
+    /// The stored cells, whose stock and expectation (normal supply under the switch) are
+    /// states.
     pub stored: Vec<Stored>,
     pub wage: Wage,
 }
@@ -373,8 +386,11 @@ impl Block {
             new_pool += r * (x + made / resp + *e / resp);
         }
         for (k, st) in self.stored.iter().enumerate() {
-            let (sigma, pi) = (held[2 * k], held[2 * k + 1]);
-            w.e[st.cell] += st.rho * ((st.delta * st.cover - st.pull) * sigma + st.psi * pi);
+            let (i, sigma, pi) = (st.cell, held[2 * k], held[2 * k + 1]);
+            w.e[i] += match st.re {
+                None => st.rho * ((st.delta * st.cover - st.pull) * sigma + st.psi * pi),
+                Some(lp) => (1.0 - lp.supply) * w.made[i] + lp.stock * sigma - lp.normal * pi,
+            };
         }
         for (p, prov) in self.provinces.iter().enumerate() {
             new_pool -= prov.bill * w.bill[p];
@@ -395,7 +411,10 @@ impl Block {
             let (sigma, pi) = (held[2 * k], held[2 * k + 1]);
             next_held[2 * k] =
                 (1.0 - st.delta) * sigma + (w.made[i] / st.rho - w.orders[i] / resp) / st.cover;
-            next_held[2 * k + 1] = (1.0 - st.gain) * pi + st.gain * scale * self.gain[i] * w.e[i];
+            next_held[2 * k + 1] = match st.re {
+                None => (1.0 - st.gain) * pi + st.gain * scale * self.gain[i] * w.e[i],
+                Some(lp) => (1.0 - lp.gain) * pi + lp.gain * w.made[i],
+            };
         }
     }
 
@@ -664,9 +683,32 @@ pub fn blocks(
     // a stable sort: the pairs of one (i, j) keep their order, so T2 adds them alike on any pool
     pairs.par_sort_by_key(|&(i, j, _)| (i, j));
 
-    // the storage order's factor on each stored good's order terms (ADR 0091; trade SPEC, Block
-    // gain), by good
-    let response: Vec<f64> = (0..n_g).map(|g| trade.order_response(g)).collect();
+    // each cell's loop under the storage switch (RFC 0419), at its policy over the active cells
+    // (`cell_policies`, province-major as the run's markets)
+    let re = trade.re_storage.as_ref().map(|_| {
+        let n = n_p * n_g;
+        let active: Vec<bool> = (0..n)
+            .map(|c| inp.traded[c % n_g] && inp.active[c / n_g][c % n_g])
+            .collect();
+        let e: Vec<f64> = (0..n)
+            .map(|c| s.demand_elasticity[(c / n_g, c % n_g)])
+            .collect();
+        cell_policies(trade, &active, &e).unwrap_or_else(|e| panic!("{e}"))
+    });
+    let re_loop = |j: usize| -> Option<ReLoop> {
+        let (p, g) = (j % n_p, j / n_p);
+        let c = re.as_ref()?[p * n_g + g].as_ref()?;
+        Some(trade.re_loop(g, c.steady))
+    };
+    // the storage order's factor on each cell's order terms (ADR 0091; trade SPEC, Block gain):
+    // the good's, or under the switch the stored cell's rho R
+    let response: Vec<f64> = (0..n_pg)
+        .map(|j| match re_loop(j) {
+            Some(lp) => lp.demand,
+            None if trade.re_storage.is_some() && trade.stores(j / n_p) => 1.0,
+            None => trade.order_response(j / n_p),
+        })
+        .collect();
     // The country's profit pool, its denominator: sum (1 - s_L) a_VA V.
     let n_c = inp.n_countries();
     let mut pool0 = vec![0.0; n_c];
@@ -686,7 +728,7 @@ pub fn blocks(
         c.cells.push(j);
         c.revenue
             .push(per_pool(country[p], s.price[(p, g)] * sales[(p, g)]));
-        c.response.push(response[g]);
+        c.response.push(response[j]);
         if traded_cell(j) && trade.stores(g) {
             let (delta, cover) = (trade.storage_loss[g], trade.coverage[g]);
             c.stored.push(Stored {
@@ -697,13 +739,14 @@ pub fn blocks(
                 pull: trade.speculation[g] * trade.convenience[g] * (trade.storage_cost[g] + delta),
                 psi: trade.speculation[g],
                 gain: trade.storage_gain,
+                re: re_loop(j),
             });
         }
         if traded_cell(j) {
             c.demand.push((
                 local[j],
                 local[j],
-                s.demand_elasticity[(p, g)] * response[g],
+                s.demand_elasticity[(p, g)] * response[j],
             ));
         }
     }
@@ -716,7 +759,7 @@ pub fn blocks(
             k += 1;
         }
         if t[i] > 0.0 {
-            let v = -(1.0 + inp.theta[i / n_p]) * src.w[j] * t2 / t[i] * response[i / n_p];
+            let v = -(1.0 + inp.theta[i / n_p]) * src.w[j] * t2 / t[i] * response[i];
             countries[country[i % n_p]]
                 .demand
                 .push((local[i], local[j], v));
@@ -747,7 +790,7 @@ pub fn blocks(
             c.hold.push(1.0 + COVER + s.lead[(p, h)]);
             for &(i, kid) in &incoming[d] {
                 let u = if t[i] > 0.0 {
-                    kid / t[i] * response[i / n_p]
+                    kid / t[i] * response[i]
                 } else {
                     0.0
                 };
@@ -879,11 +922,13 @@ pub fn blocks(
             });
         }
     }
+    // J of `MarketElasticity::j`: under the switch the supply term carries the loop's a
     let gain = |j: usize| {
         let (p, g) = (j % n_p, j / n_p);
+        let a = re_loop(j).map_or(1.0, |lp| lp.supply);
         trade.price_gain(
-            s.demand_elasticity[(p, g)] * response[g]
-                + eta * s.supply_elasticity[(p, g)] / (2.0 - eta),
+            s.demand_elasticity[(p, g)] * response[j]
+                + a * eta * s.supply_elasticity[(p, g)] / (2.0 - eta),
         )
     };
     let wage = if params.frictionless {
@@ -1147,9 +1192,25 @@ mod tests {
                 pull: p.speculation[0] * p.convenience[0] * (p.storage_cost[0] + delta),
                 psi: p.speculation[0],
                 gain: p.storage_gain,
+                re: None,
             }],
             ..market(e * r, eps)
         }
+    }
+
+    /// Spectral radius of a 4 x 4 map by power iteration.
+    fn radius4(m: [[f64; 4]; 4]) -> f64 {
+        let mut v = [1.0, 0.3, -0.7, 0.2];
+        let mut log = 0.0;
+        for t in 0..8000 {
+            let w: [f64; 4] = std::array::from_fn(|i| (0..4).map(|j| m[i][j] * v[j]).sum());
+            let norm = w.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+            if t >= 4000 {
+                log += norm.ln();
+            }
+            v = w.map(|x| x / norm);
+        }
+        (log / 4000.0).exp()
     }
 
     /// One stored market at given wages is the Storage loop's 4 x 4 map of (x, q, sigma, pi)
@@ -1163,19 +1224,6 @@ mod tests {
             zeta: p.convenience[0],
             psi: p.speculation[0],
             gain: p.storage_gain,
-        };
-        let radius4 = |m: [[f64; 4]; 4]| {
-            let mut v = [1.0, 0.3, -0.7, 0.2];
-            let mut log = 0.0;
-            for t in 0..8000 {
-                let w: [f64; 4] = std::array::from_fn(|i| (0..4).map(|j| m[i][j] * v[j]).sum());
-                let norm = w.iter().fold(0.0f64, |a, x| a.max(x.abs()));
-                if t >= 4000 {
-                    log += norm.ln();
-                }
-                v = w.map(|x| x / norm);
-            }
-            (log / 4000.0).exp()
         };
         for (e, eta, eps, kappa) in [
             (0.6, 0.3, 2.61, 0.05),
@@ -1198,6 +1246,49 @@ mod tests {
                 "E {e} eta {eta} eps {eps} kappa {kappa}: block {got}, storage loop {want}"
             );
         }
+    }
+
+    /// Under the storage switch (RFC 0419, ADR 0541) one stored market at given wages is the
+    /// 4 x 4 map M_RE of (x, q, sigma, n) (`stability::storage_matrix_re`): the radii agree,
+    /// inside and outside.
+    #[test]
+    fn stored_market_under_the_switch_is_the_re_loop() {
+        let p = TradeParams {
+            re_storage: Some(ceteris_trade::ReStorage {
+                sigma: vec![0.0727; TradeParams::default().goods.n()],
+                normal_gain: ceteris_trade::ReStorage::NORMAL_GAIN,
+            }),
+            ..TradeParams::default().with_storage()
+        };
+        let n = p.goods.n();
+        let active: Vec<bool> = (0..n).map(|g| g == 0).collect();
+        let (delta, cover) = (p.storage_loss[0], p.coverage[0]);
+        let mut outside = 0;
+        for (e, eta, eps, kappa) in [
+            (0.6, 0.3, 2.61, 0.05),
+            (8.68, 0.3, 1.5, 0.05),
+            (4.0, 1.0, 1.5, 0.1),
+            (8.68, 1.0, 2.0, 0.15),
+            (8.68, 0.3, 1.5, 0.2),
+            (0.6, 1.0, 30.4, 0.3),
+        ] {
+            let cells = cell_policies(&p, &active, &vec![e; n]).unwrap();
+            let lp = p.re_loop(0, cells[0].as_ref().unwrap().steady);
+            let mut b = stored_market(e, eps, kappa);
+            b.response = vec![lp.demand];
+            b.demand = vec![(0, 0, e * lp.demand)];
+            b.stored[0].re = Some(lp);
+            let want = radius4(crate::stability::storage_matrix_re(
+                e, eta, eps, cover, kappa, delta, lp,
+            ));
+            let got = b.spectral_radius(1.0, eta);
+            outside += usize::from(want > 1.0);
+            assert!(
+                (got - want).abs() < 1e-3,
+                "E {e} eta {eta} eps {eps} kappa {kappa}: block {got}, M_RE {want}"
+            );
+        }
+        assert!(outside > 0, "no case outside the region");
     }
 
     /// A stored cell's revenue follows its buyers' orders D, not the storage order that the

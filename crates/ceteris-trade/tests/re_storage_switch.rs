@@ -3,7 +3,7 @@
 //! tallied, and the refusals.
 
 use ceteris_trade::goods::p2::N as N_GOODS;
-use ceteris_trade::{Goods, Markets, Rationing, ReStorage, TradeParams};
+use ceteris_trade::{Goods, Markets, Rationing, ReStorage, TradeParams, cell_policies};
 
 /// Agriculture, competitively stored (ADR 0091).
 const AG: usize = 0;
@@ -28,7 +28,7 @@ fn market(p: &TradeParams) -> Markets {
     m.active = (0..N_GOODS).map(|g| g == AG).collect();
     m.inventory[AG] = p.coverage[AG];
     m.supply[AG] = 1.0 + p.storage_loss[AG] * p.coverage[AG];
-    m.enable_re_storage(p, &[E; N_GOODS]).unwrap();
+    m.enable_re_storage(cell_policies(p, &m.active, &[E; N_GOODS]).unwrap());
     m
 }
 
@@ -119,15 +119,13 @@ fn switch_conserves_goods_with_spoilage_tallied() {
 #[test]
 fn switch_refuses_a_market_it_cannot_hold() {
     let p = params();
-    let mut m: Markets = Markets::new(1, &Goods::p2());
-    m.active = (0..N_GOODS).map(|g| g == AG).collect();
-    let err = m.enable_re_storage(&p, &[0.0; N_GOODS]).unwrap_err();
+    let active: Vec<bool> = (0..N_GOODS).map(|g| g == AG).collect();
+    let err = cell_policies(&p, &active, &[0.0; N_GOODS]).unwrap_err();
     assert!(err.contains("elasticity 0"), "{err}");
 
     let mut coverage = p.coverage.clone();
     coverage[AG] = 0.05;
     let thin = TradeParams { coverage, ..p };
-    let err = m.enable_re_storage(&thin, &[0.3; N_GOODS]).unwrap_err();
+    let err = cell_policies(&thin, &active, &[0.3; N_GOODS]).unwrap_err();
     assert!(err.contains("exceeds the cover"), "{err}");
-    assert!(m.re.is_none());
 }
