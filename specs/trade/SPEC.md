@@ -632,8 +632,9 @@ T     = w + N I(x_hat)                             in place of S* in b = delta S
 so `T = s D` at `S = s D`, `Q = Q_bar` and the calibrated state is unchanged; a market with
 `s rho < I_n` (w < 0) is refused, and pi is neither read nor updated. `Q_bar` is the market's
 normal supply, `Q_bar' = (1 - g_n) Q_bar + g_n Q` after the order (g_n = 2/13, P190; ADR 0538),
-started at the steady supply and encoded only when the switch is on; sigma_g missing for a stored
-good refuses the switch (ADR 0536). Linearised on `(x_t, q_{t-1}, sigma_t, n_t)`, `n` the
+started at the steady supply (at a data-state start, which has none, at the market's first
+supply) and encoded only when the switch is on; sigma_g missing for a stored good refuses the
+switch (ADR 0536), and so do inputs without the calibration's market elasticities (E_cell). Linearised on `(x_t, q_{t-1}, sigma_t, n_t)`, `n` the
 deviation of `Q_bar`, the Storage loop's map becomes (ADR 0541)
 
 ```
@@ -651,7 +652,13 @@ limits are computed under the switch, recorded in its structural digest (a start
 without the switch refuses a run with it, and the reverse). At agriculture's P56 values and the
 tick shock 0.0727 the steady speculative stock is 0.094, 0.050 and 0.024 months of supply at E 0.3,
 0.6 and 1 (slope I' 0.80, 0.72, 0.65), none at E 2 and above, against 1 to 3 months of cover.
-Built: the solver and its tables (PR A of #227); the switch's wiring and `M_RE` follow on #227.
+On agriculture's toy market at E 0.6 a 30% cut held 12 months moves ln p by 0.34 and a 30% surplus
+by 0.12; a 3-month cut by 0.08 (0.10 under the adaptive rule). Built: the solver and its tables
+(PR A of #227); the switch in `TradeParams::re_storage`, `Markets::enable_re_storage` and
+`Markets::store`, `EconWorld::new` and the snapshot, and `M_RE`
+(`ceteris_calibrate::stability::storage_matrix_re`) (PR B). Until PR C a run under the switch keeps
+the calibration's release-map block limits and J: the structural digest and the calibration
+under the switch follow on #227.
 
 Per-market gain (ADR 0263). Each cell's gain is
 kappa1_cell = kappa1 min(1, J_ref / J_cell), J_ref = 2 m / kappa1 with m = P03d (start 0.5, so
@@ -1098,9 +1105,15 @@ parameters (`calibrated_start_rejects_other_storage_parameters`,
   (`steady_stock_rises_with_the_shock`); interpolation in ln E within 1e-3 of normal supply
   (`table_interpolates_between_elasticities_within_the_bound`; worst 8.0e-4 over E 0.2 to 5); the
   table equal on one thread (`table_is_the_same_on_one_thread`); the carry-out's tangent
-  (`carry_has_the_slope_as_tangent`). With the switch: `re_storage_off_equals_status_quo`, and on
-  the toy market the steady state kept, the asymmetry of a 30% cut against a 30% surplus over 12
-  months, the tangent map equal to `M_RE`, and conservation with spoilage tallied (#227, to build).
+  (`carry_has_the_slope_as_tangent`). With the switch: nothing encoded when off
+  (`re_storage_off_equals_status_quo`, the goldens unchanged), a world keeping its invariants
+  for 36 ticks with Q_bar in its snapshot (`re_storage_runs_and_round_trips`), inputs without
+  elasticities refused (`re_storage_refuses_inputs_without_elasticities`); on the toy market the
+  steady state kept (`switch_keeps_the_steady_state`), the asymmetry of a 30% cut against a 30%
+  surplus over 12 months (`switch_stockout_raises_price_more_than_surplus_lowers_it`),
+  conservation with spoilage tallied (`switch_conserves_goods_with_spoilage_tallied`), the
+  refusals (`switch_refuses_a_market_it_cannot_hold`), and the tangent map over 1 and 5 ticks
+  equal to `M_RE` to 1e-7 for each stored good (`switch_tangent_is_the_storage_loop_under_it`).
 - Property: goods and money conservation through T1-T4 under random supply and demand;
   gateway accounts net to zero; prices stay finite.
 - Nesting: two-level versus direct kernel on small worlds; sourcing versus balanced Sinkhorn at
