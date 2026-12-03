@@ -22,6 +22,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | ILOSTAT | Labour status | Pops | Open terms | Fetch |
 | National financial accounts; IMF and BIS series | Balance sheets, rates, debt | Finance | Varies | Fetch |
 | Exchange-rate regime classification (Ilzetzki-Reinhart-Rogoff) | De facto regimes | Monetary module | Free for research | Fetch |
+| ISO 4217 current and historic code lists; currency-union records (ECB, BCEAO, BEAC, ECCB) | Currency per country, dated | Currency layer (ADR 0525) | Public facts, curated in `config/currencies.toml` | Bundle |
 | Government revenue and spending datasets | Taxes, spending | Fiscal | Varies | Fetch |
 | V-Dem, V-Party | Institutions, parties | Politics | CC BY-SA 4.0 | Bundle extracts |
 | ParlGov | Parties, elections, cabinets | Parties | Open (share-alike) | Fetch |
