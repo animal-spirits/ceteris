@@ -613,7 +613,7 @@ Rational-expectations storage switch (ADR 0111; RFC 0419, ADRs 0535 to 0542; off
 P9 decides the default by ADR 0111's moments). The release rule's target follows the adaptive
 expectation pi; the switch replaces it by the competitive storage policy of Deaton and Laroque
 (1992). For a stored good g with storage loss delta and cost k (P56) and supply shock sigma_g
-(P189), the policy `I(x)` of a market with inverse demand `q^(-1/E)`, normal supply 1, availability
+(P189, written by the pack build into `econ_supply_shocks.arrow`, ADR 0546), the policy `I(x)` of a market with inverse demand `q^(-1/E)`, normal supply 1, availability
 `x = (1 - delta) I + z`, `z` i.i.d. lognormal of mean 1 and log sd sigma_g a tick, carries
 `I >= 0` with `(1 + k) p = (1 - delta) E[p']` where `I > 0` (ADR 0535). `ceteris_trade::re_storage`
 solves it by the endogenous grid method on 200 points `I_max (j / 199)^2` with 32 Gauss-Hermite

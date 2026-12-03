@@ -4,7 +4,9 @@
 pub mod aamne;
 pub mod baci;
 pub mod downscale;
+pub mod ds140;
 pub mod eia;
+pub mod faostat;
 pub mod geojson;
 pub mod icio;
 pub mod natural_earth;

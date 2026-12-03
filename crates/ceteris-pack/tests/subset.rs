@@ -87,6 +87,7 @@ fn pack(dir: &Path) {
     put(dir, "sea_zones.arrow", vec![("h3", s(&["z"]))]);
     put(dir, "chokepoints.arrow", vec![("name", s(&["c"]))]);
     put(dir, "econ_goods.arrow", vec![("name", s(&["g"]))]);
+    put(dir, "econ_supply_shocks.arrow", vec![("good", b(&[0]))]);
     put(
         dir,
         "econ_countries.arrow",

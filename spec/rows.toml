@@ -2620,3 +2620,18 @@ sections = "8.2, 15.7"
 rows = "0545"
 topic = "[Under one price clip the E3-alone x10 ensemble's C1 count is 0 of 32 (all members freeze); its CI band is re-fixed by RFC 0378's rule at 0 to 5 (was 3 to 24), C2's band stays 0 to 12](../rfcs/0420-e3-x10-ensemble-band-under-one-price-clip.md)"
 sections = "8.8, 15.6"
+
+[[entry]]
+rows = "0546"
+topic = "[The pack keeps each stored good's supply shock in a required table econ_supply_shocks.arrow (good, sigma per tick, annual sd, source, series, window), written by every econ build and copied by pack subset; a build without its sources stops](../rfcs/0421-supply-shock-table-and-series.md)"
+sections = "16.1, 17"
+
+[[entry]]
+rows = "0547"
+topic = "[Goods 0, 1 and 2's supply shocks are measured on FAOSTAT world cereals production (item 1717, tonnes), EIA world crude oil plus dry gas production summed in MTOE, and EIA world coal production in MTOE](../rfcs/0421-supply-shock-table-and-series.md)"
+sections = "16.1, 17"
+
+[[entry]]
+rows = "0548"
+topic = "[Good 5's supply shock is measured on USGS DS140 world production of aluminum, copper, iron and steel, lead, nickel and zinc summed at 2000 unit values; the six workbooks are manual fetch entries pinned at the first fetch, and a workbook without one world production and one current-dollar unit value column stops the build](../rfcs/0421-supply-shock-table-and-series.md)"
+sections = "16.1, 17"

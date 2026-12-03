@@ -424,6 +424,45 @@ sha256 = "fcc89cff31122a166a02c6e62e8b33932cc3a5f099426c20ad88f426fa33b957"
 bytes = 24148612
 url = "https://www.eia.gov/opendata/bulk/INTL.zip"
 
+# Good 5's supply-shock size (P189, RFC 0421): one DS140 workbook per metal, saved by hand from the
+# commodity's "historical statistics" link on the page below under the name given here, then
+# pinned with `pack fetch --record`.
+[[file]]
+source = "usgs-ds140"
+name = "ds140-aluminum.xlsx"
+url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
+manual = true
+
+[[file]]
+source = "usgs-ds140"
+name = "ds140-copper.xlsx"
+url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
+manual = true
+
+[[file]]
+source = "usgs-ds140"
+name = "ds140-iron-and-steel.xlsx"
+url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
+manual = true
+
+[[file]]
+source = "usgs-ds140"
+name = "ds140-lead.xlsx"
+url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
+manual = true
+
+[[file]]
+source = "usgs-ds140"
+name = "ds140-nickel.xlsx"
+url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
+manual = true
+
+[[file]]
+source = "usgs-ds140"
+name = "ds140-zinc.xlsx"
+url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
+manual = true
+
 # Dryad serves files only with an API bearer token (401) or a browser session (403).
 [[file]]
 source = "kummu-gdp"
@@ -4655,7 +4694,6 @@ source = "faostat"
 name = "Production_Crops_Livestock_E_All_Data_(Normalized).zip"
 sha256 = "c5835418c18f9322e7decbd6800f93a216eaae3cdfa31acb08f0518c0c6d6853"
 bytes = 33921825
-optional = true
 url = "https://bulks-faostat.fao.org/production/Production_Crops_Livestock_E_All_Data_(Normalized).zip"
 
 [[file]]
