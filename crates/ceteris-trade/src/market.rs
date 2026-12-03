@@ -79,7 +79,8 @@ pub enum Rationing {
 
 impl Rationing {
     /// Fill ratios `[intermediate, household]` of orders `d_int` and `d_hh` against `avail`;
-    /// 1 for a class with no orders. The branch taken is held at its primal outcome (ADR 0096).
+    /// 1 for a class with no orders, except under `Proportional`, whose one ratio covers both
+    /// (it multiplies no orders, so moves nothing). The branch taken is held at its primal outcome (ADR 0096).
     pub fn fill<T: Real>(self, avail: T, d_int: T, d_hh: T) -> [T; 2] {
         let one = T::cst(1.0);
         let d = d_int + d_hh;
@@ -1216,6 +1217,107 @@ mod tests {
         order(&mut m, G, 0.0, 1.0, 4.0, 0.0);
         m.clear(Rationing::Mixed, &mut fill);
         assert_eq!(fill[G], [0.25, 1.0]);
+    }
+
+    /// What `clear` must leave at one traded cell with stock `s`, output `q` and orders
+    /// `d_int`, `d_hh` (#911), given the fills it wrote: demand is the orders, sales the short
+    /// side, the stock carried the rest of what was available, the fills in [0, 1] and paying
+    /// for the sales, and the shortfall shared as `rationing` says. `None` when it holds.
+    fn clearing_violation(
+        rationing: Rationing,
+        cell: [f64; 4],
+        fill: [f64; 2],
+        m: &Markets,
+        g: usize,
+    ) -> Option<String> {
+        let [s, q, d_int, d_hh] = cell;
+        let (avail, d) = (s + q, d_int + d_hh);
+        let (sold, carried) = (m.sales[g], m.inventory[g]);
+        let scale = 1e-12 * (avail + d).max(1.0);
+        let short = d > avail;
+        let shared = match rationing {
+            _ if !short => fill == [1.0, 1.0],
+            Rationing::Proportional => fill[0] == fill[1],
+            // intermediate users first: households get something only once they are filled,
+            // and a class with no orders is filled
+            Rationing::Priority | Rationing::Mixed => {
+                (d_hh == 0.0 || fill[1] == 0.0 || fill[0] == 1.0)
+                    && (d_int > 0.0 || fill[0] == 1.0)
+                    && (d_hh > 0.0 || fill[1] == 1.0)
+            }
+        };
+        let bad = m.demand[g] != d
+            || sold != d.min(avail)
+            || carried < 0.0
+            || (carried - (avail - sold)).abs() > scale
+            || (short && carried != 0.0)
+            || fill.iter().any(|f| !(0.0..=1.0).contains(f))
+            || (fill[0] * d_int + fill[1] * d_hh - sold).abs() > scale
+            || !shared;
+        bad.then(|| {
+            format!("{rationing:?} {cell:?}: fill {fill:?}, sales {sold}, carried {carried}")
+        })
+    }
+
+    #[test]
+    fn clearing_check_names_a_planted_violation() {
+        let (mut m, _) = one();
+        let cell = [0.5, 1.5, 1.0, 4.0];
+        order(&mut m, G, cell[0], cell[1], cell[2], cell[3]);
+        let mut fill = vec![[0.0; 2]; N_GOODS];
+        m.clear(Rationing::Mixed, &mut fill);
+        let check = |r, m: &Markets, f| clearing_violation(r, cell, f, m, G);
+        assert_eq!(check(Rationing::Mixed, &m, fill[G]), None);
+        m.sales[G] += 0.25;
+        assert!(check(Rationing::Mixed, &m, fill[G]).is_some());
+        m.sales[G] -= 0.25;
+        m.inventory[G] = 0.25;
+        assert!(check(Rationing::Mixed, &m, fill[G]).is_some());
+        m.inventory[G] = 0.0;
+        assert!(check(Rationing::Mixed, &m, [1.0, 0.3]).is_some());
+        // a proportional fill under priority rationing shares the shortfall wrongly
+        let mut m = Markets::new(1, &Goods::p2());
+        order(&mut m, G, cell[0], cell[1], cell[2], cell[3]);
+        m.clear(Rationing::Proportional, &mut fill);
+        assert_eq!(check(Rationing::Proportional, &m, fill[G]), None);
+        assert!(check(Rationing::Priority, &m, fill[G]).is_some());
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(512))]
+
+        /// #911: every rationing clears every traded cell (`clearing_violation`), and a local
+        /// cell sells the short side of output and orders with the rest spoiled.
+        #[test]
+        fn clearing_holds_its_identities(
+            cell in proptest::array::uniform4(0.0f64..1e6),
+            zero in 0usize..5,
+            local in proptest::array::uniform2(0.0f64..1e6),
+        ) {
+            let mut cell = cell;
+            // an empty stock, output or order class, or none at all
+            if zero < 4 {
+                cell[zero] = 0.0;
+            }
+            for rationing in [Rationing::Priority, Rationing::Proportional, Rationing::Mixed] {
+                let mut m = Markets::new(1, &Goods::p2());
+                order(&mut m, G, cell[0], cell[1], cell[2], cell[3]);
+                let mut fill = vec![[-1.0; 2]; N_GOODS];
+                m.clear(rationing, &mut fill);
+                proptest::prop_assert_eq!(fill[G], rationing.fill(cell[0] + cell[1], cell[2], cell[3]));
+                let bad = clearing_violation(rationing, cell, fill[G], &m, G);
+                proptest::prop_assert!(bad.is_none(), "{}", bad.unwrap_or_default());
+            }
+            let mut m = Markets::new(1, &Goods::p2());
+            let [q, d] = local;
+            m.supply[L] = q;
+            m.demand[L] = d;
+            let mut spoiled = vec![-1.0; N_GOODS];
+            m.clear_local(&mut spoiled);
+            proptest::prop_assert_eq!(m.sales[L], q.min(d));
+            proptest::prop_assert!((m.sales[L] + spoiled[L] - q).abs() <= 1e-12 * q.max(1.0));
+            proptest::prop_assert_eq!(m.inventory[L], 0.0);
+        }
     }
 
     #[test]
