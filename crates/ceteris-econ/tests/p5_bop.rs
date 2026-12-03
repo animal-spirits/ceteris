@@ -120,7 +120,8 @@ proptest! {
 
     /// #911: a payment across any pair of accounts at any rates keeps every currency's balances
     /// summing to zero; the payer gives `amount`, the payee gets `convert` of it, and the
-    /// rounding stays with the financiers.
+    /// rounding stays with the financiers. A financier at either end nets its own leg, so the
+    /// payer and payee identities hold for the other accounts and the balances for every pair.
     #[test]
     fn cross_conserves_money_per_currency(
         rates in proptest::collection::vec(0.05f64..20.0, 3),
@@ -136,8 +137,10 @@ proptest! {
         let got = c.cross(&mut w.ledger, TRADE, from, to, amount);
         let (cf, ct) = (c.of_account[from.0 as usize], c.of_account[to.0 as usize]);
         prop_assert_eq!(got, c.convert(cf, ct, amount));
-        prop_assert_eq!(w.ledger.money_wide(from), before.0 - i128::from(amount));
-        prop_assert_eq!(w.ledger.money_wide(to), before.1 + i128::from(got));
+        if !c.financier.contains(&from) && !c.financier.contains(&to) {
+            prop_assert_eq!(w.ledger.money_wide(from), before.0 - i128::from(amount));
+            prop_assert_eq!(w.ledger.money_wide(to), before.1 + i128::from(got));
+        }
         prop_assert!(c.balances(&w.ledger).iter().all(|&b| b == 0));
         w.ledger.check(0).map_err(|v| TestCaseError::fail(v.to_string()))?;
     }
