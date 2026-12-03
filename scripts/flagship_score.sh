@@ -6,26 +6,27 @@ set -euo pipefail
 run=${1:?usage: flagship_score.sh RUN_DIR}
 # a missing log voids its moments rather than failing the score
 { cat "$run/h2.log" "$run/benchmark.log" "$run/radius.log" 2>/dev/null || true; } | awk '
-function num(s) { gsub(/[,;()]/, "", s); return s + 0 }
+# a printed NaN or inf reads as 0 in gawk and compares true in mawk: num flags it, the row fails
+function num(s) { gsub(/[,;()]/, "", s); if (tolower(s) ~ /nan|inf/) nonfinite = 1; return s + 0 }
 function row(id, name, band, value, ok) {
-  # a NaN compares true in mawk: a value that prints as nan or inf is never in band
-  if (tolower(value) ~ /nan|inf/) ok = 0
+  if (bad[id]) ok = 0
   printf "| %s | %s | %s | %s | %s |\n", id, name, band, value, ok ? "pass" : "miss"
   if (!ok) miss++
 }
 function void(id, name, band) {
   printf "| %s | %s | %s | not printed | void |\n", id, name, band; voids++
 }
-/^hard Brexit: GBR/        { hard = num($4); has_hard = 1 }
-/^soft Brexit: GBR/        { soft = num($4); has_soft = 1 }
-/^border x1\.1: JPN/       { jpn = num($4); eu = num($8); has_x11 = 1 }
-/^H2 distance \(diagnostic/ { h2 = num($6); has_h2 = 1 }
-/^openness class group .*ratio/ { n_open++; r = num($NF); if (r < 1 / 1.5 || r > 1.5) open_out++
+/^hard Brexit: GBR/        { nonfinite = 0; hard = num($4); bad["F1"] = nonfinite; has_hard = 1 }
+/^soft Brexit: GBR/        { nonfinite = 0; soft = num($4); bad["F2"] = nonfinite; has_soft = 1 }
+/^border x1\.1: JPN/       { nonfinite = 0; jpn = num($4); eu = num($8); bad["F3"] = nonfinite; has_x11 = 1 }
+/^H2 distance \(diagnostic/ { nonfinite = 0; h2 = num($6); bad["G1"] = nonfinite; has_h2 = 1 }
+/^openness class group .*ratio/ { n_open++; nonfinite = 0; r = num($NF); if (nonfinite) bad["G2"] = 1; if (r < 1 / 1.5 || r > 1.5) open_out++
                              if (n_open == 1 || r < rmin) rmin = r; if (n_open == 1 || r > rmax) rmax = r }
-/^ACR x1\.1 province: [0-9]+ countries,/ { wrong = num($6); med = num($12); corr = num($NF); has_acr = 1 }
+/^ACR x1\.1 province: [0-9]+ countries,/ { nonfinite = 0; wrong = num($6); med = num($12); corr = num($NF)
+                                           bad["G3"] = nonfinite; has_acr = 1 }
 /^border x10:/             { x10 = $0 }
-/^US-China 2018: USA/      { usa = $0; w_usa = num($5); has_usa = 1 }
-/^US-China 2018 USA terms/ { terms = $0; tot = num($NF); has_tot = 1 }
+/^US-China 2018: USA/      { usa = $0; nonfinite = 0; w_usa = num($5); bad["usa"] = nonfinite; has_usa = 1 }
+/^US-China 2018 USA terms/ { terms = $0; nonfinite = 0; tot = num($NF); bad["tot"] = nonfinite; has_tot = 1 }
 /^PPML theta spread/       { ppml = $0 }
 /^base scorable:/          { base = $0 }
 /^shock floor/             { floors[++n_floor] = $0 }
@@ -60,7 +61,8 @@ END {
   # of trade T reach the welfare plus the hand efficiency loss (+0.015%) within a factor of 2
   if (has_usa && has_tot) {
     need = w_usa + 0.00015
-    class = (need > 0 && tot >= need / 2) ? "horizon mismatch (tier-2 ADR under ADR 0257, owner #200)" \
+    class = bad["usa"] || bad["tot"] ? "not classified (a term is not finite)" \
+          : (need > 0 && tot >= need / 2) ? "horizon mismatch (tier-2 ADR under ADR 0257, owner #200)" \
                                           : "accounting defect (bug issue, root-cause fix, rescore)"
     printf "- RFC 0372 D1: T %e, welfare + 0.015%% %e: %s\n", tot, need, class
   }

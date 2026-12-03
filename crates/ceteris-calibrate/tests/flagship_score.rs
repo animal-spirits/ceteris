@@ -55,11 +55,13 @@ fn each_band_is_scored_from_its_own_line() {
     );
 }
 
+// gawk reads NaN as 0 and mawk as a value every comparison accepts
 #[test]
 fn a_nan_is_never_in_band() {
     let t = score("flagship-score-nan");
     assert!(
-        row(&t, "G3").ends_with("median nan, corr 0.950 | miss |"),
+        row(&t, "G3").ends_with("corr 0.950 | miss |"),
         "{t}"
     );
+    assert!(row(&t, "G2").ends_with("| miss |"), "{t}");
 }
