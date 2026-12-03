@@ -31,11 +31,14 @@ pub fn wage_step(
         p.kappa_w,
         p.delta_w,
         c_max,
+        None,
     )
 }
 
 /// [`wage_step`] over [`Real`] (ADR 0096), with `kappa_w` and `delta_w` as inputs so they can
-/// carry tangents. A binding clip and the sign test are held at their primal outcomes.
+/// carry tangents. The clip is the soft clamp at temperature `smooth` when set (ADR 0533); a
+/// binding hard clip and the sign test are held at their primal outcomes.
+#[allow(clippy::too_many_arguments)]
 pub fn wage_step_at<T: Real>(
     w: T,
     excess: T,
@@ -44,8 +47,9 @@ pub fn wage_step_at<T: Real>(
     kappa_w: T,
     delta_w: T,
     c_max: f64,
+    smooth: Option<f64>,
 ) -> T {
-    let mut dlnw = expected_inflation + (kappa_w * (excess + u_star)).clamp(-c_max, c_max);
+    let mut dlnw = expected_inflation + (kappa_w * (excess + u_star)).clip(c_max, smooth);
     if dlnw.value() < 0.0 {
         dlnw = dlnw * (T::cst(1.0) - delta_w);
     }
@@ -281,7 +285,7 @@ mod tests {
     ];
 
     fn step_at<T: Real>(x: [T; 6]) -> T {
-        wage_step_at(x[0], x[1], x[2], x[3], x[4], x[5], 0.1)
+        wage_step_at(x[0], x[1], x[2], x[3], x[4], x[5], 0.1, None)
     }
 
     #[test]

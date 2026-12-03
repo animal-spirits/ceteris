@@ -413,15 +413,16 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let world = &*w;
     let (inp, lay, params) = (&*w.inputs, &*w.layout, &w.params);
     let (c_max, gain_share) = (w.trade.c_max, w.trade.gain_share);
-    // the wage rule's speeds and the employment speed, through the seed list (ADR 0474)
+    // the wage rule's speeds, the employment speed and sigma_fl, through the seed list (ADR 0474)
     let seed = |name: &str, v: f64| w.seeds.param::<T>(name, v);
     let (kappa_w, delta_w, eta) = (
         seed("econ.kappa_w", params.kappa_w),
         seed("econ.delta_w", params.delta_w),
         seed("econ.eta", params.eta),
     );
-    let r = rho(T::cst(params.sigma_fl));
+    let r = rho(seed("econ.sigma_fl", params.sigma_fl));
     let (price, wage, prev) = (&w.markets.price, &w.wage, &w.employment);
+    let smooth = w.markets.smooth;
     let (index, pi) = (&w.price_index, w.expected_inflation);
     let (drift, kfac) = (&w.scratch.drift, &w.scratch.cap);
     type PerProvince<T> = (T, Vec<T>, bool, Vec<T>, Vec<u64>);
@@ -532,7 +533,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     kappa_w
                 };
                 let clipped = (kappa_w.value() * (excess.value() + u_star)).abs() > c_max;
-                let w1 = wage_step_at(w0, excess, c(u_star), pi, kappa_w, delta_w, c_max);
+                let w1 = wage_step_at(w0, excess, c(u_star), pi, kappa_w, delta_w, c_max, smooth);
                 (w1, t, clipped)
             };
             let mut l = vec![c(0.0); t.len()];
@@ -940,7 +941,7 @@ pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let nt = w.inputs.goods.traded;
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
-    let r = rho(T::cst(w.params.sigma_fl));
+    let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
     let (ledger, employment, goods_t) = (&w.ledger, &w.employment, w.goods_t.as_ref());
     let capped: Vec<T> = (0..inp.n_enterprises())
         .into_par_iter()
@@ -990,7 +991,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let acc = &lay.accounts;
     let n_pops = inp.n_pops();
     let zero = T::cst(0.0);
-    let r = rho(T::cst(w.params.sigma_fl));
+    let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
     // households choose at the buyer price, market price plus the energy wedge (system 233)
     let buyer_index = w.energy.as_ref().map(|p| {
         let mut v = w.price_index.clone();
@@ -4069,30 +4070,57 @@ mod tests {
         w.markets.price.iter().chain(&w.wage).copied().collect()
     }
 
-    /// The seeded parameters of the P2 gradient checks (ADR 0474) and their values in `w`.
+    /// The seeded parameters of the P2 gradient checks (ADR 0474): step 3's three (ADR 0529),
+    /// and step 4's four with the value-added elasticity (ADR 0532).
     const SEEDED: [&str; 3] = ["econ.kappa_w", "econ.delta_w", "econ.eta"];
+    const SEEDED_4: [&str; 4] = ["econ.kappa_w", "econ.delta_w", "econ.eta", "econ.sigma_fl"];
 
-    fn seeded_values(w: &EconWorld) -> [f64; 3] {
-        [w.params.kappa_w, w.params.delta_w, w.params.eta]
+    fn param<'a>(p: &'a mut crate::params::EconParams, name: &str) -> &'a mut f64 {
+        match name {
+            "econ.kappa_w" => &mut p.kappa_w,
+            "econ.delta_w" => &mut p.delta_w,
+            "econ.eta" => &mut p.eta,
+            "econ.sigma_fl" => &mut p.sigma_fl,
+            _ => unreachable!("{name} is not seeded"),
+        }
     }
 
-    /// `w` with the seeded parameters at `theta`, run through `ticks` gradient ticks from
+    /// The values of the parameters `names` in `w`.
+    fn seeded_values<const N: usize>(w: &EconWorld, names: [&str; N]) -> [f64; N] {
+        let mut p = w.params.clone();
+        names.map(|n| *param(&mut p, n))
+    }
+
+    /// `w` with the parameters `names` at `theta`, run through `ticks` gradient ticks from
     /// `tick`.
-    fn run_at(w: &EconWorld, tick: u32, ticks: u32, theta: [f64; 3]) -> EconWorld {
+    fn run_at<const N: usize>(
+        w: &EconWorld,
+        tick: u32,
+        ticks: u32,
+        names: [&str; N],
+        theta: [f64; N],
+    ) -> EconWorld {
         let mut f = w.clone();
-        (f.params.kappa_w, f.params.delta_w, f.params.eta) = (theta[0], theta[1], theta[2]);
+        for (n, v) in names.into_iter().zip(theta) {
+            *param(&mut f.params, n) = v;
+        }
         for k in 0..ticks {
             gradient_tick(&mut f, tick + k);
         }
         f
     }
 
-    /// `w` lifted with the seeded parameters in slots 0 to 2, run through `ticks` gradient
-    /// ticks from `tick`.
-    fn run_dual(w: &EconWorld, tick: u32, ticks: u32) -> EconWorld<ceteris_core::real::Dual<3>> {
+    /// `w` lifted with the parameters `names` seeded in their order, run through `ticks`
+    /// gradient ticks from `tick`.
+    fn run_dual<const N: usize>(
+        w: &EconWorld,
+        tick: u32,
+        ticks: u32,
+        names: [&str; N],
+    ) -> EconWorld<ceteris_core::real::Dual<N>> {
         use ceteris_core::real::Seeds;
         let mut d = w.lift();
-        d.seeds = Seeds::new(SEEDED.iter().map(|s| s.to_string()).collect());
+        d.seeds = Seeds::new(names.iter().map(|s| s.to_string()).collect());
         for k in 0..ticks {
             gradient_tick(&mut d, tick + k);
         }
@@ -4119,8 +4147,8 @@ mod tests {
         let (w, tick) = (sim.world().clone(), sim.tick());
         sim.run_until(36).unwrap_or_else(|v| panic!("{v}"));
         let release = sim.world();
-        let f = run_at(&w, tick, 12, seeded_values(&w));
-        let d = run_dual(&w, tick, 12);
+        let f = run_at(&w, tick, 12, SEEDED, seeded_values(&w, SEEDED));
+        let d = run_dual(&w, tick, 12, SEEDED);
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         assert_eq!(bits(&outputs(&f)), bits(&outputs(release)));
         assert_eq!(f.ledger, release.ledger);
@@ -4137,16 +4165,16 @@ mod tests {
     #[test]
     fn dual_gradients_match_central_finite_differences_under_crn_to_1e_6() {
         let (w, tick) = p2_at_24();
-        let base = seeded_values(&w);
-        let d = run_dual(&w, tick, 1);
+        let base = seeded_values(&w, SEEDED);
+        let d = run_dual(&w, tick, 1, SEEDED);
         let dual = prices_and_wages(&d);
         for j in 0..3 {
             let h = 1e-6 * base[j].abs().max(1.0);
             let (mut up, mut down) = (base, base);
             up[j] += h;
             down[j] -= h;
-            let up = prices_and_wages(&run_at(&w, tick, 1, up));
-            let down = prices_and_wages(&run_at(&w, tick, 1, down));
+            let up = prices_and_wages(&run_at(&w, tick, 1, SEEDED, up));
+            let down = prices_and_wages(&run_at(&w, tick, 1, SEEDED, down));
             let mut moved = 0;
             for (i, x) in dual.iter().enumerate() {
                 let fd = (up[i] - down[i]) / (2.0 * h);
@@ -4171,7 +4199,7 @@ mod tests {
     #[ignore]
     fn full_tick_gradient_gaps() {
         let (w, tick) = p2_at_24();
-        let base = seeded_values(&w);
+        let base = seeded_values(&w, SEEDED);
         let lens = [
             w.markets.price.len(),
             w.wage.len(),
@@ -4182,15 +4210,15 @@ mod tests {
             w.income.len(),
         ];
         for ticks in [1u32, 3, 12] {
-            let dual = outputs(&run_dual(&w, tick, ticks));
+            let dual = outputs(&run_dual(&w, tick, ticks, SEEDED));
             for j in 0..3 {
                 for rel in [1e-6, 1e-5, 1e-4] {
                     let h = rel * base[j].abs().max(1.0);
                     let (mut up, mut down) = (base, base);
                     up[j] += h;
                     down[j] -= h;
-                    let up = outputs(&run_at(&w, tick, ticks, up));
-                    let down = outputs(&run_at(&w, tick, ticks, down));
+                    let up = outputs(&run_at(&w, tick, ticks, SEEDED, up));
+                    let down = outputs(&run_at(&w, tick, ticks, SEEDED, down));
                     let mut start = 0;
                     let gaps: Vec<String> = lens
                         .iter()
@@ -4206,6 +4234,137 @@ mod tests {
                     eprintln!("{ticks} {} {rel:e}: {}", SEEDED[j], gaps.join(" "));
                 }
             }
+        }
+    }
+
+    /// The lengths of the seven output blocks of [`outputs`], in its order.
+    fn block_lengths(w: &EconWorld) -> [usize; 7] {
+        [
+            w.markets.price.len(),
+            w.wage.len(),
+            w.employment.len(),
+            w.employed.len(),
+            w.output.len(),
+            w.sales.len(),
+            w.income.len(),
+        ]
+    }
+
+    /// ADR 0530's temperature: the largest of 1e-2, 1e-3 and 1e-4 at which posted prices and
+    /// wages after 12 gradient ticks of `w` from `tick` in the smoothed build differ from the
+    /// release build by at most 1e-3 relative; `None` if none does.
+    fn smoothing_temperature(w: &EconWorld, tick: u32) -> Option<f64> {
+        let at = |smooth| {
+            let mut s = w.clone();
+            s.markets.smooth = smooth;
+            prices_and_wages(&run_at(&s, tick, 12, SEEDED, seeded_values(w, SEEDED)))
+        };
+        let release = at(None);
+        [1e-2, 1e-3, 1e-4].into_iter().find(|&tau| {
+            let gap = at(Some(tau))
+                .iter()
+                .zip(&release)
+                .fold(0.0f64, |m, (s, r)| m.max((s / r - 1.0).abs()));
+            eprintln!("tau {tau:e}: largest relative gap to release {gap:e}");
+            gap <= 1e-3
+        })
+    }
+
+    /// ADR 0530: the smoothed build of the P2 golden world from tick 24 has a temperature
+    /// within the bias budget, and with the switch off a lifted world carries none.
+    #[test]
+    fn smoothed_build_has_a_temperature_within_the_bias_budget() {
+        let (w, tick) = p2_at_24();
+        assert_eq!(w.markets.smooth, None);
+        let tau = smoothing_temperature(&w, tick);
+        assert!(
+            tau.is_some(),
+            "no temperature keeps prices and wages within 1e-3"
+        );
+        let mut s = w.clone();
+        s.markets.smooth = tau;
+        assert_eq!(s.lift::<ceteris_core::real::Dual<1>>().markets.smooth, tau);
+    }
+
+    /// ADRs 0532 and 0534: on the smoothed build at ADR 0530's temperature, 12 gradient ticks
+    /// of the P2 golden world from tick 24 with four seeds. Each output is judged against
+    /// central differences D(h) on the ladder h = 10^-k max(1, |theta|), k = 6 to 3, with the
+    /// bound e(h) = |D(h) - D(10 h)| (Stepleman and Winarsky 1979): a component passes at an h
+    /// with e(h) <= 1e-3 max(1, |D(h)|) and |dual - D(h)| <= 1e-6 max(1, |D(h)|) + e(h). No price
+    /// or wage may be unresolved; the count of the rounded outputs is reported per block. Each
+    /// seed moves some price or wage.
+    #[test]
+    fn smoothed_build_gradients_over_12_ticks_match_the_h_ladder() {
+        const BLOCKS: [&str; 7] = [
+            "prices",
+            "wages",
+            "employment",
+            "employed",
+            "output",
+            "sales",
+            "income",
+        ];
+        let (mut w, tick) = p2_at_24();
+        w.markets.smooth = smoothing_temperature(&w, tick);
+        assert!(w.markets.smooth.is_some());
+        let base = seeded_values(&w, SEEDED_4);
+        let dual = outputs(&run_dual(&w, tick, 12, SEEDED_4));
+        let lens = block_lengths(&w);
+        let strict = lens[0] + lens[1];
+        for j in 0..4 {
+            // D(10^-k max(1, |theta|)) for k = 2 to 6, at index 6 - k
+            let ladder: Vec<Vec<f64>> = (2..=6)
+                .rev()
+                .map(|k| {
+                    let h = 10f64.powi(-k) * base[j].abs().max(1.0);
+                    let (mut up, mut down) = (base, base);
+                    up[j] += h;
+                    down[j] -= h;
+                    let up = outputs(&run_at(&w, tick, 12, SEEDED_4, up));
+                    let down = outputs(&run_at(&w, tick, 12, SEEDED_4, down));
+                    up.iter()
+                        .zip(&down)
+                        .map(|(u, d)| (u - d) / (2.0 * h))
+                        .collect()
+                })
+                .collect();
+            let mut unresolved = [0usize; 7];
+            let mut moved = 0;
+            let (mut block, mut end) = (0, lens[0]);
+            for (i, x) in dual.iter().enumerate() {
+                while i >= end {
+                    block += 1;
+                    end += lens[block];
+                }
+                let x = x.d[j];
+                if i < strict {
+                    moved += usize::from(x != 0.0);
+                }
+                let resolved = (0..4).any(|k| {
+                    let d = ladder[k][i];
+                    let e = (d - ladder[k + 1][i]).abs();
+                    let scale = d.abs().max(1.0);
+                    e <= 1e-3 * scale && (x - d).abs() <= 1e-6 * scale + e
+                });
+                unresolved[block] += usize::from(!resolved);
+            }
+            assert!(moved > 0, "{} moves no price or wage", SEEDED_4[j]);
+            assert_eq!(
+                unresolved[..2],
+                [0, 0],
+                "{} leaves prices or wages unresolved",
+                SEEDED_4[j]
+            );
+            eprintln!(
+                "{}: unresolved {}",
+                SEEDED_4[j],
+                BLOCKS
+                    .iter()
+                    .zip(unresolved.iter().zip(lens))
+                    .map(|(b, (u, n))| format!("{b} {u}/{n}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
         }
     }
 }

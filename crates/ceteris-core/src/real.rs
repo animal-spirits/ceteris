@@ -57,6 +57,29 @@ pub trait Real:
         }
     }
 
+    /// smin(self, other) = -tau ln(e^(-self / tau) + e^(-other / tau)) (ADR 0530), evaluated
+    /// from the smaller side so the exponent is never positive; below the minimum by at most
+    /// tau ln 2.
+    fn soft_min(self, other: Self, tau: f64) -> Self {
+        let (lo, hi) = if self.value() <= other.value() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        lo - (Self::cst(1.0) + ((lo - hi) / tau).exp()).ln() * tau
+    }
+
+    /// The clip to `[-c, c]` of a step: `clamp(-c, c)` in release builds; in calibration
+    /// builds with `smooth = Some(tau)` the soft clamp smax(-c, smin(c, x)) at temperature
+    /// `tau`, smax(a, b) = -smin(-a, -b) (ADR 0533).
+    fn clip(self, c: f64, smooth: Option<f64>) -> Self {
+        let c = Self::cst(c);
+        match smooth {
+            None => self.clamp(-c.value(), c.value()),
+            Some(tau) => -c.soft_min(-self.soft_min(c, tau), tau),
+        }
+    }
+
     fn is_finite(self) -> bool {
         self.value().is_finite()
     }
@@ -464,6 +487,27 @@ mod tests {
         assert_eq!(r.v.to_bits(), h(x, y).to_bits());
         assert!(close(r.d[0], central(|x| h(x, y), x)), "{r:?}");
         assert!(close(r.d[1], central(|y| h(x, y), y)), "{r:?}");
+    }
+
+    #[test]
+    fn soft_clip_is_the_soft_clamp_with_its_derivative_and_the_hard_clip_is_clamp() {
+        let (c, tau) = (0.1, 1e-3);
+        for x in [-0.5, -0.1, -0.02, 0.0, 0.03, 0.0995, 0.1, 0.4] {
+            let s = Dual::<1>::var(x, 0).clip(c, Some(tau));
+            assert_eq!(s.v.to_bits(), x.clip(c, Some(tau)).to_bits());
+            assert!(
+                close(s.d[0], central(|x| x.clip(c, Some(tau)), x)),
+                "{x}: {s:?}"
+            );
+            assert!(
+                s.v.abs() <= c
+                    && (s.v - x.clamp(-c, c)).abs() <= tau * core::f64::consts::LN_2 + 1e-15
+            );
+            assert_eq!(x.clip(c, None).to_bits(), x.clamp(-c, c).to_bits());
+        }
+        // the identity well inside the clip, to within tau e^(-(c - |x|) / tau)
+        assert!((0.03f64.clip(c, Some(tau)) - 0.03).abs() < 1e-30);
+        assert!((0.1f64.soft_min(0.3, 0.01) - 0.1).abs() <= 1.01e-2 * libm::exp(-20.0));
     }
 
     #[test]
