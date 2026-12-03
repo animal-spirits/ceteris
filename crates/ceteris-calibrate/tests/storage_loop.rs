@@ -3,9 +3,9 @@
 //! `ceteris_calibrate::stability::storage_matrix`, against the toy market of agriculture run
 //! through `Markets::store`, `clear` and `reprice`.
 
-use ceteris_calibrate::stability::{ReSwitch, Storage, storage_matrix, storage_matrix_re};
+use ceteris_calibrate::stability::{Storage, storage_matrix, storage_matrix_re};
 use ceteris_trade::goods::p2::N as N_GOODS;
-use ceteris_trade::{Goods, Markets, Rationing, ReStorage, TradeParams};
+use ceteris_trade::{Goods, Markets, Rationing, ReStorage, TradeParams, cell_policies};
 
 /// Agriculture, competitively stored (ADR 0091).
 const AG: usize = 0;
@@ -228,7 +228,7 @@ fn toy_state_re(
     let mut m = Markets::new(1, &Goods::p2());
     m.active = (0..N_GOODS).map(|k| k == g).collect();
     m.supply[g] = q_star;
-    m.enable_re_storage(&p, &[e; N_GOODS]).unwrap();
+    m.enable_re_storage(cell_policies(&p, &m.active, &[e; N_GOODS]).unwrap());
     m.re.as_mut().unwrap().normal[g] = q_star * (1.0 + v[3]);
     m.price[g] = libm::exp(v[0]);
     m.inventory[g] = s_star * (1.0 + v[2]);
@@ -270,16 +270,18 @@ fn switch_tangent_is_the_storage_loop_under_it() {
             gain: p.storage_gain,
         };
         for (e, eta, eps, kappa) in [(0.6, 0.3, 2.61, 0.05), (8.68, 1.0, 1.5, 0.03)] {
-            let mut probe = Markets::new(1, &Goods::p2());
-            probe.active = (0..N_GOODS).map(|k| k == g).collect();
-            probe.supply[g] = 1.0;
-            probe.enable_re_storage(&p, &[e; N_GOODS]).unwrap();
-            let steady = probe.re.unwrap().cells[g].as_ref().unwrap().steady;
-            let re = ReSwitch {
-                steady,
-                normal_gain: ReStorage::NORMAL_GAIN,
-            };
-            let m = storage_matrix_re(e, eta, eps, p.coverage[g], kappa, st, re);
+            let active: Vec<bool> = (0..N_GOODS).map(|k| k == g).collect();
+            let cells = cell_policies(&p, &active, &[e; N_GOODS]).unwrap();
+            let steady = cells[g].as_ref().unwrap().steady;
+            let m = storage_matrix_re(
+                e,
+                eta,
+                eps,
+                p.coverage[g],
+                kappa,
+                p.storage_loss[g],
+                p.re_loop(g, steady),
+            );
             if steady.slope == 0.0 {
                 let release = storage_matrix(e, eta, eps, p.coverage[g], kappa, st);
                 for i in 0..3 {

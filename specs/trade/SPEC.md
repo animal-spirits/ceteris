@@ -656,9 +656,12 @@ On agriculture's toy market at E 0.6 a 30% cut held 12 months moves ln p by 0.34
 by 0.12; a 3-month cut by 0.08 (0.10 under the adaptive rule). Built: the solver and its tables
 (PR A of #227); the switch in `TradeParams::re_storage`, `Markets::enable_re_storage` and
 `Markets::store`, `EconWorld::new` and the snapshot, and `M_RE`
-(`ceteris_calibrate::stability::storage_matrix_re`) (PR B). Until PR C a run under the switch keeps
-the calibration's release-map block limits and J: the structural digest and the calibration
-under the switch follow on #227.
+(`ceteris_calibrate::stability::storage_matrix_re`) (PR B); each stored market's loop
+`TradeParams::re_loop` at its policy (`cell_policies`, built once in the econ `Layout` and handed
+to the markets), carried by J (`MarketElasticity::j`, the run's price gains) and by the block map
+(`ceteris_calibrate::block`, states (sigma, n), whose single stored market is `M_RE`) (PR C). A
+run under the switch still reads block limits calibrated without it until the structural digest
+records the switch and the calibration is run under it with the pack's shocks (#962, #960).
 
 Per-market gain (ADR 0263). Each cell's gain is
 kappa1_cell = kappa1 min(1, J_ref / J_cell), J_ref = 2 m / kappa1 with m = P03d (start 0.5, so

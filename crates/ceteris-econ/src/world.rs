@@ -19,8 +19,8 @@ use ceteris_core::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder, Hash
 use ceteris_core::timing;
 use ceteris_trade::source::{INTERMEDIATE, arrivals, dispatch, source_weighted};
 use ceteris_trade::{
-    Goods, Kernel, Markets, Network, Pipeline, PriceAnchor, Rationing, ReMarkets, ReStorage,
-    Sourced, TradeParams,
+    CellPolicy, Goods, Kernel, Markets, Network, Pipeline, PriceAnchor, Rationing, ReLoop,
+    ReMarkets, ReStorage, Sourced, TradeParams, cell_policies,
 };
 
 use crate::calibration::Steady;
@@ -189,6 +189,8 @@ pub struct Layout {
     pub price_gain: Vec<f64>,
     /// Inventory gain kappa2_cell of each market, [`inventory_gains`].
     pub inventory_gain: Vec<f64>,
+    /// The storage switch's policy of each market, [`re_cells`]; `None` with the switch off.
+    pub re_cells: Option<Vec<Option<CellPolicy>>>,
 }
 
 impl Layout {
@@ -210,6 +212,7 @@ impl Layout {
             Technology::FixedLeontief => inp.enterprises.column.clone(),
         };
         let (_, country_people) = pop_people(inp);
+        let re = re_cells(inp, trade);
         let ownership = (0..n_pops)
             .map(|k| {
                 let c = inp.country_of(inp.pops.province[k] as usize);
@@ -242,8 +245,9 @@ impl Layout {
             a_va: inp.enterprises.a_va.clone(),
             coef,
             gamma: gamma_columns(&inp.provinces.gamma, &inp.goods),
-            price_gain: price_gains(inp, params, trade),
-            inventory_gain: inventory_gains(inp, params, trade),
+            price_gain: price_gains(inp, params, trade, re.as_deref()),
+            inventory_gain: inventory_gains(inp, params, trade, re.as_deref()),
+            re_cells: re,
         }
     }
 
@@ -1104,14 +1108,23 @@ pub fn structural_digest(inputs: &EconInputs, params: &EconParams, trade: &Trade
 
 /// kappa1_cell of every cell (ADRs 0263, 0267; trade SPEC, Per-market gain and Block gain):
 /// kappa1 capped at the share P03d of the cell's J2 limit, J from the calibration's market
-/// elasticities at the run's employment speed eta (P41), and at the share P03d of its coupled
-/// block's limit gain ([`MarketElasticity::price_gain`]); kappa1 in every cell of inputs without
-/// a calibration.
-pub fn price_gains(inp: &EconInputs, params: &EconParams, trade: &TradeParams) -> Vec<f64> {
+/// elasticities at the run's employment speed eta (P41), under the storage switch at each
+/// stored cell's policy `re` ([`re_cells`]), and at the share P03d of its coupled block's limit
+/// gain ([`MarketElasticity::price_gain`]); kappa1 in every cell of inputs without a
+/// calibration.
+pub fn price_gains(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Vec<f64> {
+    assert_eq!(re.is_some(), trade.re_storage.is_some());
     let ng = inp.n_goods();
     let n = inp.n_provinces() * ng;
     match &inp.market_elasticity {
-        Some(m) => (0..n).map(|i| m.price_gain(i, params, trade)).collect(),
+        Some(m) => (0..n)
+            .map(|i| m.price_gain(i, params, trade, cell_loop(trade, re, i)))
+            .collect(),
         None => vec![trade.kappa1; n],
     }
 }
@@ -1121,14 +1134,46 @@ pub fn price_gains(inp: &EconInputs, params: &EconParams, trade: &TradeParams) -
 /// from the calibration's market elasticities at the run's eta
 /// ([`MarketElasticity::inventory_gain`]); kappa2 in every cell of inputs without a
 /// calibration, as kappa1 is.
-pub fn inventory_gains(inp: &EconInputs, params: &EconParams, trade: &TradeParams) -> Vec<f64> {
+pub fn inventory_gains(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Vec<f64> {
+    assert_eq!(re.is_some(), trade.re_storage.is_some());
     let n = inp.n_provinces() * inp.n_goods();
     match &inp.market_elasticity {
         Some(m) => (0..n)
-            .map(|i| m.inventory_gain(i, m.price_gain(i, params, trade), params, trade))
+            .map(|i| {
+                let k1 = m.price_gain(i, params, trade, cell_loop(trade, re, i));
+                m.inventory_gain(i, k1, params, trade)
+            })
             .collect(),
         None => vec![trade.kappa2; n],
     }
+}
+
+/// The storage switch's policy of every cell (RFC 0419; ADR 0537): [`cell_policies`] at the
+/// calibration's demand elasticities over the active cells; `None` with the switch off. Panics
+/// where the switch cannot hold a market, or on inputs without a calibration.
+pub fn re_cells(inp: &EconInputs, trade: &TradeParams) -> Option<Vec<Option<CellPolicy>>> {
+    trade.re_storage.as_ref()?;
+    let elasticity = &inp
+        .market_elasticity
+        .as_ref()
+        .expect(
+            "the storage switch reads the calibration's market elasticities (ADR 0535); start \
+             from calibrated inputs",
+        )
+        .demand;
+    Some(cell_policies(trade, &active_cells(inp), elasticity).unwrap_or_else(|e| panic!("{e}")))
+}
+
+/// The storage loop of cell `i` under the switch ([`TradeParams::re_loop`]), `None` off it or
+/// at a cell the switch does not store.
+fn cell_loop(trade: &TradeParams, re: Option<&[Option<CellPolicy>]>, i: usize) -> Option<ReLoop> {
+    let c = re?[i].as_ref()?;
+    Some(trade.re_loop(i % trade.goods.n(), c.steady))
 }
 
 /// Which (province, good) cells have a market, `[province * ng + g]`. A traded good's
@@ -1877,19 +1922,8 @@ impl EconWorld {
                 w.start_data_state()
             }
         }
-        if w.trade.re_storage.is_some() {
-            let elasticity = &w
-                .inputs
-                .market_elasticity
-                .as_ref()
-                .expect(
-                    "the storage switch reads the calibration's market elasticities (ADR 0535); \
-                     start from calibrated inputs",
-                )
-                .demand;
-            w.markets
-                .enable_re_storage(&w.trade, elasticity)
-                .unwrap_or_else(|e| panic!("{e}"));
+        if let Some(cells) = &w.layout.re_cells {
+            w.markets.enable_re_storage(cells.clone());
         }
         w
     }
@@ -5216,6 +5250,33 @@ mod tests {
         assert_eq!(back.markets.re, w.markets.re);
     }
 
+    /// RFC 0419 (ADR 0541): under the switch a stored market's price gain is at its loop's J,
+    /// E rho R + a eta eps / (2 - eta), and every other market's is the status quo's.
+    #[test]
+    fn re_storage_price_gains_carry_the_loop() {
+        let (inp, on) = stored(0.6, true);
+        let (_, off) = stored(0.6, false);
+        let params = EconParams::default();
+        let cells = re_cells(&inp, &on).unwrap();
+        let k_on = price_gains(&inp, &params, &on, Some(&cells));
+        let k_off = price_gains(&inp, &params, &off, None);
+        let ng = inp.n_goods();
+        let mut stored = 0;
+        for (i, cell) in cells.iter().enumerate() {
+            match cell {
+                Some(c) => {
+                    let lp = on.re_loop(i % ng, c.steady);
+                    let j = 0.6 * lp.demand + lp.supply * params.eta / (2.0 - params.eta);
+                    assert_eq!(k_on[i], on.price_gain(j), "cell {i}");
+                    stored += 1;
+                }
+                None if !on.stores(i % ng) => assert_eq!(k_on[i], k_off[i], "cell {i}"),
+                None => {}
+            }
+        }
+        assert!(stored > 0);
+    }
+
     /// ADR 0535: the switch reads the calibration's elasticities, so inputs without them refuse.
     #[test]
     #[should_panic(expected = "the storage switch reads the calibration's market elasticities")]
@@ -5322,7 +5383,7 @@ mod tests {
         let n = inputs.n_provinces() * N_GOODS;
         for params in [EconParams::default(), EconParams::frictionless()] {
             assert!(
-                price_gains(&inputs, &params, &trade)
+                price_gains(&inputs, &params, &trade, None)
                     .iter()
                     .all(|&k| k == trade.kappa1)
             );
@@ -5344,8 +5405,8 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
         });
         assert_ne!(digest(&inputs, &trade), digest(&inputs, &other_share));
-        let default = price_gains(&inputs, &EconParams::default(), &trade);
-        let frictionless = price_gains(&inputs, &EconParams::frictionless(), &trade);
+        let default = price_gains(&inputs, &EconParams::default(), &trade, None);
+        let frictionless = price_gains(&inputs, &EconParams::frictionless(), &trade, None);
         assert_eq!(default[0], trade.kappa1);
         assert!((frictionless[0] - 1.0 / (11.57 + 30.4)).abs() < 1e-16);
         for gains in [&default, &frictionless] {
@@ -5376,7 +5437,7 @@ mod tests {
         let n = inputs.n_provinces() * N_GOODS;
         let params = EconParams::default();
         assert!(
-            inventory_gains(&inputs, &params, &trade)
+            inventory_gains(&inputs, &params, &trade, None)
                 .iter()
                 .all(|&k| k == 0.3)
         );
@@ -5386,13 +5447,13 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
         });
         assert!(
-            inventory_gains(&inputs, &params, &TradeParams::default())
+            inventory_gains(&inputs, &params, &TradeParams::default(), None)
                 .iter()
                 .all(|&k| k == 0.0)
         );
         for params in [EconParams::default(), EconParams::frictionless()] {
-            let k1 = price_gains(&inputs, &params, &trade);
-            let k2 = inventory_gains(&inputs, &params, &trade);
+            let k1 = price_gains(&inputs, &params, &trade, None);
+            let k2 = inventory_gains(&inputs, &params, &trade, None);
             for i in 0..n {
                 let g = i % N_GOODS;
                 let cover = trade.coverage[g];
@@ -5412,7 +5473,7 @@ mod tests {
         let w = EconWorld::new(Arc::new(inputs), params, trade.clone());
         assert_eq!(
             w.layout().inventory_gain,
-            inventory_gains(w.inputs(), w.params(), &trade)
+            inventory_gains(w.inputs(), w.params(), &trade, None)
         );
     }
 
@@ -5438,7 +5499,8 @@ mod tests {
             supply,
             limit: [default, frictionless],
         });
-        let gain = |params: &EconParams, trade: &TradeParams| price_gains(&inputs, params, trade);
+        let gain =
+            |params: &EconParams, trade: &TradeParams| price_gains(&inputs, params, trade, None);
         let at_default = gain(&EconParams::default(), &trade);
         assert_eq!(at_default[0], 0.5 * trade.kappa1);
         assert!(at_default[1..].iter().all(|&k| k == trade.kappa1));
