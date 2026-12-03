@@ -62,17 +62,16 @@ fn brexit_bands_are_not_like_for_like() {
 
 /// RFC 0370 D1 A: each Brexit shock file carries Dhingra et al.'s "No Future EU Integration"
 /// term (Table 4): every ordered intra-EU27 pair's tau falls by 5.63% (soft) and 12.65% (hard).
+/// Its baseline (#943) takes the same fall on every ordered intra-EU28 pair and nothing else, so
+/// the two runs differ only in the UK's pairs.
 #[test]
 fn brexit_shocks_carry_the_integration_term() {
-    for (name, factor) in [
-        ("brexit-soft.shocks", 0.9437),
-        ("brexit-hard.shocks", 0.8735),
-    ] {
+    let mut codes: Vec<String> = EU27.map(String::from).to_vec();
+    codes.push("GBR".into());
+    let gbr = codes.len() - 1;
+    let pairs_at = |name: &str, factor: f64| -> (Vec<(usize, usize)>, usize) {
         let text = std::fs::read_to_string(data(name)).unwrap();
-        let mut codes: Vec<String> = EU27.map(String::from).to_vec();
-        codes.push("GBR".into());
         let shocks = shock::parse(&text, &codes, N_GOODS).unwrap();
-        let gbr = codes.len() - 1;
         let mut pairs: Vec<(usize, usize)> = shocks
             .iter()
             .filter_map(|s| match *s {
@@ -80,16 +79,30 @@ fn brexit_shocks_carry_the_integration_term() {
                     exporter,
                     importer,
                     factor: f,
-                } if f == factor => {
-                    assert!(exporter != gbr && importer != gbr, "{name}");
-                    Some((exporter, importer))
-                }
+                } if f == factor => Some((exporter, importer)),
                 _ => None,
             })
             .collect();
         pairs.sort_unstable();
         pairs.dedup();
-        assert_eq!(pairs.len(), EU27.len() * (EU27.len() - 1), "{name}");
+        (pairs, shocks.len())
+    };
+    for (kind, factor) in [("soft", 0.9437), ("hard", 0.8735)] {
+        let (brexit, _) = pairs_at(&format!("brexit-{kind}.shocks"), factor);
+        assert!(brexit.iter().all(|&(e, i)| e != gbr && i != gbr), "{kind}");
+        assert_eq!(brexit.len(), EU27.len() * (EU27.len() - 1), "{kind}");
+        let (baseline, all) = pairs_at(&format!("brexit-{kind}-baseline.shocks"), factor);
+        assert_eq!(baseline.len(), codes.len() * (codes.len() - 1), "{kind}");
+        assert_eq!(
+            all,
+            baseline.len(),
+            "{kind}: the baseline carries only the integration term"
+        );
+        let without_gbr: Vec<_> = baseline
+            .into_iter()
+            .filter(|&(e, i)| e != gbr && i != gbr)
+            .collect();
+        assert_eq!(without_gbr, brexit, "{kind}");
     }
 }
 
@@ -273,6 +286,8 @@ fn shock_files_name_countries_by_code() {
         "border-10.shocks",
         "brexit-soft.shocks",
         "brexit-hard.shocks",
+        "brexit-soft-baseline.shocks",
+        "brexit-hard-baseline.shocks",
     ] {
         let text = std::fs::read_to_string(data(name)).unwrap();
         let mut codes: Vec<String> = EU27.map(String::from).to_vec();
@@ -826,6 +841,17 @@ fn run(pack: &Path, file: &str) -> Result<Outcome, String> {
     )
 }
 
+/// The `kind` Brexit case ("soft" or "hard") as (baseline, shocked): Dhingra et al.'s welfare is
+/// against a baseline in which the EU, the UK included, integrates further, so the baseline run
+/// takes the intra-EU28 integration term and the Brexit run excludes the UK from it (#943).
+fn brexit(pack: &Path, kind: &str) -> (Outcome, Outcome) {
+    let baseline = run(pack, &format!("brexit-{kind}-baseline.shocks")).unwrap();
+    (
+        baseline,
+        run(pack, &format!("brexit-{kind}.shocks")).unwrap(),
+    )
+}
+
 fn country(pack: &Path, code: &str) -> usize {
     codes(pack).iter().position(|c| c == code).unwrap()
 }
@@ -920,10 +946,9 @@ fn japan_loses_from_costlier_borders() {
 #[ignore = "pack-gated solver run; nightly job"]
 fn eu_loses_from_soft_brexit() {
     let Some(pack) = pack() else { return };
-    let base = base(&pack);
-    let shocked = run(&pack, "brexit-soft.shocks").unwrap();
-    let w = benchmark::welfare(base, &shocked);
-    let (gbr, eu) = (w[country(&pack, "GBR")], eu27(&pack, base, &w));
+    let (baseline, shocked) = brexit(&pack, "soft");
+    let w = benchmark::welfare(&baseline, &shocked);
+    let (gbr, eu) = (w[country(&pack, "GBR")], eu27(&pack, &baseline, &w));
     eprintln!(
         "soft Brexit: GBR {gbr:e}, EU27 {eu:e}, JPN {:e}; shocked max |dlnp| {:e}",
         w[country(&pack, "JPN")],
@@ -1155,12 +1180,12 @@ fn benchmark_cases_are_reported() {
         );
     }
 
-    let hard = run(&pack, "brexit-hard.shocks").unwrap();
-    let w = benchmark::welfare(base, &hard);
+    let (baseline, hard) = brexit(&pack, "hard");
+    let w = benchmark::welfare(&baseline, &hard);
     eprintln!(
         "hard Brexit: GBR {:e}, EU27 {:e}, IRL {:e}; max |dlnp| {:e}",
         w[country(&pack, "GBR")],
-        eu27(&pack, base, &w),
+        eu27(&pack, &baseline, &w),
         w[country(&pack, "IRL")],
         hard.max_dlnp_last
     );
