@@ -34,7 +34,8 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Headship rate h | (country, age band, sex, education) | `f64` | households per person | census and UN household data, WCDE for education |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
 | Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | UNAIDS, MAP, WHO TB (ADR 0182) |
-| Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | calibration table; skill high = tertiary |
+| Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
+| Expected segment wage (Branch C) | (province, sector, skill) | `f64` | wage | the 2000 segment wage (ADR 0524) |
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |
 | Admission account (Branch D2) | country | `u64` | persons this year | UN DESA stocks 2000-2005 |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | UN DESA bilateral stocks |
@@ -108,10 +109,18 @@ the communicable component is not yet reduced by the disease share (open until f
 
     L = ( alpha L_h^{(s-1)/s} + (1 - alpha) L_l^{(s-1)/s} )^{s/(s-1)},  s = 1.6
 
-alpha per country to the 2000 premium. Each month a share `m` of workers in each (province,
-sector, skill) re-chooses sector by logit over sectors in the province on expected wages, with
-dispersion `omega_s`; flows are integer by Hamilton apportionment over the logit shares. Both
-switches off reproduce the current model exactly. P42's `e_k` weights education inside a group.
+s is P186. E1 clears one wage per (province, sector, skill) segment with the econ wage rule,
+the u* wedge and the frictionless root per segment; enterprises hire each group at its segment
+wage under the CES (ADR 0519). Supplies are in P42 efficiency units inside each group; alpha per
+country is fitted so model mean earnings per head, tertiary over the rest, equal the 2000
+premium (World Bank Comparable Returns to Education, survey nearest 2000; 1.6 high income and
+2.2 otherwise where missing, marked shortcuts; ADR 0521). Each month a share `m` of workers in
+each (province, sector, skill) re-chooses sector by logit over sectors in the province, with
+leaving cost and dispersion `omega_s` (P187, matched to Artuc, Chaudhuri and McLaren 2010 under
+fixed wages, ADR 0523), on the expected segment wage, an exponentially weighted mean with
+weight P188 (ADR 0524); flows are integer by Hamilton apportionment over the logit shares. The
+two switches are `section.skills` and `section.sector_switching` (ADR 0520); both off
+reproduce the current model exactly.
 
 **Migration (Branch D, ADRs 0109, 0074, spec 6.5).** Monthly share `mu_move` of each (origin
 province, education, age band, sex) reconsiders; destination shares by logit:
@@ -177,8 +186,9 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | ADR 0074 | free |
-| s | Skill CES elasticity | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
-| m, omega_s | Sector-switch share and dispersion | Artuc, Chaudhuri and McLaren (2010), monthly | literature |
+| P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
+| P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
+| P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
 | Q_d | Admission cap per country | UN DESA 2000-2005 mean | data |
 | z | Irregular share of rejected applicants | 0 to 0.2 | calibrated to Abel and Cohen |
 | nu, beta, m_od | Migration dispersion, discount, moving costs | calibrated to 2000-2010 bilateral stocks | calibrated |

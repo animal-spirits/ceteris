@@ -2485,3 +2485,33 @@ sections = "15.7"
 rows = "0518"
 topic = "[The US-China 2018 pass-through is scored on the US border price of Chinese goods: change in ln of origin unit value times (1 + tariff) over the change in ln (1 + tariff), over the traded goods whose tariff moved and that ship in both runs, base-value weighted; China's buyer-price proxy is reported beside it (#897)](../rfcs/0411-what-each-rfc-0350-band-measures.md)"
 sections = "15.7"
+
+[[entry]]
+rows = "0519"
+topic = "[ADR 0105 is accepted: E1 clears one wage per (province, sector, skill) segment with the wage rule, the u* wedge and the frictionless root per segment; the `WageGrid` side state is deleted when the segments land and is never wired as the section (#733)](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
+sections = "6.3, 7.2, 8.7"
+
+[[entry]]
+rows = "0520"
+topic = "[Skill groups and sector switching are two independent switches, `section.skills` and `section.sector_switching`, replacing `section.wage_grid` in 14.2; both on gives (province, sector, skill) segments](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
+sections = "14.2"
+
+[[entry]]
+rows = "0521"
+topic = "[Skill supplies are in P42 efficiency units inside each group; alpha per country is fitted so model mean earnings per head, tertiary over the rest, equal the 2000 premium from the World Bank Comparable Returns to Education database (survey nearest 2000; OECD EAG 2000 E5.1 cross-check); missing countries take 1.6 (high income) or 2.2 (other), marked shortcuts; s = 1.6 (P186)](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
+sections = "6.3, 7.2, 17.1"
+
+[[entry]]
+rows = "0522"
+topic = "[Initial workers by (province, sector, skill) come from a pack table of employment shares by (country, sector, skill) from ILOSTAT (IPUMS-International where ILOSTAT lacks 2000 to 2002), applied to 2000 enterprise employment and balanced by RAS to the province tertiary share; without it the switch refuses](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
+sections = "6.3, 7.2"
+
+[[entry]]
+rows = "0523"
+topic = "[Sector switching takes m = 1 and cost and omega that reproduce the annual gross outflow and the long-run semi-elasticity of Artuc, Chaudhuri and McLaren (2010) under fixed wages at the pack sector count: cost 3.48, omega 0.574 at n = 10; lane the beta 0.9 estimates to the data-mean outflow (P187)](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
+sections = "7.2, 17.1"
+
+[[entry]]
+rows = "0524"
+topic = "[Workers re-choose sector on an exponentially weighted mean of the segment wage with weight 1/12 a month, started at the 2000 wage and carried in the snapshot (P188)](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
+sections = "7.2, 17.1"
