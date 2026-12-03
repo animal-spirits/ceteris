@@ -955,11 +955,10 @@ fn eu_loses_from_soft_brexit() {
         shocked.max_dlnp_last
     );
     assert!(eu <= 0.0, "EU27 welfare {eu}");
-    assert!(gbr < 0.0, "GBR welfare {gbr}");
-    // RFC 0370 pin: a fit that brings soft Brexit into its band updates the study
+    // RFC 0350 band, like for like with its source since RFC 0370 D1 (#560)
     assert!(
-        !in_band(gbr, SOFT_BREXIT_BAND),
-        "GBR soft {gbr} now in band"
+        in_band(gbr, SOFT_BREXIT_BAND),
+        "GBR soft {gbr} outside {SOFT_BREXIT_BAND:?}"
     );
 }
 
@@ -1203,11 +1202,10 @@ fn benchmark_cases_are_reported() {
         ),
         Ok(Err(e)) => eprintln!("border x10: {e}"),
     }
-    // RFC 0370 pin, after x10 so a pass still reports x10: a fit that brings hard Brexit into
-    // its band updates the study
+    // RFC 0350 band, like for like since RFC 0370 D1 (#560); after x10 so a miss still reports x10
     assert!(
-        !in_band(gbr, HARD_BREXIT_BAND),
-        "GBR hard {gbr} now in band"
+        in_band(gbr, HARD_BREXIT_BAND),
+        "GBR hard {gbr} outside {HARD_BREXIT_BAND:?}"
     );
 }
 

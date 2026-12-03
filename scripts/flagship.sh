@@ -121,7 +121,8 @@ rm -rf "$run/export"
 
 export CETERIS_PACK=$pack CETERIS_PACK_EXPORT=$run/export CETERIS_PRICE_ANCHOR=off
 step export "$bin" export --pack "$pack" --out "$CETERIS_PACK_EXPORT"
-# test failures are expected (the RFC 0370 pins fail when Brexit enters its band); the score decides
+# a failing test does not stop the run (a Brexit case outside its band fails, the x10 case may
+# panic); the score decides
 step h2 cargo test --release -p ceteris-cli --test p2_gate h2_distance_elasticity -- --nocapture || true
 step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- \
   --include-ignored --nocapture || true

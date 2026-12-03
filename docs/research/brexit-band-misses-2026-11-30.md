@@ -68,3 +68,29 @@ finding 1 is wrong and this study is redone.
   paper. Needed to write the integration shock (RFC 0370 D1 A).
 - UK services imports over GDP and the EU share, 2000 and 2014 (WDI, ONS Pink Book); UK-EU goods
   trade over GDP 2000 against 2014 (BACI, in the pack). Report only.
+
+## Outcome, 3 December 2026 (#560)
+
+Both cases are in band at the flagship rescore of run-20261202T185252Z on main 2e207994 (#802,
+owner Mac, 02:15Z 3 December; same pack and fit, no refit):
+
+| Case | Band | 5dcc661 (00:15Z) | 2e207994 (02:15Z) |
+|---|---|---|---|
+| Hard, GBR welfare | [-4.0%, -1.33%] | -0.851%, miss | -1.617%, pass |
+| Soft, GBR welfare | [-2.0%, -0.67%] | -0.360%, miss | -0.846%, pass |
+
+What moved them is the counterfactual, not the trade core: the shock files carry Dhingra et al.'s
+integration term (RFC 0370 D1, #713), and #944 measures each case against a baseline in which the
+EU28, the UK included, keeps integrating, the In world of the source (CEP working paper sec. 2.4
+and 3.2; Economic Policy 32(92), Table 4). F3, G1 and the openness range are the same in both columns, so the trade core did not move.
+
+The prediction of D1 above, that both cases would still miss by the exposure gap, was wrong
+(negative result for that estimate): it took the integration term as a cost the model would
+transmit at about half, measured from the status quo. Against the integrating baseline the UK
+forgoes the integration it would have had, which the status-quo comparison left out.
+
+The margins are thin: hard is 0.29 points and soft 0.18 points inside the near edge. The like-for-
+like shortfall of finding 6 (untraded services, 2000 exposure) is still there and stays with P8
+(D2); a P8 or exposure change that moves either case is rescored against the same bands. From this
+PR the benchmark tests assert both bands (`eu_loses_from_soft_brexit`,
+`benchmark_cases_are_reported`) in place of the pins.

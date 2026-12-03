@@ -362,7 +362,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0367 | [Anchor the ADR 0228 rate expectation to relative purchasing power](0367-ppp-anchor-for-the-rate-rule.md) | accepted | ADR 0413 |
 | 0368 | [Accept the E3 gap for P5a and defer the currency closure to P5b](0368-defer-the-currency-closure-to-p5b.md) | accepted | ADR 0414 |
 | 0369 | [Per-class distance elasticity for the held-out H2 misses](0369-class-distance-elasticity.md) | proposed | ADR 0415 |
-| 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | proposed | |
+| 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | accepted | ADR 0549, ADR 0550, ADR 0551 |
 | 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | accepted | ADR 0543, ADR 0544 |
 | 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | proposed | ADR 0416 |
 | 0373 | [Section switches reachable from a run](0373-section-switches-from-a-run.md) | accepted | ADR 0417, ADR 0418, ADR 0419 |

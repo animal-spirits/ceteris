@@ -1,6 +1,6 @@
 # RFC 0370. Like-for-like Brexit shock and the owner of the remaining gap
 
-Status: proposed
+Status: accepted
 Date: 2026-11-30
 Design sections: 15 (RFC 0350 free-moment bands); trade SPEC scope table (services, P8)
 Release: 1.0 (P4 calibration; no kernel change)
@@ -38,11 +38,14 @@ by construction, so the remaining gap measures exposure only. Expected outcome (
 model transmits about half of the integration term too, so both cases still miss, by the
 exposure gap D2 owns.
 
-Decision: pending, Antonio.
+Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-03.
+Row: ADR 0549
 
 Applied (issue #713): Table 4 integration term, intra-EU27 NTB fall of 5.63% (soft) and 12.65%
 (hard) over 10 years, as `ntb` factors 0.9437 and 0.8735 on all 702 ordered EU27 pairs in both shock
-files; pin `brexit_shocks_carry_the_integration_term`. Rescore pending (pack, owner Mac).
+files; pin `brexit_shocks_carry_the_integration_term`. Rescored 2026-12-03 (#560, #802) against the
+integrating baseline of #944: hard -1.617%, soft -0.846%, both in band. The estimate above was
+wrong; see the study's outcome section.
 
 ### D2. Who owns the remaining like-for-like gap?
 
@@ -56,7 +59,10 @@ Recommendation: A, because transmission and openness pass and the #684 distance 
 welfare by under 0.001 points, so a distance mechanism cannot close a first-order exposure gap;
 services are 68.5% of GBR final demand and local until P8.
 
-Decision: pending, Antonio.
+Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-03. Both cases are in band since
+#944, so what P8 owns is the like-for-like shortfall, not a band miss; a P8 change that moves
+either case is rescored against the same bands.
+Row: ADR 0550
 
 ### D3. What does an integration factor do to a crossing it would take below tau 1?
 
@@ -79,19 +85,23 @@ crossing leg, so a pair-level fall can remove at most that leg's cost; the print
 the part not delivered visible, and it can only shrink the UK's loss, so it biases toward a miss,
 not a pass.
 
-Decision: pending, Antonio. Applied under his 2026-11-30 instruction to take the recommended
+Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-03. Applied earlier under his 2026-11-30 instruction to take the recommended
 option where a decision is needed (`shock::Applied`, test
 `a_cut_below_tau_1_stops_at_1_and_is_counted`). Reversible by reverting the floor.
+Row: ADR 0551
 
 ## Remaining gap
 
-- Written reason: the shock omits the integration term (D1) and the model lacks traded services
-  and 2014 exposure (D2); the study gives the split.
-- Pinning test: `brexit_bands_are_not_like_for_like` (no pack) and the band verdict asserted in
-  `eu_loses_from_soft_brexit` and `benchmark_cases_are_reported` (pack, nightly): a fit that moves
-  either case into its band fails there and updates the study.
-- Owner: Antonio.
+None against the bands: both cases pass at the 3 December rescore (#560). The like-for-like
+shortfall (untraded services, 2000 exposure) stays with P8 (D2). The benchmark tests
+`eu_loses_from_soft_brexit` and `benchmark_cases_are_reported` assert both bands (pack, nightly
+and flagship), in place of the pins this RFC set; `brexit_bands_are_not_like_for_like` (no pack)
+keeps the reason D1 was needed.
 
 ## Spec changes
 
-None until a decision is taken.
+- Section 15, free-moment gates: the Brexit cases are scored like for like with their source, the
+  shock carrying the integration term against an integrating EU28 baseline, a factor that would
+  take a crossing below tau 1 stopping there (ADRs 0549, 0551).
+- trade SPEC, open questions: the Brexit magnitudes are no longer a miss; the like-for-like
+  shortfall is P8's (ADR 0550).
