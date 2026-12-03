@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: a group at its nu cap is judged at the settled class scales (RFC 0422, #972)
+
+- The epsilon trial and the class fit returned a group's too-little-cost or infeasible error from their first border fit, at unit class scales, before a class with pinned groups got its s_c (ADR 0376). They now hold the group at its bracket end and return the error only if it still stands once the scales settle (ADR 0552, amends ADR 0387). A trial with no held group is bit-identical, so fit caches stay valid.
+- Found by the solver stress sweep on the CI pack: with class 0 at true s_c 0, `fit_epsilon_at` failed at epsilon 0.8 and 1.5, and in the full search the error pushed the search toward a larger epsilon.
+
 ### Brexit cases asserted in band; RFC 0370 accepted (#560)
 
 - Hard and soft Brexit are in their RFC 0350 bands at the 3 December flagship rescore (main 2e207994, #802): GBR welfare -1.617% (band [-4.0%, -1.33%]) and -0.846% ([-2.0%, -0.67%]), from -0.851% and -0.360% at 5dcc661. The move comes from scoring like for like with Dhingra et al. 2017: the integration term in the shock files (#713) measured against an integrating EU28 baseline (#944).

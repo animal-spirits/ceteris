@@ -671,6 +671,27 @@ fn a_near_singular_class_recovers_its_scale_at_the_true_epsilon() {
     }
 }
 
+/// #972: targets made at epsilon 0.4 with class 0 at s_c 0 and group 1 at nu 9.9, fitted at 0.8.
+/// At unit class scales group 1's share at the top of the nu bracket is still above its target;
+/// it meets it once class 0's pinned group takes s_c 0. The trial judges the group at the
+/// settled scales (RFC 0422), so the fit recovers every class at the truth times 0.4 / 0.8.
+#[test]
+fn a_group_at_its_nu_cap_is_judged_at_the_settled_class_scales() {
+    let w = world();
+    let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 1.0]);
+    let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.0, 9.9, 0.35, 0.2, 0.5]);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let fit =
+        epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut quiet()).unwrap();
+    for (c, (got, want)) in fit.trial.scale.iter().zip(truth).enumerate() {
+        assert!(
+            (got - want * e0 / e).abs() < 1e-6,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
+}
+
 /// #931: targets made at epsilon 0.4, fitted at 1.5, where s_c times epsilon is identified.
 /// Class 3's first full Newton step took its nu below 0 though its share holds nu 0.2 at the
 /// root; the reduced solve recovers every class at the truth times 0.4 / 1.5.

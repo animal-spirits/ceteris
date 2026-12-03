@@ -960,8 +960,16 @@ pub fn fit_class_scales(
     let mut passes = 0;
     loop {
         let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
-        let fit = within(
-            border::fit_border_nu(&at, &groups, t.nu_target, t.icio, limits, progress),
+        let (fit, held) = within(
+            border::fit_border_nu_holding(
+                &at,
+                &groups,
+                t.nu_target,
+                t.icio,
+                limits,
+                None,
+                progress,
+            ),
             || {
                 format!(
                     "epsilon {epsilon}: class fit, border fit at scales {scale:?}, pass {passes}"
@@ -1032,6 +1040,10 @@ pub fn fit_class_scales(
             ));
         }
         if !moved {
+            // a group held at its nu bracket is judged at the settled class scales (RFC 0422)
+            if let Some(e) = held.into_iter().next() {
+                return Err(e);
+            }
             check_short_at_zero(&inp, t, &ln_d0, &scale, epsilon, &fit, &nu, limits)?;
             let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
                 format!("epsilon {epsilon}: pair values at the class fit, scales {scale:?}")
@@ -1201,8 +1213,16 @@ fn trial(
     let mut passes = 0;
     loop {
         let at = at_epsilon(inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
-        let fit = within(
-            border::fit_border_nu(&at, &groups, t.nu_target, t.icio, limits, progress),
+        let (fit, held) = within(
+            border::fit_border_nu_holding(
+                &at,
+                &groups,
+                t.nu_target,
+                t.icio,
+                limits,
+                None,
+                progress,
+            ),
             || {
                 format!(
                     "epsilon {epsilon}: border fit at scales {scale:?}, theta_2 {}, pass {passes}",
@@ -1262,6 +1282,10 @@ fn trial(
                 return Err(format!("epsilon scales {scale:?} did not settle").into());
             }
             continue;
+        }
+        // a group held at its nu bracket is judged at the settled class scales (RFC 0422)
+        if let Some(e) = held.into_iter().next() {
+            return Err(e);
         }
         let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
             format!("epsilon {epsilon}: pair values at the settled state, scales {scale:?}")
