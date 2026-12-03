@@ -22,7 +22,7 @@
 //! ceteris export --fixture|--pack DIR [--storage] --out DIR
 //! ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
 //!     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
-//!     [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] --out DIR
+//!     [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] [--switch SECTION]... --out DIR
 //! ceteris replay BUNDLE [--out DIR]
 //! ceteris v5 series --fixture|--pack DIR [--ticks N] --out FILE
 //! ceteris v5 blind --model FILE --observed FILE --seed N [--per-series N] --out DIR
@@ -150,7 +150,7 @@ const USAGE: &str = "usage:
   ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR
   ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
-    [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] --out DIR
+    [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] [--switch SECTION]... --out DIR
   ceteris replay BUNDLE [--out DIR]
   ceteris v5 series --fixture|--pack DIR [--ticks N] --out FILE
   ceteris v5 blind --model FILE --observed FILE --seed N [--per-series N] --out DIR";
@@ -200,6 +200,8 @@ struct Args {
     inject_halt: Option<u32>,
     anchor: Option<PriceAnchor>,
     storage: bool,
+    /// Sections switched on at tick 0 (`section.<name>`, ADR 0417).
+    switches: Vec<String>,
     /// The arguments without `--out`, as a bundle records them.
     argv: Vec<String>,
 }
@@ -224,6 +226,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut timing = false;
     let mut anchor = None;
     let mut storage = false;
+    let mut switches = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--fixture" => source = Some(Source::Fixture),
@@ -247,6 +250,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
                 anchor = benchmark::price_anchor(&name)?;
             }
             "--storage" => storage = true,
+            "--switch" => switches.push(args.next().ok_or("--switch needs a section name")?),
             "--history" => history = true,
             "--timing" => timing = true,
             "--inject-halt" => {
@@ -291,6 +295,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
         inject_halt,
         anchor,
         storage,
+        switches,
         argv,
     })
 }
@@ -308,10 +313,11 @@ fn export(args: &Args) -> Result<(), String> {
         || args.timing
         || args.inject_halt.is_some()
         || args.anchor.is_some()
+        || !args.switches.is_empty()
     {
         return Err(
             "--ticks, --frictionless, --no-drift, --from-equilibrium, --data-state, --perturb, --history, \
-             --history-every, --history-format, --timing, --inject-halt and --price-anchor belong to run"
+             --history-every, --history-format, --timing, --inject-halt, --price-anchor and --switch belong to run"
                 .into(),
         );
     }
@@ -497,6 +503,19 @@ fn run_core(args: &Args) -> Result<(), RunFailure> {
         }
         None => EconWorld::new(inputs, params, trade),
     };
+    for name in &args.switches {
+        let edit = ceteris_run::Edit {
+            tick: 0,
+            source: ceteris_run::EditSource::Cli,
+            god: false,
+            kind: ceteris_run::EditKind::Switch,
+            target: format!("section.{name}"),
+            value: 1.0,
+            op: ceteris_run::EditOp::Set,
+            query: None,
+        };
+        ceteris_econ::edit::apply_edit(&mut world, &edit).map_err(|e| e.to_string())?;
+    }
     if let Some(seed) = args.perturb {
         let f = world.perturb(seed, PERTURBATION);
         let (lo, hi) = f.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), &x| {
