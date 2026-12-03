@@ -162,13 +162,11 @@ impl Government {
         let before = self.sheets[c];
         let (tx, acq) = self.fiscal[c].close_receipt(amount);
         self.sheets[c].apply(&acq, &[[0; N_SECTOR]; N_INSTRUMENT]);
-        debug_assert!(closes(
-            &before,
-            &self.sheets[c],
-            &tx,
-            &acq,
-            &[[0; N_SECTOR]; N_INSTRUMENT]
-        ));
+        let zero = [[0; N_SECTOR]; N_INSTRUMENT];
+        assert!(
+            closes(&before, &self.sheets[c], &tx, &acq, &zero),
+            "country {c}: a receipt of {amount} leaves the SFC matrices open"
+        );
     }
 
     /// Corporate tax of country `c` on the profit pool `base` (ADR 0362), which becomes the
@@ -196,13 +194,11 @@ impl Government {
             let before = *sheet;
             let (tx, acq) = f.close_tick(&spending, interest);
             sheet.apply(&acq, &[[0; N_SECTOR]; N_INSTRUMENT]);
-            debug_assert!(closes(
-                &before,
-                sheet,
-                &tx,
-                &acq,
-                &[[0; N_SECTOR]; N_INSTRUMENT]
-            ));
+            let zero = [[0; N_SECTOR]; N_INSTRUMENT];
+            assert!(
+                closes(&before, sheet, &tx, &acq, &zero),
+                "the tick's budget leaves the SFC matrices open"
+            );
             f.update_capacity(&self.capacity_spend);
             budgets.push(Budget {
                 revenue,
@@ -387,6 +383,48 @@ mod tests {
             assert_eq!(after.positions[BONDS][GOVERNMENT], -f.debt);
             sheets = after;
         }
+    }
+
+    proptest::proptest! {
+        /// #911: any spending, interest and receipts close both SFC matrices each tick, and the
+        /// bonds the government issued stay minus its debt.
+        #[test]
+        fn any_budget_closes_the_sfc_matrices(
+            ticks in proptest::collection::vec(
+                (
+                    proptest::array::uniform7(0i128..1_000_000_000_000_000),
+                    0i128..1_000_000_000_000,
+                    -1_000_000_000_000i128..1_000_000_000_000,
+                ),
+                1..24,
+            ),
+        ) {
+            let mut f = fiscal();
+            let mut sheets = BalanceSheets::default();
+            let zero = [[0; N_SECTOR]; N_INSTRUMENT];
+            for (spending, interest, receipt) in ticks {
+                for (tx, acq) in [f.close_tick(&spending, interest), f.close_receipt(receipt)] {
+                    let before = sheets;
+                    sheets.apply(&acq, &zero);
+                    proptest::prop_assert!(closes(&before, &sheets, &tx, &acq, &zero));
+                }
+                proptest::prop_assert_eq!(sheets.positions[BONDS][GOVERNMENT], -f.debt);
+            }
+        }
+    }
+
+    /// The check fails on a planted violation: a deficit financed by bonds the banks never
+    /// bought leaves the bond row open.
+    #[test]
+    fn closes_names_an_unfinanced_deficit() {
+        let mut f = fiscal();
+        let (tx, mut acq) = f.close_tick(&[1_000; N_SPENDING], 0);
+        let zero = [[0; N_SECTOR]; N_INSTRUMENT];
+        let before = BalanceSheets::default();
+        acq[BONDS][BANKS] = 0;
+        let mut after = before;
+        after.apply(&acq, &zero);
+        assert!(!closes(&before, &after, &tx, &acq, &zero));
     }
 
     #[test]

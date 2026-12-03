@@ -1,6 +1,8 @@
 #![allow(clippy::disallowed_methods)] // tests are not hashed
 //! Fuzz of the edit path (DESIGN 15.7, ADR 0120, #612): random interventions and extreme shocks
 //! at random ticks never halt the run, break the ledger invariants or leave a non-finite price.
+//! Merchant stocks are edited too, so the goods identities are checked across a stock moved
+//! from outside the tick (#911).
 //! Every generated edit is in range, so every edit applies.
 
 use std::sync::Arc;
@@ -43,7 +45,7 @@ fn edit_strategy() -> impl Strategy<Value = Edit> {
             }
         });
     let param = (
-        tick,
+        tick.clone(),
         prop_oneof![Just("econ.kappa_w"), Just("econ.eta")],
         0.001f64..1.0,
     )
@@ -57,7 +59,18 @@ fn edit_strategy() -> impl Strategy<Value = Edit> {
             op: EditOp::Set,
             query: None,
         });
-    prop_oneof![tariff, ntb, param]
+    // a merchant stock set anywhere from empty to far above a month's turnover (ADR 0423)
+    let stock = (tick, 0usize..25, 0usize..7, 0.0f64..1e9).prop_map(|(tick, p, g, v)| Edit {
+        tick,
+        source: EditSource::User,
+        god: false,
+        kind: EditKind::State,
+        target: format!("inventory.{p}.{g}"),
+        value: v,
+        op: EditOp::Set,
+        query: None,
+    });
+    prop_oneof![tariff, ntb, param, stock]
 }
 
 proptest! {

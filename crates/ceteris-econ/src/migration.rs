@@ -281,7 +281,10 @@ impl Migration {
         let n_cells = cohorts.counts().len();
         let mut next = cohorts.counts().to_vec();
         for (o, c, d, k) in moves {
-            next[o * CELLS + c] -= k;
+            let from = &mut next[o * CELLS + c];
+            *from = from
+                .checked_sub(k)
+                .unwrap_or_else(|| panic!("province {o} cell {c}: {k} movers from {from}"));
             next[d * CELLS + c] += k;
         }
         debug_assert_eq!(next.len(), n_cells);
@@ -451,6 +454,17 @@ mod tests {
         let f = flows(900, 1.0, &shares(&[0.0, 50.0, 0.0], &set, 0, 1.0, 1.0));
         assert_eq!(f.len(), 2);
         assert_eq!(f.iter().sum::<u64>(), 900);
+    }
+
+    /// #911: more movers than a cell holds (a reconsidering share above 1) cannot wrap the
+    /// count; the step stops naming the cell.
+    #[test]
+    #[should_panic(expected = "movers from 10")]
+    fn more_movers_than_persons_fails_loud() {
+        let mut cohorts = crate::pop::Cohorts::new(2);
+        cohorts.set(0, 0, 0, 0, 10);
+        let mut m = Migration::new(ChoiceSet::dense(&[0.0; 4], 2), 1, 0.95, 0.7, 5.0);
+        m.step(&mut cohorts, &[1.0, 1e6], &[0, 0], 1);
     }
 
     proptest! {

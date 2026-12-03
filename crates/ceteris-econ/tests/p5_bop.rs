@@ -12,9 +12,11 @@ use ceteris_econ::fixture::small_world;
 use ceteris_econ::inputs::{EconInputs, TRANSFER_YEARS};
 use ceteris_econ::params::Transfers;
 use ceteris_econ::systems::{self, SEED};
+use ceteris_econ::world::TRADE;
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_trade::TradeParams;
 use ceteris_trade::goods::p2::N as N_GOODS;
+use proptest::prelude::*;
 
 /// The fixture with transfers (two payers, two receivers) and foreign owners, so every border
 /// payment of the closure runs: goods legs, the transfer and the foreign dividends.
@@ -111,6 +113,34 @@ fn bop_money_conserved_per_currency() {
         financier_moved |= c.financier.iter().any(|&f| w.ledger.money_wide(f) != 0);
     }
     assert!(financier_moved);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// #911: a payment across any pair of accounts at any rates keeps every currency's balances
+    /// summing to zero; the payer gives `amount`, the payee gets `convert` of it, and the
+    /// rounding stays with the financiers.
+    #[test]
+    fn cross_conserves_money_per_currency(
+        rates in proptest::collection::vec(0.05f64..20.0, 3),
+        pair in (any::<proptest::sample::Index>(), any::<proptest::sample::Index>()),
+        amount in -1_000_000_000i64..1_000_000_000,
+    ) {
+        let mut w = world(Some(&rates));
+        let c = w.currencies.clone().expect("on");
+        let n = c.of_account.len();
+        let (from, to) = (AccountId(pair.0.index(n) as u32), AccountId(pair.1.index(n) as u32));
+        prop_assume!(from != to && w.ledger.is_open(from) && w.ledger.is_open(to));
+        let before = (w.ledger.money_wide(from), w.ledger.money_wide(to));
+        let got = c.cross(&mut w.ledger, TRADE, from, to, amount);
+        let (cf, ct) = (c.of_account[from.0 as usize], c.of_account[to.0 as usize]);
+        prop_assert_eq!(got, c.convert(cf, ct, amount));
+        prop_assert_eq!(w.ledger.money_wide(from), before.0 - i128::from(amount));
+        prop_assert_eq!(w.ledger.money_wide(to), before.1 + i128::from(got));
+        prop_assert!(c.balances(&w.ledger).iter().all(|&b| b == 0));
+        w.ledger.check(0).map_err(|v| TestCaseError::fail(v.to_string()))?;
+    }
 }
 
 #[test]

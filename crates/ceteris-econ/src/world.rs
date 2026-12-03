@@ -3008,7 +3008,7 @@ impl State for EconWorld {
     }
 
     /// Invariants that hold on any world, in order: ledger (money, goods sign, goods
-    /// identity), population, labour bounds, price bounds (every price and wage), inventory
+    /// identity), money per currency with the currency layer on (RFC 0366, exact), population, labour bounds, price bounds (every price and wage), inventory
     /// (S >= 0, and held by the market account to 1e-9 of the turnover S + Q + D), transit
     /// (pipeline and transit accounts agree to 1e-9, plus 1e-12 of the good's market turnover),
     /// selection (what T2b created less what it destroyed is its selection term less its melt,
@@ -3021,12 +3021,23 @@ impl State for EconWorld {
     /// dispatch mass (units dispatched = origin sales, 1e-12 of the larger plus the rounding below
     /// the normal range the kernel carries, [`dispatch_tolerance`])
     /// and income (wages, dividends and rebates credited to each pop in the journal equal
-    /// its recorded income, exact in minor units); and the world transfer account at zero
-    /// (ADR 0100, exact).
+    /// its recorded income, exact in minor units); the world transfer account at zero
+    /// (ADR 0100, exact); and with the fiscal system on, each government account and its bonds
+    /// at minus the debt and the balance sheet's rows closed (#630, exact).
     fn end_tick(&self, tick: u32) -> Result<(), Violation> {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
         let span = timing::span("end.ledger", timing::NONE);
         self.ledger.check(tick)?;
+        if let Some(c) = &self.currencies
+            && let Some((k, sum)) = c
+                .balances(&self.ledger)
+                .into_iter()
+                .enumerate()
+                .find(|&(_, sum)| sum != 0)
+        {
+            let detail = format!("currency {k}: balances sum to {sum}");
+            return Err(Violation::new(tick, "currency money", detail));
+        }
         drop(span);
         let span = timing::span("end.columns", timing::NONE);
         let (inp, lay) = (&*self.inputs, &*self.layout);
@@ -3174,6 +3185,24 @@ impl State for EconWorld {
         {
             let detail = format!("world dividend account holds {}", self.ledger.money_wide(a));
             return fail("foreign dividends", detail);
+        }
+        if let Some(g) = &self.fiscal {
+            use crate::sfc::{BONDS, GOVERNMENT};
+            let books = g.fiscal.iter().zip(&g.sheets).zip(&lay.accounts.government);
+            for (c, ((f, sheet), &a)) in books.enumerate() {
+                let (held, bonds) = (
+                    self.ledger.money_wide(a),
+                    sheet.positions[BONDS][GOVERNMENT],
+                );
+                if held != -f.debt || bonds != -f.debt || !sheet.rows_close() {
+                    let detail = format!(
+                        "country {c}: account {held}, bonds {bonds}, debt {}, rows close {}",
+                        f.debt,
+                        sheet.rows_close()
+                    );
+                    return fail("budget", detail);
+                }
+            }
         }
 
         drop(span);
@@ -5443,5 +5472,46 @@ mod tests {
         let (g, m) = (w.layout.accounts.gateway[0], w.layout.accounts.mint);
         w.ledger.transfer(TRADE, m, g, 1);
         assert_eq!(w.end_tick(0).unwrap_err().invariant, "gateway clearing");
+    }
+
+    /// #911: every accounting identity `end_tick` checks names its own violation when one is
+    /// planted on a world that passes: persons beyond births less deaths, income the journal
+    /// did not credit, money moved between currencies without the financiers, and a government
+    /// account off minus its debt or a balance sheet whose rows do not close.
+    #[test]
+    fn end_tick_catches_planted_accounting_violations() {
+        use crate::sfc::{BONDS, GOVERNMENT};
+        let fresh = world();
+        fresh.end_tick(0).unwrap();
+        let mut w = fresh.clone();
+        w.pop_drift = 1;
+        assert_eq!(w.end_tick(0).unwrap_err().invariant, "cohort conservation");
+        let mut w = fresh.clone();
+        w.scratch.income_paid[0] += 1;
+        assert_eq!(w.end_tick(0).unwrap_err().invariant, "income");
+
+        let nc = fresh.inputs().n_countries();
+        let union: Vec<u32> = (0..nc as u32).map(|c| c.saturating_sub(1)).collect();
+        let fx = fresh.clone().with_currencies(union);
+        fx.end_tick(0).unwrap();
+        let mut w = fx.clone();
+        let mint = w.currencies.as_ref().unwrap().mint.clone();
+        w.ledger.transfer(TRADE, mint[0], mint[1], 1);
+        w.ledger.check(0).unwrap();
+        assert_eq!(w.end_tick(0).unwrap_err().invariant, "currency money");
+
+        let fiscal = fresh.with_fiscal(government(nc));
+        fiscal.end_tick(0).unwrap();
+        let mut w = fiscal.clone();
+        let (gov, m) = (w.layout.accounts.government[0], w.layout.accounts.mint);
+        w.ledger.transfer(TRADE, m, gov, 1);
+        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
+        let mut w = fiscal.clone();
+        let g = w.fiscal.as_mut().unwrap();
+        g.fiscal[0].debt += 1;
+        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
+        let mut w = fiscal;
+        w.fiscal.as_mut().unwrap().sheets[0].positions[BONDS][GOVERNMENT] -= 1;
+        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
     }
 }
