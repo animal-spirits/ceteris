@@ -103,11 +103,20 @@ pub fn sheet(path: &Path, name: &str) -> Result<impl Iterator<Item = Row>, Strin
 /// cell has no value), for sheets whose labels are not one header row.
 pub fn each_row(
     path: &Path,
+    f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
+) -> Result<(), String> {
+    each_row_in(path, 0, f)
+}
+
+/// [`each_row`] over worksheet number `sheet` (from 0).
+pub fn each_row_in(
+    path: &Path,
+    sheet: usize,
     mut f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut book: Xlsx<_> = open_workbook(path).map_err(|e| err(path, e))?;
     let range = book
-        .worksheet_range_at(0)
+        .worksheet_range_at(sheet)
         .ok_or_else(|| err(path, "no worksheet"))?
         .map_err(|e| err(path, e))?;
     let (top, left) = range.start().unwrap_or((0, 0));

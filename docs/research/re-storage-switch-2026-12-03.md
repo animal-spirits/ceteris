@@ -155,7 +155,44 @@ change of P56 or sigma cannot leave a stale table.
 2. Shocks are i.i.d. per tick. Harvests are annual and persistent within the year (Gouel and
    Legrand's one-year autocorrelation of production, 0.163). An annual-period model is the
    alternative; it does not fit a monthly tick without a seasonal state.
-3. Sigma for goods 1, 2 and 5 is not yet computed (section 3).
+3. Sigma for goods 0, 1, 2 and 5 is measured at pack build (addendum below). Agriculture's value is 1.55 times the literature check.
+
+## Addendum: the pack's shock sizes (#960, RFC 0421, 2026-12-03)
+
+First owner-side build of `econ_supply_shocks.arrow` (Mac, full 2000 pack, sources as pinned). Method
+as section 3: sigma = sqrt(12) times the sd of log world production about an OLS linear trend, 20
+annual points 1980 to 1999, n - 2 degrees of freedom **[measured]**.
+
+| Good | Series | Annual sd | sigma per tick |
+| --- | --- | --- | --- |
+| 0 Agriculture | FAOSTAT world cereals, primary (item 1717), tonnes | 0.0325 | 0.1127 |
+| 1 Crude oil, gas, refined fuels | EIA crude oil incl. lease condensate plus dry natural gas, MTOE, summed over countries | 0.0264 | 0.0914 |
+| 2 Coal and other mining | EIA coal, MTOE, summed over countries | 0.0479 | 0.1659 |
+| 5 Chemicals and metals | USGS DS140 aluminum, copper, iron and steel (steel sheet), lead, nickel, zinc, tons at 2000 unit values | 0.0385 | 0.1333 |
+
+Two data findings from the first build, fixed in the readers and recorded here:
+
+1. **EIA's world crude oil row is not a world total before 1993.** `INTL.57-1-WORL-MTOE` reads 1,476
+   MTOE in 1980 and 910 in 1985, then 3,246 in 1993 and 3,557 in 1999; summed over the country
+   rows the same series is 3,224 (1980), 2,905 (1985), 3,247 (1993) and 3,557 (1999). Used as it
+   stands the row gives an annual sd of 0.139 (sigma 0.48 a tick) for oil plus gas, a coverage break
+   read as volatility. The reader now sums the country rows (three-letter codes) for every fuel.
+   Gas agrees with its world row to 1.1%; coal to 4.0% (annual sd 0.0479 summed, 0.0517 from the
+   world row).
+2. **The iron and steel workbook's first sheet is pig iron,** whose unit value is not available.
+   The series is its third sheet, steel (world production 850 Mt and unit value 375 $/t in 2000);
+   the reader takes a sheet number per workbook.
+
+**Agriculture against the literature check: 0.0325 annual against 0.021, a factor 1.55.** Not tuned
+away. The differences from Gouel and Legrand (2017, Table 2) are the aggregate (all primary
+cereals in tonnes, against maize, rice, soybeans and wheat in calories), the window (1980 to 1999,
+against 1961 to 2006) and the detrending. The window does not explain it in this direction: the
+same series over 1961 to 2006 gives 0.0687 and over 1961 to 1999 0.0578 **[measured]**, higher, not
+lower. The 1980 to 1999 value is what
+RFC 0421 D1 specifies; whether to detrend differently is a question for the owner.
+
+DS140 files pinned (S3 copies of the files behind the USGS page; latest release of each on
+2026-12-03): aluminum, iron and steel, lead, zinc 2021; copper 2020; nickel 2019.
 
 ## Sources
 

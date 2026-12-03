@@ -57,14 +57,16 @@ fn points(row: &Value) -> ByYear {
     values
 }
 
-/// The world's yearly production of each fuel in MTOE (the world row of each production
-/// series), every year the file holds.
+/// The world's yearly production of each fuel in MTOE: the sum of the country rows of each
+/// production series, every year the file holds. The file's own world row is not used: its crude
+/// oil row holds about a third of the world's output before 1993 (1,476 MTOE in 1980 against
+/// 3,224 summed over countries), a break of coverage, not of production.
 pub fn world_production(path: &Path) -> Result<BTreeMap<Fuel, ByYear>, String> {
     with_member(
         path,
         |n| n.ends_with("INTL.txt"),
         |r| {
-            let mut out = BTreeMap::new();
+            let mut out: BTreeMap<Fuel, ByYear> = BTreeMap::new();
             for line in BufReader::new(r).lines() {
                 let line = line.map_err(|e| err(path, e))?;
                 if !line.contains("-MTOE.A\"") {
@@ -82,11 +84,11 @@ pub fn world_production(path: &Path) -> Result<BTreeMap<Fuel, ByYear>, String> {
                 let Some((fuel, Flow::Production)) = series(product, activity) else {
                     continue;
                 };
-                if unit == UNIT
-                    && WORLD.contains(&country)
-                    && out.insert(fuel, points(&row)).is_some()
-                {
-                    return Err(err(path, format!("two world rows of {fuel:?} production")));
+                // three letters: a country or a historical entity; the aggregates have more
+                if unit == UNIT && country.len() == 3 && !WORLD.contains(&country) {
+                    for (year, v) in points(&row) {
+                        *out.entry(fuel).or_default().entry(year).or_insert(0.0) += v;
+                    }
                 }
             }
             Ok(out)

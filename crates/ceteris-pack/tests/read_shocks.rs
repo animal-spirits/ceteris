@@ -48,8 +48,9 @@ fn intl_row(id: &str, points: &[(i64, f64)]) -> String {
 }
 
 /// A DS140-shaped workbook: a title row, labels over two rows, a year column, then footnotes;
-/// with a row for 2000 (production 1 if `production` has none) holding the unit value.
-fn ds140_book(path: &Path, production: &[(i64, f64)], value_2000: f64) {
+/// with a row for 2000 (production 1 if `production` has none) holding the unit value, as
+/// worksheet number `sheet` (from 0) after worksheets that hold no series.
+fn ds140_book(path: &Path, production: &[(i64, f64)], value_2000: f64, sheet: usize) {
     let mut production = production.to_vec();
     if !production.iter().any(|(y, _)| *y == 2000) {
         production.push((2000, 1.0));
@@ -84,7 +85,23 @@ fn ds140_book(path: &Path, production: &[(i64, f64)], value_2000: f64) {
     }
     let end = production.len() + 4;
     xml += &t(end + 1, &[('A', "Footnote: world production from 1980.")]);
-    common::write_xlsx(path, &[], &[("Sheet1", &xml)]);
+    let other = t(1, &[('A', "Another table")]);
+    let names: Vec<String> = (0..=sheet).map(|k| format!("Sheet{}", k + 1)).collect();
+    let sheets: Vec<(&str, &str)> = names
+        .iter()
+        .enumerate()
+        .map(|(k, n)| {
+            (
+                n.as_str(),
+                if k == sheet {
+                    xml.as_str()
+                } else {
+                    other.as_str()
+                },
+            )
+        })
+        .collect();
+    common::write_xlsx(path, &[], &sheets);
 }
 
 #[test]
@@ -123,35 +140,37 @@ fn faostat_series_refuses_a_year_twice() {
 }
 
 #[test]
-fn eia_world_production_reads_the_world_rows_of_production_in_mtoe() {
+fn eia_world_production_sums_the_country_rows_of_production_in_mtoe() {
     let dir = tempfile::tempdir().unwrap();
+    // the world rows are broken before 1993 as in the real file (a third of the countries' sum)
     let text = [
-        intl_row("7-1-WORL-MTOE", &[(1999, 2000.0), (2000, 2100.0)]),
-        intl_row("57-1-WORL-MTOE", &[(2000, 3500.0)]),
-        intl_row("26-1-WORL-MTOE", &[(2000, 2000.0)]),
-        intl_row("7-2-WORL-MTOE", &[(2000, 1.0)]),
-        intl_row("7-1-WORL-QBTU", &[(2000, 1.0)]),
-        intl_row("7-1-CHN-MTOE", &[(2000, 1.0)]),
+        intl_row("7-1-CHN-MTOE", &[(1999, 1200.0), (2000, 1300.0)]),
+        intl_row("7-1-USA-MTOE", &[(1999, 800.0), (2000, 800.0)]),
+        intl_row("7-1-WORL-MTOE", &[(1999, 50.0), (2000, 60.0)]),
+        intl_row("57-1-SAU-MTOE", &[(2000, 1500.0)]),
+        intl_row("57-1-USA-MTOE", &[(2000, 2000.0)]),
+        intl_row("57-1-WLD-MTOE", &[(2000, 1.0)]),
+        intl_row("26-1-USA-MTOE", &[(2000, 2000.0)]),
+        intl_row("7-2-USA-MTOE", &[(2000, 1.0)]),
+        intl_row("7-1-USA-QBTU", &[(2000, 1.0)]),
+        intl_row("7-1-ASIA-MTOE", &[(2000, 999.0)]),
     ]
     .concat();
     let path = write_zip(&dir.path().join(INTL), &[("INTL.txt", &text)]);
     let got = world_production(&path).unwrap();
     assert_eq!(got.len(), 3);
     assert_eq!(got[&Fuel::Coal][&1999], 2000.0);
+    assert_eq!(got[&Fuel::Coal][&2000], 2100.0);
     assert_eq!(got[&Fuel::Oil][&2000], 3500.0);
     assert_eq!(got[&Fuel::Gas][&2000], 2000.0);
-    let twice = intl_row("7-1-WLD-MTOE", &[(2000, 1.0)]) + &intl_row("7-1-WORL-MTOE", &[]);
-    let path = write_zip(&dir.path().join("twice.zip"), &[("INTL.txt", &twice)]);
-    let e = world_production(&path).unwrap_err();
-    assert!(e.contains("two world rows of Coal"), "{e}");
 }
 
 #[test]
 fn ds140_reads_world_production_and_the_current_dollar_unit_value() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("copper.xlsx");
-    ds140_book(&path, &[(1999, 12.0e6), (2000, 13.0e6)], 1800.0);
-    let got = ds140::read(&path).unwrap();
+    ds140_book(&path, &[(1999, 12.0e6), (2000, 13.0e6)], 1800.0, 0);
+    let got = ds140::read(&path, 0).unwrap();
     assert_eq!(
         got.production.into_iter().collect::<Vec<_>>(),
         [(1999, 12.0e6), (2000, 13.0e6)]
@@ -169,7 +188,7 @@ fn ds140_refuses_a_table_without_a_known_unit() {
         ("Unit value ($/t)", V::N(1.0)),
     ]];
     write_rows(&path, &[("Sheet1", rows)]);
-    let e = ds140::read(&path).unwrap_err();
+    let e = ds140::read(&path, 0).unwrap_err();
     assert!(e.contains("no known unit"), "{e}");
 }
 
@@ -189,17 +208,18 @@ fn shocks_measure_each_stored_good_from_its_source() {
     qcl(cache, &rows);
     // Oil and gas with the same deviations: their sum keeps them.
     let text = [
-        intl_row("57-1-WORL-MTOE", &series(8.0, d1)),
-        intl_row("26-1-WORL-MTOE", &series(7.5, d1)),
-        intl_row("7-1-WORL-MTOE", &series(7.6, d2)),
+        intl_row("57-1-USA-MTOE", &series(8.0, d1)),
+        intl_row("26-1-USA-MTOE", &series(7.5, d1)),
+        intl_row("7-1-USA-MTOE", &series(7.6, d2)),
     ]
     .concat();
     write_zip(&cache.join(INTL), &[("INTL.txt", &text)]);
-    for (k, (_, file)) in DS140.iter().enumerate() {
+    for (k, (_, file, sheet)) in DS140.iter().enumerate() {
         ds140_book(
             &cache.join(file),
             &series(14.0 + k as f64, d5),
             1000.0 * (k + 1) as f64,
+            *sheet,
         );
     }
     let got = shocks::shocks(cache).unwrap();
@@ -236,18 +256,18 @@ fn shocks_name_a_missing_year_of_a_metal() {
         .collect();
     qcl(cache, &rows);
     let text = [
-        intl_row("57-1-WORL-MTOE", &series(8.0, 0.01)),
-        intl_row("26-1-WORL-MTOE", &series(7.5, 0.01)),
-        intl_row("7-1-WORL-MTOE", &series(7.6, 0.01)),
+        intl_row("57-1-USA-MTOE", &series(8.0, 0.01)),
+        intl_row("26-1-USA-MTOE", &series(7.5, 0.01)),
+        intl_row("7-1-USA-MTOE", &series(7.6, 0.01)),
     ]
     .concat();
     write_zip(&cache.join(INTL), &[("INTL.txt", &text)]);
-    for (k, (_, file)) in DS140.iter().enumerate() {
+    for (k, (_, file, sheet)) in DS140.iter().enumerate() {
         let mut s = series(14.0, 0.02);
         if k == 4 {
             s.retain(|(y, _)| *y != 1985);
         }
-        ds140_book(&cache.join(file), &s, 500.0);
+        ds140_book(&cache.join(file), &s, 500.0, *sheet);
     }
     let e = shocks::shocks(cache).unwrap_err();
     assert!(e.contains("nickel") && e.contains("1985"), "{e}");
