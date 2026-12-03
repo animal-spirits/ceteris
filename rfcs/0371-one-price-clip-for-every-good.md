@@ -153,6 +153,12 @@ Landing PR, 2026-12-03, base main 68be6b4 (#723):
   (dof 1, Labour) in place of P151; the total stays 56.
 - Switch-on: `x10_restart` on the CI pack ends at 0.9904 of base output after 120 ticks with no
   panic, and runs in `scripts/pack-ci.sh`.
+- D2 rescore on the full 2000 pack (the #940 fit, each head recalibrated at its commit; main
+  c192add1, this PR's 310ae68d): F1 to G3 identical on both heads, PASS 6 of 6. Border x10 does
+  not carry over from the CI pack: it still panics, at tick 68 (a single payment above i64 minor
+  units) against main's tick 56 (ledger overflow). The runaway moves between provinces and goods
+  and grows about x1.36 a tick, a price at the 0.3 clip every tick, so on the full pack the clip
+  asymmetry is not the whole cause; the restart there stays with #942.
 - `check_tangents` (dual test) searches for a market cell at a smooth point: under 0.3 the first
   traded cell sits at a stockout kink (inventory 0) at tick 24, where the dual's one-sided
   derivative is right and the finite difference straddles the kink.
