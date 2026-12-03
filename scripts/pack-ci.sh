@@ -29,3 +29,4 @@ cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK="$work/pack"
 step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
 step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored --nocapture
+step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture

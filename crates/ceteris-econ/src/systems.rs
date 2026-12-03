@@ -412,7 +412,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let ng = w.inputs.n_goods();
     let world = &*w;
     let (inp, lay, params) = (&*w.inputs, &*w.layout, &w.params);
-    let (c_max, gain_share) = (w.trade.c_max, w.trade.gain_share);
+    let (c_max, gain_share) = (w.trade.c_max_wage, w.trade.gain_share);
     // the wage rule's speeds, the employment speed and sigma_fl, through the seed list (ADR 0474)
     let seed = |name: &str, v: f64| w.seeds.param::<T>(name, v);
     let (kappa_w, delta_w, eta) = (
@@ -3623,14 +3623,15 @@ mod tests {
 
     /// Tangents of `run`'s quantities and money (each run returns both), run at tick 24 of the
     /// small world after its systems before production, against central differences, in the
-    /// price of the market cell `pick` chooses and the employment of the first employer at a
-    /// smooth point: no output at a kink of the hard clips within the step (they become soft at
-    /// RFC 0392 step 4), seen as one-sided slopes that differ by O(1) rather than O(h). Values
+    /// price of the first market cell `pick` offers and the employment of the first employer
+    /// that sit together at a smooth point: no output at a kink of the hard clips or of a stock
+    /// at 0 within the step (the clips become soft at RFC 0392 step 4), seen as one-sided slopes
+    /// that differ by O(1) rather than O(h). Values
     /// are bit-equal to the f64 run. Both move at a relative step of 1e-4, money with a rounding
     /// term of 64 minor units (each flow rounds to the minor unit; quantities read money, whose
     /// rounding a smaller step would resolve).
     fn check_tangents(
-        pick: impl Fn(&EconWorld) -> usize,
+        pick: impl Fn(&EconWorld) -> Vec<usize>,
         run: impl Fn(&mut EconWorld) -> [Vec<f64>; 2],
         run_dual: impl Fn(
             &mut EconWorld<ceteris_core::real::Dual<2>>,
@@ -3642,7 +3643,7 @@ mod tests {
     /// [`check_tangents`] in the world of `inputs`.
     fn check_tangents_in(
         inputs: EconInputs,
-        pick: impl Fn(&EconWorld) -> usize,
+        pick: impl Fn(&EconWorld) -> Vec<usize>,
         run: impl Fn(&mut EconWorld) -> [Vec<f64>; 2],
         run_dual: impl Fn(
             &mut EconWorld<ceteris_core::real::Dual<2>>,
@@ -3670,8 +3671,7 @@ mod tests {
         // the refresh begun at T1 read the prices before the seed moves them: take it, so that
         // E3 recomputes the index from the moved prices
         w.refresh_price_index();
-        let cell = pick(&w);
-        let at = |e: usize, x: [f64; 2]| {
+        let at = |cell: usize, e: usize, x: [f64; 2]| {
             let mut f = w.clone();
             f.markets.price[cell] = x[0];
             f.employment[e] = x[1];
@@ -3687,10 +3687,10 @@ mod tests {
             down[s] -= h;
             (up, down)
         };
-        let smooth = |e: usize, base: [f64; 2], s: usize| {
+        let smooth = |cell: usize, e: usize, base: [f64; 2], s: usize| {
             let h = step(base[s]);
             let (up, down) = shifted(base, s, h);
-            let [mid, up, down] = [at(e, base), at(e, up), at(e, down)];
+            let [mid, up, down] = [at(cell, e, base), at(cell, e, up), at(cell, e, down)];
             (0..2).all(|kind| {
                 let (mid, up, down) = (&mid[kind], &up[kind], &down[kind]);
                 let tol = 1e-8 * scale(mid) / base[s] + 2.0 * rounding[kind] / h;
@@ -3700,21 +3700,26 @@ mod tests {
                 })
             })
         };
-        let (e, base) = (0..w.employment.len())
-            .filter(|&e| w.employment[e] > 0.0)
-            .map(|e| (e, [w.markets.price[cell], w.employment[e]]))
-            .find(|&(e, base)| smooth(e, base, 0) && smooth(e, base, 1))
-            .expect("an employing enterprise at a smooth point");
+        let (cell, e, base) = pick(&w)
+            .into_iter()
+            .flat_map(|cell| {
+                (0..w.employment.len())
+                    .filter(|&e| w.employment[e] > 0.0)
+                    .map(move |e| (cell, e))
+            })
+            .map(|(cell, e)| (cell, e, [w.markets.price[cell], w.employment[e]]))
+            .find(|&(cell, e, base)| smooth(cell, e, base, 0) && smooth(cell, e, base, 1))
+            .expect("a market cell and an employing enterprise at a smooth point");
         let mut d = w.lift::<Dual<2>>();
         d.markets.price[cell] = Dual::var(base[0], 0);
         d.employment[e] = Dual::var(base[1], 1);
         let dual = run_dual(&mut d);
-        let release = at(e, base);
+        let release = at(cell, e, base);
         let fd: Vec<_> = (0..2)
             .map(|s| {
                 let h = step(base[s]);
                 let (up, down) = shifted(base, s, h);
-                (h, at(e, up), at(e, down))
+                (h, at(cell, e, up), at(cell, e, down))
             })
             .collect();
         for kind in 0..2 {
@@ -3741,21 +3746,21 @@ mod tests {
         }
     }
 
-    /// The first active traded cell.
-    fn traded_cell(w: &EconWorld) -> usize {
+    /// The active traded cells, in order.
+    fn traded_cell(w: &EconWorld) -> Vec<usize> {
         let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
         (0..w.markets.price.len())
-            .find(|&c| c % ng < nt && w.markets.active[c])
-            .expect("an active traded market")
+            .filter(|&c| c % ng < nt && w.markets.active[c])
+            .collect()
     }
 
-    /// The first active local cell that sold last tick.
-    fn local_cell(w: &EconWorld) -> usize {
+    /// The active local cells that sold last tick, in order.
+    fn local_cell(w: &EconWorld) -> Vec<usize> {
         let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
         let m = &w.markets;
         (0..m.price.len())
-            .find(|&c| c % ng >= nt && m.active[c] && m.sales[c] > 0.0)
-            .expect("an active local market with sales")
+            .filter(|&c| c % ng >= nt && m.active[c] && m.sales[c] > 0.0)
+            .collect()
     }
 
     /// Goods held and money of every pop, enterprise and market account.

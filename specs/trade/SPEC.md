@@ -295,10 +295,12 @@ calibration.
 
 The clip bounds the gap terms only (ADR 0106): expected inflation passes through unclipped, so a
 sustained inflation or collapse is bounded by the expectation rule, not by the numerical guard.
-c_max_g is c_max (P03c, 0.1) for most goods and c_max_storable (P151, 0.3) for the storable
-commodities, agriculture, crude oil, gas and refined fuels, coal and other mining, and chemicals
-and metals (goods 0, 1, 2, 5; `goods::STORABLE`), whose monthly price moves in the data exceed
-0.1 (oil fell about 30% in one month in late 2008).
+c_max_g is c_max (P03c, 0.3) for every good (ADR 0543): commodity prices move more than 0.1 in
+a month in the data (oil fell about 30% in one month in late 2008), and a lower clip on goods made
+from storable inputs than on those inputs lets the input cost outrun the price, so value added
+stays negative and output does not restart after a border shock (RFC 0371). Until ADR 0543 the
+storable commodities, goods 0, 1, 2, 5, clipped at 0.3 (P151, retired) and every other good at
+0.1.
 
 pi^e is the merchants' expected inflation (ADR 0019), with unit pass-through: a homogeneity
 restriction, not a parameter. P2 has one currency area, the numeraire, and adaptive expectations
@@ -978,14 +980,14 @@ collapse ADR 0090 places beyond P2's range.
 | P02 | Inventory target coverage s_g | Measured (ADR 0489): mean 2000 to 2010 inventories over monthly sales of US merchant wholesalers by the good's NAICS kinds of business, EIA stocks over use for goods 1 and 2; local goods 0 by construction. Until the values land: agriculture 3, oil and gas 1, coal and mining 2, food 2, manufactures 2 | Data |
 | P03a | kappa1 | 0.01 to 0.5 per month, start 0.05 (prior widened from 0.05 by owner decision, for stability; start 0.02, then 0.05 by owner decision 2026-10-24 so the expectation loop of ADR 0019 passes V1, MIGRATION Task 6) | Free |
 | P03b | kappa2 | 0 to 0.5 per month, start 0: inventory term off, inventories untargeted in P2 (prior widened from 0.05 by owner decision) | Free |
-| P03c | Price and wage step clip c_max, on the gap terms only (pi^e passes through, ADR 0106) | 0.1 log points per month; every tick it binds is counted per market and per wage (`clip_ticks` in `run_prices` and `run_wages`) | Free (numerical) |
+| P03c | Price step clip c_max of every good, on the gap terms only (pi^e passes through, ADR 0106; one value for every good, ADR 0543) | 0.3 log points per month; every tick it binds is counted per market (`clip_ticks` in `run_prices`) | Free (numerical) |
+| P191 | Wage step clip c_max_wage, on the gap term only (ADR 0106; split from P03c by ADR 0543), `TradeParams::c_max_wage` | 0.1 log points per month; every tick it binds is counted per province (`clip_ticks` in `run_wages`) | Free |
 | P03d | Share m of each market's J2 limit that its gain may use, and of each coupled block's stability limit (ADRs 0263, 0267) | 0 to 1, start 0.5: kappa1_cell = min(kappa1, 2 m / J_cell, m L_cell), L_cell the block's limit gain | Free |
 | P157 | Block stability tolerance (`block::TOLERANCE`, ADR 0267): a block is stable while its measured radius is at most 1 + this | 2e-3 (not tuned) | Free (numerical) |
 | P56 | Storage loss delta_g and money cost k_g per month, goods 0, 1, 2, 5 (ADR 0091), `TradeParams::storage_loss`, `storage_cost` | delta 0 by default (storage off, owner ruling 2026-10-31); approved (`with_storage`) 0.003, 0.0005, 0.001, 0; k 0.009, 0.011, 0.007, 0.0067 (interest 0.0047 included; DESIGN 17, P56) | Literature (weak) |
 | P144 | Speculation intensity psi_g, months, `TradeParams::speculation` | 0 by default (storage off); approved (`with_storage`) 20, 1.0, 3.571, 5.714; derived from a stock-persistence target, psi = lambda s / (zeta (k + delta)), except good 5: 5.714 is the source sheet's 40 (at zeta 0.5) rescaled to zeta 3.5, 40 x 0.5 / 3.5, where the formula at zeta 3.5 gives 5.54 (owner-approved as rescaled; DESIGN 17). The storage order adjusts at lambda = psi zeta (k + delta) / s, 0.144, 0.15, 0.05, 0.067 a month (ADR 0280): derived from psi, no new parameter | Free |
 | P145 | Convenience-yield elasticity zeta_g, `TradeParams::convenience` | 1.8, 13, 3.5, 3.5 (DESIGN 17) | Free |
 | P146 | Gain g_s of the per-market expectation pi^e_og, `TradeParams::storage_gain` | 0.006 per month (0.004 to 0.65; DESIGN 17) | Free |
-| P151 | Price step clip c_max_storable of the storable commodities (goods 0, 1, 2, 5; ADR 0106) | 0.3 log points per month (oil fell about 30% in one month in late 2008) | Free (numerical) |
 | P04 | Mode costs | geo SPEC (direct PPML estimate recorded as a diagnostic, ADR 0022: not identified) | Literature + calibrated |
 | P154 | Bulk freight rate: multiplier on the sea cost per tonne-km per theta class, `TradeParams::bulk_sea` (ADR 0247) | 1, 1, 1 and 0.017 (class 3; 0.026 over the old P04c 0.008, rescaled to P04c's 0.0121 by ADR 0269, owner 2026-10-31), on by default (owner ruling 2026-10-30; ADR 0247, As built): the slope s = 2.05e-4 USD per tonne-km (s.e. 7.0e-5) of a least-squares line through the 2000 voyage rates per tonne of class-3 cargoes in UNCTAD's Review of Maritime Transport 2001 (ch. IV, paras. 82 and 96, pp. 51 and 54) and 2002 (ch. VII, pp. 107 to 108), eight routes (iron ore and coal in Capesize bulk carriers, crude and products in tankers) against their sea km on the pack graph (Port Hedland to Rotterdam round the Cape, 19,450 km: no loaded Capesize transited Suez in 2000; no route canal-routed, so no canal fee netted), over P04c; dry-bulk routes alone 0.039 over 0.008, 0.026 over 0.0121. Not fitted to the cross-border share | Literature |
 | P155 | Bulk freight rate: multiplier on the listed and minor port fees per theta class, `TradeParams::bulk_port` (ADR 0247) | 1, 1, 1 and 0.40 (class 3), on by default (as P154): half the line's fixed part F = 6.47 USD/t (s.e. 0.89; one port call at each end) over P04m's listed-port fee of 8; dry-bulk routes alone 0.29. The quoted rates are port to port, so terminal cargo handling is not identified | Literature |

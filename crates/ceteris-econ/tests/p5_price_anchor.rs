@@ -146,7 +146,8 @@ fn e3_world() -> EconWorld {
 }
 
 /// RFC 0378 D3: the E3-alone ensemble's counts of members meeting C1 (RFC 0342 go number) and C2
-/// (ADR 0228 gate numbers), in bands fixed before the first run. A count outside its band means
+/// (ADR 0228 gate numbers), in bands fixed before the first run; C1's band re-fixed by the same
+/// rule under one price clip (RFC 0420, 0 of 32; it was 3 to 24). A count outside its band means
 /// the x10 path changed: record it (`docs/calibration-tolerances.md`); a band moves only by RFC.
 #[test]
 fn e3_x10_ensemble_record() {
@@ -154,7 +155,7 @@ fn e3_x10_ensemble_record() {
     let c1 = x10_ensemble::count(&members, x10_ensemble::Member::c1);
     let c2 = x10_ensemble::count(&members, x10_ensemble::Member::gate);
     eprintln!("C1 {c1} of 32, C2 {c2} of 32");
-    assert!((3..=24).contains(&c1), "C1 met by {c1} of 32, band 3 to 24");
+    assert!((0..=5).contains(&c1), "C1 met by {c1} of 32, band 0 to 5");
     assert!(c2 <= 12, "C2 met by {c2} of 32, band 0 to 12");
 }
 

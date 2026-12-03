@@ -607,7 +607,7 @@ fn expected_inflation_follows_the_world_index() {
     assert!(pi.abs() > 1e-6, "the data state never moved the index");
 }
 
-/// Expected inflation far above c_max passes through the clip (ADR 0106): every active price
+/// Expected inflation far above the clips passes through them (ADR 0106): every active price
 /// and every rule-set wage moves by pi^e within its clip, which bounds only the gap terms. A
 /// frictionless wage clears its labour market within the tick, with no rule and so no clip:
 /// it never counts one.
@@ -624,9 +624,8 @@ fn world_counts_clip_bindings() {
     for (c, &active) in w.markets.active.iter().enumerate() {
         let step = libm::log(w.markets.price[c] / price[c]);
         if active {
-            let c_max = trade.price_clip(c % N_GOODS);
             assert!(
-                (step - pi).abs() <= c_max * (1.0 + 1e-12),
+                (step - pi).abs() <= trade.c_max * (1.0 + 1e-12),
                 "cell {c}: {step}"
             );
         } else {
@@ -636,7 +635,7 @@ fn world_counts_clip_bindings() {
     for (i, (&now, &before)) in w.wage.iter().zip(&wage).enumerate() {
         let step = libm::log(now / before);
         assert!(
-            (step - pi).abs() <= trade.c_max * (1.0 + 1e-12),
+            (step - pi).abs() <= trade.c_max_wage * (1.0 + 1e-12),
             "province {i}: {step}"
         );
     }
@@ -3123,12 +3122,10 @@ fn near_singular_cycle_keeps_its_limit() {
 }
 
 /// The cycle fixture on the balanced data state has no price runaway over 120 ticks. With one
-/// price clip of 0.3 (RFC 0371 option A) the top price peaks at 4; on main, where local goods clip
-/// at 0.1 below their storable inputs, it passes 1e3 by tick 58 and keeps rising (the RFC 0371
-/// asymmetry). The unbalanced cycle reaches 1e13 under either, which `cycle_fixture` avoids.
-/// Switch-on test: remove the `ignore` in the RFC 0371 landing PR.
+/// price clip of 0.3 (RFC 0371) the top price peaks at 4; with local goods clipped at 0.1 below
+/// their storable inputs, as before RFC 0371, it passed 1e3 by tick 58 and kept rising. The
+/// unbalanced cycle reaches 1e13 under either, which `cycle_fixture` avoids.
 #[test]
-#[ignore = "fails on main by design until RFC 0371 option A lands"]
 fn cycle_fixture_prices_stay_bounded() {
     let mut sim = EconWorld::sim(
         Arc::new(cycle_fixture()),
