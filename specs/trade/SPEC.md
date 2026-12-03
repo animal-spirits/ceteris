@@ -607,6 +607,52 @@ flow clearing each month (0.59 for that cut at E 0.6), the rule smooths: 0.10 fo
 price does not read the stock (B7 follow-up). ADR 0091's Tests were amended to these two claims
 (owner, 2026-10-31).
 
+Rational-expectations storage switch (ADR 0111; RFC 0419, ADRs 0535 to 0542; off by default,
+P9 decides the default by ADR 0111's moments). The release rule's target follows the adaptive
+expectation pi; the switch replaces it by the competitive storage policy of Deaton and Laroque
+(1992). For a stored good g with storage loss delta and cost k (P56) and supply shock sigma_g
+(P189), the policy `I(x)` of a market with inverse demand `q^(-1/E)`, normal supply 1, availability
+`x = (1 - delta) I + z`, `z` i.i.d. lognormal of mean 1 and log sd sigma_g a tick, carries
+`I >= 0` with `(1 + k) p = (1 - delta) E[p']` where `I > 0` (ADR 0535). `ceteris_trade::re_storage`
+solves it by the endogenous grid method on 200 points `I_max (j / 199)^2` with 32 Gauss-Hermite
+nodes, tolerance 1e-12, `I_max` doubled until the grid spans a shock 6 sd above its log mean
+(ADR 0540), and holds one `Table` per good: solves on a log grid of E with neighbours 10% apart
+covering the run's stored cells, built in parallel at world build, interpolated linearly in ln E
+(ADR 0539; ADR 0111's pack table is not used, since E is per cell). With `(x_n, I_n)` the
+deterministic steady state, the fixed point of `x = 1 + (1 - delta) I(x)`, at E_cell, the
+market's target is (ADR 0537)
+
+```
+w     = (s D - Q_bar I_n) / (1 - delta I_n)       working stock, s = P02, D the market's demand
+N     = Q_bar - delta w                            normal net supply
+x_hat = ((1 - delta) S + Q - w) / N                availability
+T     = w + N I(x_hat)                             in place of S* in b = delta S + lambda (T - S)
+```
+
+so `T = s D` at `S = s D`, `Q = Q_bar` and the calibrated state is unchanged; a market with
+`s rho < I_n` (w < 0) is refused, and pi is neither read nor updated. `Q_bar` is the market's
+normal supply, `Q_bar' = (1 - g_n) Q_bar + g_n Q` after the order (g_n = 2/13, P190; ADR 0538),
+started at the steady supply and encoded only when the switch is on; sigma_g missing for a stored
+good refuses the switch (ADR 0536). Linearised on `(x_t, q_{t-1}, sigma_t, n_t)`, `n` the
+deviation of `Q_bar`, the Storage loop's map becomes (ADR 0541)
+
+```
+       [ 1 - kappa A'          -kappa a B        kappa rho C'     -kappa lambda I' m ]
+M_RE = [ eta eps                B                0                0                  ]
+       [ (E + eta eps/rho)/s    B / (rho s)      1 - delta        0                  ]
+       [ g_n eta eps            g_n B            0                1 - g_n            ]
+```
+
+with `I' = I'(x_n)`, `Lambda = psi c = lambda s`, `kappa_w = (1 - delta x_n) / (1 - delta I_n)`,
+`R = 1 + Lambda (1 - I' kappa_w)`, `a = 1 - lambda I'`, `A' = rho E R + a eta eps`,
+`C' = delta s - Lambda (1 - (1 - delta) I')`, `m = x_n - kappa_w I_n`; at `I' = 0` it is M without
+the pi row. J's storage factor is `rho R` on demand and `a` on supply, and the calibration's block
+limits are computed under the switch, recorded in its structural digest (a start calibrated
+without the switch refuses a run with it, and the reverse). At agriculture's P56 values and the
+tick shock 0.0727 the steady speculative stock is 0.094, 0.050 and 0.024 months of supply at E 0.3,
+0.6 and 1 (slope I' 0.80, 0.72, 0.65), none at E 2 and above, against 1 to 3 months of cover.
+Built: the solver and its tables (PR A of #227); the switch's wiring and `M_RE` follow on #227.
+
 Per-market gain (ADR 0263). Each cell's gain is
 kappa1_cell = kappa1 min(1, J_ref / J_cell), J_ref = 2 m / kappa1 with m = P03d (start 0.5, so
 J_ref 20 at kappa1 0.05; `TradeParams::price_gain`), J_cell = E_cell + eta eps_cell / (2 - eta) at
@@ -1043,6 +1089,18 @@ parameters (`calibrated_start_rejects_other_storage_parameters`,
   with storage (`stage5_state_is_stationary_under_the_stock_rules`, calibrate) and the storage
   loop against the toy market (`stability_with_storage_matches_simulation`). The two last claims
   replace "stocks hit zero only on the cut side" (ADR 0091 Tests, amended 2026-10-31).
+- Rational-expectations storage (RFC 0419, ADRs 0540 and 0542), `re_storage`: the Gauss-Hermite
+  rule integrates the normal moments (`hermite_integrates_the_normal_moments`); price falls and
+  carry-out rises with availability at a slope in [0, 1) (`policy_is_monotone_with_slope_below_one`);
+  the relative Euler residual between grid points at most 2e-3 by a 150-node rule, and the
+  inequality where nothing is carried (`euler_residual_between_the_grid_points_is_within_the_bound`;
+  worst 8.1e-4 at E 0.3, sigma 0.0727); the steady stock rising with sigma and a fixed point
+  (`steady_stock_rises_with_the_shock`); interpolation in ln E within 1e-3 of normal supply
+  (`table_interpolates_between_elasticities_within_the_bound`; worst 8.0e-4 over E 0.2 to 5); the
+  table equal on one thread (`table_is_the_same_on_one_thread`); the carry-out's tangent
+  (`carry_has_the_slope_as_tangent`). With the switch: `re_storage_off_equals_status_quo`, and on
+  the toy market the steady state kept, the asymmetry of a 30% cut against a 30% surplus over 12
+  months, the tangent map equal to `M_RE`, and conservation with spoilage tallied (#227, to build).
 - Property: goods and money conservation through T1-T4 under random supply and demand;
   gateway accounts net to zero; prices stay finite.
 - Nesting: two-level versus direct kernel on small worlds; sourcing versus balanced Sinkhorn at

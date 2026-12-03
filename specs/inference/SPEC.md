@@ -412,7 +412,8 @@ Branch A (#227):
   tangents.
 - Criterion benchmark of `Dual<10>` against f64; its ratio sets the calibration-build budget,
   recorded here, and decides the storage switch's timing (RFC 0375 D6).
-- `re_storage_off_equals_status_quo` (ADR 0111; the switch is built, below).
+- `re_storage_off_equals_status_quo` (ADR 0111; the switch is specified by RFC 0419, ADRs 0535 to
+  0542, in the trade SPEC Storage loop; the solver is built, the wiring follows on #227).
 
 Spike (law 6; go/no-go numbers fixed on #227 before the run), 2026-11-30: PIGL demand generic
 over `Real`. Built: `dual_gradients_of_pigl_demand_match_central_differences` (f64 kernel equal

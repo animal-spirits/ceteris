@@ -49,7 +49,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 ## Branch A: `p9/derivatives` (ADRs 0096, 0111; #227)
 
 - [ ] **A1** The core generic over `Real` with `Dual<N>` forward mode for about 10 parameters. Failing tests: `f64_instantiation_reproduces_golden_hashes_bit_for_bit`; `dual_gradients_match_central_finite_differences_under_crn_to_1e_6` (P2 golden scenario). A criterion benchmark of `Dual<10>` against f64 sets the calibration-build budget in the spec. Spike go (2026-11-30, #227): PIGL demand generic, f64 bit-identical, `Dual<10>` 2.6 to 2.7x f64 against a go number of 11.
-- [ ] **A2** Rational-expectations storage switch (ADR 0111) per O3: implemented, or re-deferred with the reason in the SPEC. Decided at the spike: implemented in P9 (A1 estimated at 1 to 2 owner-weeks, inside its 3; inference SPEC, Branch A). Test if built: `re_storage_off_equals_status_quo`.
+- [ ] **A2** Rational-expectations storage switch (ADR 0111) per O3: implemented, or re-deferred with the reason in the SPEC. Decided at the spike: implemented in P9 (A1 estimated at 1 to 2 owner-weeks, inside its 3; inference SPEC, Branch A). Test if built: `re_storage_off_equals_status_quo`. Specified by RFC 0419 (ADRs 0535 to 0542): policy solved at world build per good over a grid of E (amends ADR 0111's pack table), target `w + N I(x_hat)` inside ADR 0280's partial adjustment, `M_RE` for the stability maps; solver built, wiring and maps follow.
 
 ## Branch B: `p9/inference` (ADRs 0053, 0113; #224)
 
