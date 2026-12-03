@@ -74,14 +74,17 @@ pub struct TradeParams {
     /// (0.9876, 0.9738). Each calibrated market runs kappa2 capped at the share P03d of its
     /// limit at its kappa1_cell (RFC 0406, [`TradeParams::inventory_gain`]).
     pub kappa2: f64,
-    /// P03c price step clip in log points per month, also the wage step clip; it bounds the gap
-    /// terms only, expected inflation passes through (ADR 0106). Every tick it binds is counted
-    /// per market (`Markets::clip_ticks`) and per wage.
+    /// P03c price step clip of every good, in log points per month; it bounds the gap terms
+    /// only, expected inflation passes through (ADR 0106). One value for every good (RFC 0371):
+    /// monthly commodity moves exceed 0.1 (oil fell about 30% in one month in late 2008), and a
+    /// lower clip on local goods than on the storable inputs they are made from traps output at
+    /// zero after a border shock. Every tick it binds is counted per market
+    /// (`Markets::clip_ticks`).
     pub c_max: f64,
-    /// P151 price step clip of the storable commodities (`Goods::storable`), in log points per
-    /// month (ADR 0106): monthly commodity moves exceed P03c (oil fell about 30% in one month in
-    /// late 2008).
-    pub c_max_storable: f64,
+    /// P191 wage step clip in log points per month (RFC 0371): it bounds the wage rule's gap
+    /// term, expected inflation passes through (ADR 0106). Every tick it binds is counted per
+    /// province.
+    pub c_max_wage: f64,
     /// P45 expectation gain g: pi^e <- pi^e + g (ln(I_t / I_{t-1}) - pi^e) per month, I the
     /// world price index (ADR 0019). Prior 0.004 to 0.65: Poledna et al. (2023) learn an AR(1)
     /// on inflation by OLS over an expanding sample (gain 1/n, about 0.004 to 0.006 per month
@@ -401,15 +404,6 @@ impl TradeParams {
             * d
             * (T::cst(1.0) + pi / T::cst(self.convenience[g] * carry)).max(T::cst(0.0))
     }
-
-    /// The price step clip of good `g`: P151 for storable commodities, else P03c.
-    pub fn price_clip(&self, g: usize) -> f64 {
-        if self.goods.storable[g] {
-            self.c_max_storable
-        } else {
-            self.c_max
-        }
-    }
 }
 
 impl TradeParams {
@@ -444,8 +438,8 @@ impl Default for TradeParams {
             kappa1: 0.05,
             gain_share: 0.5,
             kappa2: 0.0,
-            c_max: 0.1,
-            c_max_storable: 0.3,
+            c_max: 0.3,
+            c_max_wage: 0.1,
             expectation_gain: 0.006,
             border_nu: vec![0.3; p2::N],
             time_cost: vec![

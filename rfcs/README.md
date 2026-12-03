@@ -363,7 +363,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0368 | [Accept the E3 gap for P5a and defer the currency closure to P5b](0368-defer-the-currency-closure-to-p5b.md) | accepted | ADR 0414 |
 | 0369 | [Per-class distance elasticity for the held-out H2 misses](0369-class-distance-elasticity.md) | proposed | ADR 0415 |
 | 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | proposed | |
-| 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | proposed | |
+| 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | accepted | ADR 0543, ADR 0544 |
 | 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | proposed | ADR 0416 |
 | 0373 | [Section switches reachable from a run](0373-section-switches-from-a-run.md) | accepted | ADR 0417, ADR 0418, ADR 0419 |
 | 0374 | [Finite-difference step of the HANK reference after the brute-force miss](0374-hank-reference-difference-step.md) | accepted | ADR 0420 |
@@ -406,6 +406,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0417 | [A soft clamp for the smoothed step clip](0417-soft-clamp-for-the-smoothed-step-clip.md) | accepted | ADR 0533 |
 | 0418 | [The price and wage criterion of the 12-tick check](0418-price-and-wage-criterion-of-the-12-tick-check.md) | accepted | ADR 0534 |
 | 0419 | [The rational-expectations storage switch](0419-rational-expectations-storage-switch.md) | accepted | ADRs 0535 to 0542 |
+| 0420 | [The E3 x10 ensemble's C1 band under one price clip](0420-e3-x10-ensemble-band-under-one-price-clip.md) | accepted | ADR 0545 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

@@ -11,10 +11,10 @@ const MAX_ITER: usize = 200;
 const TOL: f64 = 1e-13;
 
 /// P39, P40 with the natural-rate wedge of ADR 0089: dlnw = pi^e + clip(kappa_w (x + u*),
-/// -c_max, c_max) (ADR 0106: expected inflation passes through the clip), scaled by
-/// (1 - delta_w) when negative: downward rigidity applies to nominal cuts (ADR 0019). `excess`
-/// is x_i = (sum L* - L^s) / L^s, `u_star` the natural rate u*_i, `expected_inflation` pi^e.
-/// Returns the new wage.
+/// -c_max, c_max), c_max the wage clip P191 (RFC 0371; ADR 0106: expected inflation passes
+/// through the clip), scaled by (1 - delta_w) when negative: downward rigidity applies to
+/// nominal cuts (ADR 0019). `excess` is x_i = (sum L* - L^s) / L^s, `u_star` the natural rate
+/// u*_i, `expected_inflation` pi^e. Returns the new wage.
 pub fn wage_step(
     w: f64,
     excess: f64,

@@ -850,7 +850,7 @@ pub struct EconWorld<T: Real = f64> {
     pub price_index: Vec<T>,
     /// Wage w per province, numeraire per effective labour unit.
     pub wage: Vec<T>,
-    /// Ticks at which the wage step clip c_max (P03c) bound, per province, since the start of
+    /// Ticks at which the wage step clip c_max_wage (P191) bound, per province, since the start of
     /// the run; a Walrasian wage (frictionless) has no step and never counts.
     pub wage_clip_ticks: Vec<u32>,
     /// Expected inflation pi^e of the price and wage rules (ADR 0019), log points per month:
@@ -929,7 +929,7 @@ pub struct AnchorChain {
 }
 
 /// BLAKE3 over the inputs digest and both parameter sets except the write-off threshold P148
-/// and the storable price clip P151, which the snapshot header carries after the digest:
+/// and the price clip P03c (RFC 0371), which the snapshot header carries after the digest:
 /// everything else a snapshot leaves out.
 pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradeParams) -> Hash {
     // destructured so a new parameter cannot be left out of the digest
@@ -960,10 +960,10 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
         kappa1,
         gain_share,
         kappa2,
-        c_max,
         // binds only off a steady state, so calibrations do not depend on it; the snapshot
         // header carries it
-        c_max_storable: _,
+        c_max: _,
+        c_max_wage,
         expectation_gain,
         border_nu,
         time_cost,
@@ -1016,7 +1016,9 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
     }
     e.f64s(theta);
     e.f64(*theta_scale);
-    e.f64s(&[*kappa1, *kappa2, *c_max, *expectation_gain]);
+    // the wage clip holds the slot the one clip of prices and wages held before RFC 0371, so
+    // calibrated packs and fit caches keep their digests
+    e.f64s(&[*kappa1, *kappa2, *c_max_wage, *expectation_gain]);
     // reaches the dynamics only through the calibration's market elasticities
     if inputs.market_elasticity.is_some() {
         e.f64(*gain_share);
@@ -2470,7 +2472,7 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         gain_share,
         kappa2,
         c_max,
-        c_max_storable,
+        c_max_wage,
         expectation_gain,
         border_nu,
         time_cost,
@@ -2494,8 +2496,10 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         *kappa1,
         *gain_share,
         *kappa2,
+        // RFC 0371: the wage clip in the slot of the one clip of prices and wages, the price
+        // clip of every good in the storable clip's, so a world at the defaults keeps its bytes
+        *c_max_wage,
         *c_max,
-        *c_max_storable,
         *expectation_gain,
         *theta_r,
         *storage_gain,
@@ -2550,8 +2554,8 @@ fn decode_trade(
         kappa1,
         gain_share,
         kappa2,
+        c_max_wage,
         c_max,
-        c_max_storable,
         expectation_gain,
         theta_r,
         storage_gain,
@@ -2579,7 +2583,7 @@ fn decode_trade(
         gain_share,
         kappa2,
         c_max,
-        c_max_storable,
+        c_max_wage,
         expectation_gain,
         border_nu,
         time_cost,
@@ -3947,9 +3951,7 @@ mod tests {
                 }
             }
             let cover = trade.coverage.iter().copied().fold(0.0, f64::max);
-            let clip = (0..N_GOODS)
-                .map(|g| trade.price_clip(g))
-                .fold(0.0, f64::max);
+            let clip = trade.c_max;
             let bound = before + va + (1.0 + cover) * libm::exp(clip) * traded;
             sim.step().unwrap();
             let after = money(sim.world());
@@ -4476,7 +4478,7 @@ mod tests {
     /// snapshot next to the monetary one.
     #[test]
     fn fiscal_off_equals_status_quo_and_on_books_the_government_account() {
-        use crate::fiscal::{CORPORATE, PERSONAL_INCOME, VAT};
+        use crate::fiscal::{CORPORATE, N_REVENUE, PERSONAL_INCOME, VAT};
         use crate::sfc::{BONDS, GOVERNMENT};
         let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
         let w = monetary_sim().world().clone();
@@ -4487,7 +4489,21 @@ mod tests {
             crate::systems::SEED,
         );
         off.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-        on.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+        // The corporate base is the country's profit pool: its enterprises' payouts and its
+        // markets' signed cash flow. The island's market builds stock after the opening price
+        // step, so its pool is negative from tick 2 until about tick 13 (longer under the 0.3
+        // price clip, RFC 0371), and a check at the last tick alone would test that timing. Each
+        // country's bases are checked as seen at some tick of the run.
+        let mut seen = vec![[false; N_REVENUE]; on.world().inputs().n_countries()];
+        for t in 1..=14 {
+            on.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            let g = on.world().fiscal.as_ref().unwrap();
+            for (s, f) in seen.iter_mut().zip(&g.fiscal) {
+                for (i, x) in f.instruments.iter().enumerate() {
+                    s[i] |= x.base > 0;
+                }
+            }
+        }
         let w = on.world();
         let quo = off.world();
         for &a in &quo.layout.accounts.government {
@@ -4504,15 +4520,16 @@ mod tests {
         assert_ne!(pops(w), pops(quo));
         assert_ne!(w.employment, quo.employment);
         let g = w.fiscal.as_ref().unwrap();
-        for ((f, sheet), &a) in g
+        for (((f, sheet), &a), s) in g
             .fiscal
             .iter()
             .zip(&g.sheets)
             .zip(&w.layout.accounts.government)
+            .zip(&seen)
         {
             assert_eq!(w.ledger.money_wide(a), -f.debt);
             for i in [PERSONAL_INCOME, VAT, CORPORATE] {
-                assert!(f.instruments[i].base > 0, "instrument {i} has no base");
+                assert!(s[i], "instrument {i} has no base");
             }
             assert!(f.total_revenue() > 0);
             assert!(f.debt > 0);
@@ -5316,7 +5333,7 @@ mod tests {
             (
                 EconParams::default(),
                 TradeParams {
-                    c_max_storable: 0.2,
+                    c_max: 0.2,
                     ..TradeParams::default()
                 },
             ),

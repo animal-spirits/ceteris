@@ -11,9 +11,8 @@ pub struct Goods {
     pub name: Vec<String>,
     /// Goods `0..traded` move between provinces; the rest are local.
     pub traded: usize,
-    /// Storable commodities (ADR 0106, under ADR 0091): their price step clips at
-    /// `TradeParams::c_max_storable`, and their origin markets hold stock by competitive storage
-    /// (ADR 0091) in place of the kappa2 term.
+    /// Storable commodities (ADR 0091): their origin markets hold stock by competitive storage
+    /// in place of the kappa2 term.
     pub storable: Vec<bool>,
     /// Tariff group of each traded good, 0 primary or 1 manufactured (`Wedges`); local goods 0
     /// (unused).

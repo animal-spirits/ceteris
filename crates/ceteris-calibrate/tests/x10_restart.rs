@@ -1,9 +1,9 @@
 //! RFC 0371 switch-on test: under the border x10 shock with the default price rule and default
-//! trade parameters, output restarts. At main the clips are asymmetric (ADR 0106: 0.1 for
-//! non-storable goods, 0.3 for storable ones), output reaches 0 and a ledger balance passes i64
-//! in step 60 on the CI pack (docs/research/x10-restart-2026-11-30.md). Ignored until RFC 0371
-//! lands after the kernel freeze; landing removes the `ignore`. Needs `CETERIS_PACK` set to the
-//! calibrated CI pack (`scripts/pack-ci.sh`); run with `--release`.
+//! trade parameters, output restarts. With the clips of ADR 0106 (0.1 for non-storable goods,
+//! 0.3 for storable ones) output reached 0 and a ledger balance passed i64 in step 60 on the CI
+//! pack (docs/research/x10-restart-2026-11-30.md); one price clip of 0.3 for every good
+//! (RFC 0371) removes the trap. Needs `CETERIS_PACK` set to the calibrated CI pack
+//! (`scripts/pack-ci.sh`); run with `--release`.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -17,7 +17,6 @@ const TICKS: u32 = 120;
 const BAND: f64 = 0.05;
 
 #[test]
-#[ignore = "RFC 0371: fails at main (panic in step 60); remove when the price clip lands (#723)"]
 fn border_x10_output_restarts_under_one_price_clip() {
     let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
         eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");

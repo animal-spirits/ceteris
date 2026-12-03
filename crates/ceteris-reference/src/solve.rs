@@ -21,7 +21,7 @@ pub const MAX_CYCLES: usize = 1;
 pub const STEP_CAP: f64 = 0.3;
 pub const MAX_TATONNEMENT: usize = 5000;
 pub const TATONNEMENT_STEP: f64 = 0.2;
-/// As the price rule's c_max.
+/// The price rule's c_max before RFC 0371 raised it to 0.3; a solver step bound, kept.
 pub const TATONNEMENT_CLIP: f64 = 0.1;
 pub const TATONNEMENT_TOL: f64 = 1e-6;
 pub const ANDERSON_MEMORY: usize = 5;

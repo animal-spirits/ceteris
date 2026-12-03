@@ -1,6 +1,6 @@
 # RFC 0371. One price clip for every good, for the border x10 restart
 
-Status: proposed
+Status: accepted
 Date: 2026-11-30
 Design sections: 8.2; 17.1 (P03c, P151); trade SPEC price rule; amends ADR 0106
 Release: 1.0 (P4 calibration, #216, #668; parameter change, lands after the kernel freeze)
@@ -44,8 +44,8 @@ Recommendation: A, because it removes the cause with a parameter change, keeps A
 commodity reason, and recovered best; C is the more general rule but needs a kernel change and
 a spike, and can follow if A leaves misses.
 
-Decision: pending, Antonio.
-Row: none yet.
+Decision: A (Antonio, 2026-12-03).
+Row: ADR 0543.
 
 ### D2. What gates the change before it lands?
 
@@ -60,13 +60,14 @@ Options:
 Recommendation: A, because the CI pack is a reduced world and a clip change moves every run
 whose clip binds; the calibration rule needs a switch-on test.
 
-Decision: pending, Antonio.
-Row: none yet.
+Decision: A (Antonio, 2026-12-03). The kernel freeze lifted on 2026-12-03 (#945).
+Row: ADR 0544.
 
 ## Spec changes
 
-None until D1 is decided. With A: section 17.1 P03c split into the price clip (0.3) and the wage
-clip (0.1), P151 folded into it; trade SPEC price rule, one c_max_g for every good.
+Section 17.1: P03c is the price clip of every good (0.3), the wage clip is P191 (0.1), P151 is
+retired; trade SPEC price rule, one c_max_g for every good, and its parameter table; the econ
+SPEC wage rule reads P191.
 
 ## Tests
 
@@ -137,6 +138,35 @@ fixture is evidence for A. The ignored switch-on test `cycle_fixture_prices_stay
 3. Freeze lifts and Antonio's D1 and D2 answers are recorded here: one landing PR with the spec
    rows, code items 1 to 4, the reblessed goldens, the E3 x10 ensemble counts re-recorded
    (RFC 0378) and the switch-on test un-ignored.
+
+## As built
+
+Landing PR, 2026-12-03, base main 68be6b4 (#723):
+
+- Code item 3 departs from the plan: snapshots keep their bytes and are not refused. The wage
+  clip (P191) is encoded in the slot `c_max` held and the price clip in `c_max_storable`'s, so a
+  default world's snapshot is unchanged and the snapshot format stays at 3 (a bump would move
+  every state hash, `p0-toy` included); an old snapshot reads its storable clip (0.3) as every
+  good's price clip. The static digest encodes `c_max_wage` where `c_max` was and leaves the
+  price clip out, as planned.
+- Register (17.1): P03c stays a numerical parameter (dof 0, Markets); P191 is a free parameter
+  (dof 1, Labour) in place of P151; the total stays 56.
+- Switch-on: `x10_restart` on the CI pack ends at 0.9904 of base output after 120 ticks with no
+  panic, and runs in `scripts/pack-ci.sh`.
+- `check_tangents` (dual test) searches for a market cell at a smooth point: under 0.3 the first
+  traded cell sits at a stockout kink (inventory 0) at tick 24, where the dual's one-sided
+  derivative is right and the finite difference straddles the kink.
+- Fiscal fixture, instrument 3: the corporate base is the country's profit pool, its
+  enterprises' payouts plus its markets' signed cash flow. The island's market builds stock after
+  the opening price step, so its pool is negative from tick 2 to tick 12 on main and turns
+  positive at tick 13 (base 7.7e9 against 1e13 on the mainland); under 0.3 the step is larger
+  and the pool is still negative at tick 14 while the island's firms are more profitable. The
+  test passed on main by timing; it now checks that each country's personal income, VAT and
+  corporate bases are positive at some tick of the run.
+- Goldens: `p2-econ.txt` moves from tick 12, `p3-workbench.txt` at tick 24, the fixture export's
+  `params.json` by the renamed parameter; the reference solution is unchanged.
+- E3 x10 ensemble: C1 0 of 32 (band 3 to 24), C2 0 of 32; the C1 band is re-fixed at 0 to 5 by
+  RFC 0420.
 
 ## Consequences
 

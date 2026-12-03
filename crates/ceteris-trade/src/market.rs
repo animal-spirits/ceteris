@@ -363,8 +363,8 @@ impl<T: Real> Markets<T> {
     /// Price step of spec 8.2 for every active cell, after clearing, with the merchants'
     /// expected inflation pi^e (ADR 0019) and the price gain `gain[i]` of each cell, kappa1_cell
     /// of ADR 0263 ([`TradeParams::price_gain`]; `p.kappa1` in a world without a calibration):
-    /// dlnp = pi^e + clip(kappa1_cell (D - Q) / Q_eff - kappa2 (S' - S*) / S*_eff, -c_g, c_g)
-    /// (ADR 0106), c_g = [`TradeParams::price_clip`], S* = coverage D, Q_eff and S*_eff floored
+    /// dlnp = pi^e + clip(kappa1_cell (D - Q) / Q_eff - kappa2 (S' - S*) / S*_eff, -c, c)
+    /// (ADR 0106), c = P03c `c_max` for every good (RFC 0371), S* = coverage D, Q_eff and S*_eff floored
     /// at 1e-9 of the good's world mean Q over active cells. Local goods have coverage 0 so the
     /// stock term is absent. At the origin of a good [`TradeParams::stores`] the merchants' storage order b of
     /// [`Markets::store`] joins D and the stock term is off (ADR 0091): the gap is kappa1_cell
@@ -399,7 +399,7 @@ impl<T: Real> Markets<T> {
             } else {
                 StockGap::None
             };
-            let c_max = p.price_clip(g);
+            let c_max = p.c_max;
             let (gap, step) = price_step_at(
                 self.supply[i],
                 self.demand[i],
@@ -478,7 +478,7 @@ impl<T: Real> Markets<T> {
                     - T::cst(p.kappa2) * (self.inventory[i] - target)
                         / target.max(T::cst(floor[g]));
             }
-            let c_max = p.price_clip(g);
+            let c_max = p.c_max;
             if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
@@ -927,7 +927,7 @@ mod tests {
             let target = p.coverage[G] * d;
             let gap = p.kappa1 * (d - q) / q.max(floor)
                 - p.kappa2 * (m.inventory[G] - target) / target.max(floor);
-            let c = p.price_clip(G);
+            let c = p.c_max;
             let old = m.price[G] * libm::exp(gap.clamp(-c, c));
             m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
             assert_eq!(m.price[G].to_bits(), old.to_bits(), "{s} {q} {d}");
@@ -978,11 +978,12 @@ mod tests {
         }
     }
 
+    /// RFC 0371: storable or not, traded or local, every good's price step clips at c_max.
     #[test]
-    fn storable_goods_clip_at_0_3() {
+    fn every_good_clips_at_c_max() {
         let p = rule();
-        assert_eq!(p.c_max_storable, 0.3);
-        for (g, &storable) in STORABLE.iter().enumerate() {
+        assert_eq!(p.c_max, 0.3);
+        for g in 0..N_GOODS {
             // huge excess demand, then a glut far above the stock target
             for (s, q, d, sign) in [(0.0, 1.0, 50.0, 1.0), (100.0, 10.0, 0.1, -1.0)] {
                 let mut m = Markets::new(1, &Goods::p2());
@@ -990,16 +991,13 @@ mod tests {
                 if g < TRADED {
                     clear(&mut m);
                 }
-                m.reprice(&p, &kappa1(&p, &m), &kappa2(&p, &m), 0.0);
-                let c_max = if storable { 0.3 } else { p.c_max };
-                assert_eq!(m.price[g], libm::exp(sign * c_max), "good {g}");
+                // a gain of 1 takes a local glut (gap at most -kappa1) past the clip
+                let gain = vec![1.0; m.price.len()];
+                m.reprice(&p, &gain, &kappa2(&p, &m), 0.0);
+                assert_eq!(m.price[g], libm::exp(sign * p.c_max), "good {g}");
                 assert_eq!(m.clip_ticks[g], 1, "good {g}");
             }
         }
-        assert_eq!(
-            (0..N_GOODS).filter(|&g| STORABLE[g]).collect::<Vec<_>>(),
-            [0, 1, 2, 5]
-        );
     }
 
     #[test]

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### BEHAVIOUR: one price clip of 0.3 for every good, wage clip P191 (RFC 0371, #723)
+
+- The price step clip `c_max` (P03c) is 0.3 log points a month for every good; P151, the storable goods' separate 0.3, is retired, and the wage step clip is the new `c_max_wage` (P191, 0.1) (ADR 0543, amends ADR 0106). With 0.1 on non-storable goods, a local good made from storable imported inputs could not raise its price as fast as its input cost, so after the border x10 shock its value added stayed negative and output stayed at 0. Border x10 on the CI pack now runs 120 ticks without a ledger panic and ends at 0.9904 of base output at base prices (main: panic in step 60); `x10_restart` (switch-on test, ADR 0544) runs in `scripts/pack-ci.sh`.
+- Snapshots and the calibration digest keep their bytes: the wage clip sits in the slot `c_max` held and the price clip in `c_max_storable`'s, so calibrated packs, the CI pack and the fit cache stay valid; a snapshot written before this change reads its storable clip as every good's price clip. The parameter export names `c_max_wage` P191.
+- Fixture goldens move where a non-storable cell's gap passes 0.1: `p2-econ.txt` from tick 12 (the island's local cells clip at tick 2 on the fixture), `p3-workbench.txt` at tick 24, and the fixture export's `params.json`; the reference solution does not move (a steady state, no clip binds).
+- Tests: every good clips at `c_max` (`every_good_clips_at_c_max`); `cycle_fixture_prices_stay_bounded` and `x10_restart` un-ignored. The dual tangent check picks a market cell at a smooth point, since under 0.3 the first traded cell sits at a stockout kink at tick 24. The fiscal fixture checks each country's personal income, VAT and corporate bases over the run, not at tick 14 alone: the island's corporate base is its pool, which its market's stock building keeps negative from tick 2 until tick 13 on main and past tick 14 under 0.3.
+- The E3-alone x10 ensemble's C1 count falls from 10 to 0 of 32 (every member freezes, index 15.1 to 16.5, output 0; with 0.1 for every good it stays 10); its band is re-fixed at 0 to 5 by RFC 0420 (ADR 0545). E3 is off by default and its x10 verdict was "not met" before.
+- Merge waits on the full 2000 pack's counterfactual and RFC 0350 band rescore (ADR 0544).
+
 ### Flagship runs copy a symlinked pack and record a kill (#893)
 
 - `scripts/flagship.sh` resolves the source pack with `pwd -P`. With `data/packs/2000` a symlink to another checkout's pack, `cp -R` copied the link, so the econ step and the calibrate copy wrote into that pack and the logged source hash was the hash of empty input. The script now also stops if the run's pack is a symlink.

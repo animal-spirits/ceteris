@@ -763,7 +763,8 @@ Unit pass-through of pi^e is a homogeneity restriction, not a parameter; downwar
 applies to nominal cuts, so a real cut that is a nominal rise is not damped. pi^e tracks the
 world price index over buyer prices with base consumption weights; cells whose buyer price is
 infinite (no reachable origin) are left out of the index (owner ruling, MIGRATION Task 6), so a
-change in reachability moves its weights. c_max is P03c; it bounds the excess-demand term only,
+change in reachability moves its weights. c_max is the wage clip P191 (0.1; split from the price
+clip P03c by ADR 0543); it bounds the excess-demand term only,
 so expected inflation passes through unclipped (ADR 0106), and the rigidity applies after the clip
 to the whole step when it is a nominal cut. Every tick the clip binds is counted per province
 (`clip_ticks` in `run_wages`).
@@ -2082,7 +2083,8 @@ rev 226 (Task 21); re-grep again before editing.
     "centre 5"). P150 theta scale (ADR 0101; 1, lane {0.6, 1, 1.4} in tariff experiments).
     P03c's row says the clip bounds the gap terms and expected inflation passes through, and P151
     is the step clip c_max_storable of the storable commodities, goods 0, 1, 2, 5 (ADR 0106; 0.3 in
-    log per month, oil fell about 30% in one month in late 2008).
+    log per month, oil fell about 30% in one month in late 2008). ADR 0543 makes P03c the price
+    clip of every good at 0.3, retires P151 and moves the wage clip to P191 (0.1).
   - P148 loss write-off threshold M, 3 months of base sales (ADR 0112, accepted), and P149 input stock
     cover, 1 month (owner decision, 2026-10-24; the `cover` of the order rule). Held or proposed, not
     built in P2: P143 kappa_n of ADR 0090 (proposed; the split price rule is parked on `p2-adr0090`),

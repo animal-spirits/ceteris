@@ -78,7 +78,7 @@ const NAMES: [&str; 8] = [
     "econ.kappa_w",
     "econ.delta_w",
     "econ.eta",
-    "trade.c_max",
+    "trade.c_max_wage",
     "ln trade.expectation_gain",
     "ln econ.write_off_months",
 ];
@@ -140,7 +140,7 @@ fn start(trade: &TradeParams) -> Vec<f64> {
         e.kappa_w,
         e.delta_w,
         e.eta,
-        t.c_max,
+        t.c_max_wage,
         libm::log(t.expectation_gain),
         libm::log(e.write_off_months),
     ]
@@ -153,7 +153,7 @@ fn stats(w: &Setup, x: &[f64]) -> Option<[f64; 5]> {
         ..EconParams::default()
     };
     let trade = TradeParams {
-        c_max: x[5],
+        c_max_wage: x[5],
         expectation_gain: libm::exp(x[6]),
         ..w.trade.clone()
     };
@@ -190,7 +190,7 @@ fn params(w: &Setup, x: &[f64]) -> (EconParams, TradeParams) {
         TradeParams {
             kappa1: libm::exp(x[0]),
             kappa2: x[1],
-            c_max: x[5],
+            c_max_wage: x[5],
             expectation_gain: libm::exp(x[6]),
             ..w.trade.clone()
         },
@@ -242,8 +242,8 @@ fn probe(w: &Setup, x: &[f64]) {
     }
 }
 
-/// Share of province ticks over 48 months at which the wage step's clip c_max bound, and share
-/// of provinces whose wage change flipped sign every month from 36 to 47 (the wage rule's
+/// Share of province ticks over 48 months at which the wage step's clip c_max_wage bound, and
+/// share of provinces whose wage change flipped sign every month from 36 to 47 (the wage rule's
 /// sawtooth, which a clip-bound cycle hides from the growth measure).
 fn wage_cycles(w: &Setup, (e, t): (EconParams, TradeParams)) -> (f64, f64) {
     let mut sim = EconWorld::sim(Arc::clone(&w.inputs), e, t);
