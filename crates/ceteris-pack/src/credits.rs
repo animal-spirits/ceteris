@@ -28,9 +28,9 @@ pub struct Credit {
 }
 
 /// The credits of the sources in `used` (a pack manifest's), or, with none, of every source that
-/// can feed a pack (not rejected, not validation-only); sorted by name. An id in `used` that
-/// `sources` lacks, or whose attribution is still a template (`<...>`), is an error: a pack must
-/// not show data it cannot credit.
+/// can feed a pack (not rejected, not validation-only, attribution written); sorted by name. An
+/// id in `used` that `sources` lacks, or whose attribution is still a template (`<...>`), is an
+/// error: a pack must not show data it cannot credit.
 pub fn credits(sources: &str, used: Option<&BTreeSet<String>>) -> Result<Vec<Credit>, String> {
     let table: Table = sources.parse().map_err(|e| format!("sources.toml: {e}"))?;
     let entries = table
@@ -48,7 +48,10 @@ pub fn credits(sources: &str, used: Option<&BTreeSet<String>>) -> Result<Vec<Cre
         let id = field(s, "id")?;
         let keep = match used {
             Some(used) => used.contains(&id),
-            None => !matches!(field(s, "use")?.as_str(), "rejected" | "validation"),
+            None => {
+                !matches!(field(s, "use")?.as_str(), "rejected" | "validation")
+                    && !field(s, "attribution")?.contains('<')
+            }
         };
         if keep {
             out.push(Credit {
@@ -185,15 +188,18 @@ use = "rejected"
     fn the_shipped_register_credits_every_feeding_source() {
         let all = credits(SOURCES_TOML, None).unwrap();
         assert!(all.len() > 50);
-        assert!(all.iter().all(|c| !c.attribution.is_empty()));
+        assert!(
+            all.iter()
+                .all(|c| !c.attribution.is_empty() && !c.attribution.contains('<'))
+        );
     }
 
     #[test]
-    fn a_pack_source_credited_by_a_template_is_refused() {
+    fn a_template_credit_is_refused_for_a_pack_and_left_out_of_the_list() {
         let toml = TOML.replace("Credit B", "Credit <year>");
         let used = BTreeSet::from(["a".to_string(), "b".to_string()]);
         assert!(credits(&toml, Some(&used)).unwrap_err().contains(": b"));
-        assert_eq!(credits(&toml, None).unwrap().len(), 2);
+        assert_eq!(ids(&credits(&toml, None).unwrap()), ["a"]);
     }
 
     // #936: only sources no pack reads yet keep a template (no edition or access date to name);
@@ -207,11 +213,13 @@ use = "rejected"
             .iter()
             .filter_map(|f| f["source"].as_str())
             .collect();
-        let all = credits(SOURCES_TOML, None).unwrap();
-        let mut templated: Vec<&str> = all
+        let register: Table = SOURCES_TOML.parse().unwrap();
+        let mut templated: Vec<&str> = register["source"]
+            .as_array()
+            .unwrap()
             .iter()
-            .filter(|c| c.attribution.contains('<'))
-            .map(|c| c.id.as_str())
+            .filter(|s| s["attribution"].as_str().unwrap().contains('<'))
+            .map(|s| s["id"].as_str().unwrap())
             .collect();
         templated.sort_unstable();
         assert!(
