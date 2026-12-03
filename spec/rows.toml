@@ -2650,3 +2650,8 @@ sections = "15"
 rows = "0551"
 topic = "[A shock factor that would take a crossing leg below tau 1 stops it at 1, and each shocked run prints the floored crossing-good cells and the log points not delivered](../rfcs/0370-brexit-band-like-for-like.md)"
 sections = "15"
+
+[[entry]]
+rows = "0552"
+topic = "[In the epsilon fit a group whose target lies outside its shares over the nu bracket is held at the bracket end until the trial's and the class fit's class scales settle and is judged there once, with ADR 0387's typed error (too little cost or infeasible) unchanged; earlier passes give no verdict (amends ADR 0387)](../rfcs/0422-held-group-at-the-settled-class-scales.md)"
+sections = "17"

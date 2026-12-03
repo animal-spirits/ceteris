@@ -564,6 +564,26 @@ pub fn fit_border_nu_seeded(
     seed: Option<&[f64]>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Fit, CalibrationError> {
+    let (fit, held) = fit_border_nu_holding(inp, groups, target, icio, limits, seed, progress)?;
+    match held.into_iter().next() {
+        Some(e) => Err(e),
+        None => Ok(fit),
+    }
+}
+
+/// [`fit_border_nu_seeded`] that returns, beside the fit, the error of each group whose target is
+/// outside its shares at the settled data state, the group held at its bracket end, rather than
+/// failing on the first: the epsilon fit judges them only once its class scales have settled
+/// (RFC 0422).
+pub fn fit_border_nu_holding(
+    inp: &Inputs,
+    groups: &[Vec<usize>],
+    target: &[f64],
+    icio: &[bool],
+    limits: Limits,
+    seed: Option<&[f64]>,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(Fit, Vec<CalibrationError>), CalibrationError> {
     // The data state's rebates and balance follow the sourcing, so its spending is one per nu
     // ([`spending_at`]). Each round fits at a spending held fixed, where a group's share moves
     // with its own nu alone, then takes the spending at the fitted nu, until nu settles.
@@ -591,11 +611,8 @@ pub fn fit_border_nu_seeded(
         ));
         if settled {
             // a target still outside a group's shares at the settled spending has no root
-            if let Some(e) = held.into_iter().next() {
-                return Err(e);
-            }
             (fit.share, fit.evaluations) = (share, evaluations);
-            return Ok(fit);
+            return Ok((fit, held));
         }
         last = Some(fit.nu);
     }
