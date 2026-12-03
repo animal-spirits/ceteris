@@ -32,6 +32,7 @@ pub mod params;
 pub mod pop;
 pub mod production;
 pub mod regime_hazard;
+pub mod sections;
 pub mod sectors;
 pub mod settlement;
 pub mod sfc;

@@ -2,7 +2,8 @@
 //!
 //! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
-//! province, merchant stocks per traded market, and the frictionless switch. Event injection, decision override and replay entries have no targets
+//! province, merchant stocks per traded market, the frictionless switch and the section switches
+//! ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
 use std::fmt;
@@ -96,6 +97,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
                 w.set_params(p);
                 Ok(())
             }
+            t if t.starts_with("section.") => crate::sections::switch(w, t, e.value),
             _ => Err(EditError::UnknownTarget(e.target.clone())),
         },
         kind @ (EditKind::Event | EditKind::Override | EditKind::Replay) => {
