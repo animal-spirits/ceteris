@@ -2635,3 +2635,18 @@ sections = "16.1, 17"
 rows = "0548"
 topic = "[Good 5's supply shock is measured on USGS DS140 world production of aluminum, copper, iron and steel, lead, nickel and zinc summed at 2000 unit values; the six workbooks are manual fetch entries pinned at the first fetch, and a workbook without one world production and one current-dollar unit value column stops the build](../rfcs/0421-supply-shock-table-and-series.md)"
 sections = "16.1, 17"
+
+[[entry]]
+rows = "0549"
+topic = "[The Brexit free moments are scored like for like with Dhingra et al. 2017: the shock files carry their future-integration term (intra-EU27 NTB fall of 5.63% soft, 12.65% hard) and each case is measured against a baseline where the EU28, the UK included, keeps integrating](../rfcs/0370-brexit-band-like-for-like.md)"
+sections = "15"
+
+[[entry]]
+rows = "0550"
+topic = "[The like-for-like Brexit shortfall (untraded services, 2000 base-year exposure) is owned by P8 traded services and revisited at the P8 gate; a P8 change that moves either case is rescored against the same bands](../rfcs/0370-brexit-band-like-for-like.md)"
+sections = "15"
+
+[[entry]]
+rows = "0551"
+topic = "[A shock factor that would take a crossing leg below tau 1 stops it at 1, and each shocked run prints the floored crossing-good cells and the log points not delivered](../rfcs/0370-brexit-band-like-for-like.md)"
+sections = "15"

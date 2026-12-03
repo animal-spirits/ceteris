@@ -1234,7 +1234,9 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
 
 - Pre-P3 benchmark (C7, 2026-11-06): the three ADR 0207 cases and the Brexit, distance and
   US-China records are in the econ SPEC, "Pre-P3 benchmark". H2 distance (-0.45) and Brexit
-  magnitudes are tier-2 misses naming P4 (ADR 0272) as the removal phase.
+  magnitudes are tier-2 misses naming P4 (ADR 0272) as the removal phase. Since 2026-12-03 (#560)
+  both Brexit cases are in band (hard -1.617%, soft -0.846%, flagship rescore on #802); the
+  like-for-like shortfall, untraded services and 2000 exposure, is P8's (ADR 0550).
 
 - Gateway count and selection rule are an agent default (22.2); the rule is in the econ SPEC
   pack section. As built (Task 17, controller ruling): 600 gateways (286 ports, 171 airports,

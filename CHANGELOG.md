@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Brexit cases asserted in band; RFC 0370 accepted (#560)
+
+- Hard and soft Brexit are in their RFC 0350 bands at the 3 December flagship rescore (main 2e207994, #802): GBR welfare -1.617% (band [-4.0%, -1.33%]) and -0.846% ([-2.0%, -0.67%]), from -0.851% and -0.360% at 5dcc661. The move comes from scoring like for like with Dhingra et al. 2017: the integration term in the shock files (#713) measured against an integrating EU28 baseline (#944).
+- RFC 0370 D1 to D3 accepted (ADRs 0549 to 0551). `eu_loses_from_soft_brexit` and `benchmark_cases_are_reported` now assert the bands, in place of the pins that failed when a case entered its band; the study records the outcome and that its "still miss" estimate was wrong.
+
 ### Added: supply-shock table of the stored goods (RFC 0421, #960)
 
 - The econ build writes `econ_supply_shocks.arrow`: for goods 0, 1, 2 and 5, sigma_g (P189) = sqrt(12) times the sd of log world production about a linear trend, 1980 to 1999, with the series measured and its source (ADRs 0546 to 0548). Good 0 is FAOSTAT world cereals, goods 1 and 2 EIA world oil plus gas and coal in MTOE, good 5 six USGS DS140 base metals at 2000 unit values. `pack subset` copies the table.
