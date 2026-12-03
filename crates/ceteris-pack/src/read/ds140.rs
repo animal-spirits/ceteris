@@ -1,12 +1,12 @@
 //! USGS Data Series 140, historical statistics for mineral and material commodities: one workbook
-//! per commodity, its first worksheet a table by year whose column labels may span several rows
+//! per commodity, one worksheet (the first unless the commodity names another) a table by year whose column labels may span several rows
 //! above the first year. Read: world production and the unit value in current dollars per
 //! metric ton.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::xlsx::{Cell, each_row};
+use super::xlsx::{Cell, each_row_in};
 use super::{ByYear, err};
 
 /// One commodity's yearly world production in metric tons and unit value in current dollars per
@@ -63,13 +63,13 @@ fn tons(label: &str, title: &str, path: &Path) -> Result<f64, String> {
     })
 }
 
-/// The world production and unit value of the workbook at `path`.
-pub fn read(path: &Path) -> Result<Commodity, String> {
+/// The world production and unit value of worksheet `sheet` (from 0) of the workbook at `path`.
+pub fn read(path: &Path, sheet: usize) -> Result<Commodity, String> {
     let mut labels: BTreeMap<usize, String> = BTreeMap::new();
     let mut title = String::new();
     let mut rows: Vec<(i64, Vec<Option<Cell>>)> = Vec::new();
     let mut ended = false;
-    each_row(path, |cells| {
+    each_row_in(path, sheet, |cells| {
         match (
             year_of(cells.first().unwrap_or(&None)),
             rows.is_empty(),

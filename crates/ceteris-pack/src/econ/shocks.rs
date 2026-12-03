@@ -15,14 +15,16 @@ use crate::read::{ByYear, YEAR, ds140, faostat};
 pub const FIRST: i64 = 1980;
 pub const LAST: i64 = 1999;
 pub const INTL: &str = "INTL.zip";
-/// The DS140 workbooks of good 5's metals, by commodity, as saved in the cache.
-pub const DS140: [(&str, &str); 6] = [
-    ("aluminum", "ds140-aluminum.xlsx"),
-    ("copper", "ds140-copper.xlsx"),
-    ("iron and steel", "ds140-iron-and-steel.xlsx"),
-    ("lead", "ds140-lead.xlsx"),
-    ("nickel", "ds140-nickel.xlsx"),
-    ("zinc", "ds140-zinc.xlsx"),
+/// The DS140 workbooks of good 5's metals, by commodity, as saved in the cache, and the worksheet
+/// that holds the series (from 0). Iron and steel's workbook starts with pig iron, whose unit value
+/// is not available; the series is its third worksheet, steel.
+pub const DS140: [(&str, &str, usize); 6] = [
+    ("aluminum", "ds140-aluminum.xlsx", 0),
+    ("copper", "ds140-copper.xlsx", 0),
+    ("iron and steel", "ds140-iron-and-steel.xlsx", 2),
+    ("lead", "ds140-lead.xlsx", 0),
+    ("nickel", "ds140-nickel.xlsx", 0),
+    ("zinc", "ds140-zinc.xlsx", 0),
 ];
 
 /// One stored good's shock size and what it measures.
@@ -89,8 +91,8 @@ fn weighted(parts: &[(f64, Vec<f64>)]) -> Vec<f64> {
 /// dollars): each metal's tons times its unit value that year.
 fn metals(cache: &Path) -> Result<Vec<f64>, String> {
     let mut parts = Vec::new();
-    for (metal, file) in DS140 {
-        let c = ds140::read(&cache.join(file))?;
+    for (metal, file, sheet) in DS140 {
+        let c = ds140::read(&cache.join(file), sheet)?;
         let price = *c
             .unit_value
             .get(&YEAR)
@@ -117,7 +119,7 @@ pub fn shocks(cache: &Path) -> Result<Vec<Shock>, String> {
         window(s, &format!("world {f:?} production"))
     };
     let span = format!("{FIRST} to {LAST}");
-    let names: Vec<&str> = DS140.iter().map(|(m, _)| *m).collect();
+    let names: Vec<&str> = DS140.iter().map(|(m, _, _)| *m).collect();
     Ok(vec![
         shock(
             0,

@@ -424,44 +424,51 @@ sha256 = "fcc89cff31122a166a02c6e62e8b33932cc3a5f099426c20ad88f426fa33b957"
 bytes = 24148612
 url = "https://www.eia.gov/opendata/bulk/INTL.zip"
 
-# Good 5's supply-shock size (P189, RFC 0421): one DS140 workbook per metal, saved by hand from the
-# commodity's "historical statistics" link on the page below under the name given here, then
-# pinned with `pack fetch --record`.
+# Good 5's supply-shock size (P189, RFC 0421): one DS140 workbook per metal, the file behind the
+# commodity's link on https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities
+# (usgs.gov refuses scripted requests; the files are served from the S3 bucket below). Latest
+# release of each at 2026-12-03: aluminum, iron and steel, lead, zinc 2021; copper 2020; nickel 2019.
 [[file]]
 source = "usgs-ds140"
 name = "ds140-aluminum.xlsx"
-url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
-manual = true
+sha256 = "7646adb3647b78a38adcf6d569913db892263903042192fd5f3d4a659ebdd4e9"
+bytes = 43228
+url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-aluminum-2021.xlsx"
 
 [[file]]
 source = "usgs-ds140"
 name = "ds140-copper.xlsx"
-url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
-manual = true
+sha256 = "8c5e3682ceae94a06146c4b5000c4499521b02fcbd7dda5954e9ac4eb17ffc3f"
+bytes = 51875
+url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-copper-2020.xlsx"
 
 [[file]]
 source = "usgs-ds140"
 name = "ds140-iron-and-steel.xlsx"
-url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
-manual = true
+sha256 = "b666e19fcd643188dc2626736bb3d203877153634e2aff16645a1d8e08c4fa8e"
+bytes = 53492
+url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-iron-steel-2021.xlsx"
 
 [[file]]
 source = "usgs-ds140"
 name = "ds140-lead.xlsx"
-url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
-manual = true
+sha256 = "4e896ac3d43d77c1cd0700afbbbd16575a0ab81ee22edce0f833fd46a0b63332"
+bytes = 48007
+url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-lead-2021.xlsx"
 
 [[file]]
 source = "usgs-ds140"
 name = "ds140-nickel.xlsx"
-url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
-manual = true
+sha256 = "4afdbb4f9db50e8c6b036ab9e50500e9e444ef7e239139c5fe6733b302e496c0"
+bytes = 75062
+url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-nickel-2019.xlsx"
 
 [[file]]
 source = "usgs-ds140"
 name = "ds140-zinc.xlsx"
-url = "https://www.usgs.gov/centers/national-minerals-information-center/historical-statistics-mineral-and-material-commodities"
-manual = true
+sha256 = "7df0bb6867259143d12b5820ac3156847e7a0841b24ca2d67eedc86a98409941"
+bytes = 41482
+url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-zinc-2021.xlsx"
 
 # Dryad serves files only with an API bearer token (401) or a browser session (403).
 [[file]]
