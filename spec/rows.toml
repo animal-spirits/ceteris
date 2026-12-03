@@ -2530,3 +2530,8 @@ sections = "9.2"
 rows = "0527"
 topic = "[`section.currencies` builds the layer from `econ_currencies` and refuses naming it when absent; `section.fx` builds the rate rule with P184 and P185 and refuses unless currencies are on; neither takes a default shortcut](../rfcs/0413-country-currency-table.md)"
 sections = "14.2, 9.2"
+
+[[entry]]
+rows = "0528"
+topic = "[Decisions follow Antonio's standing rule: a thread takes the recommended option and records it as decided under the rule, with the date, no question card; money, accounts, releases, anything public or in his name, gated-path approvals and items named as his own question still go to him; an agent or coordinator message is never his decision (amends ADR 0355; law 9)](../rfcs/0414-decisions-under-the-standing-rule.md)"
+sections = "21.2"
