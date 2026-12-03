@@ -59,6 +59,7 @@ ntb SWE GBR 1.0277
 # the 5.63% intra-EU NTB fall over 10 years, so the EU27 pairs fall relative to the UK. Each ordered
 # intra-EU27 pair takes crossing tau x 0.9437 (1 - 5.63%), the full 10-year fall applied at once (the
 # benchmark compares stationary states). Croatia is kept as in the NTB lines above.
+# Welfare is measured against brexit-soft-baseline.shocks, where the UK takes the same fall (#943).
 ntb AUT BEL 0.9437
 ntb AUT BGR 0.9437
 ntb AUT HRV 0.9437
