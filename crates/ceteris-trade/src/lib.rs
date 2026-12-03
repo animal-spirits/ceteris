@@ -8,6 +8,7 @@ pub mod market;
 pub mod network;
 pub mod params;
 pub mod pipeline;
+pub mod re_storage;
 pub mod source;
 pub mod stability;
 

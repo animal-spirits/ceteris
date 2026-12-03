@@ -405,6 +405,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0416 | [The smoothed calibration build and the RFC 0392 step 4 checks](0416-smoothed-build-and-the-step-4-checks.md) | accepted | ADRs 0530 to 0532 |
 | 0417 | [A soft clamp for the smoothed step clip](0417-soft-clamp-for-the-smoothed-step-clip.md) | accepted | ADR 0533 |
 | 0418 | [The price and wage criterion of the 12-tick check](0418-price-and-wage-criterion-of-the-12-tick-check.md) | accepted | ADR 0534 |
+| 0419 | [The rational-expectations storage switch](0419-rational-expectations-storage-switch.md) | accepted | ADRs 0535 to 0542 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

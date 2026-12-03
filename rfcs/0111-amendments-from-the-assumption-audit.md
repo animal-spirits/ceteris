@@ -4,6 +4,7 @@ Status: proposed
 Date: 2026-10-26
 Design sections: 6.2, 8.2, 8.3, 8.6, 13.2; amends ADRs 0027, 0033, 0091 (proposed, on
 `design/p2-review-adrs`)
+Amended by ADR 0539 (RFC 0419, 2026-12-03): the rational-expectations storage policy is solved at world build per good over a grid of elasticities, not stored in the pack.
 
 ## Context
 
