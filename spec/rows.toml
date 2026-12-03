@@ -2515,3 +2515,18 @@ sections = "7.2, 17.1"
 rows = "0524"
 topic = "[Workers re-choose sector on an exponentially weighted mean of the segment wage with weight 1/12 a month, started at the 2000 wage and carried in the snapshot (P188)](../rfcs/0412-skill-groups-and-sector-switching-landing.md)"
 sections = "7.2, 17.1"
+
+[[entry]]
+rows = "0525"
+topic = "[The country-to-currency map is a curated `crates/ceteris-pack/config/currencies.toml` of dated ISO 4217 codes per pack country (ISO 4217 current and historic lists; ECB, BCEAO, BEAC, ECCB union records); the pack build writes `econ_currencies.arrow` and refuses an unlisted country; one code is one currency; the CI subset gives its rest of world a currency of its own](../rfcs/0413-country-currency-table.md)"
+sections = "16, 9.2"
+
+[[entry]]
+rows = "0526"
+topic = "[The currency layer takes each country's currency on 2000-01-01 for the whole run; later union entries and dollarizations are a gap issue (#952) and holding the 2000 map is a marked shortcut](../rfcs/0413-country-currency-table.md)"
+sections = "9.2"
+
+[[entry]]
+rows = "0527"
+topic = "[`section.currencies` builds the layer from `econ_currencies` and refuses naming it when absent; `section.fx` builds the rate rule with P184 and P185 and refuses unless currencies are on; neither takes a default shortcut](../rfcs/0413-country-currency-table.md)"
+sections = "14.2, 9.2"

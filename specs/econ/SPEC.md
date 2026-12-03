@@ -73,6 +73,7 @@ licences in `sources.toml`, byte-identical rebuilds, `tests/golden/p2-pack.txt`)
 | `econ_tariffs.arrow` | importer x exporter x 2 groups | applied tariff, primary and manufactured; agreement and imputed flags | WDI weighted applied rates by importer (TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS); zero inside agreements and customs unions (CEPII gravity, WB DTA), as below |
 | `gateways.arrow` | about 600 | node, country, kind (port, airport, land crossing), mass (share of the country's trade throughput, ADR 0092) | P1 graph, BACI 2000 trade by country |
 | `econ_home_shares.arrow` | countries x 7 traded goods | country, good, home_share (ICIO 2000 domestic-origin use over total use, intermediate plus final demand without DPABR), absorption (total use, million USD), icio (an ICIO economy; outside ICIO the share and absorption are NaN, as is the share of a good an ICIO economy does not use) | ICIO 2000 (ADR 0092) |
+| `econ_currencies.arrow` | one per (country, currency period) | country code, ISO 4217 currency code, from and to dates (ADR 0525); the currency layer reads the row in use on 2000-01-01 (ADR 0526) | `config/currencies.toml`: ISO 4217 current and historic lists (SIX), ECB, BCEAO, BEAC and ECCB union records |
 
 **Goods count.** The rows of `econ_goods.arrow` are the world's goods (`Goods`, trade SPEC):
 every per-good column, the IO table's width and every goods-indexed array follow its row count.
