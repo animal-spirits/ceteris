@@ -1773,6 +1773,25 @@ confidence = "high"
 notes = "P2 reads WPP2024_TotalPopulationBySex.csv.gz (CC BY 3.0 IGO in downloads.json, rechecked 2026-11-01) for the 2000 national population of economies WDI does not list, such as Western Sahara (ADR 0098)."
 
 [[source]]
+id = "hmd"
+name = "Human Mortality Database: period life tables, both sexes, 1x1"
+provider = "Max Planck Institute for Demographic Research, University of California, Berkeley, and French Institute for Demographic Studies"
+version = "hmd.v6, by-statistic zip lt_both.zip; the download date is the version (the user agreement asks for it)"
+role = "P4 mortality validation (#502): observed period life tables of about 40 countries, held out of calibration; WPP elsewhere"
+licence = "CC-BY-4.0"
+licence_url = "https://mortality.org/Data/UserAgreement"
+attribution = "HMD. Human Mortality Database. Max Planck Institute for Demographic Research (Germany), University of California, Berkeley (USA), and French Institute for Demographic Studies (France). Available at www.mortality.org (data downloaded on the date in the file entry)."
+commercial_use = true
+share_alike = false
+use = "validation"
+holdout = "R"
+policy = "fetch"
+reason = "The user agreement licenses the series the HMD team constructs under CC BY 4.0; input data stay under each provider's licence and the agreement asks users not to pass copies on, so only constructed life tables are read, fetched into the cache, never bundled. Report-only (R): WPP, the calibration source for mortality, draws on the same vital registration and on HMD itself."
+checked = 2026-12-03
+confidence = "medium"
+notes = "The by-statistic zip (https://mortality.org/File/GetDocument/hmd.v6/zip/by_statistic/lt_both.zip) is downloaded from mortality.org, which has a user login, so the download is the owner's; its validation.toml entry lands with its checksum once the owner has saved it into the cache and run `ceteris pack fetch --record`, because every validation file is pinned. Read only by crates/ceteris-pack/tests/hmd_life_tables.rs."
+
+[[source]]
 id = "un-ims"
 name = "UN International Migrant Stock"
 provider = "UN DESA Population Division"
