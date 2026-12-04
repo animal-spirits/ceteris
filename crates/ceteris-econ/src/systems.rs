@@ -50,6 +50,11 @@ use crate::world::{
 /// decision, 2026-10-24; a constant, outside the static digest: calibration stage 5 uses it).
 pub const COVER: f64 = 1.0;
 
+/// P192 the value of non-employment as a share of the base wage, the frictionless wage's floor
+/// at base consumer prices (ADR 0567, RFC 0428 D4; a constant, outside the static digest, as in
+/// `ceteris_reference::io::NON_EMPLOYMENT_VALUE`).
+pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
+
 /// No RNG draws in P2; streams stay reserved per system ID.
 pub const SEED: Seed = Seed(42);
 
@@ -620,6 +625,21 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         None => w0,
                         _ => w2,
                     }
+                };
+                // the floor z w0 P / P0 at the province's consumer prices, grown with its A
+                // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
+                // below it labour is not supplied, so the province takes unemployment above u*
+                let a = &lay.index_weights[i * ng..(i + 1) * ng];
+                let (num, den) = a
+                    .iter()
+                    .zip(p_in)
+                    .filter(|(_, p)| p.is_finite())
+                    .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
+                let floor = c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den);
+                let w1 = if w1.value() < floor.value() {
+                    floor
+                } else {
+                    w1
                 };
                 (w1, chained(targets(w1)), false)
             } else {

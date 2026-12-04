@@ -174,6 +174,9 @@ pub struct Layout {
     pub country_pops: Vec<Vec<u32>>,
     /// Weights of the world price index, [`price_index_weights`].
     pub index_weights: Vec<f64>,
+    /// Frictionless wage floor of each province at base consumer prices, z w0 / P0
+    /// ([`wage_floors`]).
+    pub wage_floor: Vec<f64>,
     /// PIGL weights per country: the calibrated ones (`Countries::pigl`), else inverted at
     /// load over its pops at the data state's prices ([`household_preferences`]).
     pub pigl: Vec<PiglWeights>,
@@ -236,6 +239,7 @@ impl Layout {
             ent_loss_cap: (0..n_ent)
                 .map(|e| cap(inp.enterprises.va0[e] / inp.enterprises.a_va[e]))
                 .collect(),
+            wage_floor: wage_floors(inp, params),
             index_weights: price_index_weights(inp, params),
             pigl,
             sigma_income,
@@ -1456,6 +1460,29 @@ impl Split {
             inv,
         }
     }
+}
+
+/// Each province's frictionless wage floor at base consumer prices, z w0 / P0 (ADRs 0567,
+/// 0568): z [`crate::systems::NON_EMPLOYMENT_VALUE`], P0 the province's row of
+/// [`price_index_weights`] over its base delivered prices, unreachable goods left out, as
+/// `ceteris_reference::model::Model::ln_floor`.
+pub fn wage_floors(inp: &EconInputs, params: &EconParams) -> Vec<f64> {
+    let weights = price_index_weights(inp, params);
+    let ng = inp.n_goods();
+    inp.provinces
+        .base_price
+        .iter()
+        .enumerate()
+        .map(|(i, q)| {
+            let a = &weights[i * ng..(i + 1) * ng];
+            let (num, den) = a
+                .iter()
+                .zip(q)
+                .filter(|(_, q)| q.is_finite())
+                .fold((0.0, 0.0), |(n, d), (a, q)| (n + a * q, d + a));
+            crate::systems::NON_EMPLOYMENT_VALUE * inp.provinces.w0[i] * den / num
+        })
+        .collect()
 }
 
 /// Base household consumption quantities at prices 1, the weights of the world price index

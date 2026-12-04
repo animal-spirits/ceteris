@@ -821,6 +821,17 @@ hiring enterprise held by its stock of good 2 and the caps summing below (1 - u*
 cut to w_top at tick 8 and kept at tick 9). The unemployment rate u_i = 1 -
 sum_g L_ig / L^s_i applies equally to each education level.
 
+The frictionless wage is then at least the floor of the reference's labour closure (RFC 0428
+D4, ADRs 0566 to 0568): w_i >= z w0_i P_i / P0_i, z the value of non-employment (P192, 0.47),
+P_i the province's row of the world index's weights over last tick's buyer prices (refreshed at
+E3) with unreachable goods left out, P0_i the same at the base delivered prices. Where the wage
+that clears would fall below it, the wage is the floor and the targets there leave unemployment
+above u*. The floor grows with the country's A multiplier under drift, as the reference grows
+it with A on the growth path. Every floor of the fixture and the pack is slack at the data
+state (lowest a = 0.26), so runs where none binds are unchanged bit for bit
+(`frictionless_run_reaches_the_reference_floor`: on the fixture with one province's A cut to a
+fifth, the run's wages and employment are within V1's 1% of the reference's root).
+
 Before ADR 0266, frictionless E1 valued labour at the posted price of an origin with no output
 and could hand it a province's whole labour, paid from debt, until a wage payment overflowed the
 ledger (`frictionless_labour_spiral_is_bounded`: the same case now runs 120 ticks with the world
