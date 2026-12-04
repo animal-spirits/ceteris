@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: a tracked tally past i64 panics instead of wrapping (#911)
+
+- `Ledger::tally` (the per-tick net of the tracked flows: wages, dividends, rebates) was summed with plain `+=` in `i64`, so in release a tally past `i64` wrapped silently while a balance past its range panicked. Every tally update is now checked and panics with "tally overflow"; where values fit, every bit is as before. Found by the Kani harness `tally_out_of_range_panics`.
+- Kani bounded model checks of the money identities in `ceteris-core`'s ledger (`#[cfg(kani)]`, run by `scripts/kani.sh`): `moved` is exact within the account kind's range and panics outside it; transfers among narrow and wide accounts keep the balances summing to zero, each balance at its credits less debits, and the tally at the tracked net; the tally is exact where it fits `i64` and panics where it does not. Each harness fails on a planted violation.
+
 ### Decided: which Human Mortality Database series the pack reads (RFC 0425, ADRs 0559 to 0561, #502)
 
 - Life tables by sex, population on 1 January and births join `lt_both.zip` as held-out P4 checks of the sex gap, the age-sex structure and births; the other by-statistic and cohort files are not read; STMF weekly deaths waits for 1.x and HCD causes of death for the release that builds causes. HMD stays validation only, fetched and pinned, never bundled in a pack or a release, which may carry derived checks with HMD's citation. `sources.toml` and the spec 16 dataset table record it; the readers come with the owner's download (follow-up issues).
