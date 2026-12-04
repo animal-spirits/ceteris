@@ -91,7 +91,7 @@ pub fn info_json(info: &Info, seconds: bool) -> Vec<(&'static str, String)> {
         ("method", json_string(&info.method)),
         ("iterations", info.iterations.to_string()),
         ("residual", json_float(info.residual)),
-        ("dropped_province", info.dropped_province.to_string()),
+        ("dropped_market", info.dropped_market.to_string()),
         ("dropped_residual", json_float(info.dropped_residual)),
     ];
     if seconds {

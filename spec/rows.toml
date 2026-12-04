@@ -2720,3 +2720,18 @@ sections = "8.2"
 rows = "0565"
 topic = "[A reference counterfactual that differs from a solved economy only in its crossings' k and inv_loss is solved by natural-parameter continuation from that economy's root (tangent predictor, block-preconditioned Newton-Krylov corrector); a stop names the last t and the fastest-moving unknown](../rfcs/0427-reference-counterfactuals-by-continuation.md)"
 sections = "19"
+
+[[entry]]
+rows = "0566"
+topic = "[The reference's labour market is a complementarity: the wage at or above its floor, employment at most the natural rate N, one binding (Fischer-Burmeister residual); households are paid the wage bill and the price index replaces the equation of the active market with the largest base output value; the solvers start from the root at the natural rate](../rfcs/0428-reference-labour-closure-nonemployment.md)"
+sections = "8.7, 19"
+
+[[entry]]
+rows = "0567"
+topic = "[The wage floor is the value of non-employment, z = 0.47 of the base wage (P192; Chodorow-Reich and Karabarbounis 2016, the lowest measured value), growing with productivity on the growth path](../rfcs/0428-reference-labour-closure-nonemployment.md)"
+sections = "8.7, 17"
+
+[[entry]]
+rows = "0568"
+topic = "[The floor is real in the province's own consumption: z w0 times its consumer price index, the row of the world index's weights over its consumer prices, over that index at the base delivered prices](../rfcs/0428-reference-labour-closure-nonemployment.md)"
+sections = "8.7, 19"

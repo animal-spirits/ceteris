@@ -128,7 +128,7 @@ fn reference() -> Option<&'static Reference> {
                 method: "calibrated point".into(),
                 iterations: 0,
                 residual,
-                dropped_province: m.dropped_province(),
+                dropped_market: m.dropped_market(),
                 dropped_residual: 0.0,
                 seconds: 0.0,
             };

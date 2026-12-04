@@ -254,9 +254,11 @@ fn corrector(
     Ok(None)
 }
 
-/// The equilibrium of `to` by continuation from `from`, whose root is `x0` or is solved from the
-/// data state (by the preconditioned corrector, else by [`solve::equilibrium`]). Errs when the step falls below [`MIN_STEP`] (the message gives the last t
-/// reached), past `deadline`, or for a root that is not a Rust steady state.
+/// The equilibrium of `to` by continuation from `from`, whose root is `x0` or is solved by the
+/// preconditioned corrector from the data state through its root at the natural rate
+/// ([`Model::at_natural_rate`]), else by [`solve::equilibrium`]. Errs when the step falls below
+/// [`MIN_STEP`] (the message gives the last t reached), past `deadline`, or for a root that is
+/// not a Rust steady state.
 pub fn equilibrium(
     from: &Inputs,
     to: &Inputs,
@@ -270,10 +272,17 @@ pub fn equilibrium(
     let m0 = Model::new(from).map_err(SolveError::NotSteady)?;
     let mut x = match x0 {
         Some(x) => x.to_vec(),
-        None => match corrector(&m0, &m0.data_state(), tol, MAX_START, progress)? {
-            Some((x, _)) => x,
-            None => solve::equilibrium(&m0, None, tol, deadline)?.x,
-        },
+        None => {
+            let natural = m0.at_natural_rate().map_err(SolveError::NotSteady)?;
+            let root = match corrector(&natural, &m0.data_state(), tol, MAX_START, progress)? {
+                Some((x, _)) => corrector(&m0, &x, tol, MAX_START, progress)?,
+                None => None,
+            };
+            match root {
+                Some((x, _)) => x,
+                None => solve::equilibrium(&m0, None, tol, deadline)?.x,
+            }
+        }
     };
     let (mut t, mut h, mut steps) = (0.0_f64, FIRST_STEP, 0);
     while t < 1.0 {

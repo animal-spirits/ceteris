@@ -66,7 +66,7 @@ fn reference_solve_reproduces_the_fixture_reference() {
     let keys =
         |v: &serde_json::Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
     assert_eq!(keys(&got), keys(&want));
-    for key in ["format", "static_digest", "method", "dropped_province"] {
+    for key in ["format", "static_digest", "method", "dropped_market"] {
         assert_eq!(got[key], want[key], "{key}");
     }
 }

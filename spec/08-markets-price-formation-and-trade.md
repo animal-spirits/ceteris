@@ -70,7 +70,7 @@ with propensities differing by wealth bracket and labour status (register P37). 
 
 ### 8.7 Factor markets
 
-- **Labour**: per province and education level, wage posting with a matching function; wages move with expected inflation plus a term in the vacancy-unemployment ratio (ADR 0019), with downward nominal rigidity and minimum wages where legislated.
+- **Labour**: per province and education level, wage posting with a matching function; wages move with expected inflation plus a term in the vacancy-unemployment ratio (ADR 0019), with downward nominal rigidity and minimum wages where legislated. With frictions off (the GE reference, Section 19) employment is at the natural rate unless the wage would fall below the value of non-employment, a share P192 of the base wage in the province's consumer prices; at that floor the province takes unemployment instead (ADRs 0566 to 0568).
 - **Land and housing**: rents clear demand by use; housing is a durable stock with construction lags, so house-price booms and busts are possible.
 - **Capital**: allocated by investment and credit (Sections 7.4 and 9).
 

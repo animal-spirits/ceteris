@@ -1,7 +1,7 @@
 //! Steady state of the P2 tick pipeline with frictions off (`specs/econ/SPEC.md`, GE reference
 //! model). Mirrors `ceteris-trade` `source` and `dispatch` (ADRs 0015 and 0016) and `ceteris-econ`
 //! E1 to E4 at a fixed point: frictionless wage (employment at the natural rate, (1 - u*) L^s,
-//! ADR 0089), every origin market selling its output (orders = Q; at the origins of the
+//! ADR 0089, unless the wage is at its floor, the value of non-employment, #993), every origin market selling its output (orders = Q; at the origins of the
 //! competitively stored goods, orders (1 + delta s) = Q, the rest of output replacing the stock's
 //! spoilage, ADR 0091), every local market clearing,
 //! input stocks never binding (orders replace use), pops spending their whole income. Expected
@@ -23,13 +23,14 @@
 //! Unknowns x: ln p of every active (province, good) cell in row-major order (origin markets of
 //! traded goods, province markets of local goods), then ln w per province. Equations: excess
 //! demand of every active market, ln(D / Q) (with a floor far below market size), D the orders
-//! placed at an origin or the demand at a local market, and of every labour market,
-//! (sum L* - N) / N with N = (1 - u*) L^s employed at the natural rate. Market cash flow is zero at
-//! a fixed point and left out, except the spoilage of stored goods, p Q delta s / (1 + delta s),
-//! which its country's profits carry (at a solution it is the market's cash flow -p delta S),
-//! and households are paid w N, so at a solution Walras' law reads
-//! sum p (D - Q) + sum w (L* - N) = 0 identically; the labour equation of the province with the
-//! largest base wage bill is replaced by ln(world price index) = 0, the index weighting consumer
+//! placed at an origin or the demand at a local market, and of every labour market, the
+//! complementarity w >= floor, sum L* <= N = (1 - u*) L^s, one of them binding, as -phi of the
+//! Fischer-Burmeister function ([`Model::excess_of`]): (sum L* - N) / N to first order above the
+//! floor. Market cash flow is zero at a fixed point and left out, except the spoilage of stored
+//! goods, p Q delta s / (1 + delta s), which its country's profits carry (at a solution it is the
+//! market's cash flow -p delta S), and households are paid the wage bill w sum L*, so Walras'
+//! law reads sum p (D - Q) = 0 identically; the equation of the active market with the largest
+//! base output value is replaced by ln(world price index) = 0, the index weighting consumer
 //! prices (q_d for traded goods, the local price for local goods) and leaving out cells with no
 //! reachable origin (q_d infinite), as `EconWorld::world_price_index`.
 //!
@@ -153,6 +154,16 @@ pub struct Model<'a> {
     pub index_weights: Mat,
     pub active_cells: Vec<usize>,
     pub employed_supply: Vec<f64>,
+    /// (P,) ln of the wage floor at base consumer prices, the value of non-employment
+    /// (`Inputs::nonemployment`) over the province's base consumer price index: the floor at
+    /// prices x is this times [`Evaluation::consumer_index`].
+    pub ln_floor: Vec<f64>,
+    /// Position among the active cells of the market whose equation the price index replaces.
+    dropped: usize,
+    /// Employment held at the natural rate, N = (1 - u*) L^s, with households paid w N and the
+    /// labour equations (L* - N) / N, without the floor: the closure the solvers start from
+    /// ([`Model::at_natural_rate`]).
+    pub natural_rate: bool,
     pub rho: f64,
     /// MARKET_FLOOR (base demand + base output) of every active cell.
     market_floor: Vec<f64>,
@@ -243,6 +254,8 @@ pub struct Evaluation {
     pub income: Vec<f64>,
     /// World price index.
     pub index: f64,
+    /// (P,) each province's consumer price index, its row of the world index.
+    pub consumer_index: Vec<f64>,
 }
 
 fn bincount(index: &[usize], weights: impl IntoIterator<Item = f64>, n: usize) -> Vec<f64> {
@@ -388,6 +401,18 @@ impl<'a> Model<'a> {
             .iter()
             .map(|&i| MARKET_FLOOR * (base_demand.data[i] + base_output.data[i]))
             .collect();
+        // the active market with the largest base output value: Walras's law clears it
+        let price0 = inp.data_state_price();
+        let value: Vec<f64> = active_cells
+            .iter()
+            .map(|&i| price0.data[i] * base_output.data[i])
+            .collect();
+        let mut dropped = 0;
+        for (i, &v) in value.iter().enumerate() {
+            if v > value[dropped] {
+                dropped = i;
+            }
+        }
         let spoilage = (0..inp.n_goods())
             .map(|g| match &inp.coverage {
                 Some(cover) if inp.traded[g] => inp.storage_loss[g] * cover[g],
@@ -403,6 +428,13 @@ impl<'a> Model<'a> {
             weights,
             index_weights: inp.index_weights(),
             employed_supply: inp.employed_supply(),
+            ln_floor: consumer_index(&inp.index_weights(), &inp.base_price)
+                .iter()
+                .zip(&inp.nonemployment)
+                .map(|(i, v)| (v / i).ln())
+                .collect(),
+            dropped,
+            natural_rate: false,
             rho: (inp.sigma_fl - 1.0) / inp.sigma_fl,
             market_floor,
             active_cells,
@@ -442,31 +474,25 @@ impl<'a> Model<'a> {
         x
     }
 
-    /// The province with the largest base wage bill, whose labour equation the price index
-    /// replaces.
-    pub fn dropped_province(&self) -> usize {
-        let inp = self.inp;
-        let bill: Vec<f64> = inp
-            .w0
-            .iter()
-            .zip(&inp.labour_supply)
-            .map(|(w, l)| w * l)
-            .collect();
-        // numpy's argmax: the first maximum, or the first NaN.
-        let mut best = 0;
-        for (i, &b) in bill.iter().enumerate() {
-            if b.is_nan() {
-                return i;
-            }
-            if b > bill[best] {
-                best = i;
-            }
-        }
-        best
+    /// The active market with the largest base output value, whose equation the price index
+    /// replaces: with households paid the wage bill, the values of the goods markets' excess
+    /// demands sum to zero (Walras's law), so one of them is implied.
+    pub fn dropped_market(&self) -> usize {
+        self.active_cells[self.dropped]
     }
 
     pub fn index_row(&self) -> usize {
-        self.active_cells.len() + self.dropped_province()
+        self.dropped
+    }
+
+    /// This model with employment held at the natural rate and no floor. Its root is this
+    /// model's wherever every floor is slack, and Newton reaches it from the data state, where
+    /// labour demand can be several times N: paid the wage bill there, households would spend
+    /// it, and goods demand would follow (#993). The solvers start from it.
+    pub fn at_natural_rate(&self) -> Result<Model<'a>, String> {
+        let mut m = Model::with_gamma(self.inp, self.gamma)?;
+        m.natural_rate = true;
+        Ok(m)
     }
 
     fn split(&self, x: &[f64]) -> (Mat, Vec<f64>) {
@@ -775,7 +801,11 @@ impl<'a> Model<'a> {
         }
     }
 
-    /// Scaled excess demand of every market, all labour markets included.
+    /// Scaled excess demand of every market, all labour markets included. A labour market's is
+    /// -phi(a, b), phi the Fischer-Burmeister function, a = ln(w / floor) with the floor at the
+    /// province's consumer prices, and b = (N - L*) / N the unemployment above the natural rate: zero exactly where
+    /// w is at or above its floor, L* at most N and one of them binds (#993). Above the floor
+    /// it is (L* - N) / N to first order.
     pub fn excess_of(&self, s: &Evaluation) -> Vec<f64> {
         let mut r: Vec<f64> = self
             .active_cells
@@ -783,20 +813,33 @@ impl<'a> Model<'a> {
             .zip(&self.market_floor)
             .map(|(&i, &eps)| ((s.demand.data[i] + eps) / (s.q.data[i] + eps)).ln())
             .collect();
-        r.extend(
-            s.labour_demand
-                .iter()
-                .zip(&self.employed_supply)
-                .map(|(d, n)| (d - n) / n),
-        );
+        r.extend((0..s.wage.len()).map(|p| {
+            let n = self.employed_supply[p];
+            if self.natural_rate {
+                return (s.labour_demand[p] - n) / n;
+            }
+            let a = s.wage[p].ln() - self.ln_floor[p] - s.consumer_index[p].ln();
+            -fischer_burmeister(a, (n - s.labour_demand[p]) / n)
+        }));
         r
     }
 
-    /// [`Model::excess_of`] with the dropped labour equation replaced by ln(world price index).
+    /// [`Model::excess_of`] with the dropped market's equation replaced by ln(world price index).
     pub fn market_residual(&self, s: &Evaluation) -> Vec<f64> {
         let mut r = self.excess_of(s);
         r[self.index_row()] = s.index.ln();
         r
+    }
+}
+
+/// phi(a, b) = a + b - sqrt(a^2 + b^2), zero exactly where a >= 0, b >= 0 and ab = 0; in the
+/// form 2ab / (a + b + sqrt(a^2 + b^2)) where a + b > 0, which does not cancel.
+pub fn fischer_burmeister(a: f64, b: f64) -> f64 {
+    let r = a.hypot(b);
+    if a + b > 0.0 {
+        2.0 * a * b / (a + b + r)
+    } else {
+        a + b - r
     }
 }
 
@@ -914,13 +957,14 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
             local_use[(p, k)] += if traded[k] { 0.0 } else { coef[(e, k)] * y[e] };
         }
     }
+    let labour_demand = bincount(ep, l_star.iter().copied(), n_p);
     let profit: Vec<f64> = (0..n_e)
         .map(|e| sale[e] * y[e] - wage[ep[e]] * l_star[e] - cost[e])
         .collect();
 
     // E3, households: PIGL per pop (ADR 0021) at its province's consumer prices and its mean
     // income per person. E4: a pop earns its effective-labour share e_k LF_k / L^s of its
-    // province's wages w (1 - u*) L^s, its dividend share of its country's profit pool (ADR
+    // province's wage bill w L* (w (1 - u*) L^s where labour clears), its dividend share of its country's profit pool (ADR
     // 0104; the foreign-owned part f of a positive profit paid to the host's owners, ADR 0310)
     // and market cash, and its population share of its country's rebate, the tariff share of
     // spending (national ownership, as `equilibrium.rs`); rebates
@@ -961,7 +1005,12 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
     }
     let earned: Vec<f64> = (0..n_k)
         .map(|k| {
-            m.pop_labour_share[k] * (wage[kp[k]] * m.employed_supply[kp[k]])
+            let employed = if m.natural_rate {
+                m.employed_supply[kp[k]]
+            } else {
+                labour_demand[kp[k]]
+            };
+            m.pop_labour_share[k] * (wage[kp[k]] * employed)
                 + m.pop_dividend_share[k] * country_profit[kc[k]]
         })
         .collect();
@@ -1057,11 +1106,12 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
         .map(|i| weights[i] * if reached(i) { consumer.data[i] } else { 0.0 })
         .collect();
     let index = pairwise_sum(&weighted) / pairwise_sum(&weights);
+    let by_province = consumer_index(&m.index_weights, &consumer);
 
     Evaluation {
         value_added: (0..n_e).map(|e| sale[e] * y[e] - cost[e]).collect(),
         supply: Mat::from_fn(n_p, n_g, |p, g| if traded[g] { out[(p, g)] } else { 0.0 }),
-        labour_demand: bincount(ep, l_star.iter().copied(), n_p),
+        labour_demand,
         q: out,
         price,
         wage,
@@ -1073,7 +1123,23 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
         demand,
         income,
         index,
+        consumer_index: by_province,
     }
+}
+
+/// (P,) each province's consumer price index: its row of the world price index's weights over
+/// `price`, leaving out cells with no reachable origin.
+pub fn consumer_index(weights: &Mat, price: &Mat) -> Vec<f64> {
+    (0..price.rows)
+        .map(|p| {
+            let (w, q) = (weights.row(p), price.row(p));
+            let reached = |g: &usize| q[*g].is_finite();
+            let g = (0..q.len()).filter(reached);
+            let num: Vec<f64> = g.clone().map(|g| w[g] * q[g]).collect();
+            let den: Vec<f64> = g.map(|g| w[g]).collect();
+            pairwise_sum(&num) / pairwise_sum(&den)
+        })
+        .collect()
 }
 
 /// What each pop spends, its `income` plus its share of its country's transfer D_c = (rho_c -
@@ -1104,7 +1170,7 @@ pub fn excess(x: &[f64], m: &Model) -> Vec<f64> {
     m.excess_of(&evaluate(x, m, &m.inp.ent_a))
 }
 
-/// [`excess`] with the dropped labour equation replaced by ln(world price index).
+/// [`excess`] with the dropped market's equation replaced by ln(world price index).
 pub fn residual(x: &[f64], m: &Model) -> Vec<f64> {
     m.market_residual(&evaluate(x, m, &m.inp.ent_a))
 }

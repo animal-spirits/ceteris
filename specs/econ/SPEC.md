@@ -1443,14 +1443,24 @@ Static equilibrium of the same economy with all frictions off: unknowns are ln p
 active (province, good) cell (origin markets of traded goods, province markets of local goods)
 and ln w for every province. Conditions: every origin sells its output, output = sum_d X_od /
 (p_o (1 + t)) with X_od = E_d K_od w_o / Phi_d, destination spending E_d of households (PIGL at
-q_d) and enterprises (a Y q_d); local goods clear locally; labour clears at the natural rate,
-sum_g L*_ig = (1 - u*_i) L^s_i (`io.Inputs.employed_supply`), with p_VA at q; each pop
+q_d) and enterprises (a Y q_d); local goods clear locally; each province's labour market is the complementarity
+w_i >= z w0_i P_i / P0_i, sum_g L*_ig <= N_i = (1 - u*_i) L^s_i (`io.Inputs.employed_supply`),
+one of them binding (ADR 0566), with p_VA at q: z the value of non-employment (P192, 0.47 of
+the base wage; ADR 0567) and P_i the province's consumer price index, its row of the world
+index's weights over its consumer prices, P0_i the same at the base delivered prices (ADR
+0568); the floor grows with productivity on the growth path. The equation is
+-phi(ln(w / floor), (N - L*) / N), phi the Fischer-Burmeister function, (L* - N) / N to first
+order above the floor, so where every floor is slack the root is the natural-rate root. Each pop
 spends its income by PIGL (`reference/demand.py`, the mirror of `demand.rs`): its effective
-labour share e_k LF_k / L^s of its province's wages w (1 - u*) L^s, and its population share of its country's
+labour share e_k LF_k / L^s of its province's wage bill w L* (w (1 - u*) L^s where labour
+clears), and its population share of its country's
 profits (national ownership, Income) and rebate (market cash flow is zero at a fixed point); the rebate is the tariff share of
 spending, so income is iterated to a fixed point (relative 1e-15) inside each evaluation; the
 world price index over consumer prices (q_d for traded goods, 2000 final demand weights) equals
-1. Solved with Newton-Krylov (scipy) from the data state (ln p = 0 for traded origins, ln p_c for
+1, in place of the equation of the active market with the largest base output value (households
+paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy) from the root at
+the natural rate (employment N, households paid w N, no floor: `Model::at_natural_rate`), itself
+solved from the data state (ln p = 0 for traded origins, ln p_c for
 local goods: the reference reads p_c as the base price of local goods, and inverts PIGL at those
 prices; ADR 0098), Anderson-accelerated tatonnement as a
 fallback (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
@@ -1602,7 +1612,7 @@ is the Working gate of Task F1):
 - `pigl_shares_follow_the_boppart_closed_form` (1e-9 at each pop's income) and
   `wage_step_at_natural_rate_is_pi_plus_g`.
 - `path_solver_at_zero_trends_equals_the_static_reference` (bitwise);
-  `country_trend_path_clears_the_dropped_labour_market` (the labour equation the price index
+  `country_trend_path_clears_the_dropped_market` (the market equation the price index
   replaces within 1e-9 at months 0, 60 and 120 with n_0 = 0.2% a month: Walras's law holds on the
   path); `population_grows_with_the_labour_force`.
 

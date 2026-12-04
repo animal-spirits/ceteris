@@ -35,10 +35,10 @@ fn growing_country_labour_moves_the_reference() {
     assert!(eqs[1].info.residual <= TOL);
 }
 
-/// Walras's law closes the system, so the labour equation the price index replaces clears at
+/// Walras's law closes the system, so the market equation the price index replaces clears at
 /// the root: pops are paid the whole wage bill of their grown labour (RFC 0376).
 #[test]
-fn country_trend_path_clears_the_dropped_labour_market() {
+fn country_trend_path_clears_the_dropped_market() {
     let mut inp = inputs();
     inp.trends.n[0] = 2e-3;
     for e in path::solve(&inp, &[0, 60, 120]).unwrap() {
@@ -65,5 +65,22 @@ fn population_grows_with_the_labour_force() {
         };
         assert_eq!(at.pop_population[k], inp.pop_population[k] * want);
         assert_eq!(at.pop_effective[k], inp.pop_effective[k] * want);
+    }
+}
+
+/// The value of non-employment grows with productivity, so the floor keeps its place below the
+/// wage on a balanced path.
+#[test]
+fn the_floor_grows_with_productivity() {
+    let mut inp = inputs();
+    inp.trends.g[0] = 1e-3;
+    let at = path::at_month(&inp, 24);
+    for p in 0..inp.n_provinces() {
+        let want = (1.0 + inp.trends.g[inp.province_country[p]]).powf(24.0);
+        let got = at.nonemployment[p] / inp.nonemployment[p];
+        assert!(
+            (got - want).abs() <= 1e-15 * want,
+            "province {p}: {got} vs {want}"
+        );
     }
 }

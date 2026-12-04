@@ -115,7 +115,7 @@ fn residual_zero_at_solution() {
     let m = Model::new(inp).unwrap();
     let eq = solved();
     assert!(model::max_abs(&model::residual(&eq.x, &m)) <= 1e-10);
-    // Walras' law: the labour equation replaced by the price index holds too.
+    // Walras' law: the market equation replaced by the price index holds too.
     assert!(model::max_abs(&model::excess(&eq.x, &m)) <= 1e-9);
     assert!((eq.price_index - 1.0).abs() <= 1e-10);
     for p in 0..inp.n_provinces() {
@@ -828,6 +828,7 @@ fn two_provinces(
         labour_supply: vec![labour; 2],
         population: vec![1e6; 2],
         w0: vec![s_l * 50.0 / l0; 2],
+        nonemployment: vec![io::NON_EMPLOYMENT_VALUE * s_l * 50.0 / l0; 2],
         base_price: Mat::filled(2, 1, 1.0),
         gamma: None,
         s_l: vec![s_l],
