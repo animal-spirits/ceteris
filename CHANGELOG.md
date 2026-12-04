@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Decided: which Human Mortality Database series the pack reads (RFC 0425, ADRs 0559 to 0561, #502)
+
+- Life tables by sex, population on 1 January and births join `lt_both.zip` as held-out P4 checks of the sex gap, the age-sex structure and births; the other by-statistic and cohort files are not read; STMF weekly deaths waits for 1.x and HCD causes of death for the release that builds causes. HMD stays validation only, fetched and pinned, never bundled in a pack or a release, which may carry derived checks with HMD's citation. `sources.toml` and the spec 16 dataset table record it; the readers come with the owner's download (follow-up issues).
+
 ### Changed: agriculture's supply shock in calories, about a line in levels, from 1961 (RFC 0424, ADRs 0556 to 0558, #978)
 
 - `econ_supply_shocks.arrow`: each good's sd is now of ln(x / line), the line the least-squares line of world production in levels (Gouel and Legrand's trend), from the source's first year (1961 at the earliest) to 1999; goods 0 and 5 start in 1961, goods 1 and 2 in 1980, and each row records its own window. Good 0 is FAOSTAT world wheat, rice paddy, maize and soybeans in kcal (FAO handbook factors), in place of cereals in tonnes. The table's columns are unchanged; its values and the P2 pack golden's hash move at the next owner-side build.

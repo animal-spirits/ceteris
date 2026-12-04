@@ -2685,3 +2685,18 @@ sections = "8.2, 17"
 rows = "0558"
 topic = "[Each supply shock's window runs from its source's first year, 1961 at the earliest, to 1999: goods 0 and 5 from 1961, goods 1 and 2 from 1980; each table row records its window (amends ADR 0536's 1980 to 1999)](../rfcs/0424-agriculture-shock-in-calories-about-a-line-in-levels.md)"
 sections = "16.1, 17"
+
+[[entry]]
+rows = "0559"
+topic = "[HMD files read by the pack: life tables by sex (lt_male, lt_female), population on 1 January and births join lt_both as held-out P4 checks; deaths, exposures, death rates, sdr, e0 and cohort files are not read; STMF weekly deaths deferred to 1.x, causes of death (HCD) to the release that builds causes](../rfcs/0425-which-hmd-series-the-pack-reads.md)"
+sections = "6.1, 6.2, 15, 16"
+
+[[entry]]
+rows = "0560"
+topic = "[HMD is validation only, held out of the pack build and calibration; never the Brass standard schedule or a 2000 level](../rfcs/0425-which-hmd-series-the-pack-reads.md)"
+sections = "6.2, 15, 16"
+
+[[entry]]
+rows = "0561"
+topic = "[HMD files are fetched into the cache and pinned, never bundled in a pack, a Zenodo deposit or any release; input data are never read; a release may carry scores, residuals, figures and summary statistics with HMD's citation, the series and the release](../rfcs/0425-which-hmd-series-the-pack-reads.md)"
+sections = "16"
