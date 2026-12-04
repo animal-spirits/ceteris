@@ -420,8 +420,31 @@ fn row_members_lists_the_absorbed_countries_with_their_gdp() {
     let m = read(&out.join("row_members.arrow")).unwrap();
     let i = m.names.iter().position(|n| n == "code").unwrap();
     match &m.cols[i] {
-        ceteris_pack::subset::Col::S(v) => assert_eq!(v, &["C", "D"]),
+        ceteris_pack::subset::Col::S(v) => {
+            assert_eq!(v, &[Some("C".to_owned()), Some("D".to_owned())])
+        }
         _ => panic!("code"),
     }
     assert_eq!(col_f(&m, "gdp"), vec![30.0, 10.0]);
+}
+
+/// A null in a text column (`price_level_basis` of a non-PWT economy) is read as null; a null
+/// elsewhere is still refused.
+#[test]
+fn text_nulls_are_kept_and_other_nulls_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let text: ArrayRef = Arc::new(StringArray::from(vec![Some("icp"), None]));
+    put(dir.path(), "t.arrow", vec![("basis", text)]);
+    let t = read(&dir.path().join("t.arrow")).unwrap();
+    match &t.cols[0] {
+        ceteris_pack::subset::Col::S(v) => assert_eq!(v, &[Some("icp".to_owned()), None]),
+        _ => panic!("basis"),
+    }
+    let number: ArrayRef = Arc::new(Float64Array::from(vec![Some(1.0), None]));
+    put(dir.path(), "n.arrow", vec![("x", number)]);
+    assert!(
+        read(&dir.path().join("n.arrow"))
+            .unwrap_err()
+            .ends_with("null value")
+    );
 }
