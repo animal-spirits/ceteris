@@ -2263,7 +2263,14 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
 pub fn reprice(w: &mut EconWorld) {
     if let Some(a) = w.trade.anchor {
         let nominal = anchor_nominal(w, &a);
-        w.markets.reprice_anchored(&w.trade, &a, &nominal);
+        let lay = &w.layout;
+        w.markets.reprice_anchored(
+            &w.trade,
+            &a,
+            &nominal,
+            &lay.anchor_gain_cap,
+            &lay.good_gain_cap,
+        );
         w.update_expectation();
         return;
     }

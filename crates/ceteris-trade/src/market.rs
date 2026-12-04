@@ -427,12 +427,23 @@ impl<T: Real> Markets<T> {
     /// (theta_g + 1) traded and kappa_r local,
     /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
     /// all markets, in cell order. `nominal` is kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency, per province. No pi^e.
-    pub fn reprice_anchored(&mut self, p: &TradeParams, a: &PriceAnchor, nominal: &[T]) {
+    /// `cap` caps a_o per cell and `good_cap` kappa_b per good at their stability limits (ADRs
+    /// 0562, 0563), infinite where there is none. A market with no volume (D + b + Q = 0) keeps
+    /// its price (ADR 0564): no term has information about it.
+    pub fn reprice_anchored(
+        &mut self,
+        p: &TradeParams,
+        a: &PriceAnchor,
+        nominal: &[T],
+        cap: &[f64],
+        good_cap: &[f64],
+    ) {
         let floor = self.floors();
         let ng = self.n_goods;
         let n = self.price.len();
         let zero = T::cst(0.0);
         let mut l = vec![zero; n];
+        let mut idle = vec![false; n];
         let (mut num, mut den) = (vec![zero; ng], vec![zero; ng]);
         for (i, l) in l.iter_mut().enumerate() {
             let g = i % ng;
@@ -445,6 +456,7 @@ impl<T: Real> Markets<T> {
             *l = if volume.value() > 0.0 {
                 T::cst(2.0) * (d + b - q) / volume
             } else {
+                idle[i] = true;
                 zero
             };
             let v = self.price[i] * T::cst(0.5) * (q + d);
@@ -463,15 +475,19 @@ impl<T: Real> Markets<T> {
         let lbar = num.iter().copied().sum::<T>() / den.iter().copied().sum::<T>();
         for (i, &l) in l.iter().enumerate() {
             let g = i % ng;
-            if !self.active[i] || floor[g] <= 0.0 {
+            if !self.active[i] || floor[g] <= 0.0 || idle[i] {
                 continue;
             }
-            let rel = T::cst(if self.is_traded(i) {
-                a.kappa_r_traded / (p.theta[g] + 1.0)
-            } else {
-                a.kappa_r_local
-            });
-            let mut gap = rel * (l - lg[g]) + T::cst(a.kappa_b) * (lg[g] - lbar) - nominal[i / ng];
+            let rel = T::cst(
+                if self.is_traded(i) {
+                    a.kappa_r_traded / (p.theta[g] + 1.0)
+                } else {
+                    a.kappa_r_local
+                }
+                .min(cap[i]),
+            );
+            let kappa_b = T::cst(a.kappa_b.min(good_cap[g]));
+            let mut gap = rel * (l - lg[g]) + kappa_b * (lg[g] - lbar) - nominal[i / ng];
             if p.coverage[g] > 0.0 && !p.stores(g) {
                 let target = T::cst(p.coverage[g]) * self.demand[i];
                 gap = gap
@@ -745,7 +761,13 @@ mod tests {
                 kappa_m: 0.0,
                 e3: false,
             };
-            m.reprice_anchored(&p, &a, &[x[6]]);
+            m.reprice_anchored(
+                &p,
+                &a,
+                &[x[6]],
+                &vec![f64::INFINITY; n],
+                &[f64::INFINITY; N_GOODS],
+            );
         } else {
             m.reprice(
                 &p,
@@ -1053,6 +1075,85 @@ mod tests {
         assert!((step(N_GOODS + G) - 0.05 * 0.1).abs() < 1e-15);
         assert!((step(L) - 0.2 * 0.05).abs() < 1e-15);
         assert!((step(N_GOODS + L) - 0.08 * 0.05).abs() < 1e-15);
+    }
+
+    fn anchor() -> PriceAnchor {
+        PriceAnchor {
+            kappa_r_traded: 0.25,
+            kappa_r_local: 0.05,
+            kappa_b: 0.3,
+            kappa_m: 0.0,
+            e3: false,
+        }
+    }
+
+    /// Two provinces with excess demand of food and services, at different gaps; `idle` names
+    /// a cell left with no supply, demand or stock.
+    fn anchored_pair(idle: Option<usize>) -> Markets {
+        let mut m = Markets::new(2, &Goods::p2());
+        set(&mut m, G, 2.3, 1.0, 1.1);
+        set(&mut m, L, 0.0, 1.0, 1.05);
+        set(&mut m, N_GOODS + G, 2.3, 1.0, 0.95);
+        set(&mut m, N_GOODS + L, 0.0, 1.0, 0.9);
+        if let Some(i) = idle {
+            set(&mut m, i, 0.0, 0.0, 0.0);
+        }
+        clear(&mut m);
+        m
+    }
+
+    fn anchored_prices(
+        a: &PriceAnchor,
+        idle: Option<usize>,
+        cap: &[f64],
+        good: &[f64],
+    ) -> Vec<f64> {
+        let mut m = anchored_pair(idle);
+        m.reprice_anchored(&rule(), a, &[0.001, -0.002], cap, good);
+        m.price
+    }
+
+    /// ADRs 0562, 0563: a cap below an anchored gain acts as that gain, bit for bit; a cap
+    /// above it changes nothing.
+    #[test]
+    fn anchored_caps_act_as_the_gains_they_bind() {
+        let n = 2 * N_GOODS;
+        let (open, open_g) = (vec![f64::INFINITY; n], [f64::INFINITY; N_GOODS]);
+        let base = anchored_prices(&anchor(), None, &open, &open_g);
+        let mut cap = open.clone();
+        (cap[L], cap[N_GOODS + L]) = (0.02, 0.02);
+        let local = PriceAnchor {
+            kappa_r_local: 0.02,
+            ..anchor()
+        };
+        let capped = anchored_prices(&anchor(), None, &cap, &open_g);
+        assert_eq!(capped, anchored_prices(&local, None, &open, &open_g));
+        assert_ne!(capped, base);
+        let good = PriceAnchor {
+            kappa_b: 0.1,
+            ..anchor()
+        };
+        let capped = anchored_prices(&anchor(), None, &open, &[0.1; N_GOODS]);
+        assert_eq!(capped, anchored_prices(&good, None, &open, &open_g));
+        assert_ne!(capped, base);
+        assert_eq!(
+            anchored_prices(&anchor(), None, &vec![1.0; n], &[1.0; N_GOODS]),
+            base
+        );
+    }
+
+    /// ADR 0564: a market with no supply, demand or stock keeps its price; the others move.
+    #[test]
+    fn anchored_idle_market_keeps_its_price() {
+        let idle = N_GOODS + L;
+        let (open, open_g) = (vec![f64::INFINITY; 2 * N_GOODS], [f64::INFINITY; N_GOODS]);
+        let before = anchored_pair(Some(idle));
+        assert!(before.active[idle]);
+        let after = anchored_prices(&anchor(), Some(idle), &open, &open_g);
+        assert_eq!(after[idle], before.price[idle]);
+        for i in [G, L, N_GOODS + G] {
+            assert_ne!(after[i], before.price[i], "cell {i}");
+        }
     }
 
     /// The storable goods, by index.
