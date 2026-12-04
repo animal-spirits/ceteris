@@ -115,7 +115,7 @@ fn residual_zero_at_solution() {
     let m = Model::new(inp).unwrap();
     let eq = solved();
     assert!(model::max_abs(&model::residual(&eq.x, &m)) <= 1e-10);
-    // Walras' law: the labour equation replaced by the price index holds too.
+    // Walras' law: the market equation replaced by the price index holds too.
     assert!(model::max_abs(&model::excess(&eq.x, &m)) <= 1e-9);
     assert!((eq.price_index - 1.0).abs() <= 1e-10);
     for p in 0..inp.n_provinces() {
@@ -828,6 +828,7 @@ fn two_provinces(
         labour_supply: vec![labour; 2],
         population: vec![1e6; 2],
         w0: vec![s_l * 50.0 / l0; 2],
+        nonemployment: vec![io::NON_EMPLOYMENT_VALUE * s_l * 50.0 / l0; 2],
         base_price: Mat::filled(2, 1, 1.0),
         gamma: None,
         s_l: vec![s_l],
@@ -930,6 +931,22 @@ proptest! {
                 a * 100.0 * bracket.powf(1.0 / rho - 1.0) * s_l * x.powf(rho - 1.0) / l0,
             )
         };
+        // The closed form holds where the floor is slack (consumer prices are 1, as at the
+        // base); where it binds (low a, high u) the wage sits at the floor and employment falls
+        // below the natural rate (RFC 0428).
+        let floor = inp.nonemployment[0];
+        prop_assume!(((p * w) / floor).ln().abs() > 1e-6);
+        if p * w < floor {
+            for (i, n) in inp.employed_supply().into_iter().enumerate() {
+                prop_assert!(close(eq.wage[i], floor, 1e-9));
+                let employed: f64 = (0..inp.ent_province.len())
+                    .filter(|&e| inp.ent_province[e] == i)
+                    .map(|e| eq.employment[e])
+                    .sum();
+                prop_assert!(employed < n * (1.0 - 1e-9));
+            }
+            return Ok(());
+        }
         prop_assert!(eq.output.iter().all(|&o| close(o, y / 2.0, 1e-9)));
         prop_assert!(eq.wage.iter().all(|&v| close(v, p * w, 1e-9)));
         // Each province spends its income p y over the two origins by the sourcing shares.

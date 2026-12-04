@@ -71,8 +71,10 @@ pub struct Info {
     /// Newton steps of the final Newton run.
     pub iterations: usize,
     pub residual: f64,
-    pub dropped_province: usize,
-    /// The dropped labour equation's excess demand.
+    /// The active (province, good) cell, row-major, whose market equation the price index
+    /// replaces.
+    pub dropped_market: usize,
+    /// The dropped market's excess demand, ln(D / Q): zero by Walras's law.
     pub dropped_residual: f64,
     pub seconds: f64,
 }
@@ -388,9 +390,10 @@ pub fn tatonnement(
     )))
 }
 
-/// Solves `model::residual(x) = 0` to `tol` in the max norm, from the data state unless `x0` is
-/// given: Newton-Krylov, and where it fails (step cap, non-finite residual or a non-finite
-/// Jacobian product), tatonnement and Newton-Krylov from there. Errs without convergence (also
+/// Solves `model::residual(x) = 0` to `tol` in the max norm, from `x0`, else from the root of
+/// [`Model::at_natural_rate`] solved from the data state: Newton-Krylov, and where it fails
+/// (step cap, non-finite residual or a non-finite Jacobian product), tatonnement and
+/// Newton-Krylov from there. Errs without convergence (also
 /// past `deadline`), or for a root that is not a Rust steady state.
 pub fn equilibrium(
     m: &Model,
@@ -411,19 +414,38 @@ pub fn equilibrium_with(
     progress: &mut dyn FnMut(&str),
 ) -> Result<Equilibrium, SolveError> {
     let start = Instant::now();
-    let x0 = x0.map_or_else(|| m.data_state(), <[f64]>::to_vec);
-    let (x, steps, method) = match newton(m, &x0, tol, limits, deadline, progress) {
-        Ok((x, steps)) => (x, steps, "newton_krylov"),
+    let x0 = match x0 {
+        Some(x0) => x0.to_vec(),
+        None => {
+            let natural = m.at_natural_rate().map_err(SolveError::NotSteady)?;
+            root(&natural, &m.data_state(), tol, deadline, limits, progress)?.0
+        }
+    };
+    let (x, steps, method) = root(m, &x0, tol, deadline, limits, progress)?;
+    finish(&x, m, method, steps, start)
+}
+
+/// The root of `m` from `x0` by Newton-Krylov, else by tatonnement and Newton-Krylov from there;
+/// with its final Newton steps and the method.
+fn root(
+    m: &Model,
+    x0: &[f64],
+    tol: f64,
+    deadline: Option<Instant>,
+    limits: Limits,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(Vec<f64>, usize, &'static str), SolveError> {
+    match newton(m, x0, tol, limits, deadline, progress) {
+        Ok((x, steps)) => Ok((x, steps, "newton_krylov")),
         Err(SolveError::NoConvergence(why)) => {
             progress(&format!("newton_krylov failed ({why}): tatonnement"));
             check(deadline, || "equilibrium".into())?;
-            let start = tatonnement(m, &x0, TATONNEMENT_TOL, limits, deadline, progress)?;
+            let start = tatonnement(m, x0, TATONNEMENT_TOL, limits, deadline, progress)?;
             let (x, steps) = newton(m, &start, tol, limits, deadline, progress)?;
-            (x, steps, "tatonnement, newton_krylov")
+            Ok((x, steps, "tatonnement, newton_krylov"))
         }
-        Err(e) => return Err(e),
-    };
-    finish(&x, m, method, steps, start)
+        Err(e) => Err(e),
+    }
 }
 
 /// The equilibrium at the root `x`, which `method` reached in `steps` final Newton steps; errs
@@ -439,7 +461,7 @@ pub(crate) fn finish(
         method: method.into(),
         iterations: steps,
         residual: max_abs(&model::residual(x, m)),
-        dropped_province: m.dropped_province(),
+        dropped_market: m.dropped_market(),
         dropped_residual: model::excess(x, m)[m.index_row()],
         seconds: start.elapsed().as_secs_f64(),
     };

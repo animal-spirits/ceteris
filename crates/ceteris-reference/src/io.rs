@@ -16,6 +16,12 @@ use crate::demand::{self, Pigl, Weights};
 
 pub const EXPORT_FORMAT: &str = "15";
 
+/// The value of non-employment as a share of the base wage, the floor of the labour closure
+/// (ADR 0567, #993): the flow opportunity cost of employment relative to the after-tax
+/// marginal product, 0.47 in Chodorow-Reich and Karabarbounis (2016, Table 4, separable
+/// preferences), the lowest of their four specifications (0.47 to 0.96).
+pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
+
 /// Dense row-major matrix.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mat {
@@ -243,6 +249,10 @@ pub struct Inputs {
     /// (P,) sum of the province's pops, rebate weights.
     pub population: Vec<f64>,
     pub w0: Vec<f64>,
+    /// (P,) the wage floor of the labour closure at base consumer prices: the value of
+    /// non-employment, a share [`NON_EMPLOYMENT_VALUE`] of the base wage (#993);
+    /// [`crate::path::at_month`] grows it with productivity.
+    pub nonemployment: Vec<f64>,
     /// (P, G) base delivered unit price q_d (inf where unreachable); for local goods the
     /// country's price level p_c (ADR 0098), the price the data state starts them at.
     pub base_price: Mat,
@@ -913,6 +923,11 @@ pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
         gateway_mass: gateways.f64("mass")?,
         labour_supply: bincount(&pop_province, &pop_effective, n_p),
         population: bincount(&pop_province, &pop_population, n_p),
+        nonemployment: provinces
+            .f64("w0")?
+            .iter()
+            .map(|w| NON_EMPLOYMENT_VALUE * w)
+            .collect(),
         w0: provinces.f64("w0")?,
         base_price: columns(&provinces, "base_price", n_p)?,
         gamma: Some(columns(&provinces, "gamma", n_p)?),

@@ -1,10 +1,10 @@
 {
   "format": "1",
   "static_digest": "b6cfc40caa412566248dff9330f653f4e48bd3f550f7864767964a582c26470d",
-  "price_index": 0.9999999999943067,
+  "price_index": 1.0000000000002174,
   "method": "newton_krylov",
-  "iterations": 6,
-  "residual": 5.4963589234002203e-11,
-  "dropped_province": 10,
-  "dropped_residual": -1.0403485788005541e-10
+  "iterations": 0,
+  "residual": 1.0950462758845263e-11,
+  "dropped_market": 59,
+  "dropped_residual": -1.2130185744825568e-11
 }
