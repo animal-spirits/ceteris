@@ -63,6 +63,20 @@ impl MarketElasticity {
             .min(trade.gain_share * self.limit[mode][i])
     }
 
+    /// The money-anchored rule's cap on a_o of cell `i` (ADR 0562): the share P03d of its J2
+    /// limit 2 / J and of its block's limit gain, as [`Self::price_gain`] caps kappa1.
+    pub fn gain_cap(
+        &self,
+        i: usize,
+        params: &EconParams,
+        trade: &TradeParams,
+        re: Option<ReLoop>,
+    ) -> f64 {
+        let mode = usize::from(params.frictionless);
+        let j = self.j(i, params.eta, trade, re);
+        (2.0 * trade.gain_share / j).min(trade.gain_share * self.limit[mode][i])
+    }
+
     /// kappa2_cell of cell `i` (trade SPEC, Per-market inventory gain): kappa2 capped at the
     /// share P03d of the cell's kappa2 limit at its price gain `k1` ([`Self::price_gain`]), E
     /// and eps the calibration's, at the run's eta and the good's coverage

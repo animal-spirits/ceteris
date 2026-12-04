@@ -2700,3 +2700,18 @@ sections = "6.2, 15, 16"
 rows = "0561"
 topic = "[HMD files are fetched into the cache and pinned, never bundled in a pack, a Zenodo deposit or any release; input data are never read; a release may carry scores, residuals, figures and summary statistics with HMD's citation, the series and the release](../rfcs/0425-which-hmd-series-the-pack-reads.md)"
 sections = "16"
+
+[[entry]]
+rows = "0562"
+topic = "[The money-anchored rule's origin gain a_o is capped per market at the share P03d of the tighter of its J2 limit 2 / J and its coupled block's limit gain, as kappa1_cell (ADRs 0263, 0267); uncapped without a calibration](../rfcs/0426-anchored-gains-capped-at-their-stability-limits.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0563"
+topic = "[The good-level gain kappa_b is P178 capped per good at 2 P03d / J_g, J_g the mean J of the good's markets weighted by p (Q + D) / 2 at the calibrated steady state; uncapped without a calibration (amends ADR 0338's uniform 0.3)](../rfcs/0426-anchored-gains-capped-at-their-stability-limits.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0564"
+topic = "[Under the money-anchored rule a market with D + b + Q = 0 keeps its price and expectation](../rfcs/0426-anchored-gains-capped-at-their-stability-limits.md)"
+sections = "8.2"

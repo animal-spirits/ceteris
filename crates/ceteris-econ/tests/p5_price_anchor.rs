@@ -199,3 +199,59 @@ fn e3_snapshot_replays() {
     sim.run_until(40).unwrap();
     assert_eq!(sim.state_hash(), h);
 }
+
+/// ADRs 0562, 0563: without a calibration neither anchored gain is capped; on the calibrated
+/// fixture a_o's cap is the share P03d of the tighter of each market's J2 limit 2 / J and its
+/// block's limit gain, and kappa_b's cap of each good lies between the share P03d of 2 / J at
+/// the good's stiffest and loosest markets with steady volume.
+#[test]
+fn anchored_gain_caps_share_the_stability_limits() {
+    use ceteris_econ::world::{anchor_gain_caps, good_gain_caps};
+    let (params, trade) = (EconParams::default(), TradeParams::default());
+    let mut inp = small_world();
+    assert!(
+        anchor_gain_caps(&inp, &params, &trade, None)
+            .iter()
+            .all(|c| c.is_infinite())
+    );
+    assert!(
+        good_gain_caps(&inp, &params, &trade, None)
+            .iter()
+            .all(|c| c.is_infinite())
+    );
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/p2-fixture/calibration");
+    inp.calibrate(&dir).unwrap();
+    let (m, s) = (
+        inp.market_elasticity.as_ref().unwrap(),
+        inp.steady.as_ref().unwrap(),
+    );
+    let share = trade.gain_share;
+    let cap = anchor_gain_caps(&inp, &params, &trade, None);
+    for (i, &c) in cap.iter().enumerate() {
+        let j2 = 2.0 * share / m.j(i, params.eta, &trade, None);
+        let block = share * m.limit[0][i];
+        assert_eq!(c, j2.min(block), "cell {i}");
+    }
+    let ng = inp.n_goods();
+    let good = good_gain_caps(&inp, &params, &trade, None);
+    for (g, &c) in good.iter().enumerate() {
+        let j: Vec<f64> = (g..cap.len())
+            .step_by(ng)
+            .filter(|&i| s.price[i] * (s.supply[i] + s.demand[i]) > 0.0)
+            .map(|i| m.j(i, params.eta, &trade, None))
+            .collect();
+        if j.is_empty() {
+            assert!(c.is_infinite(), "good {g}");
+            continue;
+        }
+        let (lo, hi) = j
+            .iter()
+            .fold((f64::INFINITY, 0.0_f64), |(a, b), &x| (a.min(x), b.max(x)));
+        let tol = 1e-12 * c;
+        assert!(
+            c >= 2.0 * share / hi - tol && c <= 2.0 * share / lo + tol,
+            "good {g}: {c}"
+        );
+    }
+}

@@ -189,6 +189,10 @@ pub struct Layout {
     pub price_gain: Vec<f64>,
     /// Inventory gain kappa2_cell of each market, [`inventory_gains`].
     pub inventory_gain: Vec<f64>,
+    /// The money-anchored rule's cap on a_o of each market, [`anchor_gain_caps`].
+    pub anchor_gain_cap: Vec<f64>,
+    /// The money-anchored rule's cap on kappa_b of each good, [`good_gain_caps`].
+    pub good_gain_cap: Vec<f64>,
     /// The storage switch's policy of each market, [`re_cells`]; `None` with the switch off.
     pub re_cells: Option<Vec<Option<CellPolicy>>>,
 }
@@ -247,6 +251,8 @@ impl Layout {
             gamma: gamma_columns(&inp.provinces.gamma, &inp.goods),
             price_gain: price_gains(inp, params, trade, re.as_deref()),
             inventory_gain: inventory_gains(inp, params, trade, re.as_deref()),
+            anchor_gain_cap: anchor_gain_caps(inp, params, trade, re.as_deref()),
+            good_gain_cap: good_gain_caps(inp, params, trade, re.as_deref()),
             re_cells: re,
         }
     }
@@ -1153,6 +1159,59 @@ pub fn inventory_gains(
             .collect(),
         None => vec![trade.kappa2; n],
     }
+}
+
+/// The money-anchored rule's cap on a_o of every cell (ADR 0562,
+/// [`MarketElasticity::gain_cap`]): the share P03d of its J2 limit and of its block's limit
+/// gain, as kappa1_cell; infinite in every cell of inputs without a calibration.
+pub fn anchor_gain_caps(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Vec<f64> {
+    let n = inp.n_provinces() * inp.n_goods();
+    match &inp.market_elasticity {
+        Some(m) => (0..n)
+            .map(|i| m.gain_cap(i, params, trade, cell_loop(trade, re, i)))
+            .collect(),
+        None => vec![f64::INFINITY; n],
+    }
+}
+
+/// The money-anchored rule's cap on kappa_b of every good (ADR 0563): the share P03d of the
+/// J2 limit 2 / J_g of the good-level loop, J_g the mean J of the good's markets weighted by
+/// p (Q + D) / 2 at the calibrated steady state, as lbar_g weights them; infinite in every good
+/// of inputs without a calibration.
+pub fn good_gain_caps(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Vec<f64> {
+    let ng = inp.n_goods();
+    let (Some(m), Some(s)) = (&inp.market_elasticity, &inp.steady) else {
+        return vec![f64::INFINITY; ng];
+    };
+    let (mut num, mut den) = (vec![0.0; ng], vec![0.0; ng]);
+    for i in 0..inp.n_provinces() * ng {
+        let v = s.price[i] * 0.5 * (s.supply[i] + s.demand[i]);
+        if v > 0.0 {
+            let j = m.j(i, params.eta, trade, cell_loop(trade, re, i));
+            num[i % ng] += v * j;
+            den[i % ng] += v;
+        }
+    }
+    num.iter()
+        .zip(&den)
+        .map(|(&n, &d)| {
+            if n > 0.0 {
+                2.0 * trade.gain_share * d / n
+            } else {
+                f64::INFINITY
+            }
+        })
+        .collect()
 }
 
 /// The storage switch's policy of every cell (RFC 0419; ADR 0537): [`cell_policies`] at the
