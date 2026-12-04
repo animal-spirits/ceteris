@@ -47,3 +47,14 @@ manual = true
 sha256 = "45ffe1458ed99836fd04cb5e2786b840a805006eb80a11f10be62bce5d01cb3e"
 bytes = 2675439249
 url = "https://www.dropbox.com/scl/fi/3ywkeocpjg5p7q0b9px0g/Replic_FGO.zip?rlkey=zilz3xp3x2c1xq6d2yhrq3dus&dl=1"
+
+# HMD period life tables, both sexes (#502): the held-out P4 mortality check; of the zip's 176 entries only lt_both/bltper_1x1/bltper_1x1.txt is read, by crates/ceteris-pack/tests/hmd_life_tables.rs.
+# manual = true: mortality.org has a user login, so the owner saves the zip into the cache.
+[[file]]
+source = "hmd"
+name = "hmd_statistics_20261111.zip"
+read_by = ["crates/ceteris-pack/tests/hmd_life_tables.rs"]
+manual = true
+sha256 = "ebe97e67492a2e317c41b17e1a6bf7c3f2d45b79cfb5ae885695afcfa3bac3cc"
+bytes = 195059254
+url = "https://www.mortality.org/File/Download/hmd.v6/zip/all_hmd/hmd_statistics_20261111.zip"
