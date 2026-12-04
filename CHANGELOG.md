@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### BEHAVIOUR: labour capped by the same-tick local chain (RFC 0423, #942)
+
+- At E1 each province's local chain is run on the output its labour targets give; an enterprise whose chain output is cut hires only the labour that output needs (ADR 0553). ADR 0266 capped labour on traded inputs only, so a firm short of a local input kept hiring on its notional target: under border x10 on the 2000 pack a firm with no output paid a wage bill past the ledger at tick 68 (#971). Where the chain cuts nothing, every bit is as before.
+- Frictionless mode: the wage clears on the chained targets, and where the chain leaves no enterprise able to hire, the last wage is kept rather than halved (ADR 0554).
+- The fixture's E3 x10 ensemble meets the go number and the gate numbers in 32 of 32 members (was 0 and 0); `e3_x10_ensemble_record` bands re-fixed at 27 to 32 (ADR 0555).
+
 ### Fixed: a group at its nu cap is judged at the settled class scales (RFC 0422, #972)
 
 - The epsilon trial and the class fit returned a group's too-little-cost or infeasible error from their first border fit, at unit class scales, before a class with pinned groups got its s_c (ADR 0376). They now hold the group at its bracket end and return the error only if it still stands once the scales settle (ADR 0552, amends ADR 0387). A trial with no held group is bit-identical, so fit caches stay valid.

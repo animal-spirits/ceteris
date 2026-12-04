@@ -147,7 +147,8 @@ fn e3_world() -> EconWorld {
 
 /// RFC 0378 D3: the E3-alone ensemble's counts of members meeting C1 (RFC 0342 go number) and C2
 /// (ADR 0228 gate numbers), in bands fixed before the first run; C1's band re-fixed by the same
-/// rule under one price clip (RFC 0420, 0 of 32; it was 3 to 24). A count outside its band means
+/// rule under one price clip (RFC 0420, 0 of 32; it was 3 to 24), both re-fixed by the same rule
+/// under the same-tick local chain cap (RFC 0423, 32 of 32 each). A count outside its band means
 /// the x10 path changed: record it (`docs/calibration-tolerances.md`); a band moves only by RFC.
 #[test]
 fn e3_x10_ensemble_record() {
@@ -155,13 +156,19 @@ fn e3_x10_ensemble_record() {
     let c1 = x10_ensemble::count(&members, x10_ensemble::Member::c1);
     let c2 = x10_ensemble::count(&members, x10_ensemble::Member::gate);
     eprintln!("C1 {c1} of 32, C2 {c2} of 32");
-    assert!((0..=5).contains(&c1), "C1 met by {c1} of 32, band 0 to 5");
-    assert!(c2 <= 12, "C2 met by {c2} of 32, band 0 to 12");
+    assert!(
+        (27..=32).contains(&c1),
+        "C1 met by {c1} of 32, band 27 to 32"
+    );
+    assert!(
+        (27..=32).contains(&c2),
+        "C2 met by {c2} of 32, band 27 to 32"
+    );
 }
 
 /// RFC 0378 D2: the RFC 0342 go number holds when every member meets it.
 #[test]
-#[ignore = "recorded miss, RFC 0378 result; on demand, CETERIS_X10_K sets K"]
+#[ignore = "met 32 of 32 under RFC 0423, held by the record test; on demand, CETERIS_X10_K sets K"]
 fn e3_x10_go_number_holds_on_the_ensemble() {
     let members = x10_ensemble::run(x10_ensemble::k_from_env(), e3_world);
     let n = x10_ensemble::count(&members, x10_ensemble::Member::c1);
@@ -171,7 +178,7 @@ fn e3_x10_go_number_holds_on_the_ensemble() {
 /// RFC 0378 D2: the ADR 0228 gate numbers hold for the E3 package alone when every member meets
 /// them.
 #[test]
-#[ignore = "recorded miss, RFC 0368 and RFC 0378 result; on demand, CETERIS_X10_K sets K"]
+#[ignore = "met 32 of 32 under RFC 0423, held by the record test; on demand, CETERIS_X10_K sets K"]
 fn e3_x10_gate_numbers_hold_on_the_ensemble() {
     let members = x10_ensemble::run(x10_ensemble::k_from_env(), e3_world);
     let n = x10_ensemble::count(&members, x10_ensemble::Member::gate);

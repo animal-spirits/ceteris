@@ -725,16 +725,21 @@ uses coef, a_VA, A, VA0, L0, s_L and P08 only (`systems::input_output`,
 (1 + COVER + L) months of use (P149), so L_in > L*; the reference model and the calibration are
 unchanged.
 
-**Local inputs set no cap** (owner decision 2026-10-30T21:51Z; ADR 0266). The same-tick chain
-already bounds their use within the tick, and a bound from last tick's chain fails both ways it was
-built. From the enterprise's last fill (last output where it was below 1, none at 1), an enterprise
-cut to no output hires no one, its need vanishes, its fill reads 1, and it rehires the whole
-province the next tick, every other tick: the fixture's spiral case still overflowed the ledger,
-near tick 76. From the enterprise's stock plus the province's last output, a province whose local
-goods all reach zero together stays there (every cap is 0 / coef): on the scratch pack the
-frictionless benchmark base locked province 3464 at zero by tick 220, its local prices rose every
-tick under the Q = 0 rule (7.6e5 by tick 380), expected inflation carried them to every market, and
-the ledger overflowed at tick 1,186 (world price index 6e9), a run that completes without the cap.
+**Local inputs cap through the same-tick chain** (ADR 0553, RFC 0423; replaces ADR 0266's "local
+inputs set no cap"). At E1 each enterprise's output cap is min(VA(L*) / a_VA, Y_in), its target's
+output and its traded-input output, and the province's local chain (`local::fills`, Production) is
+run on those caps. An enterprise whose chain output y is cut below its cap (by more than
+`SCARCEST`) hires min(L*, VA^-1(a_VA y)); every other target is unchanged, so where the chain cuts
+nothing the targets are bit-identical (`systems::local_caps`). Both rules read these targets: the
+default rule's excess and its slope, and the frictionless wage at each wage it tries. A bound from
+last tick's chain fails both ways it was built (ADR 0266): from the enterprise's last fill, an
+enterprise cut to no output hires no one, its fill reads 1, and it rehires the next tick, every
+other tick; from stock plus the province's last output, a province whose local goods all reach zero
+together stays there (scratch pack, province 3464 locked by tick 220, ledger overflow at tick
+1,186). Capping on downstream firms' notional local orders instead of the targets' output
+collapsed 3 and 6 of the 32 fixture x10 members (RFC 0423, negative result). Without any local
+cap, border x10 on the 2000 pack overflowed at tick 68 on a wage bill of a firm with no output
+(#942); with it, the fixture's E3 x10 ensemble meets the gate numbers in 32 of 32 members.
 
 **The enterprise's own good caps too** (owner decision 2026-10-30T22:43Z). The cap as first built
 left it out: capped on it, the fixture's default run inflated (world price index 1.1e7 at tick 100)
@@ -804,7 +809,11 @@ wage is min(w_{t-1}, w_top): the last wage where it is on the flat stretch, else
 that is (owner decision 2026-10-30T21:51Z; ADR 0266). Without it the search runs down the flat
 stretch to its lower limit, and the data state would set wages near 1e-58 at tick 0. Where no
 enterprise would hire (every p_VA <= 0 or every L_in = 0) demand is 0 at every wage and the
-no-root bound above applies: the wage halves. Frictionless unemployment is u* except where input
+no-root bound above applies: the wage halves. Where the local chain cuts some enterprise's output
+at the targets of that wage, the wage instead clears on the chained targets, with the same rule for
+the flat stretch on the chain caps; where the chain leaves no enterprise able to hire, the last
+wage is kept, since the cut binds on an input and no lower wage hires anyone (ADR 0554, RFC 0423;
+halving drove a province's wage to 0 on the fixture at x10). Frictionless unemployment is u* except where input
 caps leave more labour unhired (`frictionless_unemployment_is_the_natural_rate`, which also
 checks the wage there; on the fixture: province 24 at tick 1, whose first tick used up its stocks
 with its orders in transit, every cap 0 and the wage halved; province 20 at ticks 8 and 9, every
