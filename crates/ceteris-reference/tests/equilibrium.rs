@@ -931,6 +931,22 @@ proptest! {
                 a * 100.0 * bracket.powf(1.0 / rho - 1.0) * s_l * x.powf(rho - 1.0) / l0,
             )
         };
+        // The closed form holds where the floor is slack (consumer prices are 1, as at the
+        // base); where it binds (low a, high u) the wage sits at the floor and employment falls
+        // below the natural rate (RFC 0428).
+        let floor = inp.nonemployment[0];
+        prop_assume!(((p * w) / floor).ln().abs() > 1e-6);
+        if p * w < floor {
+            for (i, n) in inp.employed_supply().into_iter().enumerate() {
+                prop_assert!(close(eq.wage[i], floor, 1e-9));
+                let employed: f64 = (0..inp.ent_province.len())
+                    .filter(|&e| inp.ent_province[e] == i)
+                    .map(|e| eq.employment[e])
+                    .sum();
+                prop_assert!(employed < n * (1.0 - 1e-9));
+            }
+            return Ok(());
+        }
         prop_assert!(eq.output.iter().all(|&o| close(o, y / 2.0, 1e-9)));
         prop_assert!(eq.wage.iter().all(|&v| close(v, p * w, 1e-9)));
         // Each province spends its income p y over the two origins by the sourcing shares.
