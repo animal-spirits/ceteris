@@ -73,7 +73,7 @@ licences in `sources.toml`, byte-identical rebuilds, `tests/golden/p2-pack.txt`)
 | `econ_tariffs.arrow` | importer x exporter x 2 groups | applied tariff, primary and manufactured; agreement and imputed flags | WDI weighted applied rates by importer (TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS); zero inside agreements and customs unions (CEPII gravity, WB DTA), as below |
 | `gateways.arrow` | about 600 | node, country, kind (port, airport, land crossing), mass (share of the country's trade throughput, ADR 0092) | P1 graph, BACI 2000 trade by country |
 | `econ_home_shares.arrow` | countries x 7 traded goods | country, good, home_share (ICIO 2000 domestic-origin use over total use, intermediate plus final demand without DPABR), absorption (total use, million USD), icio (an ICIO economy; outside ICIO the share and absorption are NaN, as is the share of a good an ICIO economy does not use) | ICIO 2000 (ADR 0092) |
-| `econ_supply_shocks.arrow` | 4 (the stored goods 0, 1, 2, 5) | good, sigma (P189, per tick: sqrt(12) times sd\_annual), sd\_annual (standard deviation of log world production about its least-squares line in the year, n - 2 degrees of freedom), source (`sources.toml` id), series (what was measured), first\_year and last\_year (1980, 1999); every year of the window must hold a positive value or the build stops (ADRs 0546 to 0548) | good 0: FAOSTAT QCL world production of cereals, primary (item 1717, tonnes); good 1: EIA world crude oil including lease condensate plus dry natural gas production, MTOE summed; good 2: EIA world coal production, MTOE; good 5: USGS DS140 world production of aluminum, copper, iron and steel, lead, nickel and zinc, summed at 2000 unit values in current dollars per metric ton |
+| `econ_supply_shocks.arrow` | 4 (the stored goods 0, 1, 2, 5) | good, sigma (P189, per tick: sqrt(12) times sd\_annual), sd\_annual (standard deviation of ln(x / line), the line the least-squares line of world production in levels on the year, n - 2 degrees of freedom), source (`sources.toml` id), series (what was measured), first\_year and last\_year (the source's first year, 1961 at the earliest, and 1999: goods 0 and 5 from 1961, goods 1 and 2 from 1980); every year of the window, and for good 0 every year 1961 to 2006 of the report's literature check, must hold a positive value or the build stops (ADRs 0546 to 0548, 0557, 0558) | good 0: FAOSTAT QCL world production of wheat (15), rice, paddy (27), maize (56) and soybeans (236), tonnes at 334, 280, 356 and 335 kcal per 100 g summed (ADR 0556); good 1: EIA world crude oil including lease condensate plus dry natural gas production, MTOE summed; good 2: EIA world coal production, MTOE; good 5: USGS DS140 world production of aluminum, copper, iron and steel, lead, nickel and zinc, summed at 2000 unit values in current dollars per metric ton |
 | `econ_currencies.arrow` | one per (country, currency period) | country code, ISO 4217 currency code, from and to dates (ADR 0525); the currency layer reads the row in use on 2000-01-01 (ADR 0526) | `config/currencies.toml`: ISO 4217 current and historic lists (SIX), ECB, BCEAO, BEAC and ECCB union records |
 
 **Goods count.** The rows of `econ_goods.arrow` are the world's goods (`Goods`, trade SPEC):
@@ -725,16 +725,21 @@ uses coef, a_VA, A, VA0, L0, s_L and P08 only (`systems::input_output`,
 (1 + COVER + L) months of use (P149), so L_in > L*; the reference model and the calibration are
 unchanged.
 
-**Local inputs set no cap** (owner decision 2026-10-30T21:51Z; ADR 0266). The same-tick chain
-already bounds their use within the tick, and a bound from last tick's chain fails both ways it was
-built. From the enterprise's last fill (last output where it was below 1, none at 1), an enterprise
-cut to no output hires no one, its need vanishes, its fill reads 1, and it rehires the whole
-province the next tick, every other tick: the fixture's spiral case still overflowed the ledger,
-near tick 76. From the enterprise's stock plus the province's last output, a province whose local
-goods all reach zero together stays there (every cap is 0 / coef): on the scratch pack the
-frictionless benchmark base locked province 3464 at zero by tick 220, its local prices rose every
-tick under the Q = 0 rule (7.6e5 by tick 380), expected inflation carried them to every market, and
-the ledger overflowed at tick 1,186 (world price index 6e9), a run that completes without the cap.
+**Local inputs cap through the same-tick chain** (ADR 0553, RFC 0423; replaces ADR 0266's "local
+inputs set no cap"). At E1 each enterprise's output cap is min(VA(L*) / a_VA, Y_in), its target's
+output and its traded-input output, and the province's local chain (`local::fills`, Production) is
+run on those caps. An enterprise whose chain output y is cut below its cap (by more than
+`SCARCEST`) hires min(L*, VA^-1(a_VA y)); every other target is unchanged, so where the chain cuts
+nothing the targets are bit-identical (`systems::local_caps`). Both rules read these targets: the
+default rule's excess and its slope, and the frictionless wage at each wage it tries. A bound from
+last tick's chain fails both ways it was built (ADR 0266): from the enterprise's last fill, an
+enterprise cut to no output hires no one, its fill reads 1, and it rehires the next tick, every
+other tick; from stock plus the province's last output, a province whose local goods all reach zero
+together stays there (scratch pack, province 3464 locked by tick 220, ledger overflow at tick
+1,186). Capping on downstream firms' notional local orders instead of the targets' output
+collapsed 3 and 6 of the 32 fixture x10 members (RFC 0423, negative result). Without any local
+cap, border x10 on the 2000 pack overflowed at tick 68 on a wage bill of a firm with no output
+(#942); with it, the fixture's E3 x10 ensemble meets the gate numbers in 32 of 32 members.
 
 **The enterprise's own good caps too** (owner decision 2026-10-30T22:43Z). The cap as first built
 left it out: capped on it, the fixture's default run inflated (world price index 1.1e7 at tick 100)
@@ -804,7 +809,11 @@ wage is min(w_{t-1}, w_top): the last wage where it is on the flat stretch, else
 that is (owner decision 2026-10-30T21:51Z; ADR 0266). Without it the search runs down the flat
 stretch to its lower limit, and the data state would set wages near 1e-58 at tick 0. Where no
 enterprise would hire (every p_VA <= 0 or every L_in = 0) demand is 0 at every wage and the
-no-root bound above applies: the wage halves. Frictionless unemployment is u* except where input
+no-root bound above applies: the wage halves. Where the local chain cuts some enterprise's output
+at the targets of that wage, the wage instead clears on the chained targets, with the same rule for
+the flat stretch on the chain caps; where the chain leaves no enterprise able to hire, the last
+wage is kept, since the cut binds on an input and no lower wage hires anyone (ADR 0554, RFC 0423;
+halving drove a province's wage to 0 on the fixture at x10). Frictionless unemployment is u* except where input
 caps leave more labour unhired (`frictionless_unemployment_is_the_natural_rate`, which also
 checks the wage there; on the fixture: province 24 at tick 1, whose first tick used up its stocks
 with its orders in transit, every cap 0 and the wage halved; province 20 at ticks 8 and 9, every

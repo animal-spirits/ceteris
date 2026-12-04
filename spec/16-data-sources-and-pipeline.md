@@ -32,6 +32,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Global Energy Monitor trackers | Power plants, mines, pipelines | Energy assets | CC BY 4.0 | Bundle |
 | ERA5 reanalysis | Weather 2000-2024 | Replay history (ADR 0241) | Copernicus licence (attribution) | Fetch, bundle aggregates |
 | FaIR | Climate emulator (software) | Climate module | Apache 2.0 | Dependency |
+| Human Mortality Database (life tables by sex, population on 1 January, births) | Observed demography of about 40 countries | Validation only, held out of calibration (RFC 0425, ADRs 0559 to 0561) | CC BY 4.0 for constructed series; input data never read | User fetches; never bundled, a release carries derived checks only |
 | Disaster databases (e.g. EM-DAT) | Disaster events | Validation only | Restricted | User fetches; never bundled |
 
 ### 16.1 Pipeline

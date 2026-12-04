@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Decided: which Human Mortality Database series the pack reads (RFC 0425, ADRs 0559 to 0561, #502)
+
+- Life tables by sex, population on 1 January and births join `lt_both.zip` as held-out P4 checks of the sex gap, the age-sex structure and births; the other by-statistic and cohort files are not read; STMF weekly deaths waits for 1.x and HCD causes of death for the release that builds causes. HMD stays validation only, fetched and pinned, never bundled in a pack or a release, which may carry derived checks with HMD's citation. `sources.toml` and the spec 16 dataset table record it; the readers come with the owner's download (follow-up issues).
+
+### Changed: agriculture's supply shock in calories, about a line in levels, from 1961 (RFC 0424, ADRs 0556 to 0558, #978)
+
+- `econ_supply_shocks.arrow`: each good's sd is now of ln(x / line), the line the least-squares line of world production in levels (Gouel and Legrand's trend), from the source's first year (1961 at the earliest) to 1999; goods 0 and 5 start in 1961, goods 1 and 2 in 1980, and each row records its own window. Good 0 is FAOSTAT world wheat, rice paddy, maize and soybeans in kcal (FAO handbook factors), in place of cereals in tonnes. The table's columns are unchanged; its values and the P2 pack golden's hash move at the next owner-side build.
+- The build report adds each good's first-difference sd over sqrt(2) and Gouel and Legrand's own measure on good 0's series over 1961 to 2006, printed against their 0.021. The first build's 0.0325 was 1.55 times it, mostly the line in logs leaving crop output's concave growth in the residuals.
+
+### BEHAVIOUR: labour capped by the same-tick local chain (RFC 0423, #942)
+
+- At E1 each province's local chain is run on the output its labour targets give; an enterprise whose chain output is cut hires only the labour that output needs (ADR 0553). ADR 0266 capped labour on traded inputs only, so a firm short of a local input kept hiring on its notional target: under border x10 on the 2000 pack a firm with no output paid a wage bill past the ledger at tick 68 (#971). Where the chain cuts nothing, every bit is as before.
+- Frictionless mode: the wage clears on the chained targets, and where the chain leaves no enterprise able to hire, the last wage is kept rather than halved (ADR 0554).
+- The fixture's E3 x10 ensemble meets the go number and the gate numbers in 32 of 32 members (was 0 and 0); `e3_x10_ensemble_record` bands re-fixed at 27 to 32 (ADR 0555).
+
 ### Fixed: a group at its nu cap is judged at the settled class scales (RFC 0422, #972)
 
 - The epsilon trial and the class fit returned a group's too-little-cost or infeasible error from their first border fit, at unit class scales, before a class with pinned groups got its s_c (ADR 0376). They now hold the group at its bracket end and return the error only if it still stands once the scales settle (ADR 0552, amends ADR 0387). A trial with no held group is bit-identical, so fit caches stay valid.

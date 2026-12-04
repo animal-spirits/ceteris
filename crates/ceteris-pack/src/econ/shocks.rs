@@ -1,7 +1,8 @@
 //! `econ_supply_shocks.arrow`: the supply-shock size sigma_g (P189) of each competitively stored
-//! good under the rational-expectations storage switch (RFC 0419 D2, ADR 0536; RFC 0421): sqrt(12)
-//! times the standard deviation of log world production about a linear trend, annual 1980 to
-//! 1999, one row per good with the series it measures.
+//! good under the rational-expectations storage switch (RFC 0419 D2, ADR 0536; RFCs 0421, 0424):
+//! sqrt(12) times the standard deviation of log world production about its least-squares line in
+//! levels, annual, from the source's first year (1961 at the earliest) to 1999, one row per good
+//! with the series it measures.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,10 +12,25 @@ use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 use crate::read::eia::{self, Fuel};
 use crate::read::{ByYear, YEAR, ds140, faostat};
 
-/// The window, the years before the start (no look-ahead).
-pub const FIRST: i64 = 1980;
+/// The window's last year, the year before the start (no look-ahead).
 pub const LAST: i64 = 1999;
+/// The first year of goods 0 and 5: FAOSTAT's first, Gouel and Legrand's sample start.
+pub const FROM_1961: i64 = 1961;
+/// The first year of goods 1 and 2: EIA International Energy Statistics' first.
+pub const FROM_EIA: i64 = 1980;
+/// Gouel and Legrand's sample (2017, Table 2), for agriculture's literature check only.
+pub const CHECK: (i64, i64) = (1961, 2006);
+/// Their coefficient of variation of world production on that sample.
+pub const CHECK_CV: f64 = 0.021;
 pub const INTL: &str = "INTL.zip";
+/// Good 0's crops, Gouel and Legrand's four: name, FAOSTAT item code and kcal per 100 g as
+/// produced (FAO, Food Balance Sheets: a handbook, 2001, Annex I; rice as paddy).
+pub const CROPS: [(&str, &str, f64); 4] = [
+    ("wheat", "15", 334.0),
+    ("rice, paddy", "27", 280.0),
+    ("maize", "56", 356.0),
+    ("soybeans", "236", 335.0),
+];
 /// The DS140 workbooks of good 5's metals, by commodity, as saved in the cache, and the worksheet
 /// that holds the series (from 0). Iron and steel's workbook starts with pig iron, whose unit value
 /// is not available; the series is its third worksheet, steel.
@@ -35,49 +51,107 @@ pub struct Shock {
     pub sigma: f64,
     /// The standard deviation of the annual log series about its trend.
     pub sd_annual: f64,
+    /// The robustness figure: the sd of the series' log first differences over sqrt(2).
+    pub sd_differenced: f64,
     /// The `sources.toml` id of the data.
     pub source: &'static str,
     pub series: String,
+    pub first_year: i64,
+    pub last_year: i64,
 }
 
-/// The series' values at every year of the window, an error naming the missing or non-positive.
-fn window(series: &ByYear, name: &str) -> Result<Vec<f64>, String> {
-    let bad: Vec<i64> = (FIRST..=LAST)
+/// The shocks and agriculture's literature check.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measured {
+    pub shocks: Vec<Shock>,
+    /// Gouel and Legrand's coefficient of variation of good 0's series on their sample.
+    pub check: f64,
+}
+
+/// The series' values at every year from `first` to `last`, an error naming the missing or
+/// non-positive.
+fn window(series: &ByYear, name: &str, first: i64, last: i64) -> Result<Vec<f64>, String> {
+    let bad: Vec<i64> = (first..=last)
         .filter(|y| !series.get(y).is_some_and(|&v| v > 0.0 && v.is_finite()))
         .collect();
     if !bad.is_empty() {
         return Err(format!("{name}: no positive value in {bad:?}"));
     }
-    Ok((FIRST..=LAST).map(|y| series[&y]).collect())
+    Ok((first..=last).map(|y| series[&y]).collect())
 }
 
-/// The standard deviation of `ln x` about its least-squares line in the year, with n - 2 degrees
-/// of freedom (the line's two coefficients).
-pub fn detrended_sd(x: &[f64]) -> f64 {
+/// The least-squares line of `x` (in levels) on the year, at each year.
+fn line(x: &[f64]) -> Vec<f64> {
     let n = x.len() as f64;
-    let y: Vec<f64> = x.iter().map(|v| libm::log(*v)).collect();
-    let t: Vec<f64> = (0..x.len()).map(|i| i as f64).collect();
-    let (mt, my) = (t.iter().sum::<f64>() / n, y.iter().sum::<f64>() / n);
-    let stt: f64 = t.iter().map(|t| (t - mt).powi(2)).sum();
-    let sty: f64 = t.iter().zip(&y).map(|(t, y)| (t - mt) * (y - my)).sum();
-    let b = sty / stt;
-    let ssr: f64 = t
+    let (mt, mx) = ((n - 1.0) / 2.0, x.iter().sum::<f64>() / n);
+    let stt: f64 = (0..x.len()).map(|t| (t as f64 - mt).powi(2)).sum();
+    let stx: f64 = x
         .iter()
-        .zip(&y)
-        .map(|(t, y)| (y - my - b * (t - mt)).powi(2))
+        .enumerate()
+        .map(|(t, x)| (t as f64 - mt) * (x - mx))
         .sum();
-    (ssr / (n - 2.0)).sqrt()
+    (0..x.len())
+        .map(|t| mx + stx / stt * (t as f64 - mt))
+        .collect()
 }
 
-fn shock(good: u8, x: &[f64], source: &'static str, series: String) -> Shock {
+/// The standard deviation of `ln(x / line)`, `line` the least-squares line of `x` in levels on the
+/// year (Gouel and Legrand's trend), with n - 2 degrees of freedom (the line's two coefficients);
+/// not finite where the line is not positive.
+pub fn detrended_sd(x: &[f64]) -> f64 {
+    let ssr: f64 = x
+        .iter()
+        .zip(line(x))
+        .map(|(x, l)| libm::log(x / l).powi(2))
+        .sum();
+    (ssr / (x.len() as f64 - 2.0)).sqrt()
+}
+
+/// The standard deviation of `ln x`'s first differences about their mean (n - 2 degrees of
+/// freedom: n - 1 differences, one mean) over sqrt(2): the size of i.i.d. deviations about any
+/// trend of constant growth.
+pub fn differenced_sd(x: &[f64]) -> f64 {
+    let d: Vec<f64> = x
+        .windows(2)
+        .map(|w| libm::log(w[1]) - libm::log(w[0]))
+        .collect();
+    let m = d.iter().sum::<f64>() / d.len() as f64;
+    let ss: f64 = d.iter().map(|d| (d - m).powi(2)).sum();
+    (ss / (d.len() as f64 - 1.0) / 2.0).sqrt()
+}
+
+/// Gouel and Legrand's measure (2017, section 4.1): the residuals of `x` about its least-squares
+/// line in levels, centred on the line's last value and normalised to unit mean; their standard
+/// deviation (n - 1 degrees of freedom), so the residuals' sd over the last trend value.
+pub fn gouel_legrand_cv(x: &[f64]) -> f64 {
+    let l = line(x);
+    let ss: f64 = x.iter().zip(&l).map(|(x, l)| (x - l).powi(2)).sum();
+    (ss / (x.len() as f64 - 1.0)).sqrt() / l[l.len() - 1]
+}
+
+fn shock(
+    good: u8,
+    x: &[f64],
+    (first_year, last_year): (i64, i64),
+    source: &'static str,
+    series: String,
+) -> Result<Shock, String> {
     let sd_annual = detrended_sd(x);
-    Shock {
+    if !sd_annual.is_finite() {
+        return Err(format!(
+            "{series}: the trend line is not positive in every year"
+        ));
+    }
+    Ok(Shock {
         good,
         sigma: 12f64.sqrt() * sd_annual,
         sd_annual,
+        sd_differenced: differenced_sd(x),
         source,
         series,
-    }
+        first_year,
+        last_year,
+    })
 }
 
 /// The sum of `parts` at each year of the window, each weighted.
@@ -98,66 +172,108 @@ fn metals(cache: &Path) -> Result<Vec<f64>, String> {
             .get(&YEAR)
             .filter(|p| **p > 0.0)
             .ok_or_else(|| format!("{file}: no {YEAR} unit value of {metal}"))?;
-        parts.push((price, window(&c.production, metal)?));
+        parts.push((price, window(&c.production, metal, FROM_1961, LAST)?));
     }
     Ok(weighted(&parts))
 }
 
-/// The shocks of goods 0, 1, 2 and 5 from the sources in `cache`.
-pub fn shocks(cache: &Path) -> Result<Vec<Shock>, String> {
-    let cereals = faostat::series(
+/// Good 0's world production in kcal, on the window and on the literature check's sample.
+fn calories(cache: &Path) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let items: Vec<&str> = CROPS.iter().map(|(_, item, _)| *item).collect();
+    let crops = faostat::series(
         &cache.join(faostat::QCL),
         faostat::WORLD,
-        faostat::CEREALS,
+        &items,
         faostat::PRODUCTION,
     )?;
+    let on = |first: i64, last: i64| -> Result<Vec<f64>, String> {
+        let parts = CROPS
+            .iter()
+            .zip(&crops)
+            .map(|((name, _, kcal), s)| {
+                Ok((
+                    kcal * 1e4,
+                    window(s, &format!("world {name} production"), first, last)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(weighted(&parts))
+    };
+    Ok((on(FROM_1961, LAST)?, on(CHECK.0, CHECK.1)?))
+}
+
+/// The shocks of goods 0, 1, 2 and 5 from the sources in `cache`, and agriculture's check.
+pub fn shocks(cache: &Path) -> Result<Measured, String> {
+    let (food, food_check) = calories(cache)?;
     let fuels = eia::world_production(&cache.join(INTL))?;
     let fuel = |f: Fuel| -> Result<Vec<f64>, String> {
         let s = fuels
             .get(&f)
             .ok_or_else(|| format!("{INTL}: no world {f:?} production in MTOE"))?;
-        window(s, &format!("world {f:?} production"))
+        window(s, &format!("world {f:?} production"), FROM_EIA, LAST)
     };
-    let span = format!("{FIRST} to {LAST}");
-    let names: Vec<&str> = DS140.iter().map(|(m, _, _)| *m).collect();
-    Ok(vec![
-        shock(
-            0,
-            &window(&cereals, "world cereals production")?,
-            "faostat",
-            format!("FAOSTAT world production of cereals, primary (item 1717), tonnes, {span}"),
-        ),
-        shock(
-            1,
-            &weighted(&[(1.0, fuel(Fuel::Oil)?), (1.0, fuel(Fuel::Gas)?)]),
-            "eia",
-            format!("EIA world crude oil and dry natural gas production, MTOE summed, {span}"),
-        ),
-        shock(
-            2,
-            &fuel(Fuel::Coal)?,
-            "eia",
-            format!("EIA world coal production, MTOE, {span}"),
-        ),
-        shock(
-            5,
-            &metals(cache)?,
-            "usgs-ds140",
-            format!(
-                "USGS DS140 world production of {}, tons at {YEAR} unit values summed, {span}",
-                names.join(", ")
-            ),
-        ),
-    ])
+    let (fao, eia) = ((FROM_1961, LAST), (FROM_EIA, LAST));
+    let span = |(a, b): (i64, i64)| format!("{a} to {b}");
+    let crops: Vec<String> = CROPS
+        .iter()
+        .map(|(name, item, _)| format!("{name} ({item})"))
+        .collect();
+    let kcal: Vec<String> = CROPS.iter().map(|(_, _, k)| format!("{k}")).collect();
+    let metals_named: Vec<&str> = DS140.iter().map(|(m, _, _)| *m).collect();
+    Ok(Measured {
+        shocks: vec![
+            shock(
+                0,
+                &food,
+                fao,
+                "faostat",
+                format!(
+                    "FAOSTAT world production of {}, tonnes at {} kcal per 100 g summed, {}",
+                    crops.join(", "),
+                    kcal.join(", "),
+                    span(fao)
+                ),
+            )?,
+            shock(
+                1,
+                &weighted(&[(1.0, fuel(Fuel::Oil)?), (1.0, fuel(Fuel::Gas)?)]),
+                eia,
+                "eia",
+                format!(
+                    "EIA world crude oil and dry natural gas production, MTOE summed, {}",
+                    span(eia)
+                ),
+            )?,
+            shock(
+                2,
+                &fuel(Fuel::Coal)?,
+                eia,
+                "eia",
+                format!("EIA world coal production, MTOE, {}", span(eia)),
+            )?,
+            shock(
+                5,
+                &metals(cache)?,
+                fao,
+                "usgs-ds140",
+                format!(
+                    "USGS DS140 world production of {}, tons at {YEAR} unit values summed, {}",
+                    metals_named.join(", "),
+                    span(fao)
+                ),
+            )?,
+        ],
+        check: gouel_legrand_cv(&food_check),
+    })
 }
 
 /// The table's columns.
 pub fn columns(shocks: &[Shock]) -> Vec<(String, ArrayRef)> {
-    let window = |y: i64| -> ArrayRef {
+    let years = |y: fn(&Shock) -> i64| -> ArrayRef {
         Arc::new(UInt32Array::from_iter_values(
             shocks
                 .iter()
-                .map(|_| u32::try_from(y).expect("a year fits u32")),
+                .map(|s| u32::try_from(y(s)).expect("a year fits u32")),
         ))
     };
     vec![
@@ -185,26 +301,31 @@ pub fn columns(shocks: &[Shock]) -> Vec<(String, ArrayRef)> {
                 shocks.iter().map(|s| s.series.as_str()),
             )),
         ),
-        ("first_year".into(), window(FIRST)),
-        ("last_year".into(), window(LAST)),
+        ("first_year".into(), years(|s| s.first_year)),
+        ("last_year".into(), years(|s| s.last_year)),
     ]
 }
 
-/// One line per good, with agriculture's literature check (Gouel and Legrand 2017, Table 2: 0.021
-/// a year, 0.0727 a tick).
-pub fn report(shocks: &[Shock]) -> String {
-    let goods: Vec<String> = shocks
+/// One line per good with its first-difference robustness figure, and agriculture's literature
+/// check: Gouel and Legrand's measure on good 0's series and their sample, against their value.
+pub fn report(m: &Measured) -> String {
+    let goods: Vec<String> = m
+        .shocks
         .iter()
         .map(|s| {
             format!(
-                "good {} sigma {:.4} a tick (annual sd {:.4})",
-                s.good, s.sigma, s.sd_annual
+                "good {} sigma {:.4} a tick (annual sd {:.4}, first differences {:.4}, {} to {})",
+                s.good, s.sigma, s.sd_annual, s.sd_differenced, s.first_year, s.last_year
             )
         })
         .collect();
     format!(
-        "supply shocks {FIRST} to {LAST}: {}; agriculture's literature check 0.0727 a tick",
-        goods.join(", ")
+        "supply shocks: {}; agriculture's literature check, Gouel and Legrand's measure on good 0's \
+         series {} to {}: {:.4} against their {CHECK_CV}",
+        goods.join(", "),
+        CHECK.0,
+        CHECK.1,
+        m.check
     )
 }
 
@@ -212,33 +333,77 @@ pub fn report(shocks: &[Shock]) -> String {
 mod tests {
     use super::*;
 
+    fn alternating(t: usize, d: f64) -> f64 {
+        if t.is_multiple_of(2) { d } else { -d }
+    }
+
     #[test]
-    fn a_trend_alone_has_no_spread() {
-        let x: Vec<f64> = (0..20).map(|t| libm::exp(0.5 + 0.03 * t as f64)).collect();
+    fn a_trend_in_levels_alone_has_no_spread() {
+        let x: Vec<f64> = (0..39).map(|t| 2.0 + 0.05 * t as f64).collect();
         assert!(detrended_sd(&x) < 1e-14, "{}", detrended_sd(&x));
+        assert!(gouel_legrand_cv(&x) < 1e-14, "{}", gouel_legrand_cv(&x));
     }
 
     #[test]
     fn alternating_deviations_about_a_trend_give_their_size() {
-        // ln x = 2 + 0.01 t +- d: the line fits 2 + 0.01 t plus a small tilt from the
-        // alternation, and the residual sd is close to d.
+        // x = (2 + 0.1 t) exp(+-d): the line fits 2 + 0.1 t times about cosh d, plus a small tilt
+        // from the alternation, and the residual sd is close to d.
         let d = 0.05;
-        let x: Vec<f64> = (0..20)
-            .map(|t| libm::exp(2.0 + 0.01 * t as f64 + if t % 2 == 0 { d } else { -d }))
+        let x: Vec<f64> = (0..39)
+            .map(|t| (2.0 + 0.1 * t as f64) * libm::exp(alternating(t, d)))
             .collect();
         let sd = detrended_sd(&x);
         assert!((sd - d).abs() < 0.003, "{sd}");
-        let s = shock(0, &x, "faostat", String::new());
+        let s = shock(0, &x, (1961, 1999), "faostat", String::new()).unwrap();
         assert_eq!(s.sigma, 12f64.sqrt() * sd);
+        assert_eq!((s.first_year, s.last_year), (1961, 1999));
+    }
+
+    #[test]
+    fn first_differences_remove_constant_growth() {
+        // ln x = 2 + 0.03 t +- d: the 20 differences are 0.03 +- 2d, ten of each, so their sd
+        // about the mean is 2d (times the small-sample factor) and the figure is sqrt(2) d.
+        let d = 0.04;
+        let x: Vec<f64> = (0..21)
+            .map(|t| libm::exp(2.0 + 0.03 * t as f64 + alternating(t, d)))
+            .collect();
+        let m: f64 = 20.0;
+        let want = 2f64.sqrt() * d * (m / (m - 1.0)).sqrt();
+        assert!(
+            (differenced_sd(&x) - want).abs() < 1e-12,
+            "{}",
+            differenced_sd(&x)
+        );
+        let smooth: Vec<f64> = (0..20).map(|t| libm::exp(0.03 * t as f64)).collect();
+        assert!(differenced_sd(&smooth) < 1e-14);
+    }
+
+    #[test]
+    fn the_literature_measure_is_the_residual_sd_over_the_last_trend_value() {
+        // x = 100 + 2 t +- c over 46 years: the residuals' sd is close to c and the last trend
+        // value close to 190.
+        let c = 3.0;
+        let x: Vec<f64> = (0..46)
+            .map(|t| 100.0 + 2.0 * t as f64 + alternating(t, c))
+            .collect();
+        let cv = gouel_legrand_cv(&x);
+        assert!((cv - c / 190.0).abs() < 0.03 * c / 190.0, "{cv}");
+    }
+
+    #[test]
+    fn a_trend_line_below_zero_is_an_error() {
+        let x = [10.0, 1.0, 0.5, 0.2, 0.1];
+        let e = shock(0, &x, (1995, 1999), "faostat", "x".into()).unwrap_err();
+        assert!(e.contains("not positive"), "{e}");
     }
 
     #[test]
     fn a_missing_year_in_the_window_is_an_error() {
-        let mut s: ByYear = (FIRST..=LAST).map(|y| (y, 1.0)).collect();
-        assert_eq!(window(&s, "x").unwrap().len(), 20);
+        let mut s: ByYear = (FROM_1961..=LAST).map(|y| (y, 1.0)).collect();
+        assert_eq!(window(&s, "x", FROM_1961, LAST).unwrap().len(), 39);
         s.remove(&1990);
         s.insert(1991, 0.0);
-        let e = window(&s, "x").unwrap_err();
+        let e = window(&s, "x", FROM_1961, LAST).unwrap_err();
         assert!(e.contains("[1990, 1991]"), "{e}");
     }
 }

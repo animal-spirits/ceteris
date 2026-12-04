@@ -191,6 +191,14 @@ same series over 1961 to 2006 gives 0.0687 and over 1961 to 1999 0.0578 **[measu
 lower. The 1980 to 1999 value is what
 RFC 0421 D1 specifies; whether to detrend differently is a question for the owner.
 
+**Follow-up (RFC 0424, #978, 2026-12-04).** The rise with the window is the trend misfitting, not
+larger shocks: world crop output grew close to linearly in tonnes, so a line in logs leaves its
+concave log in the residuals, more of it the longer the window. RFC 0424 measures good 0 as
+Gouel and Legrand's four crops in calories about a least-squares line in levels, uses that trend
+for every good, starts each window at the source's first year (1961 at the earliest), reports
+first differences as robustness, and has the build compute Gouel and Legrand's own measure on
+their 1961 to 2006 sample against 0.021. Values from the next owner-side build go here.
+
 DS140 files pinned (S3 copies of the files behind the USGS page; latest release of each on
 2026-12-03): aluminum, iron and steel, lead, zinc 2021; copper 2020; nickel 2019.
 
