@@ -106,3 +106,13 @@ Row: ADR 0561
   `births.zip`, pinned in `validation.toml` after the owner's download (D1, D2).
 - 1.x: STMF weekly deaths as the check of the epidemic and heat mortality channel (D1).
 - Causes of death (HCD) with the release that builds RFC 0033's causes (D1).
+
+## As built
+
+The by-statistic files named above are folders of the all-statistics zip
+`hmd_statistics_20261111.zip` (PR #980, pinned in `validation.toml`), each a combined table keyed
+by population: `lt_both/bltper_1x1`, `lt_male/mltper_1x1`, `lt_female/fltper_1x1`,
+`population/Population` and `births/Births`. The one pinned file carries every adopted series, so
+no further download is needed; the decisions are unchanged. The readers and the checks of each
+table's own definitions are in `crates/ceteris-pack/tests/hmd_life_tables.rs`, the only reader of
+that entry (#982); the scored comparison with the run waits for its pass criteria (D2).
