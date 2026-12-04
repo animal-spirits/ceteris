@@ -140,8 +140,10 @@ impl<'a> ProvinceLedger<'a> {
             amount,
         });
         if tracks(self.tracked, flow) {
-            self.parts[tr].tally[to_o] += amount;
-            self.parts[fr].tally[fo] -= amount;
+            let to = &mut self.parts[tr].tally[to_o];
+            *to = credit(*to, amount);
+            let from = &mut self.parts[fr].tally[fo];
+            *from = debit(*from, amount);
         }
     }
 
@@ -169,6 +171,16 @@ const ACCOUNT_CHUNK: usize = 1 << 12;
 /// Whether `flow` is in the tracked set `mask` ([`Ledger::track`]).
 fn tracks(mask: u64, flow: Flow) -> bool {
     flow.0 < 64 && mask >> flow.0 & 1 == 1
+}
+
+/// A tally plus a tracked amount, panicking past `i64` as a balance does (#911).
+fn credit(tally: i64, amount: i64) -> i64 {
+    tally.checked_add(amount).expect("tally overflow")
+}
+
+/// A tally less a tracked amount, panicking past `i64`.
+fn debit(tally: i64, amount: i64) -> i64 {
+    tally.checked_sub(amount).expect("tally overflow")
 }
 
 /// `balance + delta` for an account of the given kind, panicking past its range.
@@ -394,8 +406,8 @@ impl Ledger {
             amount,
         });
         if tracks(self.tracked, flow) {
-            self.tally[t] += amount;
-            self.tally[f] -= amount;
+            self.tally[t] = credit(self.tally[t], amount);
+            self.tally[f] = debit(self.tally[f], amount);
         }
     }
 
@@ -488,8 +500,9 @@ impl Ledger {
                 }
             });
         for e in scratch.tallied[..lanes].iter().flatten() {
-            self.tally[e.to.0 as usize] += e.amount;
-            self.tally[e.from.0 as usize] -= e.amount;
+            let (t, f) = (e.to.0 as usize, e.from.0 as usize);
+            self.tally[t] = credit(self.tally[t], e.amount);
+            self.tally[f] = debit(self.tally[f], e.amount);
         }
         // each account adds its lane sums in lane order; accounts are independent, so they
         // run in parallel
@@ -1144,5 +1157,124 @@ mod tests {
         let (a, b) = (l.open(), l.open());
         l.transfer(Flow(0), a, b, 1);
         l.close(b);
+    }
+
+    /// A tracked tally past `i64` panics as a balance does, where it used to wrap in release
+    /// (found by the Kani harness `tally_out_of_range_panics`, #911).
+    #[test]
+    #[should_panic(expected = "tally overflow")]
+    fn tally_past_i64_panics() {
+        let mut l = Ledger::new(0);
+        let (a, b) = (l.open_wide(), l.open_wide());
+        l.track(&[Flow(0)]);
+        l.transfer(Flow(0), a, b, i64::MAX);
+        l.transfer(Flow(0), a, b, 1);
+    }
+}
+
+/// Bounded model checks of the money identities (#911), run by `scripts/kani.sh`.
+#[cfg(kani)]
+mod verification {
+    use super::*;
+
+    const N: usize = 3;
+    const STEPS: usize = 2;
+    /// Amount bound of the conservation check: no sum of `STEPS` such amounts leaves `i64`, so
+    /// the overflow panic (checked by `moved_is_exact_within_range`) does not cut the run.
+    const BOUND: i64 = 1 << 60;
+
+    fn in_range(balance: i128, wide: bool) -> bool {
+        wide || i64::try_from(balance).is_ok()
+    }
+
+    fn fits(balance: i128, wide: bool, delta: i128) -> bool {
+        balance
+            .checked_add(delta)
+            .is_some_and(|next| in_range(next, wide))
+    }
+
+    /// Where the sum fits the account's kind, `moved` returns it exactly.
+    #[kani::proof]
+    fn moved_is_exact_within_range() {
+        let (balance, wide, delta): (i128, bool, i128) = (kani::any(), kani::any(), kani::any());
+        kani::assume(in_range(balance, wide) && fits(balance, wide, delta));
+        assert_eq!(moved(balance, wide, delta), balance + delta);
+    }
+
+    /// Where it does not, `moved` panics: a balance never wraps or leaves its kind's range.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn moved_out_of_range_panics() {
+        let (balance, wide, delta): (i128, bool, i128) = (kani::any(), kani::any(), kani::any());
+        kani::assume(in_range(balance, wide) && !fits(balance, wide, delta));
+        moved(balance, wide, delta);
+    }
+
+    /// Transfers among accounts of either kind: the balances sum to zero, each balance is its
+    /// credits less its debits, and the tally of the tracked flow is that net over its entries.
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn transfers_conserve_money() {
+        let mut l = Ledger::new(0);
+        let ids: [AccountId; N] =
+            std::array::from_fn(|_| if kani::any() { l.open_wide() } else { l.open() });
+        l.track(&[Flow(1)]);
+        let (mut net, mut tracked) = ([0i128; N], [0i128; N]);
+        for _ in 0..STEPS {
+            let (f, t, amount): (usize, usize, i64) = (kani::any(), kani::any(), kani::any());
+            kani::assume(f < N && t < N && -BOUND <= amount && amount <= BOUND);
+            let flow = Flow(u16::from(kani::any::<bool>()));
+            l.transfer(flow, ids[f], ids[t], amount);
+            net[f] -= i128::from(amount);
+            net[t] += i128::from(amount);
+            if flow.0 == 1 {
+                tracked[f] -= i128::from(amount);
+                tracked[t] += i128::from(amount);
+            }
+        }
+        assert_eq!(ids.iter().map(|&a| l.money_wide(a)).sum::<i128>(), 0);
+        for i in 0..N {
+            assert_eq!(l.money_wide(ids[i]), net[i]);
+            assert_eq!(i128::from(l.tally(ids[i])), tracked[i]);
+        }
+        assert_eq!(l.journal().len(), STEPS);
+    }
+
+    /// Net tracked amounts of `a` and `b` after each of two transfers from `a` to `b`.
+    fn nets(x: i64, y: i64) -> [i128; 4] {
+        let (x, y) = (i128::from(x), i128::from(y));
+        [-x, x, -x - y, x + y]
+    }
+
+    fn fits_i64(v: i128) -> bool {
+        i64::try_from(v).is_ok()
+    }
+
+    /// Wherever the net tracked amount fits `i64`, the tally is that net exactly, at any
+    /// amounts and between wide accounts, whose balances do not bound it.
+    #[kani::proof]
+    fn tally_is_exact_where_it_fits() {
+        let (x, y): (i64, i64) = (kani::any(), kani::any());
+        kani::assume(nets(x, y).into_iter().all(fits_i64));
+        let mut l = Ledger::new(0);
+        let (a, b) = (l.open_wide(), l.open_wide());
+        l.track(&[Flow(0)]);
+        l.transfer(Flow(0), a, b, x);
+        l.transfer(Flow(0), a, b, y);
+        assert_eq!(i128::from(l.tally(a)), -i128::from(x) - i128::from(y));
+        assert_eq!(i128::from(l.tally(b)), i128::from(x) + i128::from(y));
+    }
+
+    /// Where it does not, the transfer panics: a tally never wraps.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn tally_out_of_range_panics() {
+        let (x, y): (i64, i64) = (kani::any(), kani::any());
+        kani::assume(!nets(x, y).into_iter().all(fits_i64));
+        let mut l = Ledger::new(0);
+        let (a, b) = (l.open_wide(), l.open_wide());
+        l.track(&[Flow(0)]);
+        l.transfer(Flow(0), a, b, x);
+        l.transfer(Flow(0), a, b, y);
     }
 }
