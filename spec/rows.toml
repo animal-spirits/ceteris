@@ -2670,3 +2670,18 @@ sections = "7.3, 8.5"
 rows = "0555"
 topic = "[The E3 x10 ensemble record bands for C1 and C2 are each 27 to 32 of 32, re-fixed by RFC 0378's rule on 32 of 32](../rfcs/0423-labour-capped-by-the-same-tick-local-chain.md)"
 sections = "15"
+
+[[entry]]
+rows = "0556"
+topic = "[Good 0's supply shock is measured on FAOSTAT world production of wheat, rice paddy, maize and soybeans in tonnes at 334, 280, 356 and 335 kcal per 100 g summed, Gouel and Legrand's aggregate (amends ADR 0547's cereals in tonnes)](../rfcs/0424-agriculture-shock-in-calories-about-a-line-in-levels.md)"
+sections = "16.1, 17"
+
+[[entry]]
+rows = "0557"
+topic = "[Each stored good's supply shock is the sd of ln(x / line), the line the least-squares line of world production in levels on the year, n - 2 degrees of freedom; the build report adds the first-difference sd over sqrt(2) and, for good 0, Gouel and Legrand's measure on 1961 to 2006 against their 0.021 (amends ADR 0536's line in logs)](../rfcs/0424-agriculture-shock-in-calories-about-a-line-in-levels.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0558"
+topic = "[Each supply shock's window runs from its source's first year, 1961 at the earliest, to 1999: goods 0 and 5 from 1961, goods 1 and 2 from 1980; each table row records its window (amends ADR 0536's 1980 to 1999)](../rfcs/0424-agriculture-shock-in-calories-about-a-line-in-levels.md)"
+sections = "16.1, 17"

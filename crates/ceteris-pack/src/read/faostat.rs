@@ -13,11 +13,15 @@ pub const QCL: &str = "Production_Crops_Livestock_E_All_Data_(Normalized).zip";
 pub const WORLD: &str = "5000";
 /// Element code of production (tonnes).
 pub const PRODUCTION: &str = "5510";
-/// Item code of the cereals aggregate, "Cereals, primary".
-pub const CEREALS: &str = "1717";
 
-/// The yearly values of one area, item and element, by year; a row without a value is left out.
-pub fn series(path: &Path, area: &str, item: &str, element: &str) -> Result<ByYear, String> {
+/// The yearly values of one area and element for each of `items`, in their order, in one pass; a
+/// row without a value is left out.
+pub fn series(
+    path: &Path,
+    area: &str,
+    items: &[&str],
+    element: &str,
+) -> Result<Vec<ByYear>, String> {
     with_member(
         path,
         |n| n.ends_with("_All_Data_(Normalized).csv"),
@@ -41,12 +45,18 @@ pub fn series(path: &Path, area: &str, item: &str, element: &str) -> Result<ByYe
             fn text(row: &ByteRecord, k: usize) -> Result<&str, std::str::Utf8Error> {
                 std::str::from_utf8(row.get(k).unwrap_or(b"")).map(str::trim)
             }
-            let mut out = ByYear::new();
+            let mut out = vec![ByYear::new(); items.len()];
             while csv.read_byte_record(&mut row).map_err(|e| err(path, e))? {
-                let key = (text(&row, a), text(&row, i), text(&row, e));
-                if key != (Ok(area), Ok(item), Ok(element)) {
+                if (text(&row, a), text(&row, e)) != (Ok(area), Ok(element)) {
                     continue;
                 }
+                let Some(k) = text(&row, i)
+                    .ok()
+                    .and_then(|c| items.iter().position(|x| *x == c))
+                else {
+                    continue;
+                };
+                let item = items[k];
                 let year = text(&row, y)
                     .ok()
                     .and_then(|t| t.parse::<i64>().ok())
@@ -54,7 +64,7 @@ pub fn series(path: &Path, area: &str, item: &str, element: &str) -> Result<ByYe
                 let Some(value) = text(&row, v).ok().and_then(crate::numeric::parse_f64) else {
                     continue;
                 };
-                if out.insert(year, value).is_some() {
+                if out[k].insert(year, value).is_some() {
                     return Err(err(path, format!("item {item}: year {year} twice")));
                 }
             }

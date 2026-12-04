@@ -512,7 +512,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             home_shares_t,
             icio::home_share_columns(&codes, &home_use(&cache.join(icio::ICIO), YEAR)?, &iso)?,
         )?,
-        write(out, shocks_t, shocks::columns(&supply_shocks))?,
+        write(out, shocks_t, shocks::columns(&supply_shocks.shocks))?,
     ];
     Ok(BuildReport {
         tables,

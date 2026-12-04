@@ -410,6 +410,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0421 | [The supply-shock table and the series behind each stored good's sigma](0421-supply-shock-table-and-series.md) | accepted | ADRs 0546 to 0548 |
 | 0422 | [A group held at its nu bracket is judged at the settled class scales](0422-held-group-at-the-settled-class-scales.md) | accepted | ADR 0552 |
 | 0423 | [Labour capped by the same-tick local chain](0423-labour-capped-by-the-same-tick-local-chain.md) | accepted | ADRs 0553 to 0555 |
+| 0424 | [Agriculture's shock in calories, about a line in levels, from 1961](0424-agriculture-shock-in-calories-about-a-line-in-levels.md) | accepted | ADRs 0556 to 0558 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
