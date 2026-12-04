@@ -385,6 +385,44 @@ pub fn scarcest_inputs<T: Real>(w: &EconWorld<T>, e: usize) -> u64 {
         .fold(0, |bits, k| bits | 1 << k)
 }
 
+/// The labour each enterprise of province `i` can use where the province's same-tick local
+/// chain ([`local::fills`]) is run on the output its labour `targets` give, capped by its traded
+/// inputs ([`input_output`]): VA^-1(a_VA Y) of its chain output Y where the chain cuts that
+/// output by more than [`SCARCEST`], infinite where it does not (RFC 0423). `None` where it cuts
+/// no enterprise's output. Read on the values; the cap holds its tangents at zero.
+fn local_caps<T: Real>(
+    world: &EconWorld<T>,
+    i: usize,
+    targets: &[T],
+    va_of: impl Fn(usize, f64) -> f64,
+    labour_of: impl Fn(usize, f64) -> f64,
+) -> Option<Vec<f64>> {
+    let (inp, lay) = (&*world.inputs, &*world.layout);
+    let ents = lay.enterprises(i);
+    let cap: Vec<f64> = ents
+        .clone()
+        .zip(targets)
+        .map(|(e, l)| (va_of(e, l.value()) / lay.a_va[e]).min(input_output(world, e).value()))
+        .collect();
+    let province = local::Province::new(inp, lay, &world.ledger, i, &cap);
+    let mut y = Vec::new();
+    province.outputs(&local::fills(&province).fills, &mut y);
+    if !cap.iter().zip(&y).any(|(&c, &y)| cap_cuts(c, y)) {
+        return None;
+    }
+    Some(
+        ents.zip(y.iter().zip(&cap))
+            .map(|(e, (&y, &c))| {
+                if cap_cuts(c, y) {
+                    labour_of(e, lay.a_va[e] * y)
+                } else {
+                    f64::INFINITY
+                }
+            })
+            .collect(),
+    )
+}
+
 /// Relative rounding within which a traded input ties for the scarcest (ADR 0266): the data
 /// state holds one month of every input, so their ratios agree only to the last bits.
 pub const SCARCEST: f64 = 1e-9;
@@ -465,6 +503,23 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     })
                     .collect()
             };
+            let rv = r.value();
+            let va_of = |e: usize, l: f64| {
+                let (a, l0) = tech(e);
+                value_added(a.value(), ent.va0[e], l0.value(), inp.ent_s_l(e), rv, l)
+            };
+            let labour_of = |e: usize, va: f64| {
+                let (a, l0) = tech(e);
+                labour_for_value_added(va, a.value(), ent.va0[e], l0.value(), inp.ent_s_l(e), rv)
+            };
+            // the targets, each capped too at what the province's local chain lets it use at
+            // the output they give (RFC 0423)
+            let chained = |t: Vec<T>| -> Vec<T> {
+                match local_caps(world, i, &t, va_of, labour_of) {
+                    None => t,
+                    Some(lc) => t.into_iter().zip(lc).map(|(t, l)| t.min(c(l))).collect(),
+                }
+            };
             let w0 = wage[i];
             let (w1, t, clipped) = if params.frictionless {
                 let natural = c((1.0 - u_star) * supply);
@@ -518,14 +573,62 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         _ => w1,
                     }
                 };
-                (w1, targets(w1), false)
+                // Where the local chain cuts no enterprise's output at the targets of w1, w1
+                // stands, bit for bit. Else the wage clears on the targets the chain allows at
+                // each wage: a producer of a local input that would hire at w supplies it, so an
+                // enterprise short of it hires only what it equips (RFC 0423).
+                let at = |w: T| -> Vec<T> {
+                    ents.clone()
+                        .zip(p_va.iter().zip(&equipped))
+                        .map(|(e, (&pv, &cap))| free(e, pv, w).min(cap))
+                        .collect()
+                };
+                let w1 = if local_caps(world, i, &at(w1), va_of, labour_of).is_none() {
+                    w1
+                } else {
+                    let w2 = frictionless_wage(w0, natural, |w: T| T::fixed_sum(&chained(at(w))));
+                    let caps: Vec<T> = chained(at(w2))
+                        .into_iter()
+                        .zip(ents.clone().zip(&p_va))
+                        .map(|(l, (e, &pv))| {
+                            let free = free(e, pv, w2);
+                            if l.value() < free.value() {
+                                l
+                            } else {
+                                c(f64::INFINITY)
+                            }
+                        })
+                        .collect();
+                    let hiring = ents
+                        .clone()
+                        .zip(p_va.iter().zip(&caps))
+                        .filter(|&(_, (&pv, &cap))| pv.value() > 0.0 && cap.value() > 0.0);
+                    let interior = hiring
+                        .clone()
+                        .any(|(_, (_, &cap))| cap.value() == f64::INFINITY);
+                    let top = hiring
+                        .map(|(e, (&pv, &cap))| {
+                            let (a, l0) = tech(e);
+                            let s_l = c(inp.ent_s_l(e));
+                            pv * marginal_value_added(a, c(ent.va0[e]), l0, s_l, r, cap)
+                        })
+                        .reduce(T::min);
+                    match top {
+                        Some(top) if !interior => top.min(w0),
+                        // no enterprise can hire at any wage: nothing clears, the last wage is
+                        // kept (RFC 0423)
+                        None => w0,
+                        _ => w2,
+                    }
+                };
+                (w1, chained(targets(w1)), false)
             } else {
-                let t = targets(w0);
+                let t = chained(targets(w0));
                 let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
                 // wage gain cap (econ SPEC, Wage rule): at most the share P03d of the
                 // province's limit 2 / Lambda_i, Lambda_i = -dx_i / d ln w of the targets,
                 // held at its primal
-                let at = |h: f64| T::fixed_sum(&targets(w0 * c(h).exp())).value();
+                let at = |h: f64| T::fixed_sum(&chained(targets(w0 * c(h).exp()))).value();
                 let slope = (at(-SLOPE_STEP) - at(SLOPE_STEP)) / (2.0 * SLOPE_STEP * supply);
                 let kappa_w = if params.kappa_w * slope > 2.0 * gain_share {
                     c(2.0 * gain_share / slope)

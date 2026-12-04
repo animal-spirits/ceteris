@@ -3552,7 +3552,9 @@ fn write_off_total_beyond_i64_conserves() {
     }
 }
 
-/// A run with write-offs is identical at 1 and 4 threads.
+/// A run with write-offs is identical at 1 and 4 threads. Prices are moved off the data state and
+/// every third enterprise starts at twice its loss cap in debt, so write-offs fire (the price move
+/// alone stopped doing so once labour was capped by the local chain, RFC 0423).
 #[test]
 fn write_off_runs_are_thread_independent() {
     let run = |threads: usize| {
@@ -3564,6 +3566,10 @@ fn write_off_runs_are_thread_independent() {
             let mut w = world(EconParams::frictionless());
             for (c, p) in w.markets.price.iter_mut().enumerate() {
                 *p *= if c % 3 == 0 { 0.2 } else { 3.0 };
+            }
+            let lay = w.layout().clone();
+            for e in (0..w.inputs().n_enterprises()).step_by(3) {
+                set_balance(&mut w, lay.accounts.enterprise[e], -2 * lay.ent_loss_cap[e]);
             }
             let mut sim = sim_of(w);
             let mut fired = 0;
