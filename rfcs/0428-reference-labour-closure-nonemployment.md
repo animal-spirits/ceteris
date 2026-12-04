@@ -104,7 +104,13 @@ Antonio's standing rule (ADR 0528), 2026-12-04.
 
 ## Findings
 
-PENDING
+On the CI pack the reference now solves border x3, x5 and x10 by continuation from the base root
+(residuals 2.8e-13, 3.7e-13, 7.9e-12; step in t never below 0.02), where under the natural-rate
+closure the branch ended near x2.28. 384, 500 and 531 of 1,340 provinces sit at their floor;
+world employment falls 0.30%, 0.46% and 0.63% below the natural rate, concentrated in small open
+economies (at x10: Malta 96% unemployment, Cyprus 86%, Estonia 81%, Slovakia 75%, Luxembourg
+74%; no province of China, Germany, France, Japan, the US or ROW at its floor). Every base floor is slack
+(lowest a = 0.26). The agent model's floor is #996 (D4). Detail: the study's results.
 
 ## Spec changes
 

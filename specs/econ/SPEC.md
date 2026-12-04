@@ -1475,10 +1475,11 @@ residual's 2-norm; the step in t starts at 0.02, grows 1.5 times after a correct
 steps and halves after one that fails in 15; below 5e-5 the solve errs with the last t reached
 and the unknown moving fastest along the branch. Newton from the data state stalls past border
 x2.2 on the CI pack, where Slovenia's fuel enterprises (value-added share 0.043) sit at their
-shutdown edge. The continuation passes x2.2 and the branch ends near x2.28: value added per unit
-in all four sectors of one Slovenian province reaches zero, and with employment held at the
-natural rate its wage goes to zero (ln w diverges like ln(2.28 - m)), so the reference has no
-equilibrium at x3, x5 or x10 under this closure (study 2026-12-04; closure question #993). Balanced Sinkhorn on the dense kernel is the S02
+shutdown edge. With employment held at the natural rate the branch ended near x2.28, where value
+added per unit in all four sectors of one Slovenian province reaches zero and its wage with it
+(study 2026-12-04, continuation). Under the floor closure (ADRs 0566 to 0568) the continuation
+reaches x3, x5 and x10, with 384, 500 and 531 of 1,340 provinces at their floor (study
+2026-12-04, labour closure). Balanced Sinkhorn on the dense kernel is the S02
 full solve and reproduces the equilibrium's sourcing flows. numpy and scipy only (JAX stays
 optional, 19.1).
 

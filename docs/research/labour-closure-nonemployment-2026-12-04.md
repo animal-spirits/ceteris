@@ -79,11 +79,64 @@ productivity falls to a fifth stops at its floor with unemployment above u*
 
 ## Results on the CI pack
 
-PENDING
+The border sweep of RFC 0427 rerun under the floor closure, from the #989 exports (border x1, x3,
+x5, x10; CI pack at main 9ec17a4 with this change), by continuation from the base root
+(`ceteris reference solve --from`). The base root has every floor slack (lowest
+a = ln(w / floor) = 0.26, Slovenian provinces 1150 and 1214; 1189 at 0.33).
+
+| Border | Converged | Residual | Seconds | Provinces at the floor | World employment below N |
+| --- | --- | --- | --- | --- | --- |
+| x3 | yes, t = 1 | 2.8e-13 | 3,357 | 384 of 1,340 | 0.30% |
+| x5 | yes, t = 1 | 3.7e-13 | 4,060 | 500 | 0.46% |
+| x10 | yes, t = 1 | 7.9e-12 | 5,062 | 531 | 0.63% |
+
+The step in t never fell below 0.02, where the natural-rate branch had needed 1e-4 near
+x2.26. Every province satisfies the complementarity: at the floor, a = 0 to 1e-10 and L* < N; off
+it, L* = N.
+
+Unemployment (u, against labour supply) in the countries with a province at the floor, provinces
+at the floor in brackets, and the real wage bill (wage over the province's consumer index times
+employment, summed) relative to the border x1 root:
+
+| Country | u at x3 | u at x5 | u at x10 | Wage bill x3 | x5 | x10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| MLT | 88% (57/57) | 93% (57/57) | 96% (57/57) | 0.09 | 0.04 | 0.03 |
+| CYP | 69% (5/5) | 78% (5/5) | 86% (5/5) | 0.17 | 0.12 | 0.08 |
+| EST | 45% (13/15) | 69% (15/15) | 81% (15/15) | 0.22 | 0.12 | 0.07 |
+| SVK | 64% (8/8) | 72% (8/8) | 75% (8/8) | 0.18 | 0.14 | 0.13 |
+| LUX | 50% (3/3) | 66% (3/3) | 74% (3/3) | 0.24 | 0.16 | 0.12 |
+| LTU | 45% (10/10) | 60% (10/10) | 68% (10/10) | 0.27 | 0.20 | 0.16 |
+| LVA | 28% (61/116) | 51% (116/116) | 67% (116/116) | 0.35 | 0.23 | 0.16 |
+| HRV | 41% (19/21) | 53% (21/21) | 60% (21/21) | 0.32 | 0.26 | 0.22 |
+| SVN | 32% (119/177) | 41% (158/177) | 44% (163/177) | 0.34 | 0.30 | 0.28 |
+| BGR | 26% (14/28) | 34% (19/28) | 38% (23/28) | 0.39 | 0.34 | 0.31 |
+| HUN | 29% (21/43) | 36% (28/43) | 38% (28/43) | 0.36 | 0.32 | 0.31 |
+| GRC | 11% (1/13) | 20% (3/13) | 38% (12/13) | 0.55 | 0.44 | 0.33 |
+| CZE | 25% (14/14) | 32% (14/14) | 34% (14/14) | 0.37 | 0.33 | 0.33 |
+| ROU | 15% (30/42) | 24% (41/42) | 28% (42/42) | 0.48 | 0.42 | 0.40 |
+| ITA | | | 17% (6/110) | 0.84 | 0.75 | 0.57 |
+| AUT, BEL, NLD, IRL, PRT, GBR | 6 to 8%, 1 to 7 provinces | | | 0.51 to 0.91 at x10 | | |
+
+No province of CHN, DEU, DNK, ESP, FIN, FRA, JPN, POL, SWE, USA or ROW reaches its floor; their
+real wage bills at x10 are 0.59 (DNK) to 0.98 (CHN) of the x1 root's. Slovenia's province 1189,
+where the natural-rate branch ended, is at its floor from x3 with u = 79% (x3), 83% (x5), 84%
+(x10).
+
+Sources: `e993` sweep logs and solutions at this branch's head; the per-province figures from the
+solutions' `wages.arrow`, `enterprises.arrow` and `prices.arrow` with `model::evaluate` for the
+consumer index (a throwaway diagnostic, not committed).
 
 ## Answer
 
-PENDING
+Yes. With the floor at the value of non-employment the reference has an equilibrium at border
+x3, x5 and x10 on the CI pack, reached by continuation from the base root with residuals below
+1e-11, so the border x10 criterion (ADR 0090) has a reference. The shock lands where Kim and
+Vogel put a large one, on employment: small, open economies that import most of their
+intermediate inputs (Malta, Cyprus, the Baltic states, Slovakia, Luxembourg) lose most of their
+employment, the large ones none. The magnitudes are those of a frictionless static model under a
+uniform tripling to tenfold of every border crossing's cost, near autarky for those economies;
+they are the reference's answer, not a calibrated forecast. The agent model takes the same floor
+next (D4, #996), with this sweep as its oracle.
 
 ## Negative results
 
