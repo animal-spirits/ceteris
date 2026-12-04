@@ -102,6 +102,12 @@ closure as its oracle.
 Decision: the agent model takes the same floor in a follow-up issue, recommended, taken under
 Antonio's standing rule (ADR 0528), 2026-12-04.
 
+Implemented in #996 for frictionless mode (econ SPEC, Frictionless mode): the floor z w0 P / P0
+at last tick's buyer prices, grown with the country's A multiplier under drift. Decision: the A
+multiplier, as the reference grows the floor with A, recommended, taken under Antonio's standing
+rule (ADR 0528), 2026-12-04. The floor with frictions on changes ADR 0019's wage rule and is a
+separate RFC.
+
 ## Findings
 
 On the CI pack the reference now solves border x3, x5 and x10 by continuation from the base root
