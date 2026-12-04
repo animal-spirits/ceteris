@@ -303,18 +303,37 @@ impl<T: Real> Province<T> {
 }
 
 /// The share s of a user's need of a good at capacity, coef cap, that its stock b covers, in
-/// [0, 1] (1 where the stock covers all of it, or the need is 0). Rounded down until the need at
-/// output cap s, as [`Province::users`] evaluates it, is at most the stock, so that at fill 0 the
-/// user's uncovered need is exactly 0. Its tangents are those of b / (coef cap), the rounding
-/// held.
+/// [0, 1] (1 where the stock covers all of it, or the need is 0). Rounded down from b / (coef cap)
+/// to the largest s at which the need at output cap s, as [`Province::users`] evaluates it, is at
+/// most the stock, so that at fill 0 the user's uncovered need is exactly 0: [`DESCENT`] steps of
+/// one ulp, then a bisection on the bits of s (the need is monotone in s), since with a subnormal
+/// cap the need moves only every 5e-324 / cap of s and the walk alone would not end (#990). Its
+/// tangents are those of b / (coef cap), the rounding held.
 fn floor_of<T: Real>(cap: T, coef: f64, b: T) -> T {
     let (c, bv) = (cap.value(), b.value());
     if bv >= coef * c {
         return T::cst(1.0);
     }
+    let fits = |s: f64| !(s > 0.0 && coef * (c * s) > bv);
     let mut s = bv / (coef * c);
-    while s > 0.0 && coef * (c * s) > bv {
+    for _ in 0..DESCENT {
+        if fits(s) {
+            break;
+        }
         s = s.next_down();
+    }
+    if !fits(s) {
+        // invariant: lo fits, hi does not
+        let (mut lo, mut hi) = (0u64, s.to_bits());
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if fits(f64::from_bits(mid)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        s = f64::from_bits(lo);
     }
     if T::TANGENTS {
         (b / (T::cst(coef) * cap)).with_value(s)
@@ -1414,6 +1433,38 @@ mod tests {
         // no output and stocks covering every need: nothing drawn, not 0 * (0 / 0)
         split(0.0, &[(4.0, 0.0, 6.0), (2.0, 0.0, 2.0)], &mut out);
         assert_eq!(out, [0.0, 0.0]);
+    }
+
+    /// #990: with a subnormal capacity the need coef (cap s) moves only every 5e-324 / cap of s,
+    /// so a walk of one ulp at a time took over an hour. Inputs from the CI pack at border x3
+    /// (tick 116) and from a random search. The floor is the largest s whose need fits.
+    #[test]
+    fn floor_ends_on_a_subnormal_capacity() {
+        let b = f64::from_bits;
+        for (cap, coef, stock) in [
+            (b(0x2a5a0e), b(0x3fec46b4b8506c5d), b(0x200000)),
+            (3.22380774e-316, 6.690737677416643e-1, 1.44064666e-316),
+        ] {
+            let t = std::time::Instant::now();
+            let s: f64 = floor_of(cap, coef, stock);
+            assert!(t.elapsed().as_secs() < 1, "floor took {:?}", t.elapsed());
+            assert!(s > 0.0 && coef * (cap * s) <= stock);
+            assert!(coef * (cap * s.next_up()) > stock);
+        }
+        // wherever the walk of one ulp at a time ends, the same share
+        let walk = |cap: f64, coef: f64, stock: f64| {
+            let mut s = stock / (coef * cap);
+            while s > 0.0 && coef * (cap * s) > stock {
+                s = s.next_down();
+            }
+            s
+        };
+        for (cap, coef, stock) in [(3.0, 0.1, 0.1), (7.3e5, 0.37, 1.1e5), (1e-300, 0.9, 3e-301)] {
+            assert_eq!(
+                floor_of::<f64>(cap, coef, stock).to_bits(),
+                walk(cap, coef, stock).to_bits()
+            );
+        }
     }
 
     /// A province of the installed pack under the B6 split rule, frictionless, where good 8's
