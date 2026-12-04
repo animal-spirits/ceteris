@@ -44,7 +44,7 @@ impl fmt::Display for SolveError {
 
 impl std::error::Error for SolveError {}
 
-fn no_convergence(what: impl Into<String>) -> SolveError {
+pub(crate) fn no_convergence(what: impl Into<String>) -> SolveError {
     SolveError::NoConvergence(what.into())
 }
 
@@ -66,7 +66,7 @@ impl Default for Limits {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Info {
-    /// "newton_krylov", or "tatonnement, newton_krylov" after the fallback.
+    /// "newton_krylov", "tatonnement, newton_krylov" after the fallback, or "continuation".
     pub method: String,
     /// Newton steps of the final Newton run.
     pub iterations: usize,
@@ -133,7 +133,10 @@ pub fn unpack(x: &[f64], m: &Model, info: Info) -> Equilibrium {
     }
 }
 
-fn check(deadline: Option<Instant>, what: impl FnOnce() -> String) -> Result<(), SolveError> {
+pub(crate) fn check(
+    deadline: Option<Instant>,
+    what: impl FnOnce() -> String,
+) -> Result<(), SolveError> {
     match deadline {
         Some(d) if Instant::now() > d => Err(no_convergence(format!(
             "{}: wall-clock budget spent",
@@ -145,7 +148,7 @@ fn check(deadline: Option<Instant>, what: impl FnOnce() -> String) -> Result<(),
 
 /// Jacobian of the residual at `x0` by forward differences along each direction, the step
 /// relative to the size of x and of the residual (as scipy's `KrylovJacobian`).
-struct Jacobian<'m, 'a> {
+pub(crate) struct Jacobian<'m, 'a> {
     m: &'m Model<'a>,
     x0: Vec<f64>,
     f0: Vec<f64>,
@@ -153,12 +156,12 @@ struct Jacobian<'m, 'a> {
 }
 
 impl<'m, 'a> Jacobian<'m, 'a> {
-    fn new(m: &'m Model<'a>, x0: Vec<f64>, f0: Vec<f64>) -> Self {
+    pub(crate) fn new(m: &'m Model<'a>, x0: Vec<f64>, f0: Vec<f64>) -> Self {
         let omega = f64::EPSILON.sqrt() * max_abs(&x0).max(1.0) / max_abs(&f0).max(1.0);
         Jacobian { m, x0, f0, omega }
     }
 
-    fn apply(&self, v: &[f64]) -> Result<Vec<f64>, String> {
+    pub(crate) fn apply(&self, v: &[f64]) -> Result<Vec<f64>, String> {
         let nv = norm(v);
         if nv == 0.0 {
             return Ok(vec![0.0; v.len()]);
@@ -179,11 +182,11 @@ impl<'m, 'a> Jacobian<'m, 'a> {
 }
 
 /// A linear map applied to a vector, or why it could not be.
-type Operator<'o> = dyn FnMut(&[f64]) -> Result<Vec<f64>, String> + 'o;
+pub(crate) type Operator<'o> = dyn FnMut(&[f64]) -> Result<Vec<f64>, String> + 'o;
 
 /// Restarted GMRES from 0 for `a x = b`, to `||b - a x|| <= rtol ||b||` or `cycles` cycles of
 /// `restart` Arnoldi vectors (modified Gram-Schmidt, Givens rotations); sums in a fixed order.
-fn gmres(
+pub(crate) fn gmres(
     a: &mut Operator,
     b: &[f64],
     rtol: f64,
@@ -420,15 +423,27 @@ pub fn equilibrium_with(
         }
         Err(e) => return Err(e),
     };
+    finish(&x, m, method, steps, start)
+}
+
+/// The equilibrium at the root `x`, which `method` reached in `steps` final Newton steps; errs
+/// where it is not a Rust steady state.
+pub(crate) fn finish(
+    x: &[f64],
+    m: &Model,
+    method: &str,
+    steps: usize,
+    start: Instant,
+) -> Result<Equilibrium, SolveError> {
     let info = Info {
         method: method.into(),
         iterations: steps,
-        residual: max_abs(&model::residual(&x, m)),
+        residual: max_abs(&model::residual(x, m)),
         dropped_province: m.dropped_province(),
-        dropped_residual: model::excess(&x, m)[m.index_row()],
+        dropped_residual: model::excess(x, m)[m.index_row()],
         seconds: start.elapsed().as_secs_f64(),
     };
-    let eq = unpack(&x, m, info);
+    let eq = unpack(x, m, info);
     let poor: Vec<usize> = (0..eq.income.len())
         .filter(|&p| eq.income[p] <= 0.0)
         .collect();
