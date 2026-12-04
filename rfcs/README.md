@@ -413,6 +413,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0424 | [Agriculture's shock in calories, about a line in levels, from 1961](0424-agriculture-shock-in-calories-about-a-line-in-levels.md) | accepted | ADRs 0556 to 0558 |
 | 0425 | [Which Human Mortality Database series the pack reads](0425-which-hmd-series-the-pack-reads.md) | accepted | ADRs 0559 to 0561 |
 | 0426 | [The anchored price gains capped at their stability limits](0426-anchored-gains-capped-at-their-stability-limits.md) | accepted | ADRs 0562 to 0564 |
+| 0427 | [Reference counterfactuals solved by continuation from the base economy](0427-reference-counterfactuals-by-continuation.md) | accepted | ADR 0565 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

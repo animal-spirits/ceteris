@@ -1453,7 +1453,22 @@ world price index over consumer prices (q_d for traded goods, 2000 final demand 
 1. Solved with Newton-Krylov (scipy) from the data state (ln p = 0 for traded origins, ln p_c for
 local goods: the reference reads p_c as the base price of local goods, and inverts PIGL at those
 prices; ADR 0098), Anderson-accelerated tatonnement as a
-fallback (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. Balanced Sinkhorn on the dense kernel is the S02
+fallback (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
+counterfactual that differs from a solved economy only in its border crossings (the border
+multiplier shock) is solved by natural-parameter continuation from that economy's root
+(`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADR 0565): k and inv_loss of
+each crossing move geometrically in t from 0 to 1, so t is the border multiplier m^t; each point
+is a tangent predictor (J dx/dt = -dF/dt by forward differences) and a Newton-Krylov corrector
+whose GMRES is right-preconditioned by the Jacobian's province blocks (active cells and wage,
+LU-factored, differenced 16 provinces apart) with steps capped at 0.3 and backtracked on the
+residual's 2-norm; the step in t starts at 0.02, grows 1.5 times after a corrector of at most 4
+steps and halves after one that fails in 15; below 5e-5 the solve errs with the last t reached
+and the unknown moving fastest along the branch. Newton from the data state stalls past border
+x2.2 on the CI pack, where Slovenia's fuel enterprises (value-added share 0.043) sit at their
+shutdown edge. The continuation passes x2.2 and the branch ends near x2.28: value added per unit
+in all four sectors of one Slovenian province reaches zero, and with employment held at the
+natural rate its wage goes to zero (ln w diverges like ln(2.28 - m)), so the reference has no
+equilibrium at x3, x5 or x10 under this closure (study 2026-12-04; closure question #993). Balanced Sinkhorn on the dense kernel is the S02
 full solve and reproduces the equilibrium's sourcing flows. numpy and scipy only (JAX stays
 optional, 19.1).
 

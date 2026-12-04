@@ -12,7 +12,7 @@
 //! ceteris pack archive-stage DIR [--source ID]...
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
 //! ceteris pack impute-check [--pack DIR]
-//! ceteris reference solve --inputs DIR --out DIR
+//! ceteris reference solve --inputs DIR --out DIR [--from DIR]
 //! ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
 //! ceteris calibrate stability [--storage] [FIXTURE_DIR]
 //! ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
@@ -56,7 +56,9 @@
 //!
 //! `reference solve` solves the GE reference of a `ceteris export` directory and writes it with
 //! the column layout of the run export (`prices`, `wages`, `enterprises`, `flows`, `home`) plus
-//! `solution.json`, printing the solve's summary.
+//! `solution.json`, printing the solve's summary. `--from DIR` reaches it by continuation from
+//! the equilibrium of another export that differs only in its border crossings (ADR 0565), for
+//! border shocks that Newton from the data state cannot reach.
 //!
 //! `calibrate --pack DIR` exports the pack's data state to a temporary directory, calibrates it
 //! as the steady state (ADR 0089) at the pack's u* and writes the six calibration tables into
@@ -122,7 +124,7 @@ use ceteris_pack::fetch;
 use ceteris_pack::json::Json;
 use ceteris_pack::sources::{self, Profile};
 use ceteris_reference::model::Model;
-use ceteris_reference::{io as reference_io, output, solve};
+use ceteris_reference::{continuation, io as reference_io, output, solve};
 use ceteris_trade::{Kernel, PriceAnchor, TradeParams};
 
 const USAGE: &str = "usage:
@@ -137,7 +139,7 @@ const USAGE: &str = "usage:
   ceteris pack archive-stage DIR [--source ID]...
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
   ceteris pack impute-check [--pack DIR]
-  ceteris reference solve --inputs DIR --out DIR
+  ceteris reference solve --inputs DIR --out DIR [--from DIR]
   ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
   ceteris calibrate stability [--storage] [FIXTURE_DIR]
   ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
@@ -973,12 +975,14 @@ fn pack(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     })
 }
 
-/// `reference solve --inputs DIR --out DIR`: exit 1 without an equilibrium.
+/// `reference solve --inputs DIR --out DIR [--from DIR]`: exit 1 without an equilibrium. With
+/// `--from`, the solve continues from that export's equilibrium to `--inputs`, which must differ
+/// from it only in its border crossings (ADR 0565).
 fn reference(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     if args.next().as_deref() != Some("solve") {
         return Err("expected a reference command, solve".into());
     }
-    let (mut inputs, mut out) = (None, None);
+    let (mut inputs, mut out, mut from) = (None, None, None);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--inputs" => {
@@ -987,14 +991,27 @@ fn reference(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String>
                 ))
             }
             "--out" => out = Some(PathBuf::from(args.next().ok_or("--out needs a directory")?)),
+            "--from" => {
+                from = Some(PathBuf::from(
+                    args.next().ok_or("--from needs a directory")?,
+                ))
+            }
             other => return Err(format!("unknown argument '{other}'")),
         }
     }
     let inputs = inputs.ok_or("--inputs is required")?;
     let out = out.ok_or("--out is required")?;
     let inp = reference_io::load(&inputs)?;
-    let model = Model::new(&inp)?;
-    let eq = match solve::equilibrium(&model, None, solve::TOL, None) {
+    let solved = match from {
+        Some(from) => {
+            let from = reference_io::load(&from)?;
+            continuation::equilibrium(&from, &inp, None, solve::TOL, None, &mut |l| {
+                eprintln!("{l}")
+            })
+        }
+        None => solve::equilibrium(&Model::new(&inp)?, None, solve::TOL, None),
+    };
+    let eq = match solved {
         Ok(eq) => eq,
         Err(e) => {
             eprintln!("no equilibrium: {e}");
