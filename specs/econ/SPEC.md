@@ -476,6 +476,21 @@ VA = A * VA0 * [ (1 - s_L) + s_L (L/L0)^rho ]^(1/rho)              (normalized C
 rho = (sigma_FL - 1) / sigma_FL                                    (P08)
 ```
 
+Under switch S24 at critical inputs (ADRs 0576 to 0580; off by default) each input binds by its
+weight phi_ek in [0, 1], the pack's `econ_io.phi` for the enterprise's country, good and input (the
+flow-weighted mean of the ICIO industry-pair ratings, 1 critical, 0.5 important, 0 not, rated by
+cost share at P193 and P194 with electricity, gas and steam critical):
+
+```
+Y  = min( cap,  min_k [ cap - phi_ek max(cap - M_k / coef_k, 0) ] )      cap = VA / a_VA
+used_k = min(coef_k Y, M_k)                                    a partly binding input runs out
+```
+
+phi 1 for every input is the Leontief line above, and with no input short both give cap bit for
+bit (the max is 0). In the local chain the user's level of local good k is 1 - phi_ek (1 -
+G_ek(F_k)), the chain's form with floor s'_ek = 1 - phi_ek (1 - s_ek), and the user draws only what
+its stock and fill give, min(coef_ek Y_e, b_ek + F_k (coef_ek cap_e - b_ek)^+).
+
 sigma_FL = 1 uses the Cobb-Douglas limit VA = A VA0 (L/L0)^s_L. Traded inputs M_k come from the
 enterprise's input stock, bought at earlier ticks and delivered after transit; a shortfall caps Y
 in the tick the stock runs out, so a traded shortage reaches its users with their stocks and
