@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the stability radius over 600 ticks, with its resolution (RFC 0431, ADR 0572, #1013)
+
+- `stability_radius_of_the_switch_set` measures the radius over at most 600 ticks and prints its resolution, the standard error of the mean log growth of the 40-tick windows of the second half, on the `stability radius:` line (`resolution x/ 1.0008`). The per-tick growth line is replaced by 40-tick window means. Ablations and the tick-length check stay at 120 ticks. On the CI pack E3 reads 1.0004 x/ 1.0008 and off 0.9996 x/ 1.0009; the 120-tick window could not tell 0.998 from 1.002 (#1012).
+
 ### Changed: border x10 reported in its own test, skipped on the CI pack (#1009)
 
 - `scripts/pack-ci.sh` also skips `x10_overflow_diagnosis` (#971), a full-pack diagnosis that indexes province 3901 and enterprise 35741 and so panics on the CI pack's 1,340 provinces.
