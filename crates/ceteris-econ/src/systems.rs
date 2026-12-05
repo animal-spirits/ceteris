@@ -360,18 +360,59 @@ pub fn value_added_price<T: Real>(p_g: T, a: impl Fn(usize) -> f64, index: &[T],
     (p_g - inputs) / T::cst(a_va)
 }
 
+/// Binding weight phi of input `k` in enterprise `e` under the run's S24 setting (ADR 0580):
+/// 1 for every input under Leontief (S24 off), else the inputs' weight (ADR 0577).
+fn binding<T: Real>(w: &EconWorld<T>, e: usize, k: usize) -> f64 {
+    if w.params.critical_inputs {
+        w.inputs.phi(e, k)
+    } else {
+        1.0
+    }
+}
+
+/// Output at capacity `cap` that enterprise `e`'s traded inputs allow (ADR 0578):
+/// min(cap, min_k [cap - phi_k max(cap - M_k / coef_k, 0)]) over the traded inputs k it uses,
+/// its own good included, M_k its stock `held(k)`. An input with phi = 1 caps output at
+/// M_k / coef_k, Leontief, exactly as before S24; one with phi < 1 cuts output by phi of its
+/// shortfall, and with phi = 0 sets no cap. Where nothing is short the result is `cap`.
+fn traded_output<T: Real, U: Real>(
+    w: &EconWorld<T>,
+    e: usize,
+    cap: U,
+    held: impl Fn(usize) -> U,
+) -> U {
+    let lay = &*w.layout;
+    let mut y = cap;
+    for k in 0..w.inputs.goods.traded {
+        let a = lay.coef[e][k];
+        if a > 0.0 {
+            let h = held(k) / U::cst(a);
+            let phi = binding(w, e, k);
+            y = if phi == 1.0 {
+                y.min(h)
+            } else {
+                y.min(cap - U::cst(phi) * (cap - h).max(U::cst(0.0)))
+            };
+        }
+    }
+    y
+}
+
 /// The output enterprise `e`'s traded inputs allow at E1 (ADR 0266): the least, over the
 /// traded inputs k it uses, its own good included, of its stock after T1 over coef_k;
 /// infinite where it uses none. Local inputs set no cap: the same-tick chain bounds their use
 /// within the tick, and a bound from last tick's chain either rehires a cut enterprise every
-/// other tick or holds a province whose local goods all fell to zero there for good.
+/// other tick or holds a province whose local goods all fell to zero there for good. Under
+/// S24 only inputs with phi = 1 count (ADR 0578): one with phi < 1 leaves output rising
+/// (1 - phi) per unit of capacity past its stock, so it caps no labour, and E2 cuts output at
+/// it ([`cap_output`]).
 pub fn input_output<T: Real>(w: &EconWorld<T>, e: usize) -> T {
     let nt = w.inputs.goods.traded;
     let (lay, account) = (&*w.layout, w.layout.accounts.enterprise[e]);
     let mut y = T::cst(f64::INFINITY);
     for k in 0..nt {
         let a = lay.coef[e][k];
-        if a > 0.0 {
+        if a > 0.0 && binding(w, e, k) == 1.0 {
             y = y.min(w.held(account, k) / T::cst(a));
         }
     }
@@ -379,20 +420,21 @@ pub fn input_output<T: Real>(w: &EconWorld<T>, e: usize) -> T {
 }
 
 /// The traded inputs that set enterprise `e`'s [`input_output`], a bit per good: those whose
-/// stock over coef_k is within [`SCARCEST`] (relative) of the least.
+/// stock over coef_k is within [`SCARCEST`] (relative) of the least, among those that count
+/// there (phi = 1 under S24).
 pub fn scarcest_inputs<T: Real>(w: &EconWorld<T>, e: usize) -> u64 {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
     let (lay, account) = (&*w.layout, w.layout.accounts.enterprise[e]);
     let y = input_output(w, e).value();
     (0..ng)
-        .filter(|&k| k < nt && lay.coef[e][k] > 0.0)
+        .filter(|&k| k < nt && lay.coef[e][k] > 0.0 && binding(w, e, k) == 1.0)
         .filter(|&k| w.ledger.goods(account, k) / lay.coef[e][k] <= y * (1.0 + SCARCEST))
         .fold(0, |bits, k| bits | 1 << k)
 }
 
 /// The labour each enterprise of province `i` can use where the province's same-tick local
 /// chain ([`local::fills`]) is run on the output its labour `targets` give, capped by its traded
-/// inputs ([`input_output`]): VA^-1(a_VA Y) of its chain output Y where the chain cuts that
+/// inputs as E2 caps it ([`traded_output`]): VA^-1(a_VA Y) of its chain output Y where the chain cuts that
 /// output by more than [`SCARCEST`], infinite where it does not (RFC 0423). `None` where it cuts
 /// no enterprise's output. Read on the values; the cap holds its tangents at zero.
 fn local_caps<T: Real>(
@@ -407,7 +449,11 @@ fn local_caps<T: Real>(
     let cap: Vec<f64> = ents
         .clone()
         .zip(targets)
-        .map(|(e, l)| (va_of(e, l.value()) / lay.a_va[e]).min(input_output(world, e).value()))
+        .map(|(e, l)| {
+            let account = lay.accounts.enterprise[e];
+            let held = |k| world.ledger.goods(account, k);
+            traded_output(world, e, va_of(e, l.value()) / lay.a_va[e], held)
+        })
         .collect();
     let province = local::Province::new(inp, lay, &world.ledger, i, &cap);
     let mut y = Vec::new();
@@ -1068,10 +1114,10 @@ fn split_runs<T>(mut slice: &mut [T], lens: impl Iterator<Item = usize>) -> Vec<
     .collect()
 }
 
-/// E2's first step: each enterprise's output capped by capacity and its traded input stocks,
-/// into `Scratch::produced`, the start of the same-tick chain.
+/// E2's first step: each enterprise's output capped by capacity and its traded input stocks
+/// ([`traded_output`]), into `Scratch::produced`, the start of the same-tick chain.
 pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
-    let nt = w.inputs.goods.traded;
+    let world = &*w;
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
@@ -1086,16 +1132,9 @@ pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             );
             let c = |x| T::cst(x);
             let va = value_added(c(a), c(ent.va0[e]), c(l0), c(s_l), r, employment[e]);
-            let mut y = va / c(lay.a_va[e]);
-            for k in 0..nt {
-                let a = lay.coef[e][k];
-                if a > 0.0 {
-                    let account = acc.enterprise[e];
-                    let held = GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
-                    y = y.min(held / c(a));
-                }
-            }
-            y
+            let account = acc.enterprise[e];
+            let held = |k| GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
+            traded_output(world, e, va / c(lay.a_va[e]), held)
         })
         .collect();
     w.scratch.produced.copy_from_slice(&capped);

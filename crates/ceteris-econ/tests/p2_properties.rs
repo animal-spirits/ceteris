@@ -4402,3 +4402,98 @@ proptest! {
         prop_assert!(sim.world().markets.price.iter().all(|p| p.is_finite() && *p > 0.0));
     }
 }
+
+/// `small_world` with every binding weight phi (ADR 0577) at `phi`.
+fn with_phi(phi: f64) -> Arc<EconInputs> {
+    let mut inputs = small_world();
+    let (nc, n) = (inputs.n_countries(), N_GOODS * N_GOODS);
+    inputs.countries.phi = Rows::from_rows(n, vec![vec![phi; n]; nc]);
+    Arc::new(inputs)
+}
+
+/// ADRs 0578 and 0580: S24 nests Leontief. With every weight phi = 1 it runs exactly as S24
+/// off, bit for bit over 120 ticks, shortages included; with weights below 1 it runs exactly as
+/// off while no traded input is short, since cap - phi max(cap - M_k / coef_k, 0) is cap there.
+#[test]
+fn critical_inputs_nest_leontief() {
+    let on = EconParams {
+        critical_inputs: true,
+        ..EconParams::default()
+    };
+    let t = TradeParams::default();
+    let mut a = sim_of(EconWorld::new(
+        small_world().into(),
+        EconParams::default(),
+        t.clone(),
+    ));
+    let mut b = sim_of(EconWorld::new(with_phi(1.0), on.clone(), t.clone()));
+    for tick in 0..120 {
+        a.step().unwrap();
+        b.step().unwrap();
+        assert_eq!(
+            dynamic_state(a.world()),
+            dynamic_state(b.world()),
+            "tick {tick}"
+        );
+    }
+
+    // ample traded stocks: none binds, so the weights change nothing
+    let ample = |mut w: EconWorld| {
+        let lay = w.layout().clone();
+        for (e, &account) in lay.accounts.enterprise.iter().enumerate() {
+            for k in (0..N_TRADED).filter(|&k| lay.coef[e][k] > 0.0) {
+                let held = w.ledger.goods(account, k);
+                w.ledger.create(account, k, held * 99.0);
+            }
+        }
+        w
+    };
+    let mut a = sim_of(ample(EconWorld::new(with_phi(1.0), on.clone(), t.clone())));
+    let mut b = sim_of(ample(EconWorld::new(with_phi(0.3), on, t)));
+    for tick in 0..12 {
+        a.step().unwrap();
+        b.step().unwrap();
+        assert_eq!(
+            dynamic_state(a.world()),
+            dynamic_state(b.world()),
+            "tick {tick}"
+        );
+    }
+}
+
+/// ADR 0578: with no stock of its traded inputs an enterprise produces nothing under Leontief;
+/// under S24 each input at phi cuts its capacity output by phi of its shortfall, so with every
+/// phi = 1/2 it keeps half its capacity and with phi = 0 all of it, and no input with phi < 1
+/// caps its labour at E1.
+#[test]
+fn non_critical_input_at_zero_keeps_output() {
+    let t = TradeParams::default();
+    let out = |inputs: Arc<EconInputs>, on: bool, empty: bool| {
+        let params = EconParams {
+            critical_inputs: on,
+            ..EconParams::default()
+        };
+        let mut w = EconWorld::new(inputs, params, t.clone());
+        let lay = w.layout().clone();
+        let e = (0..w.inputs().n_enterprises())
+            .find(|&e| (0..N_TRADED).any(|k| lay.coef[e][k] > 0.0))
+            .expect("an enterprise using a traded input");
+        let account = lay.accounts.enterprise[e];
+        for k in (0..N_TRADED).filter(|&k| lay.coef[e][k] > 0.0) {
+            let held = w.ledger.goods(account, k);
+            if empty {
+                w.ledger.destroy(account, k, held);
+            } else {
+                w.ledger.create(account, k, held * 99.0);
+            }
+        }
+        systems::cap_output(&mut w);
+        (w.scratch.produced[e], systems::input_output(&w, e))
+    };
+    let (cap, _) = out(small_world().into(), false, false);
+    assert!(cap > 0.0);
+    assert_eq!(out(small_world().into(), false, true), (0.0, 0.0));
+    assert_eq!(out(with_phi(1.0), true, true), (0.0, 0.0));
+    assert_eq!(out(with_phi(0.5), true, true), (0.5 * cap, f64::INFINITY));
+    assert_eq!(out(with_phi(0.0), true, true), (cap, f64::INFINITY));
+}
