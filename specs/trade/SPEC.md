@@ -661,9 +661,19 @@ by 0.12; a 3-month cut by 0.08 (0.10 under the adaptive rule). Built: the solver
 (`ceteris_calibrate::stability::storage_matrix_re`) (PR B); each stored market's loop
 `TradeParams::re_loop` at its policy (`cell_policies`, built once in the econ `Layout` and handed
 to the markets), carried by J (`MarketElasticity::j`, the run's price gains) and by the block map
-(`ceteris_calibrate::block`, states (sigma, n), whose single stored market is `M_RE`) (PR C). A
-run under the switch still reads block limits calibrated without it until the structural digest
-records the switch and the calibration is run under it with the pack's shocks (#962, #960).
+(`ceteris_calibrate::block`, states (sigma, n), whose single stored market is `M_RE`) (PR C).
+Wired (#962): `ceteris calibrate --pack DIR --re-storage` exports and calibrates under the
+approved storage values and the switch, sigma_g from the pack's `econ_supply_shocks` (absent
+goods NaN, so a stored good without one is refused) and P190; the export's `params.json` carries
+`re_storage_sigma` and `re_storage_normal_gain` only then, and the calibration's block map reads
+them. The structural digest encodes the switch, so the calibrated inputs set
+`EconInputs::re_storage` and `trade_params` carries it. A run turns it on with
+`--switch re_storage` (`section.re_storage`, built with the world): `ceteris run` refuses the
+switch on a pack calibrated without it and a pack calibrated under it without the switch, and the
+edit refuses a world built without it (`EditError::NotCalibratedUnder`). Switch-on test on the CI
+pack calibrated under it (`section_switches::re_storage_switches_on`, `scripts/pack-ci-re.sh`):
+under border x2 the stored goods' supply is 1.094 of base at tick 36 and their stocks 1.127,
+where the pack calibrated with `--storage` and the switch off draws them to 0.973 (supply 1.090).
 
 Per-market gain (ADR 0263). Each cell's gain is
 kappa1_cell = kappa1 min(1, J_ref / J_cell), J_ref = 2 m / kappa1 with m = P03d (start 0.5, so

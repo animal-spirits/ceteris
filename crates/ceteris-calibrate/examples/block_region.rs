@@ -23,7 +23,7 @@ fn main() {
         .next()
         .expect("growth output, or kappa_w for the limit scan");
     let tmp = tempfile::tempdir().expect("temporary directory");
-    export_pack(&pack, tmp.path(), false).expect("export");
+    export_pack(&pack, tmp.path(), ceteris_calibrate::StorageMode::Off).expect("export");
     let inp = io::load(tmp.path()).expect("inputs");
     let nu = write::read_border_nu(&pack, inp.n_goods()).expect("border friction");
     let inp = border::at_border_nu(&inp, &nu).expect("border friction");

@@ -350,7 +350,11 @@ accepted is that of the same inputs under the approved storage values, for the P
 values are set for (`TradeParams::with_storage`; `ceteris calibrate --pack DIR --storage` exports and calibrates under
 them): the inputs then record `storage`, `EconInputs::trade_params` turns storage on, and a run
 under storage-off parameters is refused like any other structural change (ADR 0356, the
-storage-on half of the RFC 0286 screen; `storage_calibration.rs`).
+storage-on half of the RFC 0286 screen; `storage_calibration.rs`). So is that digest under the
+storage values and the rational-expectations storage switch, sigma_g from the pack's
+`econ_supply_shocks` (`EconInputs::supply_shock_sigma`) and P190 (`ceteris calibrate --pack DIR
+--re-storage`): the inputs then also record `re_storage`, `trade_params` carries the switch, and a
+run without it is refused, as a run with it on inputs calibrated without it (ADR 0541; #962).
 
 ## State components
 

@@ -13,13 +13,13 @@
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
 //! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR [--from DIR]
-//! ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
+//! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
 //! ceteris calibrate stability [--storage] [FIXTURE_DIR]
 //! ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
 //!     [--base Y] [--shock Y]
 //! ceteris gravity [--pack DIR] [--write] [--out FILE]
 //! ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
-//! ceteris export --fixture|--pack DIR [--storage] --out DIR
+//! ceteris export --fixture|--pack DIR [--storage|--re-storage] --out DIR
 //! ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
 //!     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
 //!     [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] [--switch SECTION]... --out DIR
@@ -70,7 +70,11 @@
 //! `--no-border-fit` keeps the default instead, for comparisons, and reads no ICIO shares.
 //! `--storage` exports and calibrates under the approved storage values
 //! (`TradeParams::with_storage`): the tables' static digest records it, and a run of a pack
-//! holding them has storage on (RFC 0286 screen). `export --pack DIR --storage` writes the
+//! holding them has storage on (RFC 0286 screen). `--re-storage` does the same under the
+//! rational-expectations storage switch as well, sigma_g (P189) from the pack's
+//! `econ_supply_shocks` (RFC 0419 D7): the block limits are the switch's, and a run of a pack
+//! holding them needs `--switch re_storage`, which a pack calibrated without it refuses.
+//! `export --pack DIR --storage` writes the
 //! export such a calibration is solved from, the V1 reference's inputs.
 //! `--inputs DIR` calibrates an export directory at its own u* and border friction, its
 //! provinces serving as their own pack provinces, and needs `--out` (not `--no-border-fit`).
@@ -105,7 +109,7 @@ use std::sync::Arc;
 use ceteris_calibrate::steady::{Accel, Limits};
 use ceteris_calibrate::summary;
 use ceteris_calibrate::write as calibration;
-use ceteris_calibrate::{benchmark, border, epsilon, gravity};
+use ceteris_calibrate::{StorageMode, benchmark, border, epsilon, gravity};
 use ceteris_core::invariant::Violation;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
@@ -114,6 +118,7 @@ use ceteris_econ::equilibrium::Equilibrium;
 use ceteris_econ::export::{write_inputs, write_run};
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::history::{Format, run_recorded};
+use ceteris_econ::sections::RE_STORAGE;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_geo::graph::TransportParams;
@@ -140,13 +145,13 @@ const USAGE: &str = "usage:
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
   ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR [--from DIR]
-  ceteris calibrate --pack DIR [--no-border-fit] [--storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
+  ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
   ceteris calibrate stability [--storage] [FIXTURE_DIR]
   ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
     [--base YEAR] [--shock YEAR]
   ceteris gravity [--pack DIR] [--write] [--out FILE]
   ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
-  ceteris export --fixture|--pack DIR [--storage] --out DIR
+  ceteris export --fixture|--pack DIR [--storage|--re-storage] --out DIR
   ceteris ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
   ceteris effects FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
   ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR
@@ -201,7 +206,7 @@ struct Args {
     timing: bool,
     inject_halt: Option<u32>,
     anchor: Option<PriceAnchor>,
-    storage: bool,
+    storage: StorageMode,
     /// Sections switched on at tick 0 (`section.<name>`, ADR 0417).
     switches: Vec<String>,
     /// The arguments without `--out`, as a bundle records them.
@@ -227,7 +232,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let (mut history, mut history_every, mut history_format) = (false, None, None);
     let mut timing = false;
     let mut anchor = None;
-    let mut storage = false;
+    let mut storage = StorageMode::Off;
     let mut switches = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -251,7 +256,8 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
                 let name = args.next().ok_or("--price-anchor needs off, e1 or e3")?;
                 anchor = benchmark::price_anchor(&name)?;
             }
-            "--storage" => storage = true,
+            "--storage" => storage = StorageMode::On,
+            "--re-storage" => storage = StorageMode::Re,
             "--switch" => switches.push(args.next().ok_or("--switch needs a section name")?),
             "--history" => history = true,
             "--timing" => timing = true,
@@ -327,8 +333,8 @@ fn export(args: &Args) -> Result<(), String> {
         ceteris_calibrate::export_pack(dir, &args.out, args.storage)?;
         return notice(&args.source, &args.out);
     }
-    if args.storage {
-        return Err("--storage needs --pack".into());
+    if args.storage != StorageMode::Off {
+        return Err("--storage and --re-storage need --pack".into());
     }
     let inputs = args.source.load(false)?;
     let (params, trade) = (EconParams::default(), TradeParams::default());
@@ -460,9 +466,11 @@ fn replay(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 
 fn run_core(args: &Args) -> Result<(), RunFailure> {
     let ticks = args.ticks.ok_or("--ticks is required")?;
-    if args.storage {
+    if args.storage != StorageMode::Off {
         return Err(
-            "--storage belongs to export: a run takes storage from the pack's calibration".into(),
+            "--storage belongs to export, as --re-storage does: a run takes storage from the \
+             pack's calibration"
+                .into(),
         );
     }
     if args.history_every.is_some() && !args.history {
@@ -492,6 +500,27 @@ fn run_core(args: &Args) -> Result<(), RunFailure> {
              starts from its data state already"
                 .into(),
         );
+    }
+    // the storage switch starts the world under the calibration's block limits, so it pairs
+    // with a calibration under it, both ways (RFC 0419 D7)
+    match (
+        args.switches.iter().any(|s| s == RE_STORAGE),
+        inputs.re_storage,
+    ) {
+        (true, false) => {
+            return Err(
+                "--switch re_storage needs a pack calibrated under it (`calibrate --re-storage`)"
+                    .into(),
+            );
+        }
+        (false, true) => {
+            return Err(
+                "the pack is calibrated under the storage switch: run it with --switch \
+                 re_storage, or recalibrate without --re-storage"
+                    .into(),
+            );
+        }
+        _ => {}
     }
     let trade = TradeParams {
         anchor: args.anchor,
@@ -1236,7 +1265,7 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         return rho(args);
     }
     let (mut pack, mut inputs, mut out, mut fit_border) = (None, None, None, true);
-    let (mut storage, mut fit_epsilon, mut epsilon_on) = (false, false, true);
+    let (mut storage, mut fit_epsilon, mut epsilon_on) = (StorageMode::Off, false, true);
     let mut fit_cache = None;
     let mut epsilon_from: Option<PathBuf> = None;
     let mut fit_at: Option<f64> = None;
@@ -1270,7 +1299,8 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 ))
             }
             "--no-border-fit" => fit_border = false,
-            "--storage" => storage = true,
+            "--storage" => storage = StorageMode::On,
+            "--re-storage" => storage = StorageMode::Re,
             "--pack" => {
                 pack = Some(PathBuf::from(
                     args.next().ok_or("--pack needs a directory")?,
@@ -1313,7 +1343,9 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             (dir, Some(u_star), Some(pack_province), out, Some(pack))
         }
         (None, Some(_)) if !fit_border => return Err("--no-border-fit needs --pack".into()),
-        (None, Some(_)) if storage => return Err("--storage needs --pack".into()),
+        (None, Some(_)) if storage != StorageMode::Off => {
+            return Err("--storage and --re-storage need --pack".into());
+        }
         (None, Some(inputs)) => (inputs, None, None, out.ok_or("--inputs needs --out")?, None),
         _ => return Err("choose one input with --pack or --inputs".into()),
     };

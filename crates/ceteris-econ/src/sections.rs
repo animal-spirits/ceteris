@@ -1,7 +1,9 @@
 //! Section switches from a run (RFC 0373; ADRs 0417, 0418): a tick-0 module-switch edit
 //! `section.<name>` builds the section from the world's inputs and Section 17 defaults. Value 1
 //! switches it on, 0 is a no-op; a section already on stays as it is. Targets whose builder has
-//! not landed are unknown.
+//! not landed are unknown. `section.re_storage`, the rational-expectations storage switch, is
+//! built with the world, whose block limits are calibrated under it (RFC 0419 D7): a world
+//! from inputs calibrated under it has it on, and on any other world it is refused.
 
 use crate::edit::EditError;
 use crate::monetary::{Policy, Rule};
@@ -33,9 +35,16 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             Ok(())
         }
+        RE_STORAGE => match (on, w.trade().re_storage.is_some()) {
+            (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
+            _ => Ok(()),
+        },
         _ => Err(unknown()),
     }
 }
+
+/// The name of the storage switch's section (RFC 0419).
+pub const RE_STORAGE: &str = "re_storage";
 
 #[cfg(test)]
 mod tests {

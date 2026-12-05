@@ -892,6 +892,7 @@ fn fixture_with_storage() -> &'static (Inputs, Steady) {
             speculation: on.speculation.to_vec(),
             convenience: on.convenience.to_vec(),
             gain: on.storage_gain,
+            re: None,
         };
         let no_final_demand: Vec<bool> = (0..inp.n_goods())
             .map(|g| inp.traded[g] && (0..inp.n_countries()).all(|c| inp.omega[(c, g)] == 0.0))

@@ -32,6 +32,9 @@ pub enum EditError {
     QueryNeedsState,
     /// `op = mul` is accepted for parameters and non-tariff barriers only (RFC 0358).
     MulNotSupported(String),
+    /// A section whose calibration is computed under it (RFC 0419 D7) on inputs calibrated
+    /// without it.
+    NotCalibratedUnder(String),
 }
 
 impl fmt::Display for EditError {
@@ -49,6 +52,9 @@ impl fmt::Display for EditError {
             Self::Query(e) => e.fmt(f),
             Self::QueryNeedsState => write!(f, "edit: only state edits select by query"),
             Self::MulNotSupported(t) => write!(f, "edit: `{t}` does not take a multiply edit"),
+            Self::NotCalibratedUnder(t) => {
+                write!(f, "edit: `{t}` needs inputs calibrated under it")
+            }
         }
     }
 }

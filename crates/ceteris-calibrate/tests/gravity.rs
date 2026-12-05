@@ -683,7 +683,7 @@ fn s05_costs_match_the_rust_crossing_legs() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
-    ceteris_calibrate::export_pack(&pack, tmp.path(), false).unwrap();
+    ceteris_calibrate::export_pack(&pack, tmp.path(), ceteris_calibrate::StorageMode::Off).unwrap();
     let (legs, nodes, edges) = (
         table(&tmp.path().join("legs.arrow")),
         table(&pack.join("nodes.arrow")),

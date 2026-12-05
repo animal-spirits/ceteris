@@ -1113,6 +1113,8 @@ pub fn structural_digest(inputs: &EconInputs, params: &EconParams, trade: &Trade
             speculation: trade.speculation.clone(),
             convenience: trade.convenience.clone(),
             storage_gain: trade.storage_gain,
+            // the block limits are computed under the storage switch (RFC 0419 D7)
+            re_storage: trade.re_storage.clone(),
             ..TradeParams::default()
         },
     )
@@ -5285,19 +5287,17 @@ mod tests {
     fn stored(e: f64, re: bool) -> (EconInputs, TradeParams) {
         let mut inp = small_world();
         inp.storage = true;
+        // the elasticities below stand for a calibration under the switch (RFC 0419 D7)
+        inp.re_storage = re;
+        inp.supply_shock_sigma = Some(vec![0.0727; N_GOODS]);
         let n = inp.n_provinces() * inp.n_goods();
         inp.market_elasticity = Some(MarketElasticity {
             demand: vec![e; n],
             supply: vec![1.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
         });
-        let trade = TradeParams {
-            re_storage: re.then(|| ReStorage {
-                sigma: vec![0.0727; N_GOODS],
-                normal_gain: ReStorage::NORMAL_GAIN,
-            }),
-            ..inp.trade_params()
-        };
+        let trade = inp.trade_params();
+        assert_eq!(trade.re_storage.is_some(), re);
         (inp, trade)
     }
 
@@ -5306,12 +5306,10 @@ mod tests {
     /// quo's; the goldens, unchanged, show the run is.
     #[test]
     fn re_storage_off_equals_status_quo() {
-        let (inp, off) = stored(0.6, false);
-        let (_, on) = stored(0.6, true);
-        assert_eq!(off, inp.trade_params());
-        let inputs = Arc::new(inp);
-        let w_off = EconWorld::new(Arc::clone(&inputs), EconParams::default(), off.clone());
-        let w_on = EconWorld::new(inputs, EconParams::default(), on.clone());
+        let (inp_off, off) = stored(0.6, false);
+        let (inp_on, on) = stored(0.6, true);
+        let w_off = EconWorld::new(Arc::new(inp_off), EconParams::default(), off.clone());
+        let w_on = EconWorld::new(Arc::new(inp_on), EconParams::default(), on.clone());
         assert!(w_off.markets.re.is_none());
         assert_ne!(w_on.digest, w_off.digest);
         let mut e = Encoder::default();

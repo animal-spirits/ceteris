@@ -7,8 +7,8 @@ use std::sync::Arc;
 use ceteris_core::rows::Rows;
 use ceteris_core::snapshot::{Encoder, Hash, state_hash};
 use ceteris_trade::{
-    BulkLegs, GoodLegs, Goods, Leg, LegSet, LegTaus, Network, PairDistance, ReLoop, TradeParams,
-    Wedges,
+    BulkLegs, GoodLegs, Goods, Leg, LegSet, LegTaus, Network, PairDistance, ReLoop, ReStorage,
+    TradeParams, Wedges,
 };
 
 use crate::calibration::Steady;
@@ -256,6 +256,15 @@ pub struct EconInputs {
     /// (`TradeParams::with_storage`, RFC 0286 screen), which its static digest records;
     /// [`EconInputs::trade_params`] then turns storage on. False uncalibrated.
     pub storage: bool,
+    /// Whether the calibration was solved under the rational-expectations storage switch (RFC
+    /// 0419, ADR 0541) as well as the approved storage values, which its static digest records;
+    /// [`EconInputs::trade_params`] then turns the switch on, at [`Self::supply_shock_sigma`].
+    /// False uncalibrated.
+    pub re_storage: bool,
+    /// P189 per good, the supply-shock size the switch solves its policies at (ADR 0536), from
+    /// the pack's `econ_supply_shocks` table, NaN for a good it has no row for; `None` where the
+    /// pack has no table (the fixture, packs before #960).
+    pub supply_shock_sigma: Option<Vec<f64>>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -283,7 +292,20 @@ impl EconInputs {
         let default = default.for_goods(self.goods.clone());
         TradeParams {
             border_nu: self.border_nu.clone().unwrap_or(default.border_nu),
+            re_storage: self.re_storage.then(|| self.re_storage_params()),
             ..default
+        }
+    }
+
+    /// The switch's parameters at these inputs' P189 (ADR 0536) and P190's value: a good with no
+    /// sigma has NaN, which `TradeParams::check_storage` refuses at a stored good.
+    pub fn re_storage_params(&self) -> ReStorage {
+        ReStorage {
+            sigma: self
+                .supply_shock_sigma
+                .clone()
+                .unwrap_or_else(|| vec![f64::NAN; self.n_goods()]),
+            normal_gain: ReStorage::NORMAL_GAIN,
         }
     }
 
@@ -873,6 +895,9 @@ impl EconInputs {
             steady: _,
             // the default trade parameters it picks; the world digests the trade parameters
             storage: _,
+            re_storage: _,
+            // read by the switch only, whose digest encodes it
+            supply_shock_sigma: _,
             fitted: _,
             border_nu,
             market_elasticity,

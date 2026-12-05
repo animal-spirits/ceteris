@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: the rational-expectations storage switch from a run (RFC 0419 D7, ADR 0541, #962)
+
+- `ceteris calibrate --pack DIR --re-storage` (and `export --pack DIR --re-storage`) export and calibrate under the approved storage values and the switch, sigma_g (P189) from the pack's `econ_supply_shocks` and g_n (P190). The export's `params.json` adds `re_storage_sigma` and `re_storage_normal_gain` under the switch only, so exports without it are unchanged; the calibration's block limits are computed under the switch, and the structural digest now encodes it.
+- `ceteris run --switch re_storage` (`section.re_storage`) runs a pack calibrated under the switch; a run refuses the switch on a pack calibrated without it, and a pack calibrated under it without the switch. `scripts/pack-ci-re.sh` calibrates the CI pack under the switch and runs its switch-on test (border x2: the stored goods' stocks 1.127 of base at tick 36, 0.973 with the switch off). Runs, goldens and digests without the switch are unchanged.
+
 ### BEHAVIOUR: the wage floor with frictions on (RFC 0429, ADRs 0569, 0570, #997)
 
 - With frictions on, the new wage is the larger of ADR 0019's step and the floor z w0 P / P0 that #996 gave the frictionless wage, applied after the wage clip and the downward rigidity; a rise to the floor is not clipped. Where it binds the province takes unemployment above u*. On the fixture with one province's A cut to a fifth the frictions-on run now reaches the reference's floor root (1.3e-5 at 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none binds are unchanged.

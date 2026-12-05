@@ -19,7 +19,7 @@ fn main() {
     };
     let (pack, cache) = (PathBuf::from(pack), PathBuf::from(cache));
     let tmp = tempfile::tempdir().unwrap();
-    export_pack(&pack, tmp.path(), false).unwrap();
+    export_pack(&pack, tmp.path(), ceteris_calibrate::StorageMode::Off).unwrap();
     let inp = reference_io::load(tmp.path()).unwrap();
     let n_traded = inp.traded.iter().filter(|&&t| t).count();
     let theta = &inp.theta_class[..n_traded];

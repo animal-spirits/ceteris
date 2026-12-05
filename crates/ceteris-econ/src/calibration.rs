@@ -170,22 +170,34 @@ impl EconInputs {
         let want = digest(&TradeParams::default().for_goods(self.goods.clone()));
         let found = calibrated_digest(&ent_table)?;
         // a calibration solved under the approved storage values runs with storage on (RFC 0286
-        // screen), and one solved at the fitted good-2 theta runs at it (#667); its digest says
-        // which
+        // screen), one solved under the rational-expectations storage switch as well runs with
+        // it (ADR 0541), and one solved at the fitted good-2 theta runs at it (#667); its digest
+        // says which
         let p2 = self.goods == Goods::p2();
-        let (fitted, storage) = [(false, true), (true, false), (true, true)]
-            .into_iter()
-            .find(|&(f, s)| {
-                p2 && found == {
-                    let base = if f {
-                        TradeParams::fitted()
-                    } else {
-                        TradeParams::default()
-                    };
-                    digest(&if s { base.with_storage() } else { base })
-                }
-            })
-            .unwrap_or((false, false));
+        let re = self.re_storage_params();
+        let (fitted, storage, re_storage) = [
+            (false, true, false),
+            (true, false, false),
+            (true, true, false),
+            (false, true, true),
+            (true, true, true),
+        ]
+        .into_iter()
+        .find(|&(f, s, r)| {
+            p2 && found == {
+                let base = if f {
+                    TradeParams::fitted()
+                } else {
+                    TradeParams::default()
+                };
+                let base = if s { base.with_storage() } else { base };
+                digest(&TradeParams {
+                    re_storage: r.then(|| re.clone()),
+                    ..base
+                })
+            }
+        })
+        .unwrap_or((false, false, false));
         if found != want && !fitted && !storage {
             return Err(err(format!(
                 "the calibration in {} belongs to other inputs (static digest {found}, these \
@@ -354,6 +366,7 @@ impl EconInputs {
         self.provinces.gamma = Rows::from_flat(gamma, ng);
         self.border_nu = Some(border_nu);
         self.storage = storage;
+        self.re_storage = re_storage;
         self.fitted = fitted;
         self.market_elasticity = Some(market_elasticity);
         self.steady = Some(std::sync::Arc::new(Steady {
