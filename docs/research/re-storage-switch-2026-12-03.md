@@ -197,7 +197,29 @@ concave log in the residuals, more of it the longer the window. RFC 0424 measure
 Gouel and Legrand's four crops in calories about a least-squares line in levels, uses that trend
 for every good, starts each window at the source's first year (1961 at the earliest), reports
 first differences as robustness, and has the build compute Gouel and Legrand's own measure on
-their 1961 to 2006 sample against 0.021. Values from the next owner-side build go here.
+their 1961 to 2006 sample against 0.021.
+
+**Owner-side build under RFC 0424 (#962, #978, 2026-12-04).** `pack build --econ-only` at main
+56c7a980 on the 2000 pack, sources as pinned **[measured]**:
+
+| Good | Window | Annual sd, about a line in levels | First differences / sqrt(2) | sigma per tick |
+| --- | --- | --- | --- | --- |
+| 0 Agriculture (four crops, kcal) | 1961 to 1999 | 0.0310 | 0.0305 | 0.1074 |
+| 1 Crude oil, gas, refined fuels | 1980 to 1999 | 0.0271 | 0.0154 | 0.0938 |
+| 2 Coal and other mining | 1980 to 1999 | 0.0468 | 0.0156 | 0.1621 |
+| 5 Chemicals and metals | 1961 to 1999 | 0.0996 | 0.0310 | 0.3452 |
+
+Gouel and Legrand's own measure on good 0's series over 1961 to 2006: **0.0217 against their
+0.021**: the series reproduces the literature value under their measure and sample. The pack's
+own figure, the RFC 0424 measure on 1961 to 1999, is 0.0310, 1.48 times 0.021 (1.55 at the first
+build, 0.0325); what remains is the difference between the two measures and windows, not the
+series. For good 0 the two estimators
+agree (0.0310 and 0.0305). For goods 1, 2 and 5 the line in levels gives two to three times the
+first-difference figure; good 5 most (0.0996 against 0.0310, sigma 0.3452 a tick against 0.1333 at
+the first build), where metals output over 1961 to 1999 grew faster than a line, so the line in
+levels leaves curvature in the residuals, the mirror of what the line in logs did to crops.
+Recorded, not tuned: RFC 0424 D2 fixes one trend for all four goods, and the switch is off by
+default.
 
 DS140 files pinned (S3 copies of the files behind the USGS page; latest release of each on
 2026-12-03): aluminum, iron and steel, lead, zinc 2021; copper 2020; nickel 2019.

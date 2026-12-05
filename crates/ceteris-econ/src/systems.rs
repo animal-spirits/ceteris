@@ -1166,7 +1166,6 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         });
     let (pipeline, lead) = (&w.pipeline, &sc.lead);
     let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
-    let credit = w.trade.anchor.is_some_and(|a| a.e3);
     let employment = &w.employment;
     sc.ent_order
         .par_chunks_mut(ng)
@@ -1206,17 +1205,6 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 } else {
                     zero
                 };
-            }
-            // E3 package: traded input spending within cash plus a credit line of one loss cap (P148)
-            if credit {
-                let cost: T = spend[..nt].iter().copied().sum();
-                let cap = T::cst(to_numeraire(lay.ent_loss_cap[e]));
-                let budget = (money_of(acc.enterprise[e]) + cap).max(zero);
-                if cost.value() > budget.value() {
-                    let s = budget / cost;
-                    orders[..nt].iter_mut().for_each(|o| *o = *o * s);
-                    spend[..nt].iter_mut().for_each(|x| *x = *x * s);
-                }
             }
         });
     // local goods: demand at the province market, in pop then enterprise order

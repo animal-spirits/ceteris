@@ -170,7 +170,8 @@ pub enum Col {
     U32(Vec<u32>),
     U64(Vec<u64>),
     B(Vec<bool>),
-    S(Vec<String>),
+    /// Text, where a null (`price_level_basis` of a non-PWT economy) is kept as null.
+    S(Vec<Option<String>>),
 }
 
 impl Col {
@@ -263,9 +264,12 @@ impl Table {
         }
     }
 
-    fn strings(&self, name: &str) -> Result<&Vec<String>, String> {
+    fn strings(&self, name: &str) -> Result<Vec<String>, String> {
         match self.col(name)? {
-            Col::S(v) => Ok(v),
+            Col::S(v) => v
+                .iter()
+                .map(|s| s.clone().ok_or(format!("{name}: null value")))
+                .collect(),
             _ => Err(format!("{name} is not a string")),
         }
     }
@@ -338,7 +342,7 @@ pub fn read(path: &Path) -> Result<Table, String> {
     for batch in reader {
         let batch = batch.map_err(|e| fail(&e))?;
         for (col, a) in t.cols.iter_mut().zip(batch.columns()) {
-            if a.null_count() > 0 {
+            if a.null_count() > 0 && !matches!(col, Col::S(_)) {
                 return Err(fail(&"null value"));
             }
             match col {
@@ -347,7 +351,7 @@ pub fn read(path: &Path) -> Result<Table, String> {
                 Col::U32(v) => v.extend(a.as_primitive::<UInt32Type>().values()),
                 Col::U64(v) => v.extend(a.as_primitive::<UInt64Type>().values()),
                 Col::B(v) => v.extend(a.as_boolean().iter().flatten()),
-                Col::S(v) => v.extend(a.as_string::<i32>().iter().flatten().map(str::to_owned)),
+                Col::S(v) => v.extend(a.as_string::<i32>().iter().map(|s| s.map(str::to_owned))),
             }
         }
     }
@@ -475,7 +479,7 @@ fn aggregate(
                 } else {
                     match rule {
                         Rule::First => v[first].clone(),
-                        Rule::Const(c) => c.clone(),
+                        Rule::Const(c) => Some(c.clone()),
                         _ => return Err(format!("{name}.{}: rule does not fit text", t.names[i])),
                     }
                 }),
@@ -817,10 +821,10 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     kept_countries.append(&one_row(
         &["code", "name", "sovereign", "sovereign_name", "colour"],
         vec![
-            Col::S(vec![config.row.clone()]),
-            Col::S(vec!["Rest of world".into()]),
-            Col::S(vec![config.row.clone()]),
-            Col::S(vec!["Rest of world".into()]),
+            Col::S(vec![Some(config.row.clone())]),
+            Col::S(vec![Some("Rest of world".into())]),
+            Col::S(vec![Some(config.row.clone())]),
+            Col::S(vec![Some("Rest of world".into())]),
             Col::U8(vec![0]),
         ],
     ))?;
@@ -880,7 +884,7 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
                 Col::U32(vec![row_province]),
                 Col::F(vec![centre.0]),
                 Col::F(vec![centre.1]),
-                Col::S(vec![label.into()]),
+                Col::S(vec![Some(label.into())]),
                 Col::U32(vec![NONE]),
             ],
         )
@@ -960,7 +964,7 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         if v.len() != new_codes.len() + 1 {
             return Err("the rest-of-world row is missing: every country is kept".into());
         }
-        v[new_codes.len()] = config.row.clone();
+        v[new_codes.len()] = Some(config.row.clone());
     }
     tables.push(("econ_countries.arrow", c));
     tables.push((
@@ -992,7 +996,7 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         one_row(&[], vec![]).with(&[
             (
                 "code",
-                Col::S(members.iter().map(|&i| codes[i].clone()).collect()),
+                Col::S(members.iter().map(|&i| Some(codes[i].clone())).collect()),
             ),
             ("gdp", Col::F(members.iter().map(|&i| gdp[i]).collect())),
         ]),

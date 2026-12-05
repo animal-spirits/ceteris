@@ -7,6 +7,11 @@
 - `ceteris calibrate --pack DIR --re-storage` (and `export --pack DIR --re-storage`) export and calibrate under the approved storage values and the switch, sigma_g (P189) from the pack's `econ_supply_shocks` and g_n (P190). The export's `params.json` adds `re_storage_sigma` and `re_storage_normal_gain` under the switch only, so exports without it are unchanged; the calibration's block limits are computed under the switch, and the structural digest now encodes it.
 - `ceteris run --switch re_storage` (`section.re_storage`) runs a pack calibrated under the switch; a run refuses the switch on a pack calibrated without it, and a pack calibrated under it without the switch. `scripts/pack-ci-re.sh` calibrates the CI pack under the switch and runs its switch-on test (border x2: the stored goods' stocks 1.127 of base at tick 36, 0.973 with the switch off). Runs, goldens and digests without the switch are unchanged.
 
+### BEHAVIOUR: E3 without the credit line on traded input orders (RFC 0430, ADR 0571, #999)
+
+- Under `PriceAnchor::e3` an enterprise's traded input orders are no longer scaled down to its cash plus one loss cap (ADR 0344's line, withdrawn); pay on sales and the chained anchor index stay. On the 2000 pack at border x1.1 the line stopped import-dependent provinces for good (Malta first: output swung period 2 and stopped at 0 by tick 53), their cells then climbed without bound, and the run overflowed the ledger; before the wage floors it gave EU27 welfare -2317.6% and a G3 correlation of -0.653 (#942). Without it x1.1 settles: G3 0 wrong of 80, median 1.161, correlation 0.985; EU27 -2.151%, JPN -0.486%. The fixture's x10 ensemble keeps 31 of 32, as on main. Runs with the anchor off or E1 are unchanged bit for bit.
+- `base_scorability_is_reported_per_price_rule` asserts a stationary base under E3 too: the E3 base on the 2000 pack settles (7.4e-8).
+
 ### BEHAVIOUR: the wage floor with frictions on (RFC 0429, ADRs 0569, 0570, #997)
 
 - With frictions on, the new wage is the larger of ADR 0019's step and the floor z w0 P / P0 that #996 gave the frictionless wage, applied after the wage clip and the downward rigidity; a rise to the floor is not clipped. Where it binds the province takes unemployment above u*. On the fixture with one province's A cut to a fifth the frictions-on run now reaches the reference's floor root (1.3e-5 at 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none binds are unchanged.
@@ -16,6 +21,12 @@
 
 - `Ledger::tally` (the per-tick net of the tracked flows: wages, dividends, rebates) was summed with plain `+=` in `i64`, so in release a tally past `i64` wrapped silently while a balance past its range panicked. Every tally update is now checked and panics with "tally overflow"; where values fit, every bit is as before. Found by the Kani harness `tally_out_of_range_panics`.
 - Kani bounded model checks of the money identities in `ceteris-core`'s ledger (`#[cfg(kani)]`, run by `scripts/kani.sh`): `moved` is exact within the account kind's range and panics outside it; transfers among narrow and wide accounts keep the balances summing to zero, each balance at its credits less debits, and the tally at the tracked net; the tally is exact where it fits `i64` and panics where it does not. Each harness fails on a planted violation.
+
+### Changed: the CI pack regenerated at main, with the supply-shock table (#962, #978)
+
+- `tests/fixtures/pack-ci` cut again by `ceteris pack subset` from the 2000 pack's econ tables rebuilt at main: it now carries `econ_supply_shocks.arrow` (sigma_g of P189, which the RE storage switch reads), and its econ tables follow the pack build as it stands (`econ_countries` region and `price_level_basis`, `econ_goods` thetas, `econ_provinces` sector value added, the rest-of-world centroid). `tests/golden/pack-ci.txt` reblessed; `p2-pack.txt` moves on `econ_supply_shocks.arrow` only.
+- `pack subset` keeps nulls in text columns (`price_level_basis` is null for a non-PWT economy) and still refuses them elsewhere; `price_level_basis` takes the `first` rule.
+- P189 and the RE storage study record the RFC 0424 values: sigma 0.1074, 0.0938, 0.1621, 0.3452 a tick for goods 0, 1, 2, 5; Gouel and Legrand's measure on good 0's series 0.0217 against their 0.021.
 
 ### Decided: which Human Mortality Database series the pack reads (RFC 0425, ADRs 0559 to 0561, #502)
 
