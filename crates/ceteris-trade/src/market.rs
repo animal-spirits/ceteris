@@ -428,8 +428,9 @@ impl<T: Real> Markets<T> {
     /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
     /// all markets, in cell order. `nominal` is kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency, per province. No pi^e.
     /// `cap` caps a_o per cell and `good_cap` kappa_b per good at their stability limits (ADRs
-    /// 0562, 0563), infinite where there is none. A market with no volume (D + b + Q = 0) keeps
-    /// its price (ADR 0564): no term has information about it.
+    /// 0562, 0563), infinite where there is none. `stock_gain` is kappa2_cell of each market,
+    /// at its a_o (ADR 0573) and its block's stock limit (ADR 0574). A market with no volume
+    /// (D + b + Q = 0) keeps its price (ADR 0564): no term has information about it.
     pub fn reprice_anchored(
         &mut self,
         p: &TradeParams,
@@ -437,7 +438,9 @@ impl<T: Real> Markets<T> {
         nominal: &[T],
         cap: &[f64],
         good_cap: &[f64],
+        stock_gain: &[f64],
     ) {
+        assert_eq!(stock_gain.len(), self.price.len());
         let floor = self.floors();
         let ng = self.n_goods;
         let n = self.price.len();
@@ -491,7 +494,7 @@ impl<T: Real> Markets<T> {
             if p.coverage[g] > 0.0 && !p.stores(g) {
                 let target = T::cst(p.coverage[g]) * self.demand[i];
                 gap = gap
-                    - T::cst(p.kappa2) * (self.inventory[i] - target)
+                    - T::cst(stock_gain[i]) * (self.inventory[i] - target)
                         / target.max(T::cst(floor[g]));
             }
             let c_max = p.c_max;
@@ -767,6 +770,7 @@ mod tests {
                 &[x[6]],
                 &vec![f64::INFINITY; n],
                 &[f64::INFINITY; N_GOODS],
+                &vec![p.kappa2; n],
             );
         } else {
             m.reprice(
@@ -1109,8 +1113,45 @@ mod tests {
         good: &[f64],
     ) -> Vec<f64> {
         let mut m = anchored_pair(idle);
-        m.reprice_anchored(&rule(), a, &[0.001, -0.002], cap, good);
+        let stock = [rule().kappa2; 2 * N_GOODS];
+        m.reprice_anchored(&rule(), a, &[0.001, -0.002], cap, good, &stock);
         m.price
+    }
+
+    /// ADR 0573: the money-anchored rule reads each market's own stock gain kappa2_cell; a
+    /// market at stock gain k moves as under a uniform kappa2 k, bit for bit, and the others
+    /// keep theirs.
+    #[test]
+    fn anchored_stock_term_reads_each_markets_gain() {
+        let n = 2 * N_GOODS;
+        let (open, open_g) = (vec![f64::INFINITY; n], [f64::INFINITY; N_GOODS]);
+        let base = TradeParams {
+            kappa2: 0.04,
+            ..rule()
+        };
+        let lower = TradeParams {
+            kappa2: 0.01,
+            ..rule()
+        };
+        // Stocks just above target, so the stock term moves the price without the gap's clip.
+        let at = |p: &TradeParams, stock: &[f64]| {
+            let mut m = anchored_pair(None);
+            for i in 0..n {
+                m.inventory[i] = 1.05 * p.coverage[i % N_GOODS] * m.demand[i];
+            }
+            m.reprice_anchored(p, &anchor(), &[0.001, -0.002], &open, &open_g, stock);
+            m.price
+        };
+        let uniform = |p: &TradeParams| at(p, &[p.kappa2; 2 * N_GOODS]);
+        let (high, low) = (uniform(&base), uniform(&lower));
+        let mut stock = [base.kappa2; 2 * N_GOODS];
+        stock[G] = lower.kappa2;
+        let mixed = at(&base, &stock);
+        assert_ne!(high[G], low[G]);
+        assert_eq!(mixed[G], low[G]);
+        for i in (0..n).filter(|&i| i != G) {
+            assert_eq!(mixed[i], high[i], "market {i}");
+        }
     }
 
     /// ADRs 0562, 0563: a cap below an anchored gain acts as that gain, bit for bit; a cap

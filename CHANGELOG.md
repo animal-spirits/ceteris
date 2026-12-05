@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: the stock term's block limit for both price rules (RFC 0432, ADRs 0573 to 0575, #908)
+
+- Calibration format 11 adds the block stock limit K_b for each cell, for the stock-flow and the money-anchored rule, default mode and frictionless (`stock_limit_*`, `anchored_stock_limit_*` in `econ_calib_cells.arrow`). A run caps each market's inventory gain at min(kappa2, m L2_cell, m K_b); the money-anchored rule's stock term now reads that per-market gain at the cell's capped origin gain instead of one uniform kappa2. Older calibrations are refused: recalibrate. kappa2 is 0 by default (ADR 0508), so runs and goldens at the defaults are unchanged.
+- On the CI pack the Chinese fuel block mode is gone with kappa2 on: the radius at kappa2 0.05 and 0.1 reads 1.0005 and 0.9994 (stock-flow, was 1.160 at 0.1) and 1.0001 and 0.9990 (E3, was 1.0146 at 0.05), each within its resolution of 1.
+- `tests/golden/p2-fixture/calibration` is re-blessed at format 11: every column is as before (pack compare) and the four stock-limit columns are added; the p2 goldens do not move.
+
 ### Changed: the stability radius over 600 ticks, with its resolution (RFC 0431, ADR 0572, #1013)
 
 - `stability_radius_of_the_switch_set` measures the radius over at most 600 ticks and prints its resolution, the standard error of the mean log growth of the 40-tick windows of the second half, on the `stability radius:` line (`resolution x/ 1.0008`). The per-tick growth line is replaced by 40-tick window means. Ablations and the tick-length check stay at 120 ticks. On the CI pack E3 reads 1.0004 x/ 1.0008 and off 0.9996 x/ 1.0009; the 120-tick window could not tell 0.998 from 1.002 (#1012).

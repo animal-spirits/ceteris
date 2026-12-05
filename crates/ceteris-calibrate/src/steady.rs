@@ -322,6 +322,11 @@ pub struct Steady {
     /// in the default mode and frictionless, infinite for a block within its margin and outside
     /// every block.
     pub block_limit: [Mat; 2],
+    /// (P, G) the stock limit K_b of each market's coupled block (ADR 0574,
+    /// [`crate::block::stock_limits`]), `[rule][mode]`: the stock-flow rule and the
+    /// money-anchored rule (ADR 0575) at the default anchor parameters, each in the default mode
+    /// and frictionless; infinite where no block caps.
+    pub stock_limit: [[Mat; 2]; 2],
     /// SLOTS + 1 matrices (P, G): units arriving per unit spent, by arrival slot.
     pub arrive: Vec<Mat>,
     pub weights: Weights,
@@ -2451,6 +2456,9 @@ pub fn calibrate_from(
             Mat::filled(n_p, n_g, f64::INFINITY),
             Mat::filled(n_p, n_g, f64::INFINITY),
         ],
+        stock_limit: std::array::from_fn(|_| {
+            std::array::from_fn(|_| Mat::filled(n_p, n_g, f64::INFINITY))
+        }),
         arrive,
         weights,
         rebate,
@@ -2479,9 +2487,27 @@ pub fn calibrate_from(
         ent_pipeline,
         info,
     };
-    let [default, frictionless] = [EconParams::default(), EconParams::frictionless()]
+    let modes = [EconParams::default(), EconParams::frictionless()];
+    let [default, frictionless] = modes
+        .clone()
         .map(|params| block::limits(&m, &src, &steady, s_l, &params, &trade));
     steady.block_limit = [default?, frictionless?];
+    // each rule's stock limit at its run gains under each mode's block limit (ADRs 0574, 0575)
+    let anchor = ceteris_trade::PriceAnchor::default();
+    for (rule, anchor) in [None, Some(&anchor)].into_iter().enumerate() {
+        for (mode, params) in modes.iter().enumerate() {
+            steady.stock_limit[rule][mode] = block::stock_limits(
+                &m,
+                &src,
+                &steady,
+                s_l,
+                params,
+                &trade,
+                &steady.block_limit[mode],
+                anchor,
+            );
+        }
+    }
     Ok(steady)
 }
 

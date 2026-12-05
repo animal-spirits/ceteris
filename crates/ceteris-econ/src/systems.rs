@@ -2288,6 +2288,7 @@ pub fn reprice(w: &mut EconWorld) {
             &nominal,
             &lay.anchor_gain_cap,
             &lay.good_gain_cap,
+            &lay.inventory_gain,
         );
         w.update_expectation();
         return;

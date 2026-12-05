@@ -1144,10 +1144,11 @@ pub fn price_gains(
 }
 
 /// kappa2_cell of every cell (trade SPEC, Per-market inventory gain): kappa2 capped at the share
-/// P03d of the cell's kappa2 limit at its price gain kappa1_cell ([`price_gains`]), E and eps
-/// from the calibration's market elasticities at the run's eta
-/// ([`MarketElasticity::inventory_gain`]); kappa2 in every cell of inputs without a
-/// calibration, as kappa1 is.
+/// P03d of the cell's kappa2 limit at its price gain, kappa1_cell ([`price_gains`]) or under
+/// the money-anchored rule its origin gain a_o at its cap ([`anchor_gain_caps`], ADR 0573), and
+/// of its block's stock limit (ADR 0574), E and eps from the calibration's market elasticities
+/// at the run's eta ([`MarketElasticity::inventory_gain`]); kappa2 in every cell of inputs
+/// without a calibration, as kappa1 is.
 pub fn inventory_gains(
     inp: &EconInputs,
     params: &EconParams,
@@ -1155,12 +1156,25 @@ pub fn inventory_gains(
     re: Option<&[Option<CellPolicy>]>,
 ) -> Vec<f64> {
     assert_eq!(re.is_some(), trade.re_storage.is_some());
-    let n = inp.n_provinces() * inp.n_goods();
+    let (ng, traded) = (inp.n_goods(), inp.goods.traded);
+    let n = inp.n_provinces() * ng;
     match &inp.market_elasticity {
         Some(m) => (0..n)
             .map(|i| {
-                let k1 = m.price_gain(i, params, trade, cell_loop(trade, re, i));
-                m.inventory_gain(i, k1, params, trade)
+                let lp = cell_loop(trade, re, i);
+                let k1 = match &trade.anchor {
+                    None => m.price_gain(i, params, trade, lp),
+                    Some(a) => {
+                        let g = i % ng;
+                        let raw = if g < traded {
+                            a.kappa_r_traded / (trade.theta[g] + 1.0)
+                        } else {
+                            a.kappa_r_local
+                        };
+                        raw.min(m.gain_cap(i, params, trade, lp))
+                    }
+                };
+                m.inventory_gain(i, k1, trade.anchor.is_some(), params, trade)
             })
             .collect(),
         None => vec![trade.kappa2; n],
@@ -5295,6 +5309,7 @@ mod tests {
             demand: vec![e; n],
             supply: vec![1.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let trade = inp.trade_params();
         assert_eq!(trade.re_storage.is_some(), re);
@@ -5504,6 +5519,7 @@ mod tests {
             demand,
             supply,
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         assert_ne!(digest(&inputs, &trade), digest(&inputs, &other_share));
         let default = price_gains(&inputs, &EconParams::default(), &trade, None);
@@ -5546,6 +5562,7 @@ mod tests {
             demand: vec![0.6; n],
             supply: vec![2.61; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         assert!(
             inventory_gains(&inputs, &params, &TradeParams::default(), None)
@@ -5599,6 +5616,7 @@ mod tests {
             demand,
             supply,
             limit: [default, frictionless],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let gain =
             |params: &EconParams, trade: &TradeParams| price_gains(&inputs, params, trade, None);
@@ -5670,6 +5688,7 @@ mod tests {
             demand: vec![1.0; n],
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let mut trade = TradeParams::default();
         trade.speculation[5] = 5.714;
@@ -5685,6 +5704,7 @@ mod tests {
             demand: vec![1.0; n],
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let params = EconParams {
             sigma_demand: EconParams::default().sigma_demand + 0.5,

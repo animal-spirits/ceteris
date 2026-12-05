@@ -722,9 +722,13 @@ at the cell's capped origin gain a_o in place of kappa1_cell (ADR 0573): its sin
 the one above with kappa1 replaced by the cell's own gain, a_o (1 - w_o) + kappa_b w_o (1 - W_g)
 with w_o its weight in lbar_g, which is a_o for a cell of small weight. Both rules also cap
 kappa2_cell at the share m of the block stock limit below (ADRs 0574, 0575): kappa2_cell =
-min(kappa2, m L2_cell, m K_b). Not built yet (#908); kappa2 is 0 by default (ADR 0508). On the CI
-pack (RFC 0432) the per-market cap alone leaves a same-sign mode in Chinese fuel, the country's
-block, from K between 0.05 and 0.1 (stock-flow) and between 0.02 and 0.05 (E3).
+min(kappa2, m L2_cell, m K_b) (`MarketElasticity::inventory_gain`, `stock`); kappa2 is 0 by
+default (ADR 0508). On the CI pack (RFC 0432) the per-market cap alone leaves a same-sign mode in
+Chinese fuel, the country's block, from K between 0.05 and 0.1 (stock-flow) and between 0.02 and
+0.05 (E3). With the block cap (#908, calibration format 11 at main 518f34a, 2026-12-05) that mode
+is gone: the radius at kappa2 0.05 and 0.1 is 1.0005 and 0.9994 (stock-flow) and 1.0001 and
+0.9990 (E3), each within its resolution of 1 and the slow local mode of Latvia and Slovenia that
+the map has with the stock term off (1.0009 and 1.0022).
 
 Block gain (ADR 0267). A country's markets move together through the tick: buyers substitute
 between the country's origins of a good, its enterprises order inputs from its markets in
@@ -874,7 +878,7 @@ calibration's is refused, at a calibrated start and at a data-state start of cal
 as for theta: its limits would be stale. Turning storage on is recalibrating (ADR 0091). The
 steady state does not depend on the gains, so the limits leave it and the calibration unchanged.
 
-Block stock limit (ADRs 0574, 0575; not built yet, #908). The map above is at kappa2 = 0. With
+Block stock limit (ADRs 0574, 0575). The map above is at kappa2 = 0. With
 the stock term on, each stocked cell i (coverage s_g > 0, good not competitively stored) adds its
 stock deviation sigma_i = dS / S\* as a state and the stock term to its step, as the
 single-market map does (T4 reads the stock after clearing against this tick's target s D_t):
@@ -885,16 +889,25 @@ x_i,t+1     = x_i,t + kappa_i e_i - k2_i (sigma_i,t+1 - o_i)
 ```
 
 The block's stock limit K_b is measured at the run's price gains kappa1_cell with stock gains
-k2_i = min(K, L2_cell), L2_cell read up to 1 (a step that closes the whole relative gap): K_b is
-infinite where the map is stable at K = U, U the largest L2_cell of the block, else the lower
-end of a bisection of [0, U] to 2^-12 U, stable by P157 as the gain scale b is. A run caps
-kappa2_cell at m K_b. Under the money-anchored rule (ADR 0575) the map's price step is that
+k2_i = min(K, L2_cell), L2_cell read up to 1 (a step that closes the whole relative gap), and is
+the first level at which the map leaves the stable set (P157, as the gain scale b is): the
+stable set in K need not be an interval (a single market at E 0.6, eta 0.3, eps 2.61, cover 1,
+kappa1 0.05 is stable to 0.037, unstable from 0.04 to 0.5 and stable again from 0.8), so K_b is
+read from a scan of [0, U] in 16 steps of U / 16, U the largest L2_cell of the block, and a
+bisection inside the first unstable step to 2^-12 U; it is infinite where no step is unstable
+(`block::stock_limits`, `Block::stock_limit`). At K = 0 the stock state is a unit root, stable
+within the tolerance. A run caps kappa2_cell at m K_b. Under the money-anchored rule (ADR 0575) the map's price step is that
 rule's own, a_o (e_i - l_g) + kappa_b,g (l_g - lbar) - kappa_m nu - k2_i (sigma_i,t+1 - o_i),
 with l_g the mean of e over the good's origins in the block at their world weights p (Q + D) / 2
 (foreign origins held at 0), lbar the same over all the block's markets, nu the block's places'
 share of the change in its currency's index at the index weights (money held), a_o and kappa_b,g
 at their caps (ADRs 0562, 0563) and the default anchor parameters. The calibration writes K_b
-for both rules, default mode and frictionless, beside the block limit (calibration format 11).
+for both rules, default mode and frictionless, beside the block limit in `econ_calib_cells.arrow` (`stock_limit_default`,
+`stock_limit_frictionless`, `anchored_stock_limit_default`, `anchored_stock_limit_frictionless`;
+calibration format 11).
+On the CI pack (main 518f34a, 2026-12-05; 13,400 cells) K_b is finite in 12,358 cells in the
+default mode and 11,041 frictionless; its smallest values are 0.026 and 0.027 (stock-flow) and
+0.013 (309 cells) and 0.029 (anchored).
 
 On the calibrated fixture no block is beyond its margin with storage off (4 blocks, one per country, of 57 or 6
 cells; largest radius at gains / m 0.974 at eta 0.3, 0.982 at eta 1, a slow mode of the
