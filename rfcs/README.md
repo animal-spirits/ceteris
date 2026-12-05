@@ -415,6 +415,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0426 | [The anchored price gains capped at their stability limits](0426-anchored-gains-capped-at-their-stability-limits.md) | accepted | ADRs 0562 to 0564 |
 | 0427 | [Reference counterfactuals solved by continuation from the base economy](0427-reference-counterfactuals-by-continuation.md) | accepted | ADR 0565 |
 | 0428 | [The reference's labour closure: a wage floor at the value of non-employment](0428-reference-labour-closure-nonemployment.md) | accepted | ADRs 0566 to 0568 |
+| 0429 | [The wage floor with frictions on: a bound on the wage step](0429-wage-floor-with-frictions-on.md) | accepted | ADR 0569, ADR 0570 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

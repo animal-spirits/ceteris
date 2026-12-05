@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the wage floor with frictions on (RFC 0429, ADRs 0569, 0570, #997)
+
+- With frictions on, the new wage is the larger of ADR 0019's step and the floor z w0 P / P0 that #996 gave the frictionless wage, applied after the wage clip and the downward rigidity; a rise to the floor is not clipped. Where it binds the province takes unemployment above u*. On the fixture with one province's A cut to a fifth the frictions-on run now reaches the reference's floor root (1.3e-5 at 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none binds are unchanged.
+- Golden move: `tests/golden/p3-workbench.txt`, the four `tariff` members. Their edit sets country 0's wages to 1.1, about 2% of the floor, which now lifts them in the next tick; the `main` members and the P0 and P2 goldens are unchanged.
+
 ### Decided: which Human Mortality Database series the pack reads (RFC 0425, ADRs 0559 to 0561, #502)
 
 - Life tables by sex, population on 1 January and births join `lt_both.zip` as held-out P4 checks of the sex gap, the age-sex structure and births; the other by-statistic and cohort files are not read; STMF weekly deaths waits for 1.x and HCD causes of death for the release that builds causes. HMD stays validation only, fetched and pinned, never bundled in a pack or a release, which may carry derived checks with HMD's citation. `sources.toml` and the spec 16 dataset table record it; the readers come with the owner's download (follow-up issues).

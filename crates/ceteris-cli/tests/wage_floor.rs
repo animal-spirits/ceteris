@@ -1,8 +1,8 @@
 #![allow(clippy::disallowed_methods)] // tests are not hashed
-//! The agent model's frictionless wage floor (RFC 0428 D4, #996) against the reference's labour
-//! closure (ADRs 0566 to 0568): on the P2 fixture with one province's productivity cut to a
-//! fifth, the frictionless run settles where the reference's root is, that province at its floor
-//! with unemployment above u*, within V1's 1%.
+//! The agent model's wage floor, frictionless (RFC 0428 D4, #996) and with frictions on (#997),
+//! against the reference's labour closure (ADRs 0566 to 0568): on the P2 fixture with one
+//! province's productivity cut to a fifth, the run settles where the reference's root is, that
+//! province at its floor with unemployment above u*, within V1's 1%.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,6 +33,15 @@ fn rel(got: f64, want: f64) -> f64 {
 
 #[test]
 fn frictionless_run_reaches_the_reference_floor() {
+    reaches_the_reference_floor(EconParams::frictionless());
+}
+
+#[test]
+fn frictions_on_run_reaches_the_reference_floor() {
+    reaches_the_reference_floor(EconParams::default());
+}
+
+fn reaches_the_reference_floor(params: EconParams) {
     let mut inp = io::load(fixture()).unwrap();
     let dropped = Model::new(&inp).unwrap().dropped_market() / inp.n_goods();
     let hit = usize::from(dropped == 0);
@@ -55,11 +64,7 @@ fn frictionless_run_reaches_the_reference_floor() {
         }
     }
     let mut sim = Sim::new(
-        EconWorld::new(
-            Arc::new(world),
-            EconParams::frictionless(),
-            TradeParams::default(),
-        ),
+        EconWorld::new(Arc::new(world), params, TradeParams::default()),
         ceteris_econ::systems::schedule(),
         ceteris_econ::systems::SEED,
     );
