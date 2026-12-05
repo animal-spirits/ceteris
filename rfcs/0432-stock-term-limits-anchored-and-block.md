@@ -100,4 +100,38 @@ Row: ADR 0575
 - Trade SPEC, Money-anchored rule: kappa2_cell in the stock term (ADR 0573).
 - 17, P03b: capped at the share P03d of the per-market and the block stock limit (ADRs 0574, 0575).
 
-Not built yet: #908 builds D1 to D3; kappa2 is 0 by default, so the defaults' goldens do not move.
+## As built
+
+#908, at main 518f34a. kappa2 is 0 by default, so the defaults' goldens do not move.
+
+- D1: `ceteris_trade::market::reprice_anchored` takes each market's stock gain, and
+  `econ::world::inventory_gains` computes it at the cell's capped origin gain a_o under the
+  anchor (`MarketElasticity::inventory_gain`).
+- D2: `ceteris_calibrate::block` carries a stock state per stocked cell (`Stocked`) and the stock
+  term in its step; `Block::stock_limit` measures K_b and `block::stock_limits` writes it for the
+  default mode and frictionless. Calibration format 11 adds four columns,
+  `stock_limit_{default,frictionless}` and `anchored_stock_limit_{default,frictionless}`, read into
+  `MarketElasticity::stock` and validated not negative.
+- D3: under the anchor the block step is the anchored rule's own (`Anchored`): own gain on e - l_g,
+  the good gain on l_g - lbar at world weights with foreign origins held at 0, and the nominal
+  term on the block's share of its currency's index.
+- Measurement. ADR 0574 sets K_b at the edge of stability. The single-market stable set in K is
+  not an interval (at E 0.6, eta 0.3, eps 2.61, cover 1, kappa1 0.05: stable to 0.037, unstable
+  from 0.04 to 0.5, stable from 0.8), so a bisection of [0, U] can land on a later edge. K_b is
+  the first exit: a scan of [0, U] in 16 steps and a bisection inside the first unstable step to
+  2^-12 U. Decision: first exit, recommended, taken under Antonio's standing rule (ADR 0528),
+  2026-12-05.
+- CI pack (format 11, 13,400 cells): K_b finite in 12,358 cells (default) and 11,041
+  (frictionless); smallest 0.026 and 0.027 (stock-flow), 0.013 (309 cells) and 0.029 (anchored).
+  Radius at kappa2 0.05 and 0.1: stock-flow 1.0005 and 0.9994 (was 1.160 in Chinese fuel at 0.1),
+  E3 1.0001 and 0.9990 (was 1.0146 at 0.05), each within its resolution of 1; the mode left is a
+  slow local mode in Latvia and Slovenia that is there with the stock term off (1.0009, 1.0022).
+
+## Tests
+
+- `ceteris-calibrate` block: a single stocked market's block limit is its stability region
+  (stable at 0.9 L2, unstable at 1.1 L2, K_b within [0.9, 1.1] L2, infinite when the cell's limit
+  is L2); a block stable at its cells' limits has no stock limit; the anchored step with no
+  within or across weight is the stock-flow step, bit for bit, and with weights adds l_g - lbar.
+- `ceteris-trade` market: the anchored rule's stock term reads each market's own gain.
+- `ceteris-econ` calibration: a negative block stock limit is refused.

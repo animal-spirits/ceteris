@@ -11,7 +11,7 @@ use ceteris_econ::EconParams;
 use ceteris_reference::demand;
 use ceteris_reference::io::Mat;
 use ceteris_reference::model::{Factors, Model, Sourcing, good_major};
-use ceteris_trade::{ReLoop, TradeParams, cell_policies};
+use ceteris_trade::{PriceAnchor, ReLoop, TradeParams, cell_policies};
 
 use crate::steady::{COVER, Steady};
 
@@ -142,6 +142,46 @@ pub struct Stored {
     pub re: Option<ReLoop>,
 }
 
+/// A cell with the stock term (ADR 0574; trade SPEC, Block stock limit): coverage s > 0 and its
+/// good not competitively stored. Its stock deviation sigma = dS / S* is a state of the map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stocked {
+    pub cell: usize,
+    /// P02 s_g.
+    pub cover: f64,
+    /// L2_cell, its per-market kappa2 limit at its price gain, read up to [`STOCK_UPTO`].
+    pub limit: f64,
+}
+
+/// The money-anchored rule's price step in the block (ADR 0575): each cell's step is
+/// own_i (e_i - l_g) + good_gain_g (l_g - lbar) - nominal nu, with l_g and lbar the means of e
+/// over the block's cells at their world weights and nu the block's places' share of the index.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Anchored {
+    /// a_o of each cell at its cap (ADR 0562).
+    pub own: Vec<f64>,
+    /// Each cell's good.
+    pub good: Vec<usize>,
+    /// kappa_b of each good at its cap (ADR 0563), by good.
+    pub good_gain: Vec<f64>,
+    /// Each cell's weight p (Q + D) / 2 over its good's world sum.
+    pub within: Vec<f64>,
+    /// Each cell's weight p (Q + D) / 2 over the world sum of all markets.
+    pub across: Vec<f64>,
+    /// P177 kappa_m.
+    pub nominal: f64,
+    /// (place, its share of the change of the world price index).
+    pub index: Vec<(usize, f64)>,
+}
+
+/// The largest stock gain a cell's per-market limit is read to: a step that closes the whole
+/// relative stock gap in one tick.
+pub const STOCK_UPTO: f64 = 1.0;
+
+/// The grid steps over [0, U] on which [`Block::stock_limit`] looks for the first unstable
+/// stock level, a power of 2.
+pub const STOCK_SCAN: usize = 16;
+
 /// The linearized tick of one country's cells (trade SPEC, Block gain). With x the log price
 /// deviations of the cells, q the output deviations of the enterprises, omega the provinces'
 /// log wage deviations, W the wage bills', P the profit pool's, y the buyer prices of the slots
@@ -178,6 +218,11 @@ pub struct Stored {
 pub struct Block {
     /// kappa_cell of each cell (ADR 0263).
     pub gain: Vec<f64>,
+    /// J of each cell, the loop gain kappa_cell is capped by (`MarketElasticity::j`).
+    pub j: Vec<f64>,
+    /// (cell (P, G) good-major, place): where each of the country's (province, good) consumer
+    /// prices moves with the block, as its households buy there.
+    pub consumer: Vec<(usize, usize)>,
     /// (i, j, E_ij): elasticity of the units ordered at traded cell i to the price of j at given
     /// units of each buyer.
     pub demand: Vec<(usize, usize, f64)>,
@@ -196,6 +241,13 @@ pub struct Block {
     /// The stored cells, whose stock and expectation (normal supply under the switch) are
     /// states.
     pub stored: Vec<Stored>,
+    /// The cells with the stock term, whose stock is a state (ADR 0574).
+    pub stocked: Vec<Stocked>,
+    /// The stock level K: each stocked cell's stock gain is min(K, L2_cell); 0 leaves the term
+    /// out (the map of ADR 0267).
+    pub stock: f64,
+    /// The money-anchored rule's step in place of kappa_i e_i (ADR 0575).
+    pub anchored: Option<Anchored>,
     pub wage: Wage,
 }
 
@@ -227,6 +279,8 @@ struct Work {
     e: Vec<f64>,
     made: Vec<f64>,
     orders: Vec<f64>,
+    flow: Vec<f64>,
+    level: Vec<f64>,
 }
 
 impl Block {
@@ -235,9 +289,14 @@ impl Block {
     }
 
     /// Length of the state: x, x_t-1, q_t-1, omega_t-1, P_t-1, then (sigma, pi) of each stored
-    /// cell.
+    /// cell and sigma of each stocked cell.
     pub fn dimension(&self) -> usize {
-        2 * self.cells() + self.enterprises.len() + self.provinces.len() + 1 + 2 * self.stored.len()
+        2 * self.cells()
+            + self.enterprises.len()
+            + self.provinces.len()
+            + 1
+            + 2 * self.stored.len()
+            + self.stocked.len()
     }
 
     /// The gains of the wage rule the map is measured at: one, or a rise and a cut.
@@ -266,6 +325,8 @@ impl Block {
             e: vec![0.0; n],
             made: vec![0.0; n],
             orders: vec![0.0; n],
+            flow: vec![0.0; n],
+            level: vec![0.0; self.anchored.as_ref().map_or(0, |a| a.good_gain.len())],
         }
     }
 
@@ -398,20 +459,46 @@ impl Block {
         let (nx, rest) = next.split_at_mut(n);
         let (nxp, rest) = rest.split_at_mut(n);
         let (nqp, rest) = rest.split_at_mut(n_e);
-        for (((nx, &x), &g), &e) in nx.iter_mut().zip(x).zip(&self.gain).zip(&w.e) {
-            *nx = x + scale * g * e;
+        match &self.anchored {
+            None => {
+                for (((nx, &x), &g), &e) in nx.iter_mut().zip(x).zip(&self.gain).zip(&w.e) {
+                    *nx = x + scale * g * e;
+                }
+            }
+            Some(a) => {
+                w.level.iter_mut().for_each(|v| *v = 0.0);
+                let mut lbar = 0.0;
+                for i in 0..n {
+                    w.level[a.good[i]] += a.within[i] * w.e[i];
+                    lbar += a.across[i] * w.e[i];
+                }
+                let nu: f64 = a.index.iter().map(|&(r, iota)| iota * w.now[r]).sum();
+                for i in 0..n {
+                    let (g, lg) = (a.good[i], w.level[a.good[i]]);
+                    w.flow[i] = scale * (a.own[i] * (w.e[i] - lg) + a.good_gain[g] * (lg - lbar))
+                        - a.nominal * nu;
+                    nx[i] = x[i] + w.flow[i];
+                }
+            }
         }
         nxp.copy_from_slice(x);
         nqp.copy_from_slice(&w.q);
         rest[..n_p].copy_from_slice(&w.omega);
         rest[n_p] = new_pool;
-        let next_held = &mut rest[n_p + 1..];
+        let (next_held, next_stock) = rest[n_p + 1..].split_at_mut(2 * self.stored.len());
+        let stock = &held[2 * self.stored.len()..];
+        for (k, st) in self.stocked.iter().enumerate() {
+            let i = st.cell;
+            next_stock[k] = stock[k] + (w.made[i] - w.orders[i]) / st.cover;
+            nx[i] -= self.stock.min(st.limit) * (next_stock[k] - w.orders[i]);
+        }
         for (k, st) in self.stored.iter().enumerate() {
             let (i, resp) = (st.cell, self.response[st.cell]);
             let (sigma, pi) = (held[2 * k], held[2 * k + 1]);
             next_held[2 * k] =
                 (1.0 - st.delta) * sigma + (w.made[i] / st.rho - w.orders[i] / resp) / st.cover;
             next_held[2 * k + 1] = match st.re {
+                None if self.anchored.is_some() => (1.0 - st.gain) * pi + st.gain * w.flow[i],
                 None => (1.0 - st.gain) * pi + st.gain * scale * self.gain[i] * w.e[i],
                 Some(lp) => (1.0 - lp.gain) * pi + lp.gain * w.made[i],
             };
@@ -563,6 +650,52 @@ struct Country {
     revenue: Vec<f64>,
     response: Vec<f64>,
     stored: Vec<Stored>,
+    consumer: Vec<(usize, usize)>,
+}
+
+/// The storage order's factor r of each cell (P, G) good-major and its loop under the storage
+/// switch (RFC 0419), at its policy over the active cells.
+fn cell_loops(m: &Model, s: &Steady, trade: &TradeParams) -> (Vec<f64>, Vec<Option<ReLoop>>) {
+    let inp = m.inp;
+    let (n_p, n_g) = (inp.n_provinces(), inp.n_goods());
+    let n_pg = n_p * n_g;
+    // each cell's loop under the storage switch (RFC 0419), at its policy over the active cells
+    // (`cell_policies`, province-major as the run's markets)
+    let re = trade.re_storage.as_ref().map(|_| {
+        let n = n_p * n_g;
+        let active: Vec<bool> = (0..n)
+            .map(|c| inp.traded[c % n_g] && inp.active[c / n_g][c % n_g])
+            .collect();
+        let e: Vec<f64> = (0..n)
+            .map(|c| s.demand_elasticity[(c / n_g, c % n_g)])
+            .collect();
+        cell_policies(trade, &active, &e).unwrap_or_else(|e| panic!("{e}"))
+    });
+    let loops: Vec<Option<ReLoop>> = (0..n_pg)
+        .map(|j| {
+            let (p, g) = (j % n_p, j / n_p);
+            let c = re.as_ref()?[p * n_g + g].as_ref()?;
+            Some(trade.re_loop(g, c.steady))
+        })
+        .collect();
+    // the storage order's factor on each cell's order terms (ADR 0091; trade SPEC, Block gain):
+    // the good's, or under the switch the stored cell's rho R
+    let response = (0..n_pg)
+        .map(|j| match loops[j] {
+            Some(lp) => lp.demand,
+            None if trade.re_storage.is_some() && trade.stores(j / n_p) => 1.0,
+            None => trade.order_response(j / n_p),
+        })
+        .collect();
+    (response, loops)
+}
+
+/// J of cell j (P, G) good-major at employment speed `eta`, as `MarketElasticity::j`: under the
+/// switch the supply term carries the loop's a.
+fn loop_gain(s: &Steady, n_p: usize, j: usize, eta: f64, response: f64, lp: Option<ReLoop>) -> f64 {
+    let (p, g) = (j % n_p, j / n_p);
+    let a = lp.map_or(1.0, |lp| lp.supply);
+    s.demand_elasticity[(p, g)] * response + a * eta * s.supply_elasticity[(p, g)] / (2.0 - eta)
 }
 
 /// The blocks of a calibrated steady state under the employment speed and wage regime of
@@ -683,32 +816,8 @@ pub fn blocks(
     // a stable sort: the pairs of one (i, j) keep their order, so T2 adds them alike on any pool
     pairs.par_sort_by_key(|&(i, j, _)| (i, j));
 
-    // each cell's loop under the storage switch (RFC 0419), at its policy over the active cells
-    // (`cell_policies`, province-major as the run's markets)
-    let re = trade.re_storage.as_ref().map(|_| {
-        let n = n_p * n_g;
-        let active: Vec<bool> = (0..n)
-            .map(|c| inp.traded[c % n_g] && inp.active[c / n_g][c % n_g])
-            .collect();
-        let e: Vec<f64> = (0..n)
-            .map(|c| s.demand_elasticity[(c / n_g, c % n_g)])
-            .collect();
-        cell_policies(trade, &active, &e).unwrap_or_else(|e| panic!("{e}"))
-    });
-    let re_loop = |j: usize| -> Option<ReLoop> {
-        let (p, g) = (j % n_p, j / n_p);
-        let c = re.as_ref()?[p * n_g + g].as_ref()?;
-        Some(trade.re_loop(g, c.steady))
-    };
-    // the storage order's factor on each cell's order terms (ADR 0091; trade SPEC, Block gain):
-    // the good's, or under the switch the stored cell's rho R
-    let response: Vec<f64> = (0..n_pg)
-        .map(|j| match re_loop(j) {
-            Some(lp) => lp.demand,
-            None if trade.re_storage.is_some() && trade.stores(j / n_p) => 1.0,
-            None => trade.order_response(j / n_p),
-        })
-        .collect();
+    let (response, loops) = cell_loops(m, s, trade);
+    let re_loop = |j: usize| loops[j];
     // The country's profit pool, its denominator: sum (1 - s_L) a_VA V.
     let n_c = inp.n_countries();
     let mut pool0 = vec![0.0; n_c];
@@ -881,6 +990,11 @@ pub fn blocks(
                 }
             })
             .collect();
+        for (g, at) in place.iter().enumerate() {
+            if let Some(at) = at {
+                c.consumer.push((g * n_p + p, *at));
+            }
+        }
         for g in 0..n_g {
             let Some(at) = place[g] else { continue };
             let d = g * n_p + p;
@@ -922,15 +1036,7 @@ pub fn blocks(
             });
         }
     }
-    // J of `MarketElasticity::j`: under the switch the supply term carries the loop's a
-    let gain = |j: usize| {
-        let (p, g) = (j % n_p, j / n_p);
-        let a = re_loop(j).map_or(1.0, |lp| lp.supply);
-        trade.price_gain(
-            s.demand_elasticity[(p, g)] * response[j]
-                + a * eta * s.supply_elasticity[(p, g)] / (2.0 - eta),
-        )
-    };
+    let j_of = |j: usize| loop_gain(s, n_p, j, eta, response[j], re_loop(j));
     let wage = if params.frictionless {
         Wage::Clearing
     } else {
@@ -945,7 +1051,9 @@ pub fn blocks(
         .filter(|c| !c.cells.is_empty())
         .map(|c| {
             let block = Block {
-                gain: c.cells.iter().map(|&j| gain(j)).collect(),
+                gain: c.cells.iter().map(|&j| trade.price_gain(j_of(j))).collect(),
+                j: c.cells.iter().map(|&j| j_of(j)).collect(),
+                consumer: c.consumer,
                 demand: c.demand,
                 enterprises: c.enterprises,
                 hold: c.hold,
@@ -956,6 +1064,9 @@ pub fn blocks(
                 revenue: c.revenue,
                 response: c.response,
                 stored: c.stored,
+                stocked: vec![],
+                stock: 0.0,
+                anchored: None,
                 wage: wage.clone(),
             };
             (c.cells, block)
@@ -1007,6 +1118,204 @@ pub fn limits(
     Ok(out)
 }
 
+impl Block {
+    /// The block's stock limit K_b at employment speed `eta` (ADR 0574), read as the per-market
+    /// limit is: with its gains and stocked cells as built, the first stock level on a grid of
+    /// U / STOCK_SCAN at which the map is unstable, U the largest L2_cell, refined by bisection
+    /// within the grid step before it to 2^-BISECTIONS U, so the map is stable at K_b and at
+    /// every grid level below it; infinite where no level up to U is unstable. The stable range
+    /// need not be one interval (a single market leaves its region and comes back at larger
+    /// kappa2), so the first exit is the limit, not a boundary a bisection of [0, U] finds.
+    pub fn stock_limit(&self, eta: f64) -> f64 {
+        let top = self.stocked.iter().fold(0.0f64, |m, st| m.max(st.limit));
+        if top <= 0.0 {
+            return f64::INFINITY;
+        }
+        let stable = |k: f64| {
+            Block {
+                stock: k,
+                ..self.clone()
+            }
+            .stable_at(1.0, eta)
+        };
+        let step = top / STOCK_SCAN as f64;
+        let Some(i) = (1..=STOCK_SCAN).find(|&i| !stable(i as f64 * step)) else {
+            return f64::INFINITY;
+        };
+        let (mut lo, mut hi) = ((i - 1) as f64 * step, i as f64 * step);
+        for _ in 0..BISECTIONS - STOCK_SCAN.ilog2() as usize {
+            let mid = 0.5 * (lo + hi);
+            if stable(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+}
+
+/// The stock limit K_b of every cell (P, G) under `params` (ADR 0574): the map of each block
+/// at the run's price gains, min(kappa_cell, m L) with L `price_limit` the block limit of the
+/// same mode, or under `anchor` the money-anchored rule's step at its capped gains (ADR 0575),
+/// with the stock state of each stocked cell (traded, coverage s_g > 0, good not competitively
+/// stored) and stock gains min(K, L2_cell), L2_cell its per-market kappa2 limit at its price
+/// gain (a_o under the anchor, ADR 0573) read up to [`STOCK_UPTO`]. Infinite for a cell of a
+/// block with no stocked cell or stable at the top of the range, and for a cell in no block.
+#[allow(clippy::too_many_arguments)]
+pub fn stock_limits(
+    m: &Model,
+    src: &Sourcing,
+    s: &Steady,
+    s_l: &[f64],
+    params: &EconParams,
+    trade: &TradeParams,
+    price_limit: &Mat,
+    anchor: Option<&PriceAnchor>,
+) -> Mat {
+    let inp = m.inp;
+    let (n_p, n_g) = (inp.n_provinces(), inp.n_goods());
+    let n_pg = n_p * n_g;
+    let share = trade.gain_share;
+    let eta = params.eta;
+    let blocks = blocks(m, src, s, s_l, params, trade);
+    let (response, loops) = cell_loops(m, s, trade);
+    // the anchored rule's world weights p (Q + D) / 2 and good caps 2 m / J_g (ADR 0563;
+    // `world::good_gain_caps`), D the calibrated sales
+    let sales = s.sales();
+    let v: Vec<f64> = (0..n_pg)
+        .map(|j| {
+            let (p, g) = (j % n_p, j / n_p);
+            s.price[(p, g)] * 0.5 * (s.supply[(p, g)] + sales[(p, g)])
+        })
+        .collect();
+    let (mut num, mut den) = (vec![0.0; n_g], vec![0.0; n_g]);
+    for j in (0..n_pg).filter(|&j| v[j] > 0.0) {
+        num[j / n_p] += v[j] * loop_gain(s, n_p, j, eta, response[j], loops[j]);
+        den[j / n_p] += v[j];
+    }
+    let total: f64 = den.iter().sum();
+    let good_gain: Vec<f64> = anchor.map_or_else(Vec::new, |a| {
+        (0..n_g)
+            .map(|g| {
+                let cap = if num[g] > 0.0 {
+                    2.0 * share * den[g] / num[g]
+                } else {
+                    f64::INFINITY
+                };
+                a.kappa_b.min(cap)
+            })
+            .collect()
+    });
+    // each cell's share of the world price index at the calibrated consumer prices
+    let weight = inp.index_weights();
+    let index_total: f64 = (0..n_p)
+        .flat_map(|p| (0..n_g).map(move |g| (p, g)))
+        .map(|(p, g)| weight[(p, g)] * s.consumer[(p, g)])
+        .filter(|v| v.is_finite())
+        .sum();
+    let mut out = Mat::filled(n_p, n_g, f64::INFINITY);
+    let limits: Vec<f64> = blocks
+        .par_iter()
+        .map(|(cells, block)| {
+            let at = |j: usize| (j % n_p, j / n_p);
+            let gain: Vec<f64> = cells
+                .iter()
+                .zip(&block.gain)
+                .map(|(&j, &k)| k.min(share * price_limit[at(j)]))
+                .collect();
+            let own: Vec<f64> = anchor.map_or_else(Vec::new, |a| {
+                cells
+                    .iter()
+                    .zip(&block.j)
+                    .map(|(&j, &jj)| {
+                        let g = j / n_p;
+                        let raw = if inp.traded[g] {
+                            a.kappa_r_traded / (trade.theta[g] + 1.0)
+                        } else {
+                            a.kappa_r_local
+                        };
+                        raw.min(2.0 * share / jj).min(share * price_limit[at(j)])
+                    })
+                    .collect()
+            });
+            let stocked: Vec<Stocked> = cells
+                .iter()
+                .enumerate()
+                .filter_map(|(k, &j)| {
+                    let (p, g) = at(j);
+                    let cover = s.coverage[g];
+                    if !inp.traded[g] || !inp.active[p][g] || cover <= 0.0 || trade.stores(g) {
+                        return None;
+                    }
+                    let k1 = if anchor.is_some() { own[k] } else { gain[k] };
+                    let limit = ceteris_trade::stability::kappa2_limit(
+                        s.demand_elasticity[(p, g)],
+                        eta,
+                        s.supply_elasticity[(p, g)],
+                        cover,
+                        k1,
+                        STOCK_UPTO,
+                    )
+                    .unwrap_or(STOCK_UPTO);
+                    Some(Stocked {
+                        cell: k,
+                        cover,
+                        limit,
+                    })
+                })
+                .collect();
+            let anchored = anchor.map(|a| {
+                let mut index = Vec::new();
+                if index_total > 0.0 {
+                    for &(j, place) in &block.consumer {
+                        let (p, g) = at(j);
+                        let iota = weight[(p, g)] * s.consumer[(p, g)] / index_total;
+                        if iota.is_finite() && iota != 0.0 {
+                            index.push((place, iota));
+                        }
+                    }
+                }
+                Anchored {
+                    own: own.clone(),
+                    good: cells.iter().map(|&j| j / n_p).collect(),
+                    good_gain: good_gain.clone(),
+                    within: cells
+                        .iter()
+                        .map(|&j| {
+                            if den[j / n_p] > 0.0 {
+                                v[j] / den[j / n_p]
+                            } else {
+                                0.0
+                            }
+                        })
+                        .collect(),
+                    across: cells
+                        .iter()
+                        .map(|&j| if total > 0.0 { v[j] / total } else { 0.0 })
+                        .collect(),
+                    nominal: a.kappa_m,
+                    index,
+                }
+            });
+            Block {
+                gain,
+                stocked,
+                stock: 0.0,
+                anchored,
+                ..block.clone()
+            }
+            .stock_limit(eta)
+        })
+        .collect();
+    for ((cells, _), &k) in blocks.iter().zip(&limits) {
+        for &j in cells {
+            out[(j % n_p, j / n_p)] = k;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1040,6 +1349,11 @@ mod tests {
             revenue: vec![0.0],
             response: vec![1.0],
             stored: vec![],
+            stocked: vec![],
+            stock: 0.0,
+            anchored: None,
+            j: vec![e],
+            consumer: vec![],
             wage: Wage::Given,
         }
     }
@@ -1101,6 +1415,110 @@ mod tests {
                 assert!(b.spectral_radius(1.0, eta) < 1.0);
             }
         }
+    }
+
+    /// ADR 0574: one stocked market at given wages is the SPEC's single-market map with its
+    /// stock term (Stability region): it is stable inside the market's kappa2 limit and unstable
+    /// outside it, and its block stock limit read up to 1 is that limit, the first exit, though
+    /// the region comes back at larger kappa2; both read to the measurement's resolution (P157;
+    /// the radius at the limit itself reads 1 to about 1e-3).
+    #[test]
+    fn single_stocked_market_is_the_stability_region() {
+        let mut checked = 0;
+        for eta in [0.3, 1.0] {
+            for (e, eps, cover) in [(0.6, 2.61, 1.0), (2.0, 1.0, 1.5), (5.0, 0.5, 0.5)] {
+                let b = market(e, eps);
+                let k1 = b.gain[0];
+                let Some(l2) =
+                    ceteris_trade::stability::kappa2_limit(e, eta, eps, cover, k1, STOCK_UPTO)
+                else {
+                    continue;
+                };
+                let at = |k: f64, limit: f64| Block {
+                    stocked: vec![Stocked {
+                        cell: 0,
+                        cover,
+                        limit,
+                    }],
+                    stock: k,
+                    ..b.clone()
+                };
+                let case = format!("eta {eta}, E {e}, eps {eps}, cover {cover}, L2 {l2}");
+                assert!(at(0.9 * l2, STOCK_UPTO).stable_at(1.0, eta), "{case}");
+                assert!(!at(1.1 * l2, STOCK_UPTO).stable_at(1.0, eta), "{case}");
+                // read over the whole range, the first exit is the market's limit
+                let k = at(0.0, STOCK_UPTO).stock_limit(eta);
+                assert!((0.9 * l2..1.1 * l2).contains(&k), "{case}: K_b {k}");
+                // read up to the market's own limit, nothing caps it further
+                assert_eq!(at(0.0, l2).stock_limit(eta), f64::INFINITY, "{case}");
+                checked += 1;
+            }
+        }
+        assert!(
+            checked >= 4,
+            "{checked} cases with a limit below {STOCK_UPTO}"
+        );
+    }
+
+    /// ADR 0574: a block stable at the top of its stock range has no stock limit, and one
+    /// with no stocked cell has none either.
+    #[test]
+    fn a_block_stable_at_its_cells_limits_has_no_stock_limit() {
+        let b = market(0.6, 2.61);
+        assert_eq!(b.stock_limit(0.3), f64::INFINITY);
+        let small = Block {
+            stocked: vec![Stocked {
+                cell: 0,
+                cover: 1.0,
+                limit: 1e-4,
+            }],
+            ..b
+        };
+        assert_eq!(small.stock_limit(0.3), f64::INFINITY);
+    }
+
+    /// ADR 0575: the money-anchored step of a cell whose good and world means it does not move
+    /// (weights 0) at own gain kappa_cell and no nominal term is the stock-flow step, bit for
+    /// bit, stock term included; the good level then moves it as kappa_b (l_g - lbar).
+    #[test]
+    fn anchored_step_reduces_to_the_stock_flow_step() {
+        let stocked = vec![Stocked {
+            cell: 1,
+            cover: 1.2,
+            limit: 0.3,
+        }];
+        let flow = Block {
+            stocked: stocked.clone(),
+            stock: 0.05,
+            ..coupled()
+        };
+        let anchored = |within: f64, across: f64| Block {
+            anchored: Some(Anchored {
+                own: flow.gain.clone(),
+                good: vec![0, 1],
+                good_gain: vec![0.3, 0.3],
+                within: vec![within; 2],
+                across: vec![across; 2],
+                nominal: 0.0,
+                index: vec![],
+            }),
+            ..flow.clone()
+        };
+        let state: Vec<f64> = (0..flow.dimension()).map(start).collect();
+        let want = flow.apply(1.0, 0.3, 0.0, &state);
+        assert_eq!(anchored(0.0, 0.0).apply(1.0, 0.3, 0.0, &state), want);
+        // each cell its good's whole world weight, the two goods half the world: l_g = e_i,
+        // lbar the mean of the two, so each step is kappa_b (e_i - lbar) less the stock term
+        let got = anchored(1.0, 0.5).apply(1.0, 0.3, 0.0, &state);
+        let bare = Block {
+            stock: 0.0,
+            ..flow.clone()
+        }
+        .apply(1.0, 0.3, 0.0, &state);
+        let e: Vec<f64> = (0..2)
+            .map(|i| (bare[i] - state[i]) / flow.gain[i])
+            .collect();
+        assert!((got[0] - state[0] - 0.3 * (e[0] - 0.5 * (e[0] + e[1]))).abs() < 1e-12);
     }
 
     /// A clearing wage absorbs a price move of the province's only enterprise: its output does

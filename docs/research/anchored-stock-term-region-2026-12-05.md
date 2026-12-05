@@ -64,3 +64,11 @@ E3); the uniform row reads K in every cell.
 The stock term needs a block limit, measured in the block map with the stock state added, and
 under the anchored rule the block map must run the anchored rule's own terms. With kappa2 0 by
 default (ADR 0508) nothing moves until the stock term is turned on.
+
+## Addendum, as built (#908, 2026-12-05)
+
+Built at main 518f34a with calibration format 11. The block stock limit is read as the first exit
+from the stable set, since the single-market set in K is not an interval (RFC 0432, As built). On
+the CI pack the radius at kappa2 0.05 and 0.1 is 1.0005 and 0.9994 (stock-flow) and 1.0001 and
+0.9990 (E3), each within its resolution of 1; the Chinese fuel mode is gone, and what remains is
+a slow local mode in Latvia and Slovenia that the map has with the stock term off.

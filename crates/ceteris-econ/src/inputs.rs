@@ -28,6 +28,12 @@ pub struct MarketElasticity {
     /// computed at the default kappa1 (P03a), P03d and wage parameters; infinite for a market in
     /// no block or one whose block is within its margin.
     pub limit: [Vec<f64>; 2],
+    /// The stock limit K_b of the market's coupled block (ADR 0574; trade SPEC, Block stock
+    /// limit), `[rule][mode]`: rule 0 the stock-flow rule and 1 the money-anchored rule (ADR
+    /// 0575), mode 0 default and 1 frictionless, at the run gains each caps and the default
+    /// anchor parameters; infinite for a market in no block, one with no stocked cell or one
+    /// whose block is stable at every stock gain its cells' limits allow.
+    pub stock: [[Vec<f64>; 2]; 2],
 }
 
 impl MarketElasticity {
@@ -78,14 +84,17 @@ impl MarketElasticity {
     }
 
     /// kappa2_cell of cell `i` (trade SPEC, Per-market inventory gain): kappa2 capped at the
-    /// share P03d of the cell's kappa2 limit at its price gain `k1` ([`Self::price_gain`]), E
-    /// and eps the calibration's, at the run's eta and the good's coverage
-    /// ([`TradeParams::inventory_gain`]). kappa2 where the good has no stock term (a local good,
-    /// coverage 0, or a good whose origin stores, ADR 0091), which reads none.
+    /// share P03d of the cell's kappa2 limit at its price gain `k1` ([`Self::price_gain`], or
+    /// under the money-anchored rule its capped a_o, ADR 0573), E and eps the calibration's, at
+    /// the run's eta and the good's coverage ([`TradeParams::inventory_gain`]), and at the share
+    /// P03d of its block's stock limit under the run's rule and mode (ADR 0574). kappa2 where the
+    /// good has no stock term (a local good, coverage 0, or a good whose origin stores, ADR
+    /// 0091), which reads none.
     pub fn inventory_gain(
         &self,
         i: usize,
         k1: f64,
+        anchored: bool,
         params: &EconParams,
         trade: &TradeParams,
     ) -> f64 {
@@ -94,7 +103,10 @@ impl MarketElasticity {
         if cover <= 0.0 || trade.stores(g) {
             return trade.kappa2;
         }
-        trade.inventory_gain(k1, self.demand[i], params.eta, self.supply[i], cover)
+        let block = self.stock[usize::from(anchored)][usize::from(params.frictionless)][i];
+        trade
+            .inventory_gain(k1, self.demand[i], params.eta, self.supply[i], cover)
+            .min(trade.gain_share * block)
     }
 }
 
@@ -1076,6 +1088,9 @@ impl EconInputs {
             e.f64s(&m.supply);
             e.f64s(&m.limit[0]);
             e.f64s(&m.limit[1]);
+            for v in m.stock.iter().flatten() {
+                e.f64s(v);
+            }
         }
         // appended only when present, so generated worlds keep their digest
         if !pack.is_empty() {
