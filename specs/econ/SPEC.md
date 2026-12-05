@@ -775,6 +775,19 @@ so expected inflation passes through unclipped (ADR 0106), and the rigidity appl
 to the whole step when it is a nominal cut. Every tick the clip binds is counted per province
 (`clip_ticks` in `run_wages`).
 
+**Wage floor (RFC 0429, ADRs 0569, 0570).** The new wage is the larger of the rule's step and the
+floor of the reference's labour closure, z w0_i P_i / P0_i (P192, ADRs 0566 to 0568; the same
+floor as Frictionless mode, below): w_t = max( w_{t-1} exp(dlnw), floor_t ). The bound applies
+after the clip and the rigidity, so delta_w slows the approach to the floor from above and nothing
+else, and a rise to the floor is taken in the tick, unclipped: below it no worker supplies labour.
+In the smoothed calibration build it is a branch held at its primal outcome (ADR 0530).
+Where it binds the targets set at last tick's wage leave unemployment above u*, and the run's rest
+point is the reference's floor root (`frictions_on_run_reaches_the_reference_floor`: on the
+fixture with one province's A cut to a fifth, wages and employment within V1's 1% of the root at
+1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none
+binds are unchanged bit for bit; a state edit that sets a wage below its floor is lifted to it in
+the next tick (the P3 workbench golden's `tariff` branch).
+
 **Stability and the gain cap (ADRs 0510, 0511).** Near the steady state a province's real-wage
 deviation moves by 1 - kappa_w Lambda_i a month at a rise and 1 - (1 - delta_w) kappa_w Lambda_i
 at a cut, Lambda_i = -dx_i / d ln w its labour-demand slope. The rule is stable in the province,

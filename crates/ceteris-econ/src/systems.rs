@@ -526,6 +526,19 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 }
             };
             let w0 = wage[i];
+            // the floor z w0 P / P0 at the province's consumer prices, grown with its A
+            // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
+            // below it labour is not supplied, so the province takes unemployment above u*
+            let floor = {
+                let a = &lay.index_weights[i * ng..(i + 1) * ng];
+                let (num, den) = a
+                    .iter()
+                    .zip(p_in)
+                    .filter(|(_, p)| p.is_finite())
+                    .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
+                c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den)
+            };
+            let floored = |w: T| if w.value() < floor.value() { floor } else { w };
             let (w1, t, clipped) = if params.frictionless {
                 let natural = c((1.0 - u_star) * supply);
                 let free = |e: usize, pv: T, w: T| {
@@ -626,21 +639,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         _ => w2,
                     }
                 };
-                // the floor z w0 P / P0 at the province's consumer prices, grown with its A
-                // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
-                // below it labour is not supplied, so the province takes unemployment above u*
-                let a = &lay.index_weights[i * ng..(i + 1) * ng];
-                let (num, den) = a
-                    .iter()
-                    .zip(p_in)
-                    .filter(|(_, p)| p.is_finite())
-                    .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
-                let floor = c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den);
-                let w1 = if w1.value() < floor.value() {
-                    floor
-                } else {
-                    w1
-                };
+                let w1 = floored(w1);
                 (w1, chained(targets(w1)), false)
             } else {
                 let t = chained(targets(w0));
@@ -656,7 +655,18 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     kappa_w
                 };
                 let clipped = (kappa_w.value() * (excess.value() + u_star)).abs() > c_max;
-                let w1 = wage_step_at(w0, excess, c(u_star), pi, kappa_w, delta_w, c_max, smooth);
+                // the floor bounds the step after the clip and the rigidity, a rise to it
+                // unclipped (RFC 0429)
+                let w1 = floored(wage_step_at(
+                    w0,
+                    excess,
+                    c(u_star),
+                    pi,
+                    kappa_w,
+                    delta_w,
+                    c_max,
+                    smooth,
+                ));
                 (w1, t, clipped)
             };
             let mut l = vec![c(0.0); t.len()];

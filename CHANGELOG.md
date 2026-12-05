@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the wage floor with frictions on (RFC 0429, ADRs 0569, 0570, #997)
+
+- With frictions on, the new wage is the larger of ADR 0019's step and the floor z w0 P / P0 that #996 gave the frictionless wage, applied after the wage clip and the downward rigidity; a rise to the floor is not clipped. Where it binds the province takes unemployment above u*. On the fixture with one province's A cut to a fifth the frictions-on run now reaches the reference's floor root (1.3e-5 at 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none binds are unchanged.
+- Golden move: `tests/golden/p3-workbench.txt`, the four `tariff` members. Their edit sets country 0's wages to 1.1, about 2% of the floor, which now lifts them in the next tick; the `main` members and the P0 and P2 goldens are unchanged.
+
 ### Fixed: a tracked tally past i64 panics instead of wrapping (#911)
 
 - `Ledger::tally` (the per-tick net of the tracked flows: wages, dividends, rebates) was summed with plain `+=` in `i64`, so in release a tally past `i64` wrapped silently while a balance past its range panicked. Every tally update is now checked and panics with "tally overflow"; where values fit, every bit is as before. Found by the Kani harness `tally_out_of_range_panics`.
