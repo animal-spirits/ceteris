@@ -30,7 +30,10 @@ export CETERIS_PACK="$work/pack"
 step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
 # border x10 is reported on the full pack only: on this pack it ends in the ledger overflow of
 # #975, and since the wage floor it takes longer than the job's timeout to get there (#1009);
-# x10_overflow_diagnosis names full-pack provinces (#942)
+# x10_overflow_diagnosis names full-pack provinces (#942); ADR 0207's openness criterion is the
+# full pack's: here the rest of the world cannot export, so goods 2 and 1 cannot reach ICIO's
+# import shares at any nu or theta (#1009); benchmark_cases_are_reported still prints them
 step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored \
-  --skip border_x10_is_reported --skip x10_overflow_diagnosis --nocapture
+  --skip border_x10_is_reported --skip x10_overflow_diagnosis \
+  --skip openness_within_1_5_of_icio --nocapture
 step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture

@@ -8,6 +8,8 @@
 
 ### Changed: border x10 reported in its own test, skipped on the CI pack (#1009)
 
+- `scripts/pack-ci.sh` skips `openness_within_1_5_of_icio`, which has failed on the CI pack since the job's first runs (class group [2] at 0.44 of ICIO). The CI pack's rest of the world has no provinces or gateways (RFC 0353, ADR 0370), so it cannot export, while the ICIO targets count imports from every partner: the border fit clamps goods 2 and 1 at nu 0, and with the epsilon fit on, good 2 misses its target for every theta in (6.2, 20.9). The criterion (ADR 0207 criterion 1) stays asserted on the full pack, where it passes; `benchmark_cases_are_reported` still prints the CI pack's openness per class.
+
 - `scripts/pack-ci.sh` also skips `x10_overflow_diagnosis` (#971), a full-pack diagnosis that indexes province 3901 and enterprise 35741 and so panics on the CI pack's 1,340 provinces.
 
 - The x10 case of `benchmark_cases_are_reported` moves to `border_x10_is_reported` (report only, RFC 0090), printing the same `border x10:` line. `scripts/pack-ci.sh` skips it: on the CI pack x10 ends in #975's ledger overflow, and since the wage floor (#995, #998) at tick 1044 instead of 473, past the small-pack timeout on a hosted runner. Full-pack runs still report it.
