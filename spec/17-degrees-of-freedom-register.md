@@ -183,6 +183,8 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P190 | Gain g\_n of the normal supply that the rational-expectations storage switch reads (ADR 0538) | Markets | 2/13 a month | Mean age 5.5 months, that of the 12-month window of Gorton, Hayashi and Rouwenhorst (2013) | Literature | literature | 0 | 1.0 |
 | P191 | Wage step clip c\_max\_wage, on the gap term only (ADR 0106; split from P03c by ADR 0543) | Labour | 0.1 in log per month | Bounds one tick's move; binding ticks counted per province | Free | free | 1 | 1.0 |
 | P192 | Value of non-employment z, the wage floor of the frictionless labour market, as a share of the base wage in the province's consumer prices (ADRs 0566 to 0568) | Labour | 0.47 | Chodorow-Reich and Karabarbounis (2016, Table 4): flow opportunity cost of employment over the marginal product, separable preferences, the lowest of their measured values 0.47 to 0.96; slack at every pack's base (the base wage is 1 / z times it) | Literature | literature | 0 | 1.0 |
+| P193 | Cost share s\_c at or above which an ICIO industry pair is a critical input (ADR 0576) | Production | Set at pack build: the 85.2nd percentile of positive industry-pair cost shares over all countries of the 2000 ICIO table, the survey's 14.8% of rated pairs critical | Pichler et al. (2022) IHS Markit survey, 477 of 3,230 rated WIOD pairs critical; cost share as the rating is an assumption tested in P9 | Data | data | 0 | 1.0 |
+| P194 | Cost share s\_m at or above which an ICIO industry pair below s\_c is an important input (ADR 0576) | Production | Set at pack build: the 73.9th percentile, the survey's 11.3% important | As P193, 365 of 3,230 pairs important | Data | data | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 
@@ -206,6 +208,7 @@ Held or proposed, not built in P2: P143 kappa\_n (ADR 0090, proposed; its split 
 | S10 | Climate damages | Level effects / growth effects |
 | S11 | Rationing | Priority / proportional / mixed (Pichler et al. 2022) |
 | S23 | Initial drift (ADR 0103) | On (default) / off (steady-state tests, P2 gate) |
+| S24 | Input binding (ADRs 0576 to 0580) | Leontief over every input (default) / critical inputs, phi-weighted (default once ADR 0580's criteria pass) |
 | S22 | Trade-imbalance transfers (ADR 0100) | Off (balanced trade) / fixed 2000 shares of world GDP (default) / observed current-account path 2000 to 2024, fading with a 10-year half-life (lab profile) |
 
 A conclusion is reported as robust only if it survives the plausible settings of the relevant switches.
