@@ -10,6 +10,7 @@ license = "AGPL-3.0-or-later"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 float_arithmetic = "allow"
