@@ -12,6 +12,7 @@ on:
       - "spec/**"
       - "tests/fixtures/pack-ci/**"
       - "scripts/pack-ci.sh"
+      - "scripts/pack-ci-re.sh"
       - ".github/workflows/pack-ci.yml"
   workflow_dispatch:
 
@@ -56,4 +57,22 @@ jobs:
         with:
           name: pack-ci-logs
           path: pack-ci-logs
+          retention-days: 14
+
+  re-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Calibrate the small pack under the storage switch, switch-on test (report-only)
+        continue-on-error: true
+        run: scripts/pack-ci-re.sh "$GITHUB_WORKSPACE/pack-ci-re-logs"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pack-ci-re-logs
+          path: pack-ci-re-logs
           retention-days: 14
