@@ -4,6 +4,8 @@
 
 ### Changed: border x10 reported in its own test, skipped on the CI pack (#1009)
 
+- `scripts/pack-ci.sh` also skips `x10_overflow_diagnosis` (#971), a full-pack diagnosis that indexes province 3901 and enterprise 35741 and so panics on the CI pack's 1,340 provinces.
+
 - The x10 case of `benchmark_cases_are_reported` moves to `border_x10_is_reported` (report only, RFC 0090), printing the same `border x10:` line. `scripts/pack-ci.sh` skips it: on the CI pack x10 ends in #975's ledger overflow, and since the wage floor (#995, #998) at tick 1044 instead of 473, past the small-pack timeout on a hosted runner. Full-pack runs still report it.
 
 ### Added: the rational-expectations storage switch from a run (RFC 0419 D7, ADR 0541, #962)
