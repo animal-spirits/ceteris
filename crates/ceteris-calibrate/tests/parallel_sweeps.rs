@@ -41,8 +41,12 @@ fn fixture() -> Inputs {
 
 fn pack_ci() -> Inputs {
     let out = tempfile::tempdir().unwrap();
-    ceteris_calibrate::export_pack(&root().join("tests/fixtures/pack-ci"), out.path(), false)
-        .unwrap();
+    ceteris_calibrate::export_pack(
+        &root().join("tests/fixtures/pack-ci"),
+        out.path(),
+        ceteris_calibrate::StorageMode::Off,
+    )
+    .unwrap();
     io::load(out.path()).unwrap()
 }
 

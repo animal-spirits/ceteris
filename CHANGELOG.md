@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: the rational-expectations storage switch from a run (RFC 0419 D7, ADR 0541, #962)
+
+- `ceteris calibrate --pack DIR --re-storage` (and `export --pack DIR --re-storage`) export and calibrate under the approved storage values and the switch, sigma_g (P189) from the pack's `econ_supply_shocks` and g_n (P190). The export's `params.json` adds `re_storage_sigma` and `re_storage_normal_gain` under the switch only, so exports without it are unchanged; the calibration's block limits are computed under the switch, and the structural digest now encodes it.
+- `ceteris run --switch re_storage` (`section.re_storage`) runs a pack calibrated under the switch; a run refuses the switch on a pack calibrated without it, and a pack calibrated under it without the switch. `scripts/pack-ci-re.sh` calibrates the CI pack under the switch and runs its switch-on test (border x2: the stored goods' stocks 1.127 of base at tick 36, 0.973 with the switch off). Runs, goldens and digests without the switch are unchanged.
+
 ### BEHAVIOUR: E3 without the credit line on traded input orders (RFC 0430, ADR 0571, #999)
 
 - Under `PriceAnchor::e3` an enterprise's traded input orders are no longer scaled down to its cash plus one loss cap (ADR 0344's line, withdrawn); pay on sales and the chained anchor index stay. On the 2000 pack at border x1.1 the line stopped import-dependent provinces for good (Malta first: output swung period 2 and stopped at 0 by tick 53), their cells then climbed without bound, and the run overflowed the ledger; before the wage floors it gave EU27 welfare -2317.6% and a G3 correlation of -0.653 (#942). Without it x1.1 settles: G3 0 wrong of 80, median 1.161, correlation 0.985; EU27 -2.151%, JPN -0.486%. The fixture's x10 ensemble keeps 31 of 32, as on main. Runs with the anchor off or E1 are unchanged bit for bit.

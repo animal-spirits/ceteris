@@ -8,14 +8,16 @@
 
 use std::path::PathBuf;
 
-use ceteris_calibrate::benchmark;
+use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
-use ceteris_econ::edit::apply_edit;
+use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::world::EconWorld;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+use ceteris_trade::market::Markets;
 
 const TICKS: u32 = 24;
+const STORAGE_TICKS: u32 = 36;
 
 fn switch(target: &str) -> Edit {
     Edit {
@@ -85,6 +87,63 @@ fn monetary_switches_on() {
         m.rates.iter().any(|&r| r != 0.04),
         "every rate still at r* + pi*"
     );
+}
+
+/// The rational-expectations storage switch (RFC 0419) is built with the world, whose block
+/// limits are calibrated under it (D7), so it needs the CI pack calibrated with `--re-storage`,
+/// `CETERIS_PACK_RE` (`scripts/pack-ci-re.sh`). Its behaviour:
+/// speculators carry with availability, so under border x2, which raises the stored goods' supply
+/// above base, their stocks rise above base. With the switch off (the pack calibrated with
+/// `--storage`) the adaptive rule draws them down: at tick 36 stocks 0.973 of base against 1.127
+/// with the switch, supply 1.090 and 1.094 (#962). A pack calibrated without the switch refuses it.
+#[test]
+fn re_storage_switches_on() {
+    let Some(pack) = std::env::var_os("CETERIS_PACK_RE").map(PathBuf::from) else {
+        eprintln!("skipping: CETERIS_PACK_RE unset (the CI pack calibrated under the switch)");
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let mut world = benchmark::world(&pack, &shocks, None).unwrap();
+    apply_edit(&mut world, &switch("section.re_storage")).unwrap();
+    let trade = world.trade().clone();
+    assert!(trade.re_storage.is_some());
+    let stored = |m: &Markets| -> Vec<usize> {
+        (0..m.price.len())
+            .filter(|&i| m.active[i] && trade.stores(i % m.n_goods()))
+            .collect()
+    };
+    let mut sim = Sim::new(world, schedule(), SEED);
+    let base = sim.world().markets.clone();
+    let cells = stored(&base);
+    assert!(!cells.is_empty());
+    for _ in 0..STORAGE_TICKS {
+        sim.step().expect("invariants hold");
+    }
+    let m = &sim.world().markets;
+    let ratio = |now: &[f64], then: &[f64]| {
+        cells.iter().map(|&i| now[i]).sum::<f64>() / cells.iter().map(|&i| then[i]).sum::<f64>()
+    };
+    let (supply, stock) = (
+        ratio(&m.supply, &base.supply),
+        ratio(&m.inventory, &base.inventory),
+    );
+    eprintln!(
+        "border x2, tick {STORAGE_TICKS}: stored goods' supply {supply:.4}, stock {stock:.4} of base"
+    );
+    assert!(supply > 1.0, "supply {supply:.4} of base");
+    assert!(
+        stock > 1.0,
+        "stock {stock:.4} of base with supply {supply:.4}"
+    );
+
+    if let Some(off) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) {
+        let mut world = benchmark::world(&off, &[], None).unwrap();
+        assert_eq!(
+            apply_edit(&mut world, &switch("section.re_storage")),
+            Err(EditError::NotCalibratedUnder("section.re_storage".into()))
+        );
+    }
 }
 
 macro_rules! section_test {

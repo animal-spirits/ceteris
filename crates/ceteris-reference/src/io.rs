@@ -332,6 +332,9 @@ pub struct Storage {
     pub speculation: Vec<f64>,
     pub convenience: Vec<f64>,
     pub gain: f64,
+    /// The rational-expectations storage switch (RFC 0419): P189 sigma per good (NaN where the
+    /// export has none) and P190 g_n; `None` for an export without the switch.
+    pub re: Option<(Vec<f64>, f64)>,
 }
 
 fn bincount(index: &[usize], weights: &[f64], n: usize) -> Vec<f64> {
@@ -829,6 +832,28 @@ fn json_f64s(v: &serde_json::Value, key: &str) -> Result<Vec<f64>, String> {
         .ok_or_else(|| format!("params.json: econ.{key} is not a list of numbers"))
 }
 
+/// The storage switch's parameters of an export made under it (RFC 0419 D7), `None` without.
+fn re_storage(v: &serde_json::Value) -> Result<Option<(Vec<f64>, f64)>, String> {
+    let Some(sigma) = v.get("re_storage_sigma") else {
+        return Ok(None);
+    };
+    let sigma = sigma
+        .as_array()
+        .and_then(|a| {
+            a.iter()
+                .map(|x| {
+                    if x.is_null() {
+                        Some(f64::NAN)
+                    } else {
+                        x.as_f64()
+                    }
+                })
+                .collect()
+        })
+        .ok_or("params.json: trade.re_storage_sigma is not a list of numbers")?;
+    Ok(Some((sigma, json_f64(v, "re_storage_normal_gain")?)))
+}
+
 /// Reads and validates an export directory.
 pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
     let d = dir.as_ref();
@@ -1008,6 +1033,7 @@ pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
             speculation: json_f64s(&params["trade"], "speculation")?,
             convenience: json_f64s(&params["trade"], "convenience")?,
             gain: json_f64(&params["trade"], "storage_gain")?,
+            re: re_storage(&params["trade"])?,
         },
         pop_edu: Some(pop_edu),
         static_digest: params["static_digest"]

@@ -47,19 +47,34 @@ use ceteris_trade::{Kernel, TradeParams};
 
 use steady::{CalibrationError, Limits, Steady};
 
-/// Exports the data state of the pack in `pack` into `out`, as `ceteris export --pack` does;
-/// `storage` under the approved storage values (`TradeParams::with_storage`), which a
-/// calibration of the export then carries (RFC 0286 screen).
-pub fn export_pack(pack: &Path, out: &Path, storage: bool) -> Result<(), String> {
+/// The storage an export is made under, which a calibration of the export then carries in its
+/// static digest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StorageMode {
+    #[default]
+    Off,
+    /// The approved storage values (`TradeParams::with_storage`, RFC 0286 screen).
+    On,
+    /// Those values under the rational-expectations switch, sigma_g from the pack (RFC 0419).
+    Re,
+}
+
+/// Exports the data state of the pack in `pack` into `out`, as `ceteris export --pack` does,
+/// under `storage`.
+pub fn export_pack(pack: &Path, out: &Path, storage: StorageMode) -> Result<(), String> {
     let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
     let inputs = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
     let params = EconParams::default();
     // the pack's tables are solved at the fitted good-2 theta (#667)
-    let trade = if storage {
-        TradeParams::fitted().with_storage()
-    } else {
-        TradeParams::fitted()
+    let trade = match storage {
+        StorageMode::Off => TradeParams::fitted(),
+        StorageMode::On => TradeParams::fitted().with_storage(),
+        StorageMode::Re => TradeParams {
+            re_storage: Some(inputs.re_storage_params()),
+            ..TradeParams::fitted().with_storage()
+        },
     };
+    trade.check_storage()?;
     let kernel = Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
     write_inputs(out, &inputs, &kernel, &params, &trade).map_err(|e| e.to_string())
 }

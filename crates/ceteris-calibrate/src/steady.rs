@@ -56,7 +56,7 @@ use ceteris_reference::demand::{self, N_CATEGORIES, Weights};
 use ceteris_reference::io::{Inputs, Mat, fixed_household_share};
 use ceteris_reference::linalg::lstsq;
 use ceteris_reference::model::{self, Factors, Model, Sourcing, max_abs};
-use ceteris_trade::TradeParams;
+use ceteris_trade::{ReStorage, TradeParams};
 use rayon::prelude::*;
 
 use crate::newton::{self, NEWTON_AFTER};
@@ -2079,6 +2079,11 @@ pub fn calibrate_from(
         } else {
             st.gain
         },
+        // the block limits under the storage switch of an export made under it (RFC 0419 D7)
+        re_storage: st.re.as_ref().map(|(sigma, normal_gain)| ReStorage {
+            sigma: sigma.clone(),
+            normal_gain: *normal_gain,
+        }),
         ..default
     };
     trade.check_storage()?;

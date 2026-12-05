@@ -82,7 +82,9 @@ use crate::world::{
 /// `run_prices.price_index` is the buyer price Gamma P_d (ADR 0200). 14: `goods` has
 /// `storage_loss` (P56), and `params.json` has the storage parameters (P56, P144 to P146) of
 /// competitive storage (ADR 0091). 15: `params.json` `border_nu` is a list, one per good
-/// (ADR 0276).
+/// (ADR 0276); under the storage switch only, `params.json` also has `re_storage_sigma` (P189,
+/// `null` for a good without a value) and `re_storage_normal_gain` (P190), which an export
+/// without the switch leaves out (RFC 0419 D7).
 pub const EXPORT_FORMAT: &str = "15";
 
 /// Rows of the `pigl_check` table.
@@ -188,6 +190,15 @@ fn num(x: f64) -> String {
 
 fn nums(xs: &[f64]) -> String {
     let items: Vec<String> = xs.iter().map(|&x| num(x)).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// `nums` with `null` for a value the inputs do not carry (NaN).
+fn nums_or_null(xs: &[f64]) -> String {
+    let items: Vec<String> = xs
+        .iter()
+        .map(|&x| if x.is_nan() { "null".into() } else { num(x) })
+        .collect();
     format!("[{}]", items.join(", "))
 }
 
@@ -560,8 +571,14 @@ fn params_json(
         ("write_off_months", "P148"),
         ("transfers", "S22"),
     ];
+    let re_register = [
+        ("re_storage_sigma", "P189"),
+        ("re_storage_normal_gain", "P190"),
+    ];
+    let re_register = t.re_storage.is_some().then_some(re_register);
     let register: Vec<String> = register
         .iter()
+        .chain(re_register.iter().flatten())
         .map(|(name, id)| format!("    \"{name}\": \"{id}\""))
         .collect();
     let econ = [
@@ -630,6 +647,14 @@ fn params_json(
             format!("{:?}", bulk_classes.unwrap_or_default()),
         ),
     ];
+    // the storage switch's parameters, only with the switch on (RFC 0419 D7)
+    let re = t.re_storage.as_ref().map(|re| {
+        [
+            ("re_storage_sigma", nums_or_null(&re.sigma)),
+            ("re_storage_normal_gain", num(re.normal_gain)),
+        ]
+    });
+    let trade: Vec<(&str, String)> = trade.into_iter().chain(re.into_iter().flatten()).collect();
     let object = |items: &[(&str, String)]| {
         let lines: Vec<String> = items
             .iter()

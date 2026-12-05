@@ -148,6 +148,29 @@ fn per_good(
     ))
 }
 
+/// P189 per good from `econ_supply_shocks` (RFC 0419 D2, #960), NaN for a good with no row;
+/// `None` for a pack without the table.
+fn read_supply_shocks(dir: &Path, ng: usize) -> Result<Option<Vec<f64>>, PackError> {
+    let path = dir.join("econ_supply_shocks.arrow");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let t = read_table(&path)?;
+    let mut sigma = vec![f64::NAN; ng];
+    for (&g, &s) in u8s(&t, "good")?.iter().zip(&f64s(&t, "sigma")?) {
+        let slot = sigma
+            .get_mut(usize::from(g))
+            .ok_or_else(|| err(format!("econ_supply_shocks: good {g} of {ng}")))?;
+        if !slot.is_nan() || !(s > 0.0 && s.is_finite()) {
+            return Err(err(format!(
+                "econ_supply_shocks: good {g} repeated or sigma {s}"
+            )));
+        }
+        *slot = s;
+    }
+    Ok(Some(sigma))
+}
+
 /// The goods table of `econ_goods`: one good per row, traded goods first. A pack without
 /// `storable`, `tariff_group` and `category` columns (the 2000 pack, format 3) must hold the P2
 /// goods, whose values those are.
@@ -412,6 +435,8 @@ impl EconInputs {
             steady: None,
             border_nu: None,
             storage: false,
+            re_storage: false,
+            supply_shock_sigma: read_supply_shocks(dir, ng)?,
             fitted: false,
             market_elasticity: None,
         };
