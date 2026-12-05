@@ -554,4 +554,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0568 | [The floor is real in the province's own consumption: z w0 times its consumer price index, the row of the world index's weights over its consumer prices, over that index at the base delivered prices](../rfcs/0428-reference-labour-closure-nonemployment.md) | 8.7, 19 |
 | 0569 | [With frictions on, the wage rule's step is bounded below by the floor z w0 P / P0 (ADRs 0566 to 0568): the new wage is the larger of ADR 0019's step and the floor, and where the floor binds the province takes unemployment above u*](../rfcs/0429-wage-floor-with-frictions-on.md) | 8.7 |
 | 0570 | [The floor applies after the wage clip P191 and the downward rigidity P40, and a rise to it is taken in the tick, not clipped](../rfcs/0429-wage-floor-with-frictions-on.md) | 8.7 |
+| 0571 | [Under the E3 package traded input orders are not limited by cash: ADR 0344's credit line of one loss cap is withdrawn; producers are still paid only for units sold (amends ADR 0344)](../rfcs/0430-e3-without-the-input-credit-line.md) | 8.2, 9 |
 <!-- rows:end -->
