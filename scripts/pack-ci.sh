@@ -28,5 +28,7 @@ step calibrate cargo run --release --bin ceteris -- calibrate "${calib_args[@]}"
 cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK="$work/pack"
 step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
-step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored --nocapture
+# border x10 is reported on the full pack only: on this pack it ends in the ledger overflow of
+# #975, and since the wage floor it takes longer than the job's timeout to get there (#1009)
+step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored --skip border_x10_is_reported --nocapture
 step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: border x10 reported in its own test, skipped on the CI pack (#1009)
+
+- The x10 case of `benchmark_cases_are_reported` moves to `border_x10_is_reported` (report only, RFC 0090), printing the same `border x10:` line. `scripts/pack-ci.sh` skips it: on the CI pack x10 ends in #975's ledger overflow, and since the wage floor (#995, #998) at tick 1044 instead of 473, past the small-pack timeout on a hosted runner. Full-pack runs still report it.
+
 ### Added: the rational-expectations storage switch from a run (RFC 0419 D7, ADR 0541, #962)
 
 - `ceteris calibrate --pack DIR --re-storage` (and `export --pack DIR --re-storage`) export and calibrate under the approved storage values and the switch, sigma_g (P189) from the pack's `econ_supply_shocks` and g_n (P190). The export's `params.json` adds `re_storage_sigma` and `re_storage_normal_gain` under the switch only, so exports without it are unchanged; the calibration's block limits are computed under the switch, and the structural digest now encodes it.
