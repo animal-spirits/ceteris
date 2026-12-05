@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use ceteris_pack::econ::icio::{
     Basis, Economy, ICIO, INSIDE, IncomeSource, IoBasis, REGIONS, Rules, home_share_columns,
     impute, impute_pack, median_va_over_gdp, oil_gas_most_of_industry, oil_gas_va_over_rents,
-    sector_shares, world_oil_gas_column,
+    sector_shares, world_oil_gas_column, world_oil_gas_phi,
 };
 use ceteris_pack::raster::geotiff;
 use ceteris_pack::raster::population::{BLOCK_ROWS, CellOwner, province_population};
@@ -47,6 +47,9 @@ fn country(colsum: f64, fd: [f64; N_GOODS]) -> CountryIo {
         coal_share: 0.0,
         extraction: [0.0; N_GOODS],
         extraction_output: 0.0,
+        phi: [[1.0; N_GOODS]; N_GOODS],
+        extraction_flow: [0.0; N_GOODS],
+        extraction_rated: [0.0; N_GOODS],
     };
     extraction_is_good_one(&mut c);
     c
@@ -547,6 +550,37 @@ fn oil_and_gas_from_rents_produce_with_the_world_column() {
         1e-12
     ));
     assert!(closes(&got.table, 1e-9, 1e-12));
+}
+
+/// ADR 0577: an imputed economy takes its donor's binding weights, and the oil and gas column
+/// set by rents the world extraction weights with the world column: rated over positive flows
+/// of every ICIO economy's extraction.
+#[test]
+fn imputed_economies_take_the_donor_and_world_weights() {
+    let mut icio = oil_donors();
+    for (code, flow, rated) in [("AAA", 2.0, 1.0), ("CCC", 6.0, 0.5)] {
+        let c = icio.get_mut(code).unwrap();
+        c.extraction_flow = [flow; N_GOODS];
+        c.extraction_rated = [rated; N_GOODS];
+    }
+    icio.get_mut("BBB").unwrap().phi = [[0.25; N_GOODS]; N_GOODS];
+    let world = world_oil_gas_phi(&icio);
+    assert_eq!(world, [1.5 / 8.0; N_GOODS]);
+    let rents = run(
+        &[("XXX", "XXX")],
+        &icio,
+        &with_rents(0.05, 0.01),
+        &obs(),
+        &PLAIN,
+    );
+    let plain = run(&[("XXX", "XXX")], &icio, &wdi(), &obs(), &PLAIN);
+    for (k, &w) in world.iter().enumerate() {
+        for g in 0..N_GOODS {
+            let want = if g == 1 { w } else { 0.25 };
+            assert_eq!(rents["XXX"].table.phi[k][g], want, "phi[{k}][{g}]");
+            assert_eq!(plain["XXX"].table.phi[k][g], 0.25);
+        }
+    }
 }
 
 #[test]

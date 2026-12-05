@@ -18,6 +18,16 @@ use crate::numeric::pairwise_sum;
 
 /// Number of goods.
 pub const N_GOODS: usize = 10;
+/// Quantiles of the positive ICIO industry cost shares over all economies at which an input
+/// is rated critical (P193) and important (P194) (ADR 0576): the 85.2nd and 73.9th, so that
+/// 14.8% of the rated pairs are critical and 11.3% important, as in the IHS Markit survey
+/// (Pichler et al. 2022, 477 critical, 365 important of 3,230 rated pairs).
+pub const CRITICAL_QUANTILE: f64 = 0.852;
+pub const IMPORTANT_QUANTILE: f64 = 0.739;
+/// Electricity, gas, steam and air conditioning (ISIC D35), critical wherever it is used
+/// (ADR 0576): the survey's most often critical input.
+pub const ALWAYS_CRITICAL: &str = "D";
+
 /// Final demand columns that enter the shares.
 pub const FINAL_DEMAND: [&str; 5] = ["HFCE", "NPISH", "GGFC", "GFCF", "INVNT"];
 /// Final demanders (ADR 0099): households (HFCE), government (GGFC and NPISH) and investment
@@ -97,6 +107,35 @@ pub struct CountryIo {
     pub extraction: [f64; N_GOODS],
     /// Million USD: output of crude oil and gas extraction.
     pub extraction_output: f64,
+    /// `phi[k][g]`, the binding weight of input k in good g (ADR 0577): the mean critical-input
+    /// rating (1, 1/2, 0; ADR 0576) of the industry pairs it holds, weighted by their positive
+    /// flows; 1 where it holds none.
+    pub phi: [[f64; N_GOODS]; N_GOODS],
+    /// Million USD: [`CountryIo::extraction`]'s positive flows by input good, and those flows
+    /// times their rating, from which the world oil and gas column takes its weights.
+    pub extraction_flow: [f64; N_GOODS],
+    pub extraction_rated: [f64; N_GOODS],
+}
+
+/// The cost shares at the critical and important quantiles (P193, P194) of the positive shares
+/// `a` (ADR 0576): the share at rank floor(q n) of the ascending order, so that 1 - q of them lie
+/// at or above it, up to ties.
+pub fn critical_thresholds(a: &mut [f64]) -> (f64, f64) {
+    a.sort_by(f64::total_cmp);
+    let at = |q: f64| a[((q * a.len() as f64) as usize).min(a.len() - 1)];
+    (at(CRITICAL_QUANTILE), at(IMPORTANT_QUANTILE))
+}
+
+/// The rating (1 critical, 1/2 important, 0 not; ADR 0576) of an input of `seller` industry at
+/// cost share `a`, under thresholds `(s_c, s_m)`.
+pub fn rating(seller: &str, a: f64, (s_c, s_m): (f64, f64)) -> f64 {
+    if seller == ALWAYS_CRITICAL || a >= s_c {
+        1.0
+    } else if a >= s_m {
+        0.5
+    } else {
+        0.0
+    }
 }
 
 /// One year of ICIO: row labels, column names and the numeric columns (without the last, OUT).
@@ -174,6 +213,8 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
     let table = open_table(path, year)?;
     let mut rows = Vec::new();
     let mut row_good = Vec::new();
+    // seller industries in first-seen order, and each row's
+    let (mut industries, mut row_industry): (Vec<&str>, Vec<usize>) = (Vec::new(), Vec::new());
     for (i, label) in table.labels.iter().enumerate() {
         if !SPECIAL_ROWS.contains(&label.as_str()) {
             let industry = split_once(label)
@@ -181,8 +222,20 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
                 .ok_or_else(|| format!("row label {label} has no industry"))?;
             row_good.push(icio_good(industry)?);
             rows.push(i);
+            let at = industries.iter().position(|&s| s == industry);
+            row_industry.push(at.unwrap_or_else(|| {
+                industries.push(industry);
+                industries.len() - 1
+            }));
         }
     }
+    let industry_good: Vec<usize> = industries
+        .iter()
+        .map(|s| icio_good(s))
+        .collect::<Result<_, _>>()?;
+    // each buyer column's economy, good, extraction flag, output and inputs by seller industry,
+    // all source economies summed, which the ratings need after every column is read
+    let mut buyers: Vec<(&str, usize, bool, f64, Vec<f64>)> = Vec::new();
     let out_row = table
         .labels
         .iter()
@@ -226,6 +279,17 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
                 m[k][g] += b;
             }
             output.entry(code).or_insert([0.0; N_GOODS])[g] += x[out_row];
+            let mut by_industry = vec![0.0; industries.len()];
+            for (&s, &v) in row_industry.iter().zip(&picked) {
+                by_industry[s] += v;
+            }
+            buyers.push((
+                code,
+                g,
+                matches!(tail, "B06" | "B09"),
+                x[out_row],
+                by_industry,
+            ));
             if matches!(tail, "B06" | "B09") {
                 let e = extraction.entry(code).or_insert(([0.0; N_GOODS], 0.0));
                 for (a, b) in e.0.iter_mut().zip(add) {
@@ -237,6 +301,43 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
                 let va = x[out_row] - pairwise_sum(&picked);
                 *mining.entry(code).or_insert(0.0) += va;
                 *coal.entry(code).or_insert(0.0) += if tail == "B05" { va } else { 0.0 };
+            }
+        }
+    }
+
+    let mut shares: Vec<f64> = buyers
+        .iter()
+        .filter(|b| b.3 > 0.0)
+        .flat_map(|(_, _, _, x, z)| z.iter().map(move |z| z / x))
+        .filter(|a| *a > 0.0)
+        .collect();
+    if shares.is_empty() {
+        return Err(err(path, "no positive input flows to rate"));
+    }
+    let thresholds = critical_thresholds(&mut shares);
+    // positive flows and rated flows by input and buying good, and of extraction by input
+    type Flows = ([[f64; N_GOODS]; N_GOODS], [[f64; N_GOODS]; N_GOODS]);
+    let mut rated: BTreeMap<&str, Flows> = BTreeMap::new();
+    let mut extraction_rated: BTreeMap<&str, ([f64; N_GOODS], [f64; N_GOODS])> = BTreeMap::new();
+    for (code, g, extracts, x, z) in &buyers {
+        let r = rated
+            .entry(code)
+            .or_insert(([[0.0; N_GOODS]; N_GOODS], [[0.0; N_GOODS]; N_GOODS]));
+        for (s, &z) in z.iter().enumerate().filter(|(_, z)| **z > 0.0) {
+            let k = industry_good[s];
+            let w = rating(
+                industries[s],
+                if *x > 0.0 { z / x } else { 0.0 },
+                thresholds,
+            );
+            r.0[k][*g] += z;
+            r.1[k][*g] += w * z;
+            if *extracts {
+                let e = extraction_rated
+                    .entry(code)
+                    .or_insert(([0.0; N_GOODS], [0.0; N_GOODS]));
+                e.0[k] += z;
+                e.1[k] += w * z;
             }
         }
     }
@@ -273,6 +374,20 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
             .get(code)
             .copied()
             .unwrap_or(([0.0; N_GOODS], 0.0));
+        let (flow, weighted) = &rated[code];
+        let phi = std::array::from_fn(|k| {
+            std::array::from_fn(|g| {
+                if flow[k][g] > 0.0 {
+                    weighted[k][g] / flow[k][g]
+                } else {
+                    1.0
+                }
+            })
+        });
+        let (extraction_flow, extraction_rated) = extraction_rated
+            .get(code)
+            .copied()
+            .unwrap_or(([0.0; N_GOODS], [0.0; N_GOODS]));
         result.insert(
             code.to_owned(),
             CountryIo {
@@ -290,6 +405,9 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
                 coal_share,
                 extraction,
                 extraction_output,
+                phi,
+                extraction_flow,
+                extraction_rated,
             },
         );
     }

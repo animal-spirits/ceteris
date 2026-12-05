@@ -69,6 +69,8 @@ country = "key"
 input = "key"
 good = "key"
 a = "mean"
+# flow weights are not in the table; GDP weights as for a (ADR 0577)
+phi = "mean"
 
 [rules.econ_tariffs]
 importer = "key"

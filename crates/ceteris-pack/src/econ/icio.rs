@@ -222,6 +222,21 @@ pub fn world_oil_gas_column(icio: &BTreeMap<String, CountryIo>) -> [f64; N_GOODS
     })
 }
 
+/// Binding weights of the world oil and gas column (ADR 0577): the rated over the positive
+/// flows of crude oil and gas extraction by input over all ICIO economies, 1 where none flows.
+pub fn world_oil_gas_phi(icio: &BTreeMap<String, CountryIo>) -> [f64; N_GOODS] {
+    std::array::from_fn(|k| {
+        let flow: Vec<f64> = icio.values().map(|c| c.extraction_flow[k]).collect();
+        let rated: Vec<f64> = icio.values().map(|c| c.extraction_rated[k]).collect();
+        let total = pairwise_sum(&flow);
+        if total > 0.0 {
+            pairwise_sum(&rated) / total
+        } else {
+            1.0
+        }
+    })
+}
+
 /// Oil plus natural gas rents over GDP, with a missing one as zero; None when both are missing.
 fn rents(wdi: &Wdi, code: &str) -> Option<f64> {
     match (wdi.oil_rents.get(code), wdi.gas_rents.get(code)) {
@@ -539,6 +554,7 @@ pub fn impute(
     let oil_gas_ratio = oil_gas_va_over_rents(icio, wdi);
     let oil_gas_cap = oil_gas_most_of_industry(icio);
     let oil_gas_column = world_oil_gas_column(icio);
+    let oil_gas_phi = world_oil_gas_phi(icio);
     let oil_gas_inputs = py_sum(oil_gas_column);
     let mut out = BTreeMap::new();
     for (code, sovereign) in countries {
@@ -634,10 +650,11 @@ pub fn impute(
         // Crude oil and gas set by rents produces with the ICIO world technology, not the
         // donor's, which may have next to no such sector (ADR 0256).
         let from_rents = gdp > 0.0 && shares.rents.is_some();
-        let mut io = d.io;
+        let (mut io, mut phi) = (d.io, d.phi);
         if from_rents {
-            for (k, row) in io.iter_mut().enumerate() {
-                row[OIL_GAS] = oil_gas_column[k];
+            for k in 0..N_GOODS {
+                io[k][OIL_GAS] = oil_gas_column[k];
+                phi[k][OIL_GAS] = oil_gas_phi[k];
             }
         }
         let output = std::array::from_fn(|g| {
@@ -660,6 +677,9 @@ pub fn impute(
             coal_share: d.coal_share,
             extraction: [0.0; N_GOODS],
             extraction_output: 0.0,
+            phi,
+            extraction_flow: [0.0; N_GOODS],
+            extraction_rated: [0.0; N_GOODS],
         };
         let (mut io_basis, mut ras_passes) = (IoBasis::Donor, 0);
         if basis != Basis::None
@@ -927,7 +947,8 @@ pub fn balance_report(
     out
 }
 
-/// `econ_io.arrow`: a_kg for every country, input k and good g, country-major, g innermost.
+/// `econ_io.arrow`: a_kg and its binding weight phi_kg (ADR 0577) for every country, input k
+/// and good g, country-major, g innermost.
 pub fn io_columns(
     codes: &[String],
     world: &BTreeMap<String, Economy>,
@@ -960,6 +981,13 @@ pub fn io_columns(
             floats(
                 rows.iter()
                     .flat_map(|r| r.table.io.iter().flat_map(|row| row.iter().copied())),
+            ),
+        ),
+        (
+            "phi".into(),
+            floats(
+                rows.iter()
+                    .flat_map(|r| r.table.phi.iter().flat_map(|row| row.iter().copied())),
             ),
         ),
     ])

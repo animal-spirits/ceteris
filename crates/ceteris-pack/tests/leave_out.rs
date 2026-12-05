@@ -24,6 +24,9 @@ fn economy(a: f64) -> CountryIo {
         coal_share: 0.0,
         extraction: [0.0; N_GOODS],
         extraction_output: 0.0,
+        phi: [[1.0; N_GOODS]; N_GOODS],
+        extraction_flow: [0.0; N_GOODS],
+        extraction_rated: [0.0; N_GOODS],
     }
 }
 

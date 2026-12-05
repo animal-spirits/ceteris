@@ -4415,7 +4415,7 @@ fn with_phi(phi: f64) -> Arc<EconInputs> {
 /// off, bit for bit over 120 ticks, shortages included; with weights below 1 it runs exactly as
 /// off while no traded input is short, since cap - phi max(cap - M_k / coef_k, 0) is cap there.
 #[test]
-fn critical_inputs_nest_leontief() {
+fn critical_inputs_nest_when_nothing_is_short() {
     let on = EconParams {
         critical_inputs: true,
         ..EconParams::default()
