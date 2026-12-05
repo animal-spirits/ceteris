@@ -908,20 +908,16 @@ fn ppml_theta_spread_meets_the_rfc_0350_band() {
     assert!(s >= benchmark::THETA_SPREAD_MIN, "spread {s}");
 }
 
-/// Scores the base of the chosen price rule: under `CETERIS_PRICE_ANCHOR=e3` the base is not
-/// stationary (#561, owner Antonio), so this test pins that verdict; under the default rule it
-/// asserts the base is scorable. Change the E3 arm only when E3's base settles.
+/// Scores the base of the chosen price rule: its bands are scored only on a stationary base.
+/// Under `CETERIS_PRICE_ANCHOR=e3` the base was pinned as not stationary (#667); on the 2000 pack
+/// it now settles (max |dlnp| 7.4e-8 over the last 50 ticks, #999), so every rule asserts it.
 #[test]
 #[ignore = "pack-gated solver run; nightly job"]
 fn base_scorability_is_reported_per_price_rule() {
     let Some(pack) = pack() else { return };
     let verdict = benchmark::base_scorable(base(&pack).max_dlnp_last);
     eprintln!("base scorable: {verdict:?}");
-    if std::env::var(benchmark::ANCHOR_VAR).as_deref() == Ok("e3") {
-        assert!(verdict.is_err(), "E3 base settled: score its bands");
-    } else {
-        verdict.unwrap();
-    }
+    verdict.unwrap();
 }
 
 #[test]

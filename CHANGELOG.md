@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: E3 without the credit line on traded input orders (RFC 0430, ADR 0571, #999)
+
+- Under `PriceAnchor::e3` an enterprise's traded input orders are no longer scaled down to its cash plus one loss cap (ADR 0344's line, withdrawn); pay on sales and the chained anchor index stay. On the 2000 pack at border x1.1 the line stopped import-dependent provinces for good (Malta first: output swung period 2 and stopped at 0 by tick 53), their cells then climbed without bound, and the run overflowed the ledger; before the wage floors it gave EU27 welfare -2317.6% and a G3 correlation of -0.653 (#942). Without it x1.1 settles: G3 0 wrong of 80, median 1.161, correlation 0.985; EU27 -2.151%, JPN -0.486%. The fixture's x10 ensemble keeps 31 of 32, as on main. Runs with the anchor off or E1 are unchanged bit for bit.
+- `base_scorability_is_reported_per_price_rule` asserts a stationary base under E3 too: the E3 base on the 2000 pack settles (7.4e-8).
+
 ### BEHAVIOUR: the wage floor with frictions on (RFC 0429, ADRs 0569, 0570, #997)
 
 - With frictions on, the new wage is the larger of ADR 0019's step and the floor z w0 P / P0 that #996 gave the frictionless wage, applied after the wage clip and the downward rigidity; a rise to the floor is not clipped. Where it binds the province takes unemployment above u*. On the fixture with one province's A cut to a fifth the frictions-on run now reaches the reference's floor root (1.3e-5 at 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none binds are unchanged.

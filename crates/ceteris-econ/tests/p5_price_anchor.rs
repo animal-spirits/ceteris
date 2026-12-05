@@ -145,6 +145,35 @@ fn e3_world() -> EconWorld {
     settled_with(EconParams::frictionless(), E3)
 }
 
+/// ADR 0571 (RFC 0430, withdrawing ADR 0344's credit line): under E3 an enterprise far past its
+/// loss cap orders the same traded inputs as one with cash; its stocks are emptied first so the
+/// orders are a full input cover.
+#[test]
+fn e3_input_orders_are_not_limited_by_cash() {
+    let orders = |debt: bool| {
+        let mut w = e3_world();
+        let (ent, pop) = (
+            w.layout().accounts.enterprise[0],
+            w.layout().accounts.pop[0],
+        );
+        for k in 0..w.inputs().goods.traded {
+            let held = w.ledger.goods(ent, k);
+            w.ledger.ship(ent, pop, k, held);
+        }
+        if debt {
+            let owed = w.ledger.money(ent) + 10 * w.layout().ent_loss_cap[0];
+            w.ledger
+                .transfer(ceteris_econ::world::TRANSFER, ent, pop, owed);
+        }
+        ceteris_econ::systems::demand(&mut w);
+        let ng = w.inputs().n_goods();
+        (w.scratch.ent_order[..ng].to_vec(), w.inputs().goods.traded)
+    };
+    let ((cash, nt), (debt, _)) = (orders(false), orders(true));
+    assert!(cash[..nt].iter().any(|&o| o > 1.0), "{cash:?}");
+    assert_eq!(debt, cash);
+}
+
 /// RFC 0378 D3: the E3-alone ensemble's counts of members meeting C1 (RFC 0342 go number) and C2
 /// (ADR 0228 gate numbers), in bands fixed before the first run; C1's band re-fixed by the same
 /// rule under one price clip (RFC 0420, 0 of 32; it was 3 to 24), both re-fixed by the same rule

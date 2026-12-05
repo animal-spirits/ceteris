@@ -532,8 +532,8 @@ pub struct PriceAnchor {
     pub kappa_b: f64,
     /// P177 money-anchor gain kappa_m.
     pub kappa_m: f64,
-    /// ADR 0343 (RFC 0342): index over cells that trade, pay on sales and a credit line on traded
-    /// input orders. Off by default.
+    /// ADR 0343 (RFC 0342): index over cells that trade and pay on sales; traded input orders are
+    /// not limited by cash (ADR 0571, RFC 0430). Off by default.
     pub e3: bool,
 }
 

@@ -2745,3 +2745,8 @@ sections = "8.7"
 rows = "0570"
 topic = "[The floor applies after the wage clip P191 and the downward rigidity P40, and a rise to it is taken in the tick, not clipped](../rfcs/0429-wage-floor-with-frictions-on.md)"
 sections = "8.7"
+
+[[entry]]
+rows = "0571"
+topic = "[Under the E3 package traded input orders are not limited by cash: ADR 0344's credit line of one loss cap is withdrawn; producers are still paid only for units sold (amends ADR 0344)](../rfcs/0430-e3-without-the-input-credit-line.md)"
+sections = "8.2, 9"
