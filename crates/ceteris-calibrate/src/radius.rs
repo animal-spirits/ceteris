@@ -6,7 +6,9 @@
 //! linear range. The mode is then split by good, traded against local, and country, and by the
 //! terms of the price rule: each term's share is the part of the next tick's difference that
 //! switching that term off removes. Ablation radii (one term off from tick 0) and a tick-length
-//! check (half the rule's gains over twice the ticks) complete it.
+//! check (half the rule's gains over twice the ticks) complete it. The radius carries its
+//! resolution, the standard error of the mean log growth over the windows of its second half, so
+//! that a radius near 1 is read against it (RFC 0431).
 //! Prior art: Blanchard and Kahn (1980) for local determinacy; Gualdi et al. (2015) for macro
 //! ABM phase diagrams. Step 1 of `reports/e3-stability-design-2026-11-30.md` is its E3 case.
 
@@ -22,8 +24,13 @@ pub const EPS: f64 = 1e-9;
 pub const LINEAR: f64 = 1e-4;
 /// Below this the difference is round-off; the run stops on reaching it.
 pub const FLOOR: f64 = 1e-14;
-/// Ticks measured at most.
-pub const TICKS: u32 = 120;
+/// Ticks the radius is measured over at most: the second half's 300 ticks put the standard error
+/// of its mean log growth under the tolerance P157 (2e-3) on the CI pack (RFC 0431).
+pub const TICKS: u32 = 600;
+/// Ticks of each ablation radius and of the tick-length check at most (ADR 0471).
+pub const ABLATION_TICKS: u32 = 120;
+/// Ticks of each window whose mean growth gives the radius's resolution.
+pub const WINDOW: usize = 40;
 
 /// One term of a price rule, switched off by zeroing its gain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +196,10 @@ pub struct Growth {
     /// Geometric mean of the ratios over the second half of the window: the leading
     /// |eigenvalue| once the transient has passed.
     pub radius: f64,
+    /// Standard error of the radius: the spread of the mean log growth of the WINDOW-tick windows
+    /// of the second half over the square root of their count, as a factor; `None` with fewer
+    /// than two windows.
+    pub resolution: Option<f64>,
     /// d_t . d_{t-1} < 0 on most ticks of that half: a real negative mode (overshoot).
     pub alternates: bool,
     /// Why the run stopped.
@@ -228,17 +239,36 @@ fn grow(base: &EconWorld, ticks: u32) -> Result<(Growth, Run, Run), String> {
     let half = ratios.len() / 2;
     let window = &ratios[half..];
     let radius = libm::exp(window.iter().map(|r| libm::log(*r)).sum::<f64>() / window.len() as f64);
+    let resolution = resolution(window);
     let alternates = 2 * dots[half..].iter().filter(|&&x| x < 0.0).count() > window.len();
     Ok((
         Growth {
             ratios,
             radius,
+            resolution,
             alternates,
             stop,
         },
         reference,
         perturbed,
     ))
+}
+
+/// [`Growth::resolution`] of the ratios `window`.
+fn resolution(window: &[f64]) -> Option<f64> {
+    let means: Vec<f64> = window
+        .as_chunks::<WINDOW>()
+        .0
+        .iter()
+        .map(|c| c.iter().map(|r| libm::log(*r)).sum::<f64>() / WINDOW as f64)
+        .collect();
+    let k = means.len();
+    if k < 2 {
+        return None;
+    }
+    let mean = means.iter().sum::<f64>() / k as f64;
+    let var = means.iter().map(|m| (m - mean) * (m - mean)).sum::<f64>() / (k - 1) as f64;
+    Some(libm::exp(libm::sqrt(var / k as f64)))
 }
 
 /// Shares of the mode's squared norm.
@@ -321,12 +351,13 @@ pub fn diagnose(base: &EconWorld) -> Result<Diagnostic, String> {
     for &t in Term::of(&trade) {
         let mut w = base.clone();
         w.set_trade_params(t.off(&trade));
-        ablations.push((t, grow(&w, TICKS)?.0));
+        ablations.push((t, grow(&w, ABLATION_TICKS)?.0));
     }
 
     let mut half = base.clone();
     half.set_trade_params(scaled(&trade, None, 0.5));
-    let tick_length = tick_length(base, &half, growth.ratios.len() as u32)?;
+    let ticks = ABLATION_TICKS.min(growth.ratios.len() as u32);
+    let tick_length = tick_length(base, &half, ticks)?;
 
     Ok(Diagnostic {
         growth,
@@ -375,7 +406,7 @@ fn tick_length(full: &EconWorld, half: &EconWorld, ticks: u32) -> Result<f64, St
 pub fn report(rule: &str, d: &Diagnostic, goods: &[String], countries: &[String]) -> String {
     let g = &d.growth;
     let mut out = format!(
-        "stability radius: {rule} {:.4} per tick ({}, {} ticks, {})\n",
+        "stability radius: {rule} {:.4} per tick ({}, {} ticks, {}, resolution {})\n",
         g.radius,
         if g.alternates {
             "alternating"
@@ -383,10 +414,22 @@ pub fn report(rule: &str, d: &Diagnostic, goods: &[String], countries: &[String]
             "same sign"
         },
         g.ratios.len(),
-        g.stop
+        g.stop,
+        g.resolution
+            .map_or_else(|| "n/a".into(), |r| format!("x/ {r:.4}"))
     );
-    let ratios: Vec<String> = g.ratios.iter().map(|r| format!("{r:.3}")).collect();
-    out += &format!("  growth per tick: {}\n", ratios.join(" "));
+    let windows: Vec<String> = g
+        .ratios
+        .chunks(WINDOW)
+        .map(|c| {
+            let m = c.iter().map(|r| libm::log(*r)).sum::<f64>() / c.len() as f64;
+            format!("{:.4}", libm::exp(m))
+        })
+        .collect();
+    out += &format!(
+        "  growth per tick, {WINDOW}-tick windows: {}\n",
+        windows.join(" ")
+    );
     out += &format!(
         "  mode: traded {:.3}, local {:.3}\n",
         d.mode.traded,
@@ -460,5 +503,23 @@ mod tests {
             Term::of(&TradeParams::default()),
             &[Term::Flow, Term::Stock]
         );
+    }
+
+    #[test]
+    fn resolution_is_the_standard_error_of_the_window_means() {
+        assert_eq!(resolution(&[1.01; WINDOW]), None, "one window");
+        let (a, b) = (1.002, 0.998);
+        let mut window = vec![a; WINDOW];
+        window.extend(vec![b; WINDOW]);
+        window.extend(vec![1.0; WINDOW - 1]);
+        let (la, lb) = (libm::log(a), libm::log(b));
+        let mean = 0.5 * (la + lb);
+        let se = libm::sqrt(((la - mean).powi(2) + (lb - mean).powi(2)) / 2.0);
+        let r = resolution(&window).unwrap();
+        assert!(
+            (libm::log(r) - se).abs() < 1e-15,
+            "{r}: an incomplete window is dropped"
+        );
+        assert_eq!(resolution(&[1.003; 3 * WINDOW]), Some(1.0));
     }
 }

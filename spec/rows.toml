@@ -2750,3 +2750,8 @@ sections = "8.7"
 rows = "0571"
 topic = "[Under the E3 package traded input orders are not limited by cash: ADR 0344's credit line of one loss cap is withdrawn; producers are still paid only for units sold (amends ADR 0344)](../rfcs/0430-e3-without-the-input-credit-line.md)"
 sections = "8.2, 9"
+
+[[entry]]
+rows = "0572"
+topic = "[The stability radius is the mean growth over the second half of at most 600 ticks, reported with its resolution, the standard error of the mean log growth of that half's 40-tick windows; the ablation radii and the tick-length check stay at 120 ticks (amends ADR 0471; #1013)](../rfcs/0431-stability-radius-window-and-resolution.md)"
+sections = "15.7"
