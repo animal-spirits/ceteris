@@ -50,6 +50,11 @@ use crate::world::{
 /// decision, 2026-10-24; a constant, outside the static digest: calibration stage 5 uses it).
 pub const COVER: f64 = 1.0;
 
+/// P192 the value of non-employment as a share of the base wage, the frictionless wage's floor
+/// at base consumer prices (ADR 0567, RFC 0428 D4; a constant, outside the static digest, as in
+/// `ceteris_reference::io::NON_EMPLOYMENT_VALUE`).
+pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
+
 /// No RNG draws in P2; streams stay reserved per system ID.
 pub const SEED: Seed = Seed(42);
 
@@ -521,6 +526,19 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 }
             };
             let w0 = wage[i];
+            // the floor z w0 P / P0 at the province's consumer prices, grown with its A
+            // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
+            // below it labour is not supplied, so the province takes unemployment above u*
+            let floor = {
+                let a = &lay.index_weights[i * ng..(i + 1) * ng];
+                let (num, den) = a
+                    .iter()
+                    .zip(p_in)
+                    .filter(|(_, p)| p.is_finite())
+                    .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
+                c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den)
+            };
+            let floored = |w: T| if w.value() < floor.value() { floor } else { w };
             let (w1, t, clipped) = if params.frictionless {
                 let natural = c((1.0 - u_star) * supply);
                 let free = |e: usize, pv: T, w: T| {
@@ -621,6 +639,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         _ => w2,
                     }
                 };
+                let w1 = floored(w1);
                 (w1, chained(targets(w1)), false)
             } else {
                 let t = chained(targets(w0));
@@ -636,7 +655,18 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     kappa_w
                 };
                 let clipped = (kappa_w.value() * (excess.value() + u_star)).abs() > c_max;
-                let w1 = wage_step_at(w0, excess, c(u_star), pi, kappa_w, delta_w, c_max, smooth);
+                // the floor bounds the step after the clip and the rigidity, a rise to it
+                // unclipped (RFC 0429)
+                let w1 = floored(wage_step_at(
+                    w0,
+                    excess,
+                    c(u_star),
+                    pi,
+                    kappa_w,
+                    delta_w,
+                    c_max,
+                    smooth,
+                ));
                 (w1, t, clipped)
             };
             let mut l = vec![c(0.0); t.len()];

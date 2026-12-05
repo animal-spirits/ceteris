@@ -2735,3 +2735,13 @@ sections = "8.7, 17"
 rows = "0568"
 topic = "[The floor is real in the province's own consumption: z w0 times its consumer price index, the row of the world index's weights over its consumer prices, over that index at the base delivered prices](../rfcs/0428-reference-labour-closure-nonemployment.md)"
 sections = "8.7, 19"
+
+[[entry]]
+rows = "0569"
+topic = "[With frictions on, the wage rule's step is bounded below by the floor z w0 P / P0 (ADRs 0566 to 0568): the new wage is the larger of ADR 0019's step and the floor, and where the floor binds the province takes unemployment above u*](../rfcs/0429-wage-floor-with-frictions-on.md)"
+sections = "8.7"
+
+[[entry]]
+rows = "0570"
+topic = "[The floor applies after the wage clip P191 and the downward rigidity P40, and a rise to it is taken in the tick, not clipped](../rfcs/0429-wage-floor-with-frictions-on.md)"
+sections = "8.7"

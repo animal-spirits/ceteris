@@ -775,6 +775,19 @@ so expected inflation passes through unclipped (ADR 0106), and the rigidity appl
 to the whole step when it is a nominal cut. Every tick the clip binds is counted per province
 (`clip_ticks` in `run_wages`).
 
+**Wage floor (RFC 0429, ADRs 0569, 0570).** The new wage is the larger of the rule's step and the
+floor of the reference's labour closure, z w0_i P_i / P0_i (P192, ADRs 0566 to 0568; the same
+floor as Frictionless mode, below): w_t = max( w_{t-1} exp(dlnw), floor_t ). The bound applies
+after the clip and the rigidity, so delta_w slows the approach to the floor from above and nothing
+else, and a rise to the floor is taken in the tick, unclipped: below it no worker supplies labour.
+In the smoothed calibration build it is a branch held at its primal outcome (ADR 0530).
+Where it binds the targets set at last tick's wage leave unemployment above u*, and the run's rest
+point is the reference's floor root (`frictions_on_run_reaches_the_reference_floor`: on the
+fixture with one province's A cut to a fifth, wages and employment within V1's 1% of the root at
+1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none
+binds are unchanged bit for bit; a state edit that sets a wage below its floor is lifted to it in
+the next tick (the P3 workbench golden's `tariff` branch).
+
 **Stability and the gain cap (ADRs 0510, 0511).** Near the steady state a province's real-wage
 deviation moves by 1 - kappa_w Lambda_i a month at a rise and 1 - (1 - delta_w) kappa_w Lambda_i
 at a cut, Lambda_i = -dx_i / d ln w its labour-demand slope. The rule is stable in the province,
@@ -820,6 +833,17 @@ with its orders in transit, every cap 0 and the wage halved; province 20 at tick
 hiring enterprise held by its stock of good 2 and the caps summing below (1 - u*) L^s, the wage
 cut to w_top at tick 8 and kept at tick 9). The unemployment rate u_i = 1 -
 sum_g L_ig / L^s_i applies equally to each education level.
+
+The frictionless wage is then at least the floor of the reference's labour closure (RFC 0428
+D4, ADRs 0566 to 0568): w_i >= z w0_i P_i / P0_i, z the value of non-employment (P192, 0.47),
+P_i the province's row of the world index's weights over last tick's buyer prices (refreshed at
+E3) with unreachable goods left out, P0_i the same at the base delivered prices. Where the wage
+that clears would fall below it, the wage is the floor and the targets there leave unemployment
+above u*. The floor grows with the country's A multiplier under drift, as the reference grows
+it with A on the growth path. Every floor of the fixture and the pack is slack at the data
+state (lowest a = 0.26), so runs where none binds are unchanged bit for bit
+(`frictionless_run_reaches_the_reference_floor`: on the fixture with one province's A cut to a
+fifth, the run's wages and employment are within V1's 1% of the reference's root).
 
 Before ADR 0266, frictionless E1 valued labour at the posted price of an origin with no output
 and could hand it a province's whole labour, paid from debt, until a wage payment overflowed the
