@@ -2755,3 +2755,18 @@ sections = "8.2, 9"
 rows = "0572"
 topic = "[The stability radius is the mean growth over the second half of at most 600 ticks, reported with its resolution, the standard error of the mean log growth of that half's 40-tick windows; the ablation radii and the tick-length check stay at 120 ticks (amends ADR 0471; #1013)](../rfcs/0431-stability-radius-window-and-resolution.md)"
 sections = "15.7"
+
+[[entry]]
+rows = "0573"
+topic = "[The money-anchored rule's stock term reads kappa2_cell, kappa2 capped at the share P03d of the cell's per-market kappa2 limit at its capped origin gain a_o, as ADR 0506 does at kappa1_cell (#908)](../rfcs/0432-stock-term-limits-anchored-and-block.md)"
+sections = "8.2"
+
+[[entry]]
+rows = "0574"
+topic = "[The coupled-block map carries each stocked cell's stock deviation and the stock term; a block's stock limit, the level K at which the map with stock gains min(K, L2_cell) at the run's price gains is at the edge of stability (P157), caps kappa2_cell at its share P03d, calibrated for the default mode and frictionless (calibration format 11; amends ADR 0267, ADR 0506)](../rfcs/0432-stock-term-limits-anchored-and-block.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0575"
+topic = "[Under the money-anchored rule the block stock limit comes from the block map of that rule's own terms (capped a_o, kappa_b over the block's origins at world weights, the block's share of the index), at the default anchor parameters](../rfcs/0432-stock-term-limits-anchored-and-block.md)"
+sections = "8.2, 17"

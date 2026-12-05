@@ -418,6 +418,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0429 | [The wage floor with frictions on: a bound on the wage step](0429-wage-floor-with-frictions-on.md) | accepted | ADR 0569, ADR 0570 |
 | 0430 | [E3 without the credit line on traded input orders](0430-e3-without-the-input-credit-line.md) | accepted | ADR 0571 |
 | 0431 | [The stability radius over 600 ticks, with its resolution](0431-stability-radius-window-and-resolution.md) | accepted | ADR 0572 |
+| 0432 | [The stock term's limits under the anchored rule and in coupled blocks](0432-stock-term-limits-anchored-and-block.md) | accepted | ADR 0573, ADR 0574, ADR 0575 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

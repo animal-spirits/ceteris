@@ -332,7 +332,7 @@ dlnp_o = clip( a_o (l_o - lbar_g) + kappa_b (lbar_g - lbar)
 ```
 
 a_o is kappa_r / E_g (P03a; E_g = theta_g + 1 traded, 1 local), kappa_b the good-level gain (P178), kappa_m the anchor gain (P177, redefined from kappa_n), I0 and M0 the values at
-t0 or at the last money edit. Both gains are capped at the share m = P03d of their stability limits, as kappa1_cell is (RFC 0426): a_o at min(a_o, 2 m / J_cell, m L_cell) (ADR 0562; `MarketElasticity::gain_cap`), and kappa_b per good at min(P178, 2 m / J_g), J_g the mean J of the good's markets weighted by p (Q + D) / 2 at the calibrated steady state (ADR 0563; `world::good_gain_caps`); inputs without a calibration leave both uncapped. A market with D + b + Q = 0 keeps its price and expectation (ADR 0564): no term carries information about it. On the CI pack under E3 the caps take the stability radius from 4.19 to 1 within the measurement's resolution (0.998 over 120 ticks; on the regenerated pack 1.0004 x/ 1.0008 over 600 ticks, the off rule's 0.9996 x/ 1.0009, ADR 0572) and hold border x1 exactly to tick 200 (`docs/research/e3-anchor-gain-limits-2026-12-04.md`, `docs/research/stability-radius-window-2026-12-05.md`). pi^e is not added: the level target carries the nominal mode. The x10 criterion stays a P5a
+t0 or at the last money edit. The stock term reads kappa2_cell at the cell's own a_o (ADR 0573; Per-market inventory gain). Both gains are capped at the share m = P03d of their stability limits, as kappa1_cell is (RFC 0426): a_o at min(a_o, 2 m / J_cell, m L_cell) (ADR 0562; `MarketElasticity::gain_cap`), and kappa_b per good at min(P178, 2 m / J_g), J_g the mean J of the good's markets weighted by p (Q + D) / 2 at the calibrated steady state (ADR 0563; `world::good_gain_caps`); inputs without a calibration leave both uncapped. A market with D + b + Q = 0 keeps its price and expectation (ADR 0564): no term carries information about it. On the CI pack under E3 the caps take the stability radius from 4.19 to 1 within the measurement's resolution (0.998 over 120 ticks; on the regenerated pack 1.0004 x/ 1.0008 over 600 ticks, the off rule's 0.9996 x/ 1.0009, ADR 0572) and hold border x1 exactly to tick 200 (`docs/research/e3-anchor-gain-limits-2026-12-04.md`, `docs/research/stability-radius-window-2026-12-05.md`). pi^e is not added: the level target carries the nominal mode. The x10 criterion stays a P5a
 gate item (ADR 0339), carried by task E3, the zero-output production trap (ADR 0341): with the Q-floor gap one origin at Q near 0 put l_o at 1e4 to 1e11, set lbar_g and lbar through its weight p D / 2, and stepped every other price at -c_max to the price bound; with the bounded gap the index holds at x10 on the fixture but output dies province by province (`x10_border_shock_keeps_the_index_off_the_bound`; `docs/research/p5-e2-zero-output-step-spike-2026-11-10.md`). The
 switch off reproduces the rule above bit for bit (`price_rule_off_equals_status_quo`: the status-quo goldens). Fixture at P178 0.3, P177 0.2, kappa_r 0.25 traded and 0.05 local, no pi^e (`p5_price_anchor.rs`): a 5% money shock returns the index to within 1% of the new level at tick 9 (frictionless and default); the data state ends with V1 price 1.9e-9 frictionless and 2.5e-7 default, peak index 1.034 (tick 56 and 71), last-50-tick max |dlnp| 5e-11 and 2e-9; the as-built rule reaches 1.9e-6 and 5.2e-6. Pack data-state run pending (Mac). The reductions run serially in cell order. Spike
 numbers: `docs/research/p5-price-anchor-spike-2026-11-10.md`.
@@ -717,8 +717,14 @@ m (`ceteris_trade::stability::kappa2_limit`, `TradeParams::inventory_gain`). A c
 reaches past kappa2 / m keeps kappa2; kappa2 0 gives 0. It is computed with kappa1_cell, once,
 like it, from the calibration's E_cell and eps_cell (`MarketElasticity::inventory_gain`,
 `inventory_gains`); inputs without a calibration run kappa2 in every market, as they run kappa1.
-The stock term of the rule reads kappa2_cell. The money-anchored rule keeps kappa2 and the block
-gain below is computed at kappa2 = 0 (both #908).
+The stock term of the rule reads kappa2_cell. The money-anchored rule reads it too, with L2_cell
+at the cell's capped origin gain a_o in place of kappa1_cell (ADR 0573): its single-market map is
+the one above with kappa1 replaced by the cell's own gain, a_o (1 - w_o) + kappa_b w_o (1 - W_g)
+with w_o its weight in lbar_g, which is a_o for a cell of small weight. Both rules also cap
+kappa2_cell at the share m of the block stock limit below (ADRs 0574, 0575): kappa2_cell =
+min(kappa2, m L2_cell, m K_b). Not built yet (#908); kappa2 is 0 by default (ADR 0508). On the CI
+pack (RFC 0432) the per-market cap alone leaves a same-sign mode in Chinese fuel, the country's
+block, from K between 0.05 and 0.1 (stock-flow) and between 0.02 and 0.05 (E3).
 
 Block gain (ADR 0267). A country's markets move together through the tick: buyers substitute
 between the country's origins of a good, its enterprises order inputs from its markets in
@@ -867,6 +873,28 @@ the structural digest (`structural_digest`), so a run under other storage parame
 calibration's is refused, at a calibrated start and at a data-state start of calibrated inputs,
 as for theta: its limits would be stale. Turning storage on is recalibrating (ADR 0091). The
 steady state does not depend on the gains, so the limits leave it and the calibration unchanged.
+
+Block stock limit (ADRs 0574, 0575; not built yet, #908). The map above is at kappa2 = 0. With
+the stock term on, each stocked cell i (coverage s_g > 0, good not competitively stored) adds its
+stock deviation sigma_i = dS / S\* as a state and the stock term to its step, as the
+single-market map does (T4 reads the stock after clearing against this tick's target s D_t):
+
+```
+sigma_i,t+1 = sigma_i,t + (sum_(k own i) w_k q_k - o_i) / s_g
+x_i,t+1     = x_i,t + kappa_i e_i - k2_i (sigma_i,t+1 - o_i)
+```
+
+The block's stock limit K_b is measured at the run's price gains kappa1_cell with stock gains
+k2_i = min(K, L2_cell), L2_cell read up to 1 (a step that closes the whole relative gap): K_b is
+infinite where the map is stable at K = U, U the largest L2_cell of the block, else the lower
+end of a bisection of [0, U] to 2^-12 U, stable by P157 as the gain scale b is. A run caps
+kappa2_cell at m K_b. Under the money-anchored rule (ADR 0575) the map's price step is that
+rule's own, a_o (e_i - l_g) + kappa_b,g (l_g - lbar) - kappa_m nu - k2_i (sigma_i,t+1 - o_i),
+with l_g the mean of e over the good's origins in the block at their world weights p (Q + D) / 2
+(foreign origins held at 0), lbar the same over all the block's markets, nu the block's places'
+share of the change in its currency's index at the index weights (money held), a_o and kappa_b,g
+at their caps (ADRs 0562, 0563) and the default anchor parameters. The calibration writes K_b
+for both rules, default mode and frictionless, beside the block limit (calibration format 11).
 
 On the calibrated fixture no block is beyond its margin with storage off (4 blocks, one per country, of 57 or 6
 cells; largest radius at gains / m 0.974 at eta 0.3, 0.982 at eta 1, a slow mode of the
