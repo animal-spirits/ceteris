@@ -1087,7 +1087,7 @@ fn acr_formula_holds_under_costlier_borders() {
 /// asserts them): openness per theta class against ICIO 2000, ACR under border costs x1.1 in
 /// three forms (ADR 0268 grades the province one against the province-weighted welfare; the
 /// country forms of ADR 0265 and ACR 2012 against the country welfare) with each country's gap
-/// between the input-output country and province forms, and convergence under x10.
+/// between the input-output country and province forms (x10: [`border_x10_is_reported`]).
 #[test]
 #[ignore = "report only; about 4 minutes on the pack in release"]
 fn benchmark_cases_are_reported() {
@@ -1185,7 +1185,20 @@ fn benchmark_cases_are_reported() {
         hard.max_dlnp_last
     );
     let gbr = w[country(&pack, "GBR")];
+    // RFC 0350 band, like for like since RFC 0370 D1 (#560)
+    assert!(
+        in_band(gbr, HARD_BREXIT_BAND),
+        "GBR hard {gbr} outside {HARD_BREXIT_BAND:?}"
+    );
+}
 
+/// ADR 0207's convergence under border costs x10 on the pack, printed for the record (RFC 0090:
+/// reported, not scored). Its own test so the other cases do not wait on it; the CI pack job
+/// skips it (#1009).
+#[test]
+#[ignore = "report only; minutes on the pack in release"]
+fn border_x10_is_reported() {
+    let Some(pack) = pack() else { return };
     // the run may stop on a panic in the model rather than an invariant violation
     let x10 = std::panic::catch_unwind(|| run(&pack, "border-10.shocks"));
     match x10 {
@@ -1198,11 +1211,6 @@ fn benchmark_cases_are_reported() {
         ),
         Ok(Err(e)) => eprintln!("border x10: {e}"),
     }
-    // RFC 0350 band, like for like since RFC 0370 D1 (#560); after x10 so a miss still reports x10
-    assert!(
-        in_band(gbr, HARD_BREXIT_BAND),
-        "GBR hard {gbr} outside {HARD_BREXIT_BAND:?}"
-    );
 }
 
 /// Two countries, two traded goods; country 0 exports both to country 1 at a base unit value of
