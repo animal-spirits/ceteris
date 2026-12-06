@@ -335,8 +335,9 @@ buyer class, sales, merchant stock, and the own-price elasticity E and supply el
 the market's price loop, ADR 0263, trade SPEC, Per-market gain),
 `econ_calib_provinces.arrow` (w0, employment, income), `econ_calib_pops.arrow` per (province,
 education) (money at the start of a tick, income, wage), `econ_calib_pipeline.arrow` (goods in
-flight by buyer, good and ticks ahead) and `econ_calib_countries.arrow` (u*, rebate, PIGL
-weights). Every table carries `calibration_format` in its schema metadata. Installed into the
+flight by buyer, good and ticks ahead), `econ_calib_countries.arrow` (u*, rebate, PIGL
+weights) and the block map, twelve `econ_calib_block_*.arrow` tables of each coupled block's
+parameter-free terms (trade SPEC, Block gain; ADR 0597; calibration format 13). Every table carries `calibration_format` in its schema metadata. Installed into the
 pack (copied next to the econ tables; their sha256 then joins `tests/golden/p2-pack.txt`), they are
 read by `EconInputs::from_pack` (`EconInputs::calibrate`, `calibration.rs`) into A, VA0, L0,
 a_VA, the coefficients (both S09 settings), w0, the PIGL weights, E and eps per cell

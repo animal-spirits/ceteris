@@ -2,6 +2,7 @@
 //! and the dynamic state that snapshots carry (`specs/econ/SPEC.md`, State components;
 //! `specs/trade/SPEC.md`, State components).
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
@@ -23,13 +24,14 @@ use ceteris_trade::{
     ReMarkets, ReStorage, Sourced, TradeParams, cell_policies,
 };
 
+use crate::block;
 use crate::calibration::Steady;
 use crate::demand::{
     PiglAt, PiglKnobs, PiglWeights, PopAt, fixed_shares, invert_pigl_pops, pigl, within_sigma,
 };
 use crate::disease::{Coverage, Disease};
 use crate::flows::FlowWindow;
-use crate::inputs::{EconInputs, network_digest};
+use crate::inputs::{EconInputs, MarketElasticity, network_digest};
 use crate::migration::Migration;
 use crate::params::{EconParams, Pigl, Technology, Transfers};
 use crate::pop::{Cohorts, Demography};
@@ -1125,6 +1127,141 @@ pub fn structural_digest(inputs: &EconInputs, params: &EconParams, trade: &Trade
     )
 }
 
+/// The market elasticities a run under `params` and `trade` reads (ADRs 0596, 0597): the
+/// calibration's, with each block limit the run reads measured at its own parameters, from the
+/// calibration's block map, where those differ from the calibration's ([`block::Point`]): the
+/// limit of kappa_cell always, the anchored rule's limit of a_o under that rule, and the stock
+/// limit of the run's rule where kappa2 is above 0 (at kappa2 0 every cell's kappa2_cell is 0
+/// whatever the limit). Each is measured once per parameter set in a process
+/// ([`block::BlockMap::measured`]). Elasticities without a block map (built by hand) keep their
+/// limits as given; `None` uncalibrated. Panics where a block has no stable gain scale at the
+/// run's parameters.
+pub fn run_elasticity<'a>(
+    inp: &'a EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Option<Cow<'a, MarketElasticity>> {
+    use block::{Limit, Point};
+    let m = inp.market_elasticity.as_ref()?;
+    let Some(map) = &m.blocks else {
+        return Some(Cow::Borrowed(m));
+    };
+    let point = Point::of(params, trade);
+    let anchored = trade.anchor.is_some();
+    let needed: Vec<Limit> = [
+        Some(Limit::Price),
+        anchored.then_some(Limit::Anchored),
+        (trade.kappa2 > 0.0).then_some(Limit::Stock(anchored)),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|&c| !point.is_calibrated(c))
+    .collect();
+    if needed.is_empty() {
+        return Some(Cow::Borrowed(m));
+    }
+    let mode = usize::from(params.frictionless);
+    let terms = block_terms(inp, m, params, trade, re);
+    let fail = |what: &str, e: String| -> ! {
+        panic!(
+            "the {what} block limits at this run's parameters (ADR 0596): {e}; the run is \
+             outside every stable gain scale of its blocks"
+        )
+    };
+    // the anchor's gains do not reach the stock-flow rule's limits
+    let price_point = Point {
+        anchor: None,
+        ..point
+    };
+    let price = |maps: &[block::Map]| {
+        block::limits(maps, &terms, params, trade).unwrap_or_else(|e| fail("price", e))
+    };
+    // kappa_b at its cap as the calibration measures it, summed good-major
+    let good_gain = || -> Vec<f64> {
+        let a = trade.anchor.expect("the money-anchored rule");
+        let s = inp.steady.as_ref().expect("a calibrated steady state");
+        let (n_p, n_g) = (terms.n_p, terms.n_g());
+        let value: Vec<f64> = (0..n_p * n_g)
+            .map(|j| {
+                let i = (j % n_p) * n_g + j / n_p;
+                s.price[i] * 0.5 * (s.supply[i] + s.demand[i])
+            })
+            .collect();
+        block::anchored_good_gains(&terms, &value, trade.gain_share, a.kappa_b)
+    };
+    let anchored_limit = |maps: &[block::Map]| {
+        let a = trade.anchor.expect("the money-anchored rule");
+        block::anchored_limits(maps, &terms, params, trade, &a, &good_gain())
+            .unwrap_or_else(|e| fail("anchored", e))
+    };
+    let mut out = m.clone();
+    for &component in &needed {
+        match component {
+            Limit::Price => out.limit[mode] = map.measured(component, price_point, price),
+            Limit::Anchored => {
+                out.anchored_limit[mode] = map.measured(component, point, anchored_limit);
+            }
+            Limit::Stock(false) => {
+                let limit = if price_point.is_calibrated(Limit::Price) {
+                    m.limit[mode].clone()
+                } else {
+                    map.measured(Limit::Price, price_point, price)
+                };
+                out.stock[0][mode] = map.measured(component, price_point, |maps| {
+                    block::stock_limits(maps, &terms, params, trade, &limit, None)
+                });
+            }
+            Limit::Stock(true) => {
+                let limit = if point.is_calibrated(Limit::Anchored) {
+                    m.anchored_limit[mode].clone()
+                } else {
+                    map.measured(Limit::Anchored, point, anchored_limit)
+                };
+                let a = trade.anchor.expect("the money-anchored rule");
+                out.stock[1][mode] = map.measured(component, point, |maps| {
+                    let gains = good_gain();
+                    block::stock_limits(maps, &terms, params, trade, &limit, Some((&a, &gains)))
+                });
+            }
+        }
+    }
+    Some(Cow::Owned(out))
+}
+
+/// The per-cell terms of the block limits of a run (ADR 0596): J of each cell at the run's eta
+/// and storage loops ([`MarketElasticity::j`]), the calibration's E and eps, and the coverage
+/// of each good with the stock term, cells (P, G) good-major as the block map indexes them.
+pub fn block_terms(
+    inp: &EconInputs,
+    m: &MarketElasticity,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> block::Terms {
+    let (np, ng) = (inp.n_provinces(), inp.n_goods());
+    let at = |j: usize| (j % np) * ng + j / np;
+    let traded: Vec<bool> = (0..ng).map(|g| inp.goods.is_traded(g)).collect();
+    block::Terms {
+        n_p: np,
+        j: (0..np * ng)
+            .map(|j| m.j(at(j), params.eta, trade, cell_loop(trade, re, at(j))))
+            .collect(),
+        demand: (0..np * ng).map(|j| m.demand[at(j)]).collect(),
+        supply: (0..np * ng).map(|j| m.supply[at(j)]).collect(),
+        cover: (0..ng)
+            .map(|g| {
+                if traded[g] && trade.coverage[g] > 0.0 && !trade.stores(g) {
+                    trade.coverage[g]
+                } else {
+                    0.0
+                }
+            })
+            .collect(),
+        traded,
+    }
+}
+
 /// kappa1_cell of every cell (ADRs 0263, 0267; trade SPEC, Per-market gain and Block gain):
 /// kappa1 capped at the share P03d of the cell's J2 limit, J from the calibration's market
 /// elasticities at the run's employment speed eta (P41), under the storage switch at each
@@ -1140,7 +1277,7 @@ pub fn price_gains(
     assert_eq!(re.is_some(), trade.re_storage.is_some());
     let ng = inp.n_goods();
     let n = inp.n_provinces() * ng;
-    match &inp.market_elasticity {
+    match run_elasticity(inp, params, trade, re) {
         Some(m) => (0..n)
             .map(|i| m.price_gain(i, params, trade, cell_loop(trade, re, i)))
             .collect(),
@@ -1163,7 +1300,7 @@ pub fn inventory_gains(
     assert_eq!(re.is_some(), trade.re_storage.is_some());
     let (ng, traded) = (inp.n_goods(), inp.goods.traded);
     let n = inp.n_provinces() * ng;
-    match &inp.market_elasticity {
+    match run_elasticity(inp, params, trade, re) {
         Some(m) => (0..n)
             .map(|i| {
                 let lp = cell_loop(trade, re, i);
@@ -1196,7 +1333,7 @@ pub fn anchor_gain_caps(
     re: Option<&[Option<CellPolicy>]>,
 ) -> Vec<f64> {
     let n = inp.n_provinces() * inp.n_goods();
-    match &inp.market_elasticity {
+    match run_elasticity(inp, params, trade, re) {
         Some(m) => (0..n)
             .map(|i| m.gain_cap(i, params, trade, cell_loop(trade, re, i)))
             .collect(),
@@ -5343,6 +5480,7 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
         });
         let trade = inp.trade_params();
         assert_eq!(trade.re_storage.is_some(), re);
@@ -5587,6 +5725,7 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
         });
         assert_ne!(digest(&inputs, &trade), digest(&inputs, &other_share));
         let default = price_gains(&inputs, &EconParams::default(), &trade, None);
@@ -5631,6 +5770,7 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
         });
         assert!(
             inventory_gains(&inputs, &params, &TradeParams::default(), None)
@@ -5686,6 +5826,7 @@ mod tests {
             limit: [default, frictionless],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
         });
         let gain =
             |params: &EconParams, trade: &TradeParams| price_gains(&inputs, params, trade, None);
@@ -5759,6 +5900,7 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
         });
         let mut trade = TradeParams::default();
         trade.speculation[5] = 5.714;
@@ -5776,6 +5918,7 @@ mod tests {
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
         });
         let params = EconParams {
             sigma_demand: EconParams::default().sigma_demand + 0.5,
