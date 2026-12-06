@@ -65,10 +65,46 @@ impl std::error::Error for EditError {}
 /// in `edits`; edits for other ticks are skipped. Returns the number applied.
 pub fn apply_due(w: &mut EconWorld, edits: &[Edit], tick: u32) -> Result<usize, EditError> {
     let due = ceteris_run::due(edits, tick);
-    for e in &due {
-        apply_edit(w, e)?;
+    let mut rest = &due[..];
+    while let Some(e) = rest.first() {
+        let run = rest.iter().take_while(|e| sets_tariff(e)).count();
+        if run > 1 {
+            tariffs_at_once(w, &rest[..run])?;
+            rest = &rest[run..];
+        } else {
+            apply_edit(w, e)?;
+            rest = &rest[1..];
+        }
     }
     Ok(due.len())
+}
+
+/// Whether [`apply_edit`] sends `e` to [`set_tariff`].
+fn sets_tariff(e: &Edit) -> bool {
+    e.kind == EditKind::Policy
+        && e.query.is_none()
+        && e.op != EditOp::Mul
+        && !e.target.starts_with("ntb.")
+}
+
+/// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
+/// lagged crossings and takes its target from the wedges alone, so the world ends as if they
+/// were applied one by one, also when one fails partway.
+fn tariffs_at_once(w: &mut EconWorld, edits: &[&Edit]) -> Result<(), EditError> {
+    let mut wedges = w.inputs().wedges.clone();
+    let mut applied = 0;
+    let mut failed = Ok(());
+    for e in edits {
+        failed = set_tariff_in(&mut wedges, &e.target, e.value);
+        if failed.is_err() {
+            break;
+        }
+        applied += 1;
+    }
+    if applied > 0 {
+        w.set_wedges(wedges);
+    }
+    failed
 }
 
 /// Applies one edit at its own tick boundary.
@@ -845,6 +881,52 @@ mod tests {
             b.run_hash("base", 1).unwrap()
         );
         assert_eq!(state_hash_at(a, 24).0, state_hash_at(b, 24).0);
+    }
+
+    /// Tariff edits due at one tick share one kernel rebuild, and leave the world as applying
+    /// them one by one does, lagged crossings included, also when one fails partway.
+    #[test]
+    fn tariff_edits_at_one_tick_equal_one_by_one() {
+        use ceteris_core::snapshot::canonical;
+
+        let trade = TradeParams {
+            rho: [0.2; ceteris_trade::N_CLASSES],
+            ..TradeParams::default()
+        };
+        let fresh = || {
+            EconWorld::new(
+                Arc::new(small_world()),
+                EconParams::default(),
+                trade.clone(),
+            )
+        };
+        let policy =
+            |target: &str, value| edit(3, EditSource::User, EditKind::Policy, target, value);
+        let same = |log: &[Edit]| {
+            let mut batched = fresh();
+            let got = apply_due(&mut batched, log, 3);
+            let mut single = fresh();
+            let want = log.iter().try_for_each(|e| apply_edit(&mut single, e));
+            assert_eq!(got.is_ok(), want.is_ok());
+            assert_eq!(canonical(3, &batched), canonical(3, &single));
+            assert_eq!(batched.kernel().crossing_k(), single.kernel().crossing_k());
+            assert_eq!(batched.digest(), single.digest());
+            batched
+        };
+        let w = same(&[
+            policy("tariff.0.1.0", 0.25),
+            policy("tariff.1.0.1", 0.1),
+            policy("ntb.0.1.0", 1.2),
+            policy("tariff.0.1.1", 0.05),
+            policy("tariff.1.0.0", 0.3),
+        ]);
+        assert_eq!(w.inputs().wedges.rate(1, 0, 0), 0.3);
+        same(&[
+            policy("tariff.0.1.0", 0.25),
+            policy("tariff.99.0.0", 0.1),
+            policy("tariff.1.0.0", 0.3),
+        ]);
+        same(&[policy("tariff.99.0.0", 0.1), policy("tariff.1.0.0", 0.3)]);
     }
 
     #[test]

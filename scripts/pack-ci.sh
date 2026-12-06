@@ -42,3 +42,7 @@ step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart --
 if [ "${GITHUB_WORKFLOW:-}" != pack-ci ]; then
   step p3-reference cargo test --release -p ceteris-calibrate --test p3_reference_ci -- --nocapture
 fi
+# RFC 0435's fit takes about 5 minutes on 4 threads; report-only, nightly and local like gate item 6
+if [ "${GITHUB_WORKFLOW:-}" != pack-ci ]; then
+  step short-run cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
+fi
