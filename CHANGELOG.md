@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: P3 gate tests run on the full pack (#171)
+
+- `p3_gate_ci` takes the members per arm from `P3_GATE_K` (default 8; 32 on the full pack, J2).
+- The year-relabel test accepts the full pack's second manifest year (its build config's).
+- Full-pack gate results at main 518f34a recorded in `tests/perf/p3-gate.md` and `tests/perf/flatness.md`.
+
 ### Added: the stock term's block limit for both price rules (RFC 0432, ADRs 0573 to 0575, #908)
 
 - Calibration format 11 adds the block stock limit K_b for each cell, for the stock-flow and the money-anchored rule, default mode and frictionless (`stock_limit_*`, `anchored_stock_limit_*` in `econ_calib_cells.arrow`). A run caps each market's inventory gain at min(kappa2, m L2_cell, m K_b); the money-anchored rule's stock term now reads that per-market gain at the cell's capped origin gain instead of one uniform kappa2. Older calibrations are refused: recalibrate. kappa2 is 0 by default (ADR 0508), so runs and goldens at the defaults are unchanged.

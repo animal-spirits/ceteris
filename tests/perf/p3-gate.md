@@ -35,8 +35,35 @@ scenario of J1. Month-48 state hashes of this run, for the record: member 0
 `87009d730169e726195dc8de61f612a13c4cc8b63c5894eca54821d730a1e909`, member 1
 `28e002fc2e6a604f7c5019e9178e6e9a8211921657a64f930f5314426ee1afb0`.
 
-## Full pack (owner-side, not run)
+## Full pack (Mac, 2026-12-05, #171)
 
-Open for #205 and #171: the 100-year invariant run on the undrawn baseline (J1, gate item 5),
-the tariff experiment at K = 32 with the `ceteris-reference` long-run comparison (J2, C4), and the
-0234 flatness gate (item 4, `tests/perf/flatness.md`). These need the full 2000 pack on the Mac.
+Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run
+`run-d2a-967`, its econ tables rebuilt and its steady state recalibrated at 518f34a from that run's
+epsilon fit. Default run, no anchor override. Results also on #171.
+
+| Check | Threshold | Result | Verdict |
+|---|---|---|---|
+| Item 4, flatness (0234), 1 thread | median CPU per tick, years 96 to 100 within 25% of years 1 to 5 | 184.17 then 185.83 ms, ratio 1.009 (`tests/perf/flatness.md`) | pass |
+| Item 4, decade row counts (0236) | within each table's bound | ledger accounts 58,713 every decade; snapshots one a year | pass |
+| Item 5, 100 years (`hundred_years_without_violation`) | 1,200 ticks, no violation, prices and wages finite and positive | no violation; world price index 1.0301 | pass |
+| V0, `full_pack_one_vs_eight_threads` | identical hashes, 1 vs 8 threads | 11 of 11 identical, 120 ticks | pass |
+| Item 1, null intervention | parent's hash at month 48, at 1, 3 and 14 threads | identical, members 0 and 1 | pass |
+| Item 2, year relabel | same run hash and month-48 state hash | identical (both manifest year fields relabelled) | pass |
+| Item 3 / J2, K = 32 (`P3_GATE_K=32`) | CRN interval narrower on every declared outcome | narrower on all four | pass |
+| J2, long-run effect against `ceteris-reference` (C4) | gap reported | not built (C4) | open |
+| Item 5, budgets (19.2 per 0235), 20% regression gate | per spec | not measured in this run | open |
+
+Item 3 at K = 32, seeds 0 to 31 (baseline, CRN) and 32 to 63 (independent):
+
+| Outcome | CRN mean | CRN width | Independent mean | Independent width | Ratio |
+|---|---|---|---|---|---|
+| US manufacturing output | 3.06e8 | 2.50e8 | 9.00e7 | 7.62e8 | 0.33 |
+| China manufacturing output | -3.74e8 | 1.80e8 | -1.98e8 | 1.08e9 | 0.17 |
+| China to US manufactured flow | -1.1306e9 | 5.96e6 | -1.1307e9 | 1.10e7 | 0.54 |
+| US manufactured price index | 4.46e-3 | 3.44e-4 | 4.84e-3 | 7.42e-3 | 0.05 |
+
+The US output effect is positive under CRN on the full pack (interval [1.80e8, 4.31e8]), negative
+on the CI pack at K = 8; China's is sign-robust here ([-4.60e8, -2.81e8]). The gate scores widths
+only. Month-48 state hashes, item 1: member 0
+`e2b53fd508aa8f7e68683fbeba0d88902f4403c81e548a99d7bc63bae9e125ac`, member 1
+`9931d0ef73a59033ed895a0496ea0c74017ebaa2d2fe21fdab8553021bcf8400`.
