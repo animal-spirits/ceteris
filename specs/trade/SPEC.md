@@ -866,11 +866,16 @@ eta and wage parameters (P39 to P41), for the default mode and frictionless, and
 kappa1_cell = min( kappa1, 2 m / J_cell, m L_cell )                  (MarketElasticity::price_gain)
 ```
 
-At the defaults this is b kappa1 min(1, J_ref / J_cell). The cap is continuous in kappa1, m and
-eta: a run off the defaults keeps it (a larger kappa1 does not raise a capped block, a larger m
-raises its cap with it, another eta moves the per-market term only). The limit is computed at
-the default eta, wage parameters and structural parameters; a run elsewhere is capped at the
-default limit's share, which the calibration at those settings would refine. The map is built
+At the defaults this is b kappa1 min(1, J_ref / J_cell). A run whose kappa1, m, eta, wage
+parameters (P39, P40) or mode differ from the calibration's measures its blocks' scales and
+limits at its own parameters, by the same rule, margin m and tolerance (P157), and so the stock
+and anchored limits below (ADR 0596); the calibration stores the block map's coefficients that
+do not depend on those parameters, and the run builds its blocks from them at construction, once
+per parameter set (calibration format 13, ADR 0597). At the calibration's parameters the stored
+limits are the run's. (Before ADR 0596 a run off the defaults kept the default limit, so a block
+within its margin at kappa1 0.05 had no cap at the prior's larger kappa1 and lower eta: two of the
+eight C4 members on the CI pack ran at block radius 1.031 and 1.025, one of them in a 34-month
+wage cycle, #1039.) The structural parameters stay the calibration's. The map is built
 at the export's storage parameters (`goods.storage_loss` and the P56 money cost, P144, P145 and
 P146 of `params.json`; storage off on the fixture and the pack, ADR 0091), and all five are in
 the structural digest (`structural_digest`), so a run under other storage parameters than its

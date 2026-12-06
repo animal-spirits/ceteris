@@ -2870,3 +2870,13 @@ sections = "14.7"
 rows = "0595"
 topic = "[Each comparison uses its own read tick: the graded long run (P195), the month-48 report and `explain --reference` at the run's last tick; the nesting check takes its harness's drift-off world](../rfcs/0437-reference-at-drifted-fundamentals.md)"
 sections = "14.7"
+
+[[entry]]
+rows = "0596"
+topic = "[A run whose kappa1, m, eta, wage parameters or mode differ from the calibration's measures its coupled blocks' limits (price, stock and anchored; ADRs 0267, 0574, 0591) at its own parameters by the same rule, margin P03d and tolerance P157; at the calibration's parameters the stored limits are the run's (#1047, #1039)](../rfcs/0438-block-limits-at-run-parameters.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0597"
+topic = "[The calibration stores the block map's parameter-free coefficients (calibration format 13) and a run builds its blocks from them at construction, once per parameter set](../rfcs/0438-block-limits-at-run-parameters.md)"
+sections = "8.2"
