@@ -75,6 +75,53 @@ the model's statics; the frictions-on dynamics settle elsewhere. Attribution by 
 (14.7) is #1030. `scripts/pack-ci.sh` runs this test in the nightly (about 7 minutes here); the
 PR job already runs near its 45-minute limit.
 
+### Attribution of the mean-wage gap (#1030)
+
+Run 2026-12-06 on main 1d7189f, CI pack recalibrated at format 12 on that commit, Linux cloud host,
+with a scratch copy of the month-144 comparison that shuts one channel per run (K = 8, same
+seeds, same reference; scratch code not merged). The base run reproduces the table above exactly.
+Ratio of the simulated mean effect to the reference effect:
+
+| Run | US output | China output | Flow | US price | Mean wage |
+|---|---|---|---|---|---|
+| As graded (drift on, prior draws) | 0.884 | 0.937 | 0.905 | 0.945 | 0.620 |
+| Wage floor off (z = 0) | 0.883 | 0.937 | 0.905 | 0.945 | 0.618 |
+| Write-off off (M infinite) | 0.884 | 0.937 | 0.905 | 0.945 | 0.619 |
+| Default parameters, no draws | 0.635 | 0.447 | 0.912 | 0.952 | 0.634 |
+| No draws, delta_w 0, eta 1 | 0.712 | 0.539 | 0.913 | 0.950 | 0.644 |
+| No draws, frictionless | 0.776 | 0.524 | 0.913 | 0.941 | 0.718 |
+| Initial drift off (S23), draws | 0.881 | 1.419 | 1.000 | 0.998 | 0.847 |
+| Drift off, no draws | 0.744 | 1.002 | 1.000 | 1.005 | 1.003 |
+| Drift off, no draws, frictionless | 0.873 | 1.015 | 1.000 | 0.993 | 1.050 |
+| Drift off, no draws, month 504 | 0.994 | 1.001 | 1.000 | 1.000 | 0.995 |
+| Drift off, no draws, frictionless, month 504 | 1.001 | 1.000 | 1.000 | 1.000 | 0.999 |
+| Drift off, draws, month 264 | 0.747 | 1.118 | 1.000 | 1.002 | 0.763 |
+
+The price anchor is off by default and storage is off on the pack with kappa2 0, so neither
+carries anything here. Transfers off is refused at a calibrated start (structural).
+
+Attribution:
+
+1. The initial drift (S23, ADR 0103) carries most of the gap. The model runs with each
+   country's A and F growing and fading from the first tick, and the reference is the static
+   equilibrium at the data state: the comparison sets a growing world's effect against an
+   economy with no growth. With drift off and the default parameters, the frictions-on model
+   reaches the reference root: every outcome within 0.6% at month 504 (as #997 found on the P2
+   fixture), and at month 144 all but US manufacturing output within 0.5%.
+2. US manufacturing output adjusts slowly: 0.744 at month 144 with drift off and no draws (0.873
+   frictionless), 0.994 at month 504.
+3. The prior draws (P39 kappa_w, P41 eta, P03a, P03d) set the adjustment speed of each member.
+   With drift off at month 264 the members with kappa_w 0.018 to 0.027 sit at a wage ratio of
+   0.78 to 0.83; one member (kappa1 0.398, gain share 0.310, kappa_w 0.081, eta 0.110) has the US
+   output and wage effects of the opposite sign (-0.26 and -0.18 of the reference).
+4. The wage floor, the write-off and the wage rule's rigidity are not the cause.
+
+No model defect is shown for the drift channel: it is a mismatch between the experiment and the
+reference. Whether the comparison should hold the drift off, or solve the reference at the
+drifted fundamentals, changes the experiment registered by RFC 0434 and goes through an RFC
+(#1038). The reversed member is #1039. The pass criterion (ADR 0584, P197) is unchanged and gate
+item 6 stays failed on the CI pack.
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run
