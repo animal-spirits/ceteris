@@ -147,6 +147,49 @@ output's reference effect is half the static one (-1.55e8 against -3.33e8), and 
 effect is twice it. Without the prior draws China output reads 0.958 (study, #1038), so the draws
 carry this gap: #1041.
 
+### Attribution of the China output gap (#1041)
+
+Run 2026-12-06 on main 172c8e4 (RFC 0437 merged), the same CI pack, with a scratch copy of the
+comparison that prints each member's effect over the drifted reference and draws one prior at a
+time (scratch code not merged). The base run reproduces the table above exactly. Ratio of each
+member's effect to the reference effect on China manufacturing output, and the graded result:
+
+| Member | kappa_w | Month 144 | Month 264 | Month 504 |
+|---|---|---|---|---|
+| 6 | 0.018 | 3.446 | 1.863 | 1.119 |
+| 4 | 0.021 | 3.139 | 1.650 | 1.083 |
+| 2 | 0.022 | 2.881 | 1.566 | 1.040 |
+| 0 | 0.027 | 2.541 | 1.382 | 1.061 |
+| 3 | 0.081 | 0.954 | 1.014 | 1.020 |
+| 1 | 0.082 | 1.007 | 1.023 | 1.007 |
+| 5 | 0.098 | 1.088 | 1.019 | 1.009 |
+| 7 | 0.134 | 1.002 | 1.018 | 1.008 |
+| Ensemble mean (interval) | | 2.007 [1.445, 2.650] | 1.317 [1.133, 1.524] | 1.043 [1.021, 1.068] |
+
+| Run at month 144 | US out | CN out | Flow | US price | Wage | Agree |
+|---|---|---|---|---|---|---|
+| All four draws (graded) | 0.949 | 2.007 | 1.007 | 1.010 | 1.008 | 4 of 5 |
+| kappa_w at its start 0.1, other draws | 1.018 | 1.095 | 1.009 | 1.007 | 0.927 | 5 of 5 |
+| kappa_w drawn alone | 0.814 | 1.873 | 1.013 | 1.016 | 1.110 | 3 of 5 |
+
+Attribution:
+
+1. The draw of P39 (kappa_w, the wage adjustment speed, prior 0.01 to 0.15 per month) carries the
+   gap. Every member with kappa_w below 0.03 reads 2.5 to 3.4 at month 144; every member above
+   0.08 reads within 10%. Holding kappa_w at its start value and drawing the other three priors
+   passes all five outcomes; drawing kappa_w alone fails China output.
+2. The gap is adjustment still under way, not a different long run: the low-kappa_w members fall
+   to 1.4 to 1.9 at month 264 and 1.04 to 1.12 at month 504, and the ensemble passes at month 504.
+   With slow wages China's lost export demand falls on output and employment before wages, and ten
+   years is not enough at those speeds. This is the disequilibrium of 14.7: the flag is raised
+   where it should be.
+3. No model defect is shown. The pass criterion (ADR 0584, P197), the horizon (P195) and P39's
+   prior are unchanged, and gate item 6 stays failed on the CI pack. Whether P39's lower end
+   agrees with the wage Phillips estimates it cites is a separate evidence check (#1044), decided
+   on those estimates, not on this result.
+4. Member 3 (kappa1 0.398, eta 0.110, #1039) reads 0.658, 1.086 and 2.094 on the mean wage at
+   months 144, 264 and 504: its wage effect grows after the others settle.
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run
