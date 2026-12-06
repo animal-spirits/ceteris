@@ -422,6 +422,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0433 | [Critical inputs: partial Leontief at the ten goods](0433-critical-inputs.md) | accepted | ADR 0576, ADR 0577, ADR 0578, ADR 0579, ADR 0580 |
 | 0434 | [The tariff experiment against the reference equilibrium](0434-tariff-reference-comparison.md) | accepted | ADR 0581, ADR 0582, ADR 0583, ADR 0584, ADR 0585 |
 | 0435 | [How fast sourcing adjusts to a tariff: rho by indirect inference](0435-short-run-trade-elasticity.md) | accepted | ADR 0586, ADR 0587, ADR 0588, ADR 0589, ADR 0590 |
+| 0436 | [The origin gain's block cap from the anchored rule's own block map](0436-anchored-origin-gain-block-cap.md) | accepted | ADR 0591, ADR 0592, ADR 0593 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
