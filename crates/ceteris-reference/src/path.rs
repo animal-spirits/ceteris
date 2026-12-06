@@ -36,6 +36,23 @@ pub fn at_month(inp: &Inputs, t: u32) -> Inputs {
     out
 }
 
+/// `inp` at the drifted fundamentals of a run (ADRs 0594, 0595): `drift[c]` is country c's
+/// multipliers [A, L0] of the agent model's initial drift at the tick read (ADR 0103). Each
+/// enterprise's productivity and fixed factor take its country's pair, and the value of
+/// non-employment the A multiplier, as the run grows its floor.
+pub fn at_drift(inp: &Inputs, drift: &[[f64; 2]]) -> Inputs {
+    let mut out = inp.clone();
+    for e in 0..out.ent_a.len() {
+        let [a, l0] = drift[inp.province_country[inp.ent_province[e]]];
+        out.ent_a[e] *= a;
+        out.ent_l0[e] *= l0;
+    }
+    for (p, v) in out.nonemployment.iter_mut().enumerate() {
+        *v *= drift[inp.province_country[p]][0];
+    }
+    out
+}
+
 /// The equilibria at `months`, ascending, each solved from the previous root.
 pub fn solve(inp: &Inputs, months: &[u32]) -> Result<Vec<Equilibrium>, SolveError> {
     let mut out: Vec<Equilibrium> = Vec::with_capacity(months.len());

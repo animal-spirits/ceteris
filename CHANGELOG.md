@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: the tariff comparison's reference is solved at the drifted fundamentals of the tick read (RFC 0437, ADRs 0594, 0595, #1038)
+
+- `comparison::solve_pair` takes each country's initial-drift multipliers [A, L0] at the tick read (`systems::drift_factors`) and solves both reference equilibria there; `ceteris_reference::path::at_drift` applies them to the reference inputs (A and L0 of each enterprise, the value of non-employment at the A multiplier). `p3_reference_ci` solves one pair per read tick (48 and 144), and `ceteris explain --reference` solves at the run's last tick. The nesting check is unchanged (its harness runs drift off).
+- On the CI pack the mean wage now agrees at month 144 (1.008 of the reference effect) and China manufacturing output is flagged (2.007; 0.958 without the prior draws, #1041). Results in `tests/perf/p3-gate.md`.
+
 ### Changed: the money-anchored origin gain's block cap comes from that rule's own block map (RFC 0436, ADRs 0591 to 0593, #1017)
 
 - Calibration format 12 adds the anchored block limit of a_o for each cell, default mode and frictionless (`anchored_block_limit_*` in `econ_calib_cells.arrow`), measured on the anchored rule's block map (ADR 0575's step at kappa2 0) with the gain scale on a_o alone. Under the anchor a run caps a_o at the share P03d of it in place of the stock-flow block limit, and the anchored stock limit is measured at that cap. The stock-flow rule is unchanged; the anchor is off by default.
