@@ -27,6 +27,7 @@ pub mod rho;
 pub mod rho_panel;
 pub mod run_log;
 pub mod shock;
+pub mod short_run;
 pub mod speed_search;
 pub mod speed_series;
 pub mod speed_shocks;

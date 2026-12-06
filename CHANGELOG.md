@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: the short-run trade elasticity measured in the model, and rho fitted to it (RFC 0435, ADRs 0586 to 0590, #200)
+
+- `ceteris_calibrate::short_run` runs Boehm, Levchenko and Pandalai-Nayar's (2023) local projection on the model's own flows: a fixed draw moves every tariff between countries with provinces by up to P199 at month 24, CRN-paired members give the log change of each pair's annual ex-tariff value for h = 0 to 10, and OLS with importer-good and exporter-good effects gives the elasticity at each horizon. `fit` bisects on the half-life of P53 for the one-year over ten-year ratio P198 = 0.76 / 2.12.
+- `short_run_ci` runs the fit on a calibrated pack, report-only, and prints the path beside BLP-N's and 15.7's free moment at the fitted rate (`SHORT_RUN_K` members per arm, 8 by default). P53 and S12 stay as they are until the full pack's run (ADR 0590).
+- Tariff edits due at one tick now share one kernel rebuild; the world ends as when they are applied one by one (tested), and 50 edits on the CI pack take 0.09 s, was 3.7 s.
+
 ### Added: the tariff experiment against the reference equilibrium (RFC 0434, ADRs 0581 to 0585, #1020)
 
 - `ceteris_calibrate::comparison` computes the J2 outcomes over the world price index in both models (US and China manufacturing output, the China to US manufactured flow, the US manufactured price, the mean wage), solves the reference's two equilibria at the calibrated pack's own point (`solve_pair`), and grades them: the frictionless nesting check (10%, P196) and the frictions-on agreement test that raises the 14.7 flag (interval, or sign and 12.5%, P197). `export_pack`'s trade parameters are now `pack_trade`.
