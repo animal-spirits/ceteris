@@ -184,9 +184,12 @@ Attribution:
    years is not enough at those speeds. This is the disequilibrium of 14.7: the flag is raised
    where it should be.
 3. No model defect is shown. The pass criterion (ADR 0584, P197), the horizon (P195) and P39's
-   prior are unchanged, and gate item 6 stays failed on the CI pack. Whether P39's lower end
-   agrees with the wage Phillips estimates it cites is a separate evidence check (#1044), decided
-   on those estimates, not on this result.
+   prior are unchanged, and gate item 6 stays failed on the CI pack. The slow members are the
+   ones the evidence supports: the estimates P39 cites map to 0.01 to 0.05 a month in this wage
+   rule (`docs/research/wage-rule-stability-2026-12-01.md`, "Evidence on kappa_w"; #1044), and the
+   start value 0.1 sits above them until the E2 search sets kappa_w. So under evidence-based wage
+   speeds the model does not reach the reference's long run for China output ten years after
+   the edit.
 4. Member 3 (kappa1 0.398, eta 0.110, #1039) reads 0.658, 1.086 and 2.094 on the mean wage at
    months 144, 264 and 504: its wage effect grows after the others settle.
 
