@@ -2860,3 +2860,13 @@ sections = "8.2"
 rows = "0593"
 topic = "[The anchored block map's gain scale moves a_o alone; kappa_b keeps its per-good cap (ADR 0563)](../rfcs/0436-anchored-origin-gain-block-cap.md)"
 sections = "8.2"
+
+[[entry]]
+rows = "0594"
+topic = "[The tariff comparison's reference is solved at the drifted fundamentals of the tick each effect is read at: each country's A and L0 at the initial drift's multipliers of that tick and its value of non-employment at the A multiplier, baseline and branch alike, as ADR 0243's moving reference does for the trend path (amends ADR 0581's design condition; #1038)](../rfcs/0437-reference-at-drifted-fundamentals.md)"
+sections = "14.7"
+
+[[entry]]
+rows = "0595"
+topic = "[Each comparison uses its own read tick: the graded long run (P195), the month-48 report and `explain --reference` at the run's last tick; the nesting check takes its harness's drift-off world](../rfcs/0437-reference-at-drifted-fundamentals.md)"
+sections = "14.7"
