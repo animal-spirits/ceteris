@@ -268,6 +268,12 @@ impl EconInputs {
                 Rows::new(ng)
             },
             io: Rows::from_flat(a, ng * ng),
+            // packs before ADR 0577 have no critical-input weights
+            phi: if io_table.column_by_name("phi").is_some() {
+                Rows::from_flat(f64s(&io_table, "phi")?, ng * ng)
+            } else {
+                Rows::new(ng * ng)
+            },
             s_l: f64s(&c, "labour_share")?,
             // packs before ADR 0104 have one labour share per country
             s_l_good: if c.column_by_name("labour_share_0").is_some() {

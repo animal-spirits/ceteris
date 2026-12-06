@@ -103,6 +103,10 @@ pub struct EconParams {
     pub drift: bool,
     /// P153 half-life h of the initial drift, years, prior 3 to 15 (ADR 0103).
     pub drift_half_life: f64,
+    /// S24 input binding (ADRs 0576 to 0580): `false` (default) caps output at every input,
+    /// Leontief; `true` caps it at each input by its weight phi, `Countries::phi`. Inputs
+    /// without weights refuse it at load.
+    pub critical_inputs: bool,
 }
 
 impl Default for EconParams {
@@ -122,6 +126,7 @@ impl Default for EconParams {
             transfers: Transfers::FixedShares,
             drift: true,
             drift_half_life: 7.0,
+            critical_inputs: false,
         }
     }
 }

@@ -221,6 +221,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         gov: Rows::new(N_GOODS),
         inv: Rows::new(N_GOODS),
         io: Rows::from_rows(N_GOODS * N_GOODS, vec![io; n_countries]),
+        phi: Rows::new(N_GOODS * N_GOODS),
         s_l: S_L.to_vec(),
         s_l_good: Rows::new(N_GOODS),
         wealth: Rows::new(3),

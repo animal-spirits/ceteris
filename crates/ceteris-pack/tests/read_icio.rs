@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use ceteris_pack::econ::goods::TRADED;
 use ceteris_pack::numeric::repr_f64;
 use ceteris_pack::read::icio::{
-    CountryIo, N_GOODS, aggregate, bilateral, exports, home_use, income_by_year,
+    CRITICAL_QUANTILE, CountryIo, IMPORTANT_QUANTILE, N_GOODS, aggregate, bilateral,
+    critical_thresholds, exports, home_use, income_by_year, rating,
 };
 use common::{Uniform, approx, cached, write_zip};
 
@@ -593,5 +594,55 @@ fn extraction_sums_b06_and_b09_without_refining() {
             .map(|i| z[i][1] + z[i][2])
             .sum();
         assert!(approx(got.extraction[g], want, 1e-12), "{g}");
+    }
+}
+
+/// ADRs 0576 and 0577: each industry pair is rated by its cost share, the seller summed over
+/// source economies, at the 85.2nd and 73.9th percentiles of the positive shares, electricity
+/// (D) critical wherever used; phi_kg is the flow-weighted mean rating of the pairs a ten-good
+/// pair holds, so every phi lies in [0, 1] and electricity's are 1.
+#[test]
+fn critical_input_weights_rate_industry_pairs_by_cost_share() {
+    let industries = ["A01", "B06", "C10T12", "D", "G", "K"];
+    let goods = [0, 1, 3, 7, 9, 9];
+    let n = industries.len();
+    let dir = tempfile::tempdir().unwrap();
+    let (text, parts) = table_of(&industries, None, None, 5);
+    let path = dir.path().join("2000_SML.csv");
+    fs::write(&path, text).unwrap();
+    let got = aggregate(&path, 2000).unwrap();
+
+    // seller industry s summed over both source economies, per buyer column j
+    let flow = |s: usize, j: usize| parts.z[s][j] + parts.z[n + s][j];
+    let mut shares: Vec<f64> = (0..2 * n)
+        .flat_map(|j| (0..n).map(move |s| (s, j)))
+        .map(|(s, j)| flow(s, j) / parts.out[j])
+        .collect();
+    let all = shares.clone();
+    let t = critical_thresholds(&mut shares);
+    let at_or_above = |x: f64| all.iter().filter(|a| **a >= x).count() as f64;
+    let m = all.len() as f64;
+    assert!((at_or_above(t.0) - (1.0 - CRITICAL_QUANTILE) * m).abs() <= 1.0);
+    assert!((at_or_above(t.1) - (1.0 - IMPORTANT_QUANTILE) * m).abs() <= 1.0);
+
+    for (b, code) in ["AAA", "BBB"].iter().enumerate() {
+        let c = &got[*code];
+        for k in 0..N_GOODS {
+            for g in 0..N_GOODS {
+                let (mut z, mut r) = (0.0, 0.0);
+                for (j, s) in (0..n)
+                    .filter(|&j| goods[j] == g)
+                    .flat_map(|j| (0..n).filter(|&s| goods[s] == k).map(move |s| (j, s)))
+                {
+                    let (f, x) = (flow(s, b * n + j), parts.out[b * n + j]);
+                    z += f;
+                    r += f * rating(industries[s], f / x, t);
+                }
+                let want = if z > 0.0 { r / z } else { 1.0 };
+                assert!(approx(c.phi[k][g], want, 1e-12), "{code} phi[{k}][{g}]");
+                assert!((0.0..=1.0).contains(&c.phi[k][g]));
+            }
+            assert_eq!(c.phi[7][k], 1.0, "{code}: electricity in good {k}");
+        }
     }
 }

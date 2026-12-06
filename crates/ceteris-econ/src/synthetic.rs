@@ -105,6 +105,22 @@ impl Plan {
                 out
             }),
         );
+        let phi = if c.phi.is_empty() {
+            Rows::new(n * n)
+        } else {
+            Rows::from_rows(
+                n * n,
+                c.phi.iter().map(|r| {
+                    let mut out = vec![0.0; n * n];
+                    for k in 0..n {
+                        for g in 0..n {
+                            out[k * n + g] = r[self.src[k] * nb + self.src[g]];
+                        }
+                    }
+                    out
+                }),
+            )
+        };
         let pigl = c.pigl.as_ref().map(|p| {
             p.iter()
                 .map(|w| PiglWeights {
@@ -132,6 +148,7 @@ impl Plan {
             gov: opt(&c.gov, Plan::split_rows),
             inv: opt(&c.inv, Plan::split_rows),
             io,
+            phi,
             s_l_good: opt(&c.s_l_good, Plan::pick_rows),
             foreign: opt(&c.foreign, Plan::pick_rows),
             pigl,

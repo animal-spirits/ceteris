@@ -235,6 +235,7 @@ impl ToyWorld {
             gov: Rows::new(n),
             inv: Rows::new(n),
             io: Rows::from_rows(n * n, vec![self.io.clone(); nc]),
+            phi: Rows::new(n * n),
             s_l: vec![self.labour_share; nc],
             s_l_good: Rows::new(n),
             wealth: Rows::new(3),

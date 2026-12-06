@@ -960,6 +960,7 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
         transfers,
         drift,
         drift_half_life,
+        critical_inputs,
     } = params;
     let TradeParams {
         // the inputs' goods (`EconWorld::new`), in their digest
@@ -1023,6 +1024,10 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
         if *drift {
             e.f64(*drift_half_life);
         }
+    }
+    // without binding weights only the Leontief setting loads
+    if inputs.has_phi() {
+        e.u8(u8::from(*critical_inputs));
     }
     e.f64s(theta);
     e.f64(*theta_scale);
@@ -1897,6 +1902,10 @@ impl EconWorld {
     ) -> EconWorld {
         inputs.validate();
         trade.check_storage().unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            !params.critical_inputs || inputs.has_phi(),
+            "S24 critical inputs needs binding weights phi in the inputs (ADR 0577)"
+        );
         let inp = &*inputs;
         let (np, nc) = (inp.n_provinces(), inp.n_countries());
         let (n_pops, n_ent) = (inp.n_pops(), inp.n_enterprises());
@@ -2429,14 +2438,16 @@ fn decode_hash(d: &mut Decoder) -> Result<Hash, DecodeError> {
 }
 
 /// `params` as snapshots carry them; S09 only where the inputs have more than one vintage, S22
-/// only where they have transfer shares and S23 and P153 only where they have drifts, as in
-/// [`static_digest`], since without them every setting runs identically.
+/// only where they have transfer shares, S23 and P153 only where they have drifts and S24 only
+/// where they have binding weights, as in [`static_digest`], since without them every setting
+/// runs identically.
 fn encode_params(
     e: &mut Encoder,
     params: &EconParams,
     one_vintage: bool,
     transfers_on: bool,
     has_drift: bool,
+    has_phi: bool,
 ) {
     // destructured so a new parameter cannot be left out of snapshots
     let EconParams {
@@ -2454,6 +2465,7 @@ fn encode_params(
         transfers,
         drift,
         drift_half_life,
+        critical_inputs,
     } = params;
     let Pigl {
         sigma_b,
@@ -2479,6 +2491,9 @@ fn encode_params(
         e.bools(&[*drift]);
         e.f64(*drift_half_life);
     }
+    if has_phi {
+        e.bools(&[*critical_inputs]);
+    }
 }
 
 fn decode_array<const N: usize>(d: &mut Decoder, what: &str) -> Result<[f64; N], DecodeError> {
@@ -2489,12 +2504,14 @@ fn decode_array<const N: usize>(d: &mut Decoder, what: &str) -> Result<[f64; N],
 }
 
 /// Decodes [`encode_params`]; with one vintage S09 is `technology`, without transfer shares S22
-/// is `transfers`, and without drifts S23 and P153 are `drift`, the restoring world's.
+/// is `transfers`, without drifts S23 and P153 are `drift` and without binding weights S24 is
+/// `critical`, the restoring world's.
 fn decode_params(
     d: &mut Decoder,
     (one_vintage, technology): (bool, Technology),
     (transfers_on, transfers): (bool, Transfers),
     (has_drift, drift): (bool, (bool, f64)),
+    (has_phi, critical): (bool, bool),
 ) -> Result<EconParams, DecodeError> {
     let [sigma_demand, sigma_fl, kappa_w, delta_w, eta] = decode_array(d, "econ parameters")?;
     let [sigma_b, phi, gamma, eps] = decode_array(d, "PIGL parameters")?;
@@ -2551,6 +2568,12 @@ fn decode_params(
             drift.0
         },
         drift_half_life: if has_drift { d.f64()? } else { drift.1 },
+        critical_inputs: if has_phi {
+            let [on] = decode_array_bool(d)?;
+            on
+        } else {
+            critical
+        },
     })
 }
 
@@ -3039,6 +3062,7 @@ impl Encode for EconWorld {
             self.inputs.one_vintage(),
             self.inputs.has_transfers(),
             self.inputs.has_drift(),
+            self.inputs.has_phi(),
         );
         encode_trade(e, &self.trade);
         self.ledger.encode(e);
@@ -3405,8 +3429,15 @@ impl State for EconWorld {
                 let province = inp.enterprises.province[e] as usize;
                 for k in 0..ng {
                     let traded = k < nt;
-                    let want = lay.coef[e][k] * sc.produced[e];
                     let (used, before) = (sc.input_used[e * ng + k], sc.input_before[e * ng + k]);
+                    // under S24 a traded input with phi < 1 may run out: used = min(coef_k Y,
+                    // M_k) (ADR 0578)
+                    let want = lay.coef[e][k] * sc.produced[e];
+                    let want = if traded && self.params.critical_inputs {
+                        want.min(before)
+                    } else {
+                        want
+                    };
                     let gap = (used - want).abs();
                     let tolerance = if traded {
                         LEONTIEF_TOLERANCE * want.max(before)
@@ -3501,6 +3532,7 @@ impl State for EconWorld {
                 self.inputs.has_drift(),
                 (self.params.drift, self.params.drift_half_life),
             ),
+            (self.inputs.has_phi(), self.params.critical_inputs),
         )?;
         let trade = decode_trade(
             d,
@@ -5455,6 +5487,39 @@ mod tests {
             assert_eq!(back.layout.ent_loss_cap, w.layout.ent_loss_cap, "world {k}");
             assert_eq!(canonical(0, &back), bytes, "world {k}");
         }
+    }
+
+    /// S24 is snapshot state where the inputs carry binding weights (ADR 0580): a world with
+    /// the switch off restores it on, as the snapshot ran.
+    #[test]
+    fn restore_takes_the_snapshots_critical_inputs() {
+        let mut inputs = small_world();
+        let (nc, n) = (inputs.n_countries(), N_GOODS * N_GOODS);
+        inputs.countries.phi = Rows::from_rows(n, vec![vec![0.5; n]; nc]);
+        let inputs = Arc::new(inputs);
+        let on = EconParams {
+            critical_inputs: true,
+            ..EconParams::default()
+        };
+        let w = EconWorld::new(Arc::clone(&inputs), on, TradeParams::default());
+        let off = EconWorld::new(inputs, EconParams::default(), TradeParams::default());
+        assert_ne!(off.digest(), w.digest());
+        let bytes = canonical(0, &w);
+        let (_, back) = decode_canonical_with(&bytes, |d| off.restore(d)).unwrap();
+        assert!(back.params.critical_inputs);
+        assert_eq!(back.digest(), w.digest());
+        assert_eq!(canonical(0, &back), bytes);
+    }
+
+    /// S24 needs binding weights (ADR 0580): inputs without them refuse it at load.
+    #[test]
+    #[should_panic(expected = "S24 critical inputs needs binding weights")]
+    fn critical_inputs_without_weights_are_refused() {
+        let on = EconParams {
+            critical_inputs: true,
+            ..EconParams::default()
+        };
+        EconWorld::new(Arc::new(small_world()), on, TradeParams::default());
     }
 
     #[test]

@@ -125,6 +125,10 @@ pub struct Countries {
     pub inv: Rows<f64>,
     /// Input coefficients a_kg, units of k per unit of g, at `[k * n_goods + g]`.
     pub io: Rows<f64>,
+    /// Binding weight phi_kg in [0, 1] of input k in good g (ADR 0577), at `[k * n_goods + g]`:
+    /// the flow-weighted mean critical-input rating of the ICIO industry pairs it holds. Empty
+    /// where the pack has none, which S24 refuses.
+    pub phi: Rows<f64>,
     /// National labour share s_L (PWT), every sector's where `s_l_good` is empty.
     pub s_l: Vec<f64>,
     /// Labour share s_L,c,g of each good (ADRs 0307, 0308): the VA-weighted mean equals
@@ -413,6 +417,23 @@ impl EconInputs {
         self.countries.io[c][k * self.n_goods() + g]
     }
 
+    /// Whether the countries carry critical-input weights `Countries::phi`, which S24 needs.
+    pub fn has_phi(&self) -> bool {
+        !self.countries.phi.is_empty()
+    }
+
+    /// Binding weight phi of input `k` in enterprise `e`'s good (ADR 0577), 1 without weights.
+    pub fn phi(&self, e: usize, k: usize) -> f64 {
+        if !self.has_phi() {
+            return 1.0;
+        }
+        let (c, g) = (
+            self.country_of(self.enterprises.province[e] as usize),
+            usize::from(self.enterprises.good[e]),
+        );
+        self.countries.phi[c][k * self.n_goods() + g]
+    }
+
     /// Putty-clay input coefficient of enterprise `e`: units of `k` per unit of its output.
     pub fn coef(&self, e: usize, k: usize) -> f64 {
         self.enterprises.coef[e][k]
@@ -692,8 +713,13 @@ impl EconInputs {
                     || (c.transfer_path.len() == nc && c.transfer_path.width() == TRANSFER_YEARS))
                 && (c.foreign.is_empty() || (c.foreign.len() == nc && c.foreign.width() == n))
                 && c.owners.len() == c.foreign.len()
-                && (c.owners.is_empty() || c.owners.width() == nc),
+                && (c.owners.is_empty() || c.owners.width() == nc)
+                && (c.phi.is_empty() || (c.phi.len() == nc && c.phi.width() == n * n)),
             "country columns disagree in length"
+        );
+        assert!(
+            c.phi.as_flat().iter().all(|w| (0.0..=1.0).contains(w)),
+            "binding weights phi must lie in [0, 1]"
         );
         assert_eq!(
             self.wedges.n_countries(),
@@ -931,6 +957,7 @@ impl EconInputs {
             gov,
             inv,
             io,
+            phi,
             s_l,
             s_l_good,
             // acts only through `PopData::dividend`, which is derived from it
@@ -1076,6 +1103,11 @@ impl EconInputs {
             b"drift".iter().for_each(|&b| e.u8(b));
             e.f64s(drift_a);
             e.f64s(drift_f);
+        }
+        // appended only where present, so packs without critical-input weights keep their digest
+        if !phi.is_empty() {
+            b"critical-inputs".iter().for_each(|&b| e.u8(b));
+            e.f64s(phi.as_flat());
         }
         if let Some(nu) = border_nu {
             b"border-nu".iter().for_each(|&b| e.u8(b));
