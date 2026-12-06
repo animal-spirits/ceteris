@@ -2820,3 +2820,28 @@ sections = "14.7, 17"
 rows = "0585"
 topic = "[Provinces at the wage floor stay in the comparison; the count at the floor is reported, and a reference that does not solve fails it](../rfcs/0434-tariff-reference-comparison.md)"
 sections = "14.7"
+
+[[entry]]
+rows = "0586"
+topic = "[P53 is found by indirect inference: the rate at which the model's own run of the Boehm, Levchenko and Pandalai-Nayar (2023) projection gives their one-year over ten-year elasticity ratio P198 = 0.76 / 2.12; the long-run level (theta) drops out](../rfcs/0435-short-run-trade-elasticity.md)"
+sections = "15.7, 17"
+
+[[entry]]
+rows = "0587"
+topic = "[The model's short-run trade elasticity is their projection on its own flows: discriminatory tariff draws of half-width P199 at month 24, annual ex-tariff values paired against the baseline under CRN, importer-good and exporter-good effects, top-10 partners dropped, h = 0 to 10](../rfcs/0435-short-run-trade-elasticity.md)"
+sections = "15.7, 17"
+
+[[entry]]
+rows = "0588"
+topic = "[One adjustment rate for every theta class: the evidence pins one pooled shape](../rfcs/0435-short-run-trade-elasticity.md)"
+sections = "17"
+
+[[entry]]
+rows = "0589"
+topic = "[The fit bisects the half-life on [1, 240] months to 0.5 months; a ratio that does not cross P198 in the bracket fails the fit, reported with both ends; the full path is reported beside the published one](../rfcs/0435-short-run-trade-elasticity.md)"
+sections = "15.7"
+
+[[entry]]
+rows = "0590"
+topic = "[S12 turns on only if, at the full pack's fitted rate, the measurement passes 15.7's short-run free moment and the gates of a default change pass; otherwise it stays off and the level is filed against theta; the CI pack reports](../rfcs/0435-short-run-trade-elasticity.md)"
+sections = "15.7, 17"

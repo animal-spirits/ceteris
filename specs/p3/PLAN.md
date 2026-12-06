@@ -161,6 +161,7 @@ Starts with A; must merge before C1. Requirements as in `specs/pre-p3/PLAN.md` B
 ### Task E2: Fit and falsification
 
 - [ ] `ceteris calibrate rho`: local projections of bilateral flows around the 2018-19 tariff changes in BACI, by class, outside SBI. Falsification test: simulated elasticity at 1 year below 1 and at 7 to 10 years within the Boehm, Levchenko and Pandalai-Nayar (2023) band. Pass: S12 on by default, re-bless with the reason. Fail: S12 instant by default, recorded in the register. Commit.
+  - Replaced by RFC 0435 (ADRs 0586 to 0590, #200): the BACI fit failed its placebos twice, so rho is one rate for every class, found by indirect inference in the model against the one-year over ten-year ratio of Boehm, Levchenko and Pandalai-Nayar (2023), P198; the falsification is 15.7's short-run free moment on the same measurement at the full pack's rate (the 7 to 10 year level is theta's, ADR 0095).
 
 ## Branch F: `p3/cli-and-exports`
 
