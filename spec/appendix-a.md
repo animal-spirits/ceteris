@@ -574,4 +574,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0588 | [One adjustment rate for every theta class: the evidence pins one pooled shape](../rfcs/0435-short-run-trade-elasticity.md) | 17 |
 | 0589 | [The fit bisects the half-life on [1, 240] months to 0.5 months; a ratio that does not cross P198 in the bracket fails the fit, reported with both ends; the full path is reported beside the published one](../rfcs/0435-short-run-trade-elasticity.md) | 15.7 |
 | 0590 | [S12 turns on only if, at the full pack's fitted rate, the measurement passes 15.7's short-run free moment and the gates of a default change pass; otherwise it stays off and the level is filed against theta; the CI pack reports](../rfcs/0435-short-run-trade-elasticity.md) | 15.7, 17 |
+| 0591 | [Under the money-anchored rule the origin gain a_o is capped at the share P03d of its block limit from that rule's own block map (ADR 0575's step at kappa2 0, a_o at its J2 cap, kappa_b at its per-good cap, kappa_m as run), default mode and frictionless (calibration format 12; amends ADR 0562; #1017)](../rfcs/0436-anchored-origin-gain-block-cap.md) | 8.2, 17 |
+| 0592 | [The anchored block stock limit (ADR 0575) is measured at a_o capped by ADR 0591](../rfcs/0436-anchored-origin-gain-block-cap.md) | 8.2 |
+| 0593 | [The anchored block map's gain scale moves a_o alone; kappa_b keeps its per-good cap (ADR 0563)](../rfcs/0436-anchored-origin-gain-block-cap.md) | 8.2 |
 <!-- rows:end -->
