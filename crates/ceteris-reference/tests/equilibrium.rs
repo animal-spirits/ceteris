@@ -765,6 +765,24 @@ fn nonconverging_solve_reports_and_falls_back() {
         matches!(&err, Err(SolveError::NoConvergence(s)) if s.starts_with("tatonnement step ") && s.ends_with(" after 20 iterations")),
         "{lines:?}"
     );
+    // the failure names the markets furthest from clearing at the best iterate (#1037)
+    let worst = lines
+        .iter()
+        .find_map(|l| l.strip_prefix("tatonnement best iterate: worst markets "))
+        .unwrap_or_else(|| panic!("no worst markets: {lines:?}"));
+    assert_eq!(worst.split("; ").count(), solve::WORST_MARKETS, "{worst}");
+    let excess: Vec<f64> = worst
+        .split("; ")
+        .map(|m| {
+            m.rsplit_once("excess ")
+                .unwrap()
+                .1
+                .parse::<f64>()
+                .unwrap()
+                .abs()
+        })
+        .collect();
+    assert!(excess.windows(2).all(|w| w[0] >= w[1]), "{worst}");
 }
 
 /// Past the deadline the solve stops with an error.

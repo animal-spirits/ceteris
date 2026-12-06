@@ -11,7 +11,7 @@ use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_reference::io;
 use ceteris_reference::model::{self, Model};
-use ceteris_reference::solve::{self, Equilibrium, TOL};
+use ceteris_reference::solve::{self, Equilibrium, Limits, TOL};
 use ceteris_run::effects::Interval;
 use ceteris_trade::{Kernel, TradeParams};
 
@@ -236,11 +236,21 @@ pub fn solve_pair(
     let m0 = Model::new(&calibrated)?;
     let shift = model::evaluate(&x, &m0, &m0.inp.ent_a).index.ln();
     let x: Vec<f64> = x.iter().map(|v| v - shift).collect();
-    let e0 = solve::equilibrium(&m0, Some(&x), TOL, None)
-        .map_err(|e| format!("no reference equilibrium for the baseline: {e}"))?;
+    // the solves' progress goes to stderr, so a failed solve shows where it stopped (#1037)
+    let solve = |m: &Model, x0: &[f64], arm: &str| {
+        eprintln!(
+            "reference {arm}: start residual {:.4e}, worst markets {}",
+            model::max_abs(&model::residual(x0, m)),
+            solve::worst_markets(m, x0, solve::WORST_MARKETS)
+        );
+        solve::equilibrium_with(m, Some(x0), TOL, None, Limits::default(), &mut |line| {
+            eprintln!("reference {arm}: {line}")
+        })
+        .map_err(|e| format!("no reference equilibrium for the {arm}: {e}"))
+    };
+    let e0 = solve(&m0, &x, "baseline")?;
     let m1 = Model::new(&shocked)?;
-    let e1 = solve::equilibrium(&m1, Some(&e0.x), TOL, None)
-        .map_err(|e| format!("no reference equilibrium for the branch: {e}"))?;
+    let e1 = solve(&m1, &e0.x, "branch")?;
     Ok([
         Solved {
             at_floor: floor_count(&m0, &e0),
