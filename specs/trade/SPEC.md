@@ -332,7 +332,7 @@ dlnp_o = clip( a_o (l_o - lbar_g) + kappa_b (lbar_g - lbar)
 ```
 
 a_o is kappa_r / E_g (P03a; E_g = theta_g + 1 traded, 1 local), kappa_b the good-level gain (P178), kappa_m the anchor gain (P177, redefined from kappa_n), I0 and M0 the values at
-t0 or at the last money edit. The stock term reads kappa2_cell at the cell's own a_o (ADR 0573; Per-market inventory gain). Both gains are capped at the share m = P03d of their stability limits, as kappa1_cell is (RFC 0426): a_o at min(a_o, 2 m / J_cell, m L_cell) (ADR 0562; `MarketElasticity::gain_cap`), and kappa_b per good at min(P178, 2 m / J_g), J_g the mean J of the good's markets weighted by p (Q + D) / 2 at the calibrated steady state (ADR 0563; `world::good_gain_caps`); inputs without a calibration leave both uncapped. A market with D + b + Q = 0 keeps its price and expectation (ADR 0564): no term carries information about it. On the CI pack under E3 the caps take the stability radius from 4.19 to 1 within the measurement's resolution (0.998 over 120 ticks; on the regenerated pack 1.0004 x/ 1.0008 over 600 ticks, the off rule's 0.9996 x/ 1.0009, ADR 0572) and hold border x1 exactly to tick 200 (`docs/research/e3-anchor-gain-limits-2026-12-04.md`, `docs/research/stability-radius-window-2026-12-05.md`). pi^e is not added: the level target carries the nominal mode. The x10 criterion stays a P5a
+t0 or at the last money edit. The stock term reads kappa2_cell at the cell's own a_o (ADR 0573; Per-market inventory gain). Both gains are capped at the share m = P03d of their stability limits, as kappa1_cell is (RFC 0426): a_o at min(a_o, 2 m / J_cell, m L^a_cell), L^a_cell the block limit of a_o from this rule's own block map (ADRs 0562, 0591, 0593; Block gain; `MarketElasticity::gain_cap`), and kappa_b per good at min(P178, 2 m / J_g), J_g the mean J of the good's markets weighted by p (Q + D) / 2 at the calibrated steady state (ADR 0563; `world::good_gain_caps`); inputs without a calibration leave both uncapped. A market with D + b + Q = 0 keeps its price and expectation (ADR 0564): no term carries information about it. On the CI pack under E3 the caps take the stability radius from 4.19 to 1 within the measurement's resolution (0.998 over 120 ticks; on the regenerated pack 1.0004 x/ 1.0008 over 600 ticks, the off rule's 0.9996 x/ 1.0009, ADR 0572) and hold border x1 exactly to tick 200 (`docs/research/e3-anchor-gain-limits-2026-12-04.md`, `docs/research/stability-radius-window-2026-12-05.md`). pi^e is not added: the level target carries the nominal mode. The x10 criterion stays a P5a
 gate item (ADR 0339), carried by task E3, the zero-output production trap (ADR 0341): with the Q-floor gap one origin at Q near 0 put l_o at 1e4 to 1e11, set lbar_g and lbar through its weight p D / 2, and stepped every other price at -c_max to the price bound; with the bounded gap the index holds at x10 on the fixture but output dies province by province (`x10_border_shock_keeps_the_index_off_the_bound`; `docs/research/p5-e2-zero-output-step-spike-2026-11-10.md`). The
 switch off reproduces the rule above bit for bit (`price_rule_off_equals_status_quo`: the status-quo goldens). Fixture at P178 0.3, P177 0.2, kappa_r 0.25 traded and 0.05 local, no pi^e (`p5_price_anchor.rs`): a 5% money shock returns the index to within 1% of the new level at tick 9 (frictionless and default); the data state ends with V1 price 1.9e-9 frictionless and 2.5e-7 default, peak index 1.034 (tick 56 and 71), last-50-tick max |dlnp| 5e-11 and 2e-9; the as-built rule reaches 1.9e-6 and 5.2e-6. Pack data-state run pending (Mac). The reductions run serially in cell order. Spike
 numbers: `docs/research/p5-price-anchor-spike-2026-11-10.md`.
@@ -900,11 +900,27 @@ within the tolerance. A run caps kappa2_cell at m K_b. Under the money-anchored 
 rule's own, a_o (e_i - l_g) + kappa_b,g (l_g - lbar) - kappa_m nu - k2_i (sigma_i,t+1 - o_i),
 with l_g the mean of e over the good's origins in the block at their world weights p (Q + D) / 2
 (foreign origins held at 0), lbar the same over all the block's markets, nu the block's places'
-share of the change in its currency's index at the index weights (money held), a_o and kappa_b,g
-at their caps (ADRs 0562, 0563) and the default anchor parameters. The calibration writes K_b
+share of the change in its currency's index at the index weights (money held), a_o at its cap
+(ADR 0592: min(a_o, 2 m / J_cell, m L^a_cell)), kappa_b,g at its (ADR 0563) and the default
+anchor parameters. The calibration writes K_b
 for both rules, default mode and frictionless, beside the block limit in `econ_calib_cells.arrow` (`stock_limit_default`,
 `stock_limit_frictionless`, `anchored_stock_limit_default`, `anchored_stock_limit_frictionless`;
 calibration format 11).
+
+Anchored block limit of a_o (ADRs 0591, 0593). Under the money-anchored rule the block limit of
+the origin gain comes from that rule's own block map at kappa2 0 (the step above without the stock
+term), not from the stock-flow map: the gain scale b is found as above with the own term's gain
+a_i / m, a_i = min(a_o, 2 m / J_cell), while kappa_b,g stays at its per-good cap and kappa_m as run
+(the scale moves a_o alone, ADR 0593). The limit L^a_cell is b a_i / m where b < 1 and infinite
+otherwise, computed at the default anchor parameters, default mode and frictionless, and written
+beside the others (`anchored_block_limit_default`, `anchored_block_limit_frictionless`;
+calibration format 12; `block::anchored_limits`, `MarketElasticity::anchored_limit`). The
+stock-flow rule keeps L_cell. On the CI pack (main a1bd6c5, 2026-12-06) no block's anchored scale
+is below 1 in either mode, so L^a_cell is infinite everywhere, where the stock-flow L_cell bound
+a_o in 153 cells (default) and 1,456 (frictionless); the E3 stability radius is 0.9996 x/ 1.0008
+(1.0004 x/ 1.0009 at the stock-flow caps), 1 within resolution
+(`docs/research/anchored-block-gain-cap-2026-12-06.md`).
+
 On the CI pack (main 518f34a, 2026-12-05; 13,400 cells) K_b is finite in 12,358 cells in the
 default mode and 11,041 frictionless; its smallest values are 0.026 and 0.027 (stock-flow) and
 0.013 (309 cells) and 0.029 (anchored).
