@@ -35,6 +35,46 @@ scenario of J1. Month-48 state hashes of this run, for the record: member 0
 `87009d730169e726195dc8de61f612a13c4cc8b63c5894eca54821d730a1e909`, member 1
 `28e002fc2e6a604f7c5019e9178e6e9a8211921657a64f930f5314426ee1afb0`.
 
+## CI pack, gate item 6: the tariff experiment against the reference (C4)
+
+Run 2026-12-06 on main 9f2cb85 with the `p3_reference_ci` test of #1020's PR, Linux cloud host
+(4 threads), on the CI pack calibrated at 0ae2aa4 as `scripts/pack-ci.sh` does. Criteria fixed by
+RFC 0434 before the first run (ADRs 0581 to 0585). The reference is solved at the calibration's
+own point, border friction and distance cost (`write::read_reference` of the pack's data state);
+both reference equilibria have 21 provinces at the wage floor.
+
+Nesting check (ADR 0583), frictionless from the steady state, 1,200 ticks, effect within 10% of
+the reference's: **pass**. Largest |d ln p| over the last 50 ticks 5.8e-11 (baseline), 6.8e-8
+(branch).
+
+| Outcome (over the world price index) | Simulated effect | Reference effect | Relative miss |
+|---|---|---|---|
+| US manufacturing output | +1.3930e8 | +1.3929e8 | 0.0000 |
+| China manufacturing output | -3.3261e8 | -3.3256e8 | -0.0001 |
+| China to US manufactured flow | -2.3557e9 | -2.3557e9 | 0.0000 |
+| US manufactured price (mean ln q/I) | +5.1304e-3 | +5.1305e-3 | 0.0000 |
+| Mean wage | -0.62289 | -0.62362 | +0.0012 |
+
+Frictions on, K = 8 under CRN (seeds 0 to 7, 90% bootstrap of the mean paired effect, seed 7),
+the long run ten years after the edit (month 144, ADR 0582) graded by ADR 0584: **4 of 5 agree,
+the mean wage is flagged**, so gate item 6 fails on the CI pack. Month 48 is the short run,
+reported with no criterion.
+
+| Outcome | Month 48 / reference | Month 144 interval | Month 144 / reference | Gap | Agrees |
+|---|---|---|---|---|---|
+| US manufacturing output | 3.14 | [+1.18e8, +1.29e8] | 0.884 | -0.116 | yes (band) |
+| China manufacturing output | 2.59 | [-4.11e8, -2.24e8] | 0.937 | +0.063 | yes (interval) |
+| China to US manufactured flow | 0.95 | [-2.139e9, -2.126e9] | 0.905 | +0.095 | yes (band) |
+| US manufactured price | 1.09 | [+4.841e-3, +4.860e-3] | 0.945 | -0.055 | yes (band) |
+| Mean wage | 0.81 | [-0.416, -0.351] | 0.620 | +0.380 | no: flagged |
+
+Diagnostic runs past the RFC's horizon (months 264 and 504, not graded) show the gap does not
+close: China's output falls to 0.49 and 0.35 of the reference effect, the flow to 0.87 and 0.86,
+the wage stays at 0.52 and 0.60. The frictionless check rules out a defect of the comparison or of
+the model's statics; the frictions-on dynamics settle elsewhere. Attribution by channel shutdown
+(14.7) is #1030. `scripts/pack-ci.sh` runs this test in the nightly (about 7 minutes here); the
+PR job already runs near its 45-minute limit.
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run
@@ -50,7 +90,7 @@ epsilon fit. Default run, no anchor override. Results also on #171.
 | Item 1, null intervention | parent's hash at month 48, at 1, 3 and 14 threads | identical, members 0 and 1 | pass |
 | Item 2, year relabel | same run hash and month-48 state hash | identical (both manifest year fields relabelled) | pass |
 | Item 3 / J2, K = 32 (`P3_GATE_K=32`) | CRN interval narrower on every declared outcome | narrower on all four | pass |
-| J2, long-run effect against `ceteris-reference` (C4) | gap reported | not built (C4) | open |
+| J2, long-run effect against `ceteris-reference` (C4) | RFC 0434 | built (#1020; CI pack below); full pack at `P3_GATE_K=32` not run | open |
 | Item 5, budgets (19.2 per 0235), 20% regression gate | per spec | not measured in this run | open |
 
 Item 3 at K = 32, seeds 0 to 31 (baseline, CRN) and 32 to 63 (independent):

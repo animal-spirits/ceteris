@@ -9,6 +9,7 @@ pub mod balance;
 pub mod benchmark;
 pub mod block;
 pub mod border;
+pub mod comparison;
 pub mod costs;
 pub mod dta;
 pub mod elasticity;
@@ -64,7 +65,14 @@ pub enum StorageMode {
 pub fn export_pack(pack: &Path, out: &Path, storage: StorageMode) -> Result<(), String> {
     let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
     let inputs = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
-    let params = EconParams::default();
+    let trade = pack_trade(&inputs, storage)?;
+    let kernel = Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
+    write_inputs(out, &inputs, &kernel, &EconParams::default(), &trade).map_err(|e| e.to_string())
+}
+
+/// The trade parameters a pack's data state `inputs` is exported and calibrated under, with
+/// `storage`.
+pub fn pack_trade(inputs: &EconInputs, storage: StorageMode) -> Result<TradeParams, String> {
     // the pack's tables are solved at the fitted good-2 theta (#667)
     let trade = match storage {
         StorageMode::Off => TradeParams::fitted(),
@@ -75,8 +83,7 @@ pub fn export_pack(pack: &Path, out: &Path, storage: StorageMode) -> Result<(), 
         },
     };
     trade.check_storage()?;
-    let kernel = Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
-    write_inputs(out, &inputs, &kernel, &params, &trade).map_err(|e| e.to_string())
+    Ok(trade)
 }
 
 /// Calibrates `inp` at `u_star` and writes the tables into `out`, keyed by `pack_province`;

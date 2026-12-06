@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: the tariff experiment against the reference equilibrium (RFC 0434, ADRs 0581 to 0585, #1020)
+
+- `ceteris_calibrate::comparison` computes the J2 outcomes over the world price index in both models (US and China manufacturing output, the China to US manufactured flow, the US manufactured price, the mean wage), solves the reference's two equilibria at the calibrated pack's own point (`solve_pair`), and grades them: the frictionless nesting check (10%, P196) and the frictions-on agreement test that raises the 14.7 flag (interval, or sign and 12.5%, P197). `export_pack`'s trade parameters are now `pack_trade`.
+- `p3_reference_ci` runs both on a calibrated pack (`P3_GATE_K` members per arm, 8 by default), in `scripts/pack-ci.sh` outside the PR workflow. On the CI pack the nesting check passes (largest miss 0.12%) and at month 144 four outcomes agree and the mean wage is flagged (0.62 of the reference effect); attribution is #1030. Results in `tests/perf/p3-gate.md`.
+
 ### Changed: P3 gate tests run on the full pack (#171)
 
 - `p3_gate_ci` takes the members per arm from `P3_GATE_K` (default 8; 32 on the full pack, J2).
