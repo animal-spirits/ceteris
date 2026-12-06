@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Small-pack CI job (RFC 0353 D2, ADRs 0371, 0372): calibrate tests/fixtures/pack-ci with the
-# fit cache, then run P3 gate items 1 to 3 and the benchmark on it. Report-only: the caller
-# decides whether to fail.
+# fit cache, then run P3 gate items 1 to 3, the benchmark and gate item 6 (the tariff experiment
+# against the reference, RFC 0434) on it. Report-only: the caller decides whether to fail.
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 set -euo pipefail
 
@@ -37,3 +37,8 @@ step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --i
   --skip border_x10_is_reported --skip x10_overflow_diagnosis \
   --skip openness_within_1_5_of_icio --nocapture
 step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture
+# gate item 6 takes about 7 minutes on 4 threads; the PR workflow's job already runs near its 45-minute limit,
+# so it runs in the nightly and locally
+if [ "${GITHUB_WORKFLOW:-}" != pack-ci ]; then
+  step p3-reference cargo test --release -p ceteris-calibrate --test p3_reference_ci -- --nocapture
+fi
