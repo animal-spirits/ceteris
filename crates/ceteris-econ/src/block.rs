@@ -540,10 +540,12 @@ impl Block {
     /// Spectral radius at gains `scale` kappa_i and employment speed `eta` (P41): the largest
     /// over the wage gains of the block's regime.
     pub fn spectral_radius(&self, scale: f64, eta: f64) -> f64 {
-        self.wage_gains()
-            .into_iter()
+        let radii: Vec<f64> = self
+            .wage_gains()
+            .into_par_iter()
             .map(|g| self.radius_at(scale, eta, g))
-            .fold(0.0, f64::max)
+            .collect();
+        radii.into_iter().fold(0.0, f64::max)
     }
 
     /// Whether the map at gains `scale` kappa_i is stable: its measured radius is at most 1 +
@@ -586,9 +588,11 @@ impl Block {
                 return first;
             }
             let step = (b / share - b) / SCALE_SCAN as f64;
+            // the steps are measured in parallel; the first unstable one in order is the same
             match (0..SCALE_SCAN)
+                .into_par_iter()
                 .map(|k| b + k as f64 * step)
-                .find(|&x| !stable(x))
+                .find_first(|&x| !stable(x))
             {
                 None => return b,
                 Some(x) => b = edge(x * share),

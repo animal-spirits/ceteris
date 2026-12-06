@@ -15,12 +15,9 @@ use ceteris_trade::{PriceAnchor, ReLoop, TradeParams, cell_policies};
 
 use crate::steady::{COVER, Steady};
 
-/// Relative step of the central differences of household demand.
-const STEP: f64 = 1e-5;
-
-/// The derivatives of each pop's spending at the calibrated point (`demand::shares` by central
-/// differences): (K, G) spending S, (K, G) d ln S / d ln money, and (K, G * G) d ln S_g / d ln q_h
-/// at `[g * G + h]`.
+/// The derivatives of each pop's spending at the calibrated point (`demand::elasticities`, exact
+/// where central differences kept only their inputs' precision over the step, #1053): (K, G)
+/// spending S, (K, G) d ln S / d ln money, and (K, G * G) d ln S_g / d ln q_h at `[g * G + h]`.
 fn pop_derivatives(m: &Model, s: &Steady) -> (Mat, Mat, Mat) {
     let inp = m.inp;
     let n_g = inp.n_goods();
@@ -35,50 +32,18 @@ fn pop_derivatives(m: &Model, s: &Steady) -> (Mat, Mat, Mat) {
         .zip(&inp.pop_population)
         .map(|(&i, &n)| if n > 0.0 { i / n } else { 0.0 })
         .collect();
-    let shares = |price: &Mat, income: &[f64]| {
-        demand::shares(
-            &s.weights,
-            &kc,
-            price,
-            income,
-            &sigma,
-            &inp.category,
-            inp.sigma_demand,
-            &inp.pigl,
-        )
-    };
-    let log_diff = |up: &Mat, down: &Mat, k: usize, g: usize| {
-        let (u, d) = (up[(k, g)], down[(k, g)]);
-        if u > 0.0 && d > 0.0 {
-            (u / d).ln() / (2.0 * STEP)
-        } else {
-            0.0
-        }
-    };
-    let n_k = per_person.len();
-    let scaled = |f: f64| per_person.iter().map(|x| x * f).collect::<Vec<f64>>();
-    let (up, down) = (
-        shares(&price, &scaled(STEP.exp())),
-        shares(&price, &scaled((-STEP).exp())),
+    let (elastic, cross) = demand::elasticities(
+        &s.weights,
+        &kc,
+        &price,
+        &per_person,
+        &sigma,
+        &inp.category,
+        inp.sigma_demand,
+        &inp.pigl,
     );
-    let money = Mat::from_fn(n_k, n_g, |k, g| 1.0 + log_diff(&up, &down, k, g));
-    let mut cross = Mat::zeros(n_k, n_g * n_g);
-    for h in 0..n_g {
-        let at = |f: f64| {
-            let mut p = price.clone();
-            for k in 0..n_k {
-                p[(k, h)] *= f;
-            }
-            shares(&p, &per_person)
-        };
-        let (up, down) = (at(STEP.exp()), at((-STEP).exp()));
-        for k in 0..n_k {
-            for g in 0..n_g {
-                cross[(k, g * n_g + h)] = log_diff(&up, &down, k, g);
-            }
-        }
-    }
-    let spend = Mat::from_fn(n_k, n_g, |k, g| s.pop_spend[(k, g)]);
+    let money = Mat::from_fn(elastic.rows, n_g, |k, g| 1.0 + elastic[(k, g)]);
+    let spend = Mat::from_fn(per_person.len(), n_g, |k, g| s.pop_spend[(k, g)]);
     (spend, money, cross)
 }
 
@@ -672,23 +637,41 @@ impl CalibratedLimits {
         let good_gain = terms
             .each_ref()
             .map(|t| weights.good_gain(t, trade, &anchor));
+        // the four measurements are independent: measured in parallel, their errors read in the
+        // order block, anchored of each mode
+        let measured: Vec<Result<Vec<f64>, String>> = (0..4)
+            .into_par_iter()
+            .map(|i| {
+                let mode = i / 2;
+                if i % 2 == 0 {
+                    measure::limits(maps, &terms[mode], &modes[mode], trade)
+                } else {
+                    measure::anchored_limits(
+                        maps,
+                        &terms[mode],
+                        &modes[mode],
+                        trade,
+                        &anchor,
+                        &good_gain[mode],
+                    )
+                }
+            })
+            .collect();
         let mut block = Vec::new();
         let mut anchored = Vec::new();
-        for (mode, params) in modes.iter().enumerate() {
-            block.push(measure::limits(maps, &terms[mode], params, trade)?);
-            anchored.push(measure::anchored_limits(
-                maps,
-                &terms[mode],
-                params,
-                trade,
-                &anchor,
-                &good_gain[mode],
-            )?);
+        for (i, v) in measured.into_iter().enumerate() {
+            if i % 2 == 0 {
+                block.push(v?);
+            } else {
+                anchored.push(v?);
+            }
         }
         // each rule's stock limit at its run gains under each mode's block limit of that rule
         // (ADRs 0574, 0575, 0591)
-        let stock = [false, true].map(|anchored_rule| {
-            [0, 1].map(|mode| {
+        let stock: Vec<Mat> = (0..4)
+            .into_par_iter()
+            .map(|i| {
+                let (anchored_rule, mode) = (i / 2 == 1, i % 2);
                 let (price_limit, a) = if anchored_rule {
                     (&anchored[mode], Some((&anchor, good_gain[mode].as_slice())))
                 } else {
@@ -699,7 +682,10 @@ impl CalibratedLimits {
                     measure::stock_limits(maps, &terms[mode], &modes[mode], trade, price_limit, a),
                 )
             })
-        });
+            .collect();
+        let mut stock = stock.into_iter();
+        let mut next = || stock.next().expect("four stock limits");
+        let stock = [[next(), next()], [next(), next()]];
         let pair = |v: Vec<Vec<f64>>| {
             let [a, b]: [Vec<f64>; 2] = v.try_into().expect("two modes");
             [mat(inp, a), mat(inp, b)]

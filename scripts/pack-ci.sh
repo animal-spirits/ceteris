@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Small-pack CI job (RFC 0353 D2, ADRs 0371, 0372): calibrate tests/fixtures/pack-ci with the
-# fit cache, then run P3 gate items 1 to 3, the benchmark, the run's block limits (RFC 0438) and
-# gate item 6 (the tariff experiment against the reference, RFC 0434) on it. Report-only: the
-# caller decides whether to fail.
+# fit cache, then run P3 gate items 1 to 3 and the benchmark on it, and outside the PR workflow
+# the run's block limits (RFC 0438) and gate item 6 (the tariff experiment against the
+# reference, RFC 0434). Report-only: the caller decides whether to fail.
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 set -euo pipefail
 
@@ -38,8 +38,12 @@ step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --i
   --skip border_x10_is_reported --skip x10_overflow_diagnosis \
   --skip openness_within_1_5_of_icio --nocapture
 step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture
-# RFC 0438: member 3's blocks stable at its draws, the run measuring its own limits
-step run-limits cargo test --release -p ceteris-calibrate --test run_limits -- --nocapture
+# RFC 0438: member 3's blocks stable at its draws, the run measuring its own limits; about 14
+# minutes on 4 threads, which with ADR 0598's segment check (calibration 1,025 s to 1,273 s on
+# 4 threads, #1053) the PR workflow's job does not hold: nightly and local like gate item 6
+if [ "${GITHUB_WORKFLOW:-}" != pack-ci ]; then
+  step run-limits cargo test --release -p ceteris-calibrate --test run_limits -- --nocapture
+fi
 # gate item 6 takes about 7 minutes on 4 threads; the PR workflow's job already runs near its 45-minute limit,
 # so it runs in the nightly and locally
 if [ "${GITHUB_WORKFLOW:-}" != pack-ci ]; then

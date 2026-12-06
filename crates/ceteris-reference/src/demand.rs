@@ -679,54 +679,13 @@ fn pigl_shares(
     sigma_demand: f64,
     p: &Pigl,
 ) -> Mat {
-    let within_w = w.within.select_rows(country);
-    let (rows, cols) = (within_w.rows, within_w.cols);
-    let term = Mat::from_fn(rows, cols, |r, g| {
-        let (a, q) = (within_w[(r, g)], price[(r, g)]);
-        if a > 0.0 && q.is_finite() {
-            a * q.powf(1.0 - sigma_demand)
-        } else {
-            0.0
-        }
-    });
-    let total = category_sums(&term, category);
-    let index = Mat::from_fn(rows, N_CATEGORIES, |r, j| {
-        if total[(r, j)] > 0.0 {
-            total[(r, j)].powf(1.0 / (1.0 - sigma_demand))
-        } else {
-            f64::INFINITY
-        }
-    });
-    let within = Mat::from_fn(rows, cols, |r, g| {
-        if term[(r, g)] > 0.0 {
-            term[(r, g)] / total[(r, category[g])]
-        } else {
-            0.0
-        }
-    });
-
-    let theta = Mat::from_fn(rows, N_CATEGORIES, |_, j| p.theta[j]);
-    let (dt, s_d) = aggregate(&theta, &index, p.phi);
-    let omega = w.omega.select_rows(country);
-    let (b, s_b) = aggregate(&omega, &index, p.sigma_b);
-    let eps = p.eps;
+    let parts = Parts::new(w, country, price, income, sigma, category, sigma_demand, p);
+    let (rows, cols) = (parts.within.rows, parts.within.cols);
     let mut out = Mat::zeros(rows, cols);
     for r in 0..rows {
-        let k = w.scale[country[r]]
-            * (dt[r] / b[r]).powf(p.gamma)
-            * (income[r] / b[r]).powf(-eps)
-            * (-eps * (1.0 - eps) * sigma[r].powi(2) / 2.0).exp();
-        // No reachable category in B(P): the income-effect bundle is all there is.
-        let no_b = !(0..N_CATEGORIES).any(|j| omega[(r, j)] > 0.0 && index[(r, j)].is_finite());
         let mut raw = [0.0; N_CATEGORIES];
         for (j, v) in raw.iter_mut().enumerate() {
-            *v = if no_b {
-                s_d[(r, j)]
-            } else if index[(r, j)].is_finite() {
-                s_b[(r, j)] + k * (s_d[(r, j)] - s_b[(r, j)])
-            } else {
-                0.0
-            };
+            *v = parts.raw(r, j);
             // np.maximum keeps NaN, f64::max drops it.
             if !v.is_nan() {
                 *v = v.max(0.0);
@@ -734,10 +693,287 @@ fn pigl_shares(
         }
         let sum: f64 = raw.iter().sum();
         for g in 0..cols {
-            out[(r, g)] = raw[category[g]] / sum * within[(r, g)];
+            out[(r, g)] = raw[category[g]] / sum * parts.within[(r, g)];
         }
     }
     out
+}
+
+/// What [`pigl_shares`] builds its shares from: the within-category shares (K, G), category
+/// indices (K, 3), the category shares of the theta and omega aggregates (K, 3), the income
+/// effect's weight k and whether no category is reachable in B(P) (K,).
+struct Parts {
+    within: Mat,
+    index: Mat,
+    s_d: Mat,
+    s_b: Mat,
+    k: Vec<f64>,
+    no_b: Vec<bool>,
+}
+
+impl Parts {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        w: &Weights,
+        country: &[usize],
+        price: &Mat,
+        income: &[f64],
+        sigma: &[f64],
+        category: &[usize],
+        sigma_demand: f64,
+        p: &Pigl,
+    ) -> Parts {
+        let within_w = w.within.select_rows(country);
+        let (rows, cols) = (within_w.rows, within_w.cols);
+        let term = Mat::from_fn(rows, cols, |r, g| {
+            let (a, q) = (within_w[(r, g)], price[(r, g)]);
+            if a > 0.0 && q.is_finite() {
+                a * q.powf(1.0 - sigma_demand)
+            } else {
+                0.0
+            }
+        });
+        let total = category_sums(&term, category);
+        let index = Mat::from_fn(rows, N_CATEGORIES, |r, j| {
+            if total[(r, j)] > 0.0 {
+                total[(r, j)].powf(1.0 / (1.0 - sigma_demand))
+            } else {
+                f64::INFINITY
+            }
+        });
+        let within = Mat::from_fn(rows, cols, |r, g| {
+            if term[(r, g)] > 0.0 {
+                term[(r, g)] / total[(r, category[g])]
+            } else {
+                0.0
+            }
+        });
+
+        let theta = Mat::from_fn(rows, N_CATEGORIES, |_, j| p.theta[j]);
+        let (dt, s_d) = aggregate(&theta, &index, p.phi);
+        let omega = w.omega.select_rows(country);
+        let (b, s_b) = aggregate(&omega, &index, p.sigma_b);
+        let eps = p.eps;
+        let k = (0..rows)
+            .map(|r| {
+                w.scale[country[r]]
+                    * (dt[r] / b[r]).powf(p.gamma)
+                    * (income[r] / b[r]).powf(-eps)
+                    * (-eps * (1.0 - eps) * sigma[r].powi(2) / 2.0).exp()
+            })
+            .collect();
+        // No reachable category in B(P): the income-effect bundle is all there is.
+        let no_b = (0..rows)
+            .map(|r| !(0..N_CATEGORIES).any(|j| omega[(r, j)] > 0.0 && index[(r, j)].is_finite()))
+            .collect();
+        Parts {
+            within,
+            index,
+            s_d,
+            s_b,
+            k,
+            no_b,
+        }
+    }
+
+    /// Category j's share of row r before negative shares are clamped.
+    fn raw(&self, r: usize, j: usize) -> f64 {
+        if self.no_b[r] {
+            self.s_d[(r, j)]
+        } else if self.index[(r, j)].is_finite() {
+            self.s_b[(r, j)] + self.k[r] * (self.s_d[(r, j)] - self.s_b[(r, j)])
+        } else {
+            0.0
+        }
+    }
+}
+
+/// Analytic elasticities of the spending shares of [`shares`] at the same arguments: (K, G)
+/// d ln S_g / d ln m, the change of a pop's share with its income per person, and (K, G * G) at
+/// column g * G + h, d ln S_g / d ln q_h, with its row's buyer price of good h. A share of 0 has
+/// elasticities 0, and a category share clamped at 0 does not move; government's and investment's fixed
+/// shares move with neither. Exact where a central difference of [`shares`] keeps only its
+/// inputs' precision over its step (#1053).
+#[allow(clippy::too_many_arguments)]
+pub fn elasticities(
+    w: &Weights,
+    country: &[usize],
+    price: &Mat,
+    income: &[f64],
+    sigma: &[f64],
+    category: &[usize],
+    sigma_demand: f64,
+    p: &Pigl,
+) -> (Mat, Mat) {
+    let total_share = shares(w, country, price, income, sigma, category, sigma_demand, p);
+    let h = w.household_share();
+    let (rows, cols) = (country.len(), category.len());
+    let mut money = Mat::zeros(rows, cols);
+    let mut cross = Mat::zeros(rows, cols * cols);
+    for r in 0..rows {
+        let c = country[r];
+        let budget = if w.gov.rows == 0 {
+            income[r]
+        } else {
+            h[c] * income[r]
+        };
+        let row = Row::new(
+            w,
+            c,
+            price.row(r),
+            budget,
+            sigma[r],
+            category,
+            sigma_demand,
+            p,
+        );
+        let scale = if w.gov.rows == 0 { 1.0 } else { h[c] };
+        let put = |dp: &[f64], out: &mut [f64], stride: usize| {
+            for g in 0..cols {
+                let s = total_share[(r, g)];
+                out[g * stride] = if s > 0.0 { scale * dp[g] / s } else { 0.0 };
+            }
+        };
+        let dp = row.d_share(&[0.0; N_CATEGORIES], &[0.0; N_CATEGORIES], -p.eps, None);
+        put(&dp, money.row_mut(r), 1);
+        for (g_h, &j) in category.iter().enumerate() {
+            let w_h = row.within[g_h];
+            if w_h <= 0.0 || !row.index[j].is_finite() {
+                continue;
+            }
+            let mut d_index = [0.0; N_CATEGORIES];
+            d_index[j] = w_h;
+            let d_ln_k = p.gamma * row.s_d[j] * w_h + (p.eps - p.gamma) * row.s_b[j] * w_h;
+            let dp = row.d_share(&d_index, &d_index, d_ln_k, Some(g_h));
+            put(&dp, &mut cross.row_mut(r)[g_h..], cols);
+        }
+    }
+    (money, cross)
+}
+
+/// One pop's PIGL, as [`pigl_shares`] computes it, with what its derivatives need.
+struct Row<'a> {
+    category: &'a [usize],
+    sigma_demand: f64,
+    phi: f64,
+    sigma_b: f64,
+    within: Vec<f64>,
+    index: [f64; N_CATEGORIES],
+    s_d: [f64; N_CATEGORIES],
+    s_b: [f64; N_CATEGORIES],
+    k: f64,
+    no_b: bool,
+    raw: [f64; N_CATEGORIES],
+    clamped: [bool; N_CATEGORIES],
+    sum: f64,
+}
+
+impl<'a> Row<'a> {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        w: &Weights,
+        c: usize,
+        price: &[f64],
+        income: f64,
+        sigma: f64,
+        category: &'a [usize],
+        sigma_demand: f64,
+        p: &Pigl,
+    ) -> Row<'a> {
+        let one = |m: Vec<f64>| Mat {
+            rows: 1,
+            cols: m.len(),
+            data: m,
+        };
+        let weights = Weights {
+            scale: vec![w.scale[c]],
+            omega: one(w.omega.row(c).to_vec()),
+            within: one(w.within.row(c).to_vec()),
+            sigma: vec![w.sigma[c]],
+            gov: Mat::zeros(0, 0),
+            inv: Mat::zeros(0, 0),
+        };
+        let parts = Parts::new(
+            &weights,
+            &[0],
+            &one(price.to_vec()),
+            &[income],
+            &[sigma],
+            category,
+            sigma_demand,
+            p,
+        );
+        let row = |m: &Mat| -> [f64; N_CATEGORIES] { std::array::from_fn(|j| m[(0, j)]) };
+        let mut raw = [0.0; N_CATEGORIES];
+        let mut clamped = [false; N_CATEGORIES];
+        for j in 0..N_CATEGORIES {
+            raw[j] = parts.raw(0, j);
+            clamped[j] = raw[j] <= 0.0;
+            if !raw[j].is_nan() {
+                raw[j] = raw[j].max(0.0);
+            }
+        }
+        let sum: f64 = raw.iter().sum();
+        Row {
+            category,
+            sigma_demand,
+            phi: p.phi,
+            sigma_b: p.sigma_b,
+            index: row(&parts.index),
+            s_d: row(&parts.s_d),
+            s_b: row(&parts.s_b),
+            k: parts.k[0],
+            no_b: parts.no_b[0],
+            within: parts.within.row(0).to_vec(),
+            raw,
+            clamped,
+            sum,
+        }
+    }
+
+    /// d share_g (G,) for d ln index_j of the theta and omega aggregates, d ln k, and a change
+    /// of the price of good `price` (its within-category share and index move).
+    fn d_share(
+        &self,
+        d_index_d: &[f64; N_CATEGORIES],
+        d_index_b: &[f64; N_CATEGORIES],
+        d_ln_k: f64,
+        price: Option<usize>,
+    ) -> Vec<f64> {
+        let d_agg = |share: &[f64; N_CATEGORIES], d: &[f64; N_CATEGORIES], rho: f64| {
+            let mean: f64 = (0..N_CATEGORIES).map(|j| share[j] * d[j]).sum();
+            std::array::from_fn::<f64, N_CATEGORIES, _>(|j| (1.0 - rho) * share[j] * (d[j] - mean))
+        };
+        let ds_d = d_agg(&self.s_d, d_index_d, self.phi);
+        let ds_b = d_agg(&self.s_b, d_index_b, self.sigma_b);
+        let dk = self.k * d_ln_k;
+        let mut d_raw = [0.0; N_CATEGORIES];
+        for j in 0..N_CATEGORIES {
+            d_raw[j] = if self.clamped[j] || !self.index[j].is_finite() {
+                0.0
+            } else if self.no_b {
+                ds_d[j]
+            } else {
+                ds_b[j] + dk * (self.s_d[j] - self.s_b[j]) + self.k * (ds_d[j] - ds_b[j])
+            };
+        }
+        let d_sum: f64 = d_raw.iter().sum();
+        (0..self.within.len())
+            .map(|g| {
+                let j = self.category[g];
+                let cat = self.raw[j] / self.sum;
+                let d_cat = d_raw[j] / self.sum - self.raw[j] * d_sum / (self.sum * self.sum);
+                let d_within = match price {
+                    Some(h) if self.category[h] == j => {
+                        let delta = if g == h { 1.0 } else { 0.0 };
+                        (1.0 - self.sigma_demand) * self.within[g] * (delta - self.within[h])
+                    }
+                    _ => 0.0,
+                };
+                d_cat * self.within[g] + cat * d_within
+            })
+            .collect()
+    }
 }
 
 /// `pigl`: units bought from budget shares (K, G) and spending (K,); none without money.
@@ -761,5 +997,100 @@ mod floor_tests {
     fn rounding_floor_covers_the_country_222_stall() {
         assert!(rounding_floor(333, 0.130_148_289) > 4.8e-12);
         assert!(rounding_floor(1, 0.5) == 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod elasticity_tests {
+    use super::*;
+
+    /// Two countries over five goods in three categories, the second with government's and
+    /// investment's fixed shares; the fixture's PIGL.
+    fn world() -> (Weights, Pigl, Vec<usize>) {
+        let m = |rows: usize, v: Vec<f64>| Mat {
+            rows,
+            cols: v.len() / rows,
+            data: v,
+        };
+        let w = Weights {
+            scale: vec![0.8, 1.3],
+            omega: m(2, vec![0.2, 0.5, 0.3, 0.1, 0.6, 0.3]),
+            within: m(2, vec![0.4, 0.6, 1.0, 0.7, 0.3, 0.5, 0.5, 1.0, 0.2, 0.8]),
+            sigma: vec![0.5, 0.7],
+            gov: m(
+                2,
+                vec![0.0; 5]
+                    .into_iter()
+                    .chain([0.0, 0.0, 0.1, 0.0, 0.05])
+                    .collect(),
+            ),
+            inv: m(
+                2,
+                vec![0.0; 5]
+                    .into_iter()
+                    .chain([0.04, 0.0, 0.0, 0.06, 0.0])
+                    .collect(),
+            ),
+        };
+        let p = Pigl {
+            sigma_b: 0.26,
+            phi: 0.0,
+            gamma: 0.71,
+            theta: [0.634, 0.082, 0.284],
+            eps: 0.71,
+        };
+        (w, p, vec![0, 0, 1, 2, 2])
+    }
+
+    #[test]
+    fn elasticities_match_central_differences_of_the_shares() {
+        let (w, p, category) = world();
+        let country = [0, 1, 1];
+        let price = Mat {
+            rows: 3,
+            cols: 5,
+            data: vec![
+                1.1, 0.9, 1.4, 0.7, 1.2, 0.8, 1.3, 1.0, 1.6, 0.9, 1.2, 1.1, 0.6, 1.0, 1.5,
+            ],
+        };
+        let (income, sigma) = ([2.0, 0.7, 3.5], [0.5, 0.7, 0.7]);
+        let shares_at = |price: &Mat, income: &[f64]| {
+            shares(&w, &country, price, income, &sigma, &category, 0.6, &p)
+        };
+        let (money, cross) =
+            elasticities(&w, &country, &price, &income, &sigma, &category, 0.6, &p);
+        let step = 1e-5;
+        let diff = |up: &Mat, down: &Mat, r: usize, g: usize| {
+            (up[(r, g)] / down[(r, g)]).ln() / (2.0 * step)
+        };
+        let scaled = |f: f64| income.iter().map(|m| m * f).collect::<Vec<f64>>();
+        let (up, down) = (
+            shares_at(&price, &scaled(step.exp())),
+            shares_at(&price, &scaled((-step).exp())),
+        );
+        let mut worst = 0.0f64;
+        for r in 0..3 {
+            for g in 0..5 {
+                worst = worst.max((money[(r, g)] - diff(&up, &down, r, g)).abs());
+            }
+        }
+        for h in 0..5 {
+            let at = |f: f64| {
+                let mut q = price.clone();
+                for r in 0..3 {
+                    q[(r, h)] *= f;
+                }
+                shares_at(&q, &income)
+            };
+            let (up, down) = (at(step.exp()), at((-step).exp()));
+            for r in 0..3 {
+                for g in 0..5 {
+                    worst = worst.max((cross[(r, g * 5 + h)] - diff(&up, &down, r, g)).abs());
+                }
+            }
+        }
+        assert!(worst < 1e-9, "{worst:e}");
+        assert!(cross.data.iter().any(|&v| v.abs() > 0.1));
+        assert!(money.data.iter().any(|&v| v.abs() > 0.1));
     }
 }
