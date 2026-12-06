@@ -86,3 +86,12 @@ the prior draws, which #1041 takes up.
 - `ceteris-calibrate` comparison: with drift off the drifted inputs equal the data state's; with
   drift on, an enterprise's `ent_a` and `ent_l0` and its province's `nonemployment` carry its
   country's multipliers.
+
+## As built
+
+- `ceteris_reference::path::at_drift` applies the multipliers to the reference inputs, beside
+  ADR 0243's `at_month`; `comparison::solve_pair` takes them and refuses a count that is not the
+  pack's countries; `p3_reference_ci` solves one pair per read tick; `ceteris explain --reference`
+  passes the run's last tick.
+- On the CI pack the table matches the study's: month 144, the mean wage 1.008, China output
+  2.007 (flagged, #1041); the nesting check is unchanged. `tests/perf/p3-gate.md`.
