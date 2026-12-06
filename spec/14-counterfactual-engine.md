@@ -56,6 +56,7 @@ For each variable the engine measures when across-seed dispersion of the baselin
   - A nesting check runs first: the calibrated pack run frictionless from its steady state by the benchmark harness, each outcome's effect within P196 of the reference's (ADR 0583).
   - With frictions on, an outcome agrees when the reference effect lies in the 90% CRN interval of the simulated mean paired effect, or when the signs agree and the gap is at most P197 of the reference effect; the UI flags an outcome that does not (ADR 0584).
   - Provinces at the wage floor stay in, since both models close the labour market alike; the number at the floor in each reference equilibrium is reported, and a reference that does not solve fails the comparison (ADR 0585).
+  - The reference, baseline and branch, is solved at the drifted fundamentals of the tick each effect is read at: each country's A and L0 at the initial drift's multipliers of that tick (ADR 0103) and its value of non-employment at the A multiplier, as the agent model grows its floor (ADRs 0594, 0595).
 
 ### 14.8 Scripting API
 
