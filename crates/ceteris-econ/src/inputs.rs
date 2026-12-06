@@ -28,6 +28,11 @@ pub struct MarketElasticity {
     /// computed at the default kappa1 (P03a), P03d and wage parameters; infinite for a market in
     /// no block or one whose block is within its margin.
     pub limit: [Vec<f64>; 2],
+    /// The limit gain of the market's origin gain a_o in its coupled block under the
+    /// money-anchored rule (ADR 0591; trade SPEC, Block gain), default mode and frictionless: the
+    /// block map of that rule's own step (ADR 0575) at kappa2 0, computed at the default anchor
+    /// parameters, P03d and wage parameters; infinite as `limit` is.
+    pub anchored_limit: [Vec<f64>; 2],
     /// The stock limit K_b of the market's coupled block (ADR 0574; trade SPEC, Block stock
     /// limit), `[rule][mode]`: rule 0 the stock-flow rule and 1 the money-anchored rule (ADR
     /// 0575), mode 0 default and 1 frictionless, at the run gains each caps and the default
@@ -70,7 +75,8 @@ impl MarketElasticity {
     }
 
     /// The money-anchored rule's cap on a_o of cell `i` (ADR 0562): the share P03d of its J2
-    /// limit 2 / J and of its block's limit gain, as [`Self::price_gain`] caps kappa1.
+    /// limit 2 / J and of its block's limit gain under that rule (ADR 0591), as
+    /// [`Self::price_gain`] caps kappa1.
     pub fn gain_cap(
         &self,
         i: usize,
@@ -80,7 +86,7 @@ impl MarketElasticity {
     ) -> f64 {
         let mode = usize::from(params.frictionless);
         let j = self.j(i, params.eta, trade, re);
-        (2.0 * trade.gain_share / j).min(trade.gain_share * self.limit[mode][i])
+        (2.0 * trade.gain_share / j).min(trade.gain_share * self.anchored_limit[mode][i])
     }
 
     /// kappa2_cell of cell `i` (trade SPEC, Per-market inventory gain): kappa2 capped at the

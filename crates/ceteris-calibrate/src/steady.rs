@@ -322,6 +322,10 @@ pub struct Steady {
     /// in the default mode and frictionless, infinite for a block within its margin and outside
     /// every block.
     pub block_limit: [Mat; 2],
+    /// (P, G) the block limit gain of a_o of each market under the money-anchored rule (ADR
+    /// 0591, [`crate::block::anchored_limits`]) at the default anchor parameters, in the default
+    /// mode and frictionless; infinite for a block within its margin and outside every block.
+    pub anchored_block_limit: [Mat; 2],
     /// (P, G) the stock limit K_b of each market's coupled block (ADR 0574,
     /// [`crate::block::stock_limits`]), `[rule][mode]`: the stock-flow rule and the
     /// money-anchored rule (ADR 0575) at the default anchor parameters, each in the default mode
@@ -2456,6 +2460,10 @@ pub fn calibrate_from(
             Mat::filled(n_p, n_g, f64::INFINITY),
             Mat::filled(n_p, n_g, f64::INFINITY),
         ],
+        anchored_block_limit: [
+            Mat::filled(n_p, n_g, f64::INFINITY),
+            Mat::filled(n_p, n_g, f64::INFINITY),
+        ],
         stock_limit: std::array::from_fn(|_| {
             std::array::from_fn(|_| Mat::filled(n_p, n_g, f64::INFINITY))
         }),
@@ -2492,20 +2500,22 @@ pub fn calibrate_from(
         .clone()
         .map(|params| block::limits(&m, &src, &steady, s_l, &params, &trade));
     steady.block_limit = [default?, frictionless?];
-    // each rule's stock limit at its run gains under each mode's block limit (ADRs 0574, 0575)
     let anchor = ceteris_trade::PriceAnchor::default();
+    let [default, frictionless] = modes
+        .clone()
+        .map(|params| block::anchored_limits(&m, &src, &steady, s_l, &params, &trade, &anchor));
+    steady.anchored_block_limit = [default?, frictionless?];
+    // each rule's stock limit at its run gains under each mode's block limit of that rule (ADRs
+    // 0574, 0575, 0591)
     for (rule, anchor) in [None, Some(&anchor)].into_iter().enumerate() {
         for (mode, params) in modes.iter().enumerate() {
-            steady.stock_limit[rule][mode] = block::stock_limits(
-                &m,
-                &src,
-                &steady,
-                s_l,
-                params,
-                &trade,
-                &steady.block_limit[mode],
-                anchor,
-            );
+            let price_limit = if anchor.is_some() {
+                &steady.anchored_block_limit[mode]
+            } else {
+                &steady.block_limit[mode]
+            };
+            steady.stock_limit[rule][mode] =
+                block::stock_limits(&m, &src, &steady, s_l, params, &trade, price_limit, anchor);
         }
     }
     Ok(steady)

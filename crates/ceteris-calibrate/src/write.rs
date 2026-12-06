@@ -5,7 +5,7 @@
 //! | file | columns |
 //! |---|---|
 //! | `econ_calib` | province u32, good u8, a, va0, l0, a_va, price, output, sales, profit, coef_0 to coef_9, stock_0 to stock_9 f64; schema metadata `calibration` (JSON: format, r, border_nu (P05 per good, ADRs 0092, 0276), passes, sinkhorn_residual, static_digest) |
-//! | `econ_calib_cells` | province u32, good u8, active bool, price, consumer_price, gamma, lead, demand_elasticity, supply_elasticity, block_limit_default, block_limit_frictionless, stock_limit_default, stock_limit_frictionless, anchored_stock_limit_default, anchored_stock_limit_frictionless, supply, demand, demand_int, demand_hh, sales, inventory f64 |
+//! | `econ_calib_cells` | province u32, good u8, active bool, price, consumer_price, gamma, lead, demand_elasticity, supply_elasticity, block_limit_default, block_limit_frictionless, anchored_block_limit_default, anchored_block_limit_frictionless, stock_limit_default, stock_limit_frictionless, anchored_stock_limit_default, anchored_stock_limit_frictionless, supply, demand, demand_int, demand_hh, sales, inventory f64 |
 //! | `econ_calib_provinces` | province u32, w0, employment, income f64 |
 //! | `econ_calib_pops` | province u32, edu u8, money, income, wage f64 |
 //! | `econ_calib_pipeline` | buyer u8 (0 pops, 1 enterprises), province u32, key u8 (edu or good), good u8, ahead u8, units f64 |
@@ -171,6 +171,14 @@ pub fn write(out: &Path, inp: &Inputs, s: &Steady, pack_province: &[usize]) -> R
             named("supply_elasticity", flat(&s.supply_elasticity)),
             named("block_limit_default", flat(&s.block_limit[0])),
             named("block_limit_frictionless", flat(&s.block_limit[1])),
+            named(
+                "anchored_block_limit_default",
+                flat(&s.anchored_block_limit[0]),
+            ),
+            named(
+                "anchored_block_limit_frictionless",
+                flat(&s.anchored_block_limit[1]),
+            ),
             named("stock_limit_default", flat(&s.stock_limit[0][0])),
             named("stock_limit_frictionless", flat(&s.stock_limit[0][1])),
             named("anchored_stock_limit_default", flat(&s.stock_limit[1][0])),

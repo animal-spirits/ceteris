@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: the money-anchored origin gain's block cap comes from that rule's own block map (RFC 0436, ADRs 0591 to 0593, #1017)
+
+- Calibration format 12 adds the anchored block limit of a_o for each cell, default mode and frictionless (`anchored_block_limit_*` in `econ_calib_cells.arrow`), measured on the anchored rule's block map (ADR 0575's step at kappa2 0) with the gain scale on a_o alone. Under the anchor a run caps a_o at the share P03d of it in place of the stock-flow block limit, and the anchored stock limit is measured at that cap. The stock-flow rule is unchanged; the anchor is off by default.
+- Packs calibrated at format 11 are refused: recalibrate (the full pack owner-side).
+- `tests/golden/p2-fixture/calibration` is re-blessed at format 12: the two columns are added; the p2 goldens do not move.
+
 ### Added: the short-run trade elasticity measured in the model, and rho fitted to it (RFC 0435, ADRs 0586 to 0590, #200)
 
 - `ceteris_calibrate::short_run` runs Boehm, Levchenko and Pandalai-Nayar's (2023) local projection on the model's own flows: a fixed draw moves every tariff between countries with provinces by up to P199 at month 24, CRN-paired members give the log change of each pair's annual ex-tariff value for h = 0 to 10, and OLS with importer-good and exporter-good effects gives the elasticity at each horizon. `fit` bisects on the half-life of P53 for the one-year over ten-year ratio P198 = 0.76 / 2.12.
