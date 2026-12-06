@@ -122,6 +122,31 @@ drifted fundamentals, changes the experiment registered by RFC 0434 and goes thr
 (#1038). The reversed member is #1039. The pass criterion (ADR 0584, P197) is unchanged and gate
 item 6 stays failed on the CI pack.
 
+### Against the reference at the drifted fundamentals (RFC 0437, #1038)
+
+Run 2026-12-06 with the `p3_reference_ci` test of #1038's code PR, on main 3be19b1 plus that PR,
+the CI pack calibrated at format 12 on 1d7189f (same code as main for the pack), Linux cloud host.
+RFC 0437 solves both reference equilibria at the drifted fundamentals of the tick read (ADRs 0594,
+0595), after the runs above; ADR 0584, P195 and P197 are unchanged. The nesting check is unchanged
+(its harness runs drift off): **pass**, the same figures as above. The reference has 26 provinces
+at the floor at month 48 and 29 at month 144, baseline and branch alike.
+
+Frictions on, K = 8, same seeds: **4 of 5 agree, China manufacturing output is flagged**, so gate
+item 6 still fails on the CI pack.
+
+| Outcome | Month 48 / reference | Month 144 interval | Month 144 / reference | Gap | Agrees |
+|---|---|---|---|---|---|
+| US manufacturing output | 3.25 | [+1.178e8, +1.292e8] | 0.949 | -0.051 | yes (interval) |
+| China manufacturing output | 3.61 | [-4.11e8, -2.24e8] | 2.007 | -1.007 | no: flagged |
+| China to US manufactured flow | 1.00 | [-2.139e9, -2.126e9] | 1.007 | -0.008 | yes (band) |
+| US manufactured price | 1.12 | [+4.841e-3, +4.860e-3] | 1.010 | +0.010 | yes (band) |
+| Mean wage | 1.04 | [-0.416, -0.351] | 1.008 | -0.008 | yes (interval) |
+
+The simulated effects are the ones above; the reference moved. The mean wage now agrees; China
+output's reference effect is half the static one (-1.55e8 against -3.33e8), and the simulated
+effect is twice it. Without the prior draws China output reads 0.958 (study, #1038), so the draws
+carry this gap: #1041.
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run

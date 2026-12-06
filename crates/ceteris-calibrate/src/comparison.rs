@@ -170,9 +170,16 @@ fn floor_count(m: &Model, eq: &Equilibrium) -> usize {
 /// (`wedges.tariff` of the shocked world): the baseline at the calibration's own point, border
 /// friction and distance cost ([`write::read_reference`] of the pack's data state, exported as
 /// `ceteris export --pack` does under the calibration's storage), the branch the same inputs with
-/// the duties and kernel weights of the data state under `tariff`, solved from the baseline. The
-/// exports are written under `dir`; an error names the stop.
-pub fn solve_pair(dir: &Path, pack: &Path, tariff: &[f32]) -> Result<[Solved; 2], String> {
+/// the duties and kernel weights of the data state under `tariff`, solved from the baseline. Both
+/// are solved at the drifted fundamentals of the tick read, `drift` being each country's
+/// multipliers [A, L0] there (`systems::drift_factors`, ADRs 0594, 0595). The exports are written
+/// under `dir`; an error names the stop.
+pub fn solve_pair(
+    dir: &Path,
+    pack: &Path,
+    tariff: &[f32],
+    drift: &[[f64; 2]],
+) -> Result<[Solved; 2], String> {
     let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
     let calibrated = EconInputs::from_pack(&graph, pack).map_err(|e| e.to_string())?;
     let storage = if calibrated.re_storage {
@@ -209,6 +216,10 @@ pub fn solve_pair(dir: &Path, pack: &Path, tariff: &[f32]) -> Result<[Solved; 2]
         ));
     }
     let (calibrated, x) = write::read_reference(pack, &base_io, &write::read_pack_provinces(&b)?)?;
+    if drift.len() != calibrated.n_countries() {
+        return Err("the drift multipliers are not the pack's countries".into());
+    }
+    let calibrated = ceteris_reference::path::at_drift(&calibrated, drift);
     // the calibration scales each crossing's k by factors of its good and pair alone (border
     // friction, distance), so the tariff's change to k (route choice prices the duty) carries
     // over as a ratio; base prices and Gamma stay the calibration's, as in the agent model

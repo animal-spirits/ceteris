@@ -2352,13 +2352,15 @@ fn blame(
 }
 
 /// Solves the GE reference with the baseline's and the branch's tariff edits in force from the
-/// start (14.7) and prints the long-run effect on each declared outcome beside the simulated
-/// one: the world price index and the mean wage over provinces.
+/// start (14.7), at the drifted fundamentals of the run's last tick `ticks` (ADRs 0594, 0595),
+/// and prints the long-run effect on each declared outcome beside the simulated one: the world
+/// price index and the mean wage over provinces.
 fn reference_gap(
     inputs: &Arc<ceteris_econ::inputs::EconInputs>,
     base: &(EconParams, ceteris_trade::TradeParams),
     (baseline_log, branch_log): (&[ceteris_run::Edit], &[ceteris_run::Edit]),
     simulated: &[f64],
+    ticks: u32,
     out: &std::path::Path,
 ) -> Result<(), String> {
     use ceteris_econ::edit::tariff_inputs;
@@ -2369,7 +2371,10 @@ fn reference_gap(
         let kernel = Kernel::build(&inp.network, &inp.weight, &inp.wedges, &base.1);
         let dir = out.join("reference").join(name);
         write_inputs(&dir, &inp, &kernel, &base.0, &base.1).map_err(|e| e.to_string())?;
-        let ref_inputs = reference_io::load(&dir)?;
+        let ref_inputs = ceteris_reference::path::at_drift(
+            &reference_io::load(&dir)?,
+            &ceteris_econ::systems::drift_factors(inputs, &base.0, ticks),
+        );
         let model = Model::new(&ref_inputs)?;
         let eq = solve::equilibrium(&model, None, solve::TOL, None)
             .map_err(|e| format!("no equilibrium for {name}: {e}"))?;
@@ -2421,7 +2426,7 @@ fn explain(
         let simulated: Vec<f64> = (0..ceteris_econ::ensemble::OUTCOME_NAMES.len())
             .map(|o| per_member.iter().map(|m| m[o].total).sum::<f64>() / per_member.len() as f64)
             .collect();
-        reference_gap(inputs, base, logs, &simulated, out)?;
+        reference_gap(inputs, base, logs, &simulated, ticks, out)?;
     }
     let (mut outcome, mut channel) = (vec![], vec![]);
     let (mut share, mut lo, mut hi) = (vec![], vec![], vec![]);

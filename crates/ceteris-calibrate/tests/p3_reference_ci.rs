@@ -3,7 +3,8 @@
 //! equilibrium solved from the same data. First the frictionless nesting check from the
 //! calibrated steady state, then the frictions-on K = 8 comparison at the long run, ten years
 //! after the edit, with month 48 reported as the short run. Every pass number was fixed in the
-//! RFC before the first run.
+//! RFC before the first run; the reference is solved at the drifted fundamentals of each tick
+//! read (RFC 0437, ADRs 0594, 0595).
 //!
 //! Needs `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`) or the calibrated
 //! full pack (with `P3_GATE_K=32`); skips without it. Run with `--release`.
@@ -20,7 +21,7 @@ use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::tariff_inputs;
 use ceteris_econ::ensemble::{Member, run};
-use ceteris_econ::systems::{SEED, schedule};
+use ceteris_econ::systems::{SEED, drift_factors, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
@@ -83,8 +84,10 @@ fn frictionless_tariff_effect_nests_in_the_reference_on_the_ci_pack() {
         benchmark::world(&dir, &[], None).unwrap(),
         benchmark::world(&dir, &shocks, None).unwrap(),
     ];
-    let solved = comparison::solve_pair(tmp.path(), &dir, &worlds[1].inputs().wedges.tariff)
-        .unwrap_or_else(|e| panic!("{e}"));
+    let drift = drift_factors(worlds[0].inputs(), worlds[0].params(), NESTING_TICKS);
+    let solved =
+        comparison::solve_pair(tmp.path(), &dir, &worlds[1].inputs().wedges.tariff, &drift)
+            .unwrap_or_else(|e| panic!("{e}"));
     let mut out = vec![];
     for ((name, world), reference) in ["baseline", "branch"].into_iter().zip(worlds).zip(solved) {
         let mut sim = Sim::new(world, schedule(), SEED);
@@ -172,23 +175,32 @@ fn tariff_long_run_agrees_with_the_reference_on_the_ci_pack() {
 
     let tmp = TempDir::new().unwrap();
     let shocked = tariff_inputs(&inputs, &log).unwrap();
-    let [r0, r1] = comparison::solve_pair(tmp.path(), &dir, &shocked.wedges.tariff)
+    // ADRs 0594 and 0595: the reference at the drifted fundamentals of the tick read
+    let reference_at = |ticks: u32| -> Vec<f64> {
+        let drift = drift_factors(&inputs, &base.0, ticks);
+        let [r0, r1] = comparison::solve_pair(
+            &tmp.path().join(ticks.to_string()),
+            &dir,
+            &shocked.wedges.tariff,
+            &drift,
+        )
         .unwrap_or_else(|e| panic!("{e}"));
-    let reference_base = comparison::reference_base(&r0.eq);
-    let reference: Vec<f64> = comparison::reference(&r1.eq, &inputs, pair, &reference_base)
-        .iter()
-        .zip(comparison::reference(
-            &r0.eq,
-            &inputs,
-            pair,
-            &reference_base,
-        ))
-        .map(|(b, a)| b - a)
-        .collect();
-    eprintln!(
-        "reference: provinces at the floor {} (baseline) and {} (branch)",
-        r0.at_floor, r1.at_floor
-    );
+        eprintln!(
+            "reference at month {ticks}: provinces at the floor {} (baseline) and {} (branch)",
+            r0.at_floor, r1.at_floor
+        );
+        let reference_base = comparison::reference_base(&r0.eq);
+        comparison::reference(&r1.eq, &inputs, pair, &reference_base)
+            .iter()
+            .zip(comparison::reference(
+                &r0.eq,
+                &inputs,
+                pair,
+                &reference_base,
+            ))
+            .map(|(b, a)| b - a)
+            .collect()
+    };
 
     let agent_base = comparison::agent_base(&EconWorld::new(
         Arc::clone(&inputs),
@@ -207,6 +219,7 @@ fn tariff_long_run_agrees_with_the_reference_on_the_ci_pack() {
         |m: &[Member<Vec<f64>>], i: usize| -> Vec<f64> { m.iter().map(|m| m.outcome[i]).collect() };
     let mut flagged = vec![];
     for (label, ticks) in [("short run", SHORT), ("long run", SHOCK + LONG_RUN)] {
+        let reference = reference_at(ticks);
         let (baseline, branch) = (arm(&[], ticks), arm(&log, ticks));
         for (o, name) in OUTCOMES.iter().enumerate() {
             let sim = effect(&col(&branch, o), &col(&baseline, o), Seed(7)).interval;

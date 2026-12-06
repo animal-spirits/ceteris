@@ -84,3 +84,28 @@ fn the_floor_grows_with_productivity() {
         );
     }
 }
+
+/// ADR 0594: an enterprise's A and L0 take its country's drift multipliers and the floor the A
+/// multiplier; ones leave the inputs as they are.
+#[test]
+fn the_drift_moves_productivity_fixed_factor_and_floor() {
+    let inp = inputs();
+    let nc = inp.n_countries();
+    let same = path::at_drift(&inp, &vec![[1.0; 2]; nc]);
+    assert_eq!(same.ent_a, inp.ent_a);
+    assert_eq!(same.ent_l0, inp.ent_l0);
+    assert_eq!(same.nonemployment, inp.nonemployment);
+    let drift: Vec<[f64; 2]> = (0..nc).map(|c| [1.5 + c as f64, 0.5]).collect();
+    let at = path::at_drift(&inp, &drift);
+    for e in 0..inp.ent_a.len() {
+        let [a, l0] = drift[inp.province_country[inp.ent_province[e]]];
+        assert_eq!(at.ent_a[e], inp.ent_a[e] * a);
+        assert_eq!(at.ent_l0[e], inp.ent_l0[e] * l0);
+    }
+    for p in 0..inp.n_provinces() {
+        assert_eq!(
+            at.nonemployment[p],
+            inp.nonemployment[p] * drift[inp.province_country[p]][0]
+        );
+    }
+}
