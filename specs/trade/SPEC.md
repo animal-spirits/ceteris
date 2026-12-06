@@ -918,12 +918,14 @@ calibration format 12; `block::anchored_limits`, `MarketElasticity::anchored_lim
 stock-flow rule keeps L_cell. On the CI pack (main a1bd6c5, 2026-12-06) no block's anchored scale
 is below 1 in either mode, so L^a_cell is infinite everywhere, where the stock-flow L_cell bound
 a_o in 153 cells (default) and 1,456 (frictionless); the E3 stability radius is 0.9996 x/ 1.0008
-(1.0004 x/ 1.0009 at the stock-flow caps), 1 within resolution
+(1.0004 x/ 1.0009 at the stock-flow caps; 1.0000 x/ 1.0007 recalibrated at format 12 with the
+anchored stock limit at the new cap), 1 within resolution
 (`docs/research/anchored-block-gain-cap-2026-12-06.md`).
 
 On the CI pack (main 518f34a, 2026-12-05; 13,400 cells) K_b is finite in 12,358 cells in the
 default mode and 11,041 frictionless; its smallest values are 0.026 and 0.027 (stock-flow) and
-0.013 (309 cells) and 0.029 (anchored).
+0.013 (309 cells) and 0.029 (anchored; 0.028 in 153 cells with a_o at its anchored block cap,
+format 12, ADR 0592).
 
 On the calibrated fixture no block is beyond its margin with storage off (4 blocks, one per country, of 57 or 6
 cells; largest radius at gains / m 0.974 at eta 0.3, 0.982 at eta 1, a slow mode of the

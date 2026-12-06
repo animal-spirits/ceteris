@@ -77,6 +77,24 @@ Row: ADR 0593
 - 17, P03d: the anchored origin gain's block share is of the anchored rule's own block map
   (ADR 0591).
 
+## As built
+
+#1017, on main a1bd6c5 with RFC 0436 merged. The anchor is off by default, so the defaults'
+goldens do not move.
+
+- D1, D3: `ceteris_calibrate::block::anchored_limits` builds each block with own gains a_i =
+  min(a_o, 2 m / J_cell) attached through the anchored step (`AnchorTerms::step`), whose gain scale
+  multiplies the own term alone; the limit is b a_i / m where b < 1. Calibration format 12 adds
+  `anchored_block_limit_{default,frictionless}`, read into `MarketElasticity::anchored_limit`
+  (validated positive), which `MarketElasticity::gain_cap` reads in place of the stock-flow limit.
+- D2: `block::stock_limits` under the anchor reads a_o capped at the anchored block limit.
+- `tests/golden/p2-fixture/calibration` re-blessed at format 12; the p0 and p2 goldens pass.
+- CI pack recalibrated at format 12 (13,400 cells): the anchored block limit is infinite in every
+  cell, both modes (the stock-flow limit was finite in 153 and 1,456). The anchored stock limit's
+  smallest values are 0.013 (309 cells, default, as before) and 0.028 (153 cells, frictionless,
+  was 0.029). E3 stability radius 1.0000 x/ 1.0007 (the mode in LVA 0.77, SVN 0.14, MLT 0.06;
+  radius 1.0000 with the local origin term off).
+
 ## Tests
 
 - `ceteris-calibrate` block: the anchored step's gain scale moves the own gain alone (a block

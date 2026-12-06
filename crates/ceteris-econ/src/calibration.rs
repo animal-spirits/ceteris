@@ -30,8 +30,8 @@ use crate::world::{active_cells, static_digest};
 /// Q / (1 + delta s) and hold coverage times sales, with the storage response in E_cell and the
 /// block map (ADR 0091). Each branch numbered its own tables 8 before the merge. 10: the
 /// metadata's `border_nu` is one value per good (ADR 0276). 11: the block stock limits of both
-/// price rules (ADRs 0574, 0575).
-pub const FORMAT: &str = "11";
+/// price rules (ADRs 0574, 0575). 12: the anchored rule's block limit of a_o (ADR 0591).
+pub const FORMAT: &str = "12";
 
 /// The state at the start of a tick of the calibrated steady state (stage 5), in economy
 /// indices.
@@ -391,8 +391,9 @@ impl EconInputs {
 }
 
 /// The market elasticities E and eps of `econ_calib_cells.arrow` (ADR 0263), finite and not
-/// negative, the block limit gains (ADR 0267), positive (infinite where no block caps), and the
-/// block stock limits (ADRs 0574, 0575), not negative (infinite where no block caps).
+/// negative, the block limit gains of both price rules (ADRs 0267, 0591), positive (infinite
+/// where no block caps), and the block stock limits (ADRs 0574, 0575), not negative (infinite
+/// where no block caps).
 fn market_elasticity(cells: &RecordBatch) -> Result<MarketElasticity, PackError> {
     let m = MarketElasticity {
         demand: f64s(cells, "demand_elasticity")?,
@@ -400,6 +401,10 @@ fn market_elasticity(cells: &RecordBatch) -> Result<MarketElasticity, PackError>
         limit: [
             f64s(cells, "block_limit_default")?,
             f64s(cells, "block_limit_frictionless")?,
+        ],
+        anchored_limit: [
+            f64s(cells, "anchored_block_limit_default")?,
+            f64s(cells, "anchored_block_limit_frictionless")?,
         ],
         stock: [
             [
@@ -420,7 +425,7 @@ fn market_elasticity(cells: &RecordBatch) -> Result<MarketElasticity, PackError>
             )));
         }
     }
-    for v in &m.limit {
+    for v in m.limit.iter().chain(&m.anchored_limit) {
         if let Some(c) = v.iter().position(|&x| x.is_nan() || x <= 0.0) {
             return Err(err(format!(
                 "econ_calib_cells.arrow: cell {c} has block limit gain {}",
@@ -509,15 +514,25 @@ mod tests {
     }
 
     fn elasticity_cells(demand: f64, supply: f64, limit: f64) -> RecordBatch {
-        stock_cells(demand, supply, limit, f64::INFINITY)
+        cells(demand, supply, limit, f64::INFINITY, f64::INFINITY)
     }
 
     fn stock_cells(demand: f64, supply: f64, limit: f64, stock: f64) -> RecordBatch {
+        cells(demand, supply, limit, f64::INFINITY, stock)
+    }
+
+    fn cells(demand: f64, supply: f64, limit: f64, anchored: f64, stock: f64) -> RecordBatch {
         let schema = Arc::new(Schema::new(vec![
             Field::new("demand_elasticity", DataType::Float64, false),
             Field::new("supply_elasticity", DataType::Float64, false),
             Field::new("block_limit_default", DataType::Float64, false),
             Field::new("block_limit_frictionless", DataType::Float64, false),
+            Field::new("anchored_block_limit_default", DataType::Float64, false),
+            Field::new(
+                "anchored_block_limit_frictionless",
+                DataType::Float64,
+                false,
+            ),
             Field::new("stock_limit_default", DataType::Float64, false),
             Field::new("stock_limit_frictionless", DataType::Float64, false),
             Field::new("anchored_stock_limit_default", DataType::Float64, false),
@@ -533,6 +548,8 @@ mod tests {
             column(supply),
             column(f64::INFINITY),
             column(limit),
+            column(f64::INFINITY),
+            column(anchored),
             column(f64::INFINITY),
             column(f64::INFINITY),
             column(f64::INFINITY),
@@ -571,6 +588,22 @@ mod tests {
         assert_eq!(m.limit[0], vec![1.0, f64::INFINITY]);
         for b in [0.0, -0.1, f64::NAN] {
             let message = market_elasticity(&elasticity_cells(1.0, 1.0, b))
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains("cell 1 has block limit gain"), "{message}");
+        }
+    }
+
+    /// ADR 0591: the anchored rule's block limit gain is positive, infinite where no block caps,
+    /// and read beside the stock-flow rule's.
+    #[test]
+    fn anchored_block_limits_must_be_positive() {
+        let m = market_elasticity(&cells(1.0, 1.0, 0.025, 0.04, f64::INFINITY)).unwrap();
+        assert_eq!(m.anchored_limit[1], vec![1.0, 0.04]);
+        assert_eq!(m.anchored_limit[0], vec![1.0, f64::INFINITY]);
+        assert_eq!(m.limit[1], vec![1.0, 0.025]);
+        for b in [0.0, -0.1, f64::NAN] {
+            let message = market_elasticity(&cells(1.0, 1.0, 0.025, b, f64::INFINITY))
                 .unwrap_err()
                 .to_string();
             assert!(message.contains("cell 1 has block limit gain"), "{message}");

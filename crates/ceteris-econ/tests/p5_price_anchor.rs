@@ -229,9 +229,9 @@ fn e3_snapshot_replays() {
     assert_eq!(sim.state_hash(), h);
 }
 
-/// ADRs 0562, 0563: without a calibration neither anchored gain is capped; on the calibrated
-/// fixture a_o's cap is the share P03d of the tighter of each market's J2 limit 2 / J and its
-/// block's limit gain, and kappa_b's cap of each good lies between the share P03d of 2 / J at
+/// ADRs 0562, 0563, 0591: without a calibration neither anchored gain is capped; on the
+/// calibrated fixture a_o's cap is the share P03d of the tighter of each market's J2 limit 2 / J
+/// and its block's limit gain under the anchored rule, and kappa_b's cap of each good lies between the share P03d of 2 / J at
 /// the good's stiffest and loosest markets with steady volume.
 #[test]
 fn anchored_gain_caps_share_the_stability_limits() {
@@ -259,7 +259,7 @@ fn anchored_gain_caps_share_the_stability_limits() {
     let cap = anchor_gain_caps(&inp, &params, &trade, None);
     for (i, &c) in cap.iter().enumerate() {
         let j2 = 2.0 * share / m.j(i, params.eta, &trade, None);
-        let block = share * m.limit[0][i];
+        let block = share * m.anchored_limit[0][i];
         assert_eq!(c, j2.min(block), "cell {i}");
     }
     let ng = inp.n_goods();

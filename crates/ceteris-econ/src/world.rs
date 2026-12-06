@@ -5341,6 +5341,7 @@ mod tests {
             demand: vec![e; n],
             supply: vec![1.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let trade = inp.trade_params();
@@ -5584,6 +5585,7 @@ mod tests {
             demand,
             supply,
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         assert_ne!(digest(&inputs, &trade), digest(&inputs, &other_share));
@@ -5627,6 +5629,7 @@ mod tests {
             demand: vec![0.6; n],
             supply: vec![2.61; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         assert!(
@@ -5681,6 +5684,7 @@ mod tests {
             demand,
             supply,
             limit: [default, frictionless],
+            anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let gain =
@@ -5753,6 +5757,7 @@ mod tests {
             demand: vec![1.0; n],
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let mut trade = TradeParams::default();
@@ -5769,6 +5774,7 @@ mod tests {
             demand: vec![1.0; n],
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
         });
         let params = EconParams {
