@@ -51,7 +51,6 @@ use std::f64::consts::LN_10;
 use std::fmt;
 use std::time::Instant;
 
-use ceteris_econ::EconParams;
 use ceteris_reference::demand::{self, N_CATEGORIES, Weights};
 use ceteris_reference::io::{Inputs, Mat, fixed_household_share};
 use ceteris_reference::linalg::lstsq;
@@ -331,6 +330,9 @@ pub struct Steady {
     /// money-anchored rule (ADR 0575) at the default anchor parameters, each in the default mode
     /// and frictionless; infinite where no block caps.
     pub stock_limit: [[Mat; 2]; 2],
+    /// The coupled blocks' parameter-free terms (ADR 0597, [`crate::block::maps`]), which the
+    /// limits above are measured from and a run measures its own from.
+    pub blocks: Vec<crate::block::Map>,
     /// SLOTS + 1 matrices (P, G): units arriving per unit spent, by arrival slot.
     pub arrive: Vec<Mat>,
     pub weights: Weights,
@@ -2467,6 +2469,7 @@ pub fn calibrate_from(
         stock_limit: std::array::from_fn(|_| {
             std::array::from_fn(|_| Mat::filled(n_p, n_g, f64::INFINITY))
         }),
+        blocks: vec![],
         arrive,
         weights,
         rebate,
@@ -2495,29 +2498,13 @@ pub fn calibrate_from(
         ent_pipeline,
         info,
     };
-    let modes = [EconParams::default(), EconParams::frictionless()];
-    let [default, frictionless] = modes
-        .clone()
-        .map(|params| block::limits(&m, &src, &steady, s_l, &params, &trade));
-    steady.block_limit = [default?, frictionless?];
-    let anchor = ceteris_trade::PriceAnchor::default();
-    let [default, frictionless] = modes
-        .clone()
-        .map(|params| block::anchored_limits(&m, &src, &steady, s_l, &params, &trade, &anchor));
-    steady.anchored_block_limit = [default?, frictionless?];
-    // each rule's stock limit at its run gains under each mode's block limit of that rule (ADRs
-    // 0574, 0575, 0591)
-    for (rule, anchor) in [None, Some(&anchor)].into_iter().enumerate() {
-        for (mode, params) in modes.iter().enumerate() {
-            let price_limit = if anchor.is_some() {
-                &steady.anchored_block_limit[mode]
-            } else {
-                &steady.block_limit[mode]
-            };
-            steady.stock_limit[rule][mode] =
-                block::stock_limits(&m, &src, &steady, s_l, params, &trade, price_limit, anchor);
-        }
-    }
+    // the limits at the calibration's parameters, from the blocks a run measures its own from
+    // (ADRs 0267, 0574, 0575, 0591, 0597)
+    steady.blocks = block::maps(&m, &src, &steady, s_l, &trade);
+    let limits = block::CalibratedLimits::measure(&m, &steady, &steady.blocks, &trade)?;
+    steady.block_limit = limits.block;
+    steady.anchored_block_limit = limits.anchored;
+    steady.stock_limit = limits.stock;
     Ok(steady)
 }
 

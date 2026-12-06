@@ -71,7 +71,10 @@ fn tick_growth(
     let limit: Vec<f64> = (0..n_p * N_GOODS)
         .map(|c| gain((c % N_GOODS) * n_p + c / N_GOODS))
         .collect();
-    econ.market_elasticity.as_mut().unwrap().limit = [limit.clone(), limit];
+    // the limits set by hand, which a run takes as given without the block map (ADR 0596)
+    let m = econ.market_elasticity.as_mut().unwrap();
+    m.limit = [limit.clone(), limit];
+    m.blocks = None;
     let trade = TradeParams {
         kappa1: 10.0,
         gain_share: 1.0,

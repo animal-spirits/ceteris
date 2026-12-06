@@ -30,8 +30,10 @@ use crate::world::{active_cells, static_digest};
 /// Q / (1 + delta s) and hold coverage times sales, with the storage response in E_cell and the
 /// block map (ADR 0091). Each branch numbered its own tables 8 before the merge. 10: the
 /// metadata's `border_nu` is one value per good (ADR 0276). 11: the block stock limits of both
-/// price rules (ADRs 0574, 0575). 12: the anchored rule's block limit of a_o (ADR 0591).
-pub const FORMAT: &str = "12";
+/// price rules (ADRs 0574, 0575). 12: the anchored rule's block limit of a_o (ADR 0591). 13:
+/// the block map, from which a run off the calibration's parameters measures its limits (ADRs
+/// 0596, 0597; [`crate::block_tables`]).
+pub const FORMAT: &str = "13";
 
 /// The state at the start of a tick of the calibrated steady state (stage 5), in economy
 /// indices.
@@ -329,7 +331,14 @@ impl EconInputs {
             )));
         }
 
-        let market_elasticity = market_elasticity(&cells)?;
+        let mut market_elasticity = market_elasticity(&cells)?;
+        let maps = crate::block_tables::decode(|name| table(dir, &format!("{name}.arrow")))?;
+        if let Some(c) = maps.iter().flat_map(|m| &m.cells).find(|&&c| c >= np * ng) {
+            return Err(err(format!(
+                "the block map names cell {c}, not in the economy"
+            )));
+        }
+        market_elasticity.blocks = Some(std::sync::Arc::new(crate::block::BlockMap::new(maps)));
 
         let pops = table(dir, "econ_calib_pops.arrow")?;
         let pop_keys = keys(&pops, "edu")?;
@@ -416,6 +425,7 @@ fn market_elasticity(cells: &RecordBatch) -> Result<MarketElasticity, PackError>
                 f64s(cells, "anchored_stock_limit_frictionless")?,
             ],
         ],
+        blocks: None,
     };
     for (name, v) in [("demand", &m.demand), ("supply", &m.supply)] {
         if let Some(c) = v.iter().position(|&x| !(x >= 0.0 && x.is_finite())) {
