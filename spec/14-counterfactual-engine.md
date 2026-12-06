@@ -52,6 +52,10 @@ For each variable the engine measures when across-seed dispersion of the baselin
 - **Channel shutdown**: rerun the branch with one mechanism frozen at baseline values (prices, migration, politics, finance) to measure how much of an effect flows through it, a simulation analogue of mediation analysis.
 - **Parameter sensitivity**: Morris screening, then Sobol indices (Saltelli et al.) computed on an emulator of the model to keep the cost manageable.
 - **Equilibrium comparison**: for trade, tariff and migration-cost interventions, the engine also runs the dynamic hat-algebra reference model (Caliendo-Dvorkin-Parro 2019; Kleinman-Liu-Redding 2023) from the same initial data. Where agent and equilibrium responses diverge, the UI flags the gap and the channel-shutdown tool identifies whether disequilibrium, finance or politics explains it.
+  - Outcomes are compared over the world price index of the same state, the normalisation of V1 (ADR 0581). The long-run effect is read ten years after the edit (P195; Boehm, Levchenko and Pandalai-Nayar 2023), and the effect two years after it is reported beside it as the short run, with no criterion (ADR 0582).
+  - A nesting check runs first: the calibrated pack run frictionless from its steady state by the benchmark harness, each outcome's effect within P196 of the reference's (ADR 0583).
+  - With frictions on, an outcome agrees when the reference effect lies in the 90% CRN interval of the simulated mean paired effect, or when the signs agree and the gap is at most P197 of the reference effect; the UI flags an outcome that does not (ADR 0584).
+  - Provinces at the wage floor stay in, since both models close the labour market alike; the number at the floor in each reference equilibrium is reported, and a reference that does not solve fails the comparison (ADR 0585).
 
 ### 14.8 Scripting API
 

@@ -2795,3 +2795,28 @@ sections = "7.2"
 rows = "0580"
 topic = "[Switch S24, Leontief by default; it becomes the default when the flagship scores 6 of 6 with it on, no benchmark case that passes with it off fails with it on, and the #942, #985 and #1003 reruns show no new failure, criteria fixed before any run](../rfcs/0433-critical-inputs.md)"
 sections = "7.2, 17"
+
+[[entry]]
+rows = "0581"
+topic = "[The equilibrium comparison reads the J2 outcomes over the world price index of the same state, V1's normalisation: output at base prices, the China to US manufactured flow at origin prices, the US mean log manufactured buyer price, and the mean wage](../rfcs/0434-tariff-reference-comparison.md)"
+sections = "14.7"
+
+[[entry]]
+rows = "0582"
+topic = "[The long-run effect is read P195 = 120 months after the edit (Boehm, Levchenko and Pandalai-Nayar 2023); two years after it is reported as the short run with no criterion](../rfcs/0434-tariff-reference-comparison.md)"
+sections = "14.7, 17"
+
+[[entry]]
+rows = "0583"
+topic = "[A frictionless nesting check from the calibrated steady state precedes the comparison: each outcome's effect within P196 = 0.10 of the reference's](../rfcs/0434-tariff-reference-comparison.md)"
+sections = "14.7, 17"
+
+[[entry]]
+rows = "0584"
+topic = "[With frictions on an outcome agrees when the reference effect is in the 90% CRN interval, or the signs agree and the gap is at most P197 = 0.125 of it; the UI flags an outcome that does not](../rfcs/0434-tariff-reference-comparison.md)"
+sections = "14.7, 17"
+
+[[entry]]
+rows = "0585"
+topic = "[Provinces at the wage floor stay in the comparison; the count at the floor is reported, and a reference that does not solve fails it](../rfcs/0434-tariff-reference-comparison.md)"
+sections = "14.7"

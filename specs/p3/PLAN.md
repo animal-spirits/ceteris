@@ -136,6 +136,7 @@ Starts with A; must merge before C1. Requirements as in `specs/pre-p3/PLAN.md` B
 
 - [ ] Channels that exist at P3: prices (frozen at baseline per market), trade shares (gravity kernel and sourcing frozen), wages. Shapley over interventions, exact up to five, sampled beyond. `ceteris explain <var> <province> <window>` runs the shutdown set under CRN; `ceteris blame` ranks the edits and replay entries that moved a series most.
 - [ ] Equilibrium comparison (14.7): for a tariff branch, solve the counterfactual equilibrium in `ceteris-reference` from the same initial data and report the gap to the simulated long-run effect.
+  - Criterion fixed before any run (#1020): RFC 0434, ADRs 0581 to 0585. Outcomes over the world price index, long run 120 months after the edit (P195), frictionless nesting check within P196, frictions-on agreement by the CRN interval or P197 with signs agreeing, floor provinces kept.
 - [ ] Failing tests: `channel_shares_sum_to_total_within_shapley_tolerance` (0049); `shutting_every_channel_gives_zero_effect`; `blame_ranks_planted_edit_first`. Commit.
 
 ## Branch D: `p3/calendar-blind` (ADR 0241)

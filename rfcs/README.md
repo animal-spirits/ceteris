@@ -420,6 +420,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0431 | [The stability radius over 600 ticks, with its resolution](0431-stability-radius-window-and-resolution.md) | accepted | ADR 0572 |
 | 0432 | [The stock term's limits under the anchored rule and in coupled blocks](0432-stock-term-limits-anchored-and-block.md) | accepted | ADR 0573, ADR 0574, ADR 0575 |
 | 0433 | [Critical inputs: partial Leontief at the ten goods](0433-critical-inputs.md) | accepted | ADR 0576, ADR 0577, ADR 0578, ADR 0579, ADR 0580 |
+| 0434 | [The tariff experiment against the reference equilibrium](0434-tariff-reference-comparison.md) | accepted | ADR 0581, ADR 0582, ADR 0583, ADR 0584, ADR 0585 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
