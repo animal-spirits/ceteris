@@ -193,6 +193,32 @@ Attribution:
 4. Member 3 (kappa1 0.398, eta 0.110, #1039) reads 0.658, 1.086 and 2.094 on the mean wage at
    months 144, 264 and 504: its wage effect grows after the others settle.
 
+### Block limits at the run's own parameters (RFC 0438, #1053)
+
+Run 2026-12-06 on main 9d08052 (calibration format 13: each run measures its blocks' limits at its
+own drawn parameters, ADRs 0596 to 0598), the CI pack calibrated at that commit, Linux cloud host,
+4 threads. The nesting check: **pass**, the same figures as above (its harness runs at the
+calibration's parameters).
+
+Frictions on, K = 8, same seeds: **4 of 5 agree, China manufacturing output is flagged**, so gate
+item 6 still fails on the CI pack.
+
+| Outcome | Month 48 / reference | Month 144 interval | Month 144 / reference | Gap | Agrees |
+|---|---|---|---|---|---|
+| US manufacturing output | 3.26 | [+1.172e8, +2.462e8] | 1.261 | +0.261 | yes (interval) |
+| China manufacturing output | 3.36 | [-4.18e8, -2.43e8] | 2.112 | -1.112 | no: flagged |
+| China to US manufactured flow | 1.00 | [-2.143e9, -2.129e9] | 1.009 | -0.009 | yes (band) |
+| US manufactured price | 1.15 | [+4.712e-3, +4.872e-3] | 1.001 | +0.001 | yes (band) |
+| Mean wage | 1.05 | [-0.403, -0.238] | 0.882 | +0.118 | yes (interval) |
+
+Against the run at format 12 above, the members' own limits move US output from 0.949 to 1.261,
+China output from 2.007 to 2.112 and the mean wage from 1.008 to 0.882; the flag stays the one
+attributed to the slow kappa_w draws (#1041). The pass criterion (ADR 0584, P197) is unchanged.
+
+The test took 3,518 s, against about 7 minutes before #1053: each member now measures its blocks'
+limits at its drawn parameters, and ADR 0598 checks every block on 16 steps, including a block
+already within its margin (#1055).
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run
