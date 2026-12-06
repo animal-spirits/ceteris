@@ -384,10 +384,47 @@ pub fn tatonnement(
             }
         }
     }
+    progress(&format!(
+        "tatonnement best iterate: worst markets {}",
+        worst_markets(m, &best_x, WORST_MARKETS)
+    ));
     Err(no_convergence(format!(
         "tatonnement step {best} after {} iterations",
         limits.max_tatonnement
     )))
+}
+
+/// Markets a failed tatonnement names (#1037).
+pub const WORST_MARKETS: usize = 10;
+
+/// The `count` markets of `x` with the largest scaled excess demand ([`model::excess`]), largest
+/// first: each goods market as `cell (p, g)` with its ln p, each labour market as `labour p` with
+/// its ln w, and the market whose equation the price index replaces marked `(index row)`.
+pub fn worst_markets(m: &Model, x: &[f64], count: usize) -> String {
+    let e = model::excess(x, m);
+    let n_g = m.inp.n_goods();
+    let n_cells = m.active_cells.len();
+    let mut order: Vec<usize> = (0..e.len()).collect();
+    order.sort_by(|&a, &b| e[b].abs().total_cmp(&e[a].abs()));
+    order
+        .iter()
+        .take(count)
+        .map(|&i| {
+            let market = if i < n_cells {
+                let c = m.active_cells[i];
+                let dropped = if i == m.index_row() {
+                    " (index row)"
+                } else {
+                    ""
+                };
+                format!("cell ({}, {}){dropped} ln p {:.4}", c / n_g, c % n_g, x[i])
+            } else {
+                format!("labour {} ln w {:.4}", i - n_cells, x[i])
+            };
+            format!("{market} excess {:.4e}", e[i])
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// Solves `model::residual(x) = 0` to `tol` in the max norm, from `x0`, else from the root of
