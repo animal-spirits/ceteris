@@ -2,11 +2,11 @@
 //! intervention reproduces the parent at 1, 3 and all threads; relabelling the start year from
 //! 2000 to 2100 leaves the run and state hashes alone; and the tariff experiment's paired
 //! effects are tighter under common random numbers than under independent seeds on every
-//! declared outcome. The full pack (K = 32, 100 years, the `ceteris-reference` comparison) is
-//! owner-side.
+//! declared outcome. On the calibrated full pack the same tests run with `P3_GATE_K=32` (J2,
+//! #171); the 100-year run and the `ceteris-reference` comparison are not here.
 //!
-//! Needs `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`); skips without it.
-//! Run with `--release`.
+//! Needs `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`) or the calibrated
+//! full pack; skips without it. Run with `--release`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,8 +27,13 @@ use ceteris_trade::TradeParams;
 const SHOCK: u32 = 24;
 /// Horizon: two years after the edit.
 const TICKS: u32 = 48;
-/// Members per arm on the CI pack (32 on the full pack).
-const K: u64 = 8;
+/// Members per arm: 8 on the CI pack; `P3_GATE_K` sets it, 32 on the full pack (J2, #171).
+fn k() -> u64 {
+    std::env::var("P3_GATE_K")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8)
+}
 const MANUFACTURED: usize = 1;
 const RISE: f64 = 0.25;
 
@@ -159,11 +164,9 @@ fn year_relabel_2000_to_2100_keeps_the_hashes_on_the_ci_pack() {
     let manifest = relabelled.path().join("manifest.json");
     let text = std::fs::read_to_string(&manifest).unwrap();
     let year = "\"year\": 2000";
-    assert_eq!(
-        text.matches(year).count(),
-        1,
-        "one year field in the manifest"
-    );
+    // the full pack's manifest also carries its build config's year (#171)
+    let n = text.matches(year).count();
+    assert!((1..=2).contains(&n), "{n} year fields in the manifest");
     std::fs::write(&manifest, text.replace(year, "\"year\": 2100")).unwrap();
 
     let (a, b) = (scenario(2000), scenario(2100));
@@ -245,9 +248,11 @@ fn crn_intervals_tighter_than_independent_on_the_ci_pack() {
         )
         .unwrap_or_else(|e| panic!("{e:?}"))
     };
-    let baseline = arm(&[], 0..K);
-    let crn = arm(&shock, 0..K);
-    let independent = arm(&shock, K..2 * K);
+    let k = k();
+    eprintln!("{k} members per arm");
+    let baseline = arm(&[], 0..k);
+    let crn = arm(&shock, 0..k);
+    let independent = arm(&shock, k..2 * k);
     let col =
         |m: &[Member<Vec<f64>>], i: usize| -> Vec<f64> { m.iter().map(|m| m.outcome[i]).collect() };
     let mut wider = vec![];
