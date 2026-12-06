@@ -1,13 +1,13 @@
-//! The price-gain cap of coupled blocks of markets (ADR 0267; trade SPEC, Stability region, Block
-//! gain): each country's traded and local cells, joined through the tick by substitution between
-//! origins of a good, by its enterprises' input orders, input costs and wages, and by its
-//! households' income and demand, are linearized together; a block beyond the margin m (P03d) of
-//! its stability limit that ADR 0263 gives each market alone gets its limit gain stored, and runs
-//! cap each of its cells at the share m of it.
+//! The coupled blocks of a calibrated steady state (ADR 0267; trade SPEC, Stability region, Block
+//! gain): each country's linearized tick as [`ceteris_econ::block::Map`], built from the steady
+//! state, and the limits the calibration stores, measured by `ceteris_econ::block` at the
+//! calibration's parameters as a run measures them at its own (ADRs 0596, 0597).
 
 use rayon::prelude::*;
 
 use ceteris_econ::EconParams;
+use ceteris_econ::block as measure;
+pub use ceteris_econ::block::*;
 use ceteris_reference::demand;
 use ceteris_reference::io::{Inputs, Mat};
 use ceteris_reference::model::{Factors, Model, Sourcing, good_major};
@@ -15,564 +15,8 @@ use ceteris_trade::{PriceAnchor, ReLoop, TradeParams, cell_policies};
 
 use crate::steady::{COVER, Steady};
 
-/// Ticks of the linear map over which the spectral radius is measured; the growth rate is read
-/// over the second half, after the transient of the start vector.
-pub const ITERATIONS: usize = 4000;
-/// A block counts as stable while its measured spectral radius is at most 1 + TOLERANCE (P157):
-/// a market capped by ADR 0263 sits at its own limit (radius 1) in the test map at gains / m, and
-/// the measurement reads a radius to about 1e-3 at ITERATIONS.
-pub const TOLERANCE: f64 = 2e-3;
-/// Halvings of the scale interval [0, 1]: a scale to 2^-12.
-pub const BISECTIONS: usize = 12;
 /// Relative step of the central differences of household demand.
 const STEP: f64 = 1e-5;
-
-/// How a block's wages move (econ SPEC, Wages).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Wage {
-    /// Held at the steady state: the map at given wages, as J2 is.
-    Given,
-    /// Frictionless: each province's wage clears its labour market within the tick.
-    Clearing,
-    /// The wage rule dlnw = kappa_w x (P39) on last tick's wage, at the gain of a rise and of a
-    /// cut, (1 - delta_w) kappa_w (P40): the block is stable when the map is under both. Each
-    /// province's gains are capped as the run caps them (econ SPEC, Wage rule): scaled by
-    /// min(1, 2 share / (kappa_w Lambda_p)), share the gain share P03d and Lambda_p = sum L beta
-    /// of its enterprises.
-    Rule {
-        /// kappa_w, the gain of a rise.
-        rise: f64,
-        /// (1 - delta_w) kappa_w, the gain of a cut.
-        cut: f64,
-        /// The gain share P03d of the cap.
-        share: f64,
-    },
-}
-
-/// An enterprise of the block's country.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Enterprise {
-    /// Block index of the cell it sells in and its share of that cell's output; `None` when it
-    /// sells in no cell of the block.
-    pub own: Option<(usize, f64)>,
-    /// Elasticity of its output to its own price at given wage and input prices.
-    pub eps: f64,
-    /// Block index of its province (labour market).
-    pub province: usize,
-    /// beta = eps a_VA, the elasticity of its output to the wage.
-    pub wage: f64,
-    /// L0 / (L^s s_L): its weight in its province's excess labour demand per unit of output.
-    pub labour: f64,
-}
-
-/// An input of an enterprise at a place: a traded slot (orders through the order-up-to position)
-/// or a local cell (drawn from this tick's output).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Input {
-    pub enterprise: usize,
-    /// Place index: a cell below the block's cell count, else a slot.
-    pub place: usize,
-    /// At a slot spend / Phi_d, so that sum_s u_is v is the share of i's orders it places; at a
-    /// local cell its draw over the cell's output.
-    pub v: f64,
-    /// c: eps times the input's cost share, the elasticity of its output to the place's price.
-    pub cost: f64,
-    /// Its spending there over the country's profit pool.
-    pub spend: f64,
-}
-
-/// A route of a cell's good to a slot.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Route {
-    pub slot: usize,
-    pub cell: usize,
-    /// The cell's share of the slot's buyer price index.
-    pub a: f64,
-    /// Units the cell ships per unit of the slot's z over its orders.
-    pub u: f64,
-    /// d L_s / d x_cell, the move of the slot's expected months in transit with the cell's price:
-    /// -theta a (lag - L_s), lag 0 at home and 1 over a domestic leg.
-    pub lead: f64,
-}
-
-/// A province's labour market and households.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Province {
-    /// sum L0 / L^s = 1 - u*: employment over labour supply.
-    pub employed: f64,
-    /// Its wage bill over the country's profit pool.
-    pub bill: f64,
-}
-
-/// Households' demand of one province at one place (a slot or a local cell), each term over the
-/// slot's Phi_d (z units) or the cell's output (e units).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Household {
-    pub province: usize,
-    pub place: usize,
-    /// Spending change per relative change of the province's wage bill.
-    pub wage: f64,
-    /// Spending change per relative change of the country's profit pool, paid last tick.
-    pub pool: f64,
-    /// Spending: the units term, units = spending / price.
-    pub spend: f64,
-    /// (place, spending change per log price of the place at this tick's E3).
-    pub prices: Vec<(usize, f64)>,
-}
-
-/// A competitively stored good's origin cell (ADR 0091; trade SPEC, Storage loop and Block gain):
-/// its stock deviation sigma = dS / S* and its expectation pi^e_og are states of the map.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Stored {
-    pub cell: usize,
-    /// rho = 1 / (1 + delta s), the share of output that buyers take at the steady state.
-    pub rho: f64,
-    /// P56 delta and P02 s.
-    pub delta: f64,
-    pub cover: f64,
-    /// psi c = psi zeta (k + delta), the storage order's response to cover (P144, P145).
-    pub pull: f64,
-    /// P144 psi.
-    pub psi: f64,
-    /// P146 g_s.
-    pub gain: f64,
-    /// Under the storage switch (RFC 0419, ADR 0541) the cell's loop
-    /// ([`TradeParams::re_loop`]), which replaces `pull`, `psi` and `gain`, with the normal
-    /// supply's deviation n in place of pi.
-    pub re: Option<ReLoop>,
-}
-
-/// A cell with the stock term (ADR 0574; trade SPEC, Block stock limit): coverage s > 0 and its
-/// good not competitively stored. Its stock deviation sigma = dS / S* is a state of the map.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Stocked {
-    pub cell: usize,
-    /// P02 s_g.
-    pub cover: f64,
-    /// L2_cell, its per-market kappa2 limit at its price gain, read up to [`STOCK_UPTO`].
-    pub limit: f64,
-}
-
-/// The money-anchored rule's price step in the block (ADR 0575): each cell's step is
-/// own_i (e_i - l_g) + good_gain_g (l_g - lbar) - nominal nu, with l_g and lbar the means of e
-/// over the block's cells at their world weights and nu the block's places' share of the index.
-/// A gain scale multiplies own_i alone: the block limit of a_o is read at the good gains and
-/// the anchor gain as run (ADR 0591).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Anchored {
-    /// a_o of each cell at its cap (ADR 0562).
-    pub own: Vec<f64>,
-    /// Each cell's good.
-    pub good: Vec<usize>,
-    /// kappa_b of each good at its cap (ADR 0563), by good.
-    pub good_gain: Vec<f64>,
-    /// Each cell's weight p (Q + D) / 2 over its good's world sum.
-    pub within: Vec<f64>,
-    /// Each cell's weight p (Q + D) / 2 over the world sum of all markets.
-    pub across: Vec<f64>,
-    /// P177 kappa_m.
-    pub nominal: f64,
-    /// (place, its share of the change of the world price index).
-    pub index: Vec<(usize, f64)>,
-}
-
-/// The largest stock gain a cell's per-market limit is read to: a step that closes the whole
-/// relative stock gap in one tick.
-pub const STOCK_UPTO: f64 = 1.0;
-
-/// The grid steps over [0, U] on which [`Block::stock_limit`] looks for the first unstable
-/// stock level, a power of 2.
-pub const STOCK_SCAN: usize = 16;
-
-/// The linearized tick of one country's cells (trade SPEC, Block gain). With x the log price
-/// deviations of the cells, q the output deviations of the enterprises, omega the provinces'
-/// log wage deviations, W the wage bills', P the profit pool's, y the buyer prices of the slots
-/// and a place's price that of its cell or slot:
-///
-/// ```text
-/// y_s,t   = sum_(o -> s) a_os x_o,t
-/// q*_k    = eps_k x_own(k),t - sum_(places of k) c_kr price_r,t-1
-/// omega_t = sum_k L_k q*_k / sum_k L_k beta_k            (Clearing; omega_(t-1) under the rule)
-/// omega_t = omega_t-1 + kappa_w sum_k L_k (q*_k - beta_k omega_t-1)               (Rule)
-/// q_k     = (1 - eta) q_k,t-1 + eta (q*_k - beta_k omega)
-/// W_p     = omega_p,t + sum_(k at p) L_k q_k / employed_p
-/// L_s,t   = sum_(o -> s) l_os x_o,t                              expected months in transit
-/// z_s     = sum_(k at s) v_ks (q_k + H_s (q_k - q_k,t-1) + L_s,t - L_s,t-1) + households
-/// o_i     = - sum_j E_ij x_j + sum_s u_is z_s + draws + households       orders over Q
-/// e_i     = o_i - sum_(k own i) w_k q_k [+ rho ((delta s - psi c) sigma_i + psi pi_i) stored]
-/// P_t     = sum_i R_i (x_i + o_i / r_i) - sum_p B_p W_p - sum_inputs spend (price + units)
-/// x_i,t+1 = x_i,t + kappa_i e_i
-/// sigma_i,t+1 = (1 - delta) sigma_i + (q_i / rho - o_i / r_i) / s                    stored
-/// pi_i,t+1    = (1 - g_s) pi_i + g_s kappa_i e_i                                     stored
-/// ```
-///
-/// with r_i the storage order's factor on a stored cell's orders (1 elsewhere): o_i / r_i is
-/// the relative change of its buyers' orders D, which its sales and so its revenue follow.
-/// Under the storage switch (RFC 0419, ADR 0541) a stored cell's r_i is rho R and its states
-/// are (sigma, n), n the normal supply's deviation, with its loop's coefficients
-/// ([`TradeParams::re_loop`]):
-///
-/// ```text
-/// e_i     = o_i - a sum_(k own i) w_k q_k + C' sigma_i - lambda I' m n_i
-/// n_i,t+1 = (1 - g_n) n_i + g_n sum_(k own i) w_k q_k
-/// ```
-#[derive(Clone, Debug, PartialEq)]
-pub struct Block {
-    /// kappa_cell of each cell (ADR 0263).
-    pub gain: Vec<f64>,
-    /// J of each cell, the loop gain kappa_cell is capped by (`MarketElasticity::j`).
-    pub j: Vec<f64>,
-    /// (cell (P, G) good-major, place): where each of the country's (province, good) consumer
-    /// prices moves with the block, as its households buy there.
-    pub consumer: Vec<(usize, usize)>,
-    /// (i, j, E_ij): elasticity of the units ordered at traded cell i to the price of j at given
-    /// units of each buyer.
-    pub demand: Vec<(usize, usize, f64)>,
-    pub enterprises: Vec<Enterprise>,
-    /// H_s of each slot: the months of use the order-up-to position holds, 1 + cover + lead.
-    pub hold: Vec<f64>,
-    pub inputs: Vec<Input>,
-    pub routes: Vec<Route>,
-    pub provinces: Vec<Province>,
-    pub households: Vec<Household>,
-    /// R_i of each cell, its sales over the country's profit pool.
-    pub revenue: Vec<f64>,
-    /// r_i of each cell: the storage order's factor on its orders' elasticity
-    /// (`TradeParams::order_response`), 1 for a cell whose good is not stored.
-    pub response: Vec<f64>,
-    /// The stored cells, whose stock and expectation (normal supply under the switch) are
-    /// states.
-    pub stored: Vec<Stored>,
-    /// The cells with the stock term, whose stock is a state (ADR 0574).
-    pub stocked: Vec<Stocked>,
-    /// The stock level K: each stocked cell's stock gain is min(K, L2_cell); 0 leaves the term
-    /// out (the map of ADR 0267).
-    pub stock: f64,
-    /// The money-anchored rule's step in place of kappa_i e_i (ADR 0575).
-    pub anchored: Option<Anchored>,
-    pub wage: Wage,
-}
-
-/// Start vector of the measurement: fixed, and with no symmetry a block could keep it off an
-/// unstable mode (splitmix64 of the state index, in [-1, 1)).
-fn start(i: usize) -> f64 {
-    let mut z = (i as u64)
-        .wrapping_add(1)
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
-    (z >> 11) as f64 / (1u64 << 52) as f64 - 1.0
-}
-
-/// The work vectors of one step of the map.
-struct Work {
-    now: Vec<f64>,
-    then: Vec<f64>,
-    target: Vec<f64>,
-    q: Vec<f64>,
-    num: Vec<f64>,
-    den: Vec<f64>,
-    set_at: Vec<f64>,
-    omega: Vec<f64>,
-    bill: Vec<f64>,
-    z: Vec<f64>,
-    lead: Vec<f64>,
-    e: Vec<f64>,
-    made: Vec<f64>,
-    orders: Vec<f64>,
-    flow: Vec<f64>,
-    level: Vec<f64>,
-}
-
-impl Block {
-    fn cells(&self) -> usize {
-        self.gain.len()
-    }
-
-    /// Length of the state: x, x_t-1, q_t-1, omega_t-1, P_t-1, then (sigma, pi) of each stored
-    /// cell and sigma of each stocked cell.
-    pub fn dimension(&self) -> usize {
-        2 * self.cells()
-            + self.enterprises.len()
-            + self.provinces.len()
-            + 1
-            + 2 * self.stored.len()
-            + self.stocked.len()
-    }
-
-    /// The gains of the wage rule the map is measured at: one, or a rise and a cut.
-    fn wage_gains(&self) -> Vec<f64> {
-        match self.wage {
-            Wage::Given | Wage::Clearing => vec![0.0],
-            Wage::Rule { rise, cut, .. } => vec![rise, cut],
-        }
-    }
-
-    fn work(&self) -> Work {
-        let (n, n_e, n_p) = (self.cells(), self.enterprises.len(), self.provinces.len());
-        let places = n + self.hold.len();
-        Work {
-            now: vec![0.0; places],
-            then: vec![0.0; places],
-            target: vec![0.0; n_e],
-            q: vec![0.0; n_e],
-            num: vec![0.0; n_p],
-            den: vec![0.0; n_p],
-            set_at: vec![0.0; n_p],
-            omega: vec![0.0; n_p],
-            bill: vec![0.0; n_p],
-            z: vec![0.0; self.hold.len()],
-            lead: vec![0.0; self.hold.len()],
-            e: vec![0.0; n],
-            made: vec![0.0; n],
-            orders: vec![0.0; n],
-            flow: vec![0.0; n],
-            level: vec![0.0; self.anchored.as_ref().map_or(0, |a| a.good_gain.len())],
-        }
-    }
-
-    /// One tick of the map at gains `scale` kappa_i, employment speed `eta` and wage gain
-    /// `wage_gain`, from `state` to `next` (layout of [`Block::dimension`]).
-    fn step(
-        &self,
-        scale: f64,
-        eta: f64,
-        wage_gain: f64,
-        state: &[f64],
-        next: &mut [f64],
-        w: &mut Work,
-    ) {
-        let (n, n_e, n_p) = (self.cells(), self.enterprises.len(), self.provinces.len());
-        let (x, rest) = state.split_at(n);
-        let (xp, rest) = rest.split_at(n);
-        let (qp, rest) = rest.split_at(n_e);
-        let (wp, pool, held) = (&rest[..n_p], rest[n_p], &rest[n_p + 1..]);
-        w.now[..n].copy_from_slice(x);
-        w.then[..n].copy_from_slice(xp);
-        w.now[n..].iter_mut().for_each(|v| *v = 0.0);
-        w.then[n..].iter_mut().for_each(|v| *v = 0.0);
-        w.lead.iter_mut().for_each(|v| *v = 0.0);
-        for r in &self.routes {
-            w.now[n + r.slot] += r.a * x[r.cell];
-            w.then[n + r.slot] += r.a * xp[r.cell];
-            w.lead[r.slot] += r.lead * (x[r.cell] - xp[r.cell]);
-        }
-        for (k, ent) in self.enterprises.iter().enumerate() {
-            w.target[k] = ent.own.map_or(0.0, |(i, _)| ent.eps * x[i]);
-        }
-        for input in &self.inputs {
-            w.target[input.enterprise] -= input.cost * w.then[input.place];
-        }
-        // w.set_at: the wage the targets are set at; w.omega: the wage paid this tick
-        w.num.iter_mut().for_each(|v| *v = 0.0);
-        w.den.iter_mut().for_each(|v| *v = 0.0);
-        for (k, ent) in self.enterprises.iter().enumerate() {
-            w.num[ent.province] += ent.labour * w.target[k];
-            w.den[ent.province] += ent.labour * ent.wage;
-        }
-        for (p, &last) in wp.iter().enumerate() {
-            let (num, den) = (w.num[p], w.den[p]);
-            (w.set_at[p], w.omega[p]) = match self.wage {
-                Wage::Given => (0.0, 0.0),
-                Wage::Clearing if den > 0.0 => (num / den, num / den),
-                Wage::Clearing => (0.0, 0.0),
-                Wage::Rule { rise, share, .. } => {
-                    let cap = if rise * den > 2.0 * share {
-                        2.0 * share / (rise * den)
-                    } else {
-                        1.0
-                    };
-                    (last, last + cap * wage_gain * (num - den * last))
-                }
-            };
-            w.bill[p] = w.omega[p];
-        }
-        for (k, ent) in self.enterprises.iter().enumerate() {
-            let p = ent.province;
-            w.q[k] = (1.0 - eta) * qp[k] + eta * (w.target[k] - ent.wage * w.set_at[p]);
-            let employed = self.provinces[p].employed;
-            if employed > 0.0 {
-                w.bill[p] += ent.labour * w.q[k] / employed;
-            }
-        }
-        w.z.iter_mut().for_each(|v| *v = 0.0);
-        w.e.iter_mut().for_each(|v| *v = 0.0);
-        let mut new_pool = 0.0;
-        for input in &self.inputs {
-            let k = input.enterprise;
-            let units = if input.place < n {
-                w.e[input.place] += input.v * w.q[k];
-                w.q[k]
-            } else {
-                let s = input.place - n;
-                let units = w.q[k] + self.hold[s] * (w.q[k] - qp[k]) + w.lead[s];
-                w.z[s] += input.v * units;
-                units
-            };
-            new_pool -= input.spend * (w.now[input.place] + units);
-        }
-        for h in &self.households {
-            let mut d = h.wage * w.bill[h.province] + h.pool * pool - h.spend * w.now[h.place];
-            for &(r, c) in &h.prices {
-                d += c * w.now[r];
-            }
-            if h.place < n {
-                w.e[h.place] += d;
-            } else {
-                w.z[h.place - n] += d;
-            }
-        }
-        for &(i, j, d) in &self.demand {
-            w.e[i] -= d * x[j];
-        }
-        for r in &self.routes {
-            w.e[r.cell] += r.u * w.z[r.slot];
-        }
-        w.made.iter_mut().for_each(|v| *v = 0.0);
-        for (k, ent) in self.enterprises.iter().enumerate() {
-            if let Some((i, share)) = ent.own {
-                w.made[i] += share * w.q[k];
-            }
-        }
-        w.orders.copy_from_slice(&w.e);
-        // revenue follows the buyers' orders o / r_i (sales), not the storage order in o; at
-        // r_i = 1 this is x + made + e bit for bit
-        for ((((e, &made), &r), &x), &resp) in
-            w.e.iter_mut()
-                .zip(&w.made)
-                .zip(&self.revenue)
-                .zip(x)
-                .zip(&self.response)
-        {
-            *e -= made;
-            new_pool += r * (x + made / resp + *e / resp);
-        }
-        for (k, st) in self.stored.iter().enumerate() {
-            let (i, sigma, pi) = (st.cell, held[2 * k], held[2 * k + 1]);
-            w.e[i] += match st.re {
-                None => st.rho * ((st.delta * st.cover - st.pull) * sigma + st.psi * pi),
-                Some(lp) => (1.0 - lp.supply) * w.made[i] + lp.stock * sigma - lp.normal * pi,
-            };
-        }
-        for (p, prov) in self.provinces.iter().enumerate() {
-            new_pool -= prov.bill * w.bill[p];
-        }
-        let (nx, rest) = next.split_at_mut(n);
-        let (nxp, rest) = rest.split_at_mut(n);
-        let (nqp, rest) = rest.split_at_mut(n_e);
-        match &self.anchored {
-            None => {
-                for (((nx, &x), &g), &e) in nx.iter_mut().zip(x).zip(&self.gain).zip(&w.e) {
-                    *nx = x + scale * g * e;
-                }
-            }
-            Some(a) => {
-                w.level.iter_mut().for_each(|v| *v = 0.0);
-                let mut lbar = 0.0;
-                for i in 0..n {
-                    w.level[a.good[i]] += a.within[i] * w.e[i];
-                    lbar += a.across[i] * w.e[i];
-                }
-                let nu: f64 = a.index.iter().map(|&(r, iota)| iota * w.now[r]).sum();
-                for i in 0..n {
-                    let (g, lg) = (a.good[i], w.level[a.good[i]]);
-                    w.flow[i] = scale * a.own[i] * (w.e[i] - lg) + a.good_gain[g] * (lg - lbar)
-                        - a.nominal * nu;
-                    nx[i] = x[i] + w.flow[i];
-                }
-            }
-        }
-        nxp.copy_from_slice(x);
-        nqp.copy_from_slice(&w.q);
-        rest[..n_p].copy_from_slice(&w.omega);
-        rest[n_p] = new_pool;
-        let (next_held, next_stock) = rest[n_p + 1..].split_at_mut(2 * self.stored.len());
-        let stock = &held[2 * self.stored.len()..];
-        for (k, st) in self.stocked.iter().enumerate() {
-            let i = st.cell;
-            next_stock[k] = stock[k] + (w.made[i] - w.orders[i]) / st.cover;
-            nx[i] -= self.stock.min(st.limit) * (next_stock[k] - w.orders[i]);
-        }
-        for (k, st) in self.stored.iter().enumerate() {
-            let (i, resp) = (st.cell, self.response[st.cell]);
-            let (sigma, pi) = (held[2 * k], held[2 * k + 1]);
-            next_held[2 * k] =
-                (1.0 - st.delta) * sigma + (w.made[i] / st.rho - w.orders[i] / resp) / st.cover;
-            next_held[2 * k + 1] = match st.re {
-                None if self.anchored.is_some() => (1.0 - st.gain) * pi + st.gain * w.flow[i],
-                None => (1.0 - st.gain) * pi + st.gain * scale * self.gain[i] * w.e[i],
-                Some(lp) => (1.0 - lp.gain) * pi + lp.gain * w.made[i],
-            };
-        }
-    }
-
-    /// One tick of the map from `state` (for tests of the measurement).
-    pub fn apply(&self, scale: f64, eta: f64, wage_gain: f64, state: &[f64]) -> Vec<f64> {
-        let mut next = vec![0.0; self.dimension()];
-        self.step(scale, eta, wage_gain, state, &mut next, &mut self.work());
-        next
-    }
-
-    /// Spectral radius at gains `scale` kappa_i and wage gain `wage_gain`, as the growth rate of
-    /// the map's iterates over the second half of ITERATIONS ticks.
-    pub fn radius_at(&self, scale: f64, eta: f64, wage_gain: f64) -> f64 {
-        let dim = self.dimension();
-        let mut state: Vec<f64> = (0..dim).map(start).collect();
-        let mut next = vec![0.0; dim];
-        let mut work = self.work();
-        let mut log_growth = 0.0;
-        for t in 0..ITERATIONS {
-            self.step(scale, eta, wage_gain, &state, &mut next, &mut work);
-            std::mem::swap(&mut state, &mut next);
-            let norm = state.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-            if norm == 0.0 {
-                return 0.0;
-            }
-            if t >= ITERATIONS / 2 {
-                log_growth += norm.ln();
-            }
-            state.iter_mut().for_each(|v| *v /= norm);
-        }
-        (log_growth / (ITERATIONS - ITERATIONS / 2) as f64).exp()
-    }
-
-    /// Spectral radius at gains `scale` kappa_i and employment speed `eta` (P41): the largest
-    /// over the wage gains of the block's regime.
-    pub fn spectral_radius(&self, scale: f64, eta: f64) -> f64 {
-        self.wage_gains()
-            .into_iter()
-            .map(|g| self.radius_at(scale, eta, g))
-            .fold(0.0, f64::max)
-    }
-
-    /// Whether the map at gains `scale` kappa_i is stable: its measured radius is at most 1 +
-    /// TOLERANCE (P157), the one criterion of the scale and the limits.
-    fn stable_at(&self, scale: f64, eta: f64) -> bool {
-        self.spectral_radius(scale, eta) <= 1.0 + TOLERANCE
-    }
-
-    /// The block's gain scale b in [0, 1] at employment speed `eta` and margin `share` (P03d):
-    /// 1 where the map is stable at gains kappa_i / m, else the bisection's lower end on a grid
-    /// of 2^-BISECTIONS, a scale at which it is stable at gains b kappa_i / m and unstable one
-    /// grid step above. A block unstable at every scale of the grid has no stable scale: 0.
-    pub fn scale(&self, eta: f64, share: f64) -> f64 {
-        let stable = |b: f64| self.stable_at(b / share, eta);
-        if stable(1.0) {
-            return 1.0;
-        }
-        let (mut lo, mut hi) = (0.0, 1.0);
-        for _ in 0..BISECTIONS {
-            let mid = 0.5 * (lo + hi);
-            if stable(mid) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        lo
-    }
-}
 
 /// The derivatives of each pop's spending at the calibrated point (`demand::shares` by central
 /// differences): (K, G) spending S, (K, G) d ln S / d ln money, and (K, G * G) d ln S_g / d ln q_h
@@ -700,22 +144,15 @@ fn loop_gain(s: &Steady, n_p: usize, j: usize, eta: f64, response: f64, lp: Opti
     s.demand_elasticity[(p, g)] * response + a * eta * s.supply_elasticity[(p, g)] / (2.0 - eta)
 }
 
-/// The blocks of a calibrated steady state under the employment speed and wage regime of
-/// `params` and the gains of `trade`, each with its cells (good-major indices, G * P): one per
-/// country, its active traded cells and its local cells with output, which the profit pool and
-/// the households' income join into one block. `s_l` per enterprise.
-pub fn blocks(
-    m: &Model,
-    src: &Sourcing,
-    s: &Steady,
-    s_l: &[f64],
-    params: &EconParams,
-    trade: &TradeParams,
-) -> Vec<(Vec<usize>, Block)> {
+/// The blocks of a calibrated steady state without the terms of the parameters their limits
+/// are measured at (ADR 0597), each with its cells (good-major indices, G * P): one per country,
+/// its active traded cells and its local cells with output, which the profit pool and the
+/// households' income join into one block, under the storage parameters of `trade`. `s_l` per
+/// enterprise.
+pub fn maps(m: &Model, src: &Sourcing, s: &Steady, s_l: &[f64], trade: &TradeParams) -> Vec<Map> {
     let inp = m.inp;
     let (n_p, n_g, n_n) = (inp.n_provinces(), inp.n_goods(), inp.n_gateways());
     let n_pg = n_p * n_g;
-    let eta = params.eta;
     let country = &inp.province_country;
     let traded_cell = |j: usize| inp.traded[j / n_p] && inp.active[j % n_p][j / n_p];
     let local_cell = |j: usize| {
@@ -1038,23 +475,14 @@ pub fn blocks(
             });
         }
     }
-    let j_of = |j: usize| loop_gain(s, n_p, j, eta, response[j], re_loop(j));
-    let wage = if params.frictionless {
-        Wage::Clearing
-    } else {
-        Wage::Rule {
-            rise: params.kappa_w,
-            cut: (1.0 - params.delta_w) * params.kappa_w,
-            share: trade.gain_share,
-        }
-    };
+    let weights = AnchorWeights::new(m, s);
     countries
         .into_iter()
         .filter(|c| !c.cells.is_empty())
         .map(|c| {
             let block = Block {
-                gain: c.cells.iter().map(|&j| trade.price_gain(j_of(j))).collect(),
-                j: c.cells.iter().map(|&j| j_of(j)).collect(),
+                gain: vec![],
+                j: vec![],
                 consumer: c.consumer,
                 demand: c.demand,
                 enterprises: c.enterprises,
@@ -1069,179 +497,75 @@ pub fn blocks(
                 stocked: vec![],
                 stock: 0.0,
                 anchored: None,
-                wage: wage.clone(),
+                wage: Wage::Given,
             };
-            (c.cells, block)
+            let (within, across, index) = weights.of(&c.cells, &block.consumer, s, n_p);
+            Map {
+                cells: c.cells,
+                block,
+                within,
+                across,
+                index,
+            }
         })
         .collect()
 }
 
-/// The block limit gain of every cell (P, G) under `params` (ADR 0267): for a cell of a block
-/// whose scale b (Block::scale) is below 1, b kappa_cell / m, the gain at which its block is at
-/// the edge of stability, with the map checked stable at gains b kappa_cell; infinite for a cell
-/// of a block already within its margin and for a cell in no block (inactive cells). A block
-/// with no stable scale on the grid, or unstable at its scaled gains, is an error.
-pub fn limits(
-    m: &Model,
-    src: &Sourcing,
-    s: &Steady,
-    s_l: &[f64],
-    params: &EconParams,
-    trade: &TradeParams,
-) -> Result<Mat, String> {
-    let n_p = m.inp.n_provinces();
-    let blocks = blocks(m, src, s, s_l, params, trade);
-    let scales: Vec<f64> = blocks
-        .par_iter()
-        .map(|(_, block)| block.scale(params.eta, trade.gain_share))
-        .collect();
-    let mut out = Mat::filled(n_p, m.inp.n_goods(), f64::INFINITY);
-    for ((cells, block), &b) in blocks.iter().zip(&scales) {
-        if b == 1.0 {
-            continue;
-        }
-        if b == 0.0 {
-            return Err(format!(
-                "the block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-                cells[0]
-            ));
-        }
-        if !block.stable_at(b, params.eta) {
-            return Err(format!(
-                "the block of cell {} has radius {} at its scaled gains (scale {b})",
-                cells[0],
-                block.spectral_radius(b, params.eta)
-            ));
-        }
-        for (&j, &kappa) in cells.iter().zip(&block.gain) {
-            out[(j % n_p, j / n_p)] = b * kappa / trade.gain_share;
-        }
-    }
-    Ok(out)
-}
-
-impl Block {
-    /// The block's stock limit K_b at employment speed `eta` (ADR 0574), read as the per-market
-    /// limit is: with its gains and stocked cells as built, the first stock level on a grid of
-    /// U / STOCK_SCAN at which the map is unstable, U the largest L2_cell, refined by bisection
-    /// within the grid step before it to 2^-BISECTIONS U, so the map is stable at K_b and at
-    /// every grid level below it; infinite where no level up to U is unstable. The stable range
-    /// need not be one interval (a single market leaves its region and comes back at larger
-    /// kappa2), so the first exit is the limit, not a boundary a bisection of [0, U] finds.
-    pub fn stock_limit(&self, eta: f64) -> f64 {
-        let top = self.stocked.iter().fold(0.0f64, |m, st| m.max(st.limit));
-        if top <= 0.0 {
-            return f64::INFINITY;
-        }
-        let stable = |k: f64| {
-            Block {
-                stock: k,
-                ..self.clone()
-            }
-            .stable_at(1.0, eta)
-        };
-        let step = top / STOCK_SCAN as f64;
-        let Some(i) = (1..=STOCK_SCAN).find(|&i| !stable(i as f64 * step)) else {
-            return f64::INFINITY;
-        };
-        let (mut lo, mut hi) = ((i - 1) as f64 * step, i as f64 * step);
-        for _ in 0..BISECTIONS - STOCK_SCAN.ilog2() as usize {
-            let mid = 0.5 * (lo + hi);
-            if stable(mid) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        lo
-    }
-}
-
-/// The stock limit K_b of every cell (P, G) under `params` (ADR 0574): the map of each block
-/// at the run's price gains, min(kappa_cell, m L) with L `price_limit` the block limit of the
-/// same mode, or under `anchor` the money-anchored rule's step at its capped gains (ADR 0575),
-/// with the stock state of each stocked cell (traded, coverage s_g > 0, good not competitively
-/// stored) and stock gains min(K, L2_cell), L2_cell its per-market kappa2 limit at its price
-/// gain (a_o under the anchor, ADR 0573) read up to [`STOCK_UPTO`]. Infinite for a cell of a
-/// block with no stocked cell or stable at the top of the range, and for a cell in no block.
-/// The money-anchored rule's terms of the block map that do not depend on the block (ADR 0575):
-/// the world weights p (Q + D) / 2 of the cells (P, G) good-major at the calibrated sales, each
-/// good's sum of them, kappa_b of each good at its cap 2 m / J_g (ADR 0563;
-/// `world::good_gain_caps`), and each cell's weight in the world price index at the calibrated
-/// consumer prices.
-struct AnchorTerms {
+/// The money-anchored rule's weights of the block map that do not depend on the block or the
+/// parameters (ADR 0575): the world weights p (Q + D) / 2 of the cells (P, G) good-major at the
+/// calibrated sales, each good's sum of them, and each cell's weight in the world price index at
+/// the calibrated consumer prices.
+struct AnchorWeights {
     value: Vec<f64>,
     good_value: Vec<f64>,
     total: f64,
-    good_gain: Vec<f64>,
     weight: Mat,
     index_total: f64,
-    nominal: f64,
 }
 
-impl AnchorTerms {
-    fn new(
-        m: &Model,
-        s: &Steady,
-        params: &EconParams,
-        trade: &TradeParams,
-        a: &PriceAnchor,
-    ) -> Self {
+impl AnchorWeights {
+    fn new(m: &Model, s: &Steady) -> Self {
         let inp = m.inp;
         let (n_p, n_g) = (inp.n_provinces(), inp.n_goods());
-        let n_pg = n_p * n_g;
-        let (response, loops) = cell_loops(m, s, trade);
         let sales = s.sales();
-        let value: Vec<f64> = (0..n_pg)
+        let value: Vec<f64> = (0..n_p * n_g)
             .map(|j| {
                 let (p, g) = (j % n_p, j / n_p);
                 s.price[(p, g)] * 0.5 * (s.supply[(p, g)] + sales[(p, g)])
             })
             .collect();
-        let (mut num, mut good_value) = (vec![0.0; n_g], vec![0.0; n_g]);
-        for j in (0..n_pg).filter(|&j| value[j] > 0.0) {
-            num[j / n_p] += value[j] * loop_gain(s, n_p, j, params.eta, response[j], loops[j]);
+        let mut good_value = vec![0.0; n_g];
+        for j in (0..n_p * n_g).filter(|&j| value[j] > 0.0) {
             good_value[j / n_p] += value[j];
         }
-        let good_gain = (0..n_g)
-            .map(|g| {
-                let cap = if num[g] > 0.0 {
-                    2.0 * trade.gain_share * good_value[g] / num[g]
-                } else {
-                    f64::INFINITY
-                };
-                a.kappa_b.min(cap)
-            })
-            .collect();
         let weight = inp.index_weights();
         let index_total = (0..n_p)
             .flat_map(|p| (0..n_g).map(move |g| (p, g)))
             .map(|(p, g)| weight[(p, g)] * s.consumer[(p, g)])
             .filter(|v| v.is_finite())
             .sum();
-        AnchorTerms {
+        AnchorWeights {
             total: good_value.iter().sum(),
             value,
             good_value,
-            good_gain,
             weight,
             index_total,
-            nominal: a.kappa_m,
         }
     }
 
-    /// The anchored step of the block of `cells` (good-major), `own` each cell's a_o.
-    fn step(
+    /// (within, across, index) of the block of `cells` (good-major) whose consumer prices move
+    /// at `consumer`: each cell's weight over its good's world sum and over the world sum, and
+    /// each place's share of the change of the world price index.
+    fn of(
         &self,
         cells: &[usize],
-        block: &Block,
-        own: Vec<f64>,
+        consumer: &[(usize, usize)],
         s: &Steady,
         n_p: usize,
-    ) -> Anchored {
+    ) -> (Vec<f64>, Vec<f64>, Vec<(usize, f64)>) {
         let mut index = Vec::new();
         if self.index_total > 0.0 {
-            for &(j, place) in &block.consumer {
+            for &(j, place) in consumer {
                 let (p, g) = (j % n_p, j / n_p);
                 let iota = self.weight[(p, g)] * s.consumer[(p, g)] / self.index_total;
                 if iota.is_finite() && iota != 0.0 {
@@ -1250,58 +574,161 @@ impl AnchorTerms {
             }
         }
         let share = |num: f64, den: f64| if den > 0.0 { num / den } else { 0.0 };
-        Anchored {
-            own,
-            good: cells.iter().map(|&j| j / n_p).collect(),
-            good_gain: self.good_gain.clone(),
-            within: cells
+        (
+            cells
                 .iter()
                 .map(|&j| share(self.value[j], self.good_value[j / n_p]))
                 .collect(),
-            across: cells
+            cells
                 .iter()
                 .map(|&j| share(self.value[j], self.total))
                 .collect(),
-            nominal: self.nominal,
             index,
-        }
+        )
+    }
+
+    /// kappa_b of each good under `anchor` at its cap (`ceteris_econ::block::anchored_good_gains`).
+    fn good_gain(&self, terms: &Terms, trade: &TradeParams, a: &PriceAnchor) -> Vec<f64> {
+        measure::anchored_good_gains(terms, &self.value, trade.gain_share, a.kappa_b)
     }
 }
 
-/// a_o of each cell of the block of `cells` (good-major): kappa_r / E_g (P03a) capped at the
-/// share m (P03d) of its J2 limit 2 / J and of `block_limit` (ADR 0562), as a run caps it.
-fn own_gains(
-    inp: &Inputs,
-    cells: &[usize],
-    block: &Block,
+/// The per-cell terms of the limits under `params` (`ceteris_econ::block::Terms`): J at its
+/// eta as `MarketElasticity::j`, E and eps, and the coverage of each good with the stock term.
+pub fn terms(m: &Model, s: &Steady, params: &EconParams, trade: &TradeParams) -> Terms {
+    let inp = m.inp;
+    let (n_p, n_g) = (inp.n_provinces(), inp.n_goods());
+    let (response, loops) = cell_loops(m, s, trade);
+    let at = |j: usize| (j % n_p, j / n_p);
+    Terms {
+        n_p,
+        j: (0..n_p * n_g)
+            .map(|j| loop_gain(s, n_p, j, params.eta, response[j], loops[j]))
+            .collect(),
+        demand: (0..n_p * n_g).map(|j| s.demand_elasticity[at(j)]).collect(),
+        supply: (0..n_p * n_g).map(|j| s.supply_elasticity[at(j)]).collect(),
+        cover: (0..n_g)
+            .map(|g| {
+                if inp.traded[g] && s.coverage[g] > 0.0 && !trade.stores(g) {
+                    s.coverage[g]
+                } else {
+                    0.0
+                }
+            })
+            .collect(),
+        traded: inp.traded.clone(),
+    }
+}
+
+/// The blocks of a calibrated steady state under the employment speed and wage regime of
+/// `params` and the gains of `trade` ([`maps`] completed by [`Map::at`]), each with its cells.
+pub fn blocks(
+    m: &Model,
+    src: &Sourcing,
+    s: &Steady,
+    s_l: &[f64],
+    params: &EconParams,
     trade: &TradeParams,
-    a: &PriceAnchor,
-    block_limit: Option<&Mat>,
-) -> Vec<f64> {
-    let n_p = inp.n_provinces();
-    let share = trade.gain_share;
-    cells
-        .iter()
-        .zip(&block.j)
-        .map(|(&j, &jj)| {
-            let g = j / n_p;
-            let raw = if inp.traded[g] {
-                a.kappa_r_traded / (trade.theta[g] + 1.0)
-            } else {
-                a.kappa_r_local
-            };
-            let cap = block_limit.map_or(f64::INFINITY, |l| share * l[(j % n_p, g)]);
-            raw.min(2.0 * share / jj).min(cap)
+) -> Vec<(Vec<usize>, Block)> {
+    let terms = terms(m, s, params, trade);
+    maps(m, src, s, s_l, trade)
+        .into_iter()
+        .map(|map| {
+            let block = map.at(&terms, params, trade);
+            (map.cells, block)
         })
         .collect()
 }
 
+fn mat(inp: &Inputs, v: Vec<f64>) -> Mat {
+    let n_g = inp.n_goods();
+    Mat::from_fn(inp.n_provinces(), n_g, |p, g| v[p * n_g + g])
+}
+
+/// The limits of every cell (P, G) the calibration stores (ADRs 0267, 0574, 0575, 0591), each
+/// measured by `ceteris_econ::block` from the blocks of `maps`: the block limit and the
+/// anchored block limit under each mode, and the stock limit of each rule under each mode, at
+/// the default parameters of each mode and the default anchor.
+pub struct CalibratedLimits {
+    /// `[mode]`: default, frictionless.
+    pub block: [Mat; 2],
+    pub anchored: [Mat; 2],
+    /// `[rule][mode]`: the stock-flow rule, the money-anchored rule.
+    pub stock: [[Mat; 2]; 2],
+}
+
+impl CalibratedLimits {
+    pub fn measure(
+        m: &Model,
+        s: &Steady,
+        maps: &[Map],
+        trade: &TradeParams,
+    ) -> Result<CalibratedLimits, String> {
+        let inp = m.inp;
+        let anchor = PriceAnchor::default();
+        let weights = AnchorWeights::new(m, s);
+        let modes = [EconParams::default(), EconParams::frictionless()];
+        let terms = modes.clone().map(|params| terms(m, s, &params, trade));
+        let good_gain = terms
+            .each_ref()
+            .map(|t| weights.good_gain(t, trade, &anchor));
+        let mut block = Vec::new();
+        let mut anchored = Vec::new();
+        for (mode, params) in modes.iter().enumerate() {
+            block.push(measure::limits(maps, &terms[mode], params, trade)?);
+            anchored.push(measure::anchored_limits(
+                maps,
+                &terms[mode],
+                params,
+                trade,
+                &anchor,
+                &good_gain[mode],
+            )?);
+        }
+        // each rule's stock limit at its run gains under each mode's block limit of that rule
+        // (ADRs 0574, 0575, 0591)
+        let stock = [false, true].map(|anchored_rule| {
+            [0, 1].map(|mode| {
+                let (price_limit, a) = if anchored_rule {
+                    (&anchored[mode], Some((&anchor, good_gain[mode].as_slice())))
+                } else {
+                    (&block[mode], None)
+                };
+                mat(
+                    inp,
+                    measure::stock_limits(maps, &terms[mode], &modes[mode], trade, price_limit, a),
+                )
+            })
+        });
+        let pair = |v: Vec<Vec<f64>>| {
+            let [a, b]: [Vec<f64>; 2] = v.try_into().expect("two modes");
+            [mat(inp, a), mat(inp, b)]
+        };
+        Ok(CalibratedLimits {
+            block: pair(block),
+            anchored: pair(anchored),
+            stock,
+        })
+    }
+}
+
+/// The block limit gain of every cell (P, G) under `params` (ADR 0267,
+/// `ceteris_econ::block::limits`).
+pub fn limits(
+    m: &Model,
+    src: &Sourcing,
+    s: &Steady,
+    s_l: &[f64],
+    params: &EconParams,
+    trade: &TradeParams,
+) -> Result<Mat, String> {
+    let maps = maps(m, src, s, s_l, trade);
+    measure::limits(&maps, &terms(m, s, params, trade), params, trade).map(|v| mat(m.inp, v))
+}
+
 /// The block limit gain of a_o of every cell (P, G) under the money-anchored rule `anchor` and
-/// `params` (ADR 0591): the map of each block under that rule's own step (ADR 0575) at kappa2 0,
-/// a_o at the share m (P03d) of its J2 limit, kappa_b at its cap (ADR 0563) and kappa_m as run;
-/// for a cell of a block whose scale b of a_o (Block::scale) is below 1, b a_o / m, else
-/// infinite, as [`limits`] reads kappa_cell. Infinite for a cell in no block. A block with no
-/// stable scale on the grid, or unstable at its scaled gains, is an error.
+/// `params` (ADR 0591, `ceteris_econ::block::anchored_limits`), kappa_b of each good at its cap
+/// (ADR 0563).
 pub fn anchored_limits(
     m: &Model,
     src: &Sourcing,
@@ -1311,55 +738,16 @@ pub fn anchored_limits(
     trade: &TradeParams,
     anchor: &PriceAnchor,
 ) -> Result<Mat, String> {
-    let n_p = m.inp.n_provinces();
-    let terms = AnchorTerms::new(m, s, params, trade, anchor);
-    let blocks: Vec<(Vec<usize>, Block)> = blocks(m, src, s, s_l, params, trade)
-        .into_iter()
-        .map(|(cells, block)| {
-            let own = own_gains(m.inp, &cells, &block, trade, anchor, None);
-            let anchored = Some(terms.step(&cells, &block, own, s, n_p));
-            (cells, Block { anchored, ..block })
-        })
-        .collect();
-    let scales: Vec<f64> = blocks
-        .par_iter()
-        .map(|(_, block)| block.scale(params.eta, trade.gain_share))
-        .collect();
-    let mut out = Mat::filled(n_p, m.inp.n_goods(), f64::INFINITY);
-    for ((cells, block), &b) in blocks.iter().zip(&scales) {
-        if b == 1.0 {
-            continue;
-        }
-        if b == 0.0 {
-            return Err(format!(
-                "the anchored block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-                cells[0]
-            ));
-        }
-        if !block.stable_at(b, params.eta) {
-            return Err(format!(
-                "the anchored block of cell {} has radius {} at its scaled gains (scale {b})",
-                cells[0],
-                block.spectral_radius(b, params.eta)
-            ));
-        }
-        let own = &block.anchored.as_ref().expect("anchored").own;
-        for (&j, &a_o) in cells.iter().zip(own) {
-            out[(j % n_p, j / n_p)] = b * a_o / trade.gain_share;
-        }
-    }
-    Ok(out)
+    let maps = maps(m, src, s, s_l, trade);
+    let terms = terms(m, s, params, trade);
+    let good_gain = AnchorWeights::new(m, s).good_gain(&terms, trade, anchor);
+    measure::anchored_limits(&maps, &terms, params, trade, anchor, &good_gain)
+        .map(|v| mat(m.inp, v))
 }
 
-/// The stock limit K_b of every cell (P, G) under `params` (ADR 0574): the map of each block
-/// at the run's price gains, min(kappa_cell, m L) with L `price_limit` the block limit of the
-/// same mode, or under `anchor` the money-anchored rule's step at its capped gains (ADR 0575),
-/// a_o capped at the share m of `price_limit`, there the anchored block limit of the same mode
-/// (ADR 0591), with the stock state of each stocked cell (traded, coverage s_g > 0, good not
-/// competitively stored) and stock gains min(K, L2_cell), L2_cell its per-market kappa2 limit at
-/// its price gain (a_o under the anchor, ADR 0573) read up to [`STOCK_UPTO`]. Infinite for a
-/// cell of a block with no stocked cell or stable at the top of the range, and for a cell in no
-/// block.
+/// The stock limit K_b of every cell (P, G) under `params` (ADR 0574,
+/// `ceteris_econ::block::stock_limits`) at the block limit `price_limit` of the same mode, or
+/// under `anchor` the anchored one (ADR 0591).
 #[allow(clippy::too_many_arguments)]
 pub fn stock_limits(
     m: &Model,
@@ -1371,70 +759,14 @@ pub fn stock_limits(
     price_limit: &Mat,
     anchor: Option<&PriceAnchor>,
 ) -> Mat {
-    let inp = m.inp;
-    let (n_p, n_g) = (inp.n_provinces(), inp.n_goods());
-    let share = trade.gain_share;
-    let eta = params.eta;
-    let blocks = blocks(m, src, s, s_l, params, trade);
-    let terms = anchor.map(|a| AnchorTerms::new(m, s, params, trade, a));
-    let mut out = Mat::filled(n_p, n_g, f64::INFINITY);
-    let limits: Vec<f64> = blocks
-        .par_iter()
-        .map(|(cells, block)| {
-            let at = |j: usize| (j % n_p, j / n_p);
-            let gain: Vec<f64> = cells
-                .iter()
-                .zip(&block.gain)
-                .map(|(&j, &k)| k.min(share * price_limit[at(j)]))
-                .collect();
-            let own: Vec<f64> = anchor.map_or_else(Vec::new, |a| {
-                own_gains(inp, cells, block, trade, a, Some(price_limit))
-            });
-            let stocked: Vec<Stocked> = cells
-                .iter()
-                .enumerate()
-                .filter_map(|(k, &j)| {
-                    let (p, g) = at(j);
-                    let cover = s.coverage[g];
-                    if !inp.traded[g] || !inp.active[p][g] || cover <= 0.0 || trade.stores(g) {
-                        return None;
-                    }
-                    let k1 = if anchor.is_some() { own[k] } else { gain[k] };
-                    let limit = ceteris_trade::stability::kappa2_limit(
-                        s.demand_elasticity[(p, g)],
-                        eta,
-                        s.supply_elasticity[(p, g)],
-                        cover,
-                        k1,
-                        STOCK_UPTO,
-                    )
-                    .unwrap_or(STOCK_UPTO);
-                    Some(Stocked {
-                        cell: k,
-                        cover,
-                        limit,
-                    })
-                })
-                .collect();
-            let anchored = terms
-                .as_ref()
-                .map(|t| t.step(cells, block, own.clone(), s, n_p));
-            Block {
-                gain,
-                stocked,
-                stock: 0.0,
-                anchored,
-                ..block.clone()
-            }
-            .stock_limit(eta)
-        })
-        .collect();
-    for ((cells, _), &k) in blocks.iter().zip(&limits) {
-        for &j in cells {
-            out[(j % n_p, j / n_p)] = k;
-        }
-    }
-    out
+    let maps = maps(m, src, s, s_l, trade);
+    let terms = terms(m, s, params, trade);
+    let good_gain = anchor.map(|a| AnchorWeights::new(m, s).good_gain(&terms, trade, a));
+    let a = anchor.zip(good_gain.as_deref());
+    mat(
+        m.inp,
+        measure::stock_limits(&maps, &terms, params, trade, &price_limit.data, a),
+    )
 }
 
 #[cfg(test)]

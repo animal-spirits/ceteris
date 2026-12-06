@@ -25,8 +25,9 @@ pub struct MarketElasticity {
     pub supply: Vec<f64>,
     /// The limit gain of the market's coupled block (ADR 0267; trade SPEC, Block gain) in the
     /// default mode and frictionless: the gain at which the block is at the edge of stability,
-    /// computed at the default kappa1 (P03a), P03d and wage parameters; infinite for a market in
-    /// no block or one whose block is within its margin.
+    /// computed at the default kappa1 (P03a), P03d and wage parameters (a run elsewhere measures
+    /// its own, ADR 0596); infinite for a market in no block or one whose block is within its
+    /// margin.
     pub limit: [Vec<f64>; 2],
     /// The limit gain of the market's origin gain a_o in its coupled block under the
     /// money-anchored rule (ADR 0591; trade SPEC, Block gain), default mode and frictionless: the
@@ -39,6 +40,12 @@ pub struct MarketElasticity {
     /// anchor parameters; infinite for a market in no block, one with no stocked cell or one
     /// whose block is stable at every stock gain its cells' limits allow.
     pub stock: [[Vec<f64>; 2]; 2],
+    /// The calibration's block map (ADR 0597), from which a run whose parameters differ from the
+    /// calibration's measures the limits above at its own (ADR 0596, `world::run_elasticity`);
+    /// `None` for elasticities built by hand, whose limits a run takes as given. Not in the
+    /// digest: it is the calibrated steady state's, which the calibration's static digest and
+    /// the limits it gives at the calibration's parameters pin.
+    pub blocks: Option<Arc<crate::block::BlockMap>>,
 }
 
 impl MarketElasticity {

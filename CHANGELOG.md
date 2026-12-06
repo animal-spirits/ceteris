@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### BEHAVIOUR: a run off the calibration's parameters measures its blocks' limits at its own (RFCs 0438, 0439, ADRs 0596 to 0598, #1047, #1050, #1039)
+
+- Calibration format 13 adds the block map: each coupled block's terms that do not depend on the parameters its limits are measured at, in twelve `econ_calib_block_*.arrow` tables (`ceteris_econ::block_tables`). The map, the radius and the bisection move from `ceteris-calibrate` to `ceteris_econ::block`; the calibration measures its stored limits from the map, bit for bit as before (the fixture's six tables differ only in the format).
+- A run whose kappa1 (P03a), P03d, eta (P41), wage gains (P39, P40), mode or anchor gains differ from the calibration's measures its block limits at its own parameters by ADR 0267's rule (`world::run_elasticity`), once per parameter set in a process: the price limit always, the anchored limit under the money-anchored rule, the stock limit where kappa2 > 0. At the calibration's parameters the stored limits are read, so the goldens do not move. Ensembles that draw P03a, P03d, P39 or P41 move: on the CI pack C4 member 3's blocks are stable at its draws (`run_limits.rs`).
+- A block's gain scale (ADR 0267) is kept only where the map is stable on 16 equal steps from the run's gains up to the edge the bisection finds, else the edge is searched again below the first unstable step, or kept where no lower edge holds (a block unstable at small gains, #1052) (ADR 0598): at member 3's draws one block's stable range is not one interval and the bisection put the run inside the unstable band (radius 1.0041, #1050); now every block is at most 1.0018. At the defaults the stored limits do not change. The measurement costs 16 more radius passes per block: on the CI pack (4 cores) a run's price limits take 160 to 630 s per parameter set.
+- The money-anchored rule's kappa_b cap the limits are measured at has one definition, `block::anchored_good_gains`, for the calibration and a run.
+- Packs calibrated at format 12 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 13.
+- Elasticities without a block map (built by hand) keep their limits as given; `block_tick.rs` drops the map to set its own.
+
 ### Changed: the tariff comparison's reference is solved at the drifted fundamentals of the tick read (RFC 0437, ADRs 0594, 0595, #1038)
 
 - `comparison::solve_pair` takes each country's initial-drift multipliers [A, L0] at the tick read (`systems::drift_factors`) and solves both reference equilibria there; `ceteris_reference::path::at_drift` applies them to the reference inputs (A and L0 of each enterprise, the value of non-employment at the A multiplier). `p3_reference_ci` solves one pair per read tick (48 and 144), and `ceteris explain --reference` solves at the run's last tick. The nesting check is unchanged (its harness runs drift off).

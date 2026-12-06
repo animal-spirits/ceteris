@@ -10,6 +10,7 @@
 //! | `econ_calib_pops` | province u32, edu u8, money, income, wage f64 |
 //! | `econ_calib_pipeline` | buyer u8 (0 pops, 1 enterprises), province u32, key u8 (edu or good), good u8, ahead u8, units f64 |
 //! | `econ_calib_countries` | country u32, u_star, rebate, pigl_scale, pigl_sigma (the within-pop dispersion, ADR 0094), pigl_omega_0 to pigl_omega_2, pigl_within_0 to pigl_within_9, and where demand is split (ADR 0099) gov_0 to gov_9, inv_0 to inv_9 f64 |
+//! | `econ_calib_block_*` | the block map (ADR 0597), [`ceteris_econ::block_tables`] |
 //!
 //! Every table carries `calibration_format` [`FORMAT`] in its schema metadata.
 
@@ -28,6 +29,7 @@ use arrow_cast::cast;
 use arrow_ipc::reader::FileReader;
 use arrow_ipc::writer::FileWriter;
 use arrow_schema::{DataType, Field, Schema};
+use ceteris_econ::block_tables;
 use ceteris_reference::demand::{N_CATEGORIES, Weights};
 use ceteris_reference::io::{Inputs, Mat};
 
@@ -92,7 +94,7 @@ fn named(name: &str, a: ArrayRef) -> (String, ArrayRef) {
     (name.to_owned(), a)
 }
 
-/// Writes the six calibration tables of `s` into `out`, created if needed, keyed by
+/// Writes the six calibration tables of `s` and its block map into `out`, created if needed, keyed by
 /// `pack_province` (P,).
 pub fn write(out: &Path, inp: &Inputs, s: &Steady, pack_province: &[usize]) -> Result<(), String> {
     let (n_p, n_g, n_c) = (inp.n_provinces(), inp.n_goods(), inp.n_countries());
@@ -274,7 +276,16 @@ pub fn write(out: &Path, inp: &Inputs, s: &Steady, pack_province: &[usize]) -> R
         countries.extend((0..n_g).map(|g| (format!("gov_{g}"), column(&w.gov, g))));
         countries.extend((0..n_g).map(|g| (format!("inv_{g}"), column(&w.inv, g))));
     }
-    write_table(&out.join("econ_calib_countries.arrow"), countries, None)
+    write_table(&out.join("econ_calib_countries.arrow"), countries, None)?;
+
+    // the block map a run measures its own limits from (ADR 0597)
+    for (name, columns) in block_tables::TABLES
+        .iter()
+        .zip(block_tables::encode(&s.blocks))
+    {
+        write_table(&out.join(format!("{name}.arrow")), columns, None)?;
+    }
+    Ok(())
 }
 
 /// One Arrow table, its batches concatenated column by column on read.

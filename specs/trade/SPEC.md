@@ -843,10 +843,16 @@ map above (kappa2 0), whose -1 root is J2 (`Wage::Given`, the measurement's redu
 block's gain scale b is 1 where the map with gains kappa_cell / m (m = P03d) is stable, so that
 the block keeps the margin m of its stability limit that the Per-market gain gives each market;
 else the lower end of a bisection of (0, 1] to 2^-12: a value at which the map is stable at
-gains b kappa_cell / m and unstable one grid step above. The stable set need not be an interval,
-so b is the boundary the bisection finds, not the largest stable value of the grid. A block
-unstable at every scale of the grid has no stable scale, b = 0, and the calibration stops on
-it (B9 review; it kept the smallest, 2^-12, at which it is unstable). The map is stable when its
+gains b kappa_cell / m and unstable one grid step above. The stable set need not be an interval
+(at member 3's draws on the CI pack a block leaves the region between 0.45 and 1.15 of its gains
+and comes back above, #1050), so b is kept only where the map is also stable on 16 equal steps
+from the run's gains b kappa_cell up to that edge; where a step x kappa_cell is unstable, the
+edge is searched again by the same bisection of (0, x m] (ADR 0598); where no lower edge holds
+its steps (a block unstable at small gains, which no cap from above mends, #1052), b is the
+first bisection's. Where the bisection's edge
+holds its segment, as in every block at the defaults on the fixture and the CI pack, b is the
+bisection's. A block with no such scale on the grid has no stable scale, b = 0, and the
+calibration stops on it (B9 review; it kept the smallest, 2^-12, at which it is unstable). The map is stable when its
 spectral radius, measured as the growth rate of its iterates over the second half of 4,000
 ticks from a fixed start vector, is at most 1 + 2e-3 (P157: a market at its own cap has radius 1
 there; on the fixture's blocks the measurement is within 5.4e-4 of the Gelfand limit
@@ -866,16 +872,21 @@ eta and wage parameters (P39 to P41), for the default mode and frictionless, and
 kappa1_cell = min( kappa1, 2 m / J_cell, m L_cell )                  (MarketElasticity::price_gain)
 ```
 
-At the defaults this is b kappa1 min(1, J_ref / J_cell). A run whose kappa1, m, eta, wage
-parameters (P39, P40) or mode differ from the calibration's measures its blocks' scales and
-limits at its own parameters, by the same rule, margin m and tolerance (P157), and so the stock
-and anchored limits below (ADR 0596); the calibration stores the block map's coefficients that
-do not depend on those parameters, and the run builds its blocks from them at construction, once
-per parameter set (calibration format 13, ADR 0597). At the calibration's parameters the stored
-limits are the run's. (Before ADR 0596 a run off the defaults kept the default limit, so a block
-within its margin at kappa1 0.05 had no cap at the prior's larger kappa1 and lower eta: two of the
-eight C4 members on the CI pack ran at block radius 1.031 and 1.025, one of them in a 34-month
-wage cycle, #1039.) The structural parameters stay the calibration's. The map is built
+At the defaults this is b kappa1 min(1, J_ref / J_cell). A run whose kappa1 (P03a), m (P03d),
+eta (P41), wage gains (P39, P40; not frictionless, where wages clear), mode or anchor gains differ
+from the calibration's measures its blocks' scales and limits at its own parameters, by the same
+rule, margin m and tolerance (P157), and so the stock and anchored limits below (ADR 0596): the
+calibration stores each block's coefficients that do not depend on those parameters, the block map
+(`econ_calib_block_*.arrow`, `ceteris_econ::block_tables`, calibration format 13, ADR 0597), and
+`world::run_elasticity` builds each block at the run's J, gains and wage regime, once per parameter
+set in a process (`block::BlockMap::measured`): the price limit always, the anchored one under the
+money-anchored rule, the stock limit of the run's rule where kappa2 > 0. At the calibration's
+parameters the run reads the stored limits, which its measurement reproduces bit for bit
+(`run_limits.rs`). A run outside every stable gain scale of a block stops with that block named.
+(Before ADR 0596 a run off the defaults kept the default limit, so a block within its margin at
+kappa1 0.05 had no cap at the prior's larger kappa1 and lower eta: two of the eight C4 members on
+the CI pack ran at block radius 1.031 and 1.025, one of them in a 34-month wage cycle, #1039.) The
+structural parameters stay the calibration's. The map is built
 at the export's storage parameters (`goods.storage_loss` and the P56 money cost, P144, P145 and
 P146 of `params.json`; storage off on the fixture and the pack, ADR 0091), and all five are in
 the structural digest (`structural_digest`), so a run under other storage parameters than its

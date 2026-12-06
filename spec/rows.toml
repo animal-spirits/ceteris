@@ -2880,3 +2880,8 @@ sections = "8.2, 17"
 rows = "0597"
 topic = "[The calibration stores the block map's parameter-free coefficients (calibration format 13) and a run builds its blocks from them at construction, once per parameter set](../rfcs/0438-block-limits-at-run-parameters.md)"
 sections = "8.2"
+
+[[entry]]
+rows = "0598"
+topic = "[A coupled block's gain scale is the bisection's edge where the map is stable on 16 equal steps from the run's gains b kappa_cell up to it, else the edge searched again below the first unstable step, and the bisection's edge where no lower one holds: a block's stable range need not be one interval (#1050)](../rfcs/0439-block-scale-stable-segment.md)"
+sections = "8.2"

@@ -1120,7 +1120,15 @@ fn calibration_tables_have_the_documented_layout() {
         "econ_calib_pops.arrow",
         "econ_calib_pipeline.arrow",
         "econ_calib_countries.arrow",
-    ] {
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain(
+        ceteris_econ::block_tables::TABLES
+            .iter()
+            .map(|t| format!("{t}.arrow")),
+    ) {
+        let name = name.as_str();
         let t = read(tmp.path(), name);
         assert_eq!(
             t.schema().metadata()["calibration_format"],
@@ -1153,6 +1161,22 @@ fn fixture_tables_match_the_committed_calibration() {
     for key in ["format", "static_digest"] {
         assert_eq!(got[key], want[key], "{key}");
     }
+}
+
+/// The block map read back from the written tables is the calibration's (ADR 0597), every
+/// term bit for bit.
+#[test]
+fn block_map_round_trips_through_the_tables() {
+    let w = &worlds()[0];
+    assert!(!w.s.blocks.is_empty());
+    let tmp = tempfile::tempdir().unwrap();
+    let provinces: Vec<usize> = (0..w.inp.n_provinces()).collect();
+    write::write(tmp.path(), &w.inp, &w.s, &provinces).unwrap();
+    let maps = ceteris_econ::block_tables::decode(|name| {
+        ceteris_geo::pack::read_table(&tmp.path().join(format!("{name}.arrow")))
+    })
+    .unwrap();
+    assert_eq!(maps, w.s.blocks);
 }
 
 /// The reference read back from written tables is the one built from the calibration, and
