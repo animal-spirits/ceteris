@@ -55,6 +55,9 @@ Process:
 - No railroading (ADR 0241/0242). Game mechanics are 2.0+.
 - Honest records: label estimates, write down negative results, update ADR status when code lands.
 - Long runs: detached `caffeinate -imsu`, logs in `~/ceteris-logs/`.
+- Run tests, builds, clippy and CI-log reads through the `log-reader` subagent (Haiku) and read its
+  summary; read raw output only when the summary is not enough. In cloud sessions sqz shortens the
+  output of successful test and build commands (`.claude/hooks/`); failing output is never changed.
 
 ## Commands
 
