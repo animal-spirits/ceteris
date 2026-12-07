@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use rayon::prelude::*;
+
 use ceteris_core::invariant::Violation;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
@@ -92,6 +94,38 @@ fn run_world_observed(
     Ok(sim)
 }
 
+/// Measures the block limits the members of `seeds` read at their draws (ADR 0596) before they
+/// run, the distinct parameter sets at the same time: each member then reads its limits from the
+/// calibration's block map ([`crate::block::BlockMap::measured`]) instead of measuring them alone
+/// while the pool waits on its slowest block (#1055). The measurement is deterministic, so the
+/// members are those of a run without it. A member whose draws do not apply is left to report
+/// its error when it runs.
+fn measure_limits(
+    inputs: &EconInputs,
+    base: &(EconParams, TradeParams),
+    priors: &[ParamPrior],
+    seeds: &[u64],
+) {
+    use crate::block::Point;
+    let mut sets: Vec<(EconParams, TradeParams)> = Vec::new();
+    for &seed in seeds {
+        let Ok(set) = member_params(base, &member_edits(Seed(seed), priors)) else {
+            continue;
+        };
+        let point = Point::of(&set.0, &set.1);
+        if !sets.iter().any(|(p, t)| Point::of(p, t) == point) {
+            sets.push(set);
+        }
+    }
+    if sets.len() < 2 {
+        return;
+    }
+    sets.par_iter().for_each(|(params, trade)| {
+        let re = crate::world::re_cells(inputs, trade);
+        crate::world::run_elasticity(inputs, params, trade, re.as_deref());
+    });
+}
+
 /// Members for `seeds`, one after another.
 pub fn run<T>(
     inputs: &Arc<EconInputs>,
@@ -102,6 +136,8 @@ pub fn run<T>(
     ticks: u32,
     outcome: impl Fn(&EconWorld) -> T,
 ) -> Result<Vec<Member<T>>, MemberError> {
+    let seeds: Vec<u64> = seeds.into_iter().collect();
+    measure_limits(inputs, base, priors, &seeds);
     seeds
         .into_iter()
         .map(|seed| run_member(inputs, base, priors, log, seed, ticks, &outcome))
@@ -154,6 +190,7 @@ pub fn run_pair_path<T>(
     outcome: impl Fn(&EconWorld) -> T,
 ) -> Result<Pair<Vec<(u32, T)>>, MemberError> {
     let every = every.max(1);
+    measure_limits(inputs, base, priors, seeds);
     let go = |log: &[Edit]| {
         seeds
             .iter()

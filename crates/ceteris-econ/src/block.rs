@@ -565,9 +565,17 @@ impl Block {
     /// gains, which no cap from above mends), b is the first bisection's. A block unstable at
     /// every scale of the grid has no stable scale: 0.
     pub fn scale(&self, eta: f64, share: f64) -> f64 {
+        self.checked_scale(eta, share).0
+    }
+
+    /// [`Block::scale`], and whether the map is known stable at it: the scan's first step is the
+    /// scale itself, so a scale the scan held is checked there and its callers need no second
+    /// radius pass (#1055); `false` for a scale the scan did not hold.
+    pub fn checked_scale(&self, eta: f64, share: f64) -> (f64, bool) {
         let stable = |x: f64| self.stable_at(x, eta);
-        let edge = |top: f64| {
-            if stable(top / share) {
+        // `unstable`: a scale already measured unstable, not measured again
+        let edge = |top: f64, unstable: Option<f64>| {
+            if unstable != Some(top / share) && stable(top / share) {
                 return top;
             }
             let (mut lo, mut hi) = (0.0, top);
@@ -581,11 +589,11 @@ impl Block {
             }
             lo
         };
-        let first = edge(1.0);
+        let first = edge(1.0, None);
         let mut b = first;
         for _ in 0..BISECTIONS {
             if b == 0.0 {
-                return first;
+                return (first, false);
             }
             let step = (b / share - b) / SCALE_SCAN as f64;
             // the steps are measured in parallel; the first unstable one in order is the same
@@ -594,11 +602,11 @@ impl Block {
                 .map(|k| b + k as f64 * step)
                 .find_first(|&x| !stable(x))
             {
-                None => return b,
-                Some(x) => b = edge(x * share),
+                None => return (b, true),
+                Some(x) => b = edge(x * share, Some(x)),
             }
         }
-        first
+        (first, false)
     }
 }
 
@@ -730,12 +738,12 @@ pub fn limits(
         .par_iter()
         .map(|m| m.at(terms, params, trade))
         .collect();
-    let scales: Vec<f64> = blocks
+    let scales: Vec<(f64, bool)> = blocks
         .par_iter()
-        .map(|block| block.scale(params.eta, trade.gain_share))
+        .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
-    for ((map, block), &b) in maps.iter().zip(&blocks).zip(&scales) {
+    for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
         if b == 1.0 {
             continue;
         }
@@ -745,7 +753,7 @@ pub fn limits(
                 map.cells[0]
             ));
         }
-        if !block.stable_at(b, params.eta) {
+        if !checked && !block.stable_at(b, params.eta) {
             return Err(format!(
                 "the block of cell {} has radius {} at its scaled gains (scale {b})",
                 map.cells[0],
@@ -848,12 +856,12 @@ pub fn anchored_limits(
             Block { anchored, ..block }
         })
         .collect();
-    let scales: Vec<f64> = blocks
+    let scales: Vec<(f64, bool)> = blocks
         .par_iter()
-        .map(|block| block.scale(params.eta, trade.gain_share))
+        .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
-    for ((map, block), &b) in maps.iter().zip(&blocks).zip(&scales) {
+    for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
         if b == 1.0 {
             continue;
         }
@@ -863,7 +871,7 @@ pub fn anchored_limits(
                 map.cells[0]
             ));
         }
-        if !block.stable_at(b, params.eta) {
+        if !checked && !block.stable_at(b, params.eta) {
             return Err(format!(
                 "the anchored block of cell {} has radius {} at its scaled gains (scale {b})",
                 map.cells[0],
