@@ -7,7 +7,7 @@ Map: design `spec/NN-slug.md`, front matter `spec/README.md`, read only the sect
 touches (`specs/DESIGN.md` is a frozen stub); module specs
 `specs/<module>/SPEC.md`, plans `specs/<topic>/PLAN.md`; decisions `spec/rows.toml` (id = ADR
 number); proposals `rfcs/`; studies `docs/research/README.md`; golden hashes `tests/golden/` and
-each crate's `tests/golden.rs`; source licences `crates/ceteris-pack/config/sources.toml` (ADRs 0005, 0050).
+each crate's `tests/golden.rs`; source licences `crates/ceteris-pack/config/sources.toml` (ADRs 0005, 0050); UI design rules `.claude/rules/ui.md`.
 
 Rules:
 - Spec, RFC and research questions follow Antonio's standing rule (law 9, ADR 0528): take the
