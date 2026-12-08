@@ -14,7 +14,7 @@
 //! u32     triangle indices, I values
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 use std::f64::consts::PI;
 use std::path::Path;
 
@@ -27,6 +27,14 @@ pub const MAX_LAT: f64 = 85.0511287798066;
 /// On the globe a triangle is drawn as a flat chord; edges longer than this (in Mercator units,
 /// about 1.4 degrees at the equator) are split so fills stay on the surface.
 pub const MAX_EDGE: f64 = 0.004;
+
+// Per file, cap both vertices and triangles. This allows up to 144 MB of CFIL payload,
+// with headroom above the 58.8 MB county fill measured in ADR 0010.
+const MAX_FILL_ELEMENTS: usize = 6_000_000;
+const VERTEX_LIMIT: &str = "fill vertex limit exceeded";
+const TRIANGLE_LIMIT: &str = "fill triangle limit exceeded";
+
+type Mesh = (Vec<[f64; 2]>, Vec<u32>);
 
 pub fn mercator(lon: f64, lat: f64) -> [f64; 2] {
     let lat = lat.clamp(-MAX_LAT, MAX_LAT);
@@ -65,44 +73,87 @@ fn squared(a: [f64; 2], b: [f64; 2]) -> f64 {
 ///
 /// Whether an edge splits depends only on the edge, so the two triangles sharing it split it the
 /// same way and no cracks open between them.
-pub fn subdivide(mut xy: Vec<[f64; 2]>, tri: Vec<u32>, max_edge: f64) -> (Vec<[f64; 2]>, Vec<u32>) {
+///
+/// Returns an error for invalid input or if subdivision would exceed the fill limits.
+pub fn subdivide(xy: Vec<[f64; 2]>, tri: Vec<u32>, max_edge: f64) -> Result<Mesh, &'static str> {
+    subdivide_bounded(xy, tri, max_edge, MAX_FILL_ELEMENTS, MAX_FILL_ELEMENTS)
+}
+
+fn subdivide_bounded(
+    mut xy: Vec<[f64; 2]>,
+    tri: Vec<u32>,
+    max_edge: f64,
+    vertex_limit: usize,
+    triangle_limit: usize,
+) -> Result<Mesh, &'static str> {
+    let (triangles, remainder) = tri.as_chunks::<3>();
+    if xy.len() > vertex_limit {
+        return Err(VERTEX_LIMIT);
+    }
+    if triangles.len() > triangle_limit {
+        return Err(TRIANGLE_LIMIT);
+    }
+    if !max_edge.is_finite()
+        || max_edge <= 0.0
+        || !remainder.is_empty()
+        || tri.iter().any(|&i| i as usize >= xy.len())
+        || xy.iter().flatten().any(|v| !v.is_finite())
+    {
+        return Err("invalid subdivision input");
+    }
     let short = |t: &[u32; 3]| {
         (0..3).all(|k| squared(xy[t[k] as usize], xy[t[(k + 2) % 3] as usize]).sqrt() <= max_edge)
     };
-    if tri.as_chunks::<3>().0.iter().all(short) {
-        return (xy, tri);
+    if triangles.iter().all(short) {
+        return Ok((xy, tri));
     }
     let limit = max_edge * max_edge;
     let mut mid: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-    let mut midpoint = |xy: &mut Vec<[f64; 2]>, a: u32, b: u32| -> u32 {
-        *mid.entry((a.min(b), a.max(b))).or_insert_with(|| {
-            let (p, q) = (xy[a as usize], xy[b as usize]);
-            xy.push([(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]);
-            (xy.len() - 1) as u32
-        })
-    };
+    let mut midpoint =
+        |xy: &mut Vec<[f64; 2]>, a: u32, b: u32| match mid.entry((a.min(b), a.max(b))) {
+            Entry::Occupied(entry) => Ok(*entry.get()),
+            Entry::Vacant(entry) => {
+                if xy.len() == vertex_limit {
+                    return Err(VERTEX_LIMIT);
+                }
+                let i = xy.len() as u32;
+                let (p, q) = (xy[a as usize], xy[b as usize]);
+                xy.push([(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]);
+                entry.insert(i);
+                Ok(i)
+            }
+        };
     let long = |xy: &[[f64; 2]], a: u32, b: u32| squared(xy[a as usize], xy[b as usize]) > limit;
     let mut out = Vec::with_capacity(tri.len());
-    let mut stack: Vec<[u32; 3]> = tri.as_chunks::<3>().0.to_vec();
+    // Each split replaces one triangle with at least two. Counting pending and finished
+    // triangles bounds both storage and work: at most 2 * triangle_limit nodes are visited.
+    let mut remaining = triangle_limit - triangles.len();
+    let mut stack = triangles.to_vec();
+    let mut reserve_split = |extra| -> Result<(), &'static str> {
+        remaining = remaining.checked_sub(extra).ok_or(TRIANGLE_LIMIT)?;
+        Ok(())
+    };
     while let Some([mut a, mut b, mut c]) = stack.pop() {
         let (la, lb, lc) = (long(&xy, a, b), long(&xy, b, c), long(&xy, c, a));
         if !(la || lb || lc) {
             out.extend([a, b, c]);
         } else if la && lb && lc {
-            let ab = midpoint(&mut xy, a, b);
-            let bc = midpoint(&mut xy, b, c);
-            let ca = midpoint(&mut xy, c, a);
+            reserve_split(3)?;
+            let ab = midpoint(&mut xy, a, b)?;
+            let bc = midpoint(&mut xy, b, c)?;
+            let ca = midpoint(&mut xy, c, a)?;
             stack.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
         } else {
             // Rotate so (a, b) is long, then split it; the other edges are handled on recursion.
             while !long(&xy, a, b) {
                 (a, b, c) = (b, c, a);
             }
-            let m = midpoint(&mut xy, a, b);
+            reserve_split(1)?;
+            let m = midpoint(&mut xy, a, b)?;
             stack.extend([[a, m, c], [m, b, c]]);
         }
     }
-    (xy, out)
+    Ok((xy, out))
 }
 
 /// Vertex and triangle counts of a written fill file.
@@ -113,15 +164,39 @@ pub struct Stats {
 }
 
 /// Writes the fill buffers of `geoms`, one feature each, to `path`.
+///
+/// Coordinates are geographic degrees. Non-finite coordinates or meshes exceeding the fill
+/// limits are rejected before writing the file.
 pub fn write(path: &Path, geoms: &[MultiPolygon]) -> Result<Stats, String> {
+    write_bounded(path, geoms, MAX_FILL_ELEMENTS)
+}
+
+fn write_bounded(path: &Path, geoms: &[MultiPolygon], limit: usize) -> Result<Stats, String> {
     let (mut xy, mut feature, mut index) = (Vec::new(), Vec::new(), Vec::new());
     for (f, g) in geoms.iter().enumerate() {
-        for poly in g {
+        for (p, poly) in g.iter().enumerate() {
+            let fail = |why| format!("{}: feature {f}, polygon {p}: {why}", path.display());
+            let vertex_limit = limit - xy.len();
+            let mut projected_vertices = 0;
+            for ring in std::iter::once(poly.exterior()).chain(poly.interiors()) {
+                // GEOS output may sit a hair past ±180, as main accepts; reject only NaN and inf.
+                if ring.0.iter().any(|c| !c.x.is_finite() || !c.y.is_finite()) {
+                    return Err(fail("non-finite coordinate"));
+                }
+                let open_len = ring.0.len().saturating_sub(1);
+                if open_len >= 3 {
+                    if open_len > vertex_limit - projected_vertices {
+                        return Err(fail(VERTEX_LIMIT));
+                    }
+                    projected_vertices += open_len;
+                }
+            }
             let (v, t) = triangulate(poly);
             if t.is_empty() {
                 continue;
             }
-            let (v, t) = subdivide(v, t, MAX_EDGE);
+            let (v, t) = subdivide_bounded(v, t, MAX_EDGE, vertex_limit, limit - index.len() / 3)
+                .map_err(fail)?;
             let base = xy.len() as u32;
             feature.extend(std::iter::repeat_n(f as u32, v.len()));
             index.extend(t.iter().map(|i| i + base));
@@ -299,10 +374,64 @@ mod tests {
     }
 
     #[test]
+    fn non_finite_coordinates_in_exteriors_and_holes_leave_the_file_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("invalid.fill");
+        std::fs::write(&path, b"existing").unwrap();
+        let exterior = square(-10.0, -10.0, 10.0, 10.0);
+        for [x, y] in [
+            [f64::NAN, 0.0],
+            [0.0, f64::INFINITY],
+            [f64::NEG_INFINITY, 0.0],
+        ] {
+            let ring = LineString::from(vec![(1.0, 1.0), (2.0, 1.0), (x, y), (1.0, 1.0)]);
+            for poly in [
+                Polygon::new(ring.clone(), vec![]),
+                Polygon::new(exterior.exterior().clone(), vec![ring]),
+            ] {
+                let err = write(&path, &[MultiPolygon(vec![poly])]).unwrap_err();
+                assert!(err.contains("non-finite coordinate"), "{err}");
+            }
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"existing");
+    }
+
+    #[test]
+    fn subdivision_rejects_growth_past_either_limit() {
+        let xy = vec![[0.0, 0.0], [0.006, 0.0], [0.0, 0.006]];
+        let tri = vec![0, 1, 2];
+        assert_eq!(
+            subdivide_bounded(xy.clone(), tri.clone(), MAX_EDGE, 3, 100),
+            Err(VERTEX_LIMIT)
+        );
+        assert_eq!(
+            subdivide_bounded(xy, tri, MAX_EDGE, 100, 3),
+            Err(TRIANGLE_LIMIT)
+        );
+    }
+
+    #[test]
+    fn fill_limit_is_shared_by_features() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("budget.fill");
+        let geoms = [
+            MultiPolygon(vec![square(0.0, 0.0, 0.1, 0.1)]),
+            MultiPolygon(vec![square(1.0, 1.0, 1.1, 1.1)]),
+        ];
+        let err = write_bounded(&path, &geoms, 7).unwrap_err();
+        assert!(
+            err.contains("feature 1, polygon 0: fill vertex limit"),
+            "{err}"
+        );
+        assert!(!path.exists());
+        assert_eq!(write_bounded(&path, &geoms, 8).unwrap().vertices, 8);
+    }
+
+    #[test]
     fn subdivision_bounds_edges_and_leaves_no_cracks() {
         // Two triangles sharing a long diagonal must split it at the same points.
         let xy = vec![[0.0, 0.0], [0.03, 0.0], [0.03, 0.02], [0.0, 0.02]];
-        let (v, t) = subdivide(xy, vec![0, 1, 2, 0, 2, 3], MAX_EDGE);
+        let (v, t) = subdivide(xy, vec![0, 1, 2, 0, 2, 3], MAX_EDGE).unwrap();
         let longest = t
             .as_chunks::<3>()
             .0
@@ -335,7 +464,7 @@ mod tests {
     fn short_edges_leave_the_triangulation_as_it_is() {
         let xy = vec![[0.0, 0.0], [0.001, 0.0], [0.0, 0.001]];
         assert_eq!(
-            subdivide(xy.clone(), vec![0, 1, 2], MAX_EDGE),
+            subdivide(xy.clone(), vec![0, 1, 2], MAX_EDGE).unwrap(),
             (xy, vec![0, 1, 2])
         );
     }
