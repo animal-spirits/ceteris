@@ -171,6 +171,83 @@ fn root_with(fetch_toml: &str) -> tempfile::TempDir {
 }
 
 #[test]
+fn setup_and_fetch_reject_invalid_cache_names() {
+    for name in [
+        "",
+        "/absolute.bin",
+        "../outside.bin",
+        "sub/../file.bin",
+        "sub//file.bin",
+        r"sub\file.bin",
+    ] {
+        let root = root_with(&format!(
+            "[[file]]\nsource = 'a'\nname = '{name}'\nurl = '{DEAD}/file'\noptional = true\n"
+        ));
+        let setup_error = setup::run(root.path(), None, 0, &mut Vec::new()).unwrap_err();
+        let fetch_error = fetch::run(root.path(), false).unwrap_err();
+        assert!(setup_error.contains("invalid cache name"), "{setup_error}");
+        assert_eq!(fetch_error, setup_error);
+        assert!(!root.path().join(fetch::CACHE_DIR).exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_and_fetch_reject_linked_workspace_cache() {
+    use std::os::unix::fs::symlink;
+
+    for name in ["data", fetch::CACHE_DIR] {
+        let root = root_with("");
+        let link = root.path().join(name);
+        let other = tempfile::tempdir().unwrap();
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(other.path(), &link).unwrap();
+        let setup_error = setup::run(root.path(), None, 0, &mut Vec::new()).unwrap_err();
+        assert!(setup_error.contains("without links"), "{setup_error}");
+        let fetch_error = fetch::run(root.path(), false).unwrap_err();
+        assert!(fetch_error.contains("without links"), "{fetch_error}");
+        assert_eq!(fs::read_dir(other.path()).unwrap().count(), 0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn cache_operations_reject_links_in_entry_paths() {
+    use std::os::unix::fs::symlink;
+
+    let outside = tempfile::tempdir().unwrap();
+    let source = outside.path().join("fixture.bin");
+    fs::write(&source, BODY).unwrap();
+    for (name, link, target) in [
+        ("nested/f.bin", "nested", outside.path().to_owned()),
+        ("f.bin", "f.bin", source.clone()),
+        ("f.bin", "f.bin.part", outside.path().join("absent")),
+    ] {
+        let cache = tempfile::tempdir().unwrap();
+        symlink(&target, cache.path().join(link)).unwrap();
+        let e = Entry {
+            name: name.into(),
+            ..entry(format!("{DEAD}/file"), None)
+        };
+        let error = fetch::status(&e, cache.path()).unwrap_err();
+        assert!(error.to_string().contains("without links"), "{error}");
+        let error = fetch::fetch(&e, cache.path()).unwrap_err();
+        assert!(error.to_string().contains("without links"), "{error}");
+        assert!(
+            fs::symlink_metadata(cache.path().join(link))
+                .unwrap()
+                .is_symlink()
+        );
+    }
+    let cache = tempfile::tempdir().unwrap();
+    let e = entry(format!("{DEAD}/file"), None);
+    fs::hard_link(&source, cache.path().join(&e.name)).unwrap();
+    fetch::accept(&e, &source, cache.path()).unwrap();
+    assert_eq!(fs::read(&source).unwrap(), BODY);
+    assert_eq!(fs::read(cache.path().join(&e.name)).unwrap(), BODY);
+}
+
+#[test]
 fn setup_completes_from_the_archive_and_the_drop_folder() {
     let server = serve();
     let (sha, n) = (hex(BODY), BODY.len());
@@ -180,10 +257,13 @@ fn setup_completes_from_the_archive_and_the_drop_folder() {
         server.base
     );
     let root = root_with(&toml);
+    let cache = root.path().join(fetch::CACHE_DIR);
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("auto.bin"), b"wrong cached file").unwrap();
     let drop = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
 
-    // Nothing dropped yet: the automatic file arrives, the manual one is asked for.
+    // Setup replaces the wrong automatic file and asks for the missing manual file.
     assert!(!setup::run(root.path(), Some(drop.path()), 0, &mut out).unwrap());
     let text = String::from_utf8(out).unwrap();
     assert!(

@@ -1168,7 +1168,6 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let win = SetupWindow::new()?;
     install_strings(&win.global::<Strings>(), &locale()?);
     let root = ceteris_pack::sources::workspace_root();
-    let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
     let first = if std::env::var_os("CETERIS_SETUP").is_some_and(|v| v == "fixture") {
         setup::fixture()
     } else {
@@ -1190,10 +1189,14 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
         let file = std::path::Path::new(path.trim());
         let result = setup::digest(file)
             .map_err(|e| format!("{path}: {e}"))
-            .and_then(|(hash, bytes)| s.borrow_mut().accept(&hash, bytes))
-            .and_then(|name| match std::fs::copy(file, cache.join(&name)) {
-                Ok(_) => Ok(name),
-                Err(e) => Err(format!("{name}: {e}")),
+            .and_then(|(hash, bytes)| {
+                use ceteris_pack::fetch;
+                let mut next = s.borrow().clone();
+                let name = next.accept(&hash, bytes)?;
+                let cache = fetch::workspace_cache(&root)?;
+                fetch::copy_into_cache(&name, file, &cache)?;
+                *s.borrow_mut() = next;
+                Ok(())
             });
         let message = result.err().unwrap_or_default();
         weak.upgrade().inspect(|w| w.set_message(message.into()));
