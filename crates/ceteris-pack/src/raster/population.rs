@@ -18,6 +18,9 @@ pub const MAX_RING: u32 = 4;
 /// Rows read and summed at a time.
 pub const BLOCK_ROWS: usize = 512;
 
+// The largest crop TIFF in the pinned SPAM2000 archive is 37,360,218 bytes.
+const MAX_CROP_MEMBER_BYTES: u64 = 64 * 1024 * 1024;
+
 /// A single band read by row windows; values widen exactly to float64.
 pub trait Grid {
     type Value: Copy + Into<f64>;
@@ -98,10 +101,8 @@ pub fn spam_physical_area(spam: &Path) -> Result<Band, String> {
     let mut total: Option<Band> = None;
     for (name, i) in members {
         let mut member = zip.by_index(i).map_err(fail)?;
-        // Sized up front: a buffer grown by doubling leaves freed blocks the allocator keeps.
-        let mut bytes = Vec::with_capacity(usize::try_from(member.size()).unwrap_or(0));
-        member
-            .read_to_end(&mut bytes)
+        let member_size = member.size();
+        let bytes = read_crop_member(&mut member, member_size)
             .map_err(|e| format!("{}!{name}: {e}", spam.display()))?;
         let mut raster = geotiff::from_bytes(bytes, &name)?;
         let values = raster.window(0, raster.height)?.into_iter().map(|v| {
@@ -129,6 +130,32 @@ pub fn spam_physical_area(spam: &Path) -> Result<Band, String> {
         }
     }
     total.ok_or_else(|| format!("{}: no _A.tif member", spam.display()))
+}
+
+fn read_crop_member(member: &mut impl Read, size: u64) -> std::io::Result<Vec<u8>> {
+    if size > MAX_CROP_MEMBER_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "declared size {size} exceeds crop member limit of {MAX_CROP_MEMBER_BYTES} bytes"
+            ),
+        ));
+    }
+    let size = usize::try_from(size).map_err(std::io::Error::other)?;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(size)
+        .map_err(std::io::Error::other)?;
+    bytes.resize(size, 0);
+    member.read_exact(&mut bytes)?;
+    // Read through EOF to check the ZIP checksum and reject trailing output without growing bytes.
+    if member.read(&mut [0])? != 0 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "crop member exceeds its declared size",
+        ));
+    }
+    Ok(bytes)
 }
 
 /// The centre `(lat, lng)` of pixel `(row, col)`.
@@ -330,6 +357,25 @@ pub fn province_population(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_crop_member_is_rejected_before_reading() {
+        let mut input = &b"abc"[..];
+        let err = read_crop_member(&mut input, MAX_CROP_MEMBER_BYTES + 1).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(input, b"abc");
+    }
+
+    #[test]
+    fn crop_member_must_end_at_its_declared_size() {
+        assert_eq!(read_crop_member(&mut &b"abc"[..], 3).unwrap(), b"abc");
+        let mut input = &b"abcde"[..];
+        let err = read_crop_member(&mut input, 3).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(input, b"e");
+        let err = read_crop_member(&mut &b"abc"[..], 4).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+    }
 
     fn cell(lat: f64, lng: f64, res: u8) -> u64 {
         u64::from(cell_of(lat, lng, Resolution::try_from(res).unwrap()).unwrap())
