@@ -102,7 +102,9 @@ fn pixel_cells_match_python_on_border_windows() {
         eprintln!("skipping owners: no {}", cells.display());
         return;
     }
-    let mut owner = CellOwner::read(&cells).unwrap();
+    let provinces = cells.with_file_name("provinces.arrow");
+    let count = common::strings(&provinces, "id").len();
+    let mut owner = CellOwner::read(&cells, count).unwrap();
     let mut refined = 0;
     for w in &windows {
         for (i, &(cell, province, _)) in w.pixels.iter().enumerate() {

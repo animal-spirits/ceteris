@@ -9,6 +9,49 @@ use common::cached;
 use geo::Geometry;
 use sha2::{Digest, Sha256};
 
+fn two_part_polyline(starts: [i32; 2]) -> Vec<u8> {
+    let mut shp = vec![0; 100];
+    let record_bytes = 44 + 4 * 2 + 16 * 4;
+    shp.extend(1_i32.to_be_bytes());
+    shp.extend((record_bytes / 2_i32).to_be_bytes());
+    shp.extend(3_i32.to_le_bytes());
+    for bound in [0.0_f64, 0.0, 3.0, 3.0] {
+        shp.extend(bound.to_le_bytes());
+    }
+    shp.extend(2_i32.to_le_bytes());
+    shp.extend(4_i32.to_le_bytes());
+    for start in starts {
+        shp.extend(start.to_le_bytes());
+    }
+    for n in 0..4 {
+        shp.extend(f64::from(n).to_le_bytes());
+        shp.extend(f64::from(n).to_le_bytes());
+    }
+    shp
+}
+
+#[test]
+fn polyline_preserves_part_boundaries() {
+    let shapes = natural_earth::parse_shapes(&two_part_polyline([0, 2])).unwrap();
+    let [Some(Geometry::MultiLineString(lines))] = shapes.as_slice() else {
+        panic!("expected one multipart polyline");
+    };
+    assert_eq!(
+        lines.0,
+        [
+            geo::LineString::from(vec![(0.0, 0.0), (1.0, 1.0)]),
+            geo::LineString::from(vec![(2.0, 2.0), (3.0, 3.0)]),
+        ]
+    );
+}
+
+#[test]
+fn polyline_rejects_empty_parts_and_unassigned_points() {
+    for starts in [[0, 0], [0, 4], [1, 2]] {
+        assert!(natural_earth::parse_shapes(&two_part_polyline(starts)).is_err());
+    }
+}
+
 fn feed(h: &mut Sha256, g: Option<&Geometry>) {
     let count = |h: &mut Sha256, n: usize| h.update(u32::try_from(n).unwrap().to_le_bytes());
     let lines = |h: &mut Sha256, kind: u8, parts: Vec<&geo::LineString>| {

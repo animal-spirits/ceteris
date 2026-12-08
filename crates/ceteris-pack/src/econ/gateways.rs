@@ -36,6 +36,9 @@ pub const KINDS: [&str; 3] = ["port", "airport", "land crossing"];
 pub const NO_PROVINCE: u32 = u32::MAX;
 pub const ITERATIONS: usize = 100;
 
+// Bound each country's distance matrix to 32 MiB of f64 values, plus row overhead.
+const MAX_CANDIDATES_PER_COUNTRY: usize = 2048;
+
 /// Node kinds and edge modes of the P1 graph that gateways read.
 const NODE_PORT: u8 = 2;
 const NODE_AIRPORT: u8 = 3;
@@ -249,7 +252,8 @@ pub fn kmedoids(lon: &[f64], lat: &[f64], k: usize, iterations: usize) -> Vec<us
 }
 
 /// `gateways.arrow` rows, sorted by country, then node. `province_country` is the country code of
-/// each province; the country index is into its sorted distinct codes.
+/// each province; the country index is into its sorted distinct codes. Countries with too many
+/// candidates for the clustering budget are rejected before clustering starts.
 pub fn select(
     nodes: &Nodes,
     edges: &Edges,
@@ -289,10 +293,17 @@ pub fn select(
             "countries without a port, airport or land crossing: {missing:?}"
         ));
     }
-    let sizes: BTreeMap<String, usize> = codes
-        .iter()
-        .map(|c| ((*c).to_owned(), cand[c].len()))
-        .collect();
+    let mut sizes = BTreeMap::new();
+    for c in codes.iter().copied() {
+        let n = cand[c].len();
+        if n > MAX_CANDIDATES_PER_COUNTRY {
+            return Err(format!(
+                "country {c} has {n} gateway candidates; clustering supports at most \
+                 {MAX_CANDIDATES_PER_COUNTRY} per country"
+            ));
+        }
+        sizes.insert(c.to_owned(), n);
+    }
     let k = counts(trade, &sizes, total);
     let mut rows = Vec::new();
     for (ci, c) in codes.iter().enumerate() {

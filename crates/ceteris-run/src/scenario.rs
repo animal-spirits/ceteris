@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -241,7 +241,7 @@ impl Scenario {
         if self.branches.len() > MAX_BRANCHES {
             return Err(ScenarioError::TooManyBranches);
         }
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen = BTreeSet::new();
         for b in &self.branches {
             if b.edits.len() > MAX_EDITS_PER_BRANCH {
                 return Err(ScenarioError::TooManyEdits(b.id.clone()));
@@ -335,7 +335,43 @@ impl Scenario {
     /// the seed, and the edits of the branch and its ancestors with their fork ticks. Comments,
     /// key order and unrelated branches do not enter it.
     pub fn run_hash(&self, branch: &str, seed: u64) -> Result<Hash, ScenarioError> {
-        let lineage = self.lineage(branch)?;
+        Ok(self.hash_run(&self.lineage(branch)?, seed))
+    }
+
+    /// Find the last matching branch and seed in a validated scenario.
+    pub fn find_run(&self, hash: &str) -> Result<Option<(&str, u64)>, ScenarioError> {
+        let Ok(expected) = blake3::Hash::from_hex(hash) else {
+            return Ok(None);
+        };
+        if hash.bytes().any(|b| b.is_ascii_uppercase()) {
+            return Ok(None);
+        }
+
+        let mut seen = BTreeSet::new();
+        let seeds: Vec<_> = self
+            .seeds
+            .iter()
+            .rev()
+            .copied()
+            .filter(|s| seen.insert(*s))
+            .collect();
+        if seeds.is_empty() {
+            return Ok(None);
+        }
+        // Branch IDs are not in the hash: identical branches can match the same hash.
+        // Reverse order lets us stop at the match the original full scan would have kept.
+        for branch in self.branches.iter().rev() {
+            let lineage = self.lineage(&branch.id)?;
+            for &seed in &seeds {
+                if self.hash_run(&lineage, seed) == *expected.as_bytes() {
+                    return Ok(Some((&branch.id, seed)));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn hash_run(&self, lineage: &[&Branch], seed: u64) -> Hash {
         let mut h = Hasher::default();
         h.str(&self.pack_hash);
         h.str(&self.engine);
@@ -378,7 +414,7 @@ impl Scenario {
                 }
             }
         }
-        Ok(h.finish())
+        h.finish()
     }
 }
 

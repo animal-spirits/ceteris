@@ -10,7 +10,7 @@ use rstar::primitives::{GeomWithData, Rectangle};
 use rstar::{AABB, RTree};
 
 use crate::numeric::parse_f64;
-use crate::read::{Csv, read_member};
+use crate::read::{Csv, read_member_with_limit};
 
 pub const MRDS: &str = "mrds-csv.zip";
 
@@ -103,7 +103,8 @@ impl<'a> Locator<'a> {
 /// Producing and past-producing sites per province, by group of their primary commodities, in
 /// the order of `GROUPS`.
 pub fn counts(mrds_zip: &Path, provinces: &[MultiPolygon]) -> Result<Vec<Vec<u32>>, String> {
-    let bytes = read_member(mrds_zip, |n| n == "mrds.csv")?;
+    // mrds.csv's expanded size is unmeasured, so it gets a 1 GiB bound, not the 256 MiB default.
+    let bytes = read_member_with_limit(mrds_zip, |n| n == "mrds.csv", 1 << 30)?;
     // The file is Latin-1: each byte is the code point of its character.
     let text: String = bytes.iter().map(|&b| char::from(b)).collect();
     let mut csv = Csv::new(text.as_bytes(), mrds_zip)?;

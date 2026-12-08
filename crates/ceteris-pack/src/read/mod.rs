@@ -19,7 +19,7 @@ pub mod xlsx;
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, ErrorKind, Read};
 use std::path::Path;
 
 use csv::StringRecord;
@@ -60,12 +60,44 @@ pub fn with_member<T>(
     pick: impl Fn(&str) -> bool,
     f: impl FnOnce(&mut dyn Read) -> Result<T, String>,
 ) -> Result<T, String> {
+    with_member_size(path, pick, None, f)
+}
+
+pub(crate) fn with_member_limit<T>(
+    path: &Path,
+    pick: impl Fn(&str) -> bool,
+    max_bytes: usize,
+    f: impl FnOnce(&mut dyn Read) -> Result<T, String>,
+) -> Result<T, String> {
+    with_member_size(path, pick, Some(max_bytes), f)
+}
+
+fn member_limit_error(path: &Path, max_bytes: usize) -> String {
+    err(
+        path,
+        format_args!("ZIP member exceeds {max_bytes} decompressed bytes"),
+    )
+}
+
+fn with_member_size<T>(
+    path: &Path,
+    pick: impl Fn(&str) -> bool,
+    max_bytes: Option<usize>,
+    f: impl FnOnce(&mut dyn Read) -> Result<T, String>,
+) -> Result<T, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut zip = ZipArchive::new(BufReader::new(file)).map_err(|e| err(path, e))?;
     for i in 0..zip.len() {
         let mut member = zip.by_index(i).map_err(|e| err(path, e))?;
         let name = member.name().map_err(|e| err(path, e))?.into_owned();
         if pick(&name) {
+            if let Some(max_bytes) = max_bytes
+                && member.size() > max_bytes as u64
+            {
+                return Err(member_limit_error(path, max_bytes));
+            }
+            // The default ZIP reader also checks actual output against the declared size
+            // on every read, including for streaming consumers.
             return f(&mut member);
         }
     }
@@ -73,11 +105,43 @@ pub fn with_member<T>(
 }
 
 /// The bytes of the first member of the zip at `path` whose name `pick` accepts.
+/// Returns an error if the member exceeds 256 MiB after decompression.
+/// Use [`read_member_with_limit`] when the expected dataset has a smaller bound.
 pub fn read_member(path: &Path, pick: impl Fn(&str) -> bool) -> Result<Vec<u8>, String> {
-    with_member(path, pick, |r| {
+    read_member_with_limit(path, pick, 256 * 1024 * 1024)
+}
+
+/// Like [`read_member`], with a trusted limit in decompressed bytes.
+pub fn read_member_with_limit(
+    path: &Path,
+    pick: impl Fn(&str) -> bool,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    with_member_limit(path, pick, max_bytes, |r| {
         let mut out = Vec::new();
-        r.read_to_end(&mut out).map_err(|e| err(path, e))?;
-        Ok(out)
+        let mut chunk = [0; 8192];
+        loop {
+            let remaining = max_bytes - out.len();
+            // At the limit, probe EOF without growing the vector. Reading through EOF
+            // lets the ZIP reader verify the CRC even for an exact-limit member.
+            let read_len = remaining.clamp(1, chunk.len());
+            let n = match r.read(&mut chunk[..read_len]) {
+                Ok(0) => return Ok(out),
+                Ok(n) => n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(err(path, e)),
+            };
+            if n > remaining {
+                return Err(member_limit_error(path, max_bytes));
+            }
+            let needed = out.len() + n;
+            if needed > out.capacity() {
+                let capacity = needed.max(out.capacity().saturating_mul(2)).min(max_bytes);
+                out.try_reserve_exact(capacity - out.len())
+                    .map_err(|e| err(path, e))?;
+            }
+            out.extend_from_slice(&chunk[..n]);
+        }
     })
 }
 
@@ -278,6 +342,39 @@ pub(crate) fn open_csv(path: &Path) -> Result<Csv<BufReader<File>>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zip_member_limit_checks_the_selected_member_and_accepts_exact_size() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let payload = vec![b'x'; 9000];
+        for (name, bytes) in [("ignored", payload.as_slice()), ("selected", b"ok")] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+
+        assert_eq!(
+            read_member_with_limit(&path, |n| n == "selected", 2).unwrap(),
+            b"ok"
+        );
+        let out = read_member_with_limit(&path, |n| n == "ignored", payload.len()).unwrap();
+        assert_eq!(out, payload);
+        assert!(out.capacity() <= payload.len());
+        let error = with_member_limit::<()>(
+            &path,
+            |n| n == "ignored",
+            payload.len() - 1,
+            |_| panic!("oversized ZIP member reached the consumer"),
+        )
+        .unwrap_err();
+        assert!(error.contains("ZIP member exceeds 8999 decompressed bytes"));
+    }
 
     #[test]
     fn nearest_year_prefers_the_closest_and_the_earlier_on_a_tie() {

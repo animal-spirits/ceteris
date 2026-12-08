@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, StringArray};
 
-use crate::read::aamne::{GOODS, Owned, ROW};
+use crate::read::aamne::{GOODS, Owned, Parents, ROW};
 use crate::read::icio::N_GOODS;
 
 /// Cap on a foreign-owned share (ADR 0309).
@@ -61,7 +61,7 @@ pub fn foreign(
     donor: &dyn Fn(&str) -> Option<String>,
     gdp: &[f64],
     owned: &Owned,
-    parents: &BTreeMap<String, BTreeMap<String, f64>>,
+    parents: &Parents,
 ) -> Result<Foreign, String> {
     let nc = codes.len();
     let hosted = |e: &str| e != ROW && owned.contains_key(e);
@@ -100,10 +100,8 @@ pub fn foreign(
         let mut owners = vec![0.0; nc];
         for e in &from {
             for (parent, &go) in parents.get(*e).into_iter().flatten() {
-                match index
-                    .get(parent.as_str())
-                    .filter(|_| parent.as_str() != ROW)
-                {
+                let parent = parent.as_ref();
+                match index.get(parent).filter(|_| parent != ROW) {
                     Some(&o) => owners[o] += go,
                     None => {
                         for &o in &outside {
@@ -201,7 +199,7 @@ mod tests {
     #[test]
     fn shares_owners_donors_and_the_rest_of_the_world() {
         let owned = owned(&[("AAA", 1.0, 1.0), ("BBB", 1.0, 9.0), ("ROW", 1.0, 1.0)]);
-        let parents: BTreeMap<String, BTreeMap<String, f64>> = [
+        let parents: Parents = [
             ("AAA", vec![("BBB", 3.0), ("ROW", 1.0)]),
             ("BBB", vec![("AAA", 2.0)]),
         ]
@@ -209,7 +207,7 @@ mod tests {
         .map(|(h, ps)| {
             (
                 h.to_owned(),
-                ps.into_iter().map(|(p, x)| (p.to_owned(), x)).collect(),
+                ps.into_iter().map(|(p, x)| (Arc::from(p), x)).collect(),
             )
         })
         .collect();

@@ -16,7 +16,7 @@ use ceteris_core::real::{BalanceTangents, GoodsTangents, Real, Seeds};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
-use ceteris_core::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
+use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
 use ceteris_core::timing;
 use ceteris_trade::source::{INTERMEDIATE, arrivals, dispatch, source_weighted};
 use ceteris_trade::{
@@ -731,9 +731,12 @@ struct RefreshParts<T: Real> {
     lead: Vec<T>,
 }
 
+type RefreshResult<T> = Result<RefreshParts<T>, String>;
+type RefreshSlot<T> = Mutex<Option<RefreshResult<T>>>;
+
 /// A price refresh running on the thread pool (`EconWorld::start_refresh`), its parts handed
 /// back when it finishes; empty when none runs. A clone waits for it and copies its result.
-pub struct Refresh<T: Real = f64>(Option<Arc<Mutex<Option<RefreshParts<T>>>>>);
+pub struct Refresh<T: Real = f64>(Option<Arc<RefreshSlot<T>>>);
 
 impl<T: Real> Default for Refresh<T> {
     fn default() -> Self {
@@ -743,7 +746,7 @@ impl<T: Real> Default for Refresh<T> {
 
 impl<T: Real> Refresh<T> {
     /// Waits for the refresh, helping the pool meanwhile, and takes its parts.
-    fn wait(slot: &Mutex<Option<RefreshParts<T>>>) -> RefreshParts<T> {
+    fn wait(slot: &RefreshSlot<T>) -> RefreshResult<T> {
         loop {
             if let Some(parts) = slot.lock().expect("refresh lock").take() {
                 return parts;
@@ -2885,7 +2888,94 @@ fn decode_trade(
         },
     };
     trade.check_goods().map_err(DecodeError)?;
+    if let Some(class) = trade.rho.iter().position(|&r| !(r > 0.0 && r <= 1.0)) {
+        return Err(DecodeError(format!(
+            "invalid short-run adjustment rate for class {class}"
+        )));
+    }
+    if let Some(g) = trade.theta_class[..goods.traded]
+        .iter()
+        .position(|&class| usize::from(class) >= trade.rho.len())
+    {
+        return Err(DecodeError(format!(
+            "invalid trade elasticity class for good {g}"
+        )));
+    }
     Ok(trade)
+}
+
+// Share the tick's exact arithmetic with snapshot validation.
+fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Option<T>) -> T {
+    let now = T::cst(-theta) * p.ln();
+    let Some(held) = held else {
+        return now;
+    };
+    if rho >= 1.0 {
+        return now;
+    }
+    let (a, b) = (
+        T::cst(libm::log(1.0 - rho)) + held,
+        T::cst(libm::log(rho)) + now,
+    );
+    let top = a.max(b);
+    let blended = top + ((a - top).exp() + (b - top).exp()).ln();
+    if (blended.value() - now.value()).abs() < 1e-12 {
+        now
+    } else {
+        blended
+    }
+}
+
+fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
+    if smooth.value() == -theta * libm::log(p.value()) {
+        p
+    } else {
+        (-smooth / T::cst(theta)).exp()
+    }
+}
+
+fn validate_sourcing_state(
+    markets: &Markets,
+    trade: &TradeParams,
+    smooth: &[f64],
+) -> Result<(), DecodeError> {
+    let ng = trade.goods.n();
+    let partial = trade.partial_adjustment();
+    if !partial || !smooth.is_empty() {
+        let len = if partial { markets.price.len() } else { 0 };
+        expect_len("smoothed prices", smooth.len(), len)?;
+    }
+    if smooth.iter().any(|p| !p.is_finite()) {
+        return Err(DecodeError("nonfinite smoothed price".into()));
+    }
+    for (cell, (&price, &active)) in markets.price.iter().zip(&markets.active).enumerate() {
+        let g = cell % ng;
+        if !active || !trade.goods.is_traded(g) {
+            continue;
+        }
+        if !(price.is_finite() && price > 0.0) {
+            return Err(DecodeError(format!(
+                "invalid active traded market price at cell {cell}"
+            )));
+        }
+        if partial {
+            let theta = trade.theta[g] * trade.theta_scale;
+            if !(theta.is_finite() && theta > 0.0) {
+                return Err(DecodeError(format!(
+                    "invalid trade elasticity for good {g}"
+                )));
+            }
+            let next =
+                next_smoothed_price(price, theta, trade.rho_of(g), smooth.get(cell).copied());
+            let weight = sourcing_weight_price(price, theta, next);
+            if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
+                return Err(DecodeError(format!(
+                    "invalid smoothed price at cell {cell}"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 impl<T: Real + Send + Sync> EconWorld<T> {
@@ -2900,7 +2990,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         let sc = &mut self.scratch;
         // one begun and never taken (systems run singly) is dropped: prices may have moved
         if let Some(stale) = sc.refresh.0.take() {
-            let parts = Refresh::wait(&stale);
+            let parts = Refresh::wait(&stale).expect("background price refresh failed");
             (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
         }
         let slot = Arc::new(Mutex::new(None));
@@ -2915,20 +3005,33 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
         let weight_price = self.weight_price.clone();
         rayon::spawn(move || {
-            let _span = timing::span("e3.refresh_early", timing::NONE);
-            delivered_prices(
-                false,
-                &kernel,
-                &price,
-                &weight_price,
-                &active,
-                &layout.gamma,
-                &mut parts.sourced,
-                &mut parts.columns,
-                &mut parts.index,
-                &mut parts.lead,
-            );
-            *slot.lock().expect("refresh lock") = Some(parts);
+            // A detached Rayon panic would abort the process. Publish the failure so
+            // the caller can unwind as it would for a synchronous refresh.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _span = timing::span("e3.refresh_early", timing::NONE);
+                delivered_prices(
+                    false,
+                    &kernel,
+                    &price,
+                    &weight_price,
+                    &active,
+                    &layout.gamma,
+                    &mut parts.sourced,
+                    &mut parts.columns,
+                    &mut parts.index,
+                    &mut parts.lead,
+                );
+                parts
+            }))
+            .map_err(|panic| {
+                panic
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| panic.downcast_ref::<&str>().copied())
+                    .unwrap_or("non-string panic")
+                    .to_owned()
+            });
+            *slot.lock().expect("refresh lock") = Some(result);
         });
     }
 
@@ -2949,21 +3052,8 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                 continue;
             }
             let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
-            let now = T::cst(-theta) * p.ln();
-            let held = &mut self.smooth[cell];
-            *held = if fresh || rho >= 1.0 {
-                now
-            } else {
-                let (a, b) = (
-                    T::cst(libm::log(1.0 - rho)) + *held,
-                    T::cst(libm::log(rho)) + now,
-                );
-                let top = a.max(b);
-                top + ((a - top).exp() + (b - top).exp()).ln()
-            };
-            if (held.value() - now.value()).abs() < 1e-12 {
-                *held = now;
-            }
+            let held = (!fresh).then_some(self.smooth[cell]);
+            self.smooth[cell] = next_smoothed_price(p, theta, rho, held);
         }
         self.refresh_weight_prices();
     }
@@ -2979,12 +3069,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
                 return p;
             }
-            let theta = self.kernel.theta(g);
-            if self.smooth[cell].value() == -theta * libm::log(p.value()) {
-                p
-            } else {
-                (-self.smooth[cell] / T::cst(theta)).exp()
-            }
+            sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell])
         }));
     }
 
@@ -3010,7 +3095,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         let _span = timing::span("e3.price_refresh", timing::NONE);
         let sc = &mut self.scratch;
         if let Some(slot) = sc.refresh.0.take() {
-            let parts = Refresh::wait(&slot);
+            let parts = Refresh::wait(&slot).expect("background price refresh failed");
             (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
             (self.price_index, sc.lead) = (parts.index, parts.lead);
             return;
@@ -3677,7 +3762,7 @@ impl State for EconWorld {
             self.trade.anchor.is_some(),
             self.trade.re_storage.is_some(),
         )?;
-        let ledger = Ledger::decode(d)?;
+        let ledger = Ledger::decode_with_goods(d, ng)?;
         let mut markets = Markets::decode(d, &self.inputs.goods)?;
         // the policies are the restoring world's, built from the same parameters (ADR 0539)
         if let Some(re) = &self.markets.re {
@@ -3835,6 +3920,7 @@ impl State for EconWorld {
             self.ledger.n_accounts(),
         )?;
         expect_len("market provinces", markets.n_provinces(), np)?;
+        validate_sourcing_state(&markets, &trade, &smooth_state)?;
         expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
         expect_len("wages", wage.len(), np)?;
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
@@ -3958,13 +4044,9 @@ impl State for EconWorld {
             restored.kernel = Arc::new(kernel);
         } else {
             expect_len("lagged crossings", lagged.len(), 0)?;
-            expect_len("smoothed prices", restored.smooth.len(), 0)?;
             restored.kernel = Arc::clone(&restored.target);
         }
         // the shares' prices are rebuilt from the smoothed state at the next tick's start
-        if !restored.smooth.is_empty() {
-            expect_len("smoothed prices", restored.smooth.len(), np * ng)?;
-        }
         Ok(restored)
     }
 }
@@ -5267,6 +5349,37 @@ mod tests {
                 continuous[14..],
                 "{name}: replay from tick 14"
             );
+        }
+    }
+
+    #[test]
+    fn restore_rejects_invalid_sourcing_state() {
+        let mut w = world();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        let cell = (0..w.markets.price.len())
+            .find(|&cell| cell % ng < nt && w.markets.active[cell])
+            .unwrap();
+        let rejects = |w: &EconWorld, field: &str| {
+            let bytes = canonical(12, w);
+            let err = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap_err();
+            assert!(err.to_string().contains(field), "{err}");
+        };
+        let posted = w.markets.price[cell];
+        for price in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            w.markets.price[cell] = price;
+            rejects(&w, "active traded market price");
+        }
+        w.markets.price[cell] = posted;
+        let rates = w.trade.rho;
+        for rate in [-0.1, 0.0, 1.1, f64::NAN, f64::INFINITY] {
+            w.trade.rho[0] = rate;
+            rejects(&w, "short-run adjustment rate");
+        }
+        w.trade.rho = rates.map(|_| 0.5);
+        w.advance_smoothing();
+        for smooth in [f64::NAN, f64::NEG_INFINITY, f64::MAX] {
+            w.smooth[cell] = smooth;
+            rejects(&w, "smoothed price");
         }
     }
 

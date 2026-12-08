@@ -402,7 +402,7 @@ fn province_population_sums_pixels_by_cell_owner() {
         .collect();
     assert!(cells.len() >= 4);
     let owner_of = |c: u64| (cells.iter().position(|x| *x == c).unwrap() % 2) as u32;
-    let mut owner = CellOwner::new(cells.iter().map(|&c| (c, owner_of(c)))).unwrap();
+    let mut owner = CellOwner::new(cells.iter().map(|&c| (c, owner_of(c))), 2).unwrap();
     let got = province_population(&mut g, &mut owner, BLOCK_ROWS).unwrap();
     let mut expected = [0.0; 2];
     for (_, c) in &pixels {
@@ -431,7 +431,7 @@ fn province_population_sends_an_unowned_cell_to_the_nearest_owned_one() {
         })
         .unwrap();
     let kept = cells.iter().copied().filter(|&c| c != drop);
-    let mut owner = CellOwner::new(kept.map(|c| (c, u32::from(c == near)))).unwrap();
+    let mut owner = CellOwner::new(kept.map(|c| (c, u32::from(c == near))), 2).unwrap();
     let got = province_population(&mut g, &mut owner, BLOCK_ROWS).unwrap();
     assert_eq!(got.iter().sum::<f64>(), 1600.0);
     let count = |cell: u64| pixels.iter().filter(|(_, c)| *c == cell).count() as f64;
@@ -445,7 +445,7 @@ fn province_population_prefers_the_finest_owned_cell() {
     let fine_pixels = centres(&g, 6);
     let fine = fine_pixels[100].1;
     let pairs = coarse.iter().map(|&c| (c, 0)).chain([(fine, 1)]);
-    let mut owner = CellOwner::new(pairs).unwrap();
+    let mut owner = CellOwner::new(pairs, 2).unwrap();
     let got = province_population(&mut g, &mut owner, BLOCK_ROWS).unwrap();
     let in_fine = fine_pixels.iter().filter(|(_, c)| *c == fine).count() as f64;
     assert!(in_fine > 0.0);
@@ -518,7 +518,8 @@ fn worldpop() -> Option<&'static Vec<f64>> {
             return None;
         }
         let path = cached("ppp_2000_1km_Aggregated.tif")?;
-        let mut owner = CellOwner::read(&pack_table("cells.arrow")?).unwrap();
+        let count = strings(&pack_table("provinces.arrow")?, "id").len();
+        let mut owner = CellOwner::read(&pack_table("cells.arrow")?, count).unwrap();
         let mut raster = geotiff::open(&path).unwrap();
         Some(province_population(&mut raster, &mut owner, BLOCK_ROWS).unwrap())
     })

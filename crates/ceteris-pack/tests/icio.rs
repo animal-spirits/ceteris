@@ -1133,7 +1133,7 @@ fn data() -> Option<&'static Data> {
             .into_iter()
             .zip(strings(&countries, "sovereign"))
             .collect();
-        let mut owner = CellOwner::read(&cells).unwrap();
+        let mut owner = CellOwner::read(&cells, strings(&provinces, "id").len()).unwrap();
         let mut raster = geotiff::open(&cached("ppp_2000_1km_Aggregated.tif")?).unwrap();
         let raw = province_population(&mut raster, &mut owner, BLOCK_ROWS).unwrap();
         let mut worldpop: BTreeMap<String, f64> = BTreeMap::new();
