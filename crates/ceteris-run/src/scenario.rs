@@ -32,7 +32,6 @@ pub enum ScenarioError {
     UnknownBranch(String),
     TooManyBranches,
     TooManyEdits(String),
-    RunLookupBudgetExceeded,
 }
 
 /// Bounds of the workbench SPEC, Bounds at 2150 (ADR 0236): a cap that errors, never truncates.
@@ -78,10 +77,6 @@ impl fmt::Display for ScenarioError {
                     "scenario: branch `{b}` has more than {MAX_EDITS_PER_BRANCH} edits"
                 )
             }
-            Self::RunLookupBudgetExceeded => write!(
-                f,
-                "scenario: run lookup exceeded its hashing budget; use a scenario with fewer branches, seeds, or edits"
-            ),
         }
     }
 }
@@ -340,21 +335,11 @@ impl Scenario {
     /// the seed, and the edits of the branch and its ancestors with their fork ticks. Comments,
     /// key order and unrelated branches do not enter it.
     pub fn run_hash(&self, branch: &str, seed: u64) -> Result<Hash, ScenarioError> {
-        self.hash_run(&self.lineage(branch)?, seed, None)
+        Ok(self.hash_run(&self.lineage(branch)?, seed))
     }
 
-    /// Find the last matching branch and seed in a validated scenario. Search is limited to
-    /// 128 MiB of canonical hash input across all candidates; exceeding it is an error.
+    /// Find the last matching branch and seed in a validated scenario.
     pub fn find_run(&self, hash: &str) -> Result<Option<(&str, u64)>, ScenarioError> {
-        const MAX_LOOKUP_BYTES: u64 = 128 * 1024 * 1024;
-        self.find_run_with_budget(hash, MAX_LOOKUP_BYTES)
-    }
-
-    fn find_run_with_budget(
-        &self,
-        hash: &str,
-        mut remaining: u64,
-    ) -> Result<Option<(&str, u64)>, ScenarioError> {
         let Ok(expected) = blake3::Hash::from_hex(hash) else {
             return Ok(None);
         };
@@ -378,7 +363,7 @@ impl Scenario {
         for branch in self.branches.iter().rev() {
             let lineage = self.lineage(&branch.id)?;
             for &seed in &seeds {
-                if self.hash_run(&lineage, seed, Some(&mut remaining))? == *expected.as_bytes() {
+                if self.hash_run(&lineage, seed) == *expected.as_bytes() {
                     return Ok(Some((&branch.id, seed)));
                 }
             }
@@ -386,36 +371,28 @@ impl Scenario {
         Ok(None)
     }
 
-    fn hash_run(
-        &self,
-        lineage: &[&Branch],
-        seed: u64,
-        remaining: Option<&mut u64>,
-    ) -> Result<Hash, ScenarioError> {
-        let mut h = Hasher {
-            inner: blake3::Hasher::new(),
-            remaining,
-        };
-        h.str(&self.pack_hash)?;
-        h.str(&self.engine)?;
+    fn hash_run(&self, lineage: &[&Branch], seed: u64) -> Hash {
+        let mut h = Hasher::default();
+        h.str(&self.pack_hash);
+        h.str(&self.engine);
         h.str(match self.replay {
             ReplaySel::Off => "off",
             ReplaySel::Shocks => "shocks",
             ReplaySel::Policy => "policy",
             ReplaySel::All => "all",
-        })?;
-        h.u64(seed)?;
-        h.u64(self.params.len() as u64)?;
+        });
+        h.u64(seed);
+        h.u64(self.params.len() as u64);
         for (k, v) in &self.params {
-            h.str(k)?;
-            h.f64(*v)?;
+            h.str(k);
+            h.f64(*v);
         }
-        h.u64(lineage.len() as u64)?;
+        h.u64(lineage.len() as u64);
         for b in lineage {
-            h.u64(u64::from(b.fork_tick.unwrap_or(0)))?;
-            h.u64(b.edits.len() as u64)?;
+            h.u64(u64::from(b.fork_tick.unwrap_or(0)));
+            h.u64(b.edits.len() as u64);
             for e in &b.edits {
-                h.u64(u64::from(e.tick))?;
+                h.u64(u64::from(e.tick));
                 h.str(match e.source {
                     EditSource::User => "user",
                     EditSource::Cli => "cli",
@@ -423,52 +400,40 @@ impl Scenario {
                     EditSource::Replay => "replay",
                     EditSource::Commitment => "commitment",
                     EditSource::Draw => "draw",
-                })?;
-                h.u64(u64::from(e.god))?;
-                h.str(e.kind.name())?;
-                h.str(&e.target)?;
-                h.f64(e.value)?;
+                });
+                h.u64(u64::from(e.god));
+                h.str(e.kind.name());
+                h.str(&e.target);
+                h.f64(e.value);
                 if e.op == EditOp::Mul {
-                    h.str("mul")?;
+                    h.str("mul");
                 }
                 if let Some(q) = &e.query {
-                    h.str("query")?;
-                    h.str(q)?;
+                    h.str("query");
+                    h.str(q);
                 }
             }
         }
-        Ok(h.finish())
+        h.finish()
     }
 }
 
-struct Hasher<'a> {
-    inner: blake3::Hasher,
-    remaining: Option<&'a mut u64>,
-}
+#[derive(Default)]
+struct Hasher(blake3::Hasher);
 
-impl Hasher<'_> {
-    fn write(&mut self, bytes: &[u8]) -> Result<(), ScenarioError> {
-        if let Some(remaining) = self.remaining.as_deref_mut() {
-            *remaining = remaining
-                .checked_sub(bytes.len() as u64)
-                .ok_or(ScenarioError::RunLookupBudgetExceeded)?;
-        }
-        self.inner.update(bytes);
-        Ok(())
+impl Hasher {
+    fn u64(&mut self, v: u64) {
+        self.0.update(&v.to_le_bytes());
     }
-
-    fn u64(&mut self, v: u64) -> Result<(), ScenarioError> {
-        self.write(&v.to_le_bytes())
+    fn f64(&mut self, v: f64) {
+        self.u64(v.to_bits());
     }
-    fn f64(&mut self, v: f64) -> Result<(), ScenarioError> {
-        self.u64(v.to_bits())
-    }
-    fn str(&mut self, s: &str) -> Result<(), ScenarioError> {
-        self.u64(s.len() as u64)?;
-        self.write(s.as_bytes())
+    fn str(&mut self, s: &str) {
+        self.u64(s.len() as u64);
+        self.0.update(s.as_bytes());
     }
     fn finish(self) -> Hash {
-        *self.inner.finalize().as_bytes()
+        *self.0.finalize().as_bytes()
     }
 }
 
@@ -619,32 +584,6 @@ value = 0.25
         }
         assert_ne!(scenario().run_hash("tariff", 2).unwrap(), base);
         assert_ne!(scenario().run_hash("base", 1).unwrap(), base);
-    }
-
-    #[test]
-    fn run_lookup_budget_is_shared_and_duplicate_seeds_are_free_to_skip() {
-        let mut s = scenario();
-        let absent = "0".repeat(64);
-        s.seeds = vec![1; 10_000];
-        assert_eq!(s.find_run_with_budget(&absent, 512), Ok(None));
-        s.seeds = (1..=32).collect();
-        assert_eq!(
-            s.find_run_with_budget(&absent, 512),
-            Err(ScenarioError::RunLookupBudgetExceeded)
-        );
-    }
-
-    #[test]
-    fn run_lookup_budget_counts_the_contents_of_large_fields() {
-        let mut s = scenario();
-        s.seeds = vec![1];
-        s.branches[1].edits[0].query = Some("x".repeat(1024));
-        let hash = crate::commands::share(&s, "tariff", 1).unwrap();
-        assert_eq!(
-            s.find_run_with_budget(&hash, 512),
-            Err(ScenarioError::RunLookupBudgetExceeded)
-        );
-        assert_eq!(s.find_run(&hash), Ok(Some(("tariff", 1))));
     }
 
     #[test]
