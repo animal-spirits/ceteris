@@ -86,16 +86,21 @@ impl Report {
     }
 }
 
-/// Reads every `*.arrow` file of `dir` as one concatenated batch per table, keyed by file stem.
-fn read_dir(dir: &Path) -> Result<BTreeMap<String, RecordBatch>, String> {
+/// Reads selected `*.arrow` files as one concatenated batch per table, keyed by file stem.
+fn read_dir(dir: &Path, only: Option<&str>) -> Result<BTreeMap<String, RecordBatch>, String> {
     let mut tables = BTreeMap::new();
+    let mut has_tables = false;
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
         let path = entry.map_err(|e| e.to_string())?.path();
         if path.extension().is_none_or(|e| e != "arrow") {
             continue;
         }
+        has_tables = true;
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        if only.is_some_and(|only| only != name) {
+            continue;
+        }
         let file = File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let reader = FileReader::try_new(file, None).map_err(|e| format!("{name}: {e}"))?;
         let schema = reader.schema();
@@ -105,6 +110,9 @@ fn read_dir(dir: &Path) -> Result<BTreeMap<String, RecordBatch>, String> {
         let batch = arrow_select::concat::concat_batches(&schema, &batches)
             .map_err(|e| format!("{name}: {e}"))?;
         tables.insert(name, batch);
+    }
+    if !has_tables {
+        return Err(format!("{}: no .arrow tables found", dir.display()));
     }
     Ok(tables)
 }
@@ -268,20 +276,12 @@ pub fn tables_named(
     tol: Tolerance,
     only: Option<&str>,
 ) -> Result<Report, String> {
-    let (ta, tb) = (read_dir(a)?, read_dir(b)?);
-    for (dir, tables) in [(a, &ta), (b, &tb)] {
-        if tables.is_empty() {
-            return Err(format!("{}: no .arrow tables found", dir.display()));
-        }
-    }
+    let (ta, tb) = (read_dir(a, only)?, read_dir(b, only)?);
     let mut names: Vec<&String> = ta.keys().chain(tb.keys()).collect();
     names.sort();
     names.dedup();
     let mut out = Vec::new();
-    for name in names
-        .into_iter()
-        .filter(|n| only.is_none_or(|o| o == n.as_str()))
-    {
+    for name in names {
         out.push(match (ta.get(name), tb.get(name)) {
             (Some(x), Some(y)) => table(name, x, y, tol)?,
             (Some(_), None) => missing(name, "B"),

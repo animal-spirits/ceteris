@@ -7,6 +7,8 @@ use std::sync::Arc;
 use ceteris_pack::table::write;
 
 use arrow_array::{ArrayRef, Float64Array, RecordBatch};
+use arrow_ipc::CompressionType;
+use arrow_ipc::writer::{FileWriter, IpcWriteOptions};
 
 fn put(dir: &Path, name: &str, x: &[f64]) {
     let col: ArrayRef = Arc::new(Float64Array::from(x.to_vec()));
@@ -70,6 +72,27 @@ fn table_filter_limits_the_comparison() {
             .code(),
         Some(1)
     );
+}
+
+#[test]
+fn selected_compressed_table_ignores_unreadable_tables() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let col: ArrayRef = Arc::new(Float64Array::from(vec![1.0; 1024]));
+    let batch = RecordBatch::try_from_iter([("x", col)]).unwrap();
+    for dir in [a.path(), b.path()] {
+        let options = IpcWriteOptions::default()
+            .try_with_compression(Some(CompressionType::ZSTD))
+            .unwrap();
+        let file = std::fs::File::create(dir.join("good.arrow")).unwrap();
+        let mut writer = FileWriter::try_new_with_options(file, &batch.schema(), options).unwrap();
+        writer.write(&batch).unwrap();
+        writer.finish().unwrap();
+        std::fs::write(dir.join("bad.arrow"), b"not an Arrow file").unwrap();
+    }
+    assert_eq!(compare(&[a.path(), b.path()], &[]).status.code(), Some(1));
+    let out = compare(&[a.path(), b.path()], &["--table", "good"]);
+    assert!(out.status.success(), "{:?}", out);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("good.x: ok"));
 }
 
 #[test]
