@@ -17,6 +17,9 @@ const PIXEL_IS_POINT: u16 = 2;
 const IEEE_FLOAT: u16 = 3;
 const FLOATING_POINT_PREDICTOR: u16 = 3;
 
+// The full 21,600 × 10,800 ETOPO band used by Elevation::open takes about 890 MiB.
+const MAX_WINDOW_BYTES: usize = 1024 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Compression {
     None,
@@ -133,21 +136,38 @@ impl<R: Read + Seek> Raster<R> {
     }
 
     /// Rows `row0 .. row0 + rows` of the band, row-major, reading only the chunks they cross.
+    /// The returned Float32 buffer is limited to 1 GiB per window.
     pub fn window(&mut self, row0: usize, rows: usize) -> Result<Vec<f32>, String> {
-        if row0 + rows > self.height {
+        let end = row0
+            .checked_add(rows)
+            .ok_or_else(|| format!("{}: row range overflows ({row0} + {rows})", self.origin))?;
+        if end > self.height {
             return Err(format!(
-                "{}: rows {row0}..{} outside {} rows",
-                self.origin,
-                row0 + rows,
-                self.height
+                "{}: rows {row0}..{end} outside {} rows",
+                self.origin, self.height
             ));
         }
-        let mut out = vec![0.0f32; rows * self.width];
         if rows == 0 {
-            return Ok(out);
+            return Ok(Vec::new());
         }
+        let bytes = rows
+            .checked_mul(self.width)
+            .and_then(|n| n.checked_mul(size_of::<f32>()))
+            .filter(|&bytes| bytes <= MAX_WINDOW_BYTES)
+            .ok_or_else(|| {
+                format!(
+                    "{}: Float32 window ({} columns by {rows} rows) exceeds {MAX_WINDOW_BYTES} bytes",
+                    self.origin, self.width
+                )
+            })?;
+        let len = bytes / size_of::<f32>();
+        let mut out = Vec::new();
+        out.try_reserve_exact(len)
+            .map_err(|e| format!("{}: cannot allocate {bytes}-byte window: {e}", self.origin))?;
+        out.resize(len, 0.0f32);
+
         let across = self.width.div_ceil(self.chunk_width);
-        for chunk_row in row0 / self.chunk_height..=(row0 + rows - 1) / self.chunk_height {
+        for chunk_row in row0 / self.chunk_height..=(end - 1) / self.chunk_height {
             let top = chunk_row * self.chunk_height;
             // A tile always holds full chunk rows; the last strip holds only the image's rows.
             let held = if self.tiled {
@@ -159,7 +179,7 @@ impl<R: Read + Seek> Raster<R> {
                 let values = self.chunk(chunk_row * across + chunk_col, held)?;
                 let left = chunk_col * self.chunk_width;
                 let used = self.chunk_width.min(self.width - left);
-                for r in top.max(row0)..(top + held).min(row0 + rows) {
+                for r in top.max(row0)..top.saturating_add(held).min(end) {
                     let src = (r - top) * self.chunk_width;
                     let dst = (r - row0) * self.width + left;
                     out[dst..dst + used].copy_from_slice(&values[src..src + used]);
@@ -327,7 +347,19 @@ mod tests {
         assert_eq!(r.nodata, Some(-9.0));
         assert_eq!(r.window(1, 3).unwrap(), values[3..12]);
         assert_eq!(r.window(4, 1).unwrap(), values[12..15]);
+        assert!(r.window(5, 0).unwrap().is_empty());
         assert!(r.window(4, 2).is_err());
+        assert!(r.window(usize::MAX, 1).unwrap_err().contains("overflows"));
+    }
+
+    #[test]
+    fn oversized_windows_are_rejected() {
+        let mut r = from_bytes(striped(1, 1, &[0.0]), "wide.tif").unwrap();
+        for width in [MAX_WINDOW_BYTES / size_of::<f32>() + 1, usize::MAX] {
+            r.width = width;
+            let err = r.window(0, 1).unwrap_err();
+            assert!(err.contains("wide.tif: Float32 window") && err.contains("exceeds"));
+        }
     }
 
     /// The bytes of one row of float32 values under the floating point predictor.
