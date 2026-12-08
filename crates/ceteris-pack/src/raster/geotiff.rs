@@ -1,15 +1,14 @@
 //! Single-band Float32 GeoTIFF read by row windows, georeferenced as GDAL reads it: the affine
 //! transform from ModelTransformation or from ModelTiepoint and ModelPixelScale, nodata from the
 //! GDAL_NODATA tag. Chunks (tiles or strips) are uncompressed, LZW or deflate, without predictor
-//! or with the floating point predictor. Encoded chunks are subject to the TIFF decoder's
-//! default intermediate buffer limit.
+//! or with the floating point predictor.
 
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use tiff::TiffError;
-use tiff::decoder::{ChunkType, Decoder, Limits};
+use tiff::decoder::{ChunkType, Decoder};
 use tiff::tags::{ByteOrder, Tag};
 
 /// GTRasterTypeGeoKey, and its value for rasters whose tiepoints mark pixel centres.
@@ -185,14 +184,8 @@ impl<R: Read + Seek> Raster<R> {
         {
             return Err(fail(&"encoded chunk extends past the end of the TIFF"));
         }
-        // Reading directly from the stream bypasses the TIFF decoder's chunk limit.
-        let limit = Limits::default().intermediate_buffer_size;
+        // The end-of-file check above bounds the allocation by the file size.
         let length = usize::try_from(length).map_err(|e| fail(&e))?;
-        if length > limit {
-            return Err(fail(&format!(
-                "encoded chunk is {length} bytes, exceeding the {limit}-byte limit"
-            )));
-        }
         let mut encoded = Vec::new();
         encoded.try_reserve_exact(length).map_err(|e| fail(&e))?;
         encoded.resize(length, 0);
