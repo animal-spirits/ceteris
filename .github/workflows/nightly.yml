@@ -103,8 +103,10 @@ jobs:
             const open = await github.paginate(github.rest.issues.listForRepo, {
               ...context.repo, state: 'open', labels: 'ci',
             });
-            if (open.some(i => i.title === title)) return;
-            await github.rest.issues.create({
-              ...context.repo, title, labels: ['ci'],
-              body: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-            });
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const same = open.find(i => i.title === title);
+            if (same) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: same.number, body: run });
+              return;
+            }
+            await github.rest.issues.create({ ...context.repo, title, labels: ['ci'], body: run });
