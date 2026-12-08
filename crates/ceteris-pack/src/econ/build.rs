@@ -313,6 +313,7 @@ fn goods_columns(
 pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, String> {
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let geo = read_geography(pack)?;
+    let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len())?;
     let country = geo.country.clone();
     let admin0 = cache.join(ADMIN0);
 
@@ -320,19 +321,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     let obs = load_observed(cache, &admin0)?;
     let countries: Vec<(String, String)> = codes.iter().cloned().zip(sovereign).collect();
     let labour = people::country_labour(&countries, &obs, &iso)?;
-    let mut owner = CellOwner::read(&pack.join("cells.arrow"))?;
     let raw = province_population(
         &mut geotiff::open(&cache.join(WORLDPOP))?,
         &mut owner,
         BLOCK_ROWS,
     )?;
-    if raw.len() != country.len() {
-        return Err(format!(
-            "cells.arrow names {} provinces, provinces.arrow has {}",
-            raw.len(),
-            country.len()
-        ));
-    }
     let mut worldpop: BTreeMap<String, f64> = BTreeMap::new();
     for (c, p) in country.iter().zip(&raw) {
         *worldpop.entry(c.clone()).or_insert(0.0) += p;

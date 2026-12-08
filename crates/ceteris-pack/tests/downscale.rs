@@ -502,6 +502,7 @@ fn owner(points: &[(f64, f64)]) -> CellOwner {
             .iter()
             .enumerate()
             .map(|(k, (lat, lon))| (cell(*lat, *lon), k as u32)),
+        points.len(),
     )
     .unwrap()
 }
@@ -705,7 +706,7 @@ fn real() -> Option<&'static Real> {
             .collect();
         let labour = country_labour(&pairs, &obs, &iso).unwrap();
         let geo = read_geography(&pack).unwrap();
-        let mut owner = CellOwner::read(&pack.join("cells.arrow")).unwrap();
+        let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len()).unwrap();
         let raw = province_population(
             &mut geotiff::open(&cache.join(WORLDPOP)).unwrap(),
             &mut owner,
