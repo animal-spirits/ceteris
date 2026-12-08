@@ -2,7 +2,7 @@
 //! of the trade kernel's gateway-pair sum, fitted to the data's share by a Bernoulli
 //! quasi-likelihood for fractional data (Papke and Wooldridge 1996).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ceteris_pack::econ::goods::hs_goods;
@@ -272,6 +272,7 @@ pub fn us_imports(
 
     let mut cells: BTreeMap<(usize, usize), (f64, f64)> = BTreeMap::new();
     let mut notes = Notes::default();
+    let mut unmatched_codes = BTreeSet::new();
     for i in 0..hs10.len() {
         let (t, a) = (total[i], air[i]);
         if t.is_nan() || t <= 0.0 {
@@ -283,9 +284,7 @@ pub fn us_imports(
         let origin = iso2.get(&cty[i]).and_then(|c| by_iso2.get(c)).copied();
         let Some(origin) = origin.filter(|&o| o != us) else {
             notes.unmatched_country += t;
-            if !notes.unmatched_codes.contains(&cty[i]) {
-                notes.unmatched_codes.push(cty[i].clone());
-            }
+            unmatched_codes.insert(&cty[i]);
             continue;
         };
         let Some(&good) = good_of.get(&((hs10[i] / 1e4).floor() as i64)) else {
@@ -300,7 +299,7 @@ pub fn us_imports(
         c.0 += a;
         c.1 += t;
     }
-    notes.unmatched_codes.sort();
+    notes.unmatched_codes = unmatched_codes.into_iter().cloned().collect();
     let obs = cells
         .into_iter()
         .map(|((origin, good), (air, total))| Obs {
