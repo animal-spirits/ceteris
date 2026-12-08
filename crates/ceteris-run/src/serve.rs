@@ -205,7 +205,8 @@ impl Server {
                     .by_ref()
                     .take(MAX_UNAUTHENTICATED_LINE)
                     .read_line(&mut line)?;
-                if n == 0 || !line.ends_with('\n') {
+                // A line without a newline is a request ended by EOF, unless it hit the cap.
+                if n == 0 || (n as u64 == MAX_UNAUTHENTICATED_LINE && !line.ends_with('\n')) {
                     return Ok(());
                 }
                 // Processing already buffered input must also respect the deadline.
@@ -353,6 +354,24 @@ mod tests {
         let line = vec![b' '; MAX_UNAUTHENTICATED_LINE as usize];
         client.write_all(&line).unwrap();
         assert_eq!(client.read(&mut [0]).unwrap(), 0);
+    }
+
+    #[test]
+    fn request_ended_by_eof_without_newline_gets_a_reply() {
+        let dir = tempfile::tempdir().unwrap();
+        let (addr, _) = start(dir.path());
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream
+            .write_all(br#"{"id":1,"token":"secret","method":"scenario.branches"}"#)
+            .unwrap();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["result"], json!(["main"]));
     }
 
     #[test]
