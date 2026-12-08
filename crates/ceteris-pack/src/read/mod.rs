@@ -19,7 +19,7 @@ pub mod xlsx;
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufReader, ErrorKind, Read};
+use std::io::{self, BufReader, ErrorKind, Read};
 use std::path::Path;
 
 use csv::StringRecord;
@@ -145,10 +145,72 @@ pub fn read_member_with_limit(
     })
 }
 
+/// A record budget with room for ICIO's roughly 4,600 columns, even at dozens of bytes per
+/// column. Count raw CSV bytes, including quotes, delimiters and skipped blank lines.
+const MAX_RECORD_BYTES: u64 = 256 * 1024;
+
+struct CsvInput<R> {
+    inner: R,
+    limits: Option<CsvLimits>,
+}
+
+struct CsvLimits {
+    bytes_read: u64,
+    max_input: u64,
+    max_record: u64,
+    record_end: u64,
+}
+
+impl<R: Read> Read for CsvInput<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let Some(limits) = &mut self.limits else {
+            return self.inner.read(buf);
+        };
+        let end = limits.max_input.min(limits.record_end);
+        let remaining = end - limits.bytes_read;
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if remaining == 0 {
+            // Distinguish EOF at the boundary from an overrun. Never give the parser
+            // the probe byte or make an overrun look like the end of a valid CSV.
+            if self.inner.read(&mut [0])? == 0 {
+                return Ok(0);
+            }
+            let (kind, limit) = if end == limits.max_input {
+                ("expanded CSV", limits.max_input)
+            } else {
+                ("CSV record", limits.max_record)
+            };
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{kind} exceeds {limit} bytes"),
+            ));
+        }
+        let len = remaining.min(buf.len() as u64) as usize;
+        let n = self.inner.read(&mut buf[..len])?;
+        limits.bytes_read += n as u64;
+        Ok(n)
+    }
+}
+
+fn read_csv_record<R: Read>(
+    reader: &mut csv::Reader<CsvInput<R>>,
+    row: &mut StringRecord,
+) -> csv::Result<bool> {
+    // csv reports consumed bytes, while Read may be ahead because of buffering.
+    // Base the next budget on the consumed offset so read-ahead counts towards it.
+    let start = reader.position().byte();
+    if let Some(limits) = &mut reader.get_mut().limits {
+        limits.record_end = start.saturating_add(limits.max_record);
+    }
+    reader.read_record(row)
+}
+
 /// A CSV file read as Python's `csv.DictReader` reads it: a header row naming the columns (the
 /// last of a repeated name wins), rows of any length, a missing cell read as empty.
 pub(crate) struct Csv<R: Read> {
-    reader: csv::Reader<R>,
+    reader: csv::Reader<CsvInput<R>>,
     header: Vec<String>,
     columns: BTreeMap<String, usize>,
     origin: String,
@@ -160,15 +222,50 @@ impl<R: Read> Csv<R> {
     }
 
     pub fn new_delimited(input: R, origin: &Path, delimiter: u8) -> Result<Self, String> {
+        Self::open(
+            CsvInput {
+                inner: input,
+                limits: None,
+            },
+            origin,
+            delimiter,
+        )
+    }
+
+    pub fn new_bounded(input: R, origin: &Path, max_input: u64) -> Result<Self, String> {
+        Self::with_limits(input, origin, max_input, MAX_RECORD_BYTES)
+    }
+
+    fn with_limits(
+        input: R,
+        origin: &Path,
+        max_input: u64,
+        max_record: u64,
+    ) -> Result<Self, String> {
+        let limits = CsvLimits {
+            bytes_read: 0,
+            max_input,
+            max_record,
+            record_end: 0,
+        };
+        Self::open(
+            CsvInput {
+                inner: input,
+                limits: Some(limits),
+            },
+            origin,
+            b',',
+        )
+    }
+
+    fn open(input: CsvInput<R>, origin: &Path, delimiter: u8) -> Result<Self, String> {
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(delimiter)
             .has_headers(false)
             .flexible(true)
             .from_reader(input);
         let mut header = StringRecord::new();
-        reader
-            .read_record(&mut header)
-            .map_err(|e| err(origin, e))?;
+        read_csv_record(&mut reader, &mut header).map_err(|e| err(origin, e))?;
         let header: Vec<String> = header
             .iter()
             .enumerate()
@@ -209,9 +306,7 @@ impl<R: Read> Csv<R> {
 
     /// Reads the next row into `row`; false at the end.
     pub fn next(&mut self, row: &mut StringRecord) -> Result<bool, String> {
-        self.reader
-            .read_record(row)
-            .map_err(|e| format!("{}: {e}", self.origin))
+        read_csv_record(&mut self.reader, row).map_err(|e| format!("{}: {e}", self.origin))
     }
 }
 
@@ -289,6 +384,34 @@ mod tests {
         assert_eq!(nearest_year(&s, 2000, 5), Some(2.0));
         let s: ByYear = [(2010, 3.0)].into();
         assert_eq!(nearest_year(&s, 2000, 5), None);
+    }
+
+    #[test]
+    fn bounded_csv_counts_quoted_newlines_and_read_ahead() {
+        let path = Path::new("input.csv");
+        let mut row = StringRecord::new();
+        let text = b"a,b\n1,\"x\ny\"\n2,z";
+        let mut csv = Csv::with_limits(&text[..], path, text.len() as u64, 8).unwrap();
+        assert!(csv.next(&mut row).unwrap());
+        assert_eq!(row.get(1), Some("x\ny"));
+        assert!(csv.next(&mut row).unwrap());
+        assert_eq!(row.get(1), Some("z"));
+        assert!(!csv.next(&mut row).unwrap());
+
+        let mut csv = Csv::with_limits(&text[..], path, 64, 7).unwrap();
+        let error = csv.next(&mut row).unwrap_err();
+        assert!(error.contains("CSV record exceeds 7 bytes"), "{error}");
+    }
+
+    #[test]
+    fn bounded_csv_rejects_input_over_budget_after_complete_rows() {
+        let text = b"a\n1\n2\n3\n";
+        let mut csv = Csv::with_limits(&text[..], Path::new("input.csv"), 6, 4).unwrap();
+        let mut row = StringRecord::new();
+        assert!(csv.next(&mut row).unwrap());
+        assert!(csv.next(&mut row).unwrap());
+        let error = csv.next(&mut row).unwrap_err();
+        assert!(error.contains("expanded CSV exceeds 6 bytes"), "{error}");
     }
 
     #[test]
