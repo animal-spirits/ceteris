@@ -210,6 +210,62 @@ fn xlsx_sheet_reads_numbers_and_shared_strings() {
     );
 }
 
+#[test]
+fn xlsx_indexed_rows_keep_absolute_positions_and_gaps() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_xlsx(
+        &dir.path().join("rows.xlsx"),
+        &["label"],
+        &[
+            ("Info", ""),
+            (
+                "Data",
+                r#"<row r="4"><c r="B4"><v>3</v></c><c r="D4" t="e"><v>#REF!</v></c><c r="B4"><v>7</v></c></row>
+                <row r="2"><c r="C2" t="s"><v>0</v></c></row>"#,
+            ),
+        ],
+    );
+    let mut rows = Vec::new();
+    xlsx::each_row_in(&path, 1, |row| {
+        rows.push(row);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            vec![],
+            vec![None, None, Some(Cell::Text("label".into())), None],
+            vec![None; 4],
+            vec![None, Some(Cell::Number(7.0)), None, None],
+        ]
+    );
+}
+
+#[test]
+fn xlsx_rejects_positions_outside_the_row_budget_before_callbacks() {
+    let dir = tempfile::tempdir().unwrap();
+    // One populated cell: its position would require too much row padding under the budget.
+    let path = write_xlsx(
+        &dir.path().join("offset.xlsx"),
+        &[],
+        &[(
+            "Data",
+            r#"<row r="10000"><c r="ALL10000"><v>1</v></c></row>"#,
+        )],
+    );
+    let mut called = false;
+    let error = xlsx::each_row(&path, |_| {
+        called = true;
+        Ok(())
+    })
+    .unwrap_err();
+    assert!(!called);
+    assert!(error.contains("cell budget"), "{error}");
+    let error = xlsx::sheet(&path, "Data").err().unwrap();
+    assert!(error.contains("Data: worksheet exceeds"), "{error}");
+}
+
 /// The cell semantics of the Python reader (`people._xlsx_sheet`): dates stay serial numbers,
 /// whole numbers stay floats, booleans read as 1 and 0, formula text and shared strings as
 /// text, errors and empty cells are left out, numeric headers are named by their Python `str`
