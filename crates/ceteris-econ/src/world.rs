@@ -16,7 +16,7 @@ use ceteris_core::real::{BalanceTangents, GoodsTangents, Real, Seeds};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
-use ceteris_core::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
+use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
 use ceteris_core::timing;
 use ceteris_trade::source::{INTERMEDIATE, arrivals, dispatch, source_weighted};
 use ceteris_trade::{
@@ -3762,7 +3762,7 @@ impl State for EconWorld {
             self.trade.anchor.is_some(),
             self.trade.re_storage.is_some(),
         )?;
-        let ledger = Ledger::decode(d)?;
+        let ledger = Ledger::decode_with_goods(d, ng)?;
         let mut markets = Markets::decode(d, &self.inputs.goods)?;
         // the policies are the restoring world's, built from the same parameters (ADR 0539)
         if let Some(re) = &self.markets.re {
