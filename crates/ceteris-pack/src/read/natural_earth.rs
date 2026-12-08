@@ -8,7 +8,10 @@ use geo::{
     BoundingRect, Coord, Geometry, LineString, MultiLineString, MultiPolygon, Point, Polygon, Rect,
 };
 
-use super::{err, int, read_member};
+use super::{err, int, read_member_with_limit};
+
+// The pinned admin-1 DBF and shapefile are about 15 and 21 MB.
+const NATURAL_EARTH_MEMBER_MAX: usize = 64 * 1024 * 1024;
 
 pub const ADMIN0: &str = "ne_10m_admin_0_countries.zip";
 pub const ADMIN1: &str = "ne_10m_admin_1_states_provinces.zip";
@@ -36,7 +39,11 @@ pub struct Dbf {
 impl Dbf {
     /// The `.dbf` member of the zipped shapefile at `path`.
     pub fn from_zip(path: &Path) -> Result<Dbf, String> {
-        let bytes = read_member(path, |n| n.to_ascii_lowercase().ends_with(".dbf"))?;
+        let bytes = read_member_with_limit(
+            path,
+            |n| n.to_ascii_lowercase().ends_with(".dbf"),
+            NATURAL_EARTH_MEMBER_MAX,
+        )?;
         Dbf::parse(&bytes).map_err(|e| err(path, e))
     }
 
@@ -235,7 +242,11 @@ pub fn us_states(admin1: &Path) -> Result<BTreeMap<String, String>, String> {
 /// a null shape), as GDAL's shapefile driver reads them: points, lines (a MultiLineString when
 /// a record has more than one part) and polygons.
 pub fn shapes_from_zip(path: &Path) -> Result<Vec<Option<Geometry>>, String> {
-    let bytes = read_member(path, |n| n.to_ascii_lowercase().ends_with(".shp"))?;
+    let bytes = read_member_with_limit(
+        path,
+        |n| n.to_ascii_lowercase().ends_with(".shp"),
+        NATURAL_EARTH_MEMBER_MAX,
+    )?;
     parse_shapes(&bytes).map_err(|e| err(path, e))
 }
 
