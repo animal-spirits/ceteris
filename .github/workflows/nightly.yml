@@ -43,6 +43,8 @@ jobs:
       - run: cargo run --release --bin ceteris -- pack check-sources --profile research
       - run: scripts/check_deny.sh
 
+  # The small pack's steps in two jobs (#1055): gate item 6 alone takes about 54 minutes on 4
+  # threads, after a calibration of about 21.
   small-pack:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -54,6 +56,8 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs"
+        env:
+          PACK_CI_PART: gate
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -61,10 +65,30 @@ jobs:
           path: pack-ci-logs
           retention-days: 14
 
+  small-pack-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs"
+        env:
+          PACK_CI_PART: reference
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-pack-ci-reference-logs
+          path: pack-ci-logs
+          retention-days: 14
+
   # Failures file one issue per day, so they notify the owner and stay on the board.
   report:
     if: failure()
-    needs: [gates, small-pack]
+    needs: [gates, small-pack, small-pack-reference]
     runs-on: ubuntu-latest
     permissions:
       issues: write
