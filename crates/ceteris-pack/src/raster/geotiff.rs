@@ -203,8 +203,19 @@ impl<R: Read + Seek> Raster<R> {
         else {
             return Err(fail(&"missing from the chunk offsets"));
         };
-        let mut encoded = vec![0u8; usize::try_from(length).map_err(|e| fail(&e))?];
         let reader = self.decoder.inner();
+        let reader_len = reader.seek(SeekFrom::End(0)).map_err(|e| fail(&e))?;
+        if offset
+            .checked_add(length)
+            .is_none_or(|end| end > reader_len)
+        {
+            return Err(fail(&"encoded chunk extends past the end of the TIFF"));
+        }
+        // The end-of-file check above bounds the allocation by the file size.
+        let length = usize::try_from(length).map_err(|e| fail(&e))?;
+        let mut encoded = Vec::new();
+        encoded.try_reserve_exact(length).map_err(|e| fail(&e))?;
+        encoded.resize(length, 0);
         reader
             .seek(SeekFrom::Start(offset))
             .and_then(|_| reader.read_exact(&mut encoded))
@@ -388,6 +399,20 @@ mod tests {
             let err = r.window(0, 1).unwrap_err();
             assert!(err.contains("wide.tif: Float32 window") && err.contains("exceeds"));
         }
+    }
+
+    #[test]
+    fn window_rejects_a_chunk_past_the_end_of_a_truncated_file() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(&striped(3, 5, &[0.0; 15])).unwrap();
+        let mut raster = open(file.path()).unwrap();
+        file.as_file().set_len(raster.offsets[0]).unwrap();
+
+        let err = raster.window(0, 1).unwrap_err();
+        assert!(
+            err.ends_with("chunk 0: encoded chunk extends past the end of the TIFF"),
+            "{err}"
+        );
     }
 
     /// The bytes of one row of float32 values under the floating point predictor.
