@@ -644,6 +644,49 @@ fn ceteris_err(args: &[&str]) -> (bool, String) {
 }
 
 #[test]
+fn fetch_replays_the_last_branch_matching_a_shared_run_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("scenario.toml");
+    let f = file.to_str().unwrap();
+    let s = ceteris_run::commands::new_scenario(ceteris_run::FIXTURE_PACK, &ENGINE, vec![1, 2, 1]);
+    let s = ceteris_run::commands::fork(&s, "main", 1, "first").unwrap();
+    let s = ceteris_run::commands::fork(&s, "main", 1, "last").unwrap();
+    std::fs::write(&file, s.to_toml()).unwrap();
+    let (ok, shared) = ceteris(&["share", f, "--branch", "first", "--seed", "1"]);
+    assert!(ok);
+    let (ok, fetched) = ceteris(&[
+        "fetch",
+        shared.trim(),
+        "--scenario",
+        f,
+        "--ticks",
+        "1",
+        "--fixture",
+    ]);
+    assert!(ok);
+    let out = dir.path().join("out");
+    let (ok, direct) = ceteris(&[
+        "run",
+        f,
+        "--branch",
+        "last",
+        "--seed",
+        "1",
+        "--ticks",
+        "1",
+        "--fixture",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert!(ok);
+    let (_, state_hash) = direct.trim().rsplit_once(" state ").unwrap();
+    assert_eq!(
+        fetched.trim(),
+        format!("last seed 1 tick 1 state {state_hash}")
+    );
+}
+
+#[test]
 fn running_verbs_refuse_a_scenario_from_another_build() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out");

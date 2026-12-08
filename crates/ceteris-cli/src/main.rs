@@ -1889,18 +1889,11 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let mut found = None;
-    for b in &scenario.branches {
-        for &seed in &scenario.seeds {
-            if ceteris_run::commands::share(&scenario, &b.id, seed).map_err(|e| e.to_string())?
-                == *hash
-            {
-                found = Some((b.id.clone(), seed));
-            }
-        }
-    }
-    let (branch, seed) = found.ok_or("no branch and seed of the scenario has that run hash")?;
-    let m = scenario_member(&scenario, &branch, seed, ticks, &source)?;
+    let (branch, seed) = scenario
+        .find_run(hash)
+        .map_err(|e| e.to_string())?
+        .ok_or("no branch and seed of the scenario has that run hash")?;
+    let m = scenario_member(&scenario, branch, seed, ticks, &source)?;
     println!(
         "{branch} seed {seed} tick {ticks} state {}",
         hex(&m.state_hash)
