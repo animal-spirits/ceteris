@@ -165,8 +165,8 @@ pub struct Stats {
 
 /// Writes the fill buffers of `geoms`, one feature each, to `path`.
 ///
-/// Coordinates must be in geographic degrees. Invalid coordinates or meshes exceeding
-/// the fill limits are rejected before writing the file.
+/// Coordinates are geographic degrees. Non-finite coordinates or meshes exceeding the fill
+/// limits are rejected before writing the file.
 pub fn write(path: &Path, geoms: &[MultiPolygon]) -> Result<Stats, String> {
     write_bounded(path, geoms, MAX_FILL_ELEMENTS)
 }
@@ -179,12 +179,9 @@ fn write_bounded(path: &Path, geoms: &[MultiPolygon], limit: usize) -> Result<St
             let vertex_limit = limit - xy.len();
             let mut projected_vertices = 0;
             for ring in std::iter::once(poly.exterior()).chain(poly.interiors()) {
-                if ring
-                    .0
-                    .iter()
-                    .any(|c| !(-180.0..=180.0).contains(&c.x) || !(-90.0..=90.0).contains(&c.y))
-                {
-                    return Err(fail("coordinate outside finite longitude/latitude bounds"));
+                // GEOS output may sit a hair past ±180, as main accepts; reject only NaN and inf.
+                if ring.0.iter().any(|c| !c.x.is_finite() || !c.y.is_finite()) {
+                    return Err(fail("non-finite coordinate"));
                 }
                 let open_len = ring.0.len().saturating_sub(1);
                 if open_len >= 3 {
@@ -377,18 +374,15 @@ mod tests {
     }
 
     #[test]
-    fn invalid_coordinates_in_exteriors_and_holes_leave_the_file_untouched() {
+    fn non_finite_coordinates_in_exteriors_and_holes_leave_the_file_untouched() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("invalid.fill");
         std::fs::write(&path, b"existing").unwrap();
         let exterior = square(-10.0, -10.0, 10.0, 10.0);
         for [x, y] in [
-            [181.0, 0.0],
-            [-181.0, 0.0],
-            [0.0, 91.0],
-            [0.0, -91.0],
             [f64::NAN, 0.0],
             [0.0, f64::INFINITY],
+            [f64::NEG_INFINITY, 0.0],
         ] {
             let ring = LineString::from(vec![(1.0, 1.0), (2.0, 1.0), (x, y), (1.0, 1.0)]);
             for poly in [
@@ -396,7 +390,7 @@ mod tests {
                 Polygon::new(exterior.exterior().clone(), vec![ring]),
             ] {
                 let err = write(&path, &[MultiPolygon(vec![poly])]).unwrap_err();
-                assert!(err.contains("longitude/latitude"), "{err}");
+                assert!(err.contains("non-finite coordinate"), "{err}");
             }
         }
         assert_eq!(std::fs::read(&path).unwrap(), b"existing");
