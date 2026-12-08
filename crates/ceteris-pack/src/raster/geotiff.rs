@@ -192,6 +192,13 @@ impl<R: Read + Seek> Raster<R> {
     /// The values of chunk `index`, `rows` full chunk rows.
     fn chunk(&mut self, index: usize, rows: usize) -> Result<Vec<f32>, String> {
         let fail = |e: &dyn std::fmt::Display| format!("{} chunk {index}: {e}", self.origin);
+        let row_bytes = self
+            .chunk_width
+            .checked_mul(4)
+            .ok_or_else(|| fail(&"chunk row byte count overflow"))?;
+        let expected = rows
+            .checked_mul(row_bytes)
+            .ok_or_else(|| fail(&"chunk byte count overflow"))?;
         let (Some(&offset), Some(&length)) = (self.offsets.get(index), self.lengths.get(index))
         else {
             return Err(fail(&"missing from the chunk offsets"));
@@ -202,18 +209,14 @@ impl<R: Read + Seek> Raster<R> {
             .seek(SeekFrom::Start(offset))
             .and_then(|_| reader.read_exact(&mut encoded))
             .map_err(|e| fail(&e))?;
-        let mut bytes = decode(self.compression, encoded).map_err(|e| fail(&e))?;
-        let n = rows * self.chunk_width;
-        if bytes.len() < 4 * n {
-            return Err(fail(&format!("{} bytes, {} expected", bytes.len(), 4 * n)));
-        }
+        let mut bytes = decode(self.compression, encoded, expected).map_err(|e| fail(&e))?;
         if self.float_predictor {
-            return Ok(bytes[..4 * n]
-                .chunks_exact_mut(4 * self.chunk_width)
+            return Ok(bytes
+                .chunks_exact_mut(row_bytes)
                 .flat_map(undo_float_predictor)
                 .collect());
         }
-        Ok(bytes[..4 * n]
+        Ok(bytes
             .as_chunks::<4>()
             .0
             .iter()
@@ -230,26 +233,51 @@ impl<R: Read + Seek> Raster<R> {
 
 /// The decompressed bytes of one chunk. An LZW chunk may end without its end-of-information code,
 /// as libtiff accepts.
-fn decode(compression: Compression, encoded: Vec<u8>) -> Result<Vec<u8>, String> {
-    match compression {
-        Compression::None => Ok(encoded),
+fn decode(
+    compression: Compression,
+    mut encoded: Vec<u8>,
+    expected: usize,
+) -> Result<Vec<u8>, String> {
+    // Output past `expected` is dropped, as libtiff does; only a short chunk is an error.
+    let limit = expected;
+    let bytes = match compression {
+        Compression::None => {
+            encoded.truncate(expected);
+            encoded
+        }
         Compression::Lzw => {
+            use weezl::LzwStatus;
+
+            let mut decoder =
+                weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8);
+            let mut input = encoded.as_slice();
             let mut out = Vec::new();
-            weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
-                .into_vec(&mut out)
-                .decode(&encoded)
-                .status
-                .map_err(|e| e.to_string())?;
-            Ok(out)
+            while out.len() < limit {
+                let start = out.len();
+                out.resize(start + (limit - start).min(4096), 0);
+                let decoded = decoder.decode_bytes(input, &mut out[start..]);
+                input = &input[decoded.consumed_in..];
+                out.truncate(start + decoded.consumed_out);
+                match decoded.status.map_err(|e| e.to_string())? {
+                    LzwStatus::Ok => {}
+                    LzwStatus::Done | LzwStatus::NoProgress => break,
+                }
+            }
+            out
         }
         Compression::Deflate => {
             let mut out = Vec::new();
             flate2::read::ZlibDecoder::new(&encoded[..])
+                .take(limit as u64)
                 .read_to_end(&mut out)
                 .map_err(|e| e.to_string())?;
-            Ok(out)
+            out
         }
+    };
+    if bytes.len() < expected {
+        return Err(format!("{} bytes, {expected} expected", bytes.len()));
     }
+    Ok(bytes)
 }
 
 /// The float32 values of one row stored with the floating point predictor (Adobe Photoshop TIFF
@@ -623,12 +651,30 @@ mod tests {
         let lzw = weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
             .encode(&raw)
             .unwrap();
-        assert_eq!(decode(Compression::Lzw, lzw).unwrap(), raw);
         let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
         zlib.write_all(&raw).unwrap();
-        assert_eq!(
-            decode(Compression::Deflate, zlib.finish().unwrap()).unwrap(),
-            raw
-        );
+        let deflate = zlib.finish().unwrap();
+        for (compression, encoded) in [(Compression::Lzw, lzw), (Compression::Deflate, deflate)] {
+            assert_eq!(
+                decode(compression, encoded.clone(), raw.len()).unwrap(),
+                raw
+            );
+            assert_eq!(
+                decode(compression, encoded.clone(), raw.len() + 4).unwrap_err(),
+                "16384 bytes, 16388 expected"
+            );
+            assert_eq!(decode(compression, encoded, 4).unwrap(), raw[..4].to_vec());
+        }
+    }
+
+    #[test]
+    fn lzw_chunk_without_end_code_still_decodes() {
+        let raw = [1, 2, 3, 4];
+        let mut encoded = weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+            .encode(&raw)
+            .unwrap();
+        // Removing the final byte leaves the clear code and all four literals intact.
+        encoded.pop();
+        assert_eq!(decode(Compression::Lzw, encoded, raw.len()).unwrap(), raw);
     }
 }
