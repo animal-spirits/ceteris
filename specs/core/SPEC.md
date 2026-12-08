@@ -134,19 +134,9 @@ account's kind and its balance as `i64` or `i128`). A snapshot of another format
 the hash, so identical states share one blob. `Sim::seek(t)` restores the nearest
 snapshot at or before `t` and replays. See ADR 0002 for why this is not Arrow yet.
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:8539edc8806a16c498d7a18a9b7a7727d7ff4b76ec3acaba0311af07cc6c93fe -->
-
-The live world restores its state through `State::restore`. Static inputs such as data and
-kernels can stay in a shared `Arc`; only their digest needs to be in the snapshot.
-
-A world with a known goods count rejects a ledger whose count differs from that dimension.
-A standalone ledger decoder validates the account and holdings columns before allocating
-per-good scratch buffers. If there are no accounts to substantiate the goods count and no
-trusted dimension was supplied, it limits those three buffers to 1 MiB in total.
-
-<!-- /coderabbit-ai-generated:v1 -->
+`State::restore` rebuilds a world from its encoding by calling the live world, so a
+world may keep static inputs (kernels, data) in an `Arc` outside the snapshot and
+encode only a digest of them; restore reuses the live handle.
 
 ## Invariants
 
