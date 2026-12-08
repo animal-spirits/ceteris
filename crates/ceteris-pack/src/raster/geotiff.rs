@@ -218,8 +218,8 @@ fn decode(
     mut encoded: Vec<u8>,
     expected: usize,
 ) -> Result<Vec<u8>, String> {
-    // One extra byte distinguishes excess output from a stream ending at the expected size.
-    let limit = expected.checked_add(1).ok_or("chunk byte count overflow")?;
+    // Output past `expected` is dropped, as libtiff does; only a short chunk is an error.
+    let limit = expected;
     let bytes = match compression {
         Compression::None => {
             encoded.truncate(expected);
@@ -254,11 +254,10 @@ fn decode(
             out
         }
     };
-    match bytes.len().cmp(&expected) {
-        std::cmp::Ordering::Less => Err(format!("{} bytes, {expected} expected", bytes.len())),
-        std::cmp::Ordering::Equal => Ok(bytes),
-        std::cmp::Ordering::Greater => Err(format!("decoded output exceeds {expected} bytes")),
+    if bytes.len() < expected {
+        return Err(format!("{} bytes, {expected} expected", bytes.len()));
     }
+    Ok(bytes)
 }
 
 /// The float32 values of one row stored with the floating point predictor (Adobe Photoshop TIFF
@@ -632,10 +631,7 @@ mod tests {
                 decode(compression, encoded.clone(), raw.len() + 4).unwrap_err(),
                 "16384 bytes, 16388 expected"
             );
-            assert_eq!(
-                decode(compression, encoded, 4).unwrap_err(),
-                "decoded output exceeds 4 bytes"
-            );
+            assert_eq!(decode(compression, encoded, 4).unwrap(), raw[..4].to_vec());
         }
     }
 
