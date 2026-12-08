@@ -230,24 +230,41 @@ pub fn parse_shapes(b: &[u8]) -> Result<Vec<Option<Geometry>>, String> {
     let count = |i: usize| usize::try_from(le32(i)).map_err(|_| "negative count".to_owned());
     let mut out = Vec::new();
     let mut at = 100;
-    while at + 8 <= b.len() {
+    while b.len().saturating_sub(at) >= 8 {
         let words = i32::from_be_bytes([b[at + 4], b[at + 5], b[at + 6], b[at + 7]]);
-        let len = 2 * usize::try_from(words).map_err(|_| "negative record length")?;
+        let len = usize::try_from(words)
+            .map_err(|_| "negative record length")?
+            .checked_mul(2)
+            .ok_or("invalid record length")?;
         let rec = at + 8;
-        if rec + len > b.len() || len < 4 {
+        if len < 4 || len > b.len() - rec {
             return Err("truncated shapefile record".into());
         }
         at = rec + len;
         let parts = || -> Result<Vec<LineString>, String> {
+            if len < 44 {
+                return Err("truncated multipart record".into());
+            }
             let (parts, points) = (count(rec + 36)?, count(rec + 40)?);
+            // Check against the remaining bytes before multiplying either count.
+            if parts > (len - 44) / 4 {
+                return Err("truncated part offsets".into());
+            }
             let xy = rec + 44 + 4 * parts;
-            if xy + 16 * points > at {
-                return Err("truncated record".into());
+            if points > (at - xy) / 16 {
+                return Err("truncated points".into());
             }
             let mut starts = (0..parts)
                 .map(|k| count(rec + 44 + 4 * k))
                 .collect::<Result<Vec<_>, _>>()?;
+            // The parts partition the points array. Validate all offsets before copying points.
+            if starts.first() != Some(&0) {
+                return Err("invalid first shapefile part offset".into());
+            }
             starts.push(points);
+            if starts.windows(2).any(|w| w[0] >= w[1]) {
+                return Err("invalid shapefile part offsets".into());
+            }
             Ok(starts
                 .windows(2)
                 .map(|w| {
@@ -263,7 +280,7 @@ pub fn parse_shapes(b: &[u8]) -> Result<Vec<Option<Geometry>>, String> {
         match le32(rec) {
             0 => out.push(None),
             1 => {
-                if rec + 20 > at {
+                if len < 20 {
                     return Err("truncated point record".into());
                 }
                 out.push(Some(Geometry::Point(Point::new(
