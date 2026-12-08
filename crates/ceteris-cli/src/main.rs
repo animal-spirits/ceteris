@@ -1734,7 +1734,8 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
 
 /// `serve --scenario FILE --tables DIR --token-file F [--port P]`: the read-only API on
 /// 127.0.0.1 (default port 7878). A missing token file is created with a random token (mode
-/// 0600). Runs until killed. `api schema` prints the tables.
+/// 0600). Runs until killed and closes new connections when all 32 handlers are busy.
+/// `api schema` prints the tables.
 fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
     use std::io::Read;
 
@@ -1791,9 +1792,18 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
         "listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    const MAX_CONNECTIONS: usize = 32;
+    let mut workers: Vec<std::thread::JoinHandle<_>> = Vec::with_capacity(MAX_CONNECTIONS);
     for stream in listener.incoming().flatten() {
+        workers.retain(|worker| !worker.is_finished());
+        if workers.len() == MAX_CONNECTIONS {
+            continue;
+        }
         let server = Arc::clone(&server);
-        std::thread::spawn(move || server.serve(stream));
+        // Failure to allocate a worker closes this connection without stopping the listener.
+        if let Ok(worker) = std::thread::Builder::new().spawn(move || server.serve(stream)) {
+            workers.push(worker);
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
