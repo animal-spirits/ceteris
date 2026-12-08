@@ -7,6 +7,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::ops::RangeInclusive;
 use std::path::Path;
+use std::sync::Arc;
 
 use csv::StringRecord;
 
@@ -43,6 +44,9 @@ pub fn goods_of(code: &str) -> Vec<usize> {
 /// Domestic- and foreign-owned value added of 2000 by good (million USD), per host economy
 /// (ISO3, `ROW` included).
 pub type Owned = BTreeMap<String, ([f64; N_GOODS], [f64; N_GOODS])>;
+
+/// Gross output by host and parent economy, with parent labels shared across hosts.
+pub type Parents = BTreeMap<String, BTreeMap<Arc<str>, f64>>;
 
 fn value(text: &str, origin: &str) -> Result<f64, String> {
     if text.is_empty() {
@@ -86,21 +90,21 @@ pub fn read_owned(path: &Path) -> Result<Owned, String> {
 }
 
 /// Gross output of 2000 in [`GOODS`] (mining once) owned abroad, by host and parent economy;
-/// a host's own column left out.
-pub fn read_parents(path: &Path) -> Result<BTreeMap<String, BTreeMap<String, f64>>, String> {
+/// a host's own column left out. Missing, empty and zero cells contribute nothing.
+pub fn read_parents(path: &Path) -> Result<Parents, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut csv = Csv::new(BufReader::new(file), path)?;
     let [year, cou, isic] = ["year", "cou", "isic"].map(|c| csv.col(c));
     let (year, cou, isic) = (year?, cou?, isic?);
-    let parents: Vec<(usize, String)> = csv
+    let parents: Vec<(usize, Arc<str>)> = csv
         .header
         .iter()
         .enumerate()
         .filter(|&(i, _)| i != year && i != cou && i != isic)
-        .map(|(i, name)| (i, name.clone()))
+        .map(|(i, name)| (i, Arc::from(name.as_str())))
         .collect();
     let origin = path.display().to_string();
-    let mut out: BTreeMap<String, BTreeMap<String, f64>> = BTreeMap::new();
+    let mut out = Parents::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
         if cell(&row, year) != YEAR.to_string() || goods_of(cell(&row, isic)).is_empty() {
@@ -108,8 +112,15 @@ pub fn read_parents(path: &Path) -> Result<BTreeMap<String, BTreeMap<String, f64
         }
         let host = cell(&row, cou);
         let by_parent = out.entry(host.to_owned()).or_default();
-        for (i, parent) in parents.iter().filter(|(_, p)| p.as_str() != host) {
-            *by_parent.entry(parent.clone()).or_insert(0.0) += value(cell(&row, *i), &origin)?;
+        // Columns are in header order. Stop at the end of a short row rather than
+        // visiting or retaining its omitted cells.
+        for (i, parent) in parents.iter().take_while(|(i, _)| *i < row.len()) {
+            if parent.as_ref() != host {
+                let v = value(cell(&row, *i), &origin)?;
+                if v != 0.0 {
+                    *by_parent.entry(Arc::clone(parent)).or_insert(0.0) += v;
+                }
+            }
         }
     }
     Ok(out)
@@ -118,6 +129,30 @@ pub fn read_parents(path: &Path) -> Result<BTreeMap<String, BTreeMap<String, f64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parents_share_labels_and_skip_cells_without_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(OUTPUT);
+        std::fs::write(
+            &path,
+            "year,cou,isic,USA,ROW,CAN\n\
+             2000,USA,B05T09,99,5,0\n\
+             2000,USA,C19,99,-2,\n\
+             2000,CAN,C19,,4\n\
+             2000,MEX,C19\n",
+        )
+        .unwrap();
+
+        let parents = read_parents(&path).unwrap();
+        assert!(parents["MEX"].is_empty());
+        assert_eq!(parents["USA"].len(), 1);
+        assert_eq!(parents["CAN"].len(), 1);
+        let (usa_parent, &usa_output) = parents["USA"].get_key_value(ROW).unwrap();
+        let (can_parent, &can_output) = parents["CAN"].get_key_value(ROW).unwrap();
+        assert_eq!((usa_output, can_output), (3.0, 4.0));
+        assert!(Arc::ptr_eq(usa_parent, can_parent));
+    }
 
     #[test]
     fn aamne_codes_map_to_goods() {
