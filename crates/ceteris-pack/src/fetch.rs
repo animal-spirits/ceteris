@@ -8,7 +8,6 @@
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -108,9 +107,7 @@ fn validate_name(name: &str) -> std::io::Result<()> {
 fn metadata(path: &Path, directory: bool) -> std::io::Result<Option<fs::Metadata>> {
     // Unlike metadata(), this sees dangling links and does not follow the last component.
     match fs::symlink_metadata(path) {
-        Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file() && m.nlink() == 1) => {
-            Ok(Some(m))
-        }
+        Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => Ok(Some(m)),
         Ok(_) => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             format!(
@@ -437,7 +434,11 @@ pub fn copy_into_cache(name: &str, source: &Path, cache: &Path) -> Result<PathBu
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    fs::copy(source, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // Copy beside the target, then rename: a hard-linked target is replaced, not written through.
+    let part = part_of(&path);
+    metadata(&part, false).map_err(|e| format!("{}: {e}", part.display()))?;
+    fs::copy(source, &part).map_err(|e| format!("{}: {e}", part.display()))?;
+    fs::rename(&part, &path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
 }
 

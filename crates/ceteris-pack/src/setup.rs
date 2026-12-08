@@ -155,13 +155,11 @@ pub fn run(
             continue;
         }
         let result = if r.entry.manual {
-            match from
-                .map(|d| fetch::checked_file(d, &r.entry.name))
-                .transpose()
-            {
-                Ok(Some((path, Some(_)))) => fetch::accept(&r.entry, &path, &cache).map(|_| ()),
-                Ok(_) => Err(manual_hint(&r.entry, &cache)),
-                Err(e) => Err(e.to_string()),
+            // `--from` is a read-only source the user chose; only the cache is checked for links.
+            let path = from.map(|d| d.join(&r.entry.name)).filter(|p| p.is_file());
+            match path {
+                Some(p) => fetch::accept(&r.entry, &p, &cache).map(|_| ()),
+                None => Err(manual_hint(&r.entry, &cache)),
             }
         } else {
             if let Status::Wrong { .. } = r.status {

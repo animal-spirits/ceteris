@@ -191,6 +191,7 @@ fn setup_and_fetch_reject_invalid_cache_names() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn setup_and_fetch_reject_linked_workspace_cache() {
     use std::os::unix::fs::symlink;
@@ -209,6 +210,7 @@ fn setup_and_fetch_reject_linked_workspace_cache() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn cache_operations_reject_links_in_entry_paths() {
     use std::os::unix::fs::symlink;
@@ -240,9 +242,9 @@ fn cache_operations_reject_links_in_entry_paths() {
     let cache = tempfile::tempdir().unwrap();
     let e = entry(format!("{DEAD}/file"), None);
     fs::hard_link(&source, cache.path().join(&e.name)).unwrap();
-    let error = fetch::accept(&e, &source, cache.path()).unwrap_err();
-    assert!(error.contains("without links"), "{error}");
+    fetch::accept(&e, &source, cache.path()).unwrap();
     assert_eq!(fs::read(&source).unwrap(), BODY);
+    assert_eq!(fs::read(cache.path().join(&e.name)).unwrap(), BODY);
 }
 
 #[test]
