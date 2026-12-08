@@ -45,30 +45,45 @@ impl Dbf {
         if b.len() < 32 {
             return Err("truncated dBASE header".into());
         }
-        let records = u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as usize;
+        let records = usize::try_from(u32::from_le_bytes([b[4], b[5], b[6], b[7]]))
+            .map_err(|_| "invalid dBASE record count")?;
         let (header, record) = (le16(8), le16(10));
+        let mut descriptors = b.get(32..header).ok_or("invalid dBASE header length")?;
+        // Every record starts with a deletion flag, even if there are no fields.
+        if record == 0 {
+            return Err("invalid dBASE record width".into());
+        }
+        let data = records
+            .checked_mul(record)
+            .and_then(|len| b[header..].get(..len))
+            .ok_or("truncated dBASE records")?;
         let mut fields = Vec::new();
-        let mut at = 32;
-        while at + 32 <= header && b[at] != 0x0d {
-            let name = &b[at..at + 11];
+        let mut remaining = record - 1;
+        while descriptors.first() != Some(&0x0d) {
+            let field = descriptors
+                .get(..32)
+                .ok_or("missing dBASE field descriptor terminator")?;
+            let width = usize::from(field[16]);
+            if width == 0 || width > remaining {
+                return Err("invalid dBASE field width".into());
+            }
+            remaining -= width;
+            let name = &field[..11];
             let name = &name[..name.iter().position(|&c| c == 0).unwrap_or(11)];
-            fields.push((
-                String::from_utf8_lossy(name).into_owned(),
-                usize::from(b[at + 16]),
-            ));
-            at += 32;
+            fields.push((String::from_utf8_lossy(name).into_owned(), width));
+            descriptors = &descriptors[32..];
         }
-        if header + records * record > b.len() {
-            return Err("truncated dBASE records".into());
-        }
-        let mut rows = Vec::with_capacity(records);
-        for r in 0..records {
-            let rec = &b[header + r * record..header + (r + 1) * record];
+        let mut rows = Vec::new();
+        for rec in data.chunks_exact(record) {
             if rec[0] == b'*' {
                 continue;
             }
+            rows.try_reserve(1)
+                .map_err(|e| format!("cannot reserve dBASE rows: {e}"))?;
             let mut offset = 1;
-            let mut row = Vec::with_capacity(fields.len());
+            let mut row = Vec::new();
+            row.try_reserve_exact(fields.len())
+                .map_err(|e| format!("cannot reserve dBASE fields: {e}"))?;
             for (name, width) in &fields {
                 let raw = &rec[offset..offset + width];
                 offset += width;
@@ -401,5 +416,51 @@ fn organize(rings: Vec<LineString>) -> Geometry {
         Geometry::Polygon(polygons.remove(0))
     } else {
         Geometry::MultiPolygon(MultiPolygon(polygons))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Dbf;
+
+    fn dbf() -> Vec<u8> {
+        let mut bytes = vec![0; 97];
+        bytes[0] = 3;
+        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        bytes[8..10].copy_from_slice(&97u16.to_le_bytes());
+        bytes[10..12].copy_from_slice(&8u16.to_le_bytes());
+        bytes[32..36].copy_from_slice(b"NAME");
+        bytes[43] = b'C';
+        bytes[48] = 4;
+        bytes[64..68].copy_from_slice(b"CODE");
+        bytes[75] = b'C';
+        bytes[80] = 3;
+        bytes[96] = 0x0d;
+        bytes.extend_from_slice(b" A\0x    *old OLD\x1a");
+        bytes
+    }
+
+    #[test]
+    fn dbf_preserves_text_and_skips_deleted_records() {
+        let dbf = Dbf::parse(&dbf()).unwrap();
+        assert_eq!(dbf.select(["CODE", "NAME"]).unwrap(), [[None, Some("A")]]);
+    }
+
+    #[test]
+    fn dbf_rejects_invalid_record_layouts() {
+        let valid = dbf();
+        for (offset, value, error) in [
+            (8, 31, "invalid dBASE header length"),
+            (8, 255, "invalid dBASE header length"),
+            (10, 0, "invalid dBASE record width"),
+            (4, 3, "truncated dBASE records"),
+            (80, 4, "invalid dBASE field width"),
+            (80, 0, "invalid dBASE field width"),
+            (96, 0, "missing dBASE field descriptor terminator"),
+        ] {
+            let mut invalid = valid.clone();
+            invalid[offset] = value;
+            assert_eq!(Dbf::parse(&invalid).err().as_deref(), Some(error));
+        }
     }
 }
