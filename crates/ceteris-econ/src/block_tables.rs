@@ -363,7 +363,17 @@ pub fn decode(
         unreachable!("twelve tables")
     };
     let block = u32s(cells, "block")?;
-    let n = block.last().map_or(0, |&b| b as usize + 1);
+    // Count actual cell groups before allocating ranges for any table.
+    let mut n = 0;
+    for group in block.chunk_by(|a, b| a == b) {
+        if usize::try_from(group[0]) != Ok(n) {
+            return Err(err(format!(
+                "{}.arrow: expected cell rows for block {n}, found block {}",
+                TABLES[0], group[0]
+            )));
+        }
+        n += 1;
+    }
     let rows = |i: usize| by_block(&t[i], TABLES[i], n);
     let (r_cells, r_consumer, r_demand, r_ent, r_slots, r_inputs) =
         (rows(0)?, rows(1)?, rows(2)?, rows(3)?, rows(4)?, rows(5)?);
@@ -434,9 +444,6 @@ pub fn decode(
     for b in 0..n {
         let rc = r_cells[b].clone();
         let n_cells = rc.len();
-        if n_cells == 0 {
-            return Err(err(format!("block {b} has no cells")));
-        }
         let n_slots = r_slots[b].len();
         let n_ent = r_ent[b].len();
         let n_prov = r_provinces[b].len();
@@ -583,4 +590,29 @@ pub fn decode(
         });
     }
     Ok(maps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_cell_block_groups_are_rejected_before_decoding_terms() {
+        for (blocks, expected, found) in [
+            (vec![2], 0, 2),
+            (vec![0, 0, 2], 1, 2),
+            (vec![0, 1, 0], 2, 0),
+        ] {
+            let cells =
+                RecordBatch::try_from_iter([("block", Arc::new(UInt32Array::from(blocks)) as _)])
+                    .unwrap();
+            let err = decode(|_| Ok(cells.clone())).unwrap_err();
+            assert_eq!(
+                err.0,
+                format!(
+                    "econ_calib_block_cells.arrow: expected cell rows for block {expected}, found block {found}"
+                )
+            );
+        }
+    }
 }
