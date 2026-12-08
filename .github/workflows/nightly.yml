@@ -1,7 +1,8 @@
 name: nightly
 
 # Nightly gates on hosted runners (#1022): the CLAUDE.md gate commands on main and the small
-# pack, which need no Mac and no full pack. The Mac jobs (optimized-build determinism on
+# pack, which need no Mac and no full pack. Every job checks out the run's one commit
+# (github.sha, main's head when scheduled), so the split pack jobs test the same revision (#1055). The Mac jobs (optimized-build determinism on
 # aarch64, pack-gated solver tests) are manual runs in mac.yml until a Mac runner is registered.
 on:
   schedule:
@@ -25,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -51,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -71,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
