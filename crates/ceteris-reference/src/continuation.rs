@@ -237,19 +237,7 @@ fn corrector(
             return Ok(None);
         };
         let cap = (STEP_CAP / max_abs(&dx)).min(1.0);
-        let f0 = norm(&fx);
-        let mut t = cap;
-        loop {
-            let xt: Vec<f64> = x.iter().zip(&dx).map(|(x, d)| x - t * d).collect();
-            let ft = model::residual(&xt, m);
-            let nt = norm(&ft);
-            if (nt.is_finite() && nt <= (1.0 - 1e-4 * t) * f0) || t < 1e-4 * cap {
-                x = xt;
-                fx = ft;
-                break;
-            }
-            t *= 0.5;
-        }
+        (x, fx) = solve::backtrack(m, &x, &dx, cap, norm(&fx));
     }
     Ok(None)
 }
