@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 arrow-array = "60.0.0"
+arrow-buffer = "60.0.0"
 arrow-cast = "60.0.0"
 arrow-ipc = { version = "60.0.0", features = ["zstd"] }
 arrow-schema = "60.0.0"

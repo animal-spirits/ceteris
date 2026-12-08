@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -25,9 +25,11 @@ use arrow_array::types::{Float64Type, UInt64Type};
 use arrow_array::{
     Array, ArrayRef, BooleanArray, Float64Array, RecordBatch, UInt8Array, UInt32Array,
 };
+use arrow_buffer::Buffer;
 use arrow_cast::cast;
-use arrow_ipc::reader::FileReader;
+use arrow_ipc::reader::{FileDecoder, read_footer_length};
 use arrow_ipc::writer::FileWriter;
+use arrow_ipc::{CompressionType, RecordBatch as IpcBatch, root_as_footer, root_as_message};
 use arrow_schema::{DataType, Field, Schema};
 use ceteris_econ::block_tables;
 use ceteris_reference::demand::{N_CATEGORIES, Weights};
@@ -288,6 +290,153 @@ pub fn write(out: &Path, inp: &Inputs, s: &Steady, pack_province: &[usize]) -> R
     Ok(())
 }
 
+// Compressed tables are held in memory. These limits leave room for the world pack:
+// even a dense four-slot pipeline for 4,594 provinces and 10 goods is about 29 MiB.
+const MAX_DECODED_BUFFER: usize = 64 << 20;
+const MAX_DECODED_TABLE: usize = 256 << 20;
+
+fn read_region(file: &mut File, offset: u64, len: usize, end: u64) -> Result<Vec<u8>, String> {
+    if offset > end || len as u64 > end - offset {
+        return Err("IPC region extends past the end of its section".into());
+    }
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(len).map_err(|e| e.to_string())?;
+    bytes.resize(len, 0);
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
+    file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+fn check_buffers(
+    batch: IpcBatch<'_>,
+    body: &[u8],
+    buffer_limit: usize,
+    remaining: &mut usize,
+) -> Result<(), String> {
+    let compressed = if let Some(compression) = batch.compression() {
+        // Zstandard's bulk decoder cannot write beyond the advertised length. Other codecs
+        // (such as Arrow's LZ4 stream decoder) need their own output bound.
+        if compression.codec() != CompressionType::ZSTD {
+            return Err("unsupported IPC compression codec".into());
+        }
+        true
+    } else {
+        false
+    };
+    for buffer in batch.buffers().ok_or("IPC batch has no buffer list")? {
+        let offset = usize::try_from(buffer.offset()).map_err(|_| "invalid IPC buffer offset")?;
+        let length = usize::try_from(buffer.length()).map_err(|_| "invalid IPC buffer length")?;
+        let bytes = body
+            .get(offset..)
+            .and_then(|tail| tail.get(..length))
+            .ok_or("IPC buffer extends past its batch body")?;
+        if compressed && !bytes.is_empty() {
+            let prefix = bytes
+                .first_chunk::<8>()
+                .ok_or("short IPC compression prefix")?;
+            let decoded = match i64::from_le_bytes(*prefix) {
+                -1 => bytes.len() - prefix.len(),
+                n => usize::try_from(n).map_err(|_| "invalid IPC decoded buffer length")?,
+            };
+            if decoded > buffer_limit {
+                return Err(format!(
+                    "IPC decoded buffer exceeds the {buffer_limit} byte limit"
+                ));
+            }
+            *remaining = remaining
+                .checked_sub(decoded)
+                .ok_or("IPC decoded table exceeds its byte budget")?;
+        }
+    }
+    Ok(())
+}
+
+fn read_table(
+    file: &mut File,
+    name: String,
+    buffer_limit: usize,
+    mut remaining: usize,
+) -> Result<Table, String> {
+    let trailer_offset = file.seek(SeekFrom::End(-10)).map_err(|e| e.to_string())?;
+    let mut trailer = [0; 10];
+    file.read_exact(&mut trailer).map_err(|e| e.to_string())?;
+    let footer_len = read_footer_length(trailer).map_err(|e| e.to_string())?;
+    let footer_offset = trailer_offset
+        .checked_sub(footer_len as u64)
+        .ok_or("IPC footer extends past the start of the file")?;
+    let footer_bytes = read_region(file, footer_offset, footer_len, trailer_offset)?;
+    let footer = root_as_footer(&footer_bytes).map_err(|e| e.to_string())?;
+    let ipc_schema = footer.schema().ok_or("IPC footer has no schema")?;
+    if !ipc_schema.endianness().equals_to_target_endianness() {
+        return Err("IPC schema endianness does not match the target".into());
+    }
+    let schema = arrow_ipc::convert::try_fb_to_schema(ipc_schema).map_err(|e| e.to_string())?;
+    let metadata = schema
+        .metadata()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut decoder = FileDecoder::new(Arc::new(schema), footer.version());
+    let mut batches = Vec::new();
+
+    let records = footer
+        .recordBatches()
+        .ok_or("IPC footer has no record batches")?;
+    for (blocks, dictionary) in [(footer.dictionaries(), true), (Some(records), false)] {
+        for block in blocks.into_iter().flatten() {
+            let offset = u64::try_from(block.offset()).map_err(|_| "invalid IPC block offset")?;
+            let meta_len = usize::try_from(block.metaDataLength())
+                .map_err(|_| "invalid IPC block metadata length")?;
+            let body_len =
+                usize::try_from(block.bodyLength()).map_err(|_| "invalid IPC block body length")?;
+            let len = meta_len
+                .checked_add(body_len)
+                .ok_or("invalid IPC block length")?;
+            let bytes = read_region(file, offset, len, footer_offset)?;
+            let (message, body) = bytes.split_at(meta_len);
+            // Match FileDecoder's legacy and continuation-marker framing. Check the same
+            // bytes that it will decode, including dictionaries loaded before record batches.
+            let marker = message.first_chunk::<4>().ok_or("short IPC message")?;
+            let header_at = if *marker == [0xff; 4] { 8 } else { 4 };
+            let header = message.get(header_at..).ok_or("short IPC message")?;
+            let message = root_as_message(header).map_err(|e| e.to_string())?;
+            let batch = if dictionary {
+                Some(
+                    message
+                        .header_as_dictionary_batch()
+                        .and_then(|d| d.data())
+                        .ok_or("IPC dictionary has no batch")?,
+                )
+            } else {
+                message.header_as_record_batch()
+            };
+            if let Some(batch) = batch {
+                check_buffers(batch, body, buffer_limit, &mut remaining)?;
+            }
+            let buffer = Buffer::from_vec(bytes);
+            if dictionary {
+                decoder
+                    .read_dictionary(block, &buffer)
+                    .map_err(|e| e.to_string())?;
+            } else {
+                let Some(batch) = decoder
+                    .read_record_batch(block, &buffer)
+                    .map_err(|e| e.to_string())?
+                else {
+                    break;
+                };
+                batches.push(batch);
+            }
+        }
+    }
+    Ok(Table {
+        name,
+        batches,
+        metadata,
+    })
+}
+
 /// One Arrow table, its batches concatenated column by column on read.
 pub(crate) struct Table {
     name: String,
@@ -300,22 +449,14 @@ impl Table {
         let name = path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let reader = FileReader::try_new(file, None).map_err(|e| format!("{name}: {e}"))?;
-        let metadata = reader
-            .schema()
-            .metadata()
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let batches = reader
-            .collect::<Result<_, _>>()
-            .map_err(|e| format!("{name}: {e}"))?;
-        Ok(Table {
-            name,
-            batches,
-            metadata,
-        })
+        let mut file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        read_table(
+            &mut file,
+            name.clone(),
+            MAX_DECODED_BUFFER,
+            MAX_DECODED_TABLE,
+        )
+        .map_err(|e| format!("{name}: {e}"))
     }
 
     pub(crate) fn has(&self, col: &str) -> bool {
@@ -656,4 +797,67 @@ pub fn read_reference(
     let mut x: Vec<f64> = inp.active_cells().iter().map(|&i| price[i].ln()).collect();
     x.extend(w0.iter().map(|w| w.ln()));
     Ok((reference, x))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use arrow_array::builder::StringDictionaryBuilder;
+    use arrow_array::types::Int32Type;
+    use arrow_ipc::writer::IpcWriteOptions;
+
+    fn ipc_file(batch: &RecordBatch, count: usize, codec: Option<CompressionType>) -> File {
+        let mut file = tempfile::tempfile().unwrap();
+        let options = IpcWriteOptions::default()
+            .try_with_compression(codec)
+            .unwrap();
+        let mut writer =
+            FileWriter::try_new_with_options(&mut file, &batch.schema(), options).unwrap();
+        for _ in 0..count {
+            writer.write(batch).unwrap();
+        }
+        writer.finish().unwrap();
+        file
+    }
+
+    #[test]
+    fn compressed_table_checks_buffer_and_cumulative_limits() {
+        let batch = RecordBatch::try_from_iter([("u_star", f64s([1.0; 512]))]).unwrap();
+        let mut file = ipc_file(&batch, 2, Some(CompressionType::ZSTD));
+        let load = |file: &mut File, buffer, table| read_table(file, "test".into(), buffer, table);
+        assert!(
+            load(&mut file, 4095, 8320)
+                .err()
+                .unwrap()
+                .contains("decoded buffer")
+        );
+        assert!(
+            load(&mut file, 4096, 8319)
+                .err()
+                .unwrap()
+                .contains("decoded table")
+        );
+        let table = load(&mut file, 4096, 8320).unwrap();
+        assert_eq!(table.f64("u_star").unwrap(), vec![1.0; 1024]);
+
+        let mut plain = ipc_file(&batch, 2, None);
+        let table = load(&mut plain, 0, 0).unwrap();
+        assert_eq!(table.f64("u_star").unwrap(), vec![1.0; 1024]);
+    }
+
+    #[test]
+    fn compressed_dictionary_uses_the_same_budget() {
+        let text = "x".repeat(4096);
+        let mut builder = StringDictionaryBuilder::<Int32Type>::new();
+        builder.append(&text).unwrap();
+        let batch =
+            RecordBatch::try_from_iter([("code", Arc::new(builder.finish()) as ArrayRef)]).unwrap();
+        let mut file = ipc_file(&batch, 1, Some(CompressionType::ZSTD));
+
+        // Dictionary offsets and values, the raw key, and both validity bytes count.
+        let short = read_table(&mut file, "test".into(), 4096, 4096 + 8 + 4 + 2 - 1);
+        assert!(short.err().unwrap().contains("decoded table"));
+        let table = read_table(&mut file, "test".into(), 4096, 4096 + 8 + 4 + 2).unwrap();
+        assert_eq!(table.strings("code").unwrap(), vec![text]);
+    }
 }
