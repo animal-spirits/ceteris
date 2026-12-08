@@ -1,14 +1,15 @@
 //! Single-band Float32 GeoTIFF read by row windows, georeferenced as GDAL reads it: the affine
 //! transform from ModelTransformation or from ModelTiepoint and ModelPixelScale, nodata from the
 //! GDAL_NODATA tag. Chunks (tiles or strips) are uncompressed, LZW or deflate, without predictor
-//! or with the floating point predictor.
+//! or with the floating point predictor. Encoded chunks are subject to the TIFF decoder's
+//! default intermediate buffer limit.
 
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use tiff::TiffError;
-use tiff::decoder::{ChunkType, Decoder};
+use tiff::decoder::{ChunkType, Decoder, Limits};
 use tiff::tags::{ByteOrder, Tag};
 
 /// GTRasterTypeGeoKey, and its value for rasters whose tiepoints mark pixel centres.
@@ -176,8 +177,25 @@ impl<R: Read + Seek> Raster<R> {
         else {
             return Err(fail(&"missing from the chunk offsets"));
         };
-        let mut encoded = vec![0u8; usize::try_from(length).map_err(|e| fail(&e))?];
         let reader = self.decoder.inner();
+        let reader_len = reader.seek(SeekFrom::End(0)).map_err(|e| fail(&e))?;
+        if offset
+            .checked_add(length)
+            .is_none_or(|end| end > reader_len)
+        {
+            return Err(fail(&"encoded chunk extends past the end of the TIFF"));
+        }
+        // Reading directly from the stream bypasses the TIFF decoder's chunk limit.
+        let limit = Limits::default().intermediate_buffer_size;
+        let length = usize::try_from(length).map_err(|e| fail(&e))?;
+        if length > limit {
+            return Err(fail(&format!(
+                "encoded chunk is {length} bytes, exceeding the {limit}-byte limit"
+            )));
+        }
+        let mut encoded = Vec::new();
+        encoded.try_reserve_exact(length).map_err(|e| fail(&e))?;
+        encoded.resize(length, 0);
         reader
             .seek(SeekFrom::Start(offset))
             .and_then(|_| reader.read_exact(&mut encoded))
@@ -328,6 +346,20 @@ mod tests {
         assert_eq!(r.window(1, 3).unwrap(), values[3..12]);
         assert_eq!(r.window(4, 1).unwrap(), values[12..15]);
         assert!(r.window(4, 2).is_err());
+    }
+
+    #[test]
+    fn window_rejects_a_chunk_past_the_end_of_a_truncated_file() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(&striped(3, 5, &[0.0; 15])).unwrap();
+        let mut raster = open(file.path()).unwrap();
+        file.as_file().set_len(raster.offsets[0]).unwrap();
+
+        let err = raster.window(0, 1).unwrap_err();
+        assert!(
+            err.ends_with("chunk 0: encoded chunk extends past the end of the TIFF"),
+            "{err}"
+        );
     }
 
     /// The bytes of one row of float32 values under the floating point predictor.
