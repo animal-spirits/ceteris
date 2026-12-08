@@ -2,7 +2,6 @@
 //! format 118 (Stata 14 to 18), the US import files of Schott (2008) (ADR 0277).
 
 use std::collections::BTreeMap;
-use std::mem::size_of;
 
 /// One column: numbers as f64 with missing values as NaN, or strings.
 #[derive(Clone, Debug, PartialEq)]
@@ -145,39 +144,21 @@ fn tagged_type(t: u16) -> Result<(u8, usize), String> {
     })
 }
 
-// Bound column storage per dataset independently of the encoded size. This estimate counts
-// vector elements and maximum string payloads, excluding allocator overhead and input bytes.
-const MAX_DECODED_BYTES: usize = 1 << 30;
-
-/// Check the complete row extent and decoded size before any observation-sized allocation.
+/// Check the complete row extent before any observation-sized allocation.
 fn checked_row_width(
     data_len: usize,
     start: usize,
     nobs: usize,
-    types: impl Iterator<Item = (u8, usize)>,
-    string_expansion: usize,
+    widths: impl Iterator<Item = usize>,
 ) -> Result<usize, String> {
     // Both formats have a u16 column count and widths of at most 2045 bytes.
-    let (row, decoded_row) = types.fold((0, 0), |(row, decoded_row), (t, width)| {
-        let decoded = if t == 0 {
-            size_of::<String>() + width * string_expansion
-        } else {
-            size_of::<f64>()
-        };
-        (row + width, decoded_row + decoded)
-    });
+    let row: usize = widths.sum();
     let end = row
         .checked_mul(nobs)
         .and_then(|bytes| start.checked_add(bytes))
         .ok_or("Stata data extent overflows")?;
     if end > data_len {
         return Err("Stata file ends early".into());
-    }
-    if decoded_row
-        .checked_mul(nobs)
-        .is_none_or(|bytes| bytes > MAX_DECODED_BYTES)
-    {
-        return Err("Stata decoded columns exceed the 1 GiB limit".into());
     }
     Ok(row)
 }
@@ -240,8 +221,7 @@ fn read_dta_118(data: &[u8]) -> Result<Dataset, String> {
         .collect::<Result<Vec<_>, String>>()?;
     let mut start = map[9];
     expect(&mut start, b"<data>")?;
-    // Lossy UTF-8 can replace one input byte with a three-byte replacement character.
-    let row = checked_row_width(data.len(), start, nobs, types.iter().copied(), 3)?;
+    let row = checked_row_width(data.len(), start, nobs, types.iter().map(|t| t.1))?;
     let mut out = Dataset::new();
     let mut offset = 0;
     for (name, (t, width)) in names.into_iter().zip(types) {
@@ -271,7 +251,6 @@ fn read_dta_118(data: &[u8]) -> Result<Dataset, String> {
 
 /// The columns of a Stata dataset in formats 113 to 115 or 118, with missing numbers as NaN.
 /// Legacy strings use Latin-1; format 118 strings use lossy UTF-8.
-/// Rejects datasets whose estimated decoded column storage exceeds 1 GiB.
 pub fn read_dta(data: &[u8]) -> Result<Dataset, String> {
     if data.starts_with(TAGGED) {
         return read_dta_118(data);
@@ -325,8 +304,7 @@ pub fn read_dta(data: &[u8]) -> Result<Dataset, String> {
                 .ok_or_else(|| format!("Stata legacy type {t} is not supported")),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    // A Latin-1 byte takes at most two bytes when encoded in UTF-8.
-    let row = checked_row_width(data.len(), pos, nobs, types.iter().copied(), 2)?;
+    let row = checked_row_width(data.len(), pos, nobs, types.iter().map(|t| t.1))?;
     let mut out = Dataset::new();
     let mut offset = 0;
     for (name, (t, width)) in names.into_iter().zip(types) {
@@ -441,25 +419,18 @@ mod tests {
     }
 
     #[test]
-    fn checks_extent_and_decoded_budget() {
+    fn checks_extent() {
         // Supply lengths to the preflight check without allocating the corresponding data.
-        let types = || [(0, 1), (251, 1)].into_iter();
-        let per_row = size_of::<String>() + 3 + size_of::<f64>();
-        let fits = MAX_DECODED_BYTES / per_row;
-        assert_eq!(checked_row_width(6 + 2 * fits, 6, fits, types(), 3), Ok(2));
+        let types = || [1, 1].into_iter();
+        assert_eq!(checked_row_width(8, 6, 1, types()), Ok(2));
         assert!(
-            checked_row_width(6 + 2 * (fits + 1), 6, fits + 1, types(), 3)
-                .unwrap_err()
-                .contains("decoded columns")
-        );
-        assert!(
-            checked_row_width(7, 6, 1, types(), 3)
+            checked_row_width(7, 6, 1, types())
                 .unwrap_err()
                 .contains("ends early")
         );
         for nobs in [usize::MAX, usize::MAX / 2] {
             assert!(
-                checked_row_width(usize::MAX, 6, nobs, types(), 3)
+                checked_row_width(usize::MAX, 6, nobs, types())
                     .unwrap_err()
                     .contains("extent overflows")
             );
