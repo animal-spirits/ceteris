@@ -228,13 +228,14 @@ pub fn read_swiid(
 }
 
 /// UN WPP total population (gzip CSV): persons in `YEAR`, medium variant, by ISO code (rows
-/// without one are aggregates).
+/// without one are aggregates). Rejects oversized CSV records and more than 256 MiB expanded.
 pub fn read_wpp(path: &Path) -> Result<BTreeMap<String, f64>, String> {
     let file = std::fs::File::open(path).map_err(|e| super::err(path, e))?;
     // The file is several gzip members back to back.
-    let mut csv = Csv::new(
+    let mut csv = Csv::new_bounded(
         flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file)),
         path,
+        256 * 1024 * 1024,
     )?;
     let (iso, variant, time, total) = (
         csv.col("ISO3_code")?,
