@@ -88,7 +88,8 @@ jobs:
 
   # Failures file one issue per day, so they notify the owner and stay on the board.
   report:
-    if: failure()
+    # Only main's failures file the day's alert; a manual run on another ref must not take it.
+    if: failure() && github.ref == 'refs/heads/main'
     needs: [gates, small-pack, small-pack-reference]
     runs-on: ubuntu-latest
     permissions:
