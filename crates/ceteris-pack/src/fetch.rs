@@ -8,6 +8,7 @@
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -90,6 +91,86 @@ pub fn path_of(name: &str) -> PathBuf {
     workspace_root().join(CACHE_DIR).join(name)
 }
 
+fn validate_name(name: &str) -> std::io::Result<()> {
+    if name.contains(['\\', ':', '\0'])
+        || name
+            .split('/')
+            .any(|segment| matches!(segment, "" | "." | ".."))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("invalid cache name {name:?}: expected a relative file path"),
+        ));
+    }
+    Ok(())
+}
+
+fn metadata(path: &Path, directory: bool) -> std::io::Result<Option<fs::Metadata>> {
+    // Unlike metadata(), this sees dangling links and does not follow the last component.
+    match fs::symlink_metadata(path) {
+        Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file() && m.nlink() == 1) => {
+            Ok(Some(m))
+        }
+        Ok(_) => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "{}: expected {} without links",
+                path.display(),
+                if directory {
+                    "a directory"
+                } else {
+                    "a regular file"
+                }
+            ),
+        )),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+// Walk a validated name in order, refusing linked ancestors before inspecting their children.
+// These checks assume the caller controls the base and no other writer swaps components
+// between the check and use.
+fn checked_path(
+    base: &Path,
+    name: &str,
+    directory: bool,
+) -> std::io::Result<(PathBuf, Option<fs::Metadata>)> {
+    let mut path = base.to_owned();
+    let mut segments = name.split('/').peekable();
+    while let Some(segment) = segments.next() {
+        path.push(segment);
+        if segments.peek().is_none() {
+            let found = metadata(&path, directory)?;
+            return Ok((path, found));
+        }
+        metadata(&path, true)?;
+    }
+    unreachable!("validated names contain a file name")
+}
+
+/// The workspace cache path, rejecting links in `data/cache` below the workspace root.
+/// The cache need not exist yet.
+pub fn workspace_cache(root: &Path) -> Result<PathBuf, String> {
+    checked_path(root, CACHE_DIR, true)
+        .map(|(path, _)| path)
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn checked_file(
+    base: &Path,
+    name: &str,
+) -> std::io::Result<(PathBuf, Option<fs::Metadata>)> {
+    validate_name(name)?;
+    metadata(base, true)?;
+    checked_path(base, name, false)
+}
+
+pub(crate) fn remove_cached(entry: &Entry, cache: &Path) -> std::io::Result<()> {
+    let (path, _) = checked_file(cache, &entry.name)?;
+    fs::remove_file(path)
+}
+
 fn entry_of(file: &Table) -> Entry {
     let text = |key: &str| file.get(key).and_then(Value::as_str);
     let flag = |key: &str| file.get(key).and_then(Value::as_bool).unwrap_or(false);
@@ -134,6 +215,9 @@ fn known(root: &Path, entries: Vec<Entry>, file: &str) -> Result<Vec<Entry>, Str
         .map(|e| format!("'{}'", e.name))
         .collect();
     if unknown.is_empty() {
+        for entry in &entries {
+            validate_name(&entry.name).map_err(|e| format!("{file}: {e}"))?;
+        }
         Ok(entries)
     } else {
         Err(format!(
@@ -257,8 +341,8 @@ fn download_checked(entry: &Entry, url: &str, part: &Path, path: &Path) -> Resul
 /// into place. The upstream URL is tried first, then the mirror. Nothing is downloaded for an
 /// optional or manual entry.
 pub fn fetch(entry: &Entry, cache: &Path) -> Result<PathBuf, FetchError> {
-    let path = cache.join(&entry.name);
-    if path.exists() || entry.optional {
+    let (path, present) = checked_file(cache, &entry.name).map_err(|e| io(cache, e))?;
+    if present.is_some() || entry.optional {
         return Ok(path);
     }
     if entry.manual {
@@ -269,10 +353,11 @@ pub fn fetch(entry: &Entry, cache: &Path) -> Result<PathBuf, FetchError> {
             bytes: entry.bytes,
         });
     }
+    let part = part_of(&path);
+    metadata(&part, false).map_err(|e| io(&part, e))?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
     }
-    let part = part_of(&path);
     let upstream = download_checked(entry, &entry.url, &part, &path);
     let Some(mirror) = entry.mirror.as_deref() else {
         return upstream.map(|()| path);
@@ -312,11 +397,10 @@ pub enum Status {
 
 /// Checks the cached file for `entry` against its pin.
 pub fn status(entry: &Entry, cache: &Path) -> std::io::Result<Status> {
-    let path = cache.join(&entry.name);
-    if !path.exists() {
-        return Ok(
-            fs::metadata(part_of(&path)).map_or(Status::Missing, |m| Status::Partial(m.len()))
-        );
+    let (path, present) = checked_file(cache, &entry.name)?;
+    let partial = metadata(&part_of(&path), false)?;
+    if present.is_none() {
+        return Ok(partial.map_or(Status::Missing, |m| Status::Partial(m.len())));
     }
     let Some(pinned) = &entry.sha256 else {
         return Ok(Status::Unpinned);
@@ -329,9 +413,10 @@ pub fn status(entry: &Entry, cache: &Path) -> std::io::Result<Status> {
     })
 }
 
-/// Moves a file the user downloaded by hand into the cache when it matches the pin. A wrong
+/// Copies a file the user downloaded by hand into the cache when it matches the pin. A wrong
 /// file is refused with the name and size the entry expects; `source` is left untouched.
 pub fn accept(entry: &Entry, source: &Path, cache: &Path) -> Result<PathBuf, String> {
+    validate_name(&entry.name).map_err(|e| e.to_string())?;
     let (sha256, bytes) = digest(source).map_err(|e| format!("{}: {e}", source.display()))?;
     if entry.sha256.as_ref() != Some(&sha256) || entry.bytes != Some(bytes) {
         let expected = entry
@@ -343,7 +428,12 @@ pub fn accept(entry: &Entry, source: &Path, cache: &Path) -> Result<PathBuf, Str
             entry.name
         ));
     }
-    let path = cache.join(&entry.name);
+    copy_into_cache(&entry.name, source, cache)
+}
+
+/// Copies an already verified manual file into the cache.
+pub fn copy_into_cache(name: &str, source: &Path, cache: &Path) -> Result<PathBuf, String> {
+    let (path, _) = checked_file(cache, name).map_err(|e| e.to_string())?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -357,15 +447,10 @@ pub fn run(root: &Path, record: bool) -> Result<bool, String> {
     let mut all = entries(root)?;
     all.extend(validation_entries(root)?);
     // The manual-download message names the cache by its absolute path.
-    let cache = root
-        .canonicalize()
-        .unwrap_or(root.to_owned())
-        .join(CACHE_DIR);
+    let root = root.canonicalize().unwrap_or(root.to_owned());
+    let cache = workspace_cache(&root)?;
     let mut bad = 0;
     for entry in &all {
-        if entry.optional && !cache.join(&entry.name).exists() {
-            continue;
-        }
         let path = match fetch(entry, &cache) {
             Ok(path) => path,
             Err(e @ FetchError::Mismatch { .. }) => {
@@ -375,6 +460,9 @@ pub fn run(root: &Path, record: bool) -> Result<bool, String> {
             }
             Err(e) => return Err(e.to_string()),
         };
+        if entry.optional && !path.exists() {
+            continue;
+        }
         let (sha256, bytes) = digest(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         match &entry.sha256 {
             None if record => println!("{}\nsha256 = \"{sha256}\"\nbytes = {bytes}\n", entry.name),

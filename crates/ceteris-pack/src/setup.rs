@@ -47,10 +47,10 @@ pub fn plan(root: &Path, cache: &Path) -> Result<Vec<Row>, String> {
     let licences = licences(root)?;
     let mut rows = Vec::new();
     for entry in fetch::entries(root)? {
-        if entry.optional && !cache.join(&entry.name).exists() {
+        let status = fetch::status(&entry, cache).map_err(|e| format!("{}: {e}", entry.name))?;
+        if entry.optional && matches!(status, Status::Missing | Status::Partial(_)) {
             continue;
         }
-        let status = fetch::status(&entry, cache).map_err(|e| format!("{}: {e}", entry.name))?;
         let licence = licences
             .iter()
             .find(|(id, _)| *id == entry.source)
@@ -113,10 +113,10 @@ pub fn run(
     out: &mut impl Write,
 ) -> Result<bool, String> {
     let w = |e: std::io::Error| e.to_string();
-    let cache = root.join(fetch::CACHE_DIR);
+    let cache = fetch::workspace_cache(root)?;
+    let mut rows = plan(root, &cache)?;
     fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
     let cache = cache.canonicalize().map_err(|e| e.to_string())?;
-    let mut rows = plan(root, &cache)?;
     for r in &rows {
         let size = r
             .entry
@@ -154,18 +154,22 @@ pub fn run(
         if r.present() {
             continue;
         }
-        let path = from.map(|d| d.join(&r.entry.name)).filter(|p| p.exists());
-        let result = match (&path, r.entry.manual) {
-            (Some(p), true) => fetch::accept(&r.entry, p, &cache).map(|_| ()),
-            (None, true) => Err(manual_hint(&r.entry, &cache)),
-            (_, false) => {
-                if let Status::Wrong { .. } = r.status {
-                    fs::remove_file(cache.join(&r.entry.name)).map_err(|e| e.to_string())?;
-                }
-                fetch::fetch(&r.entry, &cache)
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
+        let result = if r.entry.manual {
+            match from
+                .map(|d| fetch::checked_file(d, &r.entry.name))
+                .transpose()
+            {
+                Ok(Some((path, Some(_)))) => fetch::accept(&r.entry, &path, &cache).map(|_| ()),
+                Ok(_) => Err(manual_hint(&r.entry, &cache)),
+                Err(e) => Err(e.to_string()),
             }
+        } else {
+            if let Status::Wrong { .. } = r.status {
+                fetch::remove_cached(&r.entry, &cache).map_err(|e| e.to_string())?;
+            }
+            fetch::fetch(&r.entry, &cache)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         };
         match result {
             Ok(()) => {

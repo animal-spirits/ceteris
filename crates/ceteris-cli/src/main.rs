@@ -757,7 +757,7 @@ fn archive_stage(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Str
     let root = sources::workspace_root();
     let (files, bytes) = ceteris_pack::setup::stage_archive(
         &root,
-        &root.join(fetch::CACHE_DIR),
+        &fetch::workspace_cache(&root)?,
         Path::new(&dir),
         &only,
     )?;
