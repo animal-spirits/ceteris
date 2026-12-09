@@ -1511,7 +1511,8 @@ profits (national ownership, Income) and rebate (market cash flow is zero at a f
 spending, so income is iterated to a fixed point (relative 1e-15) inside each evaluation; the
 world price index over consumer prices (q_d for traded goods, 2000 final demand weights) equals
 1, in place of the equation of the active market with the largest base output value (households
-paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy) from the root at
+paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy; steps capped at 0.3
+and backtracked by a nonmonotone Armijo test on the residual's 2-norm, memory 10, ADR 0599) from the root at
 the natural rate (employment N, households paid w N, no floor: `Model::at_natural_rate`), itself
 solved from the data state (ln p = 0 for traded origins, ln p_c for
 local goods: the reference reads p_c as the base price of local goods, and inverts PIGL at those
