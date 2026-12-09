@@ -38,7 +38,7 @@ Options:
   The ten-year figure and the two-year short run (ADR 0582; month 48 for J2's edit at month 24)
   are still computed and reported, with no criterion. A branch with several edits beyond its
   baseline counts every horizon from its last edit, the latest the reference's equilibrium
-  includes.
+  includes; a branch with no edit beyond its baseline counts from its fork tick (spec 14).
 - D. A horizon per outcome: flow and price at ten years, output and wage at the settled horizon.
 
 Recommendation: C, because the reference is a long-run equilibrium and P197 a long-run band, the
