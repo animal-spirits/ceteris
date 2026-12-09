@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: labour builds each province's local chain once a tick (bit-identical, #1092)
+
+- `local_caps` sets the capped outputs of a `local::Province` built once per province from the tick's ledger (`Province::set_cap`), where it rebuilt the coefficients, stocks and producers on each of the slope's calls. On the 45-goods fixture `local_caps` takes 13.4% fewer instructions a call and labour 6.5% fewer (callgrind); the goldens do not move.
+
 ### BEHAVIOUR: a run off the calibration's parameters measures its blocks' limits at its own (RFCs 0438, 0439, ADRs 0596 to 0598, #1047, #1050, #1039)
 
 - Calibration format 13 adds the block map: each coupled block's terms that do not depend on the parameters its limits are measured at, in twelve `econ_calib_block_*.arrow` tables (`ceteris_econ::block_tables`). The map, the radius and the bisection move from `ceteris-calibrate` to `ceteris_econ::block`; the calibration measures its stored limits from the map, bit for bit as before (the fixture's six tables differ only in the format).

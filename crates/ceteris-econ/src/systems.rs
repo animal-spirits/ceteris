@@ -16,6 +16,8 @@
 //! receives and pays its share of the class's spending on the good: every buyer of a class
 //! faces the same delivered prices, so its orders split over origins like the class total.
 
+use std::cell::RefCell;
+
 use rayon::prelude::*;
 
 use crate::world::Post;
@@ -436,15 +438,18 @@ pub fn scarcest_inputs<T: Real>(w: &EconWorld<T>, e: usize) -> u64 {
 /// chain ([`local::fills`]) is run on the output its labour `targets` give, capped by its traded
 /// inputs as E2 caps it ([`traded_output`]): VA^-1(a_VA Y) of its chain output Y where the chain cuts that
 /// output by more than [`SCARCEST`], infinite where it does not (RFC 0423). `None` where it cuts
-/// no enterprise's output. Read on the values; the cap holds its tangents at zero.
+/// no enterprise's output. Read on the values; the cap holds its tangents at zero. `province`
+/// is province i's [`local::Province`] built from this tick's ledger; its capped outputs are
+/// overwritten.
 fn local_caps<T: Real>(
     world: &EconWorld<T>,
     i: usize,
+    province: &RefCell<local::Province>,
     targets: &[T],
     va_of: impl Fn(usize, f64) -> f64,
     labour_of: impl Fn(usize, f64) -> f64,
 ) -> Option<Vec<f64>> {
-    let (inp, lay) = (&*world.inputs, &*world.layout);
+    let lay = &*world.layout;
     let ents = lay.enterprises(i);
     let cap: Vec<f64> = ents
         .clone()
@@ -455,7 +460,8 @@ fn local_caps<T: Real>(
             traded_output(world, e, va_of(e, l.value()) / lay.a_va[e], held)
         })
         .collect();
-    let province = local::Province::new(inp, lay, &world.ledger, i, &cap);
+    let mut province = province.borrow_mut();
+    province.set_cap(&cap);
     let mut y = Vec::new();
     province.outputs(&local::fills(&province).fills, &mut y);
     if !cap.iter().zip(&y).any(|(&c, &y)| cap_cuts(c, y)) {
@@ -563,10 +569,19 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 let (a, l0) = tech(e);
                 labour_for_value_added(va, a.value(), ent.va0[e], l0.value(), inp.ent_s_l(e), rv)
             };
+            // the province's local chain, built once from this tick's ledger: each call of
+            // local_caps changes only its capped outputs (#1092)
+            let province = RefCell::new(local::Province::new(
+                inp,
+                lay,
+                &world.ledger,
+                i,
+                &vec![0.0; ents.len()],
+            ));
             // the targets, each capped too at what the province's local chain lets it use at
             // the output they give (RFC 0423)
             let chained = |t: Vec<T>| -> Vec<T> {
-                match local_caps(world, i, &t, va_of, labour_of) {
+                match local_caps(world, i, &province, &t, va_of, labour_of) {
                     None => t,
                     Some(lc) => t.into_iter().zip(lc).map(|(t, l)| t.min(c(l))).collect(),
                 }
@@ -647,7 +662,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         .map(|(e, (&pv, &cap))| free(e, pv, w).min(cap))
                         .collect()
                 };
-                let w1 = if local_caps(world, i, &at(w1), va_of, labour_of).is_none() {
+                let w1 = if local_caps(world, i, &province, &at(w1), va_of, labour_of).is_none() {
                     w1
                 } else {
                     let w2 = frictionless_wage(w0, natural, |w: T| T::fixed_sum(&chained(at(w))));
