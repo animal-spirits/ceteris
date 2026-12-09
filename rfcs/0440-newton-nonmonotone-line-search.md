@@ -31,7 +31,7 @@ Options:
 
 Recommendation: C, because it is the standard globalisation for Newton on a curved residual
 surface, it keeps scipy's sufficient-decrease constant and halving, and it is the only option that
-passes every reference test (A stalls one at 7e-8) and also solves the full pack, where B failed.
+passes every reference test (B stalls one at 7e-8) and also solves the full pack, where A failed.
 The full pack's logged residual, its max-norm, rises from 3.95 to 5.28 before it converges; the
 Armijo test reads the 2-norm, so that rise alone does not show a monotone test would refuse it.
 
