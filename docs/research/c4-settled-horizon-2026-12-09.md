@@ -96,7 +96,7 @@ has no bound here.
 Applied to the recorded means (an estimate from three points, decay interpolated at 0.0083 a
 month after month 264): China output's ratio moves 0.69 over months 144 to 264, about 0.05 from
 month 384 to 444 and 0.03 from month 444 to 504, so the rule would read it at month 504. The flow
-and the price read 0.95 and 1.09 at month 48 and 1.007 and 1.010 at month 144; their ratios at
+and the price read 1.00 and 1.12 at month 48 and 1.007 and 1.010 at month 144; their ratios at
 month 84 were not recorded, so whether they pass the move test at month 144 is not measured.
 
 ## Options
