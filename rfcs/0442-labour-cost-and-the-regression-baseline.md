@@ -46,10 +46,8 @@ Options:
 - A. The last recorded baseline, whatever changed since (now): a cost an accepted decision raises
   fails the gate until someone rebases it by hand, and the gate reads that failure as a
   regression.
-- B. The first measurement on the gate's host and pack, of a revision that contains the
-  implementation of the last accepted decision that states, with a measurement, that it raises
-  that system's cost (a measurement taken after acceptance but before that code lands does not
-  count); that decision's PR or its
+- B. The first measurement on the gate's host and pack after the last accepted decision that
+  states, with a measurement, that it raises that system's cost; that decision's PR or its
   follow-up records the new baseline in `tests/perf/history.csv` and the gate record. Any other
   rise over 20% still blocks.
 - C. The whole tick only: no per-system gate.

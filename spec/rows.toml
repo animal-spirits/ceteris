@@ -2898,5 +2898,15 @@ sections = "19.2"
 
 [[entry]]
 rows = "0601"
-topic = "[The 20% per-system regression gate compares a system with the first measurement on the gate's host and pack of a revision that contains the implementation of the last accepted decision that states, with a measurement, that it raises that system's cost; labour's baseline is the first quiet Mac full-pack run on main with #1127 (#1092)](../rfcs/0442-labour-cost-and-the-regression-baseline.md)"
+topic = "[The 20% per-system regression gate compares a system with the first measurement on the gate's host and pack after the last accepted decision that states, with a measurement, that it raises that system's cost; labour's baseline is the first quiet Mac full-pack run on main with #1127 (#1092)](../rfcs/0442-labour-cost-and-the-regression-baseline.md)"
+sections = "19.2"
+
+[[entry]]
+rows = "0602"
+topic = "[A rebased regression baseline is the first measurement on the gate's host and pack of a revision that contains the implementation of the decision that raised the cost; a measurement after acceptance but before that code lands does not count, amending ADR 0601 (#1092)](../rfcs/0443-rebased-baseline-run-and-attribution.md)"
+sections = "19.2"
+
+[[entry]]
+rows = "0603"
+topic = "[A rebased regression baseline may be at most 1.2 times the old baseline times the decision's cost ratio (new over old at its parent and merge commits) measured on the gate's host, on its pack where those commits read it and on fixture worlds otherwise; ratios of several decisions multiply, and a larger baseline blocks as a regression (#1092)](../rfcs/0443-rebased-baseline-run-and-attribution.md)"
 sections = "19.2"
