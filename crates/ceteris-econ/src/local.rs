@@ -188,6 +188,18 @@ impl<T: Real> Province<T> {
         Province::from_parts(self.cap, self.coef, self.stock, self.producer, self.own)
     }
 
+    /// The province with its capped outputs set to `cap` and its floors recomputed from them,
+    /// its coefficients, stocks and producers kept: the same province [`Province::from_parts`]
+    /// builds from these parts, without rebuilding them.
+    pub fn set_cap(&mut self, cap: &[T]) {
+        self.cap.copy_from_slice(cap);
+        for u in 0..self.cap.len() {
+            for j in 0..self.own.len() {
+                self.floors[u][j] = floor_of(self.cap[u], self.coef[u][j], self.stock[u][j]);
+            }
+        }
+    }
+
     /// The share s of user `u`'s need of good j at capacity that its stock covers ([`floor_of`]).
     fn floor(&self, u: usize, j: usize) -> T {
         self.floors[u][j]

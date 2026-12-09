@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: labour builds each province's local chain once a tick (bit-identical, #1092)
+
+- `local_caps` sets the capped outputs of a `local::Province` built once per province from the tick's ledger (`Province::set_cap`), where it rebuilt the coefficients, stocks and producers on each of the slope's calls. On the 45-goods fixture `local_caps` takes 13.4% fewer instructions a call and labour 6.5% fewer (callgrind); the goldens do not move.
+
 ### Faster: the block measurement reads its demand and route terms as compact runs (#1121)
 
 - `Block`'s tick reads the demand terms as runs of one ordering cell and the routes as runs of one slot, in `u32` and `f64` arrays, each sum keeping its registers across the run. The terms are added in the order the block lists them, so every radius is the same bits: the CI pack's calibration tables are byte-identical to main's. On the CI pack (4 threads, this cloud host, 2026-12-09) `ceteris calibrate --no-epsilon-fit` takes 571 s instead of 1,326 s (2,092 s of CPU instead of 5,088 s); its block limits take 523 s instead of 1,272 s. A run's own limit measurement (ADR 0596, gate item 6) uses the same tick.
