@@ -29,7 +29,9 @@ From `tests/perf/p3-gate.md`, sections "#1041" and "RFC 0438", CI pack, K = 8, s
   month). For member 6 (kappa_w 0.018) the rates are 0.0087 and 0.0083 a month: about half its
   kappa_w, since the wage rule's rigidity and the inflation term (P40, P41) slow the closing.
 - The trade flow and the US price agree at month 144 (1.007 and 1.010; 1.009 and 1.001 under
-  format 13). They settle within the ten years Boehm, Levchenko and Pandalai-Nayar (2023) find.
+  format 13), inside the ten years over which Boehm, Levchenko and Pandalai-Nayar (2023) find
+  trade responses reach their long run. Agreement there does not show they have stopped moving;
+  the move test at month 144 is not measured (below).
 - #1044 found the slow members are the ones the evidence supports: the wage-Phillips estimates
   P39 cites map to 0.01 to 0.05 a month in this rule, and the start value 0.1 sits above them until
   the E2 search sets kappa_w. A waiver or a tighter prior would flag the evidence-based members.
