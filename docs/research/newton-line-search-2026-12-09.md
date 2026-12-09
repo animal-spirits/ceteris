@@ -29,8 +29,9 @@ Which globalisation should Newton use?
 4. Full pack (run-d2a-967's pack recalibrated at 4df9ba1 plus this change, `P3_GATE_K=32`, RunPod
    32 vCPU, result on #1037, 2026-12-09): `frictionless_tariff_effect_nests` passes in 1,388 s.
    The baseline economy converges by Newton to 6.662e-11 at step 75 with no tatonnement, its
-   residual rising from 3.95 to 5.28 by step 7 before it descends, which a monotone test would not
-   accept; the tariff branch converges to 5.134e-11 at step 28. Without a line search (main
+   logged residual (the max-norm; the Armijo test uses the 2-norm) rising from 3.95 to 5.28 by
+   step 7 before it descends; whether a monotone test on the 2-norm would refuse that path was not
+   measured. The tariff branch converges to 5.134e-11 at step 28. Without a line search (main
    735e657) Newton failed on this baseline and the fallback stalled (#1037).
 
 ## Outcome
