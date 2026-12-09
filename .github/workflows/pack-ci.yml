@@ -3,6 +3,18 @@ name: pack-ci
 # Small-pack calibration and benchmark (RFC 0353, ADRs 0370 to 0372). Linux only, hosted
 # runners, no secrets. Report-only for the first 4 weeks: the job never fails the PR.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/ceteris-calibrate/**"
+      - "crates/ceteris-trade/**"
+      - "crates/ceteris-econ/**"
+      - "crates/ceteris-pack/**"
+      - "spec/**"
+      - "tests/fixtures/pack-ci/**"
+      - "scripts/pack-ci.sh"
+      - "scripts/pack-ci-re.sh"
+      - ".github/workflows/pack-ci.yml"
   pull_request:
     paths:
       - "crates/ceteris-calibrate/**"
@@ -39,7 +51,10 @@ jobs:
         id: key
         run: |
           echo "tree=$(git rev-parse HEAD:crates/ceteris-calibrate HEAD:crates/ceteris-trade HEAD:crates/ceteris-econ HEAD:crates/ceteris-pack HEAD:tests/fixtures/pack-ci | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      # Restore on every run; save in a separate step below so a timed-out run still saves.
+      # A cache saved on main is visible to every PR, one saved on a PR only to that PR.
+      - uses: actions/cache/restore@v4
+        id: fit-cache
         with:
           path: fit-cache
           key: pack-ci-fit-${{ steps.key.outputs.tree }}
@@ -49,9 +64,17 @@ jobs:
         run: |
           cargo run -q --release --bin ceteris -- pack check-sources --profile research --pack tests/fixtures/pack-ci
           cargo run -q --release --bin ceteris -- pack check-sources --profile release --pack tests/fixtures/pack-ci
+      # The step limit leaves the job time to save the fit cache and upload the logs.
       - name: Calibrate and benchmark the small pack (report-only)
         continue-on-error: true
+        timeout-minutes: 80
         run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "$GITHUB_WORKSPACE/fit-cache"
+      - name: Save the fit cache
+        if: always() && steps.fit-cache.outputs.cache-hit != 'true' && hashFiles('fit-cache/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: fit-cache
+          key: pack-ci-fit-${{ steps.key.outputs.tree }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
