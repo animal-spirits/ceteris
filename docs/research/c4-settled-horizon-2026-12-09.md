@@ -75,20 +75,29 @@ at the cap. The rule below grades there and says so, rather than reading further
 A rule fixed before any rerun, on the ensemble mean of each outcome over its reference effect
 (the quantity ADR 0584 grades), checked every five years from the ten-year horizon (months 144,
 204, ..., 504 for J2), each checkpoint with its own reference at the drifted fundamentals
-(RFC 0437):
+(RFC 0437). The ten-year checkpoint's predecessor is five years before it (month 84 for J2),
+read for this test only:
 
 - settled at checkpoint t when, for every outcome, the ratio moved by at most a quarter of P197
-  (0.03125) since the previous checkpoint.
+  (0.03125) since the previous checkpoint, and its distance from each band edge (1 - P197 and
+  1 + P197) exceeds the move still to come at the slowest decay, 1.54 times that move.
 
 Why a quarter of the band: if the ratio converges geometrically with five-year factor q, the move
 still to come after a five-year move d is d q / (1 - q). At the slowest decay the runs show
 (0.0083 a month, q = 0.61) that is 1.54 d, so d at most 0.031 leaves at most 0.048 to come, under
-half the band. A pass read at a settled checkpoint then holds at the cap unless the decay is slower
-than any member shows.
+half the band. That bound alone does not keep the verdict: a ratio within 0.048 of a band edge can
+still cross it (CodeRabbit's example on #1125: 1.0895, 1.12, 1.1386, converging to about 1.168,
+passes the move test at 1.12 and then leaves the band). The margin condition reads such an outcome
+on to the next checkpoint, so under geometric convergence at or above the slowest decay the band
+verdict at a settled checkpoint is the verdict at the cap. Two limits remain: a decay slower than
+any member shows, and ADR 0584's interval test, whose interval moves and narrows with the mean and
+has no bound here.
 
 Applied to the recorded means (an estimate from three points, decay interpolated at 0.0083 a
 month after month 264): China output's ratio moves 0.69 over months 144 to 264, about 0.05 from
-month 384 to 444 and 0.03 from month 444 to 504, so the rule would read it at month 504. The flow and the price move less than 0.01 and are settled at month 144.
+month 384 to 444 and 0.03 from month 444 to 504, so the rule would read it at month 504. The flow
+and the price read 0.95 and 1.09 at month 48 and 1.007 and 1.010 at month 144; their ratios at
+month 84 were not recorded, so whether they pass the move test at month 144 is not measured.
 
 ## Options
 
@@ -112,7 +121,7 @@ miss.
 
 The comparison runs each member's baseline and branch to the checkpoint where it settles, up to
 month 504: 3.5 times the ticks of month 144 at the cap, plus two reference solves per checkpoint
-(seven at most). The graded run took 3,518 s on the CI pack at format 13 (most of it the limits
+(eight at most, month 84 included). The graded run took 3,518 s on the CI pack at format 13 (most of it the limits
 measurement, reduced by #1121); on the full pack a reference pair took 1,388 s on the Mac (#1037).
 It stays a nightly and Mac run.
 

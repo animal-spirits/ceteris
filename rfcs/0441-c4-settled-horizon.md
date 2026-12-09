@@ -52,16 +52,20 @@ Row: none until decided.
 Options:
 
 - A. When, for every outcome, the ratio of the ensemble mean paired effect to the reference effect
-  moved by at most P197 / 4 (0.03125) since the previous checkpoint, each checkpoint with its own
-  reference at the drifted fundamentals (RFC 0437).
+  moved by at most P197 / 4 (0.03125) since the previous checkpoint, and lies farther from each
+  band edge (1 - P197, 1 + P197) than 1.54 times that move; each checkpoint has its own reference
+  at the drifted fundamentals (RFC 0437), and the ten-year checkpoint's predecessor is five years
+  before it (month 84 for J2), read for this test only.
 - B. The same test on the simulated effect alone, relative to itself, with the reference solved
   only at the graded checkpoint.
 - C. When ADR 0584's test gives the same verdict at two consecutive checkpoints.
 
 Recommendation: A, because it measures the quantity graded; under geometric convergence at the
 slowest decay the runs show (0.0083 a month, five-year factor 0.61) a five-year move of P197 / 4
-leaves at most 0.048 to come, under half the band, so a verdict at a settled checkpoint holds at
-the cap. B calls an effect settled while its reference still moves with the drift; C can stop on
+leaves at most 1.54 times that move to come (0.048), and the margin keeps a ratio that close to a
+band edge reading on, so the band verdict at a settled checkpoint is the one at the cap. It does
+not bound a decay slower than the runs show, or ADR 0584's interval test, whose interval moves
+with the mean. B calls an effect settled while its reference still moves with the drift; C can stop on
 two failing checkpoints while the gap is still closing.
 
 Decision: open, Antonio's.
@@ -107,5 +111,7 @@ On acceptance, in the PR that takes the rows:
 
 - Gate item 6 is graded at the CI pack's settled horizon; whether it then passes is not known
   (the month-504 figures predate RFC 0438, and member 3's mean wage grows after month 264, #1039).
-- The comparison costs up to 3.5 times the ticks of month 144 and up to seven reference pairs; it
+- `ceteris explain --reference` (#1028) reads the comparison at P195 today; under C it reads the
+  graded horizon and prints the ten-year figure beside it.
+- The comparison costs up to 3.5 times the ticks of month 144 and up to eight reference pairs (months 84 to 504); it
   stays a nightly and Mac run.
