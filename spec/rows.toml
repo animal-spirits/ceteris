@@ -2910,3 +2910,13 @@ sections = "19.2"
 rows = "0603"
 topic = "[A rebased regression baseline may be at most 1.2 times the old baseline times the decision's cost ratio (new over old at its parent and merge commits) measured on the gate's host, on its pack where those commits read it and on fixture worlds otherwise; ratios of several decisions multiply, and a larger baseline blocks as a regression (#1092)](../rfcs/0443-rebased-baseline-run-and-attribution.md)"
 sections = "19.2"
+
+[[entry]]
+rows = "0604"
+topic = "[A decision's cost ratio in a rebased baseline's cap is that of its implementation step, new over old at the step's parent and that parent with only the implementation applied, so another change in the same merge stays under the 20%; a step counts once however many decisions it implements, and the ratios of distinct steps multiply, amending ADR 0603 (#1092)](../rfcs/0444-baseline-ratio-per-implementation-step.md)"
+sections = "19.2"
+
+[[entry]]
+rows = "0605"
+topic = "[A rebased baseline that fails its cap is cleared by an accepted decision covering the excess, or, once the excess is fixed, replaced by the first measurement on the gate's host and pack of a revision containing the fix, checked against the same cap (#1092)](../rfcs/0444-baseline-ratio-per-implementation-step.md)"
+sections = "19.2"
