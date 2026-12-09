@@ -111,7 +111,7 @@ On acceptance, in the PR that takes the rows:
 
 - Gate item 6 is graded at the CI pack's settled horizon; whether it then passes is not known
   (the month-504 figures predate RFC 0438, and member 3's mean wage grows after month 264, #1039).
-- `ceteris explain --reference` (#1028) reads the comparison at P195 today; under C it reads the
+- `ceteris explain --reference` (#1028) reads the comparison at the run's last tick (its `--ticks`) today; under C it also reads the
   graded horizon and prints the ten-year figure beside it.
 - The comparison costs up to 3.5 times the ticks of month 144 and up to nine reference pairs (month 48, and months 84 to 504); it
   stays a nightly and Mac run.
