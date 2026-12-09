@@ -82,7 +82,8 @@ read for this test only:
 
 - settled at checkpoint t when, for every outcome, the ratio moved by at most a quarter of P197
   (0.03125) since the previous checkpoint, and its distance from each band edge (1 - P197 and
-  1 + P197) exceeds 1.54 times that move, above the move still to come through the cap at the slowest decay.
+  1 + P197) is at least 1.54 times that move, above the move still to come through the cap at the
+  slowest decay; a ratio that did not move settles even on an edge, which ADR 0584's band includes.
 
 Why a quarter of the band: if the ratio converges geometrically with five-year factor q, the move
 still to come after a five-year move d is d q / (1 - q). At the slowest decay the runs show

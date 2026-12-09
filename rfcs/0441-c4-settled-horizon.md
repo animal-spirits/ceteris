@@ -52,8 +52,9 @@ Row: none until decided.
 Options:
 
 - A. When, for every outcome, the ratio of the ensemble mean paired effect to the reference effect
-  moved by at most P197 / 4 (0.03125) since the previous checkpoint, and lies farther from each
-  band edge (1 - P197, 1 + P197) than 1.54 times that move; each checkpoint has its own reference
+  moved by at most P197 / 4 (0.03125) since the previous checkpoint, and lies at least 1.54 times
+  that move from each band edge (1 - P197, 1 + P197), so a ratio that did not move settles even on
+  an edge, which ADR 0584's band includes; each checkpoint has its own reference
   at the drifted fundamentals (RFC 0437), and the ten-year checkpoint's predecessor is five years
   before it (month 84 for J2), read for this test only. An outcome whose reference effect is zero
   at the checkpoint or its predecessor has no ratio: it reads ADR 0584's verdict, which for a zero
@@ -110,7 +111,9 @@ On acceptance, in the PR that takes the rows:
 - `p3_reference_ci` on the CI pack, K = 8, same seeds, rerun once the rows land; the gate record
   states the horizon reached and every checkpoint.
 - A unit test of the settledness rule on synthetic paths: geometric decay settles at the expected
-  checkpoint, a path still moving at month 504 is graded at the cap and marked unsettled.
+  checkpoint, a path still moving at month 504 is graded at the cap and marked unsettled, a
+  constant ratio exactly on a band edge (1.125 at both checkpoints) settles, and a zero reference
+  effect settles when its interval verdict is the same at both checkpoints.
 
 ## Consequences
 
