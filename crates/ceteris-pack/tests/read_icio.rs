@@ -16,6 +16,15 @@ use ceteris_pack::read::icio::{
 };
 use common::{Uniform, approx, cached, write_zip};
 
+#[test]
+fn aggregate_limits_zip_member_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let header = format!("V1,{},OUT\n", "x".repeat(256 * 1024));
+    let path = write_zip(&dir.path().join("icio.zip"), &[("2000_SML.csv", &header)]);
+    let error = aggregate(&path, 2000).unwrap_err();
+    assert!(error.contains("CSV record exceeds"), "{error}");
+}
+
 // Industries of the hand-made table and their goods: A01 and A02 are good 0, B06 good 1, C10T12 good 3, G and K good 9.
 const INDUSTRIES: [&str; 6] = ["A01", "A02", "B06", "C10T12", "G", "K"];
 const GOOD: [usize; 6] = [0, 0, 1, 3, 9, 9];

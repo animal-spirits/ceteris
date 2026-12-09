@@ -5,7 +5,10 @@ use std::path::Path;
 
 use csv::StringRecord;
 
-use super::{ByYear, Csv, YEAR, cell, err, float, int, nearest_year, read_member};
+use super::{ByYear, Csv, YEAR, cell, err, float, int, nearest_year, read_member_with_limit};
+
+// A single indicator has a few hundred economy rows by year.
+const WDI_MEMBER_MAX: usize = 4 * 1024 * 1024;
 
 /// WDI weighted mean applied tariff rates, percent: primary products, manufactured products.
 pub const TARIFF_SERIES: [&str; 2] = ["TM.TAX.TCOM.WM.AR.ZS", "TM.TAX.MANF.WM.AR.ZS"];
@@ -19,7 +22,7 @@ fn text(bytes: &[u8], path: &Path) -> Result<String, String> {
 
 /// Value by year for each economy, in the indicator's own units.
 pub fn read_wdi(path: &Path) -> Result<BTreeMap<String, ByYear>, String> {
-    let bytes = read_member(path, |n| n.starts_with("API_"))?;
+    let bytes = read_member_with_limit(path, |n| n.starts_with("API_"), WDI_MEMBER_MAX)?;
     let text = text(&bytes, path)?;
     let start = text
         .split_inclusive('\n')
@@ -60,7 +63,8 @@ pub type Names = BTreeMap<String, String>;
 
 /// World Bank region by economy code (aggregates have none), and economy code by table name.
 pub fn read_wdi_regions(path: &Path) -> Result<(Names, Names), String> {
-    let bytes = read_member(path, |n| n.starts_with("Metadata_Country"))?;
+    let bytes =
+        read_member_with_limit(path, |n| n.starts_with("Metadata_Country"), WDI_MEMBER_MAX)?;
     let mut csv = Csv::new(bytes.as_slice(), path)?;
     let (code, region, table) = (
         csv.col("Country Code")?,

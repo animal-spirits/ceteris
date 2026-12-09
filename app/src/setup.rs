@@ -161,9 +161,9 @@ impl Setup {
     /// the cache lives. `found` is the format of the pack on disk, if there is one.
     pub fn load(root: &Path, found: Option<String>) -> Result<Self, String> {
         use ceteris_pack::fetch::{self, Status};
-        let cache = root.join(fetch::CACHE_DIR);
-        std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+        let cache = fetch::workspace_cache(root)?;
         let rows = ceteris_pack::setup::plan(root, &cache)?;
+        std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
         let sources = rows
             .into_iter()
             .map(|r| {
