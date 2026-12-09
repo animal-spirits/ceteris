@@ -55,7 +55,11 @@ Options:
   moved by at most P197 / 4 (0.03125) since the previous checkpoint, and lies farther from each
   band edge (1 - P197, 1 + P197) than 1.54 times that move; each checkpoint has its own reference
   at the drifted fundamentals (RFC 0437), and the ten-year checkpoint's predecessor is five years
-  before it (month 84 for J2), read for this test only.
+  before it (month 84 for J2), read for this test only. An outcome whose reference effect is zero
+  at the checkpoint or its predecessor has no ratio: it reads ADR 0584's verdict, which for a zero
+  reference is whether the simulated interval contains zero, and counts as settled when that
+  verdict is the same at both. A reference effect near zero keeps the ratio test, so its outcome
+  may not settle and is then graded at the cap and marked unsettled.
 - B. The same test on the simulated effect alone, relative to itself, with the reference solved
   only at the graded checkpoint.
 - C. When ADR 0584's test gives the same verdict at two consecutive checkpoints.
@@ -112,6 +116,7 @@ On acceptance, in the PR that takes the rows:
 - Gate item 6 is graded at the CI pack's settled horizon; whether it then passes is not known
   (the month-504 figures predate RFC 0438, and member 3's mean wage grows after month 264, #1039).
 - `ceteris explain --reference` (#1028) reads the comparison at the run's last tick (its `--ticks`) today; under C it also reads the
-  graded horizon and prints the ten-year figure beside it.
+  graded horizon and prints the ten-year figure beside it; an outcome with a zero reference effect,
+  as when the branch and baseline are the same run, prints no ratio and its interval verdict.
 - The comparison costs up to 3.5 times the ticks of month 144 and up to nine reference pairs (month 48, and months 84 to 504); it
   stays a nightly and Mac run.
