@@ -35,7 +35,10 @@ Options:
 - C. The settled horizon: the first checkpoint, every five years from the ten-year horizon, at
   which every outcome's ensemble mean effect over its reference effect has settled (D2), capped at
   month 504 (year 42 of the run) or the ten-year horizon if later. ADR 0584's test applies there.
-  The ten-year figure and month 48 are still computed and reported, with no criterion.
+  The ten-year figure and the two-year short run (ADR 0582; month 48 for J2's edit at month 24)
+  are still computed and reported, with no criterion. A branch with several edits beyond its
+  baseline counts every horizon from its last edit, the latest the reference's equilibrium
+  includes.
 - D. A horizon per outcome: flow and price at ten years, output and wage at the settled horizon.
 
 Recommendation: C, because the reference is a long-run equilibrium and P197 a long-run band, the
@@ -82,7 +85,7 @@ Row: none until decided.
 Options:
 
 - A. The graded verdict and horizon only.
-- B. The month-48 and ten-year ratios with no criterion, the graded horizon, each outcome's ratio
+- B. The two-year and ten-year ratios with no criterion, the graded horizon, each outcome's ratio
   and verdict there, and whether the cap was reached unsettled. The UI flags an outcome that does
   not agree at the graded horizon; one that agrees there but not at ten years shows
   "still adjusting" at the ten-year mark. A comparison that reaches the cap unsettled is graded at
@@ -99,8 +102,8 @@ Row: none until decided.
 On acceptance, in the PR that takes the rows:
 
 - 14.7, Equilibrium comparison: the horizon sentence (ADR 0582) becomes the settled horizon with
-  its checkpoints, settledness test and cap; the ten-year and month-48 effects reported with no
-  criterion; the UI's "still adjusting" state beside ADR 0584's flag.
+  its checkpoints, settledness test and cap; the ten-year and two-year effects reported with no
+  criterion, every horizon counted from the branch's last edit; the UI's "still adjusting" state beside ADR 0584's flag.
 - 17: P195 kept as the ten-year horizon, now reported; new parameters for the checkpoint spacing
   (60 months), the settledness tolerance (P197 / 4) and the cap (month 504).
 - `tests/perf/p3-gate.md` and the `p3_reference_ci` test: run to the settled horizon, print every
@@ -120,7 +123,7 @@ On acceptance, in the PR that takes the rows:
 - Gate item 6 is graded at the CI pack's settled horizon; whether it then passes is not known
   (the month-504 figures predate RFC 0438, and member 3's mean wage grows after month 264, #1039).
 - `ceteris explain --reference` (#1028) reads the comparison at the run's last tick (its `--ticks`) today; under C it also reads the
-  graded horizon and prints the ten-year figure beside it; an outcome with a zero reference effect,
+  graded horizon, counted from the branch's last edit, and prints the ten-year figure beside it; an outcome with a zero reference effect,
   as when the branch and baseline are the same run, prints no ratio and its interval verdict.
-- The comparison costs up to 3.5 times the ticks of month 144 and up to nine reference pairs (month 48, and months 84 to 504); it
+- The comparison costs up to 3.5 times the ticks of month 144 and up to nine reference pairs (the two-year reading, and months 84 to 504 for J2); it
   stays a nightly and Mac run.

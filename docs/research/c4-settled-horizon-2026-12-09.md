@@ -126,7 +126,7 @@ miss.
 
 The comparison runs each member's baseline and branch to the checkpoint where it settles, up to
 month 504: 3.5 times the ticks of month 144 at the cap, plus two reference solves per checkpoint
-(nine at most: month 48 for its retained reading, and months 84 to 504). The graded run took 3,518 s on the CI pack at format 13 (most of it the limits
+(nine at most: the two-year reading, month 48 for J2's edit at month 24, and months 84 to 504). The graded run took 3,518 s on the CI pack at format 13 (most of it the limits
 measurement, reduced by #1121); on the full pack a reference pair took 1,388 s on the Mac (#1037).
 It stays a nightly and Mac run.
 
