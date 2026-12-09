@@ -283,6 +283,39 @@ struct Work {
     orders: Vec<f64>,
     flow: Vec<f64>,
     level: Vec<f64>,
+    kernel: Kernel,
+}
+
+/// The demand and route terms of the map as compact runs, read in the order the block lists
+/// them, so each sum adds the same terms in the same order as the lists (#1121).
+struct Kernel {
+    /// (i, end): the demand terms from the previous run's end to `end` all order at cell i.
+    demand_runs: Vec<(u32, u32)>,
+    demand_j: Vec<u32>,
+    demand_d: Vec<f64>,
+    /// (slot, end): the routes from the previous run's end to `end` all go to `slot`.
+    route_runs: Vec<(u32, u32)>,
+    route_cell: Vec<u32>,
+    route_a: Vec<f64>,
+    route_lead: Vec<f64>,
+    route_u: Vec<f64>,
+}
+
+fn index(i: usize) -> u32 {
+    u32::try_from(i).expect("block index fits in u32")
+}
+
+/// Run ends of `keys`: (key, end) for each maximal run of equal consecutive keys.
+fn runs(keys: impl Iterator<Item = usize>) -> Vec<(u32, u32)> {
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (at, key) in keys.enumerate() {
+        let (key, end) = (index(key), index(at + 1));
+        match out.last_mut() {
+            Some(last) if last.0 == key => last.1 = end,
+            _ => out.push((key, end)),
+        }
+    }
+    out
 }
 
 impl Block {
@@ -329,6 +362,20 @@ impl Block {
             orders: vec![0.0; n],
             flow: vec![0.0; n],
             level: vec![0.0; self.anchored.as_ref().map_or(0, |a| a.good_gain.len())],
+            kernel: self.kernel(),
+        }
+    }
+
+    fn kernel(&self) -> Kernel {
+        Kernel {
+            demand_runs: runs(self.demand.iter().map(|d| d.0)),
+            demand_j: self.demand.iter().map(|d| index(d.1)).collect(),
+            demand_d: self.demand.iter().map(|d| d.2).collect(),
+            route_runs: runs(self.routes.iter().map(|r| r.slot)),
+            route_cell: self.routes.iter().map(|r| index(r.cell)).collect(),
+            route_a: self.routes.iter().map(|r| r.a).collect(),
+            route_lead: self.routes.iter().map(|r| r.lead).collect(),
+            route_u: self.routes.iter().map(|r| r.u).collect(),
         }
     }
 
@@ -353,10 +400,24 @@ impl Block {
         w.now[n..].iter_mut().for_each(|v| *v = 0.0);
         w.then[n..].iter_mut().for_each(|v| *v = 0.0);
         w.lead.iter_mut().for_each(|v| *v = 0.0);
-        for r in &self.routes {
-            w.now[n + r.slot] += r.a * x[r.cell];
-            w.then[n + r.slot] += r.a * xp[r.cell];
-            w.lead[r.slot] += r.lead * (x[r.cell] - xp[r.cell]);
+        let kern = &w.kernel;
+        let mut start = 0;
+        for &(slot, end) in &kern.route_runs {
+            let (slot, end) = (slot as usize, end as usize);
+            let (mut now, mut then, mut lead) = (w.now[n + slot], w.then[n + slot], w.lead[slot]);
+            let cells = &kern.route_cell[start..end];
+            for ((&c, &a), &l) in cells
+                .iter()
+                .zip(&kern.route_a[start..end])
+                .zip(&kern.route_lead[start..end])
+            {
+                let c = c as usize;
+                now += a * x[c];
+                then += a * xp[c];
+                lead += l * (x[c] - xp[c]);
+            }
+            (w.now[n + slot], w.then[n + slot], w.lead[slot]) = (now, then, lead);
+            start = end;
         }
         for (k, ent) in self.enterprises.iter().enumerate() {
             w.target[k] = ent.own.map_or(0.0, |(i, _)| ent.eps * x[i]);
@@ -423,11 +484,29 @@ impl Block {
                 w.z[h.place - n] += d;
             }
         }
-        for &(i, j, d) in &self.demand {
-            w.e[i] -= d * x[j];
+        let mut start = 0;
+        for &(i, end) in &kern.demand_runs {
+            let (i, end) = (i as usize, end as usize);
+            let mut e = w.e[i];
+            for (&j, &d) in kern.demand_j[start..end]
+                .iter()
+                .zip(&kern.demand_d[start..end])
+            {
+                e -= d * x[j as usize];
+            }
+            w.e[i] = e;
+            start = end;
         }
-        for r in &self.routes {
-            w.e[r.cell] += r.u * w.z[r.slot];
+        let mut start = 0;
+        for &(slot, end) in &kern.route_runs {
+            let (z, end) = (w.z[slot as usize], end as usize);
+            for (&c, &u) in kern.route_cell[start..end]
+                .iter()
+                .zip(&kern.route_u[start..end])
+            {
+                w.e[c as usize] += u * z;
+            }
+            start = end;
         }
         w.made.iter_mut().for_each(|v| *v = 0.0);
         for (k, ent) in self.enterprises.iter().enumerate() {
