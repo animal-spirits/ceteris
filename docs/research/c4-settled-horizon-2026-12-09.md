@@ -82,12 +82,14 @@ read for this test only:
 
 - settled at checkpoint t when, for every outcome, the ratio moved by at most a quarter of P197
   (0.03125) since the previous checkpoint, and its distance from each band edge (1 - P197 and
-  1 + P197) exceeds the move still to come at the slowest decay, 1.54 times that move.
+  1 + P197) exceeds 1.54 times that move, above the move still to come through the cap at the slowest decay.
 
 Why a quarter of the band: if the ratio converges geometrically with five-year factor q, the move
 still to come after a five-year move d is d q / (1 - q). At the slowest decay the runs show
-(0.0083 a month, q = 0.61) that is 1.54 d, so d at most 0.031 leaves at most 0.048 to come, under
-half the band. That bound alone does not keep the verdict: a ratio within 0.048 of a band edge can
+(0.0083 a month, q = 0.61) that is 1.541 d compounded monthly and 1.549 d continuously; through
+the cap at month 504, where at most six five-year steps remain after month 144, it is at most
+q (1 - q^6) / (1 - q), 1.465 d to 1.471 d. So d at most 0.031 leaves at most 0.046 to come by the
+cap (0.048 with no cap), under half the band, and the margin of 1.54 d covers it. That bound alone does not keep the verdict: a ratio within 0.048 of a band edge can
 still cross it (CodeRabbit's example on #1125: 1.0895, 1.12, 1.1386, converging to about 1.168,
 passes the move test at 1.12 and then leaves the band). The margin condition reads such an outcome
 on to the next checkpoint, so under geometric convergence at or above the slowest decay the band

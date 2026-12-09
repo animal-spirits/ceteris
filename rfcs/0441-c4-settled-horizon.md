@@ -66,7 +66,8 @@ Options:
 
 Recommendation: A, because it measures the quantity graded; under geometric convergence at the
 slowest decay the runs show (0.0083 a month, five-year factor 0.61) a five-year move of P197 / 4
-leaves at most 1.54 times that move to come (0.048), and the margin keeps a ratio that close to a
+leaves about 1.54 to 1.55 times that move to come in all (monthly or continuous compounding) and
+at most 1.47 times it through the cap, where at most six five-year steps remain (0.046), and the margin keeps a ratio that close to a
 band edge reading on, so the band verdict at a settled checkpoint is the one at the cap. It does
 not bound a decay slower than the runs show, or ADR 0584's interval test, whose interval moves
 with the mean. B calls an effect settled while its reference still moves with the drift; C can stop on
