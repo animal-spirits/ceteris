@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: `explain --reference` compares the gate's outcomes over the price index (#1136)
+
+- `ceteris explain --reference` compares the gate's outcomes (ADR 0581) for the importer, exporter and tariff group of the branch's own tariff edits, named `importer_output`, `exporter_output`, `exporter_to_importer_flow`, `importer_price` and `mean_wage` (`comparison::PAIR_OUTCOMES`), each over the world price index of its own state, where it compared the nominal world price index and mean wage. On a calibrated pack the reference is solved at the calibration's own point by `comparison::solve_pair`, as the gate solves it, where the run's export left out the calibrated value-added shares. It needs exactly one such pair, and on a calibrated pack a baseline that leaves tariffs and non-tariff barriers as they are.
+- The channel shares are written before the reference is solved, the members' last run month is printed first, and a checkpoint origin past the last run month is an error.
+
 ### Changed: the tariff comparison is graded at the settled horizon (RFC 0441, ADRs 0606 to 0608, #1134)
 
 - `comparison::grade` reads the comparison at the ten-year checkpoint (P195 months after the branch's last edit, or its fork tick), then every P200 = 60 months, with the checkpoint P200 months before it read for the test only, and grades at the first checkpoint where every outcome has settled: its ratio to the reference effect moved by at most P201 = 0.03125 and lies at least P202 = 1.54 times that move from each band edge, or, with a zero reference effect, ADR 0584's verdict repeats. An unsettled comparison is graded at run month P203 = 504 and says so. `Graded::still_adjusting` marks an outcome that agrees at the graded horizon but not at ten years.
