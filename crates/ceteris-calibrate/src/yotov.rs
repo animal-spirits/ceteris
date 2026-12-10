@@ -4,10 +4,13 @@
 use std::cmp::Ordering;
 use std::path::Path;
 
-use ceteris_pack::read::read_member;
+use ceteris_pack::read::read_member_with_limit;
 use ceteris_reference::ppml::{self, Fit};
 
 use crate::dta::{Column, Dataset, read_dta, select};
+
+// The largest pinned Chapter 1 dataset is about 6.5 MB.
+const YOTOV_MEMBER_MAX: usize = 16 * 1024 * 1024;
 
 pub const YOTOV: &str = "AdvancedGuideFiles.zip";
 pub const YOTOV_YEARS: [f64; 6] = [1986.0, 1990.0, 1994.0, 1998.0, 2002.0, 2006.0];
@@ -181,7 +184,11 @@ fn strings<'a>(d: &'a Dataset, name: &str) -> Result<&'a [String], String> {
 
 fn yotov_data(path: &Path, member: &str) -> Result<Dataset, String> {
     let suffix = format!("Chapter1/Datasets/{member}");
-    let d = read_dta(&read_member(path, |n| n.ends_with(&suffix))?)?;
+    let d = read_dta(&read_member_with_limit(
+        path,
+        |n| n.ends_with(&suffix),
+        YOTOV_MEMBER_MAX,
+    )?)?;
     let keep: Vec<bool> = numbers(&d, "year")?
         .iter()
         .map(|y| YOTOV_YEARS.contains(y))

@@ -19,7 +19,7 @@ pub mod xlsx;
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{self, BufReader, ErrorKind, Read};
 use std::path::Path;
 
 use csv::StringRecord;
@@ -60,12 +60,44 @@ pub fn with_member<T>(
     pick: impl Fn(&str) -> bool,
     f: impl FnOnce(&mut dyn Read) -> Result<T, String>,
 ) -> Result<T, String> {
+    with_member_size(path, pick, None, f)
+}
+
+pub(crate) fn with_member_limit<T>(
+    path: &Path,
+    pick: impl Fn(&str) -> bool,
+    max_bytes: usize,
+    f: impl FnOnce(&mut dyn Read) -> Result<T, String>,
+) -> Result<T, String> {
+    with_member_size(path, pick, Some(max_bytes), f)
+}
+
+fn member_limit_error(path: &Path, max_bytes: usize) -> String {
+    err(
+        path,
+        format_args!("ZIP member exceeds {max_bytes} decompressed bytes"),
+    )
+}
+
+fn with_member_size<T>(
+    path: &Path,
+    pick: impl Fn(&str) -> bool,
+    max_bytes: Option<usize>,
+    f: impl FnOnce(&mut dyn Read) -> Result<T, String>,
+) -> Result<T, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut zip = ZipArchive::new(BufReader::new(file)).map_err(|e| err(path, e))?;
     for i in 0..zip.len() {
         let mut member = zip.by_index(i).map_err(|e| err(path, e))?;
         let name = member.name().map_err(|e| err(path, e))?.into_owned();
         if pick(&name) {
+            if let Some(max_bytes) = max_bytes
+                && member.size() > max_bytes as u64
+            {
+                return Err(member_limit_error(path, max_bytes));
+            }
+            // The default ZIP reader also checks actual output against the declared size
+            // on every read, including for streaming consumers.
             return f(&mut member);
         }
     }
@@ -73,18 +105,112 @@ pub fn with_member<T>(
 }
 
 /// The bytes of the first member of the zip at `path` whose name `pick` accepts.
+/// Returns an error if the member exceeds 256 MiB after decompression.
+/// Use [`read_member_with_limit`] when the expected dataset has a smaller bound.
 pub fn read_member(path: &Path, pick: impl Fn(&str) -> bool) -> Result<Vec<u8>, String> {
-    with_member(path, pick, |r| {
+    read_member_with_limit(path, pick, 256 * 1024 * 1024)
+}
+
+/// Like [`read_member`], with a trusted limit in decompressed bytes.
+pub fn read_member_with_limit(
+    path: &Path,
+    pick: impl Fn(&str) -> bool,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    with_member_limit(path, pick, max_bytes, |r| {
         let mut out = Vec::new();
-        r.read_to_end(&mut out).map_err(|e| err(path, e))?;
-        Ok(out)
+        let mut chunk = [0; 8192];
+        loop {
+            let remaining = max_bytes - out.len();
+            // At the limit, probe EOF without growing the vector. Reading through EOF
+            // lets the ZIP reader verify the CRC even for an exact-limit member.
+            let read_len = remaining.clamp(1, chunk.len());
+            let n = match r.read(&mut chunk[..read_len]) {
+                Ok(0) => return Ok(out),
+                Ok(n) => n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(err(path, e)),
+            };
+            if n > remaining {
+                return Err(member_limit_error(path, max_bytes));
+            }
+            let needed = out.len() + n;
+            if needed > out.capacity() {
+                let capacity = needed.max(out.capacity().saturating_mul(2)).min(max_bytes);
+                out.try_reserve_exact(capacity - out.len())
+                    .map_err(|e| err(path, e))?;
+            }
+            out.extend_from_slice(&chunk[..n]);
+        }
     })
+}
+
+/// A record budget with room for ICIO's roughly 4,600 columns, even at dozens of bytes per
+/// column. Count raw CSV bytes, including quotes, delimiters and skipped blank lines.
+const MAX_RECORD_BYTES: u64 = 256 * 1024;
+
+struct CsvInput<R> {
+    inner: R,
+    limits: Option<CsvLimits>,
+}
+
+struct CsvLimits {
+    bytes_read: u64,
+    max_input: u64,
+    max_record: u64,
+    record_end: u64,
+}
+
+impl<R: Read> Read for CsvInput<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let Some(limits) = &mut self.limits else {
+            return self.inner.read(buf);
+        };
+        let end = limits.max_input.min(limits.record_end);
+        let remaining = end - limits.bytes_read;
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if remaining == 0 {
+            // Distinguish EOF at the boundary from an overrun. Never give the parser
+            // the probe byte or make an overrun look like the end of a valid CSV.
+            if self.inner.read(&mut [0])? == 0 {
+                return Ok(0);
+            }
+            let (kind, limit) = if end == limits.max_input {
+                ("expanded CSV", limits.max_input)
+            } else {
+                ("CSV record", limits.max_record)
+            };
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{kind} exceeds {limit} bytes"),
+            ));
+        }
+        let len = remaining.min(buf.len() as u64) as usize;
+        let n = self.inner.read(&mut buf[..len])?;
+        limits.bytes_read += n as u64;
+        Ok(n)
+    }
+}
+
+fn read_csv_record<R: Read>(
+    reader: &mut csv::Reader<CsvInput<R>>,
+    row: &mut StringRecord,
+) -> csv::Result<bool> {
+    // csv reports consumed bytes, while Read may be ahead because of buffering.
+    // Base the next budget on the consumed offset so read-ahead counts towards it.
+    let start = reader.position().byte();
+    if let Some(limits) = &mut reader.get_mut().limits {
+        limits.record_end = start.saturating_add(limits.max_record);
+    }
+    reader.read_record(row)
 }
 
 /// A CSV file read as Python's `csv.DictReader` reads it: a header row naming the columns (the
 /// last of a repeated name wins), rows of any length, a missing cell read as empty.
 pub(crate) struct Csv<R: Read> {
-    reader: csv::Reader<R>,
+    reader: csv::Reader<CsvInput<R>>,
     header: Vec<String>,
     columns: BTreeMap<String, usize>,
     origin: String,
@@ -96,15 +222,50 @@ impl<R: Read> Csv<R> {
     }
 
     pub fn new_delimited(input: R, origin: &Path, delimiter: u8) -> Result<Self, String> {
+        Self::open(
+            CsvInput {
+                inner: input,
+                limits: None,
+            },
+            origin,
+            delimiter,
+        )
+    }
+
+    pub fn new_bounded(input: R, origin: &Path, max_input: u64) -> Result<Self, String> {
+        Self::with_limits(input, origin, max_input, MAX_RECORD_BYTES)
+    }
+
+    fn with_limits(
+        input: R,
+        origin: &Path,
+        max_input: u64,
+        max_record: u64,
+    ) -> Result<Self, String> {
+        let limits = CsvLimits {
+            bytes_read: 0,
+            max_input,
+            max_record,
+            record_end: 0,
+        };
+        Self::open(
+            CsvInput {
+                inner: input,
+                limits: Some(limits),
+            },
+            origin,
+            b',',
+        )
+    }
+
+    fn open(input: CsvInput<R>, origin: &Path, delimiter: u8) -> Result<Self, String> {
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(delimiter)
             .has_headers(false)
             .flexible(true)
             .from_reader(input);
         let mut header = StringRecord::new();
-        reader
-            .read_record(&mut header)
-            .map_err(|e| err(origin, e))?;
+        read_csv_record(&mut reader, &mut header).map_err(|e| err(origin, e))?;
         let header: Vec<String> = header
             .iter()
             .enumerate()
@@ -145,9 +306,7 @@ impl<R: Read> Csv<R> {
 
     /// Reads the next row into `row`; false at the end.
     pub fn next(&mut self, row: &mut StringRecord) -> Result<bool, String> {
-        self.reader
-            .read_record(row)
-            .map_err(|e| format!("{}: {e}", self.origin))
+        read_csv_record(&mut self.reader, row).map_err(|e| format!("{}: {e}", self.origin))
     }
 }
 
@@ -185,6 +344,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn zip_member_limit_checks_the_selected_member_and_accepts_exact_size() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("members.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let payload = vec![b'x'; 9000];
+        for (name, bytes) in [("ignored", payload.as_slice()), ("selected", b"ok")] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+
+        assert_eq!(
+            read_member_with_limit(&path, |n| n == "selected", 2).unwrap(),
+            b"ok"
+        );
+        let out = read_member_with_limit(&path, |n| n == "ignored", payload.len()).unwrap();
+        assert_eq!(out, payload);
+        assert!(out.capacity() <= payload.len());
+        let error = with_member_limit::<()>(
+            &path,
+            |n| n == "ignored",
+            payload.len() - 1,
+            |_| panic!("oversized ZIP member reached the consumer"),
+        )
+        .unwrap_err();
+        assert!(error.contains("ZIP member exceeds 8999 decompressed bytes"));
+    }
+
+    #[test]
     fn nearest_year_prefers_the_closest_and_the_earlier_on_a_tie() {
         let s: ByYear = [(1998, 1.0), (2002, 2.0), (2010, 3.0)].into();
         assert_eq!(nearest_year(&s, 2000, 5), Some(1.0));
@@ -192,6 +384,34 @@ mod tests {
         assert_eq!(nearest_year(&s, 2000, 5), Some(2.0));
         let s: ByYear = [(2010, 3.0)].into();
         assert_eq!(nearest_year(&s, 2000, 5), None);
+    }
+
+    #[test]
+    fn bounded_csv_counts_quoted_newlines_and_read_ahead() {
+        let path = Path::new("input.csv");
+        let mut row = StringRecord::new();
+        let text = b"a,b\n1,\"x\ny\"\n2,z";
+        let mut csv = Csv::with_limits(&text[..], path, text.len() as u64, 8).unwrap();
+        assert!(csv.next(&mut row).unwrap());
+        assert_eq!(row.get(1), Some("x\ny"));
+        assert!(csv.next(&mut row).unwrap());
+        assert_eq!(row.get(1), Some("z"));
+        assert!(!csv.next(&mut row).unwrap());
+
+        let mut csv = Csv::with_limits(&text[..], path, 64, 7).unwrap();
+        let error = csv.next(&mut row).unwrap_err();
+        assert!(error.contains("CSV record exceeds 7 bytes"), "{error}");
+    }
+
+    #[test]
+    fn bounded_csv_rejects_input_over_budget_after_complete_rows() {
+        let text = b"a\n1\n2\n3\n";
+        let mut csv = Csv::with_limits(&text[..], Path::new("input.csv"), 6, 4).unwrap();
+        let mut row = StringRecord::new();
+        assert!(csv.next(&mut row).unwrap());
+        assert!(csv.next(&mut row).unwrap());
+        let error = csv.next(&mut row).unwrap_err();
+        assert!(error.contains("expanded CSV exceeds 6 bytes"), "{error}");
     }
 
     #[test]

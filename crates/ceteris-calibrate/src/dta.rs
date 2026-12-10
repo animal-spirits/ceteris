@@ -77,7 +77,8 @@ impl Bytes<'_> {
     fn take<const N: usize>(&self, at: usize) -> Result<[u8; N], String> {
         let mut b: [u8; N] = self
             .data
-            .get(at..at + N)
+            .get(at..)
+            .and_then(|tail| tail.get(..N))
             .ok_or("Stata file ends early")?
             .try_into()
             .expect("slice of N bytes");
@@ -143,12 +144,31 @@ fn tagged_type(t: u16) -> Result<(u8, usize), String> {
     })
 }
 
+/// Check the complete row extent before any observation-sized allocation.
+fn checked_row_width(
+    data_len: usize,
+    start: usize,
+    nobs: usize,
+    widths: impl Iterator<Item = usize>,
+) -> Result<usize, String> {
+    // Both formats have a u16 column count and widths of at most 2045 bytes.
+    let row: usize = widths.sum();
+    let end = row
+        .checked_mul(nobs)
+        .and_then(|bytes| start.checked_add(bytes))
+        .ok_or("Stata data extent overflows")?;
+    if end > data_len {
+        return Err("Stata file ends early".into());
+    }
+    Ok(row)
+}
+
 /// Format 118: the header, then the section offsets of `<map>` locate the types, names and data.
 fn read_dta_118(data: &[u8]) -> Result<Dataset, String> {
     let ends = || "Stata file ends early".to_string();
     let mut pos = TAGGED.len();
     let expect = |pos: &mut usize, tag: &[u8]| -> Result<(), String> {
-        if data.get(*pos..*pos + tag.len()) != Some(tag) {
+        if !data.get(*pos..).is_some_and(|tail| tail.starts_with(tag)) {
             return Err(format!(
                 "Stata 118: expected {} at byte {pos}",
                 String::from_utf8_lossy(tag)
@@ -201,10 +221,7 @@ fn read_dta_118(data: &[u8]) -> Result<Dataset, String> {
         .collect::<Result<Vec<_>, String>>()?;
     let mut start = map[9];
     expect(&mut start, b"<data>")?;
-    let row: usize = types.iter().map(|t| t.1).sum();
-    if data.len() < start + row * nobs {
-        return Err(ends());
-    }
+    let row = checked_row_width(data.len(), start, nobs, types.iter().map(|t| t.1))?;
     let mut out = Dataset::new();
     let mut offset = 0;
     for (name, (t, width)) in names.into_iter().zip(types) {
@@ -232,8 +249,8 @@ fn read_dta_118(data: &[u8]) -> Result<Dataset, String> {
     Ok(out)
 }
 
-/// The columns of a Stata dataset in format 113 to 115: numbers as f64 with missing values as
-/// NaN, strings with trailing NULs removed, read as Latin-1.
+/// The columns of a Stata dataset in formats 113 to 115 or 118, with missing numbers as NaN.
+/// Legacy strings use Latin-1; format 118 strings use lossy UTF-8.
 pub fn read_dta(data: &[u8]) -> Result<Dataset, String> {
     if data.starts_with(TAGGED) {
         return read_dta_118(data);
@@ -270,24 +287,29 @@ pub fn read_dta(data: &[u8]) -> Result<Dataset, String> {
         let kind = i8::from_le_bytes(b.take::<1>(pos)?);
         let length = i32::from_le_bytes(b.take::<4>(pos + 1)?);
         let length = usize::try_from(length).map_err(|_| format!("expansion field {length}"))?;
-        pos += 5 + length;
+        pos = pos
+            .checked_add(5 + length)
+            .filter(|&end| end <= data.len())
+            .ok_or("Stata file ends early")?;
         if kind == 0 {
             break;
         }
     }
-    let widths: Vec<usize> = types
+    let types = types
         .iter()
-        .map(|&t| numeric_width(t).unwrap_or(usize::from(t)))
-        .collect();
-    let row: usize = widths.iter().sum();
-    if data.len() < pos + row * nobs {
-        return Err("Stata file ends early".into());
-    }
+        .map(|&t| match t {
+            1..=244 => Ok((0, usize::from(t))),
+            _ => numeric_width(t)
+                .map(|width| (t, width))
+                .ok_or_else(|| format!("Stata legacy type {t} is not supported")),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let row = checked_row_width(data.len(), pos, nobs, types.iter().map(|t| t.1))?;
     let mut out = Dataset::new();
     let mut offset = 0;
-    for ((name, &t), width) in names.into_iter().zip(types).zip(widths) {
+    for (name, (t, width)) in names.into_iter().zip(types) {
         let at = |r: usize| pos + r * row + offset;
-        let column = if numeric_width(t).is_some() {
+        let column = if t != 0 {
             Column::Numbers(
                 (0..nobs)
                     .map(|r| b.number(t, at(r)))
@@ -377,6 +399,42 @@ mod tests {
         let v = d["v"].numbers().unwrap();
         assert_eq!(v[0], 2.5);
         assert!(v[1].is_nan());
+    }
+
+    #[test]
+    fn legacy_rejects_reserved_types() {
+        let mut f = vec![113, 2, 1, 0];
+        f.extend(1u16.to_le_bytes()); // one column
+        f.extend(0i32.to_le_bytes()); // no observations
+        f.extend([0; 81 + 18]);
+        let type_at = f.len();
+        f.push(1);
+        f.extend([0; 33 + 4 + 12 + 33 + 81 + 5]);
+
+        assert!(read_dta(&f).is_ok());
+        for code in [0, 245, 250] {
+            f[type_at] = code;
+            assert!(read_dta(&f).unwrap_err().contains("legacy type"));
+        }
+    }
+
+    #[test]
+    fn checks_extent() {
+        // Supply lengths to the preflight check without allocating the corresponding data.
+        let types = || [1, 1].into_iter();
+        assert_eq!(checked_row_width(8, 6, 1, types()), Ok(2));
+        assert!(
+            checked_row_width(7, 6, 1, types())
+                .unwrap_err()
+                .contains("ends early")
+        );
+        for nobs in [usize::MAX, usize::MAX / 2] {
+            assert!(
+                checked_row_width(usize::MAX, 6, nobs, types())
+                    .unwrap_err()
+                    .contains("extent overflows")
+            );
+        }
     }
 
     #[test]

@@ -196,6 +196,19 @@ fn every_country_gets_a_gateway_from_its_ports_airports_or_land_crossings() {
 }
 
 #[test]
+fn oversized_country_is_refused_even_when_candidates_share_a_location() {
+    let mut points = vec![("AAA", 0.0, 0.0, 2); 2048];
+    points.push(("AAA", 0.0, 0.0, 3));
+    let (nodes, edges, provinces) = graph(&points, &[]);
+    let trade = BTreeMap::from([("AAA".to_owned(), 1.0)]);
+    let err = select(&nodes, &edges, &provinces, &trade, 1).unwrap_err();
+    assert_eq!(
+        err,
+        "country AAA has 2049 gateway candidates; clustering supports at most 2048 per country"
+    );
+}
+
+#[test]
 fn a_country_without_candidates_is_refused() {
     let (nodes, edges, provinces) = graph(&[("AAA", 0.0, 0.0, 2), ("BBB", 5.0, 0.0, 0)], &[]);
     let err = select(&nodes, &edges, &provinces, &BTreeMap::new(), 5).unwrap_err();

@@ -2,8 +2,9 @@ name: nightly
 
 # Nightly gates on hosted runners (#1022): the CLAUDE.md gate commands on main and the small
 # pack, which need no Mac and no full pack. Every job checks out the run's one commit
-# (github.sha, main's head when scheduled), so the split pack jobs test the same revision (#1055). The Mac jobs (optimized-build determinism on
-# aarch64, pack-gated solver tests) are manual runs in mac.yml until a Mac runner is registered.
+# (github.sha, main's head when scheduled), so the split pack jobs test the same revision
+# (#1055). The Mac jobs (optimized-build determinism on aarch64, pack-gated solver tests) are
+# manual runs in mac.yml until a Mac runner is registered.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -44,11 +45,15 @@ jobs:
       - run: cargo run --release --bin ceteris -- pack check-sources --profile research
       - run: scripts/check_deny.sh
 
-  # The small pack's steps in two jobs (#1055): gate item 6 alone takes about 54 minutes on 4
-  # threads, after a calibration of about 21.
+  # The small pack's three parts as three jobs, each calibrating on its own (#1055), as the PR
+  # workflow splits gate and bench (#1121); `reference` holds the steps too long for the PR jobs.
   small-pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [gate, bench, reference]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,33 +61,11 @@ jobs:
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs"
-        env:
-          PACK_CI_PART: gate
+      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "" "${{ matrix.part }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-pack-ci-logs
-          path: pack-ci-logs
-          retention-days: 14
-
-  small-pack-reference:
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Toolchain (pinned by rust-toolchain.toml)
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs"
-        env:
-          PACK_CI_PART: reference
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nightly-pack-ci-reference-logs
+          name: nightly-pack-ci-${{ matrix.part }}-logs
           path: pack-ci-logs
           retention-days: 14
 
@@ -90,7 +73,7 @@ jobs:
   report:
     # Only main's failures file the day's alert; a manual run on another ref must not take it.
     if: failure() && github.ref == 'refs/heads/main'
-    needs: [gates, small-pack, small-pack-reference]
+    needs: [gates, small-pack]
     runs-on: ubuntu-latest
     permissions:
       issues: write

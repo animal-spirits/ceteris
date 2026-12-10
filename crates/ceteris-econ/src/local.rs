@@ -188,6 +188,18 @@ impl<T: Real> Province<T> {
         Province::from_parts(self.cap, self.coef, self.stock, self.producer, self.own)
     }
 
+    /// The province with its capped outputs set to `cap` and its floors recomputed from them,
+    /// its coefficients, stocks and producers kept: the same province [`Province::from_parts`]
+    /// builds from these parts, without rebuilding them.
+    pub fn set_cap(&mut self, cap: &[T]) {
+        self.cap.copy_from_slice(cap);
+        for u in 0..self.cap.len() {
+            for j in 0..self.own.len() {
+                self.floors[u][j] = floor_of(self.cap[u], self.coef[u][j], self.stock[u][j]);
+            }
+        }
+    }
+
     /// The share s of user `u`'s need of good j at capacity that its stock covers ([`floor_of`]).
     fn floor(&self, u: usize, j: usize) -> T {
         self.floors[u][j]
@@ -1433,6 +1445,27 @@ mod tests {
         // no output and stocks covering every need: nothing drawn, not 0 * (0 / 0)
         split(0.0, &[(4.0, 0.0, 6.0), (2.0, 0.0, 2.0)], &mut out);
         assert_eq!(out, [0.0, 0.0]);
+    }
+
+    /// `set_cap` gives the province `from_parts` builds from the same parts, bit for bit (#1092):
+    /// a stock of 0, a stock covering the need, a partial stock, and a subnormal and a zero cap.
+    #[test]
+    fn set_cap_matches_from_parts() {
+        let coef = vec![[0.5, 0.25], [0.75, 0.0]];
+        let stock = vec![[0.0, 10.0], [1.0, 0.0]];
+        let (producer, own) = ([Some(1), None], [0.1, 0.2]);
+        let mut p = parts(vec![0.0, 0.0], coef.clone(), stock.clone(), producer, own);
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for cap in [
+            vec![3.0, 2.0],
+            vec![f64::from_bits(0x2a5a0e), 5.0],
+            vec![0.0, 1e-300],
+        ] {
+            p.set_cap(&cap);
+            let q = parts(cap, coef.clone(), stock.clone(), producer, own);
+            assert_eq!(bits(&p.cap), bits(&q.cap));
+            assert_eq!(bits(p.floors.as_flat()), bits(q.floors.as_flat()));
+        }
     }
 
     /// #990: with a subnormal capacity the need coef (cap s) moves only every 5e-324 / cap of s,

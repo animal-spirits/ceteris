@@ -1,6 +1,6 @@
 //! Equilibrium of the reference model: Newton-Krylov from the data state (restarted GMRES on
-//! finite-difference Jacobian products, steps capped), Anderson-accelerated tatonnement as the
-//! fallback.
+//! finite-difference Jacobian products, steps capped and backtracked by Armijo), Anderson-accelerated
+//! tatonnement as the fallback.
 
 use std::fmt;
 use std::time::Instant;
@@ -19,6 +19,10 @@ pub const MAX_CYCLES: usize = 1;
 /// Largest change of any ln p or ln w in one Newton step. Full steps from the data state overshoot
 /// into regions where whole sectors shut down and the Jacobian loses rank.
 pub const STEP_CAP: f64 = 0.3;
+/// Newton's Armijo test compares against the largest residual 2-norm of this many recent
+/// iterates (nonmonotone line search, Grippo, Lampariello and Lucidi 1986), so a step may climb
+/// out of a curved valley that a monotone test would crawl along.
+pub const NONMONOTONE_MEMORY: usize = 10;
 pub const MAX_TATONNEMENT: usize = 5000;
 pub const TATONNEMENT_STEP: f64 = 0.2;
 /// The price rule's c_max before RFC 0371 raised it to 0.3; a solver step bound, kept.
@@ -265,7 +269,8 @@ pub(crate) fn gmres(
     Ok(x)
 }
 
-/// Newton-Krylov with steps capped at [`STEP_CAP`]: the number of steps to `tol` in the max
+/// Newton-Krylov with steps capped at [`STEP_CAP`] and backtracked (nonmonotone Armijo,
+/// [`NONMONOTONE_MEMORY`]): the number of steps to `tol` in the max
 /// norm. `progress` gets one line per step.
 pub fn newton(
     m: &Model,
@@ -277,6 +282,7 @@ pub fn newton(
 ) -> Result<(Vec<f64>, usize), SolveError> {
     let mut x = x0.to_vec();
     let mut fx = model::residual(&x, m);
+    let mut recent = Vec::new();
     for steps in 0..limits.max_newton {
         let norm = max_abs(&fx);
         if !norm.is_finite() {
@@ -290,7 +296,7 @@ pub fn newton(
         }
         check(deadline, || format!("newton at residual {norm:.3e}"))?;
         let jac = Jacobian::new(m, x.clone(), fx.clone());
-        let mut dx = gmres(
+        let dx = gmres(
             &mut |v| jac.apply(v),
             &fx,
             norm.min(0.1),
@@ -298,18 +304,42 @@ pub fn newton(
             MAX_CYCLES,
         )
         .map_err(|e| no_convergence(format!("{e} at Newton step {steps}")))?;
-        let scale = (STEP_CAP / max_abs(&dx)).min(1.0);
-        for (xi, d) in x.iter_mut().zip(&mut dx) {
-            *d *= -scale;
-            *xi += *d;
-        }
-        fx = model::residual(&x, m);
+        let cap = (STEP_CAP / max_abs(&dx)).min(1.0);
+        recent.push(crate::linalg::norm(&fx));
+        let fref = recent
+            .iter()
+            .rev()
+            .take(NONMONOTONE_MEMORY)
+            .fold(0.0, |a: f64, &b| a.max(b));
+        (x, fx) = backtrack(m, &x, &dx, cap, fref);
     }
     Err(no_convergence(format!(
         "residual {} after {} Newton steps",
         max_abs(&fx),
         limits.max_newton
     )))
+}
+
+/// `x - t dx` from t = `cap`, t halving until the residual's 2-norm is at most (1 - 1e-4 t)
+/// `fref` (Armijo), or t falls below 1e-4 `cap`, where the step is taken anyway; the point and
+/// its residual.
+pub(crate) fn backtrack(
+    m: &Model,
+    x: &[f64],
+    dx: &[f64],
+    cap: f64,
+    fref: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let mut t = cap;
+    loop {
+        let xt: Vec<f64> = x.iter().zip(dx).map(|(x, d)| x - t * d).collect();
+        let ft = model::residual(&xt, m);
+        let nt = norm(&ft);
+        if (nt.is_finite() && nt <= (1.0 - 1e-4 * t) * fref) || t < 1e-4 * cap {
+            return (xt, ft);
+        }
+        t *= 0.5;
+    }
 }
 
 /// ln p and ln w move with their market's scaled excess demand (step clipped like the price

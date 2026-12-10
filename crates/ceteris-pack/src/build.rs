@@ -724,7 +724,7 @@ mod full {
     /// and attribute files in `out/web` (emptied first), the econ tables, and `manifest.json`.
     pub fn build(out: &Path) -> Result<Built, String> {
         let root = workspace_root();
-        let cache = root.join(fetch::CACHE_DIR);
+        let cache = fetch::workspace_cache(&root)?;
         let entries = fetch::entries(&root)?;
         for e in &entries {
             fetch::fetch(e, &cache).map_err(|e| e.to_string())?;
