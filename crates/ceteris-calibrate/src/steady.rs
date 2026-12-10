@@ -2068,8 +2068,10 @@ pub fn calibrate_from(
         .coverage
         .as_ref()
         .ok_or("the inputs carry no coverage")?;
-    // the block map at the inputs' P02 and storage parameters (ADR 0091), the rest at the
-    // defaults; the structural digest pins the storage parameters to the calibration's
+    // the block map at the inputs' P02, theta and storage parameters (ADR 0091), the rest at
+    // the defaults; the structural digest pins the storage parameters to the calibration's.
+    // Theta reaches the limits through the money-anchored rule's own gain (ADR 0575): a fitted
+    // pack runs at its fitted good-2 theta, so the stored limits are measured there (#1051)
     let default = TradeParams::default();
     let per_good = |v: &[f64], fallback: &[f64]| -> Vec<f64> {
         (0..fallback.len())
@@ -2079,6 +2081,13 @@ pub fn calibrate_from(
     let st = &inp.storage;
     let zero = vec![0.0; default.goods.n()];
     let trade = TradeParams {
+        // P01 times P150 as exported, which is P01 at the run's P150 of 1; local goods have none
+        theta: (0..default.goods.n())
+            .map(|g| match inp.theta.get(g) {
+                Some(&t) if t > 0.0 => t,
+                _ => default.theta[g],
+            })
+            .collect(),
         coverage: per_good(coverage, &zero),
         storage_loss: per_good(&inp.storage_loss, &zero),
         storage_cost: per_good(&st.cost, &default.storage_cost),
