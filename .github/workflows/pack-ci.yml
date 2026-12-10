@@ -3,6 +3,18 @@ name: pack-ci
 # Small-pack calibration and benchmark (RFC 0353, ADRs 0370 to 0372). Linux only, hosted
 # runners, no secrets. Report-only for the first 4 weeks: the job never fails the PR.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/ceteris-calibrate/**"
+      - "crates/ceteris-trade/**"
+      - "crates/ceteris-econ/**"
+      - "crates/ceteris-pack/**"
+      - "spec/**"
+      - "tests/fixtures/pack-ci/**"
+      - "scripts/pack-ci.sh"
+      - "scripts/pack-ci-re.sh"
+      - ".github/workflows/pack-ci.yml"
   pull_request:
     paths:
       - "crates/ceteris-calibrate/**"
@@ -29,7 +41,7 @@ permissions:
 jobs:
   small-pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain (pinned by rust-toolchain.toml)
@@ -39,7 +51,10 @@ jobs:
         id: key
         run: |
           echo "tree=$(git rev-parse HEAD:crates/ceteris-calibrate HEAD:crates/ceteris-trade HEAD:crates/ceteris-econ HEAD:crates/ceteris-pack HEAD:tests/fixtures/pack-ci | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      # Restore on every run; save in a separate step below so a timed-out run still saves.
+      # A cache saved on main is visible to every PR, one saved on a PR only to that PR.
+      - uses: actions/cache/restore@v4
+        id: fit-cache
         with:
           path: fit-cache
           key: pack-ci-fit-${{ steps.key.outputs.tree }}
@@ -49,9 +64,17 @@ jobs:
         run: |
           cargo run -q --release --bin ceteris -- pack check-sources --profile research --pack tests/fixtures/pack-ci
           cargo run -q --release --bin ceteris -- pack check-sources --profile release --pack tests/fixtures/pack-ci
+      # The step limit leaves the job time to save the fit cache and upload the logs.
       - name: Calibrate and benchmark the small pack (report-only)
         continue-on-error: true
-        run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "$GITHUB_WORKSPACE/fit-cache"
+        timeout-minutes: 80
+        run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "$GITHUB_WORKSPACE/fit-cache" bench
+      - name: Save the fit cache
+        if: always() && steps.fit-cache.outputs.cache-hit != 'true' && hashFiles('fit-cache/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: fit-cache
+          key: pack-ci-fit-${{ steps.key.outputs.tree }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -59,9 +82,39 @@ jobs:
           path: pack-ci-logs
           retention-days: 14
 
+  # Gate items 1 to 3 in a job of their own: with the benchmark in one job the gate tests did not
+  # finish inside its limit (#1121). Same calibration, same checks, run in parallel.
+  p3-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Fit-cache key (git tree hash of the calibration inputs)
+        id: key
+        run: |
+          echo "tree=$(git rev-parse HEAD:crates/ceteris-calibrate HEAD:crates/ceteris-trade HEAD:crates/ceteris-econ HEAD:crates/ceteris-pack HEAD:tests/fixtures/pack-ci | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: fit-cache
+          key: pack-ci-fit-${{ steps.key.outputs.tree }}
+          restore-keys: pack-ci-fit-
+      - name: Calibrate the small pack and run P3 gate items 1 to 3 (report-only)
+        continue-on-error: true
+        timeout-minutes: 80
+        run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-gate-logs" "$GITHUB_WORKSPACE/fit-cache" gate
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pack-ci-gate-logs
+          path: pack-ci-gate-logs
+          retention-days: 14
+
   re-storage:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain (pinned by rust-toolchain.toml)
