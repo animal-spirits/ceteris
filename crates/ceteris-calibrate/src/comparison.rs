@@ -1,7 +1,7 @@
 //! The tariff experiment against the reference equilibrium (design 14.7; RFC 0434, ADRs 0581 to
 //! 0585): the J2 outcomes over the world price index in both models, the reference's two
-//! equilibria solved at a calibrated pack's own point, and the agreement test that raises the
-//! 14.7 flag.
+//! equilibria solved at a calibrated pack's own point, the agreement test that raises the 14.7
+//! flag, and the settled horizon it is graded at (RFC 0441, ADRs 0606 to 0608).
 
 use std::path::Path;
 
@@ -17,8 +17,19 @@ use ceteris_trade::{Kernel, TradeParams};
 
 use crate::{StorageMode, write};
 
-/// P195: months after the edit at which the long-run effect is read (ADR 0582).
+/// Months after the edit of the short-run effect, reported (ADRs 0582, 0608).
+pub const SHORT_RUN: u32 = 24;
+/// P195: months after the edit of the ten-year effect, reported, and of the settled horizon's
+/// first checkpoint (ADRs 0582, 0606).
 pub const LONG_RUN: u32 = 120;
+/// P200: months between the settled horizon's checkpoints (ADR 0606).
+pub const SPACING: u32 = 60;
+/// P201: largest move of a settled ratio since the previous checkpoint (ADR 0607).
+pub const SETTLE_TOL: f64 = BAND / 4.0;
+/// P202: least distance of a settled ratio from each band edge, in its last moves (ADR 0607).
+pub const EDGE_MARGIN: f64 = 1.54;
+/// P203: run month at which an unsettled comparison is graded (ADR 0606).
+pub const CAP: u32 = 504;
 /// P196: largest relative miss of the frictionless effect against the reference's (ADR 0583).
 pub const NESTING_TOL: f64 = 0.10;
 /// P197: largest relative gap, signs agreeing, before an outcome is flagged (ADR 0584).
@@ -276,6 +287,114 @@ pub fn agrees(simulated: &Interval, reference: f64) -> bool {
     inside || (same_sign && (simulated.mean - reference).abs() <= BAND * reference.abs())
 }
 
+/// One outcome at one checkpoint: the simulated paired effect's interval and the reference's.
+#[derive(Clone, Copy, Debug)]
+pub struct Reading {
+    pub simulated: Interval,
+    pub reference: f64,
+}
+
+impl Reading {
+    /// The ensemble mean paired effect over the reference effect; none for a zero reference.
+    pub fn ratio(&self) -> Option<f64> {
+        (self.reference != 0.0).then(|| self.simulated.mean / self.reference)
+    }
+
+    /// ADR 0584's verdict.
+    pub fn agrees(&self) -> bool {
+        agrees(&self.simulated, self.reference)
+    }
+}
+
+/// ADR 0606: the run months read for a branch whose last edit beyond its baseline (or fork tick)
+/// is `edit`: the P195 checkpoint's predecessor, read for the settledness test only, then every
+/// checkpoint, each [`SPACING`] after the last, up to the cap.
+pub fn checkpoints(edit: u32) -> Vec<u32> {
+    let first = edit + LONG_RUN;
+    let cap = CAP.max(first);
+    let mut months = vec![first - SPACING];
+    months.extend((first..cap).step_by(SPACING as usize));
+    months.push(cap);
+    months
+}
+
+/// ADR 0607: an outcome has settled at `now` when its ratio moved by at most [`SETTLE_TOL`]
+/// since `prev` and lies at least [`EDGE_MARGIN`] times that move from each band edge; without
+/// a ratio at either, when ADR 0584's verdict is the same at both.
+pub fn settled(prev: &Reading, now: &Reading) -> bool {
+    match (prev.ratio(), now.ratio()) {
+        (Some(a), Some(b)) => {
+            let moved = (b - a).abs();
+            let edge = (b - (1.0 - BAND)).abs().min((b - (1.0 + BAND)).abs());
+            moved <= SETTLE_TOL && edge >= EDGE_MARGIN * moved
+        }
+        _ => prev.agrees() == now.agrees(),
+    }
+}
+
+/// The comparison read along [`checkpoints`] (ADRs 0606, 0608).
+#[derive(Debug)]
+pub struct Graded {
+    /// Every month read, the predecessor first, with each outcome's reading; the last is the
+    /// graded horizon.
+    pub reads: Vec<(u32, Vec<Reading>)>,
+    /// Whether every outcome settled there; false when the cap was reached unsettled.
+    pub settled: bool,
+}
+
+impl Graded {
+    /// The graded horizon and its readings.
+    pub fn graded(&self) -> (u32, &[Reading]) {
+        let (month, r) = self.reads.last().expect("a graded comparison has reads");
+        (*month, r)
+    }
+
+    /// The P195 checkpoint and its readings, the ten-year effect.
+    pub fn ten_year(&self) -> (u32, &[Reading]) {
+        let (month, r) = &self.reads[1];
+        (*month, r)
+    }
+
+    /// ADR 0608: per outcome, whether it agrees at the graded horizon but not at the P195
+    /// checkpoint, "still adjusting" at the ten-year mark.
+    pub fn still_adjusting(&self) -> Vec<bool> {
+        let (_, graded) = self.graded();
+        let (_, ten) = self.ten_year();
+        graded
+            .iter()
+            .zip(ten)
+            .map(|(g, t)| g.agrees() && !t.agrees())
+            .collect()
+    }
+}
+
+/// ADR 0606: reads the comparison at each of `edit`'s [`checkpoints`] in order, `read` giving
+/// each outcome's reading at a run month, and stops at the first checkpoint where every outcome
+/// has [`settled`], or at the cap.
+pub fn grade<E>(
+    edit: u32,
+    mut read: impl FnMut(u32) -> Result<Vec<Reading>, E>,
+) -> Result<Graded, E> {
+    let months = checkpoints(edit);
+    let mut reads = vec![(months[0], read(months[0])?)];
+    for &month in &months[1..] {
+        let now = read(month)?;
+        let prev = &reads.last().expect("the predecessor is read").1;
+        let done = prev.iter().zip(&now).all(|(p, n)| settled(p, n));
+        reads.push((month, now));
+        if done {
+            return Ok(Graded {
+                reads,
+                settled: true,
+            });
+        }
+    }
+    Ok(Graded {
+        reads,
+        settled: false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,5 +417,88 @@ mod tests {
         assert!(nests(1.09, 1.0));
         assert!(!nests(1.11, 1.0));
         assert!(!nests(1e-3, 0.0));
+    }
+
+    fn path(edit: u32, ratio: impl Fn(u32) -> f64) -> Graded {
+        grade::<()>(edit, |m| {
+            let r = ratio(m);
+            Ok(vec![Reading {
+                simulated: interval(r, r - 0.01, r + 0.01),
+                reference: 1.0,
+            }])
+        })
+        .unwrap()
+    }
+
+    fn months(g: &Graded) -> Vec<u32> {
+        g.reads.iter().map(|(m, _)| *m).collect()
+    }
+
+    #[test]
+    fn checkpoints_run_from_the_edit_to_the_cap() {
+        assert_eq!(checkpoints(24), [84, 144, 204, 264, 324, 384, 444, 504]);
+        assert_eq!(checkpoints(0), [60, 120, 180, 240, 300, 360, 420, 480, 504]);
+        assert_eq!(checkpoints(400), [460, 520]);
+    }
+
+    #[test]
+    fn geometric_decay_settles_at_the_expected_checkpoint() {
+        // the slowest decay the CI pack shows (RFC 0441): moves 0.0715, 0.0435, then 0.0264
+        let g = path(24, |m| 1.0 + 0.3 * libm::exp(-0.0083 * f64::from(m - 24)));
+        assert!(g.settled);
+        assert_eq!(months(&g), [84, 144, 204, 264]);
+        assert_eq!(g.graded().0, 264);
+        assert_eq!(g.ten_year().0, 144);
+    }
+
+    #[test]
+    fn a_path_still_moving_is_graded_at_the_cap_unsettled() {
+        let g = path(24, |m| 0.5 + 0.002 * f64::from(m));
+        assert!(!g.settled);
+        assert_eq!(g.graded().0, CAP);
+        assert_eq!(months(&g).len(), checkpoints(24).len());
+    }
+
+    #[test]
+    fn a_constant_ratio_on_a_band_edge_settles() {
+        let g = path(24, |_| 1.0 + BAND);
+        assert!(g.settled);
+        assert_eq!(g.graded().0, 144);
+    }
+
+    #[test]
+    fn a_zero_reference_settles_when_its_verdict_repeats() {
+        let zero = |lo: f64, hi: f64| Reading {
+            simulated: interval((lo + hi) / 2.0, lo, hi),
+            reference: 0.0,
+        };
+        // agrees at 84, not at 144 (the interval leaves zero), not at 204: settles at 204
+        let g = grade::<()>(24, |m| {
+            Ok(vec![match m {
+                84 => zero(-1.0, 1.0),
+                _ => zero(0.5, 1.5),
+            }])
+        })
+        .unwrap();
+        assert!(g.settled);
+        assert_eq!(g.graded().0, 204);
+        assert!(!g.graded().1[0].agrees());
+        let same = grade::<()>(24, |_| Ok(vec![zero(-1.0, 1.0)])).unwrap();
+        assert_eq!(same.graded().0, 144);
+        assert!(same.graded().1[0].ratio().is_none());
+    }
+
+    #[test]
+    fn still_adjusting_marks_agreement_reached_after_ten_years() {
+        let g = path(24, |m| 1.0 + 0.3 * libm::exp(-0.0083 * f64::from(m - 24)));
+        // 1.11 at month 144 is inside the band (agrees), so not still adjusting
+        assert_eq!(g.still_adjusting(), [false]);
+        let late = path(24, |m| match m {
+            84 => 1.6,
+            144 => 1.4,
+            _ => 1.0,
+        });
+        assert_eq!(late.graded().0, 264);
+        assert_eq!(late.still_adjusting(), [true]);
     }
 }
