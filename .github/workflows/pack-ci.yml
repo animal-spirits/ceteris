@@ -68,7 +68,7 @@ jobs:
       - name: Calibrate and benchmark the small pack (report-only)
         continue-on-error: true
         timeout-minutes: 80
-        run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "$GITHUB_WORKSPACE/fit-cache"
+        run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "$GITHUB_WORKSPACE/fit-cache" bench
       - name: Save the fit cache
         if: always() && steps.fit-cache.outputs.cache-hit != 'true' && hashFiles('fit-cache/**') != ''
         uses: actions/cache/save@v4
@@ -80,6 +80,36 @@ jobs:
         with:
           name: pack-ci-logs
           path: pack-ci-logs
+          retention-days: 14
+
+  # Gate items 1 to 3 in a job of their own: with the benchmark in one job the gate tests did not
+  # finish inside its limit (#1121). Same calibration, same checks, run in parallel.
+  p3-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Fit-cache key (git tree hash of the calibration inputs)
+        id: key
+        run: |
+          echo "tree=$(git rev-parse HEAD:crates/ceteris-calibrate HEAD:crates/ceteris-trade HEAD:crates/ceteris-econ HEAD:crates/ceteris-pack HEAD:tests/fixtures/pack-ci | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: fit-cache
+          key: pack-ci-fit-${{ steps.key.outputs.tree }}
+          restore-keys: pack-ci-fit-
+      - name: Calibrate the small pack and run P3 gate items 1 to 3 (report-only)
+        continue-on-error: true
+        timeout-minutes: 80
+        run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-gate-logs" "$GITHUB_WORKSPACE/fit-cache" gate
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pack-ci-gate-logs
+          path: pack-ci-gate-logs
           retention-days: 14
 
   re-storage:
