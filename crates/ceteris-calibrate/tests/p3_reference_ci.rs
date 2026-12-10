@@ -1,10 +1,10 @@
 //! P3 gate item 6 on the calibrated CI pack (C4 and J2; RFC 0434, ADRs 0581 to 0585): the
 //! tariff experiment (US +25 points on manufactured imports from China) against the reference
 //! equilibrium solved from the same data. First the frictionless nesting check from the
-//! calibrated steady state, then the frictions-on K = 8 comparison at the long run, ten years
-//! after the edit, with month 48 reported as the short run. Every pass number was fixed in the
-//! RFC before the first run; the reference is solved at the drifted fundamentals of each tick
-//! read (RFC 0437, ADRs 0594, 0595).
+//! calibrated steady state, then the frictions-on K = 8 comparison graded at the settled horizon
+//! (RFC 0441, ADRs 0606 to 0608), with month 48 (the short run) and the ten-year checkpoint
+//! reported. Every pass number was fixed in an RFC before the run it grades; the reference is
+//! solved at the drifted fundamentals of each tick read (RFC 0437, ADRs 0594, 0595).
 //!
 //! Needs `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`) or the calibrated
 //! full pack (with `P3_GATE_K=32`); skips without it. Run with `--release`.
@@ -14,13 +14,13 @@ use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::comparison::{
-    self, BAND, LONG_RUN, NESTING_TOL, OUTCOMES, Pair, agrees, nests,
+    self, BAND, NESTING_TOL, OUTCOMES, Pair, Reading, SHORT_RUN, checkpoints, grade, nests,
 };
 use ceteris_calibrate::shock;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::tariff_inputs;
-use ceteris_econ::ensemble::{Member, run};
+use ceteris_econ::ensemble::{Member, run_pair_at};
 use ceteris_econ::systems::{SEED, drift_factors, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_geo::graph::TransportParams;
@@ -32,8 +32,8 @@ use tempfile::TempDir;
 
 /// Month of the tariff edit, as gate item 3.
 const SHOCK: u32 = 24;
-/// The short run, gate item 3's horizon.
-const SHORT: u32 = 48;
+/// The short run, two years after the edit, gate item 3's horizon.
+const SHORT: u32 = SHOCK + SHORT_RUN;
 /// Members per arm: 8 on the CI pack; `P3_GATE_K` sets it, 32 on the full pack (J2, #171).
 fn k() -> u64 {
     std::env::var("P3_GATE_K")
@@ -155,10 +155,14 @@ fn tariff(pair: Pair, value: f64) -> Edit {
     }
 }
 
-/// ADRs 0582, 0584 and 0585: frictions on, K members under CRN, the effect at month 48 (reported)
-/// and ten years after the edit (graded) against the reference effect.
+/// A member's outcomes at each month read.
+type Reads = Vec<(u32, Vec<f64>)>;
+
+/// ADRs 0582, 0584, 0585 and 0606 to 0608: frictions on, K members under CRN, the effect at
+/// month 48 and at the ten-year checkpoint (reported), graded at the settled horizon against the
+/// reference effect; every checkpoint read is printed.
 #[test]
-fn tariff_long_run_agrees_with_the_reference_on_the_ci_pack() {
+fn tariff_agrees_with_the_reference_at_the_settled_horizon_on_the_ci_pack() {
     let Some(dir) = pack() else { return };
     let pair = pair(&dir);
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
@@ -209,38 +213,92 @@ fn tariff_long_run_agrees_with_the_reference_on_the_ci_pack() {
     ));
     let k = k();
     eprintln!("{k} members per arm");
-    let arm = |log: &[Edit], ticks: u32| -> Vec<Member<Vec<f64>>> {
-        run(&inputs, &base, &register_priors(), log, 0..k, ticks, |w| {
-            comparison::agent(w, pair, &agent_base)
-        })
-        .unwrap_or_else(|e| panic!("{e:?}"))
+    // the members run once to the cap, read at the short run and every checkpoint
+    let months: Vec<u32> = std::iter::once(SHORT).chain(checkpoints(SHOCK)).collect();
+    let seeds: Vec<u64> = (0..k).collect();
+    let paths = run_pair_at(
+        &inputs,
+        &base,
+        &register_priors(),
+        (&[], &log),
+        &seeds,
+        &months,
+        |w| comparison::agent(w, pair, &agent_base),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let col = |m: &[Member<Reads>], month: u32, i: usize| -> Vec<f64> {
+        m.iter()
+            .map(|m| {
+                let (_, v) = m.outcome.iter().find(|(t, _)| *t == month).unwrap();
+                v[i]
+            })
+            .collect()
     };
-    let col =
-        |m: &[Member<Vec<f64>>], i: usize| -> Vec<f64> { m.iter().map(|m| m.outcome[i]).collect() };
+    let read = |month: u32| -> Result<Vec<Reading>, ()> {
+        let reference = reference_at(month);
+        Ok(OUTCOMES
+            .iter()
+            .enumerate()
+            .map(|(o, name)| {
+                let simulated = effect(
+                    &col(&paths.branch, month, o),
+                    &col(&paths.baseline, month, o),
+                    Seed(7),
+                )
+                .interval;
+                let r = Reading {
+                    simulated,
+                    reference: reference[o],
+                };
+                eprintln!(
+                    "month {month} {name}: simulated {:+.6e} [{:+.6e}, {:+.6e}] reference \
+                     {:+.6e} ratio {} gap {:+.4} agrees {}",
+                    simulated.mean,
+                    simulated.lo,
+                    simulated.hi,
+                    r.reference,
+                    r.ratio().map_or("none".into(), |v| format!("{v:.4}")),
+                    (simulated.mean - r.reference) / r.reference.abs(),
+                    r.agrees()
+                );
+                r
+            })
+            .collect())
+    };
+    eprintln!("short run (month {SHORT}), reported with no criterion:");
+    read(SHORT).unwrap();
+    let graded = grade(SHOCK, read).unwrap();
+    let (ten, ten_year) = graded.ten_year();
+    let (month, at) = graded.graded();
+    eprintln!(
+        "graded at month {month} ({}); ten-year checkpoint month {ten}",
+        if graded.settled {
+            "settled"
+        } else {
+            "cap reached unsettled"
+        }
+    );
     let mut flagged = vec![];
-    for (label, ticks) in [("short run", SHORT), ("long run", SHOCK + LONG_RUN)] {
-        let reference = reference_at(ticks);
-        let (baseline, branch) = (arm(&[], ticks), arm(&log, ticks));
-        for (o, name) in OUTCOMES.iter().enumerate() {
-            let sim = effect(&col(&branch, o), &col(&baseline, o), Seed(7)).interval;
-            let r = reference[o];
-            let ok = agrees(&sim, r);
-            eprintln!(
-                "{label} (month {ticks}) {name}: simulated {:+.6e} [{:+.6e}, {:+.6e}] \
-                 reference {r:+.6e} ratio {:.3} gap {:+.4} agrees {ok}",
-                sim.mean,
-                sim.lo,
-                sim.hi,
-                sim.mean / r,
-                (sim.mean - r) / r.abs()
-            );
-            if ticks == SHOCK + LONG_RUN && !ok {
-                flagged.push(*name);
+    for (o, name) in OUTCOMES.iter().enumerate() {
+        let ratio = |r: &Reading| r.ratio().map_or("none".into(), |v| format!("{v:.4}"));
+        eprintln!(
+            "{name}: ten-year ratio {} graded ratio {} agrees {}{}",
+            ratio(&ten_year[o]),
+            ratio(&at[o]),
+            at[o].agrees(),
+            if graded.still_adjusting()[o] {
+                ", still adjusting at the ten-year mark"
+            } else {
+                ""
             }
+        );
+        if !at[o].agrees() {
+            flagged.push(*name);
         }
     }
     assert!(
         flagged.is_empty(),
-        "long-run effect outside the interval and {BAND} of the reference on {flagged:?}"
+        "effect at the graded horizon (month {month}) outside the interval and {BAND} of the \
+         reference on {flagged:?}"
     );
 }

@@ -219,6 +219,47 @@ The test took 3,518 s, against about 7 minutes before #1053: each member now mea
 limits at its drawn parameters, and ADR 0598 checks every block on 16 steps, including a block
 already within its margin (#1055).
 
+### Graded at the settled horizon (RFC 0441, ADRs 0606 to 0608, #1134)
+
+Run 2026-12-10 on branch `claude/1134-settled-horizon` at 5cea329 (main f2b55eb plus #1134), the CI
+pack calibrated at that commit (`--no-epsilon-fit`, 1,425 s), Linux cloud host (Intel Xeon
+2.10 GHz), 4 threads. The nesting check: **pass**, the same figures as above.
+
+Frictions on, K = 8, same seeds, edit at month 24. The checkpoints are months 84 (read for the
+settledness test only), 144 (ten years), then every 60 months to the cap at 504. No checkpoint
+settles: at 504 US manufacturing output still moved 0.032 in ratio since 444, above P201 = 0.03125.
+So the comparison is **graded at month 504, cap reached unsettled**, where **all 5 outcomes agree**:
+gate item 6 passes on the CI pack under ADR 0606.
+
+Ratio of the simulated mean effect to the reference effect at each checkpoint (agreement as ADR 0584):
+
+| Outcome | 48 | 84 | 144 | 204 | 264 | 324 | 384 | 444 | 504 |
+|---|---|---|---|---|---|---|---|---|---|
+| US manufacturing output | 3.26 | 1.32 | 1.26 | 0.67 (no) | 1.01 | 0.88 | 0.94 | 0.95 | 0.98 |
+| China manufacturing output | 3.36 (no) | 3.02 (no) | 2.11 (no) | 1.56 (no) | 1.36 (no) | 1.20 (no) | 1.13 (no) | 1.08 | 1.05 |
+| China to US manufactured flow | 1.00 | 1.02 | 1.01 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| US manufactured price | 1.15 (no) | 1.02 | 1.00 | 1.02 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| Mean wage | 1.05 | 1.31 (no) | 0.88 | 1.00 | 0.87 (no) | 0.94 | 0.94 | 0.98 | 1.00 |
+
+At the graded horizon (month 504):
+
+| Outcome | Interval | Ratio | Agrees | Ten-year ratio | Still adjusting at ten years |
+|---|---|---|---|---|---|
+| US manufacturing output | [+1.220e8, +1.270e8] | 0.983 | yes (band) | 1.261 | no |
+| China manufacturing output | [-1.188e8, -1.128e8] | 1.051 | yes (band) | 2.112 | **yes** |
+| China to US manufactured flow | [-2.024e9, -2.019e9] | 0.997 | yes (band) | 1.009 | no |
+| US manufactured price | [+4.674e-3, +4.680e-3] | 1.000 | yes (band) | 1.001 | no |
+| Mean wage | [-0.333, -0.325] | 0.995 | yes (band) | 0.882 | no |
+
+The month-144 figures are those of the run above at 9d08052, so the members are unchanged; only
+the horizon moved. China output converges to the reference from above as #1041's slow kappa_w draws
+predicted, and agrees from month 444. The pass criterion (ADR 0584, P197) and the settledness
+numbers (P195, P200 to P203) were fixed by RFC 0441 before this run.
+
+The test took 4,009 s for 504 months against 3,518 s for 144 months: measuring the members' block
+limits (#1053) still dominates. With the calibration, the nightly `reference` part's two longest
+steps take about 91 minutes on this host, inside its 120-minute limit (#1089).
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run

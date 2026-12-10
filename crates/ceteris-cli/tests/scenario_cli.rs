@@ -371,6 +371,17 @@ fn explain_reference_reports_the_long_run_gap() {
         .collect();
     assert_eq!(refs.len(), 2, "{stdout}");
     assert!(refs[0].contains("world_price_index") && refs[0].contains("gap"));
+    // ADR 0606: the edit at month 4 puts the checkpoints at months 64 (predecessor), 124, ...
+    let graded: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with("graded "))
+        .collect();
+    assert_eq!(graded.len(), 2, "{stdout}");
+    assert!(graded[0].contains("ten-year month 124"), "{stdout}");
+    assert!(
+        stdout.lines().any(|l| l.starts_with("checkpoint 64 ")),
+        "{stdout}"
+    );
 }
 
 #[test]

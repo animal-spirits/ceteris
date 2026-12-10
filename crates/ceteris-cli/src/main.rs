@@ -2114,6 +2114,9 @@ fn face_verb(args: Vec<String>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// A member's declared outcomes at each month read.
+type Reads = Vec<(u32, Vec<f64>)>;
+
 /// A member's declared outcomes and per-province outcomes.
 type Outcomes = (Vec<(&'static str, f64)>, Vec<(&'static str, Vec<f64>)>);
 
@@ -2178,6 +2181,16 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         return blame(&inputs, &base, &priors, &own, &scenario.seeds, ticks);
     }
     if verb == "explain" {
+        // ADR 0606: horizons count from the branch's last edit beyond its baseline, or its fork
+        let reference = args.iter().any(|a| a == "--reference").then(|| {
+            branch_log
+                .iter()
+                .filter(|e| !baseline_log.contains(e))
+                .map(|e| e.tick)
+                .max()
+                .or(scenario.branch(branch).ok().and_then(|b| b.fork_tick))
+                .unwrap_or(0)
+        });
         let code = explain(
             &inputs,
             &base,
@@ -2187,7 +2200,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             ticks,
             branch,
             &out,
-            args.iter().any(|a| a == "--reference"),
+            reference,
         )?;
         notice(&source, &out)?;
         return Ok(code);
@@ -2354,25 +2367,24 @@ fn blame(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Solves the GE reference with the baseline's and the branch's tariff edits in force from the
-/// start (14.7), at the drifted fundamentals of the run's last tick `ticks` (ADRs 0594, 0595),
-/// and prints the long-run effect on each declared outcome beside the simulated one: the world
-/// price index and the mean wage over provinces.
-fn reference_gap(
+/// The GE reference's effect of the branch on each declared outcome (the world price index and
+/// the mean wage over provinces): the baseline's and the branch's tariff edits in force from the
+/// start (14.7), solved at the drifted fundamentals of tick `ticks` (ADRs 0594, 0595), the
+/// exports written under `dir`.
+fn reference_effect(
     inputs: &Arc<ceteris_econ::inputs::EconInputs>,
     base: &(EconParams, ceteris_trade::TradeParams),
     (baseline_log, branch_log): (&[ceteris_run::Edit], &[ceteris_run::Edit]),
-    simulated: &[f64],
     ticks: u32,
-    out: &std::path::Path,
-) -> Result<(), String> {
+    dir: &std::path::Path,
+) -> Result<Vec<f64>, String> {
     use ceteris_econ::edit::tariff_inputs;
     use ceteris_econ::export::write_inputs;
 
     let solve_log = |log: &[ceteris_run::Edit], name: &str| -> Result<[f64; 2], String> {
         let inp = tariff_inputs(inputs, log).map_err(|e| format!("{e:?}"))?;
         let kernel = Kernel::build(&inp.network, &inp.weight, &inp.wedges, &base.1);
-        let dir = out.join("reference").join(name);
+        let dir = dir.join(name);
         write_inputs(&dir, &inp, &kernel, &base.0, &base.1).map_err(|e| e.to_string())?;
         let ref_inputs = ceteris_reference::path::at_drift(
             &reference_io::load(&dir)?,
@@ -2388,12 +2400,118 @@ fn reference_gap(
         solve_log(baseline_log, "baseline")?,
         solve_log(branch_log, "branch")?,
     );
+    Ok(after.iter().zip(before).map(|(a, b)| a - b).collect())
+}
+
+/// Prints the reference's effect at the run's last tick `ticks` beside the simulated one.
+fn reference_gap(
+    inputs: &Arc<ceteris_econ::inputs::EconInputs>,
+    base: &(EconParams, ceteris_trade::TradeParams),
+    logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
+    simulated: &[f64],
+    ticks: u32,
+    out: &std::path::Path,
+) -> Result<(), String> {
+    let reference = reference_effect(inputs, base, logs, ticks, &out.join("reference"))?;
     for (o, name) in ceteris_econ::ensemble::OUTCOME_NAMES.iter().enumerate() {
-        let long_run = after[o] - before[o];
         println!(
-            "reference {name}: {long_run:+.6e} simulated {:+.6e} gap {:+.6e}",
+            "reference {name}: {:+.6e} simulated {:+.6e} gap {:+.6e}",
+            reference[o],
             simulated[o],
-            simulated[o] - long_run
+            simulated[o] - reference[o]
+        );
+    }
+    Ok(())
+}
+
+/// The comparison graded at the settled horizon (ADRs 0606 to 0608): the members run to the cap
+/// of the branch's last edit beyond its baseline at `edit` (or its fork tick), the reference
+/// solved at each checkpoint, every checkpoint printed, then the graded horizon beside the
+/// ten-year figure.
+#[allow(clippy::too_many_arguments)]
+fn reference_graded(
+    inputs: &Arc<ceteris_econ::inputs::EconInputs>,
+    base: &(EconParams, ceteris_trade::TradeParams),
+    priors: &[ceteris_run::ensemble::ParamPrior],
+    logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
+    seeds: &[u64],
+    edit: u32,
+    out: &std::path::Path,
+) -> Result<(), String> {
+    use ceteris_calibrate::comparison::{Reading, SHORT_RUN, checkpoints, grade};
+    use ceteris_econ::ensemble::{OUTCOME_NAMES, outcomes, run_pair_at};
+    use ceteris_run::effects::effect;
+
+    let short = edit + SHORT_RUN;
+    let months: Vec<u32> = std::iter::once(short).chain(checkpoints(edit)).collect();
+    let paths = run_pair_at(inputs, base, priors, logs, seeds, &months, |w| {
+        outcomes(w)
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect::<Vec<f64>>()
+    })
+    .map_err(|e| format!("{e:?}"))?;
+    let at = |arm: &[ceteris_econ::ensemble::Member<Reads>], month: u32, o: usize| -> Vec<f64> {
+        arm.iter()
+            .filter_map(|m| m.outcome.iter().find(|(t, _)| *t == month))
+            .map(|(_, v)| v[o])
+            .collect()
+    };
+    let ratio = |r: &Reading| r.ratio().map_or("none".into(), |v| format!("{v:.4}"));
+    let read = |month: u32, label: &str| -> Result<Vec<Reading>, String> {
+        let dir = out.join("reference").join(month.to_string());
+        let reference = reference_effect(inputs, base, logs, month, &dir)?;
+        Ok(OUTCOME_NAMES
+            .iter()
+            .enumerate()
+            .map(|(o, name)| {
+                let simulated = effect(
+                    &at(&paths.branch, month, o),
+                    &at(&paths.baseline, month, o),
+                    Seed(1),
+                )
+                .interval;
+                let r = Reading {
+                    simulated,
+                    reference: reference[o],
+                };
+                println!(
+                    "{label} {month} {name}: simulated {:+.6e} [{:+.6e}, {:+.6e}] \
+                     reference {:+.6e} ratio {} agrees {}",
+                    simulated.mean,
+                    simulated.lo,
+                    simulated.hi,
+                    r.reference,
+                    ratio(&r),
+                    r.agrees()
+                );
+                r
+            })
+            .collect())
+    };
+    read(short, "two-year")?;
+    let graded = grade(edit, |month| read(month, "checkpoint"))?;
+    let (month, at) = graded.graded();
+    let (ten, ten_year) = graded.ten_year();
+    let adjusting = graded.still_adjusting();
+    let state = if graded.settled {
+        "settled"
+    } else {
+        "cap reached unsettled"
+    };
+    for (o, name) in OUTCOME_NAMES.iter().enumerate() {
+        println!(
+            "graded {name}: month {month} ({state}) ratio {} agrees {}, ten-year month {ten} \
+             ratio {} agrees {}{}",
+            ratio(&at[o]),
+            at[o].agrees(),
+            ratio(&ten_year[o]),
+            ten_year[o].agrees(),
+            if adjusting[o] {
+                ", still adjusting"
+            } else {
+                ""
+            }
         );
     }
     Ok(())
@@ -2411,7 +2529,7 @@ fn explain(
     ticks: u32,
     branch: &str,
     out: &std::path::Path,
-    reference: bool,
+    reference: Option<u32>,
 ) -> Result<ExitCode, String> {
     use ceteris_econ::ensemble::{channel_shares, outcomes};
     use ceteris_run::effects::bootstrap_mean;
@@ -2425,11 +2543,12 @@ fn explain(
         .map(|&k| channel_shares(inputs, base, priors, logs, k, ticks, all))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("{e:?}"))?;
-    if reference {
+    if let Some(reference_from) = reference {
         let simulated: Vec<f64> = (0..ceteris_econ::ensemble::OUTCOME_NAMES.len())
             .map(|o| per_member.iter().map(|m| m[o].total).sum::<f64>() / per_member.len() as f64)
             .collect();
         reference_gap(inputs, base, logs, &simulated, ticks, out)?;
+        reference_graded(inputs, base, priors, logs, seeds, reference_from, out)?;
     }
     let (mut outcome, mut channel) = (vec![], vec![]);
     let (mut share, mut lo, mut hi) = (vec![], vec![], vec![]);
