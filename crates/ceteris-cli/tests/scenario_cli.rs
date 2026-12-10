@@ -369,14 +369,21 @@ fn explain_reference_reports_the_long_run_gap() {
         .lines()
         .filter(|l| l.starts_with("reference "))
         .collect();
-    assert_eq!(refs.len(), 2, "{stdout}");
-    assert!(refs[0].contains("world_price_index") && refs[0].contains("gap"));
+    // ADR 0581: the outcomes of the branch's own tariff pair, over the world price index
+    assert_eq!(refs.len(), 5, "{stdout}");
+    assert!(refs[0].contains("importer_output") && refs[0].contains("gap"));
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l == "reference: members run to month 504"),
+        "{stdout}"
+    );
     // ADR 0606: the edit at month 4 puts the checkpoints at months 64 (predecessor), 124, ...
     let graded: Vec<&str> = stdout
         .lines()
         .filter(|l| l.starts_with("graded "))
         .collect();
-    assert_eq!(graded.len(), 2, "{stdout}");
+    assert_eq!(graded.len(), 5, "{stdout}");
     assert!(graded[0].contains("ten-year month 124"), "{stdout}");
     assert!(
         stdout.lines().any(|l| l.starts_with("checkpoint 64 ")),
