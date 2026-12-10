@@ -420,13 +420,14 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0431 | [The stability radius over 600 ticks, with its resolution](0431-stability-radius-window-and-resolution.md) | accepted | ADR 0572 |
 | 0432 | [The stock term's limits under the anchored rule and in coupled blocks](0432-stock-term-limits-anchored-and-block.md) | accepted | ADR 0573, ADR 0574, ADR 0575 |
 | 0433 | [Critical inputs: partial Leontief at the ten goods](0433-critical-inputs.md) | accepted | ADR 0576, ADR 0577, ADR 0578, ADR 0579, ADR 0580 |
-| 0434 | [The tariff experiment against the reference equilibrium](0434-tariff-reference-comparison.md) | accepted | ADR 0581, ADR 0582, ADR 0583, ADR 0584, ADR 0585 |
+| 0434 | [The tariff experiment against the reference equilibrium](0434-tariff-reference-comparison.md) | accepted (RFC 0441) | ADR 0581, ADR 0582, ADR 0583, ADR 0584, ADR 0585 |
 | 0435 | [How fast sourcing adjusts to a tariff: rho by indirect inference](0435-short-run-trade-elasticity.md) | accepted | ADR 0586, ADR 0587, ADR 0588, ADR 0589, ADR 0590 |
 | 0436 | [The origin gain's block cap from the anchored rule's own block map](0436-anchored-origin-gain-block-cap.md) | accepted | ADR 0591, ADR 0592, ADR 0593 |
 | 0437 | [The tariff comparison's reference at the drifted fundamentals of the tick read](0437-reference-at-drifted-fundamentals.md) | accepted | ADR 0594, ADR 0595 |
 | 0438 | [Coupled-block limits measured at the run's own parameters](0438-block-limits-at-run-parameters.md) | accepted | ADR 0596, ADR 0597 |
 | 0439 | [A block's gain scale checked stable from the run's gains to its edge](0439-block-scale-stable-segment.md) | accepted | ADR 0598 |
 | 0440 | [The reference solver's Newton steps backtracked by a nonmonotone Armijo test](0440-newton-nonmonotone-line-search.md) | accepted | ADR 0599 |
+| 0441 | [Grading the tariff comparison where its adjustment has settled](0441-c4-settled-horizon.md) | accepted | ADR 0606, ADR 0607, ADR 0608 |
 | 0442 | [Labour's cost after RFCs 0408 and 0423, and the regression gate's baseline](0442-labour-cost-and-the-regression-baseline.md) | accepted (RFC 0443) | ADR 0600, ADR 0601 |
 | 0443 | [A rebased regression baseline: which run it is and what it may absorb](0443-rebased-baseline-run-and-attribution.md) | accepted (RFC 0444) | ADR 0602, ADR 0603 |
 | 0444 | [A rebased baseline's cost ratio: one per implementation step, and how a fixed excess clears](0444-baseline-ratio-per-implementation-step.md) | accepted | ADR 0604, ADR 0605 |
