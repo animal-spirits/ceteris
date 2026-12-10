@@ -428,7 +428,9 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0439 | [A block's gain scale checked stable from the run's gains to its edge](0439-block-scale-stable-segment.md) | accepted | ADR 0598 |
 | 0440 | [The reference solver's Newton steps backtracked by a nonmonotone Armijo test](0440-newton-nonmonotone-line-search.md) | accepted | ADR 0599 |
 | 0441 | [Grading the tariff comparison where its adjustment has settled](0441-c4-settled-horizon.md) | proposed | none |
-| 0442 | [Labour's cost after RFCs 0408 and 0423, and the regression gate's baseline](0442-labour-cost-and-the-regression-baseline.md) | accepted | ADR 0600, ADR 0601 |
+| 0442 | [Labour's cost after RFCs 0408 and 0423, and the regression gate's baseline](0442-labour-cost-and-the-regression-baseline.md) | accepted (RFC 0443) | ADR 0600, ADR 0601 |
+| 0443 | [A rebased regression baseline: which run it is and what it may absorb](0443-rebased-baseline-run-and-attribution.md) | accepted (RFC 0444) | ADR 0602, ADR 0603 |
+| 0444 | [A rebased baseline's cost ratio: one per implementation step, and how a fixed excess clears](0444-baseline-ratio-per-implementation-step.md) | accepted | ADR 0604, ADR 0605 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

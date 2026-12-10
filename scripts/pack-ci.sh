@@ -4,10 +4,14 @@
 # the run's block limits (RFC 0438) and gate item 6 (the tariff experiment against the
 # reference, RFC 0434). Report-only: the caller decides whether to fail.
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
+# PART splits the work over two PR jobs, each calibrating on its own: `bench` runs the benchmark
+# and the x10 restart, `gate` runs gate items 1 to 3; `all` (the default) runs both.
 set -euo pipefail
 
-logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR]}
+logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR [all|bench|gate]]}
 cache=${2:-}
+part=${3:-all}
+case $part in all | bench | gate) ;; *) echo "unknown part: $part" >&2; exit 2 ;; esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$logs"
 work=$(mktemp -d)
@@ -28,7 +32,10 @@ step() {
 step calibrate cargo run --release --bin ceteris -- calibrate "${calib_args[@]}"
 cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK="$work/pack"
-step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
+if [ "$part" != bench ]; then
+  step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
+fi
+if [ "$part" = gate ]; then exit 0; fi
 # border x10 is reported on the full pack only: on this pack it ends in the ledger overflow of
 # #975, and since the wage floor it takes longer than the job's timeout to get there (#1009);
 # x10_overflow_diagnosis names full-pack provinces (#942); ADR 0207's openness criterion is the
