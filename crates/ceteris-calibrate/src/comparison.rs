@@ -44,6 +44,16 @@ pub const OUTCOMES: [&str; 5] = [
     "mean_wage",
 ];
 
+/// [`OUTCOMES`] named for any [`Pair`], in the same order: the outcomes `ceteris explain
+/// --reference` reads for the branch's own tariff pair.
+pub const PAIR_OUTCOMES: [&str; 5] = [
+    "importer_output",
+    "exporter_output",
+    "exporter_to_importer_flow",
+    "importer_price",
+    "mean_wage",
+];
+
 /// The importer, the exporter and the tariff group of the experiment, by index.
 #[derive(Clone, Copy, Debug)]
 pub struct Pair {

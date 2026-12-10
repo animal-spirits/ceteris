@@ -2201,6 +2201,11 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             branch,
             &out,
             reference,
+            // a calibrated pack's reference is solved at the calibration's own point (#1135)
+            match &source {
+                Source::Pack(dir) if inputs.steady.is_some() => Some(dir.as_path()),
+                _ => None,
+            },
         )?;
         notice(&source, &out)?;
         return Ok(code);
@@ -2367,88 +2372,153 @@ fn blame(
     Ok(ExitCode::SUCCESS)
 }
 
-/// The GE reference's effect of the branch on each declared outcome (the world price index and
-/// the mean wage over provinces): the baseline's and the branch's tariff edits in force from the
-/// start (14.7), solved at the drifted fundamentals of tick `ticks` (ADRs 0594, 0595), the
-/// exports written under `dir`.
-fn reference_effect(
-    inputs: &Arc<ceteris_econ::inputs::EconInputs>,
-    base: &(EconParams, ceteris_trade::TradeParams),
-    (baseline_log, branch_log): (&[ceteris_run::Edit], &[ceteris_run::Edit]),
-    ticks: u32,
-    dir: &std::path::Path,
-) -> Result<Vec<f64>, String> {
-    use ceteris_econ::edit::tariff_inputs;
-    use ceteris_econ::export::write_inputs;
+/// ADR 0581: the importer, exporter and tariff group of the branch's own tariff edits, whose
+/// outcomes the comparison reads; an error unless they name exactly one.
+fn tariff_pair(own: &[&ceteris_run::Edit]) -> Result<ceteris_calibrate::comparison::Pair, String> {
+    let mut pairs = own
+        .iter()
+        .filter(|e| e.kind == ceteris_run::EditKind::Policy && e.target.starts_with("tariff."))
+        .map(|e| {
+            let idx: Vec<usize> = e
+                .target
+                .split('.')
+                .skip(1)
+                .map(|s| {
+                    s.parse()
+                        .map_err(|_| format!("bad tariff target {}", e.target))
+                })
+                .collect::<Result<_, _>>()?;
+            match idx[..] {
+                [importer, exporter, group] => Ok((importer, exporter, group)),
+                _ => Err(format!("bad tariff target {}", e.target)),
+            }
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    pairs.sort_unstable();
+    pairs.dedup();
+    match pairs[..] {
+        [(importer, exporter, group)] => Ok(ceteris_calibrate::comparison::Pair {
+            importer,
+            exporter,
+            group,
+        }),
+        [] => Err(
+            "--reference compares a tariff (14.7): the branch has no tariff edit of its own".into(),
+        ),
+        _ => Err(
+            "--reference compares the outcomes of one importer, exporter and tariff group \
+             (ADR 0581): the branch's own tariff edits name more than one"
+                .into(),
+        ),
+    }
+}
 
-    let solve_log = |log: &[ceteris_run::Edit], name: &str| -> Result<[f64; 2], String> {
+/// The reference's baseline and branch equilibria at the drifted fundamentals of run month
+/// `month` (ADRs 0594, 0595), the exports written under `dir`: on a calibrated `pack`, solved at
+/// the calibration's own point by [`ceteris_calibrate::comparison::solve_pair`], as the P3 gate
+/// solves them; otherwise each log's tariff edits in force from the start (14.7) on the run's
+/// own inputs, exported and solved cold.
+fn reference_pair(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    (baseline_log, branch_log): (&[ceteris_run::Edit], &[ceteris_run::Edit]),
+    pack: Option<&Path>,
+    month: u32,
+    dir: &Path,
+) -> Result<[solve::Equilibrium; 2], String> {
+    use ceteris_econ::edit::tariff_inputs;
+
+    let drift = ceteris_econ::systems::drift_factors(inputs, &base.0, month);
+    if let Some(pack) = pack {
+        let tariff = tariff_inputs(inputs, branch_log)
+            .map_err(|e| format!("{e:?}"))?
+            .wedges
+            .tariff;
+        let [r0, r1] = ceteris_calibrate::comparison::solve_pair(dir, pack, &tariff, &drift)?;
+        return Ok([r0.eq, r1.eq]);
+    }
+    let solve_log = |log: &[ceteris_run::Edit], name: &str| -> Result<solve::Equilibrium, String> {
         let inp = tariff_inputs(inputs, log).map_err(|e| format!("{e:?}"))?;
         let kernel = Kernel::build(&inp.network, &inp.weight, &inp.wedges, &base.1);
         let dir = dir.join(name);
         write_inputs(&dir, &inp, &kernel, &base.0, &base.1).map_err(|e| e.to_string())?;
-        let ref_inputs = ceteris_reference::path::at_drift(
-            &reference_io::load(&dir)?,
-            &ceteris_econ::systems::drift_factors(inputs, &base.0, ticks),
-        );
+        let ref_inputs = ceteris_reference::path::at_drift(&reference_io::load(&dir)?, &drift);
         let model = Model::new(&ref_inputs)?;
-        let eq = solve::equilibrium(&model, None, solve::TOL, None)
-            .map_err(|e| format!("no equilibrium for {name}: {e}"))?;
-        let n = eq.wage.len() as f64;
-        Ok([eq.price_index, eq.wage.iter().sum::<f64>() / n])
+        solve::equilibrium(&model, None, solve::TOL, None)
+            .map_err(|e| format!("no equilibrium for {name}: {e}"))
     };
-    let (before, after) = (
+    Ok([
         solve_log(baseline_log, "baseline")?,
         solve_log(branch_log, "branch")?,
-    );
-    Ok(after.iter().zip(before).map(|(a, b)| a - b).collect())
+    ])
 }
 
-/// Prints the reference's effect at the run's last tick `ticks` beside the simulated one.
-fn reference_gap(
-    inputs: &Arc<ceteris_econ::inputs::EconInputs>,
-    base: &(EconParams, ceteris_trade::TradeParams),
-    logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
-    simulated: &[f64],
-    ticks: u32,
-    out: &std::path::Path,
-) -> Result<(), String> {
-    let reference = reference_effect(inputs, base, logs, ticks, &out.join("reference"))?;
-    for (o, name) in ceteris_econ::ensemble::OUTCOME_NAMES.iter().enumerate() {
-        println!(
-            "reference {name}: {:+.6e} simulated {:+.6e} gap {:+.6e}",
-            reference[o],
-            simulated[o],
-            simulated[o] - reference[o]
-        );
-    }
-    Ok(())
-}
-
-/// The comparison graded at the settled horizon (ADRs 0606 to 0608): the members run to the cap
-/// of the branch's last edit beyond its baseline at `edit` (or its fork tick), the reference
-/// solved at each checkpoint, every checkpoint printed, then the graded horizon beside the
-/// ten-year figure.
+/// `explain --reference` (14.7): the outcomes of the branch's own tariff pair over the world
+/// price index of the same state in both models, as the P3 gate reads them (ADR 0581): the gap
+/// at the run's last tick `ticks`, the two-year effect, every checkpoint read, then the graded
+/// horizon beside the ten-year figure (ADRs 0606 to 0608). The horizons count from `edit`, the
+/// branch's last edit beyond its baseline or its fork tick; the members run once to the last
+/// month read, which is printed first. The reference exports go under `out/reference/MONTH`.
 #[allow(clippy::too_many_arguments)]
-fn reference_graded(
-    inputs: &Arc<ceteris_econ::inputs::EconInputs>,
-    base: &(EconParams, ceteris_trade::TradeParams),
+fn reference_comparison(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
     priors: &[ceteris_run::ensemble::ParamPrior],
     logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
     seeds: &[u64],
+    ticks: u32,
     edit: u32,
-    out: &std::path::Path,
+    pack: Option<&Path>,
+    out: &Path,
 ) -> Result<(), String> {
-    use ceteris_calibrate::comparison::{Reading, SHORT_RUN, checkpoints, grade};
-    use ceteris_econ::ensemble::{OUTCOME_NAMES, outcomes, run_pair_at};
+    use ceteris_calibrate::comparison::{
+        self, LONG_RUN, PAIR_OUTCOMES, Reading, SHORT_RUN, checkpoints, grade,
+    };
+    use ceteris_econ::ensemble::run_pair_at;
     use ceteris_run::effects::effect;
 
-    let short = edit + SHORT_RUN;
-    let months: Vec<u32> = std::iter::once(short).chain(checkpoints(edit)).collect();
+    let (baseline_log, branch_log) = logs;
+    let own: Vec<&ceteris_run::Edit> = branch_log
+        .iter()
+        .filter(|e| !baseline_log.contains(e))
+        .collect();
+    let pair = tariff_pair(&own)?;
+    let is_input = |e: &ceteris_run::Edit| {
+        e.kind == ceteris_run::EditKind::Policy
+            && (e.target.starts_with("tariff.") || e.target.starts_with("ntb."))
+    };
+    if pack.is_some()
+        && (baseline_log.iter().any(is_input)
+            || branch_log.iter().any(|e| e.target.starts_with("ntb.")))
+    {
+        return Err(
+            "--reference on a calibrated pack solves the pack's own data state under the \
+             branch's tariffs: the baseline must leave tariffs and non-tariff barriers as they \
+             are and the branch must leave non-tariff barriers"
+                .into(),
+        );
+    }
+    if edit.checked_add(LONG_RUN).is_none() {
+        return Err(format!(
+            "the branch's last edit at month {edit} puts its checkpoints past the last run month"
+        ));
+    }
+    let mut months: Vec<u32> = [ticks, edit + SHORT_RUN]
+        .into_iter()
+        .chain(checkpoints(edit))
+        .collect();
+    months.sort_unstable();
+    months.dedup();
+    let last = *months.last().expect("months are read");
+    println!("reference: members run to month {last}");
+
+    let agent_base = comparison::agent_base(&EconWorld::new(
+        Arc::clone(inputs),
+        base.0.clone(),
+        base.1.clone(),
+    ));
     let paths = run_pair_at(inputs, base, priors, logs, seeds, &months, |w| {
-        outcomes(w)
-            .into_iter()
-            .map(|(_, v)| v)
-            .collect::<Vec<f64>>()
+        comparison::agent(w, pair, &agent_base)
     })
     .map_err(|e| format!("{e:?}"))?;
     let at = |arm: &[ceteris_econ::ensemble::Member<Reads>], month: u32, o: usize| -> Vec<f64> {
@@ -2457,40 +2527,62 @@ fn reference_graded(
             .map(|(_, v)| v[o])
             .collect()
     };
-    let ratio = |r: &Reading| r.ratio().map_or("none".into(), |v| format!("{v:.4}"));
-    let read = |month: u32, label: &str| -> Result<Vec<Reading>, String> {
+    let mut cache: BTreeMap<u32, Vec<Reading>> = BTreeMap::new();
+    let mut read = |month: u32| -> Result<Vec<Reading>, String> {
+        if let Some(r) = cache.get(&month) {
+            return Ok(r.clone());
+        }
         let dir = out.join("reference").join(month.to_string());
-        let reference = reference_effect(inputs, base, logs, month, &dir)?;
-        Ok(OUTCOME_NAMES
+        let [r0, r1] = reference_pair(inputs, base, logs, pack, month, &dir)?;
+        let rb = comparison::reference_base(&r0);
+        let reference: Vec<f64> = comparison::reference(&r1, inputs, pair, &rb)
             .iter()
-            .enumerate()
-            .map(|(o, name)| {
-                let simulated = effect(
+            .zip(comparison::reference(&r0, inputs, pair, &rb))
+            .map(|(b, a)| b - a)
+            .collect();
+        let r: Vec<Reading> = (0..PAIR_OUTCOMES.len())
+            .map(|o| Reading {
+                simulated: effect(
                     &at(&paths.branch, month, o),
                     &at(&paths.baseline, month, o),
                     Seed(1),
                 )
-                .interval;
-                let r = Reading {
-                    simulated,
-                    reference: reference[o],
-                };
-                println!(
-                    "{label} {month} {name}: simulated {:+.6e} [{:+.6e}, {:+.6e}] \
-                     reference {:+.6e} ratio {} agrees {}",
-                    simulated.mean,
-                    simulated.lo,
-                    simulated.hi,
-                    r.reference,
-                    ratio(&r),
-                    r.agrees()
-                );
-                r
+                .interval,
+                reference: reference[o],
             })
-            .collect())
+            .collect();
+        cache.insert(month, r.clone());
+        Ok(r)
     };
-    read(short, "two-year")?;
-    let graded = grade(edit, |month| read(month, "checkpoint"))?;
+    let ratio = |r: &Reading| r.ratio().map_or("none".into(), |v| format!("{v:.4}"));
+    let show = |label: &str, month: u32, readings: &[Reading]| {
+        for (name, r) in PAIR_OUTCOMES.iter().zip(readings) {
+            println!(
+                "{label} {month} {name}: simulated {:+.6e} [{:+.6e}, {:+.6e}] \
+                 reference {:+.6e} ratio {} agrees {}",
+                r.simulated.mean,
+                r.simulated.lo,
+                r.simulated.hi,
+                r.reference,
+                ratio(r),
+                r.agrees()
+            );
+        }
+    };
+    for (name, r) in PAIR_OUTCOMES.iter().zip(read(ticks)?) {
+        println!(
+            "reference {name}: {:+.6e} simulated {:+.6e} gap {:+.6e}",
+            r.reference,
+            r.simulated.mean,
+            r.simulated.mean - r.reference
+        );
+    }
+    show("two-year", edit + SHORT_RUN, &read(edit + SHORT_RUN)?);
+    let graded = grade(edit, |month| {
+        let r = read(month)?;
+        show("checkpoint", month, &r);
+        Ok::<_, String>(r)
+    })?;
     let (month, at) = graded.graded();
     let (ten, ten_year) = graded.ten_year();
     let adjusting = graded.still_adjusting();
@@ -2499,7 +2591,7 @@ fn reference_graded(
     } else {
         "cap reached unsettled"
     };
-    for (o, name) in OUTCOME_NAMES.iter().enumerate() {
+    for (o, name) in PAIR_OUTCOMES.iter().enumerate() {
         println!(
             "graded {name}: month {month} ({state}) ratio {} agrees {}, ten-year month {ten} \
              ratio {} agrees {}{}",
@@ -2530,6 +2622,7 @@ fn explain(
     branch: &str,
     out: &std::path::Path,
     reference: Option<u32>,
+    pack: Option<&Path>,
 ) -> Result<ExitCode, String> {
     use ceteris_econ::ensemble::{channel_shares, outcomes};
     use ceteris_run::effects::bootstrap_mean;
@@ -2543,13 +2636,6 @@ fn explain(
         .map(|&k| channel_shares(inputs, base, priors, logs, k, ticks, all))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("{e:?}"))?;
-    if let Some(reference_from) = reference {
-        let simulated: Vec<f64> = (0..ceteris_econ::ensemble::OUTCOME_NAMES.len())
-            .map(|o| per_member.iter().map(|m| m[o].total).sum::<f64>() / per_member.len() as f64)
-            .collect();
-        reference_gap(inputs, base, logs, &simulated, ticks, out)?;
-        reference_graded(inputs, base, priors, logs, seeds, reference_from, out)?;
-    }
     let (mut outcome, mut channel) = (vec![], vec![]);
     let (mut share, mut lo, mut hi) = (vec![], vec![], vec![]);
     for (o, name) in ceteris_econ::ensemble::OUTCOME_NAMES.iter().enumerate() {
@@ -2592,6 +2678,10 @@ fn explain(
     let path = out.join("channel_shares.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;
+    // after the channel shares are written, which stand without the reference
+    if let Some(edit) = reference {
+        reference_comparison(inputs, base, priors, logs, seeds, ticks, edit, pack, out)?;
+    }
     Ok(ExitCode::SUCCESS)
 }
 
