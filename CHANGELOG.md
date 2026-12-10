@@ -6,6 +6,11 @@
 
 - The calibration measures the stored price, anchored and stock limits from a block map built at the inputs' own theta (P01 times P150 as exported), where it used the default theta. The money-anchored rule's gain reads theta (ADR 0575), so on a fitted pack, which runs at good 2's fitted theta (P01, 8.966), the stored anchored limits did not match the run's own measurement at the calibration point and a calibrated run re-measured them. A fitted pack's stored limits move when it is recalibrated; the fixture's do not, as it runs at the default theta, and no golden moves. `run_limits.rs` checks on the CI pack that the run reproduces the stored limits bit for bit; without the fix it fails on the anchored limit of mode 0.
 
+### Fixed: `explain --reference` checks its tariff pair and reports the wage floor (#1141)
+
+- `ceteris explain --reference` refuses, before any member runs, a tariff whose importer or exporter is not a country of the inputs or whose group holds no traded good (`comparison::Pair::check`), where an out-of-range country panicked and an untraded group gave no importer price. It prints each reference equilibrium's provinces at the wage floor (ADR 0585) as `wage floor MONTH: baseline N branch N provinces`, on the cold path too (`comparison::floor_count`). `NOTICE.txt` is written with the channel shares, before the reference is solved.
+- The members run to the last checkpoint whatever `--ticks` is; only a branch whose ten-year checkpoint overflows the month counter is refused.
+
 ### Fixed: `explain --reference` compares the gate's outcomes over the price index (#1136)
 
 - `ceteris explain --reference` compares the gate's outcomes (ADR 0581) for the importer, exporter and tariff group of the branch's own tariff edits, named `importer_output`, `exporter_output`, `exporter_to_importer_flow`, `importer_price` and `mean_wage` (`comparison::PAIR_OUTCOMES`), each over the world price index of its own state, where it compared the nominal world price index and mean wage. On a calibrated pack the reference is solved at the calibration's own point by `comparison::solve_pair`, as the gate solves it, where the run's export left out the calibrated value-added shares. It needs exactly one such pair, and on a calibrated pack a baseline that leaves tariffs and non-tariff barriers as they are.

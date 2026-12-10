@@ -314,17 +314,13 @@ fn bisect_names_the_edit_that_moves_an_outcome() {
     assert!(!bisect("b", "0").0, "good must be the parent");
 }
 
-#[test]
-fn explain_reference_reports_the_long_run_gap() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("s.toml");
-    let f = file.to_str().unwrap();
-    let out = dir.path().join("out");
-    let o = out.to_str().unwrap();
+/// A scenario whose branch `tariff` forks main at month 3 and sets `target` to 0.25 at month 4.
+fn tariff_scenario(dir: &std::path::Path, target: &str) -> String {
+    let f = dir.join("s.toml").to_str().unwrap().to_string();
     for args in [
         vec![
             "new",
-            f,
+            &f,
             "--pack-hash",
             ceteris_run::FIXTURE_PACK,
             "--engine",
@@ -332,27 +328,26 @@ fn explain_reference_reports_the_long_run_gap() {
             "--seeds",
             "1",
         ],
-        vec!["fork", f, "--from", "main", "--at", "3", "--id", "tariff"],
+        vec!["fork", &f, "--from", "main", "--at", "3", "--id", "tariff"],
         vec![
-            "edit",
-            f,
-            "--branch",
-            "tariff",
-            "--at",
-            "4",
-            "--kind",
-            "policy",
-            "--target",
-            "tariff.0.1.0",
-            "--value",
-            "0.25",
+            "edit", &f, "--branch", "tariff", "--at", "4", "--kind", "policy", "--target", target,
+            "--value", "0.25",
         ],
     ] {
         assert!(ceteris(&args).0, "{args:?}");
     }
+    f
+}
+
+#[test]
+fn explain_reference_reports_the_long_run_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = tariff_scenario(dir.path(), "tariff.0.1.0");
+    let out = dir.path().join("out");
+    let o = out.to_str().unwrap();
     let (ok, stdout) = ceteris(&[
         "explain",
-        f,
+        &f,
         "--branch",
         "tariff",
         "--baseline",
@@ -378,6 +373,13 @@ fn explain_reference_reports_the_long_run_gap() {
             .any(|l| l == "reference: members run to month 504"),
         "{stdout}"
     );
+    // ADR 0585: the wage floor's binds in each equilibrium read
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.starts_with("wage floor 8: baseline ")),
+        "{stdout}"
+    );
     // ADR 0606: the edit at month 4 puts the checkpoints at months 64 (predecessor), 124, ...
     let graded: Vec<&str> = stdout
         .lines()
@@ -389,6 +391,33 @@ fn explain_reference_reports_the_long_run_gap() {
         stdout.lines().any(|l| l.starts_with("checkpoint 64 ")),
         "{stdout}"
     );
+}
+
+#[test]
+fn explain_reference_refuses_a_pair_outside_the_inputs() {
+    for (target, says) in [
+        ("tariff.0.99.0", "the tariff names country 0 or 99"),
+        ("tariff.0.1.9", "tariff group 9 has no traded good"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let f = tariff_scenario(dir.path(), target);
+        let out = dir.path().join("out");
+        let (ok, stderr) = ceteris_err(&[
+            "explain",
+            &f,
+            "--branch",
+            "tariff",
+            "--baseline",
+            "main",
+            "--ticks",
+            "2",
+            "--fixture",
+            "--out",
+            out.to_str().unwrap(),
+            "--reference",
+        ]);
+        assert!(!ok && stderr.contains(says), "{target}: {stderr}");
+    }
 }
 
 #[test]
