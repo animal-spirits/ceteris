@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: a fitted pack's stored block limits are measured at its fitted theta (#1051)
+
+- The calibration measures the stored price, anchored and stock limits from a block map built at the inputs' own theta (P01 times P150 as exported), where it used the default theta. The money-anchored rule's gain reads theta (ADR 0575), so on a fitted pack, which runs at good 2's fitted theta (P01, 8.966), the stored anchored limits did not match the run's own measurement at the calibration point and a calibrated run re-measured them. A fitted pack's stored limits move when it is recalibrated; the fixture's do not, as it runs at the default theta, and no golden moves. `run_limits.rs` checks on the CI pack that the run reproduces the stored limits bit for bit; without the fix it fails on the anchored limit of mode 0.
+
 ### Fixed: `explain --reference` checks its tariff pair and reports the wage floor (#1141)
 
 - `ceteris explain --reference` refuses, before any member runs, a tariff whose importer or exporter is not a country of the inputs or whose group holds no traded good (`comparison::Pair::check`), where an out-of-range country panicked and an untraded group gave no importer price. It prints each reference equilibrium's provinces at the wage floor (ADR 0585) as `wage floor MONTH: baseline N branch N provinces`, on the cold path too (`comparison::floor_count`). `NOTICE.txt` is written with the channel shares, before the reference is solved.
