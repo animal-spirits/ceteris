@@ -417,6 +417,8 @@ fn explain_reference_refuses_a_pair_outside_the_inputs() {
             "--reference",
         ]);
         assert!(!ok && stderr.contains(says), "{target}: {stderr}");
+        // refused before the channel-share members run (#1144)
+        assert!(!out.join("channel_shares.arrow").exists(), "{target}");
     }
 }
 
