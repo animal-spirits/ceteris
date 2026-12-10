@@ -1,8 +1,10 @@
 name: nightly
 
 # Nightly gates on hosted runners (#1022): the CLAUDE.md gate commands on main and the small
-# pack, which need no Mac and no full pack. The Mac jobs (optimized-build determinism on
-# aarch64, pack-gated solver tests) are manual runs in mac.yml until a Mac runner is registered.
+# pack, which need no Mac and no full pack. Every job checks out the run's one commit
+# (github.sha, main's head when scheduled), so the split pack jobs test the same revision
+# (#1055). The Mac jobs (optimized-build determinism on aarch64, pack-gated solver tests) are
+# manual runs in mac.yml until a Mac runner is registered.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -25,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -43,27 +45,34 @@ jobs:
       - run: cargo run --release --bin ceteris -- pack check-sources --profile research
       - run: scripts/check_deny.sh
 
+  # The small pack's three parts as three jobs, each calibrating on its own (#1055), as the PR
+  # workflow splits gate and bench (#1121); `reference` holds the steps too long for the PR jobs.
   small-pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [gate, bench, reference]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
       - name: Toolchain (pinned by rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs"
+      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "" "${{ matrix.part }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-pack-ci-logs
+          name: nightly-pack-ci-${{ matrix.part }}-logs
           path: pack-ci-logs
           retention-days: 14
 
   # Failures file one issue per day, so they notify the owner and stay on the board.
   report:
-    if: failure()
+    # Only main's failures file the day's alert; a manual run on another ref must not take it.
+    if: failure() && github.ref == 'refs/heads/main'
     needs: [gates, small-pack]
     runs-on: ubuntu-latest
     permissions:
@@ -77,8 +86,10 @@ jobs:
             const open = await github.paginate(github.rest.issues.listForRepo, {
               ...context.repo, state: 'open', labels: 'ci',
             });
-            if (open.some(i => i.title === title)) return;
-            await github.rest.issues.create({
-              ...context.repo, title, labels: ['ci'],
-              body: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-            });
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const same = open.find(i => i.title === title);
+            if (same) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: same.number, body: run });
+              return;
+            }
+            await github.rest.issues.create({ ...context.repo, title, labels: ['ci'], body: run });
