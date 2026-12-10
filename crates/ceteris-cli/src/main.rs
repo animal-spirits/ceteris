@@ -2452,31 +2452,16 @@ fn reference_pair(
     ])
 }
 
-/// `explain --reference` (14.7): the outcomes of the branch's own tariff pair over the world
-/// price index of the same state in both models, as the P3 gate reads them (ADR 0581): the gap
-/// at the run's last tick `ticks`, the two-year effect, every checkpoint read, then the graded
-/// horizon beside the ten-year figure (ADRs 0606 to 0608). The horizons count from `edit`, the
-/// branch's last edit beyond its baseline or its fork tick; the members run once to the last
-/// month read, which is printed first. The reference exports go under `out/reference/MONTH`.
-#[allow(clippy::too_many_arguments)]
-fn reference_comparison(
-    inputs: &Arc<EconInputs>,
-    base: &(EconParams, TradeParams),
-    priors: &[ceteris_run::ensemble::ParamPrior],
-    logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
-    seeds: &[u64],
-    ticks: u32,
+/// The tariff pair `explain --reference` compares, checked with the rest of its arguments before
+/// any member runs: one pair of the branch's own tariff edits inside the inputs, on a calibrated
+/// `pack` logs the pack's data state can take, and checkpoints from `edit` inside the month
+/// counter.
+fn reference_args(
+    inputs: &EconInputs,
+    (baseline_log, branch_log): (&[ceteris_run::Edit], &[ceteris_run::Edit]),
     edit: u32,
     pack: Option<&Path>,
-    out: &Path,
-) -> Result<(), String> {
-    use ceteris_calibrate::comparison::{
-        self, LONG_RUN, PAIR_OUTCOMES, Reading, SHORT_RUN, checkpoints, grade,
-    };
-    use ceteris_econ::ensemble::run_pair_at;
-    use ceteris_run::effects::effect;
-
-    let (baseline_log, branch_log) = logs;
+) -> Result<ceteris_calibrate::comparison::Pair, String> {
     let own: Vec<&ceteris_run::Edit> = branch_log
         .iter()
         .filter(|e| !baseline_log.contains(e))
@@ -2498,11 +2483,43 @@ fn reference_comparison(
                 .into(),
         );
     }
-    if edit.checked_add(LONG_RUN).is_none() {
+    if edit
+        .checked_add(ceteris_calibrate::comparison::LONG_RUN)
+        .is_none()
+    {
         return Err(format!(
             "the branch's last edit at month {edit} puts its checkpoints past the last run month"
         ));
     }
+    Ok(pair)
+}
+
+/// `explain --reference` (14.7): the outcomes of the branch's own tariff pair over the world
+/// price index of the same state in both models, as the P3 gate reads them (ADR 0581): the gap
+/// at the run's last tick `ticks`, the two-year effect, every checkpoint read, then the graded
+/// horizon beside the ten-year figure (ADRs 0606 to 0608). The horizons count from `edit`, the
+/// branch's last edit beyond its baseline or its fork tick, and `pair` is
+/// [`reference_args`]'s; the members run once to the last
+/// month read, which is printed first. The reference exports go under `out/reference/MONTH`.
+#[allow(clippy::too_many_arguments)]
+fn reference_comparison(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    priors: &[ceteris_run::ensemble::ParamPrior],
+    logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
+    seeds: &[u64],
+    ticks: u32,
+    edit: u32,
+    pair: ceteris_calibrate::comparison::Pair,
+    pack: Option<&Path>,
+    out: &Path,
+) -> Result<(), String> {
+    use ceteris_calibrate::comparison::{
+        self, PAIR_OUTCOMES, Reading, SHORT_RUN, checkpoints, grade,
+    };
+    use ceteris_econ::ensemble::run_pair_at;
+    use ceteris_run::effects::effect;
+
     let mut months: Vec<u32> = [ticks, edit + SHORT_RUN]
         .into_iter()
         .chain(checkpoints(edit))
@@ -2634,6 +2651,15 @@ fn explain(
     use ceteris_run::effects::bootstrap_mean;
     use ceteris_run::outputs::{Column, batch, ipc};
 
+    // a calibrated pack's reference is solved at the calibration's own point (#1135)
+    let pack = match source {
+        Source::Pack(dir) if inputs.steady.is_some() => Some(dir.as_path()),
+        _ => None,
+    };
+    // a bad --reference is refused before any member runs (#1144)
+    let reference = reference
+        .map(|edit| reference_args(inputs, logs, edit, pack).map(|pair| (edit, pair)))
+        .transpose()?;
     let all = |w: &ceteris_econ::world::EconWorld| -> Vec<f64> {
         outcomes(w).into_iter().map(|(_, v)| v).collect()
     };
@@ -2686,13 +2712,10 @@ fn explain(
         .map_err(|e| format!("{}: {e}", path.display()))?;
     notice(source, out)?;
     // after the channel shares are written, which stand without the reference
-    if let Some(edit) = reference {
-        // a calibrated pack's reference is solved at the calibration's own point (#1135)
-        let pack = match source {
-            Source::Pack(dir) if inputs.steady.is_some() => Some(dir.as_path()),
-            _ => None,
-        };
-        reference_comparison(inputs, base, priors, logs, seeds, ticks, edit, pack, out)?;
+    if let Some((edit, pair)) = reference {
+        reference_comparison(
+            inputs, base, priors, logs, seeds, ticks, edit, pair, pack, out,
+        )?;
     }
     Ok(ExitCode::SUCCESS)
 }
