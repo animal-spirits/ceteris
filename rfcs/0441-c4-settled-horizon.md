@@ -1,7 +1,7 @@
 # RFC 0441. Grading the tariff comparison where its adjustment has settled
 
-Status: proposed
-Date: 2026-12-09
+Status: accepted
+Date: 2026-12-09, accepted 2026-12-10
 Design sections: 14.7, 17
 Release: 1.0, P3
 Research: [Gate item 6: reading the tariff comparison where the adjustment has settled](../docs/research/c4-settled-horizon-2026-12-09.md)
@@ -47,8 +47,8 @@ drift (ADR 0103, h = 7 years) is six half-lives faded, so the reference at the d
 fundamentals (ADR 0594) barely moves past it. D grades two worlds against one reference; B pays
 the cap where the adjustment does not need it.
 
-Decision: open, Antonio's (he asked for this RFC for his review).
-Row: none until decided.
+Decision: C, accepted by Antonio ("Accept RFC 0441"), 2026-12-10.
+Row: ADR 0606
 
 ### D2. When is the effect settled?
 
@@ -77,8 +77,8 @@ not bound a decay slower than the runs show, or ADR 0584's interval test, whose 
 with the mean. B calls an effect settled while its reference still moves with the drift; C can stop on
 two failing checkpoints while the gap is still closing.
 
-Decision: open, Antonio's.
-Row: none until decided.
+Decision: A, accepted by Antonio ("Accept RFC 0441"), 2026-12-10.
+Row: ADR 0607
 
 ### D3. What is reported and shown?
 
@@ -94,12 +94,13 @@ Options:
 Recommendation: B, because the ten-year figure is the horizon the trade evidence fixes and the
 user should see how long the adjustment takes, not only where it ends.
 
-Decision: open, Antonio's.
-Row: none until decided.
+Decision: B, accepted by Antonio ("Accept RFC 0441"), 2026-12-10.
+Row: ADR 0608
 
 ## Spec changes
 
-On acceptance, in the PR that takes the rows:
+Made in the PR that took the rows (14.7 and 17, parameters P200 to P203); the gate record and the
+test follow in the implementation (#1093):
 
 - 14.7, Equilibrium comparison: the horizon sentence (ADR 0582) becomes the settled horizon with
   its checkpoints, settledness test and cap; the ten-year and two-year effects reported with no
