@@ -2201,13 +2201,8 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             branch,
             &out,
             reference,
-            // a calibrated pack's reference is solved at the calibration's own point (#1135)
-            match &source {
-                Source::Pack(dir) if inputs.steady.is_some() => Some(dir.as_path()),
-                _ => None,
-            },
+            &source,
         )?;
-        notice(&source, &out)?;
         return Ok(code);
     }
     let pair = run_pair(
@@ -2425,7 +2420,8 @@ fn reference_pair(
     pack: Option<&Path>,
     month: u32,
     dir: &Path,
-) -> Result<[solve::Equilibrium; 2], String> {
+) -> Result<[ceteris_calibrate::comparison::Solved; 2], String> {
+    use ceteris_calibrate::comparison::{Solved, floor_count};
     use ceteris_econ::edit::tariff_inputs;
 
     let drift = ceteris_econ::systems::drift_factors(inputs, &base.0, month);
@@ -2434,18 +2430,21 @@ fn reference_pair(
             .map_err(|e| format!("{e:?}"))?
             .wedges
             .tariff;
-        let [r0, r1] = ceteris_calibrate::comparison::solve_pair(dir, pack, &tariff, &drift)?;
-        return Ok([r0.eq, r1.eq]);
+        return ceteris_calibrate::comparison::solve_pair(dir, pack, &tariff, &drift);
     }
-    let solve_log = |log: &[ceteris_run::Edit], name: &str| -> Result<solve::Equilibrium, String> {
+    let solve_log = |log: &[ceteris_run::Edit], name: &str| -> Result<Solved, String> {
         let inp = tariff_inputs(inputs, log).map_err(|e| format!("{e:?}"))?;
         let kernel = Kernel::build(&inp.network, &inp.weight, &inp.wedges, &base.1);
         let dir = dir.join(name);
         write_inputs(&dir, &inp, &kernel, &base.0, &base.1).map_err(|e| e.to_string())?;
         let ref_inputs = ceteris_reference::path::at_drift(&reference_io::load(&dir)?, &drift);
         let model = Model::new(&ref_inputs)?;
-        solve::equilibrium(&model, None, solve::TOL, None)
-            .map_err(|e| format!("no equilibrium for {name}: {e}"))
+        let eq = solve::equilibrium(&model, None, solve::TOL, None)
+            .map_err(|e| format!("no equilibrium for {name}: {e}"))?;
+        Ok(Solved {
+            at_floor: floor_count(&model, &eq),
+            eq,
+        })
     };
     Ok([
         solve_log(baseline_log, "baseline")?,
@@ -2483,6 +2482,7 @@ fn reference_comparison(
         .filter(|e| !baseline_log.contains(e))
         .collect();
     let pair = tariff_pair(&own)?;
+    pair.check(inputs)?;
     let is_input = |e: &ceteris_run::Edit| {
         e.kind == ceteris_run::EditKind::Policy
             && (e.target.starts_with("tariff.") || e.target.starts_with("ntb."))
@@ -2533,7 +2533,13 @@ fn reference_comparison(
             return Ok(r.clone());
         }
         let dir = out.join("reference").join(month.to_string());
-        let [r0, r1] = reference_pair(inputs, base, logs, pack, month, &dir)?;
+        let [s0, s1] = reference_pair(inputs, base, logs, pack, month, &dir)?;
+        // ADR 0585: the wage floor's binds in each equilibrium
+        println!(
+            "wage floor {month}: baseline {} branch {} provinces",
+            s0.at_floor, s1.at_floor
+        );
+        let (r0, r1) = (s0.eq, s1.eq);
         let rb = comparison::reference_base(&r0);
         let reference: Vec<f64> = comparison::reference(&r1, inputs, pair, &rb)
             .iter()
@@ -2622,7 +2628,7 @@ fn explain(
     branch: &str,
     out: &std::path::Path,
     reference: Option<u32>,
-    pack: Option<&Path>,
+    source: &Source,
 ) -> Result<ExitCode, String> {
     use ceteris_econ::ensemble::{channel_shares, outcomes};
     use ceteris_run::effects::bootstrap_mean;
@@ -2678,8 +2684,14 @@ fn explain(
     let path = out.join("channel_shares.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;
+    notice(source, out)?;
     // after the channel shares are written, which stand without the reference
     if let Some(edit) = reference {
+        // a calibrated pack's reference is solved at the calibration's own point (#1135)
+        let pack = match source {
+            Source::Pack(dir) if inputs.steady.is_some() => Some(dir.as_path()),
+            _ => None,
+        };
         reference_comparison(inputs, base, priors, logs, seeds, ticks, edit, pack, out)?;
     }
     Ok(ExitCode::SUCCESS)

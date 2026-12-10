@@ -62,6 +62,27 @@ pub struct Pair {
     pub group: usize,
 }
 
+impl Pair {
+    /// An error unless the importer and exporter are countries of `inp` and the group
+    /// holds a traded good, whose outcomes the comparison reads.
+    pub fn check(self, inp: &EconInputs) -> Result<(), String> {
+        let n = inp.n_countries();
+        if self.importer >= n || self.exporter >= n {
+            return Err(format!(
+                "the tariff names country {} or {}, of {n} countries",
+                self.importer, self.exporter
+            ));
+        }
+        if goods(inp, self.group).is_empty() {
+            return Err(format!(
+                "tariff group {} has no traded good, whose outcomes the comparison reads",
+                self.group
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The base state's posted prices over its world price index, at which output is valued.
 pub struct Base(pub Vec<f64>);
 
@@ -180,7 +201,8 @@ fn export(
     io::load(dir)
 }
 
-fn floor_count(m: &Model, eq: &Equilibrium) -> usize {
+/// The number of provinces of `m` whose real wage is at its floor in `eq` (ADR 0585).
+pub fn floor_count(m: &Model, eq: &Equilibrium) -> usize {
     let s = model::evaluate(&eq.x, m, &m.inp.ent_a);
     (0..m.inp.n_provinces())
         .filter(|&p| s.wage[p].ln() - m.ln_floor[p] - s.consumer_index[p].ln() <= 1e-9)
