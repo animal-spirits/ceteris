@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: the tariff comparison is graded at the settled horizon (RFC 0441, ADRs 0606 to 0608, #1134)
+
+- `comparison::grade` reads the comparison at the ten-year checkpoint (P195 months after the branch's last edit, or its fork tick), then every P200 = 60 months, with the checkpoint P200 months before it read for the test only, and grades at the first checkpoint where every outcome has settled: its ratio to the reference effect moved by at most P201 = 0.03125 and lies at least P202 = 1.54 times that move from each band edge, or, with a zero reference effect, ADR 0584's verdict repeats. An unsettled comparison is graded at run month P203 = 504 and says so. `Graded::still_adjusting` marks an outcome that agrees at the graded horizon but not at ten years.
+- `ensemble::run_pair_at` runs the members once to the last month read and reads them at each; `run_pair_path` shares its loop.
+- `p3_reference_ci` reads the short run (month 48) and every checkpoint from month 84, solving the reference at each, and asserts ADR 0584's test at the graded horizon. `ceteris explain --reference` keeps its reading at `--ticks` and adds `two-year`, `checkpoint` and `graded` lines.
+
 ### Changed: labour builds each province's local chain once a tick (bit-identical, #1092)
 
 - `local_caps` sets the capped outputs of a `local::Province` built once per province from the tick's ledger (`Province::set_cap`), where it rebuilt the coefficients, stocks and producers on each of the slope's calls. On the 45-goods fixture `local_caps` takes 13.4% fewer instructions a call and labour 6.5% fewer (callgrind); the goldens do not move.
