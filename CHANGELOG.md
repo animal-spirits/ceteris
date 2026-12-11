@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: the dark distance cost keeps elasticity epsilon at any theta scale (#1151)
+
+- The kernel builds the ADR 0272 dark factor at its own theta (P01 times P150), so the trade elasticity to it is epsilon whatever the theta scale, as RFC 0272 decided and as the reference model already computed. At a scale s it was epsilon times s. Outputs at the default scale 1 are bit-identical; a scenario that edits `theta_scale` on a network with the dark cost changes.
+
 ### BEHAVIOUR: a fitted pack's stored block limits are measured at its fitted theta (#1051)
 
 - The calibration measures the stored price, anchored and stock limits from a block map built at the inputs' own theta (P01 times P150 as exported), where it used the default theta. The money-anchored rule's gain reads theta (ADR 0575), so on a fitted pack, which runs at good 2's fitted theta (P01, 8.966), the stored anchored limits did not match the run's own measurement at the calibration point and a calibrated run re-measured them. A fitted pack's stored limits move when it is recalibrated; the fixture's do not, as it runs at the default theta, and no golden moves. `run_limits.rs` checks on the CI pack that the run reproduces the stored limits bit for bit; without the fix it fails on the anchored limit of mode 0.
