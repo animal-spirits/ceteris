@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: currencies and exchange rates can be switched on from a run (RFC 0413, ADRs 0525 to 0527, #734)
+
+- The pack has a new table, `econ_currencies.arrow`: each country's ISO 4217 currencies with the dates they were in use, from the curated `crates/ceteris-pack/config/currencies.toml` (SIX's current and historic ISO 4217 lists, the ECB and the CFA franc and Eastern Caribbean unions). The build refuses a pack country the file does not list. The CI pack gives its rest of world a currency of its own.
+- The tick-0 edits `section.currencies` and `section.fx` switch the currency layer and the exchange-rate rule on from a run, with each country's currency of 2000-01-01 and P184 = 1, P185 = 12 months. `section.currencies` without the table, and `section.fx` before `section.currencies`, are refused. Runs that switch neither are unchanged. A full pack takes the table at its next `pack build`.
+
 ### Added: the app compares a tariff branch with the equilibrium model (ADRs 0584, 0608, #1147)
 
 - The Branches panel offers "Compare this branch" for a branch that sets one tariff of its own against its parent. The comparison runs in the background through the code `ceteris explain --reference` runs (`ceteris_calibrate::compare`), and the panel shows each outcome's verdict at the graded horizon (agrees, or flagged in the accent colour), the graded date and whether the cap was reached unsettled, and the verdict at the ten-year mark, "still adjusting" where ADR 0608 puts it. Its verdicts are the `reference_comparison` rows of the same run; there is no headline score. The CLI's printed lines and tables are byte-identical to before.

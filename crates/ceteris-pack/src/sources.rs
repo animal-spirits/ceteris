@@ -241,6 +241,9 @@ pub fn pack_sources(root: &Path) -> Result<BTreeSet<String>, String> {
     if config.join("counties.lock.toml").exists() {
         used.insert("geoboundaries".into());
     }
+    if config.join("currencies.toml").exists() {
+        used.insert(crate::econ::currencies::SOURCE.into());
+    }
     Ok(used)
 }
 

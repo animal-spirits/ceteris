@@ -12,6 +12,11 @@ rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
   centroid. Columns
   combined by the rules (`sum`, GDP-weighted `mean`, `any`, `first`, `const:`). `owner_k` columns
   are reindexed; dropped owners sum into the rest-of-world owner.
+- `econ_currencies` (ADR 0525) keeps each kept country's currency periods as they are and gives
+  the rest of world one currency of its own, `ROW`, with open dates: the dropped countries hold
+  many currencies, and none of them is the aggregate's. Its rules must be `country = "key"`,
+  `currency = "const:<code>"` and empty `const:` dates. A full pack built before the table
+  existed has no `econ_currencies` and cannot be subset; rebuild it with `pack build`.
 - A column without a rule, a calibrated pack, or output over the cap is an error.
 - `manifest.json` lists the sources less `exclude_sources` (EPR, EXIOBASE), the config hash and
   the table digests. Output is byte-identical across runs.
