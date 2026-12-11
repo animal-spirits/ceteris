@@ -191,12 +191,19 @@ First estimates at 1,800 ticks; Branch G replaces them with measurements and the
 checks them. A bound is a cap that errors, never silent truncation. The edit log and branch
 tree caps are `MAX_EDITS_PER_BRANCH` and `MAX_BRANCHES` in `ceteris-run::scenario`, checked by
 `validate`, `add_edit` and `fork` (G3). The branch tree also has a floor: `validate` refuses a
-scenario with no branch (`NoBranch`), since every run, view and fork starts from one.
+scenario with no branch (`NoBranch`), since every run, view and fork starts from one. One
+request steps at most `MAX_REPLAY_TICKS` (`ceteris-run::branch`), counted across the branch and
+the ancestors it replays through; past it `Workbench::at` stops with `RunError::ReplayBudget`,
+naming the branch, the tick reached and the tick asked for. The snapshots taken on the way stay,
+so asking again goes on from the last; the budget is above the widest snapshot interval (960
+ticks), so each request moves forward. No tick is capped by date: the run is open-ended (ADR
+0632).
 
 | Table | Bound | Rule | Size at 2150 |
 |---|---|---|---|
 | Edit log | 100,000 edits per branch | `ceteris edit` refuses past the cap | at most 10 MB per branch (about 100 B per edit) |
 | Branch tree | 1,024 branches per scenario | `ceteris fork` refuses past the cap | at most 1 MB |
+| Replay and fork | 1,800 ticks stepped per request (a run from 2000 to 2150) | `Workbench::at` errors past it; asking again goes on from the last snapshot | none beyond the snapshots |
 | Edit query | 1,024 tokens, 64 nested `not` or parentheses | `Query::parse` refuses past the cap | under 16 KB per query |
 | Member draws | K x uncertain parameters, fixed per ensemble | tick-0 edits, none later | 32 x about 40 = 1,280 edits |
 | Commitments | 4,096 scheduled rows | rows leave the table when executed or cancelled | at most 1 MB; empty at P3 |
@@ -230,6 +237,8 @@ The display threshold for the sign mask is a view setting.
 - Edits: `edit_applies_at_its_tick`, `switch_edit_after_t0_is_rejected`,
   `event_and_override_have_no_targets_yet`, `edit_by_query_replays_to_same_cells_on_replay`,
   `query_names_unknown_column_error`, `bisect_finds_planted_edit_in_log2_probes`.
+- Replay budget: `a_far_request_stops_at_the_budget_and_asking_again_goes_on`,
+  `a_fork_past_the_budget_counts_its_parents_steps`.
 - Ensembles and hazards: `crn_pair_in_two_lanes_equals_two_scalar_runs`,
   `member_draws_are_shared_by_branch_and_baseline`,
   `k_identical_seeds_without_draws_give_identical_members`,

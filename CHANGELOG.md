@@ -7,6 +7,10 @@
 - `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.
 - An ensemble member whose draws fail returns `MemberError::Limits` when it runs, as an edit or invariant failure does; the limits measured ahead of the members no longer panic on it before any member runs. A parameter edit or the frictionless switch that fails returns `EditError::Limits` and is not applied. Runs that succeed are unchanged: hashes and goldens stand.
 
+### Changed: one workbench request steps at most 1,800 ticks (RFC 0457, ADR 0632, #1180)
+
+- `Workbench::at` stops with `RunError::ReplayBudget` after stepping 1,800 ticks in one request, counted across the branch and the ancestors it replays through, and names the branch, the tick reached and the tick asked for. The snapshots it took stay, so asking again goes on from there. Before, a scenario whose branch forked at a far tick kept the app's branch host stepping until the app was quit. No tick is capped by date, and no hash or golden moves.
+
 ### Changed: the reference solver's fallback keeps an Anderson step only where the step shrinks (RFC 0456, ADR 0631, #1102)
 
 - `solve::tatonnement` drops an accelerated iterate whose next step is larger, in the max-norm, than the plain step it replaced, and takes that plain step instead, keeping the Anderson history. On the fixture it converges from the data state and 40 perturbed starts in 84 iterations on average where it needed 102. It still does not converge on the CI pack, whose plain map does not contract; the baseline there comes from Newton (ADR 0599).
