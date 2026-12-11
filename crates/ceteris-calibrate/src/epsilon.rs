@@ -1050,40 +1050,31 @@ pub fn fit_class_scales(
     }
     let groups = border::friction_groups(t.theta_class);
     let (n_c, n_t) = (inp.n_countries(), t.theta_class.len());
-    let mut data = (0..border::N_CLASSES)
+    // a class whose data coefficient the flows do not identify has no target: its s_c stays
+    // where the trial put it, as a class without goods (#1211)
+    let data = (0..border::N_CLASSES)
         .map(|c| {
             let goods = class_goods(t, c);
             if goods.is_empty() {
                 return Ok(f64::NAN);
             }
-            Ok(t.gravity
-                .coefficient(&sums(t.data_flows, n_c * n_c, n_t, &goods))?
-                .0)
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    // a class whose data coefficient the flows do not identify has no target: its s_c stays
-    // where the trial put it, as a class without goods (#1211)
-    for (c, coefficient) in data.iter_mut().enumerate() {
-        if !coefficient.is_finite() {
-            continue;
-        }
-        let id =
-            t.gravity
-                .identification(&sums(t.data_flows, n_c * n_c, n_t, &class_goods(t, c)))?;
-        if id.identified {
+            let flows = sums(t.data_flows, n_c * n_c, n_t, &goods);
+            let id = t.gravity.identification(&flows)?;
+            if !id.identified {
+                progress(&format!(
+                    "epsilon {epsilon}: class {c}'s data distance coefficient is not identified, s_c stays {}: the flows a double resolves leave {}, on which the country effects absorb ln distw",
+                    tr.scale[c],
+                    resting(&id)
+                ));
+                return Ok(f64::NAN);
+            }
             progress(&format!(
                 "epsilon {epsilon}: class {c}'s data distance coefficient rests on {}",
                 resting(&id)
             ));
-        } else {
-            *coefficient = f64::NAN;
-            progress(&format!(
-                "epsilon {epsilon}: class {c}'s data distance coefficient is not identified, s_c stays {}: the flows a double resolves leave {}, on which the country effects absorb ln distw",
-                tr.scale[c],
-                resting(&id)
-            ));
-        }
-    }
+            Ok(t.gravity.coefficient(&flows)?.0)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let theta_class = t.theta_class[THETA_GOOD];
     let fitted = |c: usize| {
         data[c].is_finite() && tr.classes[c].is_finite() && !(t.theta_fit && c == theta_class)
@@ -1740,27 +1731,23 @@ fn fit_epsilon_inner(
     if let Some(l) = log {
         l.checkpoint("class_fit", trial_json(&best, data_pooled));
     }
-    let held_out = (0..border::N_CLASSES)
-        .filter(|&c| !best.classes[c].is_nan())
-        .map(|c| {
-            let goods: Vec<usize> = all
-                .iter()
-                .copied()
-                .filter(|&g| t.theta_class[g] == c)
-                .collect();
-            let (data, data_se) =
-                t.gravity
-                    .clustered(&sums(t.data_flows, n_c * n_c, n_t, &goods))?;
-            let model = best.classes[c];
-            Ok(ClassCheck {
-                class: c,
-                model,
-                data,
-                data_se,
-                within: (model - data).abs() <= 2.0 * data_se,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    // a class whose data coefficient is not identified has no target, so no check (ADR 0645)
+    let mut held_out = vec![];
+    for c in (0..border::N_CLASSES).filter(|&c| !best.classes[c].is_nan()) {
+        let flows = sums(t.data_flows, n_c * n_c, n_t, &class_goods(t, c));
+        if !t.gravity.identification(&flows)?.identified {
+            continue;
+        }
+        let (data, data_se) = t.gravity.clustered(&flows)?;
+        let model = best.classes[c];
+        held_out.push(ClassCheck {
+            class: c,
+            model,
+            data,
+            data_se,
+            within: (model - data).abs() <= 2.0 * data_se,
+        });
+    }
     Ok(EpsilonFit {
         trial: best,
         data_pooled,

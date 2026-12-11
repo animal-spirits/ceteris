@@ -22,11 +22,13 @@ any case we run come near it?
    same for OLS and PPML. Our IRLS steps solve with a pseudo-inverse, so a rank-deficient design
    returns the minimum-norm coefficient without an error.
 2. **Where the resolution sits.** A flow v with total + v == total in IEEE 754 double arithmetic
-   changes no sum it enters: no market, share or coefficient the fit matches can see it. Such a
-   flow is zero for identification. The test needs no tuned constant: it is the half-ulp of the
-   class's international total (2.3e-10 at a total of 2.6e6). The rank test then uses numpy's
-   `matrix_rank` tolerance: the residual norm, relative to the regressor's norm about its mean,
-   must exceed the row count times machine epsilon.
+   adds nothing to the class's international total, the sum its coefficient is matched on:
+   against that total it is below what a double resolves. Such a flow is zero for
+   identification. The test needs no tuned constant: it is the half-ulp of the
+   class's international total (2.3e-10 at a total of 2.6e6). The rank test then takes the form of
+   `numpy.linalg.matrix_rank`'s tolerance, a size times machine epsilon, though numpy scales by
+   the largest singular value and the larger dimension: here the residual norm, relative to the
+   regressor's norm about its mean, must exceed the row count times machine epsilon.
 3. **The #973 case.** At nu 9.9 class 4's flows a double resolves are two pairs of one exporter.
    After separation, 2 rows remain, with 1 exporter and 2 importer effects. The importer effects
    absorb ln distw exactly (residual 0). The data in that test are the model's at nu 9.9, so the

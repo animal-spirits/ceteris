@@ -12,6 +12,26 @@
 
 **Spec:** `specs/econ/SPEC.md`, `specs/trade/SPEC.md` (as built), ADRs 0089 to 0112, 0113 (Rust migration), 0200, 0207, the P2 ledger `.superpowers/sdd/PLAN/progress.md` and `.superpowers/sdd/PLAN/final-review.md` (main checkout), the owner request of 2026-10-26 (thread "Prepare the simulator for P3"), and the 28 October benchmark; harness `crates/ceteris-econ/examples/shock.rs` on `origin/claude/project-thread-cy0p06`, 90a6940).
 
+## Status (2026-12-11, main 1bcac2c)
+
+Every task is built or superseded; its boxes are ticked with the evidence beside them (#1246). The tests named below are on main. Where a task's test was renamed or its rule replaced, the line says by what.
+
+| Task | State | Evidence on main |
+|---|---|---|
+| B6 split price rule | built, then replaced in P5 | `p2-as-built-rule.txt` golden, `nominal_shock_returns_within_30_ticks` (`ceteris-econ/tests/p5_price_anchor.rs`), `calibrate_stability_prints_the_fixture_table`; the aggregate term became ADR 0338's money anchor |
+| B8 recalibration and P2 gate | built | `crates/ceteris-cli/tests/p2_gate.rs`, `crates/ceteris-econ/tests/p2_acceptance.rs` |
+| C1 price levels and sources | built | `ras_matches_targets` (`ceteris-pack/tests/ras.rs`), `price_level_values_unchanged`, `missing_source_falls_back_with_flag`, `region_override_places_an_unclassified_country` |
+| C2 imbalances as transfers | built | `transfers_net_to_zero_every_tick`, `off_switch_reproduces_balanced_trade`, `r_g_removed_and_residual_reported` |
+| C3 three final demanders | built | `final_demand_splits_into_three_demanders` (`read_icio.rs`), `money_stock_unchanged_by_three_demanders`, `pigl_inverted_on_hfce_only` |
+| C4 labour shares, dividends | built | `labour_share_va_weighted_mean_equals_pwt` (`factors.rs`), `dividend_shares_integrate_wealth_over_income`, `foreign_dividends_net_to_zero_worldwide` |
+| C5 initial drift | built | `drift_off_keeps_the_steady_state`, `drift_fades_with_half_life`, `drift_is_zero_at_the_first_tick` |
+| C6 recalibrate | done, and redone at each format since (format 14 at main 9f8d3c27) | `scripts/flagship.sh`, `crates/ceteris-econ/src/calibration.rs` `FORMAT` |
+| C7 the 28 October benchmark | built; x10 moved to the P5a gate (ADR 0339) and is reported (`border_x10_is_reported`) | `openness_within_1_5_of_icio`, `acr_formula_holds_under_costlier_borders` (`ceteris-calibrate/tests/benchmark.rs`); scored by `scripts/flagship_score.sh` (RFC 0350) |
+| D5 nightly pack gate | built; schedule parked, manual runs only (#597) | `.github/workflows/pack-gate.yml`, `scripts/pack-gate.sh`, `docs/pack-runner.md` |
+| F1 design snapshot | superseded | the design moved to `spec/` at c832d0b; `specs/DESIGN.md` is a frozen stub |
+
+What Pre-P3 still holds is in its milestone's open issues, not in this plan.
+
 ## Owner decisions (2026-10-26)
 
 1. Re-bless order: 0097 lints (no hash change), then gather dispatch proven bit-identical to the scatter (no re-bless), then one `Crossing` rewrite carrying the stored reciprocals, ADR 0093's kernel range and log-domain weights and ADR 0092's gateway mass weights, with one re-bless (as built: the masses moved to Task B2 by owner decision, 2026-10-26, and A re-blessed three times, ADR 0097). The economics re-bless again at each recalibration.
@@ -142,7 +162,7 @@ Done: merged, PR #28 (masses deferred to B2).
 Done: merged, PR #28.
 
 **Files:**
-- Modify: `crates/ceteris-econ/src/history.rs`, `crates/ceteris-econ/src/bin/ceteris.rs`, `Cargo.toml` (one compression dependency), `sources.toml` or `LICENSES` record if the repo keeps crate licences
+- Modify: `crates/ceteris-econ/src/history.rs`, `crates/ceteris-cli/src/main.rs`, `Cargo.toml` (one compression dependency), `sources.toml` or `LICENSES` record if the repo keeps crate licences
 - Test: `crates/ceteris-econ/src/history.rs` tests, `crates/ceteris-econ/tests/history_cli.rs`
 
 **Interfaces:**
@@ -177,7 +197,7 @@ Starts from main 7219de2 (A merged; Rust pack, reference and calibration on main
 ### Task B1: Refined petroleum into good 1 and harmonic class theta (ADRs 0092, 0101)
 
 **Files:**
-- Modify: `crates/ceteris-pack/src/econ/goods.rs` (`icio_industry`: "C19" to good 1; `NAMES[1]` "Crude oil, gas and refined fuels"; `hs_goods` through the CPA map), `crates/ceteris-pack/src/econ/theta.rs` (`by_good`, `classes`: harmonic class means), `crates/ceteris-pack/src/econ/build.rs` (goods metadata), `crates/ceteris-trade/src/params.rs` (`TradeParams` theta defaults, `theta_scale`), `crates/ceteris-trade/src/kernel.rs` (`Kernel::build` applies the scale), `crates/ceteris-econ/src/export.rs` and `crates/ceteris-reference/src/io.rs` (export and read `theta_scale`), `crates/ceteris-calibrate/src/gravity.rs` (`CLASSES`, `THETA_DEFAULT` after the move), `specs/econ/SPEC.md` (Goods, Parameters P01), `adr/0023`, `adr/0022` (diagnostics)
+- Modify: `crates/ceteris-pack/src/econ/goods.rs` (`icio_industry`: "C19" to good 1; `NAMES[1]` "Crude oil, gas and refined fuels"; `hs_goods` through the CPA map), `crates/ceteris-pack/src/econ/theta.rs` (`by_good`, `classes`: harmonic class means), `crates/ceteris-pack/src/econ/build.rs` (goods metadata), `crates/ceteris-trade/src/params.rs` (`TradeParams` theta defaults, `theta_scale`), `crates/ceteris-trade/src/kernel.rs` (`Kernel::build` applies the scale), `crates/ceteris-econ/src/export.rs` and `crates/ceteris-reference/src/io.rs` (export and read `theta_scale`), `crates/ceteris-calibrate/src/gravity.rs` (`CLASSES`, `THETA_DEFAULT` after the move), `specs/econ/SPEC.md` (Goods, Parameters P01), ADR 0023, ADR 0022 (diagnostics; ADRs are rows in `spec/rows.toml`)
 - Test: `crates/ceteris-pack/tests/goods.rs`, `crates/ceteris-pack/tests/icio.rs`, `crates/ceteris-pack/tests/econ_build.rs`, `crates/ceteris-trade/src/params.rs` tests
 
 **Interfaces:**
@@ -215,7 +235,7 @@ Carries ADR 0092's gateway mass weights, moved here from Task A3 by owner decisi
 ### Task B2a: Selection on trade links, buyers pay P_d (ADR 0200)
 
 **Files:**
-- Modify: `crates/ceteris-trade/src/source.rs` (`Sourced`: per-leg selection, `selected` tally beside `lost`; `source` sets q_d = P_d), `crates/ceteris-trade/src/kernel.rs` (Gamma per good from the s_dd = 1 normalization), `crates/ceteris-econ/src/world.rs` (`delivered_prices`, `base_delivered_prices`; the goods invariant in `end_tick` gains the selection term), `crates/ceteris-econ/src/production.rs` or `systems.rs` (enterprise input use per unit sold to d scaled by 1 / s_od), `crates/ceteris-reference/src/model.rs` (`Sourcing`: q = P_d, `Flows` with the selection term), `crates/ceteris-calibrate/src/steady.rs` (stage 1 check that s_dd = 1 reproduces the data state), `specs/trade/SPEC.md` (Deviations: the buyer price row replaced; Equations: Sourcing; Invariants), `specs/econ/SPEC.md` (enterprise input use, goods invariant), `adr/0200` (as built), `tests/golden/*`
+- Modify: `crates/ceteris-trade/src/source.rs` (`Sourced`: per-leg selection, `selected` tally beside `lost`; `source` sets q_d = P_d), `crates/ceteris-trade/src/kernel.rs` (Gamma per good from the s_dd = 1 normalization), `crates/ceteris-econ/src/world.rs` (`delivered_prices`, `base_delivered_prices`; the goods invariant in `end_tick` gains the selection term), `crates/ceteris-econ/src/production.rs` or `systems.rs` (enterprise input use per unit sold to d scaled by 1 / s_od), `crates/ceteris-reference/src/model.rs` (`Sourcing`: q = P_d, `Flows` with the selection term), `crates/ceteris-calibrate/src/steady.rs` (stage 1 check that s_dd = 1 reproduces the data state), `specs/trade/SPEC.md` (Deviations: the buyer price row replaced; Equations: Sourcing; Invariants), `specs/econ/SPEC.md` (enterprise input use, goods invariant), ADR 0200 (as built), `tests/golden/*`
 - Test: `crates/ceteris-trade/src/source.rs` tests, `crates/ceteris-econ/tests/p2_properties.rs`, `crates/ceteris-reference/tests/equilibrium.rs`, `crates/ceteris-cli/tests/reference_cli.rs`, `crates/ceteris-calibrate/tests/steady_state.rs`
 
 **Interfaces:**
@@ -284,10 +304,10 @@ Carries ADR 0092's gateway mass weights, moved here from Task A3 by owner decisi
   `dlnp_o = pi^e + clip((kappa_r,o / E_o)(l_o - lbar_T) + (kappa_n / h) lbar_T - (kappa2 / E_o)(S'_o - S*_o)/S*_o, +-c_max_g)`,
   E_o = theta_g + 1 traded, 1 local; h the steady-state household share of traded orders (fixed at load); kappa2 by the midpoint rule at the new gains (`ceteris calibrate stability`). The Log|Linear switch of the trial stays, with the special-case golden `p2-as-built-rule.txt`.
 
-- [ ] **Step 1: Failing tests:** `anchor_ignores_a_local_shortage` (fixture: a local good short by ln 2 in one province leaves lbar_T at 0 and moves only that price); `anchor_is_zero_without_traded_supply`; `nominal_shock_returns_within_30_ticks` (5% money shock, index within 1%); `special_case_matches_as_built_rule` (hashes equal `p2-as-built-rule.txt` over 120 ticks); `crates/ceteris-trade/tests/price_rule_stability.rs` Jury checks re-derived for the normalized rule; `calibrate_stability_prints_the_fixture_table` (`ceteris-cli/tests/calibrate_cli.rs`) on the new table.
-- [ ] **Step 2:** run, expect failures. **Step 3:** implement.
-- [ ] **Step 4: Stop rule.** Run the fixture data state and the pack data state, default and frictionless, 1,200 ticks (`cargo run --release --bin ceteris -- run --pack $CETERIS_PACK --ticks 1200 --data-state [--frictionless] --out DIR`); record the world index at 0, 36, 120, 360, 1,200 against the as-built rule (2.38 at 120, 2.02 at 360 on the pack). If either index exceeds 10 or the run overflows, stop and send the table to the owner before changing any gain.
-- [ ] **Step 5:** commit `feat(trade): split price rule with a traded-market anchor (adr 0090)`.
+- [x] **Step 1: Failing tests:** `anchor_ignores_a_local_shortage` (fixture: a local good short by ln 2 in one province leaves lbar_T at 0 and moves only that price); `anchor_is_zero_without_traded_supply`; `nominal_shock_returns_within_30_ticks` (5% money shock, index within 1%); `special_case_matches_as_built_rule` (hashes equal `p2-as-built-rule.txt` over 120 ticks); `crates/ceteris-trade/tests/price_rule_stability.rs` Jury checks re-derived for the normalized rule; `calibrate_stability_prints_the_fixture_table` (`ceteris-cli/tests/calibrate_cli.rs`) on the new table.
+- [x] **Step 2:** run, expect failures. **Step 3:** implement.
+- [x] **Step 4: Stop rule.** Run the fixture data state and the pack data state, default and frictionless, 1,200 ticks (`cargo run --release --bin ceteris -- run --pack $CETERIS_PACK --ticks 1200 --data-state [--frictionless] --out DIR`); record the world index at 0, 36, 120, 360, 1,200 against the as-built rule (2.38 at 120, 2.02 at 360 on the pack). If either index exceeds 10 or the run overflows, stop and send the table to the owner before changing any gain.
+- [x] **Step 5:** commit `feat(trade): split price rule with a traded-market anchor (adr 0090)`.
 
 ### Task B7: Competitive storage at origin markets (ADR 0091)
 
@@ -318,7 +338,7 @@ Runs on the Rust-built pack (owner decision 9).
   - [x] Update the figures in the trade SPEC and CHANGELOG measured on the split pack (H2 distance, provinces with value added).
 - [x] **Step 3: Full P2 gate** with the commands in the econ SPEC P2 gate section: `CETERIS_PACK=$PACK CETERIS_PACK_EXPORT=$EXPORT cargo test -p ceteris-cli --release --test p2_gate -- --nocapture` (V1 from the perturbed steady state; the V1 stress test `v1_full_pack_from_the_data_state_stays_open`, which fails when V1 from the data state passes: then report to the owner before inverting it; `h2_distance_elasticity`; `h2_theta_by_class` with B2's bands and the kernel control: the kernel-control regression, the model's own kernel in place of ln distance, printed beside the per-class estimate, was not built in B2 and is built here), `CETERIS_PACK=$PACK cargo test -p ceteris-econ --release --test p2_acceptance` (100 years, 1 vs 8 threads, V0), `cargo test -p ceteris-calibrate --release --test steady_state --test benchmark`, `cargo bench -p ceteris-econ` against 8 and 35 ms. Record every number in the SPEC. A miss stops work and goes to the owner.
 - [x] **Step 4:** If the V1 stress test still fails, record the diagnosis (Mali and Albania pops, market losses; `data_state_write_off_census`) and ask the owner whether to revisit producer stock (decision 3).
-- [ ] **Step 5:** commits, PR.
+- [x] **Step 5:** commits, PR.
 
 ---
 
@@ -332,62 +352,62 @@ Starts from main after B merges. Every pack change adds `crates/ceteris-pack/con
 
 **Interfaces:** `econ_countries.arrow` gains `price_level` (WDI PA.NUS.PPPC.RF / PA.NUS.FCRF, 2000 or nearest ICP-anchored year, flag `price_level_imputed`) and `gini_source`; local-good base price p_c in `ProvinceData::base_price` and in coef = a p_o / q; `ras::balance(seed: &[[f64; N_GOODS]; N_GOODS], rows: &[f64], cols: &[f64], tol: f64, max_iter: usize) -> Result<[[f64; N_GOODS]; N_GOODS], String>`.
 
-- [ ] Failing tests: `rate_rescale_keeps_within_block_ratios` (icio.rs); `ras_matches_targets` (new `crates/ceteris-pack/tests/ras.rs`, 1e-10); `price_level_values_unchanged` (`econ_build.rs`: t = 0 values, shares, national accounts unchanged); `missing_source_falls_back_with_flag` (people.rs); `region_override_places_an_unclassified_country` (icio.rs) extended to AIA and MSR. Data caveats from P2 fixed here: SAH population from WDI (not the 811-person WorldPop sum), a region override table for dependencies (AIA, MSR take Latin America and Caribbean donors), VEN income from WDI where PWT and WDI disagree by more than a factor of 3 (flagged). Implement, rebuild the pack (`pack build --econ-only`), commit per concern (`feat(pack): ...`, `feat(econ): local base price p_c (adr 0098)`).
+- [x] Failing tests: `rate_rescale_keeps_within_block_ratios` (icio.rs); `ras_matches_targets` (new `crates/ceteris-pack/tests/ras.rs`, 1e-10); `price_level_values_unchanged` (`econ_build.rs`: t = 0 values, shares, national accounts unchanged); `missing_source_falls_back_with_flag` (people.rs); `region_override_places_an_unclassified_country` (icio.rs) extended to AIA and MSR. Data caveats from P2 fixed here: SAH population from WDI (not the 811-person WorldPop sum), a region override table for dependencies (AIA, MSR take Latin America and Caribbean donors), VEN income from WDI where PWT and WDI disagree by more than a factor of 3 (flagged). Implement, rebuild the pack (`pack build --econ-only`), commit per concern (`feat(pack): ...`, `feat(econ): local base price p_c (adr 0098)`).
 
 ### Task C2: Trade imbalances as transfers (ADR 0100)
 
 **Files:** `crates/ceteris-pack/src/econ/build.rs` (`ca_2000`, CA path from WDI BN.CAB.XOKA.CD 2000-2024, `econ_countries.arrow` columns), `crates/ceteris-calibrate/src/steady.rs` (remove r_g; absorption = income + D_c; stage 1 docs), `crates/ceteris-reference/src/model.rs` (D_c in absorption), `crates/ceteris-econ/src/world.rs` (world transfer account, i128, nets to zero each tick, asserted in `end_tick`), `crates/ceteris-econ/src/params.rs` (switch `Transfers::{Off, FixedShares, ObservedPath}`, register 17.2 entry).
 
-- [ ] Failing tests: `transfers_net_to_zero_every_tick` (p2_properties.rs); `off_switch_reproduces_balanced_trade` (p2_properties.rs, hashes equal); `r_g_removed_and_residual_reported` (steady_state.rs: the summary reports the residual, no r_g column). Implement, commit `feat(econ): trade imbalances as transfers (adr 0100)`.
+- [x] Failing tests: `transfers_net_to_zero_every_tick` (p2_properties.rs); `off_switch_reproduces_balanced_trade` (p2_properties.rs, hashes equal); `r_g_removed_and_residual_reported` (steady_state.rs: the summary reports the residual, no r_g column). Implement, commit `feat(econ): trade imbalances as transfers (adr 0100)`.
 
 ### Task C3: Three final demanders and the saving rate (ADR 0099)
 
 **Files:** `crates/ceteris-pack/src/read/icio.rs` (`CountryIo`: HFCE, GGFC plus NPISH and GFCF vectors of 10 in place of `final_demand_shares`), `crates/ceteris-pack/src/econ/icio.rs` (`country_columns`: g_c, s_c), `crates/ceteris-econ/src/demand.rs`, `systems.rs` (fiscal and investment accounts per country; each spends in full each tick), `params.rs` (accelerator beta, register P152, default 1), `crates/ceteris-calibrate/src/steady.rs` stage 4 (PIGL on HFCE; G and I fixed in the Sinkhorn targets), `crates/ceteris-reference/src/model.rs` and `demand.rs`.
 
-- [ ] Failing tests: `final_demand_splits_into_three_demanders` (icio.rs, synthetic ICIO, sums equal the old final demand, 1e-12); `money_stock_unchanged_by_fiscal_and_investment_accounts` (p2_properties.rs); `beta_one_reproduces_fixed_share`; `pigl_inverted_on_hfce_only` (steady_state.rs). Implement, commit `feat(econ): household, government and investment demand (adr 0099)`.
+- [x] Failing tests: `final_demand_splits_into_three_demanders` (icio.rs, synthetic ICIO, sums equal the old final demand, 1e-12); `money_stock_unchanged_by_fiscal_and_investment_accounts` (p2_properties.rs); `beta_one_reproduces_fixed_share`; `pigl_inverted_on_hfce_only` (steady_state.rs). Implement, commit `feat(econ): household, government and investment demand (adr 0099)`.
 
 ### Task C4: Sector labour shares, wealth-weighted and foreign dividends (ADR 0104)
 
 **Files:** new pack tables `econ_labour_shares.arrow` (WIOD SEA 2000 relative shares rescaled so the VA-weighted mean equals PWT), `econ_wealth.arrow` (WID decile shares, region fallback), `econ_fdi.arrow` (IMF CDIS 2009 inward positions; f_c,g capped at 0.8), built by new `crates/ceteris-pack/src/econ/factors.rs` from readers in `crates/ceteris-pack/src/read/` (`sea.rs`, `wid.rs`, `cdis.rs`) and `read::people::read_pwt`; `crates/ceteris-econ/src/production.rs` (`s_L` per enterprise), `systems.rs` (E4 dividends by wealth share; foreign share via C2's transfer account), `crates/ceteris-calibrate/src/steady.rs`, `crates/ceteris-reference/src/io.rs` (`ent_s_l` per enterprise) and `model.rs`. Download terms checked per source before fetch; a source behind a form or a bot check goes to the owner.
 
-- [ ] Failing tests: `labour_share_va_weighted_mean_equals_pwt` (new `crates/ceteris-pack/tests/factors.rs`, 1e-12); `dividend_shares_integrate_wealth_over_income` (p2_properties.rs); `foreign_dividends_net_to_zero_worldwide` (p2_properties.rs); `missing_source_falls_back_with_flag` (factors.rs). Implement, commit `feat(econ): sector labour shares and wealth-weighted dividends (adr 0104)`.
+- [x] Failing tests: `labour_share_va_weighted_mean_equals_pwt` (new `crates/ceteris-pack/tests/factors.rs`, 1e-12); `dividend_shares_integrate_wealth_over_income` (p2_properties.rs); `foreign_dividends_net_to_zero_worldwide` (p2_properties.rs); `missing_source_falls_back_with_flag` (factors.rs). Implement, commit `feat(econ): sector labour shares and wealth-weighted dividends (adr 0104)`.
 
 ### Task C5: Initial drift (ADR 0103)
 
 **Files:** `crates/ceteris-pack/src/econ/build.rs` (`g_A`, `g_K` from PWT rtfpna 1995-2000 via `read::people::read_pwt`, relative to the world, empirical-Bayes shrinkage to the regional mean; capital-output gap), `crates/ceteris-econ/src/params.rs` (`drift: bool`, half-life h register P153, prior 3 to 15 years), `systems.rs` (A and F grow by the faded drift each tick), `crates/ceteris-econ/tests/p2_steady_state.rs` and `crates/ceteris-cli/tests/p2_gate.rs` (run with drift off).
 
-- [ ] Failing tests: `drift_off_keeps_the_steady_state` (`fixture_calibrated_state_holds_to_1e_9` under `drift = false`); `drift_fades_with_half_life`; `drift_is_zero_at_the_first_tick`. Implement, commit `feat(econ): initial drift off the steady state (adr 0103)`.
+- [x] Failing tests: `drift_off_keeps_the_steady_state` (`fixture_calibrated_state_holds_to_1e_9` under `drift = false`); `drift_fades_with_half_life`; `drift_is_zero_at_the_first_tick`. Implement, commit `feat(econ): initial drift off the steady state (adr 0103)`.
 
 ### Task C6: Recalibrate and re-run the gate
 
-- [ ] Rebuild the pack econ tables and recalibrate on the Rust-built pack (Global Constraints commands), install, re-export, re-bless goldens (own commit), run the full gate as B8 Step 3, re-measure budgets, update the SPECs and ADRs 0098 to 0100, 0103, 0104 (status, as built).
+- [x] Rebuild the pack econ tables and recalibrate on the Rust-built pack (Global Constraints commands), install, re-export, re-bless goldens (own commit), run the full gate as B8 Step 3, re-measure budgets, update the SPECs and ADRs 0098 to 0100, 0103, 0104 (status, as built).
 
 ### Task C7: Rerun the 28 October benchmark (ADR 0207 gate)
 
 Closes pre-P3's economics. D and E do not move the economics (E reproduces the goldens at `L = 1`); if either moves a golden, this task reruns at the end of E.
 
 **Files:**
-- Modify: `crates/ceteris-calibrate/tests/benchmark.rs` (the three criteria), `crates/ceteris-calibrate/src/benchmark.rs` (if a metric is missing), `specs/econ/SPEC.md` (P2 gate: a "Pre-P3 benchmark" entry with the numbers and the command), `specs/trade/SPEC.md` (Test plan: the benchmark cases; Open questions on a miss), `adr/0207` (a line under As built)
+- Modify: `crates/ceteris-calibrate/tests/benchmark.rs` (the three criteria), `crates/ceteris-calibrate/src/benchmark.rs` (if a metric is missing), `specs/econ/SPEC.md` (P2 gate: a "Pre-P3 benchmark" entry with the numbers and the command), `specs/trade/SPEC.md` (Test plan: the benchmark cases; Open questions on a miss), ADR 0207 (a line under As built)
 
 **Interfaces:**
 - Consumes: B2b's `shock` and `benchmark` modules; `econ_home_shares.arrow`.
 
-- [ ] **Step 1: Failing tests** (pack-gated, release): `openness_within_1_5_of_icio` (baseline run: for each theta class and for all traded goods, `foreign_share` over ICIO countries in [1/1.5, 1.5] times the ICIO share from `econ_home_shares.arrow`; prints per-country ratios and world goods exports over income against ICIO's 0.14); `acr_formula_holds_under_costlier_borders` (`border-1.1.shocks` against the baseline: sign agreement for every ICIO country with |ACR| > 1e-4, median model/ACR in [0.8, 1.25], correlation >= 0.9); `tenfold_border_shock_converges` (`border-10.shocks`, 1,200 ticks: no invariant violation, `max_dlnp_last` <= 1e-6, world price index finite).
-- [ ] **Step 2: Run** `CETERIS_PACK=$PACK cargo test -p ceteris-calibrate --release --test benchmark -- --nocapture`. They are expected to pass after C6; any failure is the finding, not a test to adjust.
-- [ ] **Step 3: Record** every number (class and world foreign shares against ICIO, the ACR ratio distribution and correlation, JPN, GBR and EU27 welfare, the x10 convergence path every 50 ticks and the final index) in the econ SPEC beside the 28 October values (openness about 3 times the data; median 0.66 of ACR, correlation 0.57; x10 stopped at tick 45). A miss of any criterion stops work and goes to the owner with the table; no gain or friction is changed to pass (CLAUDE.md, no silent tuning).
-- [ ] **Step 4: Commit** `test(calib): rerun the 28 october benchmark as the pre-p3 gate (adr 0207)` and the records, then the PR for C.
+- [x] **Step 1: Failing tests** (pack-gated, release): `openness_within_1_5_of_icio` (baseline run: for each theta class and for all traded goods, `foreign_share` over ICIO countries in [1/1.5, 1.5] times the ICIO share from `econ_home_shares.arrow`; prints per-country ratios and world goods exports over income against ICIO's 0.14); `acr_formula_holds_under_costlier_borders` (`border-1.1.shocks` against the baseline: sign agreement for every ICIO country with |ACR| > 1e-4, median model/ACR in [0.8, 1.25], correlation >= 0.9); `tenfold_border_shock_converges` (`border-10.shocks`, 1,200 ticks: no invariant violation, `max_dlnp_last` <= 1e-6, world price index finite).
+- [x] **Step 2: Run** `CETERIS_PACK=$PACK cargo test -p ceteris-calibrate --release --test benchmark -- --nocapture`. They are expected to pass after C6; any failure is the finding, not a test to adjust.
+- [x] **Step 3: Record** every number (class and world foreign shares against ICIO, the ACR ratio distribution and correlation, JPN, GBR and EU27 welfare, the x10 convergence path every 50 ticks and the final index) in the econ SPEC beside the 28 October values (openness about 3 times the data; median 0.66 of ACR, correlation 0.57; x10 stopped at tick 45). A miss of any criterion stops work and goes to the owner with the table; no gain or friction is changed to pass (CLAUDE.md, no silent tuning).
+- [x] **Step 4: Commit** `test(calib): rerun the 28 october benchmark as the pre-p3 gate (adr 0207)` and the records, then the PR for C.
 
 ---
 
 ## Branch D: `pre-p3/p3-prereqs` (Section 4 and the P2 minors)
 
-Starts from main now, in parallel with C, and rebases after C6 (owner decision 12); D5 can go any time. Not yet rewritten for the migration: D1 and D2's ADR is the next free number (0243 at 7219de2), not 0113; D4's `python/tests/test_reference.py:59` and D5's `pytest python/tests/test_p2_gate.py` read as `crates/ceteris-reference/tests/reference.rs` and `cargo test -p ceteris-cli --release --test p2_gate` with `CETERIS_PACK_EXPORT` (ADR 0113).
+Starts from main now, in parallel with C, and rebases after C6 (owner decision 12); D5 can go any time. Rewritten for the migration (#1246): D1 and D2 landed as RFC 0285 (ADRs 0291 to 0293); D4's `python/tests/test_reference.py:59` is `crates/ceteris-reference/tests/reference.rs`, and D5's P2 gate is `cargo test -p ceteris-cli --release --test p2_gate` with `CETERIS_PACK_EXPORT`.
 
 ### Task D1: Snapshots across network changes
 
 As built (RFC 0285, branch `claude/project-thread-qd8p06`): `Sim::intervene` logs between-tick edits and seek replays them; snapshots name the network by its content digest (not a version number) and carry both parameter sets (format 3); the static digest keeps its meaning. D3's list is in RFC 0285, As built (ADR 0097 is not edited: its file predates the RFC split). D4: the Review Focus references at SPEC Equations and Test plan are replaced; `test_reference.py:59` no longer exists after the migration.
 
-**Files:** `crates/ceteris-econ/src/world.rs` (`set_network`, `encode`, `restore`, `static_digest`), `crates/ceteris-core/src/sim.rs`, new `adr/0113-interventions-and-snapshot-state.md`.
+**Files:** `crates/ceteris-econ/src/world.rs` (`set_network`, `encode`, `restore`, `static_digest`), `crates/ceteris-core/src/sim.rs`, RFC 0285 (`rfcs/0285-interventions-and-parameters-as-snapshot-state.md`, ADRs 0291 to 0293).
 
 **Interfaces:** the static digest leaves out the network and keeps the inputs digest of everything else; `EconWorld` keeps an append-only `networks: Arc<Vec<Arc<Network>>>` (shared across restores, not state) and a `network_version: u32` that is state; `restore` rebuilds the kernel when the snapshot's version differs from the live one.
 
@@ -395,7 +415,7 @@ As built (RFC 0285, branch `claude/project-thread-qd8p06`): `Sim::intervene` log
 
 ### Task D2: Structural parameters as ex-post interventions
 
-**Files:** `crates/ceteris-econ/src/world.rs` (`set_params`, `set_trade_params`), `equilibrium.rs` (`from_equilibrium` documented path), `bin/ceteris.rs` (guard hint without a CLI flag name), `specs/econ/SPEC.md` (Initial state describes the guard and the intervention path), ADR 0113.
+**Files:** `crates/ceteris-econ/src/world.rs` (`set_params`, `set_trade_params`), `equilibrium.rs` (`from_equilibrium` documented path), `crates/ceteris-cli/src/main.rs` (guard hint without a CLI flag name), `specs/econ/SPEC.md` (Initial state describes the guard and the intervention path), ADRs 0291 to 0293.
 
 **Interfaces:** `EconWorld::set_trade_params(&mut self, trade: TradeParams)` and `set_params(&mut self, params: EconParams)` between ticks; a structural change rebuilds the kernel; both parameter sets are encoded in the snapshot (codec version bump) and leave the static digest. Load stays guarded: calibrated tables start only under the structural parameters they were built with. An edit of the PIGL parameters moves the world off its steady state like any other structural edit, since the calibrated weights were inverted at the defaults; the SPEC says so.
 
@@ -413,7 +433,7 @@ As built (RFC 0285, branch `claude/project-thread-qd8p06`): `Sim::intervene` log
 
 **Files:** `.github/workflows/pack-gate.yml`, `scripts/pack-gate.sh`, `docs/pack-runner.md`.
 
-- [ ] Workflow: `on: schedule` (nightly, 03:00 local) and `workflow_dispatch` only, never `pull_request`; `runs-on: [self-hosted, macOS, ARM64, pack]`; `CETERIS_PACK` from a runner environment variable; steps: export, `cargo test -p ceteris-econ --release --test p2_acceptance`, `pytest python/tests/test_p2_gate.py` with `CETERIS_PACK_EXPORT`, upload the logs. `docs/pack-runner.md` gives the owner the registration steps (runner download, `./config.sh --labels pack`, `./svc.sh install`). The owner registers it; the controller does not handle the token. Verify with one `workflow_dispatch` run after registration. Commit `ci: nightly full-pack gate on a self-hosted runner`.
+- [x] Workflow: `on: schedule` (nightly, 03:00 local) and `workflow_dispatch` only, never `pull_request`; `runs-on: [self-hosted, macOS, ARM64, pack]`; `CETERIS_PACK` from a runner environment variable; steps: export, `cargo test -p ceteris-econ --release --test p2_acceptance`, `cargo test -p ceteris-cli --release --test p2_gate` with `CETERIS_PACK_EXPORT`, upload the logs. `docs/pack-runner.md` gives the owner the registration steps (runner download, `./config.sh --labels pack`, `./svc.sh install`). The owner registers it; the controller does not handle the token. Verify with one `workflow_dispatch` run after registration. Commit `ci: nightly full-pack gate on a self-hosted runner`.
 
 ---
 
@@ -432,7 +452,7 @@ Kept here for its requirements, which P3 Branch L builds; it starts once D merge
 
 ### Task F1: Design doc and DESIGN.md snapshot
 
-- [ ] Apply the econ SPEC "Changes for the next design-doc snapshot" list to the Claude Docs design doc (paginated read; see the project memory for the link) and refresh `specs/DESIGN.md` from it, re-grepping line numbers first. One commit, `docs(design): refresh the snapshot with p2 as built`. P2 UI (map modes, province panel, time controls) is a separate plan and is not touched.
+- [x] Apply the econ SPEC "Changes for the next design-doc snapshot" list to the Claude Docs design doc (paginated read; see the project memory for the link) and refresh `specs/DESIGN.md` from it, re-grepping line numbers first. One commit, `docs(design): refresh the snapshot with p2 as built`. P2 UI (map modes, province panel, time controls) is a separate plan and is not touched.
 
 ---
 
