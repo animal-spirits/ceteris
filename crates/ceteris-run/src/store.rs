@@ -7,8 +7,9 @@
 
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ceteris_core::snapshot::{Hash, hex, state_hash};
 
@@ -99,6 +100,51 @@ fn unhex(s: &str) -> Result<Hash, StoreError> {
     Ok(out)
 }
 
+/// Decompresses one chunk file, refusing one that inflates past `CHUNK_BYTES`, the most raw
+/// bytes `put` writes to a chunk.
+fn unpack(packed: &[u8], h: &Hash) -> Result<Vec<u8>, StoreError> {
+    let mut raw = Vec::new();
+    zstd::stream::read::Decoder::new(packed)?
+        .take(CHUNK_BYTES as u64 + 1)
+        .read_to_end(&mut raw)?;
+    if raw.len() > CHUNK_BYTES {
+        return Err(StoreError::Corrupt(format!(
+            "chunk {} is larger than {CHUNK_BYTES} bytes",
+            hex(h)
+        )));
+    }
+    Ok(raw)
+}
+
+/// Writes `bytes` to `path` through a temporary file created new beside it, then renames it
+/// into place. The temporary name is unique to this process and call, and an entry already
+/// there, a link included, is an error rather than written through.
+fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    write_via(
+        &path.with_extension(format!("{}.{n}.tmp", std::process::id())),
+        path,
+        bytes,
+    )
+}
+
+fn write_via(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(tmp)?;
+    let written = file.write_all(bytes);
+    drop(file);
+    match written.and_then(|()| fs::rename(tmp, path)) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = fs::remove_file(tmp);
+            Err(e)
+        }
+    }
+}
+
 pub struct ChunkStore {
     dir: PathBuf,
 }
@@ -137,9 +183,7 @@ impl ChunkStore {
             if !path.exists() {
                 fs::create_dir_all(path.parent().expect("chunk path has a parent"))?;
                 let packed = zstd::encode_all(raw, ZSTD_LEVEL)?;
-                let tmp = path.with_extension("tmp");
-                fs::write(&tmp, packed)?;
-                fs::rename(&tmp, &path)?;
+                write_new(&path, &packed)?;
             }
             chunks.push(h);
         }
@@ -152,13 +196,24 @@ impl ChunkStore {
 
     /// Rebuilds the canonical bytes and checks them against the manifest's state hash.
     pub fn get(&self, m: &Manifest) -> Result<Vec<u8>, StoreError> {
-        let mut out = Vec::with_capacity(usize::try_from(m.len).unwrap_or(0));
+        // Every chunk but the last holds `CHUNK_BYTES`, so a longer length cannot be rebuilt.
+        let most = (m.chunks.len() as u64).saturating_mul(CHUNK_BYTES as u64);
+        if m.len > most {
+            return Err(StoreError::BadManifest(format!(
+                "length {} for {} chunks",
+                m.len,
+                m.chunks.len()
+            )));
+        }
+        let mut out = Vec::new();
+        out.try_reserve_exact(usize::try_from(m.len).unwrap_or(usize::MAX))
+            .map_err(|e| StoreError::BadManifest(format!("length {}: {e}", m.len)))?;
         for h in &m.chunks {
             let packed = fs::read(self.chunk_path(h)).map_err(|e| match e.kind() {
                 io::ErrorKind::NotFound => StoreError::MissingChunk(hex(h)),
                 _ => e.into(),
             })?;
-            let raw = zstd::decode_all(packed.as_slice())?;
+            let raw = unpack(&packed, h)?;
             if blake3::hash(&raw).as_bytes() != h {
                 return Err(StoreError::Corrupt(format!("chunk {}", hex(h))));
             }
@@ -185,13 +240,11 @@ impl ChunkStore {
                 io::ErrorKind::NotFound => StoreError::MissingChunk(hex(h)),
                 _ => e.into(),
             })?;
-            if blake3::hash(&zstd::decode_all(packed.as_slice())?).as_bytes() != h {
+            if blake3::hash(&unpack(&packed, h)?).as_bytes() != h {
                 return Err(StoreError::Corrupt(format!("chunk {}", hex(h))));
             }
             fs::create_dir_all(path.parent().expect("chunk path has a parent"))?;
-            let tmp = path.with_extension("tmp");
-            fs::write(&tmp, packed)?;
-            fs::rename(&tmp, &path)?;
+            write_new(&path, &packed)?;
             copied += 1;
         }
         Ok(copied)
@@ -293,6 +346,60 @@ mod tests {
             other.pull(mirror.dir(), &m),
             Err(StoreError::Corrupt(_))
         ));
+    }
+
+    #[test]
+    fn a_chunk_that_inflates_past_the_chunk_size_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mirror = ChunkStore::open(dir.path().join("mirror"), ENGINE).unwrap();
+        let raw = vec![7u8; 4 * CHUNK_BYTES];
+        let h = *blake3::hash(&raw).as_bytes();
+        let path = mirror.chunk_path(&h);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, zstd::encode_all(raw.as_slice(), ZSTD_LEVEL).unwrap()).unwrap();
+        let m = Manifest {
+            state_hash: state_hash(&raw),
+            len: raw.len() as u64,
+            chunks: vec![h],
+        };
+        let local = store(&dir);
+        assert!(matches!(
+            local.pull(mirror.dir(), &m),
+            Err(StoreError::Corrupt(_))
+        ));
+        let m = Manifest {
+            len: CHUNK_BYTES as u64,
+            ..m
+        };
+        assert!(matches!(mirror.get(&m), Err(StoreError::Corrupt(_))));
+    }
+
+    #[test]
+    fn a_manifest_longer_than_its_chunks_is_refused_before_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(&dir);
+        let m = s.put(&canonical(0, &big_toy())).unwrap();
+        for len in [m.chunks.len() as u64 * CHUNK_BYTES as u64 + 1, u64::MAX] {
+            let bad = Manifest { len, ..m.clone() };
+            assert!(matches!(s.get(&bad), Err(StoreError::BadManifest(_))));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_temporary_name_is_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim");
+        fs::write(&victim, b"keep").unwrap();
+        let tmp = dir.path().join("chunk.tmp");
+        std::os::unix::fs::symlink(&victim, &tmp).unwrap();
+        let path = dir.path().join("chunk");
+        assert!(write_via(&tmp, &path, b"new").is_err());
+        assert_eq!(fs::read(&victim).unwrap(), b"keep");
+        assert!(!path.exists());
+        let s = store(&dir);
+        let m = s.put(b"chunk bytes").unwrap();
+        assert_eq!(s.get(&m).unwrap(), b"chunk bytes");
     }
 
     #[test]
