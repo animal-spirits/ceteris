@@ -3,7 +3,7 @@
 # items. A crate at zero leaves this file and gains #![warn(missing_docs)] in its lib.rs.
 "crates/ceteris-calibrate" = 425
 "crates/ceteris-core" = 182
-"crates/ceteris-econ" = 419
+"crates/ceteris-econ" = 416
 "crates/ceteris-geo" = 77
 "crates/ceteris-pack" = 379
 "crates/ceteris-reference" = 201

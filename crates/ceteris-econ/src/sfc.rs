@@ -4,14 +4,15 @@
 //!
 //! [`LedgerView`] derives one pair of matrices per state from the ledger and its journal every
 //! tick (RFC 0453, ADR 0626): a view of the run, not state. The ledger's money is the currency
-//! row; the other instrument rows are zero until their branches land, but for the reserve leg of
-//! a peg's absorption, which the view carries.
+//! row; a central bank's reserve account, numeraire money in the ledger, is the official reserves
+//! row, valued at the exchange rate (RFC 0454); the other instrument rows are zero until their
+//! branches land, but for the reserve leg of an issue of money, which the view carries.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::world::{
     DIVIDEND, EconWorld, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER, MINT, PURCHASE, REBATE,
-    SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
+    RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
 };
 
 /// Households, enterprises, banks, government, central bank, rest of world.
@@ -141,8 +142,9 @@ pub fn closes(
     expect == *after && after.rows_close() && tx.rows_close() && tx.columns_close(acquired)
 }
 
-/// The row of a journal entry's flow, or `None` for an issue of money against reserves
-/// ([`MINT`]). Every flow the ledger posts has one; an unknown flow is a bug (law 13).
+/// The row of a journal entry's flow, or `None` for an exchange of money against reserves
+/// ([`MINT`], [`RESERVES`]), a financial transaction with no current flow. Every flow the ledger
+/// posts has one; an unknown flow is a bug (law 13).
 pub fn row(flow: Flow) -> Option<usize> {
     Some(match flow {
         WAGE => WAGES,
@@ -153,7 +155,7 @@ pub fn row(flow: Flow) -> Option<usize> {
         REBATE | TRANSFER | GOV_TRANSFER => TRANSFERS,
         GOV_INTEREST => INTEREST,
         WRITE_OFF => CAPITAL_TRANSFERS,
-        MINT => return None,
+        MINT | RESERVES => return None,
         _ => panic!("flow {} has no row of the transactions-flow matrix", flow.0),
     })
 }
@@ -175,6 +177,10 @@ struct Sectors {
     of_state: Vec<u32>,
     /// Per currency: its states.
     members: Vec<Vec<u32>>,
+    /// Per currency: its central bank's reserve account; empty with the layer off.
+    reserve: Vec<AccountId>,
+    /// The numeraire currency.
+    numeraire: u32,
 }
 
 impl Sectors {
@@ -211,13 +217,15 @@ impl Sectors {
             set(g, c, GOVERNMENT);
         }
         let n_states = inp.n_countries();
-        let (currency, of_state, mints) = match &w.currencies {
+        let (currency, of_state, mints, reserve, numeraire) = match &w.currencies {
             Some(cur) => (
                 cur.of_account.clone(),
                 cur.of_country.clone(),
                 cur.mint.clone(),
+                cur.reserve.clone(),
+                cur.numeraire,
             ),
-            None => (vec![0; n], vec![0; n_states], vec![acc.mint]),
+            None => (vec![0; n], vec![0; n_states], vec![acc.mint], Vec::new(), 0),
         };
         assert_eq!(
             currency.len(),
@@ -237,7 +245,32 @@ impl Sectors {
             currency,
             of_state,
             members,
+            reserve,
+            numeraire,
         }
+    }
+
+    /// Every state's official reserves row: its currency's reserve account, numeraire money,
+    /// valued in the state's currency at rate `e` (numeraire per unit), held by its central bank
+    /// against the rest of the world. The numeraire's own states hold none.
+    fn reserves(&self, ledger: &Ledger, e: &[f64]) -> Vec<[i128; N_SECTOR]> {
+        self.of_state
+            .iter()
+            .map(|&k| {
+                let mut row = [0i128; N_SECTOR];
+                if let Some(&a) = self.reserve.get(k as usize) {
+                    let held = ledger.money_wide(a);
+                    if k == self.numeraire {
+                        assert_eq!(held, 0, "the numeraire holds reserves of its own");
+                    } else {
+                        let v = (held as f64 / e[k as usize]).round() as i128;
+                        row[CENTRAL_BANK] = v;
+                        row[ROW] = -v;
+                    }
+                }
+                row
+            })
+            .collect()
     }
 
     /// Sector of account `a` in state `c`'s matrices, which hold only `c`'s currency.
@@ -290,41 +323,64 @@ pub struct TickMatrices {
     pub flows: Transactions,
     /// Financial assets each sector acquired in the tick, by instrument.
     pub acquired: [[i128; N_SECTOR]; N_INSTRUMENT],
+    /// Holding gains and losses of the tick, by instrument: reserves revalued at the new
+    /// exchange rate, and the rounding of their minor units; every other position is at par.
+    pub revalued: [[i128; N_SECTOR]; N_INSTRUMENT],
 }
 
 impl TickMatrices {
     /// Flow and instrument rows sum to zero, each sector's net lending equals the financial
-    /// assets it acquired, and the sheets move by exactly those acquisitions (no revaluations:
-    /// the ledger holds every position at par).
+    /// assets it acquired, and the sheets move by exactly those acquisitions and revaluations.
     pub fn closes(&self) -> bool {
-        let zero = [[0i128; N_SECTOR]; N_INSTRUMENT];
         self.before.rows_close()
+            && self
+                .revalued
+                .iter()
+                .all(|row| row.iter().sum::<i128>() == 0)
             && closes(
                 &self.before,
                 &self.after,
                 &self.flows,
                 &self.acquired,
-                &zero,
+                &self.revalued,
             )
     }
 }
 
 /// The sector matrices of every state, derived from the ledger and its journal (RFC 0453,
-/// ADR 0626). It holds last tick's sheets and the reserve leg of the pegs' absorptions since it
-/// started, which the ledger does not hold (shortcut until Branch B's reserves are in the
-/// ledger); nothing in it is state.
+/// ADR 0626). It holds last tick's sheets and the reserve leg of the issues of money since it
+/// started, which the ledger does not hold; nothing in it is state.
 #[derive(Clone, Debug)]
 pub struct LedgerView {
     sectors: Sectors,
     sheets: Vec<BalanceSheets>,
+    /// Per state: the reserve leg of every [`MINT`] since the view started.
+    issued: Vec<[i128; N_SECTOR]>,
+    /// Per state: its reserve account's row at the end of last tick.
+    held: Vec<[i128; N_SECTOR]>,
+}
+
+/// The exchange rates of `w`, or none with the currency layer off.
+fn rates(w: &EconWorld) -> &[f64] {
+    w.currencies.as_ref().map_or(&[], |c| &c.e)
 }
 
 impl LedgerView {
     /// The view of `w` as it stands, between ticks.
     pub fn new(w: &EconWorld) -> Self {
         let sectors = Sectors::of(w);
-        let sheets = Self::currency_sheets(&sectors, &w.ledger);
-        Self { sectors, sheets }
+        let held = sectors.reserves(&w.ledger, rates(w));
+        let issued = vec![[0i128; N_SECTOR]; held.len()];
+        let mut sheets = Self::currency_sheets(&sectors, &w.ledger);
+        for (b, h) in sheets.iter_mut().zip(&held) {
+            b.positions[FX_RESERVES] = *h;
+        }
+        Self {
+            sectors,
+            sheets,
+            issued,
+            held,
+        }
     }
 
     /// Last tick's sheets of every state.
@@ -372,6 +428,7 @@ impl LedgerView {
         let n = self.sheets.len();
         let mut flows = vec![Transactions::default(); n];
         let mut acquired = vec![[[0i128; N_SECTOR]; N_INSTRUMENT]; n];
+        let mut traded = vec![[0i128; N_SECTOR]; n];
         let mut touched = Vec::with_capacity(2);
         for e in w.ledger.journal().iter() {
             let (from, to) = (e.from.0 as usize, e.to.0 as usize);
@@ -389,6 +446,14 @@ impl LedgerView {
             if central {
                 touched.extend(s.members[k as usize].iter().copied());
             }
+            if e.flow == RESERVES {
+                // the reserve leg moves numeraire money between world accounts; the currency
+                // leg is the central bank's, and reserves are never issued inside a tick
+                assert!(
+                    touched.is_empty() || (central && k != s.numeraire),
+                    "reserves moved by a state's own account or issued inside a tick"
+                );
+            }
             touched.sort_unstable();
             touched.dedup();
             let amount = i128::from(e.amount);
@@ -399,34 +464,43 @@ impl LedgerView {
                 acq[CURRENCY][q] += amount;
                 match row(e.flow) {
                     Some(r) => flows[c as usize].post(r, p, q, amount),
-                    // the payer of new money takes reserves of the same value
+                    // the payer of money takes reserves of the same value, issued (MINT) or
+                    // from the central bank's reserve account (RESERVES)
                     None => {
                         acq[FX_RESERVES][p] += amount;
                         acq[FX_RESERVES][q] -= amount;
+                        let leg = if e.flow == MINT {
+                            &mut self.issued[c as usize]
+                        } else {
+                            &mut traded[c as usize]
+                        };
+                        leg[p] += amount;
+                        leg[q] -= amount;
                     }
                 }
             }
         }
         let after = Self::currency_sheets(s, &w.ledger);
+        let held = s.reserves(&w.ledger, rates(w));
         let out = (0..n)
             .map(|c| {
                 let mut after = after[c];
-                after.positions[FX_RESERVES] = self.sheets[c].positions[FX_RESERVES];
-                for (x, d) in after.positions[FX_RESERVES]
-                    .iter_mut()
-                    .zip(acquired[c][FX_RESERVES])
-                {
-                    *x += d;
+                let mut revalued = [[0i128; N_SECTOR]; N_INSTRUMENT];
+                for x in 0..N_SECTOR {
+                    after.positions[FX_RESERVES][x] = self.issued[c][x] + held[c][x];
+                    revalued[FX_RESERVES][x] = held[c][x] - self.held[c][x] - traded[c][x];
                 }
                 TickMatrices {
                     before: self.sheets[c],
                     after,
                     flows: flows[c],
                     acquired: acquired[c],
+                    revalued,
                 }
             })
             .collect::<Vec<_>>();
         self.sheets = out.iter().map(|m| m.after).collect();
+        self.held = held;
         Some(out)
     }
 }
@@ -513,16 +587,16 @@ mod tests {
 
     #[test]
     fn every_flow_the_ledger_posts_has_a_row() {
-        let mint = crate::world::MINT.0;
-        for f in 1..=14u16 {
-            assert_eq!(row(Flow(f)).is_none(), f == mint, "flow {f}");
+        for f in 1..=15u16 {
+            let exchange = Flow(f) == MINT || Flow(f) == RESERVES;
+            assert_eq!(row(Flow(f)).is_none(), exchange, "flow {f}");
         }
     }
 
     #[test]
-    #[should_panic(expected = "flow 15 has no row")]
+    #[should_panic(expected = "flow 16 has no row")]
     fn an_unknown_flow_is_refused() {
-        row(Flow(15));
+        row(Flow(16));
     }
 
     #[test]
