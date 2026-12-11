@@ -8,7 +8,7 @@ use crate::hlw::{HlwParams, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D01;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D11;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
 const SHOCK_TAG: u32 = 0x3A6E_6D03;
 /// P210: half-life in months of a policy-rate shock (ADR 0619).
@@ -59,28 +59,26 @@ pub enum Regime {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CentralBank {
     pub regime: Regime,
-    pub reserves: f64,
     pub short_term_external_debt: f64,
 }
 
 impl CentralBank {
-    /// Reserve cover `R / short-term external debt`.
-    pub fn cover(&self) -> f64 {
-        self.reserves / self.short_term_external_debt
+    /// Reserve cover `R / short-term external debt`, with `reserves` read from the bank's
+    /// reserve account (RFC 0454).
+    pub fn cover(&self, reserves: f64) -> f64 {
+        reserves / self.short_term_external_debt
     }
 
-    /// Sell reserves against `pressure` of currency outflow. A peg holds while reserves cover it;
-    /// otherwise reserves go to zero and the bank floats on its fallback rule. Returns whether
-    /// the peg held.
-    pub fn defend(&mut self, pressure: f64) -> bool {
+    /// Whether `reserves` cover `pressure` of currency outflow, both in numeraire value. A peg
+    /// that is not covered floats on its fallback rule; selling what is left is the caller's,
+    /// on the ledger. A bank that does not peg always holds.
+    pub fn defend(&mut self, pressure: f64, reserves: f64) -> bool {
         let Regime::HardPeg { fallback, .. } = self.regime else {
             return true;
         };
-        if self.reserves >= pressure {
-            self.reserves -= pressure;
+        if reserves >= pressure {
             true
         } else {
-            self.reserves = 0.0;
             self.regime = Regime::Float(fallback);
             false
         }
@@ -180,7 +178,6 @@ impl Policy {
     pub fn floating(n_countries: usize, rule: Rule) -> Self {
         let bank = CentralBank {
             regime: Regime::Float(rule),
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         Self {
@@ -218,14 +215,16 @@ impl Policy {
     /// One month of regime hazards after [`Policy::step`], with `u[c]` the uniform draw of country
     /// c. Covariates are inflation over the last year (not 24 months), reserve cover and a peg
     /// break within 24 months; log income and the anchor trade share enter as zero until the pack
-    /// supplies them. Does nothing before the baseline step.
-    pub fn switch_regimes(&mut self, u: &[f64]) {
+    /// supplies them. `reserves[c]` is country c's bank's reserves in numeraire value. Does
+    /// nothing before the baseline step.
+    pub fn switch_regimes(&mut self, u: &[f64], reserves: &[f64]) {
         let Some(h) = self.hazards else {
             return;
         };
         if self.level.is_empty() || self.year_level.is_empty() {
             return;
         }
+        assert_eq!(u.len(), reserves.len());
         for (c, &u) in u.iter().enumerate() {
             let bank = self.banks[c];
             let from = match bank.regime {
@@ -236,7 +235,7 @@ impl Policy {
             let broke = self.peg_break_month[c];
             let cov = Covariates {
                 inflation_24m: libm::log(self.level[c] / self.year_level[c]),
-                reserve_cover: bank.cover(),
+                reserve_cover: bank.cover(reserves[c]),
                 recent_peg_break: f64::from(broke != NO_BREAK && self.months - broke < 24),
                 log_income: 0.0,
                 anchor_trade_share: 0.0,
@@ -360,7 +359,7 @@ impl Policy {
             bank.extend([kind, anchor as f64, premium]);
             bank.extend(active);
             bank.extend(fallback);
-            bank.extend([b.reserves, b.short_term_external_debt]);
+            bank.push(b.short_term_external_debt);
         }
         e.f64s(&bank);
         e.f64s(&self.rates);
@@ -397,7 +396,7 @@ impl Policy {
             lower_bound: s[4],
         };
         let banks = bank
-            .as_chunks::<15>()
+            .as_chunks::<14>()
             .0
             .iter()
             .map(|b| CentralBank {
@@ -412,8 +411,7 @@ impl Policy {
                         anchor: b[1] as usize,
                     },
                 },
-                reserves: b[13],
-                short_term_external_debt: b[14],
+                short_term_external_debt: b[13],
             })
             .collect();
         let rates = d.f64s()?;
@@ -510,23 +508,20 @@ mod tests {
     }
 
     #[test]
-    fn peg_defends_with_reserves_until_cover_runs_out() {
+    fn peg_defends_while_reserves_cover_the_pressure() {
         let mut peg = CentralBank {
             regime: Regime::HardPeg {
                 anchor: 0,
                 fallback: rule(),
                 defence_premium: 0.5,
             },
-            reserves: 100.0,
             short_term_external_debt: 80.0,
         };
-        for _ in 0..4 {
-            assert!(peg.defend(20.0));
-            assert!(matches!(peg.regime, Regime::HardPeg { .. }));
-        }
-        assert_eq!(peg.cover(), 0.25);
-        assert!(!peg.defend(30.0));
-        assert_eq!(peg.reserves, 0.0);
+        assert_eq!(peg.cover(20.0), 0.25);
+        assert!(peg.defend(20.0, 20.0));
+        assert!(peg.defend(-5.0, 0.0), "an inflow is always met");
+        assert!(matches!(peg.regime, Regime::HardPeg { .. }));
+        assert!(!peg.defend(30.0, 20.0));
         assert_eq!(peg.regime, Regime::Float(rule()));
     }
 
@@ -534,7 +529,6 @@ mod tests {
     fn defended_peg_pays_a_premium_over_the_anchor() {
         let anchor = CentralBank {
             regime: Regime::Float(rule()),
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         let peg = CentralBank {
@@ -543,7 +537,6 @@ mod tests {
                 fallback: rule(),
                 defence_premium: 0.5,
             },
-            reserves: 10.0,
             short_term_external_debt: 5.0,
         };
         let i = policy_rates(&[anchor, peg], &[0.02, 0.0], &[0.0, 0.0], &[0.0, 0.1]);
@@ -554,12 +547,10 @@ mod tests {
     fn union_members_share_one_rate() {
         let ecb = CentralBank {
             regime: Regime::Float(rule()),
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         let member = CentralBank {
             regime: Regime::Follower { anchor: 0 },
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         let i = policy_rates(

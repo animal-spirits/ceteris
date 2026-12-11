@@ -2430,9 +2430,6 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 );
                 let state = cells.state_part(e, paid);
                 pay(&mut w.ledger, DIVIDEND, ent, acc.government[c], state);
-                if let Some(g) = &mut w.fiscal {
-                    g.receive(c, i128::from(state));
-                }
                 paid -= state;
             }
             let f = inp.ent_foreign(e);
@@ -3037,6 +3034,13 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
             .inputs
             .country_of(w.inputs.enterprises.province[e] as usize)] += l;
     }
+    let reserves: Vec<f64> = (0..nc)
+        .map(|c| {
+            w.currencies
+                .as_ref()
+                .map_or(0.0, |cur| cur.reserves(&w.ledger, c))
+        })
+        .collect();
     if let Some(policy) = &mut w.monetary {
         policy.step(&level, &employment);
         if policy.hazards.is_some() {
@@ -3046,7 +3050,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
                         .uniform()
                 })
                 .collect();
-            policy.switch_regimes(&u);
+            policy.switch_regimes(&u, &reserves);
         }
     }
 }
@@ -3111,7 +3115,10 @@ pub fn fiscal(w: &mut EconWorld) {
             b
         })
         .collect();
-    let budgets = government.step(&bases);
+    let debt: Vec<i128> = (lay.accounts.government.iter())
+        .map(|&a| -w.ledger.money_wide(a))
+        .collect();
+    let budgets = government.step(&bases, &debt);
 
     let acc = &lay.accounts;
     let (mut weights, mut parts) = (Vec::new(), Vec::new());
@@ -3222,9 +3229,6 @@ pub fn energy_policy(w: &mut EconWorld) {
                 } else {
                     pay(&mut w.ledger, GOV_TRANSFER, gov, account, part);
                 }
-            }
-            if let Some(g) = &mut w.fiscal {
-                g.receive(c, if wedge > 0 { amount } else { -amount });
             }
         }
     }

@@ -1,15 +1,16 @@
 //! Currencies of the external-balance closure (ADR 0228, RFC 0366, ADRs 0403 to 0407): one
-//! currency per country (union members share one), a mint and a financier account per currency,
-//! and the exchange rate e_c and its anchoring expectation m_c. Off by default
+//! currency per country (union members share one), a mint, a financier and a reserve account per
+//! currency, and the exchange rate e_c and its anchoring expectation m_c. Off by default
 //! (`EconWorld::with_currencies`); this layer holds every e_c at 1 and moves no real quantity.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-use crate::world::{Accounts, MINT};
+use crate::world::{Accounts, MINT, to_numeraire_wide};
 
-/// Opens the currencies section of a snapshot, which follows the capital one.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F05;
+/// Opens the currencies section of a snapshot, which follows the capital one. The second
+/// version holds the reserve accounts (RFC 0454); the first is refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F15;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -42,6 +43,9 @@ pub struct Currencies {
     pub mint: Vec<AccountId>,
     /// Per currency: the financier taking the net currency sold across borders (F_c).
     pub financier: Vec<AccountId>,
+    /// Per currency: its central bank's foreign reserves, an account of the numeraire currency
+    /// (RFC 0454); the numeraire's own stays empty.
+    pub reserve: Vec<AccountId>,
     /// Per currency: exchange rate, numeraire per unit; 1 at the base state.
     pub e: Vec<f64>,
     /// Per currency: the anchoring expectation m_c of the rate.
@@ -103,6 +107,7 @@ impl Currencies {
             })
             .collect();
         let financier: Vec<AccountId> = (0..n).map(|_| ledger.open_wide()).collect();
+        let reserve: Vec<AccountId> = (0..n).map(|_| ledger.open_wide()).collect();
         of_account.resize(ledger.n_accounts(), numeraire);
         for c in 0..n {
             of_account[financier[c].0 as usize] = c as u32;
@@ -114,6 +119,7 @@ impl Currencies {
             of_account,
             mint,
             financier,
+            reserve,
             e: vec![1.0; n],
             m: vec![1.0; n],
             fx: None,
@@ -134,6 +140,12 @@ impl Currencies {
             }
         }
         this
+    }
+
+    /// Country `k`'s central bank's reserves in numeraire value: its currency's reserve account,
+    /// which union members share (RFC 0454).
+    pub fn reserves(&self, ledger: &Ledger, k: usize) -> f64 {
+        to_numeraire_wide(ledger.money_wide(self.reserve[self.of_country[k] as usize]))
     }
 
     /// Sum of the balances of each currency's accounts; zero for every currency while payments
@@ -195,6 +207,7 @@ impl Currencies {
         e.u32s(&self.of_account);
         e.u32s(&self.mint.iter().map(|a| a.0).collect::<Vec<_>>());
         e.u32s(&self.financier.iter().map(|a| a.0).collect::<Vec<_>>());
+        e.u32s(&self.reserve.iter().map(|a| a.0).collect::<Vec<_>>());
         e.f64s(&self.e);
         e.f64s(&self.m);
         e.u8(u8::from(self.fx.is_some()));
@@ -218,6 +231,7 @@ impl Currencies {
             of_account: d.u32s()?,
             mint: ids(d.u32s()?),
             financier: ids(d.u32s()?),
+            reserve: ids(d.u32s()?),
             e: d.f64s()?,
             m: d.f64s()?,
             fx: None,
@@ -237,7 +251,12 @@ impl Currencies {
         this.chain_level = d.f64s()?;
         let n = this.e.len();
         let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
-        if this.m.len() != n || this.mint.len() != n || this.financier.len() != n || fx_len {
+        if this.m.len() != n
+            || this.mint.len() != n
+            || this.financier.len() != n
+            || this.reserve.len() != n
+            || fx_len
+        {
             return Err(DecodeError("currencies lengths".into()));
         }
         Ok(this)
