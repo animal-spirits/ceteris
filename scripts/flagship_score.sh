@@ -16,6 +16,8 @@ function row(id, name, band, value, ok) {
 function void(id, name, band) {
   printf "| %s | %s | %s | not printed | void |\n", id, name, band; voids++
 }
+# libtest on one thread prints the first output of a test after "test NAME ... " on its line
+{ sub(/^test [^ ]+ \.\.\. /, "") }
 /^hard Brexit: GBR/        { nonfinite = 0; hard = num($4); bad["F1"] = nonfinite; has_hard = 1 }
 /^soft Brexit: GBR/        { nonfinite = 0; soft = num($4); bad["F2"] = nonfinite; has_soft = 1 }
 /^border x1\.1: JPN/       { nonfinite = 0; jpn = num($4); eu = num($8); bad["F3"] = nonfinite; has_x11 = 1 }

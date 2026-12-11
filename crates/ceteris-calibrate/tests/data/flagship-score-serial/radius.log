@@ -1,0 +1,2 @@
+stability radius: off 0.9921 per tick (same sign, 120 ticks, tick budget)
+  tick length: half gains over twice the ticks differ by 1.465 of the path at most
