@@ -7,7 +7,9 @@
 #   scripts/flagship.sh [PACK_DIR]     start (default data/packs/2000; the pack is not modified)
 #   scripts/flagship.sh status         latest run's state and result
 #   scripts/flagship.sh rescore [RUN]  export, H2, benchmark and score again on a finished run's
-#                                      calibrated pack at the checked-out commit (default: latest run)
+#                                      calibrated pack at the checked-out commit (default: latest run);
+#                                      stops before touching the run if its calibration format is
+#                                      not the checkout's
 #   scripts/flagship.sh resume [RUN]   the steady state onward from the run's saved epsilon fit, at
 #                                      the checked-out commit: after a refusal of the fitted theta_2
 #                                      (set GOOD2_THETA_FITTED to it first) or a failure past the fit
@@ -37,6 +39,24 @@ if [ "${1:-}" != --detached ]; then
     [ -n "$run" ] && [ -d "$run/pack" ] && [ -f "$run/exit" ] || { echo "no finished run to $mode" >&2; exit 2; }
     [ "$mode" = rescore ] || [ -f "$run/fit/epsilon.json" ] || { echo "no saved fit in $run/fit" >&2; exit 2; }
     run=$(cd "$run" && pwd) src=$run/pack
+    # rescore reuses the run's calibration, so it must be at this checkout's format; checked
+    # before the rotation below, which would otherwise leave a VOID result.md in place of the
+    # report (#1191). The format is the `"format"` of econ_calib.arrow's calibration metadata.
+    if [ "$mode" = rescore ]; then
+      want=$(sed -n 's/^pub const FORMAT: &str = "\([0-9]*\)";$/\1/p' crates/ceteris-econ/src/calibration.rs)
+      have=$(LC_ALL=C grep -aoE '"format": "[0-9]+"' "$src/econ_calib.arrow" 2>/dev/null \
+        | sed 's/.*"\([0-9]*\)"$/\1/' | sort -u || true)
+      [ -n "$want" ] || { echo "cannot read this checkout's calibration format" >&2; exit 2; }
+      [ -n "$have" ] && [ "$(printf '%s\n' "$have" | wc -l)" -eq 1 ] || {
+        echo "cannot read the calibration format of $src/econ_calib.arrow" >&2
+        exit 2
+      }
+      [ "$have" = "$want" ] || {
+        echo "$src is calibrated at format $have; this checkout reads format $want." >&2
+        echo "Recalibrate at this commit (scripts/flagship.sh resume $run) or check out a commit at format $have." >&2
+        exit 2
+      }
+    fi
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
     for f in run.log econ.log calibrate.log export.log h2.log benchmark.log radius.log envelope.log result.md exit; do
       [ -f "$run/$f" ] && mv "$run/$f" "$run/$f.$stamp"

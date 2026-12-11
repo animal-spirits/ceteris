@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: `flagship.sh rescore` checks the calibration format before it rotates a run's report (#1191)
+
+- `scripts/flagship.sh rescore` reads the calibration format of the run's pack (the `format` in `econ_calib.arrow`'s calibration metadata) and stops with exit 2 before it renames any of the run's logs or `result.md` when the format is not the checkout's (`ceteris_econ::calibration::FORMAT`), naming both formats and pointing to `resume` or a checkout at the pack's format. Before, a rescore after a format bump moved the report aside and ended with a VOID `result.md`. The format gate in the loader is unchanged.
+
 ### BEHAVIOUR: the radius diagnostic scales the gains as the run applies them (#1193)
 
 - The term shares, ablation radii and tick-length check of the stability radius (ADRs 0471, 0472) scale each price-rule gain together with its cap, and measure nothing again. Before, they edited the rule's parameters and measured every block limit again at the edited point. The half run then ran above half of each capped gain, and an ablation also moved the caps of the other terms. Under E3 on the CI pack, since #1183, the term shares also stopped with the nominal block limits unstable at every scale. On the CI pack the off rule's radius, term shares and ablations are unchanged, and its tick-length figure moves from 1.395 to 1.412. E3 now reports radius 1.0000 x/ 1.0007, with its traded origin term off at 1.0469.
