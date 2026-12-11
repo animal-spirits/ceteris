@@ -1094,6 +1094,43 @@ fn a_class_unidentified_on_its_share_floor_keeps_its_scale() {
         "{lines:?}"
     );
     assert_eq!(fit.trial.scale[4], 1.0);
+    assert!(fit.held_out.iter().all(|h| h.class != 4), "{:?}", fit.held_out);
+    for (c, want) in truth.iter().enumerate().take(4) {
+        assert!(
+            (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
+}
+
+/// A class with goods but no international flow in the data has no target either: its
+/// identification comes before its coefficient, so the fit keeps its s_c and gives it no held-out
+/// check instead of failing on a coefficient no observation reaches (#1224).
+#[test]
+fn a_class_with_no_international_flow_keeps_its_scale() {
+    let w = world();
+    let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 1.0]);
+    let (nu_target, mut data_flows) = known_scaled(&w, e0, &truth, &[0.0, 0.6, 0.35, 0.2, 9.9]);
+    let (n, n_t) = (w.inp.n_countries(), w.class.len());
+    for k in (0..n * n).filter(|k| k / n != k % n) {
+        for g in (0..n_t).filter(|&g| w.class[g] == 4) {
+            data_flows[k * n_t + g] = 0.0;
+        }
+    }
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let mut lines = vec![];
+    let fit = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut |l: &str| {
+        lines.push(l.to_string())
+    })
+    .unwrap();
+    assert!(
+        lines.iter().any(|l| l
+            .contains("class 4's data distance coefficient is not identified, s_c stays 1: the flows a double resolves leave 0 pairs")),
+        "{lines:?}"
+    );
+    assert_eq!(fit.trial.scale[4], 1.0);
+    assert!(fit.held_out.iter().all(|h| h.class != 4), "{:?}", fit.held_out);
     for (c, want) in truth.iter().enumerate().take(4) {
         assert!(
             (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,
