@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: small-pack goldens (RFC 0353 item 3, ADR 0372, #589)
+
+- `tests/golden/pack-ci-state.txt` holds the state hash at every snapshot of a 120-tick frictionless run of the CI pack, calibrated as `scripts/pack-ci.sh` calibrates it (`--no-epsilon-fit`). They are a set of their own, apart from the full pack's goldens. `scripts/pack-ci.sh` checks them last in its bench part, report-only like the rest of the job until the window ends (#1237).
+- `crates/ceteris-calibrate/tests/pack_ci_golden.rs` skips when `CETERIS_PACK` is unset or its source tables differ from `tests/golden/pack-ci.txt`. A move is a reviewed re-bless: `CETERIS_BLESS=1 CETERIS_PACK=<calibrated CI pack> cargo test --release -p ceteris-calibrate --test pack_ci_golden`. The hashes are the same at 1 and 4 threads.
+
 ### Fixed: a gradient run carries a chain fill frozen above its balance (#854)
 
 - Where a fill of the same-tick chain stops between 0 and 1 with output to spare, or the tight fills' Jacobian is singular, `local::fill_tangents` replays the passes that set the fills and carries the tangents through them: each step's root by the implicit function theorem at that step, each fixed point jointly, and each jump ahead as its cycle's affine map raised to the jump's cycles. It no longer panics there. The two-good case in `local::tests` and 3,000 random provinces (`fill_tangents_match_central_differences_on_random_provinces`) match central differences away from kinks. Fills and goldens are unchanged.
