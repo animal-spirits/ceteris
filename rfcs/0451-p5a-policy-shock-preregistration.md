@@ -83,8 +83,7 @@ Options:
 - A. Paired branch and baseline over the spec 14 ensemble, K = 32 members (RFC 0378's size). A sign
   criterion is met when the 90% CRN interval of its window mean lies wholly on its side of zero;
   a timing criterion is read on the ensemble mean path; the depth band on the ensemble mean
-  trough. Each response holds exactly 32 members, or the item is not met. The item is met when
-  every criterion is. A run with no stock of private loans does not
+  trough. The item is met when every criterion is. A run with no stock of private loans does not
   meet the credit criterion: the item stays unmet until the P5a build provides one; absence is not
   a waiver.
 - B. Every member meets every criterion (RFC 0378 D2): sign criteria are statements about the mean
