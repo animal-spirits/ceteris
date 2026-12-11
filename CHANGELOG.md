@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Decided: the held-out H2 record is read by squared class z, and class 4 is the exempt miss (RFC 0369, ADRs 0652, 0653, #703)
+
+- RFC 0369 is accepted. ADR 0272 D4's held-out ablation is read by the sum of squared class z with the pooled RFC 0350 band required (ADR 0652). Class 4's (fuels) gap is the exempt known miss of P179, held at its share root (ADR 0653). At the per-class fit 5dcc661, which the flagship rescore of run-20261202T185252Z used, classes 0 to 3 are within 2 s.e. and class 4 is outside; `per_class_fit_held_out_record_is_the_recorded_one` pins that record.
+
 ### Fixed: a class distance coefficient the flows do not identify is named, not matched (RFC 0462, ADRs 0644 to 0646, #1211)
 
 - The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the country effects above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified keeps the trial's s_c and is named in the progress (ADR 0645); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
