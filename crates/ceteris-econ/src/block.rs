@@ -873,7 +873,8 @@ impl Map {
 /// 0267): for a cell of a block whose scale b ([`Block::scale`]) is below 1, b kappa_cell / m,
 /// the gain at which its block is at the edge of stability, with the map checked stable at gains
 /// b kappa_cell; infinite for a cell of a block already within its margin and for a cell in no
-/// block. A block with no stable scale on the grid, or unstable at its scaled gains, is an error.
+/// block. A block with no stable scale on the grid, or unstable at its scaled gains (the scale 1
+/// included, #1181), is an error.
 pub fn limits(
     maps: &[Map],
     terms: &Terms,
@@ -889,25 +890,19 @@ pub fn limits(
         .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
+    let eta = params.eta;
     for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
-        if b == 1.0 {
-            continue;
-        }
-        if b == 0.0 {
-            return Err(format!(
-                "the block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-                map.cells[0]
-            ));
-        }
-        if !checked && !block.stable_at(b, params.eta) {
-            return Err(format!(
-                "the block of cell {} has radius {} at its scaled gains (scale {b})",
-                map.cells[0],
-                block.spectral_radius(b, params.eta)
-            ));
-        }
-        for (&j, &kappa) in map.cells.iter().zip(&block.gain) {
-            out[terms.at(j)] = b * kappa / trade.gain_share;
+        check_scale(
+            "price",
+            map.cells[0],
+            (b, checked),
+            || block.stable_at(b, eta),
+            || block.spectral_radius(b, eta),
+        )?;
+        if b < 1.0 {
+            for (&j, &kappa) in map.cells.iter().zip(&block.gain) {
+                out[terms.at(j)] = b * kappa / trade.gain_share;
+            }
         }
     }
     Ok(out)
@@ -999,26 +994,25 @@ fn anchored_blocks(
         .collect()
 }
 
-/// An error where `map`'s block has no stable scale on the grid (`b` 0) or, the scan not having
-/// held it, is not `stable` at b (where no segment of its stable range lies at or below the
-/// run's gain, #1052), `radius` its radius there.
+/// An error where the block of `cell` has no stable scale on the grid (`b` 0) or, the scan not
+/// having held it, is not `stable` at b (where no segment of its stable range lies at or below
+/// the run's gain, #1052), the scale 1 included, `radius` its radius there.
 fn check_scale(
     what: &str,
-    map: &Map,
+    cell: usize,
     (b, checked): (f64, bool),
     stable: impl FnOnce() -> bool,
     radius: impl FnOnce() -> f64,
 ) -> Result<(), String> {
     if b == 0.0 {
         return Err(format!(
-            "the {what} block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-            map.cells[0]
+            "the {what} block of cell {cell} is unstable at every gain scale down to \
+             2^-{BISECTIONS}"
         ));
     }
     if !checked && !stable() {
         return Err(format!(
-            "the {what} block of cell {} has radius {} at its scaled gains (scale {b})",
-            map.cells[0],
+            "the {what} block of cell {cell} has radius {} at its scaled gains (scale {b})",
             radius()
         ));
     }
@@ -1050,7 +1044,7 @@ pub fn anchored_limits(
     for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
         check_scale(
             "anchored",
-            map,
+            map.cells[0],
             (b, checked),
             || block.stable_at(b, eta),
             || block.spectral_radius(b, eta),
@@ -1069,8 +1063,9 @@ pub fn anchored_limits(
 /// rule `anchor`, `params` and `trade` (#1052): the map of each block as [`anchored_limits`]
 /// builds it, a_o at the share m of its J2 limit, with kappa_m scaled; for a cell of a block
 /// whose scale c of kappa_m ([`segment_scale`], read as [`Block::scale`] reads a_o's) is below 1,
-/// c kappa_m / m, else infinite. Infinite for a cell in no block. A block with no stable scale of
-/// kappa_m on the grid, or unstable at its scale, is an error.
+/// c kappa_m / m, else infinite. Infinite for a cell in no block, and for every cell at kappa_m 0,
+/// which leaves no gain to cap (#1181). A block with no stable scale of kappa_m on the grid, or
+/// unstable at its scale, is an error.
 pub fn nominal_limits(
     maps: &[Map],
     terms: &Terms,
@@ -1079,18 +1074,21 @@ pub fn nominal_limits(
     anchor: &PriceAnchor,
     good_gain: &[f64],
 ) -> Result<Vec<f64>, String> {
-    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
+    let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
     let (eta, k) = (params.eta, anchor.kappa_m);
+    if k == 0.0 {
+        return Ok(out);
+    }
+    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
     let stable = |block: &Block, c: f64| block.with_nominal(c * k).stable_at(1.0, eta);
     let scales: Vec<(f64, bool)> = blocks
         .par_iter()
         .map(|block| segment_scale(|c| stable(block, c), trade.gain_share))
         .collect();
-    let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
     for ((map, block), &(c, checked)) in maps.iter().zip(&blocks).zip(&scales) {
         check_scale(
             "anchored nominal",
-            map,
+            map.cells[0],
             (c, checked),
             || stable(block, c),
             || block.with_nominal(c * k).spectral_radius(1.0, eta),
@@ -1343,5 +1341,24 @@ mod tests {
             "{b}"
         );
         assert_eq!(segment_scale(|x| x >= 1.35, 0.5), (1.0, false));
+    }
+
+    /// #1181: a block stable at 1 / m but not at its own gains keeps the scale 1 unchecked, and
+    /// the check fails loud there instead of leaving its cells an infinite limit; a scale the scan
+    /// held, or one the map holds, passes.
+    #[test]
+    fn check_scale_fails_at_an_unstable_unchecked_scale_1() {
+        let stable = |x: f64| x >= 1.35;
+        let scale = segment_scale(stable, 0.5);
+        assert_eq!(scale, (1.0, false));
+        let e = check_scale("price", 7, scale, || stable(scale.0), || 1.02).unwrap_err();
+        assert_eq!(
+            e,
+            "the price block of cell 7 has radius 1.02 at its scaled gains (scale 1)"
+        );
+        assert!(check_scale("price", 7, (1.0, true), || false, || 1.02).is_ok());
+        assert!(check_scale("price", 7, (1.0, false), || true, || 0.9).is_ok());
+        let e = check_scale("price", 7, (0.0, false), || true, || 0.9).unwrap_err();
+        assert!(e.contains("unstable at every gain scale"), "{e}");
     }
 }
