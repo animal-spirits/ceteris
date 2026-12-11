@@ -24,6 +24,7 @@ pub mod history;
 pub mod hlw;
 pub mod inputs;
 pub mod investment;
+pub mod krylov;
 pub mod labour;
 pub mod lanes;
 pub mod local;
