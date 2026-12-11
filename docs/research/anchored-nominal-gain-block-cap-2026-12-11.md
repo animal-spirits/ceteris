@@ -43,7 +43,9 @@ limit as `anchored_limits` builds it, kappa_b at its per-good cap, P157 counting
 | x 1 | 0.4 | 1.0582 | 1.0387 | 1.0184 |
 | x 0 | 0 | 1.0000 | 0.9882 | 0.9814 |
 
-More a_o lowers the radius and more kappa_b raises it; kappa_m is not monotone.
+From x 1 to x 2, more a_o lowers the radius in every row; from x 0 to x 1 it lowers it except at
+kappa_b x 0 with kappa_m 0.2 (1.0000 to 1.0099). More kappa_b raises the radius at a_o x 0 and
+x 1, and at a_o x 2 lowers it (0.9911 at x 0 to 0.9788 at x 2). kappa_m is not monotone.
 
 **kappa_m's stable set** (a_o x 1, kappa_b at its cap, default mode):
 

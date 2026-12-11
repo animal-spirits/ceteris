@@ -245,68 +245,118 @@ pub fn fill(need: &[f64], held: impl Fn(usize) -> f64) -> f64 {
 /// and the goods per unit of capital of those orders. The order is a stand-in for the 7.4 logit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capital {
+    /// One pipeline per (enterprise, asset class), the class innermost: `[e * classes + a]`.
     pub pipelines: Vec<Pipeline>,
+    /// Asset classes per enterprise (ADR 0204).
+    pub classes: usize,
+    /// Each pipeline's order per tick.
     pub order: Vec<f64>,
-    /// Goods per unit of capital of each enterprise's orders, locked when capital is switched
+    /// Goods per unit of capital of each pipeline's orders, locked when capital is switched
     /// on (ADR 0204: coefficients lock at order).
     pub mix: Vec<Vec<f64>>,
     /// Each pipeline's capital at switch-on, the reference of [`Capital::factor`].
     base: Vec<f64>,
 }
 
+/// One asset class's schedule (ADR 0204): `stages` Erlang stages of mean total time `mean_time`
+/// months, depreciation `delta` a month, and a permit lag of `permit_lag` months.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Schedule {
+    /// Erlang stages k.
+    pub stages: usize,
+    /// Mean total time T in months.
+    pub mean_time: f64,
+    /// Geometric depreciation a month.
+    pub delta: f64,
+    /// Months an order waits before its first stage.
+    pub permit_lag: usize,
+}
+
 impl Capital {
-    pub fn new(pipelines: Vec<Pipeline>, order: Vec<f64>, mix: Vec<Vec<f64>>) -> Self {
+    /// Panics unless there is one order and one mix per pipeline and the pipelines are whole
+    /// enterprises' sets of `classes`.
+    pub fn new(
+        pipelines: Vec<Pipeline>,
+        classes: usize,
+        order: Vec<f64>,
+        mix: Vec<Vec<f64>>,
+    ) -> Self {
         assert_eq!(pipelines.len(), order.len());
         assert_eq!(pipelines.len(), mix.len());
+        assert!(classes > 0 && pipelines.len().is_multiple_of(classes));
         let base = pipelines.iter().map(Pipeline::capital).collect();
         Self {
             pipelines,
+            classes,
             order,
             mix,
             base,
         }
     }
 
-    /// Each enterprise orders `order[e]` units at `mix[e]` every tick, from the steady state of
+    /// Pipeline `j` orders `order[j]` units at `mix[j]` every tick, from the steady state of
     /// ADR 0204 that order sustains (`K0 = I / delta`, work in progress per
-    /// [`Pipeline::steady_state`]).
-    pub fn steady_state(
-        order: Vec<f64>,
-        mix: Vec<Vec<f64>>,
-        stages: usize,
-        mean_time: f64,
-        delta: f64,
-        permit_lag: usize,
-    ) -> Self {
+    /// [`Pipeline::steady_state`]), on the schedule of its class, `schedules[j % classes]`.
+    pub fn steady_state(order: Vec<f64>, mix: Vec<Vec<f64>>, schedules: &[Schedule]) -> Self {
+        let n = schedules.len();
         let pipelines = order
             .iter()
             .zip(&mix)
-            .map(|(&i, m)| Pipeline::steady_state(stages, mean_time, delta, permit_lag, i, m))
+            .enumerate()
+            .map(|(j, (&i, m))| {
+                let s = schedules[j % n];
+                Pipeline::steady_state(s.stages, s.mean_time, s.delta, s.permit_lag, i, m)
+            })
             .collect();
-        Self::new(pipelines, order, mix)
+        Self::new(pipelines, n, order, mix)
     }
 
-    /// Enterprise `e`'s capital factor on A, `(K/K0)^(1-s_L)`; 1 without a base stock.
+    /// Enterprise `e`'s capital, the sum over its classes at switch-on prices.
+    pub fn capital_of(&self, e: usize) -> f64 {
+        let c = self.classes;
+        self.pipelines[e * c..(e + 1) * c]
+            .iter()
+            .map(Pipeline::capital)
+            .sum()
+    }
+
+    /// Enterprise `e`'s capital factor on A, `(K/K0)^(1-s_L)` with K summed over its classes;
+    /// 1 without a base stock.
     pub fn factor(&self, e: usize, s_l: f64) -> f64 {
-        let k0 = self.base[e];
+        let c = self.classes;
+        let k0: f64 = self.base[e * c..(e + 1) * c].iter().sum();
         if k0 > 0.0 {
-            libm::pow(self.pipelines[e].capital() / k0, 1.0 - s_l)
+            libm::pow(self.capital_of(e) / k0, 1.0 - s_l)
         } else {
             1.0
         }
     }
 
-    /// Enterprise `e`'s order this tick, if it places one.
-    pub fn order_of(&self, e: usize) -> Option<Order> {
-        (self.order[e] > 0.0).then(|| Order {
-            size: self.order[e],
-            mix: self.mix[e].clone(),
+    /// Pipeline `j`'s order this tick, if it places one.
+    pub fn order_of(&self, j: usize) -> Option<Order> {
+        (self.order[j] > 0.0).then(|| Order {
+            size: self.order[j],
+            mix: self.mix[j].clone(),
         })
     }
 
-    /// The goods enterprise `e`'s pipeline uses this tick at full progress once this tick's
-    /// order is placed: [`Pipeline::goods_demand`] after [`Pipeline::admit`], without placing it.
+    /// The goods enterprise `e`'s pipelines use this tick at full progress once this tick's
+    /// orders are placed: [`Pipeline::goods_demand`] after [`Pipeline::admit`], without placing
+    /// them, summed over its classes.
     pub fn need(&self, e: usize, out: &mut [f64]) {
+        let c = self.classes;
+        if c == 1 {
+            return self.pipeline_need(e, out);
+        }
+        out.fill(0.0);
+        let mut one = vec![0.0; out.len()];
+        for j in e * c..(e + 1) * c {
+            self.pipeline_need(j, &mut one);
+            out.iter_mut().zip(&one).for_each(|(o, x)| *o += x);
+        }
+    }
+
+    fn pipeline_need(&self, e: usize, out: &mut [f64]) {
         let p = &self.pipelines[e];
         p.goods_demand(out);
         let arriving = if p.permit.is_empty() {
@@ -324,10 +374,10 @@ impl Capital {
         }
     }
 
-    /// One tick of system 234: each enterprise places its order, draws `fill` times its
-    /// pipeline's goods demand from its stocks `held(e, g)` through `draw(e, g, units)`, at most
-    /// what it holds, and moves its work on by `fill` ([`fill`]). Returns the capital-equivalent
-    /// work paid per enterprise.
+    /// One tick of system 234: each pipeline places its order, draws `fill` times its goods
+    /// demand from its enterprise's stocks `held(e, g)` through `draw(e, g, units)`, at most what
+    /// the enterprise holds, and moves its work on by `fill` ([`fill`]), one class after another.
+    /// Returns the capital-equivalent work paid per pipeline.
     pub fn invest(
         &mut self,
         goods: usize,
@@ -335,10 +385,12 @@ impl Capital {
         mut draw: impl FnMut(usize, usize, f64),
     ) -> Vec<f64> {
         let mut need = vec![0.0; goods];
+        let classes = self.classes;
         (0..self.pipelines.len())
-            .map(|e| {
-                let order = self.order_of(e);
-                let p = &mut self.pipelines[e];
+            .map(|j| {
+                let e = j / classes;
+                let order = self.order_of(j);
+                let p = &mut self.pipelines[j];
                 p.admit(order);
                 p.goods_demand(&mut need);
                 let f = fill(&need, |g| held(e, g));
@@ -355,6 +407,7 @@ impl Capital {
 
     pub fn encode(&self, e: &mut Encoder) {
         e.u32(SNAPSHOT_TAG);
+        e.count(self.classes);
         e.count(self.pipelines.len());
         for p in &self.pipelines {
             p.encode(e);
@@ -370,7 +423,11 @@ impl Capital {
         if d.u32()? != SNAPSHOT_TAG {
             return Err(DecodeError("capital section tag".into()));
         }
+        let classes = d.count()?;
         let n = d.count()?;
+        if classes == 0 || !n.is_multiple_of(classes) {
+            return Err(DecodeError("capital classes".into()));
+        }
         let pipelines = (0..n)
             .map(|_| Pipeline::decode(d))
             .collect::<Result<Vec<_>, _>>()?;
@@ -385,6 +442,7 @@ impl Capital {
         let mix = (0..n).map(|_| d.f64s()).collect::<Result<_, _>>()?;
         Ok(Self {
             pipelines,
+            classes,
             order,
             mix,
             base,
@@ -467,7 +525,7 @@ mod tests {
         for lag in [0, 2] {
             let mut p = Pipeline::steady_state(3, 6.0, 0.02, lag, 4.0, &[0.7, 0.3]);
             p.step(1.0, Some(order(9.0, 0.1)));
-            let c = Capital::new(vec![p.clone()], vec![5.0], vec![vec![0.2, 0.8]]);
+            let c = Capital::new(vec![p.clone()], 1, vec![5.0], vec![vec![0.2, 0.8]]);
             let mut need = [0.0; 2];
             c.need(0, &mut need);
             p.admit(c.order_of(0));
@@ -495,7 +553,7 @@ mod tests {
     fn goods_drawn_are_worth_the_work_paid() {
         let price = [2.0, 0.5];
         let mix = vec![0.25 / price[0], 0.75 / price[1]];
-        let mut c = Capital::steady_state(vec![6.0, 3.0], vec![mix.clone(); 2], 3, 6.0, 0.02, 1);
+        let mut c = Capital::steady_state(vec![6.0, 3.0], vec![mix.clone(); 2], &[SCHEDULE]);
         let mut stock = [[40.0, 9.0], [1e9, 1e9]];
         for t in 0..60 {
             let mut drawn = [[0.0; 2]; 2];
@@ -515,6 +573,51 @@ mod tests {
             stock[0] = [stock[0][0] + 2.0, stock[0][1] + 2.0];
         }
         assert!(c.pipelines[0].capital() < c.pipelines[1].capital() * 2.0);
+    }
+
+    const SCHEDULE: Schedule = Schedule {
+        stages: 3,
+        mean_time: 6.0,
+        delta: 0.02,
+        permit_lag: 1,
+    };
+
+    /// Two classes per enterprise: each pipeline runs on its own schedule and goods, a short
+    /// stock of one class's good slows that class alone, the factor reads the summed stock, and
+    /// the section round-trips.
+    #[test]
+    fn classes_run_on_their_own_schedules_and_goods() {
+        let slow = Schedule {
+            stages: 3,
+            mean_time: 24.0,
+            delta: 0.002,
+            permit_lag: 0,
+        };
+        let fast = Schedule {
+            stages: 1,
+            mean_time: 6.0,
+            delta: 0.013,
+            permit_lag: 0,
+        };
+        let mix = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
+        let mut c = Capital::steady_state(vec![2.0, 3.0], mix, &[slow, fast]);
+        assert_eq!(c.classes, 2);
+        assert!((c.capital_of(0) - (2.0 / 0.002 + 3.0 / 0.013)).abs() < 1e-9);
+        let mut need = [0.0; 2];
+        c.need(0, &mut need);
+        assert!(
+            (need[0] - 2.0).abs() < 1e-9 && (need[1] - 3.0).abs() < 1e-9,
+            "{need:?}"
+        );
+        let mut out = Encoder::default();
+        c.encode(&mut out);
+        let bytes = out.into_bytes();
+        assert_eq!(Capital::decode(&mut Decoder::new(&bytes)).unwrap(), c);
+        // no stock of good 0: the slow class stops, the fast one keeps its pace
+        let paid = c.invest(2, |_, g| [0.0, 1e9][g], |_, _, _| {});
+        assert_eq!(paid[0], 0.0);
+        assert!((paid[1] - 3.0).abs() < 1e-9, "{paid:?}");
+        assert!(c.factor(0, 0.5) < 1.0);
     }
 
     #[test]

@@ -2068,13 +2068,68 @@ impl EconWorld {
             .unzip()
     }
 
-    /// Switches capital on now (#534): [`EconWorld::capital_orders`] from the steady state of
-    /// ADR 0204 they sustain, with `stages` Erlang stages of mean total time `mean_time` months,
-    /// depreciation `delta` a month and a permit lag of `permit_lag` months.
+    /// Switches capital on now (#534) with one asset class: [`EconWorld::capital_orders`] from
+    /// the steady state of ADR 0204 they sustain, with `stages` Erlang stages of mean total time
+    /// `mean_time` months, depreciation `delta` a month and a permit lag of `permit_lag` months.
     pub fn open_capital(&mut self, stages: usize, mean_time: f64, delta: f64, permit_lag: usize) {
         let (order, mix) = self.capital_orders();
         self.capital = Some(crate::investment::Capital::steady_state(
-            order, mix, stages, mean_time, delta, permit_lag,
+            order,
+            mix,
+            &[crate::investment::Schedule {
+                stages,
+                mean_time,
+                delta,
+                permit_lag,
+            }],
+        ));
+    }
+
+    /// Switches capital on now (#534) with one pipeline per enterprise and asset class, each
+    /// class its goods and schedule (ADR 0204): each enterprise's
+    /// [`EconWorld::capital_orders`] order is split over the classes by the cost of their goods
+    /// in its mix at switch-on prices, each class's mix rescaled so a unit still costs a unit.
+    /// Panics unless every good is in exactly one class.
+    pub fn open_capital_classes(&mut self, classes: &[(Vec<usize>, crate::investment::Schedule)]) {
+        let (order, mix) = self.capital_orders();
+        let (inp, ng) = (&*self.inputs, self.inputs.n_goods());
+        let mut class_of = vec![usize::MAX; ng];
+        for (a, (goods, _)) in classes.iter().enumerate() {
+            for &g in goods {
+                assert_eq!(class_of[g], usize::MAX, "good {g} in two asset classes");
+                class_of[g] = a;
+            }
+        }
+        assert!(
+            class_of.iter().all(|&a| a != usize::MAX),
+            "a good in no asset class"
+        );
+        let n = classes.len();
+        let (mut orders, mut mixes) = (Vec::with_capacity(order.len() * n), Vec::new());
+        for (e, (&o, m)) in order.iter().zip(&mix).enumerate() {
+            let i = inp.enterprises.province[e] as usize;
+            let price = &self.price_index[i * ng..(i + 1) * ng];
+            for a in 0..n {
+                let cost: f64 = (0..ng)
+                    .filter(|&g| class_of[g] == a && m[g] > 0.0)
+                    .map(|g| m[g] * price[g])
+                    .sum();
+                let part = (0..ng)
+                    .map(|g| {
+                        if class_of[g] == a && cost > 0.0 {
+                            m[g] / cost
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                orders.push(if cost > 0.0 { o * cost } else { 0.0 });
+                mixes.push(part);
+            }
+        }
+        let schedules: Vec<_> = classes.iter().map(|(_, s)| *s).collect();
+        self.capital = Some(crate::investment::Capital::steady_state(
+            orders, mixes, &schedules,
         ));
     }
 
@@ -5259,27 +5314,12 @@ mod tests {
         }
     }
 
-    /// The toy world with ADR 0099's three demanders (as `p2_properties`): government buys 15%
-    /// of every good's final demand, investment half of goods 5 and 6 and 5% of the rest.
     fn invest_world() -> EconWorld {
-        let mut inp = small_world();
-        let c = &mut inp.countries;
-        let ng = c.omega.width();
-        let part = |f: &dyn Fn(usize) -> f64| {
-            ceteris_core::rows::Rows::from_rows(
-                ng,
-                c.omega
-                    .iter()
-                    .map(|o| (0..ng).map(|g| f(g) * o[g]).collect::<Vec<_>>())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        let (gov, inv) = (
-            part(&|_| 0.15),
-            part(&|g| if g == 5 || g == 6 { 0.5 } else { 0.05 }),
-        );
-        (c.gov, c.inv) = (gov, inv);
-        EconWorld::new(Arc::new(inp), EconParams::default(), TradeParams::default())
+        EconWorld::new(
+            Arc::new(crate::fixture::invest_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        )
     }
 
     /// Off, capital adds nothing; on, each enterprise's pipeline accumulates capital from its

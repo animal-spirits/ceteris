@@ -56,6 +56,14 @@ pub enum EditError {
         /// The currency's ISO 4217 code.
         currency: String,
     },
+    /// `section.capital` on a world whose goods have no `Construction` good to build structures
+    /// from, or whose countries have no investment demand to order capital with (ADR 0204).
+    NoInvestment {
+        /// The edit's target.
+        target: String,
+        /// What is missing.
+        missing: String,
+    },
 }
 
 impl fmt::Display for EditError {
@@ -87,6 +95,9 @@ impl fmt::Display for EditError {
                     f,
                     "edit: `{target}`: currency {currency} has no value added"
                 )
+            }
+            Self::NoInvestment { target, missing } => {
+                write!(f, "edit: `{target}`: the world has no {missing}")
             }
         }
     }

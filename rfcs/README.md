@@ -436,6 +436,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0447 | [An Arnoldi screen before the block radius measurement](0447-block-radius-arnoldi-screen.md) | accepted | ADR 0612 |
 | 0448 | [The anchor gain kappa_m capped at its block limit, and anchored blocks that fail loud](0448-anchored-nominal-gain-block-cap.md) | accepted | ADR 0613, ADR 0614 |
 | 0449 | [Capital that buys its goods: enterprises pay for the pipeline, pops save the investment share](0449-capital-buys-its-goods.md) | accepted | ADR 0615, ADR 0616 |
+| 0450 | [Capital by asset class, switched on from a run](0450-capital-asset-classes.md) | accepted | ADR 0617, ADR 0618 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
