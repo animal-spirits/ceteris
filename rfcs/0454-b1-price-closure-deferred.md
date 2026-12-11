@@ -60,7 +60,7 @@ Row: none (deferred).
 ## Follow-ups
 
 - T1 (Z13) stays not met under E3: country 1's transient output dip is the wage rule's speed,
-  filed as its own issue.
+  filed as #1201.
 - The fixture at border x10 with E3 collapses near tick 1,150 from its steady state; recorded on
   #985.
 
