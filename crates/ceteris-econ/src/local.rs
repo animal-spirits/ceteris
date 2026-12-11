@@ -12,12 +12,15 @@ use ceteris_core::rows::Rows;
 use crate::inputs::EconInputs;
 use crate::world::{EconWorld, Layout};
 
-/// Splits `rest` units of output among users given as (need n, uncovered need u, stock b),
+/// Splits `rest` units of output among users given as (need n, uncovered need u, room r),
 /// writing each user's draw from output into `out`: output first, so with enough output every
 /// need is met from it; short, each user gets what its stock cannot cover, u (max(n - b, 0)
 /// computed without cancelling, [`Province::uncovered`]), and the rest of the output pro rata to
-/// min(b, n), its stock covering the remainder. Where even the uncovered needs exceed the output
-/// (never at the chain's fills), they share it pro rata.
+/// its room r, at most r, its stock covering the remainder. Under Leontief r is min(b, n), so
+/// the two add up to n; under S24 a user draws at most b + F (coef cap - b)^+ (ADR 0579), so
+/// its room can be less, and none where it has no stock: output beyond u and r stays with the
+/// producer. Where even the uncovered needs exceed the output (never at the chain's fills),
+/// they share it pro rata.
 fn split<T: Real>(rest: T, users: &[(T, T, T)], out: &mut [T]) {
     let need: T = users.iter().map(|u| u.0).sum();
     if need.value() <= rest.value() {
@@ -39,10 +42,19 @@ fn split<T: Real>(rest: T, users: &[(T, T, T)], out: &mut [T]) {
         }
         return;
     }
-    let usable: T = users.iter().map(|&(n, _, b)| b.min(n)).sum();
-    let extra = (rest - uncovered) / usable;
-    for (o, &(n, u, b)) in out.iter_mut().zip(users) {
-        *o = u + extra * b.min(n);
+    let usable: T = users.iter().map(|u| u.2).sum();
+    if usable.value() == 0.0 {
+        // under S24, users without stock and no room past what they cannot cover
+        for (o, u) in out.iter_mut().zip(users) {
+            *o = u.1;
+        }
+        return;
+    }
+    // at most 1: under Leontief it is, up to rounding; under S24 a user's room can be less than
+    // min(b, n), and output beyond every room is left over
+    let extra = ((rest - uncovered) / usable).min(T::cst(1.0));
+    for (o, &(_, u, r)) in out.iter_mut().zip(users) {
+        *o = u + extra * r;
     }
 }
 
@@ -346,10 +358,12 @@ impl<T: Real> Province<T> {
         y.extend((0..self.cap.len()).map(|u| self.cap[u] * self.least(u, f)));
     }
 
-    /// Output left for the users of good j, its users as (need, uncovered need, stock), at fills
-    /// f and their outputs y. A user without stock that j binds fully has its whole need
+    /// Output left for the users of good j, its users as (need, uncovered need, room), at fills f
+    /// and their outputs y. A user without stock that j binds fully has its whole need
     /// uncovered, as before the stock floor; any other's uncovered need is
-    /// [`Province::uncovered`], at most its need.
+    /// [`Province::uncovered`], at most its need. The room is what the user may draw past its
+    /// uncovered need: min(b, n) where j binds it fully, and under a weight below 1 its draw's
+    /// bound min(n, b + F (coef cap - b)^+) (ADR 0579) less its uncovered need, at least 0.
     fn users(&self, j: usize, f: &[T], y: &[T], out: &mut Vec<(T, T, T)>) -> T {
         out.clear();
         for (u, &yu) in y.iter().enumerate() {
@@ -362,7 +376,14 @@ impl<T: Real> Province<T> {
                 } else {
                     self.uncovered(u, j, f).min(need)
                 };
-                out.push((need, uncovered, b));
+                let room = if full {
+                    b.min(need)
+                } else {
+                    let a = T::cst(self.coef[u][j]) * self.cap[u];
+                    let bound = (b + f[j] * (a - b).max(T::cst(0.0))).min(need);
+                    (bound - uncovered).max(T::cst(0.0))
+                };
+                out.push((need, uncovered, room));
             }
         }
         self.producer[j].map_or(T::cst(0.0), |p| T::cst(1.0 - self.own[j]) * y[p])
@@ -1536,6 +1557,67 @@ mod tests {
         // no output and stocks covering every need: nothing drawn, not 0 * (0 / 0)
         split(0.0, &[(4.0, 0.0, 6.0), (2.0, 0.0, 2.0)], &mut out);
         assert_eq!(out, [0.0, 0.0]);
+        // under S24 users with no room draw what they cannot cover, not 0 / 0, and the rest of
+        // the output is left over
+        split(3.0, &[(4.0, 1.0, 0.0), (2.0, 0.5, 0.0)], &mut out);
+        assert_eq!(out, [1.0, 0.5]);
+        // a room below min(b, n) caps the draw at u + r
+        split(3.5, &[(4.0, 2.0, 1.0)], &mut out[..1]);
+        assert_eq!(out[0], 3.0);
+    }
+
+    /// Under S24 every user's draw from output is finite and within its uncovered need and its
+    /// room, and the draws do not exceed the output left (#1220): users without stock whose
+    /// input binds partly, at fills frozen with output to spare (#854) and at tight ones.
+    #[test]
+    fn partial_binding_draws_stay_within_each_users_bound() {
+        let province = |coef: Vec<[f64; 2]>, stock: Vec<[f64; 2]>| {
+            parts(
+                vec![10.0, 8.0, 30.0],
+                coef,
+                stock,
+                [Some(0), Some(1)],
+                [0.0, 0.0],
+            )
+            .with_phi(Rows::from_rows(2, [[0.5, 0.5]; 3].iter()))
+        };
+        let frozen = vec![[0.0, 0.2], [0.3, 0.0], [0.5, 0.4]];
+        let provinces = [
+            province(frozen.clone(), vec![[0.0, 0.5], [0.4, 0.0], [2.0, 1.0]]),
+            province(frozen, vec![[0.0; 2]; 3]),
+            // good 0's fill frozen at 0.926 with 0.249 to spare past the uncovered needs, and
+            // 0.2 of room: the draws stop at u + r
+            province(
+                vec![[0.0, 0.05], [0.25, 0.0], [0.3, 0.4]],
+                vec![[0.0, 0.3], [0.2, 0.0], [0.0, 0.0]],
+            ),
+            partial_binding_province().with_phi(Rows::from_rows(
+                2,
+                [[1.0, 1.0], [0.5, 1.0], [1.0, 1.0]].iter(),
+            )),
+        ];
+        for p in provinces {
+            let f = fills(&p).fills;
+            let mut y = Vec::new();
+            p.outputs(&f, &mut y);
+            let (mut users, mut draws) = (Vec::new(), Vec::new());
+            for j in 0..p.n_local() {
+                let rest = p.users(j, &f, &y, &mut users);
+                draws.resize(users.len(), 0.0);
+                split(rest, &users, &mut draws);
+                for (&d, &(n, u, r)) in draws.iter().zip(&users) {
+                    assert!(
+                        d.is_finite() && d >= u && d <= u + r && d <= n,
+                        "{d} of {:?}",
+                        (n, u, r)
+                    );
+                }
+                assert!(
+                    draws.iter().sum::<f64>() <= rest * (1.0 + 1e-12),
+                    "{draws:?} of {rest}"
+                );
+            }
+        }
     }
 
     /// `set_cap` gives the province `from_parts` builds from the same parts, bit for bit (#1092):
