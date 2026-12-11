@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Decided: sourcing inertia holds quantities, not expenditure shares (RFC NNNN, ADR RRRR, ADR SSSS, #1033)
+### Decided: sourcing inertia holds quantities, not expenditure shares (RFC 0458, ADR 0633, ADR 0634, #1033)
 
 - Under S12, cross-border sourcing will hold the quantity weight of each source and the buyer will pay the long-run kernel's price index at posted prices, so a cost change, duty included, reaches the buyer at once and a tariff no longer moves the exporter's ex-tariff value one for one before sourcing moves. With sourcing frozen the model's year-of-change elasticity on the CI pack is 1.000 against BLP-N's 0.26, so RFC 0435's fit could not reach its target. Nothing changes while S12 is off; the code is #1209.
 

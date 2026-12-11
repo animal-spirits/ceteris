@@ -1,4 +1,4 @@
-# RFC NNNN. Sourcing inertia holds quantities, not expenditure shares
+# RFC 0458. Sourcing inertia holds quantities, not expenditure shares
 
 Status: accepted
 Date: 2026-12-11
@@ -48,7 +48,7 @@ price, and one rule for every part of the delivered price keeps a tariff and an 
 equivalent to the buyer.
 
 Decision: D, under Antonio's standing rule (law 9, ADR 0528), 2026-12-11.
-Row: ADR RRRR
+Row: ADR 0633
 
 ### D2. What price index does the buyer pay under S12?
 
@@ -74,7 +74,7 @@ Recommendation: B, because it passes every cost change to the buyer at once, is 
 order and in the steady state, and adds no state.
 
 Decision: B, under Antonio's standing rule (law 9, ADR 0528), 2026-12-11.
-Row: ADR SSSS
+Row: ADR 0634
 
 ## Pass criteria
 
@@ -101,8 +101,8 @@ stay off and the level to be filed against theta (#1140).
 
 - 8.3: under S12, cross-border sourcing holds the quantity weight of each source and adjusts it
   at rho_c toward the long-run kernel; the buyer pays the current delivered price, origin price,
-  transport and duty, at once (ADRs 0027, RRRR); the price index and buyer price are the target
-  kernel's at posted prices (ADR SSSS).
-- 17, P53: the rate is that of the quantity weights (ADR RRRR).
-- RFC 0027 is amended per ADR RRRR: the smoothed origin price and the lagged crossing weight are
+  transport and duty, at once (ADRs 0027, 0633); the price index and buyer price are the target
+  kernel's at posted prices (ADR 0634).
+- 17, P53: the rate is that of the quantity weights (ADR 0633).
+- RFC 0027 is amended per ADR 0633: the smoothed origin price and the lagged crossing weight are
   quantity weights, and ADR 0095's order elasticity rho_c theta + 1 becomes rho_c (theta + 1).

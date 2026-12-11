@@ -1,6 +1,6 @@
 # 0027. Short- and long-run trade elasticities
 
-Status: proposed; amended per ADR 0095 (2026-10-26) and ADR RRRR (2026-12-11: the lagged crossing weight and the smoothed origin price are quantity weights; the short-run order elasticity is rho_c (theta_c + 1))
+Status: proposed; amended per ADR 0095 (2026-10-26) and ADR 0633 (2026-12-11: the lagged crossing weight and the smoothed origin price are quantity weights; the short-run order elasticity is rho_c (theta_c + 1))
 Date: 2026-10-24
 Design sections: 8.3, 15.5, 17.1 (P01), 17.2
 Phase: P3; S12 stays instant before P3 (ADR 0111)
