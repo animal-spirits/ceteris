@@ -148,6 +148,9 @@ fn explain_writes_channel_shares_for_every_outcome() {
     ] {
         assert!(ceteris(&args).0, "{args:?}");
     }
+    // a comparison an earlier `--reference` run left in the directory is not this run's
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("reference_comparison.arrow"), b"earlier run").unwrap();
     let (ok, stdout) = ceteris(&[
         "explain",
         f,
@@ -162,6 +165,7 @@ fn explain_writes_channel_shares_for_every_outcome() {
         o,
     ]);
     assert!(ok);
+    assert!(!out.join("reference_comparison.arrow").exists());
     assert_eq!(stdout.lines().count(), 8, "{stdout}");
     assert!(stdout.contains("world_price_index prices:"));
     assert!(

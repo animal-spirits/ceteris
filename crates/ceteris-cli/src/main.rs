@@ -2736,6 +2736,14 @@ fn explain(
     )
     .map_err(|e| e.to_string())?;
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // a comparison an earlier run left here is not this run's: only `--reference` writes one
+    let stale = out.join("reference_comparison.arrow");
+    match std::fs::remove_file(&stale) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", stale.display()));
+        }
+        _ => {}
+    }
     let path = out.join("channel_shares.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;

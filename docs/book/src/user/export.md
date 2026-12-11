@@ -23,6 +23,8 @@ reader masks provinces below the share it chooses (`ensemble` writes `quantiles`
 reference equilibrium's, one row per outcome and horizon (`last_tick`, `two_year`,
 `predecessor`, `checkpoint`, `ten_year`, then `graded` or `cap_unsettled`), with the verdict
 `agrees`, `flagged` or, on the ten-year row, `still_adjusting`; the ratio is `mean / reference`.
+`explain` without `--reference` removes a `reference_comparison.arrow` an earlier run left in
+the directory, so the file is always the current run's.
 The schema also declares the synthetic observables of ADR 0087 (`night_lights`, `no2`,
 `built_up`, `shipping_density`, `flaring`, `greenness`: branch, member, tick, province, value);
 no verb writes them until their operators are fitted. There is no Parquet writer in 1.0.
