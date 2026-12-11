@@ -933,6 +933,38 @@ fn d5e2_held_out_class_gaps_are_the_recorded_ones() {
     assert!(fit.scale[3] < 1.0 && fit.scale[4] < 1.0, "{:?}", fit.scale);
 }
 
+/// The held-out record of the per-class fit 5dcc661 (ADR 0415, #703), which the flagship
+/// rescore of run-20261202T185252Z used: classes 0 to 3 within 2 s.e. of the data's class
+/// coefficients, class 0 at s_c above 1 and class 1 below it, classes 2 and 3 at 0; class 4
+/// outside, held at its share root below 1 (exempt under P179). A refit that changes a verdict
+/// fails here and updates `docs/research/h2-held-out-classes-2026-11-29.md`.
+#[test]
+fn per_class_fit_held_out_record_is_the_recorded_one() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-5dcc661.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let within: Vec<bool> = v["held_out"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let (model, data, se) = (
+                c["model"].as_f64().unwrap(),
+                c["data"].as_f64().unwrap(),
+                c["data_se"].as_f64().unwrap(),
+            );
+            let w = (model - data).abs() <= 2.0 * se;
+            assert_eq!(c["within"].as_i64().unwrap() == 1, w, "{c}");
+            w
+        })
+        .collect();
+    assert_eq!(within, [true, true, true, true, false]);
+    let fit = epsilon::read_fit(&file).unwrap();
+    assert!(fit.scale[0] > 1.0 && fit.scale[1] < 1.0, "{:?}", fit.scale);
+    assert_eq!(&fit.scale[2..4], &[0.0; 2]);
+    assert!(fit.scale[4] > 0.0 && fit.scale[4] < 1.0, "{:?}", fit.scale);
+}
+
 /// ADR 0415 switch-on: targets made at known per-class s_c (class 0 above 1, class 1 below) come
 /// back from the class fit with every class coefficient at the data's; with s_c held at 1 (the
 /// epsilon trial alone), class 0's coefficient misses.
