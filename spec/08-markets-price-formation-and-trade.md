@@ -32,6 +32,8 @@ E(d,g) is province d's expenditure on good g at posted prices (households, inter
 
 Per-unit costs make tau depend on the origin price (tau = 1 + c / p\_o); the kernel uses last tick's prices, which adds no iteration. Supply that cannot be sold at the posted price stays in inventory, which replaces the unbalanced-transport relaxation. The full within-tick Sinkhorn solve (balanced, or unbalanced as in Chizat et al. 2018) stays available as structural switch S02 for nesting tests.
 
+**Sourcing inertia (ADRs 0027, 0633).** Under S12, cross-border sourcing adjusts toward the kernel above at the monthly rate rho\_c (P53), and what it holds is the quantity weight of each source: the gateway weight per unit delivered, K\_ab / (tau (1 + nu) (1 + t)), and the origin price smoothed at power -(theta\_g + 1); the spending weight is each times its current cost. The buyer pays the current delivered price (origin price, transport and duty) at once, through the price index of the target kernel at posted prices, which no lag enters (ADR 0634); so a tariff moves the exporter's ex-tariff value by (theta\_g + 1)(1 - (1 - rho\_c)^n) after n months and the units ordered by rho\_c (theta\_g + 1) on impact. At rho\_c = 1 every weight is its target, and the steady state does not depend on rho\_c.
+
 **Computation.** The kernel factorizes through about 600 gateways (ports, border crossings, airports), because every international route passes through a gateway pair. Under the least-cost legs P2 keeps (S05) the factorization approximates the path minimum; under route choice (5.4, deferred) it is exact, because route-choice costs sum over routes:
 
 ```latex

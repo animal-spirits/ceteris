@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+### Decided: sourcing inertia holds quantities, not expenditure shares (RFC 0458, ADR 0633, ADR 0634, #1033)
+
+- Under S12, cross-border sourcing will hold the quantity weight of each source and the buyer will pay the long-run kernel's price index at posted prices, so a cost change, duty included, reaches the buyer at once and a tariff no longer moves the exporter's ex-tariff value one for one before sourcing moves. With sourcing frozen the model's year-of-change elasticity on the CI pack is 1.000 against BLP-N's 0.26, so RFC 0435's fit could not reach its target. Nothing changes while S12 is off; the code is #1209.
+
 ### Changed: one workbench request steps at most 1,800 ticks (RFC 0457, ADR 0632, #1180)
 
-- `Workbench::at` stops with `RunError::ReplayBudget` after stepping 1,800 ticks in one request, counted across the branch and the ancestors it replays through, and names the branch, the tick reached and the tick asked for. The snapshots it took stay, so asking again goes on from there. Before, a scenario whose branch forked at a far tick kept the app's branch host stepping until the app was quit. No tick is capped by date, and no hash or golden moves.
+- `Workbench::at` stops with `RunError::ReplayBudget` after stepping 1,800 ticks in one request, counted across the branch and the ancestors it replays through, and names the branch being replayed (the requested branch or an ancestor) and its target tick (the request's tick or the fork tick). The snapshots it took stay, so asking again goes on from there. Before, a scenario whose branch forked at a far tick kept the app's branch host stepping until the app was quit. No tick is capped by date, and no hash or golden moves.
 
 ### Changed: the reference solver's fallback keeps an Anderson step only where the step shrinks (RFC 0456, ADR 0631, #1102)
 
