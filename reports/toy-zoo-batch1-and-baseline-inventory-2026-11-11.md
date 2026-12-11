@@ -135,7 +135,34 @@ Observation from reading the code, not yet run: the kernel raises each path to -
 P150 (`theta_scale`), while the dark cost's exponent is epsilon / theta_g without P150
 (`PairDistance::factor`), so at a theta scale other than 1 the trade elasticity to distance is
 epsilon times the scale, where RFC 0272 says it does not scale with theta. The calibration
-refuses a toy built at scale 1.4, so the zoo cannot show it; filed as its own issue.
+refuses a toy built at scale 1.4, so the zoo cannot show it; filed as #1151 and fixed in the
+kernel by #1154.
 
 Still open in W2: Z6 (needs its own toy and a fixed-factor return), Z7 (needs a transfer edit
 target), Z13, Z14.
+
+## 5. Update, 11 December 2026 (#474, on main efb2ec1)
+
+**Z6 specific factors** (`crates/ceteris-calibrate/tests/zoo_statics.rs`): two countries of one
+province, three goods with no intermediate use, so each enterprise is labour plus its own fixed
+capital and the province's labour moves between them at one wage (Jones 1971). Country 1 puts
+an ad valorem tariff on its imports from country 0; the test reads country 1's prices, wage and
+each sector's profit from the run, and predicts the return to the fixed factor from the base labour
+share s_L: r^ = p^ + s_L / (1 - s_L) (p^ - w^).
+
+| Tariff | Good | p^ | w^ | r^ | Jones | Miss (of the largest move) |
+|---|---|---|---|---|---|---|
+| +0.01 | 0 | 2.4574e-3 | 2.5415e-3 | 2.3546e-3 | 2.3546e-3 | 4.6e-6 |
+| +0.01 | 1 | 2.5705e-3 | 2.5415e-3 | 2.6059e-3 | 2.6059e-3 | 1.8e-6 |
+| +0.01 | 2 | 2.5966e-3 | 2.5415e-3 | 2.6639e-3 | 2.6639e-3 | 1.5e-6 |
+| +0.10 | 0 | 2.3787e-2 | 2.4367e-2 | 2.3077e-2 | 2.3077e-2 | 3.3e-6 |
+| +0.10 | 1 | 2.4602e-2 | 2.4367e-2 | 2.4889e-2 | 2.4889e-2 | 4.8e-7 |
+| +0.10 | 2 | 2.4713e-2 | 2.4367e-2 | 2.5135e-2 | 2.5135e-2 | 9.0e-7 |
+
+Pass numbers SMALL 0.02 and LARGE 0.10 of the largest predicted move, the ones Z2 and Z5 use,
+fixed before the first run. The wage change lies strictly between the price changes, and the
+fixed factor in the sector whose price rose most gains more than any price rose while the one in
+the sector whose price rose least gains less: the magnification effect holds at both sizes.
+
+Still open in W2: Z7 (needs a transfer edit target), Z13 (needs the anchored-money package),
+Z14 (needs a supply chain to carry the bullwhip).

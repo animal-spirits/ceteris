@@ -23,6 +23,15 @@
 //!   gateway paths with the gateway masses (trade SPEC, Kernel). Pass number: each coefficient
 //!   within 1e-3 of its value, fixed before the first run.
 //!
+//! - Z6 specific factors (Jones 1971): value added is a CES over mobile labour and one fixed
+//!   factor per enterprise, so to first order each sector's fixed-factor return moves by
+//!   r^ = p^ + s_L / (1 - s_L) (p^ - w^), s_L its labour share: magnified above its price where
+//!   the price rises more than the wage, below it where less. A tariff in a two-country toy with
+//!   no intermediates is graded on the profits the ledger records, against that form from the
+//!   run's prices, wage and base labour shares (SMALL and LARGE of the largest predicted move),
+//!   and on Jones's ordering: the top sector's return rises more than every price, the bottom
+//!   sector's less than every price.
+//!
 //! The welfare measure is [`benchmark::welfare`]: exact to first order, so each closed form is
 //! graded at a 1% shock to 2% and at a 10% shock to 10%. Run with `--release`.
 
@@ -33,7 +42,6 @@ use ceteris_calibrate::shock::{self, Shock};
 use ceteris_calibrate::{steady, write};
 use ceteris_core::sim::Sim;
 use ceteris_econ::export::write_inputs;
-use ceteris_econ::flows::MeanFlows;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
@@ -74,15 +82,11 @@ fn steady_state(mut econ: EconInputs, trade: TradeParams) -> (EconInputs, TradeP
 /// The run of `inputs` under `shocks`, frictionless from its steady state with the drift off,
 /// as [`benchmark::run`].
 fn run(inputs: &EconInputs, trade: &TradeParams, shocks: &[Shock]) -> Outcome {
-    run_with_flows(inputs, trade, shocks).0
+    run_world(inputs, trade, shocks).0
 }
 
-/// [`run`] and the flows of its last window.
-fn run_with_flows(
-    inputs: &EconInputs,
-    trade: &TradeParams,
-    shocks: &[Shock],
-) -> (Outcome, MeanFlows) {
+/// [`run`] and the world it ends in.
+fn run_world(inputs: &EconInputs, trade: &TradeParams, shocks: &[Shock]) -> (Outcome, EconWorld) {
     let mut inputs = inputs.clone();
     shock::apply(&mut inputs, shocks, trade);
     let trade = shock::trade_params(&inputs, trade.clone());
@@ -98,7 +102,7 @@ fn run_with_flows(
     let w = sim.world();
     let o = benchmark::outcome(w, benchmark::max_dlnp(w, &before), sim.tick());
     benchmark::base_scorable(o.max_dlnp_last).unwrap();
-    (o, w.scratch.flows.mean())
+    (o, w.clone())
 }
 
 /// Two identical countries of two provinces, two traded goods and one local, own-good input
@@ -271,7 +275,7 @@ fn z3_gravity_ppml_recovers_theta_and_the_distance_elasticity() {
     });
     let net = econ.network.clone();
     let (inputs, trade) = steady_state(econ, trade);
-    let (_, flows) = run_with_flows(&inputs, &trade, &[]);
+    let flows = run_world(&inputs, &trade, &[]).1.scratch.flows.mean();
     let ng = inputs.n_goods();
 
     for g in 0..toy.goods.traded {
@@ -323,5 +327,69 @@ fn z3_gravity_ppml_recovers_theta_and_the_distance_elasticity() {
             miss(epsilon_hat, EPSILON) <= 1e-3,
             "good {g}: epsilon {epsilon_hat} vs {EPSILON}"
         );
+    }
+}
+
+/// (price, labour share, profit) of the one enterprise of each good of province `i` (one
+/// province per country), and the province's wage.
+fn sectors(w: &EconWorld, i: usize) -> (Vec<[f64; 3]>, f64) {
+    let inp = w.inputs();
+    let ng = inp.n_goods();
+    let ent = &inp.enterprises;
+    let rows = (0..ng)
+        .map(|g| {
+            let e = (0..inp.n_enterprises())
+                .find(|&e| ent.province[e] as usize == i && usize::from(ent.good[e]) == g)
+                .unwrap();
+            let p = w.markets.price[i * ng + g];
+            let s_l = w.wage[i] * w.employment[e] / (p * w.output[e]);
+            [p, s_l, w.profit[e]]
+        })
+        .collect();
+    (rows, w.wage[i])
+}
+
+#[test]
+fn z6_specific_factor_returns_are_magnified_price_changes() {
+    let toy = ToyWorld::new(2, 1, ToyWorld::goods(3, 2))
+        .population(1e9)
+        .io(0, 0, 0.0)
+        .io(1, 1, 0.0)
+        .io(2, 2, 0.0);
+    let (inputs, trade) = calibrated(&toy);
+    let (base, base_w) = sectors(&run_world(&inputs, &trade, &[]).1, 1);
+    for (add, tol) in [(0.01, SMALL), (0.1, LARGE)] {
+        let tariff = Shock::Tariff {
+            importer: 1,
+            exporter: 0,
+            group: None,
+            add,
+        };
+        let (shocked, shocked_w) = sectors(&run_world(&inputs, &trade, &[tariff]).1, 1);
+        let w_hat = (shocked_w / base_w).ln();
+        let hats: Vec<[f64; 3]> = base
+            .iter()
+            .zip(&shocked)
+            .map(|(b, s)| {
+                let p_hat = (s[0] / b[0]).ln();
+                let want = p_hat + b[1] / (1.0 - b[1]) * (p_hat - w_hat);
+                [p_hat, (s[2] / b[2]).ln(), want]
+            })
+            .collect();
+        let scale = hats.iter().map(|h| h[2].abs()).fold(0.0, f64::max);
+        for (g, [p_hat, r_hat, want]) in hats.iter().enumerate() {
+            let m = (r_hat - want).abs() / scale;
+            eprintln!(
+                "Z6 +{add} good {g}: p^ {p_hat:e}, w^ {w_hat:e}, r^ {r_hat:e}, Jones {want:e}, miss {m:.4}"
+            );
+            assert!(m <= tol, "+{add} good {g}: r^ {r_hat} vs {want}");
+        }
+        let (lo, hi) = hats.iter().fold((f64::MAX, f64::MIN), |(lo, hi), h| {
+            (lo.min(h[0]), hi.max(h[0]))
+        });
+        let top = hats.iter().max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
+        let bottom = hats.iter().min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
+        assert!(hi > w_hat && w_hat > lo, "+{add}: w^ {w_hat} outside [{lo}, {hi}]");
+        assert!(top[1] > hi && bottom[1] < lo, "+{add}: {hats:?}");
     }
 }
