@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the reference solver's fallback keeps an Anderson step only where the step shrinks (RFC 0456, ADR 0631, #1102)
+
+- `solve::tatonnement` drops an accelerated iterate whose next step is larger, in the max-norm, than the plain step it replaced, and takes that plain step instead, keeping the Anderson history. On the fixture it converges from the data state and 40 perturbed starts in 84 iterations on average where it needed 102. It still does not converge on the CI pack, whose plain map does not contract; the baseline there comes from Newton (ADR 0599).
+
 ### Fixed: `flagship.sh rescore` checks the calibration format before it rotates a run's report (#1191)
 
 - `scripts/flagship.sh rescore` reads the calibration format of the run's pack (the `format` in `econ_calib.arrow`'s calibration metadata) and stops with exit 2 before it renames any of the run's logs or `result.md` when the format is not the checkout's (`ceteris_econ::calibration::FORMAT`), naming both formats and pointing to `resume` or a checkout at the pack's format. Before, a rescore after a format bump moved the report aside and ended with a VOID `result.md`. The format gate in the loader is unchanged.

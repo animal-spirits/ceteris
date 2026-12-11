@@ -442,6 +442,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0453 | [The sector matrices from the ledger and its journal](0453-sector-matrices-from-the-ledger.md) | accepted | ADR 0623 to ADR 0626 |
 | 0454 | [One record each for government debt and a central bank's reserves](0454-one-record-debt-reserves.md) | accepted | ADR 0627 to ADR 0630 |
 | 0455 | [B1, a country price term on the external balance: deferred to the credit limit](0455-b1-price-closure-deferred.md) | deferred | none |
+| 0456 | [The tatonnement fallback keeps an Anderson step only where the step shrinks](0456-anderson-step-guard.md) | accepted | ADR 0631 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

@@ -1518,7 +1518,8 @@ the natural rate (employment N, households paid w N, no floor: `Model::at_natura
 solved from the data state (ln p = 0 for traded origins, ln p_c for
 local goods: the reference reads p_c as the base price of local goods, and inverts PIGL at those
 prices; ADR 0098), Anderson-accelerated tatonnement as a
-fallback (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
+fallback (an accelerated iterate whose step is larger in the max-norm than the plain step it
+replaced is dropped for that step; ADR 0631) (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
 counterfactual that differs from a solved economy only in its border crossings (the border
 multiplier shock) is solved by natural-parameter continuation from that economy's root
 (`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADR 0565): k and inv_loss of
