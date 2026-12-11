@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a `trade.theta_scale` edit must be finite and positive (#1170)
+
+- The edit path refuses a `trade.theta_scale` (P150) edit, set or multiply, whose result is not finite and above 0, with `OutOfRange`, as it refuses a negative `trade.border_nu.<good>`. The dark distance cost divides epsilon by the scaled theta (#1154), so a scale of 0 gave a NaN crossing loss. Ensemble draws go through the same check. Runs at valid scales do not change.
+
 ### Changed: block limits are measured faster, with the same results (RFC 0447, ADR 0612, #1090)
 
 - Each block stability decision is first screened by 60 Arnoldi steps: a map whose largest Ritz value is at most 1 + P157 - 0.015 is stable, and every other map is measured by the 4,000-tick power measurement as before. The limits are unchanged; on the CI pack the limits at the defaults are measured in 4.35 s against 90.2 s (default mode) and 6.83 s against 48.1 s (frictionless), and eight ensemble members measure theirs and run a tick in 465 s against 1,145 s, with identical state hashes.
