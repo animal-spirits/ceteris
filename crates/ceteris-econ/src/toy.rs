@@ -130,6 +130,7 @@ impl ToyWorld {
         self
     }
 
+    /// Sets `all_crossings`: a crossing joins every two gateways of different countries.
     pub fn all_crossings(mut self) -> Self {
         self.all_crossings = true;
         self

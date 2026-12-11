@@ -617,12 +617,14 @@ fn mat(inp: &Inputs, v: Vec<f64>) -> Mat {
 pub struct CalibratedLimits {
     /// `[mode]`: default, frictionless.
     pub block: [Mat; 2],
+    /// `[mode]`: the anchored block limit (ADR 0575).
     pub anchored: [Mat; 2],
     /// `[rule][mode]`: the stock-flow rule, the money-anchored rule.
     pub stock: [[Mat; 2]; 2],
 }
 
 impl CalibratedLimits {
+    /// Measures every stored limit from the blocks of `maps` at the steady state `s` of `m`.
     pub fn measure(
         m: &Model,
         s: &Steady,
