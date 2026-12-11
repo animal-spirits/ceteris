@@ -233,6 +233,14 @@ pub fn target_shares(pack: &Path, groups: &[Vec<usize>]) -> Result<(Vec<f64>, Ve
     let (share, absorption, icio) = (t.f64("home_share")?, t.f64("absorption")?, t.bool("icio")?);
     let n_c = country.iter().max().map_or(0, |c| c + 1);
     let n_g = good.iter().max().map_or(0, |g| g + 1);
+    // one row per country and traded good: check the grid before sizing anything by its ids
+    if n_c.checked_mul(n_g) != Some(country.len()) {
+        return Err(format!(
+            "econ_home_shares: {} rows for {n_c} countries and {n_g} goods; expected one row per \
+             country and good",
+            country.len()
+        ));
+    }
     let of = group_of(
         groups,
         n_g.max(groups.iter().flatten().max().map_or(0, |g| g + 1)),
@@ -867,4 +875,48 @@ fn fit_at_spending(
         progress(&format!("border round {round}: nu {nu:?}, share {share:?}"));
     }
     Err(format!("the border friction fit did not converge in {MAX_ROUNDS} rounds").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::sync::Arc;
+
+    use arrow_array::{ArrayRef, BooleanArray, Float64Array, RecordBatch, UInt32Array};
+    use arrow_ipc::writer::FileWriter;
+
+    use super::target_shares;
+
+    fn home_shares(dir: &std::path::Path, country: Vec<u32>, good: Vec<u32>) {
+        let n = country.len();
+        let cols: Vec<(&str, ArrayRef)> = vec![
+            ("country", Arc::new(UInt32Array::from(country))),
+            ("good", Arc::new(UInt32Array::from(good))),
+            ("home_share", Arc::new(Float64Array::from(vec![0.5; n]))),
+            ("absorption", Arc::new(Float64Array::from(vec![1.0; n]))),
+            ("icio", Arc::new(BooleanArray::from(vec![true; n]))),
+        ];
+        let batch = RecordBatch::try_from_iter(cols).unwrap();
+        let file = File::create(dir.join("econ_home_shares.arrow")).unwrap();
+        let mut w = FileWriter::try_new(file, &batch.schema()).unwrap();
+        w.write(&batch).unwrap();
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn target_shares_read_a_full_grid() {
+        let dir = tempfile::tempdir().unwrap();
+        home_shares(dir.path(), vec![0, 0, 1, 1], vec![0, 1, 0, 1]);
+        let (share, icio) = target_shares(dir.path(), &[vec![0, 1]]).unwrap();
+        assert_eq!(share, [0.5]);
+        assert_eq!(icio, [true, true]);
+    }
+
+    #[test]
+    fn ids_beyond_the_grid_are_refused_before_allocating() {
+        let dir = tempfile::tempdir().unwrap();
+        home_shares(dir.path(), vec![0, u32::MAX - 1], vec![0, u32::MAX - 1]);
+        let err = target_shares(dir.path(), &[vec![0]]).unwrap_err();
+        assert!(err.contains("one row per country and good"), "{err}");
+    }
 }
