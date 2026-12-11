@@ -19,7 +19,7 @@ pub fn root() -> PathBuf {
         (true, Some(h), _) => h.join("Library/Logs/Ceteris"),
         (_, _, Some(s)) => s.join("ceteris"),
         (_, Some(h), _) => h.join(".local/state/ceteris"),
-        _ => std::env::temp_dir().join("ceteris-logs"),
+        _ => ceteris_run::cache::private_temp("ceteris-logs"),
     }
 }
 
@@ -33,8 +33,10 @@ pub struct Rotating {
 }
 
 impl Rotating {
+    /// Refuses a folder another user could change, where the log could be redirected.
     pub fn open(dir: &Path, max: u64) -> io::Result<Self> {
         std::fs::create_dir_all(dir)?;
+        ceteris_run::cache::check_private(dir).map_err(io::Error::other)?;
         let file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -115,6 +117,18 @@ mod tests {
         assert_eq!(read(FILE), "three 123\n");
         assert_eq!(tail(dir.path(), 2), "two 12345\nthree 123\n");
         assert_eq!(tail(dir.path(), 9), "two 12345\nthree 123\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_log_folder_others_can_change_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let logs = dir.path().join("logs");
+        std::fs::create_dir(&logs).unwrap();
+        std::fs::set_permissions(&logs, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(Rotating::open(&logs, 16).is_err());
+        assert!(!logs.join(FILE).exists());
     }
 
     #[test]

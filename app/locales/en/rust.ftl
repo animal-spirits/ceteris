@@ -172,6 +172,7 @@ freight-mismatch = freight cost unavailable: the pack's provinces.arrow and web/
 economy-not-loaded = the economy did not load: { $error }
 economy-loading = loading the economy
 scenario-no-seed = the scenario has no seed
+scenario-no-branch = the scenario has no branch
 scenario-untitled = an untitled scenario
 scenario-last-failed = the last scenario did not open: { $error }
 scenario-filter = Ceteris scenario

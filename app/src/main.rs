@@ -124,6 +124,9 @@ fn branch_session(
         engine,
         pack_hash,
     } = build;
+    if scenario.as_ref().is_some_and(|s| s.branches.is_empty()) {
+        return Err(tr("scenario-no-branch", &[]));
+    }
     let scenario = match scenario {
         Some(mut s) => match s.pin(engine, pack_hash) {
             Ok(()) => s,
@@ -1267,6 +1270,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = pack.join("web");
     let fill = Arc::new(Fill::read(&dir.join("provinces.fill"))?);
     let provinces = Provinces::read(&dir.join("provinces.json"))?;
+    // One feature per province: the label and map passes size their buffers by both.
+    if fill.features as usize != provinces.len() || provinces.country.len() != provinces.len() {
+        return Err(format!(
+            "{}: {} fill features, {} provinces and {} country entries do not match",
+            dir.display(),
+            fill.features,
+            provinces.len(),
+            provinces.country.len()
+        )
+        .into());
+    }
     // Counties are optional: a pack built without them still opens.
     let county_fill = Fill::read(&dir.join("counties.fill"));
     let counties = Counties::read(&dir.join("counties.json"));

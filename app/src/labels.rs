@@ -80,11 +80,18 @@ impl Anchors {
             let root = find(&mut parent, i);
             mass[root as usize] += cents[i as usize].0;
         }
-        let countries = (0..p.countries.name.len() as u32)
-            .filter_map(|c| {
-                let members: Vec<u32> = (0..n as u32)
-                    .filter(|&i| p.country[i as usize] == c)
-                    .collect();
+        // Each country's provinces in index order, gathered in one pass.
+        let mut by_country: Vec<Vec<u32>> = vec![Vec::new(); p.countries.name.len()];
+        for (i, &c) in p.country.iter().enumerate() {
+            if let Some(members) = by_country.get_mut(c as usize) {
+                members.push(i as u32);
+            }
+        }
+        let countries = by_country
+            .into_iter()
+            .enumerate()
+            .filter_map(|(c, members)| {
+                let total: f64 = members.iter().map(|&i| cents[i as usize].0).sum();
                 let main = members
                     .iter()
                     .map(|&i| find(&mut parent, i))
@@ -111,12 +118,8 @@ impl Anchors {
                     };
                     d(a).total_cmp(&d(b))
                 })?;
-                let total: f64 = (0..n)
-                    .filter(|&i| p.country[i] == c)
-                    .map(|i| cents[i].0)
-                    .sum();
                 Some(Anchor {
-                    text: p.countries.name[c as usize].to_uppercase(),
+                    text: p.countries.name[c].to_uppercase(),
                     xy: cents[near as usize].1,
                     area: total,
                 })
