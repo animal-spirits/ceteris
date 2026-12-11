@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: NPE checks an observation against its simulations before drawing (RFC 0464, ADRs 0649 to 0651, #1103)
+
+- `ceteris_calibrate::inference::mmd` tests whether summaries lie outside what the model produces, by the maximum mean discrepancy against simulated summaries (Schmitt et al. 2023, as the `sbi` package ships it). `Npe::null` builds the null once from the training summaries, noise included; `Npe::check` returns the p-value, flagged below `mmd::LEVEL` = 0.05; `Npe::sample_checked` refuses to draw for flagged summaries. On the toy, 8 of 200 observations from the model and all five points it cannot produce are flagged.
+
 ### Added: energy and variogram scores for joint forecasts (RFC 0463, ADRs 0647, 0648, #1108)
 
 - `ceteris_score::metrics::energy_score` (fair ensemble estimator, the CRPS in one dimension) and `variogram_score` (order `VARIOGRAM_ORDER` = 0.5, caller's weights) score a joint forecast of several variables on one scale, such as a country's GDP growth, inflation and unemployment (spec 15.4). They are read side by side: the energy score sees location and barely dependence, the variogram score dependence and not a bias shared by every variable. Both are independent of member order.

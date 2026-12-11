@@ -21,6 +21,8 @@ pub const PREDICTIVE: u16 = 0xC1D7;
 pub const NPE: u16 = 0xC1D8;
 /// The V5 blinding (`crate::face`).
 pub const FACE: u16 = 0xC1D9;
+/// The MMD misspecification check: null subsets and the reference subset.
+pub const MMD: u16 = 0xC1DA;
 
 /// The stream of draw `index` at `stage` of `tool`.
 pub fn stream(seed: u64, tool: u16, stage: u32, index: u32) -> Stream {

@@ -10,6 +10,7 @@ use rayon::prelude::*;
 use super::Bounds;
 use super::design::{NPE, stream};
 use super::digest::digest;
+use super::mmd::{self, Check, Null};
 use super::nn::{Adam, Mixture, Mlp};
 
 /// Training settings; the defaults are the `sbi` package's for its mixture density network.
@@ -64,6 +65,8 @@ pub struct Npe {
     prior: Bounds,
     x_shift: Standard,
     t_shift: Standard,
+    /// The standardised training summaries, noise included, for the misspecification check.
+    summaries: Vec<Vec<f64>>,
     /// Epochs trained.
     pub epochs: usize,
     /// The epoch whose weights were kept.
@@ -211,6 +214,7 @@ where
         prior: prior.clone(),
         x_shift,
         t_shift,
+        summaries: xs,
         epochs,
         best_epoch: best.2,
         validation_loss: best.0,
@@ -259,6 +263,35 @@ impl Npe {
             ));
         }
         Ok(out)
+    }
+
+    /// The MMD null over the training summaries (noise included), in standardised units.
+    pub fn null(&self, cfg: &mmd::Config) -> Result<Null, String> {
+        Null::new(&self.summaries, cfg)
+    }
+
+    /// Whether summaries `x` lie outside what the model produces, by `null` (from [`Npe::null`]).
+    pub fn check(&self, null: &Null, x: &[f64]) -> Result<Check, String> {
+        null.test(&self.x_shift.apply(x))
+    }
+
+    /// [`Npe::sample`] after [`Npe::check`]; an error when the check flags `x`.
+    pub fn sample_checked(
+        &self,
+        null: &Null,
+        x: &[f64],
+        n: usize,
+        s: &mut Stream,
+    ) -> Result<Vec<Vec<f64>>, String> {
+        let check = self.check(null, x)?;
+        if check.misspecified() {
+            return Err(format!(
+                "summaries outside the model: MMD p-value {:.4} below {}",
+                check.p_value,
+                mmd::LEVEL
+            ));
+        }
+        self.sample(x, n, s)
     }
 
     /// Digest of the weights and standardisation.

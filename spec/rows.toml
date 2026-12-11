@@ -3137,6 +3137,21 @@ topic = "[The energy score is the fair ensemble estimator, Euclidean norm, expon
 sections = "15.4"
 
 [[entry]]
+rows = "0649"
+topic = "[NPE observations are checked by the biased squared MMD (Gaussian kernel, lower-median bandwidth) against 1000 null draws with a simulation in the observation's place, at most 1000 simulations per statistic, one null per trained network (#1103)](../rfcs/0464-npe-misspecification-check.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0650"
+topic = "[The NPE misspecification check runs against the network's training summaries, Kennedy-O'Hagan noise included, standardised as its inputs are (#1103)](../rfcs/0464-npe-misspecification-check.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0651"
+topic = "[The NPE misspecification check flags p below 0.05, a constant; a flagged observation gets no posterior from sample_checked (#1103)](../rfcs/0464-npe-misspecification-check.md)"
+sections = "15.2"
+
+[[entry]]
 rows = "0652"
 topic = "[ADR 0272 D4's held-out ablation is read by the sum of squared class z with the pooled RFC 0350 band required, not by the count of classes within: epsilon stays on when the fit beats epsilon 0 on that sum (#703)](../rfcs/0369-class-distance-elasticity.md)"
 sections = "17.1"
