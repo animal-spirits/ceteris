@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: energy and variogram scores for joint forecasts (RFC 0463, ADRs 0647, 0648, #1108)
+
+- `ceteris_score::metrics::energy_score` (fair ensemble estimator, the CRPS in one dimension) and `variogram_score` (order `VARIOGRAM_ORDER` = 0.5, caller's weights) score a joint forecast of several variables on one scale, such as a country's GDP growth, inflation and unemployment (spec 15.4). They are read side by side: the energy score sees location and barely dependence, the variogram score dependence and not a bias shared by every variable. Both are independent of member order.
+
 ### Fixed: the D3 table voids moments on an unsettled base, and the campaign never writes into the run's pack (#588)
 
 - `scripts/pack_validation_compare.py` reads each run's `base scorable` line. A benchmark moment of a run whose base was not stationary, or did not print its stationarity, does not validate; its values stay in the table, as the flagship plan voids such a run.

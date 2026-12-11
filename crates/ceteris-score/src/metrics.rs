@@ -1,7 +1,8 @@
 //! Proper scores of an ensemble forecast against one realised value (spec 15.4): CRPS, central
-//! interval, interval score, coverage and PIT, and the Monte Carlo error of a score (ADR 0107).
-//! Scores sum in sorted order, so they do not depend on member order; batch means take members
-//! in seed order by design.
+//! interval, interval score, coverage and PIT, the energy and variogram scores of a joint
+//! forecast of several variables, and the Monte Carlo error of a score (ADR 0107). Scores sum in
+//! sorted order, so they do not depend on member order; batch means take members in seed order
+//! by design.
 
 fn sorted(members: &[f64]) -> Vec<f64> {
     let mut x = members.to_vec();
@@ -24,6 +25,92 @@ pub fn crps(members: &[f64], y: f64) -> f64 {
     }
     let m = m as f64;
     to_y / m - spread / (m * (m - 1.0))
+}
+
+/// Members of a joint forecast, each a vector of the same `d` variables, sorted
+/// lexicographically so that sums over them do not depend on member order.
+fn sorted_joint(members: &[Vec<f64>], d: usize) -> Vec<&[f64]> {
+    assert!(
+        members.iter().all(|x| x.len() == d),
+        "every member forecasts the {d} variables of the outcome"
+    );
+    let mut x: Vec<&[f64]> = members.iter().map(Vec::as_slice).collect();
+    x.sort_by(|a, b| {
+        a.iter()
+            .zip(*b)
+            .map(|(u, v)| u.total_cmp(v))
+            .find(|o| o.is_ne())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    x
+}
+
+fn distance(a: &[f64], b: &[f64]) -> f64 {
+    a.iter()
+        .zip(b)
+        .map(|(u, v)| (u - v) * (u - v))
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// Fair ensemble energy score of a joint forecast of `d` variables (Gneiting and Raftery 2007,
+/// exponent 1): `mean ||x_i - y|| - sum_ij ||x_i - x_j|| / (2 m (m - 1))`, Euclidean
+/// norm, an unbiased estimate of the score of the distribution the members are drawn from, as
+/// [`crps`] is; with one variable it is the CRPS. Lower is better. The variables are on one
+/// scale: the norm weighs a unit of each alike.
+pub fn energy_score(members: &[Vec<f64>], y: &[f64]) -> f64 {
+    let m = members.len();
+    assert!(m >= 2, "the energy score needs at least two members");
+    let x = sorted_joint(members, y.len());
+    let mut to_y = 0.0;
+    let mut spread = 0.0;
+    for (i, xi) in x.iter().enumerate() {
+        to_y += distance(xi, y);
+        for xj in &x[i + 1..] {
+            spread += distance(xi, xj);
+        }
+    }
+    let m = m as f64;
+    // the sum over ordered pairs is twice the sum over i < j
+    to_y / m - spread / (m * (m - 1.0))
+}
+
+/// Order of the variogram score: 0.5, the default of the scoringrules packages (Jordan, Kruger
+/// and Lerch 2019), which also keeps one large difference from swamping the sum.
+pub const VARIOGRAM_ORDER: f64 = 0.5;
+
+/// Variogram score of order `p` of a joint forecast of `d` variables (Scheuerer and Hamill 2015):
+/// `sum_ij w_ij (|y_i - y_j|^p - mean_k |x_ki - x_kj|^p)^2` over every ordered pair,
+/// `w_ij = weight(i, j)`. It scores the forecast's dependence between variables, which the
+/// energy score barely sees (Pic et al. 2025), and it is proper but blind to a bias shared by
+/// every variable, so it is read beside the energy score, never alone. Lower is better.
+pub fn variogram_score(
+    members: &[Vec<f64>],
+    y: &[f64],
+    p: f64,
+    weight: impl Fn(usize, usize) -> f64,
+) -> f64 {
+    assert!(!members.is_empty(), "the variogram score needs members");
+    assert!(p > 0.0, "variogram order {p}");
+    let d = y.len();
+    let x = sorted_joint(members, d);
+    let m = x.len() as f64;
+    let mut score = 0.0;
+    for i in 0..d {
+        for j in 0..d {
+            if i == j {
+                continue;
+            }
+            let forecast = x
+                .iter()
+                .map(|xk| libm::pow((xk[i] - xk[j]).abs(), p))
+                .sum::<f64>()
+                / m;
+            let gap = libm::pow((y[i] - y[j]).abs(), p) - forecast;
+            score += weight(i, j) * gap * gap;
+        }
+    }
+    score
 }
 
 /// Empirical quantile at `p` in [0, 1], linear between order statistics (Hyndman and Fan type 7).

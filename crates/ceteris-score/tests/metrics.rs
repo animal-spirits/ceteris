@@ -1,7 +1,10 @@
 //! Metric values against closed forms (spec 15.4; RFC 0314 D3). Pass numbers fixed before the
 //! first run.
 
-use ceteris_score::metrics::{central_interval, coverage, crps, interval_score, pit, quantile};
+use ceteris_score::metrics::{
+    VARIOGRAM_ORDER, central_interval, coverage, crps, energy_score, interval_score, pit, quantile,
+    variogram_score,
+};
 use ceteris_score::t0::{log_rmse, ratio_check, spearman};
 
 /// Midpoints of `m` equal cells of [0, 1]: a fine stand-in for U(0, 1).
@@ -94,4 +97,117 @@ fn spearman_reads_ranks_not_levels() {
 fn log_rmse_is_symmetric_in_a_ratio() {
     let e = log_rmse(&[2.0, 0.5], &[1.0, 1.0]);
     assert!((e - std::f64::consts::LN_2).abs() < 1e-12);
+}
+
+/// A deterministic stand-in for draws of two independent standard normals: `r` radii at the
+/// midpoints of the Rayleigh distribution's cells, each at `a` evenly spaced angles.
+fn polar_normal(r: usize, a: usize, turn: f64) -> Vec<Vec<f64>> {
+    let mut out = Vec::with_capacity(r * a);
+    for i in 0..r {
+        let u = (i as f64 + 0.5) / r as f64;
+        let radius = (-2.0 * libm::log(1.0 - u)).sqrt();
+        for k in 0..a {
+            let t = std::f64::consts::TAU * (k as f64 + turn) / a as f64;
+            out.push(vec![radius * libm::cos(t), radius * libm::sin(t)]);
+        }
+    }
+    out
+}
+
+#[test]
+fn energy_score_of_a_bivariate_normal_ensemble_matches_the_closed_form() {
+    // For X ~ N(0, I_2): E||X|| = sqrt(pi / 2) (Rayleigh mean) and X - X' ~ N(0, 2 I_2), so
+    // E||X - X'|| = sqrt(pi). ES(N(0, I_2), 0) = sqrt(pi / 2) - sqrt(pi) / 2 = 0.3671.
+    let members = polar_normal(60, 40, 0.5);
+    let pi = std::f64::consts::PI;
+    let exact = (pi / 2.0).sqrt() - pi.sqrt() / 2.0;
+    let es = energy_score(&members, &[0.0, 0.0]);
+    assert!(
+        (es - exact).abs() < 5e-3,
+        "energy score {es} against {exact}"
+    );
+}
+
+#[test]
+fn energy_score_of_one_variable_is_the_crps() {
+    let x = [0.3, -1.2, 2.5, 0.0, 0.7, 1.1];
+    let members: Vec<Vec<f64>> = x.iter().map(|&v| vec![v]).collect();
+    for y in [-2.0, 0.0, 0.4, 3.0] {
+        let (es, c) = (energy_score(&members, &[y]), crps(&x, y));
+        assert!(
+            (es - c).abs() <= 1e-12 * c.abs().max(1.0),
+            "y {y}: {es} against {c}"
+        );
+    }
+}
+
+#[test]
+fn joint_scores_do_not_depend_on_member_order() {
+    let members = polar_normal(5, 7, 0.25);
+    let mut reversed = members.clone();
+    reversed.reverse();
+    reversed.rotate_left(3);
+    let y = [0.4, -1.3];
+    assert_eq!(
+        energy_score(&members, &y).to_bits(),
+        energy_score(&reversed, &y).to_bits()
+    );
+    let unit = |_: usize, _: usize| 1.0;
+    assert_eq!(
+        variogram_score(&members, &y, VARIOGRAM_ORDER, unit).to_bits(),
+        variogram_score(&reversed, &y, VARIOGRAM_ORDER, unit).to_bits()
+    );
+}
+
+#[test]
+fn variogram_score_of_two_members_by_hand() {
+    // Members (0, 0) and (0, 2): mean |x_1 - x_2|^0.5 = sqrt(2) / 2. At y = (1, 1) each ordered
+    // pair adds (0 - sqrt(2) / 2)^2 = 1/2.
+    let members = vec![vec![0.0, 0.0], vec![0.0, 2.0]];
+    let vs = variogram_score(&members, &[1.0, 1.0], VARIOGRAM_ORDER, |_, _| 1.0);
+    assert!((vs - 1.0).abs() < 1e-15, "{vs}");
+    // Weights scale each pair's term.
+    let w = variogram_score(&members, &[1.0, 1.0], VARIOGRAM_ORDER, |i, _| [2.0, 3.0][i]);
+    assert!((w - 2.5).abs() < 1e-15, "{w}");
+    // It cannot see a bias shared by every variable.
+    let shifted = variogram_score(&members, &[11.0, 11.0], VARIOGRAM_ORDER, |_, _| 1.0);
+    assert_eq!(shifted.to_bits(), vs.to_bits());
+}
+
+/// Pairs with correlation `rho` from the deterministic normal grid.
+fn correlated(rho: f64, turn: f64) -> Vec<Vec<f64>> {
+    polar_normal(24, 24, turn)
+        .into_iter()
+        .map(|z| vec![z[0], rho * z[0] + (1.0 - rho * rho).sqrt() * z[1]])
+        .collect()
+}
+
+#[test]
+fn variogram_score_prefers_the_true_dependence_where_the_energy_score_barely_moves() {
+    // Outcomes correlated at 0.8. Forecast A has the right margins and correlation, forecast B
+    // the right margins and none. Averaged over the outcomes the variogram score separates them
+    // by far more of its own size than the energy score does (Pic et al. 2025).
+    let outcomes = correlated(0.8, 0.37);
+    let (a, b) = (correlated(0.8, 0.5), correlated(0.0, 0.5));
+    let mean = |score: &dyn Fn(&[f64]) -> f64| {
+        outcomes.iter().map(|y| score(y)).sum::<f64>() / outcomes.len() as f64
+    };
+    let unit = |_: usize, _: usize| 1.0;
+    let (vs_a, vs_b) = (
+        mean(&|y| variogram_score(&a, y, VARIOGRAM_ORDER, unit)),
+        mean(&|y| variogram_score(&b, y, VARIOGRAM_ORDER, unit)),
+    );
+    let (es_a, es_b) = (
+        mean(&|y| energy_score(&a, y)),
+        mean(&|y| energy_score(&b, y)),
+    );
+    assert!(
+        vs_a < vs_b && es_a < es_b,
+        "vs {vs_a} {vs_b}, es {es_a} {es_b}"
+    );
+    let (vs_gain, es_gain) = ((vs_b - vs_a) / vs_a, (es_b - es_a) / es_a);
+    assert!(
+        vs_gain > 4.0 * es_gain,
+        "variogram gain {vs_gain}, energy gain {es_gain}"
+    );
 }
