@@ -208,7 +208,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 231 | (unassigned; the r* filter (B3) runs inside 230, ADR 0383) | | | | |
 | 232 | fiscal collection and spending | monthly | Base, kappa, rules, pop accounts | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | prices, wedges | government account, pop accounts | after 232 |
-| 234 | investment (D1, capital pipeline) | monthly | orders | pipeline, K | after 233 |
+| 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
 | 235 | banks and contagion | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
 | 236 | housing | monthly | income, credit | prices, mortgages | after 242 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |

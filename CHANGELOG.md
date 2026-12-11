@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: capital buys its goods, and pops save the investment share (RFC 0449, ADRs 0615, 0616, #534)
+
+- With the capital switch on, enterprises buy their pipeline's goods through their input orders and pay from their own cash; system 234 draws what the stages need from their stock and fills by the scarcest good (`investment::fill`), so capital no longer appears from nothing. Pops keep their investment share unspent as saving; household and government demand are not rescaled.
+- `EconWorld::open_capital` orders, per country, the investment shares times the pops' money plus this tick's wages, split over enterprises by base gross operating surplus, each with its goods mix at the buyer prices of its province (`capital_orders`). `Capital::from_gfcf` and `Capital::step` are gone; `Capital::invest` and `Capital::need` take their place. The capital snapshot section appends each enterprise's mix. On the toy world real output stays within 0.3% of the switch off over 20 years and posted prices within 2.4%. Off by default, so no golden moves.
+
 ### Added: currencies and exchange rates can be switched on from a run (RFC 0413, ADRs 0525 to 0527, #734)
 
 - The pack has a new table, `econ_currencies.arrow`: each country's ISO 4217 currencies with the dates they were in use, from the curated `crates/ceteris-pack/config/currencies.toml` (SIX's current and historic ISO 4217 lists, the ECB and the CFA franc and Eastern Caribbean unions). The build refuses a pack country the file does not list. The CI pack gives its rest of world a currency of its own.
@@ -516,8 +521,7 @@
   enterprise each tick, fully filled, from a fixed order per tick (a stand-in for the 7.4 logit).
   Tagged snapshot section after the state cells one; goldens unchanged with the switch off.
 - Production reads the capital (RFC 0351, ADR 0366): A is scaled by `(K/K0)^(1-s_L)`, K0 the stock
-  at switch-on, and `Capital::from_gfcf` orders the GFCF share of final demand times value added
-  per enterprise from its steady state. Off by default, so goldens do not move.
+  at switch-on. Off by default, so goldens do not move. The order rule is replaced by RFC 0449.
 
 ### Calibration stops at its rounding floors (#552)
 

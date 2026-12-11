@@ -44,7 +44,7 @@ L is effective labour by education level; T is land (agriculture) or resource de
 
 Owners (households via wealth, states, banks, foreign investors) allocate new capital across (province, sector) options by a logit over expected return net of risk, compared to the cost of capital (a Tobin-q style rule), financed from retained earnings, bank credit, bonds and equity. Persistent losses with negative equity trigger exit. Foreign ownership is simply foreign-owned capital, so FDI and profit repatriation are ordinary flows.
 
-Until the logit exists (ADR 0366), each enterprise orders its good's GFCF share of final demand in its country times its value added every tick, and production reads the capital stock: A is scaled by `(K/K0)^(1-s_L)`, K0 the stock at switch-on. The switch is off by default.
+Until the logit exists, each country orders the sum of its GFCF shares of final demand times its pops' money plus the month's wages at switch-on, split over its enterprises by base gross operating surplus, with each enterprise's goods mix the GFCF shares over the buyer prices at its province, a fixed order every tick (ADR 0616, amending ADR 0366's order). Enterprises buy the pipeline's goods with their input orders and pay from their own cash, the pipeline fills from the goods delivered, and pops keep the investment share as saving (ADR 0615). Production reads the capital stock: A is scaled by `(K/K0)^(1-s_L)`, K0 the stock at switch-on (ADR 0366). The switch is off by default.
 
 ### 7.5 Technology as sector productivity
 

@@ -327,7 +327,10 @@ impl Layout {
         PiglAt::with(&self.pigl[inp.country_of(i)], price, knobs)
     }
 
-    /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices.
+    /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices. With
+    /// `firms_invest` (capital on, system 234) the pop keeps its fixed investment share of the
+    /// balance unspent.
+    #[allow(clippy::too_many_arguments)]
     pub fn pop_demand_at<T: Real>(
         &self,
         inp: &EconInputs,
@@ -335,6 +338,7 @@ impl Layout {
         at: &PiglAt<T>,
         price: &[T],
         money: T,
+        firms_invest: bool,
         out: &mut [T],
     ) {
         out.fill(T::cst(0.0));
@@ -356,7 +360,11 @@ impl Layout {
         }
         if !w.gov.is_empty() {
             fixed_shares(&w.gov, price, money, out);
-            fixed_shares(&w.inv, price, money, out);
+            // with enterprises buying the investment goods, the pop keeps that share: the
+            // saving that their retained earnings, and so its smaller dividends, finance
+            if !firms_invest {
+                fixed_shares(&w.inv, price, money, out);
+            }
         }
     }
 }
@@ -1961,6 +1969,71 @@ impl EconWorld {
         assert_eq!(capital.pipelines.len(), self.inputs.n_enterprises());
         self.capital = Some(capital);
         self
+    }
+
+    /// The orders of capital switched on now, in money at this tick's prices, and their goods
+    /// per unit (#534). Each country invests what its pops would spend at the fixed investment
+    /// shares this tick, `I_c = sum_g inv_cg M_c` with `M_c` its pops' money and the wages they
+    /// are paid at E2 at the current wage and employment; each of its
+    /// enterprises orders the part of `I_c` its gross operating surplus `(1 - s_L) VA0` is of
+    /// the country's, at the mix `inv_cg / sum inv_c` over the buyer price at its province
+    /// (shares of goods without a finite price spread over the rest), so one unit of capital
+    /// costs one unit of money at switch-on.
+    pub fn capital_orders(&mut self) -> (Vec<f64>, Vec<Vec<f64>>) {
+        self.refresh_price_index();
+        let (inp, lay) = (&*self.inputs, &*self.layout);
+        let (nc, ng) = (inp.n_countries(), inp.n_goods());
+        // pops spend at E3 their balance and this tick's wages, paid at E2 at the current wage
+        // and employment
+        let mut money = vec![0.0; nc];
+        for (k, &a) in lay.accounts.pop.iter().enumerate() {
+            money[inp.country_of(inp.pops.province[k] as usize)] +=
+                to_numeraire(self.ledger.money(a));
+        }
+        for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
+            money[inp.country_of(i)] += self.wage[i] * self.employment[e];
+        }
+        let surplus = |e: usize| (1.0 - inp.ent_s_l(e)) * inp.enterprises.va0[e];
+        let mut pool = vec![0.0; nc];
+        for e in 0..inp.n_enterprises() {
+            pool[inp.country_of(inp.enterprises.province[e] as usize)] += surplus(e);
+        }
+        (0..inp.n_enterprises())
+            .map(|e| {
+                let i = inp.enterprises.province[e] as usize;
+                let c = inp.country_of(i);
+                let inv = &lay.pigl[c].inv;
+                let price = &self.price_index[i * ng..(i + 1) * ng];
+                let reach = |g: usize| inv[g] > 0.0 && price[g].is_finite() && price[g] > 0.0;
+                let reached: f64 = (0..inv.len()).filter(|&g| reach(g)).map(|g| inv[g]).sum();
+                if reached <= 0.0 || pool[c] <= 0.0 {
+                    return (0.0, vec![0.0; ng]);
+                }
+                let total: f64 = inv.iter().sum();
+                let order = total * money[c] * surplus(e) / pool[c];
+                let mix = (0..ng)
+                    .map(|g| {
+                        if reach(g) {
+                            inv[g] / reached / price[g]
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                (order.max(0.0), mix)
+            })
+            .unzip()
+    }
+
+    /// Switches capital on now (#534): [`EconWorld::capital_orders`] from the steady state of
+    /// ADR 0204 they sustain, with `stages` Erlang stages of mean total time `mean_time` months,
+    /// depreciation `delta` a month and a permit lag of `permit_lag` months.
+    pub fn open_capital(&mut self, stages: usize, mean_time: f64, delta: f64, permit_lag: usize) {
+        let (order, mix) = self.capital_orders();
+        self.capital = Some(crate::investment::Capital::steady_state(
+            order, mix, stages, mean_time, delta, permit_lag,
+        ));
     }
 
     /// Switches the government accounts (system 232) on, one per country.
@@ -5144,62 +5217,140 @@ mod tests {
         }
     }
 
+    /// The toy world with ADR 0099's three demanders (as `p2_properties`): government buys 15%
+    /// of every good's final demand, investment half of goods 5 and 6 and 5% of the rest.
+    fn invest_world() -> EconWorld {
+        let mut inp = small_world();
+        let c = &mut inp.countries;
+        let ng = c.omega.width();
+        let part = |f: &dyn Fn(usize) -> f64| {
+            ceteris_core::rows::Rows::from_rows(
+                ng,
+                c.omega
+                    .iter()
+                    .map(|o| (0..ng).map(|g| f(g) * o[g]).collect::<Vec<_>>())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let (gov, inv) = (
+            part(&|_| 0.15),
+            part(&|g| if g == 5 || g == 6 { 0.5 } else { 0.05 }),
+        );
+        (c.gov, c.inv) = (gov, inv);
+        EconWorld::new(Arc::new(inp), EconParams::default(), TradeParams::default())
+    }
+
     /// Off, capital adds nothing; on, each enterprise's pipeline accumulates capital from its
-    /// orders (permit lag, then Erlang stages), the real economy is untouched, and the section
-    /// survives a snapshot.
+    /// orders (permit lag, then Erlang stages) with goods it buys and draws from its stocks,
+    /// and the section survives a snapshot.
     #[test]
     fn capital_off_equals_status_quo_and_on_accumulates_through_the_pipeline() {
-        use crate::investment::{Capital, Pipeline};
-        let n_ent = world().inputs().n_enterprises();
-        let capital = Capital::new(
-            vec![Pipeline::new(2, 4.0, 0.01, 1, 0.0, 0); n_ent],
-            vec![3.0; n_ent],
-        );
         let run = |w: EconWorld| {
             let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
             sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
             sim
         };
-        let off = run(world());
-        let on = run(world().with_capital(capital));
+        let off = run(invest_world());
+        let mut w = invest_world();
+        w.open_capital(2, 4.0, 0.01, 1);
+        let k0: f64 = w
+            .capital
+            .as_ref()
+            .unwrap()
+            .pipelines
+            .iter()
+            .map(|p| p.capital())
+            .sum();
+        assert!(k0 > 0.0);
+        let on = run(w);
         assert!(off.world().capital.is_none());
-        let k = on.world().capital.as_ref().unwrap().pipelines[0].capital();
-        assert!(k > 0.0);
-        assert_eq!(
+        let c = on.world().capital.as_ref().unwrap();
+        let k: f64 = c.pipelines.iter().map(|p| p.capital()).sum();
+        assert!(k > 0.5 * k0, "capital {k} of {k0} at switch-on");
+        assert_ne!(
             canonical(12, &{
                 let mut w = on.world().clone();
                 w.capital = None;
                 w
             }),
-            canonical(12, off.world())
+            canonical(12, off.world()),
+            "capital on bought nothing"
         );
         let (bytes, back) = round_trip(on.world());
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.capital, on.world().capital);
     }
 
-    /// On, capital changes output: orders above the steady-state ones grow the stock and so
-    /// output; orders at the steady state leave output where it is without capital.
+    /// Switched on, each country orders what its pops would spend at the fixed investment
+    /// shares,
+    /// split over its enterprises by gross operating surplus, at a mix that costs one unit of
+    /// money per unit of capital at the switch-on prices; pops then keep that share unspent.
+    #[test]
+    fn capital_orders_take_over_the_pops_investment_spending() {
+        let mut w = invest_world();
+        let (order, mix) = w.capital_orders();
+        let (inp, lay) = (&*w.inputs, &*w.layout);
+        let ng = inp.n_goods();
+        let nc = inp.n_countries();
+        let (mut ordered, mut spent) = (vec![0.0; nc], vec![0.0; nc]);
+        for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
+            ordered[inp.country_of(i)] += order[e];
+            if order[e] > 0.0 {
+                let price = &w.price_index[i * ng..(i + 1) * ng];
+                let cost: f64 = (0..ng).map(|g| mix[e][g] * price[g]).sum();
+                assert!((cost - 1.0).abs() < 1e-12, "enterprise {e}: {cost}");
+            }
+        }
+        let mut x = vec![0.0; ng];
+        for k in 0..inp.n_pops() {
+            let i = inp.pops.province[k] as usize;
+            let c = inp.country_of(i);
+            let money = to_numeraire(w.ledger.money(lay.accounts.pop[k]));
+            let price = &w.price_index[i * ng..(i + 1) * ng];
+            let at = lay.pigl_at(inp, &w.params, i, price);
+            spent[c] += lay.pigl[c].inv.iter().sum::<f64>() * money;
+            let saved = lay.pigl[c].inv.iter().sum::<f64>();
+            for (firms_invest, kept) in [(false, 0.0), (true, saved)] {
+                lay.pop_demand_at(inp, k, &at, price, money, firms_invest, &mut x);
+                let total: f64 = (0..ng).map(|g| x[g] * price[g]).sum();
+                let want = money * (1.0 - kept);
+                assert!(
+                    (total - want).abs() <= 1e-9 * money,
+                    "pop {k}: {total} of {want}"
+                );
+            }
+        }
+        for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
+            let c = inp.country_of(i);
+            spent[c] += lay.pigl[c].inv.iter().sum::<f64>() * w.wage[i] * w.employment[e];
+        }
+        assert!(spent.iter().sum::<f64>() > 0.0);
+        for c in 0..nc {
+            assert!(
+                (ordered[c] - spent[c]).abs() <= 1e-9 * spent[c],
+                "country {c}"
+            );
+        }
+    }
+
+    /// On, capital changes output: orders above those at switch-on grow the stock and so
+    /// output.
     #[test]
     fn capital_on_changes_output_through_production() {
-        use crate::investment::{Capital, Pipeline};
-        let n_ent = world().inputs().n_enterprises();
-        let build = |order: f64| {
-            Capital::new(
-                vec![Pipeline::steady_state(2, 4.0, 0.01, 1, 5.0, &[]); n_ent],
-                vec![order; n_ent],
-            )
-        };
-        let total = |w: EconWorld| {
+        let total = |scale: f64| {
+            let mut w = invest_world();
+            w.open_capital(2, 4.0, 0.01, 1);
+            for o in &mut w.capital.as_mut().unwrap().order {
+                *o *= scale;
+            }
             let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
             sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
             sim.world().output.iter().sum::<f64>()
         };
-        let off = total(world());
-        let steady = total(world().with_capital(build(5.0)));
-        let boosted = total(world().with_capital(build(50.0)));
-        assert!((steady - off).abs() <= 1e-9 * off, "{steady} vs {off}");
-        assert!(boosted > off * (1.0 + 1e-6), "{boosted} vs {off}");
+        let (steady, boosted) = (total(1.0), total(3.0));
+        assert!(boosted > steady * (1.0 + 1e-6), "{boosted} vs {steady}");
     }
 
     #[test]
@@ -5316,10 +5467,12 @@ mod tests {
         use crate::energy_policy::{EnergyPolicy, EnergyWedges};
         let base = world();
         let (nc, n_ent) = (base.inputs().n_countries(), base.inputs().n_enterprises());
-        let capital = crate::investment::Capital::new(
-            vec![crate::investment::Pipeline::new(2, 4.0, 0.01, 1, 0.0, 0); n_ent],
-            vec![3.0; n_ent],
-        );
+        let invest = invest_world();
+        let capital = {
+            let mut w = invest.clone();
+            w.open_capital(2, 4.0, 0.01, 1);
+            w.capital.unwrap()
+        };
         let energy = EnergyPolicy {
             goods: [1, 2, 7],
             countries: vec![EnergyWedges { wedge: [3, -2, 1] }; nc],
@@ -5342,16 +5495,14 @@ mod tests {
                 "state cells",
                 fiscal_world().with_state_cells(cells.clone()),
             ),
-            ("capital", base.clone().with_capital(capital.clone())),
+            ("capital", invest.clone().with_capital(capital.clone())),
             (
                 "capital in production",
-                base.clone().with_capital(crate::investment::Capital::new(
-                    vec![
-                        crate::investment::Pipeline::steady_state(2, 4.0, 0.01, 1, 5.0, &[]);
-                        n_ent
-                    ],
-                    vec![50.0; n_ent],
-                )),
+                invest.clone().with_capital({
+                    let mut c = capital.clone();
+                    c.order.iter_mut().for_each(|o| *o *= 3.0);
+                    c
+                }),
             ),
             (
                 "all",
