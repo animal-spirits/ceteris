@@ -1170,7 +1170,10 @@ pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 /// decisions, 2026-10-24: planning on realized output Y, which a short input caps, let one
 /// shortage cut the next order and the next output; a fixed target that counts goods on order
 /// cannot hold a month in transit. Traded orders are spending, units times q_d, so the units
-/// ordered are the units that arrive; local orders are units at the province market.
+/// ordered are the units that arrive; local orders are units at the province market. With
+/// capital on, each enterprise's target adds its pipeline's goods need n_k at full progress
+/// ([`crate::investment::Capital::need`]): `(1 + COVER + L)(coef_k Y_plan,k + n_k)`, which system 234
+/// draws from the stock; pops then keep their fixed investment share unspent (`Layout::pop_demand_at`).
 pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
     w.refresh_price_index();
@@ -1198,6 +1201,8 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let buyer = buyer_index.as_deref().unwrap_or(index);
     let buyer_row = |i: usize| &buyer[i * ng..(i + 1) * ng];
     // the price-only part of PIGL once per province, for all its pops
+    // with capital on, enterprises buy the investment goods (system 234), not pops
+    let firms_invest = w.capital.is_some();
     let at: Vec<PiglAt<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| lay.pigl_at(inp, params, i, buyer_row(i)))
@@ -1209,7 +1214,15 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .for_each(|(k, (x, spend))| {
             let i = inp.pops.province[k] as usize;
             let prices = row(i);
-            lay.pop_demand_at(inp, k, &at[i], buyer_row(i), money_of(acc.pop[k]), x);
+            lay.pop_demand_at(
+                inp,
+                k,
+                &at[i],
+                buyer_row(i),
+                money_of(acc.pop[k]),
+                firms_invest,
+                x,
+            );
             for g in 0..ng {
                 spend[g] = if g < nt && x[g].value() > 0.0 {
                     x[g] * prices[g]
@@ -1221,6 +1234,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (pipeline, lead) = (&w.pipeline, &sc.lead);
     let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
     let employment = &w.employment;
+    let capital = w.capital.as_ref();
     sc.ent_order
         .par_chunks_mut(ng)
         .zip(sc.ent_spend.par_chunks_mut(ng))
@@ -1237,9 +1251,15 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             } else {
                 capacity
             };
+            let mut need = Vec::new();
+            if let Some(c) = capital {
+                need.resize(ng, 0.0);
+                c.need(e, &mut need);
+            }
             for k in 0..ng {
                 let a = lay.coef[e][k];
-                let order = if a > 0.0 {
+                let n = need.get(k).copied().unwrap_or(0.0);
+                let order = if a > 0.0 || n > 0.0 {
                     let account = acc.enterprise[e];
                     let held = GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
                     let on_order = pipeline.on_order(n_pops + e, k);
@@ -1249,7 +1269,12 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     } else {
                         capacity
                     };
-                    (target * a * plan - held - on_order).max(zero)
+                    let wanted = if n > 0.0 {
+                        target * (plan * a + T::cst(n))
+                    } else {
+                        target * a * plan
+                    };
+                    (wanted - held - on_order).max(zero)
                 } else {
                     zero
                 };
@@ -3124,12 +3149,21 @@ pub fn fiscal(w: &mut EconWorld) {
     }
 }
 
-/// System 234 (P5 D1, ADR 0204, #534): advances the capital pipelines a tick. A no-op when capital
-/// is off.
+/// System 234 (P5 D1, ADR 0204, #534): each enterprise places its order and its pipeline
+/// draws the goods it needs this tick from the enterprise's stocks, bought with its input
+/// orders at E3 ([`demand`]); the work moves on by the covered share ([`crate::investment::fill`]) and
+/// the goods drawn are destroyed as capital put in place. A no-op when capital is off.
 pub fn investment(w: &mut EconWorld) {
-    if let Some(c) = &mut w.capital {
-        c.step();
-    }
+    let Some(c) = &mut w.capital else {
+        return;
+    };
+    let ng = w.inputs.n_goods();
+    let (ledger, acc) = (std::cell::RefCell::new(&mut w.ledger), &w.layout.accounts);
+    c.invest(
+        ng,
+        |e, g| ledger.borrow().goods(acc.enterprise[e], g),
+        |e, g, q| ledger.borrow_mut().destroy(acc.enterprise[e], g, q),
+    );
 }
 
 /// System 233 (`specs/money/SPEC.md`, P5 C3; ADR 0278): the energy wedges held at their t0 rates.

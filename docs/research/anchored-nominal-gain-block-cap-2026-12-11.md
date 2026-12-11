@@ -83,10 +83,11 @@ stores no finite kappa_m limit in either mode, so its runs keep kappa_m 0.2 and 
 limits are as before; `run_limits.rs` reproduces every stored limit at the calibration point on
 the fixture and the CI pack, and C4 member 3's blocks stay stable at its draws.
 
-**Where no scale holds.** Without a cap on kappa_m, `anchored_limits` finds no lower edge of a_o
-for these blocks, keeps the first bisection's edge (scale 1, ADR 0598) and stores an infinite
-limit with the map unstable there: the scale was unchecked and the check skipped at scale 1. The
-stock-flow rule's `limits` has the same skip; on the worlds above no block reaches it.
+**Where no scale holds.** At P177, `anchored_limits` finds no lower edge of a_o for these blocks
+and keeps the first bisection's edge (scale 1, ADR 0598). Before RFC 0448 it then stored an
+infinite limit with the map unstable there, because the scale was unchecked and scale 1 skipped
+the check; it now returns an error naming the block (`factor_shares.rs`). The stock-flow rule's
+`limits` keeps the skip (#1181); on the fixture and the factor-shares world no block reaches it.
 
 ## Options considered
 

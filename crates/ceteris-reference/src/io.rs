@@ -858,6 +858,21 @@ fn re_storage(v: &serde_json::Value) -> Result<Option<(Vec<f64>, f64)>, String> 
 /// `f64`, far above a world of a few hundred countries and a few dozen goods.
 pub const MAX_IO_CELLS: usize = 1 << 26;
 
+/// Refuses `n_c` countries of `n_goods` goods whose input coefficients (`n_c * n_goods^2`) pass
+/// [`MAX_IO_CELLS`] or overflow, before any of them is allocated.
+fn check_io_cells(n_c: usize, n_goods: usize) -> Result<(), String> {
+    if n_goods
+        .checked_mul(n_goods)
+        .and_then(|cells| cells.checked_mul(n_c))
+        .is_none_or(|cells| cells > MAX_IO_CELLS)
+    {
+        return Err(format!(
+            "{n_c} countries of {n_goods} goods: input coefficients beyond {MAX_IO_CELLS} cells"
+        ));
+    }
+    Ok(())
+}
+
 /// Reads and validates an export directory.
 pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
     let d = dir.as_ref();
@@ -893,15 +908,7 @@ pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
             "params.json: n_goods {n_goods}, the goods table has {goods_rows} rows"
         ));
     }
-    if n_goods
-        .checked_mul(n_goods)
-        .and_then(|cells| cells.checked_mul(n_c))
-        .is_none_or(|cells| cells > MAX_IO_CELLS)
-    {
-        return Err(format!(
-            "{n_c} countries of {n_goods} goods: input coefficients beyond {MAX_IO_CELLS} cells"
-        ));
-    }
+    check_io_cells(n_c, n_goods)?;
 
     let mut a = vec![Mat::zeros(n_goods, n_goods); n_c];
     for (((c, k), g), v) in io
@@ -1138,7 +1145,29 @@ mod tests {
 
     use arrow_array::{ArrayRef, Int32Array, RecordBatch};
 
-    use super::Table;
+    use super::{MAX_IO_CELLS, Table, check_io_cells};
+
+    #[test]
+    fn input_coefficients_at_the_cell_limit_pass_and_one_country_more_is_refused() {
+        // 1,024 countries of 256 goods: 2^10 * 2^16 = 2^26 cells, the limit itself
+        let (n_c, n_goods) = (1 << 10, 1 << 8);
+        assert_eq!(n_c * n_goods * n_goods, MAX_IO_CELLS);
+        assert_eq!(check_io_cells(n_c, n_goods), Ok(()));
+        assert_eq!(
+            check_io_cells(n_c + 1, n_goods),
+            Err(format!(
+                "1025 countries of 256 goods: input coefficients beyond {MAX_IO_CELLS} cells"
+            ))
+        );
+        // one good more passes the limit by far more than a country does
+        assert!(check_io_cells(n_c, n_goods + 1).is_err());
+    }
+
+    #[test]
+    fn input_coefficients_that_overflow_are_refused() {
+        assert!(check_io_cells(1, usize::MAX).is_err());
+        assert!(check_io_cells(usize::MAX, 2).is_err());
+    }
 
     fn table(values: Vec<i32>) -> Table {
         let column: ArrayRef = Arc::new(Int32Array::from(values));

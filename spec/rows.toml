@@ -2965,3 +2965,13 @@ sections = "8.2, 17"
 rows = "0614"
 topic = "[The anchored limits fail loud where a block is unstable at the scale they give it and the scan did not hold that scale, the scale 1 included, as a block with no stable scale already does (ADR 0591; #1052)](../rfcs/0448-anchored-nominal-gain-block-cap.md)"
 sections = "8.2"
+
+[[entry]]
+rows = "0615"
+topic = "[With capital on, enterprises buy their pipeline's goods through their input orders and pay from their own cash; system 234 draws what the stages need from the enterprise's stock and fills by the scarcest good; pops keep their investment share unspent as saving, and no demand is rescaled (#534)](../rfcs/0449-capital-buys-its-goods.md)"
+sections = "7.4, 8.6"
+
+[[entry]]
+rows = "0616"
+topic = "[Until the 7.4 logit exists, each country orders the sum of its investment shares times its pops' money plus the month's wages at switch-on, split over its enterprises by base gross operating surplus, each enterprise's goods mix the shares over the buyer prices at its province, fixed per tick; amends ADR 0366's order (#534)](../rfcs/0449-capital-buys-its-goods.md)"
+sections = "7.4"

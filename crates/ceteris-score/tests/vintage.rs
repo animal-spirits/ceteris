@@ -188,3 +188,31 @@ fn csv_releases_in_any_order_read_in_release_order() {
         "{err}"
     );
 }
+
+/// Releases listed latest first are read in time linear in the lines: they are collected by
+/// date and built once, not inserted at the front of a sorted vector line by line (#1174). The
+/// inserts moved 1.3e12 bytes for these 400,000 lines: 25.7 s for 300,000 of them on the
+/// development host (2026-12-11), against 0.15 s read as now.
+#[test]
+fn many_releases_latest_first_are_read_without_a_shift_per_line() {
+    const N: usize = 400_000;
+    let date = |k: usize| {
+        let (year, month, day) = (k / 336, k / 28 % 12, k % 28);
+        Date::new(1100 + year as i32, month as u8 + 1, day as u8 + 1)
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("gdp.csv");
+    let mut text = String::from("period,released,value\n");
+    for k in (0..N).rev() {
+        text.push_str(&format!("2009,{},{k}\n", date(k)));
+    }
+    fs::write(&path, &text).unwrap();
+    let started = std::time::Instant::now();
+    let v = Vintages::read_csv(&path).unwrap();
+    let took = started.elapsed();
+    assert!(took.as_secs() < 5, "reading took {took:?}");
+    let first = v.as_of(date(0), None).unwrap();
+    assert_eq!(first[&2009].value, 0.0);
+    let latest = v.as_of(date(N - 1), None).unwrap();
+    assert_eq!(latest[&2009].value, (N - 1) as f64);
+}

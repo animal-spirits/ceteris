@@ -3,17 +3,19 @@
 //! `W[s](t+1) = W[s](t) + flow[s-1](t) - flow[s](t)`, `flow[s] = (k/T) W[s] fill`,
 //! `K(t+1) = (1-delta) K(t) + flow[k-1](t)`. Each stage does `1/k` of the work, paid in goods
 //! at the order's locked input mix. Orders enter the first stage the tick they leave the permit
-//! queue, so `k = 1, T = 1, lag = 0` is the instant rule. The kernel is not yet in the tick;
-//! paused work-in-progress depreciation, cash calls and write-offs wait on Branch F.
+//! queue, so `k = 1, T = 1, lag = 0` is the instant rule. Paused
+//! work-in-progress depreciation, cash calls and write-offs wait on Branch F.
 //! In the tick as system 234, off by default (`EconWorld::with_capital`, #534): one pipeline per
-//! enterprise, fully filled. Production reads the capital: A scales by `(K/K0)^(1-s_L)`
-//! (`Capital::factor`), K0 the stock at switch-on.
+//! enterprise. The enterprise buys its pipeline's goods with its input orders at E3 and pays for
+//! them from its own cash, so retained earnings finance investment (7.4); system 234 draws them
+//! from its stocks, and progress is the covered share ([`fill`]). Pops keep their fixed
+//! investment share of final demand unspent while capital is on: the saving that matches the
+//! retained earnings. Production reads the capital: A scales by
+//! `(K/K0)^(1-s_L)` (`Capital::factor`), K0 the stock at switch-on.
 
 use std::collections::VecDeque;
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
-
-use crate::inputs::EconInputs;
 
 /// Opens the capital section of a snapshot, which follows the state cells one.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F04;
@@ -178,6 +180,13 @@ impl Pipeline {
     /// Advances one period with delivered share `fill` in `[0, 1]` and the new order, if any.
     /// Returns the capital-equivalent work paid for this tick.
     pub fn step(&mut self, fill: f64, order: Option<Order>) -> f64 {
+        self.admit(order);
+        self.advance(fill)
+    }
+
+    /// Places this tick's order: it joins the permit queue, and the order leaving the queue (the
+    /// new one itself without a permit lag) joins stage 0 at its locked mix.
+    pub fn admit(&mut self, order: Option<Order>) {
         let arriving = if self.permit.is_empty() {
             order
         } else {
@@ -195,6 +204,12 @@ impl Pipeline {
             }
             *w += o.size;
         }
+    }
+
+    /// Moves the work in progress on at delivered share `fill` in `[0, 1]`, after [`Pipeline::admit`];
+    /// returns the capital-equivalent work paid for this tick, which used `fill` times
+    /// [`Pipeline::goods_demand`] of goods.
+    pub fn advance(&mut self, fill: f64) -> f64 {
         let rate = self.k as f64 / self.mean_time * fill;
         let flows: Vec<f64> = self.stages.iter().map(|w| rate * w).collect();
         let paid = flows.iter().sum::<f64>() / self.k as f64;
@@ -215,53 +230,60 @@ impl Pipeline {
     }
 }
 
-/// The capital state of the tick: one pipeline per enterprise and the order each places per tick.
-/// The order is a stand-in for the 7.4 logit.
+/// The share of a pipeline's goods demand `need` that the stocks `held` cover: the scarcest
+/// good's held over needed, at most 1; 1 when nothing is needed (ADR 0204's
+/// `min(1, delivered / ordered)` with a Leontief bundle).
+pub fn fill(need: &[f64], held: impl Fn(usize) -> f64) -> f64 {
+    need.iter()
+        .enumerate()
+        .filter(|(_, n)| **n > 0.0)
+        .fold(1.0, |f: f64, (g, n)| f.min(held(g) / n))
+        .max(0.0)
+}
+
+/// The capital state of the tick: one pipeline per enterprise, the order each places per tick
+/// and the goods per unit of capital of those orders. The order is a stand-in for the 7.4 logit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capital {
     pub pipelines: Vec<Pipeline>,
     pub order: Vec<f64>,
+    /// Goods per unit of capital of each enterprise's orders, locked when capital is switched
+    /// on (ADR 0204: coefficients lock at order).
+    pub mix: Vec<Vec<f64>>,
     /// Each pipeline's capital at switch-on, the reference of [`Capital::factor`].
     base: Vec<f64>,
 }
 
 impl Capital {
-    pub fn new(pipelines: Vec<Pipeline>, order: Vec<f64>) -> Self {
+    pub fn new(pipelines: Vec<Pipeline>, order: Vec<f64>, mix: Vec<Vec<f64>>) -> Self {
         assert_eq!(pipelines.len(), order.len());
+        assert_eq!(pipelines.len(), mix.len());
         let base = pipelines.iter().map(Pipeline::capital).collect();
         Self {
             pipelines,
             order,
+            mix,
             base,
         }
     }
 
-    /// The data state: each enterprise orders the GFCF share of its good's final demand in
-    /// its country (`inv / omega`) times its value added every tick, from the steady state that
-    /// order sustains (ADR 0204; a stand-in for the 7.4 logit). Empty `inv` gives no orders.
-    pub fn from_gfcf(
-        inp: &EconInputs,
+    /// Each enterprise orders `order[e]` units at `mix[e]` every tick, from the steady state of
+    /// ADR 0204 that order sustains (`K0 = I / delta`, work in progress per
+    /// [`Pipeline::steady_state`]).
+    pub fn steady_state(
+        order: Vec<f64>,
+        mix: Vec<Vec<f64>>,
         stages: usize,
         mean_time: f64,
         delta: f64,
         permit_lag: usize,
     ) -> Self {
-        let order: Vec<f64> = (0..inp.n_enterprises())
-            .map(|e| {
-                let c = inp.country_of(inp.enterprises.province[e] as usize);
-                let g = usize::from(inp.enterprises.good[e]);
-                let cs = &inp.countries;
-                if cs.inv.is_empty() || cs.omega[c][g] <= 0.0 {
-                    return 0.0;
-                }
-                cs.inv[c][g] / cs.omega[c][g] * inp.enterprises.va0[e]
-            })
-            .collect();
         let pipelines = order
             .iter()
-            .map(|&i| Pipeline::steady_state(stages, mean_time, delta, permit_lag, i, &[]))
+            .zip(&mix)
+            .map(|(&i, m)| Pipeline::steady_state(stages, mean_time, delta, permit_lag, i, m))
             .collect();
-        Self::new(pipelines, order)
+        Self::new(pipelines, order, mix)
     }
 
     /// Enterprise `e`'s capital factor on A, `(K/K0)^(1-s_L)`; 1 without a base stock.
@@ -274,20 +296,61 @@ impl Capital {
         }
     }
 
-    /// Advances every pipeline one tick, fully filled; returns total capital after the step.
-    pub fn step(&mut self) -> f64 {
-        let mut total = 0.0;
-        for (p, &size) in self.pipelines.iter_mut().zip(&self.order) {
-            p.step(
-                1.0,
-                (size > 0.0).then(|| Order {
-                    size,
-                    mix: Vec::new(),
-                }),
-            );
-            total += p.capital();
+    /// Enterprise `e`'s order this tick, if it places one.
+    pub fn order_of(&self, e: usize) -> Option<Order> {
+        (self.order[e] > 0.0).then(|| Order {
+            size: self.order[e],
+            mix: self.mix[e].clone(),
+        })
+    }
+
+    /// The goods enterprise `e`'s pipeline uses this tick at full progress once this tick's
+    /// order is placed: [`Pipeline::goods_demand`] after [`Pipeline::admit`], without placing it.
+    pub fn need(&self, e: usize, out: &mut [f64]) {
+        let p = &self.pipelines[e];
+        p.goods_demand(out);
+        let arriving = if p.permit.is_empty() {
+            (self.order[e] > 0.0).then(|| (self.order[e], &self.mix[e][..]))
+        } else {
+            p.permit
+                .front()
+                .and_then(Option::as_ref)
+                .map(|o| (o.size, &o.mix[..]))
+        };
+        if let Some((size, mix)) = arriving {
+            for (x, m) in out.iter_mut().zip(mix) {
+                *x += m * size / p.mean_time;
+            }
         }
-        total
+    }
+
+    /// One tick of system 234: each enterprise places its order, draws `fill` times its
+    /// pipeline's goods demand from its stocks `held(e, g)` through `draw(e, g, units)`, at most
+    /// what it holds, and moves its work on by `fill` ([`fill`]). Returns the capital-equivalent
+    /// work paid per enterprise.
+    pub fn invest(
+        &mut self,
+        goods: usize,
+        held: impl Fn(usize, usize) -> f64,
+        mut draw: impl FnMut(usize, usize, f64),
+    ) -> Vec<f64> {
+        let mut need = vec![0.0; goods];
+        (0..self.pipelines.len())
+            .map(|e| {
+                let order = self.order_of(e);
+                let p = &mut self.pipelines[e];
+                p.admit(order);
+                p.goods_demand(&mut need);
+                let f = fill(&need, |g| held(e, g));
+                for (g, &n) in need.iter().enumerate() {
+                    let used = (f * n).min(held(e, g));
+                    if used > 0.0 {
+                        draw(e, g, used);
+                    }
+                }
+                p.advance(f)
+            })
+            .collect()
     }
 
     pub fn encode(&self, e: &mut Encoder) {
@@ -298,6 +361,9 @@ impl Capital {
         }
         e.f64s(&self.order);
         e.f64s(&self.base);
+        for m in &self.mix {
+            e.f64s(m);
+        }
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -316,9 +382,11 @@ impl Capital {
         if base.len() != n {
             return Err(DecodeError("capital base".into()));
         }
+        let mix = (0..n).map(|_| d.f64s()).collect::<Result<_, _>>()?;
         Ok(Self {
             pipelines,
             order,
+            mix,
             base,
         })
     }
@@ -392,6 +460,61 @@ mod tests {
         p.step(1.0, Some(order(10.0, 0.2)));
         assert_eq!(p.stage_mix[2], vec![0.6, 0.4]);
         assert!(p.stage_mix[0][0] > 0.6);
+    }
+
+    #[test]
+    fn need_is_the_goods_demand_once_the_order_is_placed() {
+        for lag in [0, 2] {
+            let mut p = Pipeline::steady_state(3, 6.0, 0.02, lag, 4.0, &[0.7, 0.3]);
+            p.step(1.0, Some(order(9.0, 0.1)));
+            let c = Capital::new(vec![p.clone()], vec![5.0], vec![vec![0.2, 0.8]]);
+            let mut need = [0.0; 2];
+            c.need(0, &mut need);
+            p.admit(c.order_of(0));
+            let mut after = [0.0; 2];
+            p.goods_demand(&mut after);
+            for (a, b) in need.iter().zip(&after) {
+                assert!(
+                    (a - b).abs() < 1e-12 * b.max(1.0),
+                    "lag {lag}: {need:?} {after:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fill_is_the_scarcest_good_and_one_without_need() {
+        assert_eq!(fill(&[2.0, 0.0, 4.0], |g| [1.0, 0.0, 3.0][g]), 0.5);
+        assert_eq!(fill(&[2.0, 4.0], |_| 10.0), 1.0);
+        assert_eq!(fill(&[0.0, 0.0], |_| 0.0), 1.0);
+    }
+
+    /// Goods drawn at the switch-on prices the mix was set at equal the work paid, whatever
+    /// the stocks cover, and the work paid at full stocks is the pipeline's whole goods demand.
+    #[test]
+    fn goods_drawn_are_worth_the_work_paid() {
+        let price = [2.0, 0.5];
+        let mix = vec![0.25 / price[0], 0.75 / price[1]];
+        let mut c = Capital::steady_state(vec![6.0, 3.0], vec![mix.clone(); 2], 3, 6.0, 0.02, 1);
+        let mut stock = [[40.0, 9.0], [1e9, 1e9]];
+        for t in 0..60 {
+            let mut drawn = [[0.0; 2]; 2];
+            let paid = c.invest(2, |e, g| stock[e][g], |e, g, q| drawn[e][g] += q);
+            for e in 0..2 {
+                let value: f64 = (0..2).map(|g| drawn[e][g] * price[g]).sum();
+                assert!(
+                    (value - paid[e]).abs() <= 1e-12 * paid[e].max(1.0),
+                    "tick {t}"
+                );
+                for g in 0..2 {
+                    stock[e][g] -= drawn[e][g];
+                    assert!(stock[e][g] >= 0.0);
+                }
+            }
+            assert!((paid[1] - 3.0).abs() < 1e-9, "tick {t}: {}", paid[1]);
+            stock[0] = [stock[0][0] + 2.0, stock[0][1] + 2.0];
+        }
+        assert!(c.pipelines[0].capital() < c.pipelines[1].capital() * 2.0);
     }
 
     #[test]
