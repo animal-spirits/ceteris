@@ -3005,3 +3005,23 @@ sections = "14.5, 21.1"
 rows = "0622"
 topic = "[The ADR 0228 rule in the layer's convention, e_c numeraire per unit of c: e_c(t) = m_c(t-1) (1 + i_c) / (1 + i* + Gamma_c Q_c(t)), the financier's excess return on holding c; corrects the swapped rates of RFC 0366's statement, so a policy-rate rise appreciates on impact as ADR 0228's tests ask; ADR 0407's gate, run with i_c = i* = 0, is unchanged (#1190)](../rfcs/0452-fx-rule-rate-convention.md)"
 sections = "9.2, 9.9"
+
+[[entry]]
+rows = "0623"
+topic = "[Each state's balance-sheet and transactions-flow matrices are in its currency's minor units: its own accounts by sector, its currency's mint as central bank, every other account of the currency as rest of the world; with the currency layer off every state shares the numeraire and its mint (#1196)](../rfcs/0453-sector-matrices-from-the-ledger.md)"
+sections = "9.1"
+
+[[entry]]
+rows = "0624"
+topic = "[Sectors of the ledger's accounts: pops households; enterprises, province markets, gateways and profit pools enterprises; government and tariff-rebate accounts government; the mint central bank; financiers and the world transfer, dividend and transit accounts rest of the world; no account is a bank until P5b (#1196)](../rfcs/0453-sector-matrices-from-the-ledger.md)"
+sections = "9.1"
+
+[[entry]]
+rows = "0625"
+topic = "[Rows of the ledger's flows: wages, consumption (sales and purchases), net exports, taxes (tariffs and taxes), dividends (domestic and foreign), transfers (rebates, transfers, government transfers), interest, and a capital-transfers row for owners' loss cover past an enterprise's cap (GFSM 2014 6.124); the ledger's money is the currency row, a peg's absorption buys reserves of the same value, and an unknown flow fails loud (#1196)](../rfcs/0453-sector-matrices-from-the-ledger.md)"
+sections = "9.1, 9.2"
+
+[[entry]]
+rows = "0626"
+topic = "[The matrices are a derived view of the ledger and the tick's journal, outside the world's state, so hashes and goldens are unchanged; their closure is tested every tick on the fixture and on the CI pack, release and with the P5a sections on (#1196)](../rfcs/0453-sector-matrices-from-the-ledger.md)"
+sections = "9.1, 21.2"
