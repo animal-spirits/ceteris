@@ -200,9 +200,16 @@ fn set_param_in(
             }
             *nu = new;
         }
+        ("trade", "theta_scale") => {
+            // it divides epsilon in the dark distance cost (RFC 0272), so 0 gives a NaN loss
+            let new = combine(op, t.theta_scale, v);
+            if !(new.is_finite() && new > 0.0) {
+                return Err(EditError::OutOfRange(target.to_string()));
+            }
+            t.theta_scale = new;
+        }
         ("trade", name) => {
             let slot = match name {
-                "theta_scale" => &mut t.theta_scale,
                 "kappa1" => &mut t.kappa1,
                 "kappa2" => &mut t.kappa2,
                 "gain_share" => &mut t.gain_share,
@@ -1019,6 +1026,13 @@ mod tests {
             apply_edit(&mut world(), &negative),
             Err(EditError::OutOfRange(_))
         ));
+        for factor in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+            let scale = mul(EditKind::Param, "trade.theta_scale", factor);
+            assert!(matches!(
+                apply_edit(&mut world(), &scale),
+                Err(EditError::OutOfRange(_))
+            ));
+        }
         let log = [mul(EditKind::Policy, "tariff.0.1.0", 2.0)];
         assert!(matches!(
             tariff_inputs(world().inputs(), &log),

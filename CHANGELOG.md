@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a `trade.theta_scale` edit must be finite and positive (#1170)
+
+- The edit path refuses a `trade.theta_scale` (P150) edit, set or multiply, whose result is not finite and above 0, with `OutOfRange`, as it refuses a negative `trade.border_nu.<good>`. The dark distance cost divides epsilon by the scaled theta (#1154), so a scale of 0 gave a NaN crossing loss. Ensemble draws go through the same check. Runs at valid scales do not change.
+
 ### Changed: states carry their English short names of 2000 (ADR 0143, W7, #1100)
 
 - The pack names a state, as a country or a sovereign, by its English short name of 1 January 2000 where Natural Earth's name is a later rename or a long form: Czech Republic, Swaziland, Macedonia, Turkey, Cape Verde, East Timor, Yugoslavia, United States, Tanzania, Bahamas, Micronesia, Hong Kong and Macao (`borders_2000.toml` `[names]`, Unicode CLDR's English forms). The map labels and the inspector read these names. A full pack takes them at its next build and the CI pack at its next regeneration; until then the CI pack still shows Czechia and United States of America. `every_state_has_a_short_name` checks that every state has a name other than its bare code, and that a built pack shows no name taken after 2000.
