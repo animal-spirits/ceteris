@@ -2,13 +2,15 @@
 //! linear Gaussian model whose posterior is known: `x = (theta_1, theta_1 + theta_2) + 0.3 e`,
 //! `theta` uniform on [-3, 3]^2. Away from the box edges the posterior is Gaussian with mean
 //! `(x_1, x_2 - x_1)` and covariance `0.09 [[1, -1], [-1, 2]]`, correlation `-1 / sqrt 2`.
-//! The robust tests add an error of sd 0.4 per summary. Pass numbers were fixed in the SPEC
-//! before the first run.
+//! The robust tests add an error of sd 0.4 per summary; the MMD tests check observations
+//! against the training summaries (#1103). Pass numbers were fixed in the SPEC before the first
+//! run.
 
 use std::sync::OnceLock;
 
 use ceteris_calibrate::inference::Bounds;
 use ceteris_calibrate::inference::design::stream;
+use ceteris_calibrate::inference::mmd::{self, Null};
 use ceteris_calibrate::inference::npe::{self, Config, Npe};
 use ceteris_calibrate::inference::sbc;
 use ceteris_core::rng::Stream;
@@ -208,4 +210,90 @@ fn npe_refuses_bad_settings_and_summaries() {
     };
     let err = npe::train(simulate, &prior(), &cfg).unwrap_err();
     assert!(err.contains("noise"), "{err}");
+}
+
+/// The MMD null of the trained toy.
+fn null() -> &'static Null {
+    static NULL: OnceLock<Null> = OnceLock::new();
+    NULL.get_or_init(|| {
+        let cfg = mmd::Config {
+            samples: 300,
+            seed: 6,
+            ..mmd::Config::default()
+        };
+        trained().null(&cfg).unwrap()
+    })
+}
+
+#[test]
+fn mmd_check_holds_its_size_on_data_from_the_model() {
+    let prior = prior();
+    let flagged: Vec<(usize, f64)> = (0..200u32)
+        .filter_map(|i| {
+            let mut s = stream(7, DRAWS, 1, i);
+            let u: Vec<f64> = (0..2).map(|_| s.uniform()).collect();
+            let x = simulate(&prior.from_unit(&u), &mut s);
+            let check = trained().check(null(), &x).unwrap();
+            check.misspecified().then_some((i as usize, check.p_value))
+        })
+        .collect();
+    assert!(
+        flagged.len() <= 20,
+        "{} of 200 flagged: {flagged:?}",
+        flagged.len()
+    );
+}
+
+#[test]
+fn mmd_check_flags_summaries_the_model_cannot_produce() {
+    for x in [
+        [6.0, 6.0],
+        [-6.0, -6.0],
+        [3.0, -6.0],
+        [-3.0, 6.0],
+        [0.0, 9.0],
+    ] {
+        let check = trained().check(null(), &x).unwrap();
+        assert!(check.misspecified(), "{x:?}: {check:?}");
+    }
+}
+
+#[test]
+fn sample_checked_refuses_flagged_summaries() {
+    let npe = trained();
+    let err = npe
+        .sample_checked(null(), &[6.0, 6.0], 100, &mut stream(8, DRAWS, 0, 0))
+        .unwrap_err();
+    assert!(err.contains("outside"), "{err}");
+    let draws = npe
+        .sample_checked(null(), &[0.5, 0.0], 100, &mut stream(8, DRAWS, 0, 1))
+        .unwrap();
+    assert_eq!(draws.len(), 100);
+}
+
+#[test]
+fn mmd_null_reproduces_across_runs_and_thread_counts() {
+    let cfg = Config {
+        simulations: 400,
+        hidden: vec![8],
+        components: 2,
+        max_epochs: 5,
+        seed: 4,
+        ..Config::default()
+    };
+    let check = mmd::Config {
+        shuffles: 200,
+        samples: 100,
+        seed: 9,
+    };
+    let run = |threads: usize| {
+        on_threads(threads, || {
+            let npe = npe::train(simulate, &prior(), &cfg).unwrap();
+            let null = npe.null(&check).unwrap();
+            (null.digest(), npe.check(&null, &[0.2, -0.4]).unwrap())
+        })
+    };
+    let one = run(1);
+    assert_eq!(one, run(1));
+    assert_eq!(one, run(4));
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: NPE checks an observation against its simulations before drawing (RFC 0464, ADRs 0649 to 0651, #1103)
+
+- `ceteris_calibrate::inference::mmd` tests whether summaries lie outside what the model produces, by the maximum mean discrepancy against simulated summaries (Schmitt et al. 2023, as the `sbi` package ships it). `Npe::null` builds the null once from the training summaries, noise included; `Npe::check` returns the p-value, flagged below `mmd::LEVEL` = 0.05; `Npe::sample_checked` refuses to draw for flagged summaries. On the toy, 8 of 200 observations from the model and all five points it cannot produce are flagged.
+
 ### Fixed: a class distance coefficient the flows do not identify is named, not matched (RFC 0462, ADRs 0644 to 0646, #1211)
 
 - The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the country effects above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified keeps the trial's s_c and is named in the progress (ADR 0645); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.

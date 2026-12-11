@@ -3125,3 +3125,18 @@ sections = "17.1"
 rows = "0646"
 topic = "[In the epsilon class fit a model distance coefficient that is not identified where the fit accepts a value, a class's root or the bracket's top on a missed target, is a named error; a miss on an identified coefficient keeps its message (#1211)](../rfcs/0462-unidentified-distance-coefficients.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "0649"
+topic = "[NPE observations are checked by the biased squared MMD (Gaussian kernel, lower-median bandwidth) against 1000 null draws with a simulation in the observation's place, at most 1000 simulations per statistic, one null per trained network (#1103)](../rfcs/0464-npe-misspecification-check.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0650"
+topic = "[The NPE misspecification check runs against the network's training summaries, Kennedy-O'Hagan noise included, standardised as its inputs are (#1103)](../rfcs/0464-npe-misspecification-check.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0651"
+topic = "[The NPE misspecification check flags p below 0.05, a constant; a flagged observation gets no posterior from sample_checked (#1103)](../rfcs/0464-npe-misspecification-check.md)"
+sections = "15.2"

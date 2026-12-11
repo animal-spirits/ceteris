@@ -449,6 +449,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0460 | [S12 stays off, and the one-year level is filed against theta](0460-s12-off-record.md) | accepted | ADR 0637, ADR 0638, ADR 0639 |
 | 0461 | [The energy wedge on one destination basis](0461-energy-wedge-destination-basis.md) | accepted | ADR 0640, ADR 0641, ADR 0642, ADR 0643 |
 | 0462 | [A class distance coefficient the flows do not identify is named, not matched](0462-unidentified-distance-coefficients.md) | accepted | ADR 0644, ADR 0645, ADR 0646 |
+| 0464 | [Checking an observation against the simulations before trusting NPE](0464-npe-misspecification-check.md) | accepted | ADR 0649, ADR 0650, ADR 0651 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

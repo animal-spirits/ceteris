@@ -233,6 +233,20 @@ correction since the proposal is the prior).
   discrepancy (ADR 0053's robust variant).
 - **Draws.** From the mixture at `x`, mapped back to parameter units; draws outside the prior box
   are rejected, and fewer than 1 in 1000 inside is an error.
+- **Misspecification check** (`mmd`; ADRs 0649 to 0651; #1103). Before posterior draws are used, the observed
+  summaries are tested against the training summaries, noise included, both standardised by the
+  training mean and sd (Schmitt et al. 2023; the `sbi` package's `calc_misspecification_mmd`).
+  The statistic is the biased squared MMD between the one observation and `M` simulations,
+  `1 + mean k(y, y') - 2 mean k(x, y)`, with the Gaussian kernel
+  `k(a, b) = exp(-|a - b|^2 / (2 h^2))` and `h` the lower median of the distances from the
+  observation to the `M` (Garreau et al. 2018). Its null: 1000 draws of the same statistic with
+  a training simulation in the observation's place, each from `M + 1` rows drawn without
+  replacement (stream `MMD`, stage 0, index = draw); the observation is compared with `M` rows
+  from stage 1, index 0. `M` is 1000, or all but one simulation when fewer. One null serves
+  every observation. `p = (1 + #{null >= mmd}) / (1 + 1000)`; `p < 0.05` flags the summaries as
+  outside what the model produces, and `sample_checked` then refuses to draw. A pass does not
+  show the model is right: with one observation the test has little power against small
+  discrepancies (Schmitt et al. 2023), which the Kennedy-O'Hagan noise covers.
 
 ## Hindcast protocol (Branches D and G)
 
@@ -375,6 +389,21 @@ sqrt 2)`, correlation `-1 / sqrt 2` away from the edges. Training: 5000 simulati
 - `discrepancy_noise_restores_calibration_under_misspecification`: data from the toy plus an
   unmodelled N(0, 0.4^2) error per summary, `R = 300`, `L = 99`, `B = 20`. NPE with `noise` 0.4:
   p at least 0.01 in each coordinate. NPE without it: p below 1e-3 in each coordinate.
+
+MMD check (#1103), on the trained toy, null of 1000 draws with `M = 300`, seed 6:
+
+- `mmd_check_holds_its_size_on_data_from_the_model`: 200 observations simulated from the
+  prior; at most 20 flagged (the level 0.05 expects 10; P(more than 20) is about 0.001).
+- `mmd_check_flags_summaries_the_model_cannot_produce`: (6, 6), (-6, -6), (3, -6), (-3, 6)
+  and (0, 9), each at least 3 (10 noise sd) from any noise-free summary of the box; every one
+  flagged.
+- `sample_checked_refuses_flagged_summaries`: an error at (6, 6), 100 draws at (0.5, 0).
+- `mmd_null_reproduces_across_runs_and_thread_counts`: null digest equal on 1 and 4 threads.
+- `mmd` unit tests: the statistic equals its kernel sums by hand within 1e-15; too few rows,
+  tied rows and bad observations are refused.
+
+First run (2026-12-11): 8 of 200 model observations flagged (4 percent, smallest p 0.008); the
+five impossible points flagged with p 0.001 to 0.002, squared MMD 0.63 to 0.69.
 
 First run (2026-11-30): training stopped at epoch 160, best 139. Mean errors 0.02 to 0.20
 posterior sd (largest at (-1.5, 0.5)), sd ratios 0.91 to 1.06, correlations -0.69 to -0.74; SBC
