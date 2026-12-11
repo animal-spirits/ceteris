@@ -3,7 +3,8 @@
 Labels on issues hold the order of work. The `Ceteris` project board in the animal-spirits org (the
 repository's Projects tab) shows them; `scripts/board_sync.py`, run by `.github/workflows/board.yml`
 on every issue and PR event and nightly, keeps it in step. Edit labels, never the board: the next
-sync overwrites board edits.
+sync overwrites board edits. Until that workflow and its token are installed from the Mac
+(#1229), the board changes only when someone runs the sync by hand; the labels stay current.
 
 ## Labels
 
@@ -33,26 +34,34 @@ view draws them. Re-estimate when a date is more than a week off.
 
 ## Rules for queue sessions
 
-1. Take the Ready issue with the highest priority. Ties go to the earliest open milestone (lowest
-   milestone number), then to the lowest issue number. Never invent an order.
+1. Milestone work first (Antonio, 2026-12-11). Take the Ready issue in the earliest open milestone
+   (lowest milestone number), highest priority first within it, then the lowest issue number.
+   P0s and issues that block main CI come first, whatever their milestone. Issues outside the
+   current milestone, such as audits, fuzz findings, gaps and research radar, wait until it is
+   empty; then take the next milestone's issues. Finish your own open PRs before claiming new
+   work. Never invent an order.
 2. Claim it: add `status:in-progress` before the first commit.
 3. Stuck: add one `blocked:*` label, remove `status:in-progress`, comment one line with the
    reason, and take the next item. Remove the `blocked:*` label when the block clears.
 4. File every new issue with a priority label (P2 unless the work says otherwise).
 5. Priorities change only on Antonio's word, his own or relayed with his message. Record it in a
    comment on the issue with the date.
+6. Don't start audit sweeps, gap hunts or research-radar filing to fill idle time. File new
+   issues only for real bugs of medium severity or higher found while working.
 
 The queue files kept outside the repository until 2026-12-11 are history; this page replaces them.
 
 ## Next item
 
+Prints the first five Ready issues in queue order: P0s, then by milestone, priority (no label
+counts as P2) and number.
+
 ```
-for p in P0 P1 P2 none P3; do
-  f="label:priority:$p"
-  [ "$p" = none ] && f="-label:priority:P0 -label:priority:P1 -label:priority:P2 -label:priority:P3"
-  gh api -X GET search/issues -f per_page=100 -f q="repo:animal-spirits/ceteris is:issue is:open $f \
--label:status:in-progress -label:blocked:needs-mac -label:blocked:freeze -label:blocked:github \
--label:blocked:full-pack -label:blocked:antonio -label:blocked:other" \
-    --jq '.items | sort_by(.milestone.number // 999, .number) | .[:5][] | "\(.number) \(.milestone.title) \(.title)"'
-done
+gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:animal-spirits/ceteris is:issue is:open \
+-label:status:in-progress" \
+  --jq '.items[] | select(all(.labels[].name; startswith("blocked:") | not))
+    | ([.labels[].name | select(startswith("priority:P")) | ltrimstr("priority:P")
+      | tonumber? | select(. <= 3)] | min // 2) as $p
+    | "\(if $p == 0 then 0 else 1 end)\t\(.milestone.number // 999)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
+  sort -n -k1,1 -k2,2 -k3,3 -k4,4 | head -5 | cut -f5-
 ```
