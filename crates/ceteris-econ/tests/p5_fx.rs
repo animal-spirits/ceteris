@@ -57,28 +57,42 @@ fn uip_holds_exactly_without_risk_bearing_cost() {
     let mut w = with_rates(world(0.0), [0.06, 0.0, 0.024, 0.0]);
     sell(&mut w, 1, 5_000_000_000);
     fx::step(&mut w);
-    let want = (1.0 + 0.002) / (1.0 + 0.005);
+    // e is numeraire per unit of c: the higher rate on currency 1 (0.5% a month against the
+    // numeraire's 0.2%) is paid for by an expected depreciation, so it trades above its expectation
+    let want = (1.0 + 0.005) / (1.0 + 0.002);
     assert_eq!(e(&w)[1], want);
     assert_eq!(e(&w)[0], 1.0);
-    assert_eq!(e(&w)[2], 1.002);
+    assert_eq!(e(&w)[2], 1.0 / 1.002);
 }
 
 #[test]
 fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
-    // under the anchoring expectation of D3 a higher own rate lowers e on impact
-    let path = |i_c: f64| {
-        let mut w = with_rates(world(0.0), [i_c, 0.0, 0.024, 0.0]);
+    // ADR 0228: a rise appreciates on impact, then the rate depreciates along the differential.
+    // `rise` months at the higher own rate, then back to the numeraire's rate.
+    let path = |i_c: f64, rise: usize| {
+        let mut w = with_rates(world(0.0), [0.024, 0.0, 0.024, 0.0]);
         (0..6)
-            .map(|_| {
+            .map(|t| {
+                if t < rise {
+                    w.monetary.as_mut().expect("m").rates[0] = i_c;
+                } else {
+                    w.monetary.as_mut().expect("m").rates[0] = 0.024;
+                }
                 fx::step(&mut w);
                 e(&w)[1]
             })
             .collect::<Vec<_>>()
     };
-    let (low, high) = (path(0.03), path(0.06));
-    assert!(high[0] < low[0]);
-    assert!(high.windows(2).all(|p| p[1] < p[0]), "{high:?}");
-    assert!(low[0] < 1.0);
+    let (low, high) = (path(0.03, 1), path(0.06, 1));
+    assert!(high[0] > low[0] && low[0] > 1.0, "{low:?} {high:?}");
+    // the expectation sits below the impact rate by the differential, so the rate falls back
+    assert!(high[1] < high[0], "{high:?}");
+    assert!(
+        high[1..].iter().all(|&e| e > 1.0 && e <= high[1]),
+        "{high:?}"
+    );
+    // at equal rates nothing moves
+    assert!(path(0.024, 6).iter().all(|&e| e == 1.0));
 }
 
 #[test]
