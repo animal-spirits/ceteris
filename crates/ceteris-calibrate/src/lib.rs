@@ -9,6 +9,7 @@ pub mod balance;
 pub mod benchmark;
 pub mod block;
 pub mod border;
+pub mod compare;
 pub mod comparison;
 pub mod costs;
 pub mod dta;

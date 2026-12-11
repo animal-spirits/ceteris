@@ -12,6 +12,7 @@ use ceteris_app::camera::Camera;
 use ceteris_app::chunks::Chunks;
 use ceteris_app::clock::{self, Clock};
 use ceteris_app::commands::{self, Command};
+use ceteris_app::comparison;
 use ceteris_app::credits::pack_credits;
 use ceteris_app::diffmap::{self, Cell};
 use ceteris_app::econ::{self, View};
@@ -526,6 +527,10 @@ struct State {
     why: Job<why::Request, why::Why>,
     why_requested: Option<why::Request>,
     why_result: Option<why::Why>,
+    /// The equilibrium comparison's job, its last request and newest result (#1147).
+    comparison: Job<comparison::Request, comparison::Comparison>,
+    comparison_requested: Option<comparison::Request>,
+    comparison_result: Option<comparison::Comparison>,
     requested: Option<Request>,
     diff: Option<effects::Diff>,
 }
@@ -774,6 +779,7 @@ impl State {
         self.show_branches(app);
         self.show_difference(app);
         self.show_why_result(app);
+        self.show_comparison_result(app);
         let mut changed = self.pull(app);
         let mut crossed = self.clock.advance(seconds, self.next.is_some());
         if self.stepping && self.next.is_some() {
@@ -851,6 +857,7 @@ impl State {
         let moved = self.pairing != pairing || self.cursor != cursor;
         self.pairing = pairing;
         self.cursor = cursor;
+        self.show_comparison(app);
         if moved && self.difference(app).is_some() {
             self.paint(app);
         }
@@ -991,6 +998,65 @@ impl State {
         }
         app.set_why_note(note.into());
         app.set_why_lines(model(lines));
+    }
+
+    /// The comparison request for the current branch at the branch cursor, when the branch
+    /// sets one tariff of its own against its parent.
+    fn comparison_request(&self) -> Option<comparison::Request> {
+        let pairing = self.pairing.clone()?;
+        comparison::available(&pairing).then(|| comparison::Request {
+            pairing,
+            ticks: self.cursor,
+            pack: Some(self.build.pack.clone()),
+        })
+    }
+
+    /// The equilibrium comparison in the branches panel: an offer to compare, the job running,
+    /// or each outcome's verdicts. A result stands while the branch and its parent are the
+    /// same: the cursor only moves the gap at the last tick, which the panel does not show.
+    fn show_comparison(&self, app: &AppWindow) {
+        let request = self.comparison_request();
+        app.set_can_compare(request.is_some());
+        let (mut note, mut lines) = (String::new(), Vec::new());
+        if let Some(r) = &request {
+            let same = |q: &comparison::Request| q.pairing == r.pairing;
+            if let Some(c) = self.comparison_result.as_ref().filter(|c| same(&c.request)) {
+                let (n, l) = comparison::panel(&c.rows, r.pairing.seeds.len());
+                note = n;
+                lines = l
+                    .into_iter()
+                    .map(|l| ComparisonLine {
+                        outcome: l.outcome.into(),
+                        graded: l.graded.into(),
+                        ten_year: l.ten_year.into(),
+                        flagged: l.flagged,
+                    })
+                    .collect();
+            } else if self.comparison_requested.as_ref().is_some_and(same) {
+                note = tr(
+                    "comparison-running",
+                    &[("members", &r.pairing.seeds.len().to_string())],
+                );
+            }
+        }
+        app.set_comparison_note(note.into());
+        app.set_comparison_lines(model(lines));
+    }
+
+    /// Shows the comparison job's newest result.
+    fn show_comparison_result(&mut self, app: &AppWindow) {
+        match self.comparison.latest() {
+            None => {}
+            Some(Ok(c)) => {
+                self.comparison_result = Some(c);
+                self.show_comparison(app);
+            }
+            Some(Err(e)) => {
+                app.set_error(tr("comparison-failed", &[("error", &e)]).into());
+                self.comparison_requested = None;
+                self.show_comparison(app);
+            }
+        }
     }
 
     /// Shows the why job's newest result.
@@ -1360,7 +1426,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || econ.get_or_init(|| inputs(&pack)).clone()
     };
     let effects = Job::spawn(load.clone(), effects::run, waker(&app));
-    let why = Job::spawn(load, why::run, waker(&app));
+    let why = Job::spawn(load.clone(), why::run, waker(&app));
+    let comparison = Job::spawn(load, comparison::run, waker(&app));
     let runner = Runner::spawn(
         4,
         {
@@ -1468,6 +1535,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         why,
         why_requested: None,
         why_result: None,
+        comparison,
+        comparison_requested: None,
+        comparison_result: None,
     }));
     let saved_scale = state.borrow().settings.as_ref().map(Settings::ui_scale);
     match saved_scale {
@@ -1541,6 +1611,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.why.send(r.clone());
             s.why_requested = Some(r);
             s.show_why(&app);
+        }
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_compare(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut s = s.borrow_mut();
+        if let Some(r) = s.comparison_request() {
+            s.comparison.send(r.clone());
+            s.comparison_requested = Some(r);
+            s.show_comparison(&app);
         }
     });
 

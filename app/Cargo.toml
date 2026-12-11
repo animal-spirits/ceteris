@@ -14,6 +14,7 @@ publish = false
 # Pinned together: `unstable-wgpu-30` can change in Slint minor releases (ADR 0088).
 slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg-wgpu", "unstable-wgpu-30", "accessibility"] }
 
+ceteris-calibrate = { path = "../crates/ceteris-calibrate" }
 ceteris-core = { path = "../crates/ceteris-core" }
 ceteris-econ = { path = "../crates/ceteris-econ" }
 ceteris-geo = { path = "../crates/ceteris-geo" }

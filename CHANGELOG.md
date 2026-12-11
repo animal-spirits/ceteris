@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the app compares a tariff branch with the equilibrium model (ADRs 0584, 0608, #1147)
+
+- The Branches panel offers "Compare this branch" for a branch that sets one tariff of its own against its parent. The comparison runs in the background through the code `ceteris explain --reference` runs (`ceteris_calibrate::compare`), and the panel shows each outcome's verdict at the graded horizon (agrees, or flagged in the accent colour), the graded date and whether the cap was reached unsettled, and the verdict at the ten-year mark, "still adjusting" where ADR 0608 puts it. Its verdicts are the `reference_comparison` rows of the same run; there is no headline score. The CLI's printed lines and tables are byte-identical to before.
+
 ### Fixed: a `trade.theta_scale` edit must be finite and positive (#1170)
 
 - The edit path refuses a `trade.theta_scale` (P150) edit, set or multiply, whose result is not finite and above 0, with `OutOfRange`, as it refuses a negative `trade.border_nu.<good>`. The dark distance cost divides epsilon by the scaled theta (#1154), so a scale of 0 gave a NaN crossing loss. Ensemble draws go through the same check. Runs at valid scales do not change.

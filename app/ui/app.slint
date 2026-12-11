@@ -62,6 +62,15 @@ export struct WhyLine {
     uncertain: bool,
 }
 
+// One outcome of the equilibrium comparison (ADRs 0584, 0608): its verdict at the graded
+// horizon and at the ten-year mark.
+export struct ComparisonLine {
+    outcome: string,
+    graded: string,
+    ten-year: string,
+    flagged: bool,
+}
+
 export struct BranchRow {
     id: string,
     label: string,
@@ -486,7 +495,12 @@ component Branches inherits Panel {
     in property <int> cursor;
     in property <string> hash;
     in property <string> error;
+    // The current branch sets one tariff of its own against its parent.
+    in property <bool> can-compare;
+    in property <string> comparison-note;
+    in property <[ComparisonLine]> comparison-lines;
     callback command(string);
+    callback compare();
     callback close();
     callback done();
     VerticalLayout {
@@ -629,6 +643,51 @@ component Branches inherits Panel {
                     color: Tokens.ink;
                     opacity: Tokens.muted;
                 }
+                if root.can-compare: VerticalLayout {
+                    padding-top: Tokens.pad;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        Text {
+                            text: Strings.comparison;
+                            color: Tokens.ink;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        if root.comparison-lines.length == 0: Action {
+                            text: Strings.comparison-run;
+                            clicked => { root.compare(); }
+                        }
+                    }
+                    if root.comparison-note != "": Text {
+                        text: root.comparison-note;
+                        color: Tokens.ink;
+                        opacity: Tokens.muted;
+                        wrap: word-wrap;
+                    }
+                    for line in root.comparison-lines: VerticalLayout {
+                        padding-top: 2px;
+                        HorizontalLayout {
+                            spacing: Tokens.pad;
+                            Text {
+                                text: line.outcome;
+                                color: Tokens.ink;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: line.graded;
+                                color: line.flagged ? Tokens.edit : Tokens.ink;
+                                font-weight: line.flagged ? 600 : 400;
+                                horizontal-alignment: right;
+                            }
+                        }
+                        Text {
+                            text: line.ten-year;
+                            color: Tokens.ink;
+                            opacity: Tokens.muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
             }
         }
     }
@@ -684,6 +743,10 @@ export component AppWindow inherits Window {
     in property <string> branch-hash;
     in property <string> branch-error;
     callback branch-command(string);
+    in property <bool> can-compare;
+    in property <string> comparison-note;
+    in property <[ComparisonLine]> comparison-lines;
+    callback compare();
     in-out property <bool> pedia-open;
     in property <string> pedia-title;
     in property <string> pedia-body;
@@ -1083,7 +1146,11 @@ export component AppWindow inherits Window {
         cursor: root.branch-cursor;
         hash: root.branch-hash;
         error: root.branch-error;
+        can-compare: root.can-compare;
+        comparison-note: root.comparison-note;
+        comparison-lines: root.comparison-lines;
         command(line) => { root.branch-command(line); }
+        compare => { root.compare(); }
         close => { root.branches-open = false; }
         done => { keys.focus(); }
     }
