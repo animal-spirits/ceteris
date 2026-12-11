@@ -30,6 +30,8 @@ const READ_SCOPE: i64 = -32002;
 const NO_TABLE: i64 = -32003;
 const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_UNAUTHENTICATED_LINE: u64 = 64 * 1024;
+/// How often a waiting subscriber checks whether its client has gone.
+const SUBSCRIBER_POLL: Duration = Duration::from_millis(500);
 
 // Recompute the remaining budget for each socket operation: a fixed read timeout would
 // restart after every successful read, even if a client has yet to finish a single line.
@@ -49,6 +51,22 @@ impl Connection {
                 Ok(remaining)
             })
             .transpose()
+    }
+
+    /// Whether the client has closed its end. A subscribed connection takes no further
+    /// requests, so anything it sends is read and dropped.
+    fn closed(&mut self) -> io::Result<bool> {
+        self.socket.set_nonblocking(true)?;
+        let mut scratch = [0u8; 512];
+        let closed = match self.socket.read(&mut scratch) {
+            Ok(0) => Ok(true),
+            Ok(_) => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(false),
+            Err(e) => Err(e),
+        };
+        self.socket.set_nonblocking(false)?;
+        closed
     }
 
     fn authenticated(&mut self) -> io::Result<()> {
@@ -123,14 +141,26 @@ impl Server {
         self.ticks.1.notify_all();
     }
 
-    /// Writes each announced tick above `seen` to `out` until the write fails.
-    fn stream_ticks(&self, out: &mut impl Write, mut seen: Option<u64>) -> io::Result<()> {
-        let mut now = self.ticks.0.lock().unwrap();
+    /// Writes each announced tick above `seen` to `out` until the write fails or the client
+    /// closes the connection; between ticks the wait wakes every `SUBSCRIBER_POLL` to check.
+    fn stream_ticks(&self, out: &mut Connection, mut seen: Option<u64>) -> io::Result<()> {
         loop {
-            while *now == seen {
-                now = self.ticks.1.wait(now).unwrap();
+            {
+                let mut now = self.ticks.0.lock().unwrap();
+                while *now == seen {
+                    let (guard, wait) = self.ticks.1.wait_timeout(now, SUBSCRIBER_POLL).unwrap();
+                    now = guard;
+                    if wait.timed_out() && *now == seen {
+                        drop(now);
+                        if out.closed()? {
+                            return Ok(());
+                        }
+                        now = self.ticks.0.lock().unwrap();
+                    }
+                }
+                seen = *now;
             }
-            seen = *now;
+            // Written without the lock, so a slow client does not hold up `publish`.
             writeln!(out, "{}", json!({"event": "tick", "tick": seen}))?;
             out.flush()?;
         }
@@ -307,6 +337,35 @@ mod tests {
             reader.read_line(&mut line).unwrap();
             assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["tick"], t);
         }
+    }
+
+    #[test]
+    fn a_subscriber_that_disconnects_ends_its_handler_without_a_tick() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        let server = Arc::new(Server::new("secret".into(), scenario(), PathBuf::new()));
+        let s = Arc::clone(&server);
+        let (done, finished) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let r = s.serve(socket);
+            done.send(r.is_ok()).unwrap();
+        });
+        writeln!(
+            client,
+            r#"{{"id":1,"token":"secret","method":"tick.subscribe"}}"#
+        )
+        .unwrap();
+        let mut reader = BufReader::new(client);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert!(line.contains("subscribed"));
+        drop(reader);
+        assert!(
+            finished
+                .recv_timeout(SUBSCRIBER_POLL * 10)
+                .expect("the handler ends once its client has gone")
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! calibrated pack (`CETERIS_PACK`, default `data/packs/2000`; the fixture without one), one
 //! live run to 2150 and an ensemble to 2050, against the budgets of 20 GB and 50 GB.
 //!
-//!   cargo run --release -p ceteris-econ --example disk_bench -- [members] [scratch dir]
+//!   cargo run --release -p ceteris-econ --example disk_bench -- [members] [parent folder]
 //!
 //! The history tier is projected from one dense market table row set: monthly for the window,
 //! annual before (the dense table is what retention thins).
@@ -75,7 +75,14 @@ fn run(
 fn main() {
     let mut args = std::env::args().skip(1);
     let members: u64 = args.next().map_or(32, |a| a.parse().expect("members"));
-    let scratch = args.next().map_or_else(std::env::temp_dir, PathBuf::from);
+    let parent = args.next().map_or_else(std::env::temp_dir, PathBuf::from);
+    // A new private folder per run, removed at the end: nothing another user prepared under a
+    // shared parent is reused.
+    let scratch = tempfile::Builder::new()
+        .prefix("ceteris-disk-bench-")
+        .tempdir_in(&parent)
+        .expect("scratch folder");
+    let scratch = scratch.path();
     let inputs = Arc::new(inputs());
     let r = Retention::default();
 

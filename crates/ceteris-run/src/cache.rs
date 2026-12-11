@@ -18,9 +18,55 @@ pub fn default_root() -> PathBuf {
         (true, Some(h), _) => h.join("Library/Caches/Ceteris"),
         (_, _, Some(x)) => x.join("ceteris"),
         (_, Some(h), _) => h.join(".cache/ceteris"),
-        _ => std::env::temp_dir().join("ceteris-cache"),
+        _ => private_temp("ceteris-cache"),
     };
     base.join("branches")
+}
+
+/// `name` under the shared temporary folder, made per user (with the user id on Unix), for when
+/// the platform names no folder of the user's own.
+pub fn private_temp(name: &str) -> PathBuf {
+    #[cfg(unix)]
+    let name = format!("{name}-{}", rustix::process::geteuid().as_raw());
+    std::env::temp_dir().join(name)
+}
+
+/// Checks that only this user (or the system) can change `dir` and the folders above it, so
+/// no one else can swap a folder on the path between a check and a write or delete there. A
+/// folder others may write is accepted only when it is the system's and sticky, as `/tmp` is;
+/// a group-writable one only when the group is the user's own. Not checked off Unix.
+pub fn check_private(dir: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let me = rustix::process::geteuid().as_raw();
+        let group = rustix::process::getegid().as_raw();
+        let real = dir
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        for at in real.ancestors() {
+            let m = fs::symlink_metadata(at).map_err(|e| format!("{}: {e}", at.display()))?;
+            let (owner, mode) = (m.uid(), m.mode());
+            let others_write = mode & 0o002 != 0;
+            let group_write = mode & 0o020 != 0 && m.gid() != group;
+            let sticky_system = owner == 0 && mode & 0o1000 != 0;
+            if owner != me && owner != 0 {
+                return Err(format!(
+                    "{} belongs to another user; not used",
+                    at.display()
+                ));
+            }
+            if (others_write || group_write) && !sticky_system {
+                return Err(format!(
+                    "{} can be changed by other users; not used",
+                    at.display()
+                ));
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 /// The store of `engine` under `root`.
@@ -93,13 +139,20 @@ pub fn remove(cache: &Cache, current: &str) -> Result<u64, String> {
     if cache.engine == current {
         return Err(format!("{shown} is this build's cache"));
     }
-    if engine_of(&cache.dir).as_deref() != Some(cache.engine.as_str()) {
+    // The stamp check and the delete name the same folder only while no one else can replace
+    // a folder on its path, so that is checked first, on the resolved path both then use.
+    check_private(&cache.dir)?;
+    let dir = cache
+        .dir
+        .canonicalize()
+        .map_err(|e| format!("{shown}: {e}"))?;
+    if engine_of(&dir).as_deref() != Some(cache.engine.as_str()) {
         return Err(format!(
             "{shown} is no longer the cache of {}",
             cache.engine
         ));
     }
-    fs::remove_dir_all(&cache.dir).map_err(|e| format!("{shown}: {e}"))?;
+    fs::remove_dir_all(&dir).map_err(|e| format!("{shown}: {e}"))?;
     Ok(cache.bytes)
 }
 
@@ -142,5 +195,22 @@ mod tests {
         assert!(remove(&moved, "new").is_err());
         assert_eq!(remove(old, "new").unwrap(), old.bytes);
         assert!(!old.dir.exists() && new.dir.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_refuses_a_cache_under_a_folder_others_can_change() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("branches");
+        store(&root, "old", 10);
+        let old = &list(&root).unwrap()[0];
+        let mode = |m| fs::set_permissions(&root, fs::Permissions::from_mode(m)).unwrap();
+        mode(0o777);
+        assert!(remove(old, "new").unwrap_err().contains("other users"));
+        assert!(old.dir.exists());
+        mode(0o755);
+        check_private(&root).unwrap();
+        assert_eq!(remove(old, "new").unwrap(), old.bytes);
     }
 }

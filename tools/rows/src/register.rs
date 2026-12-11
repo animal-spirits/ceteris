@@ -107,18 +107,29 @@ pub fn parse(text: &str) -> (Vec<Param>, Vec<String>) {
     (params, errors)
 }
 
+/// Most codes the line of codes without a row may list, ranges included.
+pub const MAX_WITHOUT: usize = 10_000;
+
 /// Codes the register lists as having no row ("P60 to P63, P65").
-pub fn without(text: &str) -> BTreeSet<u32> {
+pub fn without(text: &str) -> Result<BTreeSet<u32>, String> {
     let Some(line) = text.lines().find(|l| l.starts_with(WITHOUT)) else {
-        return BTreeSet::new();
+        return Ok(BTreeSet::new());
+    };
+    let too_many = || format!("{REGISTER}: {WITHOUT} lists more than {MAX_WITHOUT} codes");
+    let number = |s: &str| {
+        s.parse::<u32>()
+            .map_err(|_| format!("{REGISTER}: {WITHOUT} names P{s}, past any code"))
     };
     let mut out = BTreeSet::new();
     for c in LISTED.captures_iter(line) {
-        let a: u32 = c[1].parse().unwrap();
-        let b = c.get(2).map_or(a, |m| m.as_str().parse().unwrap());
+        let a = number(&c[1])?;
+        let b = c.get(2).map_or(Ok(a), |m| number(m.as_str()))?;
+        if a <= b && u64::from(b - a) + 1 > (MAX_WITHOUT - out.len()) as u64 {
+            return Err(too_many());
+        }
         out.extend(a..=b);
     }
-    out
+    Ok(out)
 }
 
 /// Code numbers of two or more digits mentioned in `text` (phases are P0 to P10, unpadded).
@@ -146,7 +157,10 @@ pub fn totals(params: &[Param]) -> BTreeMap<&str, u32> {
 pub fn check(text: &str, mentioned: &BTreeSet<u32>) -> Vec<String> {
     let (params, mut errors) = parse(text);
     let rows: BTreeSet<u32> = params.iter().map(|p| p.number).collect();
-    let none = without(text);
+    let none = without(text).unwrap_or_else(|e| {
+        errors.push(e);
+        BTreeSet::new()
+    });
     for n in rows.intersection(&none) {
         errors.push(format!(
             "{REGISTER}: P{n:02} has a row and is listed without one"
@@ -225,7 +239,23 @@ mod tests {
         assert_eq!(p[2].code, "P03a");
         assert_eq!(free_dof(&p, "1.0"), 11);
         assert_eq!(totals(&p)["2.0"], 4);
-        assert_eq!(without(&doc(ROWS, "")), BTreeSet::from([60, 61, 62, 65]));
+        assert_eq!(
+            without(&doc(ROWS, "")).unwrap(),
+            BTreeSet::from([60, 61, 62, 65])
+        );
+    }
+
+    #[test]
+    fn an_oversized_list_of_codes_without_a_row_is_an_error() {
+        let huge = format!("{HEAD}{ROWS}\n{WITHOUT} P1 to P4294967295.\n");
+        assert!(without(&huge).unwrap_err().contains("more than"));
+        let past = format!("{HEAD}{ROWS}\n{WITHOUT} P99999999999.\n");
+        assert!(without(&past).is_err());
+        assert!(
+            check(&huge, &BTreeSet::new())
+                .iter()
+                .any(|e| e.contains("more than"))
+        );
     }
 
     #[test]

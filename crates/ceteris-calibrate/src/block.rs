@@ -1030,6 +1030,29 @@ mod tests {
         assert!(b.spectral_radius((s + 2.0 / 4096.0) / SHARE, 1.0) > 1.0 + TOLERANCE);
     }
 
+    /// The radius screen (#1090) decides as the power measurement does, on the coupled pair and
+    /// a single market over scales either side of their edges, and decides a share of them alone.
+    #[test]
+    fn the_radius_screen_decides_as_the_power_measurement() {
+        let limit = 1.0 + TOLERANCE;
+        let mut screened = 0;
+        for b in [coupled(), market(10.0, 6.0)] {
+            for eta in [0.3, 1.0] {
+                for k in 1..=60 {
+                    let s = k as f64 * 0.05;
+                    let power = b.spectral_radius(s, eta) <= limit;
+                    assert_eq!(b.stable_at(s, eta), power, "scale {s}, eta {eta}");
+                    if b.ritz_at(s, eta, 0.0)
+                        .is_some_and(|r| r <= limit - ceteris_econ::block::SCREEN_BELOW)
+                    {
+                        screened += 1;
+                    }
+                }
+            }
+        }
+        assert!(screened > 0);
+    }
+
     /// Without coupling a pair keeps its gains.
     #[test]
     fn uncoupled_pair_keeps_its_gains() {

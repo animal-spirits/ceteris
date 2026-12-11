@@ -45,8 +45,14 @@ impl Session {
         run: Option<(Make, Workbench<EconWorld>)>,
         read_only: Option<String>,
     ) -> Self {
+        // The callers refuse a scenario with no branch; were one to get here, every branch
+        // lookup names the empty id as unknown instead of the session panicking.
         Self {
-            branch: scenario.branches[0].id.clone(),
+            branch: scenario
+                .branches
+                .first()
+                .map(|b| b.id.clone())
+                .unwrap_or_default(),
             scenario,
             run,
             read_only,
@@ -255,6 +261,15 @@ mod tests {
             apply,
             store,
         )
+    }
+
+    #[test]
+    fn a_scenario_with_no_branch_opens_without_a_panic() {
+        let mut empty = scenario();
+        empty.branches.clear();
+        let s = Session::read_only(empty, "another build".into());
+        assert_eq!(s.branch(), "");
+        assert!(s.rows().is_empty());
     }
 
     #[test]

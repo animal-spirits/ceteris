@@ -856,8 +856,16 @@ calibration stops on it (B9 review; it kept the smallest, 2^-12, at which it is 
 spectral radius, measured as the growth rate of its iterates over the second half of 4,000
 ticks from a fixed start vector, is at most 1 + 2e-3 (P157: a market at its own cap has radius 1
 there; on the fixture's blocks the measurement is within 5.4e-4 of the Gelfand limit
-||M^k||^(1/k) at k = 2^40, `block_radius_matches_the_matrix_powers`). ITERATIONS and BISECTIONS
-are numerical constants of the measurement; the tolerance decides which blocks are capped, so
+||M^k||^(1/k) at k = 2^40, `block_radius_matches_the_matrix_powers`). Each decision is screened
+first (ADR 0612): the largest Ritz value of 60 Arnoldi steps of the map from the same start vector
+(modified Gram-Schmidt applied twice, stopping where a new vector's norm is below 1e-12, the start's
+Krylov space then invariant; the Hessenberg matrix's eigenvalues by shifted QR) decides the map
+stable where it is at most 1 + 2e-3 - 0.015, and every other map is measured. Ritz values of a
+non-normal map can lie outside its spectrum, so the screen calls no map unstable; on eight
+CI-pack members it decided every traced pass as the measurement does, and the stored limits are
+unchanged
+(`the_radius_screen_decides_as_the_power_measurement`). ITERATIONS, BISECTIONS, the screen's
+steps and its band are numerical constants of the measurement; the tolerance decides which blocks are capped, so
 it is registered. The calibration checks every capped block's map stable at its gains
 b kappa_cell by the same criterion (radius at most 1 + 2e-3) and stops otherwise.
 

@@ -42,6 +42,10 @@ pub fn fmt_id(id: Id) -> String {
     format!("{id:04}")
 }
 
+/// Most ids one `parse_ids` text may expand to, ranges included; the registry's numbers are
+/// four digits, so no real entry comes near it.
+pub const MAX_IDS: usize = 10_000;
+
 /// Parses "0001", "0001, 0003" and "0001 to 0009" (and mixes of them).
 pub fn parse_ids(text: &str) -> Result<Vec<Id>, String> {
     let mut ids = Vec::new();
@@ -57,9 +61,15 @@ pub fn parse_ids(text: &str) -> Result<Vec<Id>, String> {
                 if a > b {
                     return Err(format!("range {part:?} runs backwards"));
                 }
+                if u64::from(b - a) + 1 > (MAX_IDS - ids.len()) as u64 {
+                    return Err(format!("{text:?} names more than {MAX_IDS} ids"));
+                }
                 ids.extend(a..=b);
             }
             None => ids.push(one(part)?),
+        }
+        if ids.len() > MAX_IDS {
+            return Err(format!("{text:?} names more than {MAX_IDS} ids"));
         }
     }
     Ok(ids)
@@ -373,13 +383,18 @@ pub fn md_files(root: &Path, dir: &str) -> Vec<String> {
     out
 }
 
+/// The test sources under `dir`. A link to a folder is not followed, so links cannot make the
+/// walk visit a folder twice.
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(read) = fs::read_dir(dir) else { return };
-    let mut items: Vec<_> = read.flatten().map(|e| e.path()).collect();
+    let mut items: Vec<_> = read
+        .flatten()
+        .map(|e| (e.path(), e.file_type().is_ok_and(|t| t.is_dir())))
+        .collect();
     items.sort();
-    for p in items {
+    for (p, is_dir) in items {
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if p.is_dir() {
+        if is_dir {
             if name != "target" && !name.starts_with('.') {
                 rs_files(&p, out);
             }
@@ -636,6 +651,9 @@ mod tests {
         );
         assert_eq!(parse_ids("0001, 0004 to 0005").unwrap(), vec![1, 4, 5]);
         assert!(parse_ids("0005 to 0001").is_err());
+        assert!(parse_ids("0000 to 4294967295").is_err());
+        assert!(parse_ids("0001 to 9000, 0001 to 9000").is_err());
+        assert_eq!(parse_ids("0001 to 9999").unwrap().len(), 9999);
         assert!(parse_ids("R1").is_err());
     }
 
