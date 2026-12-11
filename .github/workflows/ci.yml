@@ -55,7 +55,9 @@ jobs:
               code=true; break
             fi
             [ "${f#*/}" = "$f" ] && continue
-            refs="$(git grep -nF -e "$f" -- crates app tests tools ':!tools/rows' || true)"
+            # git grep exits 1 for no match; any other failure fails this job, so the heavy jobs run.
+            rc=0; refs="$(git grep -nF -e "$f" -- crates app tests tools ':!tools/rows')" || rc=$?
+            [ "$rc" -le 1 ] || exit "$rc"
             if [ -n "$refs" ] && grep -qvE '^[^:]+:[0-9]+:[[:space:]]*(//|#)' <<< "$refs"; then
               echo "$f is read by code:"; echo "$refs"
               code=true; break
