@@ -98,17 +98,25 @@ fn pages_under(root: &Path, rel: &str, out: &mut Vec<(String, String)>) -> Resul
     let mut items: Vec<_> = fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .flatten()
-        .map(|e| e.path())
+        .map(|e| (e.path(), e.file_type()))
         .collect();
-    items.sort();
-    for p in items {
+    items.sort_by(|a, b| a.0.cmp(&b.0));
+    for (p, kind) in items {
+        let kind = kind.map_err(|e| format!("{}: {e}", p.display()))?;
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let path = if rel.is_empty() {
             name.to_string()
         } else {
             format!("{rel}/{name}")
         };
-        if p.is_dir() {
+        // A link is not followed: links to folders could make the walk read a folder many times.
+        if kind.is_symlink() && p.is_dir() {
+            return Err(format!(
+                "{}: a link to a folder in the book is not followed; move the pages in",
+                p.display()
+            ));
+        }
+        if kind.is_dir() {
             pages_under(root, &path, out)?;
         } else if name.ends_with(".md") {
             let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -133,6 +141,19 @@ mod tests {
             .iter()
             .map(|(p, t)| (p.to_string(), t.to_string()))
             .collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_folder_in_the_book_is_an_error() {
+        let root = tempfile::tempdir().unwrap();
+        let src = root.path().join(BOOK_SRC);
+        fs::create_dir_all(src.join("dev")).unwrap();
+        fs::write(src.join("dev/page.md"), "x").unwrap();
+        std::os::unix::fs::symlink(src.join("dev"), src.join("again")).unwrap();
+        let mut pages = Vec::new();
+        let e = pages_under(root.path(), "", &mut pages).unwrap_err();
+        assert!(e.contains("not followed"), "{e}");
     }
 
     #[test]
