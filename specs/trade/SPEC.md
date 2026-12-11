@@ -849,7 +849,9 @@ and comes back above, #1050), so b is kept only where the map is also stable on 
 from the run's gains b kappa_cell up to that edge; where a step x kappa_cell is unstable, the
 edge is searched again by the same bisection of (0, x m] (ADR 0598); where no lower edge holds
 its steps (a block unstable at small gains, which no cap from above mends, #1052), b is the
-first bisection's. Where the bisection's edge
+first bisection's, and where the map is unstable at it, the scale 1 included, the limits are an
+error naming the block and its radius, as a block with no stable scale is (#1181). Where the
+bisection's edge
 holds its segment, as in every block at the defaults on the fixture and the CI pack, b is the
 bisection's. A block with no such scale on the grid has no stable scale, b = 0, and the
 calibration stops on it (B9 review; it kept the smallest, 2^-12, at which it is unstable). The map is stable when its
@@ -952,7 +954,8 @@ Anchored block limit of kappa_m (ADRs 0613, 0614). The anchor gain kappa_m (P177
 limit of its own, read from the same map with a_o at the share m of its J2 limit and kappa_b,g at
 its per-good cap: each block's scale c of kappa_m is the bisection's edge c P177 / m, checked
 stable on 16 equal steps from c P177 up to it and searched again below an unstable step (ADR
-0598's scan), and the limit K^m_cell is c P177 / m where c < 1 and infinite otherwise. kappa_m is
+0598's scan), and the limit K^m_cell is c P177 / m where c < 1 and infinite otherwise; at P177
+0 every K^m_cell is infinite, as there is no gain to cap (#1181). kappa_m is
 one value for every currency, so a run's kappa_m is P177 capped at m min_cell K^m_cell in its
 mode, and a_o's anchored limits and the anchored stock limits are measured at that kappa_m rather
 than at P177. The calibration stores K^m_cell per cell, default mode and frictionless
