@@ -325,6 +325,11 @@ pub struct Steady {
     /// 0591, [`crate::block::anchored_limits`]) at the default anchor parameters, in the default
     /// mode and frictionless; infinite for a block within its margin and outside every block.
     pub anchored_block_limit: [Mat; 2],
+    /// (P, G) the block limit of kappa_m (P177) of each market under the money-anchored rule
+    /// (#1052, [`crate::block::CalibratedLimits`]) at the default anchor parameters, in the
+    /// default mode and frictionless; infinite for a block within its margin and outside every
+    /// block. A run's kappa_m is P177 capped at P03d times the smallest.
+    pub nominal_block_limit: [Mat; 2],
     /// (P, G) the stock limit K_b of each market's coupled block (ADR 0574,
     /// [`crate::block::stock_limits`]), `[rule][mode]`: the stock-flow rule and the
     /// money-anchored rule (ADR 0575) at the default anchor parameters, each in the default mode
@@ -2475,6 +2480,10 @@ pub fn calibrate_from(
             Mat::filled(n_p, n_g, f64::INFINITY),
             Mat::filled(n_p, n_g, f64::INFINITY),
         ],
+        nominal_block_limit: [
+            Mat::filled(n_p, n_g, f64::INFINITY),
+            Mat::filled(n_p, n_g, f64::INFINITY),
+        ],
         stock_limit: std::array::from_fn(|_| {
             std::array::from_fn(|_| Mat::filled(n_p, n_g, f64::INFINITY))
         }),
@@ -2513,6 +2522,7 @@ pub fn calibrate_from(
     let limits = block::CalibratedLimits::measure(&m, &steady, &steady.blocks, &trade)?;
     steady.block_limit = limits.block;
     steady.anchored_block_limit = limits.anchored;
+    steady.nominal_block_limit = limits.nominal;
     steady.stock_limit = limits.stock;
     Ok(steady)
 }

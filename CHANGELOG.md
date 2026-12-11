@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the money-anchored rule caps kappa_m at its block limit (RFC 0448, ADRs 0613, 0614, #1052)
+
+- Under the money-anchored rule (off by default) kappa_m (P177) has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's; a run's kappa_m is P177 capped at P03d times the smallest limit of its mode, one value for every currency, and a_o's anchored limits and the anchored stock limits are measured at it. In the factor-shares test world three blocks were unstable at P177 (radius 1.016, stored as an infinite a_o limit) and now run at kappa_m 0.076, radius 0.991. On the calibrated fixture kappa_m runs at 0.116. No default run moves.
+- The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits keep the skip for now (#1181).
+- Calibration format 14 adds `nominal_block_limit_default` and `nominal_block_limit_frictionless` to `econ_calib_cells.arrow`. Packs calibrated at format 13 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 14: its anchored limits and anchored stock limits are measured at kappa_m 0.116.
+
 ### Added: the app compares a tariff branch with the equilibrium model (ADRs 0584, 0608, #1147)
 
 - The Branches panel offers "Compare this branch" for a branch that sets one tariff of its own against its parent. The comparison runs in the background through the code `ceteris explain --reference` runs (`ceteris_calibrate::compare`), and the panel shows each outcome's verdict at the graded horizon (agrees, or flagged in the accent colour), the graded date and whether the cap was reached unsettled, and the verdict at the ten-year mark, "still adjusting" where ADR 0608 puts it. Its verdicts are the `reference_comparison` rows of the same run; there is no headline score. The CLI's printed lines and tables are byte-identical to before.
