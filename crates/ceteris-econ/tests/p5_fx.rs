@@ -180,6 +180,23 @@ fn a_peg_trades_the_position_against_its_reserves_then_breaks() {
     assert!(balanced(&w));
 }
 
+/// Near 2^53 a defence the f64 test passes can cost one unit more than the reserves hold: the
+/// bank then sells what it holds and floats, and its reserves never go negative (#1203 review).
+#[test]
+fn a_peg_never_spends_more_reserves_than_it_holds() {
+    let mut w = with_rates(world(1.0), [0.024, 0.024, 0.024, 0.024]);
+    let reserves = 9_007_199_254_740_995;
+    peg(&mut w, reserves);
+    let res = w.currencies.as_ref().expect("on").reserve[2];
+    sell(&mut w, 2, reserves + 1);
+    fx::step(&mut w);
+    // one unit can stay: the odd balance has no f64 of its own
+    assert!((0..=1).contains(&w.ledger.money_wide(res)));
+    let p = w.monetary.as_ref().expect("m");
+    assert_eq!(p.banks[3].regime, Regime::Float(RULE));
+    assert!(balanced(&w));
+}
+
 #[test]
 fn rates_and_expectations_survive_a_snapshot() {
     let mut w = with_rates(world(1.0), [0.06, 0.03, 0.024, 0.0]);

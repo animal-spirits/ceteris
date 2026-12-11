@@ -2197,7 +2197,10 @@ impl EconWorld {
         self
     }
 
-    /// [`EconWorld::with_reserves`] in place, between ticks.
+    /// [`EconWorld::with_reserves`] in place, before the first tick and before a
+    /// [`crate::sfc::LedgerView`] is made: the view reads a tick's flows from its journal, which
+    /// each tick clears at its start, so an endowment between ticks would not close its
+    /// matrices.
     pub fn endow_reserves(&mut self, country: usize, amount: i64) {
         let cur = self.currencies.as_ref().expect("reserves need currencies");
         let c = cur.of_country[country];
@@ -4145,6 +4148,14 @@ impl State for EconWorld {
                     return Err(DecodeError(format!(
                         "currency {k}: financier balance beyond {} transfers",
                         crate::fx::MAX_ABSORB_STEPS
+                    )));
+                }
+            }
+            for (k, &reserve) in c.reserve.iter().enumerate() {
+                if reserve.0 as usize >= ledger.n_accounts() {
+                    return Err(DecodeError(format!(
+                        "currency {k}: reserve account {} beyond the ledger",
+                        reserve.0
                     )));
                 }
             }
