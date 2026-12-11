@@ -79,7 +79,8 @@ and stop when reserve cover `R / short-term external debt` is exhausted; dollari
 members take the anchor's rate. Regime transition hazards on inflation, reserve cover and recent
 peg breaks come from the hazards register (ADR 0242, Branch I); at zero rates regimes stay fixed.
 A Policy edit `rate_shock.<country>` adds `size x 2^(-(m - m0)/P210)` to that country's rule from
-the edit's month m0, and its pegs and union members take it with the anchor's rate (ADR 0619).
+the edit's month m0, never taking the rate below that rule's lower bound, and its pegs and union
+members take it with the anchor's rate (ADR 0619).
 
 **Fiscal state (9.6; ADR 0042).** `R_{j,i} = tau_{j,i} Base_{j,i} kappa_{j,i} compliance_j`;
 kappa rises with spending on capacity and depreciates slowly (Besley and Persson 2009);
@@ -110,13 +111,13 @@ Housing is cleared per province outside the system against a slowly adjusting st
 **P5a exchange rates (ADR 0228; ADRs 0403 to 0407, RFC 0366; off by default).** Until the
 demand system clears rates in P5b, each floating currency follows ADR 0228: q_c is the financier
 account's balance in c after the tick's payments, Q_c = q_c e_c(t-1),
-`e_c(t) = m_c(t-1) (1 + i*_t) / (1 + i_c,t + Gamma_c Q_c(t))`, Gamma_c = P184 / Y_c(0), and
+`e_c(t) = m_c(t-1) (1 + i_c,t) / (1 + i*_t + Gamma_c Q_c(t))` (e_c numeraire per unit of c, ADR 0622), Gamma_c = P184 / Y_c(0), and
 `m_c(t) = m_c(t-1) + (1 - 2^(-1/h)) (e_c(t) - m_c(t-1))` with h = P185; e_c(0) = m_c(0) = 1. The gate of ADR 0407 is scored on the pre-registered ensemble of RFC 0378 (32 money-unit kicks; met only when every member meets it). It is a recorded no-go with this expectation, and a relative-purchasing-power anchor (ADR 0413) failed it too and was not adopted (`docs/research/p5-bop-gate-2026-11-28.md`); the closure stays off. Outcome (ADR 0414, RFC 0368): P5a keeps the E3 package, the layer and rule stay off by default as the P5b nesting reference, and the x10 index gap is recorded in `docs/calibration-tolerances.md`. The
 numeraire is the currency of the largest base nominal GDP. Money is held per currency (ADR 0404):
 one mint and one financier account per currency, cross-currency payments only through the
 financier, conserved exactly per currency (test `bop_money_conserved_per_currency`). Pegs trade
 with the financier at parity from reserves until they break (ADR 0210); unions share one q.
-Each country's currency is its `econ_currencies` row on 2000-01-01, held for the run (ADRs 0525, 0526; later union entries are a marked shortcut, #952). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. Under the anchoring expectation a policy-rate rise lowers e_c on impact and keeps lowering it along the differential (ADR 0228's "appreciates on impact" needs the heuristics of 12.2; test `a_policy_rate_rise_moves_the_rate_along_the_differential`). Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
+Each country's currency is its `econ_currencies` row on 2000-01-01, held for the run (ADRs 0525, 0526; later union entries are a marked shortcut, #952). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates to its expectation (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
 
 **Expectations (8.2, 12.2; ADRs 0019, 0484 to 0488; RFC 0398).** One expected inflation per

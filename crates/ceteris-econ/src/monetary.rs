@@ -303,13 +303,18 @@ impl Policy {
         self.rates = policy_rates(&self.banks, &pi, &y_gap, &vec![0.0; n]);
         if let Some(shock) = self.shock {
             let term = shock.term(self.months);
+            // the shock moves the source's rule, so it stays at or above that rule's lower bound
+            let floor = match self.banks[shock.country].regime {
+                Regime::Float(rule) => rule.lower_bound,
+                _ => f64::NEG_INFINITY,
+            };
             for (c, (rate, bank)) in self.rates.iter_mut().zip(&self.banks).enumerate() {
                 let source = match bank.regime {
                     Regime::Float(_) => c,
                     Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => anchor,
                 };
                 if source == shock.country {
-                    *rate += term;
+                    *rate = (*rate + term).max(floor);
                 }
             }
         }
@@ -594,6 +599,16 @@ mod tests {
             assert_eq!(s[2], b[2]);
         }
         assert!((hit[3][0] - base[3][0] - 0.005).abs() < 1e-15);
+    }
+
+    #[test]
+    fn a_cut_shock_stops_at_the_rule_lower_bound() {
+        let mut p = Policy::floating(2, rule());
+        p.step(&[1.0; 2], &[1.0; 2]);
+        let base = p.rates[0];
+        p.shock(0, -(base + 1.0));
+        p.step(&[1.0; 2], &[1.0; 2]);
+        assert_eq!(p.rates[0], rule().lower_bound);
     }
 
     #[test]

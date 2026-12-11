@@ -2,8 +2,9 @@
 //! ADRs 0403 to 0407; `specs/money/SPEC.md`, P5a). Off unless `EconWorld::with_fx` set P184 and
 //! P185.
 //!
-//! e_c(t) = m_c(t-1) (1 + i*) / (1 + i_c + Gamma_c Q_c(t)), Q_c = q_c e_c(t-1) the financier's
-//! balance in numeraire value, m_c the anchoring expectation. Rates are monthly: the policy
+//! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i* + Gamma_c Q_c(t)), with e_c numeraire per unit of c,
+//! Q_c = q_c e_c(t-1) the financier's balance in numeraire value, m_c the anchoring expectation
+//! (ADR 0622: the financier's excess return on holding c is (1 + i_c) m_c / e_c - (1 + i*)). Rates are monthly: the policy
 //! rates of system 230 are annual and enter divided by 12; without monetary policy they are 0.
 
 use ceteris_core::ledger::Ledger;
@@ -15,7 +16,7 @@ use crate::world::{EconWorld, MINT, to_numeraire_wide};
 /// The rate that clears the financier's position `q` (numeraire value) given the expectation
 /// `expected` of next month's rate.
 pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
-    expected * (1.0 + i_star) / (1.0 + i_c + gamma_c * q)
+    expected * (1.0 + i_c) / (1.0 + i_star + gamma_c * q)
 }
 
 /// The anchoring expectation after observing rate `e`.

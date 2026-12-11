@@ -129,6 +129,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && e.query.is_none()
         && e.op != EditOp::Mul
         && !e.target.starts_with("ntb.")
+        && !e.target.starts_with("rate_shock.")
 }
 
 /// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
@@ -1151,6 +1152,37 @@ mod tests {
         for bad in [("rate_shock.99", 0.01), ("rate_shock.0", f64::NAN)] {
             let r = apply_edit(&mut w, &shock(bad.0, bad.1));
             assert!(matches!(r, Err(EditError::OutOfRange(_))), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_rate_shock_beside_tariffs_at_one_tick_is_applied_one_by_one() {
+        let policy = |target: &str, v: f64| edit(3, EditSource::User, EditKind::Policy, target, v);
+        let fresh = || {
+            let mut w = world();
+            crate::sections::switch(&mut w, "section.monetary", 1.0).unwrap();
+            w
+        };
+        for log in [
+            [
+                policy("tariff.0.1.0", 0.25),
+                policy("rate_shock.0", 0.01),
+                policy("tariff.1.0.1", 0.1),
+            ],
+            [
+                policy("rate_shock.0", 0.01),
+                policy("tariff.0.1.0", 0.25),
+                policy("tariff.1.0.1", 0.1),
+            ],
+        ] {
+            let mut batched = fresh();
+            assert_eq!(apply_due(&mut batched, &log, 3), Ok(3));
+            let mut single = fresh();
+            log.iter()
+                .try_for_each(|e| apply_edit(&mut single, e))
+                .unwrap();
+            assert_eq!(batched.digest(), single.digest());
+            assert_eq!(batched.monetary.as_ref().unwrap().shock.unwrap().country, 0);
         }
     }
 
