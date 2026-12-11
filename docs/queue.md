@@ -33,8 +33,12 @@ view draws them. Re-estimate when a date is more than a week off.
 
 ## Rules for queue sessions
 
-1. Take the Ready issue with the highest priority. Ties go to the earliest open milestone (lowest
-   milestone number), then to the lowest issue number. Never invent an order.
+1. Milestone work first (Antonio, 2026-12-11: "We should always prioritize milestone work").
+   Take a Ready `priority:P0` issue or a main-CI blocker first, whatever its milestone. Then take
+   the Ready issues of the current milestone, the open milestone with the earliest due date,
+   highest priority first. Only when it has none Ready, take the rest: highest priority, ties to
+   the earliest open milestone (lowest milestone number), then to the lowest issue number. Within
+   a priority, ties go to the lowest issue number. Never invent an order.
 2. Claim it: add `status:in-progress` before the first commit.
 3. Stuck: add one `blocked:*` label, remove `status:in-progress`, comment one line with the
    reason, and take the next item. Remove the `blocked:*` label when the block clears.
@@ -45,6 +49,20 @@ view draws them. Re-estimate when a date is more than a week off.
 The queue files kept outside the repository until 2026-12-11 are history; this page replaces them.
 
 ## Next item
+
+The current milestone first, then every open issue (rule 1; a P0 outside the current milestone
+still comes first):
+
+```
+cur=$(gh api 'repos/animal-spirits/ceteris/milestones?state=open' \
+  --jq '[.[] | select(.due_on)] | sort_by(.due_on) | .[0].title')
+gh api -X GET search/issues -f per_page=100 -f q="repo:animal-spirits/ceteris is:issue is:open \
+milestone:\"$cur\" -label:status:in-progress -label:blocked:needs-mac -label:blocked:freeze \
+-label:blocked:github -label:blocked:full-pack -label:blocked:antonio -label:blocked:other" \
+  --jq '.items | sort_by((.labels | map(.name) | map(select(startswith("priority:"))) | .[0] // "priority:P2"), .number) | .[:5][] | "\(.number) \(.title)"'
+```
+
+Then:
 
 ```
 for p in P0 P1 P2 none P3; do
