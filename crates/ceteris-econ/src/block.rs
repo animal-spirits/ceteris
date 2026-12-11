@@ -11,6 +11,7 @@ use rayon::prelude::*;
 
 use ceteris_trade::{PriceAnchor, ReLoop, TradeParams};
 
+use crate::krylov;
 use crate::params::EconParams;
 
 /// Ticks of the linear map over which the spectral radius is measured; the growth rate is read
@@ -20,6 +21,14 @@ pub const ITERATIONS: usize = 4000;
 /// a market capped by ADR 0263 sits at its own limit (radius 1) in the test map at gains / m, and
 /// the measurement reads a radius to about 1e-3 at ITERATIONS.
 pub const TOLERANCE: f64 = 2e-3;
+/// Arnoldi steps of the radius screen in [`Block::stable_at`] (#1090).
+pub const SCREEN_STEPS: usize = 60;
+/// The screen calls a map stable where its Ritz radius is at most 1 + TOLERANCE - SCREEN_BELOW.
+/// Over 13,490 radius passes of eight CI-pack members the Ritz radius understated the measured
+/// radius by at most 7.5e-3, so the band is twice that, rounded up (#1090). The screen never
+/// calls a map unstable: Ritz values of a non-normal map can lie outside its spectrum, and over
+/// the same passes the Ritz radius overstated a stable map's radius by up to 5.2e-2.
+pub const SCREEN_BELOW: f64 = 0.015;
 /// Halvings of the scale interval [0, 1]: a scale to 2^-12.
 pub const BISECTIONS: usize = 12;
 
@@ -628,9 +637,35 @@ impl Block {
     }
 
     /// Whether the map at gains `scale` kappa_i is stable: its measured radius is at most 1 +
-    /// TOLERANCE (P157), the one criterion of the scale and the limits.
+    /// TOLERANCE (P157), the one criterion of the scale and the limits, for every wage gain of
+    /// the block's regime.
     pub fn stable_at(&self, scale: f64, eta: f64) -> bool {
-        self.spectral_radius(scale, eta) <= 1.0 + TOLERANCE
+        self.wage_gains()
+            .into_par_iter()
+            .all(|g| self.stable_one(scale, eta, g))
+    }
+
+    /// The radius screen (#1090): where the largest Ritz value of SCREEN_STEPS Arnoldi steps from
+    /// the measurement's start vector is at most 1 + TOLERANCE - SCREEN_BELOW the map is stable;
+    /// otherwise, or where the QR iteration does not converge, the power measurement of
+    /// ITERATIONS ticks decides, as before.
+    fn stable_one(&self, scale: f64, eta: f64, wage_gain: f64) -> bool {
+        let limit = 1.0 + TOLERANCE;
+        match self.ritz_at(scale, eta, wage_gain) {
+            Some(r) if r <= limit - SCREEN_BELOW => true,
+            _ => self.radius_at(scale, eta, wage_gain) <= limit,
+        }
+    }
+
+    /// The largest Ritz value of the map at gains `scale` kappa_i and wage gain `wage_gain` after
+    /// SCREEN_STEPS Arnoldi steps from [`start`] ([`krylov::ritz_radius`]).
+    pub fn ritz_at(&self, scale: f64, eta: f64, wage_gain: f64) -> Option<f64> {
+        let dim = self.dimension();
+        let first: Vec<f64> = (0..dim).map(start).collect();
+        let mut work = self.work();
+        krylov::ritz_radius(dim, SCREEN_STEPS, &first, |x, y| {
+            self.step(scale, eta, wage_gain, x, y, &mut work)
+        })
     }
 
     /// The block's gain scale b in [0, 1] at employment speed `eta` and margin `share` (P03d)

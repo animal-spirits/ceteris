@@ -433,6 +433,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0444 | [A rebased baseline's cost ratio: one per implementation step, and how a fixed excess clears](0444-baseline-ratio-per-implementation-step.md) | accepted | ADR 0604, ADR 0605 |
 | 0445 | [The equilibrium comparison as a workbench table](0445-reference-comparison-table.md) | accepted | ADR 0609 |
 | 0446 | [P4 gate item 1: WPP 2024 and WUP 2025's degree of urbanisation](0446-p4-gate-un-vintage-and-urban-definition.md) | accepted | ADR 0610, ADR 0611 |
+| 0447 | [An Arnoldi screen before the block radius measurement](0447-block-radius-arnoldi-screen.md) | accepted | ADR 0612 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

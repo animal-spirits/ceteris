@@ -2950,3 +2950,8 @@ sections = "21.1"
 rows = "0611"
 topic = "[P4 gate item 1's urbanization share is WUP 2025's share of population in cities plus towns and semi-dense areas under the Degree of Urbanisation, 2000 to 2010, the definition of the model's settlement classes (ADR 0074); the national-definition share is reported with no criterion (#1096)](../rfcs/0446-p4-gate-un-vintage-and-urban-definition.md)"
 sections = "16, 21.1"
+
+[[entry]]
+rows = "0612"
+topic = "[Each block stability decision is first screened by 60 Arnoldi steps from the measurement's start vector: a map whose largest Ritz value is at most 1 + P157 - 0.015 is stable, every other map is measured over 4,000 ticks as ADR 0267 has it; the screen calls no map unstable, and the limits are unchanged (#1090)](../rfcs/0447-block-radius-arnoldi-screen.md)"
+sections = "8.2"
