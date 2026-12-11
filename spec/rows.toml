@@ -2965,3 +2965,13 @@ sections = "7.4, 8.6"
 rows = "0616"
 topic = "[Until the 7.4 logit exists, each country orders the sum of its investment shares times its pops' money plus the month's wages at switch-on, split over its enterprises by base gross operating surplus, each enterprise's goods mix the shares over the buyer prices at its province, fixed per tick; amends ADR 0366's order (#534)](../rfcs/0449-capital-buys-its-goods.md)"
 sections = "7.4"
+
+[[entry]]
+rows = "0617"
+topic = "[Capital has two asset classes, structures (the Construction good) and equipment (every other good); each enterprise's order is split by the cost of each class's goods at switch-on buyer prices with each class's mix rescaled to cost a unit, each class fills from its own goods, and production reads the summed stock (#534)](../rfcs/0450-capital-asset-classes.md)"
+sections = "7.4, 14.2"
+
+[[entry]]
+rows = "0618"
+topic = "[Structures take P204 = 3 stages over P205 = 24 months and depreciate 2% a year, equipment P206 = 1 stage over P207 = 6 months at 15% a year (P10), with no permit lag (P208 = 0, Doing Business lag a marked shortcut, #1186); `section.capital` builds both at tick 0 (#534)](../rfcs/0450-capital-asset-classes.md)"
+sections = "7.4, 17"
