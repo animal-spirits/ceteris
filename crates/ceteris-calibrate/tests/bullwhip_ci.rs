@@ -24,6 +24,11 @@
 //! correlation between a link's ratio and its input's upstreamness above 0. Report-only: the
 //! verdicts are printed, not asserted, until a rule change (C4) is graded on them.
 //!
+//! Local inputs are drawn in the same tick by the province's chain (econ SPEC, Production), not
+//! ordered, so a link to a local input carries no order rule; the same two numbers over the
+//! links to traded inputs are printed beside the verdicts as a diagnostic (added after the
+//! first run, which counted all links; the verdicts are unchanged).
+//!
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. Run with `--release`.
 
 use std::path::PathBuf;
@@ -35,6 +40,7 @@ use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
+use ceteris_trade::goods::p2::TRADED;
 
 const BURN_IN: u32 = 120;
 /// Half-width of the multiplicative shake on each household weight.
@@ -198,7 +204,7 @@ fn bullwhip_on_the_packs_input_links() {
     for g in 0..ng {
         eprintln!("  {g:<5} {:<10.3e} {:.3}", vd[g], u[g]);
     }
-    let (mut ratio, mut up) = (vec![], vec![]);
+    let (mut ratio, mut up, mut traded) = (vec![], vec![], vec![]);
     eprintln!("  link    ratio      mean order");
     for g in 0..ng {
         for h in 0..ng {
@@ -208,16 +214,30 @@ fn bullwhip_on_the_packs_input_links() {
                 eprintln!("  {g:>2}->{h:<3} {r:<10.4} {:.3e}", mo[g * ng + h]);
                 ratio.push(r);
                 up.push(u[h]);
+                traded.push(h < TRADED);
             }
         }
     }
-    let mut sorted = ratio.clone();
-    sorted.sort_by(f64::total_cmp);
-    let n = sorted.len();
-    let median = (sorted[(n - 1) / 2] + sorted[n / 2]) / 2.0;
-    let rho = spearman(&ratio, &up);
+    let median = |r: &[f64]| {
+        let mut s = r.to_vec();
+        s.sort_by(f64::total_cmp);
+        let n = s.len();
+        (s[(n - 1) / 2] + s[n / 2]) / 2.0
+    };
+    let n = ratio.len();
+    let (median_all, rho) = (median(&ratio), spearman(&ratio, &up));
+    let pick = |xs: &[f64]| -> Vec<f64> {
+        xs.iter().zip(&traded).filter(|p| *p.1).map(|p| *p.0).collect()
+    };
+    let (tr, tu) = (pick(&ratio), pick(&up));
     let above = ratio.iter().filter(|&&r| r > 1.0).count();
     eprintln!("{n} links, {above} with ratio above 1");
-    eprintln!("median link ratio {median:.4} above 1: {}", median > 1.0);
+    eprintln!("median link ratio {median_all:.4} above 1: {}", median_all > 1.0);
     eprintln!("Spearman(ratio, input's U) {rho:.4} above 0: {}", rho > 0.0);
+    eprintln!(
+        "diagnostic, {} links to traded inputs: median ratio {:.4}, Spearman {:.4}",
+        tr.len(),
+        median(&tr),
+        spearman(&tr, &tu)
+    );
 }
