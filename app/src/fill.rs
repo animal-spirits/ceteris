@@ -38,6 +38,15 @@ impl Fill {
             return Err("length does not match the header".into());
         }
         let body = &words[4..];
+        if i % 3 != 0 {
+            return Err("index count is not a multiple of 3".into());
+        }
+        if body[2 * v..3 * v].iter().any(|&f| f >= features) {
+            return Err("a vertex names a feature past the header's count".into());
+        }
+        if body[3 * v..].iter().any(|&k| k as usize >= v) {
+            return Err("a triangle names a vertex past the header's count".into());
+        }
         Ok(Self {
             xy: body[..2 * v]
                 .as_chunks::<2>()
@@ -82,5 +91,21 @@ mod tests {
         assert!(Fill::parse(b"CFIX0000000000000000").is_err());
         assert!(Fill::parse(&bytes(&[2, 0, 0, 0])).is_err());
         assert!(Fill::parse(&bytes(&[VERSION, 3, 3, 1])).is_err());
+    }
+
+    #[test]
+    fn rejects_indices_past_the_header() {
+        let xy = [0.0f32, 0.0, 1.0, 0.0, 0.0, 1.0].map(f32::to_bits);
+        let with = |features: u32, feature: [u32; 3], index: &[u32]| {
+            let mut words = vec![VERSION, 3, index.len() as u32, features];
+            words.extend(xy);
+            words.extend(feature);
+            words.extend(index);
+            Fill::parse(&bytes(&words))
+        };
+        assert!(with(1, [0, 0, 0], &[0, 1, 2]).is_ok());
+        assert!(with(1, [0, 1, 0], &[0, 1, 2]).is_err());
+        assert!(with(1, [0, 0, 0], &[0, 1, 3]).is_err());
+        assert!(with(1, [0, 0, 0], &[0, 1]).is_err());
     }
 }

@@ -725,6 +725,16 @@ fn resimulate_writes_a_pinned_copy_and_leaves_the_original() {
         !ceteris(&["resimulate", f, "--pack", pack, "--out", n]).0,
         "never overwrites"
     );
+    // A link at the output, even one to no file yet, is an existing entry and is left alone.
+    #[cfg(unix)]
+    {
+        let link = dir.path().join("link.toml");
+        let target = dir.path().join("target.toml");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let l = link.to_str().unwrap();
+        assert!(!ceteris(&["resimulate", f, "--pack", pack, "--out", l]).0);
+        assert!(!target.exists());
+    }
 }
 
 /// Exit status and standard error.
@@ -901,4 +911,57 @@ fn running_verbs_refuse_a_scenario_from_another_build() {
     assert!(ceteris(&["resimulate", &other_pack, "--fixture", "--out", h]).0);
     let (ok, err) = run(h);
     assert!(ok, "the re-simulated copy runs: {err}");
+}
+
+/// `serve` creates a missing token file readable by its owner only, from the moment it exists.
+#[cfg(unix)]
+#[test]
+fn serve_creates_the_token_file_private_and_never_overwrites_one() {
+    use std::io::BufRead;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let token = dir.path().join("token");
+    let (f, t) = (file.to_str().unwrap(), token.to_str().unwrap());
+    assert!(ceteris(&["new", f, "--pack-hash", "abc", "--engine", "test+1"]).0);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ceteris"))
+        .args([
+            "serve",
+            "--scenario",
+            f,
+            "--tables",
+            dir.path().to_str().unwrap(),
+        ])
+        .args(["--token-file", t, "--port", "0"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("runs");
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(line.starts_with("listening on"), "{line}");
+    let mode = std::fs::metadata(&token).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(std::fs::read_to_string(&token).unwrap().trim().len(), 32);
+
+    // A token file that cannot be read is an error, never replaced by a new token.
+    let link = dir.path().join("dangling");
+    std::os::unix::fs::symlink(dir.path().join("nowhere"), &link).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ceteris"))
+        .args([
+            "serve",
+            "--scenario",
+            f,
+            "--tables",
+            dir.path().to_str().unwrap(),
+        ])
+        .args(["--token-file", link.to_str().unwrap(), "--port", "0"])
+        .output()
+        .expect("runs");
+    assert!(!out.status.success());
+    assert!(!dir.path().join("nowhere").exists());
 }

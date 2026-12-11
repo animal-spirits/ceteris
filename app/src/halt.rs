@@ -128,6 +128,8 @@ pub fn write_bundle(root: &Path, ctx: &Context, halt: &Halt) -> Result<PathBuf, 
     let dir = root.join(format!("halt-{secs}-{}", halt.tick));
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     std::fs::create_dir_all(&dir).map_err(|e| err(&dir, e))?;
+    // No one else may be able to plant links in the folders the bundle is written to.
+    ceteris_run::cache::check_private(&dir)?;
     let mut text = format!(
         "ceteris-bundle 1\nengine={}\nbuild={}\npack-hash={}\narg=--pack\narg={}\n\
          arg=--ticks\narg={}\n",

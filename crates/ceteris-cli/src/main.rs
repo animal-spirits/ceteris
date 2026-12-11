@@ -1700,14 +1700,24 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         }
         "resimulate" => {
             let out = need("--out")?;
-            if Path::new(out).exists() {
-                return Err(format!(
-                    "{out}: exists; re-simulating never overwrites a file"
-                ));
+            let exists = || format!("{out}: exists; re-simulating never overwrites a file");
+            if Path::new(out).symlink_metadata().is_ok() {
+                return Err(exists());
             }
             let pack_hash = source_pack_hash(&source_flag(&args)?)?;
             let s = read()?.resimulated(&ceteris_run::engine_id(), &pack_hash);
-            std::fs::write(out, s.to_toml()).map_err(|e| format!("{out}: {e}"))?;
+            // Created new: an entry that appeared since the check above, a link included, is
+            // refused, not written through.
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(out)
+                .map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => exists(),
+                    _ => format!("{out}: {e}"),
+                })?;
+            std::io::Write::write_all(&mut file, s.to_toml().as_bytes())
+                .map_err(|e| format!("{out}: {e}"))?;
             println!("{out}: engine {}, pack {pack_hash}", s.engine);
         }
         "share" => {
@@ -1770,14 +1780,15 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
                 .and_then(|mut f| f.read_exact(&mut raw))
                 .map_err(|e| format!("cannot draw a token: {e}"))?;
             let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-            std::fs::write(&token_path, format!("{token}\n"))
-                .map_err(|e| format!("{}: {e}", token_path.display()))?;
+            // Created new with mode 0600, so the token is never readable by others, and an
+            // entry that appeared at the path meanwhile is refused rather than overwritten.
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
             #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&token_path, std::fs::Permissions::from_mode(0o600))
-                    .map_err(|e| e.to_string())?;
-            }
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let shown = |e: std::io::Error| format!("{}: {e}", token_path.display());
+            let mut file = options.open(&token_path).map_err(shown)?;
+            std::io::Write::write_all(&mut file, format!("{token}\n").as_bytes()).map_err(shown)?;
             token
         }
     };

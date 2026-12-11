@@ -196,6 +196,7 @@ tree caps are `MAX_EDITS_PER_BRANCH` and `MAX_BRANCHES` in `ceteris-run::scenari
 |---|---|---|---|
 | Edit log | 100,000 edits per branch | `ceteris edit` refuses past the cap | at most 10 MB per branch (about 100 B per edit) |
 | Branch tree | 1,024 branches per scenario | `ceteris fork` refuses past the cap | at most 1 MB |
+| Edit query | 1,024 tokens, 64 nested `not` or parentheses | `Query::parse` refuses past the cap | under 16 KB per query |
 | Member draws | K x uncertain parameters, fixed per ensemble | tick-0 edits, none later | 32 x about 40 = 1,280 edits |
 | Commitments | 4,096 scheduled rows | rows leave the table when executed or cancelled | at most 1 MB; empty at P3 |
 | History, live branch | 300 monthly + 125 annual rows per series | tier rule above | per series, constant after year 25 |

@@ -124,6 +124,9 @@ fn branch_session(
         engine,
         pack_hash,
     } = build;
+    if scenario.as_ref().is_some_and(|s| s.branches.is_empty()) {
+        return Err(tr("scenario-no-branch", &[]));
+    }
     let scenario = match scenario {
         Some(mut s) => match s.pin(engine, pack_hash) {
             Ok(()) => s,
@@ -1187,17 +1190,23 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let (s, p, weak) = (state.clone(), paint.clone(), win.as_weak());
     win.on_accept_file(move |path| {
         let file = std::path::Path::new(path.trim());
-        let result = setup::digest(file)
-            .map_err(|e| format!("{path}: {e}"))
-            .and_then(|(hash, bytes)| {
-                use ceteris_pack::fetch;
-                let mut next = s.borrow().clone();
-                let name = next.accept(&hash, bytes)?;
-                let cache = fetch::workspace_cache(&root)?;
-                fetch::copy_into_cache(&name, file, &cache)?;
-                *s.borrow_mut() = next;
-                Ok(())
-            });
+        // The bytes are read once, into a private copy, and that copy is what is checked and
+        // then placed in the cache; the picked file is not opened again.
+        let result = (|| {
+            use ceteris_pack::fetch;
+            let cache = fetch::workspace_cache(&root)?;
+            std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+            let limit = s.borrow().manual_limit();
+            let (copy, hash, bytes) = setup::import_copy(file, &cache, limit)?;
+            let mut next = s.borrow().clone();
+            let placed = next
+                .accept(&hash, bytes)
+                .and_then(|name| fetch::copy_into_cache(&name, &copy, &cache));
+            let _ = std::fs::remove_file(&copy);
+            placed?;
+            *s.borrow_mut() = next;
+            Ok::<(), String>(())
+        })();
         let message = result.err().unwrap_or_default();
         weak.upgrade().inspect(|w| w.set_message(message.into()));
         p();
@@ -1267,6 +1276,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = pack.join("web");
     let fill = Arc::new(Fill::read(&dir.join("provinces.fill"))?);
     let provinces = Provinces::read(&dir.join("provinces.json"))?;
+    // One feature per province: the label and map passes size their buffers by both.
+    if fill.features as usize != provinces.len() || provinces.country.len() != provinces.len() {
+        return Err(tr(
+            "provinces-mismatch",
+            &[
+                ("folder", &dir.display().to_string()),
+                ("features", &fill.features.to_string()),
+                ("provinces", &provinces.len().to_string()),
+                ("countries", &provinces.country.len().to_string()),
+            ],
+        )
+        .into());
+    }
     // Counties are optional: a pack built without them still opens.
     let county_fill = Fill::read(&dir.join("counties.fill"));
     let counties = Counties::read(&dir.join("counties.json"));

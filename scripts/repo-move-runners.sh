@@ -45,6 +45,9 @@ os=$(uname -s)
 mask() { local s="$*"; [ -n "${RUNNER_TOKEN:-}" ] && s=${s//"$RUNNER_TOKEN"/<token>}; printf '%s' "$s"; }
 run() { if [ "$yes" -eq 1 ]; then echo "+ $(mask "$@")"; "$@"; else echo "[dry run] $(mask "$@")"; fi; }
 field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8-sig")).get(sys.argv[2], ""))' "$1" "$2"; }
+# A systemd unit name read from a runner's .service file: one plain name ending .service, so
+# the paths built from it stay inside /etc/systemd/system.
+unit_ok() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9@._:-]*\.service$ && $1 != *..* ]]; }
 
 # every directory holding a .runner file, one level or two below each root
 dirs=()
@@ -97,6 +100,7 @@ for d in "${dirs[@]}"; do
   }
 
   unit=; [ -f "$d/.service" ] && unit=$(cat "$d/.service")
+  if [ -n "$unit" ] && ! unit_ok "$unit"; then echo "   .service names no plain unit, skipped"; continue; fi
   dropin=
   if [ "$os" = Linux ] && [ -n "$unit" ] && [ -d "/etc/systemd/system/$unit.d" ]; then
     dropin=$(mktemp -d); cp -a "/etc/systemd/system/$unit.d/." "$dropin/"
@@ -104,7 +108,7 @@ for d in "${dirs[@]}"; do
 
   # 1. stop and remove the old service
   if [ -x "$d/svc.sh" ]; then
-    if [ "$os" = Linux ]; then run bash -c "cd '$d' && ./svc.sh stop; ./svc.sh uninstall; true"
+    if [ "$os" = Linux ]; then run bash -c 'cd "$1" && ./svc.sh stop; ./svc.sh uninstall; true' _ "$d"
     else run as_user bash -c './svc.sh stop; ./svc.sh uninstall; true'; fi
   fi
   [ "$os" = Linux ] && [ -n "$unit" ] && run rm -rf "/etc/systemd/system/$unit.d"
@@ -117,13 +121,17 @@ for d in "${dirs[@]}"; do
   run as_user "${cfg[@]}"
   # 4. reinstall and start the service
   if [ "$os" = Linux ]; then
-    run bash -c "cd '$d' && ./svc.sh install '$owner' && { ! command -v getenforce >/dev/null || [ \"\$(getenforce)\" = Disabled ] || chcon -t bin_t runsvc.sh; }"
+    run bash -c 'cd "$1" && ./svc.sh install "$2" && { ! command -v getenforce >/dev/null || [ "$(getenforce)" = Disabled ] || chcon -t bin_t runsvc.sh; }' _ "$d" "$owner"
     if [ "$yes" -eq 1 ]; then
       newunit=$(cat "$d/.service")
-      if [ -n "$dropin" ]; then mkdir -p "/etc/systemd/system/$newunit.d"; cp -a "$dropin/." "/etc/systemd/system/$newunit.d/"; rm -rf "$dropin"; fi
+      if [ -n "$dropin" ]; then
+        if unit_ok "$newunit"; then
+          mkdir -p "/etc/systemd/system/$newunit.d"; cp -a "$dropin/." "/etc/systemd/system/$newunit.d/"; rm -rf "$dropin"
+        else echo "   new .service names no plain unit; drop-in kept in $dropin"; fi
+      fi
       systemctl daemon-reload
     else echo "[dry run] copy systemd drop-in $unit.d to the new unit, daemon-reload"; fi
-    run bash -c "cd '$d' && ./svc.sh start"
+    run bash -c 'cd "$1" && ./svc.sh start' _ "$d"
   else
     run as_user bash -c './svc.sh install && ./svc.sh start'
   fi

@@ -14,7 +14,13 @@ export MAX_BYTES=${MAX_BYTES:-5242880}
 
 check_one() {
   local name=$1 url=$2 sha=$3 bytes=$4 head len tmp
-  head=$(curl -sSIL --max-time 60 -w '\n%{http_code}' "$url" 2>&1) || { echo "FAIL $name unreachable"; return; }
+  # Only web addresses, passed to curl as the address and never as options.
+  case $url in
+    https://*|http://*) ;;
+    *) echo "FAIL $name url is not http(s)"; return ;;
+  esac
+  [[ $bytes =~ ^[0-9]+$ ]] || { echo "FAIL $name bytes is not a number"; return; }
+  head=$(curl -sSIL --max-time 60 --proto =http,https --proto-redir =http,https -w '\n%{http_code}' --url "$url" 2>&1) || { echo "FAIL $name unreachable"; return; }
   local code=${head##*$'\n'}
   [[ $code =~ ^2 ]] || { echo "FAIL $name http $code"; return; }
   len=$(printf '%s\n' "$head" | tr -d '\r' | awk 'tolower($1) == "content-length:" { l = $2 } END { print l }')
@@ -24,7 +30,7 @@ check_one() {
   fi
   if [ "$bytes" -le "$MAX_BYTES" ]; then
     tmp=$(mktemp)
-    if curl -sSL --max-time 120 -o "$tmp" "$url" && [ "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$sha" ]; then
+    if curl -sSL --max-time 120 --proto =http,https --proto-redir =http,https -o "$tmp" --url "$url" && [ "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$sha" ]; then
       echo "ok $name"
     else
       echo "DRIFT $name sha256"

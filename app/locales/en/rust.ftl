@@ -150,6 +150,8 @@ setup-status-manual = download by hand
 setup-waiting = waiting
 setup-disk = Needs { $need }; { $free } free.
 setup-disk-short = Needs { $need } but only { $free } is free. Free some space to continue.
+setup-not-a-file = { $file } is not a regular file
+setup-too-large = { $file } is larger than any file still expected
 setup-unexpected = Not one of the expected files (got { $got }). Still expected:{ $expected }
 setup-rebuild = The pack on disk predates this version. It will be rebuilt from the cached sources, with no new download, in about { $minutes } min.
 
@@ -172,6 +174,7 @@ freight-mismatch = freight cost unavailable: the pack's provinces.arrow and web/
 economy-not-loaded = the economy did not load: { $error }
 economy-loading = loading the economy
 scenario-no-seed = the scenario has no seed
+scenario-no-branch = the scenario has no branch
 scenario-untitled = an untitled scenario
 scenario-last-failed = the last scenario did not open: { $error }
 scenario-filter = Ceteris scenario
@@ -202,6 +205,7 @@ why-failed = The channels could not be split: { $error }
 halt-bundle-failed = could not write the repro bundle: { $error }
 halt-title = Run halted at tick { $tick }: { $kind }
 counties-missing = counties not found, rebuild the pack: { $error }
+provinces-mismatch = { $folder }: { $features } fill features, { $provinces } provinces and { $countries } country entries do not match, rebuild the pack
 disputed-missing = disputed areas not found, rebuild the pack: { $error }
 
 ## Files
