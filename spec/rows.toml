@@ -3052,6 +3052,6 @@ topic = "[The GE reference model's tatonnement fallback keeps an Anderson-accele
 sections = "19.4"
 
 [[entry]]
-rows = "RRRR"
-topic = "[One workbench request steps at most 1,800 ticks (a run from 2000 to 2150) across the branch and the ancestors it replays through, then errors naming the tick reached; the snapshots taken stay, so asking again goes on, and no tick is capped by date (CWE-834) (#1180)](../rfcs/NNNN-workbench-replay-budget.md)"
+rows = "0632"
+topic = "[One workbench request steps at most 1,800 ticks (a run from 2000 to 2150) across the branch and the ancestors it replays through, then errors naming the tick reached; the snapshots taken stay, so asking again goes on, and no tick is capped by date (CWE-834) (#1180)](../rfcs/0457-workbench-replay-budget.md)"
 sections = "14.3"

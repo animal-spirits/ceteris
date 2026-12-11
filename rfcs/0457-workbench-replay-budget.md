@@ -1,4 +1,4 @@
-# RFC NNNN. The workbench steps at most 1,800 ticks per request
+# RFC 0457. The workbench steps at most 1,800 ticks per request
 
 Status: accepted
 Date: 2026-12-11
@@ -36,7 +36,7 @@ at least 840 ticks forward. B contradicts the open-ended design; D leaves the bo
 caller.
 
 Decision: C, under Antonio's standing rule (law 9, ADR 0528), 2026-12-11.
-Row: ADR RRRR
+Row: ADR 0632
 
 ## Pass criteria
 
@@ -48,5 +48,5 @@ Row: ADR RRRR
 ## Spec changes
 
 - workbench SPEC, Bounds at 2150: a row for replay and fork, 1,800 ticks stepped per request
-  (`MAX_REPLAY_TICKS`, `RunError::ReplayBudget`), snapshots kept (ADR RRRR).
-- 14.3: one request steps at most the budget; asking again continues (ADR RRRR).
+  (`MAX_REPLAY_TICKS`, `RunError::ReplayBudget`), snapshots kept (ADR 0632).
+- 14.3: one request steps at most the budget; asking again continues (ADR 0632).

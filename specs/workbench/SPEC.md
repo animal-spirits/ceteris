@@ -197,7 +197,7 @@ the ancestors it replays through; past it `Workbench::at` stops with `RunError::
 naming the branch, the tick reached and the tick asked for. The snapshots taken on the way stay,
 so asking again goes on from the last; the budget is above the widest snapshot interval (960
 ticks), so each request moves forward. No tick is capped by date: the run is open-ended (ADR
-RRRR).
+0632).
 
 | Table | Bound | Rule | Size at 2150 |
 |---|---|---|---|

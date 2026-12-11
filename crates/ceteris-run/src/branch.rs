@@ -11,7 +11,7 @@
 //! from an earlier snapshot.
 //!
 //! One request steps at most [`MAX_REPLAY_TICKS`]; past it, the snapshots taken on the way stay,
-//! so asking again goes on from the last of them (ADR RRRR).
+//! so asking again goes on from the last of them (ADR 0632).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -93,7 +93,7 @@ pub fn due(edits: &[Edit], tick: u32) -> Vec<&Edit> {
 
 /// The most ticks one request steps, across the branch and the ancestors it replays through: a
 /// run from 2000 to 2150. Above the widest snapshot interval (960 ticks), so asking again always
-/// goes on (ADR RRRR).
+/// goes on (ADR 0632).
 pub const MAX_REPLAY_TICKS: u32 = 1_800;
 
 /// The widest snapshot intervals a thinning proposes: 16 times ADR 0212's, a snapshot every 16

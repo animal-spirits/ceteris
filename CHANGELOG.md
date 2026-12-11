@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Changed: one workbench request steps at most 1,800 ticks (RFC NNNN, ADR RRRR, #1180)
+### Changed: one workbench request steps at most 1,800 ticks (RFC 0457, ADR 0632, #1180)
 
 - `Workbench::at` stops with `RunError::ReplayBudget` after stepping 1,800 ticks in one request, counted across the branch and the ancestors it replays through, and names the branch, the tick reached and the tick asked for. The snapshots it took stay, so asking again goes on from there. Before, a scenario whose branch forked at a far tick kept the app's branch host stepping until the app was quit. No tick is capped by date, and no hash or golden moves.
 
