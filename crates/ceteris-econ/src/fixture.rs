@@ -287,6 +287,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         storage: false,
         re_storage: false,
         supply_shock_sigma: None,
+        currencies: None,
         fitted: false,
         market_elasticity: None,
     };

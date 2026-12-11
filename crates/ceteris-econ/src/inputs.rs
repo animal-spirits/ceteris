@@ -257,6 +257,17 @@ pub struct EntData {
     pub a_va: Vec<f64>,
 }
 
+/// The countries' currencies (ADR 0525): ISO 4217 codes in order of first appearance over the
+/// countries, and each country's index into them, the `of_country` of
+/// `EconWorld::with_currencies`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CurrencyMap {
+    /// ISO 4217 code of each currency.
+    pub codes: Vec<String>,
+    /// Index into `codes` of each country, in pack country order.
+    pub of_country: Vec<u32>,
+}
+
 /// All static data of a P2 world.
 ///
 /// The base point (`ProvinceData::w0`, `EntData::l0`) is data here, not derived at load: the
@@ -294,6 +305,10 @@ pub struct EconInputs {
     /// the pack's `econ_supply_shocks` table, NaN for a good it has no row for; `None` where the
     /// pack has no table (the fixture, packs before #960).
     pub supply_shock_sigma: Option<Vec<f64>>,
+    /// Each country's currency on 2000-01-01 from the pack's `econ_currencies` (ADRs 0525,
+    /// 0526), which `section.currencies` builds the layer from (ADR 0527); `None` where the pack
+    /// has no table (the fixture, packs before #734).
+    pub currencies: Option<CurrencyMap>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -949,6 +964,8 @@ impl EconInputs {
             re_storage: _,
             // read by the switch only, whose digest encodes it
             supply_shock_sigma: _,
+            // read by section.currencies only; the layer it builds is in the world's state
+            currencies: _,
             fitted: _,
             border_nu,
             market_elasticity,

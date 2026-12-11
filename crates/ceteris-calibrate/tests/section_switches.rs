@@ -157,7 +157,12 @@ macro_rules! section_test {
 }
 
 section_test!(wage_grid_switches_on, "#733", ["section.wage_grid"]);
-section_test!(fx_switches_on, "#734", ["section.currencies", "section.fx"]);
+/// The currency layer from the pack's `econ_currencies` table (ADRs 0525 to 0527) and the rate
+/// rule on it: rates move currencies' external positions into province prices.
+#[test]
+fn fx_switches_on() {
+    switch_on_moves_the_economy(&["section.currencies", "section.fx"]);
+}
 section_test!(capital_switches_on, "#534", ["section.capital"]);
 section_test!(population_switches_on, "#729", ["section.population"]);
 section_test!(

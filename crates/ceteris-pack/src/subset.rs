@@ -47,10 +47,11 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 3] = [
+const OTHER_TABLES: [&str; 4] = [
     "gateways.arrow",
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
+    crate::econ::currencies::TABLE,
 ];
 
 /// How a column of an aggregated group (the dropped countries) is combined.
@@ -993,6 +994,11 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         )?,
     ));
 
+    tables.push((
+        crate::econ::currencies::TABLE,
+        currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?,
+    ));
+
     // the countries the rest of world absorbed and their GDP, the weights of its distances and
     // flows in `epsilon::pack_data` (RFC 0357, ADR 0378)
     let members: Vec<usize> = (0..codes.len()).filter(|&i| map[i] == row_index).collect();
@@ -1053,6 +1059,49 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         provinces: n_provinces + 1,
         countries: new_codes.len() + 1,
     })
+}
+
+/// `econ_currencies` of the subset (ADR 0525): the kept countries' periods in their order, then
+/// the rest of world's one open period in the currency its `currency` rule names (`const:`); its
+/// `from` and `to` rules are `const:` with no value, the open date (null).
+fn currencies(input: &Table, config: &Config, kept: &[&str]) -> Result<Table, String> {
+    let name = "econ_currencies";
+    let constant = |column: &str| match config.rule(name, column) {
+        Some(Rule::Const(v)) => Ok(v.clone()),
+        _ => Err(format!(
+            "{name}.{column}: the rest of world needs a const: rule"
+        )),
+    };
+    let currency = constant("currency")?;
+    if currency.is_empty() || !constant("from")?.is_empty() || !constant("to")?.is_empty() {
+        return Err(format!(
+            "{name}: the rest of world takes a currency and open dates (from and to const: empty)"
+        ));
+    }
+    let country = input.strings("country")?;
+    let mut by_country: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (r, c) in country.iter().enumerate() {
+        by_country.entry(c.as_str()).or_default().push(r);
+    }
+    let mut rows = Vec::new();
+    for c in kept {
+        rows.extend(
+            by_country
+                .get(c)
+                .ok_or_else(|| format!("{name}: kept country {c} has no row"))?,
+        );
+    }
+    let mut out = input.take(&rows);
+    out.append(&one_row(
+        &["country", "currency", "from", "to"],
+        vec![
+            Col::S(vec![Some(config.row.clone())]),
+            Col::S(vec![Some(currency)]),
+            Col::S(vec![None]),
+            Col::S(vec![None]),
+        ],
+    ))?;
+    Ok(out)
 }
 
 /// `manifest.json`: the sources of the input pack less the excluded ones (ADR 0374), the
