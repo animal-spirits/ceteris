@@ -434,6 +434,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0445 | [The equilibrium comparison as a workbench table](0445-reference-comparison-table.md) | accepted | ADR 0609 |
 | 0446 | [P4 gate item 1: WPP 2024 and WUP 2025's degree of urbanisation](0446-p4-gate-un-vintage-and-urban-definition.md) | accepted | ADR 0610, ADR 0611 |
 | 0447 | [An Arnoldi screen before the block radius measurement](0447-block-radius-arnoldi-screen.md) | accepted | ADR 0612 |
+| 0448 | [The anchor gain kappa_m capped at its block limit, and anchored blocks that fail loud](0448-anchored-nominal-gain-block-cap.md) | accepted | ADR 0613, ADR 0614 |
 | 0449 | [Capital that buys its goods: enterprises pay for the pipeline, pops save the investment share](0449-capital-buys-its-goods.md) | accepted | ADR 0615, ADR 0616 |
 | 0450 | [Capital by asset class, switched on from a run](0450-capital-asset-classes.md) | accepted | ADR 0617, ADR 0618 |
 | 0451 | [P5a gate item 2 pre-registered: the policy-rate shock, its windows and its scoring](0451-p5a-policy-shock-preregistration.md) | accepted | ADR 0619, ADR 0620, ADR 0621 |

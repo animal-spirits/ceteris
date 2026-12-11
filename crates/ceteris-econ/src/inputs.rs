@@ -34,6 +34,11 @@ pub struct MarketElasticity {
     /// block map of that rule's own step (ADR 0575) at kappa2 0, computed at the default anchor
     /// parameters, P03d and wage parameters; infinite as `limit` is.
     pub anchored_limit: [Vec<f64>; 2],
+    /// The limit of kappa_m (P177) of the market's coupled block under the money-anchored rule
+    /// (#1052; trade SPEC, Block gain), default mode and frictionless: that rule's block map as
+    /// `anchored_limit` measures it, a_o at the share P03d of its J2 limit, with kappa_m scaled,
+    /// at the default anchor parameters, P03d and wage parameters; infinite as `limit` is.
+    pub nominal_limit: [Vec<f64>; 2],
     /// The stock limit K_b of the market's coupled block (ADR 0574; trade SPEC, Block stock
     /// limit), `[rule][mode]`: rule 0 the stock-flow rule and 1 the money-anchored rule (ADR
     /// 0575), mode 0 default and 1 frictionless, at the run gains each caps and the default
@@ -94,6 +99,15 @@ impl MarketElasticity {
         let mode = usize::from(params.frictionless);
         let j = self.j(i, params.eta, trade, re);
         (2.0 * trade.gain_share / j).min(trade.gain_share * self.anchored_limit[mode][i])
+    }
+
+    /// kappa_m of a run under the money-anchored rule `trade.anchor` (#1052): P177 capped at the
+    /// share P03d of the smallest block limit of kappa_m of the run's mode
+    /// ([`crate::block::nominal_gain`]).
+    pub fn nominal_gain(&self, params: &EconParams, trade: &TradeParams) -> f64 {
+        let a = trade.anchor.expect("the money-anchored rule");
+        let mode = usize::from(params.frictionless);
+        crate::block::nominal_gain(&self.nominal_limit[mode], trade.gain_share, a.kappa_m)
     }
 
     /// kappa2_cell of cell `i` (trade SPEC, Per-market inventory gain): kappa2 capped at the
@@ -1151,6 +1165,9 @@ impl EconInputs {
             e.f64s(&m.limit[0]);
             e.f64s(&m.limit[1]);
             for v in m.stock.iter().flatten() {
+                e.f64s(v);
+            }
+            for v in m.anchored_limit.iter().chain(&m.nominal_limit) {
                 e.f64s(v);
             }
         }

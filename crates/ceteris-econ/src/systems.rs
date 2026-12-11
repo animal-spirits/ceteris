@@ -2319,7 +2319,7 @@ fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
 }
 
 /// kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency (ADR 0338; ADR 0404: each
-/// currency anchors on its own money stock and local index).
+/// currency anchors on its own money stock and local index), kappa_m as run (#1052).
 fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64> {
     let (group, n) = currency_groups(w);
     let index = if a.e3 {
@@ -2348,8 +2348,9 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
         }
         None => vec![*w.anchor_base.get_or_insert((index[0], money[0]))],
     };
+    let kappa_m = w.layout.nominal_gain;
     let per_currency: Vec<f64> = (0..n)
-        .map(|g| a.kappa_m * (libm::log(index[g] / base[g].0) - libm::log(money[g] / base[g].1)))
+        .map(|g| kappa_m * (libm::log(index[g] / base[g].0) - libm::log(money[g] / base[g].1)))
         .collect();
     group.iter().map(|&g| per_currency[g]).collect()
 }

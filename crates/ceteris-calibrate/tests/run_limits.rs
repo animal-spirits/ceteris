@@ -132,6 +132,17 @@ fn reproduces_the_stored_limits(econ: &EconInputs) {
             .into_iter()
             .map(|cap| a.kappa_b.min(cap))
             .collect();
+        let nominal = measure::nominal_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
+        same(
+            &nominal,
+            &m.nominal_limit[mode],
+            &format!("nominal, mode {mode}"),
+        );
+        // the anchored rule's other limits at kappa_m as run (#1052)
+        let a = PriceAnchor {
+            kappa_m: measure::nominal_gain(&nominal, base.gain_share, a.kappa_m),
+            ..a
+        };
         let anchored =
             measure::anchored_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
         same(

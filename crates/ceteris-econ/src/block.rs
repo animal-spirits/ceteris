@@ -701,42 +701,57 @@ impl Block {
     /// scale itself, so a scale the scan held is checked there and its callers need no second
     /// radius pass (#1055); `false` for a scale the scan did not hold.
     pub fn checked_scale(&self, eta: f64, share: f64) -> (f64, bool) {
-        let stable = |x: f64| self.stable_at(x, eta);
-        // `unstable`: a scale already measured unstable, not measured again
-        let edge = |top: f64, unstable: Option<f64>| {
-            if unstable != Some(top / share) && stable(top / share) {
-                return top;
-            }
-            let (mut lo, mut hi) = (0.0, top);
-            for _ in 0..BISECTIONS {
-                let mid = 0.5 * (lo + hi);
-                if stable(mid / share) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            lo
-        };
-        let first = edge(1.0, None);
-        let mut b = first;
+        segment_scale(|x| self.stable_at(x, eta), share)
+    }
+
+    /// The block at kappa_m `kappa_m` under the money-anchored rule (ADR 0575).
+    fn with_nominal(&self, kappa_m: f64) -> Block {
+        let mut block = self.clone();
+        if let Some(a) = &mut block.anchored {
+            a.nominal = kappa_m;
+        }
+        block
+    }
+}
+
+/// The scale b in [0, 1] of a gain at margin `share` (P03d) under `stable`, the map's stability
+/// at the gain scaled by its argument (ADRs 0267, 0598), as [`Block::scale`] reads it, and
+/// whether the map is known stable at b: the scan's first step is b itself.
+fn segment_scale(stable: impl Fn(f64) -> bool + Sync, share: f64) -> (f64, bool) {
+    // `unstable`: a scale already measured unstable, not measured again
+    let edge = |top: f64, unstable: Option<f64>| {
+        if unstable != Some(top / share) && stable(top / share) {
+            return top;
+        }
+        let (mut lo, mut hi) = (0.0, top);
         for _ in 0..BISECTIONS {
-            if b == 0.0 {
-                return (first, false);
-            }
-            let step = (b / share - b) / SCALE_SCAN as f64;
-            // the steps are measured in parallel; the first unstable one in order is the same
-            match (0..SCALE_SCAN)
-                .into_par_iter()
-                .map(|k| b + k as f64 * step)
-                .find_first(|&x| !stable(x))
-            {
-                None => return (b, true),
-                Some(x) => b = edge(x * share, Some(x)),
+            let mid = 0.5 * (lo + hi);
+            if stable(mid / share) {
+                lo = mid;
+            } else {
+                hi = mid;
             }
         }
-        (first, false)
+        lo
+    };
+    let first = edge(1.0, None);
+    let mut b = first;
+    for _ in 0..BISECTIONS {
+        if b == 0.0 {
+            return (first, false);
+        }
+        let step = (b / share - b) / SCALE_SCAN as f64;
+        // the steps are measured in parallel; the first unstable one in order is the same
+        match (0..SCALE_SCAN)
+            .into_par_iter()
+            .map(|k| b + k as f64 * step)
+            .find_first(|&x| !stable(x))
+        {
+            None => return (b, true),
+            Some(x) => b = edge(x * share, Some(x)),
+        }
     }
+    (first, false)
 }
 
 impl Block {
@@ -963,13 +978,60 @@ fn anchored(map: &Map, n_p: usize, own: Vec<f64>, good_gain: &[f64], a: &PriceAn
     }
 }
 
+/// The block of each of `maps` under the money-anchored rule `anchor` (ADR 0575) at kappa2 0:
+/// a_o at the share m (P03d) of its J2 limit, kappa_b of each good at `good_gain` (its cap, ADR
+/// 0563) and kappa_m of `anchor`.
+fn anchored_blocks(
+    maps: &[Map],
+    terms: &Terms,
+    params: &EconParams,
+    trade: &TradeParams,
+    anchor: &PriceAnchor,
+    good_gain: &[f64],
+) -> Vec<Block> {
+    maps.par_iter()
+        .map(|m| {
+            let block = m.at(terms, params, trade);
+            let own = own_gains(m, &block, terms, trade, anchor, None);
+            let anchored = Some(anchored(m, terms.n_p, own, good_gain, anchor));
+            Block { anchored, ..block }
+        })
+        .collect()
+}
+
+/// An error where `map`'s block has no stable scale on the grid (`b` 0) or, the scan not having
+/// held it, is not `stable` at b (where no segment of its stable range lies at or below the
+/// run's gain, #1052), `radius` its radius there.
+fn check_scale(
+    what: &str,
+    map: &Map,
+    (b, checked): (f64, bool),
+    stable: impl FnOnce() -> bool,
+    radius: impl FnOnce() -> f64,
+) -> Result<(), String> {
+    if b == 0.0 {
+        return Err(format!(
+            "the {what} block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
+            map.cells[0]
+        ));
+    }
+    if !checked && !stable() {
+        return Err(format!(
+            "the {what} block of cell {} has radius {} at its scaled gains (scale {b})",
+            map.cells[0],
+            radius()
+        ));
+    }
+    Ok(())
+}
+
 /// The block limit gain of a_o of every cell (P, G) province-major under the money-anchored rule
 /// `anchor`, `params` and `trade` (ADR 0591): the map of each block under that rule's own step
 /// (ADR 0575) at kappa2 0, a_o at the share m (P03d) of its J2 limit, kappa_b of each good at
-/// `good_gain` (its cap, ADR 0563) and kappa_m as run; for a cell of a block whose scale b of a_o
-/// ([`Block::scale`]) is below 1, b a_o / m, else infinite, as [`limits`] reads kappa_cell.
-/// Infinite for a cell in no block. A block with no stable scale on the grid, or unstable at its
-/// scaled gains, is an error.
+/// `good_gain` (its cap, ADR 0563) and kappa_m of `anchor`, the run's ([`nominal_gain`]); for a
+/// cell of a block whose scale b of a_o ([`Block::scale`]) is below 1, b a_o / m, else infinite,
+/// as [`limits`] reads kappa_cell. Infinite for a cell in no block. A block with no stable scale
+/// on the grid, or unstable at its scaled gains (the scale 1 included, #1052), is an error.
 pub fn anchored_limits(
     maps: &[Map],
     terms: &Terms,
@@ -978,43 +1040,75 @@ pub fn anchored_limits(
     anchor: &PriceAnchor,
     good_gain: &[f64],
 ) -> Result<Vec<f64>, String> {
-    let blocks: Vec<Block> = maps
-        .par_iter()
-        .map(|m| {
-            let block = m.at(terms, params, trade);
-            let own = own_gains(m, &block, terms, trade, anchor, None);
-            let anchored = Some(anchored(m, terms.n_p, own, good_gain, anchor));
-            Block { anchored, ..block }
-        })
-        .collect();
+    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
     let scales: Vec<(f64, bool)> = blocks
         .par_iter()
         .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
+    let eta = params.eta;
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
     for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
-        if b == 1.0 {
-            continue;
-        }
-        if b == 0.0 {
-            return Err(format!(
-                "the anchored block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-                map.cells[0]
-            ));
-        }
-        if !checked && !block.stable_at(b, params.eta) {
-            return Err(format!(
-                "the anchored block of cell {} has radius {} at its scaled gains (scale {b})",
-                map.cells[0],
-                block.spectral_radius(b, params.eta)
-            ));
-        }
-        let own = &block.anchored.as_ref().expect("anchored").own;
-        for (&j, &a_o) in map.cells.iter().zip(own) {
-            out[terms.at(j)] = b * a_o / trade.gain_share;
+        check_scale(
+            "anchored",
+            map,
+            (b, checked),
+            || block.stable_at(b, eta),
+            || block.spectral_radius(b, eta),
+        )?;
+        if b < 1.0 {
+            let own = &block.anchored.as_ref().expect("anchored").own;
+            for (&j, &a_o) in map.cells.iter().zip(own) {
+                out[terms.at(j)] = b * a_o / trade.gain_share;
+            }
         }
     }
     Ok(out)
+}
+
+/// The block limit of kappa_m (P177) of every cell (P, G) province-major under the money-anchored
+/// rule `anchor`, `params` and `trade` (#1052): the map of each block as [`anchored_limits`]
+/// builds it, a_o at the share m of its J2 limit, with kappa_m scaled; for a cell of a block
+/// whose scale c of kappa_m ([`segment_scale`], read as [`Block::scale`] reads a_o's) is below 1,
+/// c kappa_m / m, else infinite. Infinite for a cell in no block. A block with no stable scale of
+/// kappa_m on the grid, or unstable at its scale, is an error.
+pub fn nominal_limits(
+    maps: &[Map],
+    terms: &Terms,
+    params: &EconParams,
+    trade: &TradeParams,
+    anchor: &PriceAnchor,
+    good_gain: &[f64],
+) -> Result<Vec<f64>, String> {
+    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
+    let (eta, k) = (params.eta, anchor.kappa_m);
+    let stable = |block: &Block, c: f64| block.with_nominal(c * k).stable_at(1.0, eta);
+    let scales: Vec<(f64, bool)> = blocks
+        .par_iter()
+        .map(|block| segment_scale(|c| stable(block, c), trade.gain_share))
+        .collect();
+    let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
+    for ((map, block), &(c, checked)) in maps.iter().zip(&blocks).zip(&scales) {
+        check_scale(
+            "anchored nominal",
+            map,
+            (c, checked),
+            || stable(block, c),
+            || block.with_nominal(c * k).spectral_radius(1.0, eta),
+        )?;
+        if c < 1.0 {
+            for &j in &map.cells {
+                out[terms.at(j)] = c * k / trade.gain_share;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// kappa_m of a run under the money-anchored rule (#1052): P177 `kappa_m` capped at the share
+/// `share` (P03d) of the smallest block limit of kappa_m in `limit` ([`nominal_limits`]), one
+/// value for every currency as P177 is.
+pub fn nominal_gain(limit: &[f64], share: f64, kappa_m: f64) -> f64 {
+    limit.iter().fold(kappa_m, |k, &l| k.min(share * l))
 }
 
 /// The stock limit K_b of every cell (P, G) province-major under `params` and `trade` (ADR
@@ -1100,7 +1194,10 @@ pub fn stock_limits(
 pub enum Limit {
     /// The block limit of kappa_cell ([`limits`]).
     Price,
-    /// The block limit of a_o under the money-anchored rule ([`anchored_limits`]).
+    /// The block limit of kappa_m under the money-anchored rule ([`nominal_limits`]).
+    Nominal,
+    /// The block limit of a_o under the money-anchored rule ([`anchored_limits`]), at kappa_m as
+    /// run ([`nominal_gain`]).
     Anchored,
     /// The block stock limit of the stock-flow rule (`false`) or the money-anchored rule
     /// (`true`) ([`stock_limits`]).
@@ -1151,7 +1248,10 @@ impl Point {
         } else {
             EconParams::default()
         };
-        let anchored = matches!(component, Limit::Anchored | Limit::Stock(true));
+        let anchored = matches!(
+            component,
+            Limit::Nominal | Limit::Anchored | Limit::Stock(true)
+        );
         let calibrated = Point {
             anchor: anchored.then(|| {
                 let a = PriceAnchor::default();
@@ -1224,5 +1324,24 @@ impl PartialEq for BlockMap {
 impl std::fmt::Debug for BlockMap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "BlockMap({} blocks)", self.maps.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #1052: the segment scan on a stable set that is one interval away from 0 keeps the run's
+    /// gain and its edge inside it, and one that lies wholly above the run's gain, which no
+    /// scale at or below 1 reaches, keeps the first bisection's edge, unchecked.
+    #[test]
+    fn segment_scale_on_a_stable_set_away_from_zero() {
+        let (b, checked) = segment_scale(|x| (0.15..=0.75).contains(&x), 0.5);
+        assert!(checked);
+        assert!(
+            (0.15..=0.375).contains(&b) && (0.74..=0.75).contains(&(b / 0.5)),
+            "{b}"
+        );
+        assert_eq!(segment_scale(|x| x >= 1.35, 0.5), (1.0, false));
     }
 }

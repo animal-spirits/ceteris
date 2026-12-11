@@ -2957,6 +2957,16 @@ topic = "[Each block stability decision is first screened by 60 Arnoldi steps fr
 sections = "8.2"
 
 [[entry]]
+rows = "0613"
+topic = "[Under the money-anchored rule kappa_m has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's (a_o at its J2 cap, kappa_b at its per-good cap), c P177 / m where the scale c is below 1; a run's kappa_m is P177 capped at m times the smallest limit of its mode, one value for every currency, and the anchored a_o and stock limits are measured at it (calibration format 14; #1052)](../rfcs/0448-anchored-nominal-gain-block-cap.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0614"
+topic = "[The anchored limits fail loud where a block is unstable at the scale they give it and the scan did not hold that scale, the scale 1 included, as a block with no stable scale already does (ADR 0591; #1052)](../rfcs/0448-anchored-nominal-gain-block-cap.md)"
+sections = "8.2"
+
+[[entry]]
 rows = "0615"
 topic = "[With capital on, enterprises buy their pipeline's goods through their input orders and pay from their own cash; system 234 draws what the stages need from the enterprise's stock and fills by the scarcest good; pops keep their investment share unspent as saving, and no demand is rescaled (#534)](../rfcs/0449-capital-buys-its-goods.md)"
 sections = "7.4, 8.6"

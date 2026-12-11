@@ -198,6 +198,8 @@ pub struct Layout {
     pub anchor_gain_cap: Vec<f64>,
     /// The money-anchored rule's cap on kappa_b of each good, [`good_gain_caps`].
     pub good_gain_cap: Vec<f64>,
+    /// kappa_m of the money-anchored rule as run, [`nominal_gain`]; 0 without the rule.
+    pub nominal_gain: f64,
     /// The storage switch's policy of each market, [`re_cells`]; `None` with the switch off.
     pub re_cells: Option<Vec<Option<CellPolicy>>>,
 }
@@ -259,6 +261,7 @@ impl Layout {
             inventory_gain: inventory_gains(inp, params, trade, re.as_deref()),
             anchor_gain_cap: anchor_gain_caps(inp, params, trade, re.as_deref()),
             good_gain_cap: good_gain_caps(inp, params, trade, re.as_deref()),
+            nominal_gain: nominal_gain(inp, params, trade, re.as_deref()),
             re_cells: re,
         }
     }
@@ -1162,6 +1165,7 @@ pub fn run_elasticity<'a>(
     let anchored = trade.anchor.is_some();
     let needed: Vec<Limit> = [
         Some(Limit::Price),
+        anchored.then_some(Limit::Nominal),
         anchored.then_some(Limit::Anchored),
         (trade.kappa2 > 0.0).then_some(Limit::Stock(anchored)),
     ]
@@ -1201,15 +1205,35 @@ pub fn run_elasticity<'a>(
             .collect();
         block::anchored_good_gains(&terms, &value, trade.gain_share, a.kappa_b)
     };
-    let anchored_limit = |maps: &[block::Map]| {
+    let nominal_limit = |maps: &[block::Map]| {
         let a = trade.anchor.expect("the money-anchored rule");
-        block::anchored_limits(maps, &terms, params, trade, &a, &good_gain())
+        block::nominal_limits(maps, &terms, params, trade, &a, &good_gain())
+            .unwrap_or_else(|e| fail("anchored nominal", e))
+    };
+    // the anchor at kappa_m as run, which the anchored rule's other limits are measured at
+    let run_anchor = || {
+        let a = trade.anchor.expect("the money-anchored rule");
+        let limit = if point.is_calibrated(Limit::Nominal) {
+            m.nominal_limit[mode].clone()
+        } else {
+            map.measured(Limit::Nominal, point, nominal_limit)
+        };
+        ceteris_trade::PriceAnchor {
+            kappa_m: block::nominal_gain(&limit, trade.gain_share, a.kappa_m),
+            ..a
+        }
+    };
+    let anchored_limit = |maps: &[block::Map]| {
+        block::anchored_limits(maps, &terms, params, trade, &run_anchor(), &good_gain())
             .unwrap_or_else(|e| fail("anchored", e))
     };
     let mut out = m.clone();
     for &component in &needed {
         match component {
             Limit::Price => out.limit[mode] = map.measured(component, price_point, price),
+            Limit::Nominal => {
+                out.nominal_limit[mode] = map.measured(component, point, nominal_limit);
+            }
             Limit::Anchored => {
                 out.anchored_limit[mode] = map.measured(component, point, anchored_limit);
             }
@@ -1229,7 +1253,7 @@ pub fn run_elasticity<'a>(
                 } else {
                     map.measured(Limit::Anchored, point, anchored_limit)
                 };
-                let a = trade.anchor.expect("the money-anchored rule");
+                let a = run_anchor();
                 out.stock[1][mode] = map.measured(component, point, |maps| {
                     let gains = good_gain();
                     block::stock_limits(maps, &terms, params, trade, &limit, Some((&a, &gains)))
@@ -1349,6 +1373,24 @@ pub fn anchor_gain_caps(
             .map(|i| m.gain_cap(i, params, trade, cell_loop(trade, re, i)))
             .collect(),
         None => vec![f64::INFINITY; n],
+    }
+}
+
+/// kappa_m of the money-anchored rule in a run (#1052, [`MarketElasticity::nominal_gain`]): P177
+/// capped at the share P03d of its block limit; P177 in inputs without a calibration, 0 without
+/// the rule.
+pub fn nominal_gain(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> f64 {
+    let Some(a) = trade.anchor else {
+        return 0.0;
+    };
+    match run_elasticity(inp, params, trade, re) {
+        Some(m) => m.nominal_gain(params, trade),
+        None => a.kappa_m,
     }
 }
 
@@ -5833,6 +5875,7 @@ mod tests {
             supply: vec![1.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -6030,6 +6073,28 @@ mod tests {
         assert!(err.0.contains("other inputs"), "{err}");
     }
 
+    /// The anchored rule's block limits set its gains, so a world that differs only in them is
+    /// other inputs (#1052).
+    #[test]
+    fn restore_rejects_other_anchored_block_limits() {
+        let (inp, trade) = stored(0.6, false);
+        let w = EconWorld::new(Arc::new(inp.clone()), EconParams::default(), trade.clone());
+        let bytes = canonical(0, &w);
+        for nominal in [false, true] {
+            let mut other = inp.clone();
+            let m = other.market_elasticity.as_mut().unwrap();
+            let limits = if nominal {
+                &mut m.nominal_limit
+            } else {
+                &mut m.anchored_limit
+            };
+            limits[0][0] = 0.1;
+            let other = EconWorld::new(Arc::new(other), EconParams::default(), trade.clone());
+            let err = decode_canonical_with(&bytes, |d| other.restore(d)).unwrap_err();
+            assert!(err.0.contains("other inputs"), "{err}");
+        }
+    }
+
     /// A network the restoring run has never had cannot be named back.
     #[test]
     fn restore_rejects_a_network_the_run_has_not_had() {
@@ -6078,6 +6143,7 @@ mod tests {
             supply,
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -6123,6 +6189,7 @@ mod tests {
             supply: vec![2.61; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -6179,6 +6246,7 @@ mod tests {
             supply,
             limit: [default, frictionless],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -6253,6 +6321,7 @@ mod tests {
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -6271,6 +6340,7 @@ mod tests {
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
