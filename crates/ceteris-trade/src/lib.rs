@@ -21,4 +21,6 @@ pub use network::{
 };
 pub use params::{N_CLASSES, PriceAnchor, ReLoop, ReStorage, TradeParams};
 pub use pipeline::Pipeline;
-pub use source::{LaneInput, Sourced, arrivals, dispatch, source, source_lanes, source_weighted};
+pub use source::{
+    LaneInput, Sourced, Sticky, arrivals, dispatch, source, source_lanes, source_weighted,
+};

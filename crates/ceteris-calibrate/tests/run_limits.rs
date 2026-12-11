@@ -54,12 +54,51 @@ fn bits(v: &[f64]) -> Vec<u64> {
     v.iter().map(|x| x.to_bits()).collect()
 }
 
+/// `got` equals `want` bit for bit; a failure names how many cells differ and the first.
+fn same(got: &[f64], want: &[f64], what: &str) {
+    assert_eq!(got.len(), want.len(), "{what}: lengths");
+    let differ: Vec<usize> = (0..got.len())
+        .filter(|&i| got[i].to_bits() != want[i].to_bits())
+        .collect();
+    if let Some(&i) = differ.first() {
+        panic!(
+            "{what}: {} of {} cells differ, first cell {i}: {} against {}",
+            differ.len(),
+            got.len(),
+            got[i],
+            want[i]
+        );
+    }
+}
+
 /// At the calibration's parameters, in both modes and under both price rules, a run reads the
 /// stored limits, and the run's own measurement at those parameters gives them bit for bit: the
 /// goldens of calibrated runs do not move.
 #[test]
 fn at_the_calibration_point_the_run_reads_and_reproduces_the_stored_limits() {
-    let (_, _, econ) = calibrated();
+    reproduces_the_stored_limits(&calibrated().2);
+}
+
+/// The same on the calibrated CI pack, which runs at the fitted good-2 theta (#667): the
+/// money-anchored rule's own gain reads theta (ADR 0575), so the calibration measures the stored
+/// limits at the run's theta (#1051).
+#[test]
+fn at_the_calibration_point_the_run_reproduces_the_stored_limits_on_the_ci_pack() {
+    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
+        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+        return;
+    };
+    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
+    let econ = EconInputs::from_pack(&graph, &dir).unwrap();
+    assert_eq!(
+        econ.trade_params().theta,
+        TradeParams::fitted().theta,
+        "the CI pack runs at the fitted theta"
+    );
+    reproduces_the_stored_limits(&econ);
+}
+
+fn reproduces_the_stored_limits(econ: &EconInputs) {
     let m = econ.market_elasticity.as_ref().unwrap();
     let maps = &m.blocks.as_ref().expect("the block map").maps;
     assert!(!maps.is_empty());
@@ -76,32 +115,43 @@ fn at_the_calibration_point_the_run_reads_and_reproduces_the_stored_limits() {
                     ..base.clone()
                 };
                 assert!(matches!(
-                    run_elasticity(&econ, params, &trade, None),
+                    run_elasticity(econ, params, &trade, None),
                     Some(Cow::Borrowed(_))
                 ));
             }
         }
-        let terms = block_terms(&econ, m, params, &base, None);
+        let terms = block_terms(econ, m, params, &base, None);
         let price = measure::limits(maps, &terms, params, &base).unwrap();
-        assert_eq!(bits(&price), bits(&m.limit[mode]), "price, mode {mode}");
+        same(&price, &m.limit[mode], &format!("price, mode {mode}"));
         let a = PriceAnchor::default();
         let anchored_trade = TradeParams {
             anchor: Some(a),
             ..base.clone()
         };
-        let good_gain: Vec<f64> = good_gain_caps(&econ, params, &anchored_trade, None)
+        let good_gain: Vec<f64> = good_gain_caps(econ, params, &anchored_trade, None)
             .into_iter()
             .map(|cap| a.kappa_b.min(cap))
             .collect();
+        let nominal = measure::nominal_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
+        same(
+            &nominal,
+            &m.nominal_limit[mode],
+            &format!("nominal, mode {mode}"),
+        );
+        // the anchored rule's other limits at kappa_m as run (#1052)
+        let a = PriceAnchor {
+            kappa_m: measure::nominal_gain(&nominal, base.gain_share, a.kappa_m),
+            ..a
+        };
         let anchored =
             measure::anchored_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
-        assert_eq!(
-            bits(&anchored),
-            bits(&m.anchored_limit[mode]),
-            "anchored, mode {mode}"
+        same(
+            &anchored,
+            &m.anchored_limit[mode],
+            &format!("anchored, mode {mode}"),
         );
         let stock = measure::stock_limits(maps, &terms, params, &base, &price, None);
-        assert_eq!(bits(&stock), bits(&m.stock[0][mode]), "stock, mode {mode}");
+        same(&stock, &m.stock[0][mode], &format!("stock, mode {mode}"));
         let stock = measure::stock_limits(
             maps,
             &terms,
@@ -110,10 +160,10 @@ fn at_the_calibration_point_the_run_reads_and_reproduces_the_stored_limits() {
             &anchored,
             Some((&a, &good_gain)),
         );
-        assert_eq!(
-            bits(&stock),
-            bits(&m.stock[1][mode]),
-            "anchored stock, mode {mode}"
+        same(
+            &stock,
+            &m.stock[1][mode],
+            &format!("anchored stock, mode {mode}"),
         );
     }
 }
@@ -337,5 +387,63 @@ fn member_3_blocks_are_stable_at_its_draws_on_the_ci_pack() {
             "block of cell {}: radius {r}",
             map.cells[0]
         );
+    }
+}
+
+/// #1197: parameters under which a block has no stable gain scale are an error a caller can
+/// report, from the limits up to the world and an ensemble member, not a panic; the failure is
+/// not kept, and a world asked to move there keeps its parameters.
+#[test]
+fn limits_that_fail_at_a_runs_parameters_are_returned_as_an_error() {
+    use std::sync::Arc;
+
+    use ceteris_econ::ensemble::{MemberError, run_member};
+    use ceteris_econ::world::{EconWorld, try_run_elasticity};
+
+    let (_, _, econ) = calibrated();
+    let trade = econ.trade_params();
+    let params = EconParams {
+        eta: 2.5,
+        ..EconParams::default()
+    };
+    let err = try_run_elasticity(&econ, &params, &trade, None).unwrap_err();
+    assert_eq!(err.block, "price", "{err}");
+    assert_eq!(
+        try_run_elasticity(&econ, &params, &trade, None).unwrap_err(),
+        err,
+        "a failed measurement is not kept"
+    );
+    let econ = Arc::new(econ);
+    let failed = EconWorld::try_new(Arc::clone(&econ), params.clone(), trade.clone());
+    assert_eq!(failed.err(), Some(err.clone()));
+
+    let mut w = EconWorld::try_new(Arc::clone(&econ), EconParams::default(), trade.clone())
+        .expect("the calibration's parameters are stable");
+    let before = w.digest();
+    assert_eq!(w.try_set_params(params.clone()), Err(err.clone()));
+    assert_eq!(w.digest(), before, "the world keeps its parameters");
+    let edit = ceteris_run::Edit {
+        tick: 0,
+        source: ceteris_run::EditSource::Cli,
+        god: false,
+        kind: ceteris_run::EditKind::Param,
+        target: "econ.eta".into(),
+        value: params.eta,
+        op: ceteris_run::EditOp::Set,
+        query: None,
+    };
+    assert_eq!(
+        ceteris_econ::edit::apply_edit(&mut w, &edit),
+        Err(ceteris_econ::edit::EditError::Limits {
+            target: "econ.eta".into(),
+            error: err.clone(),
+        })
+    );
+    assert_eq!(w.digest(), before, "the edit is not applied");
+
+    let base = (params, trade);
+    match run_member(&econ, &base, &[], &[], 0, 1, |_| ()) {
+        Err(MemberError::Limits(e)) => assert_eq!(e, err),
+        other => panic!("the member reports its limits, got {other:?}"),
     }
 }

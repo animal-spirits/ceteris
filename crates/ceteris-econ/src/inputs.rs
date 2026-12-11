@@ -34,6 +34,11 @@ pub struct MarketElasticity {
     /// block map of that rule's own step (ADR 0575) at kappa2 0, computed at the default anchor
     /// parameters, P03d and wage parameters; infinite as `limit` is.
     pub anchored_limit: [Vec<f64>; 2],
+    /// The limit of kappa_m (P177) of the market's coupled block under the money-anchored rule
+    /// (#1052; trade SPEC, Block gain), default mode and frictionless: that rule's block map as
+    /// `anchored_limit` measures it, a_o at the share P03d of its J2 limit, with kappa_m scaled,
+    /// at the default anchor parameters, P03d and wage parameters; infinite as `limit` is.
+    pub nominal_limit: [Vec<f64>; 2],
     /// The stock limit K_b of the market's coupled block (ADR 0574; trade SPEC, Block stock
     /// limit), `[rule][mode]`: rule 0 the stock-flow rule and 1 the money-anchored rule (ADR
     /// 0575), mode 0 default and 1 frictionless, at the run gains each caps and the default
@@ -94,6 +99,15 @@ impl MarketElasticity {
         let mode = usize::from(params.frictionless);
         let j = self.j(i, params.eta, trade, re);
         (2.0 * trade.gain_share / j).min(trade.gain_share * self.anchored_limit[mode][i])
+    }
+
+    /// kappa_m of a run under the money-anchored rule `trade.anchor` (#1052): P177 capped at the
+    /// share P03d of the smallest block limit of kappa_m of the run's mode
+    /// ([`crate::block::nominal_gain`]).
+    pub fn nominal_gain(&self, params: &EconParams, trade: &TradeParams) -> f64 {
+        let a = trade.anchor.expect("the money-anchored rule");
+        let mode = usize::from(params.frictionless);
+        crate::block::nominal_gain(&self.nominal_limit[mode], trade.gain_share, a.kappa_m)
     }
 
     /// kappa2_cell of cell `i` (trade SPEC, Per-market inventory gain): kappa2 capped at the
@@ -257,6 +271,17 @@ pub struct EntData {
     pub a_va: Vec<f64>,
 }
 
+/// The countries' currencies (ADR 0525): ISO 4217 codes in order of first appearance over the
+/// countries, and each country's index into them, the `of_country` of
+/// `EconWorld::with_currencies`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CurrencyMap {
+    /// ISO 4217 code of each currency.
+    pub codes: Vec<String>,
+    /// Index into `codes` of each country, in pack country order.
+    pub of_country: Vec<u32>,
+}
+
 /// All static data of a P2 world.
 ///
 /// The base point (`ProvinceData::w0`, `EntData::l0`) is data here, not derived at load: the
@@ -294,6 +319,10 @@ pub struct EconInputs {
     /// the pack's `econ_supply_shocks` table, NaN for a good it has no row for; `None` where the
     /// pack has no table (the fixture, packs before #960).
     pub supply_shock_sigma: Option<Vec<f64>>,
+    /// Each country's currency on 2000-01-01 from the pack's `econ_currencies` (ADRs 0525,
+    /// 0526), which `section.currencies` builds the layer from (ADR 0527); `None` where the pack
+    /// has no table (the fixture, packs before #734).
+    pub currencies: Option<CurrencyMap>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -949,6 +978,8 @@ impl EconInputs {
             re_storage: _,
             // read by the switch only, whose digest encodes it
             supply_shock_sigma: _,
+            // read by section.currencies only; the layer it builds is in the world's state
+            currencies: _,
             fitted: _,
             border_nu,
             market_elasticity,
@@ -1134,6 +1165,9 @@ impl EconInputs {
             e.f64s(&m.limit[0]);
             e.f64s(&m.limit[1]);
             for v in m.stock.iter().flatten() {
+                e.f64s(v);
+            }
+            for v in m.anchored_limit.iter().chain(&m.nominal_limit) {
                 e.f64s(v);
             }
         }

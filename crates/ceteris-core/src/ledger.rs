@@ -761,10 +761,40 @@ impl Encode for Ledger {
 
 impl Decode for Ledger {
     fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
-        let mut ledger = Ledger::new(d.count()?);
-        ledger.wide = d.bools()?;
-        ledger.money = ledger
-            .wide
+        Self::decode_inner(d, None)
+    }
+}
+
+// Without any holdings or a known dimension, cap the three per-good scratch buffers.
+const EMPTY_LEDGER_SCRATCH_BYTES: usize = 1 << 20;
+
+fn decode_scratch<T: Default + Clone>(len: usize) -> Result<Vec<T>, DecodeError> {
+    let mut scratch = Vec::new();
+    scratch
+        .try_reserve_exact(len)
+        .map_err(|_| DecodeError("cannot allocate ledger scratch".into()))?;
+    scratch.resize(len, T::default());
+    Ok(scratch)
+}
+
+impl Ledger {
+    /// Decodes a ledger and checks its goods count against the restoring world's dimension.
+    pub fn decode_with_goods(d: &mut Decoder, n_goods: usize) -> Result<Self, DecodeError> {
+        Self::decode_inner(d, Some(n_goods))
+    }
+
+    fn decode_inner(d: &mut Decoder, expected_goods: Option<usize>) -> Result<Self, DecodeError> {
+        let n_goods = d.count()?;
+        if let Some(expected) = expected_goods
+            && n_goods != expected
+        {
+            return Err(DecodeError(format!(
+                "ledger goods count: {n_goods} entries, want {expected}"
+            )));
+        }
+        let wide = d.bools()?;
+        let n = wide.len();
+        let money = wide
             .iter()
             .map(|&wide| {
                 if wide {
@@ -774,14 +804,32 @@ impl Decode for Ledger {
                 }
             })
             .collect::<Result<_, _>>()?;
-        ledger.goods = d.f64s()?;
-        ledger.open = d.bools()?;
-        let n = ledger.money.len();
-        ledger.tally = vec![0; n];
-        if ledger.open.len() != n || ledger.goods.len() != n * ledger.n_goods {
+        let goods = d.f64s()?;
+        let open = d.bools()?;
+        if open.len() != n || n.checked_mul(n_goods) != Some(goods.len()) {
             return Err(DecodeError("ledger column lengths disagree".into()));
         }
-        Ok(ledger)
+        if expected_goods.is_none()
+            && n == 0
+            && n_goods > EMPTY_LEDGER_SCRATCH_BYTES / (3 * size_of::<f64>())
+        {
+            return Err(DecodeError(
+                "empty ledger exceeds goods scratch limit".into(),
+            ));
+        }
+        Ok(Self {
+            n_goods,
+            money,
+            wide,
+            goods,
+            open,
+            journal: Journal::default(),
+            tracked: 0,
+            tally: decode_scratch(n)?,
+            created: decode_scratch(n_goods)?,
+            destroyed: decode_scratch(n_goods)?,
+            opening: decode_scratch(n_goods)?,
+        })
     }
 }
 
@@ -789,6 +837,23 @@ impl Decode for Ledger {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn empty_ledger_requires_a_known_dimension_above_the_scratch_limit() {
+        let limit = EMPTY_LEDGER_SCRATCH_BYTES / (3 * size_of::<f64>());
+        let canonical = crate::snapshot::canonical;
+        let decode = crate::snapshot::decode_canonical::<Ledger>;
+        let supported = Ledger::new(limit);
+        assert_eq!(decode(&canonical(0, &supported)).unwrap().1, supported);
+
+        let larger = Ledger::new(limit + 1);
+        let bytes = canonical(0, &larger);
+        assert!(decode(&bytes).is_err());
+        let restore =
+            |n| crate::snapshot::decode_canonical_with(&bytes, |d| Ledger::decode_with_goods(d, n));
+        assert_eq!(restore(limit + 1).unwrap().1, larger);
+        assert!(restore(limit).is_err());
+    }
 
     #[test]
     fn tally_is_the_journal_sum_of_tracked_flows() {

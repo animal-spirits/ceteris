@@ -16,9 +16,9 @@ use ceteris_core::real::{BalanceTangents, GoodsTangents, Real, Seeds};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
-use ceteris_core::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
+use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
 use ceteris_core::timing;
-use ceteris_trade::source::{INTERMEDIATE, arrivals, dispatch, source_weighted};
+use ceteris_trade::source::{INTERMEDIATE, Sticky, arrivals, dispatch, source_weighted};
 use ceteris_trade::{
     CellPolicy, Goods, Kernel, Markets, Network, Pipeline, PriceAnchor, Rationing, ReLoop,
     ReMarkets, ReStorage, Sourced, TradeParams, cell_policies,
@@ -90,6 +90,9 @@ pub const FOREIGN_DIVIDEND: Flow = Flow(11);
 pub const TAX: Flow = Flow(12);
 pub const GOV_TRANSFER: Flow = Flow(13);
 pub const GOV_INTEREST: Flow = Flow(14);
+/// A central bank's foreign reserves (RFC 0454): endowed from the numeraire mint, and moved
+/// between a reserve account and the numeraire's financier when a peg is defended.
+pub const RESERVES: Flow = Flow(15);
 
 /// A numeraire amount as ledger minor units, rounded half to even.
 pub fn to_minor(value: f64) -> i64 {
@@ -150,6 +153,37 @@ pub struct Accounts {
     pub government: Vec<AccountId>,
 }
 
+/// A factor on each gain of the price rule ([`EconWorld::scale_price_gains`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GainScale {
+    /// The stock-flow rule's kappa1_cell.
+    pub flow: f64,
+    /// kappa2_cell of both rules.
+    pub stock: f64,
+    /// The money-anchored rule's a_o on traded cells.
+    pub origin_traded: f64,
+    /// The money-anchored rule's a_o on local cells.
+    pub origin_local: f64,
+    /// The money-anchored rule's kappa_b.
+    pub good_level: f64,
+    /// The money-anchored rule's kappa_m as run.
+    pub nominal: f64,
+}
+
+impl GainScale {
+    /// Every gain scaled by `k`.
+    pub fn all(k: f64) -> GainScale {
+        GainScale {
+            flow: k,
+            stock: k,
+            origin_traded: k,
+            origin_local: k,
+            good_level: k,
+            nominal: k,
+        }
+    }
+}
+
 /// Static structure derived at load from the inputs and parameters: never in snapshots,
 /// shared between a world and its restored copies.
 #[derive(Clone, Debug)]
@@ -198,6 +232,8 @@ pub struct Layout {
     pub anchor_gain_cap: Vec<f64>,
     /// The money-anchored rule's cap on kappa_b of each good, [`good_gain_caps`].
     pub good_gain_cap: Vec<f64>,
+    /// kappa_m of the money-anchored rule as run, [`nominal_gain`]; 0 without the rule.
+    pub nominal_gain: f64,
     /// The storage switch's policy of each market, [`re_cells`]; `None` with the switch off.
     pub re_cells: Option<Vec<Option<CellPolicy>>>,
 }
@@ -259,6 +295,7 @@ impl Layout {
             inventory_gain: inventory_gains(inp, params, trade, re.as_deref()),
             anchor_gain_cap: anchor_gain_caps(inp, params, trade, re.as_deref()),
             good_gain_cap: good_gain_caps(inp, params, trade, re.as_deref()),
+            nominal_gain: nominal_gain(inp, params, trade, re.as_deref()),
             re_cells: re,
         }
     }
@@ -327,7 +364,10 @@ impl Layout {
         PiglAt::with(&self.pigl[inp.country_of(i)], price, knobs)
     }
 
-    /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices.
+    /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices. With
+    /// `firms_invest` (capital on, system 234) the pop keeps its fixed investment share of the
+    /// balance unspent.
+    #[allow(clippy::too_many_arguments)]
     pub fn pop_demand_at<T: Real>(
         &self,
         inp: &EconInputs,
@@ -335,6 +375,7 @@ impl Layout {
         at: &PiglAt<T>,
         price: &[T],
         money: T,
+        firms_invest: bool,
         out: &mut [T],
     ) {
         out.fill(T::cst(0.0));
@@ -356,7 +397,11 @@ impl Layout {
         }
         if !w.gov.is_empty() {
             fixed_shares(&w.gov, price, money, out);
-            fixed_shares(&w.inv, price, money, out);
+            // with enterprises buying the investment goods, the pop keeps that share: the
+            // saving that their retained earnings, and so its smaller dividends, finance
+            if !firms_invest {
+                fixed_shares(&w.inv, price, money, out);
+            }
         }
     }
 }
@@ -380,6 +425,11 @@ pub struct Scratch<T: Real = f64> {
     /// Units of local output drawn by intermediate users at E2 per province market,
     /// `[province * ng + g]` (0 for traded goods): part of the market's demand and sales.
     pub drawn: Vec<T>,
+    /// Under system 233, each enterprise's units of a local energy good drawn at E2, as
+    /// (account, good, units) in province then enterprise order, and where each province ends.
+    pub energy_drawn: Vec<(AccountId, usize, f64)>,
+    /// End of each province's draws in `energy_drawn`.
+    pub energy_drawn_ends: Vec<u32>,
     /// Passes of the same-tick chain per province at E2 (`local::fills`).
     pub chain_iterations: Vec<u32>,
     /// Whether the same-tick chain of a province met a fall its stall rule could not resolve
@@ -476,6 +526,8 @@ impl Scratch {
             input_used: vec![0.0; n_ent * ng],
             from_output: vec![0.0; n_ent * ng],
             drawn: vec![0.0; np * ng],
+            energy_drawn: Vec::new(),
+            energy_drawn_ends: Vec::new(),
             chain_iterations: vec![0; np],
             chain_stalled: vec![false; np],
             dispatched: vec![0.0; np * ng],
@@ -533,6 +585,8 @@ impl Scratch<f64> {
             input_used: c(&self.input_used),
             from_output: c(&self.from_output),
             drawn: c(&self.drawn),
+            energy_drawn: self.energy_drawn.clone(),
+            energy_drawn_ends: self.energy_drawn_ends.clone(),
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),
             dispatched: c(&self.dispatched),
@@ -731,9 +785,12 @@ struct RefreshParts<T: Real> {
     lead: Vec<T>,
 }
 
+type RefreshResult<T> = Result<RefreshParts<T>, String>;
+type RefreshSlot<T> = Mutex<Option<RefreshResult<T>>>;
+
 /// A price refresh running on the thread pool (`EconWorld::start_refresh`), its parts handed
 /// back when it finishes; empty when none runs. A clone waits for it and copies its result.
-pub struct Refresh<T: Real = f64>(Option<Arc<Mutex<Option<RefreshParts<T>>>>>);
+pub struct Refresh<T: Real = f64>(Option<Arc<RefreshSlot<T>>>);
 
 impl<T: Real> Default for Refresh<T> {
     fn default() -> Self {
@@ -743,7 +800,7 @@ impl<T: Real> Default for Refresh<T> {
 
 impl<T: Real> Refresh<T> {
     /// Waits for the refresh, helping the pool meanwhile, and takes its parts.
-    fn wait(slot: &Mutex<Option<RefreshParts<T>>>) -> RefreshParts<T> {
+    fn wait(slot: &RefreshSlot<T>) -> RefreshResult<T> {
         loop {
             if let Some(parts) = slot.lock().expect("refresh lock").take() {
                 return parts;
@@ -780,12 +837,18 @@ impl<T: Real> std::fmt::Debug for Refresh<T> {
 }
 
 /// One local good's T3 clearing: its buyers in the province at hand (account, allocation,
-/// whether it consumes), its purchases, and where each province's end in them.
+/// whether it consumes), its purchases, and where each province's end in them; for an energy
+/// good under system 233, the units each buyer took (`bought`, ends in `bought_ends`).
 #[derive(Clone, Debug, Default)]
 pub struct LocalClear<T: Real = f64> {
     pub buyers: Vec<(AccountId, T, bool)>,
     pub entries: Vec<Entry>,
     pub ends: Vec<u32>,
+    /// Under system 233, the units each buyer took of a local energy good at clearing, as
+    /// (account, units) in province then buyer order.
+    pub bought: Vec<(AccountId, f64)>,
+    /// End of each province's purchases in `bought`.
+    pub bought_ends: Vec<u32>,
 }
 
 /// One buyer of a traded good at its destination: ledger account, pipeline index, class
@@ -820,15 +883,18 @@ pub struct EconWorld<T: Real = f64> {
     /// adjustment, else its crossings lagged behind the target (S12, ADR 0027). Its crossing k
     /// are dynamic state when lagged.
     pub(crate) kernel: Arc<Kernel>,
-    /// The kernel of the network, tariffs and parameters now in force.
+    /// The kernel of the network, tariffs and parameters now in force; under S12 the price
+    /// index and buyer price read it (ADR 0634).
     pub(crate) target: Arc<Kernel>,
-    /// Smoothed origin prices of the short-run adjustment (S12, ADR 0027), state: per cell
-    /// `[province * ng + g]` of the traded goods the log `-theta ln p~` with `p~^-theta` the
-    /// blend `(1 - rho) p~^-theta + rho p^-theta` of the posted prices. Empty under instant
-    /// adjustment, and until the first tick.
+    /// Smoothed origin quantity weights of the short-run adjustment (S12, ADRs 0027, 0633),
+    /// state: per cell `[province * ng + g]` of the traded goods the log
+    /// `-(theta + 1) ln p~` with `p~^-(theta + 1)` the blend
+    /// `(1 - rho) p~^-(theta + 1) + rho p^-(theta + 1)` of the posted prices. Empty under
+    /// instant adjustment, and until the first tick.
     pub(crate) smooth: Vec<T>,
-    /// `p~` of [`EconWorld::smooth`] as the origin shares read it, with the posted price
-    /// where the two agree; empty when `smooth` is. Derived, not state.
+    /// The price whose `-theta` power is `p~^-(theta + 1) p` (the held quantity weight at the
+    /// posted price), as the origin shares read it, with the posted price where `p~` is `p`;
+    /// empty when `smooth` is. Derived, not state.
     pub(crate) weight_price: Vec<T>,
     pub(crate) params: EconParams,
     pub(crate) trade: TradeParams,
@@ -1135,22 +1201,64 @@ pub fn structural_digest(inputs: &EconInputs, params: &EconParams, trade: &Trade
 /// whatever the limit). Each is measured once per parameter set in a process
 /// ([`block::BlockMap::measured`]). Elasticities without a block map (built by hand) keep their
 /// limits as given; `None` uncalibrated. Panics where a block has no stable gain scale at the
-/// run's parameters.
+/// run's parameters ([`try_run_elasticity`]).
 pub fn run_elasticity<'a>(
     inp: &'a EconInputs,
     params: &EconParams,
     trade: &TradeParams,
     re: Option<&[Option<CellPolicy>]>,
 ) -> Option<Cow<'a, MarketElasticity>> {
+    try_run_elasticity(inp, params, trade, re).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// A block whose limits at a run's parameters are an error (RFC 0448): no stable gain scale, or
+/// unstable at a scale the measurement does not check. The run is rejected and no limit of it
+/// is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockError {
+    /// The limits that failed: `price`, `anchored nominal` or `anchored`.
+    pub block: &'static str,
+    /// The measurement's error.
+    pub detail: String,
+}
+
+impl std::fmt::Display for BlockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(
+            f,
+            "the {} block limits at this run's parameters (ADR 0596): {}; the run is outside \
+             every stable gain scale of its blocks",
+            self.block, self.detail
+        )
+    }
+}
+
+impl std::error::Error for BlockError {}
+
+/// [`run_elasticity`], returning the block whose limits fail at the run's parameters instead of
+/// panicking.
+///
+/// # Errors
+///
+/// A block with no stable gain scale at `params` and `trade` ([`BlockError`]).
+pub fn try_run_elasticity<'a>(
+    inp: &'a EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Result<Option<Cow<'a, MarketElasticity>>, BlockError> {
     use block::{Limit, Point};
-    let m = inp.market_elasticity.as_ref()?;
+    let Some(m) = inp.market_elasticity.as_ref() else {
+        return Ok(None);
+    };
     let Some(map) = &m.blocks else {
-        return Some(Cow::Borrowed(m));
+        return Ok(Some(Cow::Borrowed(m)));
     };
     let point = Point::of(params, trade);
     let anchored = trade.anchor.is_some();
     let needed: Vec<Limit> = [
         Some(Limit::Price),
+        anchored.then_some(Limit::Nominal),
         anchored.then_some(Limit::Anchored),
         (trade.kappa2 > 0.0).then_some(Limit::Stock(anchored)),
     ]
@@ -1159,24 +1267,18 @@ pub fn run_elasticity<'a>(
     .filter(|&c| !point.is_calibrated(c))
     .collect();
     if needed.is_empty() {
-        return Some(Cow::Borrowed(m));
+        return Ok(Some(Cow::Borrowed(m)));
     }
     let mode = usize::from(params.frictionless);
     let terms = block_terms(inp, m, params, trade, re);
-    let fail = |what: &str, e: String| -> ! {
-        panic!(
-            "the {what} block limits at this run's parameters (ADR 0596): {e}; the run is \
-             outside every stable gain scale of its blocks"
-        )
-    };
+    let fail = |block: &'static str| move |detail: String| BlockError { block, detail };
     // the anchor's gains do not reach the stock-flow rule's limits
     let price_point = Point {
         anchor: None,
         ..point
     };
-    let price = |maps: &[block::Map]| {
-        block::limits(maps, &terms, params, trade).unwrap_or_else(|e| fail("price", e))
-    };
+    let price =
+        |maps: &[block::Map]| block::limits(maps, &terms, params, trade).map_err(fail("price"));
     // kappa_b at its cap as the calibration measures it, summed good-major
     let good_gain = || -> Vec<f64> {
         let a = trade.anchor.expect("the money-anchored rule");
@@ -1190,23 +1292,43 @@ pub fn run_elasticity<'a>(
             .collect();
         block::anchored_good_gains(&terms, &value, trade.gain_share, a.kappa_b)
     };
-    let anchored_limit = |maps: &[block::Map]| {
+    let nominal_limit = |maps: &[block::Map]| {
         let a = trade.anchor.expect("the money-anchored rule");
-        block::anchored_limits(maps, &terms, params, trade, &a, &good_gain())
-            .unwrap_or_else(|e| fail("anchored", e))
+        block::nominal_limits(maps, &terms, params, trade, &a, &good_gain())
+            .map_err(fail("anchored nominal"))
+    };
+    // the anchor at kappa_m as run, which the anchored rule's other limits are measured at
+    let run_anchor = || {
+        let a = trade.anchor.expect("the money-anchored rule");
+        let limit = if point.is_calibrated(Limit::Nominal) {
+            m.nominal_limit[mode].clone()
+        } else {
+            map.try_measured(Limit::Nominal, point, nominal_limit)?
+        };
+        Ok(ceteris_trade::PriceAnchor {
+            kappa_m: block::nominal_gain(&limit, trade.gain_share, a.kappa_m),
+            ..a
+        })
+    };
+    let anchored_limit = |maps: &[block::Map]| {
+        block::anchored_limits(maps, &terms, params, trade, &run_anchor()?, &good_gain())
+            .map_err(fail("anchored"))
     };
     let mut out = m.clone();
     for &component in &needed {
         match component {
-            Limit::Price => out.limit[mode] = map.measured(component, price_point, price),
+            Limit::Price => out.limit[mode] = map.try_measured(component, price_point, price)?,
+            Limit::Nominal => {
+                out.nominal_limit[mode] = map.try_measured(component, point, nominal_limit)?;
+            }
             Limit::Anchored => {
-                out.anchored_limit[mode] = map.measured(component, point, anchored_limit);
+                out.anchored_limit[mode] = map.try_measured(component, point, anchored_limit)?;
             }
             Limit::Stock(false) => {
                 let limit = if price_point.is_calibrated(Limit::Price) {
                     m.limit[mode].clone()
                 } else {
-                    map.measured(Limit::Price, price_point, price)
+                    map.try_measured(Limit::Price, price_point, price)?
                 };
                 out.stock[0][mode] = map.measured(component, price_point, |maps| {
                     block::stock_limits(maps, &terms, params, trade, &limit, None)
@@ -1216,9 +1338,9 @@ pub fn run_elasticity<'a>(
                 let limit = if point.is_calibrated(Limit::Anchored) {
                     m.anchored_limit[mode].clone()
                 } else {
-                    map.measured(Limit::Anchored, point, anchored_limit)
+                    map.try_measured(Limit::Anchored, point, anchored_limit)?
                 };
-                let a = trade.anchor.expect("the money-anchored rule");
+                let a = run_anchor()?;
                 out.stock[1][mode] = map.measured(component, point, |maps| {
                     let gains = good_gain();
                     block::stock_limits(maps, &terms, params, trade, &limit, Some((&a, &gains)))
@@ -1226,7 +1348,22 @@ pub fn run_elasticity<'a>(
             }
         }
     }
-    Some(Cow::Owned(out))
+    Ok(Some(Cow::Owned(out)))
+}
+
+/// Measures the block limits a world under `params` and `trade` reads ([`try_run_elasticity`],
+/// under the storage policies [`re_cells`] gives it), so that building it cannot fail on them.
+///
+/// # Errors
+///
+/// A block with no stable gain scale at `params` and `trade` ([`BlockError`]).
+pub fn check_run_limits(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+) -> Result<(), BlockError> {
+    let re = re_cells(inp, trade);
+    try_run_elasticity(inp, params, trade, re.as_deref()).map(|_| ())
 }
 
 /// The per-cell terms of the block limits of a run (ADR 0596): J of each cell at the run's eta
@@ -1338,6 +1475,24 @@ pub fn anchor_gain_caps(
             .map(|i| m.gain_cap(i, params, trade, cell_loop(trade, re, i)))
             .collect(),
         None => vec![f64::INFINITY; n],
+    }
+}
+
+/// kappa_m of the money-anchored rule in a run (#1052, [`MarketElasticity::nominal_gain`]): P177
+/// capped at the share P03d of its block limit; P177 in inputs without a calibration, 0 without
+/// the rule.
+pub fn nominal_gain(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> f64 {
+    let Some(a) = trade.anchor else {
+        return 0.0;
+    };
+    match run_elasticity(inp, params, trade, re) {
+        Some(m) => m.nominal_gain(params, trade),
+        None => a.kappa_m,
     }
 }
 
@@ -1719,6 +1874,7 @@ fn gamma_columns(gamma: &Rows<f64>, goods: &Goods) -> Vec<Vec<f64>> {
 fn delivered_prices<T: Real + Send + Sync>(
     full: bool,
     kernel: &Kernel,
+    target: &Kernel,
     price: &[T],
     weight_price: &[T],
     active: &[bool],
@@ -1746,12 +1902,15 @@ fn delivered_prices<T: Real + Send + Sync>(
         .for_each(|(g, (unit, col))| {
             col.gather(price, active, g, ng);
             col.gather_weight(weight_price, g, ng);
-            let wp = (!weight_price.is_empty()).then_some(&col.weight_price[..]);
+            let sticky = (!weight_price.is_empty()).then_some(Sticky {
+                weight_price: &col.weight_price[..],
+                target,
+            });
             source_weighted(
                 kernel,
                 g,
                 &col.price,
-                wp,
+                sticky,
                 &col.active,
                 &gamma[g],
                 &spend,
@@ -1814,6 +1973,7 @@ pub fn base_delivered_prices(inp: &EconInputs, trade: &TradeParams) -> (Rows<f64
     delivered_prices(
         true,
         &kernel,
+        &kernel,
         &price,
         &[],
         &active,
@@ -1861,6 +2021,8 @@ impl EconWorld {
     /// ([`TradeParams::check_storage`]), and on a calibrated start under structural
     /// parameters other than the defaults with the calibrated border friction
     /// ([`structural_digest`], [`EconInputs::trade_params`]).
+    /// Block limits that fail at `params` and `trade` panic here; [`EconWorld::try_new`] returns
+    /// them.
     pub fn new(inputs: Arc<EconInputs>, params: EconParams, trade: TradeParams) -> EconWorld {
         let kernel = Arc::new(Kernel::build(
             &inputs.network,
@@ -1869,6 +2031,21 @@ impl EconWorld {
             &trade,
         ));
         Self::with_kernel(inputs, params, trade, kernel)
+    }
+
+    /// [`EconWorld::new`], returning the block whose limits fail at `params` and `trade`
+    /// ([`check_run_limits`]) instead of panicking; the other panics of `new` stand.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the run's parameters ([`BlockError`]).
+    pub fn try_new(
+        inputs: Arc<EconInputs>,
+        params: EconParams,
+        trade: TradeParams,
+    ) -> Result<EconWorld, BlockError> {
+        check_run_limits(&inputs, &params, &trade)?;
+        Ok(Self::new(inputs, params, trade))
     }
 
     /// Switches population on: `cohorts` in province order, evolving under `demography` at
@@ -1960,6 +2137,126 @@ impl EconWorld {
         self
     }
 
+    /// The orders of capital switched on now, in money at this tick's prices, and their goods
+    /// per unit (#534). Each country invests what its pops would spend at the fixed investment
+    /// shares this tick, `I_c = sum_g inv_cg M_c` with `M_c` its pops' money and the wages they
+    /// are paid at E2 at the current wage and employment; each of its
+    /// enterprises orders the part of `I_c` its gross operating surplus `(1 - s_L) VA0` is of
+    /// the country's, at the mix `inv_cg / sum inv_c` over the buyer price at its province
+    /// (shares of goods without a finite price spread over the rest), so one unit of capital
+    /// costs one unit of money at switch-on.
+    pub fn capital_orders(&mut self) -> (Vec<f64>, Vec<Vec<f64>>) {
+        self.refresh_price_index();
+        let (inp, lay) = (&*self.inputs, &*self.layout);
+        let (nc, ng) = (inp.n_countries(), inp.n_goods());
+        // pops spend at E3 their balance and this tick's wages, paid at E2 at the current wage
+        // and employment
+        let mut money = vec![0.0; nc];
+        for (k, &a) in lay.accounts.pop.iter().enumerate() {
+            money[inp.country_of(inp.pops.province[k] as usize)] +=
+                to_numeraire(self.ledger.money(a));
+        }
+        for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
+            money[inp.country_of(i)] += self.wage[i] * self.employment[e];
+        }
+        let surplus = |e: usize| (1.0 - inp.ent_s_l(e)) * inp.enterprises.va0[e];
+        let mut pool = vec![0.0; nc];
+        for e in 0..inp.n_enterprises() {
+            pool[inp.country_of(inp.enterprises.province[e] as usize)] += surplus(e);
+        }
+        (0..inp.n_enterprises())
+            .map(|e| {
+                let i = inp.enterprises.province[e] as usize;
+                let c = inp.country_of(i);
+                let inv = &lay.pigl[c].inv;
+                let price = &self.price_index[i * ng..(i + 1) * ng];
+                let reach = |g: usize| inv[g] > 0.0 && price[g].is_finite() && price[g] > 0.0;
+                let reached: f64 = (0..inv.len()).filter(|&g| reach(g)).map(|g| inv[g]).sum();
+                if reached <= 0.0 || pool[c] <= 0.0 {
+                    return (0.0, vec![0.0; ng]);
+                }
+                let total: f64 = inv.iter().sum();
+                let order = total * money[c] * surplus(e) / pool[c];
+                let mix = (0..ng)
+                    .map(|g| {
+                        if reach(g) {
+                            inv[g] / reached / price[g]
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                (order.max(0.0), mix)
+            })
+            .unzip()
+    }
+
+    /// Switches capital on now (#534) with one asset class: [`EconWorld::capital_orders`] from
+    /// the steady state of ADR 0204 they sustain, with `stages` Erlang stages of mean total time
+    /// `mean_time` months, depreciation `delta` a month and a permit lag of `permit_lag` months.
+    pub fn open_capital(&mut self, stages: usize, mean_time: f64, delta: f64, permit_lag: usize) {
+        let (order, mix) = self.capital_orders();
+        self.capital = Some(crate::investment::Capital::steady_state(
+            order,
+            mix,
+            &[crate::investment::Schedule {
+                stages,
+                mean_time,
+                delta,
+                permit_lag,
+            }],
+        ));
+    }
+
+    /// Switches capital on now (#534) with one pipeline per enterprise and asset class, each
+    /// class its goods and schedule (ADR 0204): each enterprise's
+    /// [`EconWorld::capital_orders`] order is split over the classes by the cost of their goods
+    /// in its mix at switch-on prices, each class's mix rescaled so a unit still costs a unit.
+    /// Panics unless every good is in exactly one class.
+    pub fn open_capital_classes(&mut self, classes: &[(Vec<usize>, crate::investment::Schedule)]) {
+        let (order, mix) = self.capital_orders();
+        let (inp, ng) = (&*self.inputs, self.inputs.n_goods());
+        let mut class_of = vec![usize::MAX; ng];
+        for (a, (goods, _)) in classes.iter().enumerate() {
+            for &g in goods {
+                assert_eq!(class_of[g], usize::MAX, "good {g} in two asset classes");
+                class_of[g] = a;
+            }
+        }
+        assert!(
+            class_of.iter().all(|&a| a != usize::MAX),
+            "a good in no asset class"
+        );
+        let n = classes.len();
+        let (mut orders, mut mixes) = (Vec::with_capacity(order.len() * n), Vec::new());
+        for (e, (&o, m)) in order.iter().zip(&mix).enumerate() {
+            let i = inp.enterprises.province[e] as usize;
+            let price = &self.price_index[i * ng..(i + 1) * ng];
+            for a in 0..n {
+                let cost: f64 = (0..ng)
+                    .filter(|&g| class_of[g] == a && m[g] > 0.0)
+                    .map(|g| m[g] * price[g])
+                    .sum();
+                let part = (0..ng)
+                    .map(|g| {
+                        if class_of[g] == a && cost > 0.0 {
+                            m[g] / cost
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                orders.push(if cost > 0.0 { o * cost } else { 0.0 });
+                mixes.push(part);
+            }
+        }
+        let schedules: Vec<_> = classes.iter().map(|(_, s)| *s).collect();
+        self.capital = Some(crate::investment::Capital::steady_state(
+            orders, mixes, &schedules,
+        ));
+    }
+
     /// Switches the government accounts (system 232) on, one per country.
     pub fn with_fiscal(mut self, government: crate::fiscal::Government) -> EconWorld {
         assert_eq!(government.fiscal.len(), self.inputs.n_countries());
@@ -1981,6 +2278,12 @@ impl EconWorld {
     /// currency index, dense from 0, shared by union members. Every rate stays 1 and nothing
     /// real changes; the currency accounts open after every existing one.
     pub fn with_currencies(mut self, of_country: Vec<u32>) -> EconWorld {
+        self.open_currencies(of_country);
+        self
+    }
+
+    /// [`EconWorld::with_currencies`] in place, for `section.currencies` (ADR 0527).
+    pub(crate) fn open_currencies(&mut self, of_country: Vec<u32>) {
         let inp = Arc::clone(&self.inputs);
         assert_eq!(of_country.len(), inp.n_countries());
         let mut gdp = vec![0.0; inp.n_countries()];
@@ -2004,13 +2307,46 @@ impl EconWorld {
             &inp.network.gateway_country,
             &countries,
         ));
+    }
+
+    /// Endows country `country`'s central bank with `amount` minor units of numeraire money as
+    /// foreign reserves, issued by the numeraire's mint into its currency's reserve account
+    /// under [`RESERVES`] (RFC 0454). Needs the currency layer; the numeraire holds none of its
+    /// own, and a union's members share their anchor's account.
+    pub fn with_reserves(mut self, country: usize, amount: i64) -> EconWorld {
+        self.endow_reserves(country, amount);
         self
+    }
+
+    /// [`EconWorld::with_reserves`] in place, before the first tick and before a
+    /// [`crate::sfc::LedgerView`] is made: the view reads a tick's flows from its journal, which
+    /// each tick clears at its start, so an endowment between ticks would not close its
+    /// matrices.
+    pub fn endow_reserves(&mut self, country: usize, amount: i64) {
+        let cur = self.currencies.as_ref().expect("reserves need currencies");
+        let c = cur.of_country[country];
+        assert_ne!(
+            c, cur.numeraire,
+            "the numeraire holds no reserves of its own"
+        );
+        assert!(amount >= 0, "reserves are an asset");
+        let (from, to) = (cur.mint[cur.numeraire as usize], cur.reserve[c as usize]);
+        self.ledger.transfer(RESERVES, from, to, amount);
     }
 
     /// Switches the exchange-rate rule of system 231 on (ADR 0228, ADRs 0403 to 0407): `gamma`
     /// is P184, `half_life` P185 in months. Needs the currency layer. Y_c(0) is the annual
     /// base nominal GDP of the currency's countries, 12 times their monthly value added.
     pub fn with_fx(mut self, gamma: f64, half_life: f64) -> EconWorld {
+        if let Err(c) = self.open_fx(gamma, half_life) {
+            panic!("currency {c} has no base output");
+        }
+        self
+    }
+
+    /// [`EconWorld::with_fx`] in place, for `section.fx` (ADR 0527). A currency whose countries
+    /// have no value added has no Y_c(0) to scale P184 by, and is refused by its index.
+    pub(crate) fn open_fx(&mut self, gamma: f64, half_life: f64) -> Result<(), u32> {
         assert!(
             gamma >= 0.0 && half_life > 0.0,
             "fx parameters out of range"
@@ -2022,11 +2358,14 @@ impl EconWorld {
             let country = inp.country_of(inp.enterprises.province[e] as usize);
             y[cur.of_country[country] as usize] += 12.0 * inp.enterprises.va0[e];
         }
+        if let Some(c) = y.iter().position(|&y| y.is_nan() || y <= 0.0) {
+            return Err(c as u32);
+        }
         cur.fx = Some(crate::currency::Fx {
             gamma: y.iter().map(|&y| gamma / y).collect(),
             decay: 1.0 - libm::exp2(-1.0 / half_life),
         });
-        self
+        Ok(())
     }
 
     /// [`EconWorld::new`] on a kernel built from these inputs and trade parameters, which
@@ -2458,6 +2797,56 @@ impl EconWorld {
         );
     }
 
+    /// [`EconWorld::set_params`], returning the block whose limits fail under `params` instead of
+    /// panicking; the world is unchanged then.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the new parameters ([`BlockError`]).
+    pub fn try_set_params(&mut self, params: EconParams) -> Result<(), BlockError> {
+        check_run_limits(&self.inputs, &params, &self.trade)?;
+        self.set_params(params);
+        Ok(())
+    }
+
+    /// Scales each gain of the price rule as the run applies it by its factor in `k` (#1193):
+    /// the rule's parameter and its cap by the same factor, nothing measured again, so a gain
+    /// min(p, c) runs at k min(p, c) and every gain `k` leaves at 1 is held. The radius
+    /// diagnostic's term shares, ablations and tick-length check step this world; a run edits
+    /// its parameters with [`EconWorld::set_trade_params`], which measures the caps again.
+    pub fn scale_price_gains(&mut self, k: &GainScale) {
+        // a factor of 0 zeros the gain where its cap is infinite
+        let times = |x: f64, f: f64| if f == 0.0 { 0.0 } else { x * f };
+        let lay = Arc::make_mut(&mut self.layout);
+        for g in &mut lay.price_gain {
+            *g = times(*g, k.flow);
+        }
+        for g in &mut lay.inventory_gain {
+            *g = times(*g, k.stock);
+        }
+        for (i, g) in lay.anchor_gain_cap.iter_mut().enumerate() {
+            let f = if self.markets.is_traded(i) {
+                k.origin_traded
+            } else {
+                k.origin_local
+            };
+            *g = times(*g, f);
+        }
+        for g in &mut lay.good_gain_cap {
+            *g = times(*g, k.good_level);
+        }
+        lay.nominal_gain = times(lay.nominal_gain, k.nominal);
+        let t = &mut self.trade;
+        t.kappa1 = times(t.kappa1, k.flow);
+        t.kappa2 = times(t.kappa2, k.stock);
+        if let Some(a) = &mut t.anchor {
+            a.kappa_r_traded = times(a.kappa_r_traded, k.origin_traded);
+            a.kappa_r_local = times(a.kappa_r_local, k.origin_local);
+            a.kappa_b = times(a.kappa_b, k.good_level);
+            a.kappa_m = times(a.kappa_m, k.nominal);
+        }
+    }
+
     /// Replaces the trade parameters between ticks, an ex-post intervention as
     /// [`EconWorld::set_params`]; the kernel is rebuilt under them. Panics on parameters for
     /// other goods or an invalid storage set ([`TradeParams::check_storage`]).
@@ -2473,6 +2862,40 @@ impl EconWorld {
             self.params.clone(),
             trade,
         );
+    }
+
+    /// [`EconWorld::set_trade_params`], returning the block whose limits fail under `trade`
+    /// instead of panicking; the world is unchanged then. The other panics of
+    /// `set_trade_params` stand.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the new parameters ([`BlockError`]).
+    pub fn try_set_trade_params(&mut self, trade: TradeParams) -> Result<(), BlockError> {
+        check_run_limits(&self.inputs, &self.params, &trade)?;
+        self.set_trade_params(trade);
+        Ok(())
+    }
+
+    /// [`EconWorld::set_params`] and [`EconWorld::set_trade_params`] together, the limits checked
+    /// at both new parameter sets at once: neither is applied where they fail.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the new parameters ([`BlockError`]).
+    pub fn try_set_all_params(
+        &mut self,
+        params: EconParams,
+        trade: TradeParams,
+    ) -> Result<(), BlockError> {
+        check_run_limits(&self.inputs, &params, &trade)?;
+        if params != self.params {
+            self.set_params(params);
+        }
+        if trade != self.trade {
+            self.set_trade_params(trade);
+        }
+        Ok(())
     }
 
     /// Moves the world's static parts to `inputs` (its network named by `network`) under
@@ -2525,6 +2948,23 @@ impl EconWorld {
         self.inputs = inputs;
         self.params = params;
         self.trade = trade;
+    }
+
+    /// [`EconWorld::sim`] on [`EconWorld::try_new`].
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the run's parameters ([`BlockError`]).
+    pub fn try_sim(
+        inputs: Arc<EconInputs>,
+        params: EconParams,
+        trade: TradeParams,
+    ) -> Result<Sim<EconWorld>, BlockError> {
+        Ok(Sim::new(
+            EconWorld::try_new(inputs, params, trade)?,
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        ))
     }
 
     /// A run of this world from the data state on the P2 schedule.
@@ -2885,7 +3325,97 @@ fn decode_trade(
         },
     };
     trade.check_goods().map_err(DecodeError)?;
+    if let Some(class) = trade.rho.iter().position(|&r| !(r > 0.0 && r <= 1.0)) {
+        return Err(DecodeError(format!(
+            "invalid short-run adjustment rate for class {class}"
+        )));
+    }
+    if let Some(g) = trade.theta_class[..goods.traded]
+        .iter()
+        .position(|&class| usize::from(class) >= trade.rho.len())
+    {
+        return Err(DecodeError(format!(
+            "invalid trade elasticity class for good {g}"
+        )));
+    }
     Ok(trade)
+}
+
+// Share the tick's exact arithmetic with snapshot validation. The state is
+// `ln p~^-(theta + 1)`, the origin's quantity weight per unit (ADR 0633), blended in levels.
+fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Option<T>) -> T {
+    let now = T::cst(-(theta + 1.0)) * p.ln();
+    let Some(held) = held else {
+        return now;
+    };
+    if rho >= 1.0 {
+        return now;
+    }
+    let (a, b) = (
+        T::cst(libm::log(1.0 - rho)) + held,
+        T::cst(libm::log(rho)) + now,
+    );
+    let top = a.max(b);
+    let blended = top + ((a - top).exp() + (b - top).exp()).ln();
+    if (blended.value() - now.value()).abs() < 1e-12 {
+        now
+    } else {
+        blended
+    }
+}
+
+// The price whose `-theta` power is the held quantity weight times the posted price, so the
+// spending weight follows the price at once (ADR 0633).
+fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
+    if smooth.value() == -(theta + 1.0) * libm::log(p.value()) {
+        p
+    } else {
+        (-(smooth + p.ln()) / T::cst(theta)).exp()
+    }
+}
+
+fn validate_sourcing_state(
+    markets: &Markets,
+    trade: &TradeParams,
+    smooth: &[f64],
+) -> Result<(), DecodeError> {
+    let ng = trade.goods.n();
+    let partial = trade.partial_adjustment();
+    if !partial || !smooth.is_empty() {
+        let len = if partial { markets.price.len() } else { 0 };
+        expect_len("smoothed prices", smooth.len(), len)?;
+    }
+    if smooth.iter().any(|p| !p.is_finite()) {
+        return Err(DecodeError("nonfinite smoothed price".into()));
+    }
+    for (cell, (&price, &active)) in markets.price.iter().zip(&markets.active).enumerate() {
+        let g = cell % ng;
+        if !active || !trade.goods.is_traded(g) {
+            continue;
+        }
+        if !(price.is_finite() && price > 0.0) {
+            return Err(DecodeError(format!(
+                "invalid active traded market price at cell {cell}"
+            )));
+        }
+        if partial {
+            let theta = trade.theta[g] * trade.theta_scale;
+            if !(theta.is_finite() && theta > 0.0) {
+                return Err(DecodeError(format!(
+                    "invalid trade elasticity for good {g}"
+                )));
+            }
+            let next =
+                next_smoothed_price(price, theta, trade.rho_of(g), smooth.get(cell).copied());
+            let weight = sourcing_weight_price(price, theta, next);
+            if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
+                return Err(DecodeError(format!(
+                    "invalid smoothed price at cell {cell}"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 impl<T: Real + Send + Sync> EconWorld<T> {
@@ -2900,7 +3430,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         let sc = &mut self.scratch;
         // one begun and never taken (systems run singly) is dropped: prices may have moved
         if let Some(stale) = sc.refresh.0.take() {
-            let parts = Refresh::wait(&stale);
+            let parts = Refresh::wait(&stale).expect("background price refresh failed");
             (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
         }
         let slot = Arc::new(Mutex::new(None));
@@ -2912,28 +3442,43 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             lead: sc.lead.clone(),
         };
         let (kernel, layout) = (Arc::clone(&self.kernel), Arc::clone(&self.layout));
+        let target = Arc::clone(&self.target);
         let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
         let weight_price = self.weight_price.clone();
         rayon::spawn(move || {
-            let _span = timing::span("e3.refresh_early", timing::NONE);
-            delivered_prices(
-                false,
-                &kernel,
-                &price,
-                &weight_price,
-                &active,
-                &layout.gamma,
-                &mut parts.sourced,
-                &mut parts.columns,
-                &mut parts.index,
-                &mut parts.lead,
-            );
-            *slot.lock().expect("refresh lock") = Some(parts);
+            // A detached Rayon panic would abort the process. Publish the failure so
+            // the caller can unwind as it would for a synchronous refresh.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _span = timing::span("e3.refresh_early", timing::NONE);
+                delivered_prices(
+                    false,
+                    &kernel,
+                    &target,
+                    &price,
+                    &weight_price,
+                    &active,
+                    &layout.gamma,
+                    &mut parts.sourced,
+                    &mut parts.columns,
+                    &mut parts.index,
+                    &mut parts.lead,
+                );
+                parts
+            }))
+            .map_err(|panic| {
+                panic
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| panic.downcast_ref::<&str>().copied())
+                    .unwrap_or("non-string panic")
+                    .to_owned()
+            });
+            *slot.lock().expect("refresh lock") = Some(result);
         });
     }
 
-    /// Blends the posted prices into the smoothed origin prices (P53) and refreshes the prices
-    /// the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
+    /// Blends the posted prices into the smoothed origin quantity weights (P53, ADR 0633) and
+    /// refreshes the prices the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
     /// of its smoothed value read the posted price.
     fn advance_smoothing(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
@@ -2949,21 +3494,8 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                 continue;
             }
             let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
-            let now = T::cst(-theta) * p.ln();
-            let held = &mut self.smooth[cell];
-            *held = if fresh || rho >= 1.0 {
-                now
-            } else {
-                let (a, b) = (
-                    T::cst(libm::log(1.0 - rho)) + *held,
-                    T::cst(libm::log(rho)) + now,
-                );
-                let top = a.max(b);
-                top + ((a - top).exp() + (b - top).exp()).ln()
-            };
-            if (held.value() - now.value()).abs() < 1e-12 {
-                *held = now;
-            }
+            let held = (!fresh).then_some(self.smooth[cell]);
+            self.smooth[cell] = next_smoothed_price(p, theta, rho, held);
         }
         self.refresh_weight_prices();
     }
@@ -2979,12 +3511,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
                 return p;
             }
-            let theta = self.kernel.theta(g);
-            if self.smooth[cell].value() == -theta * libm::log(p.value()) {
-                p
-            } else {
-                (-self.smooth[cell] / T::cst(theta)).exp()
-            }
+            sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell])
         }));
     }
 
@@ -3010,7 +3537,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         let _span = timing::span("e3.price_refresh", timing::NONE);
         let sc = &mut self.scratch;
         if let Some(slot) = sc.refresh.0.take() {
-            let parts = Refresh::wait(&slot);
+            let parts = Refresh::wait(&slot).expect("background price refresh failed");
             (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
             (self.price_index, sc.lead) = (parts.index, parts.lead);
             return;
@@ -3018,6 +3545,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         delivered_prices(
             false,
             &self.kernel,
+            &self.target,
             &self.markets.price,
             &self.weight_price,
             &self.markets.active,
@@ -3537,23 +4065,24 @@ impl State for EconWorld {
             let detail = format!("world dividend account holds {}", self.ledger.money_wide(a));
             return fail("foreign dividends", detail);
         }
-        if let Some(g) = &self.fiscal {
-            use crate::sfc::{BONDS, GOVERNMENT};
-            let books = g.fiscal.iter().zip(&g.sheets).zip(&lay.accounts.government);
-            for (c, ((f, sheet), &a)) in books.enumerate() {
-                let (held, bonds) = (
-                    self.ledger.money_wide(a),
-                    sheet.positions[BONDS][GOVERNMENT],
-                );
-                if held != -f.debt || bonds != -f.debt || !sheet.rows_close() {
-                    let detail = format!(
-                        "country {c}: account {held}, bonds {bonds}, debt {}, rows close {}",
-                        f.debt,
-                        sheet.rows_close()
-                    );
-                    return fail("budget", detail);
-                }
-            }
+        // the debt is minus the government account (RFC 0454): only fiscal flows move it
+        let mut government = vec![false; self.ledger.n_accounts()];
+        for a in &lay.accounts.government {
+            government[a.0 as usize] = true;
+        }
+        let fiscal = [TAX, GOV_TRANSFER, GOV_INTEREST, DIVIDEND, MINT];
+        let touches = |a: AccountId| government[a.0 as usize];
+        if let Some(x) = self
+            .ledger
+            .journal()
+            .iter()
+            .find(|x| (touches(x.from) || touches(x.to)) && !fiscal.contains(&x.flow))
+        {
+            let detail = format!(
+                "flow {} moves a government account by {}",
+                x.flow.0, x.amount
+            );
+            return fail("budget", detail);
         }
 
         drop(span);
@@ -3567,10 +4096,10 @@ impl State for EconWorld {
                 for k in 0..ng {
                     let traded = k < nt;
                     let (used, before) = (sc.input_used[e * ng + k], sc.input_before[e * ng + k]);
-                    // under S24 a traded input with phi < 1 may run out: used = min(coef_k Y,
-                    // M_k) (ADR 0578)
+                    // under S24 an input with phi < 1 may run out: used = min(coef_k Y, M_k),
+                    // traded (ADR 0578) or local (ADR 0579, #1024)
                     let want = lay.coef[e][k] * sc.produced[e];
-                    let want = if traded && self.params.critical_inputs {
+                    let want = if self.params.critical_inputs {
                         want.min(before)
                     } else {
                         want
@@ -3677,7 +4206,7 @@ impl State for EconWorld {
             self.trade.anchor.is_some(),
             self.trade.re_storage.is_some(),
         )?;
-        let ledger = Ledger::decode(d)?;
+        let ledger = Ledger::decode_with_goods(d, ng)?;
         let mut markets = Markets::decode(d, &self.inputs.goods)?;
         // the policies are the restoring world's, built from the same parameters (ADR 0539)
         if let Some(re) = &self.markets.re {
@@ -3834,7 +4363,33 @@ impl State for EconWorld {
             ledger.n_accounts(),
             self.ledger.n_accounts(),
         )?;
+        if let Some(c) = &currencies {
+            for (k, &fin) in c.financier.iter().enumerate() {
+                if fin.0 as usize >= ledger.n_accounts() {
+                    return Err(DecodeError(format!(
+                        "currency {k}: financier account {} beyond the ledger",
+                        fin.0
+                    )));
+                }
+                // a peg's defence moves the financier's balance to the mint in i64 steps
+                if !crate::fx::absorbable(ledger.money_wide(fin)) {
+                    return Err(DecodeError(format!(
+                        "currency {k}: financier balance beyond {} transfers",
+                        crate::fx::MAX_ABSORB_STEPS
+                    )));
+                }
+            }
+            for (k, &reserve) in c.reserve.iter().enumerate() {
+                if reserve.0 as usize >= ledger.n_accounts() {
+                    return Err(DecodeError(format!(
+                        "currency {k}: reserve account {} beyond the ledger",
+                        reserve.0
+                    )));
+                }
+            }
+        }
         expect_len("market provinces", markets.n_provinces(), np)?;
+        validate_sourcing_state(&markets, &trade, &smooth_state)?;
         expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
         expect_len("wages", wage.len(), np)?;
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
@@ -3958,13 +4513,9 @@ impl State for EconWorld {
             restored.kernel = Arc::new(kernel);
         } else {
             expect_len("lagged crossings", lagged.len(), 0)?;
-            expect_len("smoothed prices", restored.smooth.len(), 0)?;
             restored.kernel = Arc::clone(&restored.target);
         }
         // the shares' prices are rebuilt from the smoothed state at the next tick's start
-        if !restored.smooth.is_empty() {
-            expect_len("smoothed prices", restored.smooth.len(), np * ng)?;
-        }
         Ok(restored)
     }
 }
@@ -4298,6 +4849,22 @@ mod tests {
         assert_eq!(to_minor(-2.5 / MINOR_PER_UNIT), -2);
         assert_eq!(to_minor(1.2345), 12345);
         assert_eq!(to_numeraire(12345), 1.2345);
+    }
+
+    #[test]
+    fn restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps() {
+        let nc = world().inputs().n_countries();
+        let mut w = world().with_currencies((0..nc as u32).collect());
+        let cur = w.currencies.as_ref().unwrap();
+        let (mint, fin) = (cur.mint[1], cur.financier[1]);
+        for _ in 0..crate::fx::MAX_ABSORB_STEPS {
+            w.ledger.transfer(TRADE, mint, fin, i64::MAX);
+        }
+        round_trip(&w);
+        w.ledger.transfer(TRADE, mint, fin, 1);
+        let bytes = canonical(12, &w);
+        let err = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap_err();
+        assert!(err.to_string().contains("financier balance"), "{err}");
     }
 
     fn round_trip(w: &EconWorld) -> (Vec<u8>, EconWorld) {
@@ -4663,7 +5230,6 @@ mod tests {
                 fallback: rule,
                 defence_premium: 0.0,
             };
-            b.reserves = 1.0;
         }
         // Only the move to a free float has a large intercept: every peg breaks within a few months.
         let mut beta = [[-20.0, 0.0, 0.0, 0.0, 0.0, 0.0]; 4];
@@ -4729,7 +5295,6 @@ mod tests {
             compliance: 0.9,
             depreciation: 0.001,
             build_rate: 0.5,
-            debt: 0,
         };
         let mut capacity = [0.0; N_REVENUE];
         capacity[VAT] = 0.02;
@@ -4744,13 +5309,12 @@ mod tests {
 
     /// With the fiscal system off the government accounts stay at zero; on, each country collects
     /// revenue from the tick's bases, runs the 10% deficit its spending shares imply into debt
-    /// that its ledger account holds as a negative balance and its balance sheet as bonds,
+    /// that its ledger account holds as a negative balance (RFC 0454),
     /// builds VAT capacity, moves pops' money and so the real economy, and the section survives a
     /// snapshot next to the monetary one.
     #[test]
     fn fiscal_off_equals_status_quo_and_on_books_the_government_account() {
         use crate::fiscal::{CORPORATE, N_REVENUE, PERSONAL_INCOME, VAT};
-        use crate::sfc::{BONDS, GOVERNMENT};
         let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
         let w = monetary_sim().world().clone();
         let nc = w.inputs().n_countries();
@@ -4791,21 +5355,17 @@ mod tests {
         assert_ne!(pops(w), pops(quo));
         assert_ne!(w.employment, quo.employment);
         let g = w.fiscal.as_ref().unwrap();
-        for (((f, sheet), &a), s) in g
+        for ((f, &a), s) in g
             .fiscal
             .iter()
-            .zip(&g.sheets)
             .zip(&w.layout.accounts.government)
             .zip(&seen)
         {
-            assert_eq!(w.ledger.money_wide(a), -f.debt);
             for i in [PERSONAL_INCOME, VAT, CORPORATE] {
                 assert!(s[i], "instrument {i} has no base");
             }
             assert!(f.total_revenue() > 0);
-            assert!(f.debt > 0);
-            assert_eq!(sheet.positions[BONDS][GOVERNMENT], -f.debt);
-            assert!(sheet.rows_close());
+            assert!(w.ledger.money_wide(a) < 0, "no debt");
             assert!(f.instruments[VAT].capacity > 0.6);
             assert!(f.instruments[PERSONAL_INCOME].capacity < 0.6);
         }
@@ -4877,6 +5437,159 @@ mod tests {
         let (bytes, back) = round_trip(excise.world());
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.energy, excise.world().energy);
+    }
+
+    /// System 233 on one destination basis (ADRs 0640 to 0642, #631). With a wedge in country 0
+    /// alone, one more pass of the system on the state a tick left moves country 0's government by
+    /// the wedge times the units bought in country 0 that tick, rounded half to even once: of a
+    /// traded good the delivered units arriving there (home and pipeline), of a local good the
+    /// units its markets sold. Each buyer there pays its share by its units, households and
+    /// enterprises alike, and no account of another country moves, so its imports pay and its
+    /// exports do not. The buyer price carries the wedge in country 0 only.
+    #[test]
+    fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
+        use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+        use crate::systems::{energy_policy, wedge_amount};
+        let nc = world().inputs().n_countries();
+        assert!(nc >= 2);
+        let unit = MINOR_PER_UNIT as i128 / 20;
+        let goods = [1, 2, 7];
+        let mut countries = vec![EnergyWedges::default(); nc];
+        countries[0] = EnergyWedges {
+            wedge: [unit, 3 * unit, unit],
+        };
+        let mut sim = Sim::new(
+            fiscal_world().with_energy_policy(EnergyPolicy { goods, countries }),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        );
+        sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world_mut();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        assert!(goods.iter().any(|&g| g < nt) && goods.iter().any(|&g| g >= nt));
+        let np = w.inputs.n_provinces();
+        let home: Vec<usize> = (0..np).filter(|&i| w.inputs.country_of(i) == 0).collect();
+        // per buyer account, the minor units it owes on this tick's energy purchases
+        let mut owed: std::collections::BTreeMap<u32, i128> = Default::default();
+        let mut total = 0i128;
+        for (j, &g) in goods.iter().enumerate() {
+            let wedge = [unit, 3 * unit, unit][j];
+            let mut buyers: Vec<(AccountId, f64)> = Vec::new();
+            let mut independent = 0.0;
+            for &i in &home {
+                if g < nt {
+                    let p = &w.scratch.payments[g];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        p.order_ends[i - 1] as usize
+                    };
+                    for o in &p.orders[lo..p.order_ends[i] as usize] {
+                        buyers.push((o.account, o.home + o.slots.iter().sum::<f64>()));
+                    }
+                    let r = &w.scratch.sourced[g];
+                    independent += r.arrive.iter().map(|a| a[i][0] + a[i][1]).sum::<f64>();
+                } else {
+                    let (d, ends) = (&w.scratch.energy_drawn, &w.scratch.energy_drawn_ends);
+                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                    for &(account, k, units) in &d[lo..ends[i] as usize] {
+                        if k == g {
+                            buyers.push((account, units));
+                        }
+                    }
+                    let l = &w.scratch.local[g - nt];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        l.bought_ends[i - 1] as usize
+                    };
+                    buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
+                    independent += w.markets.sales[i * ng + g];
+                }
+            }
+            let units: f64 = buyers.iter().map(|b| b.1).sum();
+            assert!(units > 0.0, "good {g} bought in country 0");
+            assert!(
+                (units - independent).abs() <= 1e-9 * independent,
+                "good {g}: buyers' units {units} against the kernel's or the market's {independent}"
+            );
+            let amount = wedge_amount(wedge, units);
+            total += amount;
+            // the cumulative shares rounded half to even, as `split` does
+            let (mut cum, mut paid) = (0.0, 0i128);
+            for (k, &(a, u)) in buyers.iter().enumerate() {
+                cum += u;
+                let upto = if k + 1 == buyers.len() {
+                    amount
+                } else {
+                    (amount as f64 * (cum / units)).round_ties_even() as i128
+                };
+                *owed.entry(a.0).or_default() += upto - paid;
+                paid = upto;
+            }
+        }
+        let n = w.layout.accounts.mint.0 as usize + 1;
+        let before: Vec<i128> = (0..n as u32)
+            .map(|a| w.ledger.money_wide(AccountId(a)))
+            .collect();
+        energy_policy(w);
+        let gov0 = w.layout.accounts.government[0];
+        let (mut households, mut enterprises) = (0, 0);
+        for a in 0..n as u32 {
+            let change = w.ledger.money_wide(AccountId(a)) - before[a as usize];
+            let want = if AccountId(a) == gov0 {
+                total
+            } else {
+                -owed.get(&a).copied().unwrap_or(0)
+            };
+            assert_eq!(change, want, "account {a}");
+            if want < 0 {
+                if w.layout.accounts.pop.contains(&AccountId(a)) {
+                    households += 1;
+                } else if w.layout.accounts.enterprise.contains(&AccountId(a)) {
+                    enterprises += 1;
+                }
+            }
+        }
+        assert!(households > 0 && enterprises > 0);
+        let buyer = crate::systems::buyer_index(w).unwrap();
+        for i in 0..np {
+            for g in 0..ng {
+                let j = goods.iter().position(|&x| x == g);
+                let add = match (w.inputs.country_of(i), j) {
+                    (0, Some(j)) => to_numeraire_wide([unit, 3 * unit, unit][j]),
+                    _ => 0.0,
+                };
+                let (b, p) = (buyer[i * ng + g], w.price_index[i * ng + g]);
+                assert!(
+                    b == p + add || (b.is_nan() && p.is_nan()),
+                    "province {i} good {g}"
+                );
+            }
+        }
+        // enterprises value their inputs at that buyer price: the same labour step without the
+        // policy hires differently in country 0 and the same elsewhere
+        let mut with = w.clone();
+        let mut without = w.clone();
+        without.energy = None;
+        crate::systems::labour(&mut with);
+        crate::systems::labour(&mut without);
+        let lay = &w.layout;
+        let in_country = |c: usize| -> Vec<f64> {
+            (0..np)
+                .filter(|&i| w.inputs.country_of(i) == c)
+                .flat_map(|i| lay.enterprises(i))
+                .flat_map(|e| [with.employment[e], without.employment[e]])
+                .collect()
+        };
+        let pairs = |v: Vec<f64>| v.chunks(2).map(|p| (p[0], p[1])).collect::<Vec<_>>();
+        assert!(pairs(in_country(0)).iter().any(|(a, b)| a != b));
+        for c in 1..nc {
+            assert!(
+                pairs(in_country(c)).iter().all(|(a, b)| a == b),
+                "country {c}"
+            );
+        }
     }
 
     /// On top of the fiscal system, the state share of each enterprise's payout books to its
@@ -4953,13 +5666,12 @@ mod tests {
         });
     }
 
-    /// With the fiscal system on, the government account is minus the debt at every tick, also
-    /// with energy wedges or state cells on (#630); each switch moves the debt off the fiscal-only
-    /// run, so the identity is not met by the switch doing nothing.
+    /// With energy wedges or state cells on, only fiscal flows move the government account, which
+    /// `end_tick` checks every tick (RFC 0454; #630); each switch moves the debt off the
+    /// fiscal-only run, so the check is not met by the switch doing nothing.
     #[test]
-    fn government_account_equals_minus_debt_with_energy_and_state_cells_on() {
+    fn energy_and_state_cells_move_the_debt_through_fiscal_flows() {
         use crate::energy_policy::{EnergyPolicy, EnergyWedges};
-        use crate::sfc::{BONDS, GOVERNMENT};
         let base = world();
         let (nc, n_ent) = (base.inputs().n_countries(), base.inputs().n_enterprises());
         let unit = MINOR_PER_UNIT as i128 / 20;
@@ -4982,16 +5694,8 @@ mod tests {
             while sim.tick() < 14 {
                 sim.step().unwrap_or_else(|v| panic!("{v}"));
                 let w = sim.world();
-                let g = w.fiscal.as_ref().unwrap();
-                for ((f, sheet), &a) in g
-                    .fiscal
-                    .iter()
-                    .zip(&g.sheets)
-                    .zip(&w.layout.accounts.government)
-                {
-                    assert_eq!(w.ledger.money_wide(a), -f.debt, "tick {}", sim.tick());
-                    assert_eq!(sheet.positions[BONDS][GOVERNMENT], -f.debt);
-                    out.push(f.debt);
+                for &a in &w.layout.accounts.government {
+                    out.push(-w.ledger.money_wide(a));
                 }
             }
             out
@@ -5012,62 +5716,125 @@ mod tests {
         }
     }
 
+    fn invest_world() -> EconWorld {
+        EconWorld::new(
+            Arc::new(crate::fixture::invest_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        )
+    }
+
     /// Off, capital adds nothing; on, each enterprise's pipeline accumulates capital from its
-    /// orders (permit lag, then Erlang stages), the real economy is untouched, and the section
-    /// survives a snapshot.
+    /// orders (permit lag, then Erlang stages) with goods it buys and draws from its stocks,
+    /// and the section survives a snapshot.
     #[test]
     fn capital_off_equals_status_quo_and_on_accumulates_through_the_pipeline() {
-        use crate::investment::{Capital, Pipeline};
-        let n_ent = world().inputs().n_enterprises();
-        let capital = Capital::new(
-            vec![Pipeline::new(2, 4.0, 0.01, 1, 0.0, 0); n_ent],
-            vec![3.0; n_ent],
-        );
         let run = |w: EconWorld| {
             let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
             sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
             sim
         };
-        let off = run(world());
-        let on = run(world().with_capital(capital));
+        let off = run(invest_world());
+        let mut w = invest_world();
+        w.open_capital(2, 4.0, 0.01, 1);
+        let k0: f64 = w
+            .capital
+            .as_ref()
+            .unwrap()
+            .pipelines
+            .iter()
+            .map(|p| p.capital())
+            .sum();
+        assert!(k0 > 0.0);
+        let on = run(w);
         assert!(off.world().capital.is_none());
-        let k = on.world().capital.as_ref().unwrap().pipelines[0].capital();
-        assert!(k > 0.0);
-        assert_eq!(
+        let c = on.world().capital.as_ref().unwrap();
+        let k: f64 = c.pipelines.iter().map(|p| p.capital()).sum();
+        assert!(k > 0.5 * k0, "capital {k} of {k0} at switch-on");
+        assert_ne!(
             canonical(12, &{
                 let mut w = on.world().clone();
                 w.capital = None;
                 w
             }),
-            canonical(12, off.world())
+            canonical(12, off.world()),
+            "capital on bought nothing"
         );
         let (bytes, back) = round_trip(on.world());
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.capital, on.world().capital);
     }
 
-    /// On, capital changes output: orders above the steady-state ones grow the stock and so
-    /// output; orders at the steady state leave output where it is without capital.
+    /// Switched on, each country orders what its pops would spend at the fixed investment
+    /// shares,
+    /// split over its enterprises by gross operating surplus, at a mix that costs one unit of
+    /// money per unit of capital at the switch-on prices; pops then keep that share unspent.
+    #[test]
+    fn capital_orders_take_over_the_pops_investment_spending() {
+        let mut w = invest_world();
+        let (order, mix) = w.capital_orders();
+        let (inp, lay) = (&*w.inputs, &*w.layout);
+        let ng = inp.n_goods();
+        let nc = inp.n_countries();
+        let (mut ordered, mut spent) = (vec![0.0; nc], vec![0.0; nc]);
+        for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
+            ordered[inp.country_of(i)] += order[e];
+            if order[e] > 0.0 {
+                let price = &w.price_index[i * ng..(i + 1) * ng];
+                let cost: f64 = (0..ng).map(|g| mix[e][g] * price[g]).sum();
+                assert!((cost - 1.0).abs() < 1e-12, "enterprise {e}: {cost}");
+            }
+        }
+        let mut x = vec![0.0; ng];
+        for k in 0..inp.n_pops() {
+            let i = inp.pops.province[k] as usize;
+            let c = inp.country_of(i);
+            let money = to_numeraire(w.ledger.money(lay.accounts.pop[k]));
+            let price = &w.price_index[i * ng..(i + 1) * ng];
+            let at = lay.pigl_at(inp, &w.params, i, price);
+            spent[c] += lay.pigl[c].inv.iter().sum::<f64>() * money;
+            let saved = lay.pigl[c].inv.iter().sum::<f64>();
+            for (firms_invest, kept) in [(false, 0.0), (true, saved)] {
+                lay.pop_demand_at(inp, k, &at, price, money, firms_invest, &mut x);
+                let total: f64 = (0..ng).map(|g| x[g] * price[g]).sum();
+                let want = money * (1.0 - kept);
+                assert!(
+                    (total - want).abs() <= 1e-9 * money,
+                    "pop {k}: {total} of {want}"
+                );
+            }
+        }
+        for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
+            let c = inp.country_of(i);
+            spent[c] += lay.pigl[c].inv.iter().sum::<f64>() * w.wage[i] * w.employment[e];
+        }
+        assert!(spent.iter().sum::<f64>() > 0.0);
+        for c in 0..nc {
+            assert!(
+                (ordered[c] - spent[c]).abs() <= 1e-9 * spent[c],
+                "country {c}"
+            );
+        }
+    }
+
+    /// On, capital changes output: orders above those at switch-on grow the stock and so
+    /// output.
     #[test]
     fn capital_on_changes_output_through_production() {
-        use crate::investment::{Capital, Pipeline};
-        let n_ent = world().inputs().n_enterprises();
-        let build = |order: f64| {
-            Capital::new(
-                vec![Pipeline::steady_state(2, 4.0, 0.01, 1, 5.0, &[]); n_ent],
-                vec![order; n_ent],
-            )
-        };
-        let total = |w: EconWorld| {
+        let total = |scale: f64| {
+            let mut w = invest_world();
+            w.open_capital(2, 4.0, 0.01, 1);
+            for o in &mut w.capital.as_mut().unwrap().order {
+                *o *= scale;
+            }
             let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
             sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
             sim.world().output.iter().sum::<f64>()
         };
-        let off = total(world());
-        let steady = total(world().with_capital(build(5.0)));
-        let boosted = total(world().with_capital(build(50.0)));
-        assert!((steady - off).abs() <= 1e-9 * off, "{steady} vs {off}");
-        assert!(boosted > off * (1.0 + 1e-6), "{boosted} vs {off}");
+        let (steady, boosted) = (total(1.0), total(3.0));
+        assert!(boosted > steady * (1.0 + 1e-6), "{boosted} vs {steady}");
     }
 
     #[test]
@@ -5184,10 +5951,12 @@ mod tests {
         use crate::energy_policy::{EnergyPolicy, EnergyWedges};
         let base = world();
         let (nc, n_ent) = (base.inputs().n_countries(), base.inputs().n_enterprises());
-        let capital = crate::investment::Capital::new(
-            vec![crate::investment::Pipeline::new(2, 4.0, 0.01, 1, 0.0, 0); n_ent],
-            vec![3.0; n_ent],
-        );
+        let invest = invest_world();
+        let capital = {
+            let mut w = invest.clone();
+            w.open_capital(2, 4.0, 0.01, 1);
+            w.capital.unwrap()
+        };
         let energy = EnergyPolicy {
             goods: [1, 2, 7],
             countries: vec![EnergyWedges { wedge: [3, -2, 1] }; nc],
@@ -5210,16 +5979,14 @@ mod tests {
                 "state cells",
                 fiscal_world().with_state_cells(cells.clone()),
             ),
-            ("capital", base.clone().with_capital(capital.clone())),
+            ("capital", invest.clone().with_capital(capital.clone())),
             (
                 "capital in production",
-                base.clone().with_capital(crate::investment::Capital::new(
-                    vec![
-                        crate::investment::Pipeline::steady_state(2, 4.0, 0.01, 1, 5.0, &[]);
-                        n_ent
-                    ],
-                    vec![50.0; n_ent],
-                )),
+                invest.clone().with_capital({
+                    let mut c = capital.clone();
+                    c.order.iter_mut().for_each(|o| *o *= 3.0);
+                    c
+                }),
             ),
             (
                 "all",
@@ -5267,6 +6034,37 @@ mod tests {
                 continuous[14..],
                 "{name}: replay from tick 14"
             );
+        }
+    }
+
+    #[test]
+    fn restore_rejects_invalid_sourcing_state() {
+        let mut w = world();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        let cell = (0..w.markets.price.len())
+            .find(|&cell| cell % ng < nt && w.markets.active[cell])
+            .unwrap();
+        let rejects = |w: &EconWorld, field: &str| {
+            let bytes = canonical(12, w);
+            let err = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap_err();
+            assert!(err.to_string().contains(field), "{err}");
+        };
+        let posted = w.markets.price[cell];
+        for price in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            w.markets.price[cell] = price;
+            rejects(&w, "active traded market price");
+        }
+        w.markets.price[cell] = posted;
+        let rates = w.trade.rho;
+        for rate in [-0.1, 0.0, 1.1, f64::NAN, f64::INFINITY] {
+            w.trade.rho[0] = rate;
+            rejects(&w, "short-run adjustment rate");
+        }
+        w.trade.rho = rates.map(|_| 0.5);
+        w.advance_smoothing();
+        for smooth in [f64::NAN, f64::NEG_INFINITY, f64::MAX] {
+            w.smooth[cell] = smooth;
+            rejects(&w, "smoothed price");
         }
     }
 
@@ -5330,15 +6128,41 @@ mod tests {
         fast.advance_kernel();
     }
 
-    /// ADR 0027, closed form: after a tariff edit the k of a crossing at tick n is
-    /// `ln K* + (1 - rho)^n (ln K0 - ln K*)`; the other crossing fields follow at once.
+    /// `inv_loss inv_duty` of every crossing, in the order of [`Kernel::crossing_k`].
+    fn per_unit(k: &Kernel) -> Vec<f64> {
+        (0..k.n_goods())
+            .filter_map(|g| k.try_good(g))
+            .flat_map(|gk| gk.crossings.entries.iter().map(|e| e.inv_loss * e.inv_duty))
+            .collect()
+    }
+
+    /// ADRs 0027 and 0633, closed form: a tariff edit keeps each crossing's quantity weight
+    /// `Q = k inv_loss inv_duty`, so its k becomes `K0 (1 + t)` at once, and at tick n it is
+    /// `ln K* + (1 - rho)^n (ln K0' - ln K*)` from that `K0'`; the other crossing fields follow
+    /// at once.
     #[test]
     fn tariff_edit_moves_crossings_along_the_closed_form() {
         let rho = 0.2;
         let mut w = slow_world(rho);
-        let before = w.kernel().crossing_k();
+        let k0 = w.kernel().crossing_k();
+        let unit0 = per_unit(w.kernel());
         tariffs_up(&mut w);
-        assert_eq!(w.kernel().crossing_k(), before, "k lags the edit");
+        let unit1 = per_unit(&w.target);
+        assert!(
+            unit0.iter().zip(&unit1).any(|(a, b)| a != b),
+            "the edit moves some duty"
+        );
+        let before: Vec<f64> = k0
+            .iter()
+            .zip(unit0.iter().zip(&unit1))
+            .map(|(&k, (&a, &b))| if k > 0.0 { k * a / b } else { k })
+            .collect();
+        for (&k, &want) in w.kernel().crossing_k().iter().zip(&before) {
+            assert!(
+                (k - want).abs() <= 1e-12 * want.abs(),
+                "the quantity weight holds through the edit: {k} vs {want}"
+            );
+        }
         let target = w.target.crossing_k();
         assert!(
             before.iter().zip(&target).any(|(a, b)| a != b),
@@ -5349,9 +6173,9 @@ mod tests {
         for n in 1..=6 {
             w.advance_kernel();
             let decay = (1.0 - rho).powi(n);
-            for ((&k, &k0), &kt) in w.kernel().crossing_k().iter().zip(&before).zip(&target) {
-                if k0 > 0.0 && kt > 0.0 {
-                    let want = kt.ln() + decay * (k0.ln() - kt.ln());
+            for ((&k, &kb), &kt) in w.kernel().crossing_k().iter().zip(&before).zip(&target) {
+                if kb > 0.0 && kt > 0.0 {
+                    let want = kt.ln() + decay * (kb.ln() - kt.ln());
                     assert!(
                         (k.ln() - want).abs() < 1e-9,
                         "tick {n}: {} vs {want}",
@@ -5385,10 +6209,11 @@ mod tests {
         out.price_index[d]
     }
 
-    /// ADR 0027, the elasticity path: with every border at one tariff the foreign part of a
-    /// destination's access scales with `f = ((1 + t1) / (1 + t0))^-theta` at the target, and
-    /// at tick n by `f^(1 - (1 - rho)^n)`, so the short-run elasticity is rho theta in month
-    /// one and theta in the limit.
+    /// ADRs 0027 and 0633, the elasticity path: with every border at one tariff the foreign
+    /// part of a destination's access through the lagged kernel scales with
+    /// `f = ((1 + t1) / (1 + t0))^-theta` at the target, and at tick n by
+    /// `(1 + t1)^(1 - (theta + 1) s)` with `s = 1 - (1 - rho)^n`: up by the duty while the
+    /// quantities hold, then down to f, so the ex-tariff response is `(theta + 1) s`.
     #[test]
     fn tariff_elasticity_path_matches_closed_form() {
         let (rho, g, d) = (0.25, 0, 0);
@@ -5414,10 +6239,29 @@ mod tests {
         for n in 1..=8 {
             w.advance_kernel();
             let s = 1.0 - (1.0 - rho).powi(n);
-            let want = home + abroad * f.powf(s);
+            let want = home + abroad * 1.25f64.powf(1.0 - (theta + 1.0) * s);
             let got = price_index_at(w.kernel(), g, d).powf(-theta);
             assert!((got / want - 1.0).abs() < 1e-9, "tick {n}: {got} vs {want}");
         }
+    }
+
+    /// ADR 0634: under S12 the buyer pays the target kernel's price index at the posted
+    /// prices, so a tariff reaches it at once while sourcing lags.
+    #[test]
+    fn sticky_buyer_price_is_the_targets_from_the_first_tick() {
+        let (mut slow, mut fast) = (slow_world(0.2), world());
+        tariffs_up(&mut slow);
+        tariffs_up(&mut fast);
+        slow.advance_kernel();
+        fast.advance_kernel();
+        assert_ne!(
+            slow.kernel().crossing_k(),
+            slow.target.crossing_k(),
+            "sourcing lags"
+        );
+        slow.refresh_price_index();
+        fast.refresh_price_index();
+        assert_eq!(slow.price_index, fast.price_index);
     }
 
     /// Sticky sourcing keeps every invariant while a tariff is phased in, and settles on the
@@ -5479,6 +6323,7 @@ mod tests {
             supply: vec![1.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -5676,6 +6521,28 @@ mod tests {
         assert!(err.0.contains("other inputs"), "{err}");
     }
 
+    /// The anchored rule's block limits set its gains, so a world that differs only in them is
+    /// other inputs (#1052).
+    #[test]
+    fn restore_rejects_other_anchored_block_limits() {
+        let (inp, trade) = stored(0.6, false);
+        let w = EconWorld::new(Arc::new(inp.clone()), EconParams::default(), trade.clone());
+        let bytes = canonical(0, &w);
+        for nominal in [false, true] {
+            let mut other = inp.clone();
+            let m = other.market_elasticity.as_mut().unwrap();
+            let limits = if nominal {
+                &mut m.nominal_limit
+            } else {
+                &mut m.anchored_limit
+            };
+            limits[0][0] = 0.1;
+            let other = EconWorld::new(Arc::new(other), EconParams::default(), trade.clone());
+            let err = decode_canonical_with(&bytes, |d| other.restore(d)).unwrap_err();
+            assert!(err.0.contains("other inputs"), "{err}");
+        }
+    }
+
     /// A network the restoring run has never had cannot be named back.
     #[test]
     fn restore_rejects_a_network_the_run_has_not_had() {
@@ -5724,6 +6591,7 @@ mod tests {
             supply,
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -5744,6 +6612,63 @@ mod tests {
         }
         w.set_network(net);
         assert_eq!(w.layout().price_gain, frictionless);
+    }
+
+    /// #1193: scaling the gains as run scales each parameter and its cap together, so a capped
+    /// gain min(p, c) runs at k min(p, c) (a_o, capped here, and kappa_m, capped at m K^m);
+    /// one term at 0 zeros its gain, an uncapped one included, and holds every other.
+    #[test]
+    fn scale_price_gains_scales_each_gain_as_run() {
+        let trade = TradeParams {
+            anchor: Some(ceteris_trade::PriceAnchor::default()),
+            kappa2: 0.3,
+            ..TradeParams::default()
+        };
+        let mut inputs = small_world();
+        let n = inputs.n_provinces() * N_GOODS;
+        inputs.market_elasticity = Some(MarketElasticity {
+            demand: vec![1.0; n],
+            supply: vec![0.0; n],
+            limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![0.01; n], vec![0.01; n]],
+            nominal_limit: [vec![0.01; n], vec![0.01; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
+        });
+        let base = EconWorld::new(Arc::new(inputs), EconParams::default(), trade);
+        let a = base.trade().anchor.unwrap();
+        let run = |w: &EconWorld, i: usize| {
+            let a = w.trade().anchor.unwrap();
+            let raw = if w.markets.is_traded(i) {
+                a.kappa_r_traded / (w.trade().theta[i % N_GOODS] + 1.0)
+            } else {
+                a.kappa_r_local
+            };
+            raw.min(w.layout().anchor_gain_cap[i])
+        };
+        assert!(base.layout().nominal_gain < a.kappa_m, "kappa_m capped");
+        assert!(
+            (0..n).all(|i| run(&base, i) < a.kappa_r_local),
+            "a_o capped"
+        );
+        let mut half = base.clone();
+        half.scale_price_gains(&GainScale::all(0.5));
+        let (b, h) = (base.layout(), half.layout());
+        assert_eq!(h.nominal_gain, 0.5 * b.nominal_gain);
+        for i in 0..n {
+            assert_eq!(run(&half, i), 0.5 * run(&base, i), "a_o of cell {i}");
+            assert_eq!(h.price_gain[i], 0.5 * b.price_gain[i]);
+            assert_eq!(h.inventory_gain[i], 0.5 * b.inventory_gain[i]);
+        }
+        let mut off = base.clone();
+        off.scale_price_gains(&GainScale {
+            good_level: 0.0,
+            ..GainScale::all(1.0)
+        });
+        assert!(off.layout().good_gain_cap.iter().all(|&c| c == 0.0));
+        assert_eq!(off.trade().anchor.unwrap().kappa_b, 0.0);
+        assert_eq!(off.layout().nominal_gain, b.nominal_gain);
+        assert_eq!(off.layout().anchor_gain_cap, b.anchor_gain_cap);
     }
 
     /// Per-market inventory gain: kappa2 in every cell without a calibration and 0 at kappa2
@@ -5769,6 +6694,7 @@ mod tests {
             supply: vec![2.61; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -5825,6 +6751,7 @@ mod tests {
             supply,
             limit: [default, frictionless],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -5899,6 +6826,7 @@ mod tests {
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -5917,6 +6845,7 @@ mod tests {
             supply: vec![0.0; n],
             limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             anchored_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            nominal_limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
             stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
             blocks: None,
         });
@@ -6022,10 +6951,9 @@ mod tests {
     /// #911: every accounting identity `end_tick` checks names its own violation when one is
     /// planted on a world that passes: persons beyond births less deaths, income the journal
     /// did not credit, money moved between currencies without the financiers, and a government
-    /// account off minus its debt or a balance sheet whose rows do not close.
+    /// account moved by a flow that is not fiscal.
     #[test]
     fn end_tick_catches_planted_accounting_violations() {
-        use crate::sfc::{BONDS, GOVERNMENT};
         let fresh = world();
         fresh.end_tick(0).unwrap();
         let mut w = fresh.clone();
@@ -6047,16 +6975,9 @@ mod tests {
 
         let fiscal = fresh.with_fiscal(government(nc));
         fiscal.end_tick(0).unwrap();
-        let mut w = fiscal.clone();
+        let mut w = fiscal;
         let (gov, m) = (w.layout.accounts.government[0], w.layout.accounts.mint);
         w.ledger.transfer(TRADE, m, gov, 1);
-        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
-        let mut w = fiscal.clone();
-        let g = w.fiscal.as_mut().unwrap();
-        g.fiscal[0].debt += 1;
-        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
-        let mut w = fiscal;
-        w.fiscal.as_mut().unwrap().sheets[0].positions[BONDS][GOVERNMENT] -= 1;
         assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
     }
 }

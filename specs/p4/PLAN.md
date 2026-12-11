@@ -92,7 +92,7 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 
 ## Branch E: `p4/structural-change` (ADR 0031)
 
-- [~] (kernels in `structural.rs`, not in the tick; waits on ADR 0108's catch-up term, the pack's enforcement capacity and register codes P162, P163; the 2000-2024 cross-section test waits on ETD/GGDC data) Sector-class catch-up factor and informal-formal transitions scaled by enforcement capacity (register entries as in ADR 0031, provisional P60 and P61; codes from `next-code P`). Tests: `class_factors_one_equal_status_quo`; `manufacturing_converges_while_aggregate_does_not_2000_2024`; `enforcement_raises_formal_employment_in_a_toy_state`. Depends on ADR 0108's catch-up term (#173), so this branch waits for it or builds the factor with catch-up fixed at zero.
+- [~] (kernels in `structural.rs`, not in the tick; waits on ADR 0108's catch-up term, the pack's enforcement capacity and register codes P162, P163; the 2000-2024 cross-section test compares against the Economic Transformation Database, registered as `ggdc-etd` (#1097; it ends in 2018, so the data side covers 2000-2018), its reader landing with the test) Sector-class catch-up factor and informal-formal transitions scaled by enforcement capacity (register entries as in ADR 0031, provisional P60 and P61; codes from `next-code P`). Tests: `class_factors_one_equal_status_quo`; `manufacturing_converges_while_aggregate_does_not_2000_2024`; `enforcement_raises_formal_employment_in_a_toy_state`. Depends on ADR 0108's catch-up term (#173), so this branch waits for it or builds the factor with catch-up fixed at zero.
 
 ## Branch G: `p4/distance-friction` (ADR 0272, #212)
 
@@ -102,6 +102,8 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 ## Branch H: gate
 
 - [ ] UN 2000-2010 comparison table (fertility, mortality, urbanization), conservation over 100 years, budgets against 19.2, result recorded in `tests/perf/p4-gate.md` and the spec. Mac and the full pack.
+- [ ] Literature benchmark rerun (ADR 0257). `scripts/flagship.sh` on the P4 full pack, recalibrated from the gate commit; large steps on a CPU pod through the Mac session. For each case of its `result.md`: the value, the change since the P3 gate's rerun and the tier. A tier 1 miss blocks the gate; a tier 2 miss blocks it unless an ADR traces it to a mechanism not yet built, and for a free moment of RFC 0350 that ADR is accepted and names the mechanism's phase; tier 3 and 4 changes are reported. Recorded in `tests/perf/p4-gate.md` with the run stamp, commit and pack hash.
+- [ ] Off-by-default switch review (ADR 0354, law 9b). Every off-by-default switch at the gate commit: the section targets of `crates/ceteris-econ/src/sections.rs` and the ignored tests of `crates/ceteris-calibrate/tests/section_switches.rs` (RFC 0373), and any other run flag that is off by default. Each becomes the default (a named golden move), gets a dated issue, or is deleted. The table, with the ADR 0353 unwired count against its cap of three (order: #1094), is recorded in `tests/perf/p4-gate.md`.
 
 ## Dependencies
 

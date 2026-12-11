@@ -17,7 +17,7 @@ use ceteris_trade::{BulkLegs, GoodLegs, Goods, Leg, LegSet, Network, TradeParams
 use rayon::prelude::*;
 
 use crate::inputs::{
-    Countries, EconInputs, EntData, N_EDU, PopData, ProvinceData, TRANSFER_FIRST_YEAR,
+    Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData, TRANSFER_FIRST_YEAR,
     TRANSFER_YEARS,
 };
 use crate::params::EconParams;
@@ -169,6 +169,45 @@ fn read_supply_shocks(dir: &Path, ng: usize) -> Result<Option<Vec<f64>>, PackErr
         *slot = s;
     }
     Ok(Some(sigma))
+}
+
+/// The date each country's currency is read at (ADR 0526): the run's start, held for the run.
+pub const CURRENCY_DATE: &str = "2000-01-01";
+
+/// Each country's currency on [`CURRENCY_DATE`] from `econ_currencies` (ADRs 0525 to 0527), the
+/// currencies dense in order of first appearance over `codes`; `None` for a pack without the
+/// table. Dates are ISO 8601 calendar dates, `from` inclusive and `to` exclusive, null or empty
+/// open; a country with no period, or two, on the date is refused.
+fn read_currencies(dir: &Path, codes: &[String]) -> Result<Option<CurrencyMap>, PackError> {
+    let path = dir.join("econ_currencies.arrow");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let t = read_table(&path)?;
+    let (country, currency) = (strings(&t, "country")?, strings(&t, "currency")?);
+    let (from, to) = (strings(&t, "from")?, strings(&t, "to")?);
+    let mut map = CurrencyMap::default();
+    for code in codes {
+        let mut in_use = (0..country.len()).filter(|&r| {
+            &country[r] == code
+                && (from[r].is_empty() || from[r].as_str() <= CURRENCY_DATE)
+                && (to[r].is_empty() || CURRENCY_DATE < to[r].as_str())
+        });
+        let (Some(r), None) = (in_use.next(), in_use.next()) else {
+            return Err(err(format!(
+                "econ_currencies: country {code} needs one currency on {CURRENCY_DATE}"
+            )));
+        };
+        let c = match map.codes.iter().position(|c| *c == currency[r]) {
+            Some(c) => c,
+            None => {
+                map.codes.push(currency[r].clone());
+                map.codes.len() - 1
+            }
+        };
+        map.of_country.push(c as u32);
+    }
+    Ok(Some(map))
 }
 
 /// The goods table of `econ_goods`: one good per row, traded goods first. A pack without
@@ -443,6 +482,7 @@ impl EconInputs {
             storage: false,
             re_storage: false,
             supply_shock_sigma: read_supply_shocks(dir, ng)?,
+            currencies: read_currencies(dir, &codes)?,
             fitted: false,
             market_elasticity: None,
         };

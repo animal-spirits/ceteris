@@ -757,7 +757,7 @@ fn archive_stage(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Str
     let root = sources::workspace_root();
     let (files, bytes) = ceteris_pack::setup::stage_archive(
         &root,
-        &root.join(fetch::CACHE_DIR),
+        &fetch::workspace_cache(&root)?,
         Path::new(&dir),
         &only,
     )?;
@@ -1700,14 +1700,24 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         }
         "resimulate" => {
             let out = need("--out")?;
-            if Path::new(out).exists() {
-                return Err(format!(
-                    "{out}: exists; re-simulating never overwrites a file"
-                ));
+            let exists = || format!("{out}: exists; re-simulating never overwrites a file");
+            if Path::new(out).symlink_metadata().is_ok() {
+                return Err(exists());
             }
             let pack_hash = source_pack_hash(&source_flag(&args)?)?;
             let s = read()?.resimulated(&ceteris_run::engine_id(), &pack_hash);
-            std::fs::write(out, s.to_toml()).map_err(|e| format!("{out}: {e}"))?;
+            // Created new: an entry that appeared since the check above, a link included, is
+            // refused, not written through.
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(out)
+                .map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => exists(),
+                    _ => format!("{out}: {e}"),
+                })?;
+            std::io::Write::write_all(&mut file, s.to_toml().as_bytes())
+                .map_err(|e| format!("{out}: {e}"))?;
             println!("{out}: engine {}, pack {pack_hash}", s.engine);
         }
         "share" => {
@@ -1734,7 +1744,8 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
 
 /// `serve --scenario FILE --tables DIR --token-file F [--port P]`: the read-only API on
 /// 127.0.0.1 (default port 7878). A missing token file is created with a random token (mode
-/// 0600). Runs until killed. `api schema` prints the tables.
+/// 0600). Runs until killed and closes new connections when all 32 handlers are busy.
+/// `api schema` prints the tables.
 fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
     use std::io::Read;
 
@@ -1769,14 +1780,15 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
                 .and_then(|mut f| f.read_exact(&mut raw))
                 .map_err(|e| format!("cannot draw a token: {e}"))?;
             let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-            std::fs::write(&token_path, format!("{token}\n"))
-                .map_err(|e| format!("{}: {e}", token_path.display()))?;
+            // Created new with mode 0600, so the token is never readable by others, and an
+            // entry that appeared at the path meanwhile is refused rather than overwritten.
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
             #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&token_path, std::fs::Permissions::from_mode(0o600))
-                    .map_err(|e| e.to_string())?;
-            }
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let shown = |e: std::io::Error| format!("{}: {e}", token_path.display());
+            let mut file = options.open(&token_path).map_err(shown)?;
+            std::io::Write::write_all(&mut file, format!("{token}\n").as_bytes()).map_err(shown)?;
             token
         }
     };
@@ -1791,9 +1803,18 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
         "listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    const MAX_CONNECTIONS: usize = 32;
+    let mut workers: Vec<std::thread::JoinHandle<_>> = Vec::with_capacity(MAX_CONNECTIONS);
     for stream in listener.incoming().flatten() {
+        workers.retain(|worker| !worker.is_finished());
+        if workers.len() == MAX_CONNECTIONS {
+            continue;
+        }
         let server = Arc::clone(&server);
-        std::thread::spawn(move || server.serve(stream));
+        // Failure to allocate a worker closes this connection without stopping the listener.
+        if let Ok(worker) = std::thread::Builder::new().spawn(move || server.serve(stream)) {
+            workers.push(worker);
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -1879,18 +1900,11 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
     let ticks: u32 = need("--ticks")?
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
-    let mut found = None;
-    for b in &scenario.branches {
-        for &seed in &scenario.seeds {
-            if ceteris_run::commands::share(&scenario, &b.id, seed).map_err(|e| e.to_string())?
-                == *hash
-            {
-                found = Some((b.id.clone(), seed));
-            }
-        }
-    }
-    let (branch, seed) = found.ok_or("no branch and seed of the scenario has that run hash")?;
-    let m = scenario_member(&scenario, &branch, seed, ticks, &source)?;
+    let (branch, seed) = scenario
+        .find_run(hash)
+        .map_err(|e| e.to_string())?
+        .ok_or("no branch and seed of the scenario has that run hash")?;
+    let m = scenario_member(&scenario, branch, seed, ticks, &source)?;
     println!(
         "{branch} seed {seed} tick {ticks} state {}",
         hex(&m.state_hash)
@@ -2175,6 +2189,14 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         return blame(&inputs, &base, &priors, &own, &scenario.seeds, ticks);
     }
     if verb == "explain" {
+        // ADR 0606: horizons count from the branch's last edit beyond its baseline, or its fork
+        let reference = args.iter().any(|a| a == "--reference").then(|| {
+            ceteris_calibrate::compare::edit_month(
+                &baseline_log,
+                &branch_log,
+                scenario.branch(branch).ok().and_then(|b| b.fork_tick),
+            )
+        });
         let code = explain(
             &inputs,
             &base,
@@ -2182,11 +2204,11 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             (&baseline_log, &branch_log),
             &scenario.seeds,
             ticks,
-            branch,
+            (branch, baseline.as_deref().expect("explain has a baseline")),
             &out,
-            args.iter().any(|a| a == "--reference"),
+            reference,
+            &source,
         )?;
-        notice(&source, &out)?;
         return Ok(code);
     }
     let pair = run_pair(
@@ -2351,49 +2373,40 @@ fn blame(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Solves the GE reference with the baseline's and the branch's tariff edits in force from the
-/// start (14.7), at the drifted fundamentals of the run's last tick `ticks` (ADRs 0594, 0595),
-/// and prints the long-run effect on each declared outcome beside the simulated one: the world
-/// price index and the mean wage over provinces.
-fn reference_gap(
-    inputs: &Arc<ceteris_econ::inputs::EconInputs>,
-    base: &(EconParams, ceteris_trade::TradeParams),
-    (baseline_log, branch_log): (&[ceteris_run::Edit], &[ceteris_run::Edit]),
-    simulated: &[f64],
-    ticks: u32,
-    out: &std::path::Path,
+/// `explain --reference` (14.7): [`ceteris_calibrate::compare::run`], printed as it reads, and
+/// the report written as `reference_comparison.arrow` (ADR 0609). The reference exports go under
+/// `out/reference/MONTH`.
+fn reference_comparison(
+    request: &ceteris_calibrate::compare::Request,
+    (branch, baseline): (&str, &str),
+    out: &Path,
 ) -> Result<(), String> {
-    use ceteris_econ::edit::tariff_inputs;
-    use ceteris_econ::export::write_inputs;
+    use ceteris_calibrate::comparison::Row;
+    use ceteris_run::outputs::{Column, batch, ipc};
 
-    let solve_log = |log: &[ceteris_run::Edit], name: &str| -> Result<[f64; 2], String> {
-        let inp = tariff_inputs(inputs, log).map_err(|e| format!("{e:?}"))?;
-        let kernel = Kernel::build(&inp.network, &inp.weight, &inp.wedges, &base.1);
-        let dir = out.join("reference").join(name);
-        write_inputs(&dir, &inp, &kernel, &base.0, &base.1).map_err(|e| e.to_string())?;
-        let ref_inputs = ceteris_reference::path::at_drift(
-            &reference_io::load(&dir)?,
-            &ceteris_econ::systems::drift_factors(inputs, &base.0, ticks),
-        );
-        let model = Model::new(&ref_inputs)?;
-        let eq = solve::equilibrium(&model, None, solve::TOL, None)
-            .map_err(|e| format!("no equilibrium for {name}: {e}"))?;
-        let n = eq.wage.len() as f64;
-        Ok([eq.price_index, eq.wage.iter().sum::<f64>() / n])
-    };
-    let (before, after) = (
-        solve_log(baseline_log, "baseline")?,
-        solve_log(branch_log, "branch")?,
-    );
-    for (o, name) in ceteris_econ::ensemble::OUTCOME_NAMES.iter().enumerate() {
-        let long_run = after[o] - before[o];
-        println!(
-            "reference {name}: {long_run:+.6e} simulated {:+.6e} gap {:+.6e}",
-            simulated[o],
-            simulated[o] - long_run
-        );
-    }
-    Ok(())
+    let rows = ceteris_calibrate::compare::run(request, out, &mut |line| println!("{line}"))?;
+    // ADR 0609: the report as the workbench table, horizon by horizon
+    let n = rows.len();
+    let real = |f: fn(&Row) -> f64| Column::Real(rows.iter().map(f).collect());
+    let table = batch(
+        "reference_comparison",
+        vec![
+            Column::Text(vec![branch.to_string(); n]),
+            Column::Text(vec![baseline.to_string(); n]),
+            Column::Text(rows.iter().map(|r| r.outcome.to_string()).collect()),
+            Column::Text(rows.iter().map(|r| r.horizon.to_string()).collect()),
+            Column::Tick(rows.iter().map(|r| r.month).collect()),
+            real(|r| r.reading.simulated.mean),
+            real(|r| r.reading.simulated.lo),
+            real(|r| r.reading.simulated.hi),
+            real(|r| r.reading.reference),
+            Column::Text(rows.iter().map(|r| r.verdict.to_string()).collect()),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    let path = out.join("reference_comparison.arrow");
+    std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// `explain`: the Shapley split of the paired effect over the shut-able channels (prices,
@@ -2406,14 +2419,26 @@ fn explain(
     logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
     seeds: &[u64],
     ticks: u32,
-    branch: &str,
+    (branch, baseline): (&str, &str),
     out: &std::path::Path,
-    reference: bool,
+    reference: Option<u32>,
+    source: &Source,
 ) -> Result<ExitCode, String> {
     use ceteris_econ::ensemble::{channel_shares, outcomes};
     use ceteris_run::effects::bootstrap_mean;
     use ceteris_run::outputs::{Column, batch, ipc};
 
+    // a calibrated pack's reference is solved at the calibration's own point (#1135)
+    let pack = match source {
+        Source::Pack(dir) if inputs.steady.is_some() => Some(dir.as_path()),
+        _ => None,
+    };
+    // a bad --reference is refused before any member runs (#1144)
+    let reference = reference
+        .map(|edit| {
+            ceteris_calibrate::compare::check(inputs, logs, edit, pack).map(|pair| (edit, pair))
+        })
+        .transpose()?;
     let all = |w: &ceteris_econ::world::EconWorld| -> Vec<f64> {
         outcomes(w).into_iter().map(|(_, v)| v).collect()
     };
@@ -2422,12 +2447,6 @@ fn explain(
         .map(|&k| channel_shares(inputs, base, priors, logs, k, ticks, all))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("{e:?}"))?;
-    if reference {
-        let simulated: Vec<f64> = (0..ceteris_econ::ensemble::OUTCOME_NAMES.len())
-            .map(|o| per_member.iter().map(|m| m[o].total).sum::<f64>() / per_member.len() as f64)
-            .collect();
-        reference_gap(inputs, base, logs, &simulated, ticks, out)?;
-    }
     let (mut outcome, mut channel) = (vec![], vec![]);
     let (mut share, mut lo, mut hi) = (vec![], vec![], vec![]);
     for (o, name) in ceteris_econ::ensemble::OUTCOME_NAMES.iter().enumerate() {
@@ -2467,9 +2486,33 @@ fn explain(
     )
     .map_err(|e| e.to_string())?;
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // a comparison an earlier run left here is not this run's: only `--reference` writes one
+    let stale = out.join("reference_comparison.arrow");
+    match std::fs::remove_file(&stale) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", stale.display()));
+        }
+        _ => {}
+    }
     let path = out.join("channel_shares.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;
+    notice(source, out)?;
+    // after the channel shares are written, which stand without the reference
+    if let Some((edit, pair)) = reference {
+        let request = ceteris_calibrate::compare::Request {
+            inputs,
+            base,
+            priors,
+            logs,
+            seeds,
+            ticks,
+            edit,
+            pair,
+            pack,
+        };
+        reference_comparison(&request, (branch, baseline), out)?;
+    }
     Ok(ExitCode::SUCCESS)
 }
 

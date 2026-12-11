@@ -81,6 +81,7 @@ impl Written {
         name: &str,
         polygons: &[MultiPolygon],
     ) -> Result<(), String> {
+        check_name(name)?;
         let path = web.join(format!("{name}.fill"));
         self.fills
             .insert(name.to_owned(), fills::write(&path, polygons)?);
@@ -91,6 +92,21 @@ impl Written {
         );
         Ok(())
     }
+}
+
+/// A layer or fill name becomes a file name and a tippecanoe layer argument: letters, digits,
+/// `_` and `-` only.
+pub(crate) fn check_name(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!(
+            "map layer name {name:?}: expected letters, digits, '_' or '-'"
+        ));
+    }
+    Ok(())
 }
 
 /// The layers of the provinces (with their country codes) and the clipped counties:
@@ -125,6 +141,30 @@ pub fn layers(
         countries: to_geo(&countries)?,
         counties: to_geo(&counties)?,
     })
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn a_fill_name_that_is_not_one_file_name_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let web = dir.path().join("web");
+        std::fs::create_dir(&web).unwrap();
+        let mut written = Written {
+            tables: BTreeMap::new(),
+            fills: BTreeMap::new(),
+        };
+        for bad in ["../escaped", "/tmp/escaped", "a/b", "", "a:b"] {
+            let err = written.fill(&web, bad, &[]).unwrap_err();
+            assert!(err.contains("map layer name"), "{bad}: {err}");
+        }
+        assert!(!dir.path().join("escaped.fill").exists());
+        assert!(written.tables.is_empty() && written.fills.is_empty());
+        written.fill(&web, "provinces", &[]).unwrap();
+        assert!(web.join("provinces.fill").exists());
+    }
 }
 
 #[cfg(all(test, feature = "geos"))]

@@ -95,3 +95,91 @@ it joins Z10 and Z17 as not expressible for now), Z11, Z13, Z14 as in section 1.
 | 0106 | widths, clip on the gap | exists (partly) | `c_max_storable = c_max` reverts the width; the gap-only clip equals the designed clip while pi^e is 0 (P45 gain 0), not otherwise |
 
 Counts after this update: 9 exists plus 2 probable, 3 build-time, 5 addable, 2 not revertible.
+
+## 4. Update, 11 December 2026 (#474, on main 49a3459)
+
+**Z11 cobweb** (`crates/ceteris-trade/tests/zoo_cobweb.rs`): one origin market through
+`Markets::clear` and `Markets::reprice` as built, output set from the price posted the tick before
+(eta 1), kappa2 0. Near the steady state the rule has the one root 1 - kappa1 J, J = E + eps (J2
+of ADR 0263 at eta 1); at kappa1 = 1 / E the root is -eps / E, Ezekiel's theorem.
+
+| Case (E 2) | Root | Result |
+|---|---|---|
+| kappa1 1 / E, eps 1.6 (slope ratio 0.8) | -0.8 | converges, sign alternates |
+| kappa1 1 / E, eps 2.5 (slope ratio 1.25) | -1.25 | diverges |
+| kappa1 J = 1.9 | -0.9 | converges |
+| kappa1 J = 2.1 | -1.1 | diverges |
+| kappa1 J = 0.5 | 0.5 | converges monotonically |
+
+Every per-tick ratio over the first 20 ticks is within 1e-6 of the root. The first run failed
+both pass numbers for a reason in the test, not the model: they sat below the resolution of a
+price near 1 (about 2e-16 in log price). The amended checks add that resolution as an absolute
+floor and are recorded in the file with the old values.
+
+**Z3 gravity** (`crates/ceteris-calibrate/tests/zoo_statics.rs`): six countries of one province
+on a line, every two gateways of different countries joined (`ToyWorld::all_crossings`, new),
+freight 1 USD per tonne-km, the ADR 0272 dark cost on at epsilon 1 (d_0 200 km), calibrated and
+run frictionless like the other toys. PPML of the run's country-pair values (international pairs,
+exporter and importer effects) on the log route cost, recomputed from the legs as the CES
+aggregate over gateway paths, and on the log relative distance:
+
+| Good | theta | Estimated theta | Estimated epsilon (true 1) |
+|---|---|---|---|
+| 0 | 7.68 | 7.680000 (miss 3e-10) | 1.000000 (5e-10) |
+| 1 | 16.91 | 16.910000 (miss 2e-15) | 1.000000 (8e-15) |
+
+Pass number 1e-3, fixed before the first run. The run's flows are exactly the kernel's gravity,
+so the estimator and the H2 machinery recover both elasticities.
+
+Observation from reading the code, not yet run: the kernel raises each path to -theta_g times
+P150 (`theta_scale`), while the dark cost's exponent is epsilon / theta_g without P150
+(`PairDistance::factor`), so at a theta scale other than 1 the trade elasticity to distance is
+epsilon times the scale, where RFC 0272 says it does not scale with theta. The calibration
+refuses a toy built at scale 1.4, so the zoo cannot show it; filed as #1151 and fixed in the
+kernel by #1154.
+
+Still open in W2: Z6 (needs its own toy and a fixed-factor return), Z7 (needs a transfer edit
+target), Z13, Z14.
+
+## 5. Update, 11 December 2026 (#474, on main efb2ec1)
+
+**Z6 specific factors** (`crates/ceteris-calibrate/tests/zoo_statics.rs`): two countries of one
+province, three goods with no intermediate use, so each enterprise is labour plus its own fixed
+capital and the province's labour moves between them at one wage (Jones 1971). Country 1 puts
+an ad valorem tariff on its imports from country 0; the test reads country 1's prices, wage and
+each sector's profit from the run, and predicts the return to the fixed factor from the base labour
+share s_L: r^ = p^ + s_L / (1 - s_L) (p^ - w^).
+
+| Tariff | Good | p^ | w^ | r^ | Jones | Miss (of the largest move) |
+|---|---|---|---|---|---|---|
+| +0.01 | 0 | 2.4574e-3 | 2.5415e-3 | 2.3546e-3 | 2.3546e-3 | 4.6e-6 |
+| +0.01 | 1 | 2.5705e-3 | 2.5415e-3 | 2.6059e-3 | 2.6059e-3 | 1.8e-6 |
+| +0.01 | 2 | 2.5966e-3 | 2.5415e-3 | 2.6639e-3 | 2.6639e-3 | 1.5e-6 |
+| +0.10 | 0 | 2.3787e-2 | 2.4367e-2 | 2.3077e-2 | 2.3077e-2 | 3.3e-6 |
+| +0.10 | 1 | 2.4602e-2 | 2.4367e-2 | 2.4889e-2 | 2.4889e-2 | 4.8e-7 |
+| +0.10 | 2 | 2.4713e-2 | 2.4367e-2 | 2.5135e-2 | 2.5135e-2 | 9.0e-7 |
+
+Pass numbers SMALL 0.02 and LARGE 0.10 of the largest predicted move, the ones Z2 and Z5 use,
+fixed before the first run. The wage change lies strictly between the price changes, and the
+fixed factor in the sector whose price rose most gains more than any price rose while the one in
+the sector whose price rose least gains less: the magnification effect holds at both sizes.
+
+**Z7 transfer problem** (same file; Keynes 1929, Ohlin 1929; Dekle, Eaton and Kortum 2008): two
+countries of one province and three goods, country 0 receiving a transfer of r of its income from
+country 1 (ADR 0100's `countries.transfer`), calibrated to that steady state. The transfer is then
+set to 0 and the run read at its last tick; the reference model solves the same calibration with
+and without the transfer. Graded on the change in the log of country 0's wage over country 1's.
+
+| Transfer r | Simulated | Reference | Miss (relative) |
+|---|---|---|---|
+| 0.01 | -5.16514e-2 | -5.16514e-2 | 1.1e-7 |
+| 0.10 | -2.69320e-1 | -2.69320e-1 | 4.3e-8 |
+
+Pass numbers SMALL 0.02 and LARGE 0.10, relative, fixed before the first run, and both changes
+negative: removing the transfer lowers the former recipient's relative wage, the orthodox sign
+with home bias. The size (about five times r at 1%, under three times at 10%) comes from the
+toy's local good and trade costs keeping most spending at home; the reference model gives the
+same number.
+
+Still open in W2: Z13 (needs the anchored-money package) and Z14 (needs a supply chain to carry
+the bullwhip).

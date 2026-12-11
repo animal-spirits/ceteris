@@ -6,7 +6,10 @@
 //! linear range. The mode is then split by good, traded against local, and country, and by the
 //! terms of the price rule: each term's share is the part of the next tick's difference that
 //! switching that term off removes. Ablation radii (one term off from tick 0) and a tick-length
-//! check (half the rule's gains over twice the ticks) complete it. The radius carries its
+//! check (half the rule's gains over twice the ticks) complete it. Each scales the gains as the
+//! run applies them, every cap with its gain and nothing measured again
+//! ([`EconWorld::scale_price_gains`], #1193): the other terms keep their gains, and the half run
+//! runs at exactly half of each. The radius carries its
 //! resolution, the standard error of the mean log growth over the windows of its second half, so
 //! that a radius near 1 is read against it (RFC 0431).
 //! Prior art: Blanchard and Kahn (1980) for local determinacy; Gualdi et al. (2015) for macro
@@ -15,8 +18,8 @@
 use ceteris_core::schedule::Schedule;
 use ceteris_core::sim::State;
 use ceteris_econ::systems::{SEED, schedule};
-use ceteris_econ::world::EconWorld;
-use ceteris_trade::{PriceAnchor, TradeParams};
+use ceteris_econ::world::{EconWorld, GainScale};
+use ceteris_trade::TradeParams;
 
 /// Norm of the starting perturbation of ln p over the active markets.
 pub const EPS: f64 = 1e-9;
@@ -76,42 +79,19 @@ impl Term {
         }
     }
 
-    /// `trade` with this term's gain set to 0.
-    pub fn off(self, trade: &TradeParams) -> TradeParams {
-        scaled(trade, Some(self), 0.0)
+    /// Every gain of the price rule held but this term's, scaled by `k`.
+    pub fn scale(self, k: f64) -> GainScale {
+        let mut s = GainScale::all(1.0);
+        *match self {
+            Self::Flow => &mut s.flow,
+            Self::Stock => &mut s.stock,
+            Self::OriginTraded => &mut s.origin_traded,
+            Self::OriginLocal => &mut s.origin_local,
+            Self::GoodLevel => &mut s.good_level,
+            Self::Nominal => &mut s.nominal,
+        } = k;
+        s
     }
-}
-
-/// `trade` with the gain of `term` (every gain of the rule if None) multiplied by `k`.
-fn scaled(trade: &TradeParams, term: Option<Term>, k: f64) -> TradeParams {
-    let mut t = trade.clone();
-    let on = |x: Term| term.is_none_or(|y| y == x);
-    if on(Term::Flow) && t.anchor.is_none() {
-        t.kappa1 *= k;
-    }
-    if on(Term::Stock) {
-        t.kappa2 *= k;
-    }
-    if let Some(a) = &mut t.anchor {
-        let PriceAnchor {
-            kappa_r_traded,
-            kappa_r_local,
-            kappa_b,
-            kappa_m,
-            ..
-        } = a;
-        for (x, g) in [
-            (Term::OriginTraded, kappa_r_traded),
-            (Term::OriginLocal, kappa_r_local),
-            (Term::GoodLevel, kappa_b),
-            (Term::Nominal, kappa_m),
-        ] {
-            if on(x) {
-                *g *= k;
-            }
-        }
-    }
-    t
 }
 
 /// A world and its tick, stepped as `Sim::step` steps it (no snapshots, no interventions).
@@ -130,10 +110,6 @@ impl Run {
             .map_err(|v| format!("tick {}: {v}", self.tick))?;
         self.tick += 1;
         Ok(())
-    }
-
-    fn set_trade(&mut self, trade: TradeParams) {
-        self.world.set_trade_params(trade);
     }
 }
 
@@ -327,8 +303,8 @@ pub fn diagnose(base: &EconWorld) -> Result<Diagnostic, String> {
     let next = |term: Option<Term>| -> Result<Vec<f64>, String> {
         let (mut r, mut p) = (reference.clone(), perturbed.clone());
         if let Some(t) = term {
-            r.set_trade(t.off(&trade));
-            p.set_trade(t.off(&trade));
+            r.world.scale_price_gains(&t.scale(0.0));
+            p.world.scale_price_gains(&t.scale(0.0));
         }
         r.step(&s)?;
         p.step(&s)?;
@@ -350,12 +326,12 @@ pub fn diagnose(base: &EconWorld) -> Result<Diagnostic, String> {
     let mut ablations = vec![];
     for &t in Term::of(&trade) {
         let mut w = base.clone();
-        w.set_trade_params(t.off(&trade));
+        w.scale_price_gains(&t.scale(0.0));
         ablations.push((t, grow(&w, ABLATION_TICKS)?.0));
     }
 
     let mut half = base.clone();
-    half.set_trade_params(scaled(&trade, None, 0.5));
+    half.scale_price_gains(&GainScale::all(0.5));
     let ticks = ABLATION_TICKS.min(growth.ratios.len() as u32);
     let tick_length = tick_length(base, &half, ticks)?;
 
@@ -477,28 +453,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scaled_touches_only_the_named_gain() {
-        let a = TradeParams {
-            anchor: Some(PriceAnchor::default()),
-            ..TradeParams::default()
-        };
-        let off = Term::GoodLevel.off(&a);
-        let (x, y) = (a.anchor.unwrap(), off.anchor.unwrap());
-        assert_eq!(y.kappa_b, 0.0);
+    fn a_term_scales_only_its_own_gain() {
+        let s = Term::GoodLevel.scale(0.0);
         assert_eq!(
-            (y.kappa_m, y.kappa_r_traded, y.kappa_r_local),
-            (x.kappa_m, x.kappa_r_traded, x.kappa_r_local)
+            s,
+            GainScale {
+                good_level: 0.0,
+                ..GainScale::all(1.0)
+            }
         );
-        assert_eq!((off.kappa1, off.kappa2), (a.kappa1, a.kappa2));
-        let half = scaled(&a, None, 0.5);
-        assert_eq!(half.anchor.unwrap().kappa_m, x.kappa_m / 2.0);
-        assert_eq!(half.kappa2, a.kappa2 / 2.0);
-        assert_eq!(
-            half.kappa1, a.kappa1,
-            "kappa1 is not a term of the anchored rule"
-        );
-        let off_rule = Term::Flow.off(&TradeParams::default());
-        assert_eq!(off_rule.kappa1, 0.0);
+        assert_eq!(Term::Flow.scale(0.5).flow, 0.5);
         assert_eq!(
             Term::of(&TradeParams::default()),
             &[Term::Flow, Term::Stock]

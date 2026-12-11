@@ -145,8 +145,7 @@ struct Table {
     columns: Vec<Vec<f64>>,
 }
 
-fn read_table(input: impl Read, origin: &Path) -> Result<Table, String> {
-    let mut csv = Csv::new(input, origin)?;
+fn read_table(mut csv: Csv<impl Read>, origin: &Path) -> Result<Table, String> {
     let width = csv.header.len();
     if width < 2 {
         return Err(err(origin, "no numeric columns"));
@@ -178,11 +177,13 @@ fn open_table(path: &Path, year: i64) -> Result<Table, String> {
         with_member(
             path,
             |n| n.ends_with(&suffix),
-            |member| read_table(member, path),
+            // A yearly matrix has about 4,100 rows by 4,600 columns. Leave room for
+            // their numeric text while bounding the actual output of the ZIP decoder.
+            |member| read_table(Csv::new_bounded(member, path, 512 * 1024 * 1024)?, path),
         )
     } else {
         let file = File::open(path).map_err(|e| err(path, e))?;
-        read_table(BufReader::new(file), path)
+        read_table(Csv::new(BufReader::new(file), path)?, path)
     }
 }
 
@@ -203,7 +204,7 @@ fn bincount(good: &[usize], weights: impl Iterator<Item = f64>) -> [f64; N_GOODS
 }
 
 /// Economy code to `CountryIo`, from an ICIO CSV (rows: industries, TLS, VA, OUT) or a package
-/// zip of yearly CSVs.
+/// zip of yearly CSVs. A ZIP member is subject to CSV record limits and a 512 MiB expanded limit.
 ///
 /// Output is the OUT row; input coefficients divide the intermediate use of a good by the output
 /// of the buying good, summing the sellers of every source economy. Final demand shares sum the

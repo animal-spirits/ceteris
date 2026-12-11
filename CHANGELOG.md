@@ -2,6 +2,158 @@
 
 ## Unreleased
 
+### Fixed: a class distance coefficient the flows do not identify is named, not matched (RFC 0462, ADRs 0644 to 0646, #1211)
+
+- The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the country effects above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified keeps the trial's s_c and is named in the progress (ADR 0645); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
+
+### Changed: under S24 local inputs bind by their weights in the same-tick chain (ADR 0579, #1024)
+
+- Under S24 the local chain holds each user's level floor s' = 1 - phi (1 - s) beside its stock floor s: s' sets the user's output and its deficits through its other inputs, s its own draw, which is min(coef Y, b + F (coef cap - b)^+). A user short of a partly binding local input (construction and services for most users) runs on and uses it down to what its stock and fill give, as a traded input does under ADR 0578. The Leontief invariant reads min(coef Y, available) for local inputs under S24 too. Where output is left past every user's uncovered need, each user draws at most its bound b + F (coef cap - b)^+ less what it cannot cover, and the rest stays with the producer.
+- With every phi 1, and with S24 off, the chain is the Leontief one bit for bit (`weights_of_one_leave_the_chain_as_under_leontief`); goldens unchanged. `local::Province::new`, `with_holdings` and `chain` take whether inputs are critical; `Province::with_phi` sets the weights.
+
+### Changed: the energy wedge acts on one destination basis (RFC 0461, ADRs 0640 to 0643, #631)
+
+- With the energy policy on (system 233, off by default), enterprises value their inputs at the buyer price, market price plus the wedge, as households already chose their goods (ADR 0640). Every buyer pays the wedge on the units it bought this tick: delivered units of traded orders, home and pipeline, and of local goods the E2 draws plus clearing purchases (ADR 0641). Imports pay it; exports no longer do.
+- The amount per country and energy good is rounded half to even once and split over the buyers by their units, the parts adding up exactly (ADR 0642); it was charged on units the country's markets sold, rounded half away from zero and paid by planned units. The buyer index no longer truncates the wedge. Labour's wage floor stays on the market index (ADR 0643).
+- Runs with the energy policy off are unchanged: hashes and goldens stand.
+
+### Decided: S12 stays off, and the short-run level is filed against theta (RFC 0460, ADR 0637, ADR 0638, ADR 0639, #1140)
+
+- The register now says what the code runs: 17.2 lists S12 (sourcing inertia), off by default, and P53's value is rho = 1 while it is off. The model's one-year trade elasticity on the full pack, 7.835 at instant adjustment against 15.7's band of [0.5, 1.5], is recorded against P01, which keeps its sources. No behaviour changes.
+### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)
+
+- Under S12 a duty or transport change keeps each crossing's units and rescales its spending weight at once; the smoothed origin price is held at power -(theta + 1), and the delivered price index and buyer price read the long-run kernel at posted prices (`ceteris_trade::Sticky`). With S12 off, goldens and hashes are unchanged.
+
+### Fixed: a border share target on the share's floor is met below the bracket's top (#973)
+
+- The border fit meets a group whose share at the top of its nu bracket is within `MET_REL` (1e-6) of its target at share = target + `MET_REL` target (ADR 0635, RFC 0459), not at nu 10 or at a root on the floor, where nu is not identified and the scaling is marginal. The epsilon class fit's nu search settles on a floor met within `MET_REL` instead of failing as stalled (ADR 0636). On the fixture case of #973 the fit at epsilon 0.8 now ends in the class fit's typed verdict on class 4 instead of an unbalanced scaling; that class is not identified on its share's floor (#1211). Fits with no group within `MET_REL` of its floor are unchanged.
+
+### Changed: block limits that fail at a run's parameters are an error, not a panic (#1197)
+
+- `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.
+- An ensemble member whose draws fail returns `MemberError::Limits` when it runs, as an edit or invariant failure does; the limits measured ahead of the members no longer panic on it before any member runs. A parameter edit or the frictionless switch that fails returns `EditError::Limits` and is not applied. Runs that succeed are unchanged: hashes and goldens stand.
+
+### Decided: sourcing inertia holds quantities, not expenditure shares (RFC 0458, ADR 0633, ADR 0634, #1033)
+
+- Under S12, cross-border sourcing will hold the quantity weight of each source and the buyer will pay the long-run kernel's price index at posted prices, so a cost change, duty included, reaches the buyer at once and a tariff no longer moves the exporter's ex-tariff value one for one before sourcing moves. With sourcing frozen the model's year-of-change elasticity on the CI pack is 1.000 against BLP-N's 0.26, so RFC 0435's fit could not reach its target. Nothing changes while S12 is off; the code is #1209.
+
+### Changed: one workbench request steps at most 1,800 ticks (RFC 0457, ADR 0632, #1180)
+
+- `Workbench::at` stops with `RunError::ReplayBudget` after stepping 1,800 ticks in one request, counted across the branch and the ancestors it replays through, and names the branch being replayed (the requested branch or an ancestor) and its target tick (the request's tick or the fork tick). The snapshots it took stay, so asking again goes on from there. Before, a scenario whose branch forked at a far tick kept the app's branch host stepping until the app was quit. No tick is capped by date, and no hash or golden moves.
+
+### Changed: the reference solver's fallback keeps an Anderson step only where the step shrinks (RFC 0456, ADR 0631, #1102)
+
+- `solve::tatonnement` drops an accelerated iterate whose next step is larger, in the max-norm, than the plain step it replaced, and takes that plain step instead, keeping the Anderson history. On the fixture it converges from the data state and 40 perturbed starts in 84 iterations on average where it needed 102. It still does not converge on the CI pack, whose plain map does not contract; the baseline there comes from Newton (ADR 0599).
+
+### Fixed: `flagship.sh rescore` checks the calibration format before it rotates a run's report (#1191)
+
+- `scripts/flagship.sh rescore` reads the calibration format of the run's pack (the `format` in `econ_calib.arrow`'s calibration metadata) and stops with exit 2 before it renames any of the run's logs or `result.md` when the format is not the checkout's (`ceteris_econ::calibration::FORMAT`), naming both formats and pointing to `resume` or a checkout at the pack's format. Before, a rescore after a format bump moved the report aside and ended with a VOID `result.md`. The format gate in the loader is unchanged.
+
+### BEHAVIOUR: the radius diagnostic scales the gains as the run applies them (#1193)
+
+- The term shares, ablation radii and tick-length check of the stability radius (ADRs 0471, 0472) scale each price-rule gain together with its cap, and measure nothing again. Before, they edited the rule's parameters and measured every block limit again at the edited point. The half run then ran above half of each capped gain, and an ablation also moved the caps of the other terms. Under E3 on the CI pack, since #1183, the term shares also stopped with the nominal block limits unstable at every scale. On the CI pack the off rule's radius, term shares and ablations are unchanged, and its tick-length figure moves from 1.395 to 1.412. E3 now reports radius 1.0000 x/ 1.0007, with its traded origin term off at 1.0469.
+
+### Changed: one record each for government debt and a central bank's reserves (RFC 0454, ADRs 0627 to 0630, #1198)
+
+- The government's debt is minus its ledger account's balance and nothing else: the fiscal system's debt field and bond sheets are gone, interest is charged on the balance, and the end-of-tick check fails any non-fiscal flow into a government account. The fiscal snapshot section's tag changes; older snapshots with the fiscal system on are refused.
+- A central bank's reserves are numeraire money in a ledger account per currency (`Currencies::reserve`), endowed with `EconWorld::with_reserves` under the new flow `RESERVES`. A peg's defence trades its currency against reserves at parity with both legs posted, and a defence the reserves do not cover sells what is left before floating. A defence or sale is paid only up to the reserve account's integer balance, and a trade whose either leg would exceed the transfer budget posts nothing; a snapshot naming a reserve account past the ledger is refused. `CentralBank` drops its reserves field; the monetary and currency sections' tags change.
+- The ledger view values each state's reserves at the exchange rate and books the change as a revaluation (`TickMatrices::revalued`).
+
+### Added: every state's sector matrices from the ledger, checked every tick (RFC 0453, ADRs 0623 to 0626, #1196)
+
+- `ceteris_econ::sfc::LedgerView` derives each state's balance-sheet and transactions-flow matrices from the ledger and the tick's journal, in its currency's units, with a capital-transfers row for owners' loss cover. It holds no state: hashes and goldens are unchanged.
+- The small-pack job's bench part checks that all 32 states close every tick, release and with the P5a sections on.
+
+### BEHAVIOUR: a policy-rate rise appreciates the currency under the exchange-rate rule (RFC 0452, ADR 0622, #1190)
+
+- System 231 now reads the two policy rates in the layer's convention (e_c numeraire per unit of c): `e_c = m_c (1 + i_c) / (1 + i* + Gamma_c Q_c)`. Before, the rates were swapped and a rise depreciated the currency on impact. Runs with monetary policy off, including ADR 0407's gate, are unchanged.
+
+### BEHAVIOUR: the money-anchored rule caps kappa_m at its block limit (RFC 0448, ADRs 0613, 0614, #1052)
+
+- Under the money-anchored rule (off by default) kappa_m (P177) has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's; a run's kappa_m is P177 capped at P03d times the smallest limit of its mode, one value for every currency, and a_o's anchored limits and the anchored stock limits are measured at it. In the factor-shares test world three blocks were unstable at P177 (radius 1.016, stored as an infinite a_o limit) and now run at kappa_m 0.076, radius 0.991. On the calibrated fixture kappa_m runs at 0.116 (0.117 frictionless). No default run moves.
+- The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits do the same since #1181, and at kappa_m 0 every limit of kappa_m is infinite.
+- Calibration format 14 adds `nominal_block_limit_default` and `nominal_block_limit_frictionless` to `econ_calib_cells.arrow`. Packs calibrated at format 13 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 14: its anchored limits and anchored stock limits are measured at kappa_m 0.116 (0.117 frictionless).
+- The inputs digest encodes the anchored rule's a_o and kappa_m block limits (the a_o limits had been left out since format 12), so a calibrated world's digest changes and a snapshot of a world differing only in them is refused.
+
+
+### Added: P5a gate item 2 is pre-registered (RFC 0451, ADRs 0619 to 0621, #1099)
+
+- The policy-rate shock of P5a gate item 2 is fixed before any gate run: P209 = 100 bp added to the United States' rule in run month 12, half-life P210 = 3 months, with currencies and fx on; over 48 months, output troughs at months 6 to 30 at a depth of 0.1 to 3% and is below baseline over months 6 to 24, the price level is below baseline over months 24 to 48, the effective exchange rate appreciates over months 0 to 2 and peaks by month 36, and real private credit is below baseline over months 12 to 36. Signs are read on the 90% interval of the window mean over 32 members.
+- `ceteris_calibrate::policy_shock::score` scores paired responses against those criteria. A run without private loans does not meet the credit criterion. Model behaviour is unchanged.
+
+### Added: a policy-rate shock edit and its measurement (ADR 0619, #1188)
+
+- A Policy edit `rate_shock.<country>` adds a decaying shock to that country's policy rule from the edit's month, carried to its pegs and union members; it needs `section.monetary` and survives a snapshot.
+- `ceteris_calibrate::policy_shock::measure` runs the paired baseline and shock branches and returns the output, price level and trade-weighted exchange rate responses over 48 months.
+
+### Added: capital by asset class, switched on from a run (RFC 0450, ADRs 0617, 0618, #534)
+
+- The tick-0 edit `section.capital` switches capital on with two asset classes per enterprise: structures, built from the `Construction` good over P204 = 3 stages and P205 = 24 months at 2% a year, and equipment, built from every other good over P206 = 1 stage and P207 = 6 months at 15% a year (P10), with no permit lag (P208 = 0; the Doing Business lag is a marked shortcut, #1186). Each enterprise's order is split by the cost of each class's goods at switch-on buyer prices; each class fills from its own goods, and production reads the summed stock. The edit is refused on a world with no `Construction` good or no investment demand (`EditError::NoInvestment`). Runs that do not switch it on are unchanged.
+- `Capital` gains `classes`, and its snapshot section writes the class count; `Capital::steady_state` takes one `Schedule` per class and `EconWorld::open_capital_classes` builds the classes. With one class the pipeline is RFC 0449's, bit for bit.
+- On the calibrated CI pack, over ten years the switch keeps sampled real output at 0.9975 to 1.0078 of the switch off (the largest gap +0.78% at tick 2, within 0.26% from tick 24) and the sum of posted prices within +2.9% (`capital_drift_is_measured`, run by hand). ADR 0353's count of kernels without a path from a run drops by one (#1094).
+
+### Changed: capital buys its goods, and pops save the investment share (RFC 0449, ADRs 0615, 0616, #534)
+
+- With the capital switch on, enterprises buy their pipeline's goods through their input orders and pay from their own cash; system 234 draws what the stages need from their stock and fills by the scarcest good (`investment::fill`), so capital no longer appears from nothing. Pops keep their investment share unspent as saving; household and government demand are not rescaled.
+- `EconWorld::open_capital` orders, per country, the investment shares times the pops' money plus this tick's wages, split over enterprises by base gross operating surplus, each with its goods mix at the buyer prices of its province (`capital_orders`). `Capital::from_gfcf` and `Capital::step` are gone; `Capital::invest` and `Capital::need` take their place. The capital snapshot section appends each enterprise's mix. On the toy world real output stays within 0.3% of the switch off over 20 years and posted prices within 2.4%. Off by default, so no golden moves.
+
+### Added: currencies and exchange rates can be switched on from a run (RFC 0413, ADRs 0525 to 0527, #734)
+
+- The pack has a new table, `econ_currencies.arrow`: each country's ISO 4217 currencies with the dates they were in use, from the curated `crates/ceteris-pack/config/currencies.toml` (SIX's current and historic ISO 4217 lists, the ECB and the CFA franc and Eastern Caribbean unions). The build refuses a pack country the file does not list. The CI pack gives its rest of world a currency of its own.
+- The tick-0 edits `section.currencies` and `section.fx` switch the currency layer and the exchange-rate rule on from a run, with each country's currency of 2000-01-01 and P184 = 1, P185 = 12 months. `section.currencies` without the table, and `section.fx` before `section.currencies`, are refused. Runs that switch neither are unchanged. A full pack takes the table at its next `pack build`.
+
+### Added: the app compares a tariff branch with the equilibrium model (ADRs 0584, 0608, #1147)
+
+- The Branches panel offers "Compare this branch" for a branch that sets one tariff of its own against its parent. The comparison runs in the background through the code `ceteris explain --reference` runs (`ceteris_calibrate::compare`), and the panel shows each outcome's verdict at the graded horizon (agrees, or flagged in the accent colour), the graded date and whether the cap was reached unsettled, and the verdict at the ten-year mark, "still adjusting" where ADR 0608 puts it. Its verdicts are the `reference_comparison` rows of the same run; there is no headline score. The CLI's printed lines and tables are byte-identical to before.
+
+### Fixed: a `trade.theta_scale` edit must be finite and positive (#1170)
+
+- The edit path refuses a `trade.theta_scale` (P150) edit, set or multiply, whose result is not finite and above 0, with `OutOfRange`, as it refuses a negative `trade.border_nu.<good>`. The dark distance cost divides epsilon by the scaled theta (#1154), so a scale of 0 gave a NaN crossing loss. Ensemble draws go through the same check. Runs at valid scales do not change.
+
+### Changed: block limits are measured faster, with the same results (RFC 0447, ADR 0612, #1090)
+
+- Each block stability decision is first screened by 60 Arnoldi steps: a map whose largest Ritz value is at most 1 + P157 - 0.015 is stable, and every other map is measured by the 4,000-tick power measurement as before. The limits are unchanged; on the CI pack the limits at the defaults are measured in 4.35 s against 90.2 s (default mode) and 6.83 s against 48.1 s (frictionless), and eight ensemble members measure theirs and run a tick in 465 s against 1,145 s, with identical state hashes.
+
+### Fixed: the dark distance cost keeps elasticity epsilon at any theta scale (#1151)
+
+- The kernel builds the ADR 0272 dark factor at its own theta (P01 times P150), so the trade elasticity to it is epsilon whatever the theta scale, as RFC 0272 decided and as the reference model already computed. At a scale s it was epsilon times s. Outputs at the default scale 1 are bit-identical; a scenario that edits `theta_scale` on a network with the dark cost changes.
+
+### Changed: states carry their English short names of 2000 (ADR 0143, W7, #1100)
+
+- The pack names a state, as a country or a sovereign, by its English short name of 1 January 2000 where Natural Earth's name is a later rename or a long form: Czech Republic, Swaziland, Macedonia, Turkey, Cape Verde, East Timor, Yugoslavia, United States, Tanzania, Bahamas, Micronesia, Hong Kong and Macao (`borders_2000.toml` `[names]`, Unicode CLDR's English forms). The map labels and the inspector read these names. A full pack takes them at its next build and the CI pack at its next regeneration; until then the CI pack still shows Czechia and United States of America. `every_state_has_a_short_name` checks that every state has a name other than its bare code, and that a built pack shows no name taken after 2000.
+
+### Added: `explain --reference` writes the comparison as `reference_comparison.arrow` (RFC 0445, ADR 0609, #1028)
+
+- `workbench/v1` gains the table `reference_comparison`: one row per outcome, horizon and month (`last_tick`, `two_year`, `predecessor`, `checkpoint`, `ten_year`, then `graded`, or `cap_unsettled` when the cap was reached unsettled) with branch, baseline, month, the simulated mean paired effect and its 90% CRN interval, the reference effect and ADR 0584's verdict (`agrees`, `flagged`; `still_adjusting` on the ten-year row of an outcome that agrees only at the graded horizon, ADR 0608). `comparison::rows` builds it and the CLI writes it; the app will read the same rows when it shows the flag (#1147). No existing table changes.
+
+### BEHAVIOUR: a fitted pack's stored block limits are measured at its fitted theta (#1051)
+
+- The calibration measures the stored price, anchored and stock limits from a block map built at the inputs' own theta (P01 times P150 as exported), where it used the default theta. The money-anchored rule's gain reads theta (ADR 0575), so on a fitted pack, which runs at good 2's fitted theta (P01, 8.966), the stored anchored limits did not match the run's own measurement at the calibration point and a calibrated run re-measured them. A fitted pack's stored limits move when it is recalibrated; the fixture's do not, as it runs at the default theta, and no golden moves. `run_limits.rs` checks on the CI pack that the run reproduces the stored limits bit for bit; without the fix it fails on the anchored limit of mode 0.
+
+### Fixed: `explain --reference` checks its tariff pair and reports the wage floor (#1141)
+
+- `ceteris explain --reference` refuses, before any member runs, a tariff whose importer or exporter is not a country of the inputs or whose group holds no traded good (`comparison::Pair::check`), where an out-of-range country panicked and an untraded group gave no importer price. It prints each reference equilibrium's provinces at the wage floor (ADR 0585) as `wage floor MONTH: baseline N branch N provinces`, on the cold path too (`comparison::floor_count`). `NOTICE.txt` is written with the channel shares, before the reference is solved.
+- The members run to the last checkpoint whatever `--ticks` is; only a branch whose ten-year checkpoint overflows the month counter is refused.
+
+### Fixed: `explain --reference` compares the gate's outcomes over the price index (#1136)
+
+- `ceteris explain --reference` compares the gate's outcomes (ADR 0581) for the importer, exporter and tariff group of the branch's own tariff edits, named `importer_output`, `exporter_output`, `exporter_to_importer_flow`, `importer_price` and `mean_wage` (`comparison::PAIR_OUTCOMES`), each over the world price index of its own state, where it compared the nominal world price index and mean wage. On a calibrated pack the reference is solved at the calibration's own point by `comparison::solve_pair`, as the gate solves it, where the run's export left out the calibrated value-added shares. It needs exactly one such pair, and on a calibrated pack a baseline that leaves tariffs and non-tariff barriers as they are.
+- The channel shares are written before the reference is solved, the members' last run month is printed first, and a checkpoint origin past the last run month is an error.
+
+### Changed: the tariff comparison is graded at the settled horizon (RFC 0441, ADRs 0606 to 0608, #1134)
+
+- `comparison::grade` reads the comparison at the ten-year checkpoint (P195 months after the branch's last edit, or its fork tick), then every P200 = 60 months, with the checkpoint P200 months before it read for the test only, and grades at the first checkpoint where every outcome has settled: its ratio to the reference effect moved by at most P201 = 0.03125 and lies at least P202 = 1.54 times that move from each band edge, or, with a zero reference effect, ADR 0584's verdict repeats. An unsettled comparison is graded at run month P203 = 504 and says so. `Graded::still_adjusting` marks an outcome that agrees at the graded horizon but not at ten years.
+- `ensemble::run_pair_at` runs the members once to the last month read and reads them at each; `run_pair_path` shares its loop.
+- `p3_reference_ci` reads the short run (month 48) and every checkpoint from month 84, solving the reference at each, and asserts ADR 0584's test at the graded horizon. `ceteris explain --reference` keeps its reading at `--ticks` and adds `two-year`, `checkpoint` and `graded` lines.
+
+### Changed: labour builds each province's local chain once a tick (bit-identical, #1092)
+
+- `local_caps` sets the capped outputs of a `local::Province` built once per province from the tick's ledger (`Province::set_cap`), where it rebuilt the coefficients, stocks and producers on each of the slope's calls. On the 45-goods fixture `local_caps` takes 13.4% fewer instructions a call and labour 6.5% fewer (callgrind); the goldens do not move.
+
+### Faster: the block measurement reads its demand and route terms as compact runs (#1121)
+
+- `Block`'s tick reads the demand terms as runs of one ordering cell and the routes as runs of one slot, in `u32` and `f64` arrays, each sum keeping its registers across the run. The terms are added in the order the block lists them, so every radius is the same bits: the CI pack's calibration tables are byte-identical to main's. On the CI pack (4 threads, this cloud host, 2026-12-09) `ceteris calibrate --no-epsilon-fit` takes 571 s instead of 1,326 s (2,092 s of CPU instead of 5,088 s); its block limits take 523 s instead of 1,272 s. A run's own limit measurement (ADR 0596, gate item 6) uses the same tick.
+
 ### BEHAVIOUR: a run off the calibration's parameters measures its blocks' limits at its own (RFCs 0438, 0439, ADRs 0596 to 0598, #1047, #1050, #1039)
 
 - Calibration format 13 adds the block map: each coupled block's terms that do not depend on the parameters its limits are measured at, in twelve `econ_calib_block_*.arrow` tables (`ceteris_econ::block_tables`). The map, the radius and the bisection move from `ceteris-calibrate` to `ceteris_econ::block`; the calibration measures its stored limits from the map, bit for bit as before (the fixture's six tables differ only in the format).
@@ -459,8 +611,7 @@
   enterprise each tick, fully filled, from a fixed order per tick (a stand-in for the 7.4 logit).
   Tagged snapshot section after the state cells one; goldens unchanged with the switch off.
 - Production reads the capital (RFC 0351, ADR 0366): A is scaled by `(K/K0)^(1-s_L)`, K0 the stock
-  at switch-on, and `Capital::from_gfcf` orders the GFCF share of final demand times value added
-  per enterprise from its steady state. Off by default, so goldens do not move.
+  at switch-on. Off by default, so goldens do not move. The order rule is replaced by RFC 0449.
 
 ### Calibration stops at its rounding floors (#552)
 

@@ -610,19 +610,24 @@ fn mat(inp: &Inputs, v: Vec<f64>) -> Mat {
     Mat::from_fn(inp.n_provinces(), n_g, |p, g| v[p * n_g + g])
 }
 
-/// The limits of every cell (P, G) the calibration stores (ADRs 0267, 0574, 0575, 0591), each
-/// measured by `ceteris_econ::block` from the blocks of `maps`: the block limit and the
-/// anchored block limit under each mode, and the stock limit of each rule under each mode, at
-/// the default parameters of each mode and the default anchor.
+/// The limits of every cell (P, G) the calibration stores (ADRs 0267, 0574, 0575, 0591; #1052),
+/// each measured by `ceteris_econ::block` from the blocks of `maps`: the block limit, the
+/// anchored block limit of kappa_m and the anchored block limit of a_o (at kappa_m as run) under
+/// each mode, and the stock limit of each rule under each mode, at the default parameters of
+/// each mode and the default anchor.
 pub struct CalibratedLimits {
     /// `[mode]`: default, frictionless.
     pub block: [Mat; 2],
+    /// `[mode]`: the anchored block limit of kappa_m (#1052).
+    pub nominal: [Mat; 2],
+    /// `[mode]`: the anchored block limit (ADR 0575).
     pub anchored: [Mat; 2],
     /// `[rule][mode]`: the stock-flow rule, the money-anchored rule.
     pub stock: [[Mat; 2]; 2],
 }
 
 impl CalibratedLimits {
+    /// Measures every stored limit from the blocks of `maps` at the steady state `s` of `m`.
     pub fn measure(
         m: &Model,
         s: &Steady,
@@ -630,13 +635,34 @@ impl CalibratedLimits {
         trade: &TradeParams,
     ) -> Result<CalibratedLimits, String> {
         let inp = m.inp;
-        let anchor = PriceAnchor::default();
+        let default = PriceAnchor::default();
         let weights = AnchorWeights::new(m, s);
         let modes = [EconParams::default(), EconParams::frictionless()];
         let terms = modes.clone().map(|params| terms(m, s, &params, trade));
         let good_gain = terms
             .each_ref()
-            .map(|t| weights.good_gain(t, trade, &anchor));
+            .map(|t| weights.good_gain(t, trade, &default));
+        // kappa_m's limit first: the anchored rule's other limits are measured at kappa_m as run
+        let nominal: Vec<Vec<f64>> = (0..2)
+            .into_par_iter()
+            .map(|mode| {
+                measure::nominal_limits(
+                    maps,
+                    &terms[mode],
+                    &modes[mode],
+                    trade,
+                    &default,
+                    &good_gain[mode],
+                )
+            })
+            .collect::<Result<_, _>>()?;
+        let anchor: Vec<PriceAnchor> = nominal
+            .iter()
+            .map(|limit| PriceAnchor {
+                kappa_m: measure::nominal_gain(limit, trade.gain_share, default.kappa_m),
+                ..default
+            })
+            .collect();
         // the four measurements are independent: measured in parallel, their errors read in the
         // order block, anchored of each mode
         let measured: Vec<Result<Vec<f64>, String>> = (0..4)
@@ -651,7 +677,7 @@ impl CalibratedLimits {
                         &terms[mode],
                         &modes[mode],
                         trade,
-                        &anchor,
+                        &anchor[mode],
                         &good_gain[mode],
                     )
                 }
@@ -673,7 +699,10 @@ impl CalibratedLimits {
             .map(|i| {
                 let (anchored_rule, mode) = (i / 2 == 1, i % 2);
                 let (price_limit, a) = if anchored_rule {
-                    (&anchored[mode], Some((&anchor, good_gain[mode].as_slice())))
+                    (
+                        &anchored[mode],
+                        Some((&anchor[mode], good_gain[mode].as_slice())),
+                    )
                 } else {
                     (&block[mode], None)
                 };
@@ -692,6 +721,7 @@ impl CalibratedLimits {
         };
         Ok(CalibratedLimits {
             block: pair(block),
+            nominal: pair(nominal),
             anchored: pair(anchored),
             stock,
         })
@@ -1028,6 +1058,29 @@ mod tests {
         assert!(b.spectral_radius(s / SHARE, 1.0) <= 1.0 + TOLERANCE);
         assert!(b.spectral_radius(s, 1.0) < 1.0);
         assert!(b.spectral_radius((s + 2.0 / 4096.0) / SHARE, 1.0) > 1.0 + TOLERANCE);
+    }
+
+    /// The radius screen (#1090) decides as the power measurement does, on the coupled pair and
+    /// a single market over scales either side of their edges, and decides a share of them alone.
+    #[test]
+    fn the_radius_screen_decides_as_the_power_measurement() {
+        let limit = 1.0 + TOLERANCE;
+        let mut screened = 0;
+        for b in [coupled(), market(10.0, 6.0)] {
+            for eta in [0.3, 1.0] {
+                for k in 1..=60 {
+                    let s = k as f64 * 0.05;
+                    let power = b.spectral_radius(s, eta) <= limit;
+                    assert_eq!(b.stable_at(s, eta), power, "scale {s}, eta {eta}");
+                    if b.ritz_at(s, eta, 0.0)
+                        .is_some_and(|r| r <= limit - ceteris_econ::block::SCREEN_BELOW)
+                    {
+                        screened += 1;
+                    }
+                }
+            }
+        }
+        assert!(screened > 0);
     }
 
     /// Without coupling a pair keeps its gains.

@@ -5,7 +5,8 @@
 //!
 //! Layout: country `c` occupies `[c * W, (c + 1) * W)` on the x axis, its provinces evenly
 //! spaced along it; each country has a west and an east gateway, and the east gateway of `c`
-//! joins the west gateway of `c + 1` by one land crossing. Legs cost `cost_per_tkm` USD per
+//! joins the west gateway of `c + 1` by one land crossing ([`ToyWorld::all_crossings`]: every
+//! two gateways of different countries are joined). Legs cost `cost_per_tkm` USD per
 //! tonne-km and move at 40 km/h. With identical countries, trade is balanced by symmetry.
 
 use ceteris_core::rows::Rows;
@@ -48,6 +49,9 @@ pub struct ToyWorld {
     pub edu_share: [f64; N_EDU],
     /// Labour force per inhabitant.
     pub participation: f64,
+    /// Crossings join every two gateways of different countries in a straight line, not only
+    /// the facing gateways of neighbours: every pair of countries trades directly.
+    pub all_crossings: bool,
 }
 
 impl ToyWorld {
@@ -90,6 +94,7 @@ impl ToyWorld {
             gini: 0.30,
             edu_share: [0.40, 0.40, 0.20],
             participation: 0.47,
+            all_crossings: false,
             goods,
         }
     }
@@ -122,6 +127,12 @@ impl ToyWorld {
 
     pub fn population(mut self, people: f64) -> Self {
         self.population = people;
+        self
+    }
+
+    /// Sets `all_crossings`: a crossing joins every two gateways of different countries.
+    pub fn all_crossings(mut self) -> Self {
+        self.all_crossings = true;
         self
     }
 
@@ -204,11 +215,20 @@ impl ToyWorld {
                 }
             }
         }
-        for c in 0..nc.saturating_sub(1) {
-            let (a, b) = (2 * c + 1, 2 * c + 2);
-            for (x, y) in [(a, b), (b, a)] {
-                net.crossings
-                    .push(self.leg(x, y, gateway_at[x], gateway_at[y]));
+        if self.all_crossings {
+            for x in 0..2 * nc {
+                for y in (0..2 * nc).filter(|&y| y / 2 != x / 2) {
+                    net.crossings
+                        .push(self.leg(x, y, gateway_at[x], gateway_at[y]));
+                }
+            }
+        } else {
+            for c in 0..nc.saturating_sub(1) {
+                let (a, b) = (2 * c + 1, 2 * c + 2);
+                for (x, y) in [(a, b), (b, a)] {
+                    net.crossings
+                        .push(self.leg(x, y, gateway_at[x], gateway_at[y]));
+                }
             }
         }
         // no sea legs, so the bulk legs are the base ones (ADR 0247)
@@ -294,6 +314,7 @@ impl ToyWorld {
             storage: false,
             re_storage: false,
             supply_shock_sigma: None,
+            currencies: None,
             fitted: false,
             market_elasticity: None,
         };

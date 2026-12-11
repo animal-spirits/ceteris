@@ -2,7 +2,9 @@
 //! Save and Save As read and write it whole; an autosave ring keeps the last unsaved versions,
 //! and a session that did not end cleanly reopens the newest one.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ceteris_run::Scenario;
@@ -14,16 +16,32 @@ use crate::workbench::Snapshot;
 /// Autosave slots kept, oldest overwritten first.
 pub const SLOTS: usize = 3;
 
-/// Writes the file whole or not at all: a temporary file beside it, renamed over it.
+/// Writes the file whole or not at all: a temporary file beside it, renamed over it. The
+/// temporary file is created new under a name unique to this process and call; an entry already
+/// at that name, a link included, is an error and is not written through.
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let name = path
         .file_name()
         .ok_or_else(|| tr("file-no-name", &[]))?
         .to_string_lossy();
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .map_err(|e| format!("{}: {e}", path.display()))
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()));
+    write_via(&tmp, path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn write_via(tmp: &Path, path: &Path, text: &str) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(tmp)?;
+    let written = file.write_all(text.as_bytes());
+    drop(file);
+    written
+        .and_then(|()| std::fs::rename(tmp, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(tmp);
+        })
 }
 
 pub fn read_scenario(path: &Path) -> Result<Scenario, String> {
@@ -236,6 +254,23 @@ mod tests {
     use ceteris_run::commands::{add_edit, new_scenario, user_edit};
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_temporary_name_is_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim");
+        std::fs::write(&victim, "keep").unwrap();
+        let tmp = dir.path().join(".save.toml.tmp");
+        std::os::unix::fs::symlink(&victim, &tmp).unwrap();
+        let path = dir.path().join("save.toml");
+        assert!(write_via(&tmp, &path, "new").is_err());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+        assert!(!path.exists());
+        write_atomic(&path, "saved").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "saved");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+    }
 
     fn snap(scenario: &Scenario, generation: u64, restored: bool, cursor: u32) -> Snapshot {
         Snapshot {

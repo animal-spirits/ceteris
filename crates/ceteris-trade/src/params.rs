@@ -150,12 +150,12 @@ pub struct TradeParams {
     /// stored goods' adaptive target by Deaton and Laroque's policy ([`ReStorage`]); `None`, the
     /// default, is the release rule. Encoded only when `Some`.
     pub re_storage: Option<ReStorage>,
-    /// P53 monthly adjustment rate of cross-border sourcing by theta class (ADR 0027), in
-    /// (0, 1]. Each crossing's kernel moves toward its target in logs at this rate, so a
-    /// permanent tariff change has the short-run elasticity rho theta in month one and theta
-    /// in the limit. 1 is instant adjustment, the S12 switch off and the default until the
-    /// falsification test of Branch E passes; prior half-life 12 to 48 months, rho = 1 -
-    /// 2^(-1/half-life).
+    /// P53 monthly adjustment rate of cross-border sourcing by theta class (ADRs 0027, 0633),
+    /// in (0, 1]. Each crossing's quantity weight moves toward its target in logs at this
+    /// rate, so a permanent tariff change moves the exporter's ex-tariff value by
+    /// (theta + 1)(1 - (1 - rho)^n) after n months. 1 is instant adjustment, the S12 switch
+    /// off and the default until ADR 0590's test passes (ADR 0639); prior half-life 12 to 48
+    /// months, rho = 1 - 2^(-1/half-life).
     pub rho: [f64; N_CLASSES],
 }
 

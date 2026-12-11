@@ -51,8 +51,14 @@ worldwide (9.9), held block-sparse by home bias; at one `i128` per nonzero holdi
 percent density this is in the low megabytes at 2150. These are estimates from the design text,
 not measurements; Branch A replaces them with measured sizes and a stated bound per table before
 it merges. The transactions-flow matrix is rebuilt each tick, not stored. The capital pipeline
-is bounded by the longest stage (ADR 0204 time to build) times cells times five classes. Event
-logs of crises and restructurings are bounded by retention (ADR 0212).
+is bounded by the longest stage (ADR 0204 time to build) times cells times two classes
+(structures and equipment, ADR 0617). Event logs of crises and restructurings are bounded by
+retention (ADR 0212). A peg's bank takes up its
+financier's balance in `i64` transfers, at most `MAX_ABSORB_STEPS` (4,096) of them, about 3.8e18
+numeraire units per balance (`crates/ceteris-econ/src/fx.rs`, #1174). A checkpoint whose financier
+balance lies beyond that, or whose financier account lies beyond the ledger, is refused at decode
+with a `DecodeError`, never moved step by step
+(`restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps`).
 
 ## Equations
 
@@ -72,6 +78,9 @@ bound enter the demand system as one more investor (9.9). Hard pegs set `i` to d
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
 members take the anchor's rate. Regime transition hazards on inflation, reserve cover and recent
 peg breaks come from the hazards register (ADR 0242, Branch I); at zero rates regimes stay fixed.
+A Policy edit `rate_shock.<country>` adds `size x 2^(-(m - m0)/P210)` to that country's rule from
+the edit's month m0, never taking the rate below that rule's lower bound, and its pegs and union
+members take it with the anchor's rate (ADR 0619).
 
 **Fiscal state (9.6; ADR 0042).** `R_{j,i} = tau_{j,i} Base_{j,i} kappa_{j,i} compliance_j`;
 kappa rises with spending on capacity and depreciates slowly (Besley and Persson 2009);
@@ -80,14 +89,18 @@ financed by borrowing or monetary financing, budgets set by the state AI under i
 rules (Section 10). Energy wedges and state energy cells (ADR 0278) enter as per-unit wedges and
 profits to the government account, so either needs the fiscal system on and is refused without it
 (the account is untouched while fiscal is off, ADR 0359; tests `energy_policy_without_fiscal_is_refused`
-and `state_cells_without_fiscal_are_refused`, #630). The government account is a ledger account per country
+and `state_cells_without_fiscal_are_refused`, #630). A wedge's amount per country and good is
+the wedge times the units bought there, rounded half to even once and split over the buyers by
+their units, paid under TAX or, for a subsidy, GOV_TRANSFER (ADRs 0640 to 0642; test
+`energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). The government account is a ledger account per country
 (ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); spending is paid to pops as
 transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
 and corporate tax from the profit pool at E4 before it pays out (ADR 0362); the deficit is borrowing, the account's balance minus the debt
-(ADR 0363); with the fiscal system on, the state-cell profits (E4) and energy excise or subsidy
-(233) that reach the account are booked to the debt as they are paid, so the identity holds at
-every tick (test `government_account_equals_minus_debt_with_energy_and_state_cells_on`, #630). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
+(ADR 0363), held nowhere else: interest is charged on minus the balance, and only fiscal flows
+(taxes, transfers, interest, state-cell dividends, money issued) move the account, checked at
+every tick (RFC 0454, ADR 0627; tests `energy_and_state_cells_move_the_debt_through_fiscal_flows`
+and `end_tick_catches_planted_accounting_violations`, #630). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.
 
@@ -102,13 +115,19 @@ Housing is cleared per province outside the system against a slowly adjusting st
 **P5a exchange rates (ADR 0228; ADRs 0403 to 0407, RFC 0366; off by default).** Until the
 demand system clears rates in P5b, each floating currency follows ADR 0228: q_c is the financier
 account's balance in c after the tick's payments, Q_c = q_c e_c(t-1),
-`e_c(t) = m_c(t-1) (1 + i*_t) / (1 + i_c,t + Gamma_c Q_c(t))`, Gamma_c = P184 / Y_c(0), and
+`e_c(t) = m_c(t-1) (1 + i_c,t) / (1 + i*_t + Gamma_c Q_c(t))` (e_c numeraire per unit of c, ADR 0622), Gamma_c = P184 / Y_c(0), and
 `m_c(t) = m_c(t-1) + (1 - 2^(-1/h)) (e_c(t) - m_c(t-1))` with h = P185; e_c(0) = m_c(0) = 1. The gate of ADR 0407 is scored on the pre-registered ensemble of RFC 0378 (32 money-unit kicks; met only when every member meets it). It is a recorded no-go with this expectation, and a relative-purchasing-power anchor (ADR 0413) failed it too and was not adopted (`docs/research/p5-bop-gate-2026-11-28.md`); the closure stays off. Outcome (ADR 0414, RFC 0368): P5a keeps the E3 package, the layer and rule stay off by default as the P5b nesting reference, and the x10 index gap is recorded in `docs/calibration-tolerances.md`. The
 numeraire is the currency of the largest base nominal GDP. Money is held per currency (ADR 0404):
 one mint and one financier account per currency, cross-currency payments only through the
 financier, conserved exactly per currency (test `bop_money_conserved_per_currency`). Pegs trade
 with the financier at parity from reserves until they break (ADR 0210); unions share one q.
-Each country's currency is its `econ_currencies` row on 2000-01-01, held for the run (ADRs 0525, 0526; later union entries are a marked shortcut, #952). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. Under the anchoring expectation a policy-rate rise lowers e_c on impact and keeps lowering it along the differential (ADR 0228's "appreciates on impact" needs the heuristics of 12.2; test `a_policy_rate_rise_moves_the_rate_along_the_differential`). Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
+Reserves are numeraire money in one ledger account per currency, endowed by the numeraire's
+mint before the first tick (flow RESERVES); a peg's trade posts both legs, its currency from the
+financier to its mint and that position's value, rounded to a minor unit, from its reserve
+account to the numeraire's financier, and a defence the reserves do not cover sells what is left
+and floats (RFC 0454, ADRs 0628 and 0629; test
+`a_peg_trades_the_position_against_its_reserves_then_breaks`).
+Each country's currency is its `econ_currencies` row on 2000-01-01, held for the run (ADRs 0525, 0526; later union entries are a marked shortcut, #952). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
 
 **Expectations (8.2, 12.2; ADRs 0019, 0484 to 0488; RFC 0398).** One expected inflation per
@@ -203,7 +222,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 231 | (unassigned; the r* filter (B3) runs inside 230, ADR 0383) | | | | |
 | 232 | fiscal collection and spending | monthly | Base, kappa, rules, pop accounts | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | prices, wedges | government account, pop accounts | after 232 |
-| 234 | investment (D1, capital pipeline) | monthly | orders | pipeline, K | after 233 |
+| 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
 | 235 | banks and contagion | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
 | 236 | housing | monthly | income, credit | prices, mortgages | after 242 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
@@ -225,14 +244,14 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
-| Government account | revenue and spending close | exact | `revenue_and_spending_close_in_the_government_account` |
+| Government account | only fiscal flows move it; minus its balance is the debt | exact | 240 (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads | bit | `tests/golden.rs` |
 | Clearing residual | residual counter zero above tolerance in the gate runs | per Branch K | 234 counters |
 | x10 border shock | 1,200 ticks frictionless, no violation, largest abs dln p over the last 50 ticks | 1e-6 | `x10_border_shock_converges_frictionless` (ADR 0090) |
-| P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing | `policy_rate_shock_has_plausible_signs_and_lags` |
+| P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing as RFC 0451 pre-registers (ADRs 0619 to 0621): shock P209 and P210, windows over 48 months, 90% CRN intervals over 32 members | `policy_rate_shock_has_plausible_signs_and_lags` |
 | P5b HANK | responses within band of the reference given matched MPCs | per Branch H, fixed before running | `responses_match_hank_given_matched_intertemporal_mpcs` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
 | One area nests P2 | with the currencies layer off, the per-area expectation equals the world-wide rule | bit | `one_currency_area_expectation_equals_the_p2_rule` |

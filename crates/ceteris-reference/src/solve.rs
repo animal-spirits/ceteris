@@ -1,6 +1,6 @@
 //! Equilibrium of the reference model: Newton-Krylov from the data state (restarted GMRES on
-//! finite-difference Jacobian products, steps capped), Anderson-accelerated tatonnement as the
-//! fallback.
+//! finite-difference Jacobian products, steps capped and backtracked by Armijo), Anderson-accelerated
+//! tatonnement as the fallback.
 
 use std::fmt;
 use std::time::Instant;
@@ -19,6 +19,10 @@ pub const MAX_CYCLES: usize = 1;
 /// Largest change of any ln p or ln w in one Newton step. Full steps from the data state overshoot
 /// into regions where whole sectors shut down and the Jacobian loses rank.
 pub const STEP_CAP: f64 = 0.3;
+/// Newton's Armijo test compares against the largest residual 2-norm of this many recent
+/// iterates (nonmonotone line search, Grippo, Lampariello and Lucidi 1986), so a step may climb
+/// out of a curved valley that a monotone test would crawl along.
+pub const NONMONOTONE_MEMORY: usize = 10;
 pub const MAX_TATONNEMENT: usize = 5000;
 pub const TATONNEMENT_STEP: f64 = 0.2;
 /// The price rule's c_max before RFC 0371 raised it to 0.3; a solver step bound, kept.
@@ -265,7 +269,8 @@ pub(crate) fn gmres(
     Ok(x)
 }
 
-/// Newton-Krylov with steps capped at [`STEP_CAP`]: the number of steps to `tol` in the max
+/// Newton-Krylov with steps capped at [`STEP_CAP`] and backtracked (nonmonotone Armijo,
+/// [`NONMONOTONE_MEMORY`]): the number of steps to `tol` in the max
 /// norm. `progress` gets one line per step.
 pub fn newton(
     m: &Model,
@@ -277,6 +282,7 @@ pub fn newton(
 ) -> Result<(Vec<f64>, usize), SolveError> {
     let mut x = x0.to_vec();
     let mut fx = model::residual(&x, m);
+    let mut recent = Vec::new();
     for steps in 0..limits.max_newton {
         let norm = max_abs(&fx);
         if !norm.is_finite() {
@@ -290,7 +296,7 @@ pub fn newton(
         }
         check(deadline, || format!("newton at residual {norm:.3e}"))?;
         let jac = Jacobian::new(m, x.clone(), fx.clone());
-        let mut dx = gmres(
+        let dx = gmres(
             &mut |v| jac.apply(v),
             &fx,
             norm.min(0.1),
@@ -298,12 +304,14 @@ pub fn newton(
             MAX_CYCLES,
         )
         .map_err(|e| no_convergence(format!("{e} at Newton step {steps}")))?;
-        let scale = (STEP_CAP / max_abs(&dx)).min(1.0);
-        for (xi, d) in x.iter_mut().zip(&mut dx) {
-            *d *= -scale;
-            *xi += *d;
-        }
-        fx = model::residual(&x, m);
+        let cap = (STEP_CAP / max_abs(&dx)).min(1.0);
+        recent.push(crate::linalg::norm(&fx));
+        let fref = recent
+            .iter()
+            .rev()
+            .take(NONMONOTONE_MEMORY)
+            .fold(0.0, |a: f64, &b| a.max(b));
+        (x, fx) = backtrack(m, &x, &dx, cap, fref);
     }
     Err(no_convergence(format!(
         "residual {} after {} Newton steps",
@@ -312,10 +320,34 @@ pub fn newton(
     )))
 }
 
+/// `x - t dx` from t = `cap`, t halving until the residual's 2-norm is at most (1 - 1e-4 t)
+/// `fref` (Armijo), or t falls below 1e-4 `cap`, where the step is taken anyway; the point and
+/// its residual.
+pub(crate) fn backtrack(
+    m: &Model,
+    x: &[f64],
+    dx: &[f64],
+    cap: f64,
+    fref: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let mut t = cap;
+    loop {
+        let xt: Vec<f64> = x.iter().zip(dx).map(|(x, d)| x - t * d).collect();
+        let ft = model::residual(&xt, m);
+        let nt = norm(&ft);
+        if (nt.is_finite() && nt <= (1.0 - 1e-4 * t) * fref) || t < 1e-4 * cap {
+            return (xt, ft);
+        }
+        t *= 0.5;
+    }
+}
+
 /// ln p and ln w move with their market's scaled excess demand (step clipped like the price
 /// rule), shifted together after each step so the world price index is 1. The fixed point of
 /// that map is accelerated by Anderson mixing, restarted from the best iterate whenever the
-/// step grows tenfold.
+/// step grows tenfold. An accelerated iterate whose step is larger, in the max-norm, than the
+/// step it replaced (or not finite) is dropped for that plain step, the history kept (Peng et
+/// al. 2018; #1102).
 pub fn tatonnement(
     m: &Model,
     x0: &[f64],
@@ -335,6 +367,8 @@ pub fn tatonnement(
     };
     let (mut xs, mut rs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
     let (mut x, mut best, mut best_x) = (x0.to_vec(), f64::INFINITY, x0.to_vec());
+    // after an accelerated iterate: the norm of the step it replaced, and that plain step
+    let mut plain: Option<(f64, Vec<f64>)> = None;
     for it in 0..limits.max_tatonnement {
         let r: Vec<f64> = step(&x).iter().zip(&x).map(|(s, x)| s - x).collect();
         let norm = max_abs(&r);
@@ -345,6 +379,12 @@ pub fn tatonnement(
             return Ok(x);
         }
         check(deadline, || format!("tatonnement at best step {best:.3e}"))?;
+        if let Some((before, step_x)) = plain.take()
+            && (norm > before || norm.is_nan())
+        {
+            x = step_x;
+            continue;
+        }
         if norm.is_nan() || norm >= 10.0 * best {
             xs.clear();
             rs.clear();
@@ -371,6 +411,7 @@ pub fn tatonnement(
             };
             let (dx, dr) = (diff(&xs), diff(&rs));
             let gamma = lstsq_small(&dr, &r).map_err(no_convergence)?;
+            plain = Some((norm, x.iter().zip(&r).map(|(x, r)| x + r).collect()));
             for (k, xk) in x.iter_mut().enumerate() {
                 let mut mix = 0.0;
                 for (j, g) in gamma.iter().enumerate() {

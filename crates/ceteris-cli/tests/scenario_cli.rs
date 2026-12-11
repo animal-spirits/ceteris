@@ -148,6 +148,9 @@ fn explain_writes_channel_shares_for_every_outcome() {
     ] {
         assert!(ceteris(&args).0, "{args:?}");
     }
+    // a comparison an earlier `--reference` run left in the directory is not this run's
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("reference_comparison.arrow"), b"earlier run").unwrap();
     let (ok, stdout) = ceteris(&[
         "explain",
         f,
@@ -162,6 +165,7 @@ fn explain_writes_channel_shares_for_every_outcome() {
         o,
     ]);
     assert!(ok);
+    assert!(!out.join("reference_comparison.arrow").exists());
     assert_eq!(stdout.lines().count(), 8, "{stdout}");
     assert!(stdout.contains("world_price_index prices:"));
     assert!(
@@ -314,17 +318,13 @@ fn bisect_names_the_edit_that_moves_an_outcome() {
     assert!(!bisect("b", "0").0, "good must be the parent");
 }
 
-#[test]
-fn explain_reference_reports_the_long_run_gap() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("s.toml");
-    let f = file.to_str().unwrap();
-    let out = dir.path().join("out");
-    let o = out.to_str().unwrap();
+/// A scenario whose branch `tariff` forks main at month 3 and sets `target` to 0.25 at month 4.
+fn tariff_scenario(dir: &std::path::Path, target: &str) -> String {
+    let f = dir.join("s.toml").to_str().unwrap().to_string();
     for args in [
         vec![
             "new",
-            f,
+            &f,
             "--pack-hash",
             ceteris_run::FIXTURE_PACK,
             "--engine",
@@ -332,27 +332,26 @@ fn explain_reference_reports_the_long_run_gap() {
             "--seeds",
             "1",
         ],
-        vec!["fork", f, "--from", "main", "--at", "3", "--id", "tariff"],
+        vec!["fork", &f, "--from", "main", "--at", "3", "--id", "tariff"],
         vec![
-            "edit",
-            f,
-            "--branch",
-            "tariff",
-            "--at",
-            "4",
-            "--kind",
-            "policy",
-            "--target",
-            "tariff.0.1.0",
-            "--value",
-            "0.25",
+            "edit", &f, "--branch", "tariff", "--at", "4", "--kind", "policy", "--target", target,
+            "--value", "0.25",
         ],
     ] {
         assert!(ceteris(&args).0, "{args:?}");
     }
+    f
+}
+
+#[test]
+fn explain_reference_reports_the_long_run_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = tariff_scenario(dir.path(), "tariff.0.1.0");
+    let out = dir.path().join("out");
+    let o = out.to_str().unwrap();
     let (ok, stdout) = ceteris(&[
         "explain",
-        f,
+        &f,
         "--branch",
         "tariff",
         "--baseline",
@@ -369,8 +368,105 @@ fn explain_reference_reports_the_long_run_gap() {
         .lines()
         .filter(|l| l.starts_with("reference "))
         .collect();
-    assert_eq!(refs.len(), 2, "{stdout}");
-    assert!(refs[0].contains("world_price_index") && refs[0].contains("gap"));
+    // ADR 0581: the outcomes of the branch's own tariff pair, over the world price index
+    assert_eq!(refs.len(), 5, "{stdout}");
+    assert!(refs[0].contains("importer_output") && refs[0].contains("gap"));
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l == "reference: members run to month 504"),
+        "{stdout}"
+    );
+    // ADR 0585: the wage floor's binds in each equilibrium read
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.starts_with("wage floor 8: baseline ")),
+        "{stdout}"
+    );
+    // ADR 0606: the edit at month 4 puts the checkpoints at months 64 (predecessor), 124, ...
+    let graded: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with("graded "))
+        .collect();
+    assert_eq!(graded.len(), 5, "{stdout}");
+    assert!(graded[0].contains("ten-year month 124"), "{stdout}");
+    assert!(
+        stdout.lines().any(|l| l.starts_with("checkpoint 64 ")),
+        "{stdout}"
+    );
+    // ADR 0609: the same report as the reference_comparison table
+    use arrow_array::{Array, StringArray, UInt32Array};
+    let bytes = std::fs::read(out.join("reference_comparison.arrow")).unwrap();
+    let batch = arrow_ipc::reader::StreamReader::try_new(&bytes[..], None)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let text = |n: &str| {
+        let c = batch.column_by_name(n).unwrap();
+        let c = c.as_any().downcast_ref::<StringArray>().unwrap();
+        (0..c.len())
+            .map(|i| c.value(i).to_string())
+            .collect::<Vec<_>>()
+    };
+    let month = batch.column_by_name("month").unwrap().clone();
+    let month = month.as_any().downcast_ref::<UInt32Array>().unwrap();
+    let (horizon, verdict, outcome) = (text("horizon"), text("verdict"), text("outcome"));
+    assert!(text("branch").iter().all(|b| b == "tariff"));
+    assert!(text("baseline").iter().all(|b| b == "main"));
+    assert!(
+        verdict
+            .iter()
+            .all(|v| ["agrees", "flagged", "still_adjusting"].contains(&v.as_str()))
+    );
+    let horizons = &horizon;
+    let at = |h: &'static str| (0..batch.num_rows()).filter(move |&i| horizons[i] == h);
+    assert_eq!(
+        at("last_tick").map(|i| month.value(i)).collect::<Vec<_>>(),
+        [8; 5]
+    );
+    assert_eq!(
+        at("ten_year").map(|i| month.value(i)).collect::<Vec<_>>(),
+        [124; 5]
+    );
+    // each graded row carries the verdict printed on its outcome's graded line
+    let graded_rows: Vec<usize> = at("graded").chain(at("cap_unsettled")).collect();
+    assert_eq!(graded_rows.len(), 5, "{horizon:?}");
+    for (line, &i) in graded.iter().zip(&graded_rows) {
+        assert!(line.starts_with(&format!("graded {}: month {} ", outcome[i], month.value(i))));
+        let agrees = line.split(" agrees ").nth(1).unwrap().starts_with("true");
+        assert_eq!(agrees, verdict[i] == "agrees", "{line}");
+    }
+}
+
+#[test]
+fn explain_reference_refuses_a_pair_outside_the_inputs() {
+    for (target, says) in [
+        ("tariff.0.99.0", "the tariff names country 0 or 99"),
+        ("tariff.0.1.9", "tariff group 9 has no traded good"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let f = tariff_scenario(dir.path(), target);
+        let out = dir.path().join("out");
+        let (ok, stderr) = ceteris_err(&[
+            "explain",
+            &f,
+            "--branch",
+            "tariff",
+            "--baseline",
+            "main",
+            "--ticks",
+            "2",
+            "--fixture",
+            "--out",
+            out.to_str().unwrap(),
+            "--reference",
+        ]);
+        assert!(!ok && stderr.contains(says), "{target}: {stderr}");
+        // refused before the channel-share members run (#1144)
+        assert!(!out.join("channel_shares.arrow").exists(), "{target}");
+    }
 }
 
 #[test]
@@ -629,6 +725,16 @@ fn resimulate_writes_a_pinned_copy_and_leaves_the_original() {
         !ceteris(&["resimulate", f, "--pack", pack, "--out", n]).0,
         "never overwrites"
     );
+    // A link at the output, even one to no file yet, is an existing entry and is left alone.
+    #[cfg(unix)]
+    {
+        let link = dir.path().join("link.toml");
+        let target = dir.path().join("target.toml");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let l = link.to_str().unwrap();
+        assert!(!ceteris(&["resimulate", f, "--pack", pack, "--out", l]).0);
+        assert!(!target.exists());
+    }
 }
 
 /// Exit status and standard error.
@@ -641,6 +747,49 @@ fn ceteris_err(args: &[&str]) -> (bool, String) {
         out.status.success(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
+}
+
+#[test]
+fn fetch_replays_the_last_branch_matching_a_shared_run_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("scenario.toml");
+    let f = file.to_str().unwrap();
+    let s = ceteris_run::commands::new_scenario(ceteris_run::FIXTURE_PACK, &ENGINE, vec![1, 2, 1]);
+    let s = ceteris_run::commands::fork(&s, "main", 1, "first").unwrap();
+    let s = ceteris_run::commands::fork(&s, "main", 1, "last").unwrap();
+    std::fs::write(&file, s.to_toml()).unwrap();
+    let (ok, shared) = ceteris(&["share", f, "--branch", "first", "--seed", "1"]);
+    assert!(ok);
+    let (ok, fetched) = ceteris(&[
+        "fetch",
+        shared.trim(),
+        "--scenario",
+        f,
+        "--ticks",
+        "1",
+        "--fixture",
+    ]);
+    assert!(ok);
+    let out = dir.path().join("out");
+    let (ok, direct) = ceteris(&[
+        "run",
+        f,
+        "--branch",
+        "last",
+        "--seed",
+        "1",
+        "--ticks",
+        "1",
+        "--fixture",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert!(ok);
+    let (_, state_hash) = direct.trim().rsplit_once(" state ").unwrap();
+    assert_eq!(
+        fetched.trim(),
+        format!("last seed 1 tick 1 state {state_hash}")
+    );
 }
 
 #[test]
@@ -762,4 +911,57 @@ fn running_verbs_refuse_a_scenario_from_another_build() {
     assert!(ceteris(&["resimulate", &other_pack, "--fixture", "--out", h]).0);
     let (ok, err) = run(h);
     assert!(ok, "the re-simulated copy runs: {err}");
+}
+
+/// `serve` creates a missing token file readable by its owner only, from the moment it exists.
+#[cfg(unix)]
+#[test]
+fn serve_creates_the_token_file_private_and_never_overwrites_one() {
+    use std::io::BufRead;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let token = dir.path().join("token");
+    let (f, t) = (file.to_str().unwrap(), token.to_str().unwrap());
+    assert!(ceteris(&["new", f, "--pack-hash", "abc", "--engine", "test+1"]).0);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ceteris"))
+        .args([
+            "serve",
+            "--scenario",
+            f,
+            "--tables",
+            dir.path().to_str().unwrap(),
+        ])
+        .args(["--token-file", t, "--port", "0"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("runs");
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(line.starts_with("listening on"), "{line}");
+    let mode = std::fs::metadata(&token).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(std::fs::read_to_string(&token).unwrap().trim().len(), 32);
+
+    // A token file that cannot be read is an error, never replaced by a new token.
+    let link = dir.path().join("dangling");
+    std::os::unix::fs::symlink(dir.path().join("nowhere"), &link).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ceteris"))
+        .args([
+            "serve",
+            "--scenario",
+            f,
+            "--tables",
+            dir.path().to_str().unwrap(),
+        ])
+        .args(["--token-file", link.to_str().unwrap(), "--port", "0"])
+        .output()
+        .expect("runs");
+    assert!(!out.status.success());
+    assert!(!dir.path().join("nowhere").exists());
 }

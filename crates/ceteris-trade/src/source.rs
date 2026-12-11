@@ -117,10 +117,11 @@ pub struct Sourced<T: Real = f64> {
 struct Scratch<T: Real> {
     /// Good of the last `source` call.
     good: Option<usize>,
-    /// Kernel id, good, prices and active origins the weights, access and price index were
-    /// last computed for: they depend on nothing else, so a repeat call reuses them. The
-    /// prices are values, and a gradient run never reuses them, as their tangents may differ.
-    prepared: Option<(u64, usize)>,
+    /// Kernel id, the sticky target's id, good, prices and active origins the weights, access
+    /// and price index were last computed for: they depend on nothing else, so a repeat call
+    /// reuses them. The prices are values, and a gradient run never reuses them, as their
+    /// tangents may differ.
+    prepared: Option<(u64, Option<u64>, usize)>,
     price: Vec<f64>,
     /// The prices the shares were last computed for, `price` unless sourcing is sticky.
     weight_price: Vec<f64>,
@@ -284,13 +285,24 @@ pub fn source<T: Real + Send + Sync>(
     source_weighted(k, g, price, None, active, gamma, spend, out);
 }
 
+/// What sticky sourcing (ADR 0027) adds to a [`source_weighted`] call: the prices the origin
+/// shares read, and the target kernel whose price index the buyer pays (ADR 0634), with the
+/// same legs as the lagged kernel.
+#[derive(Clone, Copy, Debug)]
+pub struct Sticky<'a, T> {
+    /// The smoothed `p~` of the short-run adjustment, per province.
+    pub weight_price: &'a [T],
+    /// The kernel the lagged one moves toward.
+    pub target: &'a Kernel,
+}
+
 /// Weights, access, price index, buyer price and reach of one call, reused when the inputs repeat.
 #[allow(clippy::too_many_arguments)]
 fn prepare<T: Real + Send + Sync>(
     k: &Kernel,
     g: usize,
     price: &[T],
-    weight_price: Option<&[T]>,
+    sticky: Option<Sticky<'_, T>>,
     active: &[bool],
     gamma: &[f64],
     spend: &[[T; 2]],
@@ -312,9 +324,10 @@ fn prepare<T: Real + Send + Sync>(
                 .zip(now)
                 .all(|(a, b)| a.to_bits() == b.value().to_bits())
     };
-    let wp = weight_price.unwrap_or(price);
+    let wp = sticky.map_or(price, |st| st.weight_price);
+    let key = (k.id(), sticky.map(|st| st.target.id()), g);
     if T::TANGENTS
-        || s.prepared != Some((k.id(), g))
+        || s.prepared != Some(key)
         || s.active != active
         || !same(&s.price, price)
         || !same(&s.weight_price, wp)
@@ -324,13 +337,15 @@ fn prepare<T: Real + Send + Sync>(
         s.weight.extend(s.ln_w.iter().map(|&x| x.exp()));
         k.origin_access_into(g, &s.weight, &s.shift, &mut s.access);
         let mut index_p_min = p_min;
-        if weight_price.is_some() {
-            index_p_min = origin_weights(k, g, price, active, &mut s.ln_w2, &mut s.shift2);
+        if let Some(st) = sticky {
+            debug_assert!(k.same_legs(st.target));
+            let t = st.target;
+            index_p_min = origin_weights(t, g, price, active, &mut s.ln_w2, &mut s.shift2);
             s.weight2.clear();
             s.weight2.extend(s.ln_w2.iter().map(|&x| x.exp()));
-            k.origin_access_into(g, &s.weight2, &s.shift2, &mut s.access2);
+            t.origin_access_into(g, &s.weight2, &s.shift2, &mut s.access2);
         }
-        let acc = if weight_price.is_some() {
+        let acc = if sticky.is_some() {
             &s.access2
         } else {
             &s.access
@@ -348,7 +363,7 @@ fn prepare<T: Real + Send + Sync>(
         s.weight_price.extend(wp.iter().map(|p| p.value()));
         s.active.clear();
         s.active.extend_from_slice(active);
-        s.prepared = Some((k.id(), g));
+        s.prepared = Some(key);
     }
 
     out.price_index.clone_from(&s.price_index);
@@ -371,22 +386,23 @@ fn prepare<T: Real + Send + Sync>(
     }
 }
 
-/// [`source`] with sticky sourcing (ADR 0027): with `weight_price` the shares of the origins
-/// follow those prices, the smoothed `p~` of the short-run adjustment, while the delivered
-/// price index, the buyer price and the units ordered follow the posted `price`. The price
-/// index then takes a second origin-access pass.
+/// [`source`] with sticky sourcing (ADR 0027): with `sticky` the shares of the origins follow
+/// its `weight_price` through the lagged kernel `k`, while the delivered price index and the
+/// buyer price are the target kernel's at the posted `price` (ADR 0634), and the units ordered
+/// follow the posted `price`. The price index then takes a second origin-access pass, over the
+/// target.
 #[allow(clippy::too_many_arguments)]
 pub fn source_weighted<T: Real + Send + Sync>(
     k: &Kernel,
     g: usize,
     price: &[T],
-    weight_price: Option<&[T]>,
+    sticky: Option<Sticky<'_, T>>,
     active: &[bool],
     gamma: &[f64],
     spend: &[[T; 2]],
     out: &mut Sourced<T>,
 ) {
-    prepare(k, g, price, weight_price, active, gamma, spend, out);
+    prepare(k, g, price, sticky, active, gamma, spend, out);
     let (np, ng) = (k.n_provinces(), k.n_gateways());
     let gk = k.good(g);
     let s = &mut out.scratch;
@@ -497,7 +513,7 @@ pub fn source_weighted<T: Real + Send + Sync>(
 /// and the good.
 pub struct LaneInput<'a> {
     pub price: &'a [f64],
-    pub weight_price: Option<&'a [f64]>,
+    pub sticky: Option<Sticky<'a, f64>>,
     pub active: &'a [bool],
     pub gamma: &'a [f64],
     pub spend: &'a [[f64; 2]],
@@ -516,14 +532,7 @@ pub fn source_lanes<const L: usize>(
     let (np, ng) = (k.n_provinces(), k.n_gateways());
     for (inp, out) in inputs.iter().zip(outs.iter_mut()) {
         prepare(
-            k,
-            g,
-            inp.price,
-            inp.weight_price,
-            inp.active,
-            inp.gamma,
-            inp.spend,
-            out,
+            k, g, inp.price, inp.sticky, inp.active, inp.gamma, inp.spend, out,
         );
     }
     let gk = k.good(g);
@@ -1934,16 +1943,16 @@ mod tests {
         k: &Kernel,
         g: usize,
         price: &[T],
-        weight_price: Option<&[T]>,
+        sticky: Option<Sticky<'_, T>>,
         active: &[bool],
         spend: &[[T; 2]],
         fill: &[[T; 2]],
     ) -> Vec<T> {
         let gamma = gammas(price.len());
         let (mut full, mut arr) = (Sourced::new(), Sourced::new());
-        source_weighted(k, g, price, weight_price, active, &gamma, spend, &mut full);
+        source_weighted(k, g, price, sticky, active, &gamma, spend, &mut full);
         dispatch(k, g, price, fill, &mut full);
-        source_weighted(k, g, price, weight_price, active, &gamma, spend, &mut arr);
+        source_weighted(k, g, price, sticky, active, &gamma, spend, &mut arr);
         arrivals(k, g, &mut arr);
         flat(&full, &arr)
     }
@@ -1972,8 +1981,11 @@ mod tests {
                 .unwrap();
             let d = (seed as usize + 1) % np;
             let at = |p: &[f64], sp: &[[f64; 2]], f: &[[f64; 2]], sticky: bool, g: usize| {
-                let wp = sticky.then_some(&weight_price[..]);
-                sourced_flat(&k, g, p, wp, &active, sp, f)
+                let st = sticky.then_some(Sticky {
+                    weight_price: &weight_price[..],
+                    target: &k,
+                });
+                sourced_flat(&k, g, p, st, &active, sp, f)
             };
             for sticky in [false, true] {
                 for g in Goods::p2().traded_goods() {
@@ -1985,8 +1997,11 @@ mod tests {
                     let mut ft: Vec<[D; 2]> = fill.iter().map(|f| f.map(D::cst)).collect();
                     ft[o][0] = D::seed(fill[o][0], 2);
                     let wt: Vec<D> = weight_price.iter().map(|&x| D::cst(x)).collect();
-                    let wp = sticky.then_some(&wt[..]);
-                    let dual = sourced_flat(&k, g, &pt, wp, &active, &st, &ft);
+                    let sk = sticky.then_some(Sticky {
+                        weight_price: &wt[..],
+                        target: &k,
+                    });
+                    let dual = sourced_flat(&k, g, &pt, sk, &active, &st, &ft);
                     assert_eq!(dual.len(), release.len());
                     for (i, (x, &y)) in dual.iter().zip(&release).enumerate() {
                         assert_eq!(x.v.to_bits(), y.to_bits(), "seed {seed} good {g} value {i}");
@@ -2180,7 +2195,12 @@ mod tests {
                     (price, sticky, active, gamma, spend)
                 };
                 let lanes: [_; 3] = std::array::from_fn(|l| data(l as u64));
-                let sticky = |l: usize| (l == 2).then(|| lanes[l].1.as_slice());
+                let sticky = |l: usize| {
+                    (l == 2).then(|| Sticky {
+                        weight_price: lanes[l].1.as_slice(),
+                        target: &k,
+                    })
+                };
                 let mut scalar: [Sourced; 3] = Default::default();
                 for l in 0..3 {
                     let (p, _, a, gm, s) = &lanes[l];
@@ -2192,7 +2212,7 @@ mod tests {
                     g,
                     std::array::from_fn(|l| LaneInput {
                         price: &lanes[l].0,
-                        weight_price: sticky(l),
+                        sticky: sticky(l),
                         active: &lanes[l].2,
                         gamma: &lanes[l].3,
                         spend: &lanes[l].4,

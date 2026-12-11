@@ -11,6 +11,7 @@ use rayon::prelude::*;
 
 use ceteris_trade::{PriceAnchor, ReLoop, TradeParams};
 
+use crate::krylov;
 use crate::params::EconParams;
 
 /// Ticks of the linear map over which the spectral radius is measured; the growth rate is read
@@ -20,6 +21,14 @@ pub const ITERATIONS: usize = 4000;
 /// a market capped by ADR 0263 sits at its own limit (radius 1) in the test map at gains / m, and
 /// the measurement reads a radius to about 1e-3 at ITERATIONS.
 pub const TOLERANCE: f64 = 2e-3;
+/// Arnoldi steps of the radius screen in [`Block::stable_at`] (#1090).
+pub const SCREEN_STEPS: usize = 60;
+/// The screen calls a map stable where its Ritz radius is at most 1 + TOLERANCE - SCREEN_BELOW.
+/// Over 13,490 radius passes of eight CI-pack members the Ritz radius understated the measured
+/// radius by at most 7.5e-3, so the band is twice that, rounded up (#1090). The screen never
+/// calls a map unstable: Ritz values of a non-normal map can lie outside its spectrum, and over
+/// the same passes the Ritz radius overstated a stable map's radius by up to 5.2e-2.
+pub const SCREEN_BELOW: f64 = 0.015;
 /// Halvings of the scale interval [0, 1]: a scale to 2^-12.
 pub const BISECTIONS: usize = 12;
 
@@ -65,6 +74,7 @@ pub struct Enterprise {
 /// or a local cell (drawn from this tick's output).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Input {
+    /// Index of the enterprise in [`Block::enterprises`].
     pub enterprise: usize,
     /// Place index: a cell below the block's cell count, else a slot.
     pub place: usize,
@@ -80,7 +90,9 @@ pub struct Input {
 /// A route of a cell's good to a slot.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Route {
+    /// Slot index: the slot is place cells + slot.
     pub slot: usize,
+    /// Block index of the cell that ships.
     pub cell: usize,
     /// The cell's share of the slot's buyer price index.
     pub a: f64,
@@ -104,7 +116,9 @@ pub struct Province {
 /// slot's Phi_d (z units) or the cell's output (e units).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Household {
+    /// Index of the province in [`Block::provinces`].
     pub province: usize,
+    /// Place index: a cell below the block's cell count, else a slot.
     pub place: usize,
     /// Spending change per relative change of the province's wage bill.
     pub wage: f64,
@@ -120,11 +134,13 @@ pub struct Household {
 /// its stock deviation sigma = dS / S* and its expectation pi^e_og are states of the map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stored {
+    /// Block index of the cell.
     pub cell: usize,
     /// rho = 1 / (1 + delta s), the share of output that buyers take at the steady state.
     pub rho: f64,
-    /// P56 delta and P02 s.
+    /// P56 delta.
     pub delta: f64,
+    /// P02 s, the good's coverage.
     pub cover: f64,
     /// psi c = psi zeta (k + delta), the storage order's response to cover (P144, P145).
     pub pull: f64,
@@ -142,6 +158,7 @@ pub struct Stored {
 /// good not competitively stored. Its stock deviation sigma = dS / S* is a state of the map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stocked {
+    /// Block index of the cell.
     pub cell: usize,
     /// P02 s_g.
     pub cover: f64,
@@ -228,12 +245,17 @@ pub struct Block {
     /// (i, j, E_ij): elasticity of the units ordered at traded cell i to the price of j at given
     /// units of each buyer.
     pub demand: Vec<(usize, usize, f64)>,
+    /// The enterprises of the block's country.
     pub enterprises: Vec<Enterprise>,
     /// H_s of each slot: the months of use the order-up-to position holds, 1 + cover + lead.
     pub hold: Vec<f64>,
+    /// Each enterprise's inputs at the block's places.
     pub inputs: Vec<Input>,
+    /// The routes of the block's cells to its slots.
     pub routes: Vec<Route>,
+    /// The provinces of the block's country.
     pub provinces: Vec<Province>,
+    /// Households' demand of each province at each place.
     pub households: Vec<Household>,
     /// R_i of each cell, its sales over the country's profit pool.
     pub revenue: Vec<f64>,
@@ -250,6 +272,7 @@ pub struct Block {
     pub stock: f64,
     /// The money-anchored rule's step in place of kappa_i e_i (ADR 0575).
     pub anchored: Option<Anchored>,
+    /// How the block's wages move.
     pub wage: Wage,
 }
 
@@ -283,9 +306,43 @@ struct Work {
     orders: Vec<f64>,
     flow: Vec<f64>,
     level: Vec<f64>,
+    kernel: Kernel,
+}
+
+/// The demand and route terms of the map as compact runs, read in the order the block lists
+/// them, so each sum adds the same terms in the same order as the lists (#1121).
+struct Kernel {
+    /// (i, end): the demand terms from the previous run's end to `end` all order at cell i.
+    demand_runs: Vec<(u32, u32)>,
+    demand_j: Vec<u32>,
+    demand_d: Vec<f64>,
+    /// (slot, end): the routes from the previous run's end to `end` all go to `slot`.
+    route_runs: Vec<(u32, u32)>,
+    route_cell: Vec<u32>,
+    route_a: Vec<f64>,
+    route_lead: Vec<f64>,
+    route_u: Vec<f64>,
+}
+
+fn index(i: usize) -> u32 {
+    u32::try_from(i).expect("block index fits in u32")
+}
+
+/// Run ends of `keys`: (key, end) for each maximal run of equal consecutive keys.
+fn runs(keys: impl Iterator<Item = usize>) -> Vec<(u32, u32)> {
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (at, key) in keys.enumerate() {
+        let (key, end) = (index(key), index(at + 1));
+        match out.last_mut() {
+            Some(last) if last.0 == key => last.1 = end,
+            _ => out.push((key, end)),
+        }
+    }
+    out
 }
 
 impl Block {
+    /// The number of the block's cells.
     pub fn cells(&self) -> usize {
         self.gain.len()
     }
@@ -329,6 +386,20 @@ impl Block {
             orders: vec![0.0; n],
             flow: vec![0.0; n],
             level: vec![0.0; self.anchored.as_ref().map_or(0, |a| a.good_gain.len())],
+            kernel: self.kernel(),
+        }
+    }
+
+    fn kernel(&self) -> Kernel {
+        Kernel {
+            demand_runs: runs(self.demand.iter().map(|d| d.0)),
+            demand_j: self.demand.iter().map(|d| index(d.1)).collect(),
+            demand_d: self.demand.iter().map(|d| d.2).collect(),
+            route_runs: runs(self.routes.iter().map(|r| r.slot)),
+            route_cell: self.routes.iter().map(|r| index(r.cell)).collect(),
+            route_a: self.routes.iter().map(|r| r.a).collect(),
+            route_lead: self.routes.iter().map(|r| r.lead).collect(),
+            route_u: self.routes.iter().map(|r| r.u).collect(),
         }
     }
 
@@ -353,10 +424,24 @@ impl Block {
         w.now[n..].iter_mut().for_each(|v| *v = 0.0);
         w.then[n..].iter_mut().for_each(|v| *v = 0.0);
         w.lead.iter_mut().for_each(|v| *v = 0.0);
-        for r in &self.routes {
-            w.now[n + r.slot] += r.a * x[r.cell];
-            w.then[n + r.slot] += r.a * xp[r.cell];
-            w.lead[r.slot] += r.lead * (x[r.cell] - xp[r.cell]);
+        let kern = &w.kernel;
+        let mut start = 0;
+        for &(slot, end) in &kern.route_runs {
+            let (slot, end) = (slot as usize, end as usize);
+            let (mut now, mut then, mut lead) = (w.now[n + slot], w.then[n + slot], w.lead[slot]);
+            let cells = &kern.route_cell[start..end];
+            for ((&c, &a), &l) in cells
+                .iter()
+                .zip(&kern.route_a[start..end])
+                .zip(&kern.route_lead[start..end])
+            {
+                let c = c as usize;
+                now += a * x[c];
+                then += a * xp[c];
+                lead += l * (x[c] - xp[c]);
+            }
+            (w.now[n + slot], w.then[n + slot], w.lead[slot]) = (now, then, lead);
+            start = end;
         }
         for (k, ent) in self.enterprises.iter().enumerate() {
             w.target[k] = ent.own.map_or(0.0, |(i, _)| ent.eps * x[i]);
@@ -423,11 +508,29 @@ impl Block {
                 w.z[h.place - n] += d;
             }
         }
-        for &(i, j, d) in &self.demand {
-            w.e[i] -= d * x[j];
+        let mut start = 0;
+        for &(i, end) in &kern.demand_runs {
+            let (i, end) = (i as usize, end as usize);
+            let mut e = w.e[i];
+            for (&j, &d) in kern.demand_j[start..end]
+                .iter()
+                .zip(&kern.demand_d[start..end])
+            {
+                e -= d * x[j as usize];
+            }
+            w.e[i] = e;
+            start = end;
         }
-        for r in &self.routes {
-            w.e[r.cell] += r.u * w.z[r.slot];
+        let mut start = 0;
+        for &(slot, end) in &kern.route_runs {
+            let (z, end) = (w.z[slot as usize], end as usize);
+            for (&c, &u) in kern.route_cell[start..end]
+                .iter()
+                .zip(&kern.route_u[start..end])
+            {
+                w.e[c as usize] += u * z;
+            }
+            start = end;
         }
         w.made.iter_mut().for_each(|v| *v = 0.0);
         for (k, ent) in self.enterprises.iter().enumerate() {
@@ -549,9 +652,35 @@ impl Block {
     }
 
     /// Whether the map at gains `scale` kappa_i is stable: its measured radius is at most 1 +
-    /// TOLERANCE (P157), the one criterion of the scale and the limits.
+    /// TOLERANCE (P157), the one criterion of the scale and the limits, for every wage gain of
+    /// the block's regime.
     pub fn stable_at(&self, scale: f64, eta: f64) -> bool {
-        self.spectral_radius(scale, eta) <= 1.0 + TOLERANCE
+        self.wage_gains()
+            .into_par_iter()
+            .all(|g| self.stable_one(scale, eta, g))
+    }
+
+    /// The radius screen (#1090): where the largest Ritz value of SCREEN_STEPS Arnoldi steps from
+    /// the measurement's start vector is at most 1 + TOLERANCE - SCREEN_BELOW the map is stable;
+    /// otherwise, or where the QR iteration does not converge, the power measurement of
+    /// ITERATIONS ticks decides, as before.
+    fn stable_one(&self, scale: f64, eta: f64, wage_gain: f64) -> bool {
+        let limit = 1.0 + TOLERANCE;
+        match self.ritz_at(scale, eta, wage_gain) {
+            Some(r) if r <= limit - SCREEN_BELOW => true,
+            _ => self.radius_at(scale, eta, wage_gain) <= limit,
+        }
+    }
+
+    /// The largest Ritz value of the map at gains `scale` kappa_i and wage gain `wage_gain` after
+    /// SCREEN_STEPS Arnoldi steps from [`start`] ([`krylov::ritz_radius`]).
+    pub fn ritz_at(&self, scale: f64, eta: f64, wage_gain: f64) -> Option<f64> {
+        let dim = self.dimension();
+        let first: Vec<f64> = (0..dim).map(start).collect();
+        let mut work = self.work();
+        krylov::ritz_radius(dim, SCREEN_STEPS, &first, |x, y| {
+            self.step(scale, eta, wage_gain, x, y, &mut work)
+        })
     }
 
     /// The block's gain scale b in [0, 1] at employment speed `eta` and margin `share` (P03d)
@@ -572,42 +701,57 @@ impl Block {
     /// scale itself, so a scale the scan held is checked there and its callers need no second
     /// radius pass (#1055); `false` for a scale the scan did not hold.
     pub fn checked_scale(&self, eta: f64, share: f64) -> (f64, bool) {
-        let stable = |x: f64| self.stable_at(x, eta);
-        // `unstable`: a scale already measured unstable, not measured again
-        let edge = |top: f64, unstable: Option<f64>| {
-            if unstable != Some(top / share) && stable(top / share) {
-                return top;
-            }
-            let (mut lo, mut hi) = (0.0, top);
-            for _ in 0..BISECTIONS {
-                let mid = 0.5 * (lo + hi);
-                if stable(mid / share) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            lo
-        };
-        let first = edge(1.0, None);
-        let mut b = first;
+        segment_scale(|x| self.stable_at(x, eta), share)
+    }
+
+    /// The block at kappa_m `kappa_m` under the money-anchored rule (ADR 0575).
+    fn with_nominal(&self, kappa_m: f64) -> Block {
+        let mut block = self.clone();
+        if let Some(a) = &mut block.anchored {
+            a.nominal = kappa_m;
+        }
+        block
+    }
+}
+
+/// The scale b in [0, 1] of a gain at margin `share` (P03d) under `stable`, the map's stability
+/// at the gain scaled by its argument (ADRs 0267, 0598), as [`Block::scale`] reads it, and
+/// whether the map is known stable at b: the scan's first step is b itself.
+fn segment_scale(stable: impl Fn(f64) -> bool + Sync, share: f64) -> (f64, bool) {
+    // `unstable`: a scale already measured unstable, not measured again
+    let edge = |top: f64, unstable: Option<f64>| {
+        if unstable != Some(top / share) && stable(top / share) {
+            return top;
+        }
+        let (mut lo, mut hi) = (0.0, top);
         for _ in 0..BISECTIONS {
-            if b == 0.0 {
-                return (first, false);
-            }
-            let step = (b / share - b) / SCALE_SCAN as f64;
-            // the steps are measured in parallel; the first unstable one in order is the same
-            match (0..SCALE_SCAN)
-                .into_par_iter()
-                .map(|k| b + k as f64 * step)
-                .find_first(|&x| !stable(x))
-            {
-                None => return (b, true),
-                Some(x) => b = edge(x * share, Some(x)),
+            let mid = 0.5 * (lo + hi);
+            if stable(mid / share) {
+                lo = mid;
+            } else {
+                hi = mid;
             }
         }
-        (first, false)
+        lo
+    };
+    let first = edge(1.0, None);
+    let mut b = first;
+    for _ in 0..BISECTIONS {
+        if b == 0.0 {
+            return (first, false);
+        }
+        let step = (b / share - b) / SCALE_SCAN as f64;
+        // the steps are measured in parallel; the first unstable one in order is the same
+        match (0..SCALE_SCAN)
+            .into_par_iter()
+            .map(|k| b + k as f64 * step)
+            .find_first(|&x| !stable(x))
+        {
+            None => return (b, true),
+            Some(x) => b = edge(x * share, Some(x)),
+        }
     }
+    (first, false)
 }
 
 impl Block {
@@ -670,6 +814,7 @@ pub struct Map {
 /// is province j % n_p and good j / n_p.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Terms {
+    /// The number of provinces.
     pub n_p: usize,
     /// J of each cell at the parameter set's eta (`MarketElasticity::j`).
     pub j: Vec<f64>,
@@ -685,6 +830,7 @@ pub struct Terms {
 }
 
 impl Terms {
+    /// The number of goods.
     pub fn n_g(&self) -> usize {
         self.traded.len()
     }
@@ -727,7 +873,8 @@ impl Map {
 /// 0267): for a cell of a block whose scale b ([`Block::scale`]) is below 1, b kappa_cell / m,
 /// the gain at which its block is at the edge of stability, with the map checked stable at gains
 /// b kappa_cell; infinite for a cell of a block already within its margin and for a cell in no
-/// block. A block with no stable scale on the grid, or unstable at its scaled gains, is an error.
+/// block. A block with no stable scale on the grid, or unstable at its scaled gains (the scale 1
+/// included, #1181), is an error.
 pub fn limits(
     maps: &[Map],
     terms: &Terms,
@@ -743,25 +890,19 @@ pub fn limits(
         .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
+    let eta = params.eta;
     for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
-        if b == 1.0 {
-            continue;
-        }
-        if b == 0.0 {
-            return Err(format!(
-                "the block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-                map.cells[0]
-            ));
-        }
-        if !checked && !block.stable_at(b, params.eta) {
-            return Err(format!(
-                "the block of cell {} has radius {} at its scaled gains (scale {b})",
-                map.cells[0],
-                block.spectral_radius(b, params.eta)
-            ));
-        }
-        for (&j, &kappa) in map.cells.iter().zip(&block.gain) {
-            out[terms.at(j)] = b * kappa / trade.gain_share;
+        check_scale(
+            "price",
+            map.cells[0],
+            (b, checked),
+            || block.stable_at(b, eta),
+            || block.spectral_radius(b, eta),
+        )?;
+        if b < 1.0 {
+            for (&j, &kappa) in map.cells.iter().zip(&block.gain) {
+                out[terms.at(j)] = b * kappa / trade.gain_share;
+            }
         }
     }
     Ok(out)
@@ -832,13 +973,59 @@ fn anchored(map: &Map, n_p: usize, own: Vec<f64>, good_gain: &[f64], a: &PriceAn
     }
 }
 
+/// The block of each of `maps` under the money-anchored rule `anchor` (ADR 0575) at kappa2 0:
+/// a_o at the share m (P03d) of its J2 limit, kappa_b of each good at `good_gain` (its cap, ADR
+/// 0563) and kappa_m of `anchor`.
+fn anchored_blocks(
+    maps: &[Map],
+    terms: &Terms,
+    params: &EconParams,
+    trade: &TradeParams,
+    anchor: &PriceAnchor,
+    good_gain: &[f64],
+) -> Vec<Block> {
+    maps.par_iter()
+        .map(|m| {
+            let block = m.at(terms, params, trade);
+            let own = own_gains(m, &block, terms, trade, anchor, None);
+            let anchored = Some(anchored(m, terms.n_p, own, good_gain, anchor));
+            Block { anchored, ..block }
+        })
+        .collect()
+}
+
+/// An error where the block of `cell` has no stable scale on the grid (`b` 0) or, the scan not
+/// having held it, is not `stable` at b (where no segment of its stable range lies at or below
+/// the run's gain, #1052), the scale 1 included, `radius` its radius there.
+fn check_scale(
+    what: &str,
+    cell: usize,
+    (b, checked): (f64, bool),
+    stable: impl FnOnce() -> bool,
+    radius: impl FnOnce() -> f64,
+) -> Result<(), String> {
+    if b == 0.0 {
+        return Err(format!(
+            "the {what} block of cell {cell} is unstable at every gain scale down to \
+             2^-{BISECTIONS}"
+        ));
+    }
+    if !checked && !stable() {
+        return Err(format!(
+            "the {what} block of cell {cell} has radius {} at its scaled gains (scale {b})",
+            radius()
+        ));
+    }
+    Ok(())
+}
+
 /// The block limit gain of a_o of every cell (P, G) province-major under the money-anchored rule
 /// `anchor`, `params` and `trade` (ADR 0591): the map of each block under that rule's own step
 /// (ADR 0575) at kappa2 0, a_o at the share m (P03d) of its J2 limit, kappa_b of each good at
-/// `good_gain` (its cap, ADR 0563) and kappa_m as run; for a cell of a block whose scale b of a_o
-/// ([`Block::scale`]) is below 1, b a_o / m, else infinite, as [`limits`] reads kappa_cell.
-/// Infinite for a cell in no block. A block with no stable scale on the grid, or unstable at its
-/// scaled gains, is an error.
+/// `good_gain` (its cap, ADR 0563) and kappa_m of `anchor`, the run's ([`nominal_gain`]); for a
+/// cell of a block whose scale b of a_o ([`Block::scale`]) is below 1, b a_o / m, else infinite,
+/// as [`limits`] reads kappa_cell. Infinite for a cell in no block. A block with no stable scale
+/// on the grid, or unstable at its scaled gains (the scale 1 included, #1052), is an error.
 pub fn anchored_limits(
     maps: &[Map],
     terms: &Terms,
@@ -847,43 +1034,79 @@ pub fn anchored_limits(
     anchor: &PriceAnchor,
     good_gain: &[f64],
 ) -> Result<Vec<f64>, String> {
-    let blocks: Vec<Block> = maps
-        .par_iter()
-        .map(|m| {
-            let block = m.at(terms, params, trade);
-            let own = own_gains(m, &block, terms, trade, anchor, None);
-            let anchored = Some(anchored(m, terms.n_p, own, good_gain, anchor));
-            Block { anchored, ..block }
-        })
-        .collect();
+    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
     let scales: Vec<(f64, bool)> = blocks
         .par_iter()
         .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
+    let eta = params.eta;
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
     for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
-        if b == 1.0 {
-            continue;
-        }
-        if b == 0.0 {
-            return Err(format!(
-                "the anchored block of cell {} is unstable at every gain scale down to 2^-{BISECTIONS}",
-                map.cells[0]
-            ));
-        }
-        if !checked && !block.stable_at(b, params.eta) {
-            return Err(format!(
-                "the anchored block of cell {} has radius {} at its scaled gains (scale {b})",
-                map.cells[0],
-                block.spectral_radius(b, params.eta)
-            ));
-        }
-        let own = &block.anchored.as_ref().expect("anchored").own;
-        for (&j, &a_o) in map.cells.iter().zip(own) {
-            out[terms.at(j)] = b * a_o / trade.gain_share;
+        check_scale(
+            "anchored",
+            map.cells[0],
+            (b, checked),
+            || block.stable_at(b, eta),
+            || block.spectral_radius(b, eta),
+        )?;
+        if b < 1.0 {
+            let own = &block.anchored.as_ref().expect("anchored").own;
+            for (&j, &a_o) in map.cells.iter().zip(own) {
+                out[terms.at(j)] = b * a_o / trade.gain_share;
+            }
         }
     }
     Ok(out)
+}
+
+/// The block limit of kappa_m (P177) of every cell (P, G) province-major under the money-anchored
+/// rule `anchor`, `params` and `trade` (#1052): the map of each block as [`anchored_limits`]
+/// builds it, a_o at the share m of its J2 limit, with kappa_m scaled; for a cell of a block
+/// whose scale c of kappa_m ([`segment_scale`], read as [`Block::scale`] reads a_o's) is below 1,
+/// c kappa_m / m, else infinite. Infinite for a cell in no block, and for every cell at kappa_m 0,
+/// which leaves no gain to cap (#1181). A block with no stable scale of kappa_m on the grid, or
+/// unstable at its scale, is an error.
+pub fn nominal_limits(
+    maps: &[Map],
+    terms: &Terms,
+    params: &EconParams,
+    trade: &TradeParams,
+    anchor: &PriceAnchor,
+    good_gain: &[f64],
+) -> Result<Vec<f64>, String> {
+    let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
+    let (eta, k) = (params.eta, anchor.kappa_m);
+    if k == 0.0 {
+        return Ok(out);
+    }
+    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
+    let stable = |block: &Block, c: f64| block.with_nominal(c * k).stable_at(1.0, eta);
+    let scales: Vec<(f64, bool)> = blocks
+        .par_iter()
+        .map(|block| segment_scale(|c| stable(block, c), trade.gain_share))
+        .collect();
+    for ((map, block), &(c, checked)) in maps.iter().zip(&blocks).zip(&scales) {
+        check_scale(
+            "anchored nominal",
+            map.cells[0],
+            (c, checked),
+            || stable(block, c),
+            || block.with_nominal(c * k).spectral_radius(1.0, eta),
+        )?;
+        if c < 1.0 {
+            for &j in &map.cells {
+                out[terms.at(j)] = c * k / trade.gain_share;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// kappa_m of a run under the money-anchored rule (#1052): P177 `kappa_m` capped at the share
+/// `share` (P03d) of the smallest block limit of kappa_m in `limit` ([`nominal_limits`]), one
+/// value for every currency as P177 is.
+pub fn nominal_gain(limit: &[f64], share: f64, kappa_m: f64) -> f64 {
+    limit.iter().fold(kappa_m, |k, &l| k.min(share * l))
 }
 
 /// The stock limit K_b of every cell (P, G) province-major under `params` and `trade` (ADR
@@ -969,7 +1192,10 @@ pub fn stock_limits(
 pub enum Limit {
     /// The block limit of kappa_cell ([`limits`]).
     Price,
-    /// The block limit of a_o under the money-anchored rule ([`anchored_limits`]).
+    /// The block limit of kappa_m under the money-anchored rule ([`nominal_limits`]).
+    Nominal,
+    /// The block limit of a_o under the money-anchored rule ([`anchored_limits`]), at kappa_m as
+    /// run ([`nominal_gain`]).
     Anchored,
     /// The block stock limit of the stock-flow rule (`false`) or the money-anchored rule
     /// (`true`) ([`stock_limits`]).
@@ -981,11 +1207,18 @@ pub enum Limit {
 /// money-anchored rule, its gains.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
+    /// Whether the run is frictionless.
     pub frictionless: bool,
+    /// P41 eta.
     pub eta: f64,
+    /// (kappa_w, delta_w) of the wage rule (P39, P40); `None` when frictionless.
     pub wage: Option<(f64, f64)>,
+    /// P03a kappa1.
     pub kappa1: f64,
+    /// P03d, the gain share of the cap.
     pub gain_share: f64,
+    /// The money-anchored rule's gains (kappa_r traded, kappa_r local, kappa_b, kappa_m);
+    /// `None` without the anchor.
     pub anchor: Option<[f64; 4]>,
 }
 
@@ -1013,7 +1246,10 @@ impl Point {
         } else {
             EconParams::default()
         };
-        let anchored = matches!(component, Limit::Anchored | Limit::Stock(true));
+        let anchored = matches!(
+            component,
+            Limit::Nominal | Limit::Anchored | Limit::Stock(true)
+        );
         let calibrated = Point {
             anchor: anchored.then(|| {
                 let a = PriceAnchor::default();
@@ -1035,11 +1271,13 @@ type Measured = (Limit, Point, std::sync::Arc<Vec<f64>>);
 /// The block map of a calibration (ADR 0597) and the limits measured from it at each point a
 /// run in this process asked for (ADR 0596).
 pub struct BlockMap {
+    /// The calibration's block maps, one per block.
     pub maps: Vec<Map>,
     measured: std::sync::Mutex<Vec<Measured>>,
 }
 
 impl BlockMap {
+    /// A block map with `maps` and no limits measured yet.
     pub fn new(maps: Vec<Map>) -> BlockMap {
         BlockMap {
             maps,
@@ -1057,6 +1295,20 @@ impl BlockMap {
         point: Point,
         measure: impl FnOnce(&[Map]) -> Vec<f64>,
     ) -> Vec<f64> {
+        let Ok(v) = self.try_measured(component, point, |maps| {
+            Ok::<_, std::convert::Infallible>(measure(maps))
+        });
+        v
+    }
+
+    /// [`BlockMap::measured`] with a measurement that can fail: an error is returned and nothing
+    /// is kept, so the next asker measures again.
+    pub fn try_measured<E>(
+        &self,
+        component: Limit,
+        point: Point,
+        measure: impl FnOnce(&[Map]) -> Result<Vec<f64>, E>,
+    ) -> Result<Vec<f64>, E> {
         let find = |list: &[(Limit, Point, std::sync::Arc<Vec<f64>>)]| {
             list.iter()
                 .find(|(c, p, _)| *c == component && *p == point)
@@ -1064,14 +1316,14 @@ impl BlockMap {
         };
         let lock = || self.measured.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(v) = find(&lock()) {
-            return v.to_vec();
+            return Ok(v.to_vec());
         }
-        let v = measure(&self.maps);
+        let v = measure(&self.maps)?;
         let mut list = lock();
         if find(&list).is_none() {
             list.push((component, point, std::sync::Arc::new(v.clone())));
         }
-        v
+        Ok(v)
     }
 }
 
@@ -1084,5 +1336,43 @@ impl PartialEq for BlockMap {
 impl std::fmt::Debug for BlockMap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "BlockMap({} blocks)", self.maps.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #1052: the segment scan on a stable set that is one interval away from 0 keeps the run's
+    /// gain and its edge inside it, and one that lies wholly above the run's gain, which no
+    /// scale at or below 1 reaches, keeps the first bisection's edge, unchecked.
+    #[test]
+    fn segment_scale_on_a_stable_set_away_from_zero() {
+        let (b, checked) = segment_scale(|x| (0.15..=0.75).contains(&x), 0.5);
+        assert!(checked);
+        assert!(
+            (0.15..=0.375).contains(&b) && (0.74..=0.75).contains(&(b / 0.5)),
+            "{b}"
+        );
+        assert_eq!(segment_scale(|x| x >= 1.35, 0.5), (1.0, false));
+    }
+
+    /// #1181: a block stable at 1 / m but not at its own gains keeps the scale 1 unchecked, and
+    /// the check fails loud there instead of leaving its cells an infinite limit; a scale the scan
+    /// held, or one the map holds, passes.
+    #[test]
+    fn check_scale_fails_at_an_unstable_unchecked_scale_1() {
+        let stable = |x: f64| x >= 1.35;
+        let scale = segment_scale(stable, 0.5);
+        assert_eq!(scale, (1.0, false));
+        let e = check_scale("price", 7, scale, || stable(scale.0), || 1.02).unwrap_err();
+        assert_eq!(
+            e,
+            "the price block of cell 7 has radius 1.02 at its scaled gains (scale 1)"
+        );
+        assert!(check_scale("price", 7, (1.0, true), || false, || 1.02).is_ok());
+        assert!(check_scale("price", 7, (1.0, false), || true, || 0.9).is_ok());
+        let e = check_scale("price", 7, (0.0, false), || true, || 0.9).unwrap_err();
+        assert!(e.contains("unstable at every gain scale"), "{e}");
     }
 }

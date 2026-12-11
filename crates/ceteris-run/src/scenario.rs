@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -25,11 +25,16 @@ pub enum ScenarioError {
     NewerFormat(i64),
     UnknownEditKind(String),
     DuplicateBranch(String),
-    UnknownParent { branch: String, parent: String },
+    UnknownParent {
+        branch: String,
+        parent: String,
+    },
     ParentCycle(String),
     RootWithForkTick(String),
     ChildWithoutForkTick(String),
     UnknownBranch(String),
+    /// The branch tree is empty: a scenario has at least one branch.
+    NoBranch,
     TooManyBranches,
     TooManyEdits(String),
 }
@@ -68,6 +73,7 @@ impl fmt::Display for ScenarioError {
                 write!(f, "scenario: branch `{b}` has a parent but no fork_tick")
             }
             Self::UnknownBranch(b) => write!(f, "scenario: no branch `{b}`"),
+            Self::NoBranch => write!(f, "scenario: no branch; a scenario has at least one"),
             Self::TooManyBranches => {
                 write!(f, "scenario: more than {MAX_BRANCHES} branches")
             }
@@ -238,23 +244,31 @@ impl Scenario {
     }
 
     pub fn validate(&self) -> Result<(), ScenarioError> {
+        // every run, view and fork starts from a branch: a tree with none has nothing to run
+        if self.branches.is_empty() {
+            return Err(ScenarioError::NoBranch);
+        }
         if self.branches.len() > MAX_BRANCHES {
             return Err(ScenarioError::TooManyBranches);
         }
-        let mut seen = std::collections::BTreeSet::new();
-        for b in &self.branches {
+        let mut index = BTreeMap::new();
+        for (i, b) in self.branches.iter().enumerate() {
             if b.edits.len() > MAX_EDITS_PER_BRANCH {
                 return Err(ScenarioError::TooManyEdits(b.id.clone()));
             }
-            if !seen.insert(b.id.as_str()) {
+            if index.insert(b.id.as_str(), i).is_some() {
                 return Err(ScenarioError::DuplicateBranch(b.id.clone()));
             }
         }
-        for b in &self.branches {
+        // Each branch's walk to its root stops at a branch an earlier walk already reached the
+        // root from, so the whole tree is walked once; the errors are those `lineage` names.
+        let mut rooted = vec![false; self.branches.len()];
+        let mut on_walk = vec![usize::MAX; self.branches.len()];
+        for (i, b) in self.branches.iter().enumerate() {
             match (&b.parent, b.fork_tick) {
                 (None, Some(_)) => return Err(ScenarioError::RootWithForkTick(b.id.clone())),
                 (Some(_), None) => return Err(ScenarioError::ChildWithoutForkTick(b.id.clone())),
-                (Some(p), Some(_)) if !seen.contains(p.as_str()) => {
+                (Some(p), Some(_)) if !index.contains_key(p.as_str()) => {
                     return Err(ScenarioError::UnknownParent {
                         branch: b.id.clone(),
                         parent: p.clone(),
@@ -262,7 +276,26 @@ impl Scenario {
                 }
                 _ => {}
             }
-            self.lineage(&b.id)?;
+            let mut path = Vec::new();
+            let mut at = i;
+            while !rooted[at] {
+                if on_walk[at] == i {
+                    return Err(ScenarioError::ParentCycle(b.id.clone()));
+                }
+                on_walk[at] = i;
+                path.push(at);
+                match &self.branches[at].parent {
+                    None => break,
+                    Some(p) => {
+                        at = *index
+                            .get(p.as_str())
+                            .ok_or_else(|| ScenarioError::UnknownBranch(p.clone()))?;
+                    }
+                }
+            }
+            for k in path {
+                rooted[k] = true;
+            }
         }
         Ok(())
     }
@@ -335,7 +368,43 @@ impl Scenario {
     /// the seed, and the edits of the branch and its ancestors with their fork ticks. Comments,
     /// key order and unrelated branches do not enter it.
     pub fn run_hash(&self, branch: &str, seed: u64) -> Result<Hash, ScenarioError> {
-        let lineage = self.lineage(branch)?;
+        Ok(self.hash_run(&self.lineage(branch)?, seed))
+    }
+
+    /// Find the last matching branch and seed in a validated scenario.
+    pub fn find_run(&self, hash: &str) -> Result<Option<(&str, u64)>, ScenarioError> {
+        let Ok(expected) = blake3::Hash::from_hex(hash) else {
+            return Ok(None);
+        };
+        if hash.bytes().any(|b| b.is_ascii_uppercase()) {
+            return Ok(None);
+        }
+
+        let mut seen = BTreeSet::new();
+        let seeds: Vec<_> = self
+            .seeds
+            .iter()
+            .rev()
+            .copied()
+            .filter(|s| seen.insert(*s))
+            .collect();
+        if seeds.is_empty() {
+            return Ok(None);
+        }
+        // Branch IDs are not in the hash: identical branches can match the same hash.
+        // Reverse order lets us stop at the match the original full scan would have kept.
+        for branch in self.branches.iter().rev() {
+            let lineage = self.lineage(&branch.id)?;
+            for &seed in &seeds {
+                if self.hash_run(&lineage, seed) == *expected.as_bytes() {
+                    return Ok(Some((&branch.id, seed)));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn hash_run(&self, lineage: &[&Branch], seed: u64) -> Hash {
         let mut h = Hasher::default();
         h.str(&self.pack_hash);
         h.str(&self.engine);
@@ -378,7 +447,7 @@ impl Scenario {
                 }
             }
         }
-        Ok(h.finish())
+        h.finish()
     }
 }
 
@@ -607,6 +676,44 @@ tick = 24
         assert_eq!(
             Scenario::parse(&no_fork),
             Err(ScenarioError::ChildWithoutForkTick("tariff".into()))
+        );
+    }
+
+    #[test]
+    fn a_scenario_with_no_branch_is_refused() {
+        let mut s = scenario();
+        s.branches.clear();
+        assert_eq!(s.validate(), Err(ScenarioError::NoBranch));
+        assert_eq!(Scenario::parse(&s.to_toml()), Err(ScenarioError::NoBranch));
+    }
+
+    #[test]
+    fn validation_walks_a_long_chain_and_names_a_cycle_by_its_first_branch() {
+        let mut s = scenario();
+        s.branches.truncate(1);
+        let root = s.branches[0].id.clone();
+        for k in 1..MAX_BRANCHES {
+            let parent = if k == 1 {
+                root.clone()
+            } else {
+                format!("b{}", k - 1)
+            };
+            s.branches.push(Branch {
+                id: format!("b{k}"),
+                parent: Some(parent),
+                fork_tick: Some(1),
+                edits: vec![],
+            });
+        }
+        s.validate().unwrap();
+        let last = &s.branches[MAX_BRANCHES - 1].id;
+        assert_eq!(s.lineage(last).unwrap().len(), MAX_BRANCHES);
+        // b2's parent becomes b5: b2 to b5 loop, and b2 is the first branch whose walk meets it.
+        s.branches[2].parent = Some("b5".into());
+        assert_eq!(s.validate(), Err(ScenarioError::ParentCycle("b2".into())));
+        assert_eq!(
+            s.lineage("b3"),
+            Err(ScenarioError::ParentCycle("b3".into()))
         );
     }
 

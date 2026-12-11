@@ -249,7 +249,10 @@ impl<const L: usize> EconLanes<L> {
                     let col = &w.scratch.columns[g];
                     LaneInput {
                         price: &col.price,
-                        weight_price: (!w.weight_price.is_empty()).then_some(&col.weight_price[..]),
+                        sticky: (!w.weight_price.is_empty()).then_some(ceteris_trade::Sticky {
+                            weight_price: &col.weight_price[..],
+                            target: &w.target,
+                        }),
                         active: &col.active,
                         gamma: &w.layout.gamma[g],
                         spend: &col.spend,

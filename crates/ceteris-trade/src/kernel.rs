@@ -260,8 +260,9 @@ impl<T: Real> Access<T> {
 
 impl Kernel {
     /// `weight` is tonnes per unit of value per good of `p.goods`. Panics on legs that break
-    /// the [`Network`] contract, and on parameters or weights not sized to the goods. Tariffs
-    /// are looked up with the country count implied by `wedges`.
+    /// the [`Network`] contract, on parameters or weights not sized to the goods, and on
+    /// `wedges` that do not cover every country the network names. Tariffs are looked up with
+    /// the country count implied by `wedges`.
     pub fn build(net: &Network, weight: &[f64], wedges: &Wedges, p: &TradeParams) -> Kernel {
         if let Err(e) = p.check_goods() {
             panic!("{e}");
@@ -287,26 +288,20 @@ impl Kernel {
                 );
             }
         }
-        if !net.crossings.is_empty() {
-            let n_countries = wedges.n_countries();
-            let max = net
-                .province_country
-                .iter()
-                .chain(&net.gateway_country)
-                .max()
-                .map_or(0, |&c| usize::from(c));
-            assert!(
-                max < n_countries,
-                "wedges cover {n_countries} countries, network has {}",
-                max + 1
-            );
-        }
+        // The kernel sizes country-pair buffers by the largest country index: the wedges must
+        // cover every country the network names, crossings or not, and wedges that name no
+        // country count (an empty tariff table) cover none.
         let n_countries = net
             .province_country
             .iter()
             .chain(&net.gateway_country)
             .max()
             .map_or(0, |&c| usize::from(c) + 1);
+        let covered = wedges.n_countries();
+        assert!(
+            n_countries <= covered,
+            "wedges cover {covered} countries, network has {n_countries}"
+        );
         let theta: Vec<f64> = p.theta.iter().map(|t| t * p.theta_scale).collect();
         let goods: Vec<Option<GoodKernel>> = (0..p.goods.n())
             .map(|g| {
@@ -534,12 +529,15 @@ impl Kernel {
                 })
     }
 
-    /// Short-run trade adjustment (ADR 0027, P53): moves every crossing's k toward the k of
-    /// `target` in logs, `ln K = ln K + rho_g (ln K* - ln K)`, with `rho(g)` the rate of good g (0 keeps k),
-    /// and takes everything else of the crossings (duty, loss, lag, links) from `target`
-    /// at once. A rate of 1, a crossing with k = 0 on either side and a gap below
-    /// [`SNAP`] take the target's k exactly, so a settled kernel equals its target bit for bit.
-    /// Requires [`Kernel::same_legs`]. Returns whether any k moved.
+    /// Short-run trade adjustment (ADR 0027, P53): moves every crossing's quantity weight,
+    /// `k inv_loss inv_duty`, the weight per unit delivered (ADR 0633), toward the target's in
+    /// logs, `ln Q = ln Q + rho_g (ln Q* - ln Q)`, with `rho(g)` the rate of good g (0 keeps
+    /// Q), and takes everything else of the crossings (duty, loss, lag, links) from `target`
+    /// at once; k is then Q over the target's `inv_loss inv_duty`, so a change in transport
+    /// or duty reaches the spending weight at once. A rate of 1, a crossing with k = 0 on
+    /// either side and a gap below [`SNAP`] take the target's k exactly, so a settled kernel
+    /// equals its target bit for bit. Requires [`Kernel::same_legs`]. Returns whether any k
+    /// moved.
     pub fn adjust_toward(&mut self, target: &Kernel, rho: impl Fn(usize) -> f64) -> bool {
         debug_assert!(self.same_legs(target));
         self.id = next_id();
@@ -551,18 +549,28 @@ impl Kernel {
             let rho = rho(g);
             gk.links.clone_from(&t.links);
             for (e, t) in gk.crossings.entries.iter_mut().zip(&t.crossings.entries) {
-                let k = e.k;
+                let (k, per_unit) = (e.k, e.inv_loss * e.inv_duty);
                 *e = *t;
+                let cost_moved = per_unit != t.inv_loss * t.inv_duty;
+                // the held quantity weight in the target's spending units
+                let held = if cost_moved && k > 0.0 {
+                    libm::exp(
+                        libm::log(k) + libm::log(per_unit) - libm::log(t.inv_loss * t.inv_duty),
+                    )
+                } else {
+                    k
+                };
                 if rho <= 0.0 {
-                    e.k = k;
+                    moved |= held != k;
+                    e.k = held;
                     continue;
                 }
-                if rho >= 1.0 || k <= 0.0 || t.k <= 0.0 {
+                if rho >= 1.0 || held <= 0.0 || t.k <= 0.0 {
                     continue;
                 }
-                let gap = libm::log(t.k) - libm::log(k);
+                let gap = libm::log(t.k) - libm::log(held);
                 if gap.abs() > SNAP {
-                    e.k = libm::exp(libm::log(k) + rho * gap);
+                    e.k = libm::exp(libm::log(held) + rho * gap);
                     moved = true;
                 }
             }
@@ -832,13 +840,10 @@ fn good_kernel(
         let importer = usize::from(net.gateway_country[b]);
         let exporter = usize::from(net.gateway_country[a]);
         let duty = 1.0 + f64::from(wedges.rate(importer, exporter, group));
+        // at the kernel's theta (P150 included), so the trade elasticity to the dark cost is
+        // epsilon whatever the theta scale (RFC 0272)
         let dark = net.pair_distance.as_ref().map_or(1.0, |d| {
-            d.factor(
-                importer,
-                exporter,
-                usize::from(p.theta_class[g]),
-                p.theta[g],
-            )
+            d.factor(importer, exporter, usize::from(p.theta_class[g]), theta)
         });
         let loss =
             tau * border_tau * dark * f64::from(wedges.ntb_factor(importer, exporter, group));
@@ -988,6 +993,26 @@ mod tests {
             ],
             ..Network::default()
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "wedges cover 1 countries, network has 60001")]
+    fn a_country_index_beyond_the_wedges_is_refused_without_crossings() {
+        let p = TradeParams::default().bulk_off();
+        let mut net = two_provinces(150.0, 48.0);
+        assert!(net.crossings.is_empty());
+        net.province_country = vec![60_000, 60_000];
+        Kernel::build(&net, &W, &Wedges::none(1), &p);
+    }
+
+    #[test]
+    #[should_panic(expected = "wedges cover 0 countries, network has 2")]
+    fn wedges_with_no_country_count_are_refused() {
+        let p = TradeParams::default().bulk_off();
+        let mut net = two_provinces(150.0, 48.0);
+        assert!(net.crossings.is_empty());
+        net.province_country = vec![1, 1];
+        Kernel::build(&net, &W, &Wedges::default(), &p);
     }
 
     #[test]
@@ -1271,11 +1296,21 @@ mod tests {
     }
 
     /// ADR 0272: the dark distance cost multiplies each crossing's loss by
-    /// `exp(epsilon / theta_g ln_rel)`, so every class's trade elasticity to it is epsilon; epsilon
-    /// 0 is the network without it, bit for bit.
+    /// `exp(epsilon / theta_g ln_rel)`, theta_g the kernel's (P01 times P150), so every class's
+    /// trade elasticity to it is epsilon at any theta scale (#1151); epsilon 0 is the network
+    /// without it, bit for bit.
     #[test]
     fn pair_distance_scales_crossings_by_epsilon_over_theta() {
-        let p = TradeParams::default().bulk_off();
+        for scale in [1.0, 1.4] {
+            pair_distance_at_theta_scale(scale);
+        }
+    }
+
+    fn pair_distance_at_theta_scale(scale: f64) {
+        let p = TradeParams {
+            theta_scale: scale,
+            ..TradeParams::default().bulk_off()
+        };
         let base = world(&mut Rng(9));
         let wedges = Wedges::none(2);
         let off = Kernel::build(&base, &W, &wedges, &p);
@@ -1298,12 +1333,17 @@ mod tests {
                 );
                 assert_eq!(crossing(&zero.good(g).crossings, l), e0, "good {g}");
                 let c = usize::from(p.theta_class[g]);
-                let d = libm::exp(0.35 / p.theta[g] * (0.7 + 0.1 * c as f64));
+                let ln_rel = 0.7 + 0.1 * c as f64;
+                let d = libm::exp(0.35 / (p.theta[g] * scale) * ln_rel);
                 assert!(
                     (e1.inv_loss / (e0.inv_loss / d) - 1.0).abs() < 1e-14,
-                    "good {g}"
+                    "good {g} scale {scale}"
                 );
-                assert!(e1.k < e0.k, "good {g}");
+                // the path weight moves by exp(-epsilon ln_rel), the elasticity epsilon
+                assert!(
+                    (e1.k / e0.k / libm::exp(-0.35 * ln_rel) - 1.0).abs() < 1e-12,
+                    "good {g} scale {scale}"
+                );
             }
         }
     }

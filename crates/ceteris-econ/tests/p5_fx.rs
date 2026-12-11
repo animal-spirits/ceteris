@@ -57,28 +57,42 @@ fn uip_holds_exactly_without_risk_bearing_cost() {
     let mut w = with_rates(world(0.0), [0.06, 0.0, 0.024, 0.0]);
     sell(&mut w, 1, 5_000_000_000);
     fx::step(&mut w);
-    let want = (1.0 + 0.002) / (1.0 + 0.005);
+    // e is numeraire per unit of c: the higher rate on currency 1 (0.5% a month against the
+    // numeraire's 0.2%) is paid for by an expected depreciation, so it trades above its expectation
+    let want = (1.0 + 0.005) / (1.0 + 0.002);
     assert_eq!(e(&w)[1], want);
     assert_eq!(e(&w)[0], 1.0);
-    assert_eq!(e(&w)[2], 1.002);
+    assert_eq!(e(&w)[2], 1.0 / 1.002);
 }
 
 #[test]
 fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
-    // under the anchoring expectation of D3 a higher own rate lowers e on impact
-    let path = |i_c: f64| {
-        let mut w = with_rates(world(0.0), [i_c, 0.0, 0.024, 0.0]);
+    // ADR 0228: a rise appreciates on impact, then the rate depreciates along the differential.
+    // `rise` months at the higher own rate, then back to the numeraire's rate.
+    let path = |i_c: f64, rise: usize| {
+        let mut w = with_rates(world(0.0), [0.024, 0.0, 0.024, 0.0]);
         (0..6)
-            .map(|_| {
+            .map(|t| {
+                if t < rise {
+                    w.monetary.as_mut().expect("m").rates[0] = i_c;
+                } else {
+                    w.monetary.as_mut().expect("m").rates[0] = 0.024;
+                }
                 fx::step(&mut w);
                 e(&w)[1]
             })
             .collect::<Vec<_>>()
     };
-    let (low, high) = (path(0.03), path(0.06));
-    assert!(high[0] < low[0]);
-    assert!(high.windows(2).all(|p| p[1] < p[0]), "{high:?}");
-    assert!(low[0] < 1.0);
+    let (low, high) = (path(0.03, 1), path(0.06, 1));
+    assert!(high[0] > low[0] && low[0] > 1.0, "{low:?} {high:?}");
+    // the expectation sits below the impact rate by the differential, so the rate falls back
+    assert!(high[1] < high[0], "{high:?}");
+    assert!(
+        high[1..].iter().all(|&e| e > 1.0 && e <= high[1]),
+        "{high:?}"
+    );
+    // at equal rates nothing moves
+    assert!(path(0.024, 6).iter().all(|&e| e == 1.0));
 }
 
 #[test]
@@ -110,7 +124,7 @@ fn the_deficit_closes_as_the_position_returns_to_zero() {
     assert!((e(&w)[1] - 1.0).abs() < (deep - 1.0).abs());
 }
 
-fn peg(w: &mut EconWorld, reserves: f64) {
+fn peg(w: &mut EconWorld, reserves: i64) {
     let regime = Regime::HardPeg {
         anchor: 2,
         fallback: RULE,
@@ -119,32 +133,68 @@ fn peg(w: &mut EconWorld, reserves: f64) {
     let p = w.monetary.as_mut().expect("monetary");
     p.banks[3] = CentralBank {
         regime,
-        reserves,
         short_term_external_debt: 1.0,
     };
+    w.endow_reserves(3, reserves);
 }
 
+/// Every currency's accounts sum to zero.
+fn balanced(w: &EconWorld) -> bool {
+    let cur = w.currencies.as_ref().expect("on");
+    cur.balances(&w.ledger).iter().all(|&b| b == 0)
+}
+
+/// Country 3 pegs currency 2 to the numeraire at parity 1, so both legs of each trade are equal.
 #[test]
-fn a_peg_absorbs_the_position_from_reserves_then_breaks() {
+fn a_peg_trades_the_position_against_its_reserves_then_breaks() {
     let mut w = with_rates(world(1.0), [0.024, 0.024, 0.024, 0.024]);
-    peg(&mut w, 1.0);
+    let reserves = 10_000;
+    peg(&mut w, reserves);
+    let cur = w.currencies.as_ref().expect("on");
+    let (res, fin, numeraire) = (cur.reserve[2], cur.financier[2], cur.financier[0]);
     let moved = 4_000;
     sell(&mut w, 2, moved);
-    let q = ceteris_econ::world::to_numeraire_wide(i128::from(moved));
-    assert!(q < 1.0);
     fx::step(&mut w);
-    let cur = w.currencies.as_ref().expect("on");
-    assert_eq!(cur.e[2], 1.0);
-    assert_eq!(w.ledger.money_wide(cur.financier[2]), 0);
-    let left = w.monetary.as_ref().expect("m").banks[3].reserves;
-    assert!((left - (1.0 - q)).abs() < 1e-12);
+    assert_eq!(e(&w)[2], 1.0);
+    assert_eq!(w.ledger.money_wide(fin), 0);
+    assert_eq!(w.ledger.money_wide(res), i128::from(reserves - moved));
+    assert_eq!(w.ledger.money_wide(numeraire), i128::from(moved));
+    assert!(balanced(&w));
 
+    // an inflow: the bank sells its currency and buys reserves
+    let mint = w.currencies.as_ref().expect("on").mint[2];
+    w.ledger.transfer(MINT, fin, mint, moved);
+    fx::step(&mut w);
+    assert_eq!(e(&w)[2], 1.0);
+    assert_eq!(w.ledger.money_wide(res), i128::from(reserves));
+    assert!(balanced(&w));
+
+    // an outflow beyond the reserves: the bank sells what is left, then floats
     sell(&mut w, 2, 4 * moved);
     fx::step(&mut w);
     let p = w.monetary.as_ref().expect("m");
     assert_eq!(p.banks[3].regime, Regime::Float(RULE));
-    assert_eq!(p.banks[3].reserves, 0.0);
+    assert_eq!(w.ledger.money_wide(res), 0);
+    assert_eq!(w.ledger.money_wide(fin), i128::from(4 * moved - reserves));
     assert!(e(&w)[2] < 1.0);
+    assert!(balanced(&w));
+}
+
+/// Near 2^53 a defence the f64 test passes can cost one unit more than the reserves hold: the
+/// bank then sells what it holds and floats, and its reserves never go negative (#1203 review).
+#[test]
+fn a_peg_never_spends_more_reserves_than_it_holds() {
+    let mut w = with_rates(world(1.0), [0.024, 0.024, 0.024, 0.024]);
+    let reserves = 9_007_199_254_740_995;
+    peg(&mut w, reserves);
+    let res = w.currencies.as_ref().expect("on").reserve[2];
+    sell(&mut w, 2, reserves + 1);
+    fx::step(&mut w);
+    // one unit can stay: the odd balance has no f64 of its own
+    assert!((0..=1).contains(&w.ledger.money_wide(res)));
+    let p = w.monetary.as_ref().expect("m");
+    assert_eq!(p.banks[3].regime, Regime::Float(RULE));
+    assert!(balanced(&w));
 }
 
 #[test]

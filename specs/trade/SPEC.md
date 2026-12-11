@@ -849,15 +849,27 @@ and comes back above, #1050), so b is kept only where the map is also stable on 
 from the run's gains b kappa_cell up to that edge; where a step x kappa_cell is unstable, the
 edge is searched again by the same bisection of (0, x m] (ADR 0598); where no lower edge holds
 its steps (a block unstable at small gains, which no cap from above mends, #1052), b is the
-first bisection's. Where the bisection's edge
+first bisection's, and where the map is unstable at it, the scale 1 included, the limits are an
+error naming the block and its radius, as a block with no stable scale is (#1181). Where the
+bisection's edge
 holds its segment, as in every block at the defaults on the fixture and the CI pack, b is the
 bisection's. A block with no such scale on the grid has no stable scale, b = 0, and the
 calibration stops on it (B9 review; it kept the smallest, 2^-12, at which it is unstable). The map is stable when its
 spectral radius, measured as the growth rate of its iterates over the second half of 4,000
 ticks from a fixed start vector, is at most 1 + 2e-3 (P157: a market at its own cap has radius 1
 there; on the fixture's blocks the measurement is within 5.4e-4 of the Gelfand limit
-||M^k||^(1/k) at k = 2^40, `block_radius_matches_the_matrix_powers`). ITERATIONS and BISECTIONS
-are numerical constants of the measurement; the tolerance decides which blocks are capped, so
+||M^k||^(1/k) at k = 2^40, `block_radius_matches_the_matrix_powers`). Each decision is screened
+first (ADR 0612): the largest Ritz value of 60 Arnoldi steps of the map from the same start vector
+(modified Gram-Schmidt applied twice; where a new vector's norm is below 1e-12 the start's Krylov
+space is invariant, and the steps go on from a fixed vector orthogonal to the basis, as ARPACK
+restarts, so that no mode outside that space is missed, `ritz_radius_restarts_past_an_invariant_start`;
+the Hessenberg matrix's eigenvalues by shifted QR) decides the map
+stable where it is at most 1 + 2e-3 - 0.015, and every other map is measured. Ritz values of a
+non-normal map can lie outside its spectrum, so the screen calls no map unstable; on eight
+CI-pack members it decided every traced pass as the measurement does, and the stored limits are
+unchanged
+(`the_radius_screen_decides_as_the_power_measurement`). ITERATIONS, BISECTIONS, the screen's
+steps and its band are numerical constants of the measurement; the tolerance decides which blocks are capped, so
 it is registered. The calibration checks every capped block's map stable at its gains
 b kappa_cell by the same criterion (radius at most 1 + 2e-3) and stops otherwise.
 
@@ -937,6 +949,27 @@ a_o in 153 cells (default) and 1,456 (frictionless); the E3 stability radius is 
 (1.0004 x/ 1.0009 at the stock-flow caps; 1.0000 x/ 1.0007 recalibrated at format 12 with the
 anchored stock limit at the new cap), 1 within resolution
 (`docs/research/anchored-block-gain-cap-2026-12-06.md`).
+
+Anchored block limit of kappa_m (ADRs 0613, 0614). The anchor gain kappa_m (P177) has a block
+limit of its own, read from the same map with a_o at the share m of its J2 limit and kappa_b,g at
+its per-good cap: each block's scale c of kappa_m is the bisection's edge c P177 / m, checked
+stable on 16 equal steps from c P177 up to it and searched again below an unstable step (ADR
+0598's scan), and the limit K^m_cell is c P177 / m where c < 1 and infinite otherwise; at P177
+0 every K^m_cell is infinite, as there is no gain to cap (#1181). kappa_m is
+one value for every currency, so a run's kappa_m is P177 capped at m min_cell K^m_cell in its
+mode, and a_o's anchored limits and the anchored stock limits are measured at that kappa_m rather
+than at P177. The calibration stores K^m_cell per cell, default mode and frictionless
+(`nominal_block_limit_default`, `nominal_block_limit_frictionless`; calibration format 14;
+`block::nominal_limits`, `MarketElasticity::nominal_gain`); a run off the calibration's
+parameters measures it (`Limit::Nominal`, ADR 0596). Where the scan did not hold a block's scale
+and the map is unstable there, the scale 1 included, the anchored limits are an error naming the
+block and its radius, as a block with no stable scale is (ADR 0591). On the calibrated fixture
+three of four blocks are stable at P177 with their edges at 0.231 to 0.333, so kappa_m runs at
+0.116 (0.117 frictionless); in the factor-shares test world the three blocks are unstable at P177
+at any a_o below 1.35 times its J2-capped value and run at kappa_m 0.076, radius 0.991
+(`docs/research/anchored-nominal-gain-block-cap-2026-12-11.md`).
+On the CI pack (format 14, branch off main 891c80f, 2026-12-11) no block's scale of kappa_m is below 1
+in either mode, so kappa_m runs at P177.
 
 On the CI pack (main 518f34a, 2026-12-05; 13,400 cells) K_b is finite in 12,358 cells in the
 default mode and 11,041 frictionless; its smallest values are 0.026 and 0.027 (stock-flow) and

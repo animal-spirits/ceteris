@@ -4,15 +4,18 @@
 //! reply is one line `{"id":1,"result":...}` or `{"id":1,"error":{"code":C,"message":M}}`. A
 //! `table.read` result carries `bytes`, and that many raw bytes of the IPC stream follow the
 //! reply line. The server never touches a world, so reads cannot change a state hash.
+//! A connection has five seconds to send a request with a valid token. Until then, request
+//! lines are limited to 64 KiB (including the newline).
 //! `tick.subscribe` turns a connection into a stream of `{"event":"tick","tick":N}` lines, one per
 //! tick the owner of the server announces with `Server::publish`; the connection takes no
 //! further requests. The CLI's `serve` runs no world, so it announces nothing yet (tracked in
 //! #201).
 
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -25,6 +28,77 @@ const BAD_PARAMS: i64 = -32602;
 const DENIED: i64 = -32001;
 const READ_SCOPE: i64 = -32002;
 const NO_TABLE: i64 = -32003;
+const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_UNAUTHENTICATED_LINE: u64 = 64 * 1024;
+/// How often a waiting subscriber checks whether its client has gone.
+const SUBSCRIBER_POLL: Duration = Duration::from_millis(500);
+
+// Recompute the remaining budget for each socket operation: a fixed read timeout would
+// restart after every successful read, even if a client has yet to finish a single line.
+struct Connection {
+    socket: TcpStream,
+    auth_deadline: Option<Instant>,
+}
+
+impl Connection {
+    fn remaining(&self) -> io::Result<Option<Duration>> {
+        self.auth_deadline
+            .map(|deadline| {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                Ok(remaining)
+            })
+            .transpose()
+    }
+
+    /// Whether the client has closed its end. A subscribed connection takes no further
+    /// requests, so anything it sends is read and dropped.
+    fn closed(&mut self) -> io::Result<bool> {
+        self.socket.set_nonblocking(true)?;
+        let mut scratch = [0u8; 512];
+        let closed = match self.socket.read(&mut scratch) {
+            Ok(0) => Ok(true),
+            Ok(_) => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(false),
+            Err(e) => Err(e),
+        };
+        self.socket.set_nonblocking(false)?;
+        closed
+    }
+
+    fn authenticated(&mut self) -> io::Result<()> {
+        if self.auth_deadline.take().is_some() {
+            self.socket.set_read_timeout(None)?;
+            self.socket.set_write_timeout(None)?;
+        }
+        Ok(())
+    }
+}
+
+impl Read for Connection {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(remaining) = self.remaining()? {
+            self.socket.set_read_timeout(Some(remaining))?;
+        }
+        self.socket.read(buf)
+    }
+}
+
+impl Write for Connection {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if let Some(remaining) = self.remaining()? {
+            self.socket.set_write_timeout(Some(remaining))?;
+        }
+        self.socket.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.socket.flush()
+    }
+}
 
 /// Binds `addr`, which must be a loopback address.
 pub fn bind(addr: SocketAddr) -> io::Result<TcpListener> {
@@ -67,14 +141,26 @@ impl Server {
         self.ticks.1.notify_all();
     }
 
-    /// Writes each announced tick above `seen` to `out` until the write fails.
-    fn stream_ticks(&self, out: &mut impl Write, mut seen: Option<u64>) -> io::Result<()> {
-        let mut now = self.ticks.0.lock().unwrap();
+    /// Writes each announced tick above `seen` to `out` until the write fails or the client
+    /// closes the connection; between ticks the wait wakes every `SUBSCRIBER_POLL` to check.
+    fn stream_ticks(&self, out: &mut Connection, mut seen: Option<u64>) -> io::Result<()> {
         loop {
-            while *now == seen {
-                now = self.ticks.1.wait(now).unwrap();
+            {
+                let mut now = self.ticks.0.lock().unwrap();
+                while *now == seen {
+                    let (guard, wait) = self.ticks.1.wait_timeout(now, SUBSCRIBER_POLL).unwrap();
+                    now = guard;
+                    if wait.timed_out() && *now == seen {
+                        drop(now);
+                        if out.closed()? {
+                            return Ok(());
+                        }
+                        now = self.ticks.0.lock().unwrap();
+                    }
+                }
+                seen = *now;
             }
-            seen = *now;
+            // Written without the lock, so a slow client does not hold up `publish`.
             writeln!(out, "{}", json!({"event": "tick", "tick": seen}))?;
             out.flush()?;
         }
@@ -119,14 +205,8 @@ impl Server {
         }
     }
 
-    fn line(&self, line: &str) -> (Value, Option<Vec<u8>>) {
-        let Ok(req) = serde_json::from_str::<Value>(line) else {
-            return (error(Value::Null, BAD_PARAMS, "not JSON"), None);
-        };
-        let id = req["id"].clone();
-        if req["token"].as_str() != Some(self.token.as_str()) {
-            return (error(id, DENIED, "bad token"), None);
-        }
+    fn reply(&self, req: &Value) -> (Value, Option<Vec<u8>>) {
+        let id = &req["id"];
         let Some(method) = req["method"].as_str() else {
             return (error(id, BAD_PARAMS, "missing method"), None);
         };
@@ -139,33 +219,59 @@ impl Server {
 
     /// Answers the requests of one connection until it closes.
     pub fn serve(&self, stream: TcpStream) -> io::Result<()> {
-        let mut out = stream.try_clone()?;
-        for line in BufReader::new(stream).lines() {
-            let line = line?;
-            if serde_json::from_str::<Value>(&line).is_ok_and(|r| {
-                r["token"].as_str() == Some(self.token.as_str())
-                    && r["method"].as_str() == Some("tick.subscribe")
-            }) {
-                let seen = *self.ticks.0.lock().unwrap();
-                writeln!(
-                    out,
-                    "{}",
-                    json!({"id": serde_json::from_str::<Value>(&line)?["id"], "result": "subscribed"})
-                )?;
-                return self.stream_ticks(&mut out, seen);
+        self.serve_until(stream, Instant::now() + AUTH_TIMEOUT)
+    }
+
+    fn serve_until(&self, socket: TcpStream, auth_deadline: Instant) -> io::Result<()> {
+        let mut reader = BufReader::new(Connection {
+            socket,
+            auth_deadline: Some(auth_deadline),
+        });
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if reader.get_ref().auth_deadline.is_some() {
+                let n = reader
+                    .by_ref()
+                    .take(MAX_UNAUTHENTICATED_LINE)
+                    .read_line(&mut line)?;
+                // A line without a newline is a request ended by EOF, unless it hit the cap.
+                if n == 0 || (n as u64 == MAX_UNAUTHENTICATED_LINE && !line.ends_with('\n')) {
+                    return Ok(());
+                }
+                // Processing already buffered input must also respect the deadline.
+                reader.get_ref().remaining()?;
+            } else if reader.read_line(&mut line)? == 0 {
+                return Ok(());
             }
-            let (reply, bytes) = self.line(&line);
+
+            let out = reader.get_mut();
+            let (reply, bytes) = match serde_json::from_str::<Value>(&line) {
+                Err(_) => (error(&Value::Null, BAD_PARAMS, "not JSON"), None),
+                Ok(req) if req["token"].as_str() != Some(self.token.as_str()) => {
+                    (error(&req["id"], DENIED, "bad token"), None)
+                }
+                Ok(req) => {
+                    out.remaining()?;
+                    out.authenticated()?;
+                    if req["method"].as_str() == Some("tick.subscribe") {
+                        let seen = *self.ticks.0.lock().unwrap();
+                        writeln!(out, "{}", json!({"id": req["id"], "result": "subscribed"}))?;
+                        return self.stream_ticks(out, seen);
+                    }
+                    self.reply(&req)
+                }
+            };
             writeln!(out, "{reply}")?;
             if let Some(b) = bytes {
                 out.write_all(&b)?;
             }
             out.flush()?;
         }
-        Ok(())
     }
 }
 
-fn error(id: Value, code: i64, message: &str) -> Value {
+fn error(id: &Value, code: i64, message: &str) -> Value {
     json!({"id": id, "error": {"code": code, "message": message}})
 }
 
@@ -234,9 +340,97 @@ mod tests {
     }
 
     #[test]
+    fn a_subscriber_that_disconnects_ends_its_handler_without_a_tick() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        let server = Arc::new(Server::new("secret".into(), scenario(), PathBuf::new()));
+        let s = Arc::clone(&server);
+        let (done, finished) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let r = s.serve(socket);
+            done.send(r.is_ok()).unwrap();
+        });
+        writeln!(
+            client,
+            r#"{{"id":1,"token":"secret","method":"tick.subscribe"}}"#
+        )
+        .unwrap();
+        let mut reader = BufReader::new(client);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert!(line.contains("subscribed"));
+        drop(reader);
+        assert!(
+            finished
+                .recv_timeout(SUBSCRIBER_POLL * 10)
+                .expect("the handler ends once its client has gone")
+        );
+    }
+
+    #[test]
     fn non_loopback_bind_is_refused() {
         let e = bind("0.0.0.0:0".parse().unwrap()).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn invalid_token_and_partial_request_do_not_extend_deadline() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        let worker = thread::spawn(move || {
+            Server::new("secret".into(), scenario(), PathBuf::new())
+                .serve_until(socket, Instant::now() + Duration::from_secs(1))
+        });
+        let mut client = BufReader::new(client);
+        writeln!(client.get_mut(), r#"{{"id":1,"token":"wrong"}}"#).unwrap();
+        let mut line = String::new();
+        client.read_line(&mut line).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap()["error"]["code"],
+            DENIED
+        );
+        client.get_mut().write_all(b"{").unwrap();
+        assert_eq!(client.read_line(&mut line).unwrap(), 0);
+        assert!(matches!(
+            worker.join().unwrap().unwrap_err().kind(),
+            io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+        ));
+    }
+
+    #[test]
+    fn oversized_line_is_closed_without_a_reply() {
+        let dir = tempfile::tempdir().unwrap();
+        let (addr, _) = start(dir.path());
+        let mut client = TcpStream::connect(addr).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let line = vec![b' '; MAX_UNAUTHENTICATED_LINE as usize];
+        client.write_all(&line).unwrap();
+        assert_eq!(client.read(&mut [0]).unwrap(), 0);
+    }
+
+    #[test]
+    fn request_ended_by_eof_without_newline_gets_a_reply() {
+        let dir = tempfile::tempdir().unwrap();
+        let (addr, _) = start(dir.path());
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream
+            .write_all(br#"{"id":1,"token":"secret","method":"scenario.branches"}"#)
+            .unwrap();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["result"], json!(["main"]));
     }
 
     #[test]

@@ -2,20 +2,21 @@
 //! ADRs 0403 to 0407; `specs/money/SPEC.md`, P5a). Off unless `EconWorld::with_fx` set P184 and
 //! P185.
 //!
-//! e_c(t) = m_c(t-1) (1 + i*) / (1 + i_c + Gamma_c Q_c(t)), Q_c = q_c e_c(t-1) the financier's
-//! balance in numeraire value, m_c the anchoring expectation. Rates are monthly: the policy
+//! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i* + Gamma_c Q_c(t)), with e_c numeraire per unit of c,
+//! Q_c = q_c e_c(t-1) the financier's balance in numeraire value, m_c the anchoring expectation
+//! (ADR 0622: the financier's excess return on holding c is (1 + i_c) m_c / e_c - (1 + i*)). Rates are monthly: the policy
 //! rates of system 230 are annual and enter divided by 12; without monetary policy they are 0.
 
-use ceteris_core::ledger::Ledger;
+use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::currency::Currencies;
 use crate::monetary::Regime;
-use crate::world::{EconWorld, MINT, to_numeraire_wide};
+use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
 
 /// The rate that clears the financier's position `q` (numeraire value) given the expectation
 /// `expected` of next month's rate.
 pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
-    expected * (1.0 + i_star) / (1.0 + i_c + gamma_c * q)
+    expected * (1.0 + i_c) / (1.0 + i_star + gamma_c * q)
 }
 
 /// The anchoring expectation after observing rate `e`.
@@ -23,19 +24,70 @@ pub fn anchor(m: f64, e: f64, decay: f64) -> f64 {
     m + decay * (e - m)
 }
 
-/// Moves the whole balance of currency `c`'s financier to its mint (a peg's bank taking up the
-/// position at parity).
-fn absorb(cur: &Currencies, ledger: &mut Ledger, c: usize) {
-    let (fin, mint) = (cur.financier[c], cur.mint[c]);
-    let mut left = ledger.money_wide(fin);
+/// The most `i64` transfers a peg's [`trade`] makes for one balance: far past any position a run
+/// reaches (one transfer moves about 9.2e14 numeraire units), so a restored balance beyond it is
+/// refused rather than moved step by step.
+pub const MAX_ABSORB_STEPS: u128 = 1 << 12;
+
+/// Whether a peg's [`trade`] moves `balance` in at most [`MAX_ABSORB_STEPS`] transfers.
+pub fn absorbable(balance: i128) -> bool {
+    balance.unsigned_abs() <= MAX_ABSORB_STEPS * u128::from(i64::MAX.unsigned_abs())
+}
+
+/// Moves `amount` from `from` to `to` under `flow` in `i64` transfers; a negative amount moves
+/// the other way.
+fn move_wide(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i128) {
+    let mut left = amount;
     while left != 0 {
         let step = left.clamp(-i128::from(i64::MAX), i128::from(i64::MAX)) as i64;
         if step > 0 {
-            ledger.transfer(MINT, fin, mint, step);
+            ledger.transfer(flow, from, to, step);
         } else {
-            ledger.transfer(MINT, mint, fin, -step);
+            ledger.transfer(flow, to, from, -step);
         }
         left -= i128::from(step);
+    }
+}
+
+/// The numeraire value, in minor units, of `amount` minor units of a currency at `rate`; `None`
+/// where `amount` or its value is not [`absorbable`], so a trade at an extreme rate posts nothing.
+fn value_at(amount: i128, rate: f64) -> Option<i128> {
+    let value = (amount as f64 * rate).round();
+    // the cast saturates, and an f64 bound would round up past the budget, so the integer is
+    // checked
+    (absorbable(amount) && value.is_finite() && absorbable(value as i128)).then_some(value as i128)
+}
+
+/// Currency `c`'s bank takes `amount` of c from its financier for `value` of reserves (RFC 0454):
+/// c from the financier to the mint, and `value` from the bank's reserve account to the
+/// numeraire's financier, both under [`RESERVES`]. A negative amount is the bank selling c for
+/// reserves. `value` is [`value_at`] of `amount`, so both legs are absorbable.
+fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i128) {
+    move_wide(ledger, RESERVES, cur.financier[c], cur.mint[c], amount);
+    let numeraire = cur.financier[cur.numeraire as usize];
+    move_wide(ledger, RESERVES, cur.reserve[c], numeraire, value);
+}
+
+/// The most of c that `reserves` buy at `parity`, with its value: the integer value is at most
+/// the balance (the f64 quotient can round past it near 2^53), and none where no amount is
+/// absorbable.
+fn sellable(reserves: i128, parity: f64) -> Option<(i128, i128)> {
+    let avail = reserves.max(0);
+    let quotient = (avail as f64 / parity).floor();
+    if !(quotient.is_finite() && quotient >= 0.0) {
+        return None;
+    }
+    let mut sold = quotient as i128;
+    loop {
+        let value = value_at(sold, parity)?;
+        if value <= avail {
+            return Some((sold, value));
+        }
+        // the excess over the balance, in c, at least one unit
+        sold -= (((value - avail) as f64 / parity).ceil() as i128).max(1);
+        if sold < 0 {
+            return None;
+        }
     }
 }
 
@@ -64,21 +116,77 @@ pub fn step(w: &mut EconWorld) {
         if c as u32 == cur.numeraire {
             continue;
         }
-        let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c])) * cur.e[c];
         let regime = w.monetary.as_ref().map(|p| p.banks[bank].regime);
         let pegged = regime.and_then(|r| parity_of(r, &cur.of_country, &cur.e));
         let held = match (pegged, &mut w.monetary) {
-            (Some(_), Some(p)) => p.banks[bank].defend(q),
+            (Some(parity), Some(p)) => {
+                let position = w.ledger.money_wide(cur.financier[c]);
+                let reserves = w.ledger.money_wide(cur.reserve[c]);
+                let cost = value_at(position, parity);
+                // the f64 test can pass a cost the integer balance does not hold (both round to
+                // one f64), and a cost past the transfer budget cannot be paid at all
+                let pressure = match cost {
+                    Some(cost) if cost <= reserves => to_numeraire_wide(cost),
+                    _ => f64::INFINITY,
+                };
+                if p.banks[bank].defend(pressure, to_numeraire_wide(reserves)) {
+                    let cost = cost.expect("a defended cost is absorbable");
+                    trade(cur, &mut w.ledger, c, position, cost);
+                    true
+                } else {
+                    // the bank sells what is left before it floats, within its reserves
+                    if let Some((sold, value)) = sellable(reserves, parity) {
+                        trade(cur, &mut w.ledger, c, sold, value);
+                    }
+                    false
+                }
+            }
             _ => false,
         };
         let e = if held {
-            absorb(cur, &mut w.ledger, c);
             pegged.expect("held implies a peg")
         } else {
+            let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c])) * cur.e[c];
             let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
             rate(cur.m[c], i_star, i_c, fx.gamma[c], q)
         };
         cur.m[c] = anchor(cur.m[c], e, fx.decay);
         cur.e[c] = e;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_past_the_transfer_budget_is_none() {
+        assert_eq!(value_at(-2_000, 1.5), Some(-3_000));
+        // a restored parity of 1e20 on a position of -2e18 (#1203 review)
+        assert_eq!(value_at(-2_000_000_000_000_000_000, 1e20), None);
+        assert_eq!(value_at(1, f64::INFINITY), None);
+        assert_eq!(value_at(1, f64::NAN), None);
+        let budget = MAX_ABSORB_STEPS as i128 * i128::from(i64::MAX);
+        assert_eq!(value_at(budget + 1, 1.0), None);
+        // the budget itself rounds up to 2^75 in f64, one transfer past it (#1205 review)
+        assert_eq!(value_at(budget, 1.0), None);
+        assert!(value_at(budget / 2, 1.0).is_some());
+    }
+
+    #[test]
+    fn what_is_sold_never_costs_more_than_the_reserves() {
+        // near 2^53 the f64 quotient rounds past the balance
+        let reserves: i128 = 9_007_199_254_740_995;
+        for parity in [1.0, 0.999_999_999_9, 1.000_000_000_1, 0.3, 7.0] {
+            let (sold, value) = sellable(reserves, parity).expect("absorbable");
+            assert!(value <= reserves && value == value_at(sold, parity).unwrap());
+            // within a few units of all of it
+            assert!(
+                reserves - value <= 4 * parity.ceil() as i128,
+                "{parity}: {value}"
+            );
+        }
+        assert_eq!(sellable(-5, 1.0), Some((0, 0)));
+        assert_eq!(sellable(1, 0.0), None);
     }
 }

@@ -16,7 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    drift, factors, foreign, goods, icio, people, price_level, shocks, tariffs, transfers,
+    currencies, drift, factors, foreign, goods, icio, people, price_level, shocks, tariffs,
+    transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -33,7 +34,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 9] = [
+pub const TABLES: [&str; 10] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -43,6 +44,7 @@ pub const TABLES: [&str; 9] = [
     "gateways.arrow",
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
+    currencies::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -313,6 +315,7 @@ fn goods_columns(
 pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, String> {
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let geo = read_geography(pack)?;
+    let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len())?;
     let country = geo.country.clone();
     let admin0 = cache.join(ADMIN0);
 
@@ -320,19 +323,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     let obs = load_observed(cache, &admin0)?;
     let countries: Vec<(String, String)> = codes.iter().cloned().zip(sovereign).collect();
     let labour = people::country_labour(&countries, &obs, &iso)?;
-    let mut owner = CellOwner::read(&pack.join("cells.arrow"))?;
     let raw = province_population(
         &mut geotiff::open(&cache.join(WORLDPOP))?,
         &mut owner,
         BLOCK_ROWS,
     )?;
-    if raw.len() != country.len() {
-        return Err(format!(
-            "cells.arrow names {} provinces, provinces.arrow has {}",
-            raw.len(),
-            country.len()
-        ));
-    }
     let mut worldpop: BTreeMap<String, f64> = BTreeMap::new();
     for (c, p) in country.iter().zip(&raw) {
         *worldpop.entry(c.clone()).or_insert(0.0) += p;
@@ -493,6 +488,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         gateways_t,
         home_shares_t,
         shocks_t,
+        currencies_t,
     ] = TABLES;
     let supply_shocks = shocks::shocks(cache)?;
     let tables = vec![
@@ -513,6 +509,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             icio::home_share_columns(&codes, &home_use(&cache.join(icio::ICIO), YEAR)?, &iso)?,
         )?,
         write(out, shocks_t, shocks::columns(&supply_shocks.shocks))?,
+        write(
+            out,
+            currencies_t,
+            currencies::columns(&codes, &currencies::parse(currencies::CONFIG)?)?,
+        )?,
     ];
     Ok(BuildReport {
         tables,

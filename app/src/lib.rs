@@ -8,6 +8,7 @@ pub mod camera;
 pub mod chunks;
 pub mod clock;
 pub mod commands;
+pub mod comparison;
 pub mod credits;
 pub mod diffmap;
 pub mod econ;

@@ -8,8 +8,11 @@ use crate::hlw::{HlwParams, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D01;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D11;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
+const SHOCK_TAG: u32 = 0x3A6E_6D03;
+/// P210: half-life in months of a policy-rate shock (ADR 0619).
+pub const SHOCK_HALF_LIFE: f64 = 3.0;
 const NO_BREAK: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,28 +59,26 @@ pub enum Regime {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CentralBank {
     pub regime: Regime,
-    pub reserves: f64,
     pub short_term_external_debt: f64,
 }
 
 impl CentralBank {
-    /// Reserve cover `R / short-term external debt`.
-    pub fn cover(&self) -> f64 {
-        self.reserves / self.short_term_external_debt
+    /// Reserve cover `R / short-term external debt`, with `reserves` read from the bank's
+    /// reserve account (RFC 0454).
+    pub fn cover(&self, reserves: f64) -> f64 {
+        reserves / self.short_term_external_debt
     }
 
-    /// Sell reserves against `pressure` of currency outflow. A peg holds while reserves cover it;
-    /// otherwise reserves go to zero and the bank floats on its fallback rule. Returns whether
-    /// the peg held.
-    pub fn defend(&mut self, pressure: f64) -> bool {
+    /// Whether `reserves` cover `pressure` of currency outflow, both in numeraire value. A peg
+    /// that is not covered floats on its fallback rule; selling what is left is the caller's,
+    /// on the ledger. A bank that does not peg always holds.
+    pub fn defend(&mut self, pressure: f64, reserves: f64) -> bool {
         let Regime::HardPeg { fallback, .. } = self.regime else {
             return true;
         };
-        if self.reserves >= pressure {
-            self.reserves -= pressure;
+        if reserves >= pressure {
             true
         } else {
-            self.reserves = 0.0;
             self.regime = Regime::Float(fallback);
             false
         }
@@ -137,6 +138,30 @@ pub struct Policy {
     pub hazards: Option<RegimeHazards>,
     /// Step index of each bank's last peg break, `u32::MAX` if none; empty when hazards are off.
     pub peg_break_month: Vec<u32>,
+    /// A policy-rate shock in force (ADR 0619), `None` when none was edited in.
+    pub shock: Option<RateShock>,
+}
+
+/// A policy-rate shock (ADR 0619): `size` added to `country`'s rate at the first step after
+/// `start`, decaying with half-life [`SHOCK_HALF_LIFE`] months; every bank that takes that
+/// country's rate (pegs and followers anchored on it) takes the shocked rate. The rule's own
+/// feedback stays in the path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RateShock {
+    /// The shocked country.
+    pub country: usize,
+    /// Annual rate, 0.01 for 100 bp (P209).
+    pub size: f64,
+    /// `Policy::months` when the shock was edited in.
+    pub start: u32,
+}
+
+impl RateShock {
+    /// The term added at step `months` (before its increment): `size` at the first step after the
+    /// edit, halving every [`SHOCK_HALF_LIFE`] steps.
+    pub fn term(&self, months: u32) -> f64 {
+        self.size * libm::exp2(-f64::from(months - self.start) / SHOCK_HALF_LIFE)
+    }
 }
 
 /// Monthly regime switching between a hard peg and a free float (ADR 0242 D4). Banks sit in the
@@ -153,7 +178,6 @@ impl Policy {
     pub fn floating(n_countries: usize, rule: Rule) -> Self {
         let bank = CentralBank {
             regime: Regime::Float(rule),
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         Self {
@@ -167,7 +191,18 @@ impl Policy {
             year_level: Vec::new(),
             hazards: None,
             peg_break_month: Vec::new(),
+            shock: None,
         }
+    }
+
+    /// Adds a policy-rate shock of `size` to `country`'s rate from the next step on, replacing
+    /// any shock in force.
+    pub fn shock(&mut self, country: usize, size: f64) {
+        self.shock = Some(RateShock {
+            country,
+            size,
+            start: self.months,
+        });
     }
 
     /// Switches the monthly regime hazards on.
@@ -180,14 +215,16 @@ impl Policy {
     /// One month of regime hazards after [`Policy::step`], with `u[c]` the uniform draw of country
     /// c. Covariates are inflation over the last year (not 24 months), reserve cover and a peg
     /// break within 24 months; log income and the anchor trade share enter as zero until the pack
-    /// supplies them. Does nothing before the baseline step.
-    pub fn switch_regimes(&mut self, u: &[f64]) {
+    /// supplies them. `reserves[c]` is country c's bank's reserves in numeraire value. Does
+    /// nothing before the baseline step.
+    pub fn switch_regimes(&mut self, u: &[f64], reserves: &[f64]) {
         let Some(h) = self.hazards else {
             return;
         };
         if self.level.is_empty() || self.year_level.is_empty() {
             return;
         }
+        assert_eq!(u.len(), reserves.len());
         for (c, &u) in u.iter().enumerate() {
             let bank = self.banks[c];
             let from = match bank.regime {
@@ -198,7 +235,7 @@ impl Policy {
             let broke = self.peg_break_month[c];
             let cov = Covariates {
                 inflation_24m: libm::log(self.level[c] / self.year_level[c]),
-                reserve_cover: bank.cover(),
+                reserve_cover: bank.cover(reserves[c]),
                 recent_peg_break: f64::from(broke != NO_BREAK && self.months - broke < 24),
                 log_income: 0.0,
                 anchor_trade_share: 0.0,
@@ -263,6 +300,23 @@ impl Policy {
             .map(|c| libm::log(employment[c] / self.base_employment[c]))
             .collect();
         self.rates = policy_rates(&self.banks, &pi, &y_gap, &vec![0.0; n]);
+        if let Some(shock) = self.shock {
+            let term = shock.term(self.months);
+            // the shock moves the source's rule, so it stays at or above that rule's lower bound
+            let floor = match self.banks[shock.country].regime {
+                Regime::Float(rule) => rule.lower_bound,
+                _ => f64::NEG_INFINITY,
+            };
+            for (c, (rate, bank)) in self.rates.iter_mut().zip(&self.banks).enumerate() {
+                let source = match bank.regime {
+                    Regime::Float(_) => c,
+                    Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => anchor,
+                };
+                if source == shock.country {
+                    *rate = (*rate + term).max(floor);
+                }
+            }
+        }
         self.purchases = (0..n)
             .map(|c| match self.banks[c].regime {
                 Regime::Float(rule) => rule.purchases(pi[c], y_gap[c]),
@@ -305,7 +359,7 @@ impl Policy {
             bank.extend([kind, anchor as f64, premium]);
             bank.extend(active);
             bank.extend(fallback);
-            bank.extend([b.reserves, b.short_term_external_debt]);
+            bank.push(b.short_term_external_debt);
         }
         e.f64s(&bank);
         e.f64s(&self.rates);
@@ -322,6 +376,11 @@ impl Policy {
             e.f64s(&v);
             e.u32s(&self.peg_break_month);
         }
+        if let Some(k) = &self.shock {
+            e.u32(SHOCK_TAG);
+            e.f64s(&[k.country as f64, k.size]);
+            e.u32(k.start);
+        }
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -337,7 +396,7 @@ impl Policy {
             lower_bound: s[4],
         };
         let banks = bank
-            .as_chunks::<15>()
+            .as_chunks::<14>()
             .0
             .iter()
             .map(|b| CentralBank {
@@ -352,8 +411,7 @@ impl Policy {
                         anchor: b[1] as usize,
                     },
                 },
-                reserves: b[13],
-                short_term_external_debt: b[14],
+                short_term_external_debt: b[13],
             })
             .collect();
         let rates = d.f64s()?;
@@ -387,6 +445,19 @@ impl Policy {
             };
             (Some(h), d.u32s()?)
         };
+        let shock = if d.peek_count() != Ok(SHOCK_TAG as usize) {
+            None
+        } else {
+            if d.u32()? != SHOCK_TAG {
+                return Err(DecodeError("monetary shock tag".into()));
+            }
+            let v = d.f64s()?;
+            Some(RateShock {
+                country: v[0] as usize,
+                size: v[1],
+                start: d.u32()?,
+            })
+        };
         Ok(Self {
             banks,
             rates,
@@ -398,6 +469,7 @@ impl Policy {
             year_level,
             hazards,
             peg_break_month,
+            shock,
         })
     }
 }
@@ -436,23 +508,20 @@ mod tests {
     }
 
     #[test]
-    fn peg_defends_with_reserves_until_cover_runs_out() {
+    fn peg_defends_while_reserves_cover_the_pressure() {
         let mut peg = CentralBank {
             regime: Regime::HardPeg {
                 anchor: 0,
                 fallback: rule(),
                 defence_premium: 0.5,
             },
-            reserves: 100.0,
             short_term_external_debt: 80.0,
         };
-        for _ in 0..4 {
-            assert!(peg.defend(20.0));
-            assert!(matches!(peg.regime, Regime::HardPeg { .. }));
-        }
-        assert_eq!(peg.cover(), 0.25);
-        assert!(!peg.defend(30.0));
-        assert_eq!(peg.reserves, 0.0);
+        assert_eq!(peg.cover(20.0), 0.25);
+        assert!(peg.defend(20.0, 20.0));
+        assert!(peg.defend(-5.0, 0.0), "an inflow is always met");
+        assert!(matches!(peg.regime, Regime::HardPeg { .. }));
+        assert!(!peg.defend(30.0, 20.0));
         assert_eq!(peg.regime, Regime::Float(rule()));
     }
 
@@ -460,7 +529,6 @@ mod tests {
     fn defended_peg_pays_a_premium_over_the_anchor() {
         let anchor = CentralBank {
             regime: Regime::Float(rule()),
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         let peg = CentralBank {
@@ -469,7 +537,6 @@ mod tests {
                 fallback: rule(),
                 defence_premium: 0.5,
             },
-            reserves: 10.0,
             short_term_external_debt: 5.0,
         };
         let i = policy_rates(&[anchor, peg], &[0.02, 0.0], &[0.0, 0.0], &[0.0, 0.1]);
@@ -480,12 +547,10 @@ mod tests {
     fn union_members_share_one_rate() {
         let ecb = CentralBank {
             regime: Regime::Float(rule()),
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         let member = CentralBank {
             regime: Regime::Follower { anchor: 0 },
-            reserves: 0.0,
             short_term_external_debt: 1.0,
         };
         let i = policy_rates(
@@ -496,5 +561,60 @@ mod tests {
         );
         assert_eq!(i[0], i[1]);
         assert_eq!(i[0], i[2]);
+    }
+
+    /// Countries 0 and 2 float, 1 follows 0. A shock to 0 adds P209 at the first step after the
+    /// edit and halves every P210 months, reaches the follower and leaves country 2 alone.
+    #[test]
+    fn a_rate_shock_decays_with_its_half_life_and_reaches_followers() {
+        let run = |shocked: bool| {
+            let mut p = Policy::floating(3, rule());
+            p.banks[1].regime = Regime::Follower { anchor: 0 };
+            let (level, jobs) = (vec![1.0; 3], vec![1.0; 3]);
+            p.step(&level, &jobs);
+            if shocked {
+                p.shock(0, 0.01);
+            }
+            (0..7)
+                .map(|_| {
+                    p.step(&level, &jobs);
+                    p.rates.clone()
+                })
+                .collect::<Vec<_>>()
+        };
+        let (base, hit) = (run(false), run(true));
+        for (h, (b, s)) in base.iter().zip(&hit).enumerate() {
+            let want = 0.01 * libm::exp2(-(h as f64) / SHOCK_HALF_LIFE);
+            assert!((s[0] - b[0] - want).abs() < 1e-15, "h {h}");
+            assert_eq!(s[1], s[0]);
+            assert_eq!(s[2], b[2]);
+        }
+        assert!((hit[3][0] - base[3][0] - 0.005).abs() < 1e-15);
+    }
+
+    #[test]
+    fn a_cut_shock_stops_at_the_rule_lower_bound() {
+        let mut p = Policy::floating(2, rule());
+        p.step(&[1.0; 2], &[1.0; 2]);
+        let base = p.rates[0];
+        p.shock(0, -(base + 1.0));
+        p.step(&[1.0; 2], &[1.0; 2]);
+        assert_eq!(p.rates[0], rule().lower_bound);
+    }
+
+    #[test]
+    fn a_rate_shock_survives_a_snapshot() {
+        let mut p = Policy::floating(2, rule());
+        p.step(&[1.0; 2], &[1.0; 2]);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let plain = e.into_bytes();
+        p.shock(1, 0.01);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let bytes = e.into_bytes();
+        let back = Policy::decode(&mut Decoder::new(&bytes)).unwrap();
+        assert_eq!(back, p);
+        assert_eq!(&bytes[..plain.len()], &plain[..]);
     }
 }

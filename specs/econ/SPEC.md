@@ -74,7 +74,7 @@ licences in `sources.toml`, byte-identical rebuilds, `tests/golden/p2-pack.txt`)
 | `gateways.arrow` | about 600 | node, country, kind (port, airport, land crossing), mass (share of the country's trade throughput, ADR 0092) | P1 graph, BACI 2000 trade by country |
 | `econ_home_shares.arrow` | countries x 7 traded goods | country, good, home_share (ICIO 2000 domestic-origin use over total use, intermediate plus final demand without DPABR), absorption (total use, million USD), icio (an ICIO economy; outside ICIO the share and absorption are NaN, as is the share of a good an ICIO economy does not use) | ICIO 2000 (ADR 0092) |
 | `econ_supply_shocks.arrow` | 4 (the stored goods 0, 1, 2, 5) | good, sigma (P189, per tick: sqrt(12) times sd\_annual), sd\_annual (standard deviation of ln(x / line), the line the least-squares line of world production in levels on the year, n - 2 degrees of freedom), source (`sources.toml` id), series (what was measured), first\_year and last\_year (the source's first year, 1961 at the earliest, and 1999: goods 0 and 5 from 1961, goods 1 and 2 from 1980); every year of the window, and for good 0 every year 1961 to 2006 of the report's literature check, must hold a positive value or the build stops (ADRs 0546 to 0548, 0557, 0558) | good 0: FAOSTAT QCL world production of wheat (15), rice, paddy (27), maize (56) and soybeans (236), tonnes at 334, 280, 356 and 335 kcal per 100 g summed (ADR 0556); good 1: EIA world crude oil including lease condensate plus dry natural gas production, MTOE summed; good 2: EIA world coal production, MTOE; good 5: USGS DS140 world production of aluminum, copper, iron and steel, lead, nickel and zinc, summed at 2000 unit values in current dollars per metric ton |
-| `econ_currencies.arrow` | one per (country, currency period) | country code, ISO 4217 currency code, from and to dates (ADR 0525); the currency layer reads the row in use on 2000-01-01 (ADR 0526) | `config/currencies.toml`: ISO 4217 current and historic lists (SIX), ECB, BCEAO, BEAC and ECCB union records |
+| `econ_currencies.arrow` | one per (country, currency period) | country code, ISO 4217 currency code, from (first day in use) and to (first day no longer in use, null while open) as ISO 8601 dates, null from where the period starts before 2000; each country's periods are contiguous and in time order (ADR 0525); the currency layer reads the row in use on 2000-01-01 (ADR 0526) | `config/currencies.toml`: ISO 4217 current and historic lists (SIX), ECB, BCEAO, BEAC and ECCB union records |
 
 **Goods count.** The rows of `econ_goods.arrow` are the world's goods (`Goods`, trade SPEC):
 every per-good column, the IO table's width and every goods-indexed array follow its row count.
@@ -496,10 +496,12 @@ Status (#1018 code): the traded step implements the rule (`systems::traded_outpu
 `cap_output` and in E1's local caps). E1's labour cap (`input_output`, ADR 0266) and the short-input
 bits that set order plans count only inputs with phi = 1: past an input with phi < 1 output still
 rises (1 - phi) per unit of capacity, so that input caps no labour, and E2 cuts output at it. The
-local chain stays Leontief under S24, a tracked shortcut (#1024), so local inputs bind fully until
-it lands; electricity is rated critical everywhere and loses nothing by it. The Leontief invariant
-reads `min(coef_k Y, M_k)` for traded inputs under S24. Inputs without weights refuse S24 at load;
-S24 enters the static digest and snapshots only where the inputs carry weights.
+local chain (`local::Province`, #1024) carries both floors per user and good: the level floor s'
+sets the user's output and its deficits through other inputs, the stock floor s its own draw, so a
+user that a partly binding local input leaves short runs on and uses that input down to its stock
+and fill; with every phi 1 the two floors agree and the chain is the Leontief one bit for bit. The
+Leontief invariant reads `min(coef_k Y, M_k)` for every input under S24. Inputs without weights
+refuse S24 at load; S24 enters the static digest and snapshots only where the inputs carry weights.
 
 sigma_FL = 1 uses the Cobb-Douglas limit VA = A VA0 (L/L0)^s_L. Traded inputs M_k come from the
 enterprise's input stock, bought at earlier ticks and delivered after transit; a shortfall caps Y
@@ -1030,7 +1032,8 @@ N. g_cg and s_cg are the shares of all final demand, absorption income + D_c, so
 spent by the three; calibrated in stage 4 (`PiglWeights::gov`, `inv`), else the data's parts over
 the country's final demand. The government and investment goods are consumed on arrival like the
 households': in P2 they are demand only (the fiscal and capital blocks, 9.6 and 7.4, replace the
-fixed shares; the accelerator of ADR 0099 waits for P4, ADR 0306). Without the split h_c = 1 exactly and nothing changes
+fixed shares; with capital on, pops keep the investment share s_cg M unspent as saving and the
+enterprises buy the pipeline's goods with their input orders, ADR 0615; the accelerator of ADR 0099 waits for P4, ADR 0306). Without the split h_c = 1 exactly and nothing changes
 (`households_only_keeps_the_fixture`); at the data state the three buy the final demand shares
 (`three_demanders_spend_the_final_demand_shares_at_the_data_state`, 1e-10) and leave the money
 stock unchanged (`money_stock_unchanged_by_three_demanders`).
@@ -1511,12 +1514,14 @@ profits (national ownership, Income) and rebate (market cash flow is zero at a f
 spending, so income is iterated to a fixed point (relative 1e-15) inside each evaluation; the
 world price index over consumer prices (q_d for traded goods, 2000 final demand weights) equals
 1, in place of the equation of the active market with the largest base output value (households
-paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy) from the root at
+paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy; steps capped at 0.3
+and backtracked by a nonmonotone Armijo test on the residual's 2-norm, memory 10, ADR 0599) from the root at
 the natural rate (employment N, households paid w N, no floor: `Model::at_natural_rate`), itself
 solved from the data state (ln p = 0 for traded origins, ln p_c for
 local goods: the reference reads p_c as the base price of local goods, and inverts PIGL at those
 prices; ADR 0098), Anderson-accelerated tatonnement as a
-fallback (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
+fallback (an accelerated iterate whose step is larger in the max-norm than the plain step it
+replaced is dropped for that step; ADR 0631) (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
 counterfactual that differs from a solved economy only in its border crossings (the border
 multiplier shock) is solved by natural-parameter continuation from that economy's root
 (`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADR 0565): k and inv_loss of

@@ -268,12 +268,12 @@ fn validate(y: &[f64], regressors: &Regressors) -> Result<(), PpmlError> {
 /// none has a fixed effect at minus infinity (perfect prediction of zeros), so its rows carry no
 /// information; dropping one can empty another, hence the loop.
 fn active(y: &[f64], exporter: &[usize], importer: &[usize]) -> Vec<bool> {
-    let ne = exporter.iter().max().map_or(0, |m| m + 1);
-    let ni = importer.iter().max().map_or(0, |m| m + 1);
+    // totals per distinct group, so their size follows the groups present, not the codes
+    let ((exporter, ne), (importer, ni)) = (codes(exporter), codes(importer));
     let mut keep = vec![true; y.len()];
     loop {
-        let out = bincount_kept(exporter, y, &keep, ne);
-        let inn = bincount_kept(importer, y, &keep, ni);
+        let out = bincount_kept(&exporter, y, &keep, ne);
+        let inn = bincount_kept(&importer, y, &keep, ni);
         let now: Vec<bool> = (0..y.len())
             .map(|i| keep[i] && out[exporter[i]] > 0.0 && inn[importer[i]] > 0.0)
             .collect();
@@ -463,6 +463,93 @@ fn robust(
         se: (0..k).map(|i| cov[(i, i)].sqrt()).collect(),
         separation,
         pseudo_r2: pseudo_r2(&y, &mu),
+    })
+}
+
+/// Whether one regressor of a PPML with exporter and importer effects is identified by the flows
+/// a double carries (#1211): see [`identification`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Identification {
+    /// Observations left once unresolved flows count as zero and separated rows are dropped.
+    pub pairs: usize,
+    pub exporters: usize,
+    pub importers: usize,
+    /// Share of the total flow those observations carry.
+    pub share: f64,
+    /// Norm of the regressor's residual on the fixed effects and the other regressors over those
+    /// observations, relative to its norm about its mean there (0 where no observation is left).
+    pub residual: f64,
+    /// `residual` above `pairs` times machine epsilon, numpy's `matrix_rank` tolerance.
+    pub identified: bool,
+}
+
+/// Identification of regressor `which` in [`fit_robust`]'s regression on `flows`, read at the
+/// resolution of the sum: a flow `v` with `total + v == total` in IEEE 754 double arithmetic
+/// changes no total the flows enter and counts as zero. Rows separated by those zeros (Correia,
+/// Guimaraes and Zylkin 2019) are dropped, and the regressor is identified when its residual on
+/// the exporter and importer effects and the other regressors over the rows left is not zero to
+/// rank tolerance.
+pub fn identification(
+    flows: &[f64],
+    exporter: &[usize],
+    importer: &[usize],
+    regressors: &Regressors,
+    which: usize,
+) -> Result<Identification, PpmlError> {
+    validate(flows, regressors)?;
+    if exporter.len() != flows.len() || importer.len() != flows.len() || which >= regressors.len() {
+        return Err(invalid(
+            "exporter, importer, flows or regressor out of shape",
+        ));
+    }
+    let total = pairwise_sum(flows);
+    let y: Vec<f64> = flows
+        .iter()
+        .map(|&v| if total + v == total { 0.0 } else { v })
+        .collect();
+    let keep = active(&y, exporter, importer);
+    let pairs = count(&keep);
+    let (exp, imp) = (select(exporter, &keep), select(importer, &keep));
+    let groups = [codes(&exp), codes(&imp)];
+    let (exporters, importers) = (groups[0].1, groups[1].1);
+    let share = pairwise_sum(&select(&y, &keep)) / total;
+    let unidentified = Identification {
+        pairs,
+        exporters,
+        importers,
+        share,
+        residual: 0.0,
+        identified: false,
+    };
+    if pairs == 0 {
+        return Ok(unidentified);
+    }
+    let col = select(regressors[which].1, &keep);
+    let m = mean(&col);
+    let size = col.iter().map(|c| (c - m) * (c - m)).sum::<f64>().sqrt();
+    if size == 0.0 {
+        return Ok(unidentified);
+    }
+    let cols: Vec<Vec<f64>> = regressors.iter().map(|(_, r)| select(r, &keep)).collect();
+    let mut cols = demean(&cols, &vec![1.0; pairs], &groups)?;
+    let target = cols.remove(which);
+    let fitted = if cols.is_empty() {
+        vec![0.0; pairs]
+    } else {
+        let beta = lstsq(&cols, &target).map_err(PpmlError::NoConvergence)?;
+        matvec(&cols, &beta, pairs)
+    };
+    let rest = target
+        .iter()
+        .zip(&fitted)
+        .map(|(t, f)| (t - f) * (t - f))
+        .sum::<f64>()
+        .sqrt();
+    let residual = rest / size;
+    Ok(Identification {
+        residual,
+        identified: residual > pairs as f64 * f64::EPSILON,
+        ..unidentified
     })
 }
 
@@ -702,6 +789,14 @@ fn two_way(
         if size == 0 {
             continue;
         }
+        // a component's Schur complement is square: past the cell budget the caller's
+        // projections take over
+        if size
+            .checked_mul(size)
+            .is_none_or(|cells| cells > TWO_WAY_CELLS)
+        {
+            return None;
+        }
         for (i, &c) in list[1..].iter().enumerate() {
             local[c] = i;
         }
@@ -774,7 +869,7 @@ fn demean(
     groups: &[(Vec<usize>, usize)],
 ) -> Result<Vec<Vec<f64>>, PpmlError> {
     let mut v = match groups {
-        [(a, na), (b, nb)] if na * nb <= TWO_WAY_CELLS => {
+        [(a, na), (b, nb)] if na.checked_mul(*nb).is_some_and(|c| c <= TWO_WAY_CELLS) => {
             two_way(v, w, a, b, *na, *nb).unwrap_or_else(|| v.to_vec())
         }
         _ => v.to_vec(),
@@ -955,4 +1050,87 @@ pub fn class_tariff_fit(
         &regressors,
         clustered.then_some(cluster.as_slice()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn separation_is_sized_by_the_groups_present() {
+        let keep = active(&[1.0, 1.0, 0.0], &[0, 1 << 40, 7], &[0, 1, usize::MAX]);
+        assert_eq!(keep, [true, true, false]);
+    }
+
+    #[test]
+    fn a_component_past_the_cell_budget_is_left_to_the_projections() {
+        let nb = 2002;
+        let (a, b): (Vec<usize>, Vec<usize>) = (vec![0; nb], (0..nb).collect());
+        let (w, v) = (vec![1.0; nb], vec![vec![1.0; nb]]);
+        assert!((nb - 1) * (nb - 1) > TWO_WAY_CELLS && nb <= TWO_WAY_CELLS);
+        assert!(two_way(&v, &w, &a, &b, 1, nb).is_none());
+        // a small one is still solved directly
+        assert!(two_way(&v, &w, &a[..3], &b[..3], 1, 3).is_some());
+    }
+
+    /// Ordered pairs of `n` countries, their ln distance on a line and the flows of gravity with
+    /// distance elasticity -1 between countries of size 1 to `n`.
+    fn line(n: usize) -> (Vec<usize>, Vec<usize>, Vec<f64>, Vec<f64>) {
+        let (mut e, mut i, mut d, mut y) = (vec![], vec![], vec![], vec![]);
+        for a in 0..n {
+            for b in (0..n).filter(|&b| b != a) {
+                let dist = 1.0 + (a as f64 - b as f64).abs() + 0.3 * ((a * b) % 3) as f64;
+                e.push(a);
+                i.push(b);
+                d.push(dist.ln());
+                y.push((a + 1) as f64 * (b + 1) as f64 / dist);
+            }
+        }
+        (e, i, d, y)
+    }
+
+    #[test]
+    fn distance_is_identified_on_resolved_gravity() {
+        let (e, i, d, y) = line(6);
+        let r = identification(&y, &e, &i, &[("ln_distw", &d)], 0).unwrap();
+        assert_eq!((r.pairs, r.exporters, r.importers), (30, 6, 6));
+        assert_eq!(r.share, 1.0);
+        assert!(r.identified && r.residual > 0.1, "{r:?}");
+    }
+
+    #[test]
+    fn flows_below_the_sums_resolution_identify_nothing() {
+        let (e, i, d, mut y) = line(6);
+        // one exporter's flows to two importers resolve; every other pair is dust the total cannot
+        // carry, which the coefficient would otherwise rest on (#1211)
+        for (k, v) in y.iter_mut().enumerate() {
+            *v = match (e[k], i[k]) {
+                (0, 1) => 2e6,
+                (0, 2) => 6e5,
+                _ => 1e-12 * (1.0 + k as f64),
+            };
+        }
+        let r = identification(&y, &e, &i, &[("ln_distw", &d)], 0).unwrap();
+        assert_eq!((r.pairs, r.exporters, r.importers), (2, 1, 2));
+        assert_eq!(r.share, 1.0);
+        assert!(!r.identified && r.residual <= 2.0 * f64::EPSILON, "{r:?}");
+        // the same dust at a scale the total carries identifies the coefficient again
+        let big: Vec<f64> = y
+            .iter()
+            .map(|&v| if v < 1.0 { v * 1e15 } else { v })
+            .collect();
+        assert!(
+            identification(&big, &e, &i, &[("ln_distw", &d)], 0)
+                .unwrap()
+                .identified
+        );
+    }
+
+    #[test]
+    fn a_regressor_collinear_with_the_others_is_not_identified() {
+        let (e, i, d, y) = line(5);
+        let twice: Vec<f64> = d.iter().map(|v| 2.0 * v + 1.0).collect();
+        let r = identification(&y, &e, &i, &[("a", &d), ("b", &twice)], 0).unwrap();
+        assert!(!r.identified, "{r:?}");
+    }
 }

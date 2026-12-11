@@ -3,8 +3,9 @@
 //! Pure state; the fetch and build back end (#228) feeds `Source::state` and `Setup::free`.
 
 use std::fmt::Write as _;
-use std::io;
-use std::path::Path;
+use std::io::{self, Read, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
 
@@ -129,6 +130,16 @@ impl Setup {
                 .all(|s| s.state == State::Verified)
     }
 
+    /// The most bytes a file picked by hand can have: the largest manual source still to fetch.
+    pub fn manual_limit(&self) -> u64 {
+        self.sources
+            .iter()
+            .filter(|s| s.manual.is_some() && s.state != State::Verified)
+            .map(|s| s.bytes)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Accepts a file the person downloaded by hand: it must match a manual source's pin. A wrong
     /// file is refused with the names and sizes still expected; the file is not touched.
     pub fn accept(&mut self, digest: &str, bytes: u64) -> Result<String, String> {
@@ -161,9 +172,9 @@ impl Setup {
     /// the cache lives. `found` is the format of the pack on disk, if there is one.
     pub fn load(root: &Path, found: Option<String>) -> Result<Self, String> {
         use ceteris_pack::fetch::{self, Status};
-        let cache = root.join(fetch::CACHE_DIR);
-        std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+        let cache = fetch::workspace_cache(root)?;
         let rows = ceteris_pack::setup::plan(root, &cache)?;
+        std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
         let sources = rows
             .into_iter()
             .map(|r| {
@@ -201,6 +212,62 @@ impl Setup {
             rebuild_secs: 540,
         })
     }
+}
+
+/// Copies the file the person picked into a new private file in `cache`, hashing the bytes on
+/// the way, and returns that copy, its SHA-256 (lower-case hex) and its length. What is checked
+/// and what is then placed in the cache are the same bytes, read once. Only a regular file is
+/// read, and no more than `limit` bytes; past that, or on any error, the copy is removed.
+pub fn import_copy(
+    source: &Path,
+    cache: &Path,
+    limit: u64,
+) -> Result<(PathBuf, String, u64), String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let shown = source.display().to_string();
+    let io_err = |e: io::Error| format!("{shown}: {e}");
+    let mut file = std::fs::File::open(source).map_err(io_err)?;
+    if !file.metadata().map_err(io_err)?.is_file() {
+        return Err(tr("setup-not-a-file", &[("file", &shown)]));
+    }
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let copy = cache.join(format!(".manual-{}-{n}.part", std::process::id()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut out = options
+        .open(&copy)
+        .map_err(|e| format!("{}: {e}", copy.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    let mut bytes = 0u64;
+    let copied = loop {
+        let got = match file.read(&mut buf) {
+            Ok(0) => break Ok(()),
+            Ok(got) => got,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => break Err(io_err(e)),
+        };
+        bytes += got as u64;
+        if bytes > limit {
+            break Err(tr("setup-too-large", &[("file", &shown)]));
+        }
+        hasher.update(&buf[..got]);
+        if let Err(e) = out.write_all(&buf[..got]) {
+            break Err(format!("{}: {e}", copy.display()));
+        }
+    };
+    drop(out);
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&copy);
+        return Err(e);
+    }
+    let hex = hasher.finalize().iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    });
+    Ok((copy, hex, bytes))
 }
 
 /// The SHA-256 (lower-case hex) and length of a file.
@@ -353,6 +420,22 @@ mod tests {
         let s = &fixture().sources[1];
         assert_eq!(s.remaining(), 15_116_579 - 6_000_000);
         assert_eq!(s.status(), "resumes at 6.0 MB");
+    }
+
+    #[test]
+    fn an_import_copies_and_hashes_the_bytes_once_within_the_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, b"abc").unwrap();
+        let cache = dir.path().join("cache");
+        std::fs::create_dir(&cache).unwrap();
+        let (copy, hex, bytes) = import_copy(&path, &cache, 3).unwrap();
+        assert_eq!((hex, bytes), digest(&path).unwrap());
+        assert_eq!(std::fs::read(&copy).unwrap(), b"abc");
+        // Past the limit, and anything but a regular file, is refused and leaves no copy.
+        assert!(import_copy(&path, &cache, 2).is_err());
+        assert!(import_copy(dir.path(), &cache, 3).is_err());
+        assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
     }
 
     #[test]

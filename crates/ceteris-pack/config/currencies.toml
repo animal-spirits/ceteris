@@ -1,0 +1,490 @@
+# Country to currency (RFC 0413, ADRs 0525 to 0527): the ISO 4217 alphabetic codes each pack
+# country has used from 2000 on, with the dates they entered and left use. The pack build writes
+# `econ_currencies.arrow` from this file for the pack's countries and refuses a pack country
+# missing here; the currency layer reads the row in use on 2000-01-01 (ADR 0526).
+#
+# Sources: the ISO 4217 lists of current and historic codes (List One and List Three, SIX, the
+# maintenance agency, read 2026-12-10), which give each withdrawn code's withdrawal month; the
+# start dates of new codes and union entries are the issuers' own (ECB for the euro area and
+# its legacy currencies, Council Regulation (EC) 974/98; BCEAO for the CFA franc XOF; BEAC for
+# XAF; ECCB for XCD; the national central bank for each redenomination). See `iso-4217` in
+# sources.toml.
+#
+# Keys are the pack's country codes after `borders_2000.toml`: ISO 3166-1 alpha-3, and Natural
+# Earth's own adm0_a3 codes where it has no ISO code (ALD, ATC, BJN, BRI, CLP, CNM, CSI, CYN,
+# IOA, KOS, PGA, PSX, SAH, SER, SOL) or a merged 2000 entity (ANT, YUG). Codes the 2000 borders
+# merge away (SRB, MNE, SDS, CUW, SXM and the leases) are not listed.
+#
+# Each country lists its codes in use from 2000 on:
+#   code         ISO 4217 alphabetic code (fund and precious-metal codes are not currencies)
+#   from         first day in use, YYYY-MM (from the first of the month) or YYYY-MM-DD;
+#                absent: in use before 2000-01-01, start not recorded
+#   to           the withdrawal month (List Three) or last day in use, inclusive; absent: in use
+#   replaced_by  the code that became the country's currency on its own `from`; from then this
+#                code was a denomination of it or a parallel legal tender until withdrawal
+#   note         why the row reads as it does, where a reader could doubt it
+#
+# One code is one currency: countries sharing a code share a currency, and distinct codes pegged
+# one to one (NAD, LSL and SZL to ZAR; BTN to INR) are distinct currencies whose pegs are
+# regimes (#947). The table holds, per country, one period per currency: from (inclusive) to the
+# earlier of its own end and its successor's start (exclusive), ISO 8601 calendar dates; the
+# periods are contiguous, cover 2000-01-01, and the last is open.
+
+[country]
+ABW = [{ code = "AWG" }]
+AFG = [
+  { code = "AFA", to = "2003-01", replaced_by = "AFN" },
+  { code = "AFN", from = "2002-10-07" },
+]
+AGO = [
+  { code = "AOR", to = "2000-02", replaced_by = "AOA" },
+  { code = "AOA", from = "1999-12-01" },
+]
+AIA = [{ code = "XCD" }]
+ALA = [
+  { code = "FIM", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+ALB = [{ code = "ALL" }]
+ALD = [
+  { code = "FIM", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+AND = [{ code = "EUR", from = "1999-01-01", note = "Andorra's two legal tenders, ESP and FRF (withdrawn 2002-03), and ADP, a code for the peseta at par (withdrawn 2003-07), were euro denominations from 1999; listed as rows, they would overlap before 1999" }]
+ANT = [
+  { code = "ANG", to = "2025-03", replaced_by = "XCG", note = "Netherlands Antilles; Bonaire, Sint Eustatius and Saba used USD from 2011" },
+  { code = "XCG", from = "2025-03-31" },
+]
+ARE = [{ code = "AED" }]
+ARG = [{ code = "ARS" }]
+ARM = [{ code = "AMD" }]
+ASM = [{ code = "USD" }]
+ATC = [{ code = "AUD", note = "Ashmore and Cartier Islands, an Australian territory" }]
+ATF = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+ATG = [{ code = "XCD" }]
+AUS = [{ code = "AUD" }]
+AUT = [
+  { code = "ATS", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+AZE = [
+  { code = "AZM", to = "2005-12", replaced_by = "AZN" },
+  { code = "AZN", from = "2006-01-01" },
+]
+BDI = [{ code = "BIF" }]
+BEL = [
+  { code = "BEF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+BEN = [{ code = "XOF" }]
+BFA = [{ code = "XOF" }]
+BGD = [{ code = "BDT" }]
+BGR = [
+  { code = "BGL", to = "2003-11", replaced_by = "BGN" },
+  { code = "BGN", from = "1999-07-05", to = "2026-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2026-01-01" },
+]
+BHR = [{ code = "BHD" }]
+BHS = [{ code = "BSD" }]
+BIH = [{ code = "BAM" }]
+BJN = [{ code = "COP", note = "Bajo Nuevo Bank, administered by Colombia" }]
+BLM = [
+  { code = "FRF", to = "1999-01", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+BLR = [
+  { code = "BYB", to = "2001-01", replaced_by = "BYR" },
+  { code = "BYR", from = "2000-01-01", to = "2017-01", replaced_by = "BYN" },
+  { code = "BYN", from = "2016-07-01" },
+]
+BLZ = [{ code = "BZD" }]
+BMU = [{ code = "BMD" }]
+BOL = [{ code = "BOB" }]
+BRA = [{ code = "BRL" }]
+BRB = [{ code = "BBD" }]
+BRI = [{ code = "BRL", note = "Brazilian Island, administered by Brazil" }]
+BRN = [{ code = "BND" }]
+BTN = [{ code = "BTN", note = "the ngultrum; INR, legal tender alongside at par, is a peg" }]
+BVT = [{ code = "NOK" }]
+BWA = [{ code = "BWP" }]
+CAF = [{ code = "XAF" }]
+CAN = [{ code = "CAD" }]
+CCK = [{ code = "AUD" }]
+CHE = [{ code = "CHF" }]
+CHL = [{ code = "CLP" }]
+CHN = [{ code = "CNY" }]
+CIV = [{ code = "XOF" }]
+CLP = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR", note = "Clipperton Island, a French possession" },
+  { code = "EUR", from = "1999-01-01" },
+]
+CMR = [{ code = "XAF" }]
+CNM = [
+  { code = "CYP", to = "2008-01", replaced_by = "EUR", note = "the UN buffer zone in Cyprus" },
+  { code = "EUR", from = "2008-01-01" },
+]
+COD = [{ code = "CDF" }]
+COG = [{ code = "XAF" }]
+COK = [{ code = "NZD", note = "Cook Islands coins and notes circulate at par with NZD" }]
+COL = [{ code = "COP" }]
+COM = [{ code = "KMF" }]
+CPV = [{ code = "CVE" }]
+CRI = [{ code = "CRC" }]
+CSI = [{ code = "AUD", note = "Coral Sea Islands, an Australian territory" }]
+CUB = [{ code = "CUP", note = "the convertible peso CUC (1994 to 2021) and USD also circulated; national accounts are in CUP" }]
+CXR = [{ code = "AUD" }]
+CYM = [{ code = "KYD" }]
+CYN = [
+  { code = "TRL", to = "2005-12", replaced_by = "TRY", note = "Northern Cyprus uses the Turkish lira" },
+  { code = "TRY", from = "2005-01-01" },
+]
+CYP = [
+  { code = "CYP", to = "2008-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2008-01-01" },
+]
+CZE = [{ code = "CZK" }]
+DEU = [
+  { code = "DEM", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+DJI = [{ code = "DJF" }]
+DMA = [{ code = "XCD" }]
+DNK = [{ code = "DKK" }]
+DOM = [{ code = "DOP" }]
+DZA = [{ code = "DZD" }]
+ECU = [
+  { code = "ECS", to = "2000-09", replaced_by = "USD" },
+  { code = "USD", from = "2000-03", note = "dollarization law of March 2000, at 25,000 sucres to the dollar" },
+]
+EGY = [{ code = "EGP" }]
+ERI = [{ code = "ERN" }]
+ESH = [{ code = "MAD", note = "ISO 4217 lists MAD for Western Sahara" }]
+ESP = [
+  { code = "ESP", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+EST = [
+  { code = "EEK", to = "2011-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2011-01-01" },
+]
+ETH = [{ code = "ETB" }]
+FIN = [
+  { code = "FIM", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+FJI = [{ code = "FJD" }]
+FLK = [{ code = "FKP" }]
+FRA = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+FRO = [{ code = "DKK", note = "Faroese kronur are a DKK note issue at par" }]
+FSM = [{ code = "USD" }]
+GAB = [{ code = "XAF" }]
+GBR = [{ code = "GBP" }]
+GEO = [{ code = "GEL" }]
+GGY = [{ code = "GBP" }]
+GHA = [
+  { code = "GHC", to = "2008-01", replaced_by = "GHS" },
+  { code = "GHS", from = "2007-07-03" },
+]
+GIB = [{ code = "GIP" }]
+GIN = [{ code = "GNF" }]
+GLP = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+GMB = [{ code = "GMD" }]
+GNB = [{ code = "XOF" }]
+GNQ = [{ code = "XAF" }]
+GRC = [
+  { code = "GRD", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "2001-01-01" },
+]
+GRD = [{ code = "XCD" }]
+GRL = [{ code = "DKK" }]
+GTM = [{ code = "GTQ" }]
+GUF = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+GUM = [{ code = "USD" }]
+GUY = [{ code = "GYD" }]
+HKG = [{ code = "HKD" }]
+HMD = [{ code = "AUD" }]
+HND = [{ code = "HNL" }]
+HRV = [
+  { code = "HRK", to = "2023-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2023-01-01" },
+]
+HTI = [{ code = "HTG" }]
+HUN = [{ code = "HUF" }]
+IDN = [{ code = "IDR" }]
+IMN = [{ code = "GBP" }]
+IND = [{ code = "INR" }]
+IOA = [{ code = "AUD", note = "Australia's Indian Ocean Territories, Christmas and Cocos (Keeling) Islands" }]
+IOT = [{ code = "USD", note = "ISO 4217 lists USD for the British Indian Ocean Territory" }]
+IRL = [
+  { code = "IEP", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+IRN = [{ code = "IRR" }]
+IRQ = [{ code = "IQD" }]
+ISL = [{ code = "ISK" }]
+ISR = [{ code = "ILS" }]
+ITA = [
+  { code = "ITL", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+JAM = [{ code = "JMD" }]
+JEY = [{ code = "GBP" }]
+JOR = [{ code = "JOD" }]
+JPN = [{ code = "JPY" }]
+KAZ = [{ code = "KZT" }]
+KEN = [{ code = "KES" }]
+KGZ = [{ code = "KGS" }]
+KHM = [{ code = "KHR" }]
+KIR = [{ code = "AUD" }]
+KNA = [{ code = "XCD" }]
+KOR = [{ code = "KRW" }]
+KOS = [
+  { code = "DEM", from = "1999-09", to = "2002-03", replaced_by = "EUR", note = "UNMIK Regulation 1999/4; DEM was a euro denomination from 1999-01-01" },
+  { code = "EUR", from = "1999-09", note = "Kosovo is not an ISO 4217 entity" },
+]
+KWT = [{ code = "KWD" }]
+LAO = [{ code = "LAK" }]
+LBN = [{ code = "LBP" }]
+LBR = [{ code = "LRD" }]
+LBY = [{ code = "LYD" }]
+LCA = [{ code = "XCD" }]
+LIE = [{ code = "CHF" }]
+LKA = [{ code = "LKR" }]
+LSO = [{ code = "LSL", note = "ZAR, legal tender alongside at par, is a peg" }]
+LTU = [
+  { code = "LTL", to = "2014-12", replaced_by = "EUR" },
+  { code = "EUR", from = "2015-01-01" },
+]
+LUX = [
+  { code = "LUF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+LVA = [
+  { code = "LVL", to = "2014-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2014-01-01" },
+]
+MAC = [{ code = "MOP" }]
+MAF = [
+  { code = "FRF", to = "1999-01", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+MAR = [{ code = "MAD" }]
+MCO = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+MDA = [{ code = "MDL" }]
+MDG = [
+  { code = "MGF", to = "2004-12", replaced_by = "MGA" },
+  { code = "MGA", from = "2003-07-31" },
+]
+MDV = [{ code = "MVR" }]
+MEX = [{ code = "MXN" }]
+MHL = [{ code = "USD" }]
+MKD = [{ code = "MKD" }]
+MLI = [{ code = "XOF" }]
+MLT = [
+  { code = "MTL", to = "2008-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2008-01-01" },
+]
+MMR = [{ code = "MMK" }]
+MNG = [{ code = "MNT" }]
+MNP = [{ code = "USD" }]
+MOZ = [
+  { code = "MZM", to = "2006-06", replaced_by = "MZN" },
+  { code = "MZN", from = "2006-07-01" },
+]
+MRT = [
+  { code = "MRO", to = "2017-12", replaced_by = "MRU" },
+  { code = "MRU", from = "2018-01-01" },
+]
+MSR = [{ code = "XCD" }]
+MTQ = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+MUS = [{ code = "MUR" }]
+MWI = [{ code = "MWK" }]
+MYS = [{ code = "MYR" }]
+MYT = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+NAM = [{ code = "NAD", note = "ZAR, legal tender alongside at par, is a peg" }]
+NCL = [{ code = "XPF" }]
+NER = [{ code = "XOF" }]
+NFK = [{ code = "AUD" }]
+NGA = [{ code = "NGN" }]
+NIC = [{ code = "NIO" }]
+NIU = [{ code = "NZD" }]
+NLD = [
+  { code = "NLG", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+NOR = [{ code = "NOK" }]
+NPL = [{ code = "NPR" }]
+NRU = [{ code = "AUD" }]
+NZL = [{ code = "NZD" }]
+OMN = [{ code = "OMR" }]
+PAK = [{ code = "PKR" }]
+PAN = [{ code = "USD", note = "ISO 4217 also lists PAB, a unit of account and coinage at par with the circulating USD" }]
+PCN = [{ code = "NZD" }]
+PER = [{ code = "PEN" }]
+PGA = [{ code = "USD", note = "Spratly Islands: no administering state among the claimants; USD, the dominant vehicle currency, keeps the territory in a currency with output" }]
+PHL = [{ code = "PHP" }]
+PLW = [{ code = "USD" }]
+PNG = [{ code = "PGK" }]
+POL = [{ code = "PLN" }]
+PRI = [{ code = "USD" }]
+PRK = [{ code = "KPW" }]
+PRT = [
+  { code = "PTE", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+PRY = [{ code = "PYG" }]
+PSE = [{ code = "ILS", note = "ISO 4217: no universal currency; ILS is the circulating currency under the 1994 Paris Protocol, JOD and USD also circulate" }]
+PSX = [{ code = "ILS", note = "ISO 4217: no universal currency; ILS is the circulating currency under the 1994 Paris Protocol, JOD and USD also circulate" }]
+PYF = [{ code = "XPF" }]
+QAT = [{ code = "QAR" }]
+REU = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+ROU = [
+  { code = "ROL", to = "2005-06", replaced_by = "RON" },
+  { code = "RON", from = "2005-07-01" },
+]
+RUS = [
+  { code = "RUR", to = "2004-01", replaced_by = "RUB" },
+  { code = "RUB", from = "1998-01-01" },
+]
+RWA = [{ code = "RWF" }]
+SAH = [{ code = "MAD", note = "ISO 4217 lists MAD for Western Sahara" }]
+SAU = [{ code = "SAR" }]
+SDN = [
+  { code = "SDD", to = "2007-07", replaced_by = "SDG" },
+  { code = "SDG", from = "2007-01-10" },
+]
+SEN = [{ code = "XOF" }]
+SER = [{ code = "COP", note = "Serranilla Bank, administered by Colombia" }]
+SGP = [{ code = "SGD" }]
+SGS = [{ code = "GBP", note = "ISO 4217: no universal currency; GBP is the administering state's" }]
+SHN = [{ code = "SHP" }]
+SJM = [{ code = "NOK" }]
+SLB = [{ code = "SBD" }]
+SLE = [
+  { code = "SLL", to = "2023-12", replaced_by = "SLE" },
+  { code = "SLE", from = "2022-07-01" },
+]
+SLV = [
+  { code = "SVC", replaced_by = "USD", note = "ISO 4217 still lists SVC; fixed at 8.75 to the dollar under the 2001 Monetary Integration Law" },
+  { code = "USD", from = "2001-01-01" },
+]
+SMR = [
+  { code = "ITL", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+SOL = [{ code = "SOS", note = "Somaliland's shilling has no ISO 4217 code; Somaliland's economy is inside Somalia's in the ICIO (icio::INSIDE), so it takes Somalia's code (approximation)" }]
+SOM = [{ code = "SOS" }]
+SPM = [
+  { code = "FRF", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+STP = [
+  { code = "STD", to = "2017-12", replaced_by = "STN" },
+  { code = "STN", from = "2018-01-01" },
+]
+SUR = [
+  { code = "SRG", to = "2003-12", replaced_by = "SRD" },
+  { code = "SRD", from = "2004-01-01" },
+]
+SVK = [
+  { code = "SKK", to = "2009-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2009-01-01" },
+]
+SVN = [
+  { code = "SIT", to = "2007-01", replaced_by = "EUR" },
+  { code = "EUR", from = "2007-01-01" },
+]
+SWE = [{ code = "SEK" }]
+SWZ = [{ code = "SZL", note = "ZAR, legal tender alongside at par, is a peg" }]
+SYC = [{ code = "SCR" }]
+SYR = [{ code = "SYP" }]
+TCA = [{ code = "USD" }]
+TCD = [{ code = "XAF" }]
+TGO = [{ code = "XOF" }]
+THA = [{ code = "THB" }]
+TJK = [
+  { code = "TJR", to = "2001-04", replaced_by = "TJS" },
+  { code = "TJS", from = "2000-10-30" },
+]
+TKL = [{ code = "NZD" }]
+TKM = [
+  { code = "TMM", to = "2009-01", replaced_by = "TMT" },
+  { code = "TMT", from = "2009-01-01" },
+]
+TLS = [
+  { code = "IDR", to = "2002-07", replaced_by = "USD", note = "UNTAET Regulation 2000/2 allowed any currency from 2000-01-14" },
+  { code = "USD", from = "2000-01-24", note = "UNTAET Regulation 2000/7: USD the official currency and legal tender; the centavo coins of 2003 are not in ISO 4217" },
+]
+TON = [{ code = "TOP" }]
+TTO = [{ code = "TTD" }]
+TUN = [{ code = "TND" }]
+TUR = [
+  { code = "TRL", to = "2005-12", replaced_by = "TRY" },
+  { code = "TRY", from = "2005-01-01" },
+]
+TUV = [{ code = "AUD" }]
+TWN = [{ code = "TWD" }]
+TZA = [{ code = "TZS" }]
+UGA = [{ code = "UGX" }]
+UKR = [{ code = "UAH" }]
+UMI = [{ code = "USD" }]
+URY = [{ code = "UYU" }]
+USA = [{ code = "USD" }]
+UZB = [{ code = "UZS" }]
+VAT = [
+  { code = "ITL", to = "2002-03", replaced_by = "EUR" },
+  { code = "EUR", from = "1999-01-01" },
+]
+VCT = [{ code = "XCD" }]
+VEN = [
+  { code = "VEB", to = "2008-01", replaced_by = "VEF" },
+  { code = "VEF", from = "2008-01-01", to = "2018-08", replaced_by = "VES" },
+  { code = "VES", from = "2018-08-20" },
+]
+VGB = [{ code = "USD" }]
+VIR = [{ code = "USD" }]
+VNM = [{ code = "VND" }]
+VUT = [{ code = "VUV" }]
+WLF = [{ code = "XPF" }]
+WSM = [{ code = "WST" }]
+YEM = [{ code = "YER" }]
+YUG = [
+  { code = "YUM", to = "2003-07", replaced_by = "CSD", note = "Montenegro, inside YUG, used DEM and then EUR from 1999" },
+  { code = "CSD", from = "2003-07-03", to = "2006-10", replaced_by = "RSD" },
+  { code = "RSD", from = "2006-10-25" },
+]
+ZAF = [{ code = "ZAR" }]
+ZMB = [
+  { code = "ZMK", to = "2012-12", replaced_by = "ZMW" },
+  { code = "ZMW", from = "2013-01-01" },
+]
+ZWE = [
+  { code = "ZWD", to = "2008-08", replaced_by = "ZWR", note = "ZWN, assigned to the 2006 revaluation and withdrawn 2006-09, is not recorded" },
+  { code = "ZWR", from = "2008-08-01", to = "2009-06", replaced_by = "ZWL" },
+  { code = "ZWL", from = "2009-02-02", to = "2024-09", replaced_by = "ZWG", note = "the multicurrency regime of 2009 to 2019 (USD, ZAR, BWP) is not recorded" },
+  { code = "ZWG", from = "2024-04-05" },
+]

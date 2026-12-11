@@ -14,7 +14,7 @@ use ceteris_trade::{TradeParams, Wedges};
 
 use crate::inputs::EconInputs;
 use crate::params::EconParams;
-use crate::world::EconWorld;
+use crate::world::{BlockError, EconWorld};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError {
@@ -35,6 +35,43 @@ pub enum EditError {
     /// A section whose calibration is computed under it (RFC 0419 D7) on inputs calibrated
     /// without it.
     NotCalibratedUnder(String),
+    /// A section built from a pack table the inputs do not have (RFC 0373, ADR 0418).
+    NoTable {
+        /// The edit's target.
+        target: String,
+        /// The missing table's name.
+        table: String,
+    },
+    /// A section switched on before the section it needs (ADR 0527).
+    NeedsSection {
+        /// The edit's target.
+        target: String,
+        /// The target of the section it needs.
+        needs: String,
+    },
+    /// `section.fx` with a currency whose countries have no value added, which has no Y_c(0).
+    NoOutput {
+        /// The edit's target.
+        target: String,
+        /// The currency's ISO 4217 code.
+        currency: String,
+    },
+    /// `section.capital` on a world whose goods have no `Construction` good to build structures
+    /// from, or whose countries have no investment demand to order capital with (ADR 0204).
+    NoInvestment {
+        /// The edit's target.
+        target: String,
+        /// What is missing.
+        missing: String,
+    },
+    /// A parameter edit or the frictionless switch under which a block has no stable gain
+    /// scale (RFC 0448): the edit is not applied.
+    Limits {
+        /// The edit's target.
+        target: String,
+        /// The block that failed.
+        error: BlockError,
+    },
 }
 
 impl fmt::Display for EditError {
@@ -55,6 +92,22 @@ impl fmt::Display for EditError {
             Self::NotCalibratedUnder(t) => {
                 write!(f, "edit: `{t}` needs inputs calibrated under it")
             }
+            Self::NoTable { target, table } => {
+                write!(f, "edit: `{target}` needs the pack table `{table}`")
+            }
+            Self::NeedsSection { target, needs } => {
+                write!(f, "edit: `{target}` needs `{needs}` on first")
+            }
+            Self::NoOutput { target, currency } => {
+                write!(
+                    f,
+                    "edit: `{target}`: currency {currency} has no value added"
+                )
+            }
+            Self::NoInvestment { target, missing } => {
+                write!(f, "edit: `{target}`: the world has no {missing}")
+            }
+            Self::Limits { target, error } => write!(f, "edit: `{target}`: {error}"),
         }
     }
 }
@@ -85,6 +138,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && e.query.is_none()
         && e.op != EditOp::Mul
         && !e.target.starts_with("ntb.")
+        && !e.target.starts_with("rate_shock.")
 }
 
 /// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
@@ -128,6 +182,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Param if target.starts_with("econ.alpha.") => set_alpha(w, target, e.op, e.value),
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
+        EditKind::Policy if target.starts_with("rate_shock.") => set_rate_shock(w, target, e.value),
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
@@ -136,8 +191,10 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
             "frictionless" => {
                 let mut p = w.params().clone();
                 p.frictionless = e.value != 0.0;
-                w.set_params(p);
-                Ok(())
+                w.try_set_params(p).map_err(|error| EditError::Limits {
+                    target: e.target.clone(),
+                    error,
+                })
             }
             t if t.starts_with("section.") => crate::sections::switch(w, t, e.value),
             _ => Err(EditError::UnknownTarget(e.target.clone())),
@@ -160,13 +217,11 @@ fn set_param(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), 
     let mut p = w.params().clone();
     let mut t = w.trade().clone();
     set_param_in(&mut p, &mut t, target, op, v)?;
-    if p != *w.params() {
-        w.set_params(p);
-    }
-    if t != *w.trade() {
-        w.set_trade_params(t);
-    }
-    Ok(())
+    w.try_set_all_params(p, t)
+        .map_err(|error| EditError::Limits {
+            target: target.to_owned(),
+            error,
+        })
 }
 
 fn set_param_in(
@@ -200,9 +255,16 @@ fn set_param_in(
             }
             *nu = new;
         }
+        ("trade", "theta_scale") => {
+            // it divides epsilon in the dark distance cost (RFC 0272), so 0 gives a NaN loss
+            let new = combine(op, t.theta_scale, v);
+            if !(new.is_finite() && new > 0.0) {
+                return Err(EditError::OutOfRange(target.to_string()));
+            }
+            t.theta_scale = new;
+        }
         ("trade", name) => {
             let slot = match name {
-                "theta_scale" => &mut t.theta_scale,
                 "kappa1" => &mut t.kappa1,
                 "kappa2" => &mut t.kappa2,
                 "gain_share" => &mut t.gain_share,
@@ -266,6 +328,24 @@ fn set_tariff(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> 
     let mut wedges = w.inputs().wedges.clone();
     set_tariff_in(&mut wedges, target, v)?;
     w.set_wedges(wedges);
+    Ok(())
+}
+
+/// `rate_shock.<country>`: `v` (annual, 0.01 for 100 bp) added to the country's policy rate from
+/// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`.
+fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "rate_shock")?;
+    let n = w.inputs().n_countries();
+    let Some(policy) = &mut w.monetary else {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "section.monetary".into(),
+        });
+    };
+    if c >= n || !v.is_finite() {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    policy.shock(c, v);
     Ok(())
 }
 
@@ -1019,6 +1099,13 @@ mod tests {
             apply_edit(&mut world(), &negative),
             Err(EditError::OutOfRange(_))
         ));
+        for factor in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+            let scale = mul(EditKind::Param, "trade.theta_scale", factor);
+            assert!(matches!(
+                apply_edit(&mut world(), &scale),
+                Err(EditError::OutOfRange(_))
+            ));
+        }
         let log = [mul(EditKind::Policy, "tariff.0.1.0", 2.0)];
         assert!(matches!(
             tariff_inputs(world().inputs(), &log),
@@ -1052,6 +1139,60 @@ mod tests {
         let log = [ntb("ntb.0.1.0", 1.5)];
         let inputs = tariff_inputs(world().inputs(), &log).unwrap();
         assert_eq!(inputs.wedges.ntb_factor(0, 1, 0), 1.5);
+    }
+
+    /// `rate_shock.<c>` needs monetary policy, sets the shock on country c and is refused for a
+    /// country out of range or a value that is not finite (ADR 0619).
+    #[test]
+    fn rate_shock_edit_needs_monetary_policy_and_sets_the_shock() {
+        let shock = |target: &str, v: f64| edit(12, EditSource::User, EditKind::Policy, target, v);
+        let mut w = world();
+        assert_eq!(
+            apply_edit(&mut w, &shock("rate_shock.0", 0.01)),
+            Err(EditError::NeedsSection {
+                target: "rate_shock.0".into(),
+                needs: "section.monetary".into(),
+            })
+        );
+        crate::sections::switch(&mut w, "section.monetary", 1.0).unwrap();
+        apply_edit(&mut w, &shock("rate_shock.2", 0.01)).unwrap();
+        let k = w.monetary.as_ref().unwrap().shock.unwrap();
+        assert_eq!((k.country, k.size), (2, 0.01));
+        for bad in [("rate_shock.99", 0.01), ("rate_shock.0", f64::NAN)] {
+            let r = apply_edit(&mut w, &shock(bad.0, bad.1));
+            assert!(matches!(r, Err(EditError::OutOfRange(_))), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_rate_shock_beside_tariffs_at_one_tick_is_applied_one_by_one() {
+        let policy = |target: &str, v: f64| edit(3, EditSource::User, EditKind::Policy, target, v);
+        let fresh = || {
+            let mut w = world();
+            crate::sections::switch(&mut w, "section.monetary", 1.0).unwrap();
+            w
+        };
+        for log in [
+            [
+                policy("tariff.0.1.0", 0.25),
+                policy("rate_shock.0", 0.01),
+                policy("tariff.1.0.1", 0.1),
+            ],
+            [
+                policy("rate_shock.0", 0.01),
+                policy("tariff.0.1.0", 0.25),
+                policy("tariff.1.0.1", 0.1),
+            ],
+        ] {
+            let mut batched = fresh();
+            assert_eq!(apply_due(&mut batched, &log, 3), Ok(3));
+            let mut single = fresh();
+            log.iter()
+                .try_for_each(|e| apply_edit(&mut single, e))
+                .unwrap();
+            assert_eq!(batched.digest(), single.digest());
+            assert_eq!(batched.monetary.as_ref().unwrap().shock.unwrap().country, 0);
+        }
     }
 
     #[test]

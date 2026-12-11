@@ -219,6 +219,47 @@ The test took 3,518 s, against about 7 minutes before #1053: each member now mea
 limits at its drawn parameters, and ADR 0598 checks every block on 16 steps, including a block
 already within its margin (#1055).
 
+### Graded at the settled horizon (RFC 0441, ADRs 0606 to 0608, #1134)
+
+Run 2026-12-10 on branch `claude/1134-settled-horizon` at 5cea329 (main f2b55eb plus #1134), the CI
+pack calibrated at that commit (`--no-epsilon-fit`, 1,425 s), Linux cloud host (Intel Xeon
+2.10 GHz), 4 threads. The nesting check: **pass**, the same figures as above.
+
+Frictions on, K = 8, same seeds, edit at month 24. The checkpoints are months 84 (read for the
+settledness test only), 144 (ten years), then every 60 months to the cap at 504. No checkpoint
+settles: at 504 US manufacturing output still moved 0.032 in ratio since 444, above P201 = 0.03125.
+So the comparison is **graded at month 504, cap reached unsettled**, where **all 5 outcomes agree**:
+gate item 6 passes on the CI pack under ADR 0606.
+
+Ratio of the simulated mean effect to the reference effect at each checkpoint (agreement as ADR 0584):
+
+| Outcome | 48 | 84 | 144 | 204 | 264 | 324 | 384 | 444 | 504 |
+|---|---|---|---|---|---|---|---|---|---|
+| US manufacturing output | 3.26 | 1.32 | 1.26 | 0.67 (no) | 1.01 | 0.88 | 0.94 | 0.95 | 0.98 |
+| China manufacturing output | 3.36 (no) | 3.02 (no) | 2.11 (no) | 1.56 (no) | 1.36 (no) | 1.20 (no) | 1.13 (no) | 1.08 | 1.05 |
+| China to US manufactured flow | 1.00 | 1.02 | 1.01 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| US manufactured price | 1.15 (no) | 1.02 | 1.00 | 1.02 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| Mean wage | 1.05 | 1.31 (no) | 0.88 | 1.00 | 0.87 (no) | 0.94 | 0.94 | 0.98 | 1.00 |
+
+At the graded horizon (month 504):
+
+| Outcome | Interval | Ratio | Agrees | Ten-year ratio | Still adjusting at ten years |
+|---|---|---|---|---|---|
+| US manufacturing output | [+1.220e8, +1.270e8] | 0.983 | yes (band) | 1.261 | no |
+| China manufacturing output | [-1.188e8, -1.128e8] | 1.051 | yes (band) | 2.112 | **yes** |
+| China to US manufactured flow | [-2.024e9, -2.019e9] | 0.997 | yes (band) | 1.009 | no |
+| US manufactured price | [+4.674e-3, +4.680e-3] | 1.000 | yes (band) | 1.001 | no |
+| Mean wage | [-0.333, -0.325] | 0.995 | yes (band) | 0.882 | no |
+
+The month-144 figures are those of the run above at 9d08052, so the members are unchanged; only
+the horizon moved. China output converges to the reference from above as #1041's slow kappa_w draws
+predicted, and agrees from month 444. The pass criterion (ADR 0584, P197) and the settledness
+numbers (P195, P200 to P203) were fixed by RFC 0441 before this run.
+
+The test took 4,009 s for 504 months against 3,518 s for 144 months: measuring the members' block
+limits (#1053) still dominates. With the calibration, the nightly `reference` part's two longest
+steps take about 91 minutes on this host, inside its 120-minute limit (#1089).
+
 ## Full pack (Mac, 2026-12-05, #171)
 
 Run on main 518f34a, Mac (Darwin arm64, 14 cores). Pack: the 2000 full pack of flagship run
@@ -235,7 +276,7 @@ epsilon fit. Default run, no anchor override. Results also on #171.
 | Item 2, year relabel | same run hash and month-48 state hash | identical (both manifest year fields relabelled) | pass |
 | Item 3 / J2, K = 32 (`P3_GATE_K=32`) | CRN interval narrower on every declared outcome | narrower on all four | pass |
 | J2, long-run effect against `ceteris-reference` (C4) | RFC 0434 | built (#1020; CI pack below); full pack at `P3_GATE_K=32` not run | open |
-| Item 5, budgets (19.2 per 0235), 20% regression gate | per spec | not measured in this run | open |
+| Item 5, budgets (19.2 per 0235), 20% regression gate | per spec | not measured in this run; labour's rebased baseline below (2026-12-09) | open |
 
 Item 3 at K = 32, seeds 0 to 31 (baseline, CRN) and 32 to 63 (independent):
 
@@ -251,3 +292,40 @@ on the CI pack at K = 8; China's is sign-robust here ([-4.60e8, -2.81e8]). The g
 only. Month-48 state hashes, item 1: member 0
 `e2b53fd508aa8f7e68683fbeba0d88902f4403c81e548a99d7bc63bae9e125ac`, member 1
 `9931d0ef73a59033ed895a0496ea0c74017ebaa2d2fe21fdab8553021bcf8400`.
+
+## Item 5, labour's rebased baseline (Mac, 2026-12-09, #1092)
+
+Labour's cost rose 3.4 to 6.4 times between 2026-11-12 and #1127, all of it from RFC 0408's wage
+gain cap (#916) and RFC 0423's same-tick local chain (#977), which ADR 0600 keeps. ADRs 0601 to
+0605 move labour's 20% baseline to the first quiet Mac full-pack run on main with #1127, checked
+against 1.2 times the 2026-11-12 baseline (`tests/perf/history.csv`, 342847b) times the product of
+the two steps' cost ratios. This records that run; the bisection and the run are on #1092.
+
+Run on main a182def (contains #1127), Mac (14 cores), one thread (`RAYON_NUM_THREADS=1`),
+`scripts/bench_quiet.sh`, criterion median, synthetic goods worlds (`goods_pack/labour`). Pack: the
+full pack of `run-d2a-967`, rebuilt with `pack build --econ-only` and recalibrated at a182def (496
+s). Host load 2 to 3 at the start of each bench, up to 7 during one step bench.
+
+Cost ratio of each implementation step (ADR 0604), fixture worlds on the same Mac, step commit over
+its parent:
+
+| Step | Commit over parent | 10 goods | 20 goods | 45 goods |
+|---|---|---|---|---|
+| RFC 0408 (#916) | 6efe3b0 / 55cfc1a | 1.42 | 1.46 | 1.33 |
+| RFC 0423 (#977) | 68a8a17 / a1e7bee | 2.37 | 2.90 | 4.79 |
+| Product | | 3.36 | 4.24 | 6.37 |
+
+Check (ADR 0603):
+
+| Goods | 2026-11-12 baseline | Cap (1.2 x baseline x product) | Measured at a182def | Share of cap | Verdict |
+|---|---|---|---|---|---|
+| 10 | 9.51 ms | 38.3 ms | 31.2 ms | 82% | pass |
+| 20 | 19.63 ms | 99.8 ms | 74.5 ms | 75% | pass |
+| 45 | 60.75 ms | 464 ms | 307.5 ms | 66% | pass |
+
+Labour's baseline is now 31.2 / 74.5 / 307.5 ms at 10 / 20 / 45 goods; a later rise over 20% of
+these blocks. `econ_pack/labour` on the real 10-goods pack is 30.6 ms. The step ratios are single
+runs on a host with some load, so they are noisy; the margins to the cap are 18% to 34%. The bench
+rows of this run are in the Mac bench worktree's `tests/perf/history.csv` (logs in
+`~/ceteris-logs/labour-baseline/`), not yet in the committed history. The other eight systems keep
+the 2026-11-12 baseline and are not measured here, so item 5 stays open.

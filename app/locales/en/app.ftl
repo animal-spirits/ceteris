@@ -40,6 +40,11 @@ about-licences = Code: { $licence }. Data: each source keeps its own licence (Cr
 why = Why
 why-explain = Explain this difference
 
+## Equilibrium comparison
+
+comparison = Equilibrium model
+comparison-run = Compare this branch
+
 ## Branches
 
 branches = Branches

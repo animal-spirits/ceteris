@@ -325,6 +325,11 @@ pub struct Steady {
     /// 0591, [`crate::block::anchored_limits`]) at the default anchor parameters, in the default
     /// mode and frictionless; infinite for a block within its margin and outside every block.
     pub anchored_block_limit: [Mat; 2],
+    /// (P, G) the block limit of kappa_m (P177) of each market under the money-anchored rule
+    /// (#1052, [`crate::block::CalibratedLimits`]) at the default anchor parameters, in the
+    /// default mode and frictionless; infinite for a block within its margin and outside every
+    /// block. A run's kappa_m is P177 capped at P03d times the smallest.
+    pub nominal_block_limit: [Mat; 2],
     /// (P, G) the stock limit K_b of each market's coupled block (ADR 0574,
     /// [`crate::block::stock_limits`]), `[rule][mode]`: the stock-flow rule and the
     /// money-anchored rule (ADR 0575) at the default anchor parameters, each in the default mode
@@ -2068,8 +2073,10 @@ pub fn calibrate_from(
         .coverage
         .as_ref()
         .ok_or("the inputs carry no coverage")?;
-    // the block map at the inputs' P02 and storage parameters (ADR 0091), the rest at the
-    // defaults; the structural digest pins the storage parameters to the calibration's
+    // the block map at the inputs' P02, theta and storage parameters (ADR 0091), the rest at
+    // the defaults; the structural digest pins the storage parameters to the calibration's.
+    // Theta reaches the limits through the money-anchored rule's own gain (ADR 0575): a fitted
+    // pack runs at its fitted good-2 theta, so the stored limits are measured there (#1051)
     let default = TradeParams::default();
     let per_good = |v: &[f64], fallback: &[f64]| -> Vec<f64> {
         (0..fallback.len())
@@ -2079,6 +2086,13 @@ pub fn calibrate_from(
     let st = &inp.storage;
     let zero = vec![0.0; default.goods.n()];
     let trade = TradeParams {
+        // P01 times P150 as exported, which is P01 at the run's P150 of 1; local goods have none
+        theta: (0..default.goods.n())
+            .map(|g| match inp.theta.get(g) {
+                Some(&t) if t > 0.0 => t,
+                _ => default.theta[g],
+            })
+            .collect(),
         coverage: per_good(coverage, &zero),
         storage_loss: per_good(&inp.storage_loss, &zero),
         storage_cost: per_good(&st.cost, &default.storage_cost),
@@ -2466,6 +2480,10 @@ pub fn calibrate_from(
             Mat::filled(n_p, n_g, f64::INFINITY),
             Mat::filled(n_p, n_g, f64::INFINITY),
         ],
+        nominal_block_limit: [
+            Mat::filled(n_p, n_g, f64::INFINITY),
+            Mat::filled(n_p, n_g, f64::INFINITY),
+        ],
         stock_limit: std::array::from_fn(|_| {
             std::array::from_fn(|_| Mat::filled(n_p, n_g, f64::INFINITY))
         }),
@@ -2504,6 +2522,7 @@ pub fn calibrate_from(
     let limits = block::CalibratedLimits::measure(&m, &steady, &steady.blocks, &trade)?;
     steady.block_limit = limits.block;
     steady.anchored_block_limit = limits.anchored;
+    steady.nominal_block_limit = limits.nominal;
     steady.stock_limit = limits.stock;
     Ok(steady)
 }

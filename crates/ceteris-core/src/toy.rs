@@ -16,6 +16,7 @@ use crate::sim::{Sim, State};
 use crate::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder};
 
 const GOOD: usize = 0;
+const N_GOODS: usize = 1;
 
 const PROVINCE: Kind = Kind(1);
 const FIRM: Kind = Kind(2);
@@ -79,7 +80,7 @@ pub struct Toy {
 
 impl Toy {
     pub fn new(provinces: usize) -> Self {
-        let mut ledger = Ledger::new(1);
+        let mut ledger = Ledger::new(N_GOODS);
         let mint = ledger.open();
         let mut toy = Toy {
             mint,
@@ -417,7 +418,7 @@ impl Decode for Toy {
     fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
         let accounts = |v: Vec<u32>| v.into_iter().map(AccountId).collect();
         let toy = Toy {
-            ledger: Ledger::decode(d)?,
+            ledger: Ledger::decode_with_goods(d, N_GOODS)?,
             events: EventLog::decode(d)?,
             mint: AccountId(d.u32()?),
             household: accounts(d.u32s()?),

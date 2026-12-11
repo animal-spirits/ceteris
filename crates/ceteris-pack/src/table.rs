@@ -1,10 +1,12 @@
 //! Writing one pack table as an Arrow IPC file, and reading its columns back.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use arrow_array::types::ArrowPrimitiveType;
 use arrow_array::{Array, ArrayRef, PrimitiveArray, RecordBatch};
@@ -81,12 +83,45 @@ pub fn write(
         .clone()
         .with_schema(Arc::clone(&schema))
         .map_err(io_error)?;
-    let mut writer =
-        FileWriter::try_new(BufWriter::new(File::create(path)?), &schema).map_err(io_error)?;
-    writer.write(&batch).map_err(io_error)?;
-    writer.finish().map_err(io_error)?;
-    writer.into_inner().map_err(io_error)?.flush()?;
+    // A new file beside `path`, renamed over it: whatever `path` was (a link into another
+    // directory, say) is replaced, never written through.
+    let part = part_beside(path)?;
+    let written = File::options()
+        .write(true)
+        .create_new(true)
+        .open(&part)
+        .and_then(|file| {
+            let mut writer =
+                FileWriter::try_new(BufWriter::new(file), &schema).map_err(io_error)?;
+            writer.write(&batch).map_err(io_error)?;
+            writer.finish().map_err(io_error)?;
+            writer.into_inner().map_err(io_error)?.flush()
+        })
+        .and_then(|()| std::fs::rename(&part, path));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
     Ok(Sha256::digest(std::fs::read(path)?).into())
+}
+
+/// A file name in `path`'s directory that no other write of this process uses.
+fn part_beside(path: &Path) -> io::Result<PathBuf> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{}: not a file path", path.display()),
+        )
+    })?;
+    let mut part = OsString::from(".");
+    part.push(name);
+    part.push(format!(
+        ".{}-{}.part",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    Ok(path.with_file_name(part))
 }
 
 /// A record batch of `columns`, every field nullable as pyarrow writes them.
@@ -128,6 +163,24 @@ mod tests {
         assert_eq!(std::fs::read(&p).unwrap(), std::fs::read(&q).unwrap());
         let back = arrow_ipc::reader::FileReader::try_new(File::open(&p).unwrap(), None).unwrap();
         assert_eq!(back.schema().metadata()["pack_format"], "3");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_path_is_replaced_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside.txt");
+        std::fs::write(&outside, "keep").unwrap();
+        let p = dir.path().join("p.arrow");
+        std::os::unix::fs::symlink(&outside, &p).unwrap();
+        write(&p, &batch(), &BTreeMap::new()).unwrap();
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
+        assert!(std::fs::symlink_metadata(&p).unwrap().file_type().is_file());
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 2, "{names:?}");
     }
 
     #[test]

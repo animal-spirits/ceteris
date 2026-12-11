@@ -18,6 +18,9 @@ pub const MAX_RING: u32 = 4;
 /// Rows read and summed at a time.
 pub const BLOCK_ROWS: usize = 512;
 
+// The largest crop TIFF in the pinned SPAM2000 archive is 37,360,218 bytes.
+const MAX_CROP_MEMBER_BYTES: u64 = 64 * 1024 * 1024;
+
 /// A single band read by row windows; values widen exactly to float64.
 pub trait Grid {
     type Value: Copy + Into<f64>;
@@ -98,10 +101,8 @@ pub fn spam_physical_area(spam: &Path) -> Result<Band, String> {
     let mut total: Option<Band> = None;
     for (name, i) in members {
         let mut member = zip.by_index(i).map_err(fail)?;
-        // Sized up front: a buffer grown by doubling leaves freed blocks the allocator keeps.
-        let mut bytes = Vec::with_capacity(usize::try_from(member.size()).unwrap_or(0));
-        member
-            .read_to_end(&mut bytes)
+        let member_size = member.size();
+        let bytes = read_crop_member(&mut member, member_size)
             .map_err(|e| format!("{}!{name}: {e}", spam.display()))?;
         let mut raster = geotiff::from_bytes(bytes, &name)?;
         let values = raster.window(0, raster.height)?.into_iter().map(|v| {
@@ -131,6 +132,32 @@ pub fn spam_physical_area(spam: &Path) -> Result<Band, String> {
     total.ok_or_else(|| format!("{}: no _A.tif member", spam.display()))
 }
 
+fn read_crop_member(member: &mut impl Read, size: u64) -> std::io::Result<Vec<u8>> {
+    if size > MAX_CROP_MEMBER_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "declared size {size} exceeds crop member limit of {MAX_CROP_MEMBER_BYTES} bytes"
+            ),
+        ));
+    }
+    let size = usize::try_from(size).map_err(std::io::Error::other)?;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(size)
+        .map_err(std::io::Error::other)?;
+    bytes.resize(size, 0);
+    member.read_exact(&mut bytes)?;
+    // Read through EOF to check the ZIP checksum and reject trailing output without growing bytes.
+    if member.read(&mut [0])? != 0 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "crop member exceeds its declared size",
+        ));
+    }
+    Ok(bytes)
+}
+
 /// The centre `(lat, lng)` of pixel `(row, col)`.
 pub fn pixel_centre(transform: &[f64; 6], row: usize, col: usize) -> (f64, f64) {
     let [a, _, x0, _, e, y0] = *transform;
@@ -151,7 +178,7 @@ pub fn cell_of(lat: f64, lng: f64, res: Resolution) -> Result<CellIndex, String>
 /// nearest owned cell within `MAX_RING` rings; further out it has no owner (-1).
 pub struct CellOwner {
     owner_of: BTreeMap<u64, u32>,
-    pub n: usize,
+    province_count: usize,
     pub base: Resolution,
     finer: Vec<Resolution>,
     split: BTreeSet<u64>,
@@ -159,14 +186,21 @@ pub struct CellOwner {
 }
 
 impl CellOwner {
-    /// From `(cell, province)` pairs, the later of a repeated cell winning.
-    pub fn new(cells: impl IntoIterator<Item = (u64, u32)>) -> Result<Self, String> {
-        let owner_of: BTreeMap<u64, u32> = cells.into_iter().collect();
-        let n = owner_of
-            .values()
-            .max()
-            .map(|m| *m as usize + 1)
-            .ok_or("no cells")?;
+    /// From `(cell, province)` pairs bounded by the province table length.
+    /// The later of a repeated cell wins, but every reference must be in range.
+    pub fn new(
+        cells: impl IntoIterator<Item = (u64, u32)>,
+        province_count: usize,
+    ) -> Result<Self, String> {
+        let mut owner_of = BTreeMap::new();
+        for (cell, province) in cells {
+            if province as usize >= province_count {
+                return Err(format!(
+                    "cell {cell} references province {province}, outside the {province_count} province rows"
+                ));
+            }
+            owner_of.insert(cell, province);
+        }
         let mut index = BTreeMap::new();
         for &c in owner_of.keys() {
             let cell = CellIndex::try_from(c).map_err(|e| format!("cell {c}: {e}"))?;
@@ -184,7 +218,7 @@ impl CellOwner {
             .collect();
         Ok(CellOwner {
             owner_of,
-            n,
+            province_count,
             base,
             finer,
             split,
@@ -193,7 +227,8 @@ impl CellOwner {
     }
 
     /// From the pack's `cells.arrow` (`cell` uint64, `province` uint32).
-    pub fn read(path: &Path) -> Result<Self, String> {
+    /// The final province row must be represented, as required by the pack build.
+    pub fn read(path: &Path, province_count: usize) -> Result<Self, String> {
         let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
         let reader = FileReader::try_new(File::open(path).map_err(|e| fail(&e))?, None)
             .map_err(|e| fail(&e))?;
@@ -225,7 +260,18 @@ impl CellOwner {
                     .zip(province.values().iter().copied()),
             );
         }
-        CellOwner::new(pairs)
+        let owner = CellOwner::new(pairs, province_count).map_err(|e| fail(&e))?;
+        // Preserve the pack build's existing requirement that the final province is represented.
+        if !owner
+            .owner_of
+            .values()
+            .any(|&p| p as usize + 1 == province_count)
+        {
+            return Err(fail(&format!(
+                "no cell references the final province (of {province_count} rows)"
+            )));
+        }
+        Ok(owner)
     }
 
     /// Owner of a base cell, or of the nearest owned base cell within `MAX_RING` rings.
@@ -302,8 +348,8 @@ pub fn province_population(
 ) -> Result<Vec<f64>, String> {
     let (width, height, transform, nodata) =
         (grid.width(), grid.height(), grid.transform(), grid.nodata());
-    let mut total = vec![0.0; owner.n];
-    let mut block_sum = vec![0.0; owner.n];
+    let mut total = vec![0.0; owner.province_count];
+    let mut block_sum = vec![0.0; owner.province_count];
     for row0 in (0..height).step_by(block_rows) {
         let rows = block_rows.min(height - row0);
         let block = grid.rows(row0, rows)?;
@@ -331,16 +377,68 @@ pub fn province_population(
 mod tests {
     use super::*;
 
+    #[test]
+    fn oversized_crop_member_is_rejected_before_reading() {
+        let mut input = &b"abc"[..];
+        let err = read_crop_member(&mut input, MAX_CROP_MEMBER_BYTES + 1).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(input, b"abc");
+    }
+
+    #[test]
+    fn crop_member_must_end_at_its_declared_size() {
+        assert_eq!(read_crop_member(&mut &b"abc"[..], 3).unwrap(), b"abc");
+        let mut input = &b"abcde"[..];
+        let err = read_crop_member(&mut input, 3).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(input, b"e");
+        let err = read_crop_member(&mut &b"abc"[..], 4).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+    }
+
     fn cell(lat: f64, lng: f64, res: u8) -> u64 {
         u64::from(cell_of(lat, lng, Resolution::try_from(res).unwrap()).unwrap())
+    }
+
+    #[test]
+    fn read_checks_every_province_reference_before_resolving_duplicate_cells() {
+        use std::sync::Arc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cells.arrow");
+        let base = cell(10.0, 10.0, 4);
+        let write_cells = |provinces: Vec<u32>| {
+            let batch = crate::table::batch(vec![
+                (
+                    "cell".into(),
+                    Arc::new(UInt64Array::from(vec![base; provinces.len()])),
+                ),
+                ("province".into(), Arc::new(UInt32Array::from(provinces))),
+            ])
+            .unwrap();
+            crate::table::write(&path, &batch, &BTreeMap::new()).unwrap();
+        };
+
+        write_cells(vec![3, 2]);
+        let err = CellOwner::read(&path, 3).err().expect("invalid reference");
+        assert!(err.contains("province 3, outside the 3 province rows"));
+
+        write_cells(vec![2, 1]);
+        let err = CellOwner::read(&path, 3)
+            .err()
+            .expect("missing final province");
+        assert!(err.contains("no cell references the final province"));
+
+        write_cells(vec![1, 2]);
+        let mut owner = CellOwner::read(&path, 3).unwrap();
+        assert_eq!(owner.of_point(10.0, 10.0).unwrap(), 2);
     }
 
     #[test]
     fn split_cells_defer_to_their_finest_owned_child() {
         let base = cell(10.0, 10.0, 4);
         let child = cell(10.0, 10.0, 6);
-        let mut owner = CellOwner::new([(base, 0), (child, 3)]).unwrap();
-        assert_eq!(owner.n, 4);
+        let mut owner = CellOwner::new([(base, 0), (child, 3)], 4).unwrap();
         assert_eq!(owner.of_point(10.0, 10.0).unwrap(), 3);
         let outside_child = CellIndex::try_from(base)
             .unwrap()
@@ -356,7 +454,7 @@ mod tests {
     fn unowned_cells_take_the_nearest_owned_cell_within_the_rings() {
         let base = CellIndex::try_from(cell(10.0, 10.0, 4)).unwrap();
         let ring2 = base.grid_ring_fast(2).flatten().next().unwrap();
-        let mut owner = CellOwner::new([(u64::from(ring2), 1)]).unwrap();
+        let mut owner = CellOwner::new([(u64::from(ring2), 1)], 2).unwrap();
         assert_eq!(owner.of_base(base), 1);
         let far = base.grid_ring_fast(MAX_RING + 3).flatten().next().unwrap();
         assert_eq!(owner.of_base(far), -1);
@@ -365,7 +463,7 @@ mod tests {
     #[test]
     fn blocks_skip_nodata_and_non_positive_pixels() {
         let base = cell(0.5, 0.5, 4);
-        let mut owner = CellOwner::new([(base, 0)]).unwrap();
+        let mut owner = CellOwner::new([(base, 0)], 2).unwrap();
         let mut band = Band {
             width: 2,
             height: 3,
@@ -373,6 +471,6 @@ mod tests {
             values: vec![1.0, -2.0, 0.0, f64::NAN, 0.25, 4.0],
         };
         let total = province_population(&mut band, &mut owner, 2).unwrap();
-        assert_eq!(total, vec![5.25]);
+        assert_eq!(total, vec![5.25, 0.0]);
     }
 }

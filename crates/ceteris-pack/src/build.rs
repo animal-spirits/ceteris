@@ -89,8 +89,8 @@ pub fn colour_countries(
 }
 
 /// Country names: admin-0 ADMIN by ADM0_A3 (a later row overriding an earlier one), then `extra`
-/// (the names `borders_2000.toml` gives codes Natural Earth does not carry). None where admin-0
-/// leaves ADMIN blank.
+/// (the 2000 short names `borders_2000.toml` gives, overriding ADMIN). None where admin-0 leaves
+/// ADMIN blank.
 pub fn country_names(
     admin0: &Path,
     extra: &BTreeMap<String, String>,
@@ -724,7 +724,7 @@ mod full {
     /// and attribute files in `out/web` (emptied first), the econ tables, and `manifest.json`.
     pub fn build(out: &Path) -> Result<Built, String> {
         let root = workspace_root();
-        let cache = root.join(fetch::CACHE_DIR);
+        let cache = fetch::workspace_cache(&root)?;
         let entries = fetch::entries(&root)?;
         for e in &entries {
             fetch::fetch(e, &cache).map_err(|e| e.to_string())?;
@@ -761,7 +761,8 @@ mod full {
         let stats = stats(&w, &written, &report)?;
         let config_text = std::fs::read_to_string(&config_path)
             .map_err(|e| format!("{}: {e}", config_path.display()))?;
-        let used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+        let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+        used.insert(econ::currencies::SOURCE.to_owned());
         let lineage = lineage(pack.tables.keys(), &used)?;
         let text = manifest(
             &config_text,

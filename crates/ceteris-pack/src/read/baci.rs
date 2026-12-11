@@ -14,7 +14,7 @@ use super::icio::N_GOODS;
 use super::people::parts;
 use super::wdi::Names;
 use super::xlsx::{self, Cell};
-use super::{Csv, cell, err, float, int, read_member, with_member};
+use super::{Csv, cell, err, float, int, with_member, with_member_limit};
 use crate::numeric::py_sum;
 
 /// The BACI 2000 member of the package zip.
@@ -178,15 +178,22 @@ pub fn baci_values(baci: &Path) -> Result<ByLine, String> {
 /// row of a repeated code wins).
 pub fn country_codes(baci: &Path) -> Result<BTreeMap<i64, String>, String> {
     let origin = baci.display().to_string();
-    let table = read_member(baci, |n| n.starts_with("country_codes"))?;
-    let mut csv = Csv::new(table.as_slice(), baci)?;
-    let (code, iso3) = (csv.col("country_code")?, csv.col("country_iso3")?);
-    let mut numeric = BTreeMap::new();
-    let mut row = StringRecord::new();
-    while csv.next(&mut row)? {
-        numeric.insert(int(cell(&row, code), &origin)?, cell(&row, iso3).to_owned());
-    }
-    Ok(numeric)
+    // A country lookup contains only a few hundred rows even with descriptive columns.
+    with_member_limit(
+        baci,
+        |n| n.starts_with("country_codes"),
+        1024 * 1024,
+        |r| {
+            let mut csv = Csv::new(r, baci)?;
+            let (code, iso3) = (csv.col("country_code")?, csv.col("country_iso3")?);
+            let mut numeric = BTreeMap::new();
+            let mut row = StringRecord::new();
+            while csv.next(&mut row)? {
+                numeric.insert(int(cell(&row, code), &origin)?, cell(&row, iso3).to_owned());
+            }
+            Ok(numeric)
+        },
+    )
 }
 
 /// One 2000 BACI flow: exporter and importer codes, HS 6-digit line and value in thousands of

@@ -4,8 +4,19 @@
 //! not landed are unknown. `section.re_storage`, the rational-expectations storage switch, is
 //! built with the world, whose block limits are calibrated under it (RFC 0419 D7): a world
 //! from inputs calibrated under it has it on, and on any other world it is refused.
+//!
+//! `section.currencies` opens the currency layer from the pack's `econ_currencies` table, the
+//! currency each country holds on 2000-01-01 (ADRs 0525 to 0527); without the table it is
+//! refused by name. `section.fx` switches on the exchange-rate rule with [`FX_GAMMA`] and
+//! [`FX_HALF_LIFE`] and is refused unless `section.currencies` is on.
+//!
+//! `section.capital` switches capital on (#534, ADRs 0204, 0617, 0618) with two asset classes: structures,
+//! built from the `Construction` good on [`STRUCTURES`], and equipment, built from every other
+//! good on [`EQUIPMENT`]. It is refused by name on a world without a `Construction` good or
+//! without investment demand.
 
 use crate::edit::EditError;
+use crate::investment::Schedule;
 use crate::monetary::{Policy, Rule};
 use crate::world::EconWorld;
 
@@ -35,6 +46,67 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             Ok(())
         }
+        "currencies" => {
+            if on && w.currencies.is_none() {
+                let of_country = match &w.inputs().currencies {
+                    Some(c) => c.of_country.clone(),
+                    None => {
+                        return Err(EditError::NoTable {
+                            target: target.to_string(),
+                            table: "econ_currencies".into(),
+                        });
+                    }
+                };
+                w.open_currencies(of_country);
+            }
+            Ok(())
+        }
+        "fx" => {
+            if !on {
+                return Ok(());
+            }
+            match &w.currencies {
+                None => Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                }),
+                Some(c) if c.fx.is_some() => Ok(()),
+                Some(_) => w.open_fx(FX_GAMMA, FX_HALF_LIFE).map_err(|c| {
+                    let codes = w.inputs().currencies.as_ref().map(|m| &m.codes);
+                    EditError::NoOutput {
+                        target: target.to_string(),
+                        currency: codes
+                            .and_then(|m| m.get(c as usize).cloned())
+                            .unwrap_or_else(|| c.to_string()),
+                    }
+                }),
+            }
+        }
+        "capital" => {
+            if !on || w.capital.is_some() {
+                return Ok(());
+            }
+            let refuse = |missing: &str| EditError::NoInvestment {
+                target: target.to_string(),
+                missing: missing.into(),
+            };
+            let goods = &w.inputs().goods.name;
+            let construction = goods
+                .iter()
+                .position(|g| g == "Construction")
+                .ok_or_else(|| refuse("`Construction` good"))?;
+            let rest = (0..goods.len()).filter(|&g| g != construction).collect();
+            w.open_capital_classes(&[(vec![construction], STRUCTURES), (rest, EQUIPMENT)]);
+            let ordered = w
+                .capital
+                .as_ref()
+                .is_some_and(|c| c.order.iter().any(|&o| o > 0.0));
+            if !ordered {
+                w.capital = None;
+                return Err(refuse("investment demand"));
+            }
+            Ok(())
+        }
         RE_STORAGE => match (on, w.trade().re_storage.is_some()) {
             (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
             _ => Ok(()),
@@ -42,6 +114,34 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         _ => Err(unknown()),
     }
 }
+
+/// P184, the exchange rate's response to a currency's net external position, in units of its
+/// base annual output (Section 17; `specs/money/SPEC.md`).
+pub const FX_GAMMA: f64 = 1.0;
+
+/// P185, the half-life in months of the anchoring expectation m_c (Section 17).
+pub const FX_HALF_LIFE: f64 = 12.0;
+
+/// Structures (ADR 0618): P204 = 3 stages over P205 = 24 months (Koeva 2000: new plants take about
+/// two years; Del Boca et al. 2008: two to three years with planning), no permit lag (P208; the
+/// lead time counts from the announcement), P10's 2% a year depreciation (Inklaar, Woltjer and
+/// Gallardo Albarran 2019, PWT's rate for structures), `1 - 0.98^(1/12)` a month.
+pub const STRUCTURES: Schedule = Schedule {
+    stages: 3,
+    mean_time: 24.0,
+    delta: 0.001_682_142_552_739_6,
+    permit_lag: 0,
+};
+
+/// Equipment (ADR 0618): P206 = 1 stage of mean P207 = 6 months (Del Boca et al. 2008: no time to
+/// build beyond a year), no permit lag, P10's 15% a year depreciation (Inklaar, Woltjer and Gallardo
+/// Albarran 2019, PWT's rate for machinery and equipment), `1 - 0.85^(1/12)` a month.
+pub const EQUIPMENT: Schedule = Schedule {
+    stages: 1,
+    mean_time: 6.0,
+    delta: 0.013_451_947_011_868_9,
+    permit_lag: 0,
+};
 
 /// The name of the storage switch's section (RFC 0419).
 pub const RE_STORAGE: &str = "re_storage";
@@ -99,5 +199,121 @@ mod tests {
         let mut w = sim.world().clone();
         switch(&mut w, "section.monetary", 1.0).unwrap();
         assert_eq!(w.monetary.as_ref(), Some(&after));
+    }
+
+    fn with_table(of_country: Vec<u32>) -> EconWorld {
+        let mut inputs = small_world();
+        let n = 1 + of_country.iter().copied().max().unwrap_or(0);
+        inputs.currencies = Some(crate::inputs::CurrencyMap {
+            codes: (0..n).map(|c| format!("C{c}")).collect(),
+            of_country,
+        });
+        EconWorld::new(
+            Arc::new(inputs),
+            EconParams::default(),
+            TradeParams::default(),
+        )
+    }
+
+    /// Without the pack table the layer is refused by name, and `fx` is refused before it.
+    #[test]
+    fn currencies_need_the_table_and_fx_needs_currencies() {
+        let mut w = world();
+        assert_eq!(
+            switch(&mut w, "section.currencies", 1.0),
+            Err(EditError::NoTable {
+                target: "section.currencies".into(),
+                table: "econ_currencies".into(),
+            })
+        );
+        let mut w = with_table(vec![0, 0, 1, 2]);
+        assert_eq!(
+            switch(&mut w, "section.fx", 1.0),
+            Err(EditError::NeedsSection {
+                target: "section.fx".into(),
+                needs: "section.currencies".into(),
+            })
+        );
+        assert!(w.currencies.is_none());
+    }
+
+    /// The switch builds the same layer as the builder from the table's map, and `fx` the same
+    /// rule as the builder with P184 and P185; switching either again changes nothing.
+    #[test]
+    fn the_switches_build_what_the_builders_build() {
+        let map = vec![0, 0, 1, 2];
+        let mut w = with_table(map.clone());
+        switch(&mut w, "section.currencies", 1.0).unwrap();
+        switch(&mut w, "section.fx", 1.0).unwrap();
+        let built = with_table(map)
+            .with_currencies(vec![0, 0, 1, 2])
+            .with_fx(FX_GAMMA, FX_HALF_LIFE);
+        assert_eq!(w.currencies, built.currencies);
+        assert_eq!(w.digest(), built.digest());
+        let before = w.digest();
+        switch(&mut w, "section.currencies", 1.0).unwrap();
+        switch(&mut w, "section.fx", 1.0).unwrap();
+        assert_eq!(w.digest(), before);
+    }
+
+    /// `section.capital` builds two classes per enterprise: structures from `Construction`
+    /// alone on P204 and P205 and equipment from the rest on P206 and P207, the split costing the
+    /// whole order; it is refused on a world without investment demand, and a second switch
+    /// changes nothing.
+    #[test]
+    fn capital_switches_on_with_structures_and_equipment() {
+        let mut w = world();
+        assert_eq!(
+            switch(&mut w, "section.capital", 1.0),
+            Err(EditError::NoInvestment {
+                target: "section.capital".into(),
+                missing: "investment demand".into(),
+            })
+        );
+        assert!(w.capital.is_none());
+        let mut w = EconWorld::new(
+            Arc::new(crate::fixture::invest_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        let (order, _) = w.clone().capital_orders();
+        switch(&mut w, "section.capital", 1.0).unwrap();
+        let c = w.capital.as_ref().unwrap();
+        let construction = w
+            .inputs()
+            .goods
+            .name
+            .iter()
+            .position(|g| g == "Construction")
+            .unwrap();
+        assert_eq!(c.classes, 2);
+        for (e, &o) in order.iter().enumerate() {
+            let (s, q) = (2 * e, 2 * e + 1);
+            assert!(
+                (c.order[s] + c.order[q] - o).abs() <= 1e-9 * o.max(1.0),
+                "{e}"
+            );
+            assert!(
+                c.mix[s]
+                    .iter()
+                    .enumerate()
+                    .all(|(g, &m)| (g == construction) == (m > 0.0))
+            );
+            assert_eq!(c.mix[q][construction], 0.0);
+        }
+        let before = w.digest();
+        switch(&mut w, "section.capital", 1.0).unwrap();
+        assert_eq!(w.digest(), before);
+        let mut sim = Sim::new(w, schedule(), SEED);
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+    }
+
+    /// The schedules' monthly depreciation compounds to PWT's annual rates.
+    #[test]
+    fn depreciation_compounds_to_the_annual_rates() {
+        for (s, annual) in [(STRUCTURES, 0.02), (EQUIPMENT, 0.15)] {
+            let year = 1.0 - libm::pow(1.0 - s.delta, 12.0);
+            assert!((year - annual).abs() < 1e-14, "{year}");
+        }
     }
 }

@@ -41,7 +41,51 @@ fn the_2000_borders_remap_successor_states() {
     assert_eq!(b.country["SDS"], "SDN");
     assert_eq!(b.country["MNE"], "YUG");
     assert_eq!(b.province["RUS-283"], "UKR");
-    assert_eq!(b.names["YUG"], "Federal Republic of Yugoslavia");
+    assert_eq!(b.names["YUG"], "Yugoslavia");
+    assert_eq!(b.names["SWZ"], "Swaziland");
+}
+
+/// Names that states took after 1 January 2000, which a 2000 pack must not show (ADR 0143).
+const LATER_NAMES: [&str; 7] = [
+    "Czechia",
+    "eSwatini",
+    "Eswatini",
+    "North Macedonia",
+    "Türkiye",
+    "Cabo Verde",
+    "Timor-Leste",
+];
+
+/// W7 (ADR 0143): every state the pack names, as a country or a sovereign, has a short name that
+/// is not its bare code, on the committed CI pack and on the built pack where there is one. The
+/// built pack also shows no name taken after 2000; the CI pack takes the names at its next
+/// regeneration (ADR 0370).
+#[test]
+fn every_state_has_a_short_name() {
+    let ci = workspace_root().join("tests/fixtures/pack-ci/countries.arrow");
+    let built = pack_table("countries.arrow");
+    for path in std::iter::once(&ci).chain(&built) {
+        for (code, name) in [("code", "name"), ("sovereign", "sovereign_name")] {
+            let codes = strings(path, code);
+            let names = strings(path, name);
+            assert_eq!(codes.len(), names.len());
+            for (c, n) in codes.iter().zip(&names) {
+                assert!(
+                    !n.trim().is_empty() && n != c,
+                    "{}: {c} has no short name ({n:?})",
+                    path.display()
+                );
+            }
+        }
+    }
+    if let Some(path) = &built {
+        let names = strings(path, "name");
+        let later: Vec<_> = names
+            .iter()
+            .filter(|n| LATER_NAMES.contains(&n.as_str()))
+            .collect();
+        assert!(later.is_empty(), "names from after 2000: {later:?}");
+    }
 }
 
 #[test]
@@ -51,10 +95,8 @@ fn countries_are_named_from_admin_0_and_the_borders() {
     };
     let names = country_names(&admin0, &borders().unwrap().names).unwrap();
     assert_eq!(names["FRA"].as_deref(), Some("France"));
-    assert_eq!(
-        names["YUG"].as_deref(),
-        Some("Federal Republic of Yugoslavia")
-    );
+    assert_eq!(names["YUG"].as_deref(), Some("Yugoslavia"));
+    assert_eq!(names["CZE"].as_deref(), Some("Czech Republic"));
 }
 
 #[test]

@@ -729,3 +729,27 @@ fn reference_spends_the_transfers() {
     assert!(traded(&eb, 0) > traded(&ea, 0));
     assert!(traded(&eb, 1) < traded(&ea, 1));
 }
+
+/// A goods count that disagrees with the goods table is refused before the per-country input
+/// coefficients are sized by it.
+#[test]
+fn load_rejects_a_goods_count_the_goods_table_does_not_have() {
+    let dir = std::env::temp_dir().join(format!("ceteris-reference-goods-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for entry in std::fs::read_dir(fixture()).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_file() {
+            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+        }
+    }
+    let mut params: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("params.json")).unwrap()).unwrap();
+    params["n_goods"] = serde_json::json!(4_000_000_000_u64);
+    std::fs::write(dir.join("params.json"), params.to_string()).unwrap();
+    let err = io::load(&dir).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        err,
+        "params.json: n_goods 4000000000, the goods table has 10 rows"
+    );
+}

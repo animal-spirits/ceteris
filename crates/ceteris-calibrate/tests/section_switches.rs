@@ -157,8 +157,66 @@ macro_rules! section_test {
 }
 
 section_test!(wage_grid_switches_on, "#733", ["section.wage_grid"]);
-section_test!(fx_switches_on, "#734", ["section.currencies", "section.fx"]);
-section_test!(capital_switches_on, "#534", ["section.capital"]);
+/// The currency layer from the pack's `econ_currencies` table (ADRs 0525 to 0527) and the rate
+/// rule on it: rates move currencies' external positions into province prices.
+#[test]
+fn fx_switches_on() {
+    switch_on_moves_the_economy(&["section.currencies", "section.fx"]);
+}
+/// Capital with structures and equipment (ADR 0204, RFC 0449): enterprises buy their
+/// pipelines' goods and production reads the capital stock.
+#[test]
+fn capital_switches_on() {
+    switch_on_moves_the_economy(&["section.capital"]);
+}
+
+/// The data-state drift of capital on against off over ten years, printed for the record
+/// (#534; a measurement, not a criterion): real output, the posted price sum and the capital
+/// stock against switch-on, every year.
+#[test]
+#[ignore = "measurement: run by hand with --nocapture on the calibrated CI pack (#534)"]
+fn capital_drift_is_measured() {
+    let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
+        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+        return;
+    };
+    let mut off = Sim::new(
+        benchmark::world(&pack, &[], None).unwrap(),
+        schedule(),
+        SEED,
+    );
+    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    apply_edit(&mut world, &switch("section.capital")).unwrap();
+    let k = |w: &EconWorld| {
+        let c = w.capital.as_ref().unwrap();
+        (0..c.pipelines.len() / c.classes)
+            .map(|e| c.capital_of(e))
+            .sum::<f64>()
+    };
+    let k0 = k(&world);
+    let mut on = Sim::new(world, schedule(), SEED);
+    let y = |w: &EconWorld| w.output.iter().sum::<f64>();
+    let p = |w: &EconWorld| {
+        w.markets
+            .price
+            .iter()
+            .filter(|x| x.is_finite())
+            .sum::<f64>()
+    };
+    for t in 1..=120u32 {
+        off.step().expect("invariants hold");
+        on.step().expect("invariants hold");
+        if t <= 3 || t % 12 == 0 {
+            let (a, b) = (off.world(), on.world());
+            eprintln!(
+                "tick {t}: output on/off {:.5}, price sum on/off {:.5}, K/K0 {:.5}",
+                y(b) / y(a),
+                p(b) / p(a),
+                k(b) / k0
+            );
+        }
+    }
+}
 section_test!(population_switches_on, "#729", ["section.population"]);
 section_test!(
     migration_switches_on,

@@ -1184,6 +1184,24 @@ checked = 2026-11-03
 confidence = "high"
 
 [[source]]
+id = "ggdc-etd"
+name = "GGDC/UNU-WIDER Economic Transformation Database"
+provider = "Groningen Growth and Development Centre and UNU-WIDER"
+version = "February 2021 release, updated September 2023 (1990-2018)"
+role = "Employment and value added by sector, 12 sectors, 51 economies: validation of structural change and manufacturing convergence (ADR 0031)"
+licence = "CC-BY-4.0"
+licence_url = "https://www.rug.nl/ggdc/structuralchange/etd/"
+attribution = "Kruse, Mensah, Sen and de Vries (2023), A manufacturing (re)naissance? Industrialization in the developing world, IMF Economic Review 71(2), doi:10.1057/s41308-022-00183-7; data doi:10.34894/LCH4CA"
+commercial_use = true
+share_alike = false
+use = "validation"
+policy = "fetch"
+reason = "CC BY 4.0 on the database page; read only by the P4 structural-change test, so not bundled"
+checked = 2026-12-11
+confidence = "high"
+notes = "Ends in 2018, so the data side of ADR 0031's cross-section test covers 2000-2018; the simulated cross-section still runs 2000-2024. The reader lands with that test (Branch E), so no component sits without a caller (ADR 0353)."
+
+[[source]]
 id = "oecd-aamne"
 name = "OECD Analytical AMNE database"
 provider = "OECD"
@@ -1202,6 +1220,24 @@ confidence = "medium"
 notes = "Dataset page www.oecd.org/en/data/datasets/global-value-chain-data-across-trade-multinationals-and-services.html (403 to scripts, read in a browser). The 2026 edition is on the ICIO 2025 grid the pack reads; RFC 0302 named the 2023 edition (2000-2019, 76 economies). Mining is one industry (B05T09), so goods 1 and 2 both take it."
 
 # ---------------------------------------------------------------- macro, money, finance, fiscal
+
+[[source]]
+id = "iso-4217"
+name = "ISO 4217 currency code lists: List One (current) and List Three (historic)"
+provider = "SIX Financial Information, ISO 4217 maintenance agency; issuers' records (ECB, BCEAO, BEAC, ECCB, national central banks)"
+version = "lists as published 2026-12-10"
+role = "Country to currency, dated, in the curated crates/ceteris-pack/config/currencies.toml (RFC 0413, ADR 0525)"
+licence = "LicenseRef-Facts"
+licence_url = "https://www.six-group.com/en/products-services/financial-information/data-standards.html"
+attribution = "ISO 4217 code lists, SIX Financial Information (maintenance agency)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "Codes and dates are facts, restated by hand per country in our own file; the lists themselves are not copied. SIX makes the lists available online and free of charge and states no reuse terms on that page"
+checked = 2026-12-10
+confidence = "medium"
+notes = "The ISO 4217 standard itself is sold by ISO; only the free code lists were read. SIX's general terms page was not read (not fetchable from the build host); reread it before an open release. Withdrawal months come from List Three; the start dates of new codes and union entries are the issuers' (euro: Council Regulation (EC) 974/98 and the later Council decisions on adoption)."
 
 [[source]]
 id = "wdi"
@@ -1771,6 +1807,24 @@ reason = "CC BY 3.0 IGO notice on the data overrides the general un.org terms"
 checked = 2026-10-23
 confidence = "high"
 notes = "P2 reads WPP2024_TotalPopulationBySex.csv.gz (CC BY 3.0 IGO in downloads.json, rechecked 2026-11-01) for the 2000 national population of economies WDI does not list, such as Western Sahara (ADR 0098)."
+
+[[source]]
+id = "un-wup"
+name = "UN World Urbanization Prospects"
+provider = "UN DESA Population Division"
+version = "2025"
+role = "Urban share by degree of urbanisation, 2000-2010; P4 gate item 1 target (21.1, ADR 0611)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/undesa_pd_2025_faq_wup25.pdf"
+attribution = "UN DESA, Population Division (2025). World Urbanization Prospects 2025, Online Edition."
+commercial_use = true
+share_alike = false
+use = "validation"
+policy = "fetch"
+reason = "CC BY 3.0 IGO per the WUP 2025 FAQ; read only by the P4 gate, so not bundled"
+checked = 2026-12-11
+confidence = "medium"
+notes = "Gridded with the Degree of Urbanisation from GHSL inputs, consistent with WPP 2024 totals (WUP 2025 FAQ). The gate grades cities plus towns and semi-dense areas; the national-definition share is reported (RFC 0446). Licence stated in the FAQ, not on the download page."
 
 [[source]]
 id = "hmd"

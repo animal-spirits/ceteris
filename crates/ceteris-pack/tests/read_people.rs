@@ -173,11 +173,80 @@ fn read_wpp_keeps_the_medium_variant_of_2000_in_persons() {
 }
 
 #[test]
+fn wpp_limits_records_before_filtering_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wpp.csv.gz");
+    let header = "ISO3_code,Variant,Time,PopTotal,Notes\n";
+    let notes = "x".repeat(256 * 1024);
+    // This row would be skipped based on variant after it had already been parsed.
+    let text = format!("{header}ESH,High,2000,271.943,{notes}\n");
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut gz, text.as_bytes()).unwrap();
+    fs::write(&path, gz.finish().unwrap()).unwrap();
+    let error = read_wpp(&path).unwrap_err();
+    assert!(error.contains("CSV record exceeds"), "{error}");
+}
+
+#[test]
 fn wpp_has_western_sahara_which_wdi_lacks() {
     let Some(path) = cached(WPP) else { return };
     let got = read_wpp(&path).unwrap();
     assert!(approx(got["ESH"], 271_943.0, 1e-9));
     assert_eq!(got.len(), 237);
+}
+
+#[test]
+fn xlsx_rejects_rectangles_over_the_cell_storage_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_xlsx(
+        &dir.path().join("oversize.xlsx"),
+        &[],
+        &[
+            ("Other", ""),
+            (
+                "Oversize",
+                r#"<row r="1"><c r="A1"><v>1</v></c></row>
+                <row r="1048576"><c r="XFD1048576"><v>2</v></c></row>"#,
+            ),
+        ],
+    );
+    let named = xlsx::sheet(&path, "Oversize")
+        .err()
+        .expect("oversize range");
+    let indexed = xlsx::each_row_in(&path, 1, |_| panic!("callback on rejected sheet"))
+        .expect_err("oversize range");
+    for error in [named, indexed] {
+        assert!(error.contains("worksheet exceeds the cell storage budget"));
+    }
+}
+
+#[test]
+fn xlsx_indexed_rows_keep_absolute_columns_and_blank_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_xlsx(
+        &dir.path().join("offset.xlsx"),
+        &[],
+        &[(
+            "Offset",
+            r#"<row r="2"><c r="B2"><v>2</v></c></row>
+            <row r="4"><c r="C4"><v>4</v></c></row>"#,
+        )],
+    );
+    let mut rows = Vec::new();
+    xlsx::each_row(&path, |row| {
+        rows.push(row);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            vec![],
+            vec![None, Some(Cell::Number(2.0)), None],
+            vec![None, None, None],
+            vec![None, None, Some(Cell::Number(4.0))],
+        ]
+    );
 }
 
 #[test]

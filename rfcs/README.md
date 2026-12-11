@@ -420,12 +420,35 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0431 | [The stability radius over 600 ticks, with its resolution](0431-stability-radius-window-and-resolution.md) | accepted | ADR 0572 |
 | 0432 | [The stock term's limits under the anchored rule and in coupled blocks](0432-stock-term-limits-anchored-and-block.md) | accepted | ADR 0573, ADR 0574, ADR 0575 |
 | 0433 | [Critical inputs: partial Leontief at the ten goods](0433-critical-inputs.md) | accepted | ADR 0576, ADR 0577, ADR 0578, ADR 0579, ADR 0580 |
-| 0434 | [The tariff experiment against the reference equilibrium](0434-tariff-reference-comparison.md) | accepted | ADR 0581, ADR 0582, ADR 0583, ADR 0584, ADR 0585 |
+| 0434 | [The tariff experiment against the reference equilibrium](0434-tariff-reference-comparison.md) | accepted (RFC 0441) | ADR 0581, ADR 0582, ADR 0583, ADR 0584, ADR 0585 |
 | 0435 | [How fast sourcing adjusts to a tariff: rho by indirect inference](0435-short-run-trade-elasticity.md) | accepted | ADR 0586, ADR 0587, ADR 0588, ADR 0589, ADR 0590 |
 | 0436 | [The origin gain's block cap from the anchored rule's own block map](0436-anchored-origin-gain-block-cap.md) | accepted | ADR 0591, ADR 0592, ADR 0593 |
 | 0437 | [The tariff comparison's reference at the drifted fundamentals of the tick read](0437-reference-at-drifted-fundamentals.md) | accepted | ADR 0594, ADR 0595 |
 | 0438 | [Coupled-block limits measured at the run's own parameters](0438-block-limits-at-run-parameters.md) | accepted | ADR 0596, ADR 0597 |
 | 0439 | [A block's gain scale checked stable from the run's gains to its edge](0439-block-scale-stable-segment.md) | accepted | ADR 0598 |
+| 0440 | [The reference solver's Newton steps backtracked by a nonmonotone Armijo test](0440-newton-nonmonotone-line-search.md) | accepted | ADR 0599 |
+| 0441 | [Grading the tariff comparison where its adjustment has settled](0441-c4-settled-horizon.md) | accepted | ADR 0606, ADR 0607, ADR 0608 |
+| 0442 | [Labour's cost after RFCs 0408 and 0423, and the regression gate's baseline](0442-labour-cost-and-the-regression-baseline.md) | accepted (RFC 0443) | ADR 0600, ADR 0601 |
+| 0443 | [A rebased regression baseline: which run it is and what it may absorb](0443-rebased-baseline-run-and-attribution.md) | accepted (RFC 0444) | ADR 0602, ADR 0603 |
+| 0444 | [A rebased baseline's cost ratio: one per implementation step, and how a fixed excess clears](0444-baseline-ratio-per-implementation-step.md) | accepted | ADR 0604, ADR 0605 |
+| 0445 | [The equilibrium comparison as a workbench table](0445-reference-comparison-table.md) | accepted | ADR 0609 |
+| 0446 | [P4 gate item 1: WPP 2024 and WUP 2025's degree of urbanisation](0446-p4-gate-un-vintage-and-urban-definition.md) | accepted | ADR 0610, ADR 0611 |
+| 0447 | [An Arnoldi screen before the block radius measurement](0447-block-radius-arnoldi-screen.md) | accepted | ADR 0612 |
+| 0448 | [The anchor gain kappa_m capped at its block limit, and anchored blocks that fail loud](0448-anchored-nominal-gain-block-cap.md) | accepted | ADR 0613, ADR 0614 |
+| 0449 | [Capital that buys its goods: enterprises pay for the pipeline, pops save the investment share](0449-capital-buys-its-goods.md) | accepted | ADR 0615, ADR 0616 |
+| 0450 | [Capital by asset class, switched on from a run](0450-capital-asset-classes.md) | accepted | ADR 0617, ADR 0618 |
+| 0451 | [P5a gate item 2 pre-registered: the policy-rate shock, its windows and its scoring](0451-p5a-policy-shock-preregistration.md) | accepted | ADR 0619, ADR 0620, ADR 0621 |
+| 0452 | [The exchange-rate rule in the layer's convention: a policy-rate rise appreciates](0452-fx-rule-rate-convention.md) | accepted | ADR 0622 |
+| 0453 | [The sector matrices from the ledger and its journal](0453-sector-matrices-from-the-ledger.md) | accepted | ADR 0623 to ADR 0626 |
+| 0454 | [One record each for government debt and a central bank's reserves](0454-one-record-debt-reserves.md) | accepted | ADR 0627 to ADR 0630 |
+| 0455 | [B1, a country price term on the external balance: deferred to the credit limit](0455-b1-price-closure-deferred.md) | deferred | none |
+| 0456 | [The tatonnement fallback keeps an Anderson step only where the step shrinks](0456-anderson-step-guard.md) | accepted | ADR 0631 |
+| 0457 | [The workbench steps at most 1,800 ticks per request](0457-workbench-replay-budget.md) | accepted | ADR 0632 |
+| 0458 | [Sourcing inertia holds quantities, not expenditure shares](0458-short-run-quantity-weights.md) | accepted | ADR 0633, ADR 0634 |
+| 0459 | [A border share target on the share's floor is met below the bracket's top](0459-targets-met-on-the-share-floor.md) | accepted | ADR 0635, ADR 0636 |
+| 0460 | [S12 stays off, and the one-year level is filed against theta](0460-s12-off-record.md) | accepted | ADR 0637, ADR 0638, ADR 0639 |
+| 0461 | [The energy wedge on one destination basis](0461-energy-wedge-destination-basis.md) | accepted | ADR 0640, ADR 0641, ADR 0642, ADR 0643 |
+| 0462 | [A class distance coefficient the flows do not identify is named, not matched](0462-unidentified-distance-coefficients.md) | accepted | ADR 0644, ADR 0645, ADR 0646 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

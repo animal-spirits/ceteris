@@ -7,11 +7,13 @@ use std::sync::{Arc, OnceLock};
 use ceteris_calibrate::{steady, write};
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::Sim;
+use ceteris_econ::block as measure;
 use ceteris_econ::export::write_inputs;
 use ceteris_econ::fixture::small_world;
+use ceteris_econ::world::{block_terms, good_gain_caps, nominal_gain};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_reference::io::{self, Inputs};
-use ceteris_trade::{Kernel, TradeParams};
+use ceteris_trade::{Kernel, PriceAnchor, TradeParams};
 use tempfile::TempDir;
 
 /// The fixture with a labour share per good and WID-like wealth shares in every country.
@@ -52,6 +54,21 @@ fn exported() -> &'static Inputs {
     })
 }
 
+/// The factor-shares world calibrated from its export.
+fn calibrated() -> &'static EconInputs {
+    static INPUTS: OnceLock<EconInputs> = OnceLock::new();
+    INPUTS.get_or_init(|| {
+        let inp = exported();
+        let s = steady::calibrate(inp, &inp.u_star.clone(), &mut |_: &str| {}).unwrap();
+        let dir = TempDir::new().unwrap();
+        let provinces: Vec<usize> = (0..inp.n_provinces()).collect();
+        write::write(dir.path(), inp, &s, &provinces).unwrap();
+        let mut econ = factored().clone();
+        econ.calibrate(dir.path()).unwrap();
+        econ
+    })
+}
+
 fn rel(got: f64, want: f64) -> f64 {
     (got / want - 1.0).abs()
 }
@@ -83,13 +100,7 @@ fn reference_reads_the_factor_shares() {
 /// wage at its calibrated value to 1e-9.
 #[test]
 fn calibrated_factor_shares_world_is_stationary() {
-    let inp = exported();
-    let s = steady::calibrate(inp, &inp.u_star.clone(), &mut |_: &str| {}).unwrap();
-    let dir = TempDir::new().unwrap();
-    let provinces: Vec<usize> = (0..inp.n_provinces()).collect();
-    write::write(dir.path(), inp, &s, &provinces).unwrap();
-    let mut econ = factored().clone();
-    econ.calibrate(dir.path()).unwrap();
+    let econ = calibrated().clone();
     let trade = econ.trade_params();
     let mut sim = Sim::new(
         EconWorld::new(Arc::new(econ), EconParams::default(), trade),
@@ -108,4 +119,42 @@ fn calibrated_factor_shares_world_is_stationary() {
     }
     println!("largest relative move of a price or wage over 120 ticks: {worst:e}");
     assert!(worst <= 1e-9, "{worst}");
+}
+
+/// #1052: in this world three of the money-anchored rule's four blocks leave the region at P177
+/// (radius 1.016 at the rule's own gains), which no cap from above on a_o mends. The calibration
+/// caps kappa_m at the share m of its block limit, and at kappa_m as run every block holds its
+/// segment of a_o; at P177 itself the anchored limits fail loud instead of storing an infinite
+/// limit. At kappa_m 0 there is no gain to cap, and every limit of kappa_m is infinite (#1181).
+#[test]
+fn the_anchored_rule_caps_kappa_m_where_its_blocks_need_it() {
+    let econ = calibrated();
+    let m = econ.market_elasticity.as_ref().unwrap();
+    let maps = &m.blocks.as_ref().unwrap().maps;
+    let a = PriceAnchor::default();
+    let trade = TradeParams {
+        anchor: Some(a),
+        ..econ.trade_params()
+    };
+    for params in [EconParams::default(), EconParams::frictionless()] {
+        let run = nominal_gain(econ, &params, &trade, None);
+        assert!(run > 0.0 && run < 0.5 * a.kappa_m, "kappa_m as run {run}");
+        let terms = block_terms(econ, m, &params, &trade, None);
+        let good_gain: Vec<f64> = good_gain_caps(econ, &params, &trade, None)
+            .into_iter()
+            .map(|cap| a.kappa_b.min(cap))
+            .collect();
+        let at_p177 = measure::anchored_limits(maps, &terms, &params, &trade, &a, &good_gain);
+        assert!(
+            at_p177
+                .as_ref()
+                .is_err_and(|e| e.contains("at its scaled gains")),
+            "{at_p177:?}"
+        );
+        let capped = PriceAnchor { kappa_m: run, ..a };
+        measure::anchored_limits(maps, &terms, &params, &trade, &capped, &good_gain).unwrap();
+        let off = PriceAnchor { kappa_m: 0.0, ..a };
+        let none = measure::nominal_limits(maps, &terms, &params, &trade, &off, &good_gain);
+        assert!(none.unwrap().iter().all(|l| l.is_infinite()));
+    }
 }

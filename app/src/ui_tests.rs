@@ -196,6 +196,20 @@ fn every_panel(locale: &str) -> AppWindow {
     app.set_branch_name(s("Tariff war"));
     app.set_branch_hash(s("run 3f2a9c1d"));
     app.set_branch_error(tr("diff-failed", &[("error", "no branch named b9")]).into());
+    app.set_can_compare(true);
+    let (note, lines) = ceteris_app::comparison::panel(&planted_comparison(), 8);
+    app.set_comparison_note(note.into());
+    app.set_comparison_lines(model(
+        lines
+            .into_iter()
+            .map(|l| ComparisonLine {
+                outcome: l.outcome.into(),
+                graded: l.graded.into(),
+                ten_year: l.ten_year.into(),
+                flagged: l.flagged,
+            })
+            .collect(),
+    ));
     app.set_pedia_open(true);
     app.set_pedia_title(s("Price formation"));
     app.set_pedia_body(s(
@@ -218,6 +232,36 @@ fn every_panel(locale: &str) -> AppWindow {
     app.set_tick(214);
     app.set_sim_bound(true);
     app
+}
+
+/// The comparison's rows from planted readings (#1147): exporter output is flagged at the
+/// graded horizon, the flow agrees there and is still adjusting at the ten-year mark, the rest
+/// agree throughout.
+fn planted_comparison() -> Vec<ceteris_calibrate::comparison::Row> {
+    use ceteris_calibrate::comparison::{Graded, Reading, rows};
+    use ceteris_run::effects::Interval;
+    let reading = |mean: f64, reference: f64| Reading {
+        simulated: Interval {
+            mean,
+            lo: mean * 0.9,
+            hi: mean * 1.1,
+        },
+        reference,
+    };
+    let at = |flow: f64, exporter: f64| {
+        vec![
+            reading(1.0, 1.0),
+            reading(1.0, exporter),
+            reading(1.0, flow),
+            reading(-1.0, -1.0),
+            reading(0.5, 0.5),
+        ]
+    };
+    let graded = Graded {
+        reads: vec![(64, at(3.0, 1.0)), (124, at(3.0, 1.0)), (184, at(1.0, 3.0))],
+        settled: true,
+    };
+    rows((8, &at(1.0, 1.0)), (28, &at(1.0, 1.0)), &graded)
 }
 
 fn init() -> std::sync::MutexGuard<'static, ()> {
@@ -364,6 +408,43 @@ fn every_panel_at_200_percent_clips_no_text_and_every_control_is_labelled() {
         check_windows(locale);
     }
     ceteris_app::strings::set_locale("en").unwrap();
+    check_comparison();
+}
+
+/// #1147: the branches panel shows the comparison's verdict for each outcome, a flagged one in
+/// the accent, beside the ten-year mark. Slint's testing platform is per thread, so it runs in
+/// the test that sets it up.
+fn check_comparison() {
+    let app = every_panel("en");
+    app.window().set_size(LogicalSize::new(1280.0, 800.0));
+    app.show().unwrap();
+    // every text item, those the panel's scroll area holds below its fold included
+    let root = ItemRc::new_root(WindowInner::from_pub(app.window()).component());
+    let mut all = Vec::new();
+    root.visit_descendants(|item| {
+        all.push(item.clone());
+        std::ops::ControlFlow::<()>::Continue(())
+    });
+    let texts: Vec<(String, slint::Brush)> = all
+        .into_iter()
+        .filter_map(|i| {
+            if let Some(t) = i.downcast::<SimpleText>() {
+                let t = t.as_pin_ref();
+                return Some((t.text().to_string(), t.color()));
+            }
+            let t = i.downcast::<ComplexText>()?;
+            let t = t.as_pin_ref();
+            Some((t.text().to_string(), t.color()))
+        })
+        .collect();
+    let shown = |text: &str| texts.iter().filter(|(t, _)| t == text).count();
+    assert_eq!(shown("Exporter output"), 1, "{texts:?}");
+    assert_eq!(shown("Flagged"), 1);
+    assert_eq!(shown("Agrees"), 4);
+    assert_eq!(shown("Ten years: still adjusting"), 1);
+    let colour = |text: &str| texts.iter().find(|(t, _)| t == text).unwrap().1.clone();
+    assert_ne!(colour("Flagged"), colour("Agrees"));
+    app.hide().unwrap();
 }
 
 fn check_windows(locale: &str) {
