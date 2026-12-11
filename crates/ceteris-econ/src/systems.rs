@@ -519,6 +519,9 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (price, wage, prev) = (&w.markets.price, &w.wage, &w.employment);
     let smooth = w.markets.smooth;
     let (index, pi) = (&w.price_index, w.expected_inflation);
+    // enterprises value their inputs at the buyer price, energy wedge included (ADR 0640)
+    let buyer = buyer_index(w);
+    let input_index = buyer.as_deref().unwrap_or(index);
     let (drift, kfac) = (&w.scratch.drift, &w.scratch.cap);
     type PerProvince<T> = (T, Vec<T>, bool, Vec<T>, Vec<u64>);
     let tech = |e: usize| {
@@ -533,13 +536,14 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             let supply = lay.labour_supply[i];
             let c = |x: f64| T::cst(x);
             let row = i * ng..(i + 1) * ng;
-            let (p, p_in) = (&price[row.clone()], &index[row]);
+            let (p, p_in) = (&price[row.clone()], &index[row.clone()]);
+            let p_inputs = &input_index[row];
             let ents = lay.enterprises(i);
             let p_va: Vec<T> = ents
                 .clone()
                 .map(|e| {
                     let g = usize::from(inp.enterprises.good[e]);
-                    value_added_price(p[g], |k| lay.coef[e][k], p_in, lay.a_va[e])
+                    value_added_price(p[g], |k| lay.coef[e][k], p_inputs, lay.a_va[e])
                 })
                 .collect();
             let ent = &inp.enterprises;
@@ -589,7 +593,8 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             let w0 = wage[i];
             // the floor z w0 P / P0 at the province's consumer prices, grown with its A
             // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
-            // below it labour is not supplied, so the province takes unemployment above u*
+            // below it labour is not supplied, so the province takes unemployment above u*;
+            // on the market index, as P0 holds no fuel wedge (ADR 0643)
             let floor = {
                 let a = &lay.index_weights[i * ng..(i + 1) * ng];
                 let (num, den) = a
@@ -846,6 +851,7 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 income_paid: paid.next().expect("one slice per province"),
                 drawn: drawn.next().expect("one slice per province"),
                 supply: supply.next().expect("one slice per province"),
+                energy_drawn: Vec::new(),
                 posts: Vec::new(),
             })
             .collect()
@@ -854,6 +860,7 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         (&w.markets.price, &w.wage, &w.employment, &w.employed);
     let goods_t = w.goods_t.as_ref();
     let on_sales = w.trade.anchor.is_some_and(|a| a.e3);
+    let energy = w.energy.as_ref().map(|p| p.goods);
     drop(setup);
     let run = timing::span("e2.run", NONE);
     tasks.par_iter_mut().for_each(|t| {
@@ -957,6 +964,9 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         to_minor(value.value()),
                     );
                     t.drawn[k] += take;
+                    if energy.is_some_and(|e| e.contains(&k)) {
+                        t.energy_drawn.push((account, k, take.value()));
+                    }
                     t.post(Post::Ship(market, account, k, take));
                     t.post(Post::Money(account, market, value));
                     if T::TANGENTS {
@@ -985,13 +995,19 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     drop(run);
     let _put = timing::span("e2.put", NONE);
     let mut posts = Vec::new();
+    let mut energy_drawn = Vec::new();
+    let mut energy_drawn_ends = Vec::with_capacity(np);
     let done = tasks
         .into_iter()
         .map(|t| {
             posts.extend(t.posts);
+            energy_drawn.extend(t.energy_drawn);
+            energy_drawn_ends.push(energy_drawn.len() as u32);
             t.ledger.finish()
         })
         .collect();
+    w.scratch.energy_drawn = energy_drawn;
+    w.scratch.energy_drawn_ends = energy_drawn_ends;
     w.ledger.put_province_slices(done);
     for p in posts {
         p.apply(w);
@@ -1079,6 +1095,9 @@ struct ProduceTask<'a, T: Real> {
     income_paid: &'a mut [i64],
     drawn: &'a mut [T],
     supply: &'a mut [T],
+    /// Under system 233, each enterprise's units of a local energy good drawn here, as
+    /// (account, good, units) in enterprise order.
+    energy_drawn: Vec<(AccountId, usize, f64)>,
     /// The task's tangent postings in a gradient run, in order; empty in release.
     posts: Vec<Post<T>>,
 }
@@ -1155,6 +1174,22 @@ pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     w.scratch.produced.copy_from_slice(&capped);
 }
 
+/// The buyer price of every province and good: the price index plus, on each energy good, the
+/// wedge of the province's country (system 233, ADRs 0278, 0640); `None` while the energy
+/// policy is off, when the buyer price is the price index.
+pub(crate) fn buyer_index<T: Real>(w: &EconWorld<T>) -> Option<Vec<T>> {
+    let p = w.energy.as_ref()?;
+    let (inp, ng) = (&*w.inputs, w.inputs.n_goods());
+    let mut v = w.price_index.clone();
+    for i in 0..inp.n_provinces() {
+        let wedges = &p.countries[inp.country_of(i)];
+        for (&g, &wedge) in p.goods.iter().zip(&wedges.wedge) {
+            v[i * ng + g] += T::cst(to_numeraire_wide(wedge));
+        }
+    }
+    Some(v)
+}
+
 /// E3: refreshes the buyer prices at the current prices, then posts demand on top of the
 /// local goods drawn at E2, which count as demand at their province markets. Households
 /// spend their whole money balance with PIGL across categories and CES within them
@@ -1183,16 +1218,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let zero = T::cst(0.0);
     let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
     // households choose at the buyer price, market price plus the energy wedge (system 233)
-    let buyer_index = w.energy.as_ref().map(|p| {
-        let mut v = w.price_index.clone();
-        for i in 0..inp.n_provinces() {
-            let wedges = &p.countries[inp.country_of(i)];
-            for (&g, &wedge) in p.goods.iter().zip(&wedges.wedge) {
-                v[i * ng + g] += T::cst(to_numeraire(wedge as i64));
-            }
-        }
-        v
-    });
+    let buyer_index = buyer_index(w);
     let sc = &mut w.scratch;
     let (ledger, params, index) = (&w.ledger, &w.params, &w.price_index);
     let (balance_t, goods_t) = (w.balance_t.as_ref(), w.goods_t.as_ref());
@@ -1434,6 +1460,7 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (pop_demand, ent_order) = (&sc.pop_demand, &sc.ent_order);
     let goods_t = w.goods_t.as_ref();
     let zero = T::cst(0.0);
+    let energy = w.energy.as_ref().map(|p| p.goods);
     // the tangent postings of each good, applied after every good in good order (ADRs 0473, 0479)
     let posts: Vec<Vec<Post<T>>> = (&mut sc.stock, &mut sc.local)
         .into_par_iter()
@@ -1444,9 +1471,15 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 buyers,
                 entries,
                 ends,
+                bought,
+                bought_ends,
             } = out;
             entries.clear();
             ends.clear();
+            bought.clear();
+            bought_ends.clear();
+            // the units each buyer takes of an energy good, for system 233's destination basis
+            let record = energy.is_some_and(|e| e.contains(&g));
             for i in 0..inp.n_provinces() {
                 let market = acc.market[i];
                 let cell = i * ng + g;
@@ -1491,6 +1524,9 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                                     .with_value(allocation.value().min(there))
                             };
                             if q.value() > 0.0 {
+                                if record {
+                                    bought.push((buyer, q.value()));
+                                }
                                 stock.ship(market, buyer, q.value());
                                 held = (held - q).with_value(stock.goods(market));
                                 if T::TANGENTS {
@@ -1527,6 +1563,7 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     }
                 }
                 ends.push(entries.len() as u32);
+                bought_ends.push(bought.len() as u32);
             }
             posts
         })
@@ -3184,47 +3221,64 @@ pub fn investment(w: &mut EconWorld) {
     );
 }
 
-/// System 233 (`specs/money/SPEC.md`, P5 C3; ADR 0278): the energy wedges held at their t0 rates.
-/// For each country and wedge good the quantity is the units its province markets sold this
-/// tick (`Markets::sales`, origin basis, #532); an excise is paid to the country's government
-/// account and a subsidy paid from it, under TAX and GOV_TRANSFER (ADR 0360), by the buyers of
-/// the good in the country (households and enterprises) by their planned units
-/// ([`split`]). Households chose at the buyer price in
-/// [`demand`]. A no-op when the energy policy is off.
+/// System 233 (`specs/money/SPEC.md`, P5 C3; ADRs 0278, 0640 to 0642): the energy wedges held at
+/// their t0 rates, on one destination basis. Every buyer in a country, household or enterprise,
+/// chose at the buyer price, market price plus the wedge ([`demand`], [`labour`]), and pays the
+/// wedge on the units it bought this tick: of a local good the units an enterprise drew at E2
+/// ([`produce`]) and the units each buyer took at clearing ([`clear`]), of a traded good the
+/// delivered units of its order, home and pipeline ([`dispatch`]). So an import pays it and an
+/// export does not. For each country and energy good the amount is the wedge times those units,
+/// summed in province then buyer order and rounded half to even once, and [`split`] shares it over
+/// the buyers by their units, the parts adding up to it exactly; an excise is paid to the country's
+/// government account under TAX, a subsidy from it under GOV_TRANSFER (ADR 0360). A no-op when the
+/// energy policy is off.
 pub fn energy_policy(w: &mut EconWorld) {
     let Some(policy) = &w.energy else {
         return;
     };
-    let (inp, lay) = (&*w.inputs, &*w.layout);
-    let (ng, acc) = (inp.n_goods(), &lay.accounts);
-    let mut parts = Vec::new();
+    let (inp, lay, sc) = (&*w.inputs, &*w.layout, &w.scratch);
+    let (nt, acc) = (inp.goods.traded, &lay.accounts);
+    let (mut buyers, mut parts) = (Vec::new(), Vec::new());
     for (c, wedges) in policy.countries.iter().enumerate() {
         let gov = acc.government[c];
         for (&g, &wedge) in policy.goods.iter().zip(&wedges.wedge) {
             if wedge == 0 {
                 continue;
             }
-            let units: f64 = (0..inp.n_provinces())
-                .filter(|&i| inp.country_of(i) == c)
-                .map(|i| w.markets.sales[i * ng + g])
-                .sum();
-            let amount = (wedge.abs() as f64 * units).round() as i128;
-            let buyers: Vec<(AccountId, f64)> = (0..inp.n_provinces())
-                .filter(|&i| inp.country_of(i) == c)
-                .flat_map(|i| {
-                    let pops = lay
-                        .pops(i)
-                        .map(|k| (acc.pop[k], w.scratch.pop_demand[k * ng + g]));
-                    let ents = lay
-                        .enterprises(i)
-                        .map(|e| (acc.enterprise[e], w.scratch.ent_order[e * ng + g]));
-                    pops.chain(ents)
-                })
-                .map(|(a, x)| (a, x.max(0.0)))
-                .collect();
-            if buyers.iter().all(|b| b.1 == 0.0) {
+            buyers.clear();
+            for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c) {
+                if g < nt {
+                    let p = &sc.payments[g];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        p.order_ends[i - 1] as usize
+                    };
+                    for o in &p.orders[lo..p.order_ends[i] as usize] {
+                        buyers.push((o.account, o.home + o.slots.iter().sum::<f64>()));
+                    }
+                } else {
+                    let (d, ends) = (&sc.energy_drawn, &sc.energy_drawn_ends);
+                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                    for &(account, k, units) in &d[lo..ends[i] as usize] {
+                        if k == g {
+                            buyers.push((account, units));
+                        }
+                    }
+                    let l = &sc.local[g - nt];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        l.bought_ends[i - 1] as usize
+                    };
+                    buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
+                }
+            }
+            let units: f64 = buyers.iter().map(|b| b.1).sum();
+            if units <= 0.0 {
                 continue;
             }
+            let amount = wedge_amount(wedge, units);
             split(amount, buyers.iter().map(|b| b.1), &mut parts);
             for (&(account, _), &part) in buyers.iter().zip(&parts) {
                 if wedge > 0 {
@@ -3235,6 +3289,17 @@ pub fn energy_policy(w: &mut EconWorld) {
             }
         }
     }
+}
+
+/// `|wedge| units` in minor units, the product rounded half to even (IEEE 754
+/// roundTiesToEven); `wedge` is minor units per physical unit.
+pub(crate) fn wedge_amount(wedge: i128, units: f64) -> i128 {
+    let amount = (wedge.unsigned_abs() as f64 * units).round_ties_even();
+    assert!(
+        amount < i128::MAX as f64,
+        "energy wedge amount {amount} does not fit the ledger"
+    );
+    amount as i128
 }
 
 /// E5: the invariants are checked by `State::end_tick` after the schedule; debug builds also
