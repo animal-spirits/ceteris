@@ -389,7 +389,10 @@ fn z6_specific_factor_returns_are_magnified_price_changes() {
         });
         let top = hats.iter().max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
         let bottom = hats.iter().min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
-        assert!(hi > w_hat && w_hat > lo, "+{add}: w^ {w_hat} outside [{lo}, {hi}]");
+        assert!(
+            hi > w_hat && w_hat > lo,
+            "+{add}: w^ {w_hat} outside [{lo}, {hi}]"
+        );
         assert!(top[1] > hi && bottom[1] < lo, "+{add}: {hats:?}");
     }
 }
