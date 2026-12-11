@@ -1094,7 +1094,11 @@ fn a_class_unidentified_on_its_share_floor_keeps_its_scale() {
         "{lines:?}"
     );
     assert_eq!(fit.trial.scale[4], 1.0);
-    assert!(fit.held_out.iter().all(|h| h.class != 4), "{:?}", fit.held_out);
+    assert!(
+        fit.held_out.iter().all(|h| h.class != 4),
+        "{:?}",
+        fit.held_out
+    );
     for (c, want) in truth.iter().enumerate().take(4) {
         assert!(
             (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,
@@ -1130,7 +1134,11 @@ fn a_class_with_no_international_flow_keeps_its_scale() {
         "{lines:?}"
     );
     assert_eq!(fit.trial.scale[4], 1.0);
-    assert!(fit.held_out.iter().all(|h| h.class != 4), "{:?}", fit.held_out);
+    assert!(
+        fit.held_out.iter().all(|h| h.class != 4),
+        "{:?}",
+        fit.held_out
+    );
     for (c, want) in truth.iter().enumerate().take(4) {
         assert!(
             (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,
