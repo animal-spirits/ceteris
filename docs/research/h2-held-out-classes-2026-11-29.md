@@ -102,10 +102,32 @@ passes, and the misses that block (Brexit and US-China welfare, border x10) run 
 and RFC 0368, the #684 refit and the #667/#668 rescore. Whether per-class s_c moves Brexit welfare
 is not known; it would be read at the rescore after the refit that applies it, not argued here.
 
+## Outcome, per-class fit (#703)
+
+The per-class fit of ADR 0415 ran on the full pack at commit 5dcc661
+(`crates/ceteris-calibrate/fits/epsilon-5dcc661.json`, epsilon 0.38952, theta_2 8.9658), the fit
+the flagship rescore of run-20261202T185252Z used (3 December, #802). The held-out record, model
+against the data's pair-clustered class coefficient:
+
+| Class | s_c | Model | Data (s.e.) | z | Verdict |
+|---|---|---|---|---|---|
+| 0 | 1.4454 | -0.8639 | -0.8639 (0.0271) | 0.0 | within |
+| 1 | 0.8053 | -0.6615 | -0.6615 (0.0334) | 0.0 | within |
+| 2 | 0 | -0.8138 | -0.8000 (0.0321) | -0.4 | within |
+| 3 | 0 | -0.4952 | -0.6846 (0.1182) | +1.6 | within |
+| 4 | 0.4161 | -0.7048 | -1.4294 (0.0815) | +8.9 | outside |
+
+Classes 0 and 1 moved as the table above predicted (data wanted about 1.42 and 0.81). Class 2 is
+within at s_2 0, the freight baseline alone. Class 4 is where the table put it: its ICIO share
+holds s_4 at the share root, and the gap is not fixable inside calibration. With s_c below 1 it
+is exempt under P179.
+
 ## Pinned
 
 `d5e2_held_out_class_gaps_are_the_recorded_ones` (`crates/ceteris-calibrate/tests/epsilon.rs`)
-asserts the committed fit's held-out record: classes 0, 1, 2 and 4 outside 2 s.e., class 3 within,
-classes 3 and 4 below s_c 1 (exempt), classes 0 to 2 at s_c 1. A refit that changes any verdict
-fails it and must update this study. Entry in `docs/calibration-tolerances.md`. Owner: Antonio.
-Decisions: RFC 0369 (proposed).
+asserts the d5e2 fit's held-out record: classes 0, 1, 2 and 4 outside 2 s.e., class 3 within,
+classes 3 and 4 below s_c 1 (exempt), classes 0 to 2 at s_c 1.
+`per_class_fit_held_out_record_is_the_recorded_one` asserts the 5dcc661 record above: classes 0
+to 3 within, class 4 outside at its share root below 1. A refit that changes any verdict fails one
+of them and must update this study. Entry in `docs/calibration-tolerances.md`. Owner: Antonio.
+Decisions: RFC 0369 D1 A, carried out by ADR 0415.

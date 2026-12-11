@@ -469,47 +469,291 @@ fn level_floor_of<T: Real>(s: T, phi: f64) -> T {
 pub(crate) const TIGHT: f64 = 1e-9;
 
 /// Tangents of the chain's fills `f` of province `p` in a gradient run, `pt` the same province
-/// with its quantities' tangents (ADR 0475): by the implicit function theorem on the pieces at
-/// `f`, each min and max held at its primal outcome. A good with fill strictly between 0 and 1
-/// binds, its [`Province::shortfall`] 0; the Jacobian of the binding shortfalls in their fills
-/// comes from one-slot duals, and the fills' tangents solve J dF = -dr. A good at fill 0 or 1,
-/// and every good where J is singular, keeps its fill as a constant.
+/// with its quantities' tangents (ADR 0475), each min and max held at its primal outcome. Where
+/// every good with fill strictly between 0 and 1 binds (its [`Province::shortfall`] 0 to
+/// [`TIGHT`]), by the implicit function theorem on the pieces at `f`: the Jacobian of the binding
+/// shortfalls in their fills comes from one-slot duals, and the fills' tangents solve
+/// J dF = -dr. A good at fill 0 or 1 keeps its fill as a constant.
 ///
-/// Panics where a good's fill stops strictly between 0 and 1 with output to spare (its
-/// shortfall beyond [`TIGHT`]): the fills only fall, so such a fill is where an earlier pass
-/// left it, and its tangents are those of that pass, which the final fills do not give (#854).
+/// Where a fill stops strictly between 0 and 1 with output to spare, it is where an earlier
+/// step left it, and the final fills do not give its tangents (#854): they are carried along
+/// the passes that set the fills instead ([`traced_tangents`]), as they are where J is singular
+/// (a binding good whose shortfall is flat in the fills, often 0 = 0 with every user covered).
+/// Where the passes cannot carry them, a singular J leaves every fill a constant, as its fills
+/// then move nothing, and a fill with output to spare panics, naming the reason.
 pub fn fill_tangents<T: Real>(p: &Province, pt: &Province<T>, f: &[f64]) -> Vec<T> {
-    let mut out: Vec<T> = f.iter().map(|&x| T::cst(x)).collect();
+    let out: Vec<T> = f.iter().map(|&x| T::cst(x)).collect();
     let bind: Vec<usize> = (0..f.len()).filter(|&j| f[j] > 0.0 && f[j] < 1.0).collect();
     if bind.is_empty() {
         return out;
     }
-    for &j in &bind {
+    let tight = bind.iter().all(|&j| {
         let (uncovered, rest) = p.balance_at(j, f);
-        assert!(
-            (uncovered - rest).abs() <= TIGHT * (uncovered + rest),
-            "a gradient run's chain: local good {j} stops at fill {} with output to spare \
-             (uncovered {uncovered}, left {rest}); its tangents need the passes that set it (#854)",
-            f[j]
-        );
+        (uncovered - rest).abs() <= TIGHT * (uncovered + rest)
+    });
+    let out = if tight {
+        match implicit(p, pt, &bind, f, out) {
+            Ok(out) => return out,
+            Err(out) => out,
+        }
+    } else {
+        out
+    };
+    match traced_tangents(p, pt, f) {
+        Ok(traced) => traced,
+        // a binding good whose shortfall is flat in the fills: its fill moves nothing, and the
+        // constant serves
+        Err(_) if tight => out,
+        Err(why) => panic!(
+            "a gradient run's chain: a local good stops with output to spare, and {why} (#854)"
+        ),
     }
+}
+
+/// The fills `at` with the tangents of goods `bind` set by the implicit function theorem: each
+/// binds there, its [`Province::shortfall`] 0, the other goods' fills carrying the tangents in
+/// `at_t` (whose values are `at`). The Jacobian of the shortfalls in the fills of `bind` comes
+/// from one-slot duals, and their tangents solve J dF = -dr, dr the shortfalls' tangents with
+/// those of `bind` held. Err with `at_t` unchanged where J is singular.
+fn implicit<T: Real>(
+    p: &Province,
+    pt: &Province<T>,
+    bind: &[usize],
+    at: &[f64],
+    mut at_t: Vec<T>,
+) -> Result<Vec<T>, Vec<T>> {
     let pd: Province<Dual<1>> = p.lift();
-    let at: Vec<Dual<1>> = f.iter().map(|&x| Dual::cst(x)).collect();
+    let duals: Vec<Dual<1>> = at.iter().map(|&x| Dual::cst(x)).collect();
     let mut jac: Vec<Vec<f64>> = vec![vec![0.0; bind.len()]; bind.len()];
     for (c, &k) in bind.iter().enumerate() {
-        let mut fd = at.clone();
-        fd[k] = Dual::var(f[k], 0);
+        let mut fd = duals.clone();
+        fd[k] = Dual::var(at[k], 0);
         for (r, &j) in bind.iter().enumerate() {
             jac[r][c] = pd.shortfall(j, &fd).d[0];
         }
     }
+    let mut held = at_t.clone();
+    for &j in bind {
+        held[j] = T::cst(at[j]);
+    }
     let mut rhs: Vec<T> = bind
         .iter()
-        .map(|&j| -pt.shortfall(j, &out).tangent())
+        .map(|&j| -pt.shortfall(j, &held).tangent())
         .collect();
-    if solve(&mut jac, &mut rhs) {
-        for (r, &j) in bind.iter().enumerate() {
-            out[j] = (out[j] + rhs[r]).with_value(f[j]);
+    if !solve(&mut jac, &mut rhs) {
+        return Err(at_t);
+    }
+    for (r, &j) in bind.iter().enumerate() {
+        at_t[j] = (T::cst(at[j]) + rhs[r]).with_value(at[j]);
+    }
+    Ok(at_t)
+}
+
+/// What moved the fills in [`fills`], in order, as [`traced_tangents`] replays it (#854).
+#[derive(Clone, Debug)]
+enum Event {
+    /// A pass from `start` to `end`, `cut[j]` where good j's step lowered it.
+    Pass {
+        start: Vec<f64>,
+        end: Vec<f64>,
+        cut: Vec<bool>,
+    },
+    /// A move to a fixed point of the last passes (a jump's limit or a settle), or of goods to 0
+    /// at the pass cap ([`capped`]): the goods it moved, each binding at `end` or at 0.
+    Fixed { end: Vec<f64>, moved: Vec<usize> },
+    /// A jump ahead from `start` to `end`: `cycles` repeats of the passes `cycle` (oldest
+    /// first) on their pieces, short of a kink.
+    Ahead {
+        start: Vec<f64>,
+        end: Vec<f64>,
+        cycle: Vec<Pass>,
+        cycles: u128,
+    },
+}
+
+/// Tangents of the fills of province `p` carried along the passes that set them ([`fills`] run
+/// again with its moves recorded, which gives `f` again): each step that lowers a good to x > 0
+/// leaves it binding at the fills of that moment, so its tangent is the implicit function
+/// theorem's there ([`implicit`]), the other fills carrying the tangents their own last moves
+/// gave; a move to a fixed point does the same for the goods it moves together, at the point. A
+/// good lowered to 0 has no tangent. The value is the computed fill exactly; its tangent is that
+/// of the closed form a step rounds and [`descend`] steps from (#854).
+///
+/// A jump ahead's tangents are its cycle's maps, built again with the tangents ([`pass_map`]),
+/// applied as many times as the jump's cycles ([`power`]).
+///
+/// Err, naming the reason, where a step's root lies on a piece flat in its own fill or a fixed
+/// point's Jacobian is singular.
+fn traced_tangents<T: Real>(p: &Province, pt: &Province<T>, f: &[f64]) -> Result<Vec<T>, String> {
+    let (out, events) = run(p, true);
+    assert_eq!(
+        out.fills, f,
+        "the traced passes give the fills of the chain's own run"
+    );
+    let n = f.len();
+    let mut ft: Vec<T> = vec![T::cst(1.0); n];
+    for event in &events {
+        match event {
+            Event::Pass { start, end, cut } => {
+                let mut state = start.clone();
+                for j in (0..n).filter(|&j| cut[j]) {
+                    state[j] = end[j];
+                    ft[j] = T::cst(end[j]);
+                    if end[j] == 0.0 {
+                        continue;
+                    }
+                    ft = implicit(p, pt, &[j], &state, ft).map_err(|_| {
+                        format!(
+                            "the step of local good {j} to {} lies on a piece flat in its fill",
+                            end[j]
+                        )
+                    })?;
+                }
+                debug_assert_eq!(state, *end);
+            }
+            Event::Fixed { end, moved } => {
+                for &j in moved {
+                    ft[j] = T::cst(end[j]);
+                }
+                let bind: Vec<usize> = moved.iter().copied().filter(|&j| end[j] > 0.0).collect();
+                if bind.is_empty() {
+                    continue;
+                }
+                ft = implicit(p, pt, &bind, end, ft).map_err(|_| {
+                    format!("the fixed point that moved local goods {bind:?} is singular")
+                })?;
+            }
+            Event::Ahead {
+                start,
+                end,
+                cycle,
+                cycles,
+            } => {
+                debug_assert!((0..n).all(|j| ft[j].value() == start[j]));
+                let map = cycle.iter().fold(TangentMap::identity(n), |acc, q| {
+                    pass_map(pt, q).iter().map(|o| o.after(&acc)).collect()
+                });
+                let moved = power(&map, *cycles, &ft);
+                for j in 0..n {
+                    ft[j] = if end[j] == 0.0 {
+                        T::cst(0.0)
+                    } else {
+                        moved[j].with_value(end[j])
+                    };
+                }
+            }
+        }
+    }
+    Ok(ft)
+}
+
+/// A fill with its tangents as an affine function of the fills at the start of a pass, as
+/// [`Affine`] is for the values: c + sum_k d_k F_k.
+#[derive(Clone, Debug)]
+struct TangentMap<T: Real> {
+    c: T,
+    d: Vec<T>,
+}
+
+impl<T: Real> TangentMap<T> {
+    /// Each of `n` fills.
+    fn identity(n: usize) -> Vec<Self> {
+        (0..n)
+            .map(|j| TangentMap {
+                c: T::cst(0.0),
+                d: (0..n)
+                    .map(|k| T::cst(f64::from(u8::from(k == j))))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    fn at(&self, f: &[T]) -> T {
+        self.d
+            .iter()
+            .zip(f)
+            .fold(self.c, |acc, (&d, &x)| acc + d * x)
+    }
+
+    /// This function of the fills `inner` gives, each affine in the same fills.
+    fn after(&self, inner: &[Self]) -> Self {
+        let mut row = TangentMap {
+            c: self.c,
+            d: vec![T::cst(0.0); self.d.len()],
+        };
+        for (&dk, ik) in self.d.iter().zip(inner) {
+            row.c += dk * ik.c;
+            for (r, &i) in row.d.iter_mut().zip(&ik.d) {
+                *r += dk * i;
+            }
+        }
+        row
+    }
+}
+
+/// The map of [`step`] for good j on `piece`, with the tangents of province `pt`: the root
+/// x = (R - level) / slope, R the producer's output left for j's users and the level what the
+/// users on another good's level need beyond their stocks, as [`step`] builds it.
+fn step_map<T: Real>(pt: &Province<T>, j: usize, piece: &Piece) -> TangentMap<T> {
+    let (zero, one) = (T::cst(0.0), T::cst(1.0));
+    let mut num = TangentMap {
+        c: zero,
+        d: vec![zero; pt.n_local()],
+    };
+    if let Some(q) = pt.producer[j] {
+        let share = T::cst(1.0 - pt.own[j]) * pt.cap[q];
+        match piece.producer {
+            Some(k) => {
+                let s = pt.level_floor(q, k);
+                num.d[k] += share * (one - s);
+                num.c += share * s;
+            }
+            None => num.c += share,
+        }
+    }
+    let mut slope = zero;
+    for &(u, role) in &piece.roles {
+        let a = T::cst(pt.coef[u][j]) * pt.cap[u];
+        let s = pt.floor(u, j);
+        match role {
+            Role::OnStep => slope += a * (one - s),
+            Role::On(k) => {
+                let sk = pt.level_floor(u, k);
+                num.d[k] = num.d[k] - a * (one - sk);
+                num.c = num.c - a * (sk - s);
+            }
+            Role::Covered => {}
+        }
+    }
+    TangentMap {
+        c: num.c / slope,
+        d: num.d.into_iter().map(|d| d / slope).collect(),
+    }
+}
+
+/// The map of pass `q` with the tangents of province `pt`: each good's fill at its end as an
+/// affine function of the fills at its start, as [`pass`] composes it.
+fn pass_map<T: Real>(pt: &Province<T>, q: &Pass) -> Vec<TangentMap<T>> {
+    let mut map = TangentMap::identity(pt.n_local());
+    for (j, piece) in q.pieces.iter().enumerate() {
+        if let Some(piece) = piece {
+            map[j] = step_map(pt, j, piece).after(&map);
+        }
+    }
+    map
+}
+
+/// The fills `f` after `cycles` applications of `map`, by squaring: the maps of one cycle
+/// commute with each other.
+fn power<T: Real>(map: &[TangentMap<T>], cycles: u128, f: &[T]) -> Vec<T> {
+    let (mut base, mut out, mut left) = (map.to_vec(), f.to_vec(), cycles);
+    while left > 0 {
+        if left & 1 == 1 {
+            out = base.iter().map(|o| o.at(&out)).collect();
+        }
+        left >>= 1;
+        if left > 0 {
+            base = base.iter().map(|o| o.after(&base)).collect();
         }
     }
     out
@@ -831,7 +1075,7 @@ fn descend(p: &Province, j: usize, f: &mut [f64], x: f64, w: &mut Work) -> f64 {
 
 /// What a pass did: each good's fill at its end as an affine function of the fills at its
 /// start, and the piece of each step that cut.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Pass {
     map: Vec<Affine>,
     pieces: Vec<Option<Piece>>,
@@ -907,8 +1151,8 @@ enum Jump {
     /// The limit, confirmed by running the cycle's passes from it.
     Limit(Vec<f64>),
     /// The fills after the last whole cycle that stays on the cycle's pieces (short of it where
-    /// the jumps' shared budget runs out).
-    Ahead(Vec<f64>),
+    /// the jumps' shared budget runs out), and how many cycles they are from the start.
+    Ahead(Vec<f64>, u128),
 }
 
 /// The fixed point g of the cycle of passes `cycle` (oldest first) from the fills `f` at the
@@ -1009,7 +1253,9 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
         return None;
     }
     let mut now = f.to_vec();
-    let ahead = |now: Vec<f64>| (now != f).then_some(Jump::Ahead(now));
+    let ahead = |now: Vec<f64>, cycles: u128| (now != f).then_some(Jump::Ahead(now, cycles));
+    // cycles from f to `now`
+    let mut done: u128 = 0;
     let scale = cut
         .iter()
         .fold(f64::MIN_POSITIVE, |s, &j| s.max((f[j] - g[j]).abs()));
@@ -1027,15 +1273,18 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
     // the passes the maps give, one cycle at a time, up to the shared budget
     for _ in 0..SEQUENTIAL {
         if reached(&now) {
-            return confirm(w).or_else(|| ahead(now));
+            return confirm(w).or_else(|| ahead(now, done));
         }
         if *budget == 0 {
             break;
         }
         *budget -= 1;
         match follow(p, cycle, &now, ROUNDING, w) {
-            Some(next) if next != now => now = next,
-            _ => return ahead(now),
+            Some(next) if next != now => {
+                now = next;
+                done += 1;
+            }
+            _ => return ahead(now, done),
         }
     }
     // then 2^k cycles at once (the composed map squared k times), checked at those points
@@ -1054,6 +1303,8 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
     w.powers.clear();
     w.powers.push(map);
     let mut last = now.clone();
+    // cycles from f to `last`
+    let mut ran = done;
     let mut left = false;
     for k in 0..DOUBLINGS {
         if *budget == 0 {
@@ -1068,8 +1319,9 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
         };
         let hit = reached(&at);
         last = at;
+        ran = done + (1u128 << k);
         if hit {
-            return confirm(w).or_else(|| ahead(last));
+            return confirm(w).or_else(|| ahead(last, ran));
         }
         w.powers
             .push(power.iter().map(|o| o.after(&power)).collect());
@@ -1082,7 +1334,7 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
         let checked = w.powers.len() - 1;
         for i in (0..checked.saturating_sub(1)).rev() {
             if *budget == 0 {
-                return ahead(last);
+                return ahead(last, ran);
             }
             *budget -= 1;
             w.work += 1;
@@ -1090,8 +1342,9 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
             if let Some(at) = on(&last, &power, &last, w) {
                 let hit = reached(&at);
                 last = at;
+                ran += 1u128 << i;
                 if hit {
-                    return confirm(w).or_else(|| ahead(last));
+                    return confirm(w).or_else(|| ahead(last, ran));
                 }
             }
         }
@@ -1099,10 +1352,11 @@ fn jump(p: &Province, cycle: &[Pass], f: &[f64], budget: &mut usize, w: &mut Wor
             *budget -= 1;
             if let Some(next) = follow(p, cycle, &last, 0.0, w) {
                 last = next;
+                ran += 1;
             }
         }
     }
-    ahead(last)
+    ahead(last, ran)
 }
 
 /// One cycle of passes from fills `from` as the cycle's maps give them: the fills at its end,
@@ -1155,6 +1409,12 @@ fn follow(
 /// every good fitting to 1e-12 of its flows), or reports a stall; a fill below the smallest
 /// normal f64 is 0.
 pub fn fills(p: &Province) -> Fills {
+    run(p, false).0
+}
+
+/// [`fills`], with the moves of the fills recorded where `trace` ([`traced_tangents`]).
+fn run(p: &Province, trace: bool) -> (Fills, Vec<Event>) {
+    let mut events = Vec::new();
     let mut w = Work::default();
     let mut f = vec![1.0; p.n_local()];
     let mut passes = 0;
@@ -1178,23 +1438,40 @@ pub fn fills(p: &Province) -> Fills {
         let start = f.clone();
         let last = pass(p, &mut f, &mut w);
         if f == start {
-            return Fills {
+            let out = Fills {
                 fills: f,
                 passes,
                 work: w.work,
                 stalled,
                 uncovered,
             };
+            return (out, events);
+        }
+        if trace {
+            events.push(Event::Pass {
+                start: start.clone(),
+                end: f.clone(),
+                cut: last.pieces.iter().map(Option::is_some).collect(),
+            });
         }
         // a jump's confirming passes come after this check, at most PERIOD of them
         if passes + PERIOD >= PASS_CAP {
-            return Fills {
-                fills: capped(p, f, &mut w),
+            let end = capped(p, f.clone(), &mut w);
+            if trace {
+                let moved = (0..end.len()).filter(|&j| end[j] != f[j]).collect();
+                events.push(Event::Fixed {
+                    end: end.clone(),
+                    moved,
+                });
+            }
+            let out = Fills {
+                fills: end,
                 passes,
                 work: w.work,
                 stalled: true,
                 uncovered,
             };
+            return (out, events);
         }
         if tail.len() == PERIOD {
             tail.remove(0);
@@ -1237,18 +1514,26 @@ pub fn fills(p: &Province) -> Fills {
             if let Some(to) = to {
                 uncovered += usize::from(rounding);
                 mark = uncovered;
+                if trace {
+                    let moved = (0..to.len()).filter(|&j| to[j] != f[j]).collect();
+                    events.push(Event::Fixed {
+                        end: to.clone(),
+                        moved,
+                    });
+                }
                 f = to;
                 continue;
             }
             mark = uncovered;
             if rounding {
-                return Fills {
+                let out = Fills {
                     fills: f,
                     passes,
                     work: w.work,
                     stalled,
                     uncovered,
                 };
+                return (out, events);
             }
             stalled = true;
         }
@@ -1258,6 +1543,8 @@ pub fn fills(p: &Province) -> Fills {
         recent.push(last);
         // a limit from the shortest cycle that reaches one, else the first cycle that runs ahead
         let mut ahead = None;
+        // the period and cycles of the jump ahead taken
+        let mut ran = None;
         let mut limit = false;
         w.inapplicable = false;
         for period in 1..=recent.len() {
@@ -1269,10 +1556,11 @@ pub fn fills(p: &Province) -> Fills {
                     limit = true;
                     break;
                 }
-                Some(Jump::Ahead(h)) => {
-                    ahead.get_or_insert(h);
+                Some(Jump::Ahead(h, cycles)) if ahead.is_none() => {
+                    ahead = Some(h);
+                    ran = Some((period, cycles));
                 }
-                None => {}
+                Some(Jump::Ahead(..)) | None => {}
             }
         }
         if let Some(c) = charge {
@@ -1280,10 +1568,28 @@ pub fn fills(p: &Province) -> Fills {
             uncovered += c.max(usize::from(missed));
         }
         if let Some(h) = ahead {
-            f = h
+            let h: Vec<f64> = h
                 .into_iter()
                 .map(|x| if x < f64::MIN_POSITIVE { 0.0 } else { x })
                 .collect();
+            if trace {
+                events.push(if limit {
+                    let moved = (0..h.len()).filter(|&j| h[j] != f[j]).collect();
+                    Event::Fixed {
+                        end: h.clone(),
+                        moved,
+                    }
+                } else {
+                    let (period, cycles) = ran.expect("a jump ahead's cycles");
+                    Event::Ahead {
+                        start: f.clone(),
+                        end: h.clone(),
+                        cycle: recent[recent.len() - period..].to_vec(),
+                        cycles,
+                    }
+                });
+            }
+            f = h;
             if limit {
                 recent.clear();
             } else {
@@ -1802,7 +2108,7 @@ mod tests {
         let cycle = [pass(&p, &mut f, &mut w), pass(&p, &mut f, &mut w)];
         let cycle = &cycle[1..];
         let mut budget = CYCLE_BUDGET;
-        let Some(Jump::Ahead(h)) = jump(&p, cycle, &f, &mut budget, &mut w) else {
+        let Some(Jump::Ahead(h, _)) = jump(&p, cycle, &f, &mut budget, &mut w) else {
             panic!("no jump ahead from {f:?}");
         };
         let kink = 1e-6 / 0.001;
@@ -2101,10 +2407,9 @@ mod tests {
 
     /// Each producer uses the other's good and a third enterprise uses both: good 0's fill stops
     /// at 0.398 with output to spare once good 1's fill falls below it, so its tangents are
-    /// those of an earlier pass (#854), and a gradient run refuses it.
+    /// those of the step that set it, carried along the passes (#854).
     #[test]
-    #[should_panic(expected = "with output to spare")]
-    fn fill_tangents_refuse_a_fill_frozen_above_its_balance() {
+    fn fill_tangents_follow_a_fill_frozen_above_its_balance() {
         check_fill_tangents(
             vec![10.0, 8.0, 30.0],
             vec![[0.0, 0.2], [0.3, 0.0], [0.5, 0.4]],
