@@ -125,7 +125,7 @@ fn calibrated_factor_shares_world_is_stationary() {
 /// (radius 1.016 at the rule's own gains), which no cap from above on a_o mends. The calibration
 /// caps kappa_m at the share m of its block limit, and at kappa_m as run every block holds its
 /// segment of a_o; at P177 itself the anchored limits fail loud instead of storing an infinite
-/// limit.
+/// limit. At kappa_m 0 there is no gain to cap, and every limit of kappa_m is infinite (#1181).
 #[test]
 fn the_anchored_rule_caps_kappa_m_where_its_blocks_need_it() {
     let econ = calibrated();
@@ -153,5 +153,8 @@ fn the_anchored_rule_caps_kappa_m_where_its_blocks_need_it() {
         );
         let capped = PriceAnchor { kappa_m: run, ..a };
         measure::anchored_limits(maps, &terms, &params, &trade, &capped, &good_gain).unwrap();
+        let off = PriceAnchor { kappa_m: 0.0, ..a };
+        let none = measure::nominal_limits(maps, &terms, &params, &trade, &off, &good_gain);
+        assert!(none.unwrap().iter().all(|l| l.is_infinite()));
     }
 }
