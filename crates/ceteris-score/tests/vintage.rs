@@ -154,3 +154,37 @@ fn bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent() {
         );
     }
 }
+
+/// Releases listed latest first read as releases listed in date order; a repeated date names
+/// the line that repeats it.
+#[test]
+fn csv_releases_in_any_order_read_in_release_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("gdp.csv");
+    let mut text = String::from("period,released,value\n");
+    for day in (1..=28).rev() {
+        text.push_str(&format!("2009,2010-02-{day:02},{day}\n"));
+    }
+    fs::write(&path, &text).unwrap();
+    let v = Vintages::read_csv(&path).unwrap();
+    let mut want = Vintages::default();
+    for day in 1..=28 {
+        let released = Date::new(2010, 2, day);
+        want.insert(
+            2009,
+            Release {
+                released,
+                value: f64::from(day),
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(v, want);
+    text.push_str("2009,2010-02-14,0\n");
+    fs::write(&path, &text).unwrap();
+    let err = Vintages::read_csv(&path).unwrap_err();
+    assert!(
+        err.ends_with("line 30: period 2009: two releases on 2010-02-14"),
+        "{err}"
+    );
+}
