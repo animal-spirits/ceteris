@@ -61,6 +61,9 @@ cargo run --release --features ceteris-cli/geos --bin ceteris -- pack build
 cd app && cargo run --release
 ```
 
+The user guide uses the `ceteris` command directly. To put it on your `PATH`, run
+`cargo install --path crates/ceteris-cli --features geos` from the repository root.
+
 The [user guide](docs/book/src/SUMMARY.md) walks through your first fork, comparing branches and exporting
 results. The design itself is in [spec/](spec/README.md).
 
