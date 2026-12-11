@@ -5,9 +5,9 @@
 # decides whether to fail.
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 # PART splits the work over jobs, each calibrating on its own: `gate` runs gate items 1 to 3,
-# `bench` the benchmark and the x10 restart, `reference` the run limits, gate item 6 and the
-# short-run fit; `all` (the default) runs every part. The PR workflow runs `gate` and `bench`, the
-# nightly all three parts as three jobs (#1055).
+# `bench` the benchmark, the x10 restart and the sector matrices, `reference` the run limits,
+# gate item 6 and the short-run fit; `all` (the default) runs every part. The PR workflow runs
+# `gate` and `bench`, the nightly all three parts as three jobs (#1055).
 set -euo pipefail
 
 logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR [all|gate|bench|reference]]}
@@ -51,6 +51,8 @@ if runs bench; then
     --skip border_x10_is_reported --skip x10_overflow_diagnosis \
     --skip openness_within_1_5_of_icio --nocapture
   step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture
+  # P5a gate item 1 (RFC 0453): every state's matrices close every tick, release and P5a sections
+  step sfc cargo test --release -p ceteris-calibrate --test sfc_ci -- --nocapture
 fi
 # The PR workflow's jobs do not hold this part: RFC 0438's run limits (member 3's blocks stable
 # at its draws, the run measuring its own limits) take about 14 minutes on 4 threads on top of

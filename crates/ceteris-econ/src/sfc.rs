@@ -1,6 +1,18 @@
 //! Sector balance sheets and the stock-flow-consistent matrices (P5 Branch A1, spec/09 9.1,
 //! `specs/money/SPEC.md`). Positions are signed `i128` minor units: assets positive, liabilities
-//! negative, so every instrument row sums to zero across sectors. The kernel is not yet in the tick.
+//! negative, so every instrument row sums to zero across sectors.
+//!
+//! [`LedgerView`] derives one pair of matrices per state from the ledger and its journal every
+//! tick (RFC 0453, ADR 0626): a view of the run, not state. The ledger's money is the currency
+//! row; the other instrument rows are zero until their branches land, but for the reserve leg of
+//! a peg's absorption, which the view carries.
+
+use ceteris_core::ledger::{AccountId, Flow, Ledger};
+
+use crate::world::{
+    DIVIDEND, EconWorld, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER, MINT, PURCHASE, REBATE,
+    SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
+};
 
 /// Households, enterprises, banks, government, central bank, rest of world.
 pub const N_SECTOR: usize = 6;
@@ -20,8 +32,8 @@ pub const BONDS: usize = 3;
 pub const EQUITY: usize = 4;
 pub const FX_RESERVES: usize = 5;
 
-/// Current-account flows of the transactions-flow matrix.
-pub const N_FLOW: usize = 8;
+/// Current-account flows of the transactions-flow matrix, and capital transfers.
+pub const N_FLOW: usize = 9;
 pub const CONSUMPTION: usize = 0;
 pub const WAGES: usize = 1;
 pub const TAXES: usize = 2;
@@ -30,6 +42,9 @@ pub const INTEREST: usize = 4;
 pub const DIVIDENDS: usize = 5;
 pub const INVESTMENT: usize = 6;
 pub const NET_EXPORTS: usize = 7;
+/// Owners covering losses beyond an enterprise's cap: transfers to cover deficits accumulated
+/// over more than one period are capital transfers (GFSM 2014 6.124; 2025 SNA 11.239).
+pub const CAPITAL_TRANSFERS: usize = 8;
 
 /// One agent-level claim: the holder's asset and the issuer's liability.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +141,296 @@ pub fn closes(
     expect == *after && after.rows_close() && tx.rows_close() && tx.columns_close(acquired)
 }
 
+/// The row of a journal entry's flow, or `None` for an issue of money against reserves
+/// ([`MINT`]). Every flow the ledger posts has one; an unknown flow is a bug (law 13).
+pub fn row(flow: Flow) -> Option<usize> {
+    Some(match flow {
+        WAGE => WAGES,
+        SALE | PURCHASE => CONSUMPTION,
+        TRADE => NET_EXPORTS,
+        TARIFF | TAX => TAXES,
+        DIVIDEND | FOREIGN_DIVIDEND => DIVIDENDS,
+        REBATE | TRANSFER | GOV_TRANSFER => TRANSFERS,
+        GOV_INTEREST => INTEREST,
+        WRITE_OFF => CAPITAL_TRANSFERS,
+        MINT => return None,
+        _ => panic!("flow {} has no row of the transactions-flow matrix", flow.0),
+    })
+}
+
+/// No home state: a world account, a mint or a financier.
+const WORLD: u32 = u32::MAX;
+
+/// Where each ledger account sits, read from a world's layout and currency layer.
+#[derive(Clone, Debug, PartialEq)]
+struct Sectors {
+    /// Per account: its home state, or [`WORLD`].
+    home: Vec<u32>,
+    /// Per account: its sector in its home state's matrices; [`CENTRAL_BANK`] for a mint,
+    /// [`ROW`] for every other account with no home.
+    sector: Vec<u8>,
+    /// Per account: its currency (0 with the layer off).
+    currency: Vec<u32>,
+    /// Per state: its currency.
+    of_state: Vec<u32>,
+    /// Per currency: its states.
+    members: Vec<Vec<u32>>,
+}
+
+impl Sectors {
+    fn of(w: &EconWorld) -> Self {
+        let (inp, acc) = (w.inputs(), &w.layout().accounts);
+        let n = w.ledger.n_accounts();
+        let mut home = vec![WORLD; n];
+        let mut sector = vec![ROW as u8; n];
+        let mut set = |a: AccountId, c: usize, s: usize| {
+            home[a.0 as usize] = c as u32;
+            sector[a.0 as usize] = s as u8;
+        };
+        for (k, &a) in acc.pop.iter().enumerate() {
+            set(a, inp.country_of(inp.pops.province[k] as usize), HOUSEHOLDS);
+        }
+        for (e, &a) in acc.enterprise.iter().enumerate() {
+            set(
+                a,
+                inp.country_of(inp.enterprises.province[e] as usize),
+                ENTERPRISES,
+            );
+        }
+        for (i, &a) in acc.market.iter().enumerate() {
+            set(a, inp.country_of(i), ENTERPRISES);
+        }
+        for (g, &a) in acc.gateway.iter().enumerate() {
+            set(a, usize::from(inp.network.gateway_country[g]), ENTERPRISES);
+        }
+        for (c, &a) in acc.dividend.iter().enumerate() {
+            set(a, c, ENTERPRISES);
+        }
+        for (c, (&r, &g)) in acc.rebate.iter().zip(&acc.government).enumerate() {
+            set(r, c, GOVERNMENT);
+            set(g, c, GOVERNMENT);
+        }
+        let n_states = inp.n_countries();
+        let (currency, of_state, mints) = match &w.currencies {
+            Some(cur) => (
+                cur.of_account.clone(),
+                cur.of_country.clone(),
+                cur.mint.clone(),
+            ),
+            None => (vec![0; n], vec![0; n_states], vec![acc.mint]),
+        };
+        assert_eq!(
+            currency.len(),
+            n,
+            "an account opened after the currency layer"
+        );
+        for &m in &mints {
+            sector[m.0 as usize] = CENTRAL_BANK as u8;
+        }
+        let mut members = vec![Vec::new(); mints.len()];
+        for (c, &k) in of_state.iter().enumerate() {
+            members[k as usize].push(c as u32);
+        }
+        Self {
+            home,
+            sector,
+            currency,
+            of_state,
+            members,
+        }
+    }
+
+    /// Sector of account `a` in state `c`'s matrices, which hold only `c`'s currency.
+    fn in_state(&self, c: u32, a: usize) -> usize {
+        debug_assert_eq!(self.currency[a], self.of_state[c as usize]);
+        if self.home[a] == c || self.sector[a] == CENTRAL_BANK as u8 {
+            usize::from(self.sector[a])
+        } else {
+            ROW
+        }
+    }
+
+    /// Every state's currency row: its own accounts by sector, its currency's mint as the
+    /// central bank and every other account of the currency as the rest of the world.
+    fn sheets(&self, ledger: &Ledger) -> Vec<[i128; N_SECTOR]> {
+        let n_currency = self.members.len();
+        let mut own = vec![[0i128; N_SECTOR]; self.of_state.len()];
+        let (mut issued, mut total) = (vec![0i128; n_currency], vec![0i128; n_currency]);
+        for a in 0..self.home.len() {
+            let held = ledger.money_wide(AccountId(a as u32));
+            let k = self.currency[a] as usize;
+            total[k] += held;
+            match self.home[a] {
+                WORLD if self.sector[a] == CENTRAL_BANK as u8 => issued[k] += held,
+                WORLD => {}
+                c => own[c as usize][usize::from(self.sector[a])] += held,
+            }
+        }
+        own.iter()
+            .zip(&self.of_state)
+            .map(|(own, &k)| {
+                let k = k as usize;
+                let mut row = *own;
+                row[CENTRAL_BANK] = issued[k];
+                row[ROW] = total[k] - issued[k] - own.iter().sum::<i128>();
+                row
+            })
+            .collect()
+    }
+}
+
+/// One state's matrices over one tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TickMatrices {
+    /// Balance sheets at the start of the tick.
+    pub before: BalanceSheets,
+    /// Balance sheets at the end of the tick.
+    pub after: BalanceSheets,
+    /// The tick's flows by row and sector.
+    pub flows: Transactions,
+    /// Financial assets each sector acquired in the tick, by instrument.
+    pub acquired: [[i128; N_SECTOR]; N_INSTRUMENT],
+}
+
+impl TickMatrices {
+    /// Flow and instrument rows sum to zero, each sector's net lending equals the financial
+    /// assets it acquired, and the sheets move by exactly those acquisitions (no revaluations:
+    /// the ledger holds every position at par).
+    pub fn closes(&self) -> bool {
+        let zero = [[0i128; N_SECTOR]; N_INSTRUMENT];
+        self.before.rows_close()
+            && closes(
+                &self.before,
+                &self.after,
+                &self.flows,
+                &self.acquired,
+                &zero,
+            )
+    }
+}
+
+/// The sector matrices of every state, derived from the ledger and its journal (RFC 0453,
+/// ADR 0626). It holds last tick's sheets and the reserve leg of the pegs' absorptions since it
+/// started, which the ledger does not hold (shortcut until Branch B's reserves are in the
+/// ledger); nothing in it is state.
+#[derive(Clone, Debug)]
+pub struct LedgerView {
+    sectors: Sectors,
+    sheets: Vec<BalanceSheets>,
+}
+
+impl LedgerView {
+    /// The view of `w` as it stands, between ticks.
+    pub fn new(w: &EconWorld) -> Self {
+        let sectors = Sectors::of(w);
+        let sheets = Self::currency_sheets(&sectors, &w.ledger);
+        Self { sectors, sheets }
+    }
+
+    /// Last tick's sheets of every state.
+    pub fn sheets(&self) -> &[BalanceSheets] {
+        &self.sheets
+    }
+
+    /// State `c`'s agent-level claims in its currency: each account's money held on the
+    /// currency's mint, a negative balance a liability to it, by the account's sector in `c`.
+    pub fn claims(&self, ledger: &Ledger, c: usize) -> Vec<Claim> {
+        let s = &self.sectors;
+        let k = s.of_state[c];
+        (0..s.home.len())
+            .filter(|&a| s.currency[a] == k && s.sector[a] != CENTRAL_BANK as u8)
+            .map(|a| Claim {
+                instrument: CURRENCY,
+                holder: s.in_state(c as u32, a),
+                issuer: CENTRAL_BANK,
+                amount: ledger.money_wide(AccountId(a as u32)),
+            })
+            .collect()
+    }
+
+    fn currency_sheets(sectors: &Sectors, ledger: &Ledger) -> Vec<BalanceSheets> {
+        sectors
+            .sheets(ledger)
+            .into_iter()
+            .map(|row| {
+                let mut b = BalanceSheets::default();
+                b.positions[CURRENCY] = row;
+                b
+            })
+            .collect()
+    }
+
+    /// Every state's matrices over the tick `w` has just run, read from its journal, or `None`
+    /// when accounts opened in it (a section switched on): the view then starts again from `w`.
+    pub fn tick(&mut self, w: &EconWorld) -> Option<Vec<TickMatrices>> {
+        let sectors = Sectors::of(w);
+        if sectors != self.sectors {
+            *self = Self::new(w);
+            return None;
+        }
+        let s = &self.sectors;
+        let n = self.sheets.len();
+        let mut flows = vec![Transactions::default(); n];
+        let mut acquired = vec![[[0i128; N_SECTOR]; N_INSTRUMENT]; n];
+        let mut touched = Vec::with_capacity(2);
+        for e in w.ledger.journal().iter() {
+            let (from, to) = (e.from.0 as usize, e.to.0 as usize);
+            let k = s.currency[from];
+            assert_eq!(k, s.currency[to], "a journal entry across currencies");
+            touched.clear();
+            touched.extend(
+                [s.home[from], s.home[to]]
+                    .into_iter()
+                    .filter(|&c| c != WORLD),
+            );
+            let central = [from, to]
+                .iter()
+                .any(|&a| s.sector[a] == CENTRAL_BANK as u8);
+            if central {
+                touched.extend(s.members[k as usize].iter().copied());
+            }
+            touched.sort_unstable();
+            touched.dedup();
+            let amount = i128::from(e.amount);
+            for &c in &touched {
+                let (p, q) = (s.in_state(c, from), s.in_state(c, to));
+                let acq = &mut acquired[c as usize];
+                acq[CURRENCY][p] -= amount;
+                acq[CURRENCY][q] += amount;
+                match row(e.flow) {
+                    Some(r) => flows[c as usize].post(r, p, q, amount),
+                    // the payer of new money takes reserves of the same value
+                    None => {
+                        acq[FX_RESERVES][p] += amount;
+                        acq[FX_RESERVES][q] -= amount;
+                    }
+                }
+            }
+        }
+        let after = Self::currency_sheets(s, &w.ledger);
+        let out = (0..n)
+            .map(|c| {
+                let mut after = after[c];
+                after.positions[FX_RESERVES] = self.sheets[c].positions[FX_RESERVES];
+                for (x, d) in after.positions[FX_RESERVES]
+                    .iter_mut()
+                    .zip(acquired[c][FX_RESERVES])
+                {
+                    *x += d;
+                }
+                TickMatrices {
+                    before: self.sheets[c],
+                    after,
+                    flows: flows[c],
+                    acquired: acquired[c],
+                }
+            })
+            .collect::<Vec<_>>();
+        self.sheets = out.iter().map(|m| m.after).collect();
+        Some(out)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,6 +509,20 @@ mod tests {
             assert!(closes(&before, &after, &tx, &acquired, &reval));
             b = after;
         }
+    }
+
+    #[test]
+    fn every_flow_the_ledger_posts_has_a_row() {
+        let mint = crate::world::MINT.0;
+        for f in 1..=14u16 {
+            assert_eq!(row(Flow(f)).is_none(), f == mint, "flow {f}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "flow 15 has no row")]
+    fn an_unknown_flow_is_refused() {
+        row(Flow(15));
     }
 
     #[test]
