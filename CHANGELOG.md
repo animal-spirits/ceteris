@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: `scripts/pack_validation.sh`, the RFC 0353 D3 campaign of the small pack against the full pack (#588)
+
+- `scripts/pack_validation.sh RUN OUT` calibrates the full pack (from a flagship run) and the small pack (`tests/fixtures/pack-ci`) with the run's fit, then runs the export, H2 and benchmark on the six D3 settings: price anchor `off`, `e1`, `e3`, `P_NU` (`--no-border-fit`), `P_ST` (`--storage`) and epsilon off (`--no-epsilon-fit`, ADR 0272), each scored by `flagship_score.sh`. It runs detached; `status OUT` prints progress or the result.
+- `scripts/pack_validation_compare.py OUT` prints the pre-registered D3 table: per moment, whether the RFC 0350 verdicts agree in every setting, whether the small pack ranks the six settings as the full pack does (Spearman 1.0), whether any sign differs, and the largest small-minus-full gap of each validated moment (ADR 0372). The campaign needs the data cache, so it runs owner-side.
+
 ### Fixed: a class distance coefficient the flows do not identify is named, not matched (RFC 0462, ADRs 0644 to 0646, #1211)
 
 - The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the country effects above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified keeps the trial's s_c and is named in the progress (ADR 0645); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
