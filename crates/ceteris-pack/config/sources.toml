@@ -1184,6 +1184,24 @@ checked = 2026-11-03
 confidence = "high"
 
 [[source]]
+id = "ggdc-etd"
+name = "GGDC/UNU-WIDER Economic Transformation Database"
+provider = "Groningen Growth and Development Centre and UNU-WIDER"
+version = "February 2021 release, updated September 2023 (1990-2018)"
+role = "Employment and value added by sector, 12 sectors, 51 economies: validation of structural change and manufacturing convergence (ADR 0031)"
+licence = "CC-BY-4.0"
+licence_url = "https://www.rug.nl/ggdc/structuralchange/etd/"
+attribution = "Kruse, Mensah, Sen and de Vries (2023), A manufacturing (re)naissance? Industrialization in the developing world, IMF Economic Review 71(2), doi:10.1057/s41308-022-00183-7; data doi:10.34894/LCH4CA"
+commercial_use = true
+share_alike = false
+use = "validation"
+policy = "fetch"
+reason = "CC BY 4.0 on the database page; read only by the P4 structural-change test, so not bundled"
+checked = 2026-12-11
+confidence = "high"
+notes = "Ends in 2018, so the data side of ADR 0031's cross-section test covers 2000-2018; the simulated cross-section still runs 2000-2024. The reader lands with that test (Branch E), so no component sits without a caller (ADR 0353)."
+
+[[source]]
 id = "oecd-aamne"
 name = "OECD Analytical AMNE database"
 provider = "OECD"
