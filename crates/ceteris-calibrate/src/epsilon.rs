@@ -135,6 +135,25 @@ impl Gravity {
         Ok((r.coef[0], r.se[0]))
     }
 
+    /// [`ppml::identification`] of the distance coefficient on `pair_value`: whether the flows a
+    /// double resolves identify it (#1211).
+    pub fn identification(&self, pair_value: &[f64]) -> Result<ppml::Identification, String> {
+        let value: Vec<f64> = self
+            .exporter
+            .iter()
+            .zip(&self.importer)
+            .map(|(&e, &i)| pair_value[e * self.n + i])
+            .collect();
+        ppml::identification(
+            &value,
+            &self.exporter,
+            &self.importer,
+            &[("ln_distw", &self.ln_distw), ("contig", &self.contig)],
+            0,
+        )
+        .map_err(|e| format!("distance coefficient's identification: {e:?}"))
+    }
+
     /// [`Gravity::coefficient`] with the standard error clustered on the unordered country pair
     /// (ADR 0272 D4, RFC 0369 D4).
     pub fn clustered(&self, pair_value: &[f64]) -> Result<(f64, f64), String> {
@@ -508,6 +527,60 @@ fn model_coefficients(
     Ok((pooled, classes))
 }
 
+/// [`Gravity::identification`] of class `c`'s model distance coefficient at `at` and `nu`.
+fn model_identification(
+    at: &Inputs,
+    t: &Targets,
+    nu: &[f64],
+    limits: Limits,
+    c: usize,
+) -> Result<ppml::Identification, CalibrationError> {
+    let (spend, supply) = border::spending_at(at, nu, limits)?;
+    let pairs = border::data_state_pair_values(at, nu, &spend, &supply, limits)?;
+    let (n_c, n_g) = (at.n_countries(), at.n_goods());
+    Ok(t.gravity
+        .identification(&sums(&pairs, n_c * n_c, n_g, &class_goods(t, c)))?)
+}
+
+/// The pairs, countries and flow share an identification rests on, and its residual.
+fn resting(id: &ppml::Identification) -> String {
+    format!(
+        "{} pairs of {} exporters and {} importers ({} of the international flow, residual {})",
+        id.pairs, id.exporters, id.importers, id.share, id.residual
+    )
+}
+
+/// The verdict on a class whose model distance coefficient is still above the data's at
+/// [`SCALE_MAX`] (`at` the point, `id` its identification): not identified when the flows a
+/// double resolves leave ln distw absorbed by the country effects (#1211), else the miss.
+fn above(
+    what: &str,
+    at: &str,
+    data: f64,
+    residual: f64,
+    id: &ppml::Identification,
+) -> CalibrationError {
+    if id.identified {
+        format!("{what}'s distance coefficient is still above the data's {data} at s_c {SCALE_MAX}{at} (residual {residual})")
+    } else {
+        format!(
+            "{what}'s distance coefficient is not identified at s_c {SCALE_MAX}{at}: the flows a double resolves leave {}, on which the country effects absorb ln distw",
+            resting(id)
+        )
+    }
+    .into()
+}
+
+/// The verdict on a root (s_c first, then any nu) at which the model's distance coefficient is
+/// not identified (#1211): the value it matches rests on flows a double does not resolve.
+fn unidentified(what: &str, x: &[f64], id: &ppml::Identification) -> CalibrationError {
+    format!(
+        "{what}'s distance coefficient is not identified at its root {x:?}: the flows a double resolves leave {}, on which the country effects absorb ln distw",
+        resting(id)
+    )
+    .into()
+}
+
 /// s in [0, [`SCALE_MAX`]] at which class `c`'s model distance coefficient equals `data`, the
 /// other classes at `scale` and every good at `nu`, by Brent's method; the coefficient falls as s
 /// rises. A class whose data coefficient is at or above the model's at s = 0 takes 0 (P179's
@@ -543,10 +616,17 @@ fn coefficient_root(
         return Ok(SCALE_MAX);
     }
     if f_hi > 0.0 {
-        return Err(format!(
-            "epsilon {epsilon}: class {c}'s distance coefficient is still above the data's {data} at s_c {SCALE_MAX} (residual {f_hi})"
-        )
-        .into());
+        let mut sc = scale.to_vec();
+        sc[c] = SCALE_MAX;
+        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+        let id = model_identification(&at, t, nu, limits, c)?;
+        return Err(above(
+            &format!("epsilon {epsilon}: class {c}"),
+            "",
+            data,
+            f_hi,
+            &id,
+        ));
     }
     let mut brent = Brent::new(0.0, f_lo, SCALE_MAX, f_hi);
     for _ in 0..SCALE_ROUNDS {
@@ -609,9 +689,9 @@ fn joint_root(
     nu: &[f64],
     start: Vec<f64>,
     limits: Limits,
-) -> Result<Result<Vec<f64>, Vec<usize>>, CalibrationError> {
+) -> Result<Result<Rooted, Vec<usize>>, CalibrationError> {
     let groups = border::friction_groups(t.theta_class);
-    let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+    let point = |x: &[f64]| -> Result<(Inputs, Vec<f64>), CalibrationError> {
         let mut sc = scale.to_vec();
         sc[c] = x[0];
         let mut nu_x = nu.to_vec();
@@ -620,7 +700,13 @@ fn joint_root(
                 nu_x[g] = x[1 + i];
             }
         }
-        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+        Ok((
+            at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?,
+            nu_x,
+        ))
+    };
+    let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+        let (at, nu_x) = point(x)?;
         let what = || format!("epsilon {epsilon}: class {c} joint probe at {x:?}");
         let (_, classes) = within(model_coefficients(&at, t, &nu_x, limits, Some(c)), what)?;
         let shares = within(
@@ -640,11 +726,26 @@ fn joint_root(
         found => found,
     };
     Ok(match found {
-        Joint::Root(x) => Ok(x),
+        Joint::Root(x) => {
+            let (at, nu_x) = point(&x)?;
+            let id = model_identification(&at, t, &nu_x, limits, c)?;
+            if !id.identified {
+                return Err(unidentified(&what, &x, &id));
+            }
+            Ok((x, id))
+        }
         Joint::Below(below) => Err(below.into_iter().map(|i| ks[i]).collect()),
+        Joint::Above(x, f) => {
+            let (at, nu_x) = point(&x)?;
+            let id = model_identification(&at, t, &nu_x, limits, c)?;
+            return Err(above(&what, " with its nu at the shares", data, f, &id));
+        }
         Joint::Unsettled(x) => unreachable!("reduced_root settles or errs, at {x:?}"),
     })
 }
+
+/// A root of [`joint_root`] (s_c first, then nu) and its coefficient's identification.
+type Rooted = (Vec<f64>, ppml::Identification);
 
 /// The indices among the nu whose full Newton step goes below 0.
 type Below = Vec<usize>;
@@ -662,6 +763,9 @@ enum Joint {
     /// A singular Jacobian, no halving that reduces the residual, or no settling in
     /// [`SCALE_ROUNDS`]: the last point, for [`reduced_root`] to start from.
     Unsettled(Vec<f64>),
+    /// [`reduced_root`]'s coefficient still above the data's at [`SCALE_MAX`] with the nu at the
+    /// shares, by more than [`MET_REL`]: that point and the residual, for the caller's verdict.
+    Above(Vec<f64>, f64),
 }
 
 /// The root of `residual` (s_c's distance coefficient first, then one share per nu) by Newton's
@@ -802,10 +906,7 @@ fn reduced_root(
                 if met(f, data) {
                     return Ok(Joint::Root(x));
                 }
-                return Err(format!(
-                    "{what}'s distance coefficient is still above the data's {data} at s_c {SCALE_MAX} with its nu at the shares (residual {f})"
-                )
-                .into());
+                return Ok(Joint::Above(x, f));
             }
             Ok((f, _)) if f > 0.0 => (lo, hi) = (hi, SCALE_MAX),
             Ok((f, _)) => break f,
@@ -949,7 +1050,7 @@ pub fn fit_class_scales(
     }
     let groups = border::friction_groups(t.theta_class);
     let (n_c, n_t) = (inp.n_countries(), t.theta_class.len());
-    let data = (0..border::N_CLASSES)
+    let mut data = (0..border::N_CLASSES)
         .map(|c| {
             let goods = class_goods(t, c);
             if goods.is_empty() {
@@ -960,6 +1061,29 @@ pub fn fit_class_scales(
                 .0)
         })
         .collect::<Result<Vec<_>, String>>()?;
+    // a class whose data coefficient the flows do not identify has no target: its s_c stays
+    // where the trial put it, as a class without goods (#1211)
+    for (c, coefficient) in data.iter_mut().enumerate() {
+        if !coefficient.is_finite() {
+            continue;
+        }
+        let id =
+            t.gravity
+                .identification(&sums(t.data_flows, n_c * n_c, n_t, &class_goods(t, c)))?;
+        if id.identified {
+            progress(&format!(
+                "epsilon {epsilon}: class {c}'s data distance coefficient rests on {}",
+                resting(&id)
+            ));
+        } else {
+            *coefficient = f64::NAN;
+            progress(&format!(
+                "epsilon {epsilon}: class {c}'s data distance coefficient is not identified, s_c stays {}: the flows a double resolves leave {}, on which the country effects absorb ln distw",
+                tr.scale[c],
+                resting(&id)
+            ));
+        }
+    }
     let theta_class = t.theta_class[THETA_GOOD];
     let fitted = |c: usize| {
         data[c].is_finite() && tr.classes[c].is_finite() && !(t.theta_fit && c == theta_class)
@@ -1019,14 +1143,15 @@ pub fn fit_class_scales(
                     &inp, t, &ln_d0, &scale, epsilon, c, &own, data[c], &nu, start, limits,
                 )? {
                     Err(below) => pinned = below,
-                    Ok(x) => {
+                    Ok((x, id)) => {
                         moved |= (x[0] - scale[c]).abs() > 10.0 * SCALE_TOL;
                         scale[c] = x[0];
                         progress(&format!(
-                            "epsilon {epsilon}: class {c} s_c {} to its distance coefficient {}, nu {:?}",
+                            "epsilon {epsilon}: class {c} s_c {} to its distance coefficient {}, nu {:?}, resting on {}",
                             x[0],
                             data[c],
-                            &x[1..]
+                            &x[1..],
+                            resting(&id)
                         ));
                         continue;
                     }
@@ -1043,14 +1168,24 @@ pub fn fit_class_scales(
             )?;
             moved |= (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
+            let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
+            let id = model_identification(&at, t, &nu_k, limits, c)?;
+            if !id.identified {
+                return Err(unidentified(
+                    &format!("epsilon {epsilon}: class {c}"),
+                    &[s],
+                    &id,
+                ));
+            }
             let capped = if s < s_coef {
                 format!(", capped by the ICIO share below the coefficient root {s_coef}")
             } else {
                 String::new()
             };
             progress(&format!(
-                "epsilon {epsilon}: class {c} s_c {s} to its distance coefficient {}{capped}",
-                data[c]
+                "epsilon {epsilon}: class {c} s_c {s} to its distance coefficient {}{capped}, resting on {}",
+                data[c],
+                resting(&id)
             ));
         }
         if !moved {
@@ -2065,7 +2200,10 @@ mod tests {
             panic!("floor");
         };
         assert_eq!(x[0], 0.0);
-        assert!(reduced_root(valley(5.0), vec![1.0, 0.2], -2.7, &[0.2], "c").is_err());
+        assert!(matches!(
+            reduced_root(valley(5.0), vec![1.0, 0.2], -2.7, &[0.2], "c"),
+            Ok(Joint::Above(..))
+        ));
         // the shares take nu below 0 at SCALE_MAX, above the root: the cap is searched below it
         let Joint::Root(x) =
             reduced_root(bent(1.0, 0.2, -0.02), vec![1.0, 0.2], -2.7, &[0.2], "c").unwrap()
@@ -2124,7 +2262,10 @@ mod tests {
         let Joint::Unsettled(x) = joint_newton(rising, vec![5.6e-8, 0.41]).unwrap() else {
             panic!("rising");
         };
-        assert!(reduced_root(rising, x, -0.75, &[0.41], "c").is_err());
+        assert!(matches!(
+            reduced_root(rising, x, -0.75, &[0.41], "c"),
+            Ok(Joint::Above(..))
+        ));
     }
 
     #[test]
