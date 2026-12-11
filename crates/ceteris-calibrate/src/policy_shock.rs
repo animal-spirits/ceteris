@@ -3,15 +3,35 @@
 //! Inputs are paired responses, branch minus baseline per ensemble member, at months
 //! `h = 0..=HORIZON` after the shock. A sign criterion is met when the 90% bootstrap interval of
 //! the members' window means lies wholly on its side of zero; a timing criterion is read on the
-//! ensemble mean path, and so is the output depth band. A run with no stock of private loans has
+//! ensemble mean path, and so is the output depth band. Every response holds exactly
+//! [`MEMBERS`] members. A run with no stock of private loans has
 //! no credit response and does not meet the credit criterion.
+//!
+//! [`measure`] runs the shock of ADR 0619 on a world and reads those responses (#1188).
+
+use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use ceteris_core::rng::Seed;
+use ceteris_econ::ensemble::run_pair_path;
+use ceteris_econ::monetary::Regime;
+use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::effects::{BOOTSTRAP_LEVEL, BOOTSTRAP_REPS, bootstrap_mean};
-use std::ops::RangeInclusive;
+use ceteris_run::ensemble::ParamPrior;
+use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+use ceteris_trade::TradeParams;
+
+/// P209: size of the shock, annual (100 bp).
+pub const P209: f64 = 0.01;
+/// Run month of the shock edit (ADR 0619); month `h = 0` is the first month the rate carries it.
+pub const SHOCK_MONTH: u32 = 12;
+/// The sections the gate configuration switches on at tick 0, in order (ADR 0619).
+pub const SECTIONS: [&str; 3] = ["section.monetary", "section.currencies", "section.fx"];
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
+/// Members of the gate ensemble, each response's exact size (ADR 0621).
+pub const MEMBERS: usize = 32;
 
 /// Months in which the output trough must fall.
 pub const OUTPUT_TROUGH: RangeInclusive<usize> = 6..=30;
@@ -58,6 +78,8 @@ pub enum Criterion {
     FxPeakTiming,
     /// Mean real private credit over [`CREDIT_MEAN`] is below baseline.
     CreditBelow,
+    /// Every present response holds exactly [`MEMBERS`] members.
+    Members,
 }
 
 /// One criterion's outcome: the statistic it was read on and whether it is met.
@@ -113,7 +135,180 @@ pub fn score(r: &Responses, seed: Seed) -> Vec<Check> {
                 .as_ref()
                 .map_or((f64::NAN, false), |c| below(c, &CREDIT_MEAN)),
         ),
+        check(Criterion::Members, {
+            let n = r.output.len();
+            let same = [&r.prices, &r.fx]
+                .into_iter()
+                .chain(r.credit.as_ref())
+                .all(|x| x.len() == n);
+            (n as f64, same && n == MEMBERS)
+        }),
     ]
+}
+
+fn edit(tick: u32, kind: EditKind, target: String, value: f64) -> Edit {
+    Edit {
+        tick,
+        source: EditSource::User,
+        god: false,
+        kind,
+        target,
+        value,
+        op: EditOp::Set,
+        query: None,
+    }
+}
+
+/// The baseline and branch logs of the gate: [`SECTIONS`] at tick 0 in both, and in the branch
+/// [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
+pub fn logs(country: usize) -> (Vec<Edit>, Vec<Edit>) {
+    let baseline: Vec<Edit> = SECTIONS
+        .iter()
+        .map(|s| edit(0, EditKind::Switch, (*s).into(), 1.0))
+        .collect();
+    let mut branch = baseline.clone();
+    branch.push(edit(
+        SHOCK_MONTH,
+        EditKind::Policy,
+        format!("rate_shock.{country}"),
+        P209,
+    ));
+    (baseline, branch)
+}
+
+/// The country of `w` with the largest base value added whose bank floats, once monetary
+/// policy is on; `None` when none floats.
+pub fn largest_floating(w: &EconWorld) -> Option<usize> {
+    let m = w.monetary.as_ref()?;
+    let inp = w.inputs();
+    let mut va = vec![0.0; inp.n_countries()];
+    for (e, &v) in inp.enterprises.va0.iter().enumerate() {
+        va[inp.country_of(inp.enterprises.province[e] as usize)] += v;
+    }
+    (0..va.len())
+        .filter(|&c| matches!(m.banks[c].regime, Regime::Float(_)))
+        .max_by(|&a, &b| va[a].total_cmp(&va[b]).then(b.cmp(&a)))
+}
+
+/// One month of one member, read for `country`.
+#[derive(Clone, Debug)]
+struct Obs {
+    /// Real value added: output at each enterprise's base value-added coefficient.
+    va: f64,
+    /// Consumer price level, as monetary policy reads it.
+    level: f64,
+    /// Log value of each country's currency, numeraire per unit; empty without currencies.
+    log_e: Vec<f64>,
+    /// Trade (exports plus imports, over the flow window) with each partner country.
+    trade: Vec<f64>,
+}
+
+fn observe(w: &EconWorld, country: usize) -> Obs {
+    let inp = w.inputs();
+    let nc = inp.n_countries();
+    let ents = &inp.enterprises;
+    let va = (0..ents.province.len())
+        .filter(|&e| inp.country_of(ents.province[e] as usize) == country)
+        .map(|e| ents.a_va[e] * w.output[e])
+        .sum();
+    let level = ceteris_econ::systems::price_levels(w)[country];
+    // read at tick 0 too, before the sections are on
+    let log_e = w.currencies.as_ref().map_or_else(Vec::new, |cur| {
+        (0..nc)
+            .map(|c| cur.e[cur.of_country[c] as usize].ln())
+            .collect()
+    });
+    let ng = inp.n_goods();
+    let flows = w.scratch.flows.mean();
+    let trade = if flows.pair_value.is_empty() {
+        vec![0.0; nc]
+    } else {
+        (0..nc)
+            .map(|j| {
+                (0..ng)
+                    .map(|g| {
+                        flows.pair_value[(country * nc + j) * ng + g]
+                            + flows.pair_value[(j * nc + country) * ng + g]
+                    })
+                    .sum()
+            })
+            .collect()
+    };
+    Obs {
+        va,
+        level,
+        log_e,
+        trade,
+    }
+}
+
+/// Nominal effective exchange rate of `country`, up is appreciation: the trade-weighted mean
+/// over partner countries of its currency's log value against theirs.
+fn neer(o: &Obs, weights: &[f64], country: usize) -> f64 {
+    weights
+        .iter()
+        .zip(&o.log_e)
+        .map(|(w, e)| w * (o.log_e[country] - e))
+        .sum()
+}
+
+/// The shock of ADR 0619 on `country` over `seeds`, one member at a time under common random
+/// numbers, read as [`Responses`] at months `h = 0..=HORIZON` after it. Effective-rate weights
+/// are each member's baseline trade with its partners over the year before the shock. Credit is
+/// `None`: the model holds no stock of private loans.
+///
+/// # Errors
+///
+/// A member whose edits do not apply or whose run breaks an invariant, or a country with no
+/// trade before the shock.
+pub fn measure(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    priors: &[ParamPrior],
+    country: usize,
+    seeds: &[u64],
+) -> Result<Responses, String> {
+    let (baseline, branch) = logs(country);
+    let first = SHOCK_MONTH + 1;
+    let ticks = first + HORIZON as u32;
+    let mut r = Responses::default();
+    for &seed in seeds {
+        let pair = run_pair_path(
+            inputs,
+            base,
+            priors,
+            (&baseline, &branch),
+            &[seed],
+            (ticks, 1),
+            |w| observe(w, country),
+        )
+        .map_err(|e| format!("member {seed}: {e:?}"))?;
+        let (b, s) = (&pair.baseline[0].outcome, &pair.branch[0].outcome);
+        let at = |path: &[(u32, Obs)], tick: u32| -> Result<Obs, String> {
+            path.iter()
+                .find(|(t, _)| *t == tick)
+                .map(|(_, o)| o.clone())
+                .ok_or_else(|| format!("member {seed}: no record at tick {tick}"))
+        };
+        let mut weights = at(b, SHOCK_MONTH)?.trade;
+        weights[country] = 0.0;
+        let total: f64 = weights.iter().sum();
+        if total.is_nan() || total <= 0.0 {
+            return Err(format!("member {seed}: country {country} has no trade"));
+        }
+        weights.iter_mut().for_each(|w| *w /= total);
+        let (mut y, mut p, mut fx) = (Vec::new(), Vec::new(), Vec::new());
+        for h in 0..=HORIZON as u32 {
+            let (ob, os) = (at(b, first + h)?, at(s, first + h)?);
+            y.push(os.va.ln() - ob.va.ln());
+            p.push(os.level.ln() - ob.level.ln());
+            fx.push(neer(&os, &weights, country) - neer(&ob, &weights, country));
+        }
+        r.output.push(y);
+        r.prices.push(p);
+        r.fx.push(fx);
+    }
+    Ok(r)
 }
 
 /// Item 2 is met when every criterion is.
@@ -191,6 +386,45 @@ mod tests {
         }
     }
 
+    /// The fixture world with its own currency per country, as the gate configuration needs.
+    fn fixture() -> Arc<EconInputs> {
+        let mut inputs = ceteris_econ::fixture::small_world();
+        let n = inputs.n_countries();
+        inputs.currencies = Some(ceteris_econ::inputs::CurrencyMap {
+            codes: (0..n).map(|c| format!("C{c}")).collect(),
+            of_country: (0..n as u32).collect(),
+        });
+        Arc::new(inputs)
+    }
+
+    /// The shock runs end to end: the gate's sections switch on, the shocked country is found,
+    /// and every response covers months 0 to 48; with the shock the effective rate moves on
+    /// impact, while a branch equal to its baseline answers exactly zero everywhere.
+    #[test]
+    fn the_shock_runs_and_moves_the_exchange_rate_on_impact() {
+        let inputs = fixture();
+        let base = (EconParams::default(), TradeParams::default());
+        let mut w = EconWorld::new(Arc::clone(&inputs), base.0.clone(), base.1.clone());
+        for e in &logs(0).0 {
+            ceteris_econ::edit::apply_edit(&mut w, e).unwrap();
+        }
+        let c = largest_floating(&w).expect("every bank floats");
+        let r = measure(&inputs, &base, &[], c, &[0, 1]).unwrap();
+        assert_eq!(r.output.len(), 2);
+        assert!(
+            r.output
+                .iter()
+                .chain(&r.prices)
+                .chain(&r.fx)
+                .all(|m| m.len() == HORIZON + 1)
+        );
+        assert!(r.credit.is_none());
+        assert!(r.fx.iter().all(|m| m[0] != 0.0), "{:?}", r.fx);
+        let checks = score(&r, Seed(1));
+        assert_eq!(checks.len(), 8);
+        assert!(!met(&checks));
+    }
+
     #[test]
     fn a_textbook_response_meets_every_criterion() {
         let checks = score(&textbook(32), Seed(1));
@@ -201,7 +435,7 @@ mod tests {
 
     #[test]
     fn a_run_without_private_loans_does_not_meet_item_2() {
-        let mut r = textbook(32);
+        let mut r = textbook(MEMBERS);
         r.credit = None;
         let checks = score(&r, Seed(1));
         assert!(!met(&checks));
@@ -265,5 +499,24 @@ mod tests {
         for c in [1, 3, 4, 6] {
             assert!(!checks[c].met, "{:?}", checks[c]);
         }
+    }
+
+    /// One member's textbook response passes every other criterion with a zero-width interval,
+    /// so the ensemble size is a criterion of its own.
+    #[test]
+    fn a_response_short_of_32_members_does_not_meet_item_2() {
+        for n in [1, MEMBERS - 1] {
+            let checks = score(&textbook(n), Seed(1));
+            assert!(!met(&checks));
+            let failed: Vec<_> = checks
+                .iter()
+                .filter(|c| !c.met)
+                .map(|c| c.criterion)
+                .collect();
+            assert_eq!(failed, [Criterion::Members], "{n} members");
+        }
+        let mut uneven = textbook(MEMBERS);
+        uneven.fx.pop();
+        assert!(!met(&score(&uneven, Seed(1))));
     }
 }

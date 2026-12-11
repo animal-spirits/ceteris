@@ -172,6 +172,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Param if target.starts_with("econ.alpha.") => set_alpha(w, target, e.op, e.value),
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
+        EditKind::Policy if target.starts_with("rate_shock.") => set_rate_shock(w, target, e.value),
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
@@ -317,6 +318,24 @@ fn set_tariff(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> 
     let mut wedges = w.inputs().wedges.clone();
     set_tariff_in(&mut wedges, target, v)?;
     w.set_wedges(wedges);
+    Ok(())
+}
+
+/// `rate_shock.<country>`: `v` (annual, 0.01 for 100 bp) added to the country's policy rate from
+/// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`.
+fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "rate_shock")?;
+    let n = w.inputs().n_countries();
+    let Some(policy) = &mut w.monetary else {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "section.monetary".into(),
+        });
+    };
+    if c >= n || !v.is_finite() {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    policy.shock(c, v);
     Ok(())
 }
 
@@ -1110,6 +1129,29 @@ mod tests {
         let log = [ntb("ntb.0.1.0", 1.5)];
         let inputs = tariff_inputs(world().inputs(), &log).unwrap();
         assert_eq!(inputs.wedges.ntb_factor(0, 1, 0), 1.5);
+    }
+
+    /// `rate_shock.<c>` needs monetary policy, sets the shock on country c and is refused for a
+    /// country out of range or a value that is not finite (ADR 0619).
+    #[test]
+    fn rate_shock_edit_needs_monetary_policy_and_sets_the_shock() {
+        let shock = |target: &str, v: f64| edit(12, EditSource::User, EditKind::Policy, target, v);
+        let mut w = world();
+        assert_eq!(
+            apply_edit(&mut w, &shock("rate_shock.0", 0.01)),
+            Err(EditError::NeedsSection {
+                target: "rate_shock.0".into(),
+                needs: "section.monetary".into(),
+            })
+        );
+        crate::sections::switch(&mut w, "section.monetary", 1.0).unwrap();
+        apply_edit(&mut w, &shock("rate_shock.2", 0.01)).unwrap();
+        let k = w.monetary.as_ref().unwrap().shock.unwrap();
+        assert_eq!((k.country, k.size), (2, 0.01));
+        for bad in [("rate_shock.99", 0.01), ("rate_shock.0", f64::NAN)] {
+            let r = apply_edit(&mut w, &shock(bad.0, bad.1));
+            assert!(matches!(r, Err(EditError::OutOfRange(_))), "{bad:?}");
+        }
     }
 
     #[test]

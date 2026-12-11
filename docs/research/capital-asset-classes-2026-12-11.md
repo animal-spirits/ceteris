@@ -87,8 +87,8 @@ Calibrated CI pack, `section.capital` on against off, same seed, 120 monthly tic
 | 120 | 0.99793 | 1.02536 | 1.00001 |
 
 Over ten years sampled real output stays within 0.9975 to 1.0078 of the switch off (the largest gap
-+0.78% at tick 2, within 0.25% from tick 24) and the sum of posted prices within +2.9%; the capital
-stock stays within 0.05% of its switch-on level. The first months' rise in
++0.78% at tick 2, within 0.26% from tick 24) and the sum of posted prices within +2.9%; at the
+sampled ticks the capital stock stays within 0.05% of its switch-on level. The first months' rise in
 prices and output is most likely the enterprises' input orders replacing the pops' investment purchases at
 the same nominal size but at province buyer prices (not decomposed); it settles inside two years. The data state
 stays close to a fixed point, as ADR 0204 asks of the 2000 pipeline.
