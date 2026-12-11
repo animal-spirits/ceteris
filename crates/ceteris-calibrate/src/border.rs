@@ -16,6 +16,7 @@ use std::path::Path;
 use ceteris_reference::io::{Inputs, Mat};
 use ceteris_reference::model::Model;
 
+use crate::epsilon::MET_REL;
 use crate::steady::{self, CalibrationError, Limits};
 use crate::write::Table;
 
@@ -779,6 +780,9 @@ fn fit_at_spending(
         ));
     }
     let mut held: Vec<(usize, CalibrationError)> = Vec::new();
+    // the residual's offset per group: MET_REL of its target where the target is met at the
+    // share's floor
+    let mut off = vec![0.0; n];
     for &k in fitted.iter().filter(|&&k| !warm[k]) {
         let mut halvings = 0;
         let f_hi = loop {
@@ -809,6 +813,20 @@ fn fit_at_spending(
             }
         };
         let f_lo = at_zero[k] - target[k];
+        // A target within MET_REL of the share's floor (its share at the bracket's upper end)
+        // is met at the root of share = target + MET_REL target, not at a root on the floor or
+        // held at the upper end: nu is not identified on the floor, where the share moves by the
+        // scaling's noise, and the scaling is marginal near the upper end (#973).
+        let tol = MET_REL * target[k].abs();
+        if f_hi.abs() <= tol && f_lo >= tol {
+            off[k] = tol;
+            progress(&format!(
+                "border friction: {} meets its target at the share's floor {}",
+                name(k),
+                f_hi + target[k]
+            ));
+        }
+        let (f_lo, f_hi) = (f_lo - off[k], f_hi - off[k]);
         if !(f_lo >= 0.0 && f_hi <= 0.0) {
             let e = format!(
                 "{}: target cross-border share {} outside the model's {} (nu 0) to {} (nu {})",
@@ -870,7 +888,7 @@ fn fit_at_spending(
             brent[k]
                 .as_mut()
                 .expect("a bracket per fitted group")
-                .update(share[k] - target[k]);
+                .update(share[k] - target[k] - off[k]);
         }
         progress(&format!("border round {round}: nu {nu:?}, share {share:?}"));
     }

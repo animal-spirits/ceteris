@@ -1026,3 +1026,59 @@ fn pack_tariffs_read_a_pack_without_tariff_group_columns() {
     assert_eq!(tariff.len(), n * n * 2);
     assert!(tariff.iter().any(|&t| t > 0.0));
 }
+
+/// #973: targets made at epsilon 0.4 with class 0 at s_c 0 and group 4 at nu 9.9. Group 4's share
+/// is on its floor from about nu 4 on (flat to 1e-14 of the target), so its target is met there
+/// and nu is not identified. At the trial's first state (epsilon 0.8, unit scales) the border fit
+/// meets the group at share = target + MET_REL target, far below the bracket's top, where the
+/// scaling is marginal, rather than holding it at the top.
+#[test]
+fn a_target_on_its_share_floor_is_met_below_the_bracket_top() {
+    let w = world();
+    let (nu_target, _) = known_scaled(
+        &w,
+        0.4,
+        &[0.0, 1.0, 1.0, 1.0, 1.0],
+        &[0.0, 0.6, 0.35, 0.2, 9.9],
+    );
+    let d0 = epsilon::class_offsets(&w.inp, &w.class, &w.ln_d);
+    let at = epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &d0, &[1.0; 5], 0.8).unwrap();
+    let (fit, held) = border::fit_border_nu_holding(
+        &at,
+        &w.groups,
+        &nu_target,
+        &w.icio,
+        Limits::default(),
+        None,
+        &mut quiet(),
+    )
+    .unwrap();
+    assert!(held.is_empty(), "{held:?}");
+    let gap = fit.share[4] / nu_target[4] - 1.0;
+    assert!(
+        gap > 0.0 && gap <= epsilon::MET_REL,
+        "share {} target {}",
+        fit.share[4],
+        nu_target[4]
+    );
+    assert!(fit.nu[4] < 0.5 * border::NU_MAX, "{:?}", fit.nu);
+}
+
+/// #973, the whole fit at epsilon 0.8 of the case above. Class 4 is group 4's single good: on the
+/// share's floor its only international flows are one exporter's, and its distance coefficient is
+/// set by pair flows of 1e-11 and below, under the scaling's noise, so neither nu_4 nor s_4 is
+/// identified (at nu 9.9 the coefficient moves by 2.5e-6 from s_c 0.5 to 4). The fit ends in the
+/// class fit's typed verdict on class 4, at the nu its shares give, not in an unbalanced scaling.
+#[test]
+fn a_class_unidentified_on_its_share_floor_gets_the_class_fits_verdict() {
+    let w = world();
+    let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 1.0]);
+    let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.0, 0.6, 0.35, 0.2, 9.9]);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let err =
+        epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut quiet()).unwrap_err();
+    assert!(
+        matches!(&err, CalibrationError::Failed(m) if m.contains("class 4's distance coefficient")),
+        "{err:?}"
+    );
+}
