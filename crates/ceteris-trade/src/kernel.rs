@@ -529,12 +529,15 @@ impl Kernel {
                 })
     }
 
-    /// Short-run trade adjustment (ADR 0027, P53): moves every crossing's k toward the k of
-    /// `target` in logs, `ln K = ln K + rho_g (ln K* - ln K)`, with `rho(g)` the rate of good g (0 keeps k),
-    /// and takes everything else of the crossings (duty, loss, lag, links) from `target`
-    /// at once. A rate of 1, a crossing with k = 0 on either side and a gap below
-    /// [`SNAP`] take the target's k exactly, so a settled kernel equals its target bit for bit.
-    /// Requires [`Kernel::same_legs`]. Returns whether any k moved.
+    /// Short-run trade adjustment (ADR 0027, P53): moves every crossing's quantity weight,
+    /// `k inv_loss inv_duty`, the weight per unit delivered (ADR 0633), toward the target's in
+    /// logs, `ln Q = ln Q + rho_g (ln Q* - ln Q)`, with `rho(g)` the rate of good g (0 keeps
+    /// Q), and takes everything else of the crossings (duty, loss, lag, links) from `target`
+    /// at once; k is then Q over the target's `inv_loss inv_duty`, so a change in transport
+    /// or duty reaches the spending weight at once. A rate of 1, a crossing with k = 0 on
+    /// either side and a gap below [`SNAP`] take the target's k exactly, so a settled kernel
+    /// equals its target bit for bit. Requires [`Kernel::same_legs`]. Returns whether any k
+    /// moved.
     pub fn adjust_toward(&mut self, target: &Kernel, rho: impl Fn(usize) -> f64) -> bool {
         debug_assert!(self.same_legs(target));
         self.id = next_id();
@@ -546,18 +549,28 @@ impl Kernel {
             let rho = rho(g);
             gk.links.clone_from(&t.links);
             for (e, t) in gk.crossings.entries.iter_mut().zip(&t.crossings.entries) {
-                let k = e.k;
+                let (k, per_unit) = (e.k, e.inv_loss * e.inv_duty);
                 *e = *t;
+                let cost_moved = per_unit != t.inv_loss * t.inv_duty;
+                // the held quantity weight in the target's spending units
+                let held = if cost_moved && k > 0.0 {
+                    libm::exp(
+                        libm::log(k) + libm::log(per_unit) - libm::log(t.inv_loss * t.inv_duty),
+                    )
+                } else {
+                    k
+                };
                 if rho <= 0.0 {
-                    e.k = k;
+                    moved |= held != k;
+                    e.k = held;
                     continue;
                 }
-                if rho >= 1.0 || k <= 0.0 || t.k <= 0.0 {
+                if rho >= 1.0 || held <= 0.0 || t.k <= 0.0 {
                     continue;
                 }
-                let gap = libm::log(t.k) - libm::log(k);
+                let gap = libm::log(t.k) - libm::log(held);
                 if gap.abs() > SNAP {
-                    e.k = libm::exp(libm::log(k) + rho * gap);
+                    e.k = libm::exp(libm::log(held) + rho * gap);
                     moved = true;
                 }
             }

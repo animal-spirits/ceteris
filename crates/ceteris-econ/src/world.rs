@@ -18,7 +18,7 @@ use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
 use ceteris_core::timing;
-use ceteris_trade::source::{INTERMEDIATE, arrivals, dispatch, source_weighted};
+use ceteris_trade::source::{INTERMEDIATE, Sticky, arrivals, dispatch, source_weighted};
 use ceteris_trade::{
     CellPolicy, Goods, Kernel, Markets, Network, Pipeline, PriceAnchor, Rationing, ReLoop,
     ReMarkets, ReStorage, Sourced, TradeParams, cell_policies,
@@ -868,15 +868,18 @@ pub struct EconWorld<T: Real = f64> {
     /// adjustment, else its crossings lagged behind the target (S12, ADR 0027). Its crossing k
     /// are dynamic state when lagged.
     pub(crate) kernel: Arc<Kernel>,
-    /// The kernel of the network, tariffs and parameters now in force.
+    /// The kernel of the network, tariffs and parameters now in force; under S12 the price
+    /// index and buyer price read it (ADR 0634).
     pub(crate) target: Arc<Kernel>,
-    /// Smoothed origin prices of the short-run adjustment (S12, ADR 0027), state: per cell
-    /// `[province * ng + g]` of the traded goods the log `-theta ln p~` with `p~^-theta` the
-    /// blend `(1 - rho) p~^-theta + rho p^-theta` of the posted prices. Empty under instant
-    /// adjustment, and until the first tick.
+    /// Smoothed origin quantity weights of the short-run adjustment (S12, ADRs 0027, 0633),
+    /// state: per cell `[province * ng + g]` of the traded goods the log
+    /// `-(theta + 1) ln p~` with `p~^-(theta + 1)` the blend
+    /// `(1 - rho) p~^-(theta + 1) + rho p^-(theta + 1)` of the posted prices. Empty under
+    /// instant adjustment, and until the first tick.
     pub(crate) smooth: Vec<T>,
-    /// `p~` of [`EconWorld::smooth`] as the origin shares read it, with the posted price
-    /// where the two agree; empty when `smooth` is. Derived, not state.
+    /// The price whose `-theta` power is `p~^-(theta + 1) p` (the held quantity weight at the
+    /// posted price), as the origin shares read it, with the posted price where `p~` is `p`;
+    /// empty when `smooth` is. Derived, not state.
     pub(crate) weight_price: Vec<T>,
     pub(crate) params: EconParams,
     pub(crate) trade: TradeParams,
@@ -1856,6 +1859,7 @@ fn gamma_columns(gamma: &Rows<f64>, goods: &Goods) -> Vec<Vec<f64>> {
 fn delivered_prices<T: Real + Send + Sync>(
     full: bool,
     kernel: &Kernel,
+    target: &Kernel,
     price: &[T],
     weight_price: &[T],
     active: &[bool],
@@ -1883,12 +1887,15 @@ fn delivered_prices<T: Real + Send + Sync>(
         .for_each(|(g, (unit, col))| {
             col.gather(price, active, g, ng);
             col.gather_weight(weight_price, g, ng);
-            let wp = (!weight_price.is_empty()).then_some(&col.weight_price[..]);
+            let sticky = (!weight_price.is_empty()).then_some(Sticky {
+                weight_price: &col.weight_price[..],
+                target,
+            });
             source_weighted(
                 kernel,
                 g,
                 &col.price,
-                wp,
+                sticky,
                 &col.active,
                 &gamma[g],
                 &spend,
@@ -1950,6 +1957,7 @@ pub fn base_delivered_prices(inp: &EconInputs, trade: &TradeParams) -> (Rows<f64
     let ones = vec![vec![1.0; np]; n_traded];
     delivered_prices(
         true,
+        &kernel,
         &kernel,
         &price,
         &[],
@@ -3318,9 +3326,10 @@ fn decode_trade(
     Ok(trade)
 }
 
-// Share the tick's exact arithmetic with snapshot validation.
+// Share the tick's exact arithmetic with snapshot validation. The state is
+// `ln p~^-(theta + 1)`, the origin's quantity weight per unit (ADR 0633), blended in levels.
 fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Option<T>) -> T {
-    let now = T::cst(-theta) * p.ln();
+    let now = T::cst(-(theta + 1.0)) * p.ln();
     let Some(held) = held else {
         return now;
     };
@@ -3340,11 +3349,13 @@ fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Option<T>) -> 
     }
 }
 
+// The price whose `-theta` power is the held quantity weight times the posted price, so the
+// spending weight follows the price at once (ADR 0633).
 fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
-    if smooth.value() == -theta * libm::log(p.value()) {
+    if smooth.value() == -(theta + 1.0) * libm::log(p.value()) {
         p
     } else {
-        (-smooth / T::cst(theta)).exp()
+        (-(smooth + p.ln()) / T::cst(theta)).exp()
     }
 }
 
@@ -3416,6 +3427,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             lead: sc.lead.clone(),
         };
         let (kernel, layout) = (Arc::clone(&self.kernel), Arc::clone(&self.layout));
+        let target = Arc::clone(&self.target);
         let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
         let weight_price = self.weight_price.clone();
         rayon::spawn(move || {
@@ -3426,6 +3438,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                 delivered_prices(
                     false,
                     &kernel,
+                    &target,
                     &price,
                     &weight_price,
                     &active,
@@ -3449,8 +3462,8 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         });
     }
 
-    /// Blends the posted prices into the smoothed origin prices (P53) and refreshes the prices
-    /// the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
+    /// Blends the posted prices into the smoothed origin quantity weights (P53, ADR 0633) and
+    /// refreshes the prices the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
     /// of its smoothed value read the posted price.
     fn advance_smoothing(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
@@ -3517,6 +3530,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         delivered_prices(
             false,
             &self.kernel,
+            &self.target,
             &self.markets.price,
             &self.weight_price,
             &self.markets.active,
@@ -5946,15 +5960,41 @@ mod tests {
         fast.advance_kernel();
     }
 
-    /// ADR 0027, closed form: after a tariff edit the k of a crossing at tick n is
-    /// `ln K* + (1 - rho)^n (ln K0 - ln K*)`; the other crossing fields follow at once.
+    /// `inv_loss inv_duty` of every crossing, in the order of [`Kernel::crossing_k`].
+    fn per_unit(k: &Kernel) -> Vec<f64> {
+        (0..k.n_goods())
+            .filter_map(|g| k.try_good(g))
+            .flat_map(|gk| gk.crossings.entries.iter().map(|e| e.inv_loss * e.inv_duty))
+            .collect()
+    }
+
+    /// ADRs 0027 and 0633, closed form: a tariff edit keeps each crossing's quantity weight
+    /// `Q = k inv_loss inv_duty`, so its k becomes `K0 (1 + t)` at once, and at tick n it is
+    /// `ln K* + (1 - rho)^n (ln K0' - ln K*)` from that `K0'`; the other crossing fields follow
+    /// at once.
     #[test]
     fn tariff_edit_moves_crossings_along_the_closed_form() {
         let rho = 0.2;
         let mut w = slow_world(rho);
-        let before = w.kernel().crossing_k();
+        let k0 = w.kernel().crossing_k();
+        let unit0 = per_unit(w.kernel());
         tariffs_up(&mut w);
-        assert_eq!(w.kernel().crossing_k(), before, "k lags the edit");
+        let unit1 = per_unit(&w.target);
+        assert!(
+            unit0.iter().zip(&unit1).any(|(a, b)| a != b),
+            "the edit moves some duty"
+        );
+        let before: Vec<f64> = k0
+            .iter()
+            .zip(unit0.iter().zip(&unit1))
+            .map(|(&k, (&a, &b))| if k > 0.0 { k * a / b } else { k })
+            .collect();
+        for (&k, &want) in w.kernel().crossing_k().iter().zip(&before) {
+            assert!(
+                (k - want).abs() <= 1e-12 * want.abs(),
+                "the quantity weight holds through the edit: {k} vs {want}"
+            );
+        }
         let target = w.target.crossing_k();
         assert!(
             before.iter().zip(&target).any(|(a, b)| a != b),
@@ -5965,9 +6005,9 @@ mod tests {
         for n in 1..=6 {
             w.advance_kernel();
             let decay = (1.0 - rho).powi(n);
-            for ((&k, &k0), &kt) in w.kernel().crossing_k().iter().zip(&before).zip(&target) {
-                if k0 > 0.0 && kt > 0.0 {
-                    let want = kt.ln() + decay * (k0.ln() - kt.ln());
+            for ((&k, &kb), &kt) in w.kernel().crossing_k().iter().zip(&before).zip(&target) {
+                if kb > 0.0 && kt > 0.0 {
+                    let want = kt.ln() + decay * (kb.ln() - kt.ln());
                     assert!(
                         (k.ln() - want).abs() < 1e-9,
                         "tick {n}: {} vs {want}",
@@ -6001,10 +6041,11 @@ mod tests {
         out.price_index[d]
     }
 
-    /// ADR 0027, the elasticity path: with every border at one tariff the foreign part of a
-    /// destination's access scales with `f = ((1 + t1) / (1 + t0))^-theta` at the target, and
-    /// at tick n by `f^(1 - (1 - rho)^n)`, so the short-run elasticity is rho theta in month
-    /// one and theta in the limit.
+    /// ADRs 0027 and 0633, the elasticity path: with every border at one tariff the foreign
+    /// part of a destination's access through the lagged kernel scales with
+    /// `f = ((1 + t1) / (1 + t0))^-theta` at the target, and at tick n by
+    /// `(1 + t1)^(1 - (theta + 1) s)` with `s = 1 - (1 - rho)^n`: up by the duty while the
+    /// quantities hold, then down to f, so the ex-tariff response is `(theta + 1) s`.
     #[test]
     fn tariff_elasticity_path_matches_closed_form() {
         let (rho, g, d) = (0.25, 0, 0);
@@ -6030,10 +6071,29 @@ mod tests {
         for n in 1..=8 {
             w.advance_kernel();
             let s = 1.0 - (1.0 - rho).powi(n);
-            let want = home + abroad * f.powf(s);
+            let want = home + abroad * 1.25f64.powf(1.0 - (theta + 1.0) * s);
             let got = price_index_at(w.kernel(), g, d).powf(-theta);
             assert!((got / want - 1.0).abs() < 1e-9, "tick {n}: {got} vs {want}");
         }
+    }
+
+    /// ADR 0634: under S12 the buyer pays the target kernel's price index at the posted
+    /// prices, so a tariff reaches it at once while sourcing lags.
+    #[test]
+    fn sticky_buyer_price_is_the_targets_from_the_first_tick() {
+        let (mut slow, mut fast) = (slow_world(0.2), world());
+        tariffs_up(&mut slow);
+        tariffs_up(&mut fast);
+        slow.advance_kernel();
+        fast.advance_kernel();
+        assert_ne!(
+            slow.kernel().crossing_k(),
+            slow.target.crossing_k(),
+            "sourcing lags"
+        );
+        slow.refresh_price_index();
+        fast.refresh_price_index();
+        assert_eq!(slow.price_index, fast.price_index);
     }
 
     /// Sticky sourcing keeps every invariant while a tariff is phased in, and settles on the

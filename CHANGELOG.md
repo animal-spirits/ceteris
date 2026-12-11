@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)
+
+- Under S12 a duty or transport change keeps each crossing's units and rescales its spending weight at once; the smoothed origin price is held at power -(theta + 1), and the delivered price index and buyer price read the long-run kernel at posted prices (`ceteris_trade::Sticky`). With S12 off, goldens and hashes are unchanged.
+
 ### Fixed: a border share target on the share's floor is met below the bracket's top (#973)
 
 - The border fit meets a group whose share at the top of its nu bracket is within `MET_REL` (1e-6) of its target at share = target + `MET_REL` target (ADR 0635, RFC 0459), not at nu 10 or at a root on the floor, where nu is not identified and the scaling is marginal. The epsilon class fit's nu search settles on a floor met within `MET_REL` instead of failing as stalled (ADR 0636). On the fixture case of #973 the fit at epsilon 0.8 now ends in the class fit's typed verdict on class 4 instead of an unbalanced scaling; that class is not identified on its share's floor (#1211). Fits with no group within `MET_REL` of its floor are unchanged.
