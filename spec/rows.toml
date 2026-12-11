@@ -3045,3 +3045,8 @@ sections = "9.2, 9.5"
 rows = "0630"
 topic = "[Each state's reserves row is its currency's reserve account valued at the exchange rate, central bank against rest of the world; a trade's currency leg is the acquisition, every other change a revaluation in a matrix whose rows sum to zero (BPM6 ch. 9) (#1198)](../rfcs/0454-one-record-debt-reserves.md)"
 sections = "9.1"
+
+[[entry]]
+rows = "0631"
+topic = "[The GE reference model's tatonnement fallback keeps an Anderson-accelerated iterate only where the step it leads to is no larger, in the max-norm, than the plain step it replaced, else takes that plain step with the history kept (Peng et al. 2018) (#1102)](../rfcs/0456-anderson-step-guard.md)"
+sections = "19.4"
