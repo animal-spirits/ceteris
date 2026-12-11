@@ -31,6 +31,13 @@
 //!   run's prices, wage and base labour shares (SMALL and LARGE of the largest predicted move),
 //!   and on Jones's ordering: the top sector's return rises more than every price, the bottom
 //!   sector's less than every price.
+//! - Z7 transfer problem (Keynes 1929, Ohlin 1929; Dekle, Eaton and Kortum 2008): two countries
+//!   of one province, one paying the other a transfer of r of its income (ADR 0100), calibrated
+//!   to that steady state; the transfer is then removed. With home bias (here a local good and
+//!   trade costs) the recipient's relative wage falls, the orthodox sign; the number is the
+//!   reference model's (DEK's exact hat algebra in levels) from the same calibration with the
+//!   transfer at 0. Graded on the change in the log relative wage at r = 1% and 10% of income
+//!   (SMALL and LARGE of the reference's), and on its sign in both models.
 //!
 //! The welfare measure is [`benchmark::welfare`]: exact to first order, so each closed form is
 //! graded at a 1% shock to 2% and at a 10% shock to 10%. Run with `--release`.
@@ -45,8 +52,9 @@ use ceteris_econ::export::write_inputs;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
-use ceteris_reference::io;
-use ceteris_reference::ppml;
+use ceteris_reference::io::{self, Inputs};
+use ceteris_reference::model::Model;
+use ceteris_reference::{ppml, solve};
 use ceteris_trade::{Kernel, Leg, N_CLASSES, PairDistance, TradeParams};
 
 /// Ticks per run, as the benchmark tests.
@@ -64,7 +72,16 @@ fn calibrated(toy: &ToyWorld) -> (EconInputs, TradeParams) {
 }
 
 /// `econ` built under `trade`, calibrated to its steady state as [`calibrated`].
-fn steady_state(mut econ: EconInputs, trade: TradeParams) -> (EconInputs, TradeParams) {
+fn steady_state(econ: EconInputs, trade: TradeParams) -> (EconInputs, TradeParams) {
+    let (econ, trade, _) = steady_with_reference(econ, trade);
+    (econ, trade)
+}
+
+/// [`steady_state`] and the reference model's inputs and point at the calibration.
+fn steady_with_reference(
+    mut econ: EconInputs,
+    trade: TradeParams,
+) -> (EconInputs, TradeParams, (Inputs, Vec<f64>)) {
     let params = EconParams::default();
     let dir = tempfile::tempdir().unwrap();
     let kernel = Kernel::build(&econ.network, &econ.weight, &econ.wedges, &trade);
@@ -76,7 +93,11 @@ fn steady_state(mut econ: EconInputs, trade: TradeParams) -> (EconInputs, TradeP
     write::write(&cal, &inp, &s, &provinces).unwrap();
     econ.calibrate(&cal).unwrap();
     assert!(econ.steady.is_some());
-    (econ, trade)
+    let reference = (
+        steady::reference_inputs(&inp, &s),
+        steady::reference_point(&inp, &s),
+    );
+    (econ, trade, reference)
 }
 
 /// The run of `inputs` under `shocks`, frictionless from its steady state with the drift off,
@@ -394,5 +415,44 @@ fn z6_specific_factor_returns_are_magnified_price_changes() {
             "+{add}: w^ {w_hat} outside [{lo}, {hi}]"
         );
         assert!(top[1] > hi && bottom[1] < lo, "+{add}: {hats:?}");
+    }
+}
+
+/// The log of country 0's wage over country 1's, one province each.
+fn ln_relative_wage(wage: &[f64]) -> f64 {
+    (wage[0] / wage[1]).ln()
+}
+
+#[test]
+fn z7_removing_a_transfer_lowers_the_recipients_relative_wage() {
+    for (r, tol) in [(0.01, SMALL), (0.1, LARGE)] {
+        let (mut econ, trade) = ToyWorld::new(2, 1, ToyWorld::goods(3, 2))
+            .population(1e9)
+            .io(0, 0, 0.0)
+            .io(1, 1, 0.0)
+            .io(2, 2, 0.0)
+            .build();
+        econ.countries.transfer = vec![r, -r];
+        let (inputs, trade, (paid, x)) = steady_with_reference(econ, trade);
+        let mut removed = inputs.clone();
+        removed.countries.transfer = vec![0.0; 2];
+        let base = ln_relative_wage(&run_world(&inputs, &trade, &[]).1.wage);
+        let sim = ln_relative_wage(&run_world(&removed, &trade, &[]).1.wage) - base;
+
+        let m0 = Model::new(&paid).unwrap();
+        let e0 = solve::equilibrium(&m0, Some(&x), solve::TOL, None).unwrap();
+        let mut unpaid = paid.clone();
+        unpaid.transfer = vec![0.0; 2];
+        let m1 = Model::new(&unpaid).unwrap();
+        let e1 = solve::equilibrium(&m1, Some(&e0.x), solve::TOL, None).unwrap();
+        let want = ln_relative_wage(&e1.wage) - ln_relative_wage(&e0.wage);
+
+        let m = miss(sim, want);
+        eprintln!("Z7 r {r}: d ln(w0 / w1) simulated {sim:e}, reference {want:e}, miss {m:.4}");
+        assert!(
+            want < 0.0 && sim < 0.0,
+            "r {r}: {sim} and {want} not both negative"
+        );
+        assert!(m <= tol, "r {r}: {sim} vs {want}");
     }
 }

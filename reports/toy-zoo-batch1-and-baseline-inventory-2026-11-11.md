@@ -164,5 +164,22 @@ fixed before the first run. The wage change lies strictly between the price chan
 fixed factor in the sector whose price rose most gains more than any price rose while the one in
 the sector whose price rose least gains less: the magnification effect holds at both sizes.
 
-Still open in W2: Z7 (needs a transfer edit target), Z13 (needs the anchored-money package),
-Z14 (needs a supply chain to carry the bullwhip).
+**Z7 transfer problem** (same file; Keynes 1929, Ohlin 1929; Dekle, Eaton and Kortum 2008): two
+countries of one province and three goods, country 0 receiving a transfer of r of its income from
+country 1 (ADR 0100's `countries.transfer`), calibrated to that steady state. The transfer is then
+set to 0 and the run read at its last tick; the reference model solves the same calibration with
+and without the transfer. Graded on the change in the log of country 0's wage over country 1's.
+
+| Transfer r | Simulated | Reference | Miss (relative) |
+|---|---|---|---|
+| 0.01 | -5.16514e-2 | -5.16514e-2 | 1.1e-7 |
+| 0.10 | -2.69320e-1 | -2.69320e-1 | 4.3e-8 |
+
+Pass numbers SMALL 0.02 and LARGE 0.10, relative, fixed before the first run, and both changes
+negative: removing the transfer lowers the former recipient's relative wage, the orthodox sign
+with home bias. The size (about five times r at 1%, under three times at 10%) comes from the
+toy's local good and trade costs keeping most spending at home; the reference model gives the
+same number.
+
+Still open in W2: Z13 (needs the anchored-money package) and Z14 (needs a supply chain to carry
+the bullwhip).
