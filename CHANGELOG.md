@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the radius diagnostic scales the gains as the run applies them (#1193)
+
+- The term shares, ablation radii and tick-length check of the stability radius (ADRs 0471, 0472) scale each price-rule gain together with its cap, and measure nothing again. Before, they edited the rule's parameters and measured every block limit again at the edited point. The half run then ran above half of each capped gain, and an ablation also moved the caps of the other terms. Under E3 on the CI pack, since #1183, the term shares also stopped with the nominal block limits unstable at every scale. On the CI pack the off rule's radius, term shares and ablations are unchanged, and its tick-length figure moves from 1.395 to 1.412. E3 now reports radius 1.0000 x/ 1.0007, with its traded origin term off at 1.0469.
+
 ### BEHAVIOUR: a policy-rate rise appreciates the currency under the exchange-rate rule (RFC 0452, ADR 0622, #1190)
 
 - System 231 now reads the two policy rates in the layer's convention (e_c numeraire per unit of c): `e_c = m_c (1 + i_c) / (1 + i* + Gamma_c Q_c)`. Before, the rates were swapped and a rise depreciated the currency on impact. Runs with monetary policy off, including ADR 0407's gate, are unchanged.
@@ -9,7 +13,7 @@
 ### BEHAVIOUR: the money-anchored rule caps kappa_m at its block limit (RFC 0448, ADRs 0613, 0614, #1052)
 
 - Under the money-anchored rule (off by default) kappa_m (P177) has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's; a run's kappa_m is P177 capped at P03d times the smallest limit of its mode, one value for every currency, and a_o's anchored limits and the anchored stock limits are measured at it. In the factor-shares test world three blocks were unstable at P177 (radius 1.016, stored as an infinite a_o limit) and now run at kappa_m 0.076, radius 0.991. On the calibrated fixture kappa_m runs at 0.116 (0.117 frictionless). No default run moves.
-- The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits keep the skip for now (#1181).
+- The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits do the same since #1181, and at kappa_m 0 every limit of kappa_m is infinite.
 - Calibration format 14 adds `nominal_block_limit_default` and `nominal_block_limit_frictionless` to `econ_calib_cells.arrow`. Packs calibrated at format 13 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 14: its anchored limits and anchored stock limits are measured at kappa_m 0.116 (0.117 frictionless).
 - The inputs digest encodes the anchored rule's a_o and kappa_m block limits (the a_o limits had been left out since format 12), so a calibrated world's digest changes and a snapshot of a world differing only in them is refused.
 
