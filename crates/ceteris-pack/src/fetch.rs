@@ -239,7 +239,7 @@ pub fn entries(root: &Path) -> Result<Vec<Entry>, String> {
             let text = |key: &str| country.get(key).and_then(Value::as_str).unwrap_or_default();
             let mut entry = entry_of(country);
             entry.source = "geoboundaries".into();
-            entry.name = format!("geoboundaries/{}-{}.geojson", text("iso"), text("level"));
+            entry.name = crate::geo::counties::cache_name(text("iso"), text("level"))?;
             found.push(entry);
         }
     }
@@ -414,31 +414,73 @@ pub fn status(entry: &Entry, cache: &Path) -> std::io::Result<Status> {
 /// file is refused with the name and size the entry expects; `source` is left untouched.
 pub fn accept(entry: &Entry, source: &Path, cache: &Path) -> Result<PathBuf, String> {
     validate_name(&entry.name).map_err(|e| e.to_string())?;
-    let (sha256, bytes) = digest(source).map_err(|e| format!("{}: {e}", source.display()))?;
-    if entry.sha256.as_ref() != Some(&sha256) || entry.bytes != Some(bytes) {
+    let pin = entry.sha256.as_deref().zip(entry.bytes);
+    install(&entry.name, source, cache, pin).map_err(|got| {
         let expected = entry
             .bytes
             .map_or("unknown size".to_owned(), |n| format!("{n} bytes"));
-        return Err(format!(
-            "{}: not the expected file (got {bytes} bytes); expected {} ({expected})",
-            source.display(),
-            entry.name
-        ));
-    }
-    copy_into_cache(&entry.name, source, cache)
+        match got {
+            Refused::Io(e) => e,
+            Refused::Wrong { bytes } => format!(
+                "{}: not the expected file (got {bytes} bytes); expected {} ({expected})",
+                source.display(),
+                entry.name
+            ),
+        }
+    })
 }
 
-/// Copies an already verified manual file into the cache.
-pub fn copy_into_cache(name: &str, source: &Path, cache: &Path) -> Result<PathBuf, String> {
-    let (path, _) = checked_file(cache, name).map_err(|e| e.to_string())?;
+/// Copies a manual file into the cache as `name` when the copy has digest `sha256` and size
+/// `bytes` (the digest the caller matched it by): the bytes checked are the bytes installed.
+pub fn copy_into_cache(
+    name: &str,
+    source: &Path,
+    cache: &Path,
+    sha256: &str,
+    bytes: u64,
+) -> Result<PathBuf, String> {
+    install(name, source, cache, Some((sha256, bytes))).map_err(|got| match got {
+        Refused::Io(e) => e,
+        Refused::Wrong { bytes: got } => format!(
+            "{}: changed while it was imported (now {got} bytes); import it again",
+            source.display()
+        ),
+    })
+}
+
+enum Refused {
+    Io(String),
+    Wrong { bytes: u64 },
+}
+
+/// Copies `source` beside the cache entry `name`, checks the copy against `pin` and only then
+/// renames it into place; a copy that does not match is removed.
+fn install(
+    name: &str,
+    source: &Path,
+    cache: &Path,
+    pin: Option<(&str, u64)>,
+) -> Result<PathBuf, Refused> {
+    let io = |p: &Path, e: std::io::Error| Refused::Io(format!("{}: {e}", p.display()));
+    let (path, _) = checked_file(cache, name).map_err(|e| Refused::Io(e.to_string()))?;
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
     }
     // Copy beside the target, then rename: a hard-linked target is replaced, not written through.
     let part = part_of(&path);
-    metadata(&part, false).map_err(|e| format!("{}: {e}", part.display()))?;
-    fs::copy(source, &part).map_err(|e| format!("{}: {e}", part.display()))?;
-    fs::rename(&part, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+    metadata(&part, false).map_err(|e| io(&part, e))?;
+    fs::copy(source, &part)
+        .map_err(|e| Refused::Io(format!("{} to {}: {e}", source.display(), part.display())))?;
+    let checked = match digest(&part) {
+        Ok((sha256, bytes)) if pin == Some((sha256.as_str(), bytes)) => Ok(()),
+        Ok((_, bytes)) => Err(Refused::Wrong { bytes }),
+        Err(e) => Err(io(&part, e)),
+    };
+    if let Err(e) = checked {
+        let _ = fs::remove_file(&part);
+        return Err(e);
+    }
+    fs::rename(&part, &path).map_err(|e| io(&path, e))?;
     Ok(path)
 }
 

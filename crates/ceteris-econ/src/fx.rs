@@ -23,6 +23,16 @@ pub fn anchor(m: f64, e: f64, decay: f64) -> f64 {
     m + decay * (e - m)
 }
 
+/// The most `i64` transfers [`absorb`] makes for one balance: far past any position a run
+/// reaches (one transfer moves about 9.2e14 numeraire units), so a restored balance beyond it is
+/// refused rather than moved step by step.
+pub const MAX_ABSORB_STEPS: u128 = 1 << 12;
+
+/// Whether [`absorb`] moves `balance` in at most [`MAX_ABSORB_STEPS`] transfers.
+pub fn absorbable(balance: i128) -> bool {
+    balance.unsigned_abs() <= MAX_ABSORB_STEPS * u128::from(i64::MAX.unsigned_abs())
+}
+
 /// Moves the whole balance of currency `c`'s financier to its mint (a peg's bank taking up the
 /// position at parity).
 fn absorb(cur: &Currencies, ledger: &mut Ledger, c: usize) {

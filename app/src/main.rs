@@ -1201,7 +1201,7 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
             let mut next = s.borrow().clone();
             let placed = next
                 .accept(&hash, bytes)
-                .and_then(|name| fetch::copy_into_cache(&name, &copy, &cache));
+                .and_then(|name| fetch::copy_into_cache(&name, &copy, &cache, &hash, bytes));
             let _ = std::fs::remove_file(&copy);
             placed?;
             *s.borrow_mut() = next;

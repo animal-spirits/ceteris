@@ -678,6 +678,11 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     let t = |name: &str| read(&pack.join(name));
     let mut econ_countries = t("econ_countries.arrow")?;
     let codes = econ_countries.strings("code")?.clone();
+    // one index per country: a repeated code would give the owner columns a row per repeat
+    let mut seen = BTreeSet::new();
+    if let Some(c) = codes.iter().find(|c| !seen.insert(c.as_str())) {
+        return Err(format!("country {c} appears twice in econ_countries"));
+    }
     let kept: BTreeSet<&str> = config.countries.iter().map(String::as_str).collect();
     if let Some(c) = kept.iter().find(|c| !codes.iter().any(|x| x == **c)) {
         return Err(format!("country {c} is not in econ_countries"));

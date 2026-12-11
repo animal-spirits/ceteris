@@ -106,6 +106,8 @@ pub struct Builder {
     pending: Vec<Vec<Option<Cell>>>,
     columns: Option<BTreeMap<usize, Column>>,
     economies: Vec<String>,
+    /// Each economy's index in `economies`.
+    index: BTreeMap<String, usize>,
     first_data_column: usize,
     row_economy: Option<usize>,
     uses: Vec<HomeUse>,
@@ -136,19 +138,19 @@ impl Builder {
 
     fn economy(&mut self, code: &str) -> usize {
         let code = iso(code);
-        self.economies
-            .iter()
-            .position(|e| *e == code)
-            .unwrap_or_else(|| {
-                self.economies.push(code);
-                self.uses.push(HomeUse {
-                    home: [0.0; N_GOODS],
-                    total: [0.0; N_GOODS],
-                });
-                self.flows.push([[0.0; N_GOODS]; N_GOODS]);
-                self.output.push([0.0; N_GOODS]);
-                self.economies.len() - 1
-            })
+        if let Some(&e) = self.index.get(&code) {
+            return e;
+        }
+        let e = self.economies.len();
+        self.index.insert(code.clone(), e);
+        self.economies.push(code);
+        self.uses.push(HomeUse {
+            home: [0.0; N_GOODS],
+            total: [0.0; N_GOODS],
+        });
+        self.flows.push([[0.0; N_GOODS]; N_GOODS]);
+        self.output.push([0.0; N_GOODS]);
+        e
     }
 
     fn header(&mut self, codes: &[Option<Cell>]) -> Result<(), String> {
@@ -196,7 +198,7 @@ impl Builder {
         let known = labels
             .iter()
             .map(|l| iso(l))
-            .find_map(|l| self.economies.iter().position(|e| *e == l));
+            .find_map(|l| self.index.get(&l).copied());
         let origin = known
             .or(self.row_economy)
             .ok_or_else(|| format!("sector row {labels:?} names no economy of the header"))?;

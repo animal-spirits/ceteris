@@ -268,12 +268,12 @@ fn validate(y: &[f64], regressors: &Regressors) -> Result<(), PpmlError> {
 /// none has a fixed effect at minus infinity (perfect prediction of zeros), so its rows carry no
 /// information; dropping one can empty another, hence the loop.
 fn active(y: &[f64], exporter: &[usize], importer: &[usize]) -> Vec<bool> {
-    let ne = exporter.iter().max().map_or(0, |m| m + 1);
-    let ni = importer.iter().max().map_or(0, |m| m + 1);
+    // totals per distinct group, so their size follows the groups present, not the codes
+    let ((exporter, ne), (importer, ni)) = (codes(exporter), codes(importer));
     let mut keep = vec![true; y.len()];
     loop {
-        let out = bincount_kept(exporter, y, &keep, ne);
-        let inn = bincount_kept(importer, y, &keep, ni);
+        let out = bincount_kept(&exporter, y, &keep, ne);
+        let inn = bincount_kept(&importer, y, &keep, ni);
         let now: Vec<bool> = (0..y.len())
             .map(|i| keep[i] && out[exporter[i]] > 0.0 && inn[importer[i]] > 0.0)
             .collect();
@@ -702,6 +702,14 @@ fn two_way(
         if size == 0 {
             continue;
         }
+        // a component's Schur complement is square: past the cell budget the caller's
+        // projections take over
+        if size
+            .checked_mul(size)
+            .is_none_or(|cells| cells > TWO_WAY_CELLS)
+        {
+            return None;
+        }
         for (i, &c) in list[1..].iter().enumerate() {
             local[c] = i;
         }
@@ -774,7 +782,7 @@ fn demean(
     groups: &[(Vec<usize>, usize)],
 ) -> Result<Vec<Vec<f64>>, PpmlError> {
     let mut v = match groups {
-        [(a, na), (b, nb)] if na * nb <= TWO_WAY_CELLS => {
+        [(a, na), (b, nb)] if na.checked_mul(*nb).is_some_and(|c| c <= TWO_WAY_CELLS) => {
             two_way(v, w, a, b, *na, *nb).unwrap_or_else(|| v.to_vec())
         }
         _ => v.to_vec(),
@@ -955,4 +963,26 @@ pub fn class_tariff_fit(
         &regressors,
         clustered.then_some(cluster.as_slice()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn separation_is_sized_by_the_groups_present() {
+        let keep = active(&[1.0, 1.0, 0.0], &[0, 1 << 40, 7], &[0, 1, usize::MAX]);
+        assert_eq!(keep, [true, true, false]);
+    }
+
+    #[test]
+    fn a_component_past_the_cell_budget_is_left_to_the_projections() {
+        let nb = 2002;
+        let (a, b): (Vec<usize>, Vec<usize>) = (vec![0; nb], (0..nb).collect());
+        let (w, v) = (vec![1.0; nb], vec![vec![1.0; nb]]);
+        assert!((nb - 1) * (nb - 1) > TWO_WAY_CELLS && nb <= TWO_WAY_CELLS);
+        assert!(two_way(&v, &w, &a, &b, 1, nb).is_none());
+        // a small one is still solved directly
+        assert!(two_way(&v, &w, &a[..3], &b[..3], 1, 3).is_some());
+    }
 }

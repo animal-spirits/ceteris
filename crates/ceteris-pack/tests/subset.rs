@@ -448,3 +448,30 @@ fn text_nulls_are_kept_and_other_nulls_refused() {
             .ends_with("null value")
     );
 }
+
+#[test]
+fn repeated_country_codes_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    put(
+        &input,
+        "econ_countries.arrow",
+        vec![
+            ("code", s(&["A", "B", "C", "C"])),
+            ("gdp", f(&[10.0, 20.0, 30.0, 10.0])),
+            ("fd_0", f(&[0.5, 0.5, 0.2, 0.6])),
+            ("owner_0", f(&[0.0, 0.1, 0.2, 0.3])),
+            ("x_imputed", flags(&[false, false, true, false])),
+            ("x_source", s(&["a", "b", "c", "d"])),
+        ],
+    );
+    let err = subset(
+        &input,
+        &Config::parse(CONFIG).unwrap(),
+        &dir.path().join("o"),
+    )
+    .unwrap_err();
+    assert_eq!(err, "country C appears twice in econ_countries");
+}

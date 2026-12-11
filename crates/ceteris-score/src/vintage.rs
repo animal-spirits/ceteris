@@ -88,7 +88,9 @@ impl Vintages {
                 path.display()
             ));
         }
-        let mut out = Self::default();
+        // releases by period and date, each kept once; the vectors are built in date order at
+        // the end rather than by inserting into a sorted vector line by line
+        let mut read: BTreeMap<i32, BTreeMap<Date, f64>> = BTreeMap::new();
         for (n, line) in lines.enumerate().filter(|(_, l)| !l.trim().is_empty()) {
             let at = |e: String| format!("{} line {}: {e}", path.display(), n + 2);
             let f: Vec<&str> = line.split(',').map(str::trim).collect();
@@ -101,10 +103,26 @@ impl Vintages {
             if !value.is_finite() {
                 return Err(at("value is not finite".into()));
             }
-            out.insert(period, Release { released, value })
-                .map_err(at)?;
+            if read
+                .entry(period)
+                .or_default()
+                .insert(released, value)
+                .is_some()
+            {
+                return Err(at(format!("period {period}: two releases on {released}")));
+            }
         }
-        Ok(out)
+        let periods = read
+            .into_iter()
+            .map(|(p, list)| {
+                let list = list
+                    .into_iter()
+                    .map(|(released, value)| Release { released, value })
+                    .collect();
+                (p, list)
+            })
+            .collect();
+        Ok(Self { periods })
     }
 
     /// Records a release; releases of a period are kept in release order. Two releases of one

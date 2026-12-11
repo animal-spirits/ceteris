@@ -3919,6 +3919,23 @@ impl State for EconWorld {
             ledger.n_accounts(),
             self.ledger.n_accounts(),
         )?;
+        if let Some(c) = &currencies {
+            for (k, &fin) in c.financier.iter().enumerate() {
+                if fin.0 as usize >= ledger.n_accounts() {
+                    return Err(DecodeError(format!(
+                        "currency {k}: financier account {} beyond the ledger",
+                        fin.0
+                    )));
+                }
+                // a peg's defence moves the financier's balance to the mint in i64 steps
+                if !crate::fx::absorbable(ledger.money_wide(fin)) {
+                    return Err(DecodeError(format!(
+                        "currency {k}: financier balance beyond {} transfers",
+                        crate::fx::MAX_ABSORB_STEPS
+                    )));
+                }
+            }
+        }
         expect_len("market provinces", markets.n_provinces(), np)?;
         validate_sourcing_state(&markets, &trade, &smooth_state)?;
         expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
@@ -4380,6 +4397,22 @@ mod tests {
         assert_eq!(to_minor(-2.5 / MINOR_PER_UNIT), -2);
         assert_eq!(to_minor(1.2345), 12345);
         assert_eq!(to_numeraire(12345), 1.2345);
+    }
+
+    #[test]
+    fn restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps() {
+        let nc = world().inputs().n_countries();
+        let mut w = world().with_currencies((0..nc as u32).collect());
+        let cur = w.currencies.as_ref().unwrap();
+        let (mint, fin) = (cur.mint[1], cur.financier[1]);
+        for _ in 0..crate::fx::MAX_ABSORB_STEPS {
+            w.ledger.transfer(TRADE, mint, fin, i64::MAX);
+        }
+        round_trip(&w);
+        w.ledger.transfer(TRADE, mint, fin, 1);
+        let bytes = canonical(12, &w);
+        let err = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap_err();
+        assert!(err.to_string().contains("financier balance"), "{err}");
     }
 
     fn round_trip(w: &EconWorld) -> (Vec<u8>, EconWorld) {
