@@ -95,7 +95,6 @@ fn government(nc: usize) -> Government {
         compliance: 0.9,
         depreciation: 0.001,
         build_rate: 0.5,
-        debt: 0,
     };
     let mut capacity = [0.0; N_REVENUE];
     capacity[VAT] = 0.02;
@@ -120,14 +119,14 @@ fn full() -> EconWorld {
             fallback: RULE,
             defence_premium: 0.0,
         },
-        reserves: 1e30,
         short_term_external_debt: 1.0,
     };
     let mut w = w
         .with_monetary(policy)
         .with_fiscal(government(nc))
         .with_currencies(vec![0, 0, 1, 2])
-        .with_fx(1.0, 12.0);
+        .with_fx(1.0, 12.0)
+        .with_reserves(3, i64::MAX);
     w.open_capital(2, 4.0, 0.01, 1);
     w
 }

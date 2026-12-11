@@ -124,7 +124,7 @@ fn the_deficit_closes_as_the_position_returns_to_zero() {
     assert!((e(&w)[1] - 1.0).abs() < (deep - 1.0).abs());
 }
 
-fn peg(w: &mut EconWorld, reserves: f64) {
+fn peg(w: &mut EconWorld, reserves: i64) {
     let regime = Regime::HardPeg {
         anchor: 2,
         fallback: RULE,
@@ -133,32 +133,51 @@ fn peg(w: &mut EconWorld, reserves: f64) {
     let p = w.monetary.as_mut().expect("monetary");
     p.banks[3] = CentralBank {
         regime,
-        reserves,
         short_term_external_debt: 1.0,
     };
+    w.endow_reserves(3, reserves);
 }
 
+/// Every currency's accounts sum to zero.
+fn balanced(w: &EconWorld) -> bool {
+    let cur = w.currencies.as_ref().expect("on");
+    cur.balances(&w.ledger).iter().all(|&b| b == 0)
+}
+
+/// Country 3 pegs currency 2 to the numeraire at parity 1, so both legs of each trade are equal.
 #[test]
-fn a_peg_absorbs_the_position_from_reserves_then_breaks() {
+fn a_peg_trades_the_position_against_its_reserves_then_breaks() {
     let mut w = with_rates(world(1.0), [0.024, 0.024, 0.024, 0.024]);
-    peg(&mut w, 1.0);
+    let reserves = 10_000;
+    peg(&mut w, reserves);
+    let cur = w.currencies.as_ref().expect("on");
+    let (res, fin, numeraire) = (cur.reserve[2], cur.financier[2], cur.financier[0]);
     let moved = 4_000;
     sell(&mut w, 2, moved);
-    let q = ceteris_econ::world::to_numeraire_wide(i128::from(moved));
-    assert!(q < 1.0);
     fx::step(&mut w);
-    let cur = w.currencies.as_ref().expect("on");
-    assert_eq!(cur.e[2], 1.0);
-    assert_eq!(w.ledger.money_wide(cur.financier[2]), 0);
-    let left = w.monetary.as_ref().expect("m").banks[3].reserves;
-    assert!((left - (1.0 - q)).abs() < 1e-12);
+    assert_eq!(e(&w)[2], 1.0);
+    assert_eq!(w.ledger.money_wide(fin), 0);
+    assert_eq!(w.ledger.money_wide(res), i128::from(reserves - moved));
+    assert_eq!(w.ledger.money_wide(numeraire), i128::from(moved));
+    assert!(balanced(&w));
 
+    // an inflow: the bank sells its currency and buys reserves
+    let mint = w.currencies.as_ref().expect("on").mint[2];
+    w.ledger.transfer(MINT, fin, mint, moved);
+    fx::step(&mut w);
+    assert_eq!(e(&w)[2], 1.0);
+    assert_eq!(w.ledger.money_wide(res), i128::from(reserves));
+    assert!(balanced(&w));
+
+    // an outflow beyond the reserves: the bank sells what is left, then floats
     sell(&mut w, 2, 4 * moved);
     fx::step(&mut w);
     let p = w.monetary.as_ref().expect("m");
     assert_eq!(p.banks[3].regime, Regime::Float(RULE));
-    assert_eq!(p.banks[3].reserves, 0.0);
+    assert_eq!(w.ledger.money_wide(res), 0);
+    assert_eq!(w.ledger.money_wide(fin), i128::from(4 * moved - reserves));
     assert!(e(&w)[2] < 1.0);
+    assert!(balanced(&w));
 }
 
 #[test]

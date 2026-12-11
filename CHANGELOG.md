@@ -6,6 +6,12 @@
 
 - The term shares, ablation radii and tick-length check of the stability radius (ADRs 0471, 0472) scale each price-rule gain together with its cap, and measure nothing again. Before, they edited the rule's parameters and measured every block limit again at the edited point. The half run then ran above half of each capped gain, and an ablation also moved the caps of the other terms. Under E3 on the CI pack, since #1183, the term shares also stopped with the nominal block limits unstable at every scale. On the CI pack the off rule's radius, term shares and ablations are unchanged, and its tick-length figure moves from 1.395 to 1.412. E3 now reports radius 1.0000 x/ 1.0007, with its traded origin term off at 1.0469.
 
+### Changed: one record each for government debt and a central bank's reserves (RFC 0454, ADRs 0627 to 0630, #1198)
+
+- The government's debt is minus its ledger account's balance and nothing else: the fiscal system's debt field and bond sheets are gone, interest is charged on the balance, and the end-of-tick check fails any non-fiscal flow into a government account. The fiscal snapshot section's tag changes; older snapshots with the fiscal system on are refused.
+- A central bank's reserves are numeraire money in a ledger account per currency (`Currencies::reserve`), endowed with `EconWorld::with_reserves` under the new flow `RESERVES`. A peg's defence trades its currency against reserves at parity with both legs posted, and a defence the reserves do not cover sells what is left before floating. `CentralBank` drops its reserves field; the monetary and currency sections' tags change.
+- The ledger view values each state's reserves at the exchange rate and books the change as a revaluation (`TickMatrices::revalued`).
+
 ### Added: every state's sector matrices from the ledger, checked every tick (RFC 0453, ADRs 0623 to 0626, #1196)
 
 - `ceteris_econ::sfc::LedgerView` derives each state's balance-sheet and transactions-flow matrices from the ledger and the tick's journal, in its currency's units, with a capital-transfers row for owners' loss cover. It holds no state: hashes and goldens are unchanged.
