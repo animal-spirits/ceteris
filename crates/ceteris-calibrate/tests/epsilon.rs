@@ -674,11 +674,14 @@ fn a_near_singular_class_recovers_its_scale_at_the_true_epsilon() {
 /// #972: targets made at epsilon 0.4 with class 0 at s_c 0 and group 1 at nu 9.9, fitted at 0.8.
 /// At unit class scales group 1's share at the top of the nu bracket is still above its target;
 /// it meets it once class 0's pinned group takes s_c 0. The trial judges the group at the
-/// settled scales (RFC 0422), so the fit recovers every class at the truth times 0.4 / 0.8.
+/// settled scales (RFC 0422), so the fit recovers every class at the truth times 0.4 / 0.8. Class
+/// 4 trades among three countries, where the country effects absorb ln distance, so its
+/// coefficient is not identified and it keeps the trial's s_c 1 (#1211): its truth is made 0.8 /
+/// 0.4, so that is the truth times 0.4 / 0.8.
 #[test]
 fn a_group_at_its_nu_cap_is_judged_at_the_settled_class_scales() {
     let w = world();
-    let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 1.0]);
+    let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 2.0]);
     let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.0, 9.9, 0.35, 0.2, 0.5]);
     let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
     let fit =
@@ -694,11 +697,13 @@ fn a_group_at_its_nu_cap_is_judged_at_the_settled_class_scales() {
 
 /// #931: targets made at epsilon 0.4, fitted at 1.5, where s_c times epsilon is identified.
 /// Class 3's first full Newton step took its nu below 0 though its share holds nu 0.2 at the
-/// root; the reduced solve recovers every class at the truth times 0.4 / 1.5.
+/// root; the reduced solve recovers every class at the truth times 0.4 / 1.5. Class 4, not
+/// identified on its three countries, keeps the trial's s_c 1 (#1211): its truth is made 1.5 /
+/// 0.4, so that is the truth times 0.4 / 1.5.
 #[test]
 fn a_below_zero_step_off_the_root_is_no_verdict() {
     let w = world();
-    let (e0, e, truth) = (0.4, 1.5, [1.4, 0.8, 1.0, 1.0, 1.0]);
+    let (e0, e, truth) = (0.4, 1.5, [1.4, 0.8, 1.0, 1.0, 3.75]);
     let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.15, 0.6, 0.35, 0.2, 0.5]);
     let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
     let fit =
@@ -1066,19 +1071,34 @@ fn a_target_on_its_share_floor_is_met_below_the_bracket_top() {
 
 /// #973, the whole fit at epsilon 0.8 of the case above. Class 4 is group 4's single good: on the
 /// share's floor its only international flows are one exporter's, and its distance coefficient is
-/// set by pair flows of 1e-11 and below, under the scaling's noise, so neither nu_4 nor s_4 is
-/// identified (at nu 9.9 the coefficient moves by 2.5e-6 from s_c 0.5 to 4). The fit ends in the
-/// class fit's typed verdict on class 4, at the nu its shares give, not in an unbalanced scaling.
+/// set by pair flows of 1e-11 and below, under the scaling's noise (at nu 9.9 it moves by 2.5e-6
+/// from s_c 0.5 to 4). The data here are the model's at nu 9.9, so the data's own coefficient
+/// rests on those flows: the two pairs of one exporter a double resolves, where the country effects
+/// absorb ln distance. The class has no target and keeps the trial's s_c 1 (#1211), and the fit
+/// recovers the other classes at the truth times 0.4 / 0.8, where it used to end on class 4.
 #[test]
-fn a_class_unidentified_on_its_share_floor_gets_the_class_fits_verdict() {
+fn a_class_unidentified_on_its_share_floor_keeps_its_scale() {
     let w = world();
     let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 1.0]);
     let (nu_target, data_flows) = known_scaled(&w, e0, &truth, &[0.0, 0.6, 0.35, 0.2, 9.9]);
     let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
-    let err =
-        epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut quiet()).unwrap_err();
+    let mut lines = vec![];
+    let fit = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut |l: &str| {
+        lines.push(l.to_string())
+    })
+    .unwrap();
     assert!(
-        matches!(&err, CalibrationError::Failed(m) if m.contains("class 4's distance coefficient")),
-        "{err:?}"
+        lines.iter().any(|l| l.contains(
+            "class 4's data distance coefficient is not identified, s_c stays 1: the flows a double resolves leave 2 pairs of 1 exporters and 2 importers"
+        )),
+        "{lines:?}"
     );
+    assert_eq!(fit.trial.scale[4], 1.0);
+    for (c, want) in truth.iter().enumerate().take(4) {
+        assert!(
+            (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
 }
