@@ -238,7 +238,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads | bit | `tests/golden.rs` |
 | Clearing residual | residual counter zero above tolerance in the gate runs | per Branch K | 234 counters |
 | x10 border shock | 1,200 ticks frictionless, no violation, largest abs dln p over the last 50 ticks | 1e-6 | `x10_border_shock_converges_frictionless` (ADR 0090) |
-| P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing | `policy_rate_shock_has_plausible_signs_and_lags` |
+| P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing as RFC 0451 pre-registers (ADRs 0619 to 0621): shock P209 and P210, windows over 48 months, 90% CRN intervals over 32 members | `policy_rate_shock_has_plausible_signs_and_lags` |
 | P5b HANK | responses within band of the reference given matched MPCs | per Branch H, fixed before running | `responses_match_hank_given_matched_intertemporal_mpcs` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
 | One area nests P2 | with the currencies layer off, the per-area expectation equals the world-wide rule | bit | `one_currency_area_expectation_equals_the_p2_rule` |
