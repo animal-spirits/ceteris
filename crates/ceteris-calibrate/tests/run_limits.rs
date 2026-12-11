@@ -389,3 +389,61 @@ fn member_3_blocks_are_stable_at_its_draws_on_the_ci_pack() {
         );
     }
 }
+
+/// #1197: parameters under which a block has no stable gain scale are an error a caller can
+/// report, from the limits up to the world and an ensemble member, not a panic; the failure is
+/// not kept, and a world asked to move there keeps its parameters.
+#[test]
+fn limits_that_fail_at_a_runs_parameters_are_returned_as_an_error() {
+    use std::sync::Arc;
+
+    use ceteris_econ::ensemble::{MemberError, run_member};
+    use ceteris_econ::world::{EconWorld, try_run_elasticity};
+
+    let (_, _, econ) = calibrated();
+    let trade = econ.trade_params();
+    let params = EconParams {
+        eta: 2.5,
+        ..EconParams::default()
+    };
+    let err = try_run_elasticity(&econ, &params, &trade, None).unwrap_err();
+    assert_eq!(err.block, "price", "{err}");
+    assert_eq!(
+        try_run_elasticity(&econ, &params, &trade, None).unwrap_err(),
+        err,
+        "a failed measurement is not kept"
+    );
+    let econ = Arc::new(econ);
+    let failed = EconWorld::try_new(Arc::clone(&econ), params.clone(), trade.clone());
+    assert_eq!(failed.err(), Some(err.clone()));
+
+    let mut w = EconWorld::try_new(Arc::clone(&econ), EconParams::default(), trade.clone())
+        .expect("the calibration's parameters are stable");
+    let before = w.digest();
+    assert_eq!(w.try_set_params(params.clone()), Err(err.clone()));
+    assert_eq!(w.digest(), before, "the world keeps its parameters");
+    let edit = ceteris_run::Edit {
+        tick: 0,
+        source: ceteris_run::EditSource::Cli,
+        god: false,
+        kind: ceteris_run::EditKind::Param,
+        target: "econ.eta".into(),
+        value: params.eta,
+        op: ceteris_run::EditOp::Set,
+        query: None,
+    };
+    assert_eq!(
+        ceteris_econ::edit::apply_edit(&mut w, &edit),
+        Err(ceteris_econ::edit::EditError::Limits {
+            target: "econ.eta".into(),
+            error: err.clone(),
+        })
+    );
+    assert_eq!(w.digest(), before, "the edit is not applied");
+
+    let base = (params, trade);
+    match run_member(&econ, &base, &[], &[], 0, 1, |_| ()) {
+        Err(MemberError::Limits(e)) => assert_eq!(e, err),
+        other => panic!("the member reports its limits, got {other:?}"),
+    }
+}
