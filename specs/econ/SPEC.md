@@ -496,10 +496,12 @@ Status (#1018 code): the traded step implements the rule (`systems::traded_outpu
 `cap_output` and in E1's local caps). E1's labour cap (`input_output`, ADR 0266) and the short-input
 bits that set order plans count only inputs with phi = 1: past an input with phi < 1 output still
 rises (1 - phi) per unit of capacity, so that input caps no labour, and E2 cuts output at it. The
-local chain stays Leontief under S24, a tracked shortcut (#1024), so local inputs bind fully until
-it lands; electricity is rated critical everywhere and loses nothing by it. The Leontief invariant
-reads `min(coef_k Y, M_k)` for traded inputs under S24. Inputs without weights refuse S24 at load;
-S24 enters the static digest and snapshots only where the inputs carry weights.
+local chain (`local::Province`, #1024) carries both floors per user and good: the level floor s'
+sets the user's output and its deficits through other inputs, the stock floor s its own draw, so a
+user that a partly binding local input leaves short runs on and uses that input down to its stock
+and fill; with every phi 1 the two floors agree and the chain is the Leontief one bit for bit. The
+Leontief invariant reads `min(coef_k Y, M_k)` for every input under S24. Inputs without weights
+refuse S24 at load; S24 enters the static digest and snapshots only where the inputs carry weights.
 
 sigma_FL = 1 uses the Cobb-Douglas limit VA = A VA0 (L/L0)^s_L. Traded inputs M_k come from the
 enterprise's input stock, bought at earlier ticks and delivered after transit; a shortfall caps Y

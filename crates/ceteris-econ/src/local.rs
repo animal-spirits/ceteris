@@ -66,12 +66,25 @@ pub struct Province<T: Real = f64> {
     /// Each user's [`Province::floor`] of each local good, from `cap`, `coef` and `stock` when
     /// the province is built.
     floors: Rows<T>,
+    /// Each user's binding weight phi of each local good (ADR 0579): 1 everywhere under
+    /// Leontief (S24 off).
+    phi: Rows<f64>,
+    /// Each user's [`Province::level_floor`] of each local good, from its floor and phi.
+    levels: Rows<T>,
 }
 
 impl Province {
-    /// The province's enterprises from the ledger, `cap` their capped outputs.
-    pub fn new(inp: &EconInputs, lay: &Layout, ledger: &Ledger, i: usize, cap: &[f64]) -> Self {
-        Province::with_holdings(inp, lay, |a, k| ledger.goods(a, k), i, cap)
+    /// The province's enterprises from the ledger, `cap` their capped outputs; their local
+    /// inputs bind by the inputs' weights phi where `critical` (S24, ADR 0579), else fully.
+    pub fn new(
+        inp: &EconInputs,
+        lay: &Layout,
+        ledger: &Ledger,
+        i: usize,
+        cap: &[f64],
+        critical: bool,
+    ) -> Self {
+        Province::with_holdings(inp, lay, |a, k| ledger.goods(a, k), i, cap, critical)
     }
 
     /// This province with its quantities as constants of `U`.
@@ -84,11 +97,15 @@ impl Province {
             producer: self.producer.clone(),
             own: self.own.clone(),
             floors: Rows::from_flat(c(self.floors.as_flat()), self.floors.width()),
+            phi: self.phi.clone(),
+            levels: Rows::from_flat(c(self.levels.as_flat()), self.levels.width()),
         }
     }
 
     /// The fill of good j at which user `u`'s deficit through j reaches `d`, its smallest
-    /// deficit through its other goods (ADR 0093, amendment of 2026-10-30): d / (1 - s_j). None
+    /// deficit through its other goods (ADR 0093, amendment of 2026-10-30): d / (1 - s_j), s_j
+    /// its stock floor ([`Province::floor`]), since it draws only what its stock and fill give
+    /// (ADR 0579). None
     /// where j never binds it below 1 (its stock covers the whole need, or d is that of a level
     /// of 1) or never does (d <= 0: its stock covers it whatever j's fill).
     fn crossing(&self, u: usize, j: usize, d: f64) -> Option<f64> {
@@ -106,13 +123,15 @@ impl Province {
 
 impl<T: Real> Province<T> {
     /// The province's enterprises, `held(account, good)` their holdings and `cap` their capped
-    /// outputs.
+    /// outputs; their local inputs bind by the inputs' weights phi where `critical` (S24, ADR
+    /// 0579), else fully.
     pub fn with_holdings(
         inp: &EconInputs,
         lay: &Layout,
         held: impl Fn(AccountId, usize) -> T,
         i: usize,
         cap: &[T],
+        critical: bool,
     ) -> Self {
         let ents = lay.enterprises(i);
         let first = ents.start;
@@ -125,7 +144,7 @@ impl<T: Real> Province<T> {
         let own = (0..local.len())
             .map(|j| producer[j].map_or(0.0, |p| lay.coef[p + first][local.start + j]))
             .collect();
-        Province::from_parts(
+        let province = Province::from_parts(
             cap.to_vec(),
             Rows::from_rows(
                 local.len(),
@@ -148,7 +167,14 @@ impl<T: Real> Province<T> {
             ),
             producer,
             own,
-        )
+        );
+        if !critical {
+            return province;
+        }
+        province.with_phi(Rows::from_rows(
+            local.len(),
+            ents.map(|e| local.clone().map(|k| inp.phi(e, k)).collect::<Vec<_>>()),
+        ))
     }
 
     /// A province from its enterprises' capped outputs, local coefficients and stocks, the
@@ -168,6 +194,8 @@ impl<T: Real> Province<T> {
                 .collect(),
             n,
         );
+        let phi = Rows::from_flat(vec![1.0; floors.as_flat().len()], n);
+        let levels = floors.clone();
         Province {
             cap,
             coef,
@@ -175,6 +203,30 @@ impl<T: Real> Province<T> {
             producer,
             own,
             floors,
+            phi,
+            levels,
+        }
+    }
+
+    /// This province with its users' local inputs binding by `phi` (one row per user, one
+    /// column per local good; ADR 0579): each level floor becomes `1 - phi (1 - s)`.
+    pub fn with_phi(mut self, phi: Rows<f64>) -> Self {
+        assert_eq!(
+            (phi.as_flat().len(), phi.width()),
+            (self.floors.as_flat().len(), self.floors.width()),
+            "one binding weight per user and local good"
+        );
+        self.phi = phi;
+        self.relevel();
+        self
+    }
+
+    /// Recomputes the level floors from the floors and phi.
+    fn relevel(&mut self) {
+        for u in 0..self.cap.len() {
+            for j in 0..self.own.len() {
+                self.levels[u][j] = level_floor_of(self.floors[u][j], self.phi[u][j]);
+            }
         }
     }
 
@@ -183,9 +235,17 @@ impl<T: Real> Province<T> {
         self.own.len()
     }
 
-    /// The province with its floors recomputed, after `cap`, `coef` or `stock` changed.
+    /// The province with its floors recomputed, after `cap`, `coef` or `stock` changed. A
+    /// province under Leontief (every phi 1) stays so whatever its users; one with weights keeps
+    /// them, and its users must stay those they were given for.
     pub fn rebuilt(self) -> Self {
-        Province::from_parts(self.cap, self.coef, self.stock, self.producer, self.own)
+        let phi = self.phi;
+        let p = Province::from_parts(self.cap, self.coef, self.stock, self.producer, self.own);
+        if phi.as_flat().iter().all(|&w| w == 1.0) {
+            p
+        } else {
+            p.with_phi(phi)
+        }
     }
 
     /// The province with its capped outputs set to `cap` and its floors recomputed from them,
@@ -198,6 +258,7 @@ impl<T: Real> Province<T> {
                 self.floors[u][j] = floor_of(self.cap[u], self.coef[u][j], self.stock[u][j]);
             }
         }
+        self.relevel();
     }
 
     /// The share s of user `u`'s need of good j at capacity that its stock covers ([`floor_of`]).
@@ -205,12 +266,20 @@ impl<T: Real> Province<T> {
         self.floors[u][j]
     }
 
-    /// User `u`'s level of good j at fill x, G = s + (1 - s) x with s its [`Province::floor`]:
-    /// the share of its capped output that good j allows, its stock covering s of its need and
-    /// the fill x of the rest. 1 at x = 1 exactly; monotone in x as evaluated (a constant plus a
-    /// constant times x, then a min with 1).
+    /// The floor of user `u`'s level of good j, s' = 1 - phi (1 - s) with s its
+    /// [`Province::floor`] (ADR 0579): s itself under Leontief (phi = 1), 1 where j does not bind
+    /// it (phi = 0).
+    fn level_floor(&self, u: usize, j: usize) -> T {
+        self.levels[u][j]
+    }
+
+    /// User `u`'s level of good j at fill x, G = s' + (1 - s') x with s' its
+    /// [`Province::level_floor`]: the share of its capped output that good j allows, its stock
+    /// covering s of its need and the fill x of the rest, of which a short part cuts output by phi
+    /// (ADR 0579). 1 at x = 1 exactly; monotone in x as evaluated (a constant plus a constant
+    /// times x, then a min with 1).
     fn level(&self, u: usize, j: usize, x: T) -> T {
-        let (s, one) = (self.floor(u, j), T::cst(1.0));
+        let (s, one) = (self.level_floor(u, j), T::cst(1.0));
         if x.value() >= 1.0 || s.value() >= 1.0 {
             one
         } else {
@@ -227,14 +296,16 @@ impl<T: Real> Province<T> {
 
     /// User `u`'s deficit of good j through its input k at fill x: its level of k less its floor
     /// of j, G_k(x) - s_j, the share of its capped output beyond what its stock of j covers where
-    /// k binds it. Written so that it does not cancel: (1 - s_j) x for k = j, and
-    /// (s_k - s_j) + (1 - s_k) x otherwise (at most 1 - s_j, which it is at a level of 1).
+    /// k binds it. Through j itself it is what its fill gives beyond its stock, (1 - s_j) x, at
+    /// its stock floor whatever phi, as it draws only what its stock and fill give (ADR 0579);
+    /// through another input k, (s'_k - s_j) + (1 - s'_k) x with s'_k its level floor (at most
+    /// 1 - s_j, which it is at a level of 1). Written so that it does not cancel.
     fn deficit(&self, u: usize, j: usize, k: usize, x: T) -> T {
         let (sj, one) = (self.floor(u, j), T::cst(1.0));
         if k == j {
             return (one - sj) * x.min(one);
         }
-        let sk = self.floor(u, k);
+        let sk = self.level_floor(u, k);
         if x.value() >= 1.0 || sk.value() >= 1.0 {
             one - sj
         } else {
@@ -253,7 +324,9 @@ impl<T: Real> Province<T> {
     }
 
     /// What user `u`'s stock of good j cannot cover at fills `f`, max(coef cap G - b, 0) with G
-    /// its smallest level, as coef cap max(min_k deficit_k, 0): coef cap G - b would cancel to
+    /// the least of its levels and its stock-floor level of j, s_j + (1 - s_j) F_j (its draw
+    /// min(coef Y, b + F_j (coef cap - b)), ADR 0579; under Leontief its smallest level), as
+    /// coef cap max(min_k deficit_k, 0): coef cap G - b would cancel to
     /// the rounding of b where the user runs mostly on its stock (a small fill), and the jumps
     /// could not follow a collapse there.
     fn uncovered(&self, u: usize, j: usize, f: &[T]) -> T {
@@ -274,15 +347,17 @@ impl<T: Real> Province<T> {
     }
 
     /// Output left for the users of good j, its users as (need, uncovered need, stock), at fills
-    /// f and their outputs y. A user without stock has its whole need uncovered, as before the
-    /// stock floor; any other's uncovered need is [`Province::uncovered`], at most its need.
+    /// f and their outputs y. A user without stock that j binds fully has its whole need
+    /// uncovered, as before the stock floor; any other's uncovered need is
+    /// [`Province::uncovered`], at most its need.
     fn users(&self, j: usize, f: &[T], y: &[T], out: &mut Vec<(T, T, T)>) -> T {
         out.clear();
         for (u, &yu) in y.iter().enumerate() {
             let need = T::cst(self.coef[u][j]) * yu;
             if need.value() > 0.0 {
                 let b = self.stock[u][j];
-                let uncovered = if b.value() == 0.0 {
+                let full = self.phi[u][j] == 1.0;
+                let uncovered = if b.value() == 0.0 && full {
                     need
                 } else {
                     self.uncovered(u, j, f).min(need)
@@ -351,6 +426,19 @@ fn floor_of<T: Real>(cap: T, coef: f64, b: T) -> T {
         (b / (T::cst(coef) * cap)).with_value(s)
     } else {
         T::cst(s)
+    }
+}
+
+/// The level floor s' = 1 - phi (1 - s) of a user's good with stock floor `s` and binding
+/// weight `phi` (ADR 0579): `s` itself at phi = 1, so the chain under Leontief is the chain
+/// before S24 bit for bit, and 1 at phi = 0. Its tangents are those of the expression.
+fn level_floor_of<T: Real>(s: T, phi: f64) -> T {
+    if phi == 1.0 {
+        s
+    } else if phi == 0.0 {
+        T::cst(1.0)
+    } else {
+        T::cst(1.0) - T::cst(phi) * (T::cst(1.0) - s)
     }
 }
 
@@ -613,7 +701,7 @@ fn step(p: &Province, j: usize, f: &mut [f64], w: &mut Work) -> Option<(Affine, 
         piece.producer = binding(p, q, f, None);
         match piece.producer {
             Some(k) => {
-                let s = p.floor(q, k);
+                let s = p.level_floor(q, k);
                 num.d[k] += share * (1.0 - s);
                 num.c += share * s;
             }
@@ -636,7 +724,7 @@ fn step(p: &Province, j: usize, f: &mut [f64], w: &mut Work) -> Option<(Affine, 
         } else if crossing.is_some_and(|x| x <= lo) {
             // d < 1 - s, so another of the user's levels is below 1
             let k = binding(p, u, f, Some(j)).expect("a smaller level than j's");
-            let sk = p.floor(u, k);
+            let sk = p.level_floor(u, k);
             num.d[k] -= a * (1.0 - sk);
             num.c -= a * (sk - s);
             Role::On(k)
@@ -1317,6 +1405,7 @@ pub struct Fills {
 /// `Scratch::from_output`; no other province's state is read or written. In a gradient run
 /// (`goods_t` the goods shadow) the fills are those of the values and their tangents
 /// [`fill_tangents`], and the outputs and draws carry them.
+#[allow(clippy::too_many_arguments)]
 pub fn chain<T: Real>(
     inp: &EconInputs,
     lay: &Layout,
@@ -1325,8 +1414,9 @@ pub fn chain<T: Real>(
     i: usize,
     produced: &mut [T],
     from_output: &mut [T],
+    critical: bool,
 ) -> (usize, bool) {
-    let province = Province::new(inp, lay, ledger, i, &T::values(produced));
+    let province = Province::new(inp, lay, ledger, i, &T::values(produced), critical);
     let Fills {
         fills: f,
         passes,
@@ -1336,7 +1426,7 @@ pub fn chain<T: Real>(
     let ng = inp.n_goods();
     if T::TANGENTS {
         let held = |a, k| GoodsTangents::held(goods_t, a, k, ledger.goods(a, k));
-        let pt = Province::with_holdings(inp, lay, held, i, produced);
+        let pt = Province::with_holdings(inp, lay, held, i, produced, critical);
         let ft = fill_tangents(&province, &pt, &f);
         draw(&pt, &ft, inp, ng, produced, from_output, |x| x);
     } else {
@@ -1385,6 +1475,7 @@ fn draw<U: Real, T: Real>(
 pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (inp, lay, ledger) = (&*w.inputs, &*w.layout, &w.ledger);
     let goods_t = w.goods_t.as_ref();
+    let critical = w.params.critical_inputs;
     let sc = &mut w.scratch;
     let mut produced: &mut [T] = &mut sc.produced;
     let mut from_output: &mut [T] = &mut sc.from_output;
@@ -1404,7 +1495,7 @@ pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .into_par_iter()
         .enumerate()
         .for_each(|(i, (iterations, stalled, (p, f)))| {
-            let (passes, stall) = chain(inp, lay, ledger, goods_t, i, p, f);
+            let (passes, stall) = chain(inp, lay, ledger, goods_t, i, p, f, critical);
             (*iterations, *stalled) = (passes as u32, stall);
         });
 }
@@ -1690,6 +1781,69 @@ mod tests {
         split(rest, &users, &mut draws);
         assert_eq!(rest, 0.0);
         assert!(draws.iter().all(|&d| d == 0.0), "{draws:?}");
+    }
+
+    /// S24 nests Leontief (ADR 0580): binding weights of 1 leave every level floor the stock
+    /// floor itself, so the chain's fills, passes and outputs are those without weights, bit
+    /// for bit.
+    #[test]
+    fn weights_of_one_leave_the_chain_as_under_leontief() {
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for p in [slow_fall_province(), partial_binding_province()] {
+            let n = p.cap.len() * p.n_local();
+            let q = p
+                .clone()
+                .with_phi(Rows::from_flat(vec![1.0; n], p.n_local()));
+            assert_eq!(bits(q.levels.as_flat()), bits(p.floors.as_flat()));
+            let (a, b) = (fills(&p), fills(&q));
+            assert_eq!((bits(&a.fills), a.passes), (bits(&b.fills), b.passes));
+            let (mut ya, mut yb) = (Vec::new(), Vec::new());
+            p.outputs(&a.fills, &mut ya);
+            q.outputs(&b.fills, &mut yb);
+            assert_eq!(bits(&ya), bits(&yb));
+        }
+    }
+
+    /// Goods 7 and 8: 0 makes good 7 and makes nothing; 1 makes good 8 from good 7 and holds
+    /// none; 2 uses good 8.
+    fn partial_binding_province() -> Province {
+        let c = 0.1;
+        parts(
+            vec![0.0, 10.0, 100.0],
+            vec![[0.0; 2], [c, 0.0], [0.0, c]],
+            vec![[0.0; 2]; 3],
+            [Some(0), Some(1)],
+            [0.0; 2],
+        )
+    }
+
+    /// A local input binds partly under S24 (ADR 0579, #1024): where good 7 binds 1 by half,
+    /// its level floor is 1 - 0.5 (1 - 0) = 0.5, so with good 7's fill 0 it makes half its cap
+    /// of good 8 (none under Leontief), draws no good 7, and 2 runs on that: good 8's fill is
+    /// 5 / 10.
+    #[test]
+    fn a_local_input_binds_by_its_weight() {
+        let p = partial_binding_province();
+        let leontief = fills(&p);
+        assert_eq!(leontief.fills, [0.0, 0.0], "{leontief:?}");
+        let p = p.with_phi(Rows::from_rows(
+            2,
+            [[1.0, 1.0], [0.5, 1.0], [1.0, 1.0]].iter(),
+        ));
+        let out = fills(&p);
+        assert_eq!(out.fills, [0.0, 0.5], "{out:?}");
+        let mut y = Vec::new();
+        p.outputs(&out.fills, &mut y);
+        assert_eq!(y, [0.0, 5.0, 50.0]);
+        let (mut users, mut draws) = (Vec::new(), Vec::new());
+        let rest = p.users(0, &out.fills, &y, &mut users);
+        draws.resize(users.len(), 0.0);
+        split(rest, &users, &mut draws);
+        assert!(draws.iter().all(|&d| d == 0.0), "{draws:?}");
+        let rest = p.users(1, &out.fills, &y, &mut users);
+        draws.resize(users.len(), 0.0);
+        split(rest, &users, &mut draws);
+        assert_eq!(draws.iter().sum::<f64>(), 5.0, "{draws:?}");
     }
 
     /// The stop refuses a fixed point off its pass's pieces (ADR 0093, bounded work): a two-good
