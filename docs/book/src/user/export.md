@@ -13,11 +13,16 @@ the columns of the `workbench/v1` schema
 | `quantiles.arrow` | branch, outcome, tick, members, p05, p50, p95 |
 | `masks.arrow` | branch, baseline, outcome, province, tick, mean, sign_share |
 | `channel_shares.arrow` | branch, outcome, channel, share, lo, hi |
+| `reference_comparison.arrow` | branch, baseline, outcome, horizon, month, mean, lo, hi, reference, verdict |
 
 `lo` and `hi` bound the 90 percent bootstrap interval over members; `sign_share` is the share
 of members whose difference has the sign of the mean. `quantiles` gives each branch's spread
 across members; `masks` gives the per-province difference of the wage with its sign share, so a
 reader masks provinces below the share it chooses (`ensemble` writes `quantiles`, `effects` both).
+`explain --reference` writes `reference_comparison`: the tariff branch's effect against the
+reference equilibrium's, one row per outcome and horizon (`last_tick`, `two_year`,
+`predecessor`, `checkpoint`, `ten_year`, then `graded` or `cap_unsettled`), with the verdict
+`agrees`, `flagged` or, on the ten-year row, `still_adjusting`; the ratio is `mean / reference`.
 The schema also declares the synthetic observables of ADR 0087 (`night_lights`, `no2`,
 `built_up`, `shipping_density`, `flaring`, `greenness`: branch, member, tick, province, value);
 no verb writes them until their operators are fitted. There is no Parquet writer in 1.0.

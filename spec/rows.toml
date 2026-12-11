@@ -2935,3 +2935,8 @@ sections = "14.7, 17"
 rows = "0608"
 topic = "[The comparison reports the two-year and ten-year ratios, the graded horizon, each outcome's ratio and verdict there, and whether the cap was reached unsettled; an outcome that agrees at the graded horizon but not at ten years shows \"still adjusting\" (#1093)](../rfcs/0441-c4-settled-horizon.md)"
 sections = "14.7"
+
+[[entry]]
+rows = "0609"
+topic = "[`explain --reference` writes the equilibrium comparison as the workbench table reference_comparison: one row per outcome and horizon (last tick, two-year, each checkpoint read, ten-year, graded or cap unsettled) with the simulated mean and 90% CRN interval, the reference effect and ADR 0584's verdict, the ten-year row reading still adjusting where ADR 0608 marks it (#1028)](../rfcs/0445-reference-comparison-table.md)"
+sections = "14.7"
