@@ -963,7 +963,7 @@ and the map is unstable there, the scale 1 included, the anchored limits are an 
 block and its radius, as a block with no stable scale is (ADR 0591). On the calibrated fixture
 three of four blocks are stable at P177 with their edges at 0.231 to 0.333, so kappa_m runs at
 0.116 (0.117 frictionless); in the factor-shares test world the three blocks are unstable at P177
-whatever a_o is and run at kappa_m 0.076, radius 0.991
+at any a_o below 1.35 times its J2-capped value and run at kappa_m 0.076, radius 0.991
 (`docs/research/anchored-nominal-gain-block-cap-2026-12-11.md`).
 On the CI pack (format 14, branch off main 891c80f, 2026-12-11) no block's scale of kappa_m is below 1
 in either mode, so kappa_m runs at P177.

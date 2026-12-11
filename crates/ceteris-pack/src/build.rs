@@ -761,7 +761,8 @@ mod full {
         let stats = stats(&w, &written, &report)?;
         let config_text = std::fs::read_to_string(&config_path)
             .map_err(|e| format!("{}: {e}", config_path.display()))?;
-        let used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+        let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+        used.insert(econ::currencies::SOURCE.to_owned());
         let lineage = lineage(pack.tables.keys(), &used)?;
         let text = manifest(
             &config_text,

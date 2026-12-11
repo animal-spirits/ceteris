@@ -2026,6 +2026,12 @@ impl EconWorld {
     /// currency index, dense from 0, shared by union members. Every rate stays 1 and nothing
     /// real changes; the currency accounts open after every existing one.
     pub fn with_currencies(mut self, of_country: Vec<u32>) -> EconWorld {
+        self.open_currencies(of_country);
+        self
+    }
+
+    /// [`EconWorld::with_currencies`] in place, for `section.currencies` (ADR 0527).
+    pub(crate) fn open_currencies(&mut self, of_country: Vec<u32>) {
         let inp = Arc::clone(&self.inputs);
         assert_eq!(of_country.len(), inp.n_countries());
         let mut gdp = vec![0.0; inp.n_countries()];
@@ -2049,13 +2055,21 @@ impl EconWorld {
             &inp.network.gateway_country,
             &countries,
         ));
-        self
     }
 
     /// Switches the exchange-rate rule of system 231 on (ADR 0228, ADRs 0403 to 0407): `gamma`
     /// is P184, `half_life` P185 in months. Needs the currency layer. Y_c(0) is the annual
     /// base nominal GDP of the currency's countries, 12 times their monthly value added.
     pub fn with_fx(mut self, gamma: f64, half_life: f64) -> EconWorld {
+        if let Err(c) = self.open_fx(gamma, half_life) {
+            panic!("currency {c} has no base output");
+        }
+        self
+    }
+
+    /// [`EconWorld::with_fx`] in place, for `section.fx` (ADR 0527). A currency whose countries
+    /// have no value added has no Y_c(0) to scale P184 by, and is refused by its index.
+    pub(crate) fn open_fx(&mut self, gamma: f64, half_life: f64) -> Result<(), u32> {
         assert!(
             gamma >= 0.0 && half_life > 0.0,
             "fx parameters out of range"
@@ -2067,11 +2081,14 @@ impl EconWorld {
             let country = inp.country_of(inp.enterprises.province[e] as usize);
             y[cur.of_country[country] as usize] += 12.0 * inp.enterprises.va0[e];
         }
+        if let Some(c) = y.iter().position(|&y| y.is_nan() || y <= 0.0) {
+            return Err(c as u32);
+        }
         cur.fx = Some(crate::currency::Fx {
             gamma: y.iter().map(|&y| gamma / y).collect(),
             decay: 1.0 - libm::exp2(-1.0 / half_life),
         });
-        self
+        Ok(())
     }
 
     /// [`EconWorld::new`] on a kernel built from these inputs and trade parameters, which
@@ -5863,6 +5880,28 @@ mod tests {
         );
         let err = decode_canonical_with(&bytes, |d| other.restore(d)).unwrap_err();
         assert!(err.0.contains("other inputs"), "{err}");
+    }
+
+    /// The anchored rule's block limits set its gains, so a world that differs only in them is
+    /// other inputs (#1052).
+    #[test]
+    fn restore_rejects_other_anchored_block_limits() {
+        let (inp, trade) = stored(0.6, false);
+        let w = EconWorld::new(Arc::new(inp.clone()), EconParams::default(), trade.clone());
+        let bytes = canonical(0, &w);
+        for nominal in [false, true] {
+            let mut other = inp.clone();
+            let m = other.market_elasticity.as_mut().unwrap();
+            let limits = if nominal {
+                &mut m.nominal_limit
+            } else {
+                &mut m.anchored_limit
+            };
+            limits[0][0] = 0.1;
+            let other = EconWorld::new(Arc::new(other), EconParams::default(), trade.clone());
+            let err = decode_canonical_with(&bytes, |d| other.restore(d)).unwrap_err();
+            assert!(err.0.contains("other inputs"), "{err}");
+        }
     }
 
     /// A network the restoring run has never had cannot be named back.

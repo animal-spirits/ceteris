@@ -175,6 +175,17 @@ fn pack(dir: &Path) {
             ("icio", flags(&[true, true, true, false])),
         ],
     );
+    let dates = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
+    put(
+        dir,
+        "econ_currencies.arrow",
+        vec![
+            ("country", s(&["A", "A", "B", "C", "D"])),
+            ("currency", s(&["AAA", "EUR", "EUR", "CCC", "DDD"])),
+            ("from", dates(&[None, Some("2002-01-01"), None, None, None])),
+            ("to", dates(&[Some("2002-01-01"), None, None, None, None])),
+        ],
+    );
     std::fs::write(
         dir.join("manifest.json"),
         r#"{"pack_format":3,"year":2000,"sources":[
@@ -229,6 +240,11 @@ good = "key"
 home_share = "mean"
 absorption = "sum"
 icio = "any"
+[rules.econ_currencies]
+country = "key"
+currency = "const:ROW"
+from = "const:"
+to = "const:"
 "#;
 
 fn run(dir: &Path, config: &str) -> (Config, std::path::PathBuf, ceteris_pack::subset::Report) {
@@ -289,6 +305,48 @@ fn dropped_countries_aggregate_by_rule() {
     let hs = read(&out.join("econ_home_shares.arrow")).unwrap();
     assert_eq!(col_f(&hs, "absorption")[2], 3.0); // NaN skipped
     assert_eq!(col_f(&hs, "home_share")[2], 0.5);
+}
+
+fn col_s(t: &Table, name: &str) -> Vec<Option<String>> {
+    match &t.cols[t.names.iter().position(|n| n == name).unwrap()] {
+        ceteris_pack::subset::Col::S(v) => v.clone(),
+        _ => panic!("{name}"),
+    }
+}
+
+/// Kept countries keep their currency periods; the rest of world gets one currency of its own
+/// with open dates (ADR 0525), and a rule that is not a constant is refused.
+#[test]
+fn currencies_keep_periods_and_give_the_rest_of_world_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, out, _) = run(dir.path(), CONFIG);
+    let c = read(&out.join("econ_currencies.arrow")).unwrap();
+    let some = |v: &[Option<&str>]| v.iter().map(|x| x.map(str::to_owned)).collect::<Vec<_>>();
+    assert_eq!(
+        col_s(&c, "country"),
+        some(&[Some("A"), Some("A"), Some("B"), Some("ROW")])
+    );
+    assert_eq!(
+        col_s(&c, "currency"),
+        some(&[Some("AAA"), Some("EUR"), Some("EUR"), Some("ROW")])
+    );
+    assert_eq!(
+        col_s(&c, "from"),
+        some(&[None, Some("2002-01-01"), None, None])
+    );
+    assert_eq!(
+        col_s(&c, "to"),
+        some(&[Some("2002-01-01"), None, None, None])
+    );
+    let input = dir.path().join("in");
+    let first = CONFIG.replace("currency = \"const:ROW\"", "currency = \"first\"");
+    let err = subset(
+        &input,
+        &Config::parse(&first).unwrap(),
+        &dir.path().join("o"),
+    )
+    .unwrap_err();
+    assert!(err.contains("econ_currencies"), "{err}");
 }
 
 #[test]

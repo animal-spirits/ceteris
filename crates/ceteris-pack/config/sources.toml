@@ -1222,6 +1222,24 @@ notes = "Dataset page www.oecd.org/en/data/datasets/global-value-chain-data-acro
 # ---------------------------------------------------------------- macro, money, finance, fiscal
 
 [[source]]
+id = "iso-4217"
+name = "ISO 4217 currency code lists: List One (current) and List Three (historic)"
+provider = "SIX Financial Information, ISO 4217 maintenance agency; issuers' records (ECB, BCEAO, BEAC, ECCB, national central banks)"
+version = "lists as published 2026-12-10"
+role = "Country to currency, dated, in the curated crates/ceteris-pack/config/currencies.toml (RFC 0413, ADR 0525)"
+licence = "LicenseRef-Facts"
+licence_url = "https://www.six-group.com/en/products-services/financial-information/data-standards.html"
+attribution = "ISO 4217 code lists, SIX Financial Information (maintenance agency)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "Codes and dates are facts, restated by hand per country in our own file; the lists themselves are not copied. SIX makes the lists available online and free of charge and states no reuse terms on that page"
+checked = 2026-12-10
+confidence = "medium"
+notes = "The ISO 4217 standard itself is sold by ISO; only the free code lists were read. SIX's general terms page was not read (not fetchable from the build host); reread it before an open release. Withdrawal months come from List Three; the start dates of new codes and union entries are the issuers' (euro: Council Regulation (EC) 974/98 and the later Council decisions on adoption)."
+
+[[source]]
 id = "wdi"
 name = "World Development Indicators"
 provider = "World Bank"

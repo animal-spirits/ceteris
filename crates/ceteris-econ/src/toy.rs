@@ -314,6 +314,7 @@ impl ToyWorld {
             storage: false,
             re_storage: false,
             supply_shock_sigma: None,
+            currencies: None,
             fitted: false,
             market_elasticity: None,
         };

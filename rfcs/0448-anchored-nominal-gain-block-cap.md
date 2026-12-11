@@ -82,6 +82,9 @@ measured at kappa_m as run rather than at P177. No band, prior or pass criterion
   scan `segment_scale`; `MarketElasticity::nominal_limit` and `nominal_gain`; `Layout::nominal_gain`
   in the price step; `CalibratedLimits::nominal`; the `nominal_block_limit_*` columns of
   `econ_calib_cells.arrow`.
+- The inputs digest encodes the anchored and kappa_m block limits beside the stock limits: they
+  set a run's gains, so a snapshot of a world differing only in them is refused (`anchored_limit`
+  was missing since ADR 0591).
 
 ## Tests
 

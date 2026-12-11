@@ -4,9 +4,15 @@
 
 ### BEHAVIOUR: the money-anchored rule caps kappa_m at its block limit (RFC 0448, ADRs 0613, 0614, #1052)
 
-- Under the money-anchored rule (off by default) kappa_m (P177) has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's; a run's kappa_m is P177 capped at P03d times the smallest limit of its mode, one value for every currency, and a_o's anchored limits and the anchored stock limits are measured at it. In the factor-shares test world three blocks were unstable at P177 (radius 1.016, stored as an infinite a_o limit) and now run at kappa_m 0.076, radius 0.991. On the calibrated fixture kappa_m runs at 0.116. No default run moves.
+- Under the money-anchored rule (off by default) kappa_m (P177) has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's; a run's kappa_m is P177 capped at P03d times the smallest limit of its mode, one value for every currency, and a_o's anchored limits and the anchored stock limits are measured at it. In the factor-shares test world three blocks were unstable at P177 (radius 1.016, stored as an infinite a_o limit) and now run at kappa_m 0.076, radius 0.991. On the calibrated fixture kappa_m runs at 0.116 (0.117 frictionless). No default run moves.
 - The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits keep the skip for now (#1181).
-- Calibration format 14 adds `nominal_block_limit_default` and `nominal_block_limit_frictionless` to `econ_calib_cells.arrow`. Packs calibrated at format 13 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 14: its anchored limits and anchored stock limits are measured at kappa_m 0.116.
+- Calibration format 14 adds `nominal_block_limit_default` and `nominal_block_limit_frictionless` to `econ_calib_cells.arrow`. Packs calibrated at format 13 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 14: its anchored limits and anchored stock limits are measured at kappa_m 0.116 (0.117 frictionless).
+- The inputs digest encodes the anchored rule's a_o and kappa_m block limits (the a_o limits had been left out since format 12), so a calibrated world's digest changes and a snapshot of a world differing only in them is refused.
+
+### Added: currencies and exchange rates can be switched on from a run (RFC 0413, ADRs 0525 to 0527, #734)
+
+- The pack has a new table, `econ_currencies.arrow`: each country's ISO 4217 currencies with the dates they were in use, from the curated `crates/ceteris-pack/config/currencies.toml` (SIX's current and historic ISO 4217 lists, the ECB and the CFA franc and Eastern Caribbean unions). The build refuses a pack country the file does not list. The CI pack gives its rest of world a currency of its own.
+- The tick-0 edits `section.currencies` and `section.fx` switch the currency layer and the exchange-rate rule on from a run, with each country's currency of 2000-01-01 and P184 = 1, P185 = 12 months. `section.currencies` without the table, and `section.fx` before `section.currencies`, are refused. Runs that switch neither are unchanged. A full pack takes the table at its next `pack build`.
 
 ### Added: the app compares a tariff branch with the equilibrium model (ADRs 0584, 0608, #1147)
 
