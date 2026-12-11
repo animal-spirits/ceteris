@@ -1905,7 +1905,14 @@ fn local_chain_terminates_on_cycles() {
         let bounds: Vec<usize> = (0..inp.n_provinces())
             .map(|i| {
                 let cap = &probe.scratch.produced[lay.enterprises(i)];
-                kink_bound(&Province::new(&inp, &lay, &probe.ledger, i, cap))
+                kink_bound(&Province::new(
+                    &inp,
+                    &lay,
+                    &probe.ledger,
+                    i,
+                    cap,
+                    probe.params().critical_inputs,
+                ))
             })
             .collect();
         sim.step().unwrap_or_else(|v| panic!("{v}"));
@@ -3180,7 +3187,14 @@ fn exact_fill_equals_converged_iteration() {
             let (inp, lay) = (probe.inputs().clone(), probe.layout().clone());
             for i in 0..inp.n_provinces() {
                 let cap = &probe.scratch.produced[lay.enterprises(i)];
-                let p = Province::new(&inp, &lay, &probe.ledger, i, cap);
+                let p = Province::new(
+                    &inp,
+                    &lay,
+                    &probe.ledger,
+                    i,
+                    cap,
+                    probe.params().critical_inputs,
+                );
                 let what = format!("tick {tick} province {i}");
                 let (passes, compared) = fills_match(&p, &what);
                 if passes > 1 {

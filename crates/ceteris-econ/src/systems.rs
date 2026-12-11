@@ -581,6 +581,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 &world.ledger,
                 i,
                 &vec![0.0; ents.len()],
+                world.params.critical_inputs,
             ));
             // the targets, each capped too at what the province's local chain lets it use at
             // the output they give (RFC 0423)
