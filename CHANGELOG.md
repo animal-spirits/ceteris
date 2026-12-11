@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed: the D3 table voids moments on an unsettled base, and the campaign never writes into the run's pack (#588)
+
+- `scripts/pack_validation_compare.py` reads each run's `base scorable` line. A benchmark moment of a run whose base was not stationary, or did not print its stationarity, does not validate; its values stay in the table, as the flagship plan voids such a run.
+- x10 survival is scored at RFC 0350's 1,500 ticks. The benchmark runs 1,200, so a run that ends short of the horizon is unmeasured, not validated. A panic or an error still counts as a failure.
+- Counts (ACR wrong sign, x10 ticks) are held to band and sign agreement only: RFC 0353 asks the ranking of continuous moments.
+- `scripts/pack_validation.sh` copies the physical run pack (`pwd -P`) and refuses a symlinked copy, as `scripts/flagship.sh` does, so removing stale distance tables cannot touch the run.
+
 ### Added: small-pack goldens (RFC 0353 item 3, ADR 0372, #589)
 
 - `tests/golden/pack-ci-state.txt` holds the state hash at every snapshot of a 120-tick frictionless run of the CI pack, calibrated as `scripts/pack-ci.sh` calibrates it (`--no-epsilon-fit`). They are a set of their own, apart from the full pack's goldens. `scripts/pack-ci.sh` checks them last in its bench part, report-only like the rest of the job until the window ends (#1237).
@@ -10,7 +17,7 @@
 ### Added: `scripts/pack_validation.sh`, the RFC 0353 D3 campaign of the small pack against the full pack (#588)
 
 - `scripts/pack_validation.sh RUN OUT` calibrates the full pack (from a flagship run) and the small pack (`tests/fixtures/pack-ci`) with the run's fit, then runs the export, H2 and benchmark on the six D3 settings: price anchor `off`, `e1`, `e3`, `P_NU` (`--no-border-fit`), `P_ST` (`--storage`) and epsilon off (`--no-epsilon-fit`, ADR 0272), each scored by `flagship_score.sh`. It runs detached; `status OUT` prints progress or the result.
-- `scripts/pack_validation_compare.py OUT` prints the pre-registered D3 table: per moment, whether the RFC 0350 verdicts agree in every setting, whether the small pack ranks the six settings as the full pack does (Spearman 1.0), whether any sign differs, and the largest small-minus-full gap of each validated moment (ADR 0372). The campaign needs the data cache, so it runs owner-side.
+- `python3 scripts/pack_validation_compare.py OUT` prints the pre-registered D3 table: per moment, whether the RFC 0350 verdicts agree in every setting, whether the small pack ranks the six settings as the full pack does (Spearman 1.0), whether any sign differs, and the largest small-minus-full gap of each validated moment (ADR 0372). The campaign needs the data cache, so it runs owner-side.
 
 ### Decided: the held-out H2 record is read by squared class z, and class 4 is the exempt miss (RFC 0369, ADRs 0652, 0653, #703)
 

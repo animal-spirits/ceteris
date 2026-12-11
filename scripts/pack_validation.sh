@@ -79,13 +79,15 @@ calib_args() {
 
 for kind in full small; do
   case $kind in
-    full) src=$run/pack ;;
+    # -P: copy the run's pack itself, never a link to it, so no step writes into the run (#893)
+    full) src=$(cd "$run/pack" && pwd -P) ;;
     small) src=$root/tests/fixtures/pack-ci ;;
   esac
   for c in fit nu st eps0; do
     pack=$out/packs/$kind-$c
     mkdir -p "$out/packs"
     cp -R "$src" "$pack"
+    [ ! -L "$pack" ] || { echo "$pack is a symlink: the campaign would write into $src" >&2; exit 2; }
     calib_args "$c"
     step "$out/packs/$kind-$c.calibrate.log" "$bin" calibrate --pack "$pack" "${args[@]}" \
       --out "$pack.calib"
