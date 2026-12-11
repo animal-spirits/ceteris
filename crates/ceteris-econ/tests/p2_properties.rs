@@ -4511,3 +4511,78 @@ fn non_critical_input_at_zero_keeps_output() {
     assert_eq!(out(with_phi(0.5), true, true), (0.5 * cap, f64::INFINITY));
     assert_eq!(out(with_phi(0.0), true, true), (cap, f64::INFINITY));
 }
+
+/// #854: [`local::fill_tangents`] against central differences of [`local::fills`] in each
+/// capped output and each nonzero stock, on random provinces whose fills fall strictly between
+/// 0 and 1: tight at the end or frozen above their balance by an earlier step, jump or settle.
+/// An input whose one-sided differences disagree (a bump that crosses a kink, where the fills
+/// have no derivative) is skipped.
+#[test]
+fn fill_tangents_match_central_differences_on_random_provinces() {
+    use ceteris_core::real::{Dual, Real};
+    let (mut provinces, mut inputs, mut kinks) = (0, 0, 0);
+    for seed in 0..3000u64 {
+        let p = random_province(seed);
+        let f = local::fills(&p).fills;
+        if !f.iter().any(|&x| x > 0.0 && x < 1.0) {
+            continue;
+        }
+        provinces += 1;
+        let n = p.cap.len();
+        let slots: Vec<(usize, Option<usize>)> = (0..n)
+            .map(|u| (u, None))
+            .chain((0..n).flat_map(|u| (0..3).map(move |j| (u, Some(j)))))
+            .filter(|&(u, j)| j.is_none_or(|j| p.stock[u][j] > 0.0))
+            .collect();
+        for &(u, j) in &slots {
+            let bumped = |h: f64| {
+                let mut q = p.clone();
+                match j {
+                    None => q.cap[u] += h,
+                    Some(j) => q.stock[u][j] += h,
+                }
+                local::fills(&q.rebuilt()).fills
+            };
+            let x = j.map_or(p.cap[u], |j| p.stock[u][j]);
+            let h = 1e-7 * x;
+            let (up, dn) = (bumped(h), bumped(-h));
+            let smooth = (0..3).all(|k| {
+                let (r, l) = ((up[k] - f[k]) / h, (f[k] - dn[k]) / h);
+                (r - l).abs() <= 1e-4 * (1.0 + r.abs().max(l.abs()))
+            });
+            if !smooth {
+                kinks += 1;
+                continue;
+            }
+            let seed_at =
+                |v: f64, at: bool| -> Dual<1> { if at { Dual::var(v, 0) } else { Dual::cst(v) } };
+            let cap = (0..n)
+                .map(|v| seed_at(p.cap[v], j.is_none() && v == u))
+                .collect();
+            let stock = (0..n)
+                .flat_map(|v| (0..3).map(move |k| (v, k)))
+                .map(|(v, k)| seed_at(p.stock[v][k], j == Some(k) && v == u))
+                .collect();
+            let pt: Province<Dual<1>> = Province::from_parts(
+                cap,
+                p.coef.clone(),
+                Rows::from_flat(stock, 3),
+                p.producer.clone(),
+                p.own.clone(),
+            );
+            let ft = local::fill_tangents(&p, &pt, &f);
+            for k in 0..3 {
+                let fd = (up[k] - dn[k]) / (2.0 * h);
+                assert_eq!(ft[k].v.to_bits(), f[k].to_bits());
+                assert!(
+                    (ft[k].d[0] - fd).abs() <= 1e-5 * (1.0 + fd.abs()),
+                    "seed {seed} input {u} {j:?} good {k}: dual {} fd {fd} at {f:?}",
+                    ft[k].d[0]
+                );
+            }
+            inputs += 1;
+        }
+    }
+    eprintln!("{provinces} provinces, {inputs} inputs checked, {kinks} at kinks");
+    assert!(inputs > 0);
+}
