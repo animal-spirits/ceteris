@@ -95,3 +95,47 @@ it joins Z10 and Z17 as not expressible for now), Z11, Z13, Z14 as in section 1.
 | 0106 | widths, clip on the gap | exists (partly) | `c_max_storable = c_max` reverts the width; the gap-only clip equals the designed clip while pi^e is 0 (P45 gain 0), not otherwise |
 
 Counts after this update: 9 exists plus 2 probable, 3 build-time, 5 addable, 2 not revertible.
+
+## 4. Update, 11 December 2026 (#474, on main 49a3459)
+
+**Z11 cobweb** (`crates/ceteris-trade/tests/zoo_cobweb.rs`): one origin market through
+`Markets::clear` and `Markets::reprice` as built, output set from the price posted the tick before
+(eta 1), kappa2 0. Near the steady state the rule has the one root 1 - kappa1 J, J = E + eps (J2
+of ADR 0263 at eta 1); at kappa1 = 1 / E the root is -eps / E, Ezekiel's theorem.
+
+| Case (E 2) | Root | Result |
+|---|---|---|
+| kappa1 1 / E, eps 1.6 (slope ratio 0.8) | -0.8 | converges, sign alternates |
+| kappa1 1 / E, eps 2.5 (slope ratio 1.25) | -1.25 | diverges |
+| kappa1 J = 1.9 | -0.9 | converges |
+| kappa1 J = 2.1 | -1.1 | diverges |
+| kappa1 J = 0.5 | 0.5 | converges monotonically |
+
+Every per-tick ratio over the first 20 ticks is within 1e-6 of the root. The first run failed
+both pass numbers for a reason in the test, not the model: they sat below the resolution of a
+price near 1 (about 2e-16 in log price). The amended checks add that resolution as an absolute
+floor and are recorded in the file with the old values.
+
+**Z3 gravity** (`crates/ceteris-calibrate/tests/zoo_statics.rs`): six countries of one province
+on a line, every two gateways of different countries joined (`ToyWorld::all_crossings`, new),
+freight 1 USD per tonne-km, the ADR 0272 dark cost on at epsilon 1 (d_0 200 km), calibrated and
+run frictionless like the other toys. PPML of the run's country-pair values (international pairs,
+exporter and importer effects) on the log route cost, recomputed from the legs as the CES
+aggregate over gateway paths, and on the log relative distance:
+
+| Good | theta | Estimated theta | Estimated epsilon (true 1) |
+|---|---|---|---|
+| 0 | 7.68 | 7.680000 (miss 3e-10) | 1.000000 (5e-10) |
+| 1 | 16.91 | 16.910000 (miss 2e-15) | 1.000000 (8e-15) |
+
+Pass number 1e-3, fixed before the first run. The run's flows are exactly the kernel's gravity,
+so the estimator and the H2 machinery recover both elasticities.
+
+Observation from reading the code, not yet run: the kernel raises each path to -theta_g times
+P150 (`theta_scale`), while the dark cost's exponent is epsilon / theta_g without P150
+(`PairDistance::factor`), so at a theta scale other than 1 the trade elasticity to distance is
+epsilon times the scale, where RFC 0272 says it does not scale with theta. The calibration
+refuses a toy built at scale 1.4, so the zoo cannot show it; filed as its own issue.
+
+Still open in W2: Z6 (needs its own toy and a fixed-factor return), Z7 (needs a transfer edit
+target), Z13, Z14.
