@@ -1,6 +1,6 @@
 # RFC 0369. Per-class distance elasticity for the held-out H2 misses
 
-Status: proposed
+Status: accepted
 Date: 2026-11-29
 Design sections: 5.4, 15.3, 17.1 (P158, P179); ADRs 0092, 0264, 0272, 0375, 0376, 0412
 Release: 1.0 (P4 calibration; no kernel change)
@@ -48,7 +48,10 @@ coefficient and the shares; alternating the two settled too slowly on the fixtur
 whose nu would fall below 0 takes the share root below its coefficient root (reported as capped); with `theta_fit`, the class of good 2 keeps its s_c
 (theta_2 carries it, RFC 0355 D3). The pooled coefficient is reported, not refitted, after the
 class fit. The theta-recovery and six-interval checks are #707 (`ceteris_calibrate::held_out`, tolerances in
-the econ SPEC, H2 per theta class). Mac refit and rescore pending.
+the econ SPEC, H2 per theta class). The Mac refit is the fit at 5dcc661
+(`crates/ceteris-calibrate/fits/epsilon-5dcc661.json`), which the flagship rescore of
+run-20261202T185252Z used (#802): classes 0 to 3 within 2 s.e., class 4 outside at its share root
+(study, Outcome, per-class fit).
 Row: ADR 0415
 
 ### D2. How is ADR 0272 D4's ablation read for epsilon's default?
@@ -63,8 +66,8 @@ Options:
 Recommendation: A, because a count rule switches off the only mechanism that meets an accepted hard
 gate, and D4 fixed no scoring rule; this states one before any refit is read.
 
-Decision: pending, Antonio.
-Row: none yet
+Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-11.
+Row: ADR 0652
 
 ### D3. Class 4 (fuels)
 
@@ -78,8 +81,9 @@ Options:
 Recommendation: A, because the miss is not an RFC 0350 band and does not block the freeze, and the
 two structural candidates need their own data and spike.
 
-Decision: pending, Antonio.
-Row: none yet
+Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-11. The 5dcc661
+record holds it: class 4 alone outside (z +8.9), at its share root s_4 0.416.
+Row: ADR 0653
 
 ### D4. Which s.e. does the held-out check use?
 
@@ -96,4 +100,5 @@ on the unordered pair.
 - 17.1 P179 (ADR 0415): s_c fitted per class to the class's own distance coefficient, range above 1,
   subject to the share; the held-out test moves to the theta recovery and interval checks (amends
   ADR 0272 D3 and D4, ADR 0375).
-- D2 to D4 take rows when decided.
+- 17.1 P179 (ADRs 0652, 0653): the held-out record is read by the sum of squared class z with the
+  pooled band required, and class 4's gap is the exempt known miss. D4 needs no row (ADR 0272 D4).
