@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: every state's sector matrices from the ledger, checked every tick (RFC 0453, ADRs 0623 to 0626, #1196)
+
+- `ceteris_econ::sfc::LedgerView` derives each state's balance-sheet and transactions-flow matrices from the ledger and the tick's journal, in its currency's units, with a capital-transfers row for owners' loss cover. It holds no state: hashes and goldens are unchanged.
+- The small-pack job's bench part checks that all 32 states close every tick, release and with the P5a sections on.
+
 ### BEHAVIOUR: a policy-rate rise appreciates the currency under the exchange-rate rule (RFC 0452, ADR 0622, #1190)
 
 - System 231 now reads the two policy rates in the layer's convention (e_c numeraire per unit of c): `e_c = m_c (1 + i_c) / (1 + i* + Gamma_c Q_c)`. Before, the rates were swapped and a rise depreciated the currency on impact. Runs with monetary policy off, including ADR 0407's gate, are unchanged.

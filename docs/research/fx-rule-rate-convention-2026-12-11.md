@@ -38,7 +38,8 @@ so only the response to rates is inverted.
 - Impact: m_c(t-1) is fixed when the rate rises, so e_c rises by (1 + i_c) / (1 + i*): the
   currency appreciates, as ADR 0228 asks and as uncovered interest parity requires.
 - After a temporary rise: the expectation has moved only part of the way, so when the rate is back
-  at i* the rate falls to the expectation: it depreciates, as ADR 0228 asks.
+  at i* the rate falls toward the expectation, reaching it only with no position (Γ_c Q_c = 0):
+  it depreciates, as ADR 0228 asks.
 - Under a persistent differential the anchoring expectation is always below the rate by the
   differential, which is the expected depreciation parity asks for, but the realised rate keeps
   rising because the expectation follows it (the unit root of RFC 0367). This is the heuristic's
