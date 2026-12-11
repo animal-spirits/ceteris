@@ -2198,7 +2198,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             (&baseline_log, &branch_log),
             &scenario.seeds,
             ticks,
-            branch,
+            (branch, baseline.as_deref().expect("explain has a baseline")),
             &out,
             reference,
             &source,
@@ -2500,7 +2500,8 @@ fn reference_args(
 /// horizon beside the ten-year figure (ADRs 0606 to 0608). The horizons count from `edit`, the
 /// branch's last edit beyond its baseline or its fork tick, and `pair` is
 /// [`reference_args`]'s; the members run once to the last
-/// month read, which is printed first. The reference exports go under `out/reference/MONTH`.
+/// month read, which is printed first. The reference exports go under `out/reference/MONTH`,
+/// and the report is written as `reference_comparison.arrow` (ADR 0609).
 #[allow(clippy::too_many_arguments)]
 fn reference_comparison(
     inputs: &Arc<EconInputs>,
@@ -2512,6 +2513,7 @@ fn reference_comparison(
     edit: u32,
     pair: ceteris_calibrate::comparison::Pair,
     pack: Option<&Path>,
+    (branch, baseline): (&str, &str),
     out: &Path,
 ) -> Result<(), String> {
     use ceteris_calibrate::comparison::{
@@ -2519,6 +2521,7 @@ fn reference_comparison(
     };
     use ceteris_econ::ensemble::run_pair_at;
     use ceteris_run::effects::effect;
+    use ceteris_run::outputs::{Column, batch, ipc};
 
     let mut months: Vec<u32> = [ticks, edit + SHORT_RUN]
         .into_iter()
@@ -2629,7 +2632,33 @@ fn reference_comparison(
             }
         );
     }
-    Ok(())
+    // ADR 0609: the report as the workbench table, horizon by horizon
+    let rows = comparison::rows(
+        (ticks, &read(ticks)?),
+        (edit + SHORT_RUN, &read(edit + SHORT_RUN)?),
+        &graded,
+    );
+    let n = rows.len();
+    let real = |f: fn(&comparison::Row) -> f64| Column::Real(rows.iter().map(f).collect());
+    let table = batch(
+        "reference_comparison",
+        vec![
+            Column::Text(vec![branch.to_string(); n]),
+            Column::Text(vec![baseline.to_string(); n]),
+            Column::Text(rows.iter().map(|r| r.outcome.to_string()).collect()),
+            Column::Text(rows.iter().map(|r| r.horizon.to_string()).collect()),
+            Column::Tick(rows.iter().map(|r| r.month).collect()),
+            real(|r| r.reading.simulated.mean),
+            real(|r| r.reading.simulated.lo),
+            real(|r| r.reading.simulated.hi),
+            real(|r| r.reading.reference),
+            Column::Text(rows.iter().map(|r| r.verdict.to_string()).collect()),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    let path = out.join("reference_comparison.arrow");
+    std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// `explain`: the Shapley split of the paired effect over the shut-able channels (prices,
@@ -2642,7 +2671,7 @@ fn explain(
     logs: (&[ceteris_run::Edit], &[ceteris_run::Edit]),
     seeds: &[u64],
     ticks: u32,
-    branch: &str,
+    (branch, baseline): (&str, &str),
     out: &std::path::Path,
     reference: Option<u32>,
     source: &Source,
@@ -2707,6 +2736,14 @@ fn explain(
     )
     .map_err(|e| e.to_string())?;
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // a comparison an earlier run left here is not this run's: only `--reference` writes one
+    let stale = out.join("reference_comparison.arrow");
+    match std::fs::remove_file(&stale) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", stale.display()));
+        }
+        _ => {}
+    }
     let path = out.join("channel_shares.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -2714,7 +2751,17 @@ fn explain(
     // after the channel shares are written, which stand without the reference
     if let Some((edit, pair)) = reference {
         reference_comparison(
-            inputs, base, priors, logs, seeds, ticks, edit, pair, pack, out,
+            inputs,
+            base,
+            priors,
+            logs,
+            seeds,
+            ticks,
+            edit,
+            pair,
+            pack,
+            (branch, baseline),
+            out,
         )?;
     }
     Ok(ExitCode::SUCCESS)

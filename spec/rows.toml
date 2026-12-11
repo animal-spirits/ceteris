@@ -2937,6 +2937,11 @@ topic = "[The comparison reports the two-year and ten-year ratios, the graded ho
 sections = "14.7"
 
 [[entry]]
+rows = "0609"
+topic = "[`explain --reference` writes the equilibrium comparison as the workbench table reference_comparison: one row per outcome and horizon (last tick, two-year, each checkpoint read, ten-year, graded or cap unsettled) with the simulated mean and 90% CRN interval, the reference effect and ADR 0584's verdict, the ten-year row reading still adjusting where ADR 0608 marks it (#1028)](../rfcs/0445-reference-comparison-table.md)"
+sections = "14.7"
+
+[[entry]]
 rows = "0610"
 topic = "[P4 gate item 1 grades fertility, life expectancy and population against WPP 2024, the revision the pack reads, amending ADR 0335's WPP 2022; its tolerances unchanged (#1096)](../rfcs/0446-p4-gate-un-vintage-and-urban-definition.md)"
 sections = "21.1"
