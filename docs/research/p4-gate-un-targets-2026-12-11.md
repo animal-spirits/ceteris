@@ -48,9 +48,13 @@ total population within 3% in 2010. Two things are open (#1096):
 - WUP 2025's data are published under CC BY 3.0 IGO (WUP 2025 FAQ: share and adapt, including
   commercially, with attribution, a licence link and a note of changes; no implied UN
   endorsement). The download page itself names no licence; the FAQ does.
-- Shared upstream: the pack's 2000 settlement table and WUP's DEGURBA both come from GHSL, so the
-  2000 level agrees by construction. The test is the change to 2005 and 2010, which the model
-  produces from its migration and settlement dynamics.
+- Shared upstream: the pack's 2000 settlement table and WUP's DEGURBA both rest on GHSL, but the
+  pack pins GHSL R2023A's 2000 epoch and nothing pins WUP 2025's grid products or population
+  weights, so agreement in 2000 is checked by the gate, not assumed. The main test is the change
+  to 2005 and 2010, which the model produces from its migration and settlement dynamics.
+- The pack's national 2000 population is WDI's where WDI has one and WPP 2024's only where it has
+  none (ADR 0098). WDI's series is built mostly from WPP, but not for every country, so WPP 2024
+  targets are the revision nearest the start, not the start's own estimates everywhere.
 
 ## Options considered
 
