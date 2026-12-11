@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)
+
+- Under S12 a duty or transport change keeps each crossing's units and rescales its spending weight at once; the smoothed origin price is held at power -(theta + 1), and the delivered price index and buyer price read the long-run kernel at posted prices (`ceteris_trade::Sticky`). With S12 off, goldens and hashes are unchanged.
+
 ### Changed: block limits that fail at a run's parameters are an error, not a panic (#1197)
 
 - `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.

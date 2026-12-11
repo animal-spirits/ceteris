@@ -1311,7 +1311,7 @@ pub fn source<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 
 /// The sourcing kernel of every traded good, one task per good.
 pub(crate) fn source_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
-    let (lay, kernel) = (&*w.layout, &*w.kernel);
+    let (lay, kernel, target) = (&*w.layout, &*w.kernel, &*w.target);
     let sc = &mut w.scratch;
     let weight_price = &w.weight_price;
     sc.sourced
@@ -1319,12 +1319,15 @@ pub(crate) fn source_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .zip(&sc.columns)
         .enumerate()
         .for_each(|(g, (sourced, col))| {
-            let wp = (!weight_price.is_empty()).then_some(&col.weight_price[..]);
+            let sticky = (!weight_price.is_empty()).then_some(ceteris_trade::Sticky {
+                weight_price: &col.weight_price[..],
+                target,
+            });
             source_weighted(
                 kernel,
                 g,
                 &col.price,
-                wp,
+                sticky,
                 &col.active,
                 &lay.gamma[g],
                 if col.spend_num.is_empty() {
