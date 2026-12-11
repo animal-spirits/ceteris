@@ -976,3 +976,27 @@ proptest! {
         prop_assert!(close(eq.flows_by_country_pair_good[0], 2.0 * p * y * k / (1.0 + k), 1e-9));
     }
 }
+
+/// The fallback's Anderson step is kept only where the step it leads to is no larger than the
+/// plain step it replaced (#1102). On the fixture from ten starts perturbed by sd 0.05 the
+/// guarded tatonnement converges within 80 iterations at most; unguarded it needed up to 104
+/// (seed 4) and more than 95 on four of the ten, so the cap of 95 fails without the guard.
+#[test]
+fn anderson_steps_are_kept_only_where_the_step_shrinks() {
+    let m = Model::new(inputs()).unwrap();
+    let limits = Limits {
+        max_tatonnement: 95,
+        ..Limits::default()
+    };
+    for seed in 1..=10 {
+        let mut rng = Draws(seed);
+        let x0: Vec<f64> = m
+            .data_state()
+            .iter()
+            .map(|x| x + rng.normal(0.05))
+            .collect();
+        let x = solve::tatonnement(&m, &x0, solve::TATONNEMENT_TOL, limits, None, &mut |_| {})
+            .unwrap_or_else(|e| panic!("seed {seed}: {e:?}"));
+        assert!(model::max_abs(&model::excess(&x, &m)).is_finite());
+    }
+}

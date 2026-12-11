@@ -345,7 +345,9 @@ pub(crate) fn backtrack(
 /// ln p and ln w move with their market's scaled excess demand (step clipped like the price
 /// rule), shifted together after each step so the world price index is 1. The fixed point of
 /// that map is accelerated by Anderson mixing, restarted from the best iterate whenever the
-/// step grows tenfold.
+/// step grows tenfold. An accelerated iterate whose step is larger, in the max-norm, than the
+/// step it replaced (or not finite) is dropped for that plain step, the history kept (Peng et
+/// al. 2018; #1102).
 pub fn tatonnement(
     m: &Model,
     x0: &[f64],
@@ -365,6 +367,8 @@ pub fn tatonnement(
     };
     let (mut xs, mut rs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
     let (mut x, mut best, mut best_x) = (x0.to_vec(), f64::INFINITY, x0.to_vec());
+    // after an accelerated iterate: the norm of the step it replaced, and that plain step
+    let mut plain: Option<(f64, Vec<f64>)> = None;
     for it in 0..limits.max_tatonnement {
         let r: Vec<f64> = step(&x).iter().zip(&x).map(|(s, x)| s - x).collect();
         let norm = max_abs(&r);
@@ -375,6 +379,12 @@ pub fn tatonnement(
             return Ok(x);
         }
         check(deadline, || format!("tatonnement at best step {best:.3e}"))?;
+        if let Some((before, step_x)) = plain.take()
+            && (norm > before || norm.is_nan())
+        {
+            x = step_x;
+            continue;
+        }
         if norm.is_nan() || norm >= 10.0 * best {
             xs.clear();
             rs.clear();
@@ -401,6 +411,7 @@ pub fn tatonnement(
             };
             let (dx, dr) = (diff(&xs), diff(&rs));
             let gamma = lstsq_small(&dr, &r).map_err(no_convergence)?;
+            plain = Some((norm, x.iter().zip(&r).map(|(x, r)| x + r).collect()));
             for (k, xk) in x.iter_mut().enumerate() {
                 let mut mix = 0.0;
                 for (j, g) in gamma.iter().enumerate() {
