@@ -1,10 +1,11 @@
 """RFC 0353 D3 (#588): does the small pack predict the full pack?
 
-Reads OUT/{full,small}-SETTING/{result.md,h2.log,benchmark.log} written by
-scripts/pack_validation.sh and prints the D3 table. A moment validates when, over the six
-settings, (1) its RFC 0350 verdict agrees in every setting, (2) the small pack ranks the settings
-exactly as the full pack does (Spearman 1.0), and (3) no sign differs. For each validated moment
-it prints the largest small-minus-full gap, the widening ADR 0372 records (not tuned).
+Reads OUT/{full,small}-SETTING/{h2.log,benchmark.log} written by scripts/pack_validation.sh and
+prints the D3 table. A moment validates when, over the six settings, (1) its own RFC 0350 band
+verdict agrees in every setting, (2) the small pack ranks the settings exactly as the full pack
+does (Spearman 1.0), and (3) no sign differs. For each validated moment it prints the largest
+small-minus-full gap, the widening ADR 0372 records (not tuned). A moment not printed, or not
+finite, in any run does not validate and stays in the table.
 
     python3 scripts/pack_validation_compare.py OUT
 """
@@ -12,70 +13,77 @@ it prints the largest small-minus-full gap, the widening ADR 0372 records (not t
 import math
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 SETTINGS = ["off", "e1", "e3", "nu", "st", "eps0"]
-NUM = r"([-+0-9.eE]+|NaN|nan|inf|-inf)"
+# a signed infinity before the plain number, so "-inf" is read whole
+NUM = r"(-?inf|NaN|nan|[-+0-9.eE]+)"
 
-# (pattern, [(moment, group index)], RFC 0350 row)
+# RFC 0350 bands per moment, as scripts/flagship_score.sh scores them (reports/flagship-plan-
+# 2026-11-17.md section 2); openness per class row and x10 are added below
+Band = Callable[[float], bool]
+BANDS: dict[str, Band] = {
+    "F1 hard Brexit, GBR": lambda v: -0.04 <= v <= -0.0133,
+    "F2 soft Brexit, GBR": lambda v: -0.02 <= v <= -0.0067,
+    "F3 JPN": lambda v: v < 0,
+    "F3 EU27": lambda v: v < 0,
+    "G1 H2 distance": lambda v: -1.1 <= v <= -0.7,
+    "G3 ACR wrong sign": lambda v: v == 0,
+    "G3 ACR median": lambda v: 0.8 <= v <= 1.25,
+    "G3 ACR correlation": lambda v: v >= 0.9,
+    # survival: the run ended without a panic or an error
+    "x10 ticks": lambda v: v > 0,
+    # RFC 0350's x10 row (index <= 1.07, welfare gain 0.5x to 2x of ACR): the benchmark prints
+    # neither yet, so both stay unvalidated in the table
+    "x10 index": lambda v: v <= 1.07,
+    "x10 welfare / ACR": lambda v: 0.5 <= v <= 2.0,
+}
+
+
+def openness_band(v: float) -> bool:
+    return 1 / 1.5 <= v <= 1.5
+
+
 LINES = [
-    (rf"^hard Brexit: GBR {NUM}", [("F1 hard Brexit, GBR", 1)], "F1"),
-    (rf"^soft Brexit: GBR {NUM}", [("F2 soft Brexit, GBR", 1)], "F2"),
-    (rf"^border x1\.1: JPN {NUM}, GBR {NUM}, EU27 {NUM}", [("F3 JPN", 1), ("F3 EU27", 3)], "F3"),
-    (rf"^H2 distance \(diagnostic[^:]*: {NUM}", [("G1 H2 distance", 1)], "G1"),
+    (rf"^hard Brexit: GBR {NUM}", [("F1 hard Brexit, GBR", 1)]),
+    (rf"^soft Brexit: GBR {NUM}", [("F2 soft Brexit, GBR", 1)]),
+    (rf"^border x1\.1: JPN {NUM}, GBR {NUM}, EU27 {NUM}", [("F3 JPN", 1), ("F3 EU27", 3)]),
+    (rf"^H2 distance \(diagnostic[^:]*: {NUM}", [("G1 H2 distance", 1)]),
     (
         rf"^ACR x1\.1 province: \d+ countries, {NUM} of the wrong sign, median {NUM} .*correlation {NUM}",
         [("G3 ACR wrong sign", 1), ("G3 ACR median", 2), ("G3 ACR correlation", 3)],
-        "G3",
     ),
 ]
 OPENNESS = re.compile(rf"^openness (.+): model {NUM}, ICIO {NUM}, ratio {NUM}")
-X10 = re.compile(r"^border x10: (.*)")
-X10_TICKS = re.compile(r"^(\d+) ticks,")
-VERDICT = re.compile(r"^\| (F[1-3]|G[1-3]) \|.*\| (pass|miss|void) \|$")
+X10 = re.compile(r"^border x10: (?:(\d+) ticks,)?")
 
 
-def number(s: str) -> float:
-    return float(s.replace("NaN", "nan"))
-
-
-def read(d: Path) -> tuple[dict[str, float], dict[str, str], dict[str, str]]:
-    """Moments, their RFC 0350 rows, and the verdict of each row, for one run directory."""
+def read(d: Path) -> dict[str, float]:
+    """The moments printed in one run directory."""
     moments: dict[str, float] = {}
-    rows: dict[str, str] = {}
-    text = ""
-    verdicts: dict[str, str] = {}
     for log in ("h2.log", "benchmark.log"):
         p = d / log
-        if p.exists():
-            text += p.read_text(errors="replace")
-    for line in text.splitlines():
-        for pattern, names, row in LINES:
-            m = re.match(pattern, line)
+        if not p.exists():
+            continue
+        for line in p.read_text(errors="replace").splitlines():
+            for pattern, names in LINES:
+                m = re.match(pattern, line)
+                if m:
+                    for name, g in names:
+                        moments[name] = float(m.group(g))
+            m = OPENNESS.match(line)
             if m:
-                for name, g in names:
-                    moments[name] = number(m.group(g))
-                    rows[name] = row
-        m = OPENNESS.match(line)
-        if m:
-            name = f"G2 openness {m.group(1)}"
-            moments[name] = number(m.group(4))
-            rows[name] = "G2"
-        m = X10.match(line)
-        if m:
-            t = X10_TICKS.match(m.group(1))
-            # a panic or an error stops the run: no ticks survived to count
-            moments["x10 ticks"] = float(t.group(1)) if t else 0.0
-            rows["x10 ticks"] = "x10"
-            # x10 has no band: survival is its verdict
-            verdicts["x10"] = "pass" if t else "miss"
-    p = d / "result.md"
-    if p.exists():
-        for line in p.read_text().splitlines():
-            m = VERDICT.match(line)
+                moments[f"G2 openness {m.group(1)}"] = float(m.group(4))
+            m = X10.match(line)
             if m:
-                verdicts[m.group(1)] = m.group(2)
-    return moments, rows, verdicts
+                # a panic or an error stops the run: no ticks survived to count
+                moments["x10 ticks"] = float(m.group(1)) if m.group(1) else 0.0
+    return moments
+
+
+def band(name: str) -> Band:
+    return openness_band if name.startswith("G2 openness") else BANDS[name]
 
 
 def ranks(xs: list[float]) -> list[float]:
@@ -109,13 +117,13 @@ def sign(x: float) -> int:
 
 
 def main() -> int:
-    out = Path(sys.argv[1]) if len(sys.argv) == 2 else None
-    if out is None:
+    if len(sys.argv) != 2:
         print("usage: pack_validation_compare.py OUT", file=sys.stderr)
         return 2
+    out = Path(sys.argv[1])
     runs = {(k, s): read(out / f"{k}-{s}") for k in ("full", "small") for s in SETTINGS}
-    names = sorted({n for (m, _, _) in runs.values() for n in m})
-    row_of = {n: r for (_, rows, _) in runs.values() for n, r in rows.items()}
+    found = {n for m in runs.values() for n in m}
+    names = list(BANDS) + sorted(n for n in found if n not in BANDS)
 
     print(f"# RFC 0353 D3: small pack against full pack ({out})")
     print()
@@ -123,19 +131,18 @@ def main() -> int:
     print("|---|---|---|---|---|---|")
     validated = []
     for n in names:
-        row = row_of[n]
-        full = [runs["full", s][0].get(n) for s in SETTINGS]
-        small = [runs["small", s][0].get(n) for s in SETTINGS]
+        full = [runs["full", s].get(n) for s in SETTINGS]
+        small = [runs["small", s].get(n) for s in SETTINGS]
         missing = [s for s, f, m in zip(SETTINGS, full, small) if f is None or m is None]
-        nonfinite = [s for s, f, m in zip(SETTINGS, full, small)
-                     if f is not None and m is not None and not (math.isfinite(f) and math.isfinite(m))]
-        vf = [runs["full", s][2].get(row) for s in SETTINGS]
-        vs = [runs["small", s][2].get(row) for s in SETTINGS]
-        v_bad = [s for s, a, b in zip(SETTINGS, vf, vs) if a is None or a == "void" or a != b]
-        if missing or nonfinite:
-            why = "not printed in " + ", ".join(missing) if missing else "not finite in " + ", ".join(nonfinite)
-            print(f"| {n} | {'yes' if not v_bad else 'no: ' + ', '.join(v_bad)} | {why} | - | no | - |")
+        if missing:
+            print(f"| {n} | - | not printed in {', '.join(missing)} | - | no | - |")
             continue
+        nonfinite = [s for s, f, m in zip(SETTINGS, full, small) if not (math.isfinite(f) and math.isfinite(m))]
+        if nonfinite:
+            print(f"| {n} | - | not finite in {', '.join(nonfinite)} | - | no | - |")
+            continue
+        ok_band = band(n)
+        v_bad = [s for s, f, m in zip(SETTINGS, full, small) if ok_band(f) != ok_band(m)]
         rho = spearman(full, small)
         same_rank = ranks(full) == ranks(small)
         s_bad = [s for s, f, m in zip(SETTINGS, full, small) if sign(f) != sign(m)]
@@ -156,14 +163,14 @@ def main() -> int:
     for n, gap, at in validated:
         print(f"- {n}: largest small - full gap {gap:+.4g} ({at})")
     print()
-    print("Settings: " + ", ".join(SETTINGS) + ". Values per setting:")
+    print("Values per setting:")
     print()
     print("| Moment | " + " | ".join(f"{s} full / small" for s in SETTINGS) + " |")
     print("|---|" + "---|" * len(SETTINGS))
     for n in names:
         cells = []
         for s in SETTINGS:
-            f, m = runs["full", s][0].get(n), runs["small", s][0].get(n)
+            f, m = runs["full", s].get(n), runs["small", s].get(n)
             cells.append(" / ".join("-" if v is None else f"{v:.4g}" for v in (f, m)))
         print(f"| {n} | " + " | ".join(cells) + " |")
     return 0

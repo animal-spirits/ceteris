@@ -67,12 +67,13 @@ calibration() {
     *) echo "$1" ;;
   esac
 }
+# the calibration arguments of each calibration, into the array args
 calib_args() {
   case $1 in
-    fit) echo --epsilon-from "$fit" ;;
-    nu) echo --no-border-fit ;;
-    st) echo --storage --epsilon-from "$fit" ;;
-    eps0) echo --no-epsilon-fit ;;
+    fit) args=(--epsilon-from "$fit") ;;
+    nu) args=(--no-border-fit) ;;
+    st) args=(--storage --epsilon-from "$fit") ;;
+    eps0) args=(--no-epsilon-fit) ;;
   esac
 }
 
@@ -85,9 +86,12 @@ for kind in full small; do
     pack=$out/packs/$kind-$c
     mkdir -p "$out/packs"
     cp -R "$src" "$pack"
-    # shellcheck disable=SC2046
-    step "$out/packs/$kind-$c.calibrate.log" "$bin" calibrate --pack "$pack" $(calib_args "$c") \
+    calib_args "$c"
+    step "$out/packs/$kind-$c.calibrate.log" "$bin" calibrate --pack "$pack" "${args[@]}" \
       --out "$pack.calib"
+    # a calibration without distance writes no distance tables: the run's own would stay in the
+    # copied pack and bring the distance cost back
+    rm -f "$pack/econ_calib_distance.arrow" "$pack/econ_calib_distance_class.arrow"
     cp "$pack.calib"/* "$pack/"
   done
   for s in "${settings[@]}"; do
