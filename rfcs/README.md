@@ -440,6 +440,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0451 | [P5a gate item 2 pre-registered: the policy-rate shock, its windows and its scoring](0451-p5a-policy-shock-preregistration.md) | accepted | ADR 0619, ADR 0620, ADR 0621 |
 | 0452 | [The exchange-rate rule in the layer's convention: a policy-rate rise appreciates](0452-fx-rule-rate-convention.md) | accepted | ADR 0622 |
 | 0453 | [The sector matrices from the ledger and its journal](0453-sector-matrices-from-the-ledger.md) | accepted | ADR 0623 to ADR 0626 |
+| 0454 | [One record each for government debt and a central bank's reserves](0454-one-record-debt-reserves.md) | accepted | ADR 0627 to ADR 0630 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

@@ -94,9 +94,10 @@ and `state_cells_without_fiscal_are_refused`, #630). The government account is a
 transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
 and corporate tax from the profit pool at E4 before it pays out (ADR 0362); the deficit is borrowing, the account's balance minus the debt
-(ADR 0363); with the fiscal system on, the state-cell profits (E4) and energy excise or subsidy
-(233) that reach the account are booked to the debt as they are paid, so the identity holds at
-every tick (test `government_account_equals_minus_debt_with_energy_and_state_cells_on`, #630). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
+(ADR 0363), held nowhere else: interest is charged on minus the balance, and only fiscal flows
+(taxes, transfers, interest, state-cell dividends, money issued) move the account, checked at
+every tick (RFC 0454, ADR 0627; tests `energy_and_state_cells_move_the_debt_through_fiscal_flows`
+and `end_tick_catches_planted_accounting_violations`, #630). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.
 
@@ -117,6 +118,12 @@ numeraire is the currency of the largest base nominal GDP. Money is held per cur
 one mint and one financier account per currency, cross-currency payments only through the
 financier, conserved exactly per currency (test `bop_money_conserved_per_currency`). Pegs trade
 with the financier at parity from reserves until they break (ADR 0210); unions share one q.
+Reserves are numeraire money in one ledger account per currency, endowed by the numeraire's
+mint before the first tick (flow RESERVES); a peg's trade posts both legs, its currency from the
+financier to its mint and that position's value, rounded to a minor unit, from its reserve
+account to the numeraire's financier, and a defence the reserves do not cover sells what is left
+and floats (RFC 0454, ADRs 0628 and 0629; test
+`a_peg_trades_the_position_against_its_reserves_then_breaks`).
 Each country's currency is its `econ_currencies` row on 2000-01-01, held for the run (ADRs 0525, 0526; later union entries are a marked shortcut, #952). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
 
@@ -234,7 +241,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
-| Government account | revenue and spending close | exact | `revenue_and_spending_close_in_the_government_account` |
+| Government account | only fiscal flows move it; minus its balance is the debt | exact | 240 (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |

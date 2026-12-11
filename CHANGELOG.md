@@ -7,6 +7,12 @@
 - `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.
 - An ensemble member whose draws fail returns `MemberError::Limits` when it runs, as an edit or invariant failure does; the limits measured ahead of the members no longer panic on it before any member runs. A parameter edit or the frictionless switch that fails returns `EditError::Limits` and is not applied. Runs that succeed are unchanged: hashes and goldens stand.
 
+### Changed: one record each for government debt and a central bank's reserves (RFC 0454, ADRs 0627 to 0630, #1198)
+
+- The government's debt is minus its ledger account's balance and nothing else: the fiscal system's debt field and bond sheets are gone, interest is charged on the balance, and the end-of-tick check fails any non-fiscal flow into a government account. The fiscal snapshot section's tag changes; older snapshots with the fiscal system on are refused.
+- A central bank's reserves are numeraire money in a ledger account per currency (`Currencies::reserve`), endowed with `EconWorld::with_reserves` under the new flow `RESERVES`. A peg's defence trades its currency against reserves at parity with both legs posted, and a defence the reserves do not cover sells what is left before floating. `CentralBank` drops its reserves field; the monetary and currency sections' tags change.
+- The ledger view values each state's reserves at the exchange rate and books the change as a revaluation (`TickMatrices::revalued`).
+
 ### Added: every state's sector matrices from the ledger, checked every tick (RFC 0453, ADRs 0623 to 0626, #1196)
 
 - `ceteris_econ::sfc::LedgerView` derives each state's balance-sheet and transactions-flow matrices from the ledger and the tick's journal, in its currency's units, with a capital-transfers row for owners' loss cover. It holds no state: hashes and goldens are unchanged.

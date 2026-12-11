@@ -50,7 +50,7 @@ The flows the ledger posts in a tick, and who pays whom:
 | GOV_TRANSFER | government to pop or enterprise (subsidy) |
 | GOV_INTEREST | government to pop |
 | WRITE_OFF | pops to the pool, pool to an enterprise past its loss cap |
-| MINT | in a tick only a peg's absorption, financier to mint or back (`fx::absorb`); at load and at the layer's opening, the initial money |
+| MINT | in a tick only a peg's absorption, financier to mint or back (`fx::absorb`); at load and at the layer's opening, the initial money (since RFC 0454 a peg's trade posts under RESERVES) |
 
 ## Findings
 
@@ -90,14 +90,14 @@ The flows the ledger posts in a tick, and who pays whom:
    reserve leg from the journal (the payer of the money takes reserves of the same value) and
    carries the reserve positions since it started. The run holds a peg's reserves only as the
    bank's f64 cover in `monetary.rs`, in other units; the two are not the same representation,
-   which is filed as #1198.
+   which is filed as #1198 and resolved by RFC 0454.
 
 6. **A second representation already exists.** The fiscal system keeps its own per-country
    sheets (`Government::sheets`): the deficit as bonds held by banks against household deposits.
    The ledger holds the same debt as the government account's negative balance. The view reads
    the ledger, so its government column shows the debt in the currency row, not as bonds. Law 12
    calls for one representation; the fiscal sheets should be derived from the ledger view once
-   bonds are an instrument the ledger holds. Filed as #1198.
+   bonds are an instrument the ledger holds. Filed as #1198; RFC 0454 deletes the fiscal sheets.
 
 7. **Where it is computed.** The matrices are a function of the ledger and the tick's journal, so
    computing them inside the tick adds no state, and keeping them out leaves the hashes, goldens

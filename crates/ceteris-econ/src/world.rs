@@ -90,6 +90,9 @@ pub const FOREIGN_DIVIDEND: Flow = Flow(11);
 pub const TAX: Flow = Flow(12);
 pub const GOV_TRANSFER: Flow = Flow(13);
 pub const GOV_INTEREST: Flow = Flow(14);
+/// A central bank's foreign reserves (RFC 0454): endowed from the numeraire mint, and moved
+/// between a reserve account and the numeraire's financier when a peg is defended.
+pub const RESERVES: Flow = Flow(15);
 
 /// A numeraire amount as ledger minor units, rounded half to even.
 pub fn to_minor(value: f64) -> i64 {
@@ -2252,6 +2255,28 @@ impl EconWorld {
         ));
     }
 
+    /// Endows country `country`'s central bank with `amount` minor units of numeraire money as
+    /// foreign reserves, issued by the numeraire's mint into its currency's reserve account
+    /// under [`RESERVES`] (RFC 0454). Needs the currency layer; the numeraire holds none of its
+    /// own, and a union's members share their anchor's account.
+    pub fn with_reserves(mut self, country: usize, amount: i64) -> EconWorld {
+        self.endow_reserves(country, amount);
+        self
+    }
+
+    /// [`EconWorld::with_reserves`] in place, between ticks.
+    pub fn endow_reserves(&mut self, country: usize, amount: i64) {
+        let cur = self.currencies.as_ref().expect("reserves need currencies");
+        let c = cur.of_country[country];
+        assert_ne!(
+            c, cur.numeraire,
+            "the numeraire holds no reserves of its own"
+        );
+        assert!(amount >= 0, "reserves are an asset");
+        let (from, to) = (cur.mint[cur.numeraire as usize], cur.reserve[c as usize]);
+        self.ledger.transfer(RESERVES, from, to, amount);
+    }
+
     /// Switches the exchange-rate rule of system 231 on (ADR 0228, ADRs 0403 to 0407): `gamma`
     /// is P184, `half_life` P185 in months. Needs the currency layer. Y_c(0) is the annual
     /// base nominal GDP of the currency's countries, 12 times their monthly value added.
@@ -3939,23 +3964,24 @@ impl State for EconWorld {
             let detail = format!("world dividend account holds {}", self.ledger.money_wide(a));
             return fail("foreign dividends", detail);
         }
-        if let Some(g) = &self.fiscal {
-            use crate::sfc::{BONDS, GOVERNMENT};
-            let books = g.fiscal.iter().zip(&g.sheets).zip(&lay.accounts.government);
-            for (c, ((f, sheet), &a)) in books.enumerate() {
-                let (held, bonds) = (
-                    self.ledger.money_wide(a),
-                    sheet.positions[BONDS][GOVERNMENT],
-                );
-                if held != -f.debt || bonds != -f.debt || !sheet.rows_close() {
-                    let detail = format!(
-                        "country {c}: account {held}, bonds {bonds}, debt {}, rows close {}",
-                        f.debt,
-                        sheet.rows_close()
-                    );
-                    return fail("budget", detail);
-                }
-            }
+        // the debt is minus the government account (RFC 0454): only fiscal flows move it
+        let mut government = vec![false; self.ledger.n_accounts()];
+        for a in &lay.accounts.government {
+            government[a.0 as usize] = true;
+        }
+        let fiscal = [TAX, GOV_TRANSFER, GOV_INTEREST, DIVIDEND, MINT];
+        let touches = |a: AccountId| government[a.0 as usize];
+        if let Some(x) = self
+            .ledger
+            .journal()
+            .iter()
+            .find(|x| (touches(x.from) || touches(x.to)) && !fiscal.contains(&x.flow))
+        {
+            let detail = format!(
+                "flow {} moves a government account by {}",
+                x.flow.0, x.amount
+            );
+            return fail("budget", detail);
         }
 
         drop(span);
@@ -5095,7 +5121,6 @@ mod tests {
                 fallback: rule,
                 defence_premium: 0.0,
             };
-            b.reserves = 1.0;
         }
         // Only the move to a free float has a large intercept: every peg breaks within a few months.
         let mut beta = [[-20.0, 0.0, 0.0, 0.0, 0.0, 0.0]; 4];
@@ -5161,7 +5186,6 @@ mod tests {
             compliance: 0.9,
             depreciation: 0.001,
             build_rate: 0.5,
-            debt: 0,
         };
         let mut capacity = [0.0; N_REVENUE];
         capacity[VAT] = 0.02;
@@ -5176,13 +5200,12 @@ mod tests {
 
     /// With the fiscal system off the government accounts stay at zero; on, each country collects
     /// revenue from the tick's bases, runs the 10% deficit its spending shares imply into debt
-    /// that its ledger account holds as a negative balance and its balance sheet as bonds,
+    /// that its ledger account holds as a negative balance (RFC 0454),
     /// builds VAT capacity, moves pops' money and so the real economy, and the section survives a
     /// snapshot next to the monetary one.
     #[test]
     fn fiscal_off_equals_status_quo_and_on_books_the_government_account() {
         use crate::fiscal::{CORPORATE, N_REVENUE, PERSONAL_INCOME, VAT};
-        use crate::sfc::{BONDS, GOVERNMENT};
         let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
         let w = monetary_sim().world().clone();
         let nc = w.inputs().n_countries();
@@ -5223,21 +5246,17 @@ mod tests {
         assert_ne!(pops(w), pops(quo));
         assert_ne!(w.employment, quo.employment);
         let g = w.fiscal.as_ref().unwrap();
-        for (((f, sheet), &a), s) in g
+        for ((f, &a), s) in g
             .fiscal
             .iter()
-            .zip(&g.sheets)
             .zip(&w.layout.accounts.government)
             .zip(&seen)
         {
-            assert_eq!(w.ledger.money_wide(a), -f.debt);
             for i in [PERSONAL_INCOME, VAT, CORPORATE] {
                 assert!(s[i], "instrument {i} has no base");
             }
             assert!(f.total_revenue() > 0);
-            assert!(f.debt > 0);
-            assert_eq!(sheet.positions[BONDS][GOVERNMENT], -f.debt);
-            assert!(sheet.rows_close());
+            assert!(w.ledger.money_wide(a) < 0, "no debt");
             assert!(f.instruments[VAT].capacity > 0.6);
             assert!(f.instruments[PERSONAL_INCOME].capacity < 0.6);
         }
@@ -5385,13 +5404,12 @@ mod tests {
         });
     }
 
-    /// With the fiscal system on, the government account is minus the debt at every tick, also
-    /// with energy wedges or state cells on (#630); each switch moves the debt off the fiscal-only
-    /// run, so the identity is not met by the switch doing nothing.
+    /// With energy wedges or state cells on, only fiscal flows move the government account, which
+    /// `end_tick` checks every tick (RFC 0454; #630); each switch moves the debt off the
+    /// fiscal-only run, so the check is not met by the switch doing nothing.
     #[test]
-    fn government_account_equals_minus_debt_with_energy_and_state_cells_on() {
+    fn energy_and_state_cells_move_the_debt_through_fiscal_flows() {
         use crate::energy_policy::{EnergyPolicy, EnergyWedges};
-        use crate::sfc::{BONDS, GOVERNMENT};
         let base = world();
         let (nc, n_ent) = (base.inputs().n_countries(), base.inputs().n_enterprises());
         let unit = MINOR_PER_UNIT as i128 / 20;
@@ -5414,16 +5432,8 @@ mod tests {
             while sim.tick() < 14 {
                 sim.step().unwrap_or_else(|v| panic!("{v}"));
                 let w = sim.world();
-                let g = w.fiscal.as_ref().unwrap();
-                for ((f, sheet), &a) in g
-                    .fiscal
-                    .iter()
-                    .zip(&g.sheets)
-                    .zip(&w.layout.accounts.government)
-                {
-                    assert_eq!(w.ledger.money_wide(a), -f.debt, "tick {}", sim.tick());
-                    assert_eq!(sheet.positions[BONDS][GOVERNMENT], -f.debt);
-                    out.push(f.debt);
+                for &a in &w.layout.accounts.government {
+                    out.push(-w.ledger.money_wide(a));
                 }
             }
             out
@@ -6576,10 +6586,9 @@ mod tests {
     /// #911: every accounting identity `end_tick` checks names its own violation when one is
     /// planted on a world that passes: persons beyond births less deaths, income the journal
     /// did not credit, money moved between currencies without the financiers, and a government
-    /// account off minus its debt or a balance sheet whose rows do not close.
+    /// account moved by a flow that is not fiscal.
     #[test]
     fn end_tick_catches_planted_accounting_violations() {
-        use crate::sfc::{BONDS, GOVERNMENT};
         let fresh = world();
         fresh.end_tick(0).unwrap();
         let mut w = fresh.clone();
@@ -6601,16 +6610,9 @@ mod tests {
 
         let fiscal = fresh.with_fiscal(government(nc));
         fiscal.end_tick(0).unwrap();
-        let mut w = fiscal.clone();
+        let mut w = fiscal;
         let (gov, m) = (w.layout.accounts.government[0], w.layout.accounts.mint);
         w.ledger.transfer(TRADE, m, gov, 1);
-        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
-        let mut w = fiscal.clone();
-        let g = w.fiscal.as_mut().unwrap();
-        g.fiscal[0].debt += 1;
-        assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
-        let mut w = fiscal;
-        w.fiscal.as_mut().unwrap().sheets[0].positions[BONDS][GOVERNMENT] -= 1;
         assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
     }
 }
