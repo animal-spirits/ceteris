@@ -46,22 +46,24 @@ view draws them. Re-estimate when a date is more than a week off.
 4. File every new issue with a priority label (P2 unless the work says otherwise).
 5. Priorities change only on Antonio's word, his own or relayed with his message. Record it in a
    comment on the issue with the date.
-6. Don't start audit sweeps, gap hunts or research-radar filing to fill idle time. File new
-   issues only for real bugs of medium severity or higher found while working.
+6. Don't start audit sweeps, gap hunts or research-radar filing to fill idle time. While
+   working, file a bug issue only for a real bug of medium severity or higher. File every
+   decision, to-do or follow-up found while working, as CLAUDE.md requires.
 
 The queue files kept outside the repository until 2026-12-11 are history; this page replaces them.
 
 ## Next item
 
 Prints the first five Ready issues in queue order: P0s, then by milestone, priority (no label
-counts as P2) and number.
+counts as P2) and number. Issues that block main CI have no label of their own, so check main's
+CI first: if it is red, fixing it comes before anything listed.
 
 ```
 gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:animal-spirits/ceteris is:issue is:open \
 -label:status:in-progress" \
   --jq '.items[] | select(all(.labels[].name; startswith("blocked:") | not))
-    | ([.labels[].name | select(startswith("priority:P")) | ltrimstr("priority:P")
-      | tonumber? | select(. <= 3)] | min // 2) as $p
-    | "\(if $p == 0 then 0 else 1 end)\t\(.milestone.number // 999)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
+    | ([.labels[].name | select(IN("priority:P0", "priority:P1", "priority:P2", "priority:P3"))
+      | ltrimstr("priority:P") | tonumber] | min // 2) as $p
+    | "\(if $p == 0 then 0 else 1 end)\t\(if .milestone.state == "open" then .milestone.number else 999 end)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
   sort -n -k1,1 -k2,2 -k3,3 -k4,4 | head -5 | cut -f5-
 ```
