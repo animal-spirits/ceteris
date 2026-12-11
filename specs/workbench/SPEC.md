@@ -190,7 +190,8 @@ after the gate (0323).
 First estimates at 1,800 ticks; Branch G replaces them with measurements and the flatness report
 checks them. A bound is a cap that errors, never silent truncation. The edit log and branch
 tree caps are `MAX_EDITS_PER_BRANCH` and `MAX_BRANCHES` in `ceteris-run::scenario`, checked by
-`validate`, `add_edit` and `fork` (G3).
+`validate`, `add_edit` and `fork` (G3). The branch tree also has a floor: `validate` refuses a
+scenario with no branch (`NoBranch`), since every run, view and fork starts from one.
 
 | Table | Bound | Rule | Size at 2150 |
 |---|---|---|---|
