@@ -3075,3 +3075,18 @@ sections = "17.1"
 rows = "0636"
 topic = "[In the epsilon class fit the nu search settles where it stands when no step can be taken (a singular share Jacobian or no reducing halving) and every share is within MET_REL of its target (#973)](../rfcs/0459-targets-met-on-the-share-floor.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "RRRR"
+topic = "[S12 stays off and the one-year level is filed against P01: at instant adjustment the model's own run of BLP-N's projection reads 7.835 at one year and at ten on the full pack (main 2b546b1, 2026-12-06), the level is theta's, not P53's, and P01 keeps its tariff-based sources (Caliendo and Parro 2015; ADRs 0022, 0503 to 0505), which BLP-N's long run of 1.75 to 2.25 lies below; a change to P01 is a calibration RFC weighed against the gates theta enters (Boehm, Levchenko and Pandalai-Nayar 2023) (#1140)](../rfcs/NNNN-s12-off-record.md)"
+sections = "15.7, 17.1"
+
+[[entry]]
+rows = "SSSS"
+topic = "[17.2 lists S12, sourcing inertia (ADRs 0027, 0633, 0634): off by default under ADR 0590, rho = 1 for every class; on in the lab at P53's rate (#1140)](../rfcs/NNNN-s12-off-record.md)"
+sections = "17.2"
+
+[[entry]]
+rows = "TTTT"
+topic = "[P53's value is rho = 1, instant adjustment, while S12 is off; its prior half-life is 12 to 48 months, and the full pack's fit becomes the value only when ADR 0590's test passes (#1140)](../rfcs/NNNN-s12-off-record.md)"
+sections = "17.1"
