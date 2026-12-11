@@ -87,6 +87,13 @@ home_share = "mean"
 absorption = "sum"
 icio = "any"
 
+# Rest of world's currency (ADR 0525): a currency of its own, open from before 2000.
+[rules.econ_currencies]
+country = "key"
+currency = "const:ROW"
+from = "const:"
+to = "const:"
+
 # Rest of world's pseudo-province (RFC 0356, ADR 0377): one row combining the dropped provinces,
 # placed at their value-added weighted centroid (lon and lat are overwritten there).
 [rules.provinces]

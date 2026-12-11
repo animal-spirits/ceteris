@@ -4,6 +4,11 @@
 //! not landed are unknown. `section.re_storage`, the rational-expectations storage switch, is
 //! built with the world, whose block limits are calibrated under it (RFC 0419 D7): a world
 //! from inputs calibrated under it has it on, and on any other world it is refused.
+//!
+//! `section.currencies` opens the currency layer from the pack's `econ_currencies` table, the
+//! currency each country holds on 2000-01-01 (ADRs 0525 to 0527); without the table it is
+//! refused by name. `section.fx` switches on the exchange-rate rule with [`FX_GAMMA`] and
+//! [`FX_HALF_LIFE`] and is refused unless `section.currencies` is on.
 
 use crate::edit::EditError;
 use crate::monetary::{Policy, Rule};
@@ -35,6 +40,42 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             Ok(())
         }
+        "currencies" => {
+            if on && w.currencies.is_none() {
+                let of_country = match &w.inputs().currencies {
+                    Some(c) => c.of_country.clone(),
+                    None => {
+                        return Err(EditError::NoTable {
+                            target: target.to_string(),
+                            table: "econ_currencies".into(),
+                        });
+                    }
+                };
+                w.open_currencies(of_country);
+            }
+            Ok(())
+        }
+        "fx" => {
+            if !on {
+                return Ok(());
+            }
+            match &w.currencies {
+                None => Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                }),
+                Some(c) if c.fx.is_some() => Ok(()),
+                Some(_) => w.open_fx(FX_GAMMA, FX_HALF_LIFE).map_err(|c| {
+                    let codes = w.inputs().currencies.as_ref().map(|m| &m.codes);
+                    EditError::NoOutput {
+                        target: target.to_string(),
+                        currency: codes
+                            .and_then(|m| m.get(c as usize).cloned())
+                            .unwrap_or_else(|| c.to_string()),
+                    }
+                }),
+            }
+        }
         RE_STORAGE => match (on, w.trade().re_storage.is_some()) {
             (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
             _ => Ok(()),
@@ -42,6 +83,13 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         _ => Err(unknown()),
     }
 }
+
+/// P184, the exchange rate's response to a currency's net external position, in units of its
+/// base annual output (Section 17; `specs/money/SPEC.md`).
+pub const FX_GAMMA: f64 = 1.0;
+
+/// P185, the half-life in months of the anchoring expectation m_c (Section 17).
+pub const FX_HALF_LIFE: f64 = 12.0;
 
 /// The name of the storage switch's section (RFC 0419).
 pub const RE_STORAGE: &str = "re_storage";
@@ -99,5 +147,60 @@ mod tests {
         let mut w = sim.world().clone();
         switch(&mut w, "section.monetary", 1.0).unwrap();
         assert_eq!(w.monetary.as_ref(), Some(&after));
+    }
+
+    fn with_table(of_country: Vec<u32>) -> EconWorld {
+        let mut inputs = small_world();
+        let n = 1 + of_country.iter().copied().max().unwrap_or(0);
+        inputs.currencies = Some(crate::inputs::CurrencyMap {
+            codes: (0..n).map(|c| format!("C{c}")).collect(),
+            of_country,
+        });
+        EconWorld::new(
+            Arc::new(inputs),
+            EconParams::default(),
+            TradeParams::default(),
+        )
+    }
+
+    /// Without the pack table the layer is refused by name, and `fx` is refused before it.
+    #[test]
+    fn currencies_need_the_table_and_fx_needs_currencies() {
+        let mut w = world();
+        assert_eq!(
+            switch(&mut w, "section.currencies", 1.0),
+            Err(EditError::NoTable {
+                target: "section.currencies".into(),
+                table: "econ_currencies".into(),
+            })
+        );
+        let mut w = with_table(vec![0, 0, 1, 2]);
+        assert_eq!(
+            switch(&mut w, "section.fx", 1.0),
+            Err(EditError::NeedsSection {
+                target: "section.fx".into(),
+                needs: "section.currencies".into(),
+            })
+        );
+        assert!(w.currencies.is_none());
+    }
+
+    /// The switch builds the same layer as the builder from the table's map, and `fx` the same
+    /// rule as the builder with P184 and P185; switching either again changes nothing.
+    #[test]
+    fn the_switches_build_what_the_builders_build() {
+        let map = vec![0, 0, 1, 2];
+        let mut w = with_table(map.clone());
+        switch(&mut w, "section.currencies", 1.0).unwrap();
+        switch(&mut w, "section.fx", 1.0).unwrap();
+        let built = with_table(map)
+            .with_currencies(vec![0, 0, 1, 2])
+            .with_fx(FX_GAMMA, FX_HALF_LIFE);
+        assert_eq!(w.currencies, built.currencies);
+        assert_eq!(w.digest(), built.digest());
+        let before = w.digest();
+        switch(&mut w, "section.currencies", 1.0).unwrap();
+        switch(&mut w, "section.fx", 1.0).unwrap();
+        assert_eq!(w.digest(), before);
     }
 }

@@ -35,6 +35,27 @@ pub enum EditError {
     /// A section whose calibration is computed under it (RFC 0419 D7) on inputs calibrated
     /// without it.
     NotCalibratedUnder(String),
+    /// A section built from a pack table the inputs do not have (RFC 0373, ADR 0418).
+    NoTable {
+        /// The edit's target.
+        target: String,
+        /// The missing table's name.
+        table: String,
+    },
+    /// A section switched on before the section it needs (ADR 0527).
+    NeedsSection {
+        /// The edit's target.
+        target: String,
+        /// The target of the section it needs.
+        needs: String,
+    },
+    /// `section.fx` with a currency whose countries have no value added, which has no Y_c(0).
+    NoOutput {
+        /// The edit's target.
+        target: String,
+        /// The currency's ISO 4217 code.
+        currency: String,
+    },
 }
 
 impl fmt::Display for EditError {
@@ -54,6 +75,18 @@ impl fmt::Display for EditError {
             Self::MulNotSupported(t) => write!(f, "edit: `{t}` does not take a multiply edit"),
             Self::NotCalibratedUnder(t) => {
                 write!(f, "edit: `{t}` needs inputs calibrated under it")
+            }
+            Self::NoTable { target, table } => {
+                write!(f, "edit: `{target}` needs the pack table `{table}`")
+            }
+            Self::NeedsSection { target, needs } => {
+                write!(f, "edit: `{target}` needs `{needs}` on first")
+            }
+            Self::NoOutput { target, currency } => {
+                write!(
+                    f,
+                    "edit: `{target}`: currency {currency} has no value added"
+                )
             }
         }
     }
