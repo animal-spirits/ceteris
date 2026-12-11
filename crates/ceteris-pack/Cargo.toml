@@ -13,7 +13,8 @@ workspace = true
 [dependencies]
 arrow-array = "60.0.0"
 arrow-cast = "60.0.0"
-arrow-ipc = { version = "60.0.0", features = ["zstd"] }
+# Arrow IPC 60.2 bounds the initial reservation for compressed buffers.
+arrow-ipc = { version = "60.2.0", features = ["zstd"] }
 arrow-schema = "60.0.0"
 arrow-select = "60.0.0"
 calamine = "0.39.0"

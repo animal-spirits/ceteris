@@ -110,8 +110,12 @@ with a SHA-256 digest of their floats.
   tangents of its formula (`Real::with_value`). The chain's fills are those of the values. Their
   tangents come from the implicit function theorem on the pieces at the fills
   (`local::fill_tangents`): each fill strictly between 0 and 1 is tight (its users' uncovered
-  need equals the output left for it, within `local::TIGHT`), and a singular Jacobian holds
-  the fills. A gradient run refuses a fill that stops above its balance (#854). A wage bill's
+  need equals the output left for it, within `local::TIGHT`). A fill that stops above its
+  balance, where an earlier step left it, and a tight set whose Jacobian is singular take
+  their tangents from the passes that set the fills instead: the chain replays them, each
+  step's root by the implicit function theorem at that step, each fixed point (a jump to a
+  limit, a settle, the capped outputs) jointly, and each jump ahead as its cycle's affine map
+  raised to the jump's cycles (#854). A wage bill's
   split among pops carries tangents in proportion to effective labour. The price index
   refresh, E3 demand and its credit scaling, T2 sourcing, T3 clearing, T2b dispatch with the
   sales payout, and E4 distribution are generic: each good's or province's task records its

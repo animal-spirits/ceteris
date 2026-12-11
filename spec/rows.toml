@@ -3127,6 +3127,16 @@ topic = "[In the epsilon class fit a model distance coefficient that is not iden
 sections = "17.1"
 
 [[entry]]
+rows = "0647"
+topic = "[A country's joint forecast of GDP growth, inflation and unemployment, all in percent, is scored by the energy score and the variogram score side by side: the first sees location, the second dependence, which neither sees alone (Scheuerer and Hamill 2015; Pic et al. 2025); a joint forecast of variables on different scales waits for an RFC (#1108)](../rfcs/0463-joint-forecast-scores.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0648"
+topic = "[The energy score is the fair ensemble estimator, Euclidean norm, exponent 1 (the fair CRPS in one dimension, Ferro 2014); the variogram score has order 0.5, the ensemble mean of each pair's difference, every ordered pair, unit weights; members are sorted before summing (`ceteris_score::metrics`, #1108)](../rfcs/0463-joint-forecast-scores.md)"
+sections = "15.4"
+
+[[entry]]
 rows = "0649"
 topic = "[NPE observations are checked by the biased squared MMD (Gaussian kernel, lower-median bandwidth) against 1000 null draws with a simulation in the observation's place, at most 1000 simulations per statistic, one null per trained network (#1103)](../rfcs/0464-npe-misspecification-check.md)"
 sections = "15.2"
@@ -3140,3 +3150,13 @@ sections = "15.2"
 rows = "0651"
 topic = "[The NPE misspecification check flags p below 0.05, a constant; a flagged observation gets no posterior from sample_checked (#1103)](../rfcs/0464-npe-misspecification-check.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0652"
+topic = "[ADR 0272 D4's held-out ablation is read by the sum of squared class z with the pooled RFC 0350 band required, not by the count of classes within: epsilon stays on when the fit beats epsilon 0 on that sum (#703)](../rfcs/0369-class-distance-elasticity.md)"
+sections = "17.1"
+
+[[entry]]
+rows = "0653"
+topic = "[Class 4's (fuels) held-out H2 gap is the exempt known miss of P179: its ICIO share holds s_4 at the share root, and the gap traces to the missing near-pair cost structure (distance cost on domestic legs, or a pipeline and overland mode for fuels), kernel work with its own data and spike; pinned (#703)](../rfcs/0369-class-distance-elasticity.md)"
+sections = "17.1"

@@ -361,7 +361,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0366 | [Build design for the ADR 0228 external-balance closure in P5a](0366-adr-0228-build-design.md) | accepted | ADR 0403 to 0407 |
 | 0367 | [Anchor the ADR 0228 rate expectation to relative purchasing power](0367-ppp-anchor-for-the-rate-rule.md) | accepted | ADR 0413 |
 | 0368 | [Accept the E3 gap for P5a and defer the currency closure to P5b](0368-defer-the-currency-closure-to-p5b.md) | accepted | ADR 0414 |
-| 0369 | [Per-class distance elasticity for the held-out H2 misses](0369-class-distance-elasticity.md) | proposed | ADR 0415 |
+| 0369 | [Per-class distance elasticity for the held-out H2 misses](0369-class-distance-elasticity.md) | accepted | ADR 0415, ADR 0652, ADR 0653 |
 | 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | accepted | ADR 0549, ADR 0550, ADR 0551 |
 | 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | accepted | ADR 0543, ADR 0544 |
 | 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | proposed | ADR 0416 |
@@ -449,6 +449,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0460 | [S12 stays off, and the one-year level is filed against theta](0460-s12-off-record.md) | accepted | ADR 0637, ADR 0638, ADR 0639 |
 | 0461 | [The energy wedge on one destination basis](0461-energy-wedge-destination-basis.md) | accepted | ADR 0640, ADR 0641, ADR 0642, ADR 0643 |
 | 0462 | [A class distance coefficient the flows do not identify is named, not matched](0462-unidentified-distance-coefficients.md) | accepted | ADR 0644, ADR 0645, ADR 0646 |
+| 0463 | [Scoring a joint forecast: the energy and variogram scores](0463-joint-forecast-scores.md) | accepted | ADR 0647, ADR 0648 |
 | 0464 | [Checking an observation against the simulations before trusting NPE](0464-npe-misspecification-check.md) | accepted | ADR 0649, ADR 0650, ADR 0651 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

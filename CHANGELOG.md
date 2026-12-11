@@ -6,13 +6,42 @@
 
 - `ceteris_calibrate::inference::mmd` tests whether summaries lie outside what the model produces, by the maximum mean discrepancy against simulated summaries (Schmitt et al. 2023, as the `sbi` package ships it). `Npe::null` builds the null once from the training summaries, noise included; `Npe::check` returns the p-value, flagged below `mmd::LEVEL` = 0.05; `Npe::sample_checked` refuses to draw for flagged summaries. On the toy, 8 of 200 observations from the model and all five points it cannot produce are flagged.
 
+### Added: energy and variogram scores for joint forecasts (RFC 0463, ADRs 0647, 0648, #1108)
+
+- `ceteris_score::metrics::energy_score` (fair ensemble estimator, the CRPS in one dimension) and `variogram_score` (order `VARIOGRAM_ORDER` = 0.5, caller's weights) score a joint forecast of several variables on one scale, such as a country's GDP growth, inflation and unemployment (spec 15.4). They are read side by side: the energy score sees location and barely dependence, the variogram score dependence and not a bias shared by every variable. Both are independent of member order.
+
+### Fixed: the D3 table voids moments on an unsettled base, and the campaign never writes into the run's pack (#588)
+
+- `scripts/pack_validation_compare.py` reads each run's `base scorable` line. A benchmark moment of a run whose base was not stationary, or did not print its stationarity, does not validate; its values stay in the table, as the flagship plan voids such a run.
+- x10 survival is scored at RFC 0350's 1,500 ticks. The benchmark runs 1,200, so a run that ends short of the horizon is unmeasured, not validated. A panic or an error still counts as a failure.
+- Counts (ACR wrong sign, x10 ticks) are held to band and sign agreement only: RFC 0353 asks the ranking of continuous moments.
+- `scripts/pack_validation.sh` copies the physical run pack (`pwd -P`) and refuses a symlinked copy, as `scripts/flagship.sh` does, so removing stale distance tables cannot touch the run.
+
+### Added: small-pack goldens (RFC 0353 item 3, ADR 0372, #589)
+
+- `tests/golden/pack-ci-state.txt` holds the state hash at every snapshot of a 120-tick frictionless run of the CI pack, calibrated as `scripts/pack-ci.sh` calibrates it (`--no-epsilon-fit`). They are a set of their own, apart from the full pack's goldens. `scripts/pack-ci.sh` checks them last in its bench part, report-only like the rest of the job until the window ends (#1237).
+- `crates/ceteris-calibrate/tests/pack_ci_golden.rs` skips when `CETERIS_PACK` is unset or its source tables differ from `tests/golden/pack-ci.txt`. A move is a reviewed re-bless: `CETERIS_BLESS=1 CETERIS_PACK=<calibrated CI pack> cargo test --release -p ceteris-calibrate --test pack_ci_golden`. The hashes are the same at 1 and 4 threads.
+
+### Added: `scripts/pack_validation.sh`, the RFC 0353 D3 campaign of the small pack against the full pack (#588)
+
+- `scripts/pack_validation.sh RUN OUT` calibrates the full pack (from a flagship run) and the small pack (`tests/fixtures/pack-ci`) with the run's fit, then runs the export, H2 and benchmark on the six D3 settings: price anchor `off`, `e1`, `e3`, `P_NU` (`--no-border-fit`), `P_ST` (`--storage`) and epsilon off (`--no-epsilon-fit`, ADR 0272), each scored by `flagship_score.sh`. It runs detached; `status OUT` prints progress or the result.
+- `python3 scripts/pack_validation_compare.py OUT` prints the pre-registered D3 table: per moment, whether the RFC 0350 verdicts agree in every setting, whether the small pack ranks the six settings as the full pack does (Spearman 1.0), whether any sign differs, and the largest small-minus-full gap of each validated moment (ADR 0372). The campaign needs the data cache, so it runs owner-side.
+
+### Decided: the held-out H2 record is read by squared class z, and class 4 is the exempt miss (RFC 0369, ADRs 0652, 0653, #703)
+
+- RFC 0369 is accepted. ADR 0272 D4's held-out ablation is read by the sum of squared class z with the pooled RFC 0350 band required (ADR 0652). Class 4's (fuels) gap is the exempt known miss of P179, held at its share root (ADR 0653). At the per-class fit 5dcc661, which the flagship rescore of run-20261202T185252Z used, classes 0 to 3 are within 2 s.e. and class 4 is outside; `per_class_fit_held_out_record_is_the_recorded_one` pins that record.
+
+### Fixed: a gradient run carries a chain fill frozen above its balance (#854)
+
+- Where a fill of the same-tick chain stops between 0 and 1 with output to spare, or the tight fills' Jacobian is singular, `local::fill_tangents` replays the passes that set the fills and carries the tangents through them: each step's root by the implicit function theorem at that step, each fixed point jointly, and each jump ahead as its cycle's affine map raised to the jump's cycles. It no longer panics there. The two-good case in `local::tests` and 3,000 random provinces (`fill_tangents_match_central_differences_on_random_provinces`) match central differences away from kinks. Fills and goldens are unchanged.
+
 ### Fixed: a class distance coefficient the flows do not identify is named, not matched (RFC 0462, ADRs 0644 to 0646, #1211)
 
-- The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the country effects above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified keeps the trial's s_c and is named in the progress (ADR 0645); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
+- The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the exporter and importer effects and contiguity, relative to its norm about its mean, above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified, a class with no international flow among them, keeps the trial's s_c, is named in the progress and gets no held-out check (ADR 0645, #1224); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
 
 ### Changed: under S24 local inputs bind by their weights in the same-tick chain (ADR 0579, #1024)
 
-- Under S24 the local chain holds each user's level floor s' = 1 - phi (1 - s) beside its stock floor s: s' sets the user's output and its deficits through its other inputs, s its own draw, which is min(coef Y, b + F (coef cap - b)^+). A user short of a partly binding local input (construction and services for most users) runs on and uses it down to what its stock and fill give, as a traded input does under ADR 0578. The Leontief invariant reads min(coef Y, available) for local inputs under S24 too. Where output is left past every user's uncovered need, each user draws at most its bound b + F (coef cap - b)^+ less what it cannot cover, and the rest stays with the producer.
+- Under S24 the local chain holds each user's level floor s' = 1 - phi (1 - s) beside its stock floor s: s' sets the user's output and its deficits through its other inputs, s its own draw, which is min(coef Y, b + F (coef cap - b)^+). A user short of a partly binding local input (construction and services for most users) runs on and uses it down to what its stock and fill give, as a traded input does under ADR 0578. The Leontief invariant reads min(coef Y, available) for local inputs under S24 too. Where output is left past every user's uncovered need, each user draws its uncovered need and then at most the rest of its bound b + F (coef cap - b)^+, so its whole draw stays within the bound, and the rest stays with the producer.
 - With every phi 1, and with S24 off, the chain is the Leontief one bit for bit (`weights_of_one_leave_the_chain_as_under_leontief`); goldens unchanged. `local::Province::new`, `with_holdings` and `chain` take whether inputs are critical; `Province::with_phi` sets the weights.
 
 ### Changed: the energy wedge acts on one destination basis (RFC 0461, ADRs 0640 to 0643, #631)

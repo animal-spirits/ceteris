@@ -1,109 +1,95 @@
 # Ceteris Paribus
 
-A deterministic, forkable, agent-based world simulator starting on 1 January 2000 and
-running open-ended. The economic core is a province-level production-and-trade model; the
-app is a native desktop map. Any state variable or parameter can be edited before a run
-or at any tick. The design is in [spec/](spec/README.md); decisions are rows in
-[spec/rows.toml](spec/rows.toml) with proposals in [rfcs/](rfcs/README.md).
+Ceteris Paribus is a simulation of the world economy that starts on 1 January 2000. You fork history at any
+month, change something, such as a tariff, and compare the branch with the history it left, over many seeded
+runs. Every province prices every good, and firms and households trade through markets with stocks and delays,
+so an effect spreads through prices, wages and trade routes instead of appearing at once.
+
+The project exists to make "what if" questions about the world economy testable. A run is deterministic: the
+same scenario file, engine build and data pack give the same state hashes on every machine and at any thread
+count, so anyone can rerun a result and check it. The model starts from 2000 data. The plan is to estimate its
+behaviour on 2000 to 2010 and test it against what actually happened from 2011 to 2024.
+
+<!-- Screenshot placeholder: add a capture of the map in an economy mode with the Difference view on. No
+     screenshot exists in the repository yet. -->
+
+## What is in it
+
+- **The world in 2000:** 4,594 provinces at 2000 borders, with geography, population, input-output tables,
+  trade and prices built from public sources that each user downloads.
+- **The economy:** production, labour, demand and trade between provinces every month. Accounting identities
+  are checked at every tick, and a run that breaks one halts.
+- **The workbench:** branches, edits at any tick, and comparisons of a branch with its parent over many runs
+  that share their random draws, shown as difference maps and fan charts.
+- **The app:** a native desktop map, written in Rust with Slint and wgpu. A command line, `ceteris`, runs
+  the same scenario files.
 
 ## Status
 
-Pre-P3. P0 (foundations), P1 (world and map), P2 (economic core) and the native app shell
-are done; the pre-P3 audit is in progress, with the C6 recalibration and the C7 benchmark
-rerun still to pass before P3. The order of phases is in Section 21 of the design.
+Ceteris Paribus is in active development and has no release yet. Work is organised in phases, and the
+[milestones page](https://github.com/animal-spirits/ceteris/milestones) shows live progress.
 
-- Rust only: the data pipeline, reference model and calibration are crates driven by the
-  `ceteris` CLI (ADR 0113). No Python or web code remains.
-- App (ADRs 0011, 0088): `app/` is Slint panels over a wgpu globe, running the economy on a
-  sim thread. Tauri and the web map are gone.
-- World: 4,796 provinces at 2000 borders and 53,084 counties, built into a pack from pinned
-  sources; each user fetches the source data themselves.
-- Determinism: golden hashes across runs, thread counts and snapshot replay.
-- CI: GitHub Actions on a self-hosted macOS runner. A nightly full-pack gate runs there
-  ([docs/pack-runner.md](docs/pack-runner.md)). Pack-dependent goldens move with each
-  pack rebuild and re-bless.
+| Phase | What it delivers | State |
+|---|---|---|
+| P0 to P2 | Foundations, the world and map, the economic core, the native app shell | Done |
+| Pre-P3 | Audit and recalibration before the workbench | Finishing |
+| P3 | The counterfactual workbench: branches, interventions, ensembles, comparisons | In progress |
+| P4 | Population: demography, education, migration | Next |
+| P5a, P5b | Money and fiscal policy; banks, debt and capital flows | Later |
+| P8 | Growth and energy | Later |
+| P9 | Calibration and a hindcast of 2011 to 2024 | In progress |
+| R | Release 1.0: a calibrated, validated economic world | Later |
 
-Source licences are in `crates/ceteris-pack/config/sources.toml` (ADRs 0005, 0050).
+Politics, diplomacy and war come after 1.0.
 
-## Layout
+## Quick start
 
-```
-spec/           the design, one file per section; rows.toml decision registry
-specs/          module specs (SPEC.md) and plans (PLAN.md); DESIGN.md is a frozen stub
-rfcs/           proposals and their decisions, incl. the former ADRs 0001-0281
-docs/research/  research index
-tools/rows/     registry check (cargo run -p ceteris-rows -- check)
-crates/
-  ceteris-core/ entity IDs, scheduler, Philox RNG, ledger, event log, snapshots,
-                deterministic reductions, and the P0 toy world
-  ceteris-geo/  pack loading, transport graph, least-cost paths and their cache
-  ceteris-trade/, ceteris-econ/
-                province markets and trade kernel; production, labour, demand and
-                the monthly economic tick
-  ceteris-pack/ fetch, licence manifest check, source readers, the pack build and the
-                table comparison; config/ holds the pack configuration: pinned sources,
-                licence manifest, 2000 borders, chokepoints
-  ceteris-geos-coverage/
-                GEOS coverage simplification for the owner-side map build
-  ceteris-reference/, ceteris-calibrate/
-                independent reference model; steady-state calibration and gravity
-  ceteris-score/ the held-out scorer: the one library reader of validation sources and
-                the scoring metrics (CRPS, coverage, PIT, T0 checks)
-  ceteris-cli/  the `ceteris` binary: export, run, pack, reference, calibrate
-app/            native desktop app (Slint, wgpu), its own cargo workspace
-tests/golden/   stored hashes of golden scenarios
-scripts/        clippy bans check, nightly pack gate
-```
+These steps are for macOS with Homebrew, where the project is developed. You need Rust (the version is
+pinned in `rust-toolchain.toml`).
 
-Further crates arrive in the phases that need them (Section 19.3).
-
-## Develop
-
-Build the world pack first. It needs [tippecanoe](https://github.com/felt/tippecanoe)
-and GEOS 3.15 (`brew install tippecanoe geos`), downloads about 920 MB of pinned sources
-into `data/cache/` once, then builds `data/packs/2000/` in about 2.5 minutes:
-
-```
-cargo run --release --features ceteris-cli/geos --bin ceteris -- pack build
-```
-
-The goldens pin this build together with its calibration tables, written by
-`cargo run --release --bin ceteris -- calibrate --pack data/packs/2000 --out DIR` and copied
-into the pack (ADR 0113, step 4f).
-
-Then:
-
-```
+```sh
+git clone https://github.com/animal-spirits/ceteris && cd ceteris
 cargo test --workspace
+```
+
+Tests that need the data pack skip until you build it. The pack build needs tippecanoe and GEOS 3.15,
+downloads about 920 MB of pinned sources into `data/cache/` once, then takes a few minutes:
+
+```sh
+brew install tippecanoe geos
+cargo run --release --features ceteris-cli/geos --bin ceteris -- pack build
 cd app && cargo run --release
 ```
 
-The app reads `data/packs/2000` unless `CETERIS_PACK` names another pack. To benchmark the
-map (frame times over a camera flight, and the cost of recolouring every county), run
-`CETERIS_BENCH=1 cargo run --release` in `app/`. Results print and the app exits. The display
-must be awake: a sleeping display stops vsync.
+The user guide uses the `ceteris` command directly. To put it on your `PATH`, run
+`cargo install --path crates/ceteris-cli --features geos` from the repository root.
 
-Other entry points: `cargo run --release -p ceteris-geo --example costs -- NLD-3485 CHN-1819`
-prints least costs from a province; `cargo bench -p ceteris-core -p ceteris-geo` runs the
-benchmarks; `ceteris pack check-sources --profile research|release` validates the licence manifest.
-Tests that need the pack skip when it has not been built, as in CI.
+The [user guide](docs/book/src/SUMMARY.md) walks through your first fork, comparing branches and exporting
+results. The design itself is in [spec/](spec/README.md).
 
-Golden hashes change only deliberately: `CETERIS_BLESS=1 cargo test --test golden`, or
-`CETERIS_BLESS=1 cargo test -p ceteris-pack --test build --test econ_build` for the pack's
-digests, then explain why in the commit.
+## How to help
 
-The rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md) and Section 21.2
-of the design: spec first, tests before implementation, one system per task, golden runs,
-no silent tuning, decisions recorded as RFCs and rows, performance gates. Rust is pinned in
-`rust-toolchain.toml`; checks are `cargo fmt --all --check`, `cargo clippy --workspace
---all-targets -- -D warnings`, `scripts/check_clippy_bans.sh` and `cargo test --workspace`,
-and the same in `app/`.
+Bug reports and questions are welcome. If a run halts, the app writes a bundle that `ceteris replay`
+reproduces; attaching it to an [issue](https://github.com/animal-spirits/ceteris/issues/new) is the fastest way
+to get a problem fixed. Economists can help by checking the model against the literature and the data:
+calibration targets, elasticities and data sources are all written down in the spec and open to challenge.
+
+For code, issues labelled
+[good first issue](https://github.com/animal-spirits/ceteris/labels/good%20first%20issue) and
+[help wanted](https://github.com/animal-spirits/ceteris/labels/help%20wanted) are the place to start. The
+[developer guide](docs/book/src/SUMMARY.md) covers building, testing, the data pack, the determinism rules
+every change follows and how design decisions are made. Much of the code is written by coding agents working
+from the spec, and the same rules apply to everyone: spec first, tests with the change, and results that stay
+bit-identical across runs. Pull requests from outside contributors need the [CLA](CLA.md), agreed by writing
+one sentence in the pull request; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
+
+Maintainer detail (decision references, the repository layout, golden hashes, benchmarks) is in
+[docs/maintainers.md](docs/maintainers.md).
 
 ## Licence
 
-Open source and non-commercial (owner ruling 28 October 2026, superseding the closed-source
-fallback of ADR 0005). Code is licensed under the GNU Affero General Public License v3.0 or
-later ([LICENSE](LICENSE)); commercial licences are available from the copyright holder (ADR 0346).
-Contributions require the [CLA](CLA.md) (ADR 0348, [CONTRIBUTING.md](CONTRIBUTING.md)). Data is never bundled
-when its source bars redistribution; each user's pipeline downloads it under the source's
-own licence.
+The code is licensed under the GNU Affero General Public License v3.0 or later ([LICENSE](LICENSE)).
+Commercial licences are available from the copyright holder. The data is never bundled where its source bars
+redistribution: each user's pipeline downloads it under the source's own licence, listed in
+[sources.toml](crates/ceteris-pack/config/sources.toml). Please read the [Code of Conduct](CODE_OF_CONDUCT.md),
+and report security problems as [SECURITY.md](SECURITY.md) describes.

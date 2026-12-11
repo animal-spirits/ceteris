@@ -19,25 +19,51 @@ permissions:
   contents: read
 
 jobs:
-  # Every PR gets a `rust` status so it can be a required check. A PR that changes only docs,
-  # spec, RFCs or research skips `rust`, which GitHub counts as passing. If `changes` fails,
+  # Every PR and merge group gets a `rust` status so it can be a required check. A change that
+  # touches only docs skips `rust`, which GitHub counts as passing (#1233). If `changes` fails,
   # `rust` runs.
   changes:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.scope.outputs.code }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - id: scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          # A merge group's head holds the entries queued ahead of it, so base...head is the whole group.
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+        # Docs: rfcs/, specs/, docs/, research/, reports/ and top-level Markdown. spec/ is code:
+        # ceteris-pedia's tests build pages from every spec file. A doc that Rust names outside a
+        # comment (docs/odd.md, rfcs/0023) is code; tools/rows is left out, since `rows` always runs.
+        # Top-level files are not looked up: no code reads one, and their bare names match other files.
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qvE '^(rfcs|spec|specs|docs|research)/|\.md$'; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            range="$MQ_BASE...$MQ_HEAD"
           else
-            echo "code=false" >> "$GITHUB_OUTPUT"
+            range="$PR_BASE...$PR_HEAD"
           fi
+          files="$(git diff --name-only --no-renames "$range")"
+          code=false
+          while IFS= read -r f; do
+            if ! grep -qE '^(rfcs|specs|docs|research|reports)/|^[^/]+\.md$' <<< "$f"; then
+              code=true; break
+            fi
+            [ "${f#*/}" = "$f" ] && continue
+            # git grep exits 1 for no match; any other failure fails this job, so the heavy jobs run.
+            rc=0; refs="$(git grep -nF -e "$f" -- crates app tests tools ':!tools/rows')" || rc=$?
+            [ "$rc" -le 1 ] || exit "$rc"
+            if [ -n "$refs" ] && grep -qvE '^[^:]+:[0-9]+:[[:space:]]*(//|#)' <<< "$refs"; then
+              echo "$f is read by code:"; echo "$refs"
+              code=true; break
+            fi
+          done <<< "$files"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
   # Every job here runs on GitHub-hosted runners. Jobs for the owner's Mac are in mac.yml, so a
   # busy or offline Mac never holds this workflow's concurrency group (#922).

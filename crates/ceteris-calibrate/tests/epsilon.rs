@@ -933,6 +933,38 @@ fn d5e2_held_out_class_gaps_are_the_recorded_ones() {
     assert!(fit.scale[3] < 1.0 && fit.scale[4] < 1.0, "{:?}", fit.scale);
 }
 
+/// The held-out record of the per-class fit 5dcc661 (ADR 0415, #703), which the flagship
+/// rescore of run-20261202T185252Z used: classes 0 to 3 within 2 s.e. of the data's class
+/// coefficients, class 0 at s_c above 1 and class 1 below it, classes 2 and 3 at 0; class 4
+/// outside, held at its share root below 1 (exempt under P179). A refit that changes a verdict
+/// fails here and updates `docs/research/h2-held-out-classes-2026-11-29.md`.
+#[test]
+fn per_class_fit_held_out_record_is_the_recorded_one() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-5dcc661.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let within: Vec<bool> = v["held_out"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let (model, data, se) = (
+                c["model"].as_f64().unwrap(),
+                c["data"].as_f64().unwrap(),
+                c["data_se"].as_f64().unwrap(),
+            );
+            let w = (model - data).abs() <= 2.0 * se;
+            assert_eq!(c["within"].as_i64().unwrap() == 1, w, "{c}");
+            w
+        })
+        .collect();
+    assert_eq!(within, [true, true, true, true, false]);
+    let fit = epsilon::read_fit(&file).unwrap();
+    assert!(fit.scale[0] > 1.0 && fit.scale[1] < 1.0, "{:?}", fit.scale);
+    assert_eq!(&fit.scale[2..4], &[0.0; 2]);
+    assert!(fit.scale[4] > 0.0 && fit.scale[4] < 1.0, "{:?}", fit.scale);
+}
+
 /// ADR 0415 switch-on: targets made at known per-class s_c (class 0 above 1, class 1 below) come
 /// back from the class fit with every class coefficient at the data's; with s_c held at 1 (the
 /// epsilon trial alone), class 0's coefficient misses.
@@ -1094,6 +1126,51 @@ fn a_class_unidentified_on_its_share_floor_keeps_its_scale() {
         "{lines:?}"
     );
     assert_eq!(fit.trial.scale[4], 1.0);
+    assert!(
+        fit.held_out.iter().all(|h| h.class != 4),
+        "{:?}",
+        fit.held_out
+    );
+    for (c, want) in truth.iter().enumerate().take(4) {
+        assert!(
+            (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,
+            "class {c}: {:?}",
+            fit.trial.scale
+        );
+    }
+}
+
+/// A class with goods but no international flow in the data has no target either: its
+/// identification comes before its coefficient, so the fit keeps its s_c and gives it no held-out
+/// check instead of failing on a coefficient no observation reaches (#1224).
+#[test]
+fn a_class_with_no_international_flow_keeps_its_scale() {
+    let w = world();
+    let (e0, e, truth) = (0.4, 0.8, [0.0, 1.0, 1.0, 1.0, 1.0]);
+    let (nu_target, mut data_flows) = known_scaled(&w, e0, &truth, &[0.0, 0.6, 0.35, 0.2, 9.9]);
+    let (n, n_t) = (w.inp.n_countries(), w.class.len());
+    for k in (0..n * n).filter(|k| k / n != k % n) {
+        for g in (0..n_t).filter(|&g| w.class[g] == 4) {
+            data_flows[k * n_t + g] = 0.0;
+        }
+    }
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let mut lines = vec![];
+    let fit = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut |l: &str| {
+        lines.push(l.to_string())
+    })
+    .unwrap();
+    assert!(
+        lines.iter().any(|l| l
+            .contains("class 4's data distance coefficient is not identified, s_c stays 1: the flows a double resolves leave 0 pairs")),
+        "{lines:?}"
+    );
+    assert_eq!(fit.trial.scale[4], 1.0);
+    assert!(
+        fit.held_out.iter().all(|h| h.class != 4),
+        "{:?}",
+        fit.held_out
+    );
     for (c, want) in truth.iter().enumerate().take(4) {
         assert!(
             (fit.trial.scale[c] - want * e0 / e).abs() < 1e-5,

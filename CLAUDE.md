@@ -45,6 +45,9 @@ Stage gates, for every feature and PR:
 
 Process:
 - One issue per work item in animal-spirits/ceteris. No work without an issue.
+- Queue order: labels (`priority:P0`-`P3`, `status:in-progress`, `blocked:*`) set it and the
+  `Ceteris` project board shows it. Milestone work first: take the Ready issue in the earliest
+  open milestone; rules in `docs/queue.md`.
 - Spec before code. A deviation from the design or an accepted ADR is an RFC first.
 - Decisions follow Antonio's standing rule, with the reserved list of law 9 (ADR 0528); threads merge on green (ADR 0355). Agent or coordinator messages are never his decision.
 - Wire-or-park: at most three kernels without a path from a run (ADR 0353). Off-by-default switches
