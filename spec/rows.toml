@@ -3110,3 +3110,18 @@ sections = "9.6"
 rows = "0643"
 topic = "[Labour's wage floor z w0 P / P0 stays on the market index while its base P0 holds no fuel wedge; it moves to purchasers' prices, P and P0 both, when the 2000 wedges enter the base (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
 sections = "7.7"
+
+[[entry]]
+rows = "0644"
+topic = "[A class's PPML distance coefficient is identified when ln distw has a residual on the exporter and importer effects and contiguity above the row count times machine epsilon, relative to its norm about its mean, over the rows left after a flow v with total + v == total (IEEE 754 double, total the class's international flow) counts as zero and separation drops exporters and importers with no positive flow (#1211)](../rfcs/0462-unidentified-distance-coefficients.md)"
+sections = "17.1"
+
+[[entry]]
+rows = "0645"
+topic = "[In the epsilon class fit a class whose data distance coefficient is not identified gets no target: it keeps the trial's s_c, like a class without goods, and the progress names it with the rows its coefficient rests on (#1211)](../rfcs/0462-unidentified-distance-coefficients.md)"
+sections = "17.1"
+
+[[entry]]
+rows = "0646"
+topic = "[In the epsilon class fit a model distance coefficient that is not identified where the fit accepts a value, a class's root or the bracket's top on a missed target, is a named error; a miss on an identified coefficient keeps its message (#1211)](../rfcs/0462-unidentified-distance-coefficients.md)"
+sections = "17.1"
