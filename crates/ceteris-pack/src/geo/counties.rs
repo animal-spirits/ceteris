@@ -58,7 +58,6 @@ pub struct LockEntry {
     pub name: String,
 }
 
-/// The lock's files, in its order; none without a lock.
 /// A country of the lock is named by a three-letter code, which becomes part of a cache file name.
 fn check_iso(iso: &str) -> Result<(), String> {
     if iso.len() == 3 && iso.bytes().all(|b| b.is_ascii_uppercase()) {
@@ -81,6 +80,7 @@ pub(crate) fn cache_name(iso: &str, level: &str) -> Result<String, String> {
     Ok(format!("geoboundaries/{iso}-{level}.geojson"))
 }
 
+/// The lock's files, in its order; none without a lock.
 pub fn entries(root: &Path) -> Result<Vec<LockEntry>, String> {
     let lock = root.join(CONFIG_DIR).join(LOCK);
     if !lock.exists() {
