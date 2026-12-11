@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a gradient run carries a chain fill frozen above its balance (#854)
+
+- Where a fill of the same-tick chain stops between 0 and 1 with output to spare, or the tight fills' Jacobian is singular, `local::fill_tangents` replays the passes that set the fills and carries the tangents through them: each step's root by the implicit function theorem at that step, each fixed point jointly, and each jump ahead as its cycle's affine map raised to the jump's cycles. It no longer panics there. The two-good case in `local::tests` and 3,000 random provinces (`fill_tangents_match_central_differences_on_random_provinces`) match central differences away from kinks. Fills and goldens are unchanged.
+
 ### Changed: under S24 local inputs bind by their weights in the same-tick chain (ADR 0579, #1024)
 
 - Under S24 the local chain holds each user's level floor s' = 1 - phi (1 - s) beside its stock floor s: s' sets the user's output and its deficits through its other inputs, s its own draw, which is min(coef Y, b + F (coef cap - b)^+). A user short of a partly binding local input (construction and services for most users) runs on and uses it down to what its stock and fill give, as a traded input does under ADR 0578. The Leontief invariant reads min(coef Y, available) for local inputs under S24 too. Where output is left past every user's uncovered need, each user draws at most its bound b + F (coef cap - b)^+ less what it cannot cover, and the rest stays with the producer.
