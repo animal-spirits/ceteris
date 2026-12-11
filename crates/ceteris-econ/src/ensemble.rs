@@ -19,12 +19,14 @@ use crate::channels::Channel;
 use crate::edit::{EditError, apply_due, member_params};
 use crate::inputs::EconInputs;
 use crate::params::EconParams;
-use crate::world::EconWorld;
+use crate::world::{BlockError, EconWorld};
 
 #[derive(Debug)]
 pub enum MemberError {
     Edit(EditError),
     Invariant(Violation),
+    /// A block with no stable gain scale at the member's drawn parameters (RFC 0448).
+    Limits(BlockError),
 }
 
 /// One finished member: its draws (the tick-0 edits, for the log), the state hash at the
@@ -82,7 +84,7 @@ fn run_world_observed(
     mut observe: impl FnMut(&Sim<EconWorld>),
 ) -> Result<Sim<EconWorld>, MemberError> {
     let (p, t) = member_params(base, draws).map_err(MemberError::Edit)?;
-    let mut sim = EconWorld::sim(Arc::clone(inputs), p, t);
+    let mut sim = EconWorld::try_sim(Arc::clone(inputs), p, t).map_err(MemberError::Limits)?;
     setup(sim.world_mut());
     observe(&sim);
     while sim.tick() < ticks {
@@ -98,8 +100,8 @@ fn run_world_observed(
 /// run, the distinct parameter sets at the same time: each member then reads its limits from the
 /// calibration's block map ([`crate::block::BlockMap::measured`]) instead of measuring them alone
 /// while the pool waits on its slowest block (#1055). The measurement is deterministic, so the
-/// members are those of a run without it. A member whose draws do not apply is left to report
-/// its error when it runs.
+/// members are those of a run without it. A member whose draws do not apply, or whose limits
+/// fail, is left to report its error when it runs.
 fn measure_limits(
     inputs: &EconInputs,
     base: &(EconParams, TradeParams),
@@ -122,7 +124,8 @@ fn measure_limits(
     }
     sets.par_iter().for_each(|(params, trade)| {
         let re = crate::world::re_cells(inputs, trade);
-        crate::world::run_elasticity(inputs, params, trade, re.as_deref());
+        // a failed measurement is not kept; the member measures again and reports it
+        let _ = crate::world::try_run_elasticity(inputs, params, trade, re.as_deref());
     });
 }
 
