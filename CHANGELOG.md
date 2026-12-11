@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: states carry their English short names of 2000 (ADR 0143, W7, #1100)
+
+- The pack names a state, as a country or a sovereign, by its English short name of 1 January 2000 where Natural Earth's name is a later rename or a long form: Czech Republic, Swaziland, Macedonia, Turkey, Cape Verde, East Timor, Yugoslavia, United States, Tanzania, Bahamas, Micronesia, Hong Kong and Macao (`borders_2000.toml` `[names]`, Unicode CLDR's English forms). The map labels and the inspector read these names. A full pack takes them at its next build and the CI pack at its next regeneration; until then the CI pack still shows Czechia and United States of America. `every_state_has_a_short_name` checks that every state has a name other than its bare code, and that a built pack shows no name taken after 2000.
+
 ### Added: `explain --reference` writes the comparison as `reference_comparison.arrow` (RFC 0445, ADR 0609, #1028)
 
 - `workbench/v1` gains the table `reference_comparison`: one row per outcome and horizon (`last_tick`, `two_year`, `predecessor`, `checkpoint`, `ten_year`, then `graded`, or `cap_unsettled` when the cap was reached unsettled) with branch, baseline, month, the simulated mean paired effect and its 90% CRN interval, the reference effect and ADR 0584's verdict (`agrees`, `flagged`; `still_adjusting` on the ten-year row of an outcome that agrees only at the graded horizon, ADR 0608). `comparison::rows` builds it, for the CLI and the app's Why panel alike. No existing table changes.

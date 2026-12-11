@@ -15,6 +15,14 @@
 //!   value-added-augmenting productivity shock to one sector is the sector's value added over
 //!   GDP times d ln A (the Domar weight times the sector's value-added share of its sales).
 //!
+//! - Z3 gravity (Eaton and Kortum 2002; Head and Mayer 2014): on six countries of one province
+//!   on a line, every pair joined directly, PPML of the run's country-pair trade values on the
+//!   log route cost with exporter and importer effects recovers theta, and on the log distance
+//!   of the ADR 0272 dark cost recovers its epsilon. The route cost is recomputed from the legs:
+//!   tau of a leg is 1 + c w + lambda h / 24, and a pair's cost the CES aggregate over its
+//!   gateway paths with the gateway masses (trade SPEC, Kernel). Pass number: each coefficient
+//!   within 1e-3 of its value, fixed before the first run.
+//!
 //! The welfare measure is [`benchmark::welfare`]: exact to first order, so each closed form is
 //! graded at a 1% shock to 2% and at a 10% shock to 10%. Run with `--release`.
 
@@ -25,11 +33,13 @@ use ceteris_calibrate::shock::{self, Shock};
 use ceteris_calibrate::{steady, write};
 use ceteris_core::sim::Sim;
 use ceteris_econ::export::write_inputs;
+use ceteris_econ::flows::MeanFlows;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_reference::io;
-use ceteris_trade::{Kernel, TradeParams};
+use ceteris_reference::ppml;
+use ceteris_trade::{Kernel, Leg, N_CLASSES, PairDistance, TradeParams};
 
 /// Ticks per run, as the benchmark tests.
 const TICKS: u32 = 1_200;
@@ -41,7 +51,12 @@ const LARGE: f64 = 0.10;
 /// `toy` calibrated to its steady state: the inputs a pack calibration writes and loads back,
 /// and the trade parameters both hold under.
 fn calibrated(toy: &ToyWorld) -> (EconInputs, TradeParams) {
-    let (mut econ, trade) = toy.build();
+    let (econ, trade) = toy.build();
+    steady_state(econ, trade)
+}
+
+/// `econ` built under `trade`, calibrated to its steady state as [`calibrated`].
+fn steady_state(mut econ: EconInputs, trade: TradeParams) -> (EconInputs, TradeParams) {
     let params = EconParams::default();
     let dir = tempfile::tempdir().unwrap();
     let kernel = Kernel::build(&econ.network, &econ.weight, &econ.wedges, &trade);
@@ -59,6 +74,15 @@ fn calibrated(toy: &ToyWorld) -> (EconInputs, TradeParams) {
 /// The run of `inputs` under `shocks`, frictionless from its steady state with the drift off,
 /// as [`benchmark::run`].
 fn run(inputs: &EconInputs, trade: &TradeParams, shocks: &[Shock]) -> Outcome {
+    run_with_flows(inputs, trade, shocks).0
+}
+
+/// [`run`] and the flows of its last window.
+fn run_with_flows(
+    inputs: &EconInputs,
+    trade: &TradeParams,
+    shocks: &[Shock],
+) -> (Outcome, MeanFlows) {
     let mut inputs = inputs.clone();
     shock::apply(&mut inputs, shocks, trade);
     let trade = shock::trade_params(&inputs, trade.clone());
@@ -74,7 +98,7 @@ fn run(inputs: &EconInputs, trade: &TradeParams, shocks: &[Shock]) -> Outcome {
     let w = sim.world();
     let o = benchmark::outcome(w, benchmark::max_dlnp(w, &before), sim.tick());
     benchmark::base_scorable(o.max_dlnp_last).unwrap();
-    o
+    (o, w.scratch.flows.mean())
 }
 
 /// Two identical countries of two provinces, two traded goods and one local, own-good input
@@ -217,4 +241,87 @@ fn a_tariff_passes_through_to_the_border_price_by_at_most_its_size() {
     eprintln!("Armington toy border pass-through {pt}");
     assert!(pt > 0.0 && pt <= 1.0 + 1e-9, "{pt}");
     assert!(benchmark::border_pass_through(&base, &shocked, 1, 0).is_nan());
+}
+
+/// Countries of Z3's line.
+const LINE: usize = 6;
+/// The dark cost's distance elasticity and reference distance in Z3.
+const EPSILON: f64 = 1.0;
+const D0_KM: f64 = 200.0;
+
+#[test]
+fn z3_gravity_ppml_recovers_theta_and_the_distance_elasticity() {
+    // one province per country, so province c is country c; freight at 1 USD per tonne-km puts
+    // a crossing's tau between about 1.2 and 2.2
+    let toy = ToyWorld::new(LINE, 1, ToyWorld::goods(3, 2))
+        .population(1e9)
+        .cost_per_tkm(1.0)
+        .all_crossings();
+    let (mut econ, trade) = toy.build();
+    // provinces sit 200 km apart (the builder's spacing)
+    let ln_rel: Vec<f64> = (0..LINE * LINE)
+        .map(|i| {
+            let km = D0_KM * (i / LINE).abs_diff(i % LINE) as f64;
+            if km > 0.0 { (km / D0_KM).ln() } else { 0.0 }
+        })
+        .collect();
+    econ.network.pair_distance = Some(PairDistance {
+        epsilon: EPSILON,
+        ln_rel: vec![ln_rel.clone(); N_CLASSES],
+    });
+    let net = econ.network.clone();
+    let (inputs, trade) = steady_state(econ, trade);
+    let (_, flows) = run_with_flows(&inputs, &trade, &[]);
+    let ng = inputs.n_goods();
+
+    for g in 0..toy.goods.traded {
+        let theta = trade.theta[g] * trade.theta_scale;
+        let tau =
+            |l: &Leg| 1.0 + l.cost_per_t * toy.weight[g] + trade.time_cost[g] * l.hours / 24.0;
+        let border = 1.0 + trade.border_nu_of(g);
+        let (mut value, mut exporter, mut importer, mut ln_tau, mut ln_d) =
+            (vec![], vec![], vec![], vec![], vec![]);
+        for ex in 0..LINE {
+            for im in (0..LINE).filter(|&im| im != ex) {
+                let mut phi = 0.0;
+                for out in net.access.iter().filter(|l| l.from as usize == ex) {
+                    for x in net.crossings.iter().filter(|l| l.from == out.to) {
+                        for inn in net
+                            .access
+                            .iter()
+                            .filter(|l| l.from as usize == im && l.to == x.to)
+                        {
+                            let (a, b) = (out.to as usize, x.to as usize);
+                            let path = tau(out) * tau(x) * border * tau(inn);
+                            phi += net.gateway_mass[a] * net.gateway_mass[b] * path.powf(-theta);
+                        }
+                    }
+                }
+                value.push(flows.pair_value[(ex * LINE + im) * ng + g]);
+                exporter.push(ex);
+                importer.push(im);
+                ln_tau.push(-phi.ln() / theta);
+                ln_d.push(ln_rel[im * LINE + ex]);
+            }
+        }
+        let coef = ppml::fit(
+            &value,
+            &exporter,
+            &importer,
+            &[("ln_tau", &ln_tau), ("ln_distance", &ln_d)],
+        )
+        .unwrap();
+        let (theta_hat, epsilon_hat) = (-coef[0], -coef[1]);
+        eprintln!(
+            "Z3 good {g}: theta {theta} estimated {theta_hat}, epsilon {EPSILON} estimated {epsilon_hat}"
+        );
+        assert!(
+            miss(theta_hat, theta) <= 1e-3,
+            "good {g}: theta {theta_hat} vs {theta}"
+        );
+        assert!(
+            miss(epsilon_hat, EPSILON) <= 1e-3,
+            "good {g}: epsilon {epsilon_hat} vs {EPSILON}"
+        );
+    }
 }

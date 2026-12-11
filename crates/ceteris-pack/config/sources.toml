@@ -1773,6 +1773,24 @@ confidence = "high"
 notes = "P2 reads WPP2024_TotalPopulationBySex.csv.gz (CC BY 3.0 IGO in downloads.json, rechecked 2026-11-01) for the 2000 national population of economies WDI does not list, such as Western Sahara (ADR 0098)."
 
 [[source]]
+id = "un-wup"
+name = "UN World Urbanization Prospects"
+provider = "UN DESA Population Division"
+version = "2025"
+role = "Urban share by degree of urbanisation, 2000-2010; P4 gate item 1 target (21.1, ADR 0611)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/undesa_pd_2025_faq_wup25.pdf"
+attribution = "UN DESA, Population Division (2025). World Urbanization Prospects 2025, Online Edition."
+commercial_use = true
+share_alike = false
+use = "validation"
+policy = "fetch"
+reason = "CC BY 3.0 IGO per the WUP 2025 FAQ; read only by the P4 gate, so not bundled"
+checked = 2026-12-11
+confidence = "medium"
+notes = "Gridded with the Degree of Urbanisation from GHSL inputs, consistent with WPP 2024 totals (WUP 2025 FAQ). The gate grades cities plus towns and semi-dense areas; the national-definition share is reported (RFC 0446). Licence stated in the FAQ, not on the download page."
+
+[[source]]
 id = "hmd"
 name = "Human Mortality Database: period life tables (both sexes, male, female), population on 1 January and births, 1x1"
 provider = "Max Planck Institute for Demographic Research, University of California, Berkeley, and French Institute for Demographic Studies"
