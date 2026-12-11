@@ -14,7 +14,7 @@ use ceteris_trade::{TradeParams, Wedges};
 
 use crate::inputs::EconInputs;
 use crate::params::EconParams;
-use crate::world::EconWorld;
+use crate::world::{BlockError, EconWorld};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError {
@@ -64,6 +64,14 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
+    /// A parameter edit or the frictionless switch under which a block has no stable gain
+    /// scale (RFC 0448): the edit is not applied.
+    Limits {
+        /// The edit's target.
+        target: String,
+        /// The block that failed.
+        error: BlockError,
+    },
 }
 
 impl fmt::Display for EditError {
@@ -99,6 +107,7 @@ impl fmt::Display for EditError {
             Self::NoInvestment { target, missing } => {
                 write!(f, "edit: `{target}`: the world has no {missing}")
             }
+            Self::Limits { target, error } => write!(f, "edit: `{target}`: {error}"),
         }
     }
 }
@@ -182,8 +191,10 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
             "frictionless" => {
                 let mut p = w.params().clone();
                 p.frictionless = e.value != 0.0;
-                w.set_params(p);
-                Ok(())
+                w.try_set_params(p).map_err(|error| EditError::Limits {
+                    target: e.target.clone(),
+                    error,
+                })
             }
             t if t.starts_with("section.") => crate::sections::switch(w, t, e.value),
             _ => Err(EditError::UnknownTarget(e.target.clone())),
@@ -206,13 +217,11 @@ fn set_param(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), 
     let mut p = w.params().clone();
     let mut t = w.trade().clone();
     set_param_in(&mut p, &mut t, target, op, v)?;
-    if p != *w.params() {
-        w.set_params(p);
-    }
-    if t != *w.trade() {
-        w.set_trade_params(t);
-    }
-    Ok(())
+    w.try_set_all_params(p, t)
+        .map_err(|error| EditError::Limits {
+            target: target.to_owned(),
+            error,
+        })
 }
 
 fn set_param_in(

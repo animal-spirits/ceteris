@@ -1295,6 +1295,20 @@ impl BlockMap {
         point: Point,
         measure: impl FnOnce(&[Map]) -> Vec<f64>,
     ) -> Vec<f64> {
+        let Ok(v) = self.try_measured(component, point, |maps| {
+            Ok::<_, std::convert::Infallible>(measure(maps))
+        });
+        v
+    }
+
+    /// [`BlockMap::measured`] with a measurement that can fail: an error is returned and nothing
+    /// is kept, so the next asker measures again.
+    pub fn try_measured<E>(
+        &self,
+        component: Limit,
+        point: Point,
+        measure: impl FnOnce(&[Map]) -> Result<Vec<f64>, E>,
+    ) -> Result<Vec<f64>, E> {
         let find = |list: &[(Limit, Point, std::sync::Arc<Vec<f64>>)]| {
             list.iter()
                 .find(|(c, p, _)| *c == component && *p == point)
@@ -1302,14 +1316,14 @@ impl BlockMap {
         };
         let lock = || self.measured.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(v) = find(&lock()) {
-            return v.to_vec();
+            return Ok(v.to_vec());
         }
-        let v = measure(&self.maps);
+        let v = measure(&self.maps)?;
         let mut list = lock();
         if find(&list).is_none() {
             list.push((component, point, std::sync::Arc::new(v.clone())));
         }
-        v
+        Ok(v)
     }
 }
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: block limits that fail at a run's parameters are an error, not a panic (#1197)
+
+- `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.
+- An ensemble member whose draws fail returns `MemberError::Limits` when it runs, as an edit or invariant failure does; the limits measured ahead of the members no longer panic on it before any member runs. A parameter edit or the frictionless switch that fails returns `EditError::Limits` and is not applied. Runs that succeed are unchanged: hashes and goldens stand.
+
 ### Decided: sourcing inertia holds quantities, not expenditure shares (RFC 0458, ADR 0633, ADR 0634, #1033)
 
 - Under S12, cross-border sourcing will hold the quantity weight of each source and the buyer will pay the long-run kernel's price index at posted prices, so a cost change, duty included, reaches the buyer at once and a tariff no longer moves the exporter's ex-tariff value one for one before sourcing moves. With sourcing frozen the model's year-of-change elasticity on the CI pack is 1.000 against BLP-N's 0.26, so RFC 0435's fit could not reach its target. Nothing changes while S12 is off; the code is #1209.

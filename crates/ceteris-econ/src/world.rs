@@ -1183,17 +1183,58 @@ pub fn structural_digest(inputs: &EconInputs, params: &EconParams, trade: &Trade
 /// whatever the limit). Each is measured once per parameter set in a process
 /// ([`block::BlockMap::measured`]). Elasticities without a block map (built by hand) keep their
 /// limits as given; `None` uncalibrated. Panics where a block has no stable gain scale at the
-/// run's parameters.
+/// run's parameters ([`try_run_elasticity`]).
 pub fn run_elasticity<'a>(
     inp: &'a EconInputs,
     params: &EconParams,
     trade: &TradeParams,
     re: Option<&[Option<CellPolicy>]>,
 ) -> Option<Cow<'a, MarketElasticity>> {
+    try_run_elasticity(inp, params, trade, re).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// A block whose limits at a run's parameters are an error (RFC 0448): no stable gain scale, or
+/// unstable at a scale the measurement does not check. The run is rejected and no limit of it
+/// is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockError {
+    /// The limits that failed: `price`, `anchored nominal` or `anchored`.
+    pub block: &'static str,
+    /// The measurement's error.
+    pub detail: String,
+}
+
+impl std::fmt::Display for BlockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(
+            f,
+            "the {} block limits at this run's parameters (ADR 0596): {}; the run is outside \
+             every stable gain scale of its blocks",
+            self.block, self.detail
+        )
+    }
+}
+
+impl std::error::Error for BlockError {}
+
+/// [`run_elasticity`], returning the block whose limits fail at the run's parameters instead of
+/// panicking.
+///
+/// # Errors
+///
+/// A block with no stable gain scale at `params` and `trade` ([`BlockError`]).
+pub fn try_run_elasticity<'a>(
+    inp: &'a EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Result<Option<Cow<'a, MarketElasticity>>, BlockError> {
     use block::{Limit, Point};
-    let m = inp.market_elasticity.as_ref()?;
+    let Some(m) = inp.market_elasticity.as_ref() else {
+        return Ok(None);
+    };
     let Some(map) = &m.blocks else {
-        return Some(Cow::Borrowed(m));
+        return Ok(Some(Cow::Borrowed(m)));
     };
     let point = Point::of(params, trade);
     let anchored = trade.anchor.is_some();
@@ -1208,24 +1249,18 @@ pub fn run_elasticity<'a>(
     .filter(|&c| !point.is_calibrated(c))
     .collect();
     if needed.is_empty() {
-        return Some(Cow::Borrowed(m));
+        return Ok(Some(Cow::Borrowed(m)));
     }
     let mode = usize::from(params.frictionless);
     let terms = block_terms(inp, m, params, trade, re);
-    let fail = |what: &str, e: String| -> ! {
-        panic!(
-            "the {what} block limits at this run's parameters (ADR 0596): {e}; the run is \
-             outside every stable gain scale of its blocks"
-        )
-    };
+    let fail = |block: &'static str| move |detail: String| BlockError { block, detail };
     // the anchor's gains do not reach the stock-flow rule's limits
     let price_point = Point {
         anchor: None,
         ..point
     };
-    let price = |maps: &[block::Map]| {
-        block::limits(maps, &terms, params, trade).unwrap_or_else(|e| fail("price", e))
-    };
+    let price =
+        |maps: &[block::Map]| block::limits(maps, &terms, params, trade).map_err(fail("price"));
     // kappa_b at its cap as the calibration measures it, summed good-major
     let good_gain = || -> Vec<f64> {
         let a = trade.anchor.expect("the money-anchored rule");
@@ -1242,7 +1277,7 @@ pub fn run_elasticity<'a>(
     let nominal_limit = |maps: &[block::Map]| {
         let a = trade.anchor.expect("the money-anchored rule");
         block::nominal_limits(maps, &terms, params, trade, &a, &good_gain())
-            .unwrap_or_else(|e| fail("anchored nominal", e))
+            .map_err(fail("anchored nominal"))
     };
     // the anchor at kappa_m as run, which the anchored rule's other limits are measured at
     let run_anchor = || {
@@ -1250,32 +1285,32 @@ pub fn run_elasticity<'a>(
         let limit = if point.is_calibrated(Limit::Nominal) {
             m.nominal_limit[mode].clone()
         } else {
-            map.measured(Limit::Nominal, point, nominal_limit)
+            map.try_measured(Limit::Nominal, point, nominal_limit)?
         };
-        ceteris_trade::PriceAnchor {
+        Ok(ceteris_trade::PriceAnchor {
             kappa_m: block::nominal_gain(&limit, trade.gain_share, a.kappa_m),
             ..a
-        }
+        })
     };
     let anchored_limit = |maps: &[block::Map]| {
-        block::anchored_limits(maps, &terms, params, trade, &run_anchor(), &good_gain())
-            .unwrap_or_else(|e| fail("anchored", e))
+        block::anchored_limits(maps, &terms, params, trade, &run_anchor()?, &good_gain())
+            .map_err(fail("anchored"))
     };
     let mut out = m.clone();
     for &component in &needed {
         match component {
-            Limit::Price => out.limit[mode] = map.measured(component, price_point, price),
+            Limit::Price => out.limit[mode] = map.try_measured(component, price_point, price)?,
             Limit::Nominal => {
-                out.nominal_limit[mode] = map.measured(component, point, nominal_limit);
+                out.nominal_limit[mode] = map.try_measured(component, point, nominal_limit)?;
             }
             Limit::Anchored => {
-                out.anchored_limit[mode] = map.measured(component, point, anchored_limit);
+                out.anchored_limit[mode] = map.try_measured(component, point, anchored_limit)?;
             }
             Limit::Stock(false) => {
                 let limit = if price_point.is_calibrated(Limit::Price) {
                     m.limit[mode].clone()
                 } else {
-                    map.measured(Limit::Price, price_point, price)
+                    map.try_measured(Limit::Price, price_point, price)?
                 };
                 out.stock[0][mode] = map.measured(component, price_point, |maps| {
                     block::stock_limits(maps, &terms, params, trade, &limit, None)
@@ -1285,9 +1320,9 @@ pub fn run_elasticity<'a>(
                 let limit = if point.is_calibrated(Limit::Anchored) {
                     m.anchored_limit[mode].clone()
                 } else {
-                    map.measured(Limit::Anchored, point, anchored_limit)
+                    map.try_measured(Limit::Anchored, point, anchored_limit)?
                 };
-                let a = run_anchor();
+                let a = run_anchor()?;
                 out.stock[1][mode] = map.measured(component, point, |maps| {
                     let gains = good_gain();
                     block::stock_limits(maps, &terms, params, trade, &limit, Some((&a, &gains)))
@@ -1295,7 +1330,22 @@ pub fn run_elasticity<'a>(
             }
         }
     }
-    Some(Cow::Owned(out))
+    Ok(Some(Cow::Owned(out)))
+}
+
+/// Measures the block limits a world under `params` and `trade` reads ([`try_run_elasticity`],
+/// under the storage policies [`re_cells`] gives it), so that building it cannot fail on them.
+///
+/// # Errors
+///
+/// A block with no stable gain scale at `params` and `trade` ([`BlockError`]).
+pub fn check_run_limits(
+    inp: &EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+) -> Result<(), BlockError> {
+    let re = re_cells(inp, trade);
+    try_run_elasticity(inp, params, trade, re.as_deref()).map(|_| ())
 }
 
 /// The per-cell terms of the block limits of a run (ADR 0596): J of each cell at the run's eta
@@ -1948,6 +1998,8 @@ impl EconWorld {
     /// ([`TradeParams::check_storage`]), and on a calibrated start under structural
     /// parameters other than the defaults with the calibrated border friction
     /// ([`structural_digest`], [`EconInputs::trade_params`]).
+    /// Block limits that fail at `params` and `trade` panic here; [`EconWorld::try_new`] returns
+    /// them.
     pub fn new(inputs: Arc<EconInputs>, params: EconParams, trade: TradeParams) -> EconWorld {
         let kernel = Arc::new(Kernel::build(
             &inputs.network,
@@ -1956,6 +2008,21 @@ impl EconWorld {
             &trade,
         ));
         Self::with_kernel(inputs, params, trade, kernel)
+    }
+
+    /// [`EconWorld::new`], returning the block whose limits fail at `params` and `trade`
+    /// ([`check_run_limits`]) instead of panicking; the other panics of `new` stand.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the run's parameters ([`BlockError`]).
+    pub fn try_new(
+        inputs: Arc<EconInputs>,
+        params: EconParams,
+        trade: TradeParams,
+    ) -> Result<EconWorld, BlockError> {
+        check_run_limits(&inputs, &params, &trade)?;
+        Ok(Self::new(inputs, params, trade))
     }
 
     /// Switches population on: `cohorts` in province order, evolving under `demography` at
@@ -2707,6 +2774,18 @@ impl EconWorld {
         );
     }
 
+    /// [`EconWorld::set_params`], returning the block whose limits fail under `params` instead of
+    /// panicking; the world is unchanged then.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the new parameters ([`BlockError`]).
+    pub fn try_set_params(&mut self, params: EconParams) -> Result<(), BlockError> {
+        check_run_limits(&self.inputs, &params, &self.trade)?;
+        self.set_params(params);
+        Ok(())
+    }
+
     /// Scales each gain of the price rule as the run applies it by its factor in `k` (#1193):
     /// the rule's parameter and its cap by the same factor, nothing measured again, so a gain
     /// min(p, c) runs at k min(p, c) and every gain `k` leaves at 1 is held. The radius
@@ -2762,6 +2841,40 @@ impl EconWorld {
         );
     }
 
+    /// [`EconWorld::set_trade_params`], returning the block whose limits fail under `trade`
+    /// instead of panicking; the world is unchanged then. The other panics of
+    /// `set_trade_params` stand.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the new parameters ([`BlockError`]).
+    pub fn try_set_trade_params(&mut self, trade: TradeParams) -> Result<(), BlockError> {
+        check_run_limits(&self.inputs, &self.params, &trade)?;
+        self.set_trade_params(trade);
+        Ok(())
+    }
+
+    /// [`EconWorld::set_params`] and [`EconWorld::set_trade_params`] together, the limits checked
+    /// at both new parameter sets at once: neither is applied where they fail.
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the new parameters ([`BlockError`]).
+    pub fn try_set_all_params(
+        &mut self,
+        params: EconParams,
+        trade: TradeParams,
+    ) -> Result<(), BlockError> {
+        check_run_limits(&self.inputs, &params, &trade)?;
+        if params != self.params {
+            self.set_params(params);
+        }
+        if trade != self.trade {
+            self.set_trade_params(trade);
+        }
+        Ok(())
+    }
+
     /// Moves the world's static parts to `inputs` (its network named by `network`) under
     /// `params` and `trade`, rebuilding the kernel and the layout where they change.
     fn configure(
@@ -2812,6 +2925,23 @@ impl EconWorld {
         self.inputs = inputs;
         self.params = params;
         self.trade = trade;
+    }
+
+    /// [`EconWorld::sim`] on [`EconWorld::try_new`].
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the run's parameters ([`BlockError`]).
+    pub fn try_sim(
+        inputs: Arc<EconInputs>,
+        params: EconParams,
+        trade: TradeParams,
+    ) -> Result<Sim<EconWorld>, BlockError> {
+        Ok(Sim::new(
+            EconWorld::try_new(inputs, params, trade)?,
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        ))
     }
 
     /// A run of this world from the data state on the P2 schedule.
