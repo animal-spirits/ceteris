@@ -425,6 +425,11 @@ pub struct Scratch<T: Real = f64> {
     /// Units of local output drawn by intermediate users at E2 per province market,
     /// `[province * ng + g]` (0 for traded goods): part of the market's demand and sales.
     pub drawn: Vec<T>,
+    /// Under system 233, each enterprise's units of a local energy good drawn at E2, as
+    /// (account, good, units) in province then enterprise order, and where each province ends.
+    pub energy_drawn: Vec<(AccountId, usize, f64)>,
+    /// End of each province's draws in `energy_drawn`.
+    pub energy_drawn_ends: Vec<u32>,
     /// Passes of the same-tick chain per province at E2 (`local::fills`).
     pub chain_iterations: Vec<u32>,
     /// Whether the same-tick chain of a province met a fall its stall rule could not resolve
@@ -521,6 +526,8 @@ impl Scratch {
             input_used: vec![0.0; n_ent * ng],
             from_output: vec![0.0; n_ent * ng],
             drawn: vec![0.0; np * ng],
+            energy_drawn: Vec::new(),
+            energy_drawn_ends: Vec::new(),
             chain_iterations: vec![0; np],
             chain_stalled: vec![false; np],
             dispatched: vec![0.0; np * ng],
@@ -578,6 +585,8 @@ impl Scratch<f64> {
             input_used: c(&self.input_used),
             from_output: c(&self.from_output),
             drawn: c(&self.drawn),
+            energy_drawn: self.energy_drawn.clone(),
+            energy_drawn_ends: self.energy_drawn_ends.clone(),
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),
             dispatched: c(&self.dispatched),
@@ -828,12 +837,18 @@ impl<T: Real> std::fmt::Debug for Refresh<T> {
 }
 
 /// One local good's T3 clearing: its buyers in the province at hand (account, allocation,
-/// whether it consumes), its purchases, and where each province's end in them.
+/// whether it consumes), its purchases, and where each province's end in them; for an energy
+/// good under system 233, the units each buyer took (`bought`, ends in `bought_ends`).
 #[derive(Clone, Debug, Default)]
 pub struct LocalClear<T: Real = f64> {
     pub buyers: Vec<(AccountId, T, bool)>,
     pub entries: Vec<Entry>,
     pub ends: Vec<u32>,
+    /// Under system 233, the units each buyer took of a local energy good at clearing, as
+    /// (account, units) in province then buyer order.
+    pub bought: Vec<(AccountId, f64)>,
+    /// End of each province's purchases in `bought`.
+    pub bought_ends: Vec<u32>,
 }
 
 /// One buyer of a traded good at its destination: ledger account, pipeline index, class
@@ -5422,6 +5437,159 @@ mod tests {
         let (bytes, back) = round_trip(excise.world());
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.energy, excise.world().energy);
+    }
+
+    /// System 233 on one destination basis (ADRs 0640 to 0642, #631). With a wedge in country 0
+    /// alone, one more pass of the system on the state a tick left moves country 0's government by
+    /// the wedge times the units bought in country 0 that tick, rounded half to even once: of a
+    /// traded good the delivered units arriving there (home and pipeline), of a local good the
+    /// units its markets sold. Each buyer there pays its share by its units, households and
+    /// enterprises alike, and no account of another country moves, so its imports pay and its
+    /// exports do not. The buyer price carries the wedge in country 0 only.
+    #[test]
+    fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
+        use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+        use crate::systems::{energy_policy, wedge_amount};
+        let nc = world().inputs().n_countries();
+        assert!(nc >= 2);
+        let unit = MINOR_PER_UNIT as i128 / 20;
+        let goods = [1, 2, 7];
+        let mut countries = vec![EnergyWedges::default(); nc];
+        countries[0] = EnergyWedges {
+            wedge: [unit, 3 * unit, unit],
+        };
+        let mut sim = Sim::new(
+            fiscal_world().with_energy_policy(EnergyPolicy { goods, countries }),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        );
+        sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world_mut();
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        assert!(goods.iter().any(|&g| g < nt) && goods.iter().any(|&g| g >= nt));
+        let np = w.inputs.n_provinces();
+        let home: Vec<usize> = (0..np).filter(|&i| w.inputs.country_of(i) == 0).collect();
+        // per buyer account, the minor units it owes on this tick's energy purchases
+        let mut owed: std::collections::BTreeMap<u32, i128> = Default::default();
+        let mut total = 0i128;
+        for (j, &g) in goods.iter().enumerate() {
+            let wedge = [unit, 3 * unit, unit][j];
+            let mut buyers: Vec<(AccountId, f64)> = Vec::new();
+            let mut independent = 0.0;
+            for &i in &home {
+                if g < nt {
+                    let p = &w.scratch.payments[g];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        p.order_ends[i - 1] as usize
+                    };
+                    for o in &p.orders[lo..p.order_ends[i] as usize] {
+                        buyers.push((o.account, o.home + o.slots.iter().sum::<f64>()));
+                    }
+                    let r = &w.scratch.sourced[g];
+                    independent += r.arrive.iter().map(|a| a[i][0] + a[i][1]).sum::<f64>();
+                } else {
+                    let (d, ends) = (&w.scratch.energy_drawn, &w.scratch.energy_drawn_ends);
+                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                    for &(account, k, units) in &d[lo..ends[i] as usize] {
+                        if k == g {
+                            buyers.push((account, units));
+                        }
+                    }
+                    let l = &w.scratch.local[g - nt];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        l.bought_ends[i - 1] as usize
+                    };
+                    buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
+                    independent += w.markets.sales[i * ng + g];
+                }
+            }
+            let units: f64 = buyers.iter().map(|b| b.1).sum();
+            assert!(units > 0.0, "good {g} bought in country 0");
+            assert!(
+                (units - independent).abs() <= 1e-9 * independent,
+                "good {g}: buyers' units {units} against the kernel's or the market's {independent}"
+            );
+            let amount = wedge_amount(wedge, units);
+            total += amount;
+            // the cumulative shares rounded half to even, as `split` does
+            let (mut cum, mut paid) = (0.0, 0i128);
+            for (k, &(a, u)) in buyers.iter().enumerate() {
+                cum += u;
+                let upto = if k + 1 == buyers.len() {
+                    amount
+                } else {
+                    (amount as f64 * (cum / units)).round_ties_even() as i128
+                };
+                *owed.entry(a.0).or_default() += upto - paid;
+                paid = upto;
+            }
+        }
+        let n = w.layout.accounts.mint.0 as usize + 1;
+        let before: Vec<i128> = (0..n as u32)
+            .map(|a| w.ledger.money_wide(AccountId(a)))
+            .collect();
+        energy_policy(w);
+        let gov0 = w.layout.accounts.government[0];
+        let (mut households, mut enterprises) = (0, 0);
+        for a in 0..n as u32 {
+            let change = w.ledger.money_wide(AccountId(a)) - before[a as usize];
+            let want = if AccountId(a) == gov0 {
+                total
+            } else {
+                -owed.get(&a).copied().unwrap_or(0)
+            };
+            assert_eq!(change, want, "account {a}");
+            if want < 0 {
+                if w.layout.accounts.pop.contains(&AccountId(a)) {
+                    households += 1;
+                } else if w.layout.accounts.enterprise.contains(&AccountId(a)) {
+                    enterprises += 1;
+                }
+            }
+        }
+        assert!(households > 0 && enterprises > 0);
+        let buyer = crate::systems::buyer_index(w).unwrap();
+        for i in 0..np {
+            for g in 0..ng {
+                let j = goods.iter().position(|&x| x == g);
+                let add = match (w.inputs.country_of(i), j) {
+                    (0, Some(j)) => to_numeraire_wide([unit, 3 * unit, unit][j]),
+                    _ => 0.0,
+                };
+                let (b, p) = (buyer[i * ng + g], w.price_index[i * ng + g]);
+                assert!(
+                    b == p + add || (b.is_nan() && p.is_nan()),
+                    "province {i} good {g}"
+                );
+            }
+        }
+        // enterprises value their inputs at that buyer price: the same labour step without the
+        // policy hires differently in country 0 and the same elsewhere
+        let mut with = w.clone();
+        let mut without = w.clone();
+        without.energy = None;
+        crate::systems::labour(&mut with);
+        crate::systems::labour(&mut without);
+        let lay = &w.layout;
+        let in_country = |c: usize| -> Vec<f64> {
+            (0..np)
+                .filter(|&i| w.inputs.country_of(i) == c)
+                .flat_map(|i| lay.enterprises(i))
+                .flat_map(|e| [with.employment[e], without.employment[e]])
+                .collect()
+        };
+        let pairs = |v: Vec<f64>| v.chunks(2).map(|p| (p[0], p[1])).collect::<Vec<_>>();
+        assert!(pairs(in_country(0)).iter().any(|(a, b)| a != b));
+        for c in 1..nc {
+            assert!(
+                pairs(in_country(c)).iter().all(|(a, b)| a == b),
+                "country {c}"
+            );
+        }
     }
 
     /// On top of the fiscal system, the state share of each enterprise's payout books to its

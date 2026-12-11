@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: the energy wedge acts on one destination basis (RFC 0461, ADRs 0640 to 0643, #631)
+
+- With the energy policy on (system 233, off by default), enterprises value their inputs at the buyer price, market price plus the wedge, as households already chose their goods (ADR 0640). Every buyer pays the wedge on the units it bought this tick: delivered units of traded orders, home and pipeline, and of local goods the E2 draws plus clearing purchases (ADR 0641). Imports pay it; exports no longer do.
+- The amount per country and energy good is rounded half to even once and split over the buyers by their units, the parts adding up exactly (ADR 0642); it was charged on units the country's markets sold, rounded half away from zero and paid by planned units. The buyer index no longer truncates the wedge. Labour's wage floor stays on the market index (ADR 0643).
+- Runs with the energy policy off are unchanged: hashes and goldens stand.
+
 ### Decided: S12 stays off, and the short-run level is filed against theta (RFC 0460, ADR 0637, ADR 0638, ADR 0639, #1140)
 
 - The register now says what the code runs: 17.2 lists S12 (sourcing inertia), off by default, and P53's value is rho = 1 while it is off. The model's one-year trade elasticity on the full pack, 7.835 at instant adjustment against 15.7's band of [0.5, 1.5], is recorded against P01, which keeps its sources. No behaviour changes.

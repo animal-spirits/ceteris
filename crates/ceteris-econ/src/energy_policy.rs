@@ -38,7 +38,7 @@ impl EnergyWedges {
         self.wedge
             .iter()
             .zip(quantity)
-            .map(|(&w, &q)| ((part(w) as f64) * q).round() as i128)
+            .map(|(&w, &q)| ((part(w) as f64) * q).round_ties_even() as i128)
             .sum()
     }
 }

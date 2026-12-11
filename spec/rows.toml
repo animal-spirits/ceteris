@@ -3090,3 +3090,23 @@ sections = "17.2"
 rows = "0639"
 topic = "[P53's value is rho = 1, instant adjustment, while S12 is off; its prior half-life is 12 to 48 months, and the full pack's fit becomes the value only when ADR 0590's test passes (#1140)](../rfcs/0460-s12-off-record.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "0640"
+topic = "[A fuel wedge (system 233) acts on one destination basis: every buyer in a country, household or enterprise, chooses at the buyer price, market price plus the wedge, and pays the wedge on the units it bought there, so an import pays and an export does not (Coady, Parry, Le and Shang 2019; SNA 2008 ch. 6) (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
+sections = "7.7, 9.6"
+
+[[entry]]
+rows = "0641"
+topic = "[The units a buyer bought are its filled units this tick: of a traded good the delivered units of its orders, home and pipeline, and of a local good the units an enterprise drew at E2 plus the units each buyer took at clearing (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
+sections = "7.7, 9.6"
+
+[[entry]]
+rows = "0642"
+topic = "[The wedge amount of each country and energy good is the wedge in minor units per unit times the units bought, rounded half to even once (IEEE 754 roundTiesToEven), and split over the buyers by their units with parts that add up to it exactly; an excise is paid to the government under TAX, a subsidy from it under GOV_TRANSFER (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
+sections = "9.6"
+
+[[entry]]
+rows = "0643"
+topic = "[Labour's wage floor z w0 P / P0 stays on the market index while its base P0 holds no fuel wedge; it moves to purchasers' prices, P and P0 both, when the 2000 wedges enter the base (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
+sections = "7.7"

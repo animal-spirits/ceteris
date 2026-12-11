@@ -89,7 +89,10 @@ financed by borrowing or monetary financing, budgets set by the state AI under i
 rules (Section 10). Energy wedges and state energy cells (ADR 0278) enter as per-unit wedges and
 profits to the government account, so either needs the fiscal system on and is refused without it
 (the account is untouched while fiscal is off, ADR 0359; tests `energy_policy_without_fiscal_is_refused`
-and `state_cells_without_fiscal_are_refused`, #630). The government account is a ledger account per country
+and `state_cells_without_fiscal_are_refused`, #630). A wedge's amount per country and good is
+the wedge times the units bought there, rounded half to even once and split over the buyers by
+their units, paid under TAX or, for a subsidy, GOV_TRANSFER (ADRs 0640 to 0642; test
+`energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). The government account is a ledger account per country
 (ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); spending is paid to pops as
 transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
