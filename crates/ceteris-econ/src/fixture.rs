@@ -100,6 +100,29 @@ pub fn small_world() -> EconInputs {
     generate(&BALANCE)
 }
 
+/// [`small_world`] with ADR 0099's three demanders (as `p2_properties`): government buys 15%
+/// of every good's final demand, investment half of goods 5 and 6 and 5% of the rest.
+pub fn invest_world() -> EconInputs {
+    let mut inp = small_world();
+    let c = &mut inp.countries;
+    let ng = c.omega.width();
+    let part = |f: &dyn Fn(usize) -> f64| {
+        Rows::from_rows(
+            ng,
+            c.omega
+                .iter()
+                .map(|o| (0..ng).map(|g| f(g) * o[g]).collect::<Vec<_>>())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let (gov, inv) = (
+        part(&|_| 0.15),
+        part(&|g| if g == 5 || g == 6 { 0.5 } else { 0.05 }),
+    );
+    (c.gov, c.inv) = (gov, inv);
+    inp
+}
+
 /// The fixture as generated before ADR 0299, its traded VA not scaled by [`BALANCE`]: a data
 /// state far from balanced trade, for the tests of the dynamics off the steady state (the
 /// same-tick chain, rationed frictionless labour) whose scenarios it was built for.

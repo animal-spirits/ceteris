@@ -51,8 +51,9 @@ worldwide (9.9), held block-sparse by home bias; at one `i128` per nonzero holdi
 percent density this is in the low megabytes at 2150. These are estimates from the design text,
 not measurements; Branch A replaces them with measured sizes and a stated bound per table before
 it merges. The transactions-flow matrix is rebuilt each tick, not stored. The capital pipeline
-is bounded by the longest stage (ADR 0204 time to build) times cells times five classes. Event
-logs of crises and restructurings are bounded by retention (ADR 0212). A peg's bank takes up its
+is bounded by the longest stage (ADR 0204 time to build) times cells times two classes
+(structures and equipment, ADR 0617). Event logs of crises and restructurings are bounded by
+retention (ADR 0212). A peg's bank takes up its
 financier's balance in `i64` transfers, at most `MAX_ABSORB_STEPS` (4,096) of them, about 3.8e18
 numeraire units per balance (`crates/ceteris-econ/src/fx.rs`, #1174). A checkpoint whose financier
 balance lies beyond that, or whose financier account lies beyond the ledger, is refused at decode
