@@ -429,6 +429,34 @@ pub fn grade<E>(
     })
 }
 
+/// The horizons of a [`Row`] (ADR 0609), in the table's order.
+pub mod horizon {
+    /// The run's last tick.
+    pub const LAST_TICK: &str = "last_tick";
+    /// The two-year effect.
+    pub const TWO_YEAR: &str = "two_year";
+    /// The P195 checkpoint's predecessor, read for the settledness test only.
+    pub const PREDECESSOR: &str = "predecessor";
+    /// A checkpoint the grading read.
+    pub const CHECKPOINT: &str = "checkpoint";
+    /// The P195 checkpoint, the ten-year effect.
+    pub const TEN_YEAR: &str = "ten_year";
+    /// The graded horizon, where every outcome settled.
+    pub const GRADED: &str = "graded";
+    /// The graded horizon when the cap was reached unsettled (ADR 0608).
+    pub const CAP_UNSETTLED: &str = "cap_unsettled";
+}
+
+/// The verdicts of a [`Row`] (ADRs 0584, 0608).
+pub mod verdict {
+    /// The outcome agrees with the reference.
+    pub const AGREES: &str = "agrees";
+    /// The outcome does not agree.
+    pub const FLAGGED: &str = "flagged";
+    /// At the ten-year mark, an outcome that agrees at the graded horizon but not there.
+    pub const STILL_ADJUSTING: &str = "still_adjusting";
+}
+
 /// One row of the `reference_comparison` table (ADR 0609): an outcome's reading at one month
 /// of the comparison, with the horizon it reads for and ADR 0584's verdict there.
 #[derive(Clone, Copy, Debug)]
@@ -451,20 +479,30 @@ pub struct Row {
 /// [`PAIR_OUTCOMES`] order: the run's last tick, the two-year effect, every month the grading
 /// read, then the ten-year and graded horizons.
 pub fn rows(last: (u32, &[Reading]), two_year: (u32, &[Reading]), graded: &Graded) -> Vec<Row> {
-    let verdict = |r: &Reading| if r.agrees() { "agrees" } else { "flagged" };
+    let verdict = |r: &Reading| {
+        if r.agrees() {
+            verdict::AGREES
+        } else {
+            verdict::FLAGGED
+        }
+    };
     let adjusting = &graded.still_adjusting();
     let (ten, ten_year) = graded.ten_year();
     let (month, at) = graded.graded();
-    let mut horizons = vec![("last_tick", last), ("two_year", two_year)];
+    let mut horizons = vec![(horizon::LAST_TICK, last), (horizon::TWO_YEAR, two_year)];
     for (i, (m, r)) in graded.reads.iter().enumerate() {
-        let label = if i == 0 { "predecessor" } else { "checkpoint" };
+        let label = if i == 0 {
+            horizon::PREDECESSOR
+        } else {
+            horizon::CHECKPOINT
+        };
         horizons.push((label, (*m, r.as_slice())));
     }
-    horizons.push(("ten_year", (ten, ten_year)));
+    horizons.push((horizon::TEN_YEAR, (ten, ten_year)));
     let label = if graded.settled {
-        "graded"
+        horizon::GRADED
     } else {
-        "cap_unsettled"
+        horizon::CAP_UNSETTLED
     };
     horizons.push((label, (month, at)));
     horizons
@@ -479,8 +517,8 @@ pub fn rows(last: (u32, &[Reading]), two_year: (u32, &[Reading]), graded: &Grade
                     horizon,
                     month,
                     reading: *r,
-                    verdict: if horizon == "ten_year" && adjusting[o] {
-                        "still_adjusting"
+                    verdict: if horizon == horizon::TEN_YEAR && adjusting[o] {
+                        verdict::STILL_ADJUSTING
                     } else {
                         verdict(r)
                     },
