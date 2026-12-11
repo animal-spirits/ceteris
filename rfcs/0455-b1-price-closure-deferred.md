@@ -1,4 +1,4 @@
-# RFC 0454. B1, a country price term on the external balance: deferred to the credit limit
+# RFC 0455. B1, a country price term on the external balance: deferred to the credit limit
 
 Status: deferred
 Date: 2026-12-11

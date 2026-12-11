@@ -1,6 +1,6 @@
 # B1, a country price term on the external balance: does the E3 package need it?
 
-Date: 2026-12-11. Issue #1164. Feeds RFC 0454. Harness and spike: branch `claude/1164-b1-spike`,
+Date: 2026-12-11. Issue #1164. Feeds RFC 0455. Harness and spike: branch `claude/1164-b1-spike`,
 commit a69a942 (`crates/ceteris-calibrate/tests/zoo_dynamics.rs`; the spike adds kappa_e to the
 anchored rule's nominal term). Not for merge.
 
