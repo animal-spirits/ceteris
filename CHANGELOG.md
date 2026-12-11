@@ -6,6 +6,10 @@
 
 - `ceteris_score::metrics::energy_score` (fair ensemble estimator, the CRPS in one dimension) and `variogram_score` (order `VARIOGRAM_ORDER` = 0.5, caller's weights) score a joint forecast of several variables on one scale, such as a country's GDP growth, inflation and unemployment (spec 15.4). They are read side by side: the energy score sees location and barely dependence, the variogram score dependence and not a bias shared by every variable. Both are independent of member order.
 
+### Decided: the held-out H2 record is read by squared class z, and class 4 is the exempt miss (RFC 0369, ADRs 0652, 0653, #703)
+
+- RFC 0369 is accepted. ADR 0272 D4's held-out ablation is read by the sum of squared class z with the pooled RFC 0350 band required (ADR 0652). Class 4's (fuels) gap is the exempt known miss of P179, held at its share root (ADR 0653). At the per-class fit 5dcc661, which the flagship rescore of run-20261202T185252Z used, classes 0 to 3 are within 2 s.e. and class 4 is outside; `per_class_fit_held_out_record_is_the_recorded_one` pins that record.
+
 ### Fixed: a gradient run carries a chain fill frozen above its balance (#854)
 
 - Where a fill of the same-tick chain stops between 0 and 1 with output to spare, or the tight fills' Jacobian is singular, `local::fill_tangents` replays the passes that set the fills and carries the tangents through them: each step's root by the implicit function theorem at that step, each fixed point jointly, and each jump ahead as its cycle's affine map raised to the jump's cycles. It no longer panics there. The two-good case in `local::tests` and 3,000 random provinces (`fill_tangents_match_central_differences_on_random_provinces`) match central differences away from kinks. Fills and goldens are unchanged.
