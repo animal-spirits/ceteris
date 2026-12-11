@@ -9,7 +9,7 @@
 //! full pack; skips without it. Run with `--release`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use ceteris_calibrate::benchmark;
 use ceteris_core::rng::Seed;
@@ -75,6 +75,14 @@ fn load(dir: &Path) -> Ci {
     }
 }
 
+/// The pack of `CETERIS_PACK`, loaded once: its block map keeps the limits a member measured at
+/// its draws (ADR 0596), so the gate items' members at the same draws measure them once, not once
+/// per item (#1121). The measurement is deterministic; the hashes are those of separate loads.
+fn shared(dir: &Path) -> &'static Ci {
+    static CI: OnceLock<Ci> = OnceLock::new();
+    CI.get_or_init(|| load(dir))
+}
+
 impl Ci {
     fn base_rate(&self) -> f64 {
         f64::from(self.inputs.wedges.rate(self.us, self.cn, MANUFACTURED))
@@ -125,7 +133,7 @@ fn on_threads<T: Send>(threads: usize, f: impl FnOnce() -> T + Send) -> T {
 #[test]
 fn null_intervention_reproduces_parent_on_the_ci_pack() {
     let Some(dir) = pack() else { return };
-    let ci = load(&dir);
+    let ci = shared(&dir);
     let null = [ci.tariff(ci.base_rate())];
     let seeds = [0, 1];
     let parent = ci.hashes(&[], &seeds);
@@ -174,8 +182,11 @@ fn year_relabel_2000_to_2100_keeps_the_hashes_on_the_ci_pack() {
         a.run_hash("main", 0).unwrap(),
         b.run_hash("main", 0).unwrap()
     );
-    let state = |dir: &Path| load(dir).hashes(&a.edits_of("main").unwrap(), &[0]);
-    assert_eq!(state(&dir), state(relabelled.path()));
+    let log = a.edits_of("main").unwrap();
+    assert_eq!(
+        shared(&dir).hashes(&log, &[0]),
+        load(relabelled.path()).hashes(&log, &[0])
+    );
 }
 
 /// Declared outcomes of gate item 3, at the horizon.
@@ -230,7 +241,7 @@ fn outcomes(w: &EconWorld, p0: &[f64], (us, cn): (usize, usize)) -> Vec<f64> {
 #[test]
 fn crn_intervals_tighter_than_independent_on_the_ci_pack() {
     let Some(dir) = pack() else { return };
-    let ci = load(&dir);
+    let ci = shared(&dir);
     let p0 = EconWorld::new(Arc::clone(&ci.inputs), ci.base.0.clone(), ci.base.1.clone())
         .markets
         .price

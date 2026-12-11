@@ -276,7 +276,7 @@ epsilon fit. Default run, no anchor override. Results also on #171.
 | Item 2, year relabel | same run hash and month-48 state hash | identical (both manifest year fields relabelled) | pass |
 | Item 3 / J2, K = 32 (`P3_GATE_K=32`) | CRN interval narrower on every declared outcome | narrower on all four | pass |
 | J2, long-run effect against `ceteris-reference` (C4) | RFC 0434 | built (#1020; CI pack below); full pack at `P3_GATE_K=32` not run | open |
-| Item 5, budgets (19.2 per 0235), 20% regression gate | per spec | not measured in this run | open |
+| Item 5, budgets (19.2 per 0235), 20% regression gate | per spec | not measured in this run; labour's rebased baseline below (2026-12-09) | open |
 
 Item 3 at K = 32, seeds 0 to 31 (baseline, CRN) and 32 to 63 (independent):
 
@@ -292,3 +292,40 @@ on the CI pack at K = 8; China's is sign-robust here ([-4.60e8, -2.81e8]). The g
 only. Month-48 state hashes, item 1: member 0
 `e2b53fd508aa8f7e68683fbeba0d88902f4403c81e548a99d7bc63bae9e125ac`, member 1
 `9931d0ef73a59033ed895a0496ea0c74017ebaa2d2fe21fdab8553021bcf8400`.
+
+## Item 5, labour's rebased baseline (Mac, 2026-12-09, #1092)
+
+Labour's cost rose 3.4 to 6.4 times between 2026-11-12 and #1127, all of it from RFC 0408's wage
+gain cap (#916) and RFC 0423's same-tick local chain (#977), which ADR 0600 keeps. ADRs 0601 to
+0605 move labour's 20% baseline to the first quiet Mac full-pack run on main with #1127, checked
+against 1.2 times the 2026-11-12 baseline (`tests/perf/history.csv`, 342847b) times the product of
+the two steps' cost ratios. This records that run; the bisection and the run are on #1092.
+
+Run on main a182def (contains #1127), Mac (14 cores), one thread (`RAYON_NUM_THREADS=1`),
+`scripts/bench_quiet.sh`, criterion median, synthetic goods worlds (`goods_pack/labour`). Pack: the
+full pack of `run-d2a-967`, rebuilt with `pack build --econ-only` and recalibrated at a182def (496
+s). Host load 2 to 3 at the start of each bench, up to 7 during one step bench.
+
+Cost ratio of each implementation step (ADR 0604), fixture worlds on the same Mac, step commit over
+its parent:
+
+| Step | Commit over parent | 10 goods | 20 goods | 45 goods |
+|---|---|---|---|---|
+| RFC 0408 (#916) | 6efe3b0 / 55cfc1a | 1.42 | 1.46 | 1.33 |
+| RFC 0423 (#977) | 68a8a17 / a1e7bee | 2.37 | 2.90 | 4.79 |
+| Product | | 3.36 | 4.24 | 6.37 |
+
+Check (ADR 0603):
+
+| Goods | 2026-11-12 baseline | Cap (1.2 x baseline x product) | Measured at a182def | Share of cap | Verdict |
+|---|---|---|---|---|---|
+| 10 | 9.51 ms | 38.3 ms | 31.2 ms | 82% | pass |
+| 20 | 19.63 ms | 99.8 ms | 74.5 ms | 75% | pass |
+| 45 | 60.75 ms | 464 ms | 307.5 ms | 66% | pass |
+
+Labour's baseline is now 31.2 / 74.5 / 307.5 ms at 10 / 20 / 45 goods; a later rise over 20% of
+these blocks. `econ_pack/labour` on the real 10-goods pack is 30.6 ms. The step ratios are single
+runs on a host with some load, so they are noisy; the margins to the cap are 18% to 34%. The bench
+rows of this run are in the Mac bench worktree's `tests/perf/history.csv` (logs in
+`~/ceteris-logs/labour-baseline/`), not yet in the committed history. The other eight systems keep
+the 2026-11-12 baseline and are not measured here, so item 5 stays open.

@@ -36,7 +36,10 @@ cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK="$work/pack"
 runs() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 if runs gate; then
-  step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture
+  # one test at a time: the three items share one load, so a draw's block limits measured by
+  # item 3 (which runs first, by name) are read by items 1 and 2, not measured again (#1121)
+  step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture \
+    --test-threads=1
 fi
 if runs bench; then
   # border x10 is reported on the full pack only: on this pack it ends in the ledger overflow of

@@ -148,6 +148,9 @@ fn explain_writes_channel_shares_for_every_outcome() {
     ] {
         assert!(ceteris(&args).0, "{args:?}");
     }
+    // a comparison an earlier `--reference` run left in the directory is not this run's
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("reference_comparison.arrow"), b"earlier run").unwrap();
     let (ok, stdout) = ceteris(&[
         "explain",
         f,
@@ -162,6 +165,7 @@ fn explain_writes_channel_shares_for_every_outcome() {
         o,
     ]);
     assert!(ok);
+    assert!(!out.join("reference_comparison.arrow").exists());
     assert_eq!(stdout.lines().count(), 8, "{stdout}");
     assert!(stdout.contains("world_price_index prices:"));
     assert!(
@@ -391,6 +395,49 @@ fn explain_reference_reports_the_long_run_gap() {
         stdout.lines().any(|l| l.starts_with("checkpoint 64 ")),
         "{stdout}"
     );
+    // ADR 0609: the same report as the reference_comparison table
+    use arrow_array::{Array, StringArray, UInt32Array};
+    let bytes = std::fs::read(out.join("reference_comparison.arrow")).unwrap();
+    let batch = arrow_ipc::reader::StreamReader::try_new(&bytes[..], None)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let text = |n: &str| {
+        let c = batch.column_by_name(n).unwrap();
+        let c = c.as_any().downcast_ref::<StringArray>().unwrap();
+        (0..c.len())
+            .map(|i| c.value(i).to_string())
+            .collect::<Vec<_>>()
+    };
+    let month = batch.column_by_name("month").unwrap().clone();
+    let month = month.as_any().downcast_ref::<UInt32Array>().unwrap();
+    let (horizon, verdict, outcome) = (text("horizon"), text("verdict"), text("outcome"));
+    assert!(text("branch").iter().all(|b| b == "tariff"));
+    assert!(text("baseline").iter().all(|b| b == "main"));
+    assert!(
+        verdict
+            .iter()
+            .all(|v| ["agrees", "flagged", "still_adjusting"].contains(&v.as_str()))
+    );
+    let horizons = &horizon;
+    let at = |h: &'static str| (0..batch.num_rows()).filter(move |&i| horizons[i] == h);
+    assert_eq!(
+        at("last_tick").map(|i| month.value(i)).collect::<Vec<_>>(),
+        [8; 5]
+    );
+    assert_eq!(
+        at("ten_year").map(|i| month.value(i)).collect::<Vec<_>>(),
+        [124; 5]
+    );
+    // each graded row carries the verdict printed on its outcome's graded line
+    let graded_rows: Vec<usize> = at("graded").chain(at("cap_unsettled")).collect();
+    assert_eq!(graded_rows.len(), 5, "{horizon:?}");
+    for (line, &i) in graded.iter().zip(&graded_rows) {
+        assert!(line.starts_with(&format!("graded {}: month {} ", outcome[i], month.value(i))));
+        let agrees = line.split(" agrees ").nth(1).unwrap().starts_with("true");
+        assert_eq!(agrees, verdict[i] == "agrees", "{line}");
+    }
 }
 
 #[test]
