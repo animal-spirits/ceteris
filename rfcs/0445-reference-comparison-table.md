@@ -25,7 +25,7 @@ Options:
   the shares do not have, since the shares run to `--ticks` and the comparison to its last
   checkpoint.
 - C. As its own `workbench/v1` table `reference_comparison`, written by `explain --reference`
-  beside `channel_shares`: one row per (outcome, horizon) with branch, baseline, outcome,
+  beside `channel_shares`: one row per (outcome, horizon, month) with branch, baseline, outcome,
   horizon, month, the simulated mean paired effect and its 90% CRN interval (mean, lo, hi), the
   reference effect and the verdict. Horizons are `last_tick` (the run's `--ticks`), `two_year`,
   `predecessor` and `checkpoint` (each month the grading read), `ten_year`, then `graded`, or

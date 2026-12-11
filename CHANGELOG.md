@@ -8,7 +8,7 @@
 
 ### Added: `explain --reference` writes the comparison as `reference_comparison.arrow` (RFC 0445, ADR 0609, #1028)
 
-- `workbench/v1` gains the table `reference_comparison`: one row per outcome and horizon (`last_tick`, `two_year`, `predecessor`, `checkpoint`, `ten_year`, then `graded`, or `cap_unsettled` when the cap was reached unsettled) with branch, baseline, month, the simulated mean paired effect and its 90% CRN interval, the reference effect and ADR 0584's verdict (`agrees`, `flagged`; `still_adjusting` on the ten-year row of an outcome that agrees only at the graded horizon, ADR 0608). `comparison::rows` builds it, for the CLI and the app's Why panel alike. No existing table changes.
+- `workbench/v1` gains the table `reference_comparison`: one row per outcome, horizon and month (`last_tick`, `two_year`, `predecessor`, `checkpoint`, `ten_year`, then `graded`, or `cap_unsettled` when the cap was reached unsettled) with branch, baseline, month, the simulated mean paired effect and its 90% CRN interval, the reference effect and ADR 0584's verdict (`agrees`, `flagged`; `still_adjusting` on the ten-year row of an outcome that agrees only at the graded horizon, ADR 0608). `comparison::rows` builds it and the CLI writes it; the app will read the same rows when it shows the flag (#1147). No existing table changes.
 
 ### BEHAVIOUR: a fitted pack's stored block limits are measured at its fitted theta (#1051)
 
