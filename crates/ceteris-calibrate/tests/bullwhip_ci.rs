@@ -227,12 +227,19 @@ fn bullwhip_on_the_packs_input_links() {
     let n = ratio.len();
     let (median_all, rho) = (median(&ratio), spearman(&ratio, &up));
     let pick = |xs: &[f64]| -> Vec<f64> {
-        xs.iter().zip(&traded).filter(|p| *p.1).map(|p| *p.0).collect()
+        xs.iter()
+            .zip(&traded)
+            .filter(|p| *p.1)
+            .map(|p| *p.0)
+            .collect()
     };
     let (tr, tu) = (pick(&ratio), pick(&up));
     let above = ratio.iter().filter(|&&r| r > 1.0).count();
     eprintln!("{n} links, {above} with ratio above 1");
-    eprintln!("median link ratio {median_all:.4} above 1: {}", median_all > 1.0);
+    eprintln!(
+        "median link ratio {median_all:.4} above 1: {}",
+        median_all > 1.0
+    );
     eprintln!("Spearman(ratio, input's U) {rho:.4} above 0: {}", rho > 0.0);
     eprintln!(
         "diagnostic, {} links to traded inputs: median ratio {:.4}, Spearman {:.4}",
