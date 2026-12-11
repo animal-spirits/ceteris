@@ -53,6 +53,9 @@ if runs bench; then
   step x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture
   # P5a gate item 1 (RFC 0453): every state's matrices close every tick, release and P5a sections
   step sfc cargo test --release -p ceteris-calibrate --test sfc_ci -- --nocapture
+  # small-pack goldens (RFC 0353 item 3): the state hashes of a run from the calibrated steady
+  # state, their own set, moved only by a reviewed re-bless; last, so a move skips no other step
+  step golden cargo test --release -p ceteris-calibrate --test pack_ci_golden -- --nocapture
 fi
 # The PR workflow's jobs do not hold this part: RFC 0438's run limits (member 3's blocks stable
 # at its draws, the run measuring its own limits) take about 14 minutes on 4 threads on top of
