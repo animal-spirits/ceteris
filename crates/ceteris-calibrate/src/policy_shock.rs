@@ -3,7 +3,8 @@
 //! Inputs are paired responses, branch minus baseline per ensemble member, at months
 //! `h = 0..=HORIZON` after the shock. A sign criterion is met when the 90% bootstrap interval of
 //! the members' window means lies wholly on its side of zero; a timing criterion is read on the
-//! ensemble mean path, and so is the output depth band. A run with no stock of private loans has
+//! ensemble mean path, and so is the output depth band. Every response holds exactly
+//! [`MEMBERS`] members. A run with no stock of private loans has
 //! no credit response and does not meet the credit criterion.
 
 use ceteris_core::rng::Seed;
@@ -12,6 +13,8 @@ use std::ops::RangeInclusive;
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
+/// Members of the gate ensemble, each response's exact size (ADR 0621).
+pub const MEMBERS: usize = 32;
 
 /// Months in which the output trough must fall.
 pub const OUTPUT_TROUGH: RangeInclusive<usize> = 6..=30;
@@ -58,6 +61,8 @@ pub enum Criterion {
     FxPeakTiming,
     /// Mean real private credit over [`CREDIT_MEAN`] is below baseline.
     CreditBelow,
+    /// Every present response holds exactly [`MEMBERS`] members.
+    Members,
 }
 
 /// One criterion's outcome: the statistic it was read on and whether it is met.
@@ -113,6 +118,14 @@ pub fn score(r: &Responses, seed: Seed) -> Vec<Check> {
                 .as_ref()
                 .map_or((f64::NAN, false), |c| below(c, &CREDIT_MEAN)),
         ),
+        check(Criterion::Members, {
+            let n = r.output.len();
+            let same = [&r.prices, &r.fx]
+                .into_iter()
+                .chain(r.credit.as_ref())
+                .all(|x| x.len() == n);
+            (n as f64, same && n == MEMBERS)
+        }),
     ]
 }
 
@@ -201,7 +214,7 @@ mod tests {
 
     #[test]
     fn a_run_without_private_loans_does_not_meet_item_2() {
-        let mut r = textbook(32);
+        let mut r = textbook(MEMBERS);
         r.credit = None;
         let checks = score(&r, Seed(1));
         assert!(!met(&checks));
@@ -265,5 +278,24 @@ mod tests {
         for c in [1, 3, 4, 6] {
             assert!(!checks[c].met, "{:?}", checks[c]);
         }
+    }
+
+    /// One member's textbook response passes every other criterion with a zero-width interval,
+    /// so the ensemble size is a criterion of its own.
+    #[test]
+    fn a_response_short_of_32_members_does_not_meet_item_2() {
+        for n in [1, MEMBERS - 1] {
+            let checks = score(&textbook(n), Seed(1));
+            assert!(!met(&checks));
+            let failed: Vec<_> = checks
+                .iter()
+                .filter(|c| !c.met)
+                .map(|c| c.criterion)
+                .collect();
+            assert_eq!(failed, [Criterion::Members], "{n} members");
+        }
+        let mut uneven = textbook(MEMBERS);
+        uneven.fx.pop();
+        assert!(!met(&score(&uneven, Seed(1))));
     }
 }

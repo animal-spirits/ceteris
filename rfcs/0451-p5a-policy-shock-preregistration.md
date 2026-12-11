@@ -46,7 +46,9 @@ Options:
 - A. Months h after the shock, horizon 48, paired log differences:
   - Output, real value added of the shocked country: trough at h 6 to 30; mean over h 6 to 24
     below zero; trough depth between 0.1% and 3%.
-  - Prices, its consumer price level: no criterion before h 12; mean over h 24 to 48 below zero.
+  - Inflation, read through its consumer price level: the level's paired log difference at h is
+    the inflation response cumulated over months 0 to h. No criterion before h 12; mean over h 24
+    to 48 below zero, so cumulated inflation is below baseline two to four years out.
   - Exchange rate, its nominal effective rate on base-year trade weights (up is appreciation):
     mean over h 0 to 2 above zero; largest appreciation at h 0 to 36.
   - Credit, the real stock of loans to its private non-financial agents: no criterion before
@@ -62,10 +64,14 @@ Options:
 - B. Signs only, at one horizon each: passes a response of any size and either timing.
 - C. Point targets fitted to one study's impulse responses: the studies disagree by a factor of
   four on output depth; one of them as the target fails models consistent with the others.
+- D. A, with inflation scored as its own monthly or twelve-month rate in a window: every study
+  cited reports the price level (CEE 1999, Romer and Romer 2004, Gertler and Karadi 2015, the IMF
+  EMDE panel), so no measured timing fixes an inflation window, and a month-on-month rate adds
+  noise the level integrates out.
 
 Recommendation: A, because it fixes the signs and lags the item names at windows that every
-identification family supports, and bounds output depth by the spread of the estimates rather than
-by one of them.
+identification family supports, scores inflation on the measure those studies report, and bounds
+output depth by the spread of the estimates rather than by one of them.
 
 Decision: A, under Antonio's standing rule (law 9, ADR 0528), 2026-12-11.
 Row: ADR 0620
@@ -77,7 +83,8 @@ Options:
 - A. Paired branch and baseline over the spec 14 ensemble, K = 32 members (RFC 0378's size). A sign
   criterion is met when the 90% CRN interval of its window mean lies wholly on its side of zero;
   a timing criterion is read on the ensemble mean path; the depth band on the ensemble mean
-  trough. The item is met when every criterion is. A run with no stock of private loans does not
+  trough. Each response holds exactly 32 members, or the item is not met. The item is met when
+  every criterion is. A run with no stock of private loans does not
   meet the credit criterion: the item stays unmet until the P5a build provides one; absence is not
   a waiver.
 - B. Every member meets every criterion (RFC 0378 D2): sign criteria are statements about the mean

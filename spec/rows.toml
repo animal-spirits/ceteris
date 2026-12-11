@@ -2983,10 +2983,10 @@ sections = "9.2, 17, 21.1"
 
 [[entry]]
 rows = "0620"
-topic = "[P5a gate item 2's windows over 48 months of paired log responses: output troughs at months 6 to 30, at a depth of 0.1% to 3%, and is below baseline over months 6 to 24; the consumer price level is below baseline over months 24 to 48, with no criterion before month 12; the effective exchange rate appreciates over months 0 to 2 and peaks by month 36; real private credit is below baseline over months 12 to 36, with no criterion before month 12 (#1099)](../rfcs/0451-p5a-policy-shock-preregistration.md)"
+topic = "[P5a gate item 2's windows over 48 months of paired log responses: output troughs at months 6 to 30, at a depth of 0.1% to 3%, and is below baseline over months 6 to 24; inflation, read through the consumer price level as the cited studies report it, leaves the level below baseline over months 24 to 48, with no criterion before month 12; the effective exchange rate appreciates over months 0 to 2 and peaks by month 36; real private credit is below baseline over months 12 to 36, with no criterion before month 12 (#1099)](../rfcs/0451-p5a-policy-shock-preregistration.md)"
 sections = "9.2, 21.1"
 
 [[entry]]
 rows = "0621"
-topic = "[P5a gate item 2 is scored on paired branch and baseline over 32 members: a sign criterion is met when the 90% CRN interval of its window mean lies wholly on its side of zero, timings and the depth band on the ensemble mean path; the item is met when every criterion is, and a run with no stock of private loans does not meet the credit criterion (#1099)](../rfcs/0451-p5a-policy-shock-preregistration.md)"
+topic = "[P5a gate item 2 is scored on paired branch and baseline over exactly 32 members: a sign criterion is met when the 90% CRN interval of its window mean lies wholly on its side of zero, timings and the depth band on the ensemble mean path; the item is met when every criterion is, and a run with no stock of private loans does not meet the credit criterion (#1099)](../rfcs/0451-p5a-policy-shock-preregistration.md)"
 sections = "14.5, 21.1"

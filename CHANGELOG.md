@@ -10,7 +10,7 @@
 
 - The tick-0 edit `section.capital` switches capital on with two asset classes per enterprise: structures, built from the `Construction` good over P204 = 3 stages and P205 = 24 months at 2% a year, and equipment, built from every other good over P206 = 1 stage and P207 = 6 months at 15% a year (P10), with no permit lag (P208 = 0; the Doing Business lag is a marked shortcut, #1186). Each enterprise's order is split by the cost of each class's goods at switch-on buyer prices; each class fills from its own goods, and production reads the summed stock. The edit is refused on a world with no `Construction` good or no investment demand (`EditError::NoInvestment`). Runs that do not switch it on are unchanged.
 - `Capital` gains `classes`, and its snapshot section writes the class count; `Capital::steady_state` takes one `Schedule` per class and `EconWorld::open_capital_classes` builds the classes. With one class the pipeline is RFC 0449's, bit for bit.
-- On the calibrated CI pack, over ten years the switch keeps sampled real output at 0.9975 to 1.0078 of the switch off (the largest gap +0.78% at tick 2, within 0.25% from tick 24) and the sum of posted prices within +2.9% (`capital_drift_is_measured`, run by hand). ADR 0353's count of kernels without a path from a run drops by one (#1094).
+- On the calibrated CI pack, over ten years the switch keeps sampled real output at 0.9975 to 1.0078 of the switch off (the largest gap +0.78% at tick 2, within 0.26% from tick 24) and the sum of posted prices within +2.9% (`capital_drift_is_measured`, run by hand). ADR 0353's count of kernels without a path from a run drops by one (#1094).
 
 ### Changed: capital buys its goods, and pops save the investment share (RFC 0449, ADRs 0615, 0616, #534)
 
