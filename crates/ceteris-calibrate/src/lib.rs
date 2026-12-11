@@ -22,6 +22,7 @@ pub mod held_out;
 pub mod inference;
 pub mod json;
 pub mod newton;
+pub mod policy_shock;
 pub mod pyfmt;
 pub mod radius;
 pub mod rho;
