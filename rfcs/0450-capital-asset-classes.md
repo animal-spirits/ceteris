@@ -13,8 +13,8 @@ investment bundle. ADR 0204 asks for capital by asset class with its own time to
 depreciation, and #534 asks for the switch to be turned on from a run. This RFC decides the
 classes and how an order is split over them (D1), and each class's stages, mean time to build,
 depreciation and permit lag (D2). The tick-0 edit `section.capital` builds both classes. On the
-calibrated CI pack it keeps real output within 0.25% and posted prices within 2.9% of the switch
-off over ten years.
+calibrated CI pack, over ten years, it keeps sampled real output at 0.9975 to 1.0078 of the switch
+off (the largest gap +0.78% at tick 2) and the sum of posted prices within +2.9%.
 
 ## Decisions
 

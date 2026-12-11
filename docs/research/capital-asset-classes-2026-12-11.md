@@ -61,8 +61,9 @@ T for structures is Koeva's two years, the low end of Del Boca et al.'s two to t
 the announcement, so it includes the permit time a separate lag would add; the lag is therefore 0
 until the Doing Business mapping exists (#1186), and the lead time is not double counted. T for
 equipment is the midpoint of the zero-to-one-year window Del Boca et al. find; it is an estimate
-inside that window, not a measured value. Depreciation is PWT's two-class split; monthly rates are
-0.98^(1/12) and 0.85^(1/12), so twelve months compound exactly to the annual rates.
+inside that window, not a measured value. Depreciation is PWT's two-class split; the monthly
+retention factors are 0.98^(1/12) and 0.85^(1/12), so twelve months compound exactly to the annual
+rates, and the monthly depreciation rates are one minus these, about 0.1682% and 1.3452%.
 
 ## Measurement
 
@@ -72,21 +73,22 @@ Calibrated CI pack, `section.capital` on against off, same seed, 120 monthly tic
 | Tick | Real output | Sum of posted prices | K / K0 |
 | --- | --- | --- | --- |
 | 1 | 1.00000 | 1.00877 | 0.99950 |
-| 2 | 1.00783 | 1.01188 | |
-| 3 | 1.00774 | 1.01390 | |
-| 12 | 1.00080 | 1.02154 | |
-| 24 | 0.99873 | 1.02603 | |
-| 36 | 0.99757 | 1.02874 | |
-| 48 | 0.99747 | 1.02873 | |
-| 60 | 0.99797 | 1.02609 | |
-| 72 | 0.99847 | 1.02293 | |
-| 84 | 0.99866 | 1.02150 | |
-| 96 | 0.99846 | 1.02237 | |
-| 108 | 0.99813 | 1.02428 | |
-| 120 | 0.99793 | 1.02536 | |
+| 2 | 1.00783 | 1.01188 | 0.99959 |
+| 3 | 1.00774 | 1.01390 | 0.99967 |
+| 12 | 1.00080 | 1.02154 | 0.99996 |
+| 24 | 0.99873 | 1.02603 | 1.00002 |
+| 36 | 0.99757 | 1.02874 | 1.00003 |
+| 48 | 0.99747 | 1.02873 | 1.00002 |
+| 60 | 0.99797 | 1.02609 | 1.00002 |
+| 72 | 0.99847 | 1.02293 | 1.00002 |
+| 84 | 0.99866 | 1.02150 | 1.00001 |
+| 96 | 0.99846 | 1.02237 | 1.00001 |
+| 108 | 0.99813 | 1.02428 | 1.00001 |
+| 120 | 0.99793 | 1.02536 | 1.00001 |
 
-Over ten years real output stays within 0.9975 to 1.0078 of the switch off and posted prices within
-2.9%; the capital stock holds at its switch-on level to four digits. The first months' rise in
+Over ten years sampled real output stays within 0.9975 to 1.0078 of the switch off (the largest gap
++0.78% at tick 2, within 0.25% from tick 24) and the sum of posted prices within +2.9%; the capital
+stock stays within 0.05% of its switch-on level. The first months' rise in
 prices and output is most likely the enterprises' input orders replacing the pops' investment purchases at
 the same nominal size but at province buyer prices (not decomposed); it settles inside two years. The data state
 stays close to a fixed point, as ADR 0204 asks of the 2000 pipeline.

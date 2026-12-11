@@ -94,7 +94,8 @@ the check; it now returns an error naming the block (`factor_shares.rs`). The st
 ## Options considered
 
 - A cap on kappa_m per block, read as a_o's scale, one value for every currency (P177 is one
-  value). Keeps every gain of the anchored rule at the margin m of its block limit.
+  value). Keeps a_o and kappa_m at the margin m of their block limits, beside kappa_b at its
+  per-good cap 2 m / J_g.
 - The same per currency: the calibration does not know a run's currencies (a run switch, ADR
   0404), so the a_o limits would have to be measured per currency's kappa_m.
 - P177 lowered to 0.1: the factor-shares blocks reach 0.985 and the CI pack does not move, but
