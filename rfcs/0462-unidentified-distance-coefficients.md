@@ -82,8 +82,10 @@ Row: ADR 0646
 `ceteris_reference::ppml::identification` returns the rows, exporters, importers, flow share and
 residual a coefficient rests on and whether it is identified (D1).
 `ceteris_calibrate::epsilon::Gravity::identification` applies it to the class coefficient. The
-class fit holds a class whose data coefficient is not identified at the trial's s_c and prints it
-(D2); `coefficient_root` and `joint_root` test the coefficient at the value they accept and name
+class fit tests a class's identification before it estimates the data coefficient, so a class
+with no international flow is held like any other, and holds a class whose data coefficient is
+not identified at the trial's s_c and prints it (D2); with no target it gets no held-out check
+in `fit_epsilon_at` (#1224); `coefficient_root` and `joint_root` test the coefficient at the value they accept and name
 an unidentified one (D3). Progress lines for a fitted class add the rows its coefficient rests on.
 Unit tests: `distance_is_identified_on_resolved_gravity`,
 `flows_below_the_sums_resolution_identify_nothing`,

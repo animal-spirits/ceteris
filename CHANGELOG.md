@@ -6,6 +6,11 @@
 
 - `ceteris_score::metrics::energy_score` (fair ensemble estimator, the CRPS in one dimension) and `variogram_score` (order `VARIOGRAM_ORDER` = 0.5, caller's weights) score a joint forecast of several variables on one scale, such as a country's GDP growth, inflation and unemployment (spec 15.4). They are read side by side: the energy score sees location and barely dependence, the variogram score dependence and not a bias shared by every variable. Both are independent of member order.
 
+### Added: small-pack goldens (RFC 0353 item 3, ADR 0372, #589)
+
+- `tests/golden/pack-ci-state.txt` holds the state hash at every snapshot of a 120-tick frictionless run of the CI pack, calibrated as `scripts/pack-ci.sh` calibrates it (`--no-epsilon-fit`). They are a set of their own, apart from the full pack's goldens. `scripts/pack-ci.sh` checks them last in its bench part, report-only like the rest of the job until the window ends (#1237).
+- `crates/ceteris-calibrate/tests/pack_ci_golden.rs` skips when `CETERIS_PACK` is unset or its source tables differ from `tests/golden/pack-ci.txt`. A move is a reviewed re-bless: `CETERIS_BLESS=1 CETERIS_PACK=<calibrated CI pack> cargo test --release -p ceteris-calibrate --test pack_ci_golden`. The hashes are the same at 1 and 4 threads.
+
 ### Added: `scripts/pack_validation.sh`, the RFC 0353 D3 campaign of the small pack against the full pack (#588)
 
 - `scripts/pack_validation.sh RUN OUT` calibrates the full pack (from a flagship run) and the small pack (`tests/fixtures/pack-ci`) with the run's fit, then runs the export, H2 and benchmark on the six D3 settings: price anchor `off`, `e1`, `e3`, `P_NU` (`--no-border-fit`), `P_ST` (`--storage`) and epsilon off (`--no-epsilon-fit`, ADR 0272), each scored by `flagship_score.sh`. It runs detached; `status OUT` prints progress or the result.
@@ -21,7 +26,7 @@
 
 ### Fixed: a class distance coefficient the flows do not identify is named, not matched (RFC 0462, ADRs 0644 to 0646, #1211)
 
-- The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the country effects above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified keeps the trial's s_c and is named in the progress (ADR 0645); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
+- The epsilon class fit tests whether each class's PPML distance coefficient is identified: a flow below the half-ulp of the class's international total counts as zero, and ln distw must have a residual on the exporter and importer effects and contiguity, relative to its norm about its mean, above the row count times machine epsilon (ADR 0644). A class whose data coefficient is not identified, a class with no international flow among them, keeps the trial's s_c, is named in the progress and gets no held-out check (ADR 0645, #1224); a model coefficient that is not identified at a root, or at the bracket's top on a miss, is a named error (ADR 0646). On the #973 case the fit now ends with classes 0 to 3 at their truth and class 4 named. Identified classes are unchanged.
 
 ### Changed: under S24 local inputs bind by their weights in the same-tick chain (ADR 0579, #1024)
 
