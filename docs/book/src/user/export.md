@@ -20,7 +20,7 @@ of members whose difference has the sign of the mean. `quantiles` gives each bra
 across members; `masks` gives the per-province difference of the wage with its sign share, so a
 reader masks provinces below the share it chooses (`ensemble` writes `quantiles`, `effects` both).
 `explain --reference` writes `reference_comparison`: the tariff branch's effect against the
-reference equilibrium's, one row per outcome and horizon (`last_tick`, `two_year`,
+reference equilibrium's, one row per outcome, horizon and month (`last_tick`, `two_year`,
 `predecessor`, `checkpoint`, `ten_year`, then `graded` or `cap_unsettled`), with the verdict
 `agrees`, `flagged` or, on the ten-year row, `still_adjusting`; the ratio is `mean / reference`.
 `explain` without `--reference` removes a `reference_comparison.arrow` an earlier run left in
