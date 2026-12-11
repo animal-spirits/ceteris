@@ -7,6 +7,14 @@
 - `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.
 - An ensemble member whose draws fail returns `MemberError::Limits` when it runs, as an edit or invariant failure does; the limits measured ahead of the members no longer panic on it before any member runs. A parameter edit or the frictionless switch that fails returns `EditError::Limits` and is not applied. Runs that succeed are unchanged: hashes and goldens stand.
 
+### Fixed: `flagship.sh rescore` checks the calibration format before it rotates a run's report (#1191)
+
+- `scripts/flagship.sh rescore` reads the calibration format of the run's pack (the `format` in `econ_calib.arrow`'s calibration metadata) and stops with exit 2 before it renames any of the run's logs or `result.md` when the format is not the checkout's (`ceteris_econ::calibration::FORMAT`), naming both formats and pointing to `resume` or a checkout at the pack's format. Before, a rescore after a format bump moved the report aside and ended with a VOID `result.md`. The format gate in the loader is unchanged.
+
+### BEHAVIOUR: the radius diagnostic scales the gains as the run applies them (#1193)
+
+- The term shares, ablation radii and tick-length check of the stability radius (ADRs 0471, 0472) scale each price-rule gain together with its cap, and measure nothing again. Before, they edited the rule's parameters and measured every block limit again at the edited point. The half run then ran above half of each capped gain, and an ablation also moved the caps of the other terms. Under E3 on the CI pack, since #1183, the term shares also stopped with the nominal block limits unstable at every scale. On the CI pack the off rule's radius, term shares and ablations are unchanged, and its tick-length figure moves from 1.395 to 1.412. E3 now reports radius 1.0000 x/ 1.0007, with its traded origin term off at 1.0469.
+
 ### Changed: one record each for government debt and a central bank's reserves (RFC 0454, ADRs 0627 to 0630, #1198)
 
 - The government's debt is minus its ledger account's balance and nothing else: the fiscal system's debt field and bond sheets are gone, interest is charged on the balance, and the end-of-tick check fails any non-fiscal flow into a government account. The fiscal snapshot section's tag changes; older snapshots with the fiscal system on are refused.
@@ -25,7 +33,7 @@
 ### BEHAVIOUR: the money-anchored rule caps kappa_m at its block limit (RFC 0448, ADRs 0613, 0614, #1052)
 
 - Under the money-anchored rule (off by default) kappa_m (P177) has a block limit, each block's scale of P177 read as ADR 0598 reads a_o's; a run's kappa_m is P177 capped at P03d times the smallest limit of its mode, one value for every currency, and a_o's anchored limits and the anchored stock limits are measured at it. In the factor-shares test world three blocks were unstable at P177 (radius 1.016, stored as an infinite a_o limit) and now run at kappa_m 0.076, radius 0.991. On the calibrated fixture kappa_m runs at 0.116 (0.117 frictionless). No default run moves.
-- The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits keep the skip for now (#1181).
+- The anchored limits are an error where the segment scan did not hold a block's scale and the map is unstable there, the scale 1 included; before, scale 1 skipped the check and the limit was infinite. The stock-flow rule's limits do the same since #1181, and at kappa_m 0 every limit of kappa_m is infinite.
 - Calibration format 14 adds `nominal_block_limit_default` and `nominal_block_limit_frictionless` to `econ_calib_cells.arrow`. Packs calibrated at format 13 are refused: recalibrate (the full pack owner-side). `tests/golden/p2-fixture/calibration` is re-blessed at format 14: its anchored limits and anchored stock limits are measured at kappa_m 0.116 (0.117 frictionless).
 - The inputs digest encodes the anchored rule's a_o and kappa_m block limits (the a_o limits had been left out since format 12), so a calibrated world's digest changes and a snapshot of a world differing only in them is refused.
 

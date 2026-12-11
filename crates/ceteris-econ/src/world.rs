@@ -153,6 +153,37 @@ pub struct Accounts {
     pub government: Vec<AccountId>,
 }
 
+/// A factor on each gain of the price rule ([`EconWorld::scale_price_gains`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GainScale {
+    /// The stock-flow rule's kappa1_cell.
+    pub flow: f64,
+    /// kappa2_cell of both rules.
+    pub stock: f64,
+    /// The money-anchored rule's a_o on traded cells.
+    pub origin_traded: f64,
+    /// The money-anchored rule's a_o on local cells.
+    pub origin_local: f64,
+    /// The money-anchored rule's kappa_b.
+    pub good_level: f64,
+    /// The money-anchored rule's kappa_m as run.
+    pub nominal: f64,
+}
+
+impl GainScale {
+    /// Every gain scaled by `k`.
+    pub fn all(k: f64) -> GainScale {
+        GainScale {
+            flow: k,
+            stock: k,
+            origin_traded: k,
+            origin_local: k,
+            good_level: k,
+            nominal: k,
+        }
+    }
+}
+
 /// Static structure derived at load from the inputs and parameters: never in snapshots,
 /// shared between a world and its restored copies.
 #[derive(Clone, Debug)]
@@ -2753,6 +2784,44 @@ impl EconWorld {
         check_run_limits(&self.inputs, &params, &self.trade)?;
         self.set_params(params);
         Ok(())
+    }
+
+    /// Scales each gain of the price rule as the run applies it by its factor in `k` (#1193):
+    /// the rule's parameter and its cap by the same factor, nothing measured again, so a gain
+    /// min(p, c) runs at k min(p, c) and every gain `k` leaves at 1 is held. The radius
+    /// diagnostic's term shares, ablations and tick-length check step this world; a run edits
+    /// its parameters with [`EconWorld::set_trade_params`], which measures the caps again.
+    pub fn scale_price_gains(&mut self, k: &GainScale) {
+        // a factor of 0 zeros the gain where its cap is infinite
+        let times = |x: f64, f: f64| if f == 0.0 { 0.0 } else { x * f };
+        let lay = Arc::make_mut(&mut self.layout);
+        for g in &mut lay.price_gain {
+            *g = times(*g, k.flow);
+        }
+        for g in &mut lay.inventory_gain {
+            *g = times(*g, k.stock);
+        }
+        for (i, g) in lay.anchor_gain_cap.iter_mut().enumerate() {
+            let f = if self.markets.is_traded(i) {
+                k.origin_traded
+            } else {
+                k.origin_local
+            };
+            *g = times(*g, f);
+        }
+        for g in &mut lay.good_gain_cap {
+            *g = times(*g, k.good_level);
+        }
+        lay.nominal_gain = times(lay.nominal_gain, k.nominal);
+        let t = &mut self.trade;
+        t.kappa1 = times(t.kappa1, k.flow);
+        t.kappa2 = times(t.kappa2, k.stock);
+        if let Some(a) = &mut t.anchor {
+            a.kappa_r_traded = times(a.kappa_r_traded, k.origin_traded);
+            a.kappa_r_local = times(a.kappa_r_local, k.origin_local);
+            a.kappa_b = times(a.kappa_b, k.good_level);
+            a.kappa_m = times(a.kappa_m, k.nominal);
+        }
     }
 
     /// Replaces the trade parameters between ticks, an ex-post intervention as
@@ -6315,6 +6384,63 @@ mod tests {
         }
         w.set_network(net);
         assert_eq!(w.layout().price_gain, frictionless);
+    }
+
+    /// #1193: scaling the gains as run scales each parameter and its cap together, so a capped
+    /// gain min(p, c) runs at k min(p, c) (a_o, capped here, and kappa_m, capped at m K^m);
+    /// one term at 0 zeros its gain, an uncapped one included, and holds every other.
+    #[test]
+    fn scale_price_gains_scales_each_gain_as_run() {
+        let trade = TradeParams {
+            anchor: Some(ceteris_trade::PriceAnchor::default()),
+            kappa2: 0.3,
+            ..TradeParams::default()
+        };
+        let mut inputs = small_world();
+        let n = inputs.n_provinces() * N_GOODS;
+        inputs.market_elasticity = Some(MarketElasticity {
+            demand: vec![1.0; n],
+            supply: vec![0.0; n],
+            limit: [vec![f64::INFINITY; n], vec![f64::INFINITY; n]],
+            anchored_limit: [vec![0.01; n], vec![0.01; n]],
+            nominal_limit: [vec![0.01; n], vec![0.01; n]],
+            stock: std::array::from_fn(|_| std::array::from_fn(|_| vec![f64::INFINITY; n])),
+            blocks: None,
+        });
+        let base = EconWorld::new(Arc::new(inputs), EconParams::default(), trade);
+        let a = base.trade().anchor.unwrap();
+        let run = |w: &EconWorld, i: usize| {
+            let a = w.trade().anchor.unwrap();
+            let raw = if w.markets.is_traded(i) {
+                a.kappa_r_traded / (w.trade().theta[i % N_GOODS] + 1.0)
+            } else {
+                a.kappa_r_local
+            };
+            raw.min(w.layout().anchor_gain_cap[i])
+        };
+        assert!(base.layout().nominal_gain < a.kappa_m, "kappa_m capped");
+        assert!(
+            (0..n).all(|i| run(&base, i) < a.kappa_r_local),
+            "a_o capped"
+        );
+        let mut half = base.clone();
+        half.scale_price_gains(&GainScale::all(0.5));
+        let (b, h) = (base.layout(), half.layout());
+        assert_eq!(h.nominal_gain, 0.5 * b.nominal_gain);
+        for i in 0..n {
+            assert_eq!(run(&half, i), 0.5 * run(&base, i), "a_o of cell {i}");
+            assert_eq!(h.price_gain[i], 0.5 * b.price_gain[i]);
+            assert_eq!(h.inventory_gain[i], 0.5 * b.inventory_gain[i]);
+        }
+        let mut off = base.clone();
+        off.scale_price_gains(&GainScale {
+            good_level: 0.0,
+            ..GainScale::all(1.0)
+        });
+        assert!(off.layout().good_gain_cap.iter().all(|&c| c == 0.0));
+        assert_eq!(off.trade().anchor.unwrap().kappa_b, 0.0);
+        assert_eq!(off.layout().nominal_gain, b.nominal_gain);
+        assert_eq!(off.layout().anchor_gain_cap, b.anchor_gain_cap);
     }
 
     /// Per-market inventory gain: kappa2 in every cell without a calibration and 0 at kappa2
