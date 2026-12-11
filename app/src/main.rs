@@ -1278,12 +1278,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let provinces = Provinces::read(&dir.join("provinces.json"))?;
     // One feature per province: the label and map passes size their buffers by both.
     if fill.features as usize != provinces.len() || provinces.country.len() != provinces.len() {
-        return Err(format!(
-            "{}: {} fill features, {} provinces and {} country entries do not match",
-            dir.display(),
-            fill.features,
-            provinces.len(),
-            provinces.country.len()
+        return Err(tr(
+            "provinces-mismatch",
+            &[
+                ("folder", &dir.display().to_string()),
+                ("features", &fill.features.to_string()),
+                ("provinces", &provinces.len().to_string()),
+                ("countries", &provinces.country.len().to_string()),
+            ],
         )
         .into());
     }

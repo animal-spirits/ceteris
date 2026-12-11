@@ -205,6 +205,7 @@ why-failed = The channels could not be split: { $error }
 halt-bundle-failed = could not write the repro bundle: { $error }
 halt-title = Run halted at tick { $tick }: { $kind }
 counties-missing = counties not found, rebuild the pack: { $error }
+provinces-mismatch = { $folder }: { $features } fill features, { $provinces } provinces and { $countries } country entries do not match, rebuild the pack
 disputed-missing = disputed areas not found, rebuild the pack: { $error }
 
 ## Files
