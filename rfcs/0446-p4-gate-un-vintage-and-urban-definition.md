@@ -23,12 +23,13 @@ Options:
 
 - A. WPP 2022, as ADR 0335 wrote: the 2000 start (WPP 2024) and the targets come from different
   revisions, so revision differences count as model error.
-- B. WPP 2024, the registered revision: start and targets from one set of estimates, the base WUP
-  2025 is consistent with.
+- B. WPP 2024, the registered revision: the revision nearest the start's population (WDI's,
+  built mostly from WPP, and WPP 2024's where WDI has none, ADR 0098), and the base WUP 2025 is
+  consistent with.
 
 Recommendation: B, because a revision re-estimates the past from new censuses, and a target from
 another revision than the start puts that re-estimate inside the 3% population band; WUP 2025's
-figures are consistent with WPP 2024's totals, so B also gives one population base for item 1.
+figures are consistent with WPP 2024's totals, so B also gives item 1 one population base for its targets.
 
 Decision: B, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-11.
 Row: ADR 0610
@@ -65,5 +66,6 @@ Row: ADR 0611
 
 - The gate needs the settlement section wired (#732) to read the model's urban share; until then
   item 1's urbanization row cannot be graded.
-- 2000 agrees by construction (both from GHSL); the check is the change to 2005 and 2010.
+- Both rest on GHSL, but the pack pins GHSL R2023A and WUP 2025's grid is not pinned, so the gate
+  checks 2000 too; the main check is the change to 2005 and 2010.
 - RFC 0335 keeps its text; ADR 0335's tolerances stand.

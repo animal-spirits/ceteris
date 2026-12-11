@@ -427,6 +427,63 @@ pub fn grade<E>(
     })
 }
 
+/// One row of the `reference_comparison` table (ADR 0609): an outcome's reading at one month
+/// of the comparison, with the horizon it reads for and ADR 0584's verdict there.
+#[derive(Clone, Copy, Debug)]
+pub struct Row {
+    pub outcome: &'static str,
+    /// `last_tick`, `two_year`, `predecessor`, `checkpoint`, `ten_year`, then `graded`, or
+    /// `cap_unsettled` when the cap was reached unsettled (ADR 0608).
+    pub horizon: &'static str,
+    pub month: u32,
+    pub reading: Reading,
+    /// `agrees` or `flagged` (ADR 0584); the ten-year row of an outcome that agrees at the graded
+    /// horizon but not there reads `still_adjusting` (ADR 0608).
+    pub verdict: &'static str,
+}
+
+/// ADR 0609: the comparison's report as rows, horizon by horizon, each with every outcome in
+/// [`PAIR_OUTCOMES`] order: the run's last tick, the two-year effect, every month the grading
+/// read, then the ten-year and graded horizons.
+pub fn rows(last: (u32, &[Reading]), two_year: (u32, &[Reading]), graded: &Graded) -> Vec<Row> {
+    let verdict = |r: &Reading| if r.agrees() { "agrees" } else { "flagged" };
+    let adjusting = &graded.still_adjusting();
+    let (ten, ten_year) = graded.ten_year();
+    let (month, at) = graded.graded();
+    let mut horizons = vec![("last_tick", last), ("two_year", two_year)];
+    for (i, (m, r)) in graded.reads.iter().enumerate() {
+        let label = if i == 0 { "predecessor" } else { "checkpoint" };
+        horizons.push((label, (*m, r.as_slice())));
+    }
+    horizons.push(("ten_year", (ten, ten_year)));
+    let label = if graded.settled {
+        "graded"
+    } else {
+        "cap_unsettled"
+    };
+    horizons.push((label, (month, at)));
+    horizons
+        .into_iter()
+        .flat_map(|(horizon, (month, readings))| {
+            PAIR_OUTCOMES
+                .iter()
+                .zip(readings)
+                .enumerate()
+                .map(move |(o, (outcome, r))| Row {
+                    outcome,
+                    horizon,
+                    month,
+                    reading: *r,
+                    verdict: if horizon == "ten_year" && adjusting[o] {
+                        "still_adjusting"
+                    } else {
+                        verdict(r)
+                    },
+                })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,5 +589,50 @@ mod tests {
         });
         assert_eq!(late.graded().0, 264);
         assert_eq!(late.still_adjusting(), [true]);
+    }
+
+    #[test]
+    fn rows_report_each_horizon_with_its_verdict() {
+        // outcome 0 agrees throughout; outcome 1 closes from 1.6 to 1.0 by month 264, so it is
+        // still adjusting at ten years; outcome 2 is flagged at every checkpoint
+        let reading = |r: f64| Reading {
+            simulated: interval(r, r - 0.01, r + 0.01),
+            reference: 1.0,
+        };
+        let g = grade::<()>(24, |m| {
+            let closing = match m {
+                84 => 1.6,
+                144 => 1.4,
+                204 => 1.2,
+                _ => 1.0,
+            };
+            Ok([1.0, closing, 2.0].map(reading).to_vec())
+        })
+        .unwrap();
+        let (last, two) = ([reading(1.0); 3], [reading(3.0); 3]);
+        let rows = rows((30, &last), (48, &two), &g);
+        let pick = |horizon: &str, o: usize| {
+            rows.iter()
+                .filter(|r| r.horizon == horizon && r.outcome == PAIR_OUTCOMES[o])
+                .map(|r| (r.month, r.verdict))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(months(&g), [84, 144, 204, 264, 324]);
+        assert_eq!(pick("last_tick", 0), [(30, "agrees")]);
+        assert_eq!(pick("two_year", 0), [(48, "flagged")]);
+        assert_eq!(pick("predecessor", 1), [(84, "flagged")]);
+        assert_eq!(pick("checkpoint", 2).len(), 4);
+        assert_eq!(pick("ten_year", 0), [(144, "agrees")]);
+        assert_eq!(pick("ten_year", 1), [(144, "still_adjusting")]);
+        assert_eq!(pick("ten_year", 2), [(144, "flagged")]);
+        assert_eq!(pick("graded", 1), [(324, "agrees")]);
+        assert_eq!(pick("graded", 2), [(324, "flagged")]);
+        assert_eq!(rows.len(), 3 * (2 + 5 + 2));
+        // a comparison still moving at the cap is graded there and says so
+        let moving = path(24, |m| if (m / 60) % 2 == 0 { 1.0 } else { 1.1 });
+        let one = [reading(1.0)];
+        let rows = super::rows((30, &one), (48, &one), &moving);
+        let last = rows.last().unwrap();
+        assert_eq!((last.horizon, last.month), ("cap_unsettled", 504));
     }
 }
