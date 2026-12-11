@@ -1190,17 +1190,23 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
     let (s, p, weak) = (state.clone(), paint.clone(), win.as_weak());
     win.on_accept_file(move |path| {
         let file = std::path::Path::new(path.trim());
-        let result = setup::digest(file)
-            .map_err(|e| format!("{path}: {e}"))
-            .and_then(|(hash, bytes)| {
-                use ceteris_pack::fetch;
-                let mut next = s.borrow().clone();
-                let name = next.accept(&hash, bytes)?;
-                let cache = fetch::workspace_cache(&root)?;
-                fetch::copy_into_cache(&name, file, &cache)?;
-                *s.borrow_mut() = next;
-                Ok(())
-            });
+        // The bytes are read once, into a private copy, and that copy is what is checked and
+        // then placed in the cache; the picked file is not opened again.
+        let result = (|| {
+            use ceteris_pack::fetch;
+            let cache = fetch::workspace_cache(&root)?;
+            std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+            let limit = s.borrow().manual_limit();
+            let (copy, hash, bytes) = setup::import_copy(file, &cache, limit)?;
+            let mut next = s.borrow().clone();
+            let placed = next
+                .accept(&hash, bytes)
+                .and_then(|name| fetch::copy_into_cache(&name, &copy, &cache));
+            let _ = std::fs::remove_file(&copy);
+            placed?;
+            *s.borrow_mut() = next;
+            Ok::<(), String>(())
+        })();
         let message = result.err().unwrap_or_default();
         weak.upgrade().inspect(|w| w.set_message(message.into()));
         p();

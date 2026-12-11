@@ -150,6 +150,8 @@ setup-status-manual = download by hand
 setup-waiting = waiting
 setup-disk = Needs { $need }; { $free } free.
 setup-disk-short = Needs { $need } but only { $free } is free. Free some space to continue.
+setup-not-a-file = { $file } is not a regular file
+setup-too-large = { $file } is larger than any file still expected
 setup-unexpected = Not one of the expected files (got { $got }). Still expected:{ $expected }
 setup-rebuild = The pack on disk predates this version. It will be rebuilt from the cached sources, with no new download, in about { $minutes } min.
 
