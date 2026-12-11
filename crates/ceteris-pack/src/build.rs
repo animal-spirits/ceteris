@@ -89,8 +89,8 @@ pub fn colour_countries(
 }
 
 /// Country names: admin-0 ADMIN by ADM0_A3 (a later row overriding an earlier one), then `extra`
-/// (the names `borders_2000.toml` gives codes Natural Earth does not carry). None where admin-0
-/// leaves ADMIN blank.
+/// (the 2000 short names `borders_2000.toml` gives, overriding ADMIN). None where admin-0 leaves
+/// ADMIN blank.
 pub fn country_names(
     admin0: &Path,
     extra: &BTreeMap<String, String>,
