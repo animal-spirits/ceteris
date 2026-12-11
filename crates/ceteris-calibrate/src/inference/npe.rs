@@ -244,7 +244,7 @@ impl Npe {
     /// `n` posterior draws given summaries `x`, those outside the prior rejected; an error when
     /// fewer than one draw in 1000 lands inside.
     pub fn sample(&self, x: &[f64], n: usize, s: &mut Stream) -> Result<Vec<Vec<f64>>, String> {
-        let o = self.net.forward(&self.x_shift.apply(x));
+        let o = self.net.forward(&self.observed(x)?);
         let mut out = Vec::with_capacity(n);
         let tries = 1000 * n.max(1);
         for _ in 0..tries {
@@ -272,7 +272,17 @@ impl Npe {
 
     /// Whether summaries `x` lie outside what the model produces, by `null` (from [`Npe::null`]).
     pub fn check(&self, null: &Null, x: &[f64]) -> Result<Check, String> {
-        null.test(&self.x_shift.apply(x))
+        null.test(&self.observed(x)?)
+    }
+
+    /// Summaries `x` standardised, or an error unless they are as many finite values as the
+    /// training summaries.
+    fn observed(&self, x: &[f64]) -> Result<Vec<f64>, String> {
+        let width = self.x_shift.mean.len();
+        if x.len() != width || x.iter().any(|v| !v.is_finite()) {
+            return Err(format!("summaries are not {width} finite values"));
+        }
+        Ok(self.x_shift.apply(x))
     }
 
     /// [`Npe::sample`] after [`Npe::check`]; an error when the check flags `x`.
