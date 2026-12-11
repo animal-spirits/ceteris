@@ -1,4 +1,4 @@
-# RFC NNNN. S12 stays off, and the one-year level is filed against theta
+# RFC 0460. S12 stays off, and the one-year level is filed against theta
 
 Status: accepted
 Date: 2026-12-11
@@ -39,7 +39,7 @@ typical (Caliendo and Parro 2015; the model's PPML, ADRs 0022, 0503 to 0505), th
 score theta pass at those values, and BLP-N describe their own long run as smaller than typical.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-11.
-Row: ADR RRRR
+Row: ADR 0637
 
 ### D2. How does 17.2 list S12?
 
@@ -52,7 +52,7 @@ Options:
 Recommendation: B, because 17.2 is the list a robustness claim checks against.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-11.
-Row: ADR SSSS
+Row: ADR 0638
 
 ### D3. What value does P53 show?
 
@@ -65,7 +65,7 @@ Options:
 Recommendation: B, because the register states the values the code runs with.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-11.
-Row: ADR TTTT
+Row: ADR 0639
 
 ## Not decided here
 
@@ -75,10 +75,10 @@ this RFC changes neither.
 
 ## Spec changes
 
-- 15.7, free-moment gates: S12 is off and the one-year level is filed against P01 (ADR RRRR).
-- 17.1, P01: the filed miss (ADR RRRR).
-- 17.1, P53: the value is rho = 1 while S12 is off (ADR TTTT).
-- 17.2: the S12 row (ADR SSSS).
+- 15.7, free-moment gates: S12 is off and the one-year level is filed against P01 (ADR 0637).
+- 17.1, P01: the filed miss (ADR 0637).
+- 17.1, P53: the value is rho = 1 while S12 is off (ADR 0639).
+- 17.2: the S12 row (ADR 0638).
 
 ## Pass criteria
 

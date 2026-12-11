@@ -154,7 +154,7 @@ pub struct TradeParams {
     /// in (0, 1]. Each crossing's quantity weight moves toward its target in logs at this
     /// rate, so a permanent tariff change moves the exporter's ex-tariff value by
     /// (theta + 1)(1 - (1 - rho)^n) after n months. 1 is instant adjustment, the S12 switch
-    /// off and the default until ADR 0590's test passes (ADR TTTT); prior half-life 12 to 48
+    /// off and the default until ADR 0590's test passes (ADR 0639); prior half-life 12 to 48
     /// months, rho = 1 - 2^(-1/half-life).
     pub rho: [f64; N_CLASSES],
 }

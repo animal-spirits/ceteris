@@ -446,7 +446,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0457 | [The workbench steps at most 1,800 ticks per request](0457-workbench-replay-budget.md) | accepted | ADR 0632 |
 | 0458 | [Sourcing inertia holds quantities, not expenditure shares](0458-short-run-quantity-weights.md) | accepted | ADR 0633, ADR 0634 |
 | 0459 | [A border share target on the share's floor is met below the bracket's top](0459-targets-met-on-the-share-floor.md) | accepted | ADR 0635, ADR 0636 |
-| NNNN | [S12 stays off, and the one-year level is filed against theta](NNNN-s12-off-record.md) | accepted | ADR RRRR, ADR SSSS, ADR TTTT |
+| 0460 | [S12 stays off, and the one-year level is filed against theta](0460-s12-off-record.md) | accepted | ADR 0637, ADR 0638, ADR 0639 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

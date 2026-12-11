@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Decided: S12 stays off, and the short-run level is filed against theta (RFC NNNN, ADR RRRR, ADR SSSS, ADR TTTT, #1140)
+### Decided: S12 stays off, and the short-run level is filed against theta (RFC 0460, ADR 0637, ADR 0638, ADR 0639, #1140)
 
 - The register now says what the code runs: 17.2 lists S12 (sourcing inertia), off by default, and P53's value is rho = 1 while it is off. The model's one-year trade elasticity on the full pack, 7.835 at instant adjustment against 15.7's band of [0.5, 1.5], is recorded against P01, which keeps its sources. No behaviour changes.
 ### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)

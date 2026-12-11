@@ -60,7 +60,7 @@ P198 = 0.3585.
 | 10 | 2.12 | 7.835 | 3.092 |
 
 S12 stays off, and the one-year level at instant adjustment, 7.835, is filed against P01 (ADR
-RRRR). This run predates RFC 0458's quantity weights (#1209); the full-pack fit on that code is
+0637). This run predates RFC 0458's quantity weights (#1209); the full-pack fit on that code is
 still to run (#1215). To repeat it, on the Mac with the calibrated full pack:
 
     CETERIS_PACK=<full pack> SHORT_RUN_K=32 cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
