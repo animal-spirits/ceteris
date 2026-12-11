@@ -4096,10 +4096,10 @@ impl State for EconWorld {
                 for k in 0..ng {
                     let traded = k < nt;
                     let (used, before) = (sc.input_used[e * ng + k], sc.input_before[e * ng + k]);
-                    // under S24 a traded input with phi < 1 may run out: used = min(coef_k Y,
-                    // M_k) (ADR 0578)
+                    // under S24 an input with phi < 1 may run out: used = min(coef_k Y, M_k),
+                    // traded (ADR 0578) or local (ADR 0579, #1024)
                     let want = lay.coef[e][k] * sc.produced[e];
-                    let want = if traded && self.params.critical_inputs {
+                    let want = if self.params.critical_inputs {
                         want.min(before)
                     } else {
                         want
