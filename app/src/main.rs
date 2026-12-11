@@ -1194,7 +1194,7 @@ fn run_setup() -> Result<(), Box<dyn std::error::Error>> {
                 let mut next = s.borrow().clone();
                 let name = next.accept(&hash, bytes)?;
                 let cache = fetch::workspace_cache(&root)?;
-                fetch::copy_into_cache(&name, file, &cache)?;
+                fetch::copy_into_cache(&name, file, &cache, &hash, bytes)?;
                 *s.borrow_mut() = next;
                 Ok(())
             });

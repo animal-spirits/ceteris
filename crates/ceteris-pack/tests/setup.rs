@@ -156,6 +156,39 @@ fn wrong_manual_file_is_refused_with_the_expected_name_and_size() {
     assert_eq!(fetch::status(&e, cache.path()).unwrap(), Status::Verified);
 }
 
+/// The desktop import matches a file by its digest, then copies it: the copy is checked against
+/// that digest, so a file that changed in between is not installed.
+#[test]
+fn an_import_installs_only_bytes_that_match_the_digest_it_was_matched_by() {
+    let cache = tempfile::tempdir().unwrap();
+    let drop = tempfile::tempdir().unwrap();
+    let source = drop.path().join("f.bin");
+    fs::write(&source, b"changed after the digest").unwrap();
+    let message = fetch::copy_into_cache(
+        "f.bin",
+        &source,
+        cache.path(),
+        &hex(BODY),
+        BODY.len() as u64,
+    )
+    .unwrap_err();
+    assert!(
+        message.contains("changed while it was imported"),
+        "{message}"
+    );
+    assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 0);
+    fs::write(&source, BODY).unwrap();
+    let path = fetch::copy_into_cache(
+        "f.bin",
+        &source,
+        cache.path(),
+        &hex(BODY),
+        BODY.len() as u64,
+    )
+    .unwrap();
+    assert_eq!(fs::read(path).unwrap(), BODY);
+}
+
 fn root_with(fetch_toml: &str) -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     let config = root.path().join(ceteris_pack::sources::CONFIG_DIR);

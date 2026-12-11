@@ -45,11 +45,15 @@ pub fn argv(path: &Path, layers: &[(&str, &Path)]) -> Vec<OsString> {
 /// Writes the archive and returns `web/map.pmtiles:<layer>` -> SHA-256 of the layer's GeoJSON.
 /// tippecanoe writes the same tiles in a varying order, so the inputs stand for the archive.
 pub fn write(path: &Path, layers: &[Layer]) -> Result<BTreeMap<String, String>, String> {
+    for layer in layers {
+        super::check_name(layer.name)?;
+    }
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut digests = BTreeMap::new();
     let mut sources = Vec::with_capacity(layers.len());
-    for layer in layers {
-        let src = tmp.path().join(format!("{}.geojson", layer.name));
+    for (i, layer) in layers.iter().enumerate() {
+        // the layer's name goes to tippecanoe with `-L`; the file is named by position
+        let src = tmp.path().join(format!("{i}.geojson"));
         let text = geojson::text(layer.geoms, layer.minzoom)
             .map_err(|e| format!("layer {}: {e}", layer.name))?;
         std::fs::write(&src, &text).map_err(|e| format!("{}: {e}", src.display()))?;
@@ -99,5 +103,23 @@ mod tests {
             "counties:/t/counties.geojson",
         ];
         assert_eq!(args, want.map(OsString::from));
+    }
+
+    #[test]
+    fn layer_names_that_are_not_plain_are_refused_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        for bad in ["../x", "/tmp/x", "a:b", ""] {
+            let err = write(
+                &dir.path().join("map.pmtiles"),
+                &[Layer {
+                    name: bad,
+                    geoms: &[],
+                    minzoom: 0,
+                }],
+            )
+            .unwrap_err();
+            assert!(err.contains("map layer name"), "{bad}: {err}");
+        }
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }
