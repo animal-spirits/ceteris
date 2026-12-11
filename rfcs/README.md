@@ -444,6 +444,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0455 | [B1, a country price term on the external balance: deferred to the credit limit](0455-b1-price-closure-deferred.md) | deferred | none |
 | 0456 | [The tatonnement fallback keeps an Anderson step only where the step shrinks](0456-anderson-step-guard.md) | accepted | ADR 0631 |
 | 0457 | [The workbench steps at most 1,800 ticks per request](0457-workbench-replay-budget.md) | accepted | ADR 0632 |
+| NNNN | [Sourcing inertia holds quantities, not expenditure shares](NNNN-short-run-quantity-weights.md) | accepted | ADR RRRR, ADR SSSS |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

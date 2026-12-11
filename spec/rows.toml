@@ -3055,3 +3055,13 @@ sections = "19.4"
 rows = "0632"
 topic = "[One workbench request steps at most 1,800 ticks (a run from 2000 to 2150) across the branch and the ancestors it replays through, then errors naming the tick reached; the snapshots taken stay, so asking again goes on, and no tick is capped by date (CWE-834) (#1180)](../rfcs/0457-workbench-replay-budget.md)"
 sections = "14.3"
+
+[[entry]]
+rows = "RRRR"
+topic = "[Under S12, sourcing inertia holds the quantity weight of each source, the gateway weight per unit delivered and the origin price smoothed at power -(theta + 1), and the buyer pays the current delivered price at once; the ex-tariff response is (theta + 1)(1 - (1 - rho)^n), the order elasticity rho (theta + 1) (Boehm, Levchenko and Pandalai-Nayar 2023; Boehm, Flaaen and Pandalai-Nayar 2019) (#1033)](../rfcs/NNNN-short-run-quantity-weights.md)"
+sections = "8.3, 17.1"
+
+[[entry]]
+rows = "SSSS"
+topic = "[Under S12 the delivered price index and the buyer price are the target kernel's at posted prices, so a cost change reaches the buyer at once; to first order the cost of the held basket, exact in the steady state, with no state (Amiti, Redding and Weinstein 2019) (#1033)](../rfcs/NNNN-short-run-quantity-weights.md)"
+sections = "8.3"
