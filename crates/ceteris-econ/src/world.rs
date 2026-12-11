@@ -887,6 +887,8 @@ pub struct EconWorld<T: Real = f64> {
     /// I0 and M0 of the money anchor (ADR 0338): the world price index and the money issued by
     /// the mint at the first repricing; `None` until then and with the anchor off.
     pub anchor_base: Option<(f64, f64)>,
+    /// Spike (#1164): money held in each country at the last repricing, for B1.
+    pub ext_prev: Option<Vec<i128>>,
     /// Employment L per enterprise, effective labour units.
     pub employment: Vec<T>,
     /// Employed persons per pop.
@@ -2291,6 +2293,7 @@ impl EconWorld {
             expected_inflation: 0.0,
             price_level: 0.0,
             anchor_base: None,
+            ext_prev: None,
             employment: inp.enterprises.l0.clone(),
             employed,
             income: vec![0.0; n_pops],
@@ -3061,6 +3064,7 @@ fn decode_trade(
                 kappa_b,
                 kappa_m,
                 e3,
+                kappa_e: 0.0,
             })
         } else {
             None
@@ -3424,6 +3428,7 @@ impl EconWorld<f64> {
             expected_inflation: U::cst(self.expected_inflation),
             price_level: U::cst(self.price_level),
             anchor_base: self.anchor_base,
+            ext_prev: self.ext_prev.clone(),
             employment: c(&self.employment),
             employed: c(&self.employed),
             income: c(&self.income),
@@ -4170,6 +4175,7 @@ impl State for EconWorld {
             expected_inflation: expectation[0],
             price_level: expectation[1],
             anchor_base,
+            ext_prev: None,
             employment,
             employed,
             income,

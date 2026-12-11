@@ -763,6 +763,7 @@ mod tests {
                 kappa_b: 0.02,
                 kappa_m: 0.0,
                 e3: false,
+                kappa_e: 0.0,
             };
             m.reprice_anchored(
                 &p,
@@ -1088,6 +1089,7 @@ mod tests {
             kappa_b: 0.3,
             kappa_m: 0.0,
             e3: false,
+            kappa_e: 0.0,
         }
     }
 

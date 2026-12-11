@@ -172,6 +172,7 @@ fn gate_world() -> EconWorld {
             kappa_b: 0.3,
             kappa_m: 0.2,
             e3: true,
+            kappa_e: 0.0,
         }),
         ..TradeParams::default()
     };

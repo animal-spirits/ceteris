@@ -535,6 +535,8 @@ pub struct PriceAnchor {
     /// ADR 0343 (RFC 0342): index over cells that trade and pay on sales; traded input orders are
     /// not limited by cash (ADR 0571, RFC 0430). Off by default.
     pub e3: bool,
+    /// Spike (#1164): B1 gain kappa_e on each country's external balance over its income.
+    pub kappa_e: f64,
 }
 
 impl Default for PriceAnchor {
@@ -545,6 +547,7 @@ impl Default for PriceAnchor {
             kappa_b: 0.3,
             kappa_m: 0.2,
             e3: false,
+            kappa_e: 0.0,
         }
     }
 }

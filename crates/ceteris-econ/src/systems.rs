@@ -2352,7 +2352,54 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
     let per_currency: Vec<f64> = (0..n)
         .map(|g| kappa_m * (libm::log(index[g] / base[g].0) - libm::log(money[g] / base[g].1)))
         .collect();
-    group.iter().map(|&g| per_currency[g]).collect()
+    let mut nominal: Vec<f64> = group.iter().map(|&g| per_currency[g]).collect();
+    if a.kappa_e != 0.0 {
+        let x = external_balance(w);
+        let inp = &w.inputs;
+        for (i, v) in nominal.iter_mut().enumerate() {
+            *v -= a.kappa_e * x[inp.country_of(i)];
+        }
+    }
+    nominal
+}
+
+/// Spike (#1164, B1): x_c - xbar of each country, x_c its money inflow since the last repricing
+/// over its pops' income last tick, xbar their income-weighted mean.
+fn external_balance(w: &mut EconWorld) -> Vec<f64> {
+    use crate::world::to_numeraire_wide;
+    let inp = &*w.inputs;
+    let acc = &w.layout.accounts;
+    let nc = inp.n_countries();
+    let money = |a| w.ledger.money_wide(a);
+    let mut m = vec![0i128; nc];
+    for (k, &a) in acc.pop.iter().enumerate() {
+        m[inp.country_of(inp.pops.province[k] as usize)] += money(a);
+    }
+    for (e, &a) in acc.enterprise.iter().enumerate() {
+        m[inp.country_of(inp.enterprises.province[e] as usize)] += money(a);
+    }
+    for (i, &a) in acc.market.iter().enumerate() {
+        m[inp.country_of(i)] += money(a);
+    }
+    for (c, m) in m.iter_mut().enumerate() {
+        *m += money(acc.rebate[c]) + money(acc.dividend[c]) + money(acc.government[c]);
+    }
+    let mut y = vec![0.0; nc];
+    for k in 0..inp.n_pops() {
+        y[inp.country_of(inp.pops.province[k] as usize)] += w.income[k];
+    }
+    let prev = w.ext_prev.replace(m.clone()).unwrap_or_else(|| m.clone());
+    let b: Vec<f64> = m
+        .iter()
+        .zip(&prev)
+        .map(|(m, p)| to_numeraire_wide(m - p))
+        .collect();
+    let (sb, sy): (f64, f64) = (b.iter().sum(), y.iter().sum());
+    let xbar = if sy > 0.0 { sb / sy } else { 0.0 };
+    b.iter()
+        .zip(&y)
+        .map(|(b, y)| if *y > 0.0 { b / y - xbar } else { 0.0 })
+        .collect()
 }
 
 /// T4: the stock-flow price rule with expected inflation on every active market (cells
