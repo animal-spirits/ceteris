@@ -38,6 +38,29 @@ not measured here (#1033). A K = 1 probe at 24 months read 0.4927.
 
 ## Full pack
 
-Not run. On the Mac, with the calibrated full pack:
+Run 2026-12-06 on main 2b546b1 (#200), Mac (Darwin arm64, 14 cores). Pack: run-d2a-967's pack,
+econ tables rebuilt and recalibrated at 2b546b1; 242 countries, 108,112 tariff edits, K = 32
+members per arm, 343,058 observations at every horizon. 1,745 s. Report-only (ADR 0590).
+
+**Fit: fails.** The ratio is 1.0000 at a half-life of 1 month and 0.4383 at 240 months, against
+P198 = 0.3585.
+
+| h | BLP-N | model, half-life 1 | model, half-life 240 |
+|---|---|---|---|
+| 0 | 0.26 | 7.254 | 1.126 |
+| 1 | 0.76 | 7.835 | 1.355 |
+| 2 | 0.85 | 7.835 | 1.576 |
+| 3 | 1.02 | 7.835 | 1.789 |
+| 4 | 1.02 | 7.835 | 1.995 |
+| 5 | 1.24 | 7.835 | 2.194 |
+| 6 | 1.30 | 7.835 | 2.386 |
+| 7 | 2.06 | 7.835 | 2.572 |
+| 8 | 1.90 | 7.835 | 2.751 |
+| 9 | 1.93 | 7.835 | 2.924 |
+| 10 | 2.12 | 7.835 | 3.092 |
+
+S12 stays off, and the one-year level at instant adjustment, 7.835, is filed against P01 (ADR
+0637). This run predates RFC 0458's quantity weights (#1209); the full-pack fit on that code is
+still to run (#1215). To repeat it, on the Mac with the calibrated full pack:
 
     CETERIS_PACK=<full pack> SHORT_RUN_K=32 cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
