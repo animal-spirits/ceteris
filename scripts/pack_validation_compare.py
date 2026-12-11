@@ -5,7 +5,10 @@ prints the D3 table. A moment validates when, over the six settings, (1) its own
 verdict agrees in every setting, (2) the small pack ranks the settings exactly as the full pack
 does (Spearman 1.0), and (3) no sign differs. For each validated moment it prints the largest
 small-minus-full gap, the widening ADR 0372 records (not tuned). A moment not printed, or not
-finite, in any run does not validate and stays in the table.
+finite, in any run does not validate and stays in the table. A benchmark moment of a run whose base
+was not stationary is void (reports/flagship-plan-2026-11-17.md section 2): it does not validate,
+and its values stay in the table. Counts are discrete, so they are held to (1) and (3) only (RFC
+0353 asks the ranking of continuous moments).
 
     python3 scripts/pack_validation_compare.py OUT
 """
@@ -17,6 +20,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 SETTINGS = ["off", "e1", "e3", "nu", "st", "eps0"]
+X10_HORIZON = 1500
+DISCRETE = {"G3 ACR wrong sign", "x10 ticks"}
 # a signed infinity before the plain number, so "-inf" is read whole
 NUM = r"(-?inf|NaN|nan|[-+0-9.eE]+)"
 
@@ -32,8 +37,9 @@ BANDS: dict[str, Band] = {
     "G3 ACR wrong sign": lambda v: v == 0,
     "G3 ACR median": lambda v: 0.8 <= v <= 1.25,
     "G3 ACR correlation": lambda v: v >= 0.9,
-    # survival: the run ended without a panic or an error
-    "x10 ticks": lambda v: v > 0,
+    # survival through RFC 0350's horizon; the benchmark runs TICKS (1,200), so a run that ends
+    # short of it is unmeasured, not a pass or a miss
+    "x10 ticks": lambda v: v >= X10_HORIZON,
     # RFC 0350's x10 row (index <= 1.07, welfare gain 0.5x to 2x of ACR): the benchmark prints
     # neither yet, so both stay unvalidated in the table
     "x10 index": lambda v: v <= 1.07,
@@ -57,16 +63,24 @@ LINES = [
 ]
 OPENNESS = re.compile(rf"^openness (.+): model {NUM}, ICIO {NUM}, ratio {NUM}")
 X10 = re.compile(r"^border x10: (?:(\d+) ticks,)?")
+BASE = re.compile(r"^base scorable: (Ok|Err)")
 
 
-def read(d: Path) -> dict[str, float]:
-    """The moments printed in one run directory."""
+def read(d: Path) -> tuple[dict[str, float], set[str]]:
+    """The moments printed in one run directory, and those void because its base was not
+    stationary (or its stationarity was not printed)."""
     moments: dict[str, float] = {}
+    void: set[str] = set()
     for log in ("h2.log", "benchmark.log"):
         p = d / log
         if not p.exists():
             continue
+        before = set(moments)
+        base_ok = False
         for line in p.read_text(errors="replace").splitlines():
+            m = BASE.match(line)
+            if m:
+                base_ok = m.group(1) == "Ok"
             for pattern, names in LINES:
                 m = re.match(pattern, line)
                 if m:
@@ -79,7 +93,9 @@ def read(d: Path) -> dict[str, float]:
             if m:
                 # a panic or an error stops the run: no ticks survived to count
                 moments["x10 ticks"] = float(m.group(1)) if m.group(1) else 0.0
-    return moments
+        if log == "benchmark.log" and not base_ok:
+            void |= set(moments) - before
+    return moments, void
 
 
 def band(name: str) -> Band:
@@ -121,7 +137,9 @@ def main() -> int:
         print("usage: pack_validation_compare.py OUT", file=sys.stderr)
         return 2
     out = Path(sys.argv[1])
-    runs = {(k, s): read(out / f"{k}-{s}") for k in ("full", "small") for s in SETTINGS}
+    read_runs = {(k, s): read(out / f"{k}-{s}") for k in ("full", "small") for s in SETTINGS}
+    runs = {key: moments for key, (moments, _) in read_runs.items()}
+    void = {key: v for key, (_, v) in read_runs.items()}
     found = {n for m in runs.values() for n in m}
     names = list(BANDS) + sorted(n for n in found if n not in BANDS)
 
@@ -141,10 +159,19 @@ def main() -> int:
         if nonfinite:
             print(f"| {n} | - | not finite in {', '.join(nonfinite)} | - | no | - |")
             continue
+        unsettled = [s for s in SETTINGS if n in void["full", s] or n in void["small", s]]
+        if unsettled:
+            print(f"| {n} | - | base not stationary in {', '.join(unsettled)} | - | no | - |")
+            continue
+        if n == "x10 ticks":
+            short = [s for s, f, m in zip(SETTINGS, full, small) if any(0 < v < X10_HORIZON for v in (f, m))]
+            if short:
+                print(f"| {n} | - | short of {X10_HORIZON} ticks in {', '.join(short)} | - | no | - |")
+                continue
         ok_band = band(n)
         v_bad = [s for s, f, m in zip(SETTINGS, full, small) if ok_band(f) != ok_band(m)]
         rho = spearman(full, small)
-        same_rank = ranks(full) == ranks(small)
+        same_rank = n in DISCRETE or ranks(full) == ranks(small)
         s_bad = [s for s, f, m in zip(SETTINGS, full, small) if sign(f) != sign(m)]
         ok = not v_bad and same_rank and not s_bad
         gaps = [m - f for f, m in zip(full, small)]
@@ -154,7 +181,7 @@ def main() -> int:
             validated.append((n, gap, at))
         print(
             f"| {n} | {'yes' if not v_bad else 'no: ' + ', '.join(v_bad)} "
-            f"| {'equal' if same_rank else 'differs'} ({rho:.3f}) "
+            f"| {'not asked (count)' if n in DISCRETE else 'equal' if same_rank else 'differs'} ({rho:.3f}) "
             f"| {'yes' if not s_bad else 'no: ' + ', '.join(s_bad)} "
             f"| {'yes' if ok else 'no'} | {gap:+.4g} ({at}) |"
         )
