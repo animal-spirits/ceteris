@@ -25,11 +25,16 @@ pub enum ScenarioError {
     NewerFormat(i64),
     UnknownEditKind(String),
     DuplicateBranch(String),
-    UnknownParent { branch: String, parent: String },
+    UnknownParent {
+        branch: String,
+        parent: String,
+    },
     ParentCycle(String),
     RootWithForkTick(String),
     ChildWithoutForkTick(String),
     UnknownBranch(String),
+    /// The branch tree is empty: a scenario has at least one branch.
+    NoBranch,
     TooManyBranches,
     TooManyEdits(String),
 }
@@ -68,6 +73,7 @@ impl fmt::Display for ScenarioError {
                 write!(f, "scenario: branch `{b}` has a parent but no fork_tick")
             }
             Self::UnknownBranch(b) => write!(f, "scenario: no branch `{b}`"),
+            Self::NoBranch => write!(f, "scenario: no branch; a scenario has at least one"),
             Self::TooManyBranches => {
                 write!(f, "scenario: more than {MAX_BRANCHES} branches")
             }
@@ -238,6 +244,10 @@ impl Scenario {
     }
 
     pub fn validate(&self) -> Result<(), ScenarioError> {
+        // every run, view and fork starts from a branch: a tree with none has nothing to run
+        if self.branches.is_empty() {
+            return Err(ScenarioError::NoBranch);
+        }
         if self.branches.len() > MAX_BRANCHES {
             return Err(ScenarioError::TooManyBranches);
         }
@@ -667,6 +677,14 @@ tick = 24
             Scenario::parse(&no_fork),
             Err(ScenarioError::ChildWithoutForkTick("tariff".into()))
         );
+    }
+
+    #[test]
+    fn a_scenario_with_no_branch_is_refused() {
+        let mut s = scenario();
+        s.branches.clear();
+        assert_eq!(s.validate(), Err(ScenarioError::NoBranch));
+        assert_eq!(Scenario::parse(&s.to_toml()), Err(ScenarioError::NoBranch));
     }
 
     #[test]

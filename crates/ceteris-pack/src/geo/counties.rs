@@ -58,7 +58,6 @@ pub struct LockEntry {
     pub name: String,
 }
 
-/// The lock's files, in its order; none without a lock.
 /// A country of the lock is named by a three-letter code, which becomes part of a cache file name.
 fn check_iso(iso: &str) -> Result<(), String> {
     if iso.len() == 3 && iso.bytes().all(|b| b.is_ascii_uppercase()) {
@@ -81,6 +80,7 @@ pub(crate) fn cache_name(iso: &str, level: &str) -> Result<String, String> {
     Ok(format!("geoboundaries/{iso}-{level}.geojson"))
 }
 
+/// The lock's files, in its order; none without a lock.
 pub fn entries(root: &Path) -> Result<Vec<LockEntry>, String> {
     let lock = root.join(CONFIG_DIR).join(LOCK);
     if !lock.exists() {
@@ -100,6 +100,20 @@ pub fn entries(root: &Path) -> Result<Vec<LockEntry>, String> {
                 level: level.to_owned(),
                 name: cache_name(iso, level)?,
             })
+        })
+        .collect()
+}
+
+/// The lock's files in the cache, each reached without a link: a cache folder or file that is a
+/// link (the `geoboundaries` folder, say) is refused as fetching refuses it, not followed.
+pub fn cached(root: &Path) -> Result<Vec<(LockEntry, PathBuf)>, String> {
+    let cache = root.join(fetch::CACHE_DIR);
+    entries(root)?
+        .into_iter()
+        .map(|e| {
+            let (path, _) =
+                fetch::checked_file(&cache, &e.name).map_err(|err| format!("{}: {err}", e.name))?;
+            Ok((e, path))
         })
         .collect()
 }
@@ -264,7 +278,7 @@ mod clip {
     use geos::{Geom, Geometry as Geos};
     use rstar::{AABB, RTree, RTreeObject};
 
-    use super::entries;
+    use super::cached;
     use crate::geo::overlay::{
         area, from_geo, intersection, is_empty, make_valid, polygonal, to_multipolygon,
     };
@@ -284,10 +298,9 @@ mod clip {
     /// Every county of the lock's cached files, repaired, its lines and points dropped; empty
     /// ones left out.
     pub fn load(root: &std::path::Path) -> Result<Vec<County>, String> {
-        let cache = root.join(crate::fetch::CACHE_DIR);
         let mut out = Vec::new();
-        for e in entries(root)? {
-            for (name, g) in geojson::features(&cache.join(&e.name), "shapeName")? {
+        for (e, path) in cached(root)? {
+            for (name, g) in geojson::features(&path, "shapeName")? {
                 let Some(g) = g else {
                     continue;
                 };
@@ -558,6 +571,42 @@ mod tests {
             let err = entries(root.path()).unwrap_err();
             assert!(err.contains(LOCK), "{iso} {level}: {err}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_cache_folder_or_file_of_the_lock_is_refused_not_followed() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join(CONFIG_DIR);
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join(LOCK),
+            "[[country]]\niso = \"AAA\"\nlevel = \"ADM2\"\n",
+        )
+        .unwrap();
+        let cache = root.path().join(fetch::CACHE_DIR);
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("AAA-ADM2.geojson"), "{}").unwrap();
+        std::fs::create_dir_all(&cache).unwrap();
+        // the folder is a link
+        symlink(outside.path(), cache.join("geoboundaries")).unwrap();
+        let err = cached(root.path()).unwrap_err();
+        assert!(err.contains("without links"), "{err}");
+        // a real folder whose file is a link
+        std::fs::remove_file(cache.join("geoboundaries")).unwrap();
+        std::fs::create_dir(cache.join("geoboundaries")).unwrap();
+        let file = cache.join("geoboundaries/AAA-ADM2.geojson");
+        symlink(outside.path().join("AAA-ADM2.geojson"), &file).unwrap();
+        let err = cached(root.path()).unwrap_err();
+        assert!(err.contains("without links"), "{err}");
+        // a real file in a real folder is read where it is
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(&file, "{}").unwrap();
+        let found = cached(root.path()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1, file);
     }
 
     #[test]

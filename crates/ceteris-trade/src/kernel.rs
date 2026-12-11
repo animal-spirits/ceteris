@@ -260,8 +260,9 @@ impl<T: Real> Access<T> {
 
 impl Kernel {
     /// `weight` is tonnes per unit of value per good of `p.goods`. Panics on legs that break
-    /// the [`Network`] contract, and on parameters or weights not sized to the goods. Tariffs
-    /// are looked up with the country count implied by `wedges`.
+    /// the [`Network`] contract, on parameters or weights not sized to the goods, and on
+    /// `wedges` that do not cover every country the network names. Tariffs are looked up with
+    /// the country count implied by `wedges`.
     pub fn build(net: &Network, weight: &[f64], wedges: &Wedges, p: &TradeParams) -> Kernel {
         if let Err(e) = p.check_goods() {
             panic!("{e}");
@@ -287,28 +288,20 @@ impl Kernel {
                 );
             }
         }
-        // The kernel sizes country-pair buffers by the largest country index: where the wedges
-        // name a country count, every index is checked against it, crossings or not.
-        if !net.crossings.is_empty() || wedges.n_countries() > 0 {
-            let n_countries = wedges.n_countries();
-            let max = net
-                .province_country
-                .iter()
-                .chain(&net.gateway_country)
-                .max()
-                .map_or(0, |&c| usize::from(c));
-            assert!(
-                max < n_countries,
-                "wedges cover {n_countries} countries, network has {}",
-                max + 1
-            );
-        }
+        // The kernel sizes country-pair buffers by the largest country index: the wedges must
+        // cover every country the network names, crossings or not, and wedges that name no
+        // country count (an empty tariff table) cover none.
         let n_countries = net
             .province_country
             .iter()
             .chain(&net.gateway_country)
             .max()
             .map_or(0, |&c| usize::from(c) + 1);
+        let covered = wedges.n_countries();
+        assert!(
+            n_countries <= covered,
+            "wedges cover {covered} countries, network has {n_countries}"
+        );
         let theta: Vec<f64> = p.theta.iter().map(|t| t * p.theta_scale).collect();
         let goods: Vec<Option<GoodKernel>> = (0..p.goods.n())
             .map(|g| {
@@ -997,6 +990,16 @@ mod tests {
         assert!(net.crossings.is_empty());
         net.province_country = vec![60_000, 60_000];
         Kernel::build(&net, &W, &Wedges::none(1), &p);
+    }
+
+    #[test]
+    #[should_panic(expected = "wedges cover 0 countries, network has 2")]
+    fn wedges_with_no_country_count_are_refused() {
+        let p = TradeParams::default().bulk_off();
+        let mut net = two_provinces(150.0, 48.0);
+        assert!(net.crossings.is_empty());
+        net.province_country = vec![1, 1];
+        Kernel::build(&net, &W, &Wedges::default(), &p);
     }
 
     #[test]
