@@ -3065,3 +3065,13 @@ sections = "8.3, 17.1"
 rows = "0634"
 topic = "[Under S12 the delivered price index and the buyer price are the target kernel's at posted prices, so a cost change reaches the buyer at once; to first order the cost of the held basket, exact in the steady state, with no state (Amiti, Redding and Weinstein 2019) (#1033)](../rfcs/0458-short-run-quantity-weights.md)"
 sections = "8.3"
+
+[[entry]]
+rows = "0635"
+topic = "[In the border fit a group whose share at the top of its nu bracket is within MET_REL of its target, either side, is met at the root of share = target + MET_REL target, the smallest nu meeting it within the fit's tolerance, not at the bracket's top or on the share's floor where nu is not identified and the scaling is marginal (#973)](../rfcs/0459-targets-met-on-the-share-floor.md)"
+sections = "17.1"
+
+[[entry]]
+rows = "0636"
+topic = "[In the epsilon class fit the nu search settles where it stands when no step can be taken (a singular share Jacobian or no reducing halving) and every share is within MET_REL of its target (#973)](../rfcs/0459-targets-met-on-the-share-floor.md)"
+sections = "17.1"

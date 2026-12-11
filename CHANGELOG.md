@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a border share target on the share's floor is met below the bracket's top (#973)
+
+- The border fit meets a group whose share at the top of its nu bracket is within `MET_REL` (1e-6) of its target at share = target + `MET_REL` target (ADR 0635, RFC 0459), not at nu 10 or at a root on the floor, where nu is not identified and the scaling is marginal. The epsilon class fit's nu search settles on a floor met within `MET_REL` instead of failing as stalled (ADR 0636). On the fixture case of #973 the fit at epsilon 0.8 now ends in the class fit's typed verdict on class 4 instead of an unbalanced scaling; that class is not identified on its share's floor (#1211). Fits with no group within `MET_REL` of its floor are unchanged.
+
 ### Changed: block limits that fail at a run's parameters are an error, not a panic (#1197)
 
 - `world::try_run_elasticity`, `world::check_run_limits`, `EconWorld::try_new`, `try_sim`, `try_set_params`, `try_set_trade_params` and `try_set_all_params` return a `BlockError` naming the block whose limits have no stable gain scale at the run's parameters (RFC 0448); the panicking forms stand. A failed measurement is not kept, and a world asked to move to such parameters keeps its own.
