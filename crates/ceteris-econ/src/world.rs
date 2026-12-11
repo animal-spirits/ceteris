@@ -6268,7 +6268,10 @@ mod tests {
             raw.min(w.layout().anchor_gain_cap[i])
         };
         assert!(base.layout().nominal_gain < a.kappa_m, "kappa_m capped");
-        assert!((0..n).all(|i| run(&base, i) < a.kappa_r_local), "a_o capped");
+        assert!(
+            (0..n).all(|i| run(&base, i) < a.kappa_r_local),
+            "a_o capped"
+        );
         let mut half = base.clone();
         half.scale_price_gains(&GainScale::all(0.5));
         let (b, h) = (base.layout(), half.layout());
