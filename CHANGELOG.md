@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed: block limits are measured faster, with the same results (RFC 0447, ADR 0612, #1090)
+
+- Each block stability decision is first screened by 60 Arnoldi steps: a map whose largest Ritz value is at most 1 + P157 - 0.015 is stable, and every other map is measured by the 4,000-tick power measurement as before. The limits are unchanged; on the CI pack the limits at the defaults are measured in 4.35 s against 90.2 s (default mode) and 6.83 s against 48.1 s (frictionless), and eight ensemble members measure theirs and run a tick in 465 s against 1,145 s, with identical state hashes.
+
+### Fixed: the dark distance cost keeps elasticity epsilon at any theta scale (#1151)
+
+- The kernel builds the ADR 0272 dark factor at its own theta (P01 times P150), so the trade elasticity to it is epsilon whatever the theta scale, as RFC 0272 decided and as the reference model already computed. At a scale s it was epsilon times s. Outputs at the default scale 1 are bit-identical; a scenario that edits `theta_scale` on a network with the dark cost changes.
+
 ### Changed: states carry their English short names of 2000 (ADR 0143, W7, #1100)
 
 - The pack names a state, as a country or a sovereign, by its English short name of 1 January 2000 where Natural Earth's name is a later rename or a long form: Czech Republic, Swaziland, Macedonia, Turkey, Cape Verde, East Timor, Yugoslavia, United States, Tanzania, Bahamas, Micronesia, Hong Kong and Macao (`borders_2000.toml` `[names]`, Unicode CLDR's English forms). The map labels and the inspector read these names. A full pack takes them at its next build and the CI pack at its next regeneration; until then the CI pack still shows Czechia and United States of America. `every_state_has_a_short_name` checks that every state has a name other than its bare code, and that a built pack shows no name taken after 2000.

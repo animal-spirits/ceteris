@@ -11,6 +11,7 @@ use rayon::prelude::*;
 
 use ceteris_trade::{PriceAnchor, ReLoop, TradeParams};
 
+use crate::krylov;
 use crate::params::EconParams;
 
 /// Ticks of the linear map over which the spectral radius is measured; the growth rate is read
@@ -20,6 +21,14 @@ pub const ITERATIONS: usize = 4000;
 /// a market capped by ADR 0263 sits at its own limit (radius 1) in the test map at gains / m, and
 /// the measurement reads a radius to about 1e-3 at ITERATIONS.
 pub const TOLERANCE: f64 = 2e-3;
+/// Arnoldi steps of the radius screen in [`Block::stable_at`] (#1090).
+pub const SCREEN_STEPS: usize = 60;
+/// The screen calls a map stable where its Ritz radius is at most 1 + TOLERANCE - SCREEN_BELOW.
+/// Over 13,490 radius passes of eight CI-pack members the Ritz radius understated the measured
+/// radius by at most 7.5e-3, so the band is twice that, rounded up (#1090). The screen never
+/// calls a map unstable: Ritz values of a non-normal map can lie outside its spectrum, and over
+/// the same passes the Ritz radius overstated a stable map's radius by up to 5.2e-2.
+pub const SCREEN_BELOW: f64 = 0.015;
 /// Halvings of the scale interval [0, 1]: a scale to 2^-12.
 pub const BISECTIONS: usize = 12;
 
@@ -65,6 +74,7 @@ pub struct Enterprise {
 /// or a local cell (drawn from this tick's output).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Input {
+    /// Index of the enterprise in [`Block::enterprises`].
     pub enterprise: usize,
     /// Place index: a cell below the block's cell count, else a slot.
     pub place: usize,
@@ -80,7 +90,9 @@ pub struct Input {
 /// A route of a cell's good to a slot.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Route {
+    /// Slot index: the slot is place cells + slot.
     pub slot: usize,
+    /// Block index of the cell that ships.
     pub cell: usize,
     /// The cell's share of the slot's buyer price index.
     pub a: f64,
@@ -104,7 +116,9 @@ pub struct Province {
 /// slot's Phi_d (z units) or the cell's output (e units).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Household {
+    /// Index of the province in [`Block::provinces`].
     pub province: usize,
+    /// Place index: a cell below the block's cell count, else a slot.
     pub place: usize,
     /// Spending change per relative change of the province's wage bill.
     pub wage: f64,
@@ -120,11 +134,13 @@ pub struct Household {
 /// its stock deviation sigma = dS / S* and its expectation pi^e_og are states of the map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stored {
+    /// Block index of the cell.
     pub cell: usize,
     /// rho = 1 / (1 + delta s), the share of output that buyers take at the steady state.
     pub rho: f64,
-    /// P56 delta and P02 s.
+    /// P56 delta.
     pub delta: f64,
+    /// P02 s, the good's coverage.
     pub cover: f64,
     /// psi c = psi zeta (k + delta), the storage order's response to cover (P144, P145).
     pub pull: f64,
@@ -142,6 +158,7 @@ pub struct Stored {
 /// good not competitively stored. Its stock deviation sigma = dS / S* is a state of the map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stocked {
+    /// Block index of the cell.
     pub cell: usize,
     /// P02 s_g.
     pub cover: f64,
@@ -228,12 +245,17 @@ pub struct Block {
     /// (i, j, E_ij): elasticity of the units ordered at traded cell i to the price of j at given
     /// units of each buyer.
     pub demand: Vec<(usize, usize, f64)>,
+    /// The enterprises of the block's country.
     pub enterprises: Vec<Enterprise>,
     /// H_s of each slot: the months of use the order-up-to position holds, 1 + cover + lead.
     pub hold: Vec<f64>,
+    /// Each enterprise's inputs at the block's places.
     pub inputs: Vec<Input>,
+    /// The routes of the block's cells to its slots.
     pub routes: Vec<Route>,
+    /// The provinces of the block's country.
     pub provinces: Vec<Province>,
+    /// Households' demand of each province at each place.
     pub households: Vec<Household>,
     /// R_i of each cell, its sales over the country's profit pool.
     pub revenue: Vec<f64>,
@@ -250,6 +272,7 @@ pub struct Block {
     pub stock: f64,
     /// The money-anchored rule's step in place of kappa_i e_i (ADR 0575).
     pub anchored: Option<Anchored>,
+    /// How the block's wages move.
     pub wage: Wage,
 }
 
@@ -319,6 +342,7 @@ fn runs(keys: impl Iterator<Item = usize>) -> Vec<(u32, u32)> {
 }
 
 impl Block {
+    /// The number of the block's cells.
     pub fn cells(&self) -> usize {
         self.gain.len()
     }
@@ -628,9 +652,35 @@ impl Block {
     }
 
     /// Whether the map at gains `scale` kappa_i is stable: its measured radius is at most 1 +
-    /// TOLERANCE (P157), the one criterion of the scale and the limits.
+    /// TOLERANCE (P157), the one criterion of the scale and the limits, for every wage gain of
+    /// the block's regime.
     pub fn stable_at(&self, scale: f64, eta: f64) -> bool {
-        self.spectral_radius(scale, eta) <= 1.0 + TOLERANCE
+        self.wage_gains()
+            .into_par_iter()
+            .all(|g| self.stable_one(scale, eta, g))
+    }
+
+    /// The radius screen (#1090): where the largest Ritz value of SCREEN_STEPS Arnoldi steps from
+    /// the measurement's start vector is at most 1 + TOLERANCE - SCREEN_BELOW the map is stable;
+    /// otherwise, or where the QR iteration does not converge, the power measurement of
+    /// ITERATIONS ticks decides, as before.
+    fn stable_one(&self, scale: f64, eta: f64, wage_gain: f64) -> bool {
+        let limit = 1.0 + TOLERANCE;
+        match self.ritz_at(scale, eta, wage_gain) {
+            Some(r) if r <= limit - SCREEN_BELOW => true,
+            _ => self.radius_at(scale, eta, wage_gain) <= limit,
+        }
+    }
+
+    /// The largest Ritz value of the map at gains `scale` kappa_i and wage gain `wage_gain` after
+    /// SCREEN_STEPS Arnoldi steps from [`start`] ([`krylov::ritz_radius`]).
+    pub fn ritz_at(&self, scale: f64, eta: f64, wage_gain: f64) -> Option<f64> {
+        let dim = self.dimension();
+        let first: Vec<f64> = (0..dim).map(start).collect();
+        let mut work = self.work();
+        krylov::ritz_radius(dim, SCREEN_STEPS, &first, |x, y| {
+            self.step(scale, eta, wage_gain, x, y, &mut work)
+        })
     }
 
     /// The block's gain scale b in [0, 1] at employment speed `eta` and margin `share` (P03d)
@@ -749,6 +799,7 @@ pub struct Map {
 /// is province j % n_p and good j / n_p.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Terms {
+    /// The number of provinces.
     pub n_p: usize,
     /// J of each cell at the parameter set's eta (`MarketElasticity::j`).
     pub j: Vec<f64>,
@@ -764,6 +815,7 @@ pub struct Terms {
 }
 
 impl Terms {
+    /// The number of goods.
     pub fn n_g(&self) -> usize {
         self.traded.len()
     }
@@ -1060,11 +1112,18 @@ pub enum Limit {
 /// money-anchored rule, its gains.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
+    /// Whether the run is frictionless.
     pub frictionless: bool,
+    /// P41 eta.
     pub eta: f64,
+    /// (kappa_w, delta_w) of the wage rule (P39, P40); `None` when frictionless.
     pub wage: Option<(f64, f64)>,
+    /// P03a kappa1.
     pub kappa1: f64,
+    /// P03d, the gain share of the cap.
     pub gain_share: f64,
+    /// The money-anchored rule's gains (kappa_r traded, kappa_r local, kappa_b, kappa_m);
+    /// `None` without the anchor.
     pub anchor: Option<[f64; 4]>,
 }
 
@@ -1114,11 +1173,13 @@ type Measured = (Limit, Point, std::sync::Arc<Vec<f64>>);
 /// The block map of a calibration (ADR 0597) and the limits measured from it at each point a
 /// run in this process asked for (ADR 0596).
 pub struct BlockMap {
+    /// The calibration's block maps, one per block.
     pub maps: Vec<Map>,
     measured: std::sync::Mutex<Vec<Measured>>,
 }
 
 impl BlockMap {
+    /// A block map with `maps` and no limits measured yet.
     pub fn new(maps: Vec<Map>) -> BlockMap {
         BlockMap {
             maps,

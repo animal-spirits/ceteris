@@ -77,14 +77,17 @@ fn code_pages(file: &str, text: &str, out: &mut Vec<Page>) {
     let mut found = rows::Codes::new();
     rows::codes(text, &mut found, file);
     let lines: Vec<&str> = text.lines().collect();
+    // The first line of the table each line is in, found in one pass.
+    let mut table_top = Vec::with_capacity(lines.len());
+    for i in 0..lines.len() {
+        let continues = i > 0 && lines[i - 1].trim_start().starts_with('|');
+        table_top.push(if continues { table_top[i - 1] } else { i });
+    }
     let mut sections = Vec::new();
     section_pages(file, text, &mut sections);
     for (_, code, at) in found.into_values().flatten() {
         let ln = line_of(&at);
-        let mut top = ln - 1;
-        while top > 0 && lines[top - 1].trim_start().starts_with('|') {
-            top -= 1;
-        }
+        let top = table_top[ln - 1];
         let headers = cells(lines[top]);
         let row = cells(lines[ln - 1]);
         let body = headers
@@ -342,11 +345,35 @@ pub fn render(page: &Page, commit: &str) -> String {
     out
 }
 
-/// Writes every page and `index.md`, the terms with their pages, to `out`.
+/// Whether `name` is one plain file name: no folder separator, no `.` or `..`, not absolute.
+fn plain_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    matches!(parts.next(), Some(std::path::Component::Normal(n)) if n == name)
+        && parts.next().is_none()
+        && !name.contains(['/', '\\'])
+}
+
+/// Writes every page and `index.md`, the terms with their pages, to `out`. Every page's file
+/// name is checked before anything is written; one that would leave `out` is an error.
 pub fn write(pedia: &Pedia, out: &Path, commit: &str) -> Result<(), String> {
+    if let Some(p) = pedia
+        .pages
+        .values()
+        .find(|p| !plain_name(&file_name(&p.id)))
+    {
+        return Err(format!(
+            "page `{}` ({}) is not a plain file name",
+            p.id, p.source
+        ));
+    }
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let put = |name: &str, text: String| {
-        fs::write(out.join(name), text).map_err(|e| format!("{name}: {e}"))
+        let path = out.join(name);
+        // A link left at a page's name is replaced, never written through.
+        if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+            fs::remove_file(&path).map_err(|e| format!("{name}: {e}"))?;
+        }
+        fs::write(path, text).map_err(|e| format!("{name}: {e}"))
     };
     for p in pedia.pages.values() {
         put(&file_name(&p.id), render(p, commit))?;
@@ -373,6 +400,26 @@ mod tests {
             links: vec![],
         };
         (id.into(), p)
+    }
+
+    #[test]
+    fn a_page_whose_file_name_leaves_the_folder_is_refused_before_any_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out");
+        for id in ["Disputed ../../x", "a/b", "/abs", "a\\b"] {
+            let pedia = Pedia {
+                pages: BTreeMap::from([page("ADR 0001"), page(id)]),
+                terms: vec![],
+            };
+            assert!(write(&pedia, &out, "c").is_err(), "{id}");
+            assert!(!out.exists(), "{id}");
+        }
+        let pedia = Pedia {
+            pages: BTreeMap::from([page("ADR 0001"), page("§1.2")]),
+            terms: vec![],
+        };
+        write(&pedia, &out, "c").unwrap();
+        assert!(out.join("ADR-0001.md").exists() && out.join("s1.2.md").exists());
     }
 
     #[test]

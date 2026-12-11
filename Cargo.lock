@@ -538,6 +538,7 @@ name = "ceteris-rows"
 version = "0.0.1"
 dependencies = [
  "regex",
+ "tempfile",
  "toml",
 ]
 
@@ -551,6 +552,7 @@ dependencies = [
  "blake3",
  "ceteris-core",
  "libm",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

@@ -45,13 +45,24 @@ enum Expr {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Query(Expr);
 
+/// Most tokens a query may have; a flat `and` or `or` chain nests one level per operator, so this
+/// also bounds the depth of the expression tree that evaluation and drop walk.
+pub const MAX_TOKENS: usize = 1_024;
+/// Most `not` and parentheses a query may nest, which the parser recurses on.
+pub const MAX_NESTING: usize = 64;
+
 impl Query {
     /// Parses `text`; every identifier must be one of `columns`.
     pub fn parse(text: &str, columns: &[&str]) -> Result<Self, QueryError> {
+        let toks = lex(text)?;
+        if toks.len() > MAX_TOKENS {
+            return Err(QueryError::Parse(format!("more than {MAX_TOKENS} tokens")));
+        }
         let mut p = Parser {
-            toks: lex(text)?,
+            toks,
             at: 0,
             columns,
+            depth: 0,
         };
         let expr = p.or()?;
         match p.toks.get(p.at) {
@@ -128,11 +139,23 @@ struct Parser<'a> {
     toks: Vec<String>,
     at: usize,
     columns: &'a [&'a str],
+    /// `not` and parentheses open around the current position.
+    depth: usize,
 }
 
 impl Parser<'_> {
     fn peek(&self) -> Option<&str> {
         self.toks.get(self.at).map(String::as_str)
+    }
+
+    fn nest(&mut self) -> Result<(), QueryError> {
+        self.depth += 1;
+        if self.depth > MAX_NESTING {
+            return Err(QueryError::Parse(format!(
+                "more than {MAX_NESTING} nested `not` or parentheses"
+            )));
+        }
+        Ok(())
     }
 
     fn eat(&mut self, words: &[&str]) -> bool {
@@ -162,7 +185,10 @@ impl Parser<'_> {
 
     fn not(&mut self) -> Result<Expr, QueryError> {
         if self.eat(&["!", "not"]) {
-            return Ok(Expr::Not(Box::new(self.not()?)));
+            self.nest()?;
+            let inner = self.not()?;
+            self.depth -= 1;
+            return Ok(Expr::Not(Box::new(inner)));
         }
         let left = self.atom()?;
         let op = match self.peek() {
@@ -185,7 +211,9 @@ impl Parser<'_> {
             .to_string();
         self.at += 1;
         if tok == "(" {
+            self.nest()?;
             let e = self.or()?;
+            self.depth -= 1;
             return if self.eat(&[")"]) {
                 Ok(e)
             } else {
@@ -227,6 +255,18 @@ mod tests {
         assert!(hit("!port || pop >= 10", [1.0, 0.0, 10.0]));
         assert!(hit("not (port and pop < 5)", [1.0, 0.0, 6.0]));
         assert!(hit("pop != -1", [0.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn deep_or_long_queries_are_parse_errors() {
+        let deep = format!("{}port{}", "(".repeat(10_000), ")".repeat(10_000));
+        let nots = format!("{}port", "not ".repeat(10_000));
+        let chain = vec!["port"; 100_000].join(" and ");
+        for q in [deep, nots, chain] {
+            assert!(matches!(Query::parse(&q, &COLS), Err(QueryError::Parse(_))));
+        }
+        let fits = format!("{}port{}", "(".repeat(MAX_NESTING), ")".repeat(MAX_NESTING));
+        assert!(hit(&fits, [1.0, 0.0, 0.0]));
     }
 
     #[test]

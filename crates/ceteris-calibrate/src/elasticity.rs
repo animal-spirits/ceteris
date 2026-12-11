@@ -13,7 +13,7 @@ use ceteris_reference::model::{Factors, Model, Sourcing, cells, good_major};
 /// comes from two passes over the kernel legs, one destination sum of the spending and one with
 /// squared leg factors, so a pair joined by several routes leaves out the cross terms between
 /// them. A traded cell that reaches no buyer with spending has Pi 0, so E = 1 + theta_g, the
-/// study's value and the limit of a vanishing share.
+/// study's value and the limit of a vanishing share; a sole origin has Pi 1 and E 0.
 pub fn demand(m: &Model, src: &Sourcing, spend: &Mat) -> Mat {
     let inp = m.inp;
     let (n_p, n_g) = (inp.n_provinces(), inp.n_goods());
@@ -69,8 +69,9 @@ pub fn demand(m: &Model, src: &Sourcing, spend: &Mat) -> Mat {
             } else if !inp.traded[g] {
                 inp.sigma_demand
             } else {
+                // a share: a sole origin's rounds one ulp above 1 (#1163)
                 let pi = if t[j] > 0.0 {
-                    src.w[j] * t2[j] / t[j]
+                    (src.w[j] * t2[j] / t[j]).min(1.0)
                 } else {
                     0.0
                 };

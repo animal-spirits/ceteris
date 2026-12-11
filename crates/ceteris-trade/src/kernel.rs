@@ -834,13 +834,10 @@ fn good_kernel(
         let importer = usize::from(net.gateway_country[b]);
         let exporter = usize::from(net.gateway_country[a]);
         let duty = 1.0 + f64::from(wedges.rate(importer, exporter, group));
+        // at the kernel's theta (P150 included), so the trade elasticity to the dark cost is
+        // epsilon whatever the theta scale (RFC 0272)
         let dark = net.pair_distance.as_ref().map_or(1.0, |d| {
-            d.factor(
-                importer,
-                exporter,
-                usize::from(p.theta_class[g]),
-                p.theta[g],
-            )
+            d.factor(importer, exporter, usize::from(p.theta_class[g]), theta)
         });
         let loss =
             tau * border_tau * dark * f64::from(wedges.ntb_factor(importer, exporter, group));
@@ -1283,11 +1280,21 @@ mod tests {
     }
 
     /// ADR 0272: the dark distance cost multiplies each crossing's loss by
-    /// `exp(epsilon / theta_g ln_rel)`, so every class's trade elasticity to it is epsilon; epsilon
-    /// 0 is the network without it, bit for bit.
+    /// `exp(epsilon / theta_g ln_rel)`, theta_g the kernel's (P01 times P150), so every class's
+    /// trade elasticity to it is epsilon at any theta scale (#1151); epsilon 0 is the network
+    /// without it, bit for bit.
     #[test]
     fn pair_distance_scales_crossings_by_epsilon_over_theta() {
-        let p = TradeParams::default().bulk_off();
+        for scale in [1.0, 1.4] {
+            pair_distance_at_theta_scale(scale);
+        }
+    }
+
+    fn pair_distance_at_theta_scale(scale: f64) {
+        let p = TradeParams {
+            theta_scale: scale,
+            ..TradeParams::default().bulk_off()
+        };
         let base = world(&mut Rng(9));
         let wedges = Wedges::none(2);
         let off = Kernel::build(&base, &W, &wedges, &p);
@@ -1310,12 +1317,17 @@ mod tests {
                 );
                 assert_eq!(crossing(&zero.good(g).crossings, l), e0, "good {g}");
                 let c = usize::from(p.theta_class[g]);
-                let d = libm::exp(0.35 / p.theta[g] * (0.7 + 0.1 * c as f64));
+                let ln_rel = 0.7 + 0.1 * c as f64;
+                let d = libm::exp(0.35 / (p.theta[g] * scale) * ln_rel);
                 assert!(
                     (e1.inv_loss / (e0.inv_loss / d) - 1.0).abs() < 1e-14,
-                    "good {g}"
+                    "good {g} scale {scale}"
                 );
-                assert!(e1.k < e0.k, "good {g}");
+                // the path weight moves by exp(-epsilon ln_rel), the elasticity epsilon
+                assert!(
+                    (e1.k / e0.k / libm::exp(-0.35 * ln_rel) - 1.0).abs() < 1e-12,
+                    "good {g} scale {scale}"
+                );
             }
         }
     }

@@ -2,6 +2,8 @@
 //! one line of help, for the CLI, `serve` and the app's palette to share. The scenario-file
 //! verbs are functions here; the CLI builds the verbs that run worlds.
 
+use std::collections::BTreeSet;
+
 use crate::scenario::{
     Branch, Edit, EditKind, EditOp, EditSource, MAX_EDITS_PER_BRANCH, Scenario, ScenarioError,
 };
@@ -247,14 +249,16 @@ pub fn diff(s: &Scenario, a: &str, b: &str) -> Result<Vec<String>, ScenarioError
         Ok(out)
     };
     let (fa, fb) = (flat(a)?, flat(b)?);
+    let (in_a, in_b): (BTreeSet<&String>, BTreeSet<&String>) =
+        (fa.iter().collect(), fb.iter().collect());
     let mut lines: Vec<String> = fa
         .iter()
-        .filter(|x| !fb.contains(x))
+        .filter(|x| !in_b.contains(x))
         .map(|x| format!("- {x}"))
         .collect();
     lines.extend(
         fb.iter()
-            .filter(|x| !fa.contains(x))
+            .filter(|x| !in_a.contains(x))
             .map(|x| format!("+ {x}")),
     );
     Ok(lines)

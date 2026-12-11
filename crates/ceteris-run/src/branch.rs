@@ -244,18 +244,27 @@ impl<W: State> Workbench<W> {
 
     /// The sim of `branch` at `tick`, before that tick's edits.
     pub fn at(&mut self, branch: &str, tick: u32) -> Result<Sim<W>, RunError> {
+        self.at_depth(branch, tick, 0)
+    }
+
+    /// `at`, `depth` ancestors below the branch first asked for. The scenario may not have been
+    /// validated, so a walk longer than the branch tree is a parent cycle.
+    fn at_depth(&mut self, branch: &str, tick: u32, depth: usize) -> Result<Sim<W>, RunError> {
+        if depth > self.scenario.branches.len() {
+            return Err(ScenarioError::ParentCycle(branch.to_string()).into());
+        }
         let b = self.scenario.branch(branch)?.clone();
         let from = b.fork_tick.unwrap_or(0);
         if let Some(parent) = &b.parent
             && tick < from
         {
-            return self.at(parent, tick);
+            return self.at_depth(parent, tick, depth + 1);
         }
         let mut sim = match self.start_from_snapshot(branch, from, tick)? {
             Some(s) => s,
             None => match &b.parent {
                 Some(parent) => {
-                    let s = self.at(parent, from)?;
+                    let s = self.at_depth(parent, from, depth + 1)?;
                     self.record(branch, from, &s)?;
                     s
                 }
@@ -371,6 +380,25 @@ mod tests {
 
     fn hash(wb: &mut Workbench<Toy>, branch: &str, tick: u32) -> [u8; 32] {
         wb.at(branch, tick).unwrap().state_hash()
+    }
+
+    #[test]
+    fn a_parent_cycle_in_an_unvalidated_scenario_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(
+            &dir,
+            vec![
+                branch("a", Some(("b", 1)), vec![]),
+                branch("b", Some(("a", 1)), vec![]),
+                branch("self", Some(("self", 1)), vec![]),
+            ],
+        );
+        for id in ["a", "self"] {
+            assert!(matches!(
+                wb.at(id, 5),
+                Err(RunError::Scenario(ScenarioError::ParentCycle(_)))
+            ));
+        }
     }
 
     #[test]
