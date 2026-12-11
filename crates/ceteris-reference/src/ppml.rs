@@ -472,20 +472,23 @@ fn robust(
 pub struct Identification {
     /// Observations left once unresolved flows count as zero and separated rows are dropped.
     pub pairs: usize,
+    /// Exporters with a positive flow among those observations.
     pub exporters: usize,
+    /// Importers with a positive flow among those observations.
     pub importers: usize,
     /// Share of the total flow those observations carry.
     pub share: f64,
     /// Norm of the regressor's residual on the fixed effects and the other regressors over those
     /// observations, relative to its norm about its mean there (0 where no observation is left).
     pub residual: f64,
-    /// `residual` above `pairs` times machine epsilon, numpy's `matrix_rank` tolerance.
+    /// `residual` above `pairs` times machine epsilon, a tolerance in the form of
+    /// `numpy.linalg.matrix_rank`'s (numpy scales by the largest singular value instead).
     pub identified: bool,
 }
 
 /// Identification of regressor `which` in [`fit_robust`]'s regression on `flows`, read at the
-/// resolution of the sum: a flow `v` with `total + v == total` in IEEE 754 double arithmetic
-/// changes no total the flows enter and counts as zero. Rows separated by those zeros (Correia,
+/// resolution of the sum: a flow `v` with `total + v == total` in IEEE 754 double arithmetic,
+/// `total` the sum of `flows`, adds nothing to that total and counts as zero. Rows separated by those zeros (Correia,
 /// Guimaraes and Zylkin 2019) are dropped, and the regressor is identified when its residual on
 /// the exporter and importer effects and the other regressors over the rows left is not zero to
 /// rank tolerance.
