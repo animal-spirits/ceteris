@@ -1,6 +1,6 @@
 # When the flows do not identify a class's distance coefficient
 
-Date: 2026-12-11. Issue: #1211 (found while fixing #973). Main 42d0ca5. Decisions: RFC 0461.
+Date: 2026-12-11. Issue: #1211 (found while fixing #973). Main 42d0ca5. Decisions: RFC 0462.
 
 ## Question
 
