@@ -9,6 +9,9 @@
 //! of the branches other than the live one widen first (`Workbench::thinning`), on the user's
 //! yes (`Workbench::thin`). A chunk another session deleted is a cache miss: the branch replays
 //! from an earlier snapshot.
+//!
+//! One request steps at most [`MAX_REPLAY_TICKS`]; past it, the snapshots taken on the way stay,
+//! so asking again goes on from the last of them (ADR RRRR).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -27,6 +30,16 @@ pub enum RunError {
     Store(StoreError),
     Sim(SimError),
     Edit(String),
+    /// A request would step more than [`MAX_REPLAY_TICKS`]: `branch` reached `reached` of
+    /// `asked`.
+    ReplayBudget {
+        /// The branch being stepped when the budget ran out, the one asked for or an ancestor.
+        branch: String,
+        /// The tick that branch had reached.
+        reached: u32,
+        /// The tick that branch was stepping to.
+        asked: u32,
+    },
 }
 
 impl fmt::Display for RunError {
@@ -36,6 +49,15 @@ impl fmt::Display for RunError {
             Self::Store(e) => e.fmt(f),
             Self::Sim(e) => e.fmt(f),
             Self::Edit(e) => f.write_str(e),
+            Self::ReplayBudget {
+                branch,
+                reached,
+                asked,
+            } => write!(
+                f,
+                "branch `{branch}` reached tick {reached} of {asked} after {MAX_REPLAY_TICKS} \
+                 ticks; ask again to go on from there"
+            ),
         }
     }
 }
@@ -68,6 +90,11 @@ pub fn due(edits: &[Edit], tick: u32) -> Vec<&Edit> {
     due.sort_by_key(|(seq, e)| (e.source, *seq));
     due.into_iter().map(|(_, e)| e).collect()
 }
+
+/// The most ticks one request steps, across the branch and the ancestors it replays through: a
+/// run from 2000 to 2150. Above the widest snapshot interval (960 ticks), so asking again always
+/// goes on (ADR RRRR).
+pub const MAX_REPLAY_TICKS: u32 = 1_800;
 
 /// The widest snapshot intervals a thinning proposes: 16 times ADR 0212's, a snapshot every 16
 /// years in the first 25 and every 80 after.
@@ -244,12 +271,19 @@ impl<W: State> Workbench<W> {
 
     /// The sim of `branch` at `tick`, before that tick's edits.
     pub fn at(&mut self, branch: &str, tick: u32) -> Result<Sim<W>, RunError> {
-        self.at_depth(branch, tick, 0)
+        self.at_depth(branch, tick, 0, &mut 0)
     }
 
     /// `at`, `depth` ancestors below the branch first asked for. The scenario may not have been
     /// validated, so a walk longer than the branch tree is a parent cycle.
-    fn at_depth(&mut self, branch: &str, tick: u32, depth: usize) -> Result<Sim<W>, RunError> {
+    /// `stepped` counts the ticks this request has stepped so far.
+    fn at_depth(
+        &mut self,
+        branch: &str,
+        tick: u32,
+        depth: usize,
+        stepped: &mut u32,
+    ) -> Result<Sim<W>, RunError> {
         if depth > self.scenario.branches.len() {
             return Err(ScenarioError::ParentCycle(branch.to_string()).into());
         }
@@ -258,13 +292,13 @@ impl<W: State> Workbench<W> {
         if let Some(parent) = &b.parent
             && tick < from
         {
-            return self.at_depth(parent, tick, depth + 1);
+            return self.at_depth(parent, tick, depth + 1, stepped);
         }
         let mut sim = match self.start_from_snapshot(branch, from, tick)? {
             Some(s) => s,
             None => match &b.parent {
                 Some(parent) => {
-                    let s = self.at_depth(parent, from, depth + 1)?;
+                    let s = self.at_depth(parent, from, depth + 1, stepped)?;
                     self.record(branch, from, &s)?;
                     s
                 }
@@ -277,6 +311,14 @@ impl<W: State> Workbench<W> {
             if retention.keeps_snapshot(t) {
                 self.record(branch, t, &sim)?;
             }
+            if *stepped == MAX_REPLAY_TICKS {
+                return Err(RunError::ReplayBudget {
+                    branch: branch.to_string(),
+                    reached: t,
+                    asked: tick,
+                });
+            }
+            *stepped += 1;
             for e in due(&b.edits, t) {
                 (self.apply)(sim.world_mut(), e).map_err(RunError::Edit)?;
             }
@@ -480,6 +522,44 @@ mod tests {
         );
         assert_eq!(hash(&mut wb, "child", 20), hash(&mut wb, "none", 20));
         assert_ne!(hash(&mut wb, "base", 20), hash(&mut wb, "none", 20));
+    }
+
+    #[test]
+    fn a_far_request_stops_at_the_budget_and_asking_again_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(&dir, vec![branch("base", None, vec![])]);
+        let far = 2 * MAX_REPLAY_TICKS + 100;
+        for reached in [MAX_REPLAY_TICKS, 2 * MAX_REPLAY_TICKS] {
+            match wb.at("base", far) {
+                Err(RunError::ReplayBudget { reached: r, .. }) => assert_eq!(r, reached),
+                other => panic!("expected the budget, got {:?}", other.map(|s| s.tick())),
+            }
+        }
+        let mut continuous = Toy::sim(6, Seed(3));
+        for _ in 0..far {
+            continuous.step().unwrap();
+        }
+        assert_eq!(hash(&mut wb, "base", far), continuous.state_hash());
+    }
+
+    #[test]
+    fn a_fork_past_the_budget_counts_its_parents_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        let fork = MAX_REPLAY_TICKS + 10;
+        let mut wb = bench(
+            &dir,
+            vec![
+                branch("base", None, vec![]),
+                branch("child", Some(("base", fork)), vec![edit(fork, 0, 7.0)]),
+            ],
+        );
+        match wb.at("child", fork + 5) {
+            Err(RunError::ReplayBudget { branch, asked, .. }) => {
+                assert_eq!((branch.as_str(), asked), ("base", fork));
+            }
+            other => panic!("expected the budget, got {:?}", other.map(|s| s.tick())),
+        }
+        assert_eq!(wb.at("child", fork + 5).unwrap().tick(), fork + 5);
     }
 
     #[test]
