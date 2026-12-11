@@ -2998,14 +2998,11 @@ pub fn settlement(w: &mut EconWorld) {
     s.step(&wage);
 }
 
-/// System 230 (`specs/money/SPEC.md`, P5 B1): monthly policy rate of each country's bank from
-/// its price level and employment. Reads the world, changes only the policy state. A no-op when
-/// monetary policy is off.
-pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
-    let Some(policy) = &w.monetary else {
-        return;
-    };
-    let nc = policy.banks.len();
+/// Each country's consumer price level: the consumption-weighted mean of its provinces' buyer
+/// price indices, over the cells with a finite price. The level monetary policy reads (system
+/// 230) and the P5a gate scores (ADR 0620).
+pub fn price_levels(w: &EconWorld) -> Vec<f64> {
+    let nc = w.inputs.n_countries();
     let ng = w.inputs.n_goods();
     let (mut num, mut den) = (vec![0.0; nc], vec![0.0; nc]);
     for (c, (&a, &p)) in w
@@ -3021,7 +3018,18 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
             den[country] += a;
         }
     }
-    let level: Vec<f64> = num.iter().zip(&den).map(|(n, d)| n / d).collect();
+    num.iter().zip(&den).map(|(n, d)| n / d).collect()
+}
+
+/// System 230 (`specs/money/SPEC.md`, P5 B1): monthly policy rate of each country's bank from
+/// its price level and employment. Reads the world, changes only the policy state. A no-op when
+/// monetary policy is off.
+pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
+    let Some(policy) = &w.monetary else {
+        return;
+    };
+    let nc = policy.banks.len();
+    let level = price_levels(w);
     let mut employment = vec![0.0; nc];
     for (e, &l) in w.employment.iter().enumerate() {
         employment[w

@@ -10,6 +10,9 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D01;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
+const SHOCK_TAG: u32 = 0x3A6E_6D03;
+/// P210: half-life in months of a policy-rate shock (ADR 0619).
+pub const SHOCK_HALF_LIFE: f64 = 3.0;
 const NO_BREAK: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +140,30 @@ pub struct Policy {
     pub hazards: Option<RegimeHazards>,
     /// Step index of each bank's last peg break, `u32::MAX` if none; empty when hazards are off.
     pub peg_break_month: Vec<u32>,
+    /// A policy-rate shock in force (ADR 0619), `None` when none was edited in.
+    pub shock: Option<RateShock>,
+}
+
+/// A policy-rate shock (ADR 0619): `size` added to `country`'s rate at the first step after
+/// `start`, decaying with half-life [`SHOCK_HALF_LIFE`] months; every bank that takes that
+/// country's rate (pegs and followers anchored on it) takes the shocked rate. The rule's own
+/// feedback stays in the path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RateShock {
+    /// The shocked country.
+    pub country: usize,
+    /// Annual rate, 0.01 for 100 bp (P209).
+    pub size: f64,
+    /// `Policy::months` when the shock was edited in.
+    pub start: u32,
+}
+
+impl RateShock {
+    /// The term added at step `months` (before its increment): `size` at the first step after the
+    /// edit, halving every [`SHOCK_HALF_LIFE`] steps.
+    pub fn term(&self, months: u32) -> f64 {
+        self.size * libm::exp2(-f64::from(months - self.start) / SHOCK_HALF_LIFE)
+    }
 }
 
 /// Monthly regime switching between a hard peg and a free float (ADR 0242 D4). Banks sit in the
@@ -167,7 +194,18 @@ impl Policy {
             year_level: Vec::new(),
             hazards: None,
             peg_break_month: Vec::new(),
+            shock: None,
         }
+    }
+
+    /// Adds a policy-rate shock of `size` to `country`'s rate from the next step on, replacing
+    /// any shock in force.
+    pub fn shock(&mut self, country: usize, size: f64) {
+        self.shock = Some(RateShock {
+            country,
+            size,
+            start: self.months,
+        });
     }
 
     /// Switches the monthly regime hazards on.
@@ -263,6 +301,18 @@ impl Policy {
             .map(|c| libm::log(employment[c] / self.base_employment[c]))
             .collect();
         self.rates = policy_rates(&self.banks, &pi, &y_gap, &vec![0.0; n]);
+        if let Some(shock) = self.shock {
+            let term = shock.term(self.months);
+            for (c, (rate, bank)) in self.rates.iter_mut().zip(&self.banks).enumerate() {
+                let source = match bank.regime {
+                    Regime::Float(_) => c,
+                    Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => anchor,
+                };
+                if source == shock.country {
+                    *rate += term;
+                }
+            }
+        }
         self.purchases = (0..n)
             .map(|c| match self.banks[c].regime {
                 Regime::Float(rule) => rule.purchases(pi[c], y_gap[c]),
@@ -321,6 +371,11 @@ impl Policy {
             v.extend(h.model.beta.iter().flatten());
             e.f64s(&v);
             e.u32s(&self.peg_break_month);
+        }
+        if let Some(k) = &self.shock {
+            e.u32(SHOCK_TAG);
+            e.f64s(&[k.country as f64, k.size]);
+            e.u32(k.start);
         }
     }
 
@@ -387,6 +442,19 @@ impl Policy {
             };
             (Some(h), d.u32s()?)
         };
+        let shock = if d.peek_count() != Ok(SHOCK_TAG as usize) {
+            None
+        } else {
+            if d.u32()? != SHOCK_TAG {
+                return Err(DecodeError("monetary shock tag".into()));
+            }
+            let v = d.f64s()?;
+            Some(RateShock {
+                country: v[0] as usize,
+                size: v[1],
+                start: d.u32()?,
+            })
+        };
         Ok(Self {
             banks,
             rates,
@@ -398,6 +466,7 @@ impl Policy {
             year_level,
             hazards,
             peg_break_month,
+            shock,
         })
     }
 }
@@ -496,5 +565,50 @@ mod tests {
         );
         assert_eq!(i[0], i[1]);
         assert_eq!(i[0], i[2]);
+    }
+
+    /// Countries 0 and 2 float, 1 follows 0. A shock to 0 adds P209 at the first step after the
+    /// edit and halves every P210 months, reaches the follower and leaves country 2 alone.
+    #[test]
+    fn a_rate_shock_decays_with_its_half_life_and_reaches_followers() {
+        let run = |shocked: bool| {
+            let mut p = Policy::floating(3, rule());
+            p.banks[1].regime = Regime::Follower { anchor: 0 };
+            let (level, jobs) = (vec![1.0; 3], vec![1.0; 3]);
+            p.step(&level, &jobs);
+            if shocked {
+                p.shock(0, 0.01);
+            }
+            (0..7)
+                .map(|_| {
+                    p.step(&level, &jobs);
+                    p.rates.clone()
+                })
+                .collect::<Vec<_>>()
+        };
+        let (base, hit) = (run(false), run(true));
+        for (h, (b, s)) in base.iter().zip(&hit).enumerate() {
+            let want = 0.01 * libm::exp2(-(h as f64) / SHOCK_HALF_LIFE);
+            assert!((s[0] - b[0] - want).abs() < 1e-15, "h {h}");
+            assert_eq!(s[1], s[0]);
+            assert_eq!(s[2], b[2]);
+        }
+        assert!((hit[3][0] - base[3][0] - 0.005).abs() < 1e-15);
+    }
+
+    #[test]
+    fn a_rate_shock_survives_a_snapshot() {
+        let mut p = Policy::floating(2, rule());
+        p.step(&[1.0; 2], &[1.0; 2]);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let plain = e.into_bytes();
+        p.shock(1, 0.01);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let bytes = e.into_bytes();
+        let back = Policy::decode(&mut Decoder::new(&bytes)).unwrap();
+        assert_eq!(back, p);
+        assert_eq!(&bytes[..plain.len()], &plain[..]);
     }
 }

@@ -78,6 +78,8 @@ bound enter the demand system as one more investor (9.9). Hard pegs set `i` to d
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
 members take the anchor's rate. Regime transition hazards on inflation, reserve cover and recent
 peg breaks come from the hazards register (ADR 0242, Branch I); at zero rates regimes stay fixed.
+A Policy edit `rate_shock.<country>` adds `size x 2^(-(m - m0)/P210)` to that country's rule from
+the edit's month m0, and its pegs and union members take it with the anchor's rate (ADR 0619).
 
 **Fiscal state (9.6; ADR 0042).** `R_{j,i} = tau_{j,i} Base_{j,i} kappa_{j,i} compliance_j`;
 kappa rises with spending on capacity and depreciates slowly (Besley and Persson 2009);

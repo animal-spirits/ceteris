@@ -6,6 +6,12 @@
 
 - The policy-rate shock of P5a gate item 2 is fixed before any gate run: P209 = 100 bp added to the United States' rule in run month 12, half-life P210 = 3 months, with currencies and fx on; over 48 months, output troughs at months 6 to 30 at a depth of 0.1 to 3% and is below baseline over months 6 to 24, the price level is below baseline over months 24 to 48, the effective exchange rate appreciates over months 0 to 2 and peaks by month 36, and real private credit is below baseline over months 12 to 36. Signs are read on the 90% interval of the window mean over 32 members.
 - `ceteris_calibrate::policy_shock::score` scores paired responses against those criteria. A run without private loans does not meet the credit criterion. Model behaviour is unchanged.
+
+### Added: a policy-rate shock edit and its measurement (ADR 0619, #1188)
+
+- A Policy edit `rate_shock.<country>` adds a decaying shock to that country's policy rule from the edit's month, carried to its pegs and union members; it needs `section.monetary` and survives a snapshot.
+- `ceteris_calibrate::policy_shock::measure` runs the paired baseline and shock branches and returns the output, price level and trade-weighted exchange rate responses over 48 months. The gate run waits on the exchange-rate sign fix (#1190).
+
 ### Added: capital by asset class, switched on from a run (RFC 0450, ADRs 0617, 0618, #534)
 
 - The tick-0 edit `section.capital` switches capital on with two asset classes per enterprise: structures, built from the `Construction` good over P204 = 3 stages and P205 = 24 months at 2% a year, and equipment, built from every other good over P206 = 1 stage and P207 = 6 months at 15% a year (P10), with no permit lag (P208 = 0; the Doing Business lag is a marked shortcut, #1186). Each enterprise's order is split by the cost of each class's goods at switch-on buyer prices; each class fills from its own goods, and production reads the summed stock. The edit is refused on a world with no `Construction` good or no investment demand (`EditError::NoInvestment`). Runs that do not switch it on are unchanged.
