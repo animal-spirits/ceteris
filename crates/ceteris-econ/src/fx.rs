@@ -53,9 +53,9 @@ fn move_wide(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, am
 /// where `amount` or its value is not [`absorbable`], so a trade at an extreme rate posts nothing.
 fn value_at(amount: i128, rate: f64) -> Option<i128> {
     let value = (amount as f64 * rate).round();
-    // the cast saturates; an absorbable value is far inside i128
-    let bound = (MAX_ABSORB_STEPS * u128::from(i64::MAX.unsigned_abs())) as f64;
-    (absorbable(amount) && value.abs() <= bound).then_some(value as i128)
+    // the cast saturates, and an f64 bound would round up past the budget, so the integer is
+    // checked
+    (absorbable(amount) && value.is_finite() && absorbable(value as i128)).then_some(value as i128)
 }
 
 /// Currency `c`'s bank takes `amount` of c from its financier for `value` of reserves (RFC 0454):
@@ -168,6 +168,9 @@ mod tests {
         assert_eq!(value_at(1, f64::NAN), None);
         let budget = MAX_ABSORB_STEPS as i128 * i128::from(i64::MAX);
         assert_eq!(value_at(budget + 1, 1.0), None);
+        // the budget itself rounds up to 2^75 in f64, one transfer past it (#1205 review)
+        assert_eq!(value_at(budget, 1.0), None);
+        assert!(value_at(budget / 2, 1.0).is_some());
     }
 
     #[test]
