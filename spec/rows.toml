@@ -2935,3 +2935,13 @@ sections = "14.7, 17"
 rows = "0608"
 topic = "[The comparison reports the two-year and ten-year ratios, the graded horizon, each outcome's ratio and verdict there, and whether the cap was reached unsettled; an outcome that agrees at the graded horizon but not at ten years shows \"still adjusting\" (#1093)](../rfcs/0441-c4-settled-horizon.md)"
 sections = "14.7"
+
+[[entry]]
+rows = "0610"
+topic = "[P4 gate item 1 grades fertility, life expectancy and population against WPP 2024, the revision the pack reads, amending ADR 0335's WPP 2022; its tolerances unchanged (#1096)](../rfcs/0446-p4-gate-un-vintage-and-urban-definition.md)"
+sections = "21.1"
+
+[[entry]]
+rows = "0611"
+topic = "[P4 gate item 1's urbanization share is WUP 2025's share of population in cities plus towns and semi-dense areas under the Degree of Urbanisation, 2000 to 2010, the definition of the model's settlement classes (ADR 0074); the national-definition share is reported with no criterion (#1096)](../rfcs/0446-p4-gate-un-vintage-and-urban-definition.md)"
+sections = "16, 21.1"

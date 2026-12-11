@@ -17,6 +17,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | World Bank WDI | Macro, social indicators; GDP per person at PPP; current account balance (BN.CAB.XOKA.CD, 2000 to 2024) | Initialization, targets; fallback local base prices p_c (ADR 0289); trade-imbalance transfers (ADRs 0100, 0319, 0300) | CC BY 4.0 | Bundle extracts |
 | Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317) | CC BY 4.0 | Bundle |
 | UN World Population Prospects | Fertility, mortality, age structure | Demography | CC BY 3.0 IGO | Bundle extracts |
+| UN World Urbanization Prospects 2025 | Urban share by degree of urbanisation (ADR 0611) | Validation | CC BY 3.0 IGO | Fetch |
 | UN international migrant stock; bilateral flow estimates | Migration | Migration | Varies | Fetch |
 | Barro-Lee, Wittgenstein Centre | Education attainment | Pops | Varies | Fetch |
 | ILOSTAT | Labour status | Pops | Open terms | Fetch |
