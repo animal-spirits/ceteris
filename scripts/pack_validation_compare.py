@@ -64,6 +64,8 @@ LINES = [
 OPENNESS = re.compile(rf"^openness (.+): model {NUM}, ICIO {NUM}, ratio {NUM}")
 X10 = re.compile(r"^border x10: (?:(\d+) ticks,)?")
 BASE = re.compile(r"^base scorable: (Ok|Err)")
+# libtest run on one thread prints a test's first output after "test NAME ... " on the same line
+LIBTEST = re.compile(r"^test \S+ \.\.\. ")
 
 
 def read(d: Path) -> tuple[dict[str, float], set[str]]:
@@ -78,6 +80,7 @@ def read(d: Path) -> tuple[dict[str, float], set[str]]:
         before = set(moments)
         base_ok = False
         for line in p.read_text(errors="replace").splitlines():
+            line = LIBTEST.sub("", line)
             m = BASE.match(line)
             if m:
                 base_ok = m.group(1) == "Ok"

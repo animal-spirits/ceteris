@@ -7,6 +7,7 @@
 - `scripts/pack_validation_compare.py` reads each run's `base scorable` line. A benchmark moment of a run whose base was not stationary, or did not print its stationarity, does not validate; its values stay in the table, as the flagship plan voids such a run.
 - x10 survival is scored at RFC 0350's 1,500 ticks. The benchmark runs 1,200, so a run that ends short of the horizon is unmeasured, not validated. A panic or an error still counts as a failure.
 - Counts (ACR wrong sign, x10 ticks) are held to band and sign agreement only: RFC 0353 asks the ranking of continuous moments.
+- `scripts/pack_validation_compare.py` and `scripts/flagship_score.sh` read a line after libtest's `test NAME ... ` prefix, which a run on one test thread puts before a test's first output; before, that run's `base scorable` line went unread and voided every benchmark moment.
 - `scripts/pack_validation.sh` copies the physical run pack (`pwd -P`) and refuses a symlinked copy, as `scripts/flagship.sh` does, so removing stale distance tables cannot touch the run.
 
 ### Added: small-pack goldens (RFC 0353 item 3, ADR 0372, #589)

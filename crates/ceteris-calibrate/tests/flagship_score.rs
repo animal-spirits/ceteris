@@ -62,3 +62,10 @@ fn a_nan_is_never_in_band() {
     assert!(row(&t, "G3").ends_with("corr 0.950 | miss |"), "{t}");
     assert!(row(&t, "G2").ends_with("| miss |"), "{t}");
 }
+
+// libtest on one thread (`--test-threads=1`, `RUST_TEST_THREADS=1`) prints a test's first output
+// line after "test NAME ... ", so the same lines with that prefix score the same table
+#[test]
+fn one_thread_libtest_prefix_scores_the_same() {
+    assert_eq!(score("flagship-score-serial"), score("flagship-score"));
+}

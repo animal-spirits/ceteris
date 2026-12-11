@@ -1,0 +1,25 @@
+test base_is_stationary ... base scorable: Ok(())
+shock floor (RFC 0370 D3): 81470 of 241560 crossing cells stopped at tau 1, 0.0490 log points not delivered per floored cell
+openness class 0: model 0.1587, ICIO 0.1587, ratio 1.000
+openness class 1: model 0.3138, ICIO 0.3138, ratio 1.000
+openness class 2: model 0.1470, ICIO 0.1470, ratio 1.000
+openness class 3: model 0.1302, ICIO 0.2948, ratio 0.442
+openness class 4: model 0.2364, ICIO 0.3169, ratio 0.746
+openness traded: model 0.2069
+border x1.1: JPN -6.656077582517686e-3, GBR -1.8987735012468854e-2, EU27 -2.9431128412313292e-2; base max |dlnp| 1.8963586258657433e-10, shocked 1.2271316259386197e-4
+soft Brexit: GBR -4.653374703344626e-3, EU27 8.807102491572662e-3, JPN -2.6306285396075334e-4; shocked max |dlnp| 8.906577713768811e-7
+openness class group [3, 5]: model 0.1587, ICIO 0.1587, ratio 1.000
+openness class group [6]: model 0.3138, ICIO 0.3138, ratio 1.000
+openness class group [0, 4]: model 0.1470, ICIO 0.1470, ratio 1.000
+openness class group [2]: model 0.1302, ICIO 0.2948, ratio 0.442
+openness class group [1]: model 0.2364, ICIO 0.3169, ratio 0.746
+openness all traded goods: model 0.2069, ICIO 0.2183, ratio 0.948
+openness outside [1/1.5, 1.5] of ICIO: ["class group [2]"]
+PPML theta spread 5.811 (band >= 3)
+test acr_formula_holds_under_costlier_borders ... ACR x1.1 province: 32 countries, 0 of the wrong sign, median 1.152 (p10 0.956, p90 1.497), correlation 0.947
+ACR x1.1 province: 32 ICIO countries with |ACR| > 1e-4 (0 NaN in either), 0 of the wrong sign, model/ACR median 1.152, p10 0.956, p90 1.497, correlation 0.947
+shock floor (RFC 0370 D3): 130652 of 241560 crossing cells stopped at tau 1, 0.0938 log points not delivered per floored cell
+US-China 2018 USA terms (RFC 0372): d ln I 1.1449772619054543e-3, traded price term 3.3460358527818393e-4, local price term 7.748856741985571e-4, rest-of-world d ln I -5.224271023599571e-4, import share of income 7.217462000042936e-2, third-country terms of trade (d ln I - d ln I_row) x imports 1.2034427637791357e-4
+US-China 2018: USA welfare 3.548800242871323e-5, CHN welfare -1.5982030467559033e-3; traded buyer price d ln q USA 1.127181256491412e-3, CHN -3.3084786146684985e-3; border pass-through 0.920 (band [0.8, 1.2]), proxy 0.944; max |dlnp| 9.631093786649208e-8
+test brexit_welfare ... hard Brexit: GBR -1.114044835026878e-2, EU27 1.518643266749878e-2, IRL 2.8282183883090457e-2; max |dlnp| 2.1772498781574706e-6
+border x10: the run panicked (above)
