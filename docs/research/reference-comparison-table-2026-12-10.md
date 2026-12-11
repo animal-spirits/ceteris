@@ -32,7 +32,7 @@ whole path.
 
 The existing tables are long: one row per (branch, outcome, channel) in `channel_shares`, per
 (branch, outcome, tick) in `effects`. The same shape for the comparison is one row per (outcome,
-horizon), with the month read, the simulated mean and interval, the reference effect and the
+horizon, month read), with the simulated mean and interval, the reference effect and the
 verdict. The ratio is left out: it is mean over reference, and none where the reference is zero,
 so a reader computes it from the row. The unsettled state goes in the graded row's horizon name,
 and "still adjusting" in the ten-year row's verdict, where ADR 0608 puts the mark.
@@ -44,7 +44,7 @@ from runs to the last checkpoint.
 ## Finding
 
 Write the comparison as its own `workbench/v1` table, `reference_comparison`, one row per
-(outcome, horizon): horizons `last_tick`, `two_year`, `predecessor`, `checkpoint` (each month
+(outcome, horizon, month): horizons `last_tick`, `two_year`, `predecessor`, `checkpoint` (each month
 the grading read), `ten_year`, then `graded`, or `cap_unsettled` when the cap was reached
 unsettled; verdict `agrees`, `flagged`, or `still_adjusting` on the ten-year row. A month read
 under two horizons (the ten-year checkpoint, the graded one) has a row under each, so a reader
