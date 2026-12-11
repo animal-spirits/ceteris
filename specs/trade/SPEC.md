@@ -858,8 +858,10 @@ ticks from a fixed start vector, is at most 1 + 2e-3 (P157: a market at its own 
 there; on the fixture's blocks the measurement is within 5.4e-4 of the Gelfand limit
 ||M^k||^(1/k) at k = 2^40, `block_radius_matches_the_matrix_powers`). Each decision is screened
 first (ADR 0612): the largest Ritz value of 60 Arnoldi steps of the map from the same start vector
-(modified Gram-Schmidt applied twice, stopping where a new vector's norm is below 1e-12, the start's
-Krylov space then invariant; the Hessenberg matrix's eigenvalues by shifted QR) decides the map
+(modified Gram-Schmidt applied twice; where a new vector's norm is below 1e-12 the start's Krylov
+space is invariant, and the steps go on from a fixed vector orthogonal to the basis, as ARPACK
+restarts, so that no mode outside that space is missed, `ritz_radius_restarts_past_an_invariant_start`;
+the Hessenberg matrix's eigenvalues by shifted QR) decides the map
 stable where it is at most 1 + 2e-3 - 0.015, and every other map is measured. Ritz values of a
 non-normal map can lie outside its spectrum, so the screen calls no map unstable; on eight
 CI-pack members it decided every traced pass as the measurement does, and the stored limits are

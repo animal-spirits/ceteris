@@ -67,9 +67,19 @@ band narrower than the overstatement tail (5.2e-2) is safe, and so the screen do
 The Arnoldi run's own cost is 60 applications of the map and two Gram-Schmidt passes against up
 to 60 basis vectors, against 4,000 applications. In 68 to 116 passes per member the Arnoldi run breaks
 down (a new vector's norm falls below 1e-12): the Krylov space of the start vector is invariant,
-and the Ritz values of the steps taken are the eigenvalues of the map on that space, the only ones
-the power measurement from the same start can see. The traces and the tables above use those
-values; where the QR iteration does not converge, the power measurement decides.
+and the Ritz values of the steps taken are the eigenvalues of the map on that space. The traces and
+the tables above use those values; where the QR iteration does not converge, the power measurement
+decides.
+
+Correction (2026-12-11, review of #1172): the power measurement does see modes outside that
+space, as rounding seeds them and an unstable one grows over 4,000 steps, so a Ritz estimate
+from the invariant space alone can miss an unstable mode the measurement finds. The screen now
+goes on past a breakdown from a fixed vector orthogonal to the basis, as ARPACK restarts its
+Arnoldi factorization, with a zero below the diagonal of the Hessenberg matrix there. The
+matrix is then block upper triangular, its eigenvalues are those of the invariant space and
+more, and its largest modulus is at least the traced one, up to rounding. So every pass the restarted screen
+calls stable was called stable in the traces, where none was wrong; it can only send more
+passes to the measurement.
 
 **At delta 0.015 the stored limits are reproduced bit for bit.** Measuring the CI pack's limits at
 the default parameters (`world::block_terms`, `block::limits`) gives the stored limits exactly in

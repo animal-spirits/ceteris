@@ -5,13 +5,19 @@
 //! well below the threshold (RFC 0447).
 //! Every sum runs in index order, so the estimate is the same at every thread count (ADR 0097).
 
+/// The fixed vectors tried after a breakdown before the estimate gives up.
+pub const RESTART_TRIES: usize = 3;
+
 /// The largest modulus of the Ritz values of `steps` Arnoldi steps (at most `dim`) of the
 /// linear map `apply` (writing A x into its second argument) from `start` (Saad 2011, 6.3):
 /// modified Gram-Schmidt applied twice, so each new vector is orthogonal to working precision,
-/// and the eigenvalues of the Hessenberg matrix. Where a new vector's norm falls below 1e-12 the
-/// Krylov space of `start` is invariant, and the Ritz values of the steps taken are the
-/// eigenvalues of the map on that space, the only ones an iteration from `start` can see. `None`
-/// where `start` is zero or the QR iteration does not converge.
+/// and the eigenvalues of the Hessenberg matrix. Where a new vector's norm falls below 1e-12
+/// before the last step the Krylov space is invariant, and its Ritz values would miss every mode
+/// outside it, which the power iteration's rounding still reaches; the factorization goes on
+/// from a fixed vector orthogonal to the basis, with a zero below the diagonal there, as
+/// ARPACK restarts its Arnoldi factorization (dnaitr and dgetv0; Lehoucq, Sorensen and Yang
+/// 1998). `None` where `start` is zero, where [`RESTART_TRIES`] vectors leave no part
+/// orthogonal to the basis or where the QR iteration does not converge.
 pub fn ritz_radius(
     dim: usize,
     steps: usize,
@@ -20,15 +26,18 @@ pub fn ritz_radius(
 ) -> Option<f64> {
     let m = steps.min(dim);
     let norm = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
-    let n0 = norm(start);
-    if n0 == 0.0 || m == 0 {
+    // scaled by its largest entry first, so that no finite start overflows or underflows
+    let big = start.iter().fold(0.0, |a: f64, x| a.max(x.abs()));
+    if big == 0.0 || m == 0 {
         return None;
     }
+    let scaled: Vec<f64> = start.iter().map(|x| x / big).collect();
+    let n0 = norm(&scaled);
     let mut basis: Vec<Vec<f64>> = Vec::with_capacity(m);
-    basis.push(start.iter().map(|x| x / n0).collect());
+    basis.push(scaled.iter().map(|x| x / n0).collect());
     let mut h = vec![0.0; m * m];
     let mut w = vec![0.0; dim];
-    let mut taken = m;
+    let mut restarts = 0;
     for j in 0..m {
         apply(&basis[j], &mut w);
         for _ in 0..2 {
@@ -43,16 +52,27 @@ pub fn ritz_radius(
         }
         let next = norm(&w);
         if next < 1e-12 {
-            taken = j + 1;
-            break;
+            let fresh = (0..RESTART_TRIES).find_map(|t| {
+                let r = restarts + t + 1;
+                let mut v: Vec<f64> = (0..dim).map(|i| crate::block::start(r * dim + i)).collect();
+                for _ in 0..2 {
+                    for b in &basis {
+                        let c: f64 = v.iter().zip(b).map(|(a, b)| a * b).sum();
+                        v.iter_mut().zip(b).for_each(|(a, b)| *a -= c * b);
+                    }
+                }
+                let n = norm(&v);
+                (n >= 1e-12).then(|| (t + 1, v.iter().map(|x| x / n).collect()))
+            });
+            let (tries, v) = fresh?;
+            restarts += tries;
+            basis.push(v);
+            continue;
         }
         h[(j + 1) * m + j] = next;
         basis.push(w.iter().map(|x| x / next).collect());
     }
-    let leading = (0..taken)
-        .flat_map(|i| h[i * m..i * m + taken].iter().copied())
-        .collect();
-    let values = hessenberg_eigenvalues(leading, taken)?;
+    let values = hessenberg_eigenvalues(h, m)?;
     Some(
         values
             .iter()
@@ -300,16 +320,28 @@ mod tests {
     }
 
     #[test]
-    fn ritz_radius_is_exact_on_an_invariant_start() {
-        // the start is an eigenvector: the space breaks down after one step, at its eigenvalue
-        let start = vec![1.0; 10];
+    fn ritz_radius_restarts_past_an_invariant_start() {
+        // the start is an eigenvector of 0.75 and the map has 1.5 off its space: the space
+        // breaks down after one step, and the restart finds 1.5
+        let mut start = vec![1.0; 10];
+        start[9] = 0.0;
         let r = ritz_radius(10, 5, &start, |x, y| {
-            y.iter_mut().zip(x).for_each(|(y, x)| *y = 0.75 * x)
-        });
-        assert_eq!(r, Some(0.75));
+            y.iter_mut().zip(x).for_each(|(y, x)| *y = 0.75 * x);
+            y[9] = 1.5 * x[9];
+        })
+        .unwrap();
+        assert!((r - 1.5).abs() < 1e-12, "{r}");
         assert_eq!(
             ritz_radius(10, 5, &[0.0; 10], |x, y| y.copy_from_slice(x)),
             None
         );
+    }
+
+    #[test]
+    fn ritz_radius_takes_a_start_whose_squares_overflow() {
+        for big in [1e200, 1e-200] {
+            let r = ritz_radius(1, 1, &[big], |x, y| y[0] = 1.5 * x[0]);
+            assert_eq!(r, Some(1.5), "{big}");
+        }
     }
 }
