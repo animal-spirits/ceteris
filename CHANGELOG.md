@@ -7,6 +7,11 @@
 - `tests/golden/pack-ci-state.txt` holds the state hash at every snapshot of a 120-tick frictionless run of the CI pack, calibrated as `scripts/pack-ci.sh` calibrates it (`--no-epsilon-fit`). They are a set of their own, apart from the full pack's goldens. `scripts/pack-ci.sh` checks them last in its bench part, report-only like the rest of the job until the window ends (#1237).
 - `crates/ceteris-calibrate/tests/pack_ci_golden.rs` skips when `CETERIS_PACK` is unset or its source tables differ from `tests/golden/pack-ci.txt`. A move is a reviewed re-bless: `CETERIS_BLESS=1 CETERIS_PACK=<calibrated CI pack> cargo test --release -p ceteris-calibrate --test pack_ci_golden`. The hashes are the same at 1 and 4 threads.
 
+### Added: `scripts/pack_validation.sh`, the RFC 0353 D3 campaign of the small pack against the full pack (#588)
+
+- `scripts/pack_validation.sh RUN OUT` calibrates the full pack (from a flagship run) and the small pack (`tests/fixtures/pack-ci`) with the run's fit, then runs the export, H2 and benchmark on the six D3 settings: price anchor `off`, `e1`, `e3`, `P_NU` (`--no-border-fit`), `P_ST` (`--storage`) and epsilon off (`--no-epsilon-fit`, ADR 0272), each scored by `flagship_score.sh`. It runs detached; `status OUT` prints progress or the result.
+- `scripts/pack_validation_compare.py OUT` prints the pre-registered D3 table: per moment, whether the RFC 0350 verdicts agree in every setting, whether the small pack ranks the six settings as the full pack does (Spearman 1.0), whether any sign differs, and the largest small-minus-full gap of each validated moment (ADR 0372). The campaign needs the data cache, so it runs owner-side.
+
 ### Decided: the held-out H2 record is read by squared class z, and class 4 is the exempt miss (RFC 0369, ADRs 0652, 0653, #703)
 
 - RFC 0369 is accepted. ADR 0272 D4's held-out ablation is read by the sum of squared class z with the pooled RFC 0350 band required (ADR 0652). Class 4's (fuels) gap is the exempt known miss of P179, held at its share root (ADR 0653). At the per-class fit 5dcc661, which the flagship rescore of run-20261202T185252Z used, classes 0 to 3 are within 2 s.e. and class 4 is outside; `per_class_fit_held_out_record_is_the_recorded_one` pins that record.
