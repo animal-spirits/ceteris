@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: the NPE check refuses malformed summaries and powerless nulls (#1266)
+
+- `Npe::check`, `Npe::sample_checked` and `Npe::sample` return an error for summaries that are not as many finite values as the training summaries; before, extra values were dropped unseen. `mmd::Null::new` refuses fewer than 20 shuffles, where no p-value can fall below 0.05.
+
 ### Added: NPE checks an observation against its simulations before drawing (RFC 0464, ADRs 0649 to 0651, #1103)
 
 - `ceteris_calibrate::inference::mmd` tests whether summaries lie outside what the model produces, by the maximum mean discrepancy against simulated summaries (Schmitt et al. 2023, as the `sbi` package ships it). `Npe::null` builds the null once from the training summaries, noise included; `Npe::check` returns the p-value, flagged below `mmd::LEVEL` = 0.05; `Npe::sample_checked` refuses to draw for flagged summaries. On the toy, 8 of 200 observations from the model and all five points it cannot produce are flagged.

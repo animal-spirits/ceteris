@@ -70,9 +70,10 @@ impl Null {
     pub fn new(rows: &[Vec<f64>], cfg: &Config) -> Result<Self, String> {
         let n = rows.len();
         let m = cfg.samples.min(n.saturating_sub(1));
-        if cfg.shuffles == 0 || m < 2 {
+        if 1.0 / (1 + cfg.shuffles) as f64 >= LEVEL || m < 2 {
             return Err(format!(
-                "need a shuffle and 2 or more samples below the {n} simulations"
+                "need a p-value below {LEVEL} to be possible and 2 or more samples below the {n} \
+                 simulations"
             ));
         }
         let width = rows[0].len();

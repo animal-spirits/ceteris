@@ -272,6 +272,33 @@ fn sample_checked_refuses_flagged_summaries() {
 }
 
 #[test]
+fn check_refuses_malformed_summaries_and_powerless_nulls() {
+    let npe = trained();
+    for x in [
+        &[0.5, 0.0, f64::NAN][..],
+        &[0.5][..],
+        &[0.5, f64::INFINITY][..],
+    ] {
+        let err = npe.check(null(), x).unwrap_err();
+        assert!(err.contains("2 finite values"), "{x:?}: {err}");
+        let err = npe
+            .sample_checked(null(), x, 10, &mut stream(8, DRAWS, 0, 2))
+            .unwrap_err();
+        assert!(err.contains("2 finite values"), "{x:?}: {err}");
+        assert!(npe.sample(x, 10, &mut stream(8, DRAWS, 0, 3)).is_err());
+    }
+    // 19 shuffles: the smallest p-value is 1/20, never below the level.
+    for (shuffles, ok) in [(19, false), (20, true)] {
+        let cfg = mmd::Config {
+            shuffles,
+            samples: 50,
+            seed: 6,
+        };
+        assert_eq!(npe.null(&cfg).is_ok(), ok, "{shuffles} shuffles");
+    }
+}
+
+#[test]
 fn mmd_null_reproduces_across_runs_and_thread_counts() {
     let cfg = Config {
         simulations: 400,

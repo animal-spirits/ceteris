@@ -20,7 +20,9 @@ compares the observation with simulations by the maximum mean discrepancy (Grett
 JMLR 13), following Schmitt, Buerkner, Koethe and Radev (2023, DAGM GCPR, 541-557): a Gaussian
 kernel with the median-heuristic bandwidth (Garreau, Jitkrittum and Kanagawa 2018), the biased
 estimator, and a null from the same statistic between simulated sets, with defaults of 1000 null
-draws and at most 1000 simulations per statistic; `p = (1 + #{null >= observed}) / (1 + draws)`.
+draws and at most 1000 simulations per statistic; `sbi` returns `p = #{null >= observed} / draws`.
+Ceteris adds one to both counts, `p = (1 + #{null >= observed}) / (1 + draws)`, the usual
+finite-sample correction for a Monte Carlo test (Phipson and Smyth 2010, Stat. Appl. Genet. Mol. Biol. 9(1)), so p is never 0.
 The second, `calc_misspecification_logprob`, needs a separate unconditional density estimator
 for the summaries and is unpublished (its docs say so). Schmitt et al. run the MMD in a learned
 summary space; with no summary network the test runs in the data space, which `sbi` also offers.
