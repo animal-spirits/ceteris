@@ -287,7 +287,9 @@ impl Kernel {
                 );
             }
         }
-        if !net.crossings.is_empty() {
+        // The kernel sizes country-pair buffers by the largest country index: where the wedges
+        // name a country count, every index is checked against it, crossings or not.
+        if !net.crossings.is_empty() || wedges.n_countries() > 0 {
             let n_countries = wedges.n_countries();
             let max = net
                 .province_country
@@ -988,6 +990,16 @@ mod tests {
             ],
             ..Network::default()
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "wedges cover 1 countries, network has 60001")]
+    fn a_country_index_beyond_the_wedges_is_refused_without_crossings() {
+        let p = TradeParams::default().bulk_off();
+        let mut net = two_provinces(150.0, 48.0);
+        assert!(net.crossings.is_empty());
+        net.province_country = vec![60_000, 60_000];
+        Kernel::build(&net, &W, &Wedges::none(1), &p);
     }
 
     #[test]
