@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: energy and variogram scores for joint forecasts (RFC 0463, ADRs 0647, 0648, #1108)
+
+- `ceteris_score::metrics::energy_score` (fair ensemble estimator, the CRPS in one dimension) and `variogram_score` (order `VARIOGRAM_ORDER` = 0.5, caller's weights) score a joint forecast of several variables on one scale, such as a country's GDP growth, inflation and unemployment (spec 15.4). They are read side by side: the energy score sees location and barely dependence, the variogram score dependence and not a bias shared by every variable. Both are independent of member order.
+
 ### Changed: under S24 local inputs bind by their weights in the same-tick chain (ADR 0579, #1024)
 
 - Under S24 the local chain holds each user's level floor s' = 1 - phi (1 - s) beside its stock floor s: s' sets the user's output and its deficits through its other inputs, s its own draw, which is min(coef Y, b + F (coef cap - b)^+). A user short of a partly binding local input (construction and services for most users) runs on and uses it down to what its stock and fill give, as a traded input does under ADR 0578. The Leontief invariant reads min(coef Y, available) for local inputs under S24 too. Where output is left past every user's uncovered need, each user draws at most its bound b + F (coef cap - b)^+ less what it cannot cover, and the rest stays with the producer.

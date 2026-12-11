@@ -448,6 +448,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0459 | [A border share target on the share's floor is met below the bracket's top](0459-targets-met-on-the-share-floor.md) | accepted | ADR 0635, ADR 0636 |
 | 0460 | [S12 stays off, and the one-year level is filed against theta](0460-s12-off-record.md) | accepted | ADR 0637, ADR 0638, ADR 0639 |
 | 0461 | [The energy wedge on one destination basis](0461-energy-wedge-destination-basis.md) | accepted | ADR 0640, ADR 0641, ADR 0642, ADR 0643 |
+| 0463 | [Scoring a joint forecast: the energy and variogram scores](0463-joint-forecast-scores.md) | accepted | ADR 0647, ADR 0648 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

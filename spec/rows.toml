@@ -3110,3 +3110,13 @@ sections = "9.6"
 rows = "0643"
 topic = "[Labour's wage floor z w0 P / P0 stays on the market index while its base P0 holds no fuel wedge; it moves to purchasers' prices, P and P0 both, when the 2000 wedges enter the base (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
 sections = "7.7"
+
+[[entry]]
+rows = "0647"
+topic = "[A country's joint forecast of GDP growth, inflation and unemployment, all in percent, is scored by the energy score and the variogram score side by side: the first sees location, the second dependence, which neither sees alone (Scheuerer and Hamill 2015; Pic et al. 2025); a joint forecast of variables on different scales waits for an RFC (#1108)](../rfcs/0463-joint-forecast-scores.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0648"
+topic = "[The energy score is the fair ensemble estimator, Euclidean norm, exponent 1 (the fair CRPS in one dimension, Ferro 2014); the variogram score has order 0.5, the ensemble mean of each pair's difference, every ordered pair, unit weights; members are sorted before summing (`ceteris_score::metrics`, #1108)](../rfcs/0463-joint-forecast-scores.md)"
+sections = "15.4"
