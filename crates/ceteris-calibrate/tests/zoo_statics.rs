@@ -42,20 +42,21 @@
 //! The welfare measure is [`benchmark::welfare`]: exact to first order, so each closed form is
 //! graded at a 1% shock to 2% and at a 10% shock to 10%. Run with `--release`.
 
+#[path = "common/zoo.rs"]
+mod zoo;
+
 use std::sync::Arc;
 
 use ceteris_calibrate::benchmark::{self, LAST, Outcome};
 use ceteris_calibrate::shock::{self, Shock};
-use ceteris_calibrate::{steady, write};
 use ceteris_core::sim::Sim;
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
-use ceteris_reference::io::{self, Inputs};
 use ceteris_reference::model::Model;
 use ceteris_reference::{ppml, solve};
-use ceteris_trade::{Kernel, Leg, N_CLASSES, PairDistance, TradeParams};
+use ceteris_trade::{Leg, N_CLASSES, PairDistance, TradeParams};
+use zoo::{calibrated, steady_state, steady_with_reference, two_islands};
 
 /// Ticks per run, as the benchmark tests.
 const TICKS: u32 = 1_200;
@@ -63,42 +64,6 @@ const TICKS: u32 = 1_200;
 const SMALL: f64 = 0.02;
 /// Largest relative miss at a 10% shock.
 const LARGE: f64 = 0.10;
-
-/// `toy` calibrated to its steady state: the inputs a pack calibration writes and loads back,
-/// and the trade parameters both hold under.
-fn calibrated(toy: &ToyWorld) -> (EconInputs, TradeParams) {
-    let (econ, trade) = toy.build();
-    steady_state(econ, trade)
-}
-
-/// `econ` built under `trade`, calibrated to its steady state as [`calibrated`].
-fn steady_state(econ: EconInputs, trade: TradeParams) -> (EconInputs, TradeParams) {
-    let (econ, trade, _) = steady_with_reference(econ, trade);
-    (econ, trade)
-}
-
-/// [`steady_state`] and the reference model's inputs and point at the calibration.
-fn steady_with_reference(
-    mut econ: EconInputs,
-    trade: TradeParams,
-) -> (EconInputs, TradeParams, (Inputs, Vec<f64>)) {
-    let params = EconParams::default();
-    let dir = tempfile::tempdir().unwrap();
-    let kernel = Kernel::build(&econ.network, &econ.weight, &econ.wedges, &trade);
-    write_inputs(dir.path(), &econ, &kernel, &params, &trade).unwrap();
-    let inp = io::load(dir.path()).unwrap();
-    let s = steady::calibrate(&inp, &inp.u_star.clone(), &mut |_: &str| {}).unwrap();
-    let cal = dir.path().join("calibration");
-    let provinces: Vec<usize> = (0..inp.n_provinces()).collect();
-    write::write(&cal, &inp, &s, &provinces).unwrap();
-    econ.calibrate(&cal).unwrap();
-    assert!(econ.steady.is_some());
-    let reference = (
-        steady::reference_inputs(&inp, &s),
-        steady::reference_point(&inp, &s),
-    );
-    (econ, trade, reference)
-}
 
 /// The run of `inputs` under `shocks`, frictionless from its steady state with the drift off,
 /// as [`benchmark::run`].
@@ -160,6 +125,23 @@ fn calibrated_toys_hold_their_steady_state() {
         let (inputs, trade) = calibrated(&toy);
         // `run` asserts the stationarity the benchmark harness scores on
         run(&inputs, &trade, &[]);
+    }
+}
+
+/// #1163: a sole origin of a traded good sells every unit its buyers take, Pi 1, so its demand
+/// elasticity is exactly 0 (trade SPEC, Per-market gain); it rounded below 0 and the
+/// calibration failed to load.
+#[test]
+fn a_sole_origin_has_demand_elasticity_zero() {
+    let (inputs, _) = calibrated(&two_islands());
+    let e = &inputs.market_elasticity.as_ref().unwrap().demand;
+    let ng = inputs.n_goods();
+    for (province, good) in [(0, 0), (1, 1)] {
+        assert_eq!(
+            e[province * ng + good],
+            0.0,
+            "province {province} good {good}"
+        );
     }
 }
 
