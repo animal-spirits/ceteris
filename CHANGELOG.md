@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: states carry their English short names of 2000 (ADR 0143, W7, #1100)
+
+- The pack names a state, as a country or a sovereign, by its English short name of 1 January 2000 where Natural Earth's name is a later rename or a long form: Czech Republic, Swaziland, Macedonia, Turkey, Cape Verde, East Timor, Yugoslavia, United States, Tanzania, Bahamas, Micronesia, Hong Kong and Macao (`borders_2000.toml` `[names]`, Unicode CLDR's English forms). The map labels and the inspector read these names. A full pack takes them at its next build and the CI pack at its next regeneration; until then the CI pack still shows Czechia and United States of America. `every_state_has_a_short_name` checks that every state has a name other than its bare code, and that a built pack shows no name taken after 2000.
+
 ### BEHAVIOUR: a fitted pack's stored block limits are measured at its fitted theta (#1051)
 
 - The calibration measures the stored price, anchored and stock limits from a block map built at the inputs' own theta (P01 times P150 as exported), where it used the default theta. The money-anchored rule's gain reads theta (ADR 0575), so on a fitted pack, which runs at good 2's fitted theta (P01, 8.966), the stored anchored limits did not match the run's own measurement at the calibration point and a calibrated run re-measured them. A fitted pack's stored limits move when it is recalibrated; the fixture's do not, as it runs at the default theta, and no golden moves. `run_limits.rs` checks on the CI pack that the run reproduces the stored limits bit for bit; without the fix it fails on the anchored limit of mode 0.

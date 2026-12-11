@@ -35,8 +35,23 @@ ANT = "NLD"
 [exclude]
 countries = ["ATA"]
 
-# Names for codes Natural Earth does not carry.
+# English short names of the 2000 states (ADR 0143, P3 task W7): codes Natural Earth does not
+# carry, and states whose Natural Earth name is a later rename or a long form. The forms are Unicode
+# CLDR's English territory names before each rename (CZ before CLDR 35, SZ before 34, MK before 35,
+# TR before 43) and its short forms otherwise; East Timor is the 2000 English short name.
 [names]
-YUG = "Federal Republic of Yugoslavia"
+YUG = "Yugoslavia"
+CZE = "Czech Republic"  # Czechia from 2016
+SWZ = "Swaziland"       # Eswatini from 2018
+MKD = "Macedonia"       # North Macedonia from 2019
+TUR = "Turkey"          # Türkiye from 2022
+CPV = "Cape Verde"      # Cabo Verde from 2013
+TLS = "East Timor"      # Timor-Leste from independence in 2002
+USA = "United States"
+TZA = "Tanzania"
+BHS = "Bahamas"
+FSM = "Micronesia"
+HKG = "Hong Kong"
+MAC = "Macao"
 ANT = "Netherlands Antilles"
 UNTAET = "UN Transitional Administration in East Timor"

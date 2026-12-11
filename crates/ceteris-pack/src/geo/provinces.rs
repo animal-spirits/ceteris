@@ -42,7 +42,7 @@ pub struct Borders {
     pub country: BTreeMap<String, String>,
     pub province: BTreeMap<String, String>,
     pub sovereign: BTreeMap<String, String>,
-    /// Names for codes Natural Earth does not carry.
+    /// English short names of the 2000 states where Natural Earth's differs or is missing.
     pub names: BTreeMap<String, String>,
 }
 

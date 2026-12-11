@@ -216,7 +216,7 @@ W1 to W4 are the views the gate names. W5 and W6 belong to the lab-UI track afte
 - [x] **W2 Difference map.** Any map mode as branch minus baseline per province, diverging ramp passing the 0221 check, sign-robustness mask hatched; picking shows the paired interval.
 - [x] **W3 Fan charts.** Any series for a branch and its baseline as quantile bands across members, paired-effect panel beside it; 0137 chart tokens.
 - [x] **W4 Why panel (0049).** For a selected variable, province and window, the C4 channel shares with intervals, run as a background job.
-- [ ] **W7 State names (0143, P3 part).** The views label countries and states with the English short name of the 2000 state from the countries table; no names by date until P6. Test: every state id in the pack has a non-empty short name.
+- [x] **W7 State names (0143, P3 part).** The views label countries and states with the English short name of the 2000 state from the countries table; no names by date until P6. Test: every state id in the pack has a non-empty short name. Done in #1100 (`every_state_has_a_short_name`); the CI pack takes the 2000 names at its next regeneration.
 - [ ] **W5 Lenses (0155, P3 part).** Route inspector with "close this edge" forking a branch, bottleneck lens, map numbers, peer radar.
 - [ ] **W6 Keyboard (0188, P3 part).** Palette, hints, query bar for edits by query; exports (Ctrl+C TSV, xlsx, GeoPackage, SVG and PNG, `ceteris://` links, 0197).
 
