@@ -159,7 +159,7 @@ family (`shocks`, `policy`) for switch S07 `off | shocks | policy | all`; at P3 
 ## Outputs
 
 Declared outcomes per (branch, member, tick), effects, quantiles, masks, channel shares and the
-equilibrium comparison per (outcome, horizon) (ADR 0609) as
+equilibrium comparison per (outcome, horizon, month) (ADR 0609) as
 Arrow IPC (no Parquet writer in 1.0; Polars and DuckDB read IPC; Parquet may follow 1.0), schema `workbench/v1` listed in the repository next to the writer and
 checked by a schema test. 0087's observable tables (night lights, NO2, built-up, shipping
 density, flaring, greenness) are in the schema; only shipping density from sea-lane flows has an
