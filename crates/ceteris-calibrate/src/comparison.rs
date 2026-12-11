@@ -322,7 +322,9 @@ pub fn agrees(simulated: &Interval, reference: f64) -> bool {
 /// One outcome at one checkpoint: the simulated paired effect's interval and the reference's.
 #[derive(Clone, Copy, Debug)]
 pub struct Reading {
+    /// The simulated paired effect's interval.
     pub simulated: Interval,
+    /// The reference effect.
     pub reference: f64,
 }
 
@@ -431,11 +433,14 @@ pub fn grade<E>(
 /// of the comparison, with the horizon it reads for and ADR 0584's verdict there.
 #[derive(Clone, Copy, Debug)]
 pub struct Row {
+    /// The outcome's name.
     pub outcome: &'static str,
     /// `last_tick`, `two_year`, `predecessor`, `checkpoint`, `ten_year`, then `graded`, or
     /// `cap_unsettled` when the cap was reached unsettled (ADR 0608).
     pub horizon: &'static str,
+    /// The month of the comparison read.
     pub month: u32,
+    /// The outcome's reading at that month.
     pub reading: Reading,
     /// `agrees` or `flagged` (ADR 0584); the ten-year row of an outcome that agrees at the graded
     /// horizon but not there reads `still_adjusting` (ADR 0608).
