@@ -854,6 +854,10 @@ fn re_storage(v: &serde_json::Value) -> Result<Option<(Vec<f64>, f64)>, String> 
     Ok(Some((sigma, json_f64(v, "re_storage_normal_gain")?)))
 }
 
+/// The most input coefficients (countries times goods squared) an export may hold: 512 MiB of
+/// `f64`, far above a world of a few hundred countries and a few dozen goods.
+pub const MAX_IO_CELLS: usize = 1 << 26;
+
 /// Reads and validates an export directory.
 pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
     let d = dir.as_ref();
@@ -882,6 +886,22 @@ pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
     let n_c = countries.usize("country")?.len();
     let province_country = provinces.usize("country")?;
     let n_p = province_country.len();
+    // the goods table has a row per good; the coefficients are a goods-square matrix per country
+    let goods_rows = goods.f64("theta")?.len();
+    if n_goods != goods_rows {
+        return Err(format!(
+            "params.json: n_goods {n_goods}, the goods table has {goods_rows} rows"
+        ));
+    }
+    if n_goods
+        .checked_mul(n_goods)
+        .and_then(|cells| cells.checked_mul(n_c))
+        .is_none_or(|cells| cells > MAX_IO_CELLS)
+    {
+        return Err(format!(
+            "{n_c} countries of {n_goods} goods: input coefficients beyond {MAX_IO_CELLS} cells"
+        ));
+    }
 
     let mut a = vec![Mat::zeros(n_goods, n_goods); n_c];
     for (((c, k), g), v) in io
