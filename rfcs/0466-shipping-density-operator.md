@@ -45,8 +45,10 @@ Options:
 - A. Record the predecessor edge in `shortest_by` with its existing strict-less relaxation and
   lower-node tie order, so the edges are those of the path whose cost the kernel prices. Each
   crossing keeps a sparse list of (zone, km) for its sea and canal edges, built with the network
-  for every leg set the kernel uses (base, bulk, and per-good legs under iceberg path choice) and
-  rebuilt when the network changes.
+  for the base and bulk leg sets and rebuilt when the network changes. A good priced on its own
+  iceberg legs (ADR 0279) is attributed on its class's base or bulk path, a marked shortcut
+  (#1273): estimated at about 85 MB per list at 600 gateways and 356,080 crossings, one list per
+  iceberg set would reach about 3.8 GB with a set per traded good.
 - B. A separate path search for the operator (as in `ceteris-calibrate`'s cost trees). Its tie
   rule differs, so on ties its path can differ from the one the kernel prices.
 
