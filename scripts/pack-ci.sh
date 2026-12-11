@@ -62,4 +62,6 @@ if runs reference; then
   step run-limits cargo test --release -p ceteris-calibrate --test run_limits -- --nocapture
   step p3-reference cargo test --release -p ceteris-calibrate --test p3_reference_ci -- --nocapture
   step short-run cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
+  # Z14's bullwhip measure, report-only until C4 is graded on it (#1169), about 3 minutes
+  step bullwhip cargo test --release -p ceteris-calibrate --test bullwhip_ci -- --nocapture
 fi
