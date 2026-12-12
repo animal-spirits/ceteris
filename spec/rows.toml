@@ -3215,3 +3215,13 @@ sections = "19.4"
 rows = "0664"
 topic = "[The transport network is the in-house compressed sparse row graph with binary-heap Dijkstra in `ceteris-geo`, ties broken by node id, not petgraph (#1245)](../rfcs/0468-architecture-as-built.md)"
 sections = "19.1"
+
+[[entry]]
+rows = "0665"
+topic = "[Population systems run after E4's payouts and before finance: demography, then sector switching and migration on the tick's wages, then settlement; section 4.4 follows the schedule (#1243)](../rfcs/0469-population-schedule-as-built.md)"
+sections = "4.4"
+
+[[entry]]
+rows = "0666"
+topic = "[Population runs four systems: 220 demography, 225 wage grid and sector switching, 227 migration and admissions, 229 settlement; 221 to 224, 226 and 228 stay reserved; the conservation checks run in 220 and 227 and fail the tick at `end_tick` (#1243)](../rfcs/0469-population-schedule-as-built.md)"
+sections = "4.6"

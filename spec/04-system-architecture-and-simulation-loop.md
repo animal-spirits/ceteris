@@ -48,19 +48,23 @@ The map client sends edits straight into the systems pipeline and reads results 
 
 1. Apply scheduled interventions (including any replay) for tick t.
 2. Observation update: agents receive lagged, noisy signals of prices, wages and threats.
-3. Demography: births, deaths, aging (annual components on their month).
-4. Labour market: vacancies, matching, wages, occupational switching.
-5. Production: enterprises choose output, buy inputs, produce; harvest and mining realizations.
-6. Consumption demand: pops and states form demand at posted prices.
-7. Province markets: local supply meets demand; inventories absorb gaps; prices update.
-8. Inter-province trade: solve shipments, dispatch to transit pipeline, deliver arrivals.
-9. Finance: settle payments, interest, loans, defaults, bank balance sheets, FX.
-10. Fiscal: tax collection, government spending, debt service.
-11. Investment and construction (quarterly months): capacity expansion, infrastructure.
-12. Politics: clout, approval, ideology drift, unrest, law progress, regime events.
-13. Diplomacy and military: crises, bargaining, mobilization, war start; daily sub-ticks if at war.
-14. Migration: realized moves between provinces and abroad.
-15. Accounting assertions; metrics; snapshot if t mod 12 = 0.
+3. Labour market: vacancies, matching, wages.
+4. Production: enterprises choose output, buy inputs, produce; harvest and mining realizations.
+5. Consumption demand: pops and states form demand at posted prices.
+6. Province markets: local supply meets demand; inventories absorb gaps; prices update.
+7. Inter-province trade: solve shipments, dispatch to transit pipeline, deliver arrivals.
+8. Payouts: profits, dividends and transfers reach pops, so the tick's incomes are known.
+9. Demography: births, deaths, aging, education (annual components on their month).
+10. Occupational switching and migration: sector switches and realized moves between provinces and abroad, on this tick's wages.
+11. Finance: interest, loans, defaults, bank balance sheets, monetary policy, FX.
+12. Fiscal: tax collection, government spending, debt service.
+13. Investment and construction (quarterly months): capacity expansion, infrastructure.
+14. Politics: clout, approval, ideology drift, unrest, law progress, regime events.
+15. Diplomacy and military: crises, bargaining, mobilization, war start; daily sub-ticks if at war.
+16. Accounting assertions; metrics; snapshot if t mod 12 = 0.
+
+Demography and migration follow the payouts and precede finance (ADR 0665); the next tick's
+labour market sees the population they leave.
 
 ### 4.5 Determinism
 
