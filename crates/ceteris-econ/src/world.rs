@@ -2321,7 +2321,9 @@ impl EconWorld {
     /// Country `country` enters the currency of country `host` at this tick boundary (RFC
     /// 0472, ADRs 0673 to 0676): its accounts convert onto the host's currency U
     /// ([`crate::currency::Currencies::enter`]); its central bank leaves policy and follows U's
-    /// bank, as does every bank that pegged to or followed it; the last index of U, and of the
+    /// bank, or the bank U's bank follows. Its old regime passes to its heir, the next bank of X
+    /// if X carries on and U's bank if X retires, when the heir anchored on it; every other bank
+    /// that pegged to or followed it re-points to the heir. The last index of U, and of the
     /// entrant's old currency X if it carries on, and U's money anchor I0 and M0 are re-taken
     /// at the current prices on the new membership. Needs the currency layer; the caller
     /// checks the countries ([`crate::edit`]).
@@ -2338,25 +2340,45 @@ impl EconWorld {
         let (x, retired) = cur.enter(&mut self.ledger, &owner, country, host);
         let u = cur.of_country[country] as usize;
         let bank_u = cur.bank[u] as usize;
+        let heir = if retired {
+            bank_u
+        } else {
+            cur.bank[x] as usize
+        };
         if let Some(policy) = &mut self.monetary {
-            for (k, b) in policy.banks.iter_mut().enumerate() {
+            let banks = &mut policy.banks;
+            let prior = banks[country].regime;
+            for (k, b) in banks.iter_mut().enumerate() {
                 b.regime = match b.regime {
-                    _ if k == country => Regime::Follower { anchor: bank_u },
+                    _ if k == country => continue,
+                    Regime::Follower { anchor } | Regime::HardPeg { anchor, .. }
+                        if anchor == country && k == heir =>
+                    {
+                        prior
+                    }
                     Regime::Follower { anchor } if anchor == country => {
-                        Regime::Follower { anchor: bank_u }
+                        Regime::Follower { anchor: heir }
                     }
                     Regime::HardPeg {
                         anchor,
                         fallback,
                         defence_premium,
                     } if anchor == country => Regime::HardPeg {
-                        anchor: bank_u,
+                        anchor: heir,
                         fallback,
                         defence_premium,
                     },
                     r => r,
                 };
             }
+            let mut anchor = bank_u;
+            for _ in 0..banks.len() {
+                match banks[anchor].regime {
+                    Regime::Follower { anchor: a } if a != country => anchor = a,
+                    _ => break,
+                }
+            }
+            banks[country].regime = Regime::Follower { anchor };
         }
         let moved: Vec<usize> = std::iter::once(u).chain((!retired).then_some(x)).collect();
         let index = self.area_price_index();
@@ -6178,6 +6200,93 @@ mod tests {
         assert_eq!(cur.bank, vec![0, 2, 3]);
         assert!(!cur.retired[1]);
         assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0));
+    }
+
+    fn floating(w: EconWorld) -> EconWorld {
+        let rule = crate::monetary::Rule {
+            r_star: 0.02,
+            a_pi: 0.5,
+            a_y: 0.5,
+            pi_star: 0.02,
+            lower_bound: 0.0,
+        };
+        let nc = w.inputs().n_countries();
+        w.with_monetary(crate::monetary::Policy::floating(nc, rule))
+    }
+
+    /// The entrant's old regime passes to its heir, and the banks that anchored on it re-point
+    /// to the heir, so none is left following a follower (#1304 review): C1's bank passes from
+    /// country 1 to country 2, which floats as 1 did, and C2's peg on 1 moves to 2.
+    #[test]
+    fn union_entry_passes_the_regime_to_the_heir() {
+        use crate::monetary::{Regime, policy_rates};
+        let mut w = floating(world().with_currencies(vec![0, 1, 1, 2]));
+        let prior = w.monetary.as_ref().unwrap().banks[1].regime;
+        let peg = Regime::HardPeg {
+            anchor: 1,
+            fallback: match prior {
+                Regime::Float(rule) => rule,
+                _ => unreachable!("floating"),
+            },
+            defence_premium: 0.0,
+        };
+        let banks = &mut w.monetary.as_mut().unwrap().banks;
+        banks[2].regime = Regime::Follower { anchor: 1 };
+        banks[3].regime = peg;
+        w.enter_union(1, 0);
+        let banks = &w.monetary.as_ref().unwrap().banks;
+        assert_eq!(banks[1].regime, Regime::Follower { anchor: 0 });
+        assert_eq!(banks[2].regime, prior);
+        assert!(matches!(banks[3].regime, Regime::HardPeg { anchor: 2, .. }));
+        let rates = policy_rates(banks, &[0.03; 4], &[0.01; 4], &[0.0; 4]);
+        assert!(rates.iter().all(|&r| r > 0.0), "{rates:?}");
+    }
+
+    /// A host whose bank anchored on the entrant takes the entrant's regime when X retires,
+    /// rather than following itself, and an entrant into a host that follows another bank
+    /// follows that bank (#1304 review).
+    #[test]
+    fn union_entry_never_leaves_a_bank_following_itself() {
+        use crate::monetary::Regime;
+        let mut w = floating(world().with_currencies(vec![0, 1, 2, 3]));
+        let prior = w.monetary.as_ref().unwrap().banks[1].regime;
+        let banks = &mut w.monetary.as_mut().unwrap().banks;
+        banks[2].regime = Regime::Follower { anchor: 1 };
+        banks[3].regime = Regime::Follower { anchor: 0 };
+        let mut into_follower = w.clone();
+        w.enter_union(1, 2);
+        let banks = &w.monetary.as_ref().unwrap().banks;
+        assert_eq!(banks[2].regime, prior);
+        assert_eq!(banks[1].regime, Regime::Follower { anchor: 2 });
+        into_follower.enter_union(1, 3);
+        let banks = &into_follower.monetary.as_ref().unwrap().banks;
+        assert_eq!(banks[1].regime, Regime::Follower { anchor: 0 });
+        assert_eq!(banks[2].regime, Regime::Follower { anchor: 3 });
+    }
+
+    /// A currency that retires into the numeraire hands its reserves, numeraire money, to the
+    /// numeraire's financier, so the numeraire still holds none of its own and the ledger view
+    /// still opens (#1304 review).
+    #[test]
+    fn union_entry_into_the_numeraire_keeps_its_reserves_empty() {
+        let w = world().with_currencies(vec![0, 1, 2, 3]);
+        let cur = w.currencies.as_ref().unwrap();
+        let n = cur.numeraire;
+        let host = cur.of_country.iter().position(|&k| k == n).unwrap();
+        let c = (host + 1) % 4;
+        let mut sim = Sim::new(
+            w.with_reserves(c, 1_000),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        );
+        sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+        sim.world_mut().enter_union(c, host);
+        let w = sim.world();
+        let cur = w.currencies.as_ref().unwrap();
+        assert_eq!(w.ledger.money_wide(cur.reserve[n as usize]), 0);
+        assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0));
+        let _ = crate::sfc::LedgerView::new(w);
+        sim.run_until(6).unwrap_or_else(|v| panic!("{v}"));
     }
 
     /// With every rate at 1, the expectation gain at 0 and the money anchor and monetary policy
