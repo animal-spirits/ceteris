@@ -1852,14 +1852,16 @@ fn scenario_member(
 }
 
 /// The edit log a scenario branch runs: the replay events of the scenario's replay choice from
-/// the pack (the union entries, ADR 0670), then the branch's own edits, in tick order.
+/// the pack (the union entries, ADR 0670) and the branch's own edits, in tick order. Within a
+/// tick the engine applies a user's edits before replay's (`ceteris_run::branch::due`), as it
+/// does tape rows.
 fn scenario_log(
     scenario: &ceteris_run::Scenario,
     branch: &str,
     inputs: &ceteris_econ::inputs::EconInputs,
 ) -> Result<Vec<ceteris_run::Edit>, String> {
     let mut log = inputs
-        .union_entry_edits(scenario.replay, scenario.start_year)
+        .union_entry_edits(scenario.replay)
         .map_err(|e| e.to_string())?;
     log.extend(scenario.edits_of(branch).map_err(|e| e.to_string())?);
     log.sort_by_key(|e| e.tick);

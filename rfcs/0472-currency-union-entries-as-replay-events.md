@@ -176,7 +176,16 @@ Build notes from the #1301 review, each recommended and taken under Antonio's st
 - D6: when X carries on, its money anchor I0 and M0 are re-taken with U's, since the entrant's
   balances leave X's money stock.
 - D7: when the entrant held X's bank and X carries on, X's next remaining country by index takes
-  the bank; banks pegging to or following the entrant re-point to U's bank.
+  the bank. The entrant's regime passes to its heir, X's next bank if X carries on and U's bank
+  if X retires, when the heir anchored on the entrant; every other bank pegging to or following
+  the entrant re-points to the heir. The entrant follows U's bank, or the bank U's bank follows,
+  so no bank follows a follower or itself (from the #1304 review).
+- D4: a retiring X's reserves, numeraire money, go to U's financier when U is the numeraire,
+  which holds no reserves of its own (from the #1304 review).
+- D1: entries are read after the currency map's date, 2000-01-01, and ticked from it, the
+  pack's t0, never from the scenario's start-year label, which is a label only and not in the run
+  hash (workbench SPEC, Calendar-blind; from the #1304 review). Within a tick the engine applies
+  a user's edits before replay's, as for tape rows.
 - The unit-rate invariant holds with the money anchor and monetary policy off, as well as the
   expectation gain at 0: the anchor's base reset and the entrant's bank leaving policy are real
   changes by design.
