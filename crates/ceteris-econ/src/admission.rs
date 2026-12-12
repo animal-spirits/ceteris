@@ -2,7 +2,7 @@
 //! Migration). A destination receives applications `A_od` from the logit, admits up to its room
 //! proportionally to `A_od (1 + chi s_od)`, and a fraction `z` of the rejected migrate
 //! irregularly. Counts are exact integers; `admitted + irregular + stay = A_od` per origin.
-//! Kernel only: the logit (D1) and the tick system 227 are not built yet, so nothing calls this.
+//! The migration system 227 ([`crate::migration`]) rations each destination's applications here.
 
 /// Monthly ticks per year.
 const MONTHS: u64 = 12;
