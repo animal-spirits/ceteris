@@ -39,6 +39,7 @@ use ceteris_app::zone;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_run::branch::Thinning;
 use ceteris_run::store::ChunkStore;
 use ceteris_run::{Scenario, Workbench};
 use slint::platform::Key;
@@ -510,6 +511,10 @@ struct State {
     settings: Option<Settings>,
     /// Other builds' branch caches offered for deletion at start (#796).
     cache_offer: Option<Offer>,
+    /// The thinning of the branch store on offer, and whether the user put it off for this
+    /// run of the app (ADR 0212, #838).
+    thin_offer: Option<Thinning>,
+    thin_declined: bool,
     build: Build,
     /// The issue URL and bundle folder of the halt on show.
     halt: Option<(String, PathBuf)>,
@@ -831,6 +836,26 @@ impl State {
         }
     }
 
+    /// Asks before thinning a branch store over its budget, at most until the user puts it off,
+    /// and reports what an accepted thinning freed (ADR 0212, #838).
+    fn offer_thinning(&mut self, app: &AppWindow, plan: Option<Thinning>, freed: Option<u64>) {
+        if let Some(f) = freed {
+            app.set_error(tr("thin-done", &[("size", &ceteris_app::formats::size(f))]).into());
+        }
+        let Some(plan) = plan.filter(|_| !self.thin_declined) else {
+            return;
+        };
+        let (text, ask) = caches::thinning_text(&plan, ceteris_run::cache::RUN_BUDGET);
+        if ask {
+            app.set_thin_offer(text.into());
+            self.thin_offer = Some(plan);
+        } else {
+            // Nothing to thin: named once, like the start-up notice.
+            app.set_error(text.into());
+            self.thin_declined = true;
+        }
+    }
+
     /// Shows the newest branch snapshot, if one arrived.
     fn show_branches(&mut self, app: &AppWindow) {
         let Some(snap) = self.branches.latest() else {
@@ -852,8 +877,11 @@ impl State {
             view,
             error,
             pairing,
+            thinning,
+            thinned,
             ..
         } = snap;
+        self.offer_thinning(app, thinning, thinned);
         app.set_can_difference(pairing.is_some());
         if pairing.is_none() {
             app.set_difference(false);
@@ -1523,6 +1551,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         autosave,
         settings,
         cache_offer: None,
+        thin_offer: None,
+        thin_declined: false,
         build,
         halt: None,
         clock: Clock::default(),
@@ -1791,6 +1821,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(Err(e)) = st.settings.as_mut().map(|t| t.keep_caches(&engines)) {
             app.set_error(e.into());
         }
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_thin(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut st = s.borrow_mut();
+        app.set_thin_offer("".into());
+        if let Some(plan) = st.thin_offer.take() {
+            st.branches.thin(plan);
+        }
+    });
+
+    let s = state.clone();
+    let weak = app.as_weak();
+    app.on_keep_snapshots(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let mut st = s.borrow_mut();
+        app.set_thin_offer("".into());
+        st.thin_offer = None;
+        st.thin_declined = true;
     });
 
     let weak = app.as_weak();

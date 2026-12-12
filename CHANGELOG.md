@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the app asks before thinning a branch store over its budget (ADR 0212, #838)
+
+- After a branch command leaves this build's store over the 20 GB run budget, the app names the branches it would thin, their widened snapshot intervals and the bytes freed, and applies it only on Thin. Not now puts it off until the app restarts. An applied widening, and the branch on show, survive the workbench rebuild after an edit or fork.
+
 ### Fixed: a new scenario has the default ensemble of 32 seeds (spec 14.1, #1249)
 
 - `ceteris new` without `--seeds`, and a new document in the app, write seeds 1 to 32 (`ceteris_run::commands::default_seeds`, `DEFAULT_K`); before, they wrote one seed, so a default `ensemble` and its paired `effects` ran with K = 1 and degenerate intervals, sign masks and event probabilities.

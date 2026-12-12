@@ -120,3 +120,5 @@ setup-build = Build the pack
 
 caches-delete = Delete
 caches-keep = Keep
+thin-apply = Thin
+thin-later = Not now

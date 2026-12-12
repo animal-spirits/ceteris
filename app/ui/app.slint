@@ -777,6 +777,10 @@ export component AppWindow inherits Window {
     in property <string> cache-offer;
     callback delete-caches();
     callback keep-caches();
+    // The ask before thinning the branch store over its budget (ADR 0212, #838).
+    in property <string> thin-offer;
+    callback thin();
+    callback keep-snapshots();
     callback dismiss-halt();
     callback open-bundle();
     callback report-problem();
@@ -1217,6 +1221,34 @@ export component AppWindow inherits Window {
             Action {
                 text: Strings.caches-keep;
                 clicked => { root.keep-caches(); }
+            }
+        }
+    }
+
+    // Below the start-up cache offer: it shows once that one is answered.
+    if root.thin-offer != "" && root.cache-offer == "": Panel {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - Tokens.pad;
+        width: min(parent.width - 2 * Tokens.pad, Tokens.body-size * 48);
+        height: thin-box.preferred-height;
+        border-color: Tokens.ink;
+        border-width: 2px;
+        thin-box := HorizontalLayout {
+            padding: Tokens.pad;
+            spacing: Tokens.pad;
+            Text {
+                text: root.thin-offer;
+                color: Tokens.ink;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            Action {
+                text: Strings.thin-apply;
+                clicked => { root.thin(); }
+            }
+            Action {
+                text: Strings.thin-later;
+                clicked => { root.keep-snapshots(); }
             }
         }
     }

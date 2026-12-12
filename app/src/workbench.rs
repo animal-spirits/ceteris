@@ -8,6 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use ceteris_core::sim::Sim;
 use ceteris_econ::EconWorld;
 use ceteris_run::Scenario;
+use ceteris_run::branch::Thinning;
+use ceteris_run::cache::RUN_BUDGET;
 
 use crate::branches::Row;
 use crate::commands::BranchCommand;
@@ -38,6 +40,11 @@ pub struct Snapshot {
     pub restored: bool,
     /// Why the scenario does not run on this build (ADR 0440).
     pub read_only: Option<String>,
+    /// The thinning to offer when a command left the branch store over the run budget
+    /// (ADR 0212, #838).
+    pub thinning: Option<Thinning>,
+    /// Bytes an accepted thinning freed.
+    pub thinned: Option<u64>,
 }
 
 /// What the session opens: a scenario (None for a new one), the file it came from, and for an
@@ -53,6 +60,7 @@ pub struct Open {
 enum Msg {
     Line(String),
     Open(Open),
+    Thin(Thinning),
 }
 
 pub struct Host {
@@ -81,6 +89,7 @@ fn snapshot(
     doc: &mut Doc,
     viewer: &dyn Fn(&Sim<EconWorld>) -> View,
     error: Option<String>,
+    budget: Option<u64>,
 ) -> Snapshot {
     let session = &mut doc.session;
     let (hash, view, view_error) = match session.view() {
@@ -101,6 +110,8 @@ fn snapshot(
         path: doc.path.clone(),
         restored: doc.restored,
         read_only: session.read_only_reason().map(str::to_owned),
+        thinning: budget.and_then(|b| session.thinning(b)),
+        thinned: None,
     }
 }
 
@@ -119,6 +130,8 @@ fn failed(error: String) -> Snapshot {
         path: None,
         restored: false,
         read_only: None,
+        thinning: None,
+        thinned: None,
     }
 }
 
@@ -161,14 +174,25 @@ impl Host {
                     return;
                 }
             };
-            if output.send(snapshot(&mut doc, &viewer, None)).is_err() {
+            if output
+                .send(snapshot(&mut doc, &viewer, None, None))
+                .is_err()
+            {
                 return;
             }
             wake();
             while let Ok(msg) = input.recv() {
+                let mut budget = None;
+                let mut thinned = None;
                 let error = match msg {
                     Msg::Line(line) => match BranchCommand::parse(&line) {
-                        Some(cmd) => doc.session.execute(cmd).err(),
+                        Some(cmd) => {
+                            // A switch records nothing, so only other commands check the store.
+                            if !matches!(cmd, BranchCommand::Switch(_)) {
+                                budget = Some(RUN_BUDGET);
+                            }
+                            doc.session.execute(cmd).err()
+                        }
                         None => Some(format!("not a branch command: {line}")),
                     },
                     Msg::Open(o) => match open(&build, o, doc.generation + 1) {
@@ -178,8 +202,17 @@ impl Host {
                         }
                         Err(e) => Some(e),
                     },
+                    Msg::Thin(plan) => match doc.session.thin(&plan) {
+                        Ok(freed) => {
+                            thinned = Some(freed);
+                            None
+                        }
+                        Err(e) => Some(e),
+                    },
                 };
-                if output.send(snapshot(&mut doc, &viewer, error)).is_err() {
+                let mut snap = snapshot(&mut doc, &viewer, error, budget);
+                snap.thinned = thinned;
+                if output.send(snap).is_err() {
                     return;
                 }
                 wake();
@@ -197,6 +230,11 @@ impl Host {
     /// Sends one registry line, such as `branch.fork tariff` or `time.run-to 24`.
     pub fn send(&self, line: &str) {
         let _ = self.lines.send(Msg::Line(line.to_owned()));
+    }
+
+    /// Applies a thinning the user accepted; the next snapshot carries the bytes it freed.
+    pub fn thin(&self, plan: Thinning) {
+        let _ = self.lines.send(Msg::Thin(plan));
     }
 
     /// The newest snapshot published since the last call. Never blocks.

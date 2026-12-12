@@ -118,6 +118,8 @@ pub struct Thinning {
     pub branches: Vec<String>,
     /// Both snapshot intervals times this, a power of two up to `WIDEST`.
     pub factor: u32,
+    /// Bytes the store occupies before the thinning.
+    pub used: u64,
     /// Bytes the deleted chunks occupy.
     pub frees: u64,
     /// The store is within the budget afterwards; false when even `WIDEST` does not reach it,
@@ -167,6 +169,13 @@ impl<W: State> Workbench<W> {
         self.live = Some(branch.to_string());
     }
 
+    /// Carries the live branch and the widening of applied thinnings to `next`, a workbench
+    /// rebuilt for the edited scenario, so its branches keep recording on the widened grid.
+    pub fn hand_over(&self, next: &mut Self) {
+        next.live.clone_from(&self.live);
+        next.widened.clone_from(&self.widened);
+    }
+
     /// The snapshot retention of `branch`: ADR 0212's, widened by any thinning applied to it.
     pub fn retention(&self, branch: &str) -> Retention {
         widen(self.factor(branch))
@@ -202,6 +211,7 @@ impl<W: State> Workbench<W> {
         let mut plan = Thinning {
             branches,
             factor: 1,
+            used,
             frees: 0,
             fits: false,
         };
@@ -610,6 +620,36 @@ mod tests {
         let widest = wb.thinning(0).unwrap();
         assert_eq!((widest.factor, widest.fits), (WIDEST, false));
         assert_eq!(widest.branches, ["alt"]);
+    }
+
+    #[test]
+    fn a_rebuilt_workbench_keeps_the_live_branch_and_the_widening() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = || {
+            vec![
+                branch("base", None, vec![]),
+                branch("alt", Some(("base", 12)), vec![edit(14, 1, 0.5)]),
+            ]
+        };
+        let mut wb = bench(&dir, tree());
+        wb.set_live("base");
+        hash(&mut wb, "alt", 200);
+        let plan = wb.thinning(wb.store().disk_bytes() - 1).unwrap();
+        wb.thin(&plan).unwrap();
+
+        let mut next = bench(&dir, tree());
+        wb.hand_over(&mut next);
+        assert_eq!(next.retention("alt"), wb.retention("alt"));
+        assert_eq!(next.retention("base"), Retention::default());
+        hash(&mut next, "base", 200);
+        hash(&mut next, "alt", 200);
+        let again = next.thinning(0).unwrap();
+        assert_eq!(again.branches, ["alt"]);
+        assert!(
+            next.snapshot_ticks("alt")
+                .iter()
+                .all(|&t| t == 12 || t % 24 == 0)
+        );
     }
 
     #[test]

@@ -4,6 +4,7 @@
 
 use ceteris_core::sim::Sim;
 use ceteris_econ::EconWorld;
+use ceteris_run::branch::Thinning;
 use ceteris_run::{Branch, RunError, Scenario, Workbench};
 
 use crate::branches::{self, Node, Row};
@@ -47,7 +48,7 @@ impl Session {
     ) -> Self {
         // The callers refuse a scenario with no branch; were one to get here, every branch
         // lookup names the empty id as unknown instead of the session panicking.
-        Self {
+        let mut s = Self {
             branch: scenario
                 .branches
                 .first()
@@ -58,6 +59,15 @@ impl Session {
             read_only,
             cursor: 0,
             last_tick: 0,
+        };
+        s.follow();
+        s
+    }
+
+    /// Tells the workbench which branch is on show: a thinning never widens it.
+    fn follow(&mut self) {
+        if let Some((_, bench)) = &mut self.run {
+            bench.set_live(&self.branch);
         }
     }
 
@@ -75,6 +85,7 @@ impl Session {
         self.cursor = cursor.max(b.fork_tick.unwrap_or(0));
         self.branch = branch.into();
         self.last_tick = self.cursor;
+        self.follow();
         Ok(())
     }
 
@@ -87,7 +98,9 @@ impl Session {
 
     fn rebuild(&mut self) {
         if let Some((make, bench)) = &mut self.run {
-            *bench = make(self.scenario.clone());
+            let mut next = make(self.scenario.clone());
+            bench.hand_over(&mut next);
+            *bench = next;
         }
     }
 
@@ -205,7 +218,19 @@ impl Session {
                 self.last_tick = self.last_tick.max(t);
             }
         }
+        self.follow();
         Ok(())
+    }
+
+    /// What thinning the other branches would free when the branch store is over `budget`
+    /// bytes (ADR 0212); None within it, or for a scenario that does not run here.
+    pub fn thinning(&self, budget: u64) -> Option<Thinning> {
+        self.run.as_ref()?.1.thinning(budget)
+    }
+
+    /// Applies a thinning the user accepted and returns the bytes freed.
+    pub fn thin(&mut self, plan: &Thinning) -> Result<u64, String> {
+        self.bench()?.thin(plan).map_err(|e| e.to_string())
     }
 }
 
@@ -246,7 +271,10 @@ mod tests {
     }
 
     fn bench(s: Scenario) -> Workbench<EconWorld> {
-        let dir = tempfile::tempdir().unwrap().keep();
+        bench_in(&tempfile::tempdir().unwrap().keep(), s)
+    }
+
+    fn bench_in(dir: &std::path::Path, s: Scenario) -> Workbench<EconWorld> {
         let store = ChunkStore::open(dir.join("cache"), "test+1").unwrap();
         Workbench::new(
             s,
@@ -295,5 +323,23 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("main", 0), ("null", 1)]
         );
+    }
+
+    #[test]
+    fn thinning_spares_the_branch_on_show() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let mut s = Session::new(scenario(), move |sc| bench_in(&root, sc));
+        s.execute(BranchCommand::RunTo(30)).unwrap();
+        s.execute(BranchCommand::Fork("alt")).unwrap();
+        s.execute(BranchCommand::RunTo(50)).unwrap();
+        assert_eq!(s.thinning(u64::MAX), None);
+        assert_eq!(s.thinning(0).unwrap().branches, ["main"]);
+
+        s.execute(BranchCommand::Switch("main")).unwrap();
+        let plan = s.thinning(0).unwrap();
+        assert_eq!(plan.branches, ["alt"]);
+        assert!(plan.frees > 0);
+        assert_eq!(s.thin(&plan).unwrap(), plan.frees);
     }
 }
