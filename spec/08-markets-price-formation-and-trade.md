@@ -68,7 +68,7 @@ Within each category a CES at P06 aggregates goods and origins. A subsistence fl
 C_{p,t} = m_p \, \bar{y}^{e}_{p,t} + \lambda_p \left( W_{p,t} - w^{*}_{p} \, \bar{y}^{e}_{p,t} \right)
 ```
 
-with propensities differing by wealth bracket and labour status (register P37). The rule is disciplined by intertemporal MPCs, the response of spending in every later month to a one-off transfer (Fagereng, Holm and Natvik 2021; Auclert, Rognlie and Straub 2024), not only by impact MPCs; this is the main channel through which fiscal and monetary policy reach demand. With static pops in P2 the rule runs with m = 1 and lambda = 0 (spend current income), which closes the accounting loop; it is calibrated in P5 together with money and banks.
+with propensities differing by wealth bracket and labour status (register P37). The rule is disciplined by intertemporal MPCs, the response of spending in every later month to a one-off transfer (Fagereng, Holm and Natvik 2021; Auclert, Rognlie and Straub 2024), not only by impact MPCs; this is the main channel through which fiscal and monetary policy reach demand. With static pops in P2 the rule runs with m = 1 and lambda = 0 (spend current income), which closes the accounting loop; it is calibrated in P5 together with money and banks. The stand-in does not nest S12: spending moves one for one with income, and V1's frictionless fixture cycles above a sourcing half-life of 2 to 4 months, while impact propensities of 0.5 to 0.7 inside P37's prior nest it at 30.6 and 48 months (#1213). S12's nesting is tested under the calibrated rule, not by changing P03 or P53 (ADR 0667).
 
 ### 8.7 Factor markets
 

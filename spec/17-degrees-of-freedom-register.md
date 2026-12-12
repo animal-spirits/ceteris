@@ -223,7 +223,7 @@ Held or proposed, not built in P2: P143 kappa\_n (ADR 0090, proposed; its split 
 | S09 | Intermediate technology | Putty-clay vintages / fixed 2000 Leontief coefficients |
 | S10 | Climate damages | Level effects / growth effects |
 | S11 | Rationing | Priority / proportional / mixed (Pichler et al. 2022) |
-| S12 | Sourcing inertia (ADRs 0027, 0633, 0634) | Off: rho = 1 for every class (default, ADRs 0590, 0638) / on: P53's rate (lab) |
+| S12 | Sourcing inertia (ADRs 0027, 0633, 0634) | Off: rho = 1 for every class (default, ADRs 0590, 0638) / on: P53's rate (lab); the default change also needs V1 nesting under 8.6's rule at P37's calibrated values: at the full pack's fitted rate and at 48 months, frictionless prices within 1% of the reference over ticks 1100 to 1200 and default sticky and instant runs within 1% at tick 1200, balances starting at the rule's steady state (ADRs 0667, 0668) |
 | S23 | Initial drift (ADR 0103) | On (default) / off (steady-state tests, P2 gate) |
 | S24 | Input binding (ADRs 0576 to 0580) | Leontief over every input (default) / critical inputs, phi-weighted (default once ADR 0580's criteria pass) |
 | S22 | Trade-imbalance transfers (ADR 0100) | Off (balanced trade) / fixed 2000 shares of world GDP (default) / observed current-account path 2000 to 2024, fading with a 10-year half-life (lab profile) |
