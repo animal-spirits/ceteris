@@ -134,7 +134,11 @@ fn branch_session(
             Ok(()) => s,
             Err(m) => return Ok(Session::read_only(s, m.to_string())),
         },
-        None => ceteris_run::commands::new_scenario(pack_hash, engine, vec![1]),
+        None => ceteris_run::commands::new_scenario(
+            pack_hash,
+            engine,
+            ceteris_run::commands::default_seeds(),
+        ),
     };
     let seed = Seed(
         *scenario
