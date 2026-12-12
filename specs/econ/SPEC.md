@@ -1556,7 +1556,7 @@ optional, 19.1).
 | E4 | distribute | enterprise and market cash flow, rebates, pop money, last tick's income, the tick | profit pools (positive enterprise balances, signed market cash flow), pop money for next tick, the transfers D_c (ADR 0100), then the loss write-off (ADR 0112) | finance (P2 stand-in) |
 | E5 | assert | ledger, state | | accounting assertions |
 
-System IDs 201 to 210 in this order.
+System IDs 201 to 209 in this order, then the population systems (220 to 229, ADR 0665), money and FX (230, 231), fiscal (232), energy policy (233) and investment (234), then 210 last.
 
 Pops spend at E3 the money they hold: this tick's wages plus last tick's dividends and rebates.
 
