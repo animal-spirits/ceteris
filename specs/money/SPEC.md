@@ -78,11 +78,11 @@ with coefficients P35 per central bank and `r*_t` the one-sided annual HLW Kalma
 (published variances); P35's intercept is the 2000 initial value of `r*`. Asset purchases at the
 bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
-members take the anchor's rate. Regime transition hazards on inflation, reserve cover and recent
+members take the anchor's rate, whatever the anchor's regime, so a chain of pegs and followers reaches its floating root and one with none gets 0 (#1305). Regime transition hazards on inflation, reserve cover and recent
 peg breaks come from the hazards register (ADR 0242, Branch I); at zero rates regimes stay fixed.
 A Policy edit `rate_shock.<country>` adds `size x 2^(-(m - m0)/P210)` to that country's rule from
-the edit's month m0, never taking the rate below that rule's lower bound, and its pegs and union
-members take it with the anchor's rate (ADR 0619).
+the edit's month m0, never taking the rate below that rule's lower bound, and every peg and union
+member on its chains takes it with the anchor's rate (ADR 0619).
 
 **Fiscal state (9.6; ADR 0042).** `R_{j,i} = tau_{j,i} Base_{j,i} kappa_{j,i} compliance_j`;
 kappa rises with spending on capacity and depreciates slowly (Besley and Persson 2009);
