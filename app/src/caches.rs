@@ -4,7 +4,9 @@
 
 use std::path::Path;
 
+use ceteris_run::branch::Thinning;
 use ceteris_run::cache::{self, Cache};
+use ceteris_run::retention::Retention;
 
 use crate::formats::size;
 use crate::strings::tr;
@@ -53,6 +55,33 @@ pub fn delete(offer: &Offer, engine: &str) -> (u64, Option<String>) {
     (freed, failure)
 }
 
+/// The line that asks before thinning the branch store over `budget` (ADR 0212, #838): the
+/// branches it widens, the snapshot intervals they get, and the bytes it frees. A plan that frees
+/// nothing (only the branch on show has snapshots) gets the over-budget notice instead.
+pub fn thinning_text(plan: &Thinning, budget: u64) -> (String, bool) {
+    let (used, budget) = (size(plan.used), size(budget));
+    if plan.frees == 0 {
+        let text = tr("thin-nothing", &[("size", &used), ("budget", &budget)]);
+        return (text, false);
+    }
+    let r = Retention::default();
+    let mut text = tr(
+        "thin-offer",
+        &[
+            ("size", &used),
+            ("budget", &budget),
+            ("branches", &plan.branches.join(", ")),
+            ("early", &(r.snapshot_early * plan.factor).to_string()),
+            ("late", &(r.snapshot_late * plan.factor).to_string()),
+            ("frees", &size(plan.frees)),
+        ],
+    );
+    if !plan.fits {
+        text = format!("{text} {}", tr("thin-short", &[]));
+    }
+    (text, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +110,36 @@ mod tests {
             .collect();
         assert_eq!(left, ["now", "older"]);
         assert_eq!(offer(root, "now", &["older".into()]).unwrap(), None);
+    }
+
+    #[test]
+    fn the_thinning_line_names_branches_intervals_and_bytes() {
+        let plan = Thinning {
+            branches: vec!["alt".into(), "tariff".into()],
+            factor: 2,
+            used: 30,
+            frees: 12,
+            fits: true,
+        };
+        let (text, ask) = thinning_text(&plan, 20);
+        assert!(ask);
+        assert_eq!(
+            text,
+            "The branch store holds 30 B, over its 20 B budget. Snapshots of alt, tariff every \
+             24 months for their first 25 years and every 120 after would free 12 B."
+        );
+        let short = Thinning {
+            fits: false,
+            ..plan.clone()
+        };
+        assert!(
+            thinning_text(&short, 20)
+                .0
+                .ends_with("still be over its budget.")
+        );
+        let none = Thinning { frees: 0, ..plan };
+        let (text, ask) = thinning_text(&none, 20);
+        assert!(!ask);
+        assert!(text.contains("only the branch on show"));
     }
 }

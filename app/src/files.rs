@@ -287,6 +287,8 @@ mod tests {
             path: None,
             restored,
             read_only: None,
+            thinning: None,
+            thinned: None,
         }
     }
 
