@@ -145,14 +145,15 @@ capacity (P163). Lives in `ceteris-econ`, not here; listed for the test plan.
 
 System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Four are built (ADR
 0666); 221 to 224, 226 and 228 stay reserved. They run after E4 (income is known) and before
-monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 sees the population
-they leave (ADR 0665). All are monthly; yearly components act on the ageing tick.
+monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 can see the
+population they leave (ADR 0665); as built E1 still reads labour supply from the pack inputs
+(#1293). All are monthly; yearly components act on the ageing tick.
 
 | System ID | Name | Reads | Writes | Steps, in order |
 |---|---|---|---|---|
-| 220 | demography | N, age residue, education spending and income, alpha, TFR, tempo, disease prevalence | N, residue, prevalence, births and deaths per province | ageing and education (yearly ageing tick), mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
+| 220 | demography | N, age residue, the stored progression ratios (education spending and income against 2000; not yet updated from E4, #1293), alpha, TFR, tempo, disease prevalence | N, residue, prevalence, births and deaths per province | ageing and education (yearly ageing tick), mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
 | 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
-| 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | internal moves, then capped international admissions; checks each province's change against its arrivals less departures |
+| 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | every origin cell's moves to domestic and foreign destinations drawn together from the pre-tick counts; domestic moves made, foreign applications rationed by each destination's cap, admitted and irregular moved; checks each province's change against its arrivals less departures |
 | 229 | settlement | cohort totals per province, wages | settlement-class counts | class counts follow the province totals, then classes trade persons among themselves |
 
 Households are a function of the cohorts (`Headship::households`), with no system of their own.
@@ -166,8 +167,8 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell only for ageing, by test `population_is_conserved_by_cohort_cell` (the other flows per cell: #1290); `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
-| No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests |
+| Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell for every flow (births, deaths, ageing, education, migration) by test `every_flow_is_conserved_by_cohort_cell`; `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
+| No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests; test `every_flow_is_conserved_by_cohort_cell` checks each flow takes at most what its cell held |
 | Ageing once a year | each person changes band at most once per year | exact | `ageing_shifts_bands_once_per_year` |
 | Disease does not double count | deaths from disease plus cause-group deaths equal Brass deaths | exact | `zero_prevalence_equals_the_cause_group_path` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
