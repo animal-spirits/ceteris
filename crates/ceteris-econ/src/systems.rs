@@ -29,6 +29,7 @@ use ceteris_core::rng::Seed;
 use ceteris_core::schedule::{Cadence, Ctx, Schedule, SystemDef, SystemId};
 use ceteris_core::sim::State;
 use ceteris_core::timing::{self, NONE};
+use ceteris_run::{ReplayError, check_table_read};
 use ceteris_trade::pipeline::Push;
 use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
 use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted};
@@ -2650,6 +2651,21 @@ pub fn transfer_share(inp: &EconInputs, mode: Transfers, c: usize, tick: u32) ->
             }
         }
     }
+}
+
+/// Fails if the step to tick `tick` reads a pack table keyed by calendar date (ADR 0241): a
+/// default run reads dates at t0 only. The one such read is the observed transfer path, by
+/// year, under S22 `ObservedPath` (a lab setting, [`transfer_share`]), and only in a world
+/// whose transfers are on ([`transfer`] returns first otherwise).
+pub fn check_calendar_blind(
+    inp: &EconInputs,
+    params: &EconParams,
+    tick: u32,
+) -> Result<(), ReplayError> {
+    let observed = params.transfers == Transfers::ObservedPath
+        && crate::world::transfers_on(inp, params)
+        && !inp.countries.transfer_path.is_empty();
+    check_table_read("transfer_path", observed, tick)
 }
 
 /// E4 transfers (ADR 0100 as amended by ADRs 0299, 0300, 0315 and 0318 to 0321): each country's D_c =

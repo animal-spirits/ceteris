@@ -143,8 +143,8 @@ Starts with A; must merge before C1. Requirements as in `specs/pre-p3/PLAN.md` B
 
 ### Task D1: Year relabel and the loader assertion
 
-- [ ] The start year is a label in the scenario and in output only. The pack loader fails on any table read after t0 that is keyed by calendar date.
-- [ ] Failing tests: `year_relabel_2000_to_2100_keeps_golden_hash` (CI, fixture and toy; full pack nightly); `date_keyed_table_after_t0_is_load_error`. Commit.
+- [x] The start year is a label in the scenario and in output only. The pack loader fails on any table read after t0 that is keyed by calendar date.
+- [x] Failing tests: `year_relabel_2000_to_2100_keeps_golden_hash` (CI, fixture and toy; full pack nightly); `date_keyed_table_after_t0_is_load_error`. Commit.
 
 ### Task D2: The replay loader
 

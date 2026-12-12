@@ -10,15 +10,16 @@ use ceteris_core::invariant::Violation;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_core::snapshot::Hash;
-use ceteris_run::Edit;
 use ceteris_run::attribution::shapley;
 use ceteris_run::ensemble::{ParamPrior, member_edits};
+use ceteris_run::{Edit, ReplayError};
 use ceteris_trade::TradeParams;
 
 use crate::channels::Channel;
 use crate::edit::{EditError, apply_due, member_params};
 use crate::inputs::EconInputs;
 use crate::params::EconParams;
+use crate::systems::check_calendar_blind;
 use crate::world::{BlockError, EconWorld};
 
 #[derive(Debug)]
@@ -27,6 +28,8 @@ pub enum MemberError {
     Invariant(Violation),
     /// A block with no stable gain scale at the member's drawn parameters (RFC 0448).
     Limits(BlockError),
+    /// A step would read a pack table keyed by calendar date (ADR 0241).
+    Calendar(ReplayError),
 }
 
 /// One finished member: its draws (the tick-0 edits, for the log), the state hash at the
@@ -90,6 +93,8 @@ fn run_world_observed(
     while sim.tick() < ticks {
         let t = sim.tick();
         apply_due(sim.world_mut(), log, t).map_err(MemberError::Edit)?;
+        let w = sim.world();
+        check_calendar_blind(w.inputs(), w.params(), t + 1).map_err(MemberError::Calendar)?;
         sim.step().map_err(MemberError::Invariant)?;
         observe(&sim);
     }
@@ -422,6 +427,65 @@ mod tests {
 
     fn base() -> (EconParams, TradeParams) {
         (EconParams::default(), TradeParams::default())
+    }
+
+    /// ADR 0241: a member whose step would read the observed transfer path, a table keyed by
+    /// calendar date, fails before its first step; the same inputs under the default fixed 2000
+    /// shares run, and the check passes at t0.
+    #[test]
+    fn a_member_reading_a_date_keyed_table_after_t0_fails() {
+        use crate::inputs::TRANSFER_YEARS;
+        use crate::params::Transfers;
+        use crate::systems::check_calendar_blind;
+        use ceteris_core::rows::Rows;
+
+        let mut inp = small_world();
+        let n = inp.n_countries();
+        inp.countries.transfer = vec![0.01; n];
+        inp.countries.transfer_path =
+            Rows::from_rows(TRANSFER_YEARS, (0..n).map(|_| vec![0.01; TRANSFER_YEARS]));
+        let inputs = Arc::new(inp);
+        let lab = EconParams {
+            transfers: Transfers::ObservedPath,
+            ..EconParams::default()
+        };
+        let err = run_member(
+            &inputs,
+            &(lab.clone(), TradeParams::default()),
+            &priors(),
+            &[],
+            0,
+            2,
+            |_| (),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                MemberError::Calendar(ReplayError::CalendarRead { table, tick: 1 })
+                    if table == "transfer_path"
+            ),
+            "{err:?}"
+        );
+        assert_eq!(check_calendar_blind(&inputs, &lab, 0), Ok(()));
+        run_member(&inputs, &base(), &priors(), &[], 0, 2, |_| ()).unwrap();
+
+        // all-zero shares open no transfer account, so the path is never read
+        let mut zero = (*inputs).clone();
+        zero.countries.transfer = vec![0.0; n];
+        zero.countries.transfer_path =
+            Rows::from_rows(TRANSFER_YEARS, (0..n).map(|_| vec![0.0; TRANSFER_YEARS]));
+        let zero = Arc::new(zero);
+        run_member(
+            &zero,
+            &(lab, TradeParams::default()),
+            &priors(),
+            &[],
+            0,
+            2,
+            |_| (),
+        )
+        .unwrap();
     }
 
     #[test]
