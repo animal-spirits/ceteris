@@ -385,9 +385,15 @@ pub fn province_outcomes(w: &EconWorld) -> Vec<(&'static str, Vec<f64>)> {
 }
 
 /// The tonne-km per sea zone over the last 12 ticks (ADR 0654), the input of the shipping
-/// density observable; empty where the network has no sea paths.
+/// density observable, zero in every zone before a tick is recorded; empty where the network
+/// has no sea paths.
 pub fn sea_tonne_km(w: &EconWorld) -> Vec<f64> {
-    w.scratch.flows.sea_tonne_km()
+    let Some(paths) = &w.inputs().network.sea_paths else {
+        return Vec::new();
+    };
+    let mut out = w.scratch.flows.sea_tonne_km();
+    out.resize(paths.base.zones(), 0.0);
+    out
 }
 
 #[cfg(test)]
@@ -431,6 +437,39 @@ mod tests {
         assert_ne!(members[0].state_hash, members[1].state_hash);
     }
 
+    /// Folding the bulk legs into route taus drops the sea paths with them, so the folded
+    /// network still builds a kernel (ADR 0655).
+    #[test]
+    fn folding_bulk_legs_drops_the_sea_paths() {
+        let mut inputs = small_world();
+        let net = &mut inputs.network;
+        net.crossings.sort_by_key(|l| l.from);
+        let bulk = net.bulk.as_mut().expect("small_world has bulk legs");
+        bulk.crossings.sort_by_key(|l| l.from);
+        if let Some(gl) = &mut net.good_legs {
+            gl.sets
+                .iter_mut()
+                .for_each(|s| s.crossings.sort_by_key(|l| l.from));
+        }
+        let per_crossing: Vec<Vec<(u32, f64)>> = (0..net.crossings.len())
+            .map(|i| vec![(0, 1.0 + i as f64)])
+            .collect();
+        let paths = Arc::new(ceteris_trade::ZoneKm::from_crossings(&per_crossing, 1));
+        net.sea_paths = Some(ceteris_trade::SeaPaths {
+            bulk: Some(Arc::clone(&paths)),
+            base: paths,
+        });
+        let trade = base().1;
+        let build = |i: &EconInputs, t: &TradeParams| {
+            ceteris_trade::Kernel::build(&i.network, &i.weight, &i.wedges, t)
+        };
+        build(&inputs, &trade);
+        inputs.fold_bulk_into_route_taus(&trade);
+        assert!(inputs.network.sea_paths.is_none());
+        // the folded world runs with the bulk freight rate off
+        build(&inputs, &trade.bulk_off());
+    }
+
     /// ADR 0654: the window's tonne-km per sea zone are each tick's crossing units times the
     /// good's tonnes per unit times the crossing's kilometres in the zone, summed over goods and
     /// the recorded ticks, and the state is that of a run without sea paths.
@@ -464,7 +503,8 @@ mod tests {
         let (p, t) = base();
         let mut sim = EconWorld::sim(Arc::clone(&inputs), p.clone(), t.clone());
         let mut lone = EconWorld::sim(plain, p, t);
-        assert!(sea_tonne_km(sim.world()).is_empty());
+        assert_eq!(sea_tonne_km(sim.world()), vec![0.0; 3]);
+        assert!(sea_tonne_km(lone.world()).is_empty());
         let mut want = vec![0.0; 3];
         for _ in 0..3 {
             sim.step().unwrap();

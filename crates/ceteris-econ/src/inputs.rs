@@ -521,10 +521,15 @@ impl EconInputs {
     /// from each good's legs as the kernel picks them (its good legs, ADR 0279, else the bulk
     /// legs for the bulk classes' goods, ADR 0247), with each good's leg hours, and drops the
     /// bulk and good legs, since route taus exclude both. The world then runs with the bulk
-    /// freight rate off; its kernel is the one of these inputs at `trade`.
+    /// freight rate off; its kernel is the one of these inputs at `trade`. Folding bulk legs
+    /// drops the sea paths too: the bulk goods' routes are gone, so the world records no
+    /// shipping density (ADR 0655).
     pub fn fold_bulk_into_route_taus(&mut self, trade: &TradeParams) {
         let bulk = self.network.bulk.take();
         let good_legs = self.network.good_legs.take();
+        if bulk.is_some() {
+            self.network.sea_paths = None;
+        }
         let (weight, n) = (&self.weight, self.n_goods());
         let on_bulk = |g: usize| {
             bulk.as_ref()
