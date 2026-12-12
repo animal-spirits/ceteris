@@ -3235,3 +3235,8 @@ sections = "8.6, 17.2"
 rows = "0668"
 topic = "[S12's nesting test, fixed before the run: under 8.6's calibrated rule, at the full pack's fitted rate and at 48 months, frictionless prices within 1% of the reference over ticks 1100 to 1200 and default sticky and instant runs within 1% at tick 1200, balances at the rule's steady state; joins ADR 0590's conditions (#1213)](../rfcs/0470-s12-nests-through-consumption.md)"
 sections = "17.2"
+
+[[entry]]
+rows = "0669"
+topic = "[System 231 is the exchange-rate rule (`fx`), as built; ADR 0383's retirement of 231 is lifted because no system drew or hashed under it before the rule (#1241)](../rfcs/0471-system-231-is-the-exchange-rate-rule.md)"
+sections = "9"

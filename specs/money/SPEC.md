@@ -219,7 +219,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | System ID | Name | Cadence | Reads | Writes | Position |
 |---|---|---|---|---|---|
 | 230 | policy and regimes | monthly | pi, y, reserves, r* | policy rate, regime | after 228 |
-| 231 | exchange-rate rule (`fx`, ADR 0228; the r* filter (B3) runs inside 230) | monthly | policy rates of 230, financier balances, anchoring expectation | e_c, m_c, a peg's reserve transfers | after 230 |
+| 231 | exchange-rate rule (`fx`, ADRs 0228, 0669; the r* filter (B3) runs inside 230) | monthly | policy rates of 230, financier balances, anchoring expectation | e_c, m_c, a peg's reserve transfers | after 230 |
 | 232 | fiscal collection and spending | monthly | Base, kappa, rules, pop accounts | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | prices, wedges | government account, pop accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
