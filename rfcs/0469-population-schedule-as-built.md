@@ -37,12 +37,18 @@ Options:
   against what they read.
 - B. Move demography before the labour market and migration after fiscal, as 4.4 has it.
 
-Recommendation: A. Demography at the end of tick t reads the incomes and health spending E4 has
-just settled, which the population SPEC has mortality and education read (System order), and the labour
-market of tick t + 1 sees the new population, as 4.4's placement before t + 1's labour market
-would give; the one difference is that tick t + 1's interventions apply after it, not before.
-Migration reads the wage grid of system 225, so it follows it. B changes every hash with
-population on and moves no input a system reads into a better place.
+Recommendation: A. As built, demography reads only its stored parameters (Brass, fertility, the
+`Progression` ratios) and disease's excess hazard, and migration reads the province wages E1
+sets; the labour market reads its supply from the pack inputs, not the cohorts (#1293). So A
+puts no input in a worse place than B. Once the population SPEC's feedbacks are wired, demography
+at the end of tick t reads the incomes E4 has just settled and the labour market of tick t + 1
+sees the population it leaves, as 4.4's placement before t + 1's labour market would give; the
+one difference is that tick t + 1's interventions apply after it, not before. The wage grid
+(225) runs before migration (227) as built; migration does not read the grid. B changes every
+hash with population on and moves no input a system reads into a better place.
+
+Amended 2026-12-12 (#1290): the recommendation had described the SPEC's intended inputs as built
+and a migration dependency on system 225 that the code does not have. The decision is unchanged.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-12.
 Row: ADR 0665
@@ -80,8 +86,8 @@ Row: ADR 0666
   ageing equation, which now states that transfer.
 - Population SPEC, Invariants: "checked at 229" pointed at settlement; the checks are at 220 and
   227. Conservation keeps RFC 0032's statement, per cell and in aggregate, which #1244's edit had
-  narrowed to per province; the run checks it per province, and per cell only for ageing (the
-  other per-cell flows: #1290). No negative cell holds by construction (every outflow is at most its cell's count), with
-  `u64` arithmetic panicking in debug builds and tests.
+  narrowed to per province; the run checks it per province, and a test checks it per cell for
+  every flow (#1290). No negative cell holds by construction (every outflow is at most its
+  cell's count), with `u64` arithmetic panicking in debug builds and tests.
 - Econ SPEC, System order: 201 to 209 in order, then the population, money, fiscal and capital
   systems, then 210 last.

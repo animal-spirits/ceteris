@@ -63,8 +63,9 @@ The map client sends edits straight into the systems pipeline and reads results 
 15. Diplomacy and military: crises, bargaining, mobilization, war start; daily sub-ticks if at war.
 16. Accounting assertions; metrics; snapshot if t mod 12 = 0.
 
-Demography and migration follow the payouts and precede finance (ADR 0665); the next tick's
-labour market sees the population they leave.
+Demography and migration follow the payouts and precede finance (ADR 0665), so the next tick's
+labour market can see the population they leave. As built it does not yet: E1 reads its labour
+supply from the pack inputs, not the cohorts (#1293).
 
 ### 4.5 Determinism
 
