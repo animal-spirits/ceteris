@@ -19,12 +19,14 @@ The interface is a Paradox-style map with time controls, plus two things Paradox
 ### 20.2 Panels
 
 - **Province / state inspectors**: every component, editable in god mode, with an 'apply at tick' field.
-- **Ledgers**: state budget, trade balance, balance sheets, interest groups and laws; market panel with supply, demand, inventory and price history per node and good.
-- **Explainer**: for any price, wage, flow or decision, a waterfall of contributions (for a price: local supply shock, import cost, tariff, demand from wages; for a decision: the utility terms of each option).
-- **Branch manager**: a tree of branches with fork ticks and intervention lists; select two to compare.
+- **Ledgers**: state budget, trade balance, balance sheets, interest groups and laws; market panel with supply, demand, inventory and price history per node and good. A goods balance view gives, per good and subject at any indicator grain, its children and a total with production, consumption, net, imports, exports, inventory change and output against capacity, rounded for display only, sortable, groupable and drawn as a flow diagram (ADR 0659).
+- **Explainer**: for any price, wage, flow or decision, a waterfall of contributions (for a price: local supply shock, import cost, tariff, demand from wages; for a decision: the utility terms of each option). Tooltips nest to three levels: a value's tooltip links its Pedia terms and Why channels to child tooltips; it stays open while hovered, closes on Esc, locks by command or by opening a child, and every link is reachable by Tab (ADR 0658).
+- **Branch manager**: a tree of branches with fork ticks and intervention lists; select two to compare. A comparison marks the first tick the series on show diverges (the paired effect's interval excludes zero; with one member, the values differ) and opens the explainer there (ADR 0660). An edit can be previewed as a labelled temporary fork over 12 ticks by default, kept only on request (ADR 0661).
 - **Ensemble view**: fan charts with quantile bands per branch; event-probability tables.
 - **Timeline**: scrubber over snapshots; jump to any tick and fork.
 - **Console**: CLI-equivalent commands for anything done by clicking, exported as a scenario file for reproducibility.
+
+Nested tooltips, the goods balance view, the first divergence and the edit preview are lab-UI track work after the P3 gate (ADR 0657).
 
 ### 20.3 Time controls
 

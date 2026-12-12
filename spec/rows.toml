@@ -3175,3 +3175,28 @@ sections = "14"
 rows = "0656"
 topic = "[P142's shipping density is fitted cross-sectionally across sea zones against the AIS window (2015 to 2021), not on 2000-2010, in P9 with the subnational scorecard; P3 writes the tonne-km (#751)](../rfcs/0466-shipping-density-operator.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "0657"
+topic = "[The S3 player-study additions (nested tooltips, goods balance view, first divergence, edit preview) are 1.0 lab-UI track work after the P3 gate (ADR 0323); watch conditions and the default dashboard were already decided by ADRs 0188 and 0258 (#902)](../rfcs/0467-lab-ui-additions-from-the-player-study.md)"
+sections = "20.2"
+
+[[entry]]
+rows = "0658"
+topic = "[Tooltips nest to three levels: a value's tooltip links its Pedia terms and Why channels to child tooltips, stays open while hovered and closes on Esc (WCAG 1.4.13), locks by `view.lock_tooltip` or by opening a child, and a third-level link opens a panel; Tab reaches every link (#899)](../rfcs/0467-lab-ui-additions-from-the-player-study.md)"
+sections = "20.2"
+
+[[entry]]
+rows = "0659"
+topic = "[The goods balance view: per good and subject at any registry grain, children's rows and a total with production, consumption, net, imports, exports, inventory change and output against capacity, as registry indicators; display rounding only, stored value in tooltip and copy; sort, group, and a Sankey flow view (#900)](../rfcs/0467-lab-ui-additions-from-the-player-study.md)"
+sections = "20.2"
+
+[[entry]]
+rows = "0660"
+topic = "[A branch comparison marks, for the series on show, the first tick at or after the fork where the paired effect's bootstrap interval excludes zero (with one member, where the values first differ) and opens the Why panel on the difference there (#901)](../rfcs/0467-lab-ui-additions-from-the-player-study.md)"
+sections = "20.2"
+
+[[entry]]
+rows = "0661"
+topic = "[An edit preview is a labelled temporary fork run in the background from the edit's tick over 12 ticks by default on the branch's seed, discarded unless kept as an ordinary branch; never a formula (#901)](../rfcs/0467-lab-ui-additions-from-the-player-study.md)"
+sections = "20.2"
