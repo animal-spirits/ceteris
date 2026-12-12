@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a new scenario has the default ensemble of 32 seeds (spec 14.1, #1249)
+
+- `ceteris new` without `--seeds`, and a new document in the app, write seeds 1 to 32 (`ceteris_run::commands::default_seeds`, `DEFAULT_K`); before, they wrote one seed, so a default `ensemble` and its paired `effects` ran with K = 1 and degenerate intervals, sign masks and event probabilities.
+
 ### Fixed: folding bulk legs no longer leaves sea paths the kernel refuses (#751)
 
 - `EconInputs::fold_bulk_into_route_taus` drops the network's sea paths with its bulk legs; before, a world folded for an NTB or border shock on a sea-zoned pack panicked when its kernel was built. Such a world writes no `shipping_density.arrow`. `ensemble` writes the table zero-filled for every sea zone even at a horizon of 0, and removes a stale one when the network has no sea paths.

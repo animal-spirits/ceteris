@@ -1649,11 +1649,13 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     };
     match verb {
         "new" => {
-            let seeds = flag("--seeds").unwrap_or("1");
-            let seeds = seeds
-                .split(',')
-                .map(|s| s.parse().map_err(|_| "--seeds wants numbers".to_string()))
-                .collect::<Result<Vec<u64>, _>>()?;
+            let seeds = match flag("--seeds") {
+                Some(s) => s
+                    .split(',')
+                    .map(|s| s.parse().map_err(|_| "--seeds wants numbers".to_string()))
+                    .collect::<Result<Vec<u64>, _>>()?,
+                None => c::default_seeds(),
+            };
             write(&c::new_scenario(
                 need("--pack-hash")?,
                 need("--engine")?,

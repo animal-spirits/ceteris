@@ -35,7 +35,7 @@ pub const REGISTRY: &[Command] = &[
     cmd(
         "new",
         "new FILE --pack-hash H --engine E [--seeds 1,2]",
-        "write a scenario with a root branch `main`",
+        "write a scenario with a root branch `main` (seeds 1 to 32 unless given)",
         true,
     ),
     cmd(
@@ -130,6 +130,15 @@ pub const REGISTRY: &[Command] = &[
         true,
     ),
 ];
+
+/// Members of a default ensemble (spec 14.1: an ensemble is a branch times K seeds, default
+/// K = 32).
+pub const DEFAULT_K: u64 = 32;
+
+/// The seeds a new scenario gets when none are given: 1 to [`DEFAULT_K`].
+pub fn default_seeds() -> Vec<u64> {
+    (1..=DEFAULT_K).collect()
+}
 
 pub fn new_scenario(pack_hash: &str, engine: &str, seeds: Vec<u64>) -> Scenario {
     Scenario {
