@@ -164,3 +164,19 @@ Row: ADR 0676
 Issue #952 builds it after #778 (PR #1300) merges, since D6 reads the per-area state. The
 currencies snapshot gains the bank and retired fields and takes a new tag; earlier snapshots are
 refused, as with every version of that section.
+
+Build notes from the #1301 review, each recommended and taken under Antonio's standing rule (ADR
+0528), 2026-12-12, in #952:
+
+- D5: an entry that would leave the numeraire with no country is refused, since other currencies'
+  reserves and the world accounts are numeraire and cannot move with X's own accounts.
+- D5: an entry while e_X and e_U differ is refused, since prices, wages and base values are in
+  local units and converting balances alone would move real value; converting them is #1302 (a
+  marked shortcut; every rate is 1 until `section.fx`).
+- D6: when X carries on, its money anchor I0 and M0 are re-taken with U's, since the entrant's
+  balances leave X's money stock.
+- D7: when the entrant held X's bank and X carries on, X's next remaining country by index takes
+  the bank; banks pegging to or following the entrant re-point to U's bank.
+- The unit-rate invariant holds with the money anchor and monetary policy off, as well as the
+  expectation gain at 0: the anchor's base reset and the entrant's bank leaving policy are real
+  changes by design.

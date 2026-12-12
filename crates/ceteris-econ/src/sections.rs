@@ -207,6 +207,7 @@ mod tests {
         inputs.currencies = Some(crate::inputs::CurrencyMap {
             codes: (0..n).map(|c| format!("C{c}")).collect(),
             of_country,
+            periods: Vec::new(),
         });
         EconWorld::new(
             Arc::new(inputs),

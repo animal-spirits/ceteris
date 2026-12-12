@@ -2,8 +2,8 @@
 //!
 //! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
-//! province, merchant stocks per traded market, the frictionless switch and the section switches
-//! ([`crate::sections`]). Event injection, decision override and replay entries have no targets
+//! province, merchant stocks per traded market, currency-union entries (RFC 0472), the
+//! frictionless switch and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
 use std::fmt;
@@ -64,6 +64,12 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
+    /// A currency-union entry between currencies at different rates: converting the entrant's
+    /// prices and wages with its balances is not built (#1302), so it is refused.
+    RatesDiffer {
+        /// The edit's target.
+        target: String,
+    },
     /// A parameter edit or the frictionless switch under which a block has no stable gain
     /// scale (RFC 0448): the edit is not applied.
     Limits {
@@ -107,6 +113,11 @@ impl fmt::Display for EditError {
             Self::NoInvestment { target, missing } => {
                 write!(f, "edit: `{target}`: the world has no {missing}")
             }
+            Self::RatesDiffer { target } => write!(
+                f,
+                "edit: `{target}`: the two currencies' rates differ, and an entry converts the \
+                 entrant's prices and wages only from #1302"
+            ),
             Self::Limits { target, error } => write!(f, "edit: `{target}`: {error}"),
         }
     }
@@ -139,6 +150,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && e.op != EditOp::Mul
         && !e.target.starts_with("ntb.")
         && !e.target.starts_with("rate_shock.")
+        && !e.target.starts_with("currency_union.")
 }
 
 /// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
@@ -183,6 +195,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("rate_shock.") => set_rate_shock(w, target, e.value),
+        EditKind::Policy if target.starts_with("currency_union.") => {
+            enter_union(w, target, e.value)
+        }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
@@ -346,6 +361,37 @@ fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
         return Err(EditError::OutOfRange(target.to_string()));
     }
     policy.shock(c, v);
+    Ok(())
+}
+
+/// `currency_union.<country>.<host>` with value 1 (RFC 0472, ADR 0672): `country` enters the
+/// currency `host` uses at this tick ([`EconWorld::enter_union`]). Needs `section.currencies`;
+/// refused where the two already share a currency, where the numeraire would be left with no
+/// country, at any value but 1, and while the two rates differ (#1302).
+fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c, h] = indices::<2>(target, "currency_union")?;
+    let n = w.inputs().n_countries();
+    let Some(cur) = &w.currencies else {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "section.currencies".into(),
+        });
+    };
+    let out = || EditError::OutOfRange(target.to_string());
+    if c >= n || h >= n || v != 1.0 {
+        return Err(out());
+    }
+    let (x, u) = (cur.of_country[c], cur.of_country[h]);
+    let last = cur.of_country.iter().filter(|&&k| k == x).count() == 1;
+    if x == u || (last && x == cur.numeraire) {
+        return Err(out());
+    }
+    if cur.e[x as usize] != cur.e[u as usize] {
+        return Err(EditError::RatesDiffer {
+            target: target.to_string(),
+        });
+    }
+    w.enter_union(c, h);
     Ok(())
 }
 
@@ -1162,6 +1208,121 @@ mod tests {
             let r = apply_edit(&mut w, &shock(bad.0, bad.1));
             assert!(matches!(r, Err(EditError::OutOfRange(_))), "{bad:?}");
         }
+    }
+
+    /// `currency_union.<c>.<h>` needs the currency layer, refuses a country out of range, a
+    /// value other than 1, two countries already sharing a currency, the numeraire left with
+    /// no country and differing rates, and otherwise moves `c` into `h`'s currency (ADR 0672).
+    #[test]
+    fn currency_union_edit_needs_the_layer_and_refuses_bad_entries() {
+        let union = |target: &str, v: f64| edit(2, EditSource::Replay, EditKind::Policy, target, v);
+        let mut w = world();
+        assert_eq!(
+            apply_edit(&mut w, &union("currency_union.1.0", 1.0)),
+            Err(EditError::NeedsSection {
+                target: "currency_union.1.0".into(),
+                needs: "section.currencies".into(),
+            })
+        );
+        let mut w = world().with_currencies(vec![0, 1, 1, 2]);
+        let numeraire = w.currencies.as_ref().unwrap().numeraire;
+        let alone = [0, 3]
+            .into_iter()
+            .find(|&c| w.currencies.as_ref().unwrap().of_country[c] == numeraire);
+        let mut bad = vec![
+            ("currency_union.9.0", 1.0),
+            ("currency_union.1.0", 0.5),
+            ("currency_union.1.2", 1.0),
+        ];
+        let numeraire_target = alone.map(|c| format!("currency_union.{c}.1"));
+        if let Some(t) = &numeraire_target {
+            bad.push((t.as_str(), 1.0));
+        }
+        for (target, v) in bad {
+            assert_eq!(
+                apply_edit(&mut w, &union(target, v)),
+                Err(EditError::OutOfRange(target.into())),
+                "{target}"
+            );
+        }
+        w.currencies.as_mut().unwrap().e[2] = 1.25;
+        assert_eq!(
+            apply_edit(&mut w, &union("currency_union.3.0", 1.0)),
+            Err(EditError::RatesDiffer {
+                target: "currency_union.3.0".into()
+            })
+        );
+        w.currencies.as_mut().unwrap().e[2] = 1.0;
+        apply_edit(&mut w, &union("currency_union.3.0", 1.0)).unwrap();
+        assert_eq!(w.currencies.as_ref().unwrap().of_country, vec![0, 1, 1, 0]);
+    }
+
+    /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the
+    /// run holds the 2000 map; on, the entry lands at its month.
+    #[test]
+    fn replay_off_applies_no_union_entry() {
+        use ceteris_run::CurrencyPeriod;
+        let period = |currency: &str, from: &str, to: &str| CurrencyPeriod {
+            currency: currency.into(),
+            from: from.into(),
+            to: to.into(),
+        };
+        let mut inputs = small_world();
+        inputs.currencies = Some(crate::inputs::CurrencyMap {
+            codes: ["C0", "C1", "C2", "C3"].map(String::from).to_vec(),
+            of_country: vec![0, 1, 2, 3],
+            periods: vec![
+                vec![period("C0", "", "")],
+                vec![
+                    period("C1", "", "2000-03-01"),
+                    period("C0", "2000-03-01", ""),
+                ],
+                vec![period("C2", "", "")],
+                vec![period("C3", "", "")],
+            ],
+        });
+        for sel in [ReplaySel::Off, ReplaySel::Shocks] {
+            assert_eq!(inputs.union_entry_edits(sel, 2000).unwrap(), vec![]);
+        }
+        let on = inputs.union_entry_edits(ReplaySel::Policy, 2000).unwrap();
+        assert_eq!(
+            on,
+            vec![edit(
+                2,
+                EditSource::Replay,
+                EditKind::Policy,
+                "currency_union.1.0",
+                1.0
+            )]
+        );
+        assert_eq!(inputs.union_entry_edits(ReplaySel::All, 2000).unwrap(), on);
+        assert_eq!(
+            inputs.union_entry_edits(ReplaySel::Policy, 2001).unwrap(),
+            vec![]
+        );
+        let run = |log: &[Edit]| {
+            let mut sw = vec![edit(
+                0,
+                EditSource::User,
+                EditKind::Switch,
+                "section.currencies",
+                1.0,
+            )];
+            sw.extend_from_slice(log);
+            crate::ensemble::run_member(
+                &Arc::new(inputs.clone()),
+                &(EconParams::default(), TradeParams::default()),
+                &[],
+                &sw,
+                1,
+                6,
+                |w| w.currencies.as_ref().unwrap().of_country.clone(),
+            )
+            .unwrap()
+            .outcome
+        };
+        assert_eq!(run(&[]), vec![0, 1, 2, 3]);
+        assert_eq!(run(&on), vec![0, 0, 2, 3]);
     }
 
     #[test]

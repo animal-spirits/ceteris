@@ -19,7 +19,10 @@ pub mod vcs;
 
 pub use branch::{RunError, Workbench, due};
 pub use query::{Query, QueryError};
-pub use replay::{ReplayError, check_table_read, replay_edits};
+pub use replay::{
+    CurrencyChange, CurrencyPeriod, ReplayError, check_table_read, currency_changes, replay_edits,
+    union_entry_edits,
+};
 pub use scenario::{
     Branch, BuildMismatch, Edit, EditKind, EditOp, EditSource, FIXTURE_PACK, FORMAT, ReplaySel,
     Scenario, ScenarioError, UNPINNED,

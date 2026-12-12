@@ -9,15 +9,30 @@ use crate::scenario::{Edit, EditKind, EditOp, EditSource, ReplaySel, Scenario};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplayError {
-    Tape { line: usize, why: String },
+    Tape {
+        line: usize,
+        why: String,
+    },
+    /// A currency table row that is neither a union entry nor a relabel (ADR 0671).
+    Currency {
+        country: usize,
+        date: String,
+        why: String,
+    },
     Read(String),
-    CalendarRead { table: String, tick: u32 },
+    CalendarRead {
+        table: String,
+        tick: u32,
+    },
 }
 
 impl fmt::Display for ReplayError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Tape { line, why } => write!(f, "tape line {line}: {why}"),
+            Self::Currency { country, date, why } => {
+                write!(f, "econ_currencies: country {country} on {date}: {why}")
+            }
             Self::Read(e) => write!(f, "tape: {e}"),
             Self::CalendarRead { table, tick } => write!(
                 f,
@@ -93,6 +108,142 @@ pub fn replay_edits(
             kind,
             target: target.to_string(),
             value,
+            op: EditOp::Set,
+            query: None,
+        });
+    }
+    edits.sort_by_key(|e| e.tick);
+    Ok(edits)
+}
+
+/// One currency period of a pack country as `econ_currencies` holds it (ADR 0525): the ISO
+/// 4217 code, `from` inclusive and `to` exclusive as ISO 8601 dates, empty where open.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CurrencyPeriod {
+    pub currency: String,
+    pub from: String,
+    pub to: String,
+}
+
+impl CurrencyPeriod {
+    /// Whether the period covers the day before `date`.
+    fn before(&self, date: &str) -> bool {
+        (self.from.is_empty() || self.from.as_str() < date)
+            && (self.to.is_empty() || date <= self.to.as_str())
+    }
+}
+
+/// A dated change of currency in the table, countries by pack index (ADR 0671).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CurrencyChange {
+    /// `country` enters the currency `host` used the day before `date`.
+    Entry {
+        date: String,
+        country: usize,
+        host: usize,
+    },
+    /// `country` takes a new code on `date` with every other user of its old one: no event.
+    Relabel { date: String, country: usize },
+}
+
+/// Every change of currency dated after `after` (an ISO 8601 date) in `periods`, each pack
+/// country's periods in time order (RFC 0472, ADR 0671): an entry where another country used
+/// the new code the day before, the lowest such country its host; a relabel where every user
+/// of the old code takes the new one that day; any other change refused, naming its row.
+pub fn currency_changes(
+    periods: &[Vec<CurrencyPeriod>],
+    after: &str,
+) -> Result<Vec<CurrencyChange>, ReplayError> {
+    let mut out = Vec::new();
+    for (k, rows) in periods.iter().enumerate() {
+        for (i, row) in rows.iter().enumerate() {
+            let d = row.from.as_str();
+            if d.is_empty() || d <= after {
+                continue;
+            }
+            let refuse = |why: &str| ReplayError::Currency {
+                country: k,
+                date: d.to_string(),
+                why: why.to_string(),
+            };
+            let old = &rows
+                .get(i.wrapping_sub(1))
+                .ok_or_else(|| refuse("no currency before its first period"))?
+                .currency;
+            let users = |code: &str| -> Vec<usize> {
+                (0..periods.len())
+                    .filter(|&j| periods[j].iter().any(|p| p.currency == code && p.before(d)))
+                    .collect()
+            };
+            if let Some(&host) = users(&row.currency).iter().find(|&&j| j != k) {
+                out.push(CurrencyChange::Entry {
+                    date: d.to_string(),
+                    country: k,
+                    host,
+                });
+                continue;
+            }
+            let together = users(old).into_iter().all(|j| {
+                periods[j]
+                    .iter()
+                    .any(|p| p.currency == row.currency && p.from == d)
+            });
+            if !together {
+                return Err(refuse(
+                    "a change of code that some users of the old one do not make: an exit or a \
+                     split, which no RFC designs",
+                ));
+            }
+            out.push(CurrencyChange::Relabel {
+                date: d.to_string(),
+                country: k,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The union entries of the currency table as replay edits of the policy family (RFC 0472,
+/// ADRs 0670 to 0672): `currency_union.<country>.<host>` with value 1 at each entry's month,
+/// for the changes after the start year's first day; none unless replay's policy family is on.
+/// Entries before `start_year` are dropped, as tape rows are.
+pub fn union_entry_edits(
+    sel: ReplaySel,
+    start_year: u32,
+    periods: &[Vec<CurrencyPeriod>],
+) -> Result<Vec<Edit>, ReplayError> {
+    if !matches!(sel, ReplaySel::Policy | ReplaySel::All) {
+        return Ok(Vec::new());
+    }
+    let mut edits = Vec::new();
+    for change in currency_changes(periods, &format!("{start_year:04}-01-01"))? {
+        let CurrencyChange::Entry {
+            date,
+            country,
+            host,
+        } = change
+        else {
+            continue;
+        };
+        let month = |s: Option<&str>| s.and_then(|s| s.parse::<u32>().ok());
+        let mut parts = date.split('-');
+        let (Some(year), Some(m)) = (month(parts.next()), month(parts.next())) else {
+            return Err(ReplayError::Currency {
+                country,
+                date,
+                why: "date is YYYY-MM-DD".into(),
+            });
+        };
+        let Some(tick) = year.checked_sub(start_year).map(|y| y * 12 + m - 1) else {
+            continue;
+        };
+        edits.push(Edit {
+            tick,
+            source: EditSource::Replay,
+            god: false,
+            kind: EditKind::Policy,
+            target: format!("currency_union.{country}.{host}"),
+            value: 1.0,
             op: EditOp::Set,
             query: None,
         });

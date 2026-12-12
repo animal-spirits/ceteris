@@ -212,6 +212,16 @@ fn read_currencies(dir: &Path, codes: &[String]) -> Result<Option<CurrencyMap>, 
             }
         };
         map.of_country.push(c as u32);
+        map.periods.push(
+            (0..country.len())
+                .filter(|&r| &country[r] == code)
+                .map(|r| ceteris_run::CurrencyPeriod {
+                    currency: currency[r].clone(),
+                    from: from[r].clone(),
+                    to: to[r].clone(),
+                })
+                .collect(),
+        );
     }
     Ok(Some(map))
 }

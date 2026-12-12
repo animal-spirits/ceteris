@@ -2373,6 +2373,32 @@ fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     levels
 }
 
+/// Re-takes the money anchor's I0 and M0 of the currencies `which` at the current index and
+/// money, as at a money edit (trade SPEC, Money-anchored rule; ADR 0675 at a union entry);
+/// nothing before the anchor's first repricing, which takes them.
+pub(crate) fn retake_money_anchor(w: &mut EconWorld, which: &[usize]) {
+    let Some(a) = w.trade.anchor else {
+        return;
+    };
+    if w.currencies
+        .as_ref()
+        .is_none_or(|c| c.base_index.is_empty())
+    {
+        return;
+    }
+    let (group, n) = currency_groups(w);
+    let index = if a.e3 {
+        w.currencies.as_ref().expect("checked").chain_level.clone()
+    } else {
+        local_indices(w, &group, n)
+    };
+    let c = w.currencies.as_mut().expect("checked");
+    for &g in which {
+        c.base_index[g] = index[g];
+        c.base_money[g] = -crate::world::to_numeraire_wide(w.ledger.money_wide(c.mint[g]));
+    }
+}
+
 /// kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency (ADR 0338; ADR 0404: each
 /// currency anchors on its own money stock and local index), kappa_m as run (#1052).
 fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64> {
