@@ -6,6 +6,21 @@ use crate::rng::{Seed, Stream};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SystemId(pub u16);
 
+/// Stream ids for draws made outside the tick systems, from `RESERVED` up. They live here, in
+/// one place, so none collides with another or with a system: `Schedule::new` refuses a system
+/// id in this range.
+impl SystemId {
+    pub const RESERVED: u16 = 0xFFF0;
+    /// Hazard draws by thinning (ADR 0241).
+    pub const HAZARD: SystemId = SystemId(0xFFF0);
+    /// Bootstrap resamples of effect estimates.
+    pub const BOOTSTRAP: SystemId = SystemId(0xFFF1);
+    /// Sampled coalition orders for Shapley attribution.
+    pub const PERMUTATIONS: SystemId = SystemId(0xFFF2);
+    /// Ensemble member parameter draws (ADR 0322).
+    pub const PARAM_DRAW: SystemId = SystemId(0xFFF3);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cadence {
     Monthly,
@@ -56,6 +71,10 @@ impl<W> Schedule<W> {
         let mut ids: Vec<SystemId> = systems.iter().map(|s| s.id).collect();
         ids.sort();
         assert!(ids.windows(2).all(|w| w[0] != w[1]), "duplicate system IDs");
+        assert!(
+            ids.iter().all(|id| id.0 < SystemId::RESERVED),
+            "a system ID is in the reserved stream range"
+        );
         Self { systems }
     }
 
@@ -82,6 +101,18 @@ impl<W> Schedule<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[should_panic(expected = "reserved stream range")]
+    fn a_system_cannot_take_a_reserved_stream_id() {
+        fn noop(_: &mut (), _: &Ctx) {}
+        Schedule::new(vec![SystemDef {
+            id: SystemId::HAZARD,
+            name: "x",
+            cadence: Cadence::Monthly,
+            run: noop,
+        }]);
+    }
 
     #[test]
     fn cadences() {

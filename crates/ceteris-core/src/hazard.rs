@@ -14,10 +14,9 @@ pub struct HazardId(pub u16);
 /// Completion of a commitment (ADR 0241 D2).
 pub const COMMITMENT_COMPLETION: HazardId = HazardId(1);
 
-const STREAM: SystemId = SystemId(0xFFF0);
-
 pub fn draw(seed: Seed, tick: u32, hazard: HazardId, cell: EntityId) -> f64 {
-    seed.stream(tick, STREAM, Kind(hazard.0), cell).uniform()
+    seed.stream(tick, SystemId::HAZARD, Kind(hazard.0), cell)
+        .uniform()
 }
 
 pub fn fires(seed: Seed, tick: u32, hazard: HazardId, cell: EntityId, rate: f64) -> bool {

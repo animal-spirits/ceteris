@@ -1,6 +1,6 @@
 //! Member draws of an ensemble (ADR 0322, `specs/workbench/SPEC.md`, Ensembles and common
 //! random numbers). Member k draws each uncertain parameter from its register prior with a
-//! stream keyed by (seed k, `PARAM_DRAW`, parameter id), so a draw depends on nothing but k
+//! stream keyed by (seed k, `SystemId::PARAM_DRAW`, parameter id), so a draw depends on nothing but k
 //! and the parameter: a branch and its baseline with the same k share it, and adding a
 //! parameter to the table moves no other draw. The draws come out as tick-0 `Param` edits, so
 //! they are in the log.
@@ -10,8 +10,6 @@ use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
 
 use crate::scenario::{Edit, EditKind, EditOp, EditSource};
-
-const PARAM_DRAW: SystemId = SystemId(0xFFF3);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Prior {
@@ -68,7 +66,7 @@ pub fn member_edits(seed: Seed, priors: &[ParamPrior]) -> Vec<Edit> {
         .iter()
         .map(|p| {
             let u = seed
-                .stream(0, PARAM_DRAW, Kind(0), EntityId(p.id))
+                .stream(0, SystemId::PARAM_DRAW, Kind(0), EntityId(p.id))
                 .uniform();
             Edit {
                 tick: 0,
