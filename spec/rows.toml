@@ -3240,3 +3240,38 @@ sections = "17.2"
 rows = "0669"
 topic = "[System 231 is the exchange-rate rule (`fx`), as built; ADR 0383's retirement of 231 is lifted because no system drew or hashed under it before the rule (#1241)](../rfcs/0471-system-231-is-the-exchange-rate-rule.md)"
 sections = "9"
+
+[[entry]]
+rows = "0670"
+topic = "[Observed currency-union entries and dollarizations are replay events of the policy family, read from the dated rows of `econ_currencies`; a default run has none (#952)](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0671"
+topic = "[A table row is a union entry when another pack country used its code before; a code change by every user at once is a relabel with no event; any other change is refused](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0672"
+topic = "[The entry edit: `Policy` edit `currency_union.<country>.<host>` with value 1, source replay, at the tick boundary; refused without the currencies layer](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0673"
+topic = "[Balances convert at the model's cross rate e_X / e_U at the entry tick, as every entrant converted at the prevailing rate](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0674"
+topic = "[At entry the country's accounts move to the host currency, rounded to the minor unit with the residual on its mint; a currency with no country left hands over its financier and reserve and is retired in place](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0675"
+topic = "[The entrant reads the union's pi^e; the areas' last indices and the union's money anchor are re-taken on the new membership at entry](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0676"
+topic = "[A currency's bank is fixed when the layer opens and kept at entry; the entrant's bank leaves policy](../rfcs/0472-currency-union-entries-as-replay-events.md)"
+sections = "9.2, 14.2"

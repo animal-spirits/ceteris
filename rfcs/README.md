@@ -457,6 +457,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0469 | [Section 4.4 and the population SPEC record the population schedule as built](0469-population-schedule-as-built.md) | accepted | ADR 0665, ADR 0666 |
 | 0470 | [S12 nests V1 through the consumption rule](0470-s12-nests-through-consumption.md) | accepted | ADR 0667, ADR 0668 |
 | 0471 | [System 231 is the exchange-rate rule](0471-system-231-is-the-exchange-rate-rule.md) | accepted | ADR 0669 |
+| 0472 | [Currency-union entries and dollarizations as replay events](0472-currency-union-entries-as-replay-events.md) | accepted | ADR 0670, ADR 0671, ADR 0672, ADR 0673, ADR 0674, ADR 0675, ADR 0676 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |
