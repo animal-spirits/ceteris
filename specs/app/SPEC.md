@@ -138,7 +138,9 @@ criteria pass and the effect tables of `specs/workbench/SPEC.md` exist.
 | W7 State names (0143) | Countries and states labelled with the English short name of the 2000 state; no names by date until P6 | every state id has a non-empty short name |
 
 W5 (lenses, 0155) and W6 (keyboard, query bar and exports, 0188, 0197) belong to the lab-UI track
-after the gate.
+after the gate, with the additions of the S3 player study (ADR 0657): nested tooltips (0658), the
+goods balance view (0659), the first divergence in a comparison (0660) and the edit preview
+(0661).
 
 Files (RFC 0388; ADR 0211: the scenario file is the save):
 
