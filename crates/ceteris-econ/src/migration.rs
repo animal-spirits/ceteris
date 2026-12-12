@@ -219,7 +219,14 @@ impl Migration {
     /// One monthly step: updates `V` from `wage`, draws every origin cell's flows from the
     /// pre-tick counts, rations cross-border applications per destination country, and moves
     /// the admitted and irregular. Persons only change province: the total is conserved.
-    pub fn step(&mut self, cohorts: &mut Cohorts, wage: &[f64], country: &[usize], tick: u32) {
+    /// Returns each province's arrivals less departures, counted from the moves.
+    pub fn step(
+        &mut self,
+        cohorts: &mut Cohorts,
+        wage: &[f64],
+        country: &[usize],
+        tick: u32,
+    ) -> Vec<i64> {
         let n = self.v.len();
         let nc = self.accounts.len();
         let month = u64::from(tick % 12);
@@ -280,7 +287,11 @@ impl Migration {
         }
         let n_cells = cohorts.counts().len();
         let mut next = cohorts.counts().to_vec();
+        let mut net = vec![0i64; n];
         for (o, c, d, k) in moves {
+            let persons = i64::try_from(k).expect("movers fit i64");
+            net[o] -= persons;
+            net[d] += persons;
             let from = &mut next[o * CELLS + c];
             *from = from
                 .checked_sub(k)
@@ -289,6 +300,7 @@ impl Migration {
         }
         debug_assert_eq!(next.len(), n_cells);
         cohorts.replace_counts(next);
+        net
     }
 
     pub fn encode(&self, e: &mut Encoder) {

@@ -73,6 +73,16 @@ impl Cohorts {
         self.n.iter().sum()
     }
 
+    /// Persons per province.
+    pub fn province_totals(&self) -> Vec<u64> {
+        self.n
+            .as_chunks::<CELLS>()
+            .0
+            .iter()
+            .map(|n| n.iter().sum())
+            .collect()
+    }
+
     /// Whether `tick` (the cohort tick count, never a date: ADR 0241) is an ageing tick.
     pub fn is_ageing_tick(tick: u32) -> bool {
         tick.is_multiple_of(AGEING_PERIOD)
@@ -276,23 +286,36 @@ impl Fertility {
 }
 
 /// Persons born and dead in a step.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Flows {
-    pub births: u64,
-    pub deaths: u64,
+    /// Per province; empty while fertility is off.
+    pub births: Vec<u64>,
+    /// Per province; empty while mortality is off.
+    pub deaths: Vec<u64>,
+}
+
+impl Flows {
+    pub fn total_births(&self) -> u64 {
+        self.births.iter().sum()
+    }
+
+    pub fn total_deaths(&self) -> u64 {
+        self.deaths.iter().sum()
+    }
 }
 
 impl Cohorts {
-    /// One month of mortality: deaths per (province, band) apportioned over sex and education.
-    pub fn die(&mut self, brass: &Brass) -> u64 {
+    /// One month of mortality: deaths per (province, band) apportioned over sex and education;
+    /// returns the deaths per province.
+    pub fn die(&mut self, brass: &Brass) -> Vec<u64> {
         self.die_with(brass, None)
     }
 
     /// As [`Cohorts::die`] plus an additive monthly death probability per (province, band),
     /// `extra[p * N_AGE + a]`, on every sex and education cell (disease excess, B2).
-    pub fn die_with(&mut self, brass: &Brass, extra: Option<&[f64]>) -> u64 {
+    pub fn die_with(&mut self, brass: &Brass, extra: Option<&[f64]>) -> Vec<u64> {
         let q = brass.table();
-        let mut deaths = 0;
+        let mut deaths = vec![0; self.n_provinces()];
         for (p, n) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().enumerate() {
             for a in 0..N_AGE {
                 let base = a * N_SEX * N_EDU;
@@ -302,7 +325,7 @@ impl Cohorts {
                 let cap: [u64; N_SEX * N_EDU] = core::array::from_fn(|k| n[base + k]);
                 for (k, d) in hamilton(&exact, &cap).into_iter().enumerate() {
                     n[base + k] -= d;
-                    deaths += d;
+                    deaths[p] += d;
                 }
             }
         }
@@ -310,9 +333,10 @@ impl Cohorts {
     }
 
     /// One month of births: per province, mothers by education and band give the exact
-    /// expectation, rounded once and split by sex; newborns enter band 0, education 0.
-    pub fn bear(&mut self, fert: &Fertility) -> u64 {
-        let mut births = 0;
+    /// expectation, rounded once and split by sex; newborns enter band 0, education 0. Returns
+    /// the births per province.
+    pub fn bear(&mut self, fert: &Fertility) -> Vec<u64> {
+        let mut births = vec![0; self.n_provinces()];
         for (p, n) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().enumerate() {
             let mut exact = 0.0;
             for e in 0..N_EDU {
@@ -330,7 +354,7 @@ impl Cohorts {
             for (s, b) in split.into_iter().enumerate() {
                 n[cell(0, s, 0)] += b;
             }
-            births += total;
+            births[p] = total;
         }
         births
     }
@@ -439,8 +463,11 @@ impl Demography {
         let deaths = self
             .mortality
             .as_ref()
-            .map_or(0, |b| cohorts.die_with(b, extra));
-        let births = self.fertility.as_ref().map_or(0, |f| cohorts.bear(f));
+            .map_or_else(Vec::new, |b| cohorts.die_with(b, extra));
+        let births = self
+            .fertility
+            .as_ref()
+            .map_or_else(Vec::new, |f| cohorts.bear(f));
         Flows { births, deaths }
     }
 }
@@ -870,7 +897,7 @@ mod tests {
         let mut pop = c.total();
         for t in 0..240 {
             let f = d.step(&mut c, t);
-            pop = pop + f.births - f.deaths;
+            pop = pop + f.total_births() - f.total_deaths();
             assert_eq!(c.total(), pop);
         }
         assert!(c.total() != filled(5, 4).total());
@@ -916,7 +943,7 @@ mod tests {
             for t in 0..years * 12 {
                 let f = d.step(&mut a, t);
                 d.step(&mut b, t);
-                pop = pop + f.births - f.deaths;
+                pop = pop + f.total_births() - f.total_deaths();
             }
             prop_assert_eq!(a.total(), pop);
             prop_assert_eq!(a, b);

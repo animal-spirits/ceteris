@@ -991,9 +991,10 @@ pub struct EconWorld<T: Real = f64> {
     /// made. While `Some`, the snapshot carries every country's within-category weights in a
     /// tagged section after the currencies one.
     demand_base: Option<Option<Vec<PiglWeights>>>,
-    /// Persons the last demography step created or lost beyond births less deaths; zero
-    /// unless conservation broke. Not state.
-    pub(crate) pop_drift: i64,
+    /// The first province whose head count the last demography or migration step changed by
+    /// other than its births less deaths plus arrivals less departures, with the excess; `None`
+    /// while conservation holds. Not state.
+    pub(crate) pop_drift: Option<(usize, i64)>,
     /// Not state: see [`Scratch`].
     pub scratch: Scratch<T>,
 }
@@ -2460,7 +2461,7 @@ impl EconWorld {
             currencies: None,
             disease: None,
             demand_base: None,
-            pop_drift: 0,
+            pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
             ledger,
             balance_t: None,
@@ -3922,11 +3923,11 @@ impl State for EconWorld {
         let (inp, lay) = (&*self.inputs, &*self.layout);
         let fail = |invariant, detail| Err(Violation::new(tick, invariant, detail));
 
-        if self.pop_drift != 0 {
-            return fail(
-                "cohort conservation",
-                format!("{} persons beyond births less deaths", self.pop_drift),
+        if let Some((p, excess)) = self.pop_drift {
+            let detail = format!(
+                "province {p}: {excess} persons beyond births less deaths and net migration"
             );
+            return fail("cohort conservation", detail);
         }
 
         // pops and enterprises are fixed tables; their populations live in the immutable
@@ -4455,7 +4456,7 @@ impl State for EconWorld {
             currencies,
             disease,
             demand_base: None,
-            pop_drift: 0,
+            pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };
         let same_tariff = tariff
@@ -6957,7 +6958,7 @@ mod tests {
         let fresh = world();
         fresh.end_tick(0).unwrap();
         let mut w = fresh.clone();
-        w.pop_drift = 1;
+        w.pop_drift = Some((0, 1));
         assert_eq!(w.end_tick(0).unwrap_err().invariant, "cohort conservation");
         let mut w = fresh.clone();
         w.scratch.income_paid[0] += 1;
