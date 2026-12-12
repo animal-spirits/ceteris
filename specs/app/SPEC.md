@@ -162,8 +162,9 @@ Files (RFC 0388; ADR 0211: the scenario file is the save):
 - **Settings** (RFC 0389, ADRs 0457 to 0459). `settings.toml` in the platform's config folder,
   read at start and written whole on each change; keys this build does not know are kept, and a
   bad value is named in the banner with its default used. Keys: `ui_scale`, `last_scenario`,
-  and `high_contrast`, `reduced_motion` and `reduced_transparency` (ADR 0481; absent follows
-  the OS). At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the
+  `kept_caches` (engines whose branch caches the user kept, not offered for deletion again;
+  `specs/workbench/SPEC.md`, #796), and `high_contrast`, `reduced_motion` and
+  `reduced_transparency` (ADR 0481; absent follows the OS). At start the app opens `CETERIS_SCENARIO`, else unsaved work a crash left, else the
   last scenario, else a new one. Never in a hash.
 
 ## Pedia view (ADR 0158; `specs/release/SPEC.md`, Pedia; #229)
@@ -186,7 +187,7 @@ pedia build does (a dangling term link). Module `pedia`.
 |---|---|---|
 | Read-only view | Views through the ring carry the same state hash as a headless run at every tick | `tests/sim_hash.rs` (fixture world, 24 ticks) |
 | Run-ahead neutrality | Ring sizes 1 and 4 give the same hash at every tick (0208) | `tests/sim_hash.rs` |
-| Picking | The id under a pixel is the feature whose triangle covers it | `tests/picking.rs`, offscreen |
+| Picking | The id under a pixel is the feature whose triangle covers it | `tests/offscreen.rs` |
 | Culling | Every triangle with a vertex on screen is in a drawn chunk; chunks keep every triangle | `chunks.rs` unit tests |
 | County level of detail | Counties pick only past the threshold, or with county fill or borders on | `tests/offscreen.rs` |
 | Pedia | Every term in `ui/` and in the terms file has a bundled page; every bundled page names its source and the commit | `pedia.rs` unit tests |
