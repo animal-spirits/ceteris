@@ -262,7 +262,8 @@ impl Currencies {
     /// Country `country` enters the currency of `host` (RFC 0472, ADRs 0673, 0674, 0676):
     /// every account `owner` gives the country converts onto the host's currency U. A currency X
     /// left with no country hands its financier's balance to U's financier, its reserves to U's
-    /// reserve account, and retires; one that carries on keeps its bank unless the entrant was
+    /// reserve account (to U's financier when U is the numeraire, which holds no reserves of its
+    /// own), and retires; one that carries on keeps its bank unless the entrant was
     /// it, when its next country by index takes it. Returns X and whether it retired. The caller
     /// checks that the two currencies differ and that the numeraire does not retire.
     pub fn enter(
@@ -300,7 +301,12 @@ impl Currencies {
                 let got = self.convert_wide(x, u, q);
                 move_wide(ledger, MINT, self.mint[u], self.financier[u], got);
                 let r = ledger.money_wide(self.reserve[x]);
-                move_wide(ledger, RESERVES, self.reserve[x], self.reserve[u], r);
+                let into = if u as u32 == self.numeraire {
+                    self.financier[u]
+                } else {
+                    self.reserve[u]
+                };
+                move_wide(ledger, RESERVES, self.reserve[x], into, r);
                 debug_assert_eq!(ledger.money_wide(self.mint[x]), 0);
                 self.retired[x] = true;
                 self.expected_inflation[x] = 0.0;

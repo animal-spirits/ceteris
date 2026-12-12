@@ -1258,7 +1258,7 @@ mod tests {
     }
 
     /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the
-    /// run holds the 2000 map; on, the entry lands at its month.
+    /// run holds the 2000 map; on, the entry lands at its month counted from the map's date.
     #[test]
     fn replay_off_applies_no_union_entry() {
         use ceteris_run::CurrencyPeriod;
@@ -1282,9 +1282,9 @@ mod tests {
             ],
         });
         for sel in [ReplaySel::Off, ReplaySel::Shocks] {
-            assert_eq!(inputs.union_entry_edits(sel, 2000).unwrap(), vec![]);
+            assert_eq!(inputs.union_entry_edits(sel).unwrap(), vec![]);
         }
-        let on = inputs.union_entry_edits(ReplaySel::Policy, 2000).unwrap();
+        let on = inputs.union_entry_edits(ReplaySel::Policy).unwrap();
         assert_eq!(
             on,
             vec![edit(
@@ -1295,11 +1295,7 @@ mod tests {
                 1.0
             )]
         );
-        assert_eq!(inputs.union_entry_edits(ReplaySel::All, 2000).unwrap(), on);
-        assert_eq!(
-            inputs.union_entry_edits(ReplaySel::Policy, 2001).unwrap(),
-            vec![]
-        );
+        assert_eq!(inputs.union_entry_edits(ReplaySel::All).unwrap(), on);
         let run = |log: &[Edit]| {
             let mut sw = vec![edit(
                 0,

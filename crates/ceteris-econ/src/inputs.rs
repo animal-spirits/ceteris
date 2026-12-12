@@ -336,15 +336,16 @@ pub struct EconInputs {
 }
 
 impl EconInputs {
-    /// The currency-union entries replay emits for a run from `start_year` (ADR 0670): none with
-    /// the policy family off or without the currency table.
+    /// The currency-union entries replay emits (ADR 0670), ticked from the date the currency
+    /// map is taken on: none with the policy family off or without the currency table.
     pub fn union_entry_edits(
         &self,
         sel: ceteris_run::ReplaySel,
-        start_year: u32,
     ) -> Result<Vec<ceteris_run::Edit>, ceteris_run::ReplayError> {
         match &self.currencies {
-            Some(map) => ceteris_run::union_entry_edits(sel, start_year, &map.periods),
+            Some(map) => {
+                ceteris_run::union_entry_edits(sel, crate::pack::CURRENCY_DATE, &map.periods)
+            }
             None => Ok(Vec::new()),
         }
     }

@@ -204,19 +204,28 @@ pub fn currency_changes(
 }
 
 /// The union entries of the currency table as replay edits of the policy family (RFC 0472,
-/// ADRs 0670 to 0672): `currency_union.<country>.<host>` with value 1 at each entry's month,
-/// for the changes after the start year's first day; none unless replay's policy family is on.
-/// Entries before `start_year` are dropped, as tape rows are.
+/// ADRs 0670 to 0672): `currency_union.<country>.<host>` with value 1 for each change after
+/// `since`, the date the run's currency map is taken on, at its month counted from `since`'s;
+/// none unless replay's policy family is on. Ticks count from the pack's t0, never from the
+/// scenario's start-year label, which is not in the run hash (workbench SPEC, Calendar-blind).
 pub fn union_entry_edits(
     sel: ReplaySel,
-    start_year: u32,
+    since: &str,
     periods: &[Vec<CurrencyPeriod>],
 ) -> Result<Vec<Edit>, ReplayError> {
     if !matches!(sel, ReplaySel::Policy | ReplaySel::All) {
         return Ok(Vec::new());
     }
+    let month = |date: &str| {
+        let mut parts = date.split('-').map(|p| p.parse::<u32>().ok());
+        match (parts.next().flatten(), parts.next().flatten()) {
+            (Some(y), Some(m)) if (1..=12).contains(&m) => Some(y * 12 + m - 1),
+            _ => None,
+        }
+    };
+    let t0 = month(since).ok_or_else(|| ReplayError::Read(format!("bad map date {since}")))?;
     let mut edits = Vec::new();
-    for change in currency_changes(periods, &format!("{start_year:04}-01-01"))? {
+    for change in currency_changes(periods, since)? {
         let CurrencyChange::Entry {
             date,
             country,
@@ -225,20 +234,15 @@ pub fn union_entry_edits(
         else {
             continue;
         };
-        let month = |s: Option<&str>| s.and_then(|s| s.parse::<u32>().ok());
-        let mut parts = date.split('-');
-        let (Some(year), Some(m)) = (month(parts.next()), month(parts.next())) else {
+        let Some(at) = month(&date) else {
             return Err(ReplayError::Currency {
                 country,
                 date,
                 why: "date is YYYY-MM-DD".into(),
             });
         };
-        let Some(tick) = year.checked_sub(start_year).map(|y| y * 12 + m - 1) else {
-            continue;
-        };
         edits.push(Edit {
-            tick,
+            tick: at - t0,
             source: EditSource::Replay,
             god: false,
             kind: EditKind::Policy,
