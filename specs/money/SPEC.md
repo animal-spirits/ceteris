@@ -244,7 +244,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
-| Government account | only fiscal flows move it; minus its balance is the debt | exact | 240 (`budget`); `end_tick_catches_planted_accounting_violations` |
+| Government account | only fiscal flows move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
