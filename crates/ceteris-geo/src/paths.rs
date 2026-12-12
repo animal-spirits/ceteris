@@ -6,16 +6,70 @@ use std::collections::{BTreeMap, BinaryHeap};
 
 use rayon::prelude::*;
 
-use crate::graph::TransportGraph;
+use crate::graph::{Mode, NO_ZONE, TransportGraph};
 
-/// Least cost per tonne from one source to every node, and the hours along that path.
+/// Least cost per tonne from one source to every node, the hours along that path, and the edge
+/// by which the path enters each node ([`NO_EDGE`] at the source and unreached nodes).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tree {
     pub cost: Vec<f64>,
     pub hours: Vec<f64>,
+    pub pred: Vec<u32>,
 }
 
+/// The predecessor of a node with no entering edge.
+pub const NO_EDGE: u32 = u32::MAX;
+
 impl Tree {
+    /// The edges of the path from the source to `target`, from the target back (ADR 0655).
+    pub fn path_edges<'a>(
+        &'a self,
+        g: &'a TransportGraph,
+        target: u32,
+    ) -> impl Iterator<Item = u32> + 'a {
+        let mut v = target;
+        std::iter::from_fn(move || {
+            let e = self.pred[v as usize];
+            (e != NO_EDGE).then(|| {
+                let (a, b) = (g.edge_a[e as usize], g.edge_b[e as usize]);
+                v = if a == v { b } else { a };
+                e
+            })
+        })
+    }
+
+    /// The kilometres of the sea and canal edges on the path to `target` by sea zone, in order
+    /// of first appearance from the target back, into `out` (cleared first): an edge goes to the
+    /// zones of its ends that have one, split equally between two (ADR 0654). Needs a graph with
+    /// zones; every sea or canal edge has a zoned end (the pack's sea nodes all have one).
+    pub fn sea_zone_km(&self, g: &TransportGraph, target: u32, out: &mut Vec<(u32, f64)>) {
+        assert_eq!(g.sea_zone.len(), g.nodes(), "a graph without sea zones");
+        out.clear();
+        let mut add = |z: u32, km: f64| match out.iter_mut().find(|(y, _)| *y == z) {
+            Some((_, sum)) => *sum += km,
+            None => out.push((z, km)),
+        };
+        for e in self.path_edges(g, target) {
+            let e = e as usize;
+            if !matches!(g.mode[e], Mode::Sea | Mode::Canal) {
+                continue;
+            }
+            let km = g.length_km[e];
+            match (
+                g.sea_zone[g.edge_a[e] as usize],
+                g.sea_zone[g.edge_b[e] as usize],
+            ) {
+                (NO_ZONE, NO_ZONE) => panic!("sea edge {e} has no zoned end"),
+                (z, NO_ZONE) | (NO_ZONE, z) => add(z, km),
+                (a, b) if a == b => add(a, km),
+                (a, b) => {
+                    add(a, 0.5 * km);
+                    add(b, 0.5 * km);
+                }
+            }
+        }
+    }
+
     /// Costs then hours for the first `provinces` nodes as little-endian `f32`: the map's wire format.
     pub fn province_bytes(&self, provinces: usize) -> Vec<u8> {
         let values = self.cost[..provinces]
@@ -44,6 +98,7 @@ pub fn shortest_by(g: &TransportGraph, source: u32, kappa: f64) -> Tree {
     let mut key = vec![f64::INFINITY; n];
     let mut cost = vec![f64::INFINITY; n];
     let mut hours = vec![f64::INFINITY; n];
+    let mut pred = vec![NO_EDGE; n];
     let mut done = vec![false; n];
     let mut heap = BinaryHeap::new();
     key[source as usize] = 0.0;
@@ -67,11 +122,12 @@ pub fn shortest_by(g: &TransportGraph, source: u32, kappa: f64) -> Tree {
                 key[v as usize] = k;
                 cost[v as usize] = cu + ce;
                 hours[v as usize] = hu + he;
+                pred[v as usize] = e;
                 heap.push(Reverse((k.to_bits(), v)));
             }
         }
     }
-    Tree { cost, hours }
+    Tree { cost, hours, pred }
 }
 
 /// Province-to-all trees keyed by source node, dropped when the graph version moves.
@@ -235,6 +291,24 @@ mod tests {
         let ship = shortest_by(&g, 0, heavy);
         assert_eq!((ship.cost[1], ship.hours[1]), sea);
         assert_eq!(shortest(&g, 0), ship);
+        assert_eq!(fly.path_edges(&g, 1).collect::<Vec<_>>(), [3, 2, 1]);
+        assert_eq!(ship.path_edges(&g, 1).collect::<Vec<_>>(), [6, 5, 4]);
+        assert_eq!(ship.path_edges(&g, 0).count(), 0);
+    }
+
+    #[test]
+    fn sea_kilometres_go_to_the_zones_of_the_edge_ends() {
+        let mut g = three_modes();
+        // ports 4 and 5 sit in zones 7 and 9; the rest is land
+        g.sea_zone = vec![NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, 7, 9];
+        let mut out = Vec::new();
+        shortest(&g, 0).sea_zone_km(&g, 1, &mut out);
+        assert_eq!(out, [(7, 2500.0), (9, 2500.0)]);
+        shortest_by(&g, 0, 0.01 / (24.0 * 2e-5)).sea_zone_km(&g, 1, &mut out);
+        assert!(out.is_empty());
+        g.sea_zone[5] = 7;
+        shortest(&g, 0).sea_zone_km(&g, 1, &mut out);
+        assert_eq!(out, [(7, 5000.0)]);
     }
 
     proptest! {
@@ -287,6 +361,11 @@ mod tests {
                 for (v, &y) in row.iter().enumerate() {
                     let x = t.cost[v] + kappa * t.hours[v];
                     prop_assert!(x == y || (x - y).abs() <= 1e-9 * y, "{s}->{v}: {x} vs {y}");
+                    // the predecessor edges are the path the tree priced, summed in its order
+                    let mut path: Vec<u32> = t.path_edges(&g, v as u32).collect();
+                    path.reverse();
+                    let c = path.iter().fold(0.0, |c, &e| c + g.cost[e as usize]);
+                    prop_assert!(!y.is_finite() || c.to_bits() == t.cost[v].to_bits(), "{s}->{v}: {c}");
                 }
             }
         }

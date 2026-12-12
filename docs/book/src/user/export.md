@@ -26,8 +26,11 @@ reference equilibrium's, one row per outcome, horizon and month (`last_tick`, `t
 `explain` without `--reference` removes a `reference_comparison.arrow` an earlier run left in
 the directory, so the file is always the current run's.
 The schema also declares the synthetic observables of ADR 0087 (`night_lights`, `no2`,
-`built_up`, `shipping_density`, `flaring`, `greenness`: branch, member, tick, province, value);
-no verb writes them until their operators are fitted. There is no Parquet writer in 1.0.
+`built_up`, `flaring`, `greenness`: branch, member, tick, province, value); no verb writes them
+until their operators are fitted. `shipping_density` is keyed by sea zone instead (branch,
+member, tick, zone, value; the zone indexes the pack's `sea_zones.arrow`): `ensemble` writes the
+tonne-km on each zone's sea and canal edges over the 12 ticks ending at the horizon, the
+operator's input (ADR 0654), when the network comes from a pack. There is no Parquet writer in 1.0.
 
 The files are Arrow streams, so use the stream readers. In Polars:
 

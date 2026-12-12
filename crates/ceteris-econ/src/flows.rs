@@ -8,9 +8,14 @@
 //! countries of the two gateways of the crossing. Home purchases are valued at the
 //! province's own price. A province's absorption is everything it buys, at origin prices: home
 //! purchases, domestic pairs and imports, its payment net of tariff.
+//!
+//! Where the network has sea paths, the window also sums the tonne-km on each sea zone (ADR
+//! 0654): a crossing's units times the good's tonnes per unit, times the kilometres of the
+//! crossing's sea and canal edges in that zone.
 
 use ceteris_core::real::Real;
-use ceteris_trade::{Kernel, Sourced};
+use ceteris_trade::{Kernel, SeaPaths, Sourced};
+use rayon::prelude::*;
 
 /// Ticks averaged by the export.
 pub const WINDOW: usize = 12;
@@ -115,6 +120,10 @@ pub struct FlowWindow {
     n_goods: usize,
     /// Per tick, the flows of each traded good.
     slots: Vec<Vec<GoodFlows>>,
+    /// Per tick, the tonne-km per sea zone; empty while nothing is recorded on sea paths.
+    sea: Vec<Vec<f64>>,
+    /// Each crossing's tonnes in the tick, summed over goods: room for [`Self::record_sea`].
+    tonnes: Vec<f64>,
     /// Slot of the current tick.
     head: usize,
     ticks: usize,
@@ -129,6 +138,8 @@ impl FlowWindow {
             n_provinces,
             n_goods,
             slots: vec![slot; WINDOW],
+            sea: vec![Vec::new(); WINDOW],
+            tonnes: Vec::new(),
             head: WINDOW - 1,
             ticks: 0,
         }
@@ -149,6 +160,7 @@ impl FlowWindow {
     pub fn advance(&mut self) {
         self.head = (self.head + 1) % WINDOW;
         self.slots[self.head].iter_mut().for_each(GoodFlows::clear);
+        self.sea[self.head].clear();
         self.ticks = (self.ticks + 1).min(WINDOW);
     }
 
@@ -169,6 +181,69 @@ impl FlowWindow {
         r: &Sourced<T>,
     ) {
         self.current()[g].record(kernel, province_country, gateway_country, g, price, r);
+    }
+
+    /// Records this tick's tonne-km per sea zone (ADR 0654) from every traded good's dispatch:
+    /// `on_bulk[g]` says whether traded good g's legs are the bulk ones, whose zones are
+    /// `paths.bulk`, and `weight[g]` is its tonnes per unit. A crossing's tonnes are summed over
+    /// goods in order, then each zone's over its crossings in order, one task per crossing and
+    /// per zone. The crossings are the kernel's entries in order, which the kernel checks.
+    pub fn record_sea<T: Real + Sync>(
+        &mut self,
+        paths: &SeaPaths,
+        on_bulk: &[bool],
+        weight: &[f64],
+        sourced: &[Sourced<T>],
+    ) {
+        if self.n_countries == 0 {
+            return;
+        }
+        let sea = &mut self.sea[self.head];
+        sea.clear();
+        sea.resize(paths.base.zones(), 0.0);
+        for (bulk, zones) in [(false, Some(&paths.base)), (true, paths.bulk.as_ref())] {
+            let Some(zones) = zones else { continue };
+            let goods: Vec<usize> = (0..sourced.len()).filter(|&g| on_bulk[g] == bulk).collect();
+            if goods.is_empty() {
+                continue;
+            }
+            for &g in &goods {
+                assert_eq!(
+                    sourced[g].crossing_units.len(),
+                    zones.crossings as usize,
+                    "good {g}: sea paths"
+                );
+            }
+            self.tonnes.clear();
+            self.tonnes.resize(zones.crossings as usize, 0.0);
+            self.tonnes.par_iter_mut().enumerate().for_each(|(i, t)| {
+                for &g in &goods {
+                    *t += sourced[g].crossing_units[i].value() * weight[g];
+                }
+            });
+            let tonnes = &self.tonnes;
+            sea.par_iter_mut().enumerate().for_each(|(z, s)| {
+                for (i, km) in zones.of(z) {
+                    *s += tonnes[i as usize] * km;
+                }
+            });
+        }
+    }
+
+    /// Tonne-km per sea zone over the recorded ticks, summed from the oldest to the newest;
+    /// empty where nothing was recorded on sea paths.
+    pub fn sea_tonne_km(&self) -> Vec<f64> {
+        let mut out: Vec<f64> = Vec::new();
+        for back in (0..self.ticks).rev() {
+            let tick = &self.sea[(self.head + WINDOW - back) % WINDOW];
+            if out.len() < tick.len() {
+                out.resize(tick.len(), 0.0);
+            }
+            for (sum, y) in out.iter_mut().zip(tick) {
+                *sum += y;
+            }
+        }
+        out
     }
 
     /// Means over the recorded ticks, summed from the oldest to the newest.
