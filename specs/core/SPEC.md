@@ -59,7 +59,7 @@ Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(
 (invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`.
 A snapshot is also taken at tick 0. Systems run singly, in schedule order; an overlap is paired
 by hand, with its reads and writes listed in its module SPEC and a test that the overlapped result
-equals the serial one (19.4, RFC 0468).
+equals the serial one (19.4, ADR 0663).
 
 ## Ledger (Section 4.6)
 

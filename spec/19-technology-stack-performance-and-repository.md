@@ -7,7 +7,7 @@ A Rust core gives deterministic, parallel speed; Rust crates also own the data p
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Simulation core | Rust, plain structure-of-arrays, rayon for parallelism | Determinism control, speed, memory safety for a long-lived codebase |
-| Graphs | In-house compressed sparse row graph and binary-heap Dijkstra in `ceteris-geo`, ties broken by node id, plus a least-cost-path cache (RFC 0468) | Deterministic paths with no dependency; transport costs recomputed only when edges change |
+| Graphs | In-house compressed sparse row graph and binary-heap Dijkstra in `ceteris-geo`, ties broken by node id, plus a least-cost-path cache (ADR 0664) | Deterministic paths with no dependency; transport costs recomputed only when edges change |
 | GPU fallback | wgpu compute on Metal | Only if the trade solver misses its CPU budget |
 | App shell | One native Rust process: winit window, Slint panels, the economy on a sim thread publishing views through a run-ahead ring (ADRs 0088, 0208) | One native app on macOS and Linux (x86_64 and aarch64), no server; Windows runs only the cross-platform golden test (ADR 0380) |
 | Map UI | wgpu globe drawn into a texture shown in Slint: fills coloured from a per-feature texture, borders from an id target, labels as Slint text (ADRs 0010, 0088, 0244); globe only, with Equal Earth for flat exports (ADR 0250) 120 fps on the owner's Mac (frame p50 8.33 ms); a full province recolour uploads in 0.06 ms |
@@ -85,7 +85,7 @@ These are binding rules for the coding agent: the speed comes from layout and al
 - Goods that share a kernel (theta class and kappa group, in good order) are stored for batched kernels in goods-innermost blocks of B = 4 or 8 goods, `[row][B]`, padded and aligned; ensemble lanes sit outside the block, `[row][lane][B]`. Each good keeps its scalar summation order (ADR 0330).
 - Ledger balances in fixed-point `i64`; prices and quantities in `f64`; kernel values in `f32` where the spec allows.
 - Economic kernels are generic over a Real trait implemented by f64 and by forward-mode dual numbers (ADR 0096). Release builds instantiate f64 only, so derivatives cost nothing outside calibration.
-- Ensemble members run as lone worlds; the lane layouts above serve `EconLanes`, a tested API with no run path (RFC 0468).
+- Ensemble members run as lone worlds; the lane layouts above serve `EconLanes`, a tested API with no run path (ADR 0662).
 
 **State tables**
 
@@ -125,7 +125,7 @@ These are binding rules for the coding agent: the speed comes from layout and al
 - M-series chips mix performance and efficiency cores, so equal static chunks leave fast cores idle. Split work into many small chunks with fixed boundaries independent of thread count, let rayon work-steal, write results to fixed slots, and reduce in fixed order: scheduling varies, results do not.
 - Per-province systems receive disjoint mutable slices of the ledger (the province's pops, enterprises and market) and a journal block each; blocks are appended in province order. Float tallies that cross provinces (goods created and destroyed per good) sum per province and add in province order (ADR 0328, ADR 0329).
 - Country-local systems (fiscal, politics, labour) run one task per country, sorted largest first for load balance.
-- Systems run singly, in schedule order. An overlap is paired by hand: its module SPEC lists what it reads and writes and why nothing between start and join touches them, and a test shows the overlapped result equals the serial one (the E3 price refresh begun at T1, RFC 0287). A declared-set dependency graph comes by RFC with the second overlap (RFC 0468).
+- Systems run singly, in schedule order. An overlap is paired by hand: its module SPEC lists what it reads and writes and why nothing between start and join touches them, and a test shows the overlapped result equals the serial one (the E3 price refresh begun at T1, RFC 0287). A declared-set dependency graph comes by RFC with the second overlap (ADR 0663).
 - Scatter accumulators whose fixed order blocks a decomposition (first the T2b dispatch accumulators) sum through an in-house exact accumulator (pure Rust, no FMA, one rounding at the end), so any order of adds gives the same correctly rounded sum; adopting it moves goldens once (ADR 0298).
 - Snapshots, metrics and UI extraction run on a background thread from the frozen buffer, overlapping the next tick.
 - macOS cannot pin threads to cores; use quality-of-service classes instead: user-interactive for the interactive run, background for ensemble processes, so the UI stays smooth during batch work.
@@ -137,7 +137,7 @@ These are binding rules for the coding agent: the speed comes from layout and al
 
 **Ensembles and calibration**
 
-- Ensemble members run as lone worlds one after another, several processes side by side, process count about equal to performance cores. Lanes (ADR 0024) measured 0.6 to 0.7 of scalar throughput at about 350 MiB per lane, so `EconLanes` stays a tested API with no run path (RFC 0468).
+- Ensemble members run as lone worlds one after another, each with the full thread pool. Lanes (ADR 0024) measured 0.6 to 0.7 of scalar throughput at about 350 MiB per lane, so `EconLanes` stays a tested API with no run path (`specs/workbench/SPEC.md`, ADR 0662).
 - Data packs are immutable Arrow files memory-mapped by every process, so ensembles share one physical copy through the page cache.
 - Copy-on-write snapshots in content-hashed zstd chunks at fixed 64 KiB offsets (ADR 0326).
 - Emulate principal components of output series; reuse Saltelli sample matrices; random Fourier features keep emulators linear in run count; analysis tools read runs only through Arrow IPC outputs, never per-entity calls.

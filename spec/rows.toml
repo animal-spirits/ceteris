@@ -3200,3 +3200,18 @@ sections = "20.2"
 rows = "0661"
 topic = "[An edit preview is a labelled temporary fork run in the background from the edit's tick over 12 ticks by default on the branch's seed, discarded unless kept as an ordinary branch; never a formula (#901)](../rfcs/0467-lab-ui-additions-from-the-player-study.md)"
 sections = "20.2"
+
+[[entry]]
+rows = "0662"
+topic = "[Ensemble members run as lone worlds one after another, each with the full thread pool; lanes (ADR 0024) measured slower and larger than scalar runs, so `EconLanes` stays a tested API with no run path (#1245)](../rfcs/0468-architecture-as-built.md)"
+sections = "19.4, 21"
+
+[[entry]]
+rows = "0663"
+topic = "[Systems run singly in schedule order; an overlap is paired by hand, its module SPEC listing its reads and writes and a test showing the overlapped result equals the serial one; a declared-set dependency graph comes by RFC with the second overlap (#1245)](../rfcs/0468-architecture-as-built.md)"
+sections = "19.4"
+
+[[entry]]
+rows = "0664"
+topic = "[The transport network is the in-house compressed sparse row graph with binary-heap Dijkstra in `ceteris-geo`, ties broken by node id, not petgraph (#1245)](../rfcs/0468-architecture-as-built.md)"
+sections = "19.1"
