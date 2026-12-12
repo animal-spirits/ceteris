@@ -1,6 +1,6 @@
 # RFC 0366. Build design for the ADR 0228 external-balance closure in P5a
 
-Status: accepted; not built
+Status: accepted; built off by default, closure deferred to P5b (RFC 0368)
 Date: 2026-11-26
 Design sections: 8.8, 9.2, 9.9, 12.2, 17; money SPEC (P5a rule); econ SPEC E2 to E4; trade SPEC Money-anchored rule
 Release: 1.0, P5a

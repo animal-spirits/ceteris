@@ -67,7 +67,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0047 | [Trade agreements and international organizations](0047-trade-agreements-and-international-organizations.md) | proposed | ADR 0047 |
 | 0048 | [Grounding the war module in modern evidence](0048-military-realism-grounding.md) | proposed | ADR 0048 |
 | 0049 | [Explainability panels and event chronicle](0049-explainability-panels-and-event-chronicle.md) | proposed | ADR 0049 |
-| 0050 | [Research and release pack profiles, and sources to audit](0050-research-and-release-pack-profiles.md) | proposed | ADR 0050 |
+| 0050 | [Research and release pack profiles, and sources to audit](0050-research-and-release-pack-profiles.md) | accepted | ADR 0050 |
 | 0051 | [A fat-tailed hazard library for rare events](0051-fat-tailed-hazard-library.md) | proposed | ADR 0051 |
 | 0052 | [Forecast scorecard: real-time vintages, hard benchmarks and proper tests](0052-forecast-scorecard-vintages-and-benchmarks.md) | accepted (RFC 0375) | ADR 0052 |
 | 0053 | [Robust inference and model selection](0053-robust-inference-and-model-selection.md) | accepted (RFC 0375) | ADR 0053 |
@@ -175,7 +175,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0155 | [Economic lenses](0155-economic-lenses.md) | proposed | ADR 0155 |
 | 0156 | [Influence web from derivatives](0156-influence-web-from-derivatives.md) | proposed | ADR 0156 |
 | 0157 | [Static and dynamic scoring of policy packages](0157-static-and-dynamic-scoring-of-policy-packages.md) | proposed | ADR 0157 |
-| 0158 | [Onboarding: lessons and in-app pedia](0158-onboarding-lessons-and-in-app-pedia.md) | proposed | ADR 0158 |
+| 0158 | [Onboarding: lessons and in-app pedia](0158-onboarding-lessons-and-in-app-pedia.md) | accepted | ADR 0158 |
 | 0159 | [Situations as tracked processes](0159-situations-as-tracked-processes.md) | proposed | ADR 0159 |
 | 0160 | [Trade-core seats: corridor planner and commodity trader](0160-trade-core-seats-corridor-planner-and-commodity-trader.md) | proposed | ADR 0160 |
 | 0161 | [Ambitions, Pareto histograms, ascension and policy paths](0161-ambitions-pareto-histograms-ascension-and-policy-paths.md) | proposed | ADR 0161 |
@@ -318,7 +318,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0311 | [Accept the late-game flatness gate, per-good budget lines and bounded state tables (accepts ADRs 0234 to 0236)](0311-accept-flatness-budget-and-bounds-adrs.md) | accepted | ADR 0234, ADR 0235, ADR 0236 |
 | 0312 | [Accept the built pre-P3 ADRs that still read proposed](0312-accept-built-pre-p3-adrs.md) | accepted | none new |
 | 0313 | [Re-rate the 1.0 plan at the pre-P3 gate (amends ADR 0248)](0313-re-rate-the-1-0-plan-at-the-pre-p3-gate.md) | accepted | ADR 0324, ADR 0325 |
-| 0314 | [Held-out sources register and the C7 guard](0314-held-out-sources-register-and-c7-guard.md) | accepted | ADR 0338, ADR 0339 |
+| 0314 | [Held-out sources register and the C7 guard](0314-held-out-sources-register-and-c7-guard.md) | accepted | none yet |
 | 0315 | [Snapshot chunks are zstd pieces of the canonical bytes, not Arrow tables](0315-snapshot-chunks-are-zstd-canonical-bytes.md) | accepted | ADR 0326 |
 | 0316 | [T2b posts netted legs; posting stops copying and zeroing per-chunk vectors](0316-net-the-t2b-ledger-journal.md) | accepted | ADR 0331 |
 | 0317 | [Canonical summation order, province slices of the ledger and goods-innermost dispatch blocks](0317-summation-order-and-goods-layout.md) | accepted | ADR 0327, ADR 0328, ADR 0329, ADR 0330 |
@@ -330,7 +330,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0335 | [Accept the P4 population ADRs and fix the P4 gate tolerances](0335-accept-p4-population-adrs-and-gate-tolerances.md) | accepted | ADR 0335 |
 | 0336 | [Border and non-tariff edit targets for the showcase scenarios](0336-border-and-ntb-edit-targets.md) | accepted | ADR 0336, ADR 0337 |
 | 0337 | [Accept the P5 money and fiscal ADRs](0337-accept-p5-money-and-fiscal-adrs.md) | accepted | none yet |
-| 0338 | [Money-anchored split price rule (P5 Branch E1)](0338-money-anchored-price-rule.md) | proposed | none yet |
+| 0338 | [Money-anchored split price rule (P5 Branch E1)](0338-money-anchored-price-rule.md) | accepted | ADR 0338, ADR 0339 |
 | 0339 | [Bounded price gap at zero output under the money anchor (P5 Branch E2)](0339-bounded-gap-at-zero-output.md) | accepted | ADR 0340, ADR 0341 |
 | 0340 | [Drop usage statistics for 1.0](0340-drop-usage-statistics-for-1.0.md) | accepted | ADR 0342 |
 | 0341 | [Stop the island money sink at x10 (P5 Branch E3)](0341-island-money-sink.md) | accepted | none yet |
@@ -364,7 +364,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0369 | [Per-class distance elasticity for the held-out H2 misses](0369-class-distance-elasticity.md) | accepted | ADR 0415, ADR 0652, ADR 0653 |
 | 0370 | [Like-for-like Brexit shock and the owner of the remaining gap](0370-brexit-band-like-for-like.md) | accepted | ADR 0549, ADR 0550, ADR 0551 |
 | 0371 | [One price clip for every good, for the border x10 restart](0371-one-price-clip-for-every-good.md) | accepted | ADR 0543, ADR 0544 |
-| 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | proposed | ADR 0416 |
+| 0372 | [US-China 2018 welfare sign: decompose before classifying](0372-us-china-welfare-sign.md) | accepted | ADR 0416 |
 | 0373 | [Section switches reachable from a run](0373-section-switches-from-a-run.md) | accepted | ADR 0417, ADR 0418, ADR 0419 |
 | 0374 | [Finite-difference step of the HANK reference after the brute-force miss](0374-hank-reference-difference-step.md) | accepted | ADR 0420 |
 | 0375 | [Accept the P9 calibration and validation ADRs](0375-accept-the-p9-adrs.md) | accepted | none new |
