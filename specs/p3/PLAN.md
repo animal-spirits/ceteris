@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn the P2 economy as left by pre-P3 into the workbench of spec/14 and spec/21 (21.1 item 4): branches, the interventions of 14.2, common random numbers, ensembles on lanes, effect estimation, difference maps and fan charts, the `ceteris` CLI with scenario files and Arrow exports, run hashes, the replay loader and calendar-blind runs (ADR 0241), and the performance gates P3 owns (ADRs 0234, 0235, 0236). 1.0 is a pure simulator (ADRs 0239, 0240): nothing here is a seat, score, objective, narration or flavour.
+**Goal:** Turn the P2 economy as left by pre-P3 into the workbench of spec/14 and spec/21 (21.1 item 4): branches, the interventions of 14.2, common random numbers, ensembles of lone worlds (ADR 0662), effect estimation, difference maps and fan charts, the `ceteris` CLI with scenario files and Arrow exports, run hashes, the replay loader and calendar-blind runs (ADR 0241), and the performance gates P3 owns (ADRs 0234, 0235, 0236). 1.0 is a pure simulator (ADRs 0239, 0240): nothing here is a seat, score, objective, narration or flavour.
 
 **Gate (spec/21 section 21.1 item 4, ADRs 0234, 0241):**
 
@@ -109,7 +109,7 @@ Pre-P3's constraints carry over: determinism at 1, 3 and all threads with `fixed
 
 ## Branch L: `p3/lanes` (ADR 0024, moved from pre-P3 by ADR 0288)
 
-Starts with A; must merge before C1. Requirements as in `specs/pre-p3/PLAN.md` Branch E: economic kernels and the route-choice solve generic over `const L: usize`, lane innermost after goods, read-only data stored once; release builds at `L = 1` reproduce the goldens bit for bit at 1, 3 and all threads; lane l of an `L = 8` run equals the `L = 1` run with lane l's parameters and seed; criterion benchmarks of `L = 8` against `L = 1` set the ensemble budget and the block size C1 uses. Its own task plan is written when it starts, against the kernel signatures D leaves.
+Done as a benchmark, not a prerequisite: ADR 0662 runs ensemble members as lone worlds, so C1 does not wait on lanes, and `EconLanes` stays as a tested API. Requirements as first planned as in `specs/pre-p3/PLAN.md` Branch E: economic kernels and the route-choice solve generic over `const L: usize`, lane innermost after goods, read-only data stored once; release builds at `L = 1` reproduce the goldens bit for bit at 1, 3 and all threads; lane l of an `L = 8` run equals the `L = 1` run with lane l's parameters and seed; criterion benchmarks of `L = 8` against `L = 1` set the ensemble budget and the block size C1 uses. Its own task plan is written when it starts, against the kernel signatures D leaves.
 
 ## Branch C: `p3/ensembles` (lanes, CRN, effects, attribution)
 
