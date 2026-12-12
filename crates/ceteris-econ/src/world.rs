@@ -6981,4 +6981,54 @@ mod tests {
         w.ledger.transfer(TRADE, m, gov, 1);
         assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
     }
+
+    /// E3's price refresh begun at T1 (`EconWorld::start_refresh`) equals computing it at E3:
+    /// a schedule whose demand system discards the begun refresh first, so E3 recomputes it
+    /// serially, gives the same buyer price index, lead and state hash, bit for bit, each tick.
+    #[test]
+    fn a_refresh_begun_at_t1_equals_computing_it_at_e3() {
+        use ceteris_core::schedule::{Ctx, Schedule, SystemDef, SystemId};
+        fn serial_demand(w: &mut EconWorld, _: &Ctx) {
+            if let Some(slot) = w.scratch.refresh.0.take() {
+                let parts = Refresh::wait(&slot).expect("background price refresh failed");
+                (w.scratch.sourced, w.scratch.columns) = (parts.sourced, parts.columns);
+            }
+            crate::systems::demand(w)
+        }
+        let serial = Schedule::new(
+            crate::systems::schedule()
+                .systems()
+                .iter()
+                .map(|s| SystemDef {
+                    id: s.id,
+                    name: s.name,
+                    cadence: s.cadence,
+                    run: if s.id == SystemId(204) {
+                        serial_demand
+                    } else {
+                        s.run
+                    },
+                })
+                .collect(),
+        );
+        let mut overlapped = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
+        let mut computed = Sim::new(world(), serial, crate::systems::SEED);
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for t in 1..=13 {
+            overlapped.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            computed.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            let (a, b) = (overlapped.world(), computed.world());
+            assert_eq!(
+                bits(&a.price_index),
+                bits(&b.price_index),
+                "tick {t}: index"
+            );
+            assert_eq!(
+                bits(&a.scratch.lead),
+                bits(&b.scratch.lead),
+                "tick {t}: lead"
+            );
+            assert_eq!(overlapped.state_hash(), computed.state_hash(), "tick {t}");
+        }
+    }
 }
