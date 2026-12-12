@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a run refuses to read a date-keyed pack table after t0 (ADR 0241, #1248)
+
+- `ceteris run` and every ensemble member check before stepping that no step reads a pack table keyed by calendar date (`ceteris_econ::systems::check_calendar_blind`, through `ceteris_run::check_table_read`). The one such table is the observed transfer path, read under S22's lab setting `ObservedPath`; a run under it fails with the table and tick named. Default runs are unchanged.
+
 ### Fixed: the NPE check refuses malformed summaries and powerless nulls (#1266)
 
 - `Npe::check`, `Npe::sample_checked` and `Npe::sample` return an error for summaries that are not as many finite values as the training summaries; before, extra values were dropped unseen. `mmd::Null::new` refuses fewer than 20 shuffles, where no p-value can fall below 0.05.
