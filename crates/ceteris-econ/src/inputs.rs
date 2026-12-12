@@ -280,6 +280,9 @@ pub struct CurrencyMap {
     pub codes: Vec<String>,
     /// Index into `codes` of each country, in pack country order.
     pub of_country: Vec<u32>,
+    /// Every period of each country in time order, in pack country order, from which replay
+    /// emits the union entries (ADR 0670); empty where the table was not read.
+    pub periods: Vec<Vec<ceteris_run::CurrencyPeriod>>,
 }
 
 /// All static data of a P2 world.
@@ -333,6 +336,19 @@ pub struct EconInputs {
 }
 
 impl EconInputs {
+    /// The currency-union entries replay emits for a run from `start_year` (ADR 0670): none with
+    /// the policy family off or without the currency table.
+    pub fn union_entry_edits(
+        &self,
+        sel: ceteris_run::ReplaySel,
+        start_year: u32,
+    ) -> Result<Vec<ceteris_run::Edit>, ceteris_run::ReplayError> {
+        match &self.currencies {
+            Some(map) => ceteris_run::union_entry_edits(sel, start_year, &map.periods),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// The default trade parameters with the calibrated border friction, where there is one:
     /// the parameters the calibrated steady state holds under, mapped onto these inputs' goods
     /// ([`TradeParams::for_goods`]; the identity for the P2 goods).

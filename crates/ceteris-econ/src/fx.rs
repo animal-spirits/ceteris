@@ -36,7 +36,13 @@ pub fn absorbable(balance: i128) -> bool {
 
 /// Moves `amount` from `from` to `to` under `flow` in `i64` transfers; a negative amount moves
 /// the other way.
-fn move_wide(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i128) {
+pub(crate) fn move_wide(
+    ledger: &mut Ledger,
+    flow: Flow,
+    from: AccountId,
+    to: AccountId,
+    amount: i128,
+) {
     let mut left = amount;
     while left != 0 {
         let step = left.clamp(-i128::from(i64::MAX), i128::from(i64::MAX)) as i64;
@@ -108,7 +114,8 @@ pub fn step(w: &mut EconWorld) {
         _ => None,
     };
     for (c, &bank) in bank_of.iter().enumerate() {
-        if c as u32 == cur.numeraire {
+        // a retired currency keeps its last e and m (ADR 0674)
+        if c as u32 == cur.numeraire || cur.retired[c] {
             continue;
         }
         let regime = w.monetary.as_ref().map(|p| p.banks[bank].regime);

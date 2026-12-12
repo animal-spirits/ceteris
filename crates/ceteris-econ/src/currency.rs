@@ -8,11 +8,12 @@
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-use crate::world::{Accounts, MINT, to_numeraire_wide};
+use crate::fx::move_wide;
+use crate::world::{Accounts, MINT, RESERVES, to_numeraire_wide};
 
-/// Opens the currencies section of a snapshot, which follows the capital one. The third
-/// version holds each area's expected inflation (RFC 0398); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F25;
+/// Opens the currencies section of a snapshot, which follows the capital one. The fourth
+/// version holds each currency's bank and retired flag (RFC 0472); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F26;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -65,6 +66,37 @@ pub struct Currencies {
     /// read pi^e_a.
     pub expected_inflation: Vec<f64>,
     pub price_level: Vec<f64>,
+    /// Per currency: the country whose central bank sets its rate, fixed when the layer opens
+    /// as its first country by index; a union entry keeps it (ADR 0676).
+    pub bank: Vec<u32>,
+    /// Per currency: whether a union entry left it with no country (ADR 0674). A retired
+    /// currency keeps its index, its e and m frozen, and has no area and no balances.
+    pub retired: Vec<bool>,
+}
+
+/// The country of each ledger account `n` long that a country owns, `None` for world accounts
+/// (mint, transit, transfer, foreign) and for accounts opened by the layer itself.
+pub fn account_countries(
+    n: usize,
+    accounts: &Accounts,
+    gateway_country: &[u16],
+    countries: &CountryOf,
+) -> Vec<Option<usize>> {
+    let mut of = vec![None; n];
+    let mut set = |ids: &[AccountId], country: &dyn Fn(usize) -> usize| {
+        for (i, a) in ids.iter().enumerate() {
+            of[a.0 as usize] = Some(country(i));
+        }
+    };
+    let by_country = |i: usize| i;
+    set(&accounts.rebate, &by_country);
+    set(&accounts.dividend, &by_country);
+    set(&accounts.government, &by_country);
+    set(&accounts.gateway, &|g| usize::from(gateway_country[g]));
+    set(&accounts.pop, &|k| countries.pop[k]);
+    set(&accounts.enterprise, &|e| countries.enterprise[e]);
+    set(&accounts.market, &|i| countries.province[i]);
+    of
 }
 
 impl Currencies {
@@ -89,20 +121,11 @@ impl Currencies {
         let largest = (0..gdp.len()).fold(0, |a, c| if gdp[c] > gdp[a] { c } else { a });
         let numeraire = of_country[largest];
 
-        let mut of_account = vec![numeraire; ledger.n_accounts()];
-        let mut set = |ids: &[AccountId], country: &dyn Fn(usize) -> usize| {
-            for (i, a) in ids.iter().enumerate() {
-                of_account[a.0 as usize] = of_country[country(i)];
-            }
-        };
-        let by_country = |i: usize| i;
-        set(&accounts.rebate, &by_country);
-        set(&accounts.dividend, &by_country);
-        set(&accounts.government, &by_country);
-        set(&accounts.gateway, &|g| usize::from(gateway_country[g]));
-        set(&accounts.pop, &|k| countries.pop[k]);
-        set(&accounts.enterprise, &|e| countries.enterprise[e]);
-        set(&accounts.market, &|i| countries.province[i]);
+        let mut of_account: Vec<u32> =
+            account_countries(ledger.n_accounts(), accounts, gateway_country, countries)
+                .into_iter()
+                .map(|k| k.map_or(numeraire, |k| of_country[k]))
+                .collect();
 
         let mint: Vec<AccountId> = (0..n as u32)
             .map(|c| {
@@ -120,6 +143,10 @@ impl Currencies {
             of_account[financier[c].0 as usize] = c as u32;
             of_account[mint[c].0 as usize] = c as u32;
         }
+        let mut bank = vec![u32::MAX; n];
+        for (k, &c) in of_country.iter().enumerate().rev() {
+            bank[c as usize] = k as u32;
+        }
         let this = Self {
             numeraire,
             of_country,
@@ -135,6 +162,8 @@ impl Currencies {
             chain_level: Vec::new(),
             expected_inflation: vec![0.0; n],
             price_level: vec![1.0; n],
+            bank,
+            retired: vec![false; n],
         };
         for a in 0..ledger.n_accounts() {
             let c = this.of_account[a] as usize;
@@ -209,14 +238,81 @@ impl Currencies {
         got
     }
 
-    /// Per currency, the country whose central bank sets its rate: its first country (union
+    /// A wide `amount` of currency `from` in currency `to`, rounded half to even; exact when
+    /// the rates are equal.
+    fn convert_wide(&self, from: usize, to: usize, amount: i128) -> i128 {
+        let (ef, et) = (self.e[from], self.e[to]);
+        if ef == et {
+            return amount;
+        }
+        (amount as f64 * ef / et).round_ties_even() as i128
+    }
+
+    /// Moves `balance` of `account` from currency `from` to `to` through the two mints (ADR
+    /// 0674): the balance back to `from`'s mint, then its value at e_from / e_to from `to`'s mint,
+    /// so each currency's accounts still sum to zero and the rounding stays on `to`'s mint.
+    fn convert_account(&mut self, ledger: &mut Ledger, account: AccountId, from: usize, to: usize) {
+        let b = ledger.money_wide(account);
+        move_wide(ledger, MINT, account, self.mint[from], b);
+        self.of_account[account.0 as usize] = to as u32;
+        let got = self.convert_wide(from, to, b);
+        move_wide(ledger, MINT, self.mint[to], account, got);
+    }
+
+    /// Country `country` enters the currency of `host` (RFC 0472, ADRs 0673, 0674, 0676):
+    /// every account `owner` gives the country converts onto the host's currency U. A currency X
+    /// left with no country hands its financier's balance to U's financier, its reserves to U's
+    /// reserve account, and retires; one that carries on keeps its bank unless the entrant was
+    /// it, when its next country by index takes it. Returns X and whether it retired. The caller
+    /// checks that the two currencies differ and that the numeraire does not retire.
+    pub fn enter(
+        &mut self,
+        ledger: &mut Ledger,
+        owner: &[Option<usize>],
+        country: usize,
+        host: usize,
+    ) -> (usize, bool) {
+        let (x, u) = (
+            self.of_country[country] as usize,
+            self.of_country[host] as usize,
+        );
+        assert_ne!(x, u, "an entry needs two currencies");
+        for (a, _) in owner
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| **o == Some(country))
+        {
+            self.convert_account(ledger, AccountId(a as u32), x, u);
+        }
+        self.of_country[country] = u as u32;
+        let rest = self.of_country.iter().position(|&c| c as usize == x);
+        match rest {
+            Some(next) => {
+                if self.bank[x] as usize == country {
+                    self.bank[x] = next as u32;
+                }
+                (x, false)
+            }
+            None => {
+                assert_ne!(x as u32, self.numeraire, "the numeraire cannot retire");
+                let q = ledger.money_wide(self.financier[x]);
+                move_wide(ledger, MINT, self.financier[x], self.mint[x], q);
+                let got = self.convert_wide(x, u, q);
+                move_wide(ledger, MINT, self.mint[u], self.financier[u], got);
+                let r = ledger.money_wide(self.reserve[x]);
+                move_wide(ledger, RESERVES, self.reserve[x], self.reserve[u], r);
+                debug_assert_eq!(ledger.money_wide(self.mint[x]), 0);
+                self.retired[x] = true;
+                self.expected_inflation[x] = 0.0;
+                (x, true)
+            }
+        }
+    }
+
+    /// Per currency, the country whose central bank sets its rate ([`Currencies::bank`]; union
     /// members follow the anchor's rate).
     pub fn bank_country(&self) -> Vec<usize> {
-        let mut bank = vec![usize::MAX; self.e.len()];
-        for (k, &c) in self.of_country.iter().enumerate().rev() {
-            bank[c as usize] = k;
-        }
-        bank
+        self.bank.iter().map(|&k| k as usize).collect()
     }
 
     pub fn encode(&self, e: &mut Encoder) {
@@ -239,6 +335,8 @@ impl Currencies {
         e.f64s(&self.chain_level);
         e.f64s(&self.expected_inflation);
         e.f64s(&self.price_level);
+        e.u32s(&self.bank);
+        e.bools(&self.retired);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -261,6 +359,8 @@ impl Currencies {
             chain_level: Vec::new(),
             expected_inflation: Vec::new(),
             price_level: Vec::new(),
+            bank: Vec::new(),
+            retired: Vec::new(),
         };
         let mut this = this;
         if d.u8()? != 0 {
@@ -274,6 +374,8 @@ impl Currencies {
         this.chain_level = d.f64s()?;
         this.expected_inflation = d.f64s()?;
         this.price_level = d.f64s()?;
+        this.bank = d.u32s()?;
+        this.retired = d.bools()?;
         let n = this.e.len();
         let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
         if this.m.len() != n
@@ -282,6 +384,12 @@ impl Currencies {
             || this.mint.len() != n
             || this.financier.len() != n
             || this.reserve.len() != n
+            || this.bank.len() != n
+            || this.retired.len() != n
+            || this
+                .bank
+                .iter()
+                .any(|&k| k as usize >= this.of_country.len())
             || fx_len
         {
             return Err(DecodeError("currencies lengths".into()));

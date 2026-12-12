@@ -393,6 +393,7 @@ mod tests {
         inputs.currencies = Some(ceteris_econ::inputs::CurrencyMap {
             codes: (0..n).map(|c| format!("C{c}")).collect(),
             of_country: (0..n as u32).collect(),
+            periods: Vec::new(),
         });
         Arc::new(inputs)
     }

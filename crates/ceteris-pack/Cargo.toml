@@ -50,4 +50,5 @@ zip = { version = "9.1.3", default-features = false, features = ["deflate-flate2
 geos = ["dep:geos", "ceteris-geos-coverage/geos"]
 
 [dev-dependencies]
+ceteris-run = { path = "../ceteris-run" }
 proptest = "1.12.0"

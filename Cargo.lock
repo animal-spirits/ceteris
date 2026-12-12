@@ -486,6 +486,7 @@ dependencies = [
  "arrow-select",
  "calamine",
  "ceteris-geos-coverage",
+ "ceteris-run",
  "csv",
  "directories",
  "earcut",

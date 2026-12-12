@@ -2292,15 +2292,7 @@ impl EconWorld {
         for e in 0..inp.n_enterprises() {
             gdp[inp.country_of(inp.enterprises.province[e] as usize)] += inp.enterprises.va0[e];
         }
-        let countries = crate::currency::CountryOf {
-            pop: (0..inp.n_pops())
-                .map(|k| inp.country_of(inp.pops.province[k] as usize))
-                .collect(),
-            enterprise: (0..inp.n_enterprises())
-                .map(|e| inp.country_of(inp.enterprises.province[e] as usize))
-                .collect(),
-            province: (0..inp.n_provinces()).map(|i| inp.country_of(i)).collect(),
-        };
+        let countries = self.countries_of_holders();
         self.currencies = Some(crate::currency::Currencies::open(
             &mut self.ledger,
             &self.layout.accounts,
@@ -2310,6 +2302,71 @@ impl EconWorld {
             &countries,
         ));
         self.rebase_price_level();
+    }
+
+    /// The country of each pop, enterprise and province.
+    fn countries_of_holders(&self) -> crate::currency::CountryOf {
+        let inp = &self.inputs;
+        crate::currency::CountryOf {
+            pop: (0..inp.n_pops())
+                .map(|k| inp.country_of(inp.pops.province[k] as usize))
+                .collect(),
+            enterprise: (0..inp.n_enterprises())
+                .map(|e| inp.country_of(inp.enterprises.province[e] as usize))
+                .collect(),
+            province: (0..inp.n_provinces()).map(|i| inp.country_of(i)).collect(),
+        }
+    }
+
+    /// Country `country` enters the currency of country `host` at this tick boundary (RFC
+    /// 0472, ADRs 0673 to 0676): its accounts convert onto the host's currency U
+    /// ([`crate::currency::Currencies::enter`]); its central bank leaves policy and follows U's
+    /// bank, as does every bank that pegged to or followed it; the last index of U, and of the
+    /// entrant's old currency X if it carries on, and U's money anchor I0 and M0 are re-taken
+    /// at the current prices on the new membership. Needs the currency layer; the caller
+    /// checks the countries ([`crate::edit`]).
+    pub fn enter_union(&mut self, country: usize, host: usize) {
+        use crate::monetary::Regime;
+        let holders = self.countries_of_holders();
+        let owner = crate::currency::account_countries(
+            self.ledger.n_accounts(),
+            &self.layout.accounts,
+            &self.inputs.network.gateway_country,
+            &holders,
+        );
+        let cur = self.currencies.as_mut().expect("an entry needs currencies");
+        let (x, retired) = cur.enter(&mut self.ledger, &owner, country, host);
+        let u = cur.of_country[country] as usize;
+        let bank_u = cur.bank[u] as usize;
+        if let Some(policy) = &mut self.monetary {
+            for (k, b) in policy.banks.iter_mut().enumerate() {
+                b.regime = match b.regime {
+                    _ if k == country => Regime::Follower { anchor: bank_u },
+                    Regime::Follower { anchor } if anchor == country => {
+                        Regime::Follower { anchor: bank_u }
+                    }
+                    Regime::HardPeg {
+                        anchor,
+                        fallback,
+                        defence_premium,
+                    } if anchor == country => Regime::HardPeg {
+                        anchor: bank_u,
+                        fallback,
+                        defence_premium,
+                    },
+                    r => r,
+                };
+            }
+        }
+        let moved: Vec<usize> = std::iter::once(u).chain((!retired).then_some(x)).collect();
+        let index = self.area_price_index();
+        let cur = self.currencies.as_mut().expect("checked");
+        for &a in &moved {
+            if index[a].is_finite() {
+                cur.price_level[a] = index[a];
+            }
+        }
+        crate::systems::retake_money_anchor(self, &moved);
     }
 
     /// Endows country `country`'s central bank with `amount` minor units of numeraire money as
@@ -3619,7 +3676,8 @@ impl<T: Real> EconWorld<T> {
 
     /// Per currency area, the 12.2 index over its countries' cells (RFC 0398, ADR 0484): buyer
     /// prices in the area's own currency with the base consumption weights of
-    /// [`price_index_weights`], cells whose buyer price is infinite left out.
+    /// [`price_index_weights`], cells whose buyer price is infinite left out; NaN for an area
+    /// with no such cell, which has no observation this tick.
     pub fn area_price_index(&self) -> Vec<f64> {
         let cur = self.currencies.as_ref().expect("areas need currencies");
         let ng = self.inputs.n_goods();
@@ -3650,15 +3708,18 @@ impl<T: Real> EconWorld<T> {
         let n = cur.e.len();
         let bank = cur.bank_country();
         let direct: Vec<usize> = (0..n)
-            .map(
-                |a| match self.monetary.as_ref().map(|p| p.banks[bank[a]].regime) {
+            .map(|a| {
+                if cur.retired[a] {
+                    return a;
+                }
+                match self.monetary.as_ref().map(|p| p.banks[bank[a]].regime) {
                     Some(
                         crate::monetary::Regime::HardPeg { anchor, .. }
                         | crate::monetary::Regime::Follower { anchor },
                     ) => cur.of_country[anchor] as usize,
                     _ => a,
-                },
-            )
+                }
+            })
             .collect();
         (0..n)
             .map(|a| {
@@ -3708,24 +3769,39 @@ impl<T: Real> EconWorld<T> {
         );
         let cur = self.currencies.as_mut().expect("checked");
         let pi = &mut cur.expected_inflation;
-        for a in (0..index.len()).filter(|&a| anchor[a] == a) {
-            let inflation = libm::log(index[a] / cur.price_level[a]);
-            pi[a] += g * (inflation - pi[a]);
+        // an area with no observation keeps its pi^e and its last index (#1300 review); a
+        // retired currency has no area (ADR 0674)
+        for a in (0..index.len()).filter(|&a| anchor[a] == a && !cur.retired[a]) {
+            if index[a].is_finite() {
+                let inflation = libm::log(index[a] / cur.price_level[a]);
+                pi[a] += g * (inflation - pi[a]);
+            }
         }
         let floats = pi.clone();
-        for (p, &r) in pi.iter_mut().zip(&anchor) {
-            *p = floats[r];
+        for (a, (p, &r)) in pi.iter_mut().zip(&anchor).enumerate() {
+            if !cur.retired[a] {
+                *p = floats[r];
+            }
         }
-        cur.price_level = index;
+        keep_observed(&mut cur.price_level, &index);
     }
 
     /// Sets the last index of every expectation to the index at the current prices: the
-    /// world's and, with the currencies layer on, each area's.
+    /// world's and, with the currencies layer on, each observed area's.
     pub fn rebase_price_level(&mut self) {
         self.price_level = self.world_price_index();
         let index = self.currencies.as_ref().map(|_| self.area_price_index());
         if let (Some(cur), Some(index)) = (self.currencies.as_mut(), index) {
-            cur.price_level = index;
+            keep_observed(&mut cur.price_level, &index);
+        }
+    }
+}
+
+/// Each area's last index set to `index` where the area was observed (a finite index).
+fn keep_observed(level: &mut [f64], index: &[f64]) {
+    for (l, &i) in level.iter_mut().zip(index) {
+        if i.is_finite() {
+            *l = i;
         }
     }
 }
@@ -5995,30 +6071,190 @@ mod tests {
         sim
     }
 
-    /// One currency for every country is one area, the world: its expected inflation is the
-    /// world-wide rule's bit for bit and the real economy equals the world without the layer
-    /// (RFC 0398, ADR 0484).
+    /// One currency for every country is one area, the world: at every tick its expected
+    /// inflation, and the world's beside it, is the world-wide rule's without the layer bit for
+    /// bit, and so is the real economy (RFC 0398, ADR 0484).
     #[test]
     fn one_currency_area_expectation_equals_the_p2_rule() {
         let nc = world().inputs().n_countries();
-        let mut on = Sim::new(
-            world().with_currencies(vec![0; nc]),
+        let sim = |w: EconWorld| Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        let (mut on, mut off) = (sim(world().with_currencies(vec![0; nc])), sim(world()));
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for t in 1..=14 {
+            on.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            off.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            let (a, b) = (off.world(), on.world());
+            let want = a.expected_inflation.to_bits();
+            let area = b.currencies.as_ref().expect("on").expected_inflation[0];
+            assert_eq!(area.to_bits(), want, "tick {t}");
+            assert_eq!(b.expected_inflation.to_bits(), want, "tick {t}");
+            assert_eq!(bits(&a.output), bits(&b.output), "tick {t}");
+            assert_eq!(bits(&a.sales), bits(&b.sales), "tick {t}");
+            assert_eq!(bits(&a.price_index), bits(&b.price_index), "tick {t}");
+            assert_eq!(bits(&a.wage), bits(&b.wage), "tick {t}");
+        }
+        assert_ne!(on.world().expected_inflation, 0.0);
+    }
+
+    /// A world with a currency per country, `steps` ticks in, and an entrant and host: the
+    /// first country whose currency is not the numeraire enters the next country's.
+    fn entry_world(steps: u32) -> (Sim<EconWorld>, usize, usize) {
+        let nc = world().inputs().n_countries();
+        let mut sim = Sim::new(
+            world().with_currencies((0..nc as u32).collect()),
             crate::systems::schedule(),
             crate::systems::SEED,
         );
-        for t in 1..=14 {
-            on.run_until(t).unwrap_or_else(|v| panic!("{v}"));
-            let w = on.world();
-            let area = w.currencies.as_ref().expect("on").expected_inflation[0];
-            assert_eq!(area.to_bits(), w.expected_inflation.to_bits(), "tick {t}");
+        sim.run_until(steps).unwrap_or_else(|v| panic!("{v}"));
+        let cur = sim.world().currencies.as_ref().expect("on");
+        let c = (0..nc)
+            .find(|&c| cur.of_country[c] != cur.numeraire)
+            .expect("a non-numeraire country");
+        (sim, c, (c + 1) % nc)
+    }
+
+    /// Every currency's accounts sum to zero at and after an entry; the entrant's accounts all
+    /// carry the host's currency, its old one retires with its mint empty, and the entrant's
+    /// bank follows the host's (RFC 0472, ADRs 0673, 0674, 0676).
+    #[test]
+    fn union_entry_conserves_money_per_currency() {
+        use crate::monetary::{Policy, Regime, Rule};
+        let (mut sim, c, h) = entry_world(3);
+        let nc = sim.world().inputs().n_countries();
+        let rule = Rule {
+            r_star: 0.02,
+            a_pi: 0.5,
+            a_y: 0.5,
+            pi_star: 0.02,
+            lower_bound: 0.0,
+        };
+        let w = sim.world_mut();
+        *w = w.clone().with_monetary(Policy::floating(nc, rule));
+        let x = w.currencies.as_ref().unwrap().of_country[c] as usize;
+        w.enter_union(c, h);
+        let w = sim.world();
+        let cur = w.currencies.as_ref().unwrap();
+        assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0));
+        let u = cur.of_country[h];
+        assert_eq!(cur.of_country[c], u);
+        assert!(cur.retired[x]);
+        assert_eq!(w.ledger.money_wide(cur.mint[x]), 0);
+        assert_eq!(w.ledger.money_wide(cur.reserve[x]), 0);
+        let owner = crate::currency::account_countries(
+            w.ledger.n_accounts(),
+            &w.layout.accounts,
+            &w.inputs.network.gateway_country,
+            &w.countries_of_holders(),
+        );
+        for (a, &o) in owner.iter().enumerate() {
+            if o == Some(c) {
+                assert_eq!(cur.of_account[a], u, "account {a}");
+            }
         }
-        assert_ne!(on.world().expected_inflation, 0.0);
-        let off = run_14(world());
-        let (a, b) = (off.world(), on.world());
-        assert_eq!(a.output, b.output);
-        assert_eq!(a.sales, b.sales);
-        assert_eq!(a.price_index, b.price_index);
-        assert_eq!(a.wage, b.wage);
+        let bank_u = cur.bank[u as usize] as usize;
+        assert_eq!(
+            w.monetary.as_ref().unwrap().banks[c].regime,
+            Regime::Follower { anchor: bank_u }
+        );
+        for t in 4..=14 {
+            sim.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            let w = sim.world();
+            let cur = w.currencies.as_ref().unwrap();
+            assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0), "tick {t}");
+        }
+    }
+
+    /// An entrant that leaves others in its currency keeps that currency, whose bank passes to
+    /// its next country when the entrant held it (ADR 0676).
+    #[test]
+    fn union_entry_from_a_shared_currency_keeps_it_and_passes_its_bank() {
+        let w = world().with_currencies(vec![0, 1, 1, 2]);
+        let cur = w.currencies.as_ref().unwrap();
+        assert_eq!(cur.bank, vec![0, 1, 3]);
+        let mut w = w.clone();
+        w.enter_union(1, 0);
+        let cur = w.currencies.as_ref().unwrap();
+        assert_eq!(cur.of_country, vec![0, 0, 1, 2]);
+        assert_eq!(cur.bank, vec![0, 2, 3]);
+        assert!(!cur.retired[1]);
+        assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0));
+    }
+
+    /// With every rate at 1, the expectation gain at 0 and the money anchor and monetary policy
+    /// off, an entry changes no output, sales, price or wage (RFC 0472, ADRs 0673, 0675).
+    #[test]
+    fn union_entry_at_unit_rates_moves_nothing_real() {
+        let run = |enter: bool| {
+            let (mut sim, c, h) = entry_world(0);
+            let w = sim.world_mut();
+            w.trade.expectation_gain = 0.0;
+            w.trade.anchor = None;
+            assert!(w.monetary.is_none());
+            sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+            if enter {
+                sim.world_mut().enter_union(c, h);
+            }
+            sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+            sim
+        };
+        let (a, b) = (run(false), run(true));
+        let (a, b) = (a.world(), b.world());
+        assert_ne!(
+            a.currencies.as_ref().unwrap().of_country,
+            b.currencies.as_ref().unwrap().of_country
+        );
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&a.output), bits(&b.output));
+        assert_eq!(bits(&a.sales), bits(&b.sales));
+        assert_eq!(bits(&a.price_index), bits(&b.price_index));
+        assert_eq!(bits(&a.wage), bits(&b.wage));
+    }
+
+    /// A snapshot taken after an entry restores the merged layer, and the run from it gives the
+    /// continuous run's hashes (ADR 0674).
+    #[test]
+    fn union_entry_snapshot_replays() {
+        let (mut sim, c, h) = entry_world(3);
+        sim.world_mut().enter_union(c, h);
+        sim.run_until(8).unwrap_or_else(|v| panic!("{v}"));
+        let bytes = canonical(sim.tick(), sim.world());
+        let record = |sim: &mut Sim<EconWorld>| {
+            let mut out = Vec::new();
+            while sim.tick() < 16 {
+                sim.step().unwrap_or_else(|v| panic!("{v}"));
+                out.push(sim.state_hash());
+            }
+            out
+        };
+        let continuous = record(&mut sim);
+        let (mut back, _, _) = entry_world(0);
+        back.load(&bytes).unwrap();
+        assert_eq!(back.world().currencies, {
+            let (mut again, _, _) = entry_world(3);
+            again.world_mut().enter_union(c, h);
+            again.run_until(8).unwrap_or_else(|v| panic!("{v}"));
+            again.world().currencies.clone()
+        });
+        assert_eq!(record(&mut back), continuous);
+    }
+
+    /// A retired currency has no area: its index is NaN and its pi^e and last index stay as
+    /// they were; an area with no observation keeps its last index (#1300 review).
+    #[test]
+    fn an_area_with_no_observation_keeps_its_expectation() {
+        let (mut sim, c, h) = entry_world(3);
+        let x = sim.world().currencies.as_ref().unwrap().of_country[c] as usize;
+        sim.world_mut().enter_union(c, h);
+        let last = sim.world().currencies.as_ref().unwrap().price_level[x];
+        assert!(sim.world().area_price_index()[x].is_nan());
+        sim.run_until(8).unwrap_or_else(|v| panic!("{v}"));
+        let cur = sim.world().currencies.as_ref().unwrap();
+        assert_eq!(cur.expected_inflation[x], 0.0);
+        assert_eq!(cur.price_level[x].to_bits(), last.to_bits());
+        assert!(cur.expected_inflation.iter().all(|p| p.is_finite()));
+        let mut level = vec![1.0, 2.0];
+        keep_observed(&mut level, &[3.0, f64::NAN]);
+        assert_eq!(level, vec![3.0, 2.0]);
     }
 
     /// An area's expected inflation moves only with its own index, at the gain P45; a pegged
