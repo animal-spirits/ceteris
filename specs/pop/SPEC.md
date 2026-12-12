@@ -1,6 +1,6 @@
 # Population SPEC
 
-Status: draft (P4 Branch 0; nothing here is built; ADRs 0031, 0032, 0033, 0074, 0105, 0109 and 0167 accepted by RFC 0335)
+Status: partly built (P4 Branches A to D behind their switches: cohorts, mortality, fertility, education, disease, wage grid and sector switching, migration and admissions, settlement; system order and checks by RFC 0469; ADRs 0031, 0032, 0033, 0074, 0105, 0109 and 0167 accepted by RFC 0335)
 Phase: P4
 Design sections: 6.1 to 6.3, 6.5, 8.6, 8.7, 15.4, 17.1, 19.2, 19.4; ADRs 0031, 0032, 0033, 0074, 0095, 0105, 0109, 0167, 0236, 0241; plan `specs/p4/PLAN.md`
 
@@ -25,7 +25,7 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Component | Entity | Type | Units | Initialized from |
 |---|---|---|---|---|
 | Cohort count N | cell (p, a, s, e) | `u64` | persons | WIC reconstruction (`wic-reconstruction`) for age, sex and education by country, downscaled to provinces by the econ pack's population shares; UN WPP 2000 for totals; largest-remainder apportionment so totals match WPP exactly |
-| Age residue | cell | `u16` | months into band (0..60) | zero; ageing moves a fixed 1/60 of the band each month, whole persons by apportionment (see Equations, ageing) |
+| Age residue | cell | `u8` | persons (0..4) carried | zero; the remainder of `(N_c + r_c) / 5` at the last yearly ageing step (see Equations, ageing) |
 | Brass level alpha | (country, education) | `f64` | logit units | WCDE life tables, one level per education group; per province offset zero |
 | Brass slope beta | country | `f64` | | WCDE life tables |
 | Fertility quantum TFR | (province, education) | `f64` | births per woman | ADR 0033/0032 schedule, WPP 2000 |
@@ -60,8 +60,8 @@ Register codes P162 to P170 are those of RFC 0335 (the ADRs wrote them provision
 `t mod 12 = 0` of the cohort calendar (the cohort tick count, not a date: ADR 0241). Persons in
 band `a` move to `a + 1` for `a < 21`; band 21 is absorbing. Exactly `N_c / 5` per year move out of
 band `a` for a five-year band at uniform age density; the integer transfer is
-`floor(N_c / 5)` plus the largest-remainder share of residues, ties broken by cell index. The
-age residue stores the unmoved fraction so ageing is not biased downward by repeated floors.
+`floor((N_c + r_c) / 5)` and the cell's age residue `r_c` keeps the remainder, so ageing is not
+biased downward by repeated floors.
 
 **Mortality (A2).** Per band `a`, sex `s`, education `e`, province `p`:
 
@@ -143,22 +143,20 @@ capacity (P163). Lives in `ceteris-econ`, not here; listed for the test plan.
 
 ## System order
 
-System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Cadence is
-monthly unless noted. The tick pipeline position follows the econ order (`specs/econ/SPEC.md`):
-population systems run after E4 (income is known) and before the next tick's E1.
+System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Four are built (ADR
+0666); 221 to 224, 226 and 228 stay reserved. They run after E4 (income is known) and before
+monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 sees the population
+they leave (ADR 0665). All are monthly; yearly components act on the ageing tick.
 
-| System ID | Name | Cadence | Reads | Writes | Position |
-|---|---|---|---|---|---|
-| 220 | age | yearly | N, age residue | N, residue | after E4, before P2xx |
-| 221 | mortality | monthly | N, alpha, health spending, income | N (deaths), death counts | after 220 |
-| 222 | fertility | monthly | female N, TFR, tempo | N (births) | after 221 |
-| 223 | education | yearly | N, spending, income, rho | N (moves between education) | after 222 |
-| 224 | disease (B2) | monthly | prevalence, coverage | prevalence, hazards read by 221 | before 221 |
-| 225 | sector switch (C2) | monthly | wages, shares, omega | sector assignment | after E4 |
-| 226 | internal migration (D1, D3) | monthly | V, costs, N | N (moves) | after 225 |
-| 227 | international admissions (D2) | monthly | A_od, Q_d, diaspora | N, diaspora stock | after 226 |
-| 228 | households | monthly | N, h | derived households read by econ E3 | after 227 |
-| 229 | pop assert | monthly | all | | last |
+| System ID | Name | Reads | Writes | Steps, in order |
+|---|---|---|---|---|
+| 220 | demography | N, age residue, education spending and income, alpha, TFR, tempo, disease prevalence | N, residue, prevalence, births and deaths per province | ageing and education (yearly ageing tick), mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
+| 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
+| 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | internal moves, then capped international admissions; checks each province's change against its arrivals less departures |
+| 229 | settlement | cohort totals per province, wages | settlement-class counts | class counts follow the province totals, then classes trade persons among themselves |
+
+Households are a function of the cohorts (`Headship::households`), with no system of their own.
+A conservation breach found at 220 or 227 fails the tick at `end_tick` (econ system 210 runs last).
 
 RNG: no draws. Every rounding is by deterministic Hamilton apportionment, tie by cell index, so
 results are bit-identical at any thread count. A system that later needs randomness takes its
@@ -168,8 +166,8 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | 229 each tick; tests `population_is_conserved_by_cohort_cell`, `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
-| No negative cell | all `N_c >= 0` | exact | 229 |
+| Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | 220 and 227 each tick; tests `population_is_conserved_by_cohort_cell`, `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
+| No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests |
 | Ageing once a year | each person changes band at most once per year | exact | `ageing_shifts_bands_once_per_year` |
 | Disease does not double count | deaths from disease plus cause-group deaths equal Brass deaths | exact | `zero_prevalence_equals_the_cause_group_path` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
