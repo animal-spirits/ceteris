@@ -221,9 +221,10 @@ weighted by delivered units, which is by value, give the expected lead L_d,g in 
 
 **Sourcing inertia (S12; ADRs 0027, 0633, 0634; built, off by default under ADRs 0590 and
 0638).** Design in spec 8.3. With S12 on, each cross-border source holds a quantity weight, the
-gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) and the origin price smoothed at
-power -(theta_g + 1), and both move toward the kernel above at the monthly rate rho (P53, one
-rate for every class, ADR 0588; `TradeParams::rho`, `partial_adjustment`, and
+gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the origin price
+smoothed at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above at the
+monthly rate rho (P53, one rate for every class, ADR 0588; `TradeParams::rho`,
+`partial_adjustment`, and
 `world::next_smoothed_price`); the spending weight is each times its current cost, and buyers
 pay the current delivered price at once (ADR 0634). At rho = 1, the default, every weight is
 its target and the run is the rule above bit for bit. Tests: `sticky_sourcing_runs_through_a_tariff_edit`,
