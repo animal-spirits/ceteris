@@ -6,6 +6,10 @@
 
 - `ceteris new` without `--seeds`, and a new document in the app, write seeds 1 to 32 (`ceteris_run::commands::default_seeds`, `DEFAULT_K`); before, they wrote one seed, so a default `ensemble` and its paired `effects` ran with K = 1 and degenerate intervals, sign masks and event probabilities.
 
+### Fixed: a run refuses to read a date-keyed pack table after t0 (ADR 0241, #1248)
+
+- `ceteris run` and every ensemble member check before stepping that no step reads a pack table keyed by calendar date (`ceteris_econ::systems::check_calendar_blind`, through `ceteris_run::check_table_read`). The one such table is the observed transfer path, read under S22's lab setting `ObservedPath`; a run under it fails with the table and tick named. Default runs are unchanged.
+
 ### Fixed: folding bulk legs no longer leaves sea paths the kernel refuses (#751)
 
 - `EconInputs::fold_bulk_into_route_taus` drops the network's sea paths with its bulk legs; before, a world folded for an NTB or border shock on a sea-zoned pack panicked when its kernel was built. Such a world writes no `shipping_density.arrow`. `ensemble` writes the table zero-filled for every sea zone even at a horizon of 0, and removes a stale one when the network has no sea paths.

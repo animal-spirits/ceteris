@@ -559,6 +559,9 @@ fn run_core(args: &Args) -> Result<(), RunFailure> {
         );
     }
     let mut sim = Sim::new(world, schedule(), SEED);
+    let w = sim.world();
+    ceteris_econ::systems::check_calendar_blind(w.inputs(), w.params(), sim.tick() + 1)
+        .map_err(|e| e.to_string())?;
     if args.timing {
         timing::enable();
     }
