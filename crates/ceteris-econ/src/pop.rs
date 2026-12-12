@@ -854,7 +854,7 @@ mod tests {
 
             let births = c.bear(d.fertility.as_ref().unwrap());
             let n4 = c.counts().to_vec();
-            for p in 0..P {
+            for (p, &born) in births.iter().enumerate() {
                 let newborn = [at(p, 0, 0, 0), at(p, 0, 1, 0)];
                 for i in p * CELLS..(p + 1) * CELLS {
                     if !newborn.contains(&i) {
@@ -862,7 +862,7 @@ mod tests {
                     }
                 }
                 let entered: u64 = newborn.iter().map(|&i| n4[i] - n3[i]).sum();
-                assert_eq!(entered, births[p]);
+                assert_eq!(entered, born);
             }
             assert_eq!(c, reference, "the kernels in order are the demography step");
             assert_eq!(Flows { births, deaths }, flows);
