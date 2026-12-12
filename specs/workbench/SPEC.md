@@ -91,20 +91,24 @@ and engines the user keeps (`kept_caches` in the settings file) are not offered 
 deleted only if its `ENGINE` stamp still names the engine it was listed with, and never the
 running build's own. The running build's store over the run budget is named at start.
 After each branch command but a switch, the app checks the running build's store against the run
-budget; over it, it shows the thinning below (the branches, their widened intervals, the bytes
-freed, and whether the store would still be over) and applies it on the user's Thin. Not now puts it
+budget; over it, it shows the thinning below (the bytes of unused snapshots, the branches, their
+widened intervals, the bytes freed, and whether the store would still be over) and applies it on
+the user's Thin. Not now puts it
 off until the app restarts. A plan that frees nothing, because only the branch on show has
 snapshots, is named once instead (#838).
 
-The workbench's branches take their snapshots on the tier grid (`Retention::keeps_snapshot`). Over
-a budget, `Workbench::thinning` proposes the smallest power-of-two widening (2 to 16 times, `WIDEST`)
-of both snapshot intervals of every branch but the live one that brings the store within it, and
-the bytes it frees; a fork snapshot stays. It names the branches, and says when even 16 times does
-not fit, in which case the tiers themselves would change (an RFC). `Workbench::thin` applies it on
-the user's yes (ADR 0212), deleting the chunks only the dropped snapshots referenced. The widening
-and the branch on show carry over when an edit or fork rebuilds the workbench
-(`Workbench::hand_over`). A chunk gone from the store (another session's thinning, a cache cleanup)
-is a cache miss: the branch replays from its next earlier snapshot.
+The workbench's branches take their snapshots on the tier grid (`Retention::keeps_snapshot`).
+Manifests live in the workbench only, so chunks of an earlier app run, or of the workbench an edit
+or fork replaced, are unused: no snapshot reaches them (#1280). Over a budget, `Workbench::thinning`
+first counts the unused chunks; when deleting them is not enough, it proposes the smallest
+power-of-two widening (2 to 16 times, `WIDEST`) of both snapshot intervals of every branch but the
+live one that brings the store within it, and the bytes it frees; a fork snapshot stays. It names
+the branches, and says when even 16 times does not fit, in which case the tiers themselves would
+change (an RFC). `Workbench::thin` applies it on the user's yes (ADR 0212), deleting the unused
+chunks and those only the dropped snapshots referenced. The widening and the branch on show carry
+over when an edit or fork rebuilds the workbench (`Workbench::hand_over`). A chunk gone from the
+store (another session's thinning, a cache cleanup) is a cache miss: the branch replays from its
+next earlier snapshot.
 
 ## Ensembles and common random numbers
 
@@ -190,7 +194,7 @@ after the gate (0323).
 | Edit ordering | Edits at one tick apply in (source, sequence) order | exact | `edits_at_one_tick_apply_in_source_then_sequence_order` |
 | Store round trip | `restore` of a manifest equals the canonical state | bit for bit | `chunk_store_restore_equals_canonical` |
 | Recompute equality | A series recomputed from a snapshot equals the dense series | bit for bit | `recomputed_series_equals_dense_series` |
-| Thinning | Widening the other branches' snapshot intervals frees exactly the bytes proposed, leaves the live branch's snapshots, and changes no state hash; a deleted chunk replays from an earlier snapshot | bit for bit | `thinning_widens_the_other_branches_and_keeps_their_hashes`, `a_deleted_chunk_replays_from_an_earlier_snapshot`, `snapshots_follow_the_retention_tiers`, `a_rebuilt_workbench_keeps_the_live_branch_and_the_widening`, app `thinning_spares_the_branch_on_show` |
+| Thinning | Deleting the chunks no snapshot uses, then widening the other branches' snapshot intervals, frees exactly the bytes proposed, leaves the live branch's snapshots, and changes no state hash; a deleted chunk replays from an earlier snapshot | bit for bit | `thinning_widens_the_other_branches_and_keeps_their_hashes`, `a_deleted_chunk_replays_from_an_earlier_snapshot`, `snapshots_follow_the_retention_tiers`, `a_rebuilt_workbench_keeps_the_live_branch_and_the_widening`, `chunks_no_snapshot_uses_go_first_and_alone_when_that_is_enough`, app `thinning_spares_the_branch_on_show` |
 | Lane equality | Lane k of an `L`-lane run equals the scalar run with seed k | bit for bit | `lane_k_equals_scalar_run_with_seed_k` |
 | Calendar blindness | Relabelling the start year (2000 to 2100) changes labels only | hash unchanged | `year_relabel_2000_to_2100_keeps_golden_hash` |
 | Null paired effect | The paired effect of a null edit is exactly zero | 0 | `paired_effect_of_null_edit_is_exactly_zero` |

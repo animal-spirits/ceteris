@@ -5,6 +5,7 @@
 //! state hash stays over the canonical bytes, so moving to chunks re-blesses nothing. The
 //! store is a cache keyed by engine: another engine's directory is refused, never misread.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
@@ -283,6 +284,17 @@ impl ChunkStore {
             }
         }
         Ok(freed)
+    }
+
+    /// The hashes of the chunks on disk; a file not named by a hash is not a chunk.
+    pub fn hashes(&self) -> BTreeSet<Hash> {
+        fs::read_dir(self.dir.join("chunks"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|d| fs::read_dir(d.path()).into_iter().flatten().flatten())
+            .filter_map(|f| unhex(f.file_name().to_str()?).ok())
+            .collect()
     }
 
     pub fn chunk_count(&self) -> usize {

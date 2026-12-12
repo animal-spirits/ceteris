@@ -7,8 +7,8 @@
 //!
 //! Snapshots follow the retention tiers (ADR 0212). Over the disk budget, the snapshot intervals
 //! of the branches other than the live one widen first (`Workbench::thinning`), on the user's
-//! yes (`Workbench::thin`). A chunk another session deleted is a cache miss: the branch replays
-//! from an earlier snapshot.
+//! yes (`Workbench::thin`), which also deletes the chunks no snapshot of the workbench uses. A
+//! chunk another session deleted is a cache miss: the branch replays from an earlier snapshot.
 //!
 //! One request steps at most [`MAX_REPLAY_TICKS`]; past it, the snapshots taken on the way stay,
 //! so asking again goes on from the last of them (ADR 0632).
@@ -110,16 +110,22 @@ fn widen(factor: u32) -> Retention {
     }
 }
 
-/// A proposal to widen the snapshot intervals of the branches other than the live one by
-/// `factor`, made when the store is over its budget.
+/// A proposal, made when the store is over its budget, to delete the chunks no snapshot of the
+/// workbench uses and, when that is not enough, to widen the snapshot intervals of the branches
+/// other than the live one by `factor`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thinning {
-    /// The branches it widens: every branch with snapshots but the live one.
+    /// The branches it widens: every branch with snapshots but the live one; none when deleting
+    /// the unused chunks is enough or there is no other branch.
     pub branches: Vec<String>,
-    /// Both snapshot intervals times this, a power of two up to `WIDEST`.
+    /// Both snapshot intervals times this, a power of two up to `WIDEST`; 1 when no branch
+    /// widens.
     pub factor: u32,
     /// Bytes the store occupies before the thinning.
     pub used: u64,
+    /// Bytes of the chunks no snapshot of the workbench uses: left by an earlier run, or by the
+    /// workbench an edit or fork replaced. Counted in `frees`.
+    pub unused: u64,
     /// Bytes the deleted chunks occupy.
     pub frees: u64,
     /// The store is within the budget afterwards; false when even `WIDEST` does not reach it,
@@ -193,14 +199,20 @@ impl<W: State> Workbench<W> {
             .collect()
     }
 
-    /// The smallest widening of the branches other than the live one that brings the store
-    /// within `budget` bytes, or the widest when none does; None when the store is within it.
+    /// The thinning that brings the store within `budget` bytes: the unused chunks, then the
+    /// smallest widening of the branches other than the live one, or the widest when none does;
+    /// None when the store is within it.
     pub fn thinning(&self, budget: u64) -> Option<Thinning> {
         let used = self.store.disk_bytes();
         if used <= budget {
             return None;
         }
-        let branches: Vec<String> = self
+        let unused: u64 = self
+            .unused()
+            .iter()
+            .map(|h| self.store.chunk_bytes(h))
+            .sum();
+        let mut branches: Vec<String> = self
             .manifests
             .keys()
             .map(|(b, _)| b.clone())
@@ -208,22 +220,31 @@ impl<W: State> Workbench<W> {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        let fits = used.saturating_sub(unused) <= budget;
+        if fits {
+            branches.clear();
+        }
         let mut plan = Thinning {
             branches,
             factor: 1,
             used,
-            frees: 0,
-            fits: false,
+            unused,
+            frees: unused,
+            fits,
         };
+        if fits || plan.branches.is_empty() {
+            return Some(plan);
+        }
         let mut factor = 2;
         while factor <= WIDEST {
             plan.factor = factor;
-            plan.frees = self
-                .freed(&self.dropped(&plan))
-                .iter()
-                .map(|h| self.store.chunk_bytes(h))
-                .sum();
-            if used - plan.frees <= budget {
+            plan.frees = unused
+                + self
+                    .freed(&self.dropped(&plan))
+                    .iter()
+                    .map(|h| self.store.chunk_bytes(h))
+                    .sum::<u64>();
+            if used.saturating_sub(plan.frees) <= budget {
                 plan.fits = true;
                 break;
             }
@@ -235,16 +256,24 @@ impl<W: State> Workbench<W> {
     /// Applies a thinning the user accepted and returns the bytes freed. Later snapshots of its
     /// branches follow the widened intervals.
     pub fn thin(&mut self, plan: &Thinning) -> Result<u64, RunError> {
-        let dropped = self.dropped(plan);
-        let chunks = self.freed(&dropped);
-        for key in &dropped {
-            self.manifests.remove(key);
+        for key in self.dropped(plan) {
+            self.manifests.remove(&key);
         }
         for b in &plan.branches {
             let f = self.widened.entry(b.clone()).or_insert(1);
             *f = (*f).max(plan.factor);
         }
-        Ok(self.store.remove(chunks)?)
+        Ok(self.store.remove(self.unused())?)
+    }
+
+    /// The chunks in the store no snapshot of the workbench references.
+    fn unused(&self) -> Vec<Hash> {
+        let used: BTreeSet<&Hash> = self.manifests.values().flat_map(|m| &m.chunks).collect();
+        self.store
+            .hashes()
+            .into_iter()
+            .filter(|h| !used.contains(h))
+            .collect()
     }
 
     /// The snapshots of `plan`'s branches off their widened grid; a fork snapshot stays.
@@ -650,6 +679,43 @@ mod tests {
                 .iter()
                 .all(|&t| t == 12 || t % 24 == 0)
         );
+    }
+
+    #[test]
+    fn chunks_no_snapshot_uses_go_first_and_alone_when_that_is_enough() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = || {
+            vec![
+                branch("base", None, vec![]),
+                branch("alt", Some(("base", 12)), vec![edit(14, 1, 0.5)]),
+            ]
+        };
+        let mut earlier = bench(&dir, tree());
+        hash(&mut earlier, "alt", 200);
+        drop(earlier);
+        let left = bench(&dir, tree()).store().disk_bytes();
+
+        let mut wb = bench(&dir, vec![branch("base", None, vec![edit(3, 0, 2.0)])]);
+        wb.set_live("base");
+        let want = hash(&mut wb, "base", 200);
+        let used = wb.store().disk_bytes();
+        let plan = wb.thinning(used - 1).unwrap();
+        assert!(plan.branches.is_empty());
+        assert_eq!(plan.factor, 1);
+        assert!(plan.fits && plan.unused > 0 && plan.unused <= left);
+        assert_eq!(plan.frees, plan.unused);
+        assert_eq!(wb.thin(&plan).unwrap(), plan.frees);
+        assert_eq!(wb.store().disk_bytes(), used - plan.frees);
+        assert_eq!(wb.thinning(wb.store().disk_bytes()), None);
+        assert_eq!(hash(&mut wb, "base", 200), want);
+
+        let mut wb = bench(&dir, tree());
+        wb.set_live("base");
+        hash(&mut wb, "alt", 200);
+        let widest = wb.thinning(0).unwrap();
+        assert_eq!(widest.branches, ["alt"]);
+        assert_eq!((widest.factor, widest.fits), (WIDEST, false));
+        assert!(widest.unused > 0 && widest.frees > widest.unused);
     }
 
     #[test]

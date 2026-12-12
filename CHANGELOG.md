@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed: thinning frees snapshots left by earlier runs (#1280)
+
+- Over its budget, the branch store's thinning first deletes the chunks no snapshot of the
+  workbench uses (left by an earlier app run, or by the workbench an edit or fork replaced), and
+  widens other branches' snapshot intervals only when that is not enough. Before, those chunks
+  were never counted or freed, so the store grew without bound.
+
 ### Added: the app asks before thinning a branch store over its budget (ADR 0212, #838)
 
 - After a branch command leaves this build's store over the 20 GB run budget, the app names the branches it would thin, their widened snapshot intervals and the bytes freed, and applies it only on Thin. Not now puts it off until the app restarts. An applied widening, and the branch on show, survive the workbench rebuild after an edit or fork.
