@@ -2288,6 +2288,12 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
             "shipping_density.arrow",
             ipc(&table).map_err(|e| e.to_string())?,
         )?;
+    } else {
+        // a network without sea paths: no table, and none left from an earlier run
+        let stale = out.join("shipping_density.arrow");
+        if stale.exists() {
+            std::fs::remove_file(&stale).map_err(|e| format!("{}: {e}", stale.display()))?;
+        }
     }
 
     let Some(baseline) = baseline else {
