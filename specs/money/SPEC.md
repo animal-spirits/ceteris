@@ -15,7 +15,8 @@ from `specs/econ/SPEC.md`, `specs/trade/SPEC.md` and `specs/pop/SPEC.md`; it wri
 transfers, credit conditions and the exchange rate back. It does not own the real price rule and
 investment orders (`specs/econ/SPEC.md`; Branches E and D build them against this contract),
 elections and fiscal politics (P6), war finance (P7), hazards of pandemics and technology jumps
-(P8), monetary union entry and exit (fixed at t0 until 2.0, ADR 0242), derivatives and credit
+(P8), endogenous monetary union entry and exit (fixed at t0 until 2.0, ADR 0242; observed
+entries are replay events, ADR 0670), derivatives and credit
 derivatives (excluded, 9.8), or non-1.0 asset classes (ADR 0207). Until Branch A the observed
 imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nationally (ADR 0308).
 
@@ -28,6 +29,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Holdings matrix | (holder class, instrument) | `i128` | minor units | IMF CPIS, ECB SHS, US TIC (research pack, 9.14) |
 | Transactions-flow matrix | (country, sector, flow) | `i128` | minor units per tick | Built by the tick from journal postings, not initialized |
 | Regime | country | enum | n/a | Ilzetzki, Reinhart and Rogoff de facto classification (9.2) |
+| Currency bank, retired flag | currency | country index, `bool` | n/a | The bank fixed when the layer opens (its first country); not retired (ADRs 0674, 0676) |
 | Expected inflation pi^e_a, last index I_a | currency area | `f64` | per month, index | 0 and the area's base index at t0 (ADR 0484) |
 | Policy rate, neutral-rate filter state | central bank | `f64`, small struct | per year | Policy-rate series; initial r* from published HLW estimates (ADRs 0176, 0182) |
 | Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
@@ -127,7 +129,7 @@ financier to its mint and that position's value, rounded to a minor unit, from i
 account to the numeraire's financier, and a defence the reserves do not cover sells what is left
 and floats (RFC 0454, ADRs 0628 and 0629; test
 `a_peg_trades_the_position_against_its_reserves_then_breaks`).
-Each country's currency is its `econ_currencies` row on 2000-01-01, held for the run (ADRs 0525, 0526; later union entries are a marked shortcut, #952). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
+Each country's currency is its `econ_currencies` row on 2000-01-01 (ADRs 0525, 0526). A default run holds it for the run; with replay's policy family on, the loader emits each later entry into a currency another country already used as `Edit { kind: Policy, source: replay, target: currency_union.<country>.<host>, value: 1 }` at the row's `from`, treats a change of code by every user at once as a relabel with no event, and refuses any other change (ADRs 0670 to 0672; 14 entries and 25 relabels in today's table). At the entry tick every account of the country moves to the host's currency U at the model's cross rate e_X / e_U, each balance rounded to the nearest minor unit (ties to even) with the residual on U's mint; a currency left with no country hands its financier's balance and its reserve to U's and is retired, keeping its index with e and m frozen and no area (ADRs 0673, 0674). The country reads U's pi^e from that tick; the last index of U, and of X if X carries on, and U's anchor I0 and M0 are re-taken on the new membership (ADR 0675). A currency's bank is fixed when the layer opens and an entrant's bank leaves policy (ADR 0676). Built by #952. `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
 
 **Expectations (8.2, 12.2; ADRs 0019, 0484 to 0488; RFC 0398).** One expected inflation per
@@ -261,6 +263,11 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | One area nests P2 | with one currency area (the layer off, or one currency for every country), the area's expectation equals the world-wide rule and the run equals the world without the layer | bit | `one_currency_area_expectation_equals_the_p2_rule` |
 | Areas separate | an area's pi^e moves only with its own index, and a peg's equals its anchor's | exact | `area_expectations_follow_their_own_index_and_pegs_their_anchor` |
 | Survey check | model CG coefficient inside the survey's 90% interval, 2011 to 2018 | report-only until P9 | `expectations_pass_the_coibion_gorodnichenko_check` (ADR 0487) |
+| Entry conserves money | every currency's accounts sum to zero at and after a union entry | exact | `union_entry_conserves_money_per_currency` (ADR 0674) |
+| Entry moves nothing real at unit rates | with every rate at 1 and the expectation gain at 0, an entry leaves output, sales, prices and wages as the run without it | bit | `union_entry_at_unit_rates_moves_nothing_real` (ADRs 0673, 0675) |
+| Replay off holds the 2000 map | with S07 off no entry is applied and the goldens hold | bit | `tests/golden.rs`; `replay_off_applies_no_union_entry` (ADR 0670) |
+| Entry snapshots replay | a snapshot taken after an entry restores and replays the later hashes | exact | `union_entry_snapshot_replays` (ADR 0674) |
+| Table split | the loader reads 14 entries and 25 relabels from today's table and refuses an exit or split row | exact | `currency_table_splits_entries_from_relabels` (ADR 0671) |
 
 Tolerances marked "per Branch H" and "per Branch K" are fixed in writing before the first run;
 none changes after seeing results without an RFC (development laws).
@@ -308,6 +315,8 @@ demand system collapses to Koijen and Yogo (2019, 2020).
 - Expectations (ADRs 0484 to 0488): the two invariant tests above on the CI pack with the
   currencies layer on and off; the gain fit is a calibration tool run owner-side on the survey
   files, its output and the survey-check report recorded in `docs/calibration-tolerances.md`.
+- Union entries (ADRs 0670 to 0676): the five invariant tests above on the fixture with four
+  currencies and on the CI pack's table.
 - Validation (reported, asserted at P9): the 9.14 targets and 9.13 crisis frequencies against
   Laeven and Valencia (2018), Cruces and Trebesch haircuts, PWT investment paths, HLW estimates.
 - Benchmarks: tick cost of each system against 19.2 before each branch merges; the 19.2 finance
