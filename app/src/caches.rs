@@ -64,18 +64,35 @@ pub fn thinning_text(plan: &Thinning, budget: u64) -> (String, bool) {
         let text = tr("thin-nothing", &[("size", &used), ("budget", &budget)]);
         return (text, false);
     }
-    let r = Retention::default();
-    let mut text = tr(
-        "thin-offer",
-        &[
-            ("size", &used),
-            ("budget", &budget),
-            ("branches", &plan.branches.join(", ")),
-            ("early", &(r.snapshot_early * plan.factor).to_string()),
-            ("late", &(r.snapshot_late * plan.factor).to_string()),
-            ("frees", &size(plan.frees)),
-        ],
-    );
+    let mut text = if plan.branches.is_empty() {
+        tr(
+            "thin-unused",
+            &[
+                ("size", &used),
+                ("budget", &budget),
+                ("frees", &size(plan.frees)),
+            ],
+        )
+    } else {
+        let r = Retention::default();
+        let offer = tr(
+            "thin-offer",
+            &[
+                ("size", &used),
+                ("budget", &budget),
+                ("branches", &plan.branches.join(", ")),
+                ("early", &(r.snapshot_early * plan.factor).to_string()),
+                ("late", &(r.snapshot_late * plan.factor).to_string()),
+                ("frees", &size(plan.frees)),
+            ],
+        );
+        if plan.unused == 0 {
+            offer
+        } else {
+            let unused = tr("thin-unused-too", &[("unused", &size(plan.unused))]);
+            format!("{offer} {unused}")
+        }
+    };
     if !plan.fits {
         text = format!("{text} {}", tr("thin-short", &[]));
     }
@@ -118,6 +135,7 @@ mod tests {
             branches: vec!["alt".into(), "tariff".into()],
             factor: 2,
             used: 30,
+            unused: 0,
             frees: 12,
             fits: true,
         };
@@ -136,6 +154,27 @@ mod tests {
             thinning_text(&short, 20)
                 .0
                 .ends_with("still be over its budget.")
+        );
+        let also = Thinning {
+            unused: 5,
+            ..plan.clone()
+        };
+        assert!(thinning_text(&also, 20).0.ends_with(
+            "would free 12 B. That includes 5 B of snapshots left by earlier runs, which no \
+             branch uses now."
+        ));
+        let alone = Thinning {
+            branches: Vec::new(),
+            factor: 1,
+            unused: 12,
+            ..plan.clone()
+        };
+        let (text, ask) = thinning_text(&alone, 20);
+        assert!(ask);
+        assert_eq!(
+            text,
+            "The branch store holds 30 B, over its 20 B budget. Deleting snapshots left by \
+             earlier runs, which no branch uses now, would free 12 B."
         );
         let none = Thinning { frees: 0, ..plan };
         let (text, ask) = thinning_text(&none, 20);

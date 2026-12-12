@@ -240,6 +240,8 @@ caches-over-budget = This build's branch cache holds { $size } of its { $budget 
 ## Thinning the branch store (ADR 0212, #838)
 
 thin-offer = The branch store holds { $size }, over its { $budget } budget. Snapshots of { $branches } every { $early } months for their first 25 years and every { $late } after would free { $frees }.
+thin-unused = The branch store holds { $size }, over its { $budget } budget. Deleting snapshots left by earlier runs, which no branch uses now, would free { $frees }.
+thin-unused-too = That includes { $unused } of snapshots left by earlier runs, which no branch uses now.
 thin-short = The store would still be over its budget.
 thin-nothing = The branch store holds { $size }, over its { $budget } budget, and only the branch on show has snapshots to thin.
 thin-done = Thinned, { $size } freed.
