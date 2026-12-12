@@ -2128,16 +2128,21 @@ fn face_verb(args: Vec<String>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// A member's declared outcomes and per-province outcomes.
-type Outcomes = (Vec<(&'static str, f64)>, Vec<(&'static str, Vec<f64>)>);
+/// A member's declared outcomes, per-province outcomes and tonne-km per sea zone.
+type Outcomes = (
+    Vec<(&'static str, f64)>,
+    Vec<(&'static str, Vec<f64>)>,
+    Vec<f64>,
+);
 
 /// `ensemble` and `effects`: run a branch (and its baseline) over the scenario's seeds, with
-/// the register priors drawn per member, and write the `outcomes` and `effects` tables.
+/// the register priors drawn per member, and write the `outcomes` and `effects` tables, and
+/// `shipping_density` where the network has sea paths (ADR 0654).
 fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
-    use ceteris_econ::ensemble::{Member, outcomes, province_outcomes, run_pair};
+    use ceteris_econ::ensemble::{Member, outcomes, province_outcomes, run_pair, sea_tonne_km};
     use ceteris_run::effects::effect;
     use ceteris_run::ensemble::register_priors;
-    use ceteris_run::outputs::{Column, batch, ipc, masks, quantiles};
+    use ceteris_run::outputs::{Column, batch, ipc, masks, quantiles, shipping_density};
 
     let file = args.first().ok_or("expected a scenario FILE")?;
     let flag = |name: &str| -> Option<&str> {
@@ -2221,7 +2226,7 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
         (&baseline_log, &branch_log),
         &scenario.seeds,
         ticks,
-        |w| (outcomes(w), province_outcomes(w)),
+        |w| (outcomes(w), province_outcomes(w), sea_tonne_km(w)),
     )
     .map_err(|e| format!("{e:?}"))?;
 
@@ -2271,6 +2276,22 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     }
     let table = quantiles(ticks, &bands).map_err(|e| e.to_string())?;
     write("quantiles.arrow", ipc(&table).map_err(|e| e.to_string())?)?;
+    if !pair.branch[0].outcome.2.is_empty() {
+        let sea: Vec<_> = members
+            .iter()
+            .map(|(id, ms)| {
+                (
+                    id.as_str(),
+                    ms.iter().map(|m| m.outcome.2.clone()).collect(),
+                )
+            })
+            .collect();
+        let table = shipping_density(ticks, &sea).map_err(|e| e.to_string())?;
+        write(
+            "shipping_density.arrow",
+            ipc(&table).map_err(|e| e.to_string())?,
+        )?;
+    }
 
     let Some(baseline) = baseline else {
         return Ok(ExitCode::SUCCESS);

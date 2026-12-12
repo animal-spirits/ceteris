@@ -137,6 +137,8 @@ pub struct Pack {
     pub dir: PathBuf,
     pub provinces: Provinces,
     pub chokepoints: Vec<String>,
+    /// H3 index of each sea zone, as `TransportGraph::sea_zone` numbers them.
+    pub sea_zones: Vec<String>,
     pub graph: TransportGraph,
 }
 
@@ -181,11 +183,14 @@ impl Pack {
             chokepoint: u8s(&e, "chokepoint")?,
         };
         let chokepoints = strings(&read_table(&dir.join("chokepoints.arrow"))?, "name")?;
-        let graph = TransportGraph::new(provinces.len(), nodes, edges, params);
+        let mut graph = TransportGraph::new(provinces.len(), nodes, edges, params);
+        graph.sea_zone = u32s(&n, "sea_zone")?;
+        let sea_zones = strings(&read_table(&dir.join("sea_zones.arrow"))?, "h3")?;
         Ok(Self {
             dir: dir.to_owned(),
             provinces,
             chokepoints,
+            sea_zones,
             graph,
         })
     }

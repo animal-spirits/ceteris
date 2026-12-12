@@ -995,6 +995,8 @@ impl EconInputs {
             bulk,
             good_legs,
             pair_distance,
+            // an observable's input, which no system reads (ADR 0655)
+            sea_paths: _,
         } = network;
         let Countries {
             omega,
@@ -1197,6 +1199,8 @@ pub fn network_digest(net: &Network) -> Hash {
         bulk,
         good_legs,
         pair_distance,
+        // an observable's input, which no system reads (ADR 0655)
+        sea_paths: _,
     } = net;
     let mut e = Encoder::default();
     b"ceteris-econ-network-1".iter().for_each(|&b| e.u8(b));

@@ -165,10 +165,12 @@ checked by a schema test. 0087's observable tables (night lights, NO2, built-up,
 density, flaring, greenness) are in the schema; only shipping density from sea-lane flows has an
 operator at P3. Its table is keyed by sea zone (the pack's H3 resolution-1 zones) instead of
 province: tonne-km over the 12 months ending at the tick on the sea and canal edges of the
-international crossings' least-cost paths, an edge across two zones split equally, domestic legs
-left out as a marked shortcut (ADR 0654, #1271). A crossing's edges are the predecessor edges of the tree
-whose cost the kernel prices, kept per crossing as (zone, km) and rebuilt with the network (ADR
-0655). Verbs: `ceteris new | fork | edit | run | ensemble | diff | effects | explain |
+international crossings' least-cost paths, an edge across two zones split equally and a port's
+connector given wholly to its sea end's zone, domestic legs
+left out as a marked shortcut (ADR 0654, #1271). A crossing's edges are the predecessor edges of the
+least-cost tree, base or bulk by the good's class, kept per crossing as (zone, km) and rebuilt with
+the network; a good on its own iceberg legs is attributed on that path, a marked shortcut (ADR
+0655, #1273). Verbs: `ceteris new | fork | edit | run | ensemble | diff | effects | explain |
 blame | bisect | rebase | cherry-pick | share | fetch`, names and arguments from one command
 registry (0188) shared with the app. Read-only `ceteris serve` (0197) belongs to the lab-UI track
 after the gate (0323).

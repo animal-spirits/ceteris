@@ -1862,6 +1862,19 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             goods_moves(acc, np, ng, inventory, goods_t, legs, stock);
         });
     drop(goods_span);
+    if let Some(paths) = &net.sea_paths {
+        let _span = timing::span("t2b.sea", NONE);
+        // each good's sea zones are those of the legs its kernel was built on (ADR 0655)
+        let on_bulk: Vec<bool> = (0..sc.sourced.len())
+            .map(|g| {
+                net.bulk
+                    .as_ref()
+                    .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
+            })
+            .collect();
+        sc.flows
+            .record_sea(paths, &on_bulk, &inp.weight, &sc.sourced);
+    }
     let moves_span = timing::span("t2b.apply", NONE);
     {
         let _span = timing::span("t2b.put", NONE);

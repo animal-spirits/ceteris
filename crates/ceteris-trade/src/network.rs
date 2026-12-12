@@ -1,6 +1,8 @@
 //! The graph-independent trade network: leg costs between provinces and gateways, as
 //! produced from `ceteris-geo` path costs, and the tariff wedges on gateway crossings.
 
+use std::sync::Arc;
+
 use ceteris_core::rows::Rows;
 
 use crate::params::N_CLASSES;
@@ -37,6 +39,10 @@ pub struct Leg {
 ///
 /// `good_legs`, when present, gives each traded good its least-iceberg legs (ADR 0279), which
 /// the kernel prices it on in place of the base or bulk lists.
+///
+/// `sea_paths`, when present, gives the sea part of each crossing's path for the shipping
+/// density observable (ADR 0654, 0655). No system reads it and the network digest leaves it out:
+/// it follows from the graph that gave the legs.
 #[derive(Clone, Debug, Default)]
 pub struct Network {
     pub province_country: Vec<u16>,
@@ -49,6 +55,82 @@ pub struct Network {
     pub bulk: Option<BulkLegs>,
     pub good_legs: Option<GoodLegs>,
     pub pair_distance: Option<PairDistance>,
+    pub sea_paths: Option<SeaPaths>,
+}
+
+/// The sea zones of each crossing's least-cost path (ADR 0655): `base` is aligned with
+/// `Network::crossings`, `bulk` with `BulkLegs::crossings`. A good on its own iceberg legs (ADR
+/// 0279) is attributed on its class's base or bulk path, a marked shortcut (#1273).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeaPaths {
+    pub base: Arc<ZoneKm>,
+    pub bulk: Option<Arc<ZoneKm>>,
+}
+
+/// The kilometres of the crossings' sea and canal edges by sea zone, zone by zone: zone z's
+/// entries are `offsets[z]..offsets[z + 1]` of `crossing` and `km`, in crossing order, so a
+/// zone's sum runs in one order whatever the thread count. `crossings` is the number of legs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ZoneKm {
+    pub crossings: u32,
+    pub offsets: Vec<u32>,
+    pub crossing: Vec<u32>,
+    pub km: Vec<f64>,
+}
+
+impl Default for ZoneKm {
+    fn default() -> Self {
+        Self {
+            crossings: 0,
+            offsets: vec![0],
+            crossing: Vec::new(),
+            km: Vec::new(),
+        }
+    }
+}
+
+impl ZoneKm {
+    /// From each crossing's (zone, km) entries, in crossing order, over `zones` zones.
+    pub fn from_crossings(per_crossing: &[Vec<(u32, f64)>], zones: u32) -> Self {
+        let mut offsets = vec![0u32; zones as usize + 1];
+        for &(z, _) in per_crossing.iter().flatten() {
+            assert!(z < zones, "zone {z} of {zones}");
+            offsets[z as usize + 1] += 1;
+        }
+        for z in 0..zones as usize {
+            offsets[z + 1] += offsets[z];
+        }
+        let n = offsets[zones as usize] as usize;
+        let (mut crossing, mut km) = (vec![0u32; n], vec![0.0; n]);
+        let mut fill = offsets.clone();
+        for (i, entries) in per_crossing.iter().enumerate() {
+            for &(z, k) in entries {
+                let at = fill[z as usize] as usize;
+                crossing[at] = i as u32;
+                km[at] = k;
+                fill[z as usize] += 1;
+            }
+        }
+        Self {
+            crossings: u32::try_from(per_crossing.len()).expect("fewer than 2^32 crossings"),
+            offsets,
+            crossing,
+            km,
+        }
+    }
+
+    pub fn zones(&self) -> usize {
+        self.offsets.len() - 1
+    }
+
+    /// The (crossing, km) entries of zone `z`.
+    pub fn of(&self, z: usize) -> impl Iterator<Item = (u32, f64)> + '_ {
+        let r = self.offsets[z] as usize..self.offsets[z + 1] as usize;
+        self.crossing[r.clone()]
+            .iter()
+            .copied()
+            .zip(self.km[r].iter().copied())
+    }
 }
 
 /// ADR 0272 dark distance cost on the crossings: `ln D_AB,c = (epsilon / theta_g) ln_rel[c][A][B]`

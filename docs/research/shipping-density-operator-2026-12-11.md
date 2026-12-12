@@ -58,9 +58,10 @@ shortcut tracked by its own issue.
 
 Recording the predecessor edge in the same Dijkstra (`shortest_by`), with the same strict-less
 relaxation and lower-node tie order, gives the edges of the very path whose cost the kernel uses.
-Each crossing's sea part is then a short sparse list of (zone, km), built once per network (base,
-bulk-repriced and, under iceberg path choice, per-good legs) and rebuilt when the network changes
-(a chokepoint closure or `set_network`).
+Each crossing's sea part is then a short sparse list of (zone, km), built once per network for the
+base and bulk-repriced legs and rebuilt when the network changes (a chokepoint closure or
+`set_network`). Per-good iceberg legs are left on their class's path: a list per set is estimated at
+about 85 MB at 600 gateways, and a run can have 45 sets (#1273).
 
 ## Fit
 

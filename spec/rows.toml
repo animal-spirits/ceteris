@@ -3168,7 +3168,7 @@ sections = "14"
 
 [[entry]]
 rows = "0655"
-topic = "[A crossing's sea edges come from the predecessor edges of the least-cost tree the kernel prices, same relaxation and tie order, kept per crossing as (zone, km) for every leg set and rebuilt with the network (#751)](../rfcs/0466-shipping-density-operator.md)"
+topic = "[A crossing's sea edges come from the predecessor edges of the least-cost tree the kernel prices, same relaxation and tie order, kept per crossing as (zone, km) for the base and bulk sets and rebuilt with the network; iceberg-path goods use their class's path, a shortcut (#751, #1273)](../rfcs/0466-shipping-density-operator.md)"
 sections = "14"
 
 [[entry]]

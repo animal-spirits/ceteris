@@ -16,8 +16,8 @@ pub use goods::Goods;
 pub use kernel::{Access, Kernel};
 pub use market::{CellPolicy, Markets, Rationing, ReMarkets, cell_policies};
 pub use network::{
-    BulkLegs, GoodLegs, Leg, LegSet, LegTaus, Network, PairDistance, Wedges, equal_gateway_mass,
-    kappa,
+    BulkLegs, GoodLegs, Leg, LegSet, LegTaus, Network, PairDistance, SeaPaths, Wedges, ZoneKm,
+    equal_gateway_mass, kappa,
 };
 pub use params::{N_CLASSES, PriceAnchor, ReLoop, ReStorage, TradeParams};
 pub use pipeline::Pipeline;
