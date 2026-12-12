@@ -1,8 +1,8 @@
 //! `pack subset`: the small uncalibrated pack of RFC 0353 (ADRs 0370, 0374), cut from a full
 //! pack by a fixed country list. Kept countries keep their provinces, graph nodes and econ rows;
-//! every other country becomes one rest-of-world economy (no provinces, no gateways), aggregated
-//! by the per-column rules of the config. The output is a deterministic function of the input
-//! pack and the config.
+//! every other country becomes one rest-of-world economy with one pseudo-province and its one
+//! port gateway (RFC 0356, ADR 0377), aggregated by the per-column rules of the config. The
+//! output is a deterministic function of the input pack and the config.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
