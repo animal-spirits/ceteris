@@ -126,6 +126,7 @@ pub fn member_error(e: MemberError) -> String {
         MemberError::Edit(e) => e.to_string(),
         MemberError::Invariant(v) => v.to_string(),
         MemberError::Limits(e) => e.to_string(),
+        MemberError::Calendar(e) => e.to_string(),
     }
 }
 
