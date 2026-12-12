@@ -1,6 +1,6 @@
 # RFC 0372. US-China 2018 welfare sign: decompose before classifying
 
-Status: proposed
+Status: accepted (D1 and D2 under the standing rule, 2026-11-30)
 Date: 2026-11-30
 Design sections: 15.3, 15.7; ADRs 0257, 0364 (RFC 0350 bands)
 Release: 1.0 (P4 and P5 gates; no kernel change)

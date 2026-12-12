@@ -1,6 +1,6 @@
 # RFC 0365. Accept ADR 0228 for P5a as the external-balance closure, with the credit limit
 
-Status: accepted, spike no-go for the proxy tested; not built
+Status: accepted, spike no-go for the proxy tested; built off by default, closure deferred to P5b (RFC 0368)
 Date: 2026-11-26
 Design sections: 8.2, 8.8, 9.2, 9.9, 12.2, 17; trade SPEC Money-anchored rule; econ SPEC E2, E4; money SPEC 9.9
 Release: 1.0, P5a

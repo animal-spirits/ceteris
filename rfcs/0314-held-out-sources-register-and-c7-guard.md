@@ -1,6 +1,6 @@
 # RFC 0314. Held-out sources register and the C7 guard
 
-Status: proposed
+Status: accepted (Antonio, 2026-11-06); built (`ceteris-score` heldout, `crates/ceteris-pack/config/validation.toml`); no rows taken yet
 Date: 2026-11-06
 Design sections: 15.3, 15.7, 16
 Release: 1.0, pre-P3 (register and guard); P9 (scorer, blocking tolerances)
