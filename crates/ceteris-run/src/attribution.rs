@@ -7,7 +7,6 @@ use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
 
 pub const EXACT_MAX: usize = 5;
-const PERMUTATIONS: SystemId = SystemId(0xFFF2);
 
 /// Shapley value of each of `n` players; `v` maps a coalition (bit i set: player i in) to its
 /// value, with `v(0)` the empty coalition. Exact for `n <= EXACT_MAX`, otherwise the mean over
@@ -42,7 +41,7 @@ fn exact(n: usize, v: impl Fn(u32) -> f64) -> Vec<f64> {
 fn sampled(n: usize, v: impl Fn(u32) -> f64, seed: Seed, samples: u32) -> Vec<f64> {
     let mut sum = vec![0.0; n];
     for r in 0..samples {
-        let mut s = seed.stream(r, PERMUTATIONS, Kind(0), EntityId(0));
+        let mut s = seed.stream(r, SystemId::PERMUTATIONS, Kind(0), EntityId(0));
         let mut order: Vec<usize> = (0..n).collect();
         for i in (1..n).rev() {
             order.swap(i, (s.next_u64() % (i as u64 + 1)) as usize);

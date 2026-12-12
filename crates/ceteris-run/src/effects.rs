@@ -6,9 +6,6 @@ use ceteris_core::entity::{EntityId, Kind};
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
 
-/// Stream of the bootstrap resampling, apart from every system's.
-const BOOTSTRAP: SystemId = SystemId(0xFFF1);
-
 /// Outcome of the branch minus outcome of the baseline, member by member.
 pub fn paired(branch: &[f64], baseline: &[f64]) -> Vec<f64> {
     assert_eq!(
@@ -50,7 +47,7 @@ pub fn bootstrap_mean(x: &[f64], seed: Seed, reps: u32, level: f64) -> Interval 
     let n = x.len();
     let means: Vec<f64> = (0..reps)
         .map(|r| {
-            let mut s = seed.stream(r, BOOTSTRAP, Kind(0), EntityId(0));
+            let mut s = seed.stream(r, SystemId::BOOTSTRAP, Kind(0), EntityId(0));
             let sum: f64 = (0..n).map(|_| x[(s.next_u64() % n as u64) as usize]).sum();
             sum / n as f64
         })

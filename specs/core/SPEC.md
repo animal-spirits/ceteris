@@ -57,8 +57,9 @@ they need lives in `W`, so a snapshot of `W` is the complete state.
 
 Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(t)`
 (invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`.
-A snapshot is also taken at tick 0. Declared read and write sets for concurrent
-systems (19.4) arrive with the first module that needs them.
+A snapshot is also taken at tick 0. Systems run singly, in schedule order; an overlap is paired
+by hand, with its reads and writes listed in its module SPEC and a test that the overlapped result
+equals the serial one (19.4, RFC 0468).
 
 ## Ledger (Section 4.6)
 
@@ -116,6 +117,11 @@ positive; an event fires when the uniform is below the rate. Branches therefore 
 of untouched hazards, and a zero-rate hazard leaves every hash unchanged. Member parameter draws
 use `SystemId::PARAM_DRAW` keyed by parameter id (ADR 0322). Specified in `specs/workbench/SPEC.md`.
 
+Draws made outside the tick systems use stream ids from `SystemId::RESERVED` (0xFFF0) up, all
+defined beside `SystemId`: `HAZARD`, `BOOTSTRAP` (effect intervals), `PERMUTATIONS` (Shapley
+coalition orders) and `PARAM_DRAW`. `Schedule::new` refuses a system id in that range, so no
+system shares a stream with them (RFC 0468).
+
 ## Chunk store (P3; Sections 14.3, 19.4)
 
 Snapshots stay the canonical encoding below and the state hash stays over its bytes. P3 adds a
@@ -127,8 +133,9 @@ in `specs/workbench/SPEC.md`.
 ## Snapshots (Sections 4.1, 14.3)
 
 Canonical encoding: little-endian, `f64` by bit pattern, slices length-prefixed,
-prefixed with magic `CETS` and a format version (2 since ADR 0106: the ledger writes each
-account's kind and its balance as `i64` or `i128`). A snapshot of another format version is a
+prefixed with magic `CETS` and a format version (3 since RFC 0285: worlds carry their
+parameters and name their network; 2 since ADR 0106: the ledger writes each account's kind and
+its balance as `i64` or `i128`). A snapshot of another format version is a
 `DecodeError` naming the version, never a misread. State hash = BLAKE3 of
 (tick, canonical bytes). Stored bytes are zstd-compressed and content-addressed by
 the hash, so identical states share one blob. `Sim::seek(t)` restores the nearest
