@@ -2655,14 +2655,16 @@ pub fn transfer_share(inp: &EconInputs, mode: Transfers, c: usize, tick: u32) ->
 
 /// Fails if the step to tick `tick` reads a pack table keyed by calendar date (ADR 0241): a
 /// default run reads dates at t0 only. The one such read is the observed transfer path, by
-/// year, under S22 `ObservedPath` (a lab setting, [`transfer_share`]).
+/// year, under S22 `ObservedPath` (a lab setting, [`transfer_share`]), and only in a world
+/// whose transfers are on ([`transfer`] returns first otherwise).
 pub fn check_calendar_blind(
     inp: &EconInputs,
     params: &EconParams,
     tick: u32,
 ) -> Result<(), ReplayError> {
-    let observed =
-        params.transfers == Transfers::ObservedPath && !inp.countries.transfer_path.is_empty();
+    let observed = params.transfers == Transfers::ObservedPath
+        && crate::world::transfers_on(inp, params)
+        && !inp.countries.transfer_path.is_empty();
     check_table_read("transfer_path", observed, tick)
 }
 

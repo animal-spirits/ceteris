@@ -463,6 +463,23 @@ mod tests {
         );
         assert_eq!(check_calendar_blind(&inputs, &lab, 0), Ok(()));
         run_member(&inputs, &base(), &priors(), &[], 0, 2, |_| ()).unwrap();
+
+        // all-zero shares open no transfer account, so the path is never read
+        let mut zero = (*inputs).clone();
+        zero.countries.transfer = vec![0.0; n];
+        zero.countries.transfer_path =
+            Rows::from_rows(TRANSFER_YEARS, (0..n).map(|_| vec![0.0; TRANSFER_YEARS]));
+        let zero = Arc::new(zero);
+        run_member(
+            &zero,
+            &(lab, TradeParams::default()),
+            &priors(),
+            &[],
+            0,
+            2,
+            |_| (),
+        )
+        .unwrap();
     }
 
     #[test]
