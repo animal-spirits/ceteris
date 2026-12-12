@@ -29,7 +29,8 @@ Options:
 - C. Per sea zone (the pack's H3 resolution-1 zones, 725, already in `nodes.arrow`): tonne-km over
   the 12 months ending at the tick on the sea and canal edges of international crossings'
   least-cost paths; an edge whose two end nodes lie in different zones splits its length equally
-  between them. The table's key is (branch, member, tick, zone). Domestic legs, which carry no
+  between them, and an edge with one zoned end (a port's connector to the sea) gives it all to
+  that end's zone. The table's key is (branch, member, tick, zone). Domestic legs, which carry no
   units or path, are left out: a marked shortcut, #1271.
 
 Recommendation: C, because it measures the traffic AIS counts, loses none of it, needs no new pack
