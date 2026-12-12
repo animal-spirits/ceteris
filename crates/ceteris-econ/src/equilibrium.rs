@@ -184,7 +184,10 @@ impl EconWorld {
         self.refresh_price_index();
         // a steady state has no inflation: pi^e = 0 and the level at the solution's prices
         self.expected_inflation = 0.0;
-        self.price_level = self.world_price_index();
+        if let Some(cur) = &mut self.currencies {
+            cur.expected_inflation.fill(0.0);
+        }
+        self.rebase_price_level();
         let price = |cell: usize| self.markets.price[cell];
         let index = self.price_index.clone();
         let traded: Vec<usize> = (0..nt).collect();

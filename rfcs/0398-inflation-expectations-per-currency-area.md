@@ -1,7 +1,7 @@
 # RFC 0398. Inflation expectations per currency area
 
-Status: accepted (design and sources); the build waits for the kernel freeze (#629) and is
-wired with P5a
+Status: accepted; D1 and D2 built (#778): each area's rule, pegs and followers on their
+anchor, every float on P45 until the D3 fit and Cagan's gain land (#852, #947)
 Date: 2026-11-30
 Design sections: 8.2, 9.2, 12.2, 17.1; `specs/money/SPEC.md`, `specs/trade/SPEC.md`; ADRs 0019,
 0284, 0403 to 0407

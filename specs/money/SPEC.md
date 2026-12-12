@@ -141,7 +141,11 @@ SPF and the ECB SPF, 2000:Q1 to 2010:Q4, within P45's prior, ADR 0486); classes 
 pi^e_a to the anchor area's pi^e (a basket or an anchor outside the model takes g_f); class 5
 takes a gain read from Cagan (1956) at the build, registered as literature, and g_f until then
 (ADR 0485). A regime change switches the rule and keeps the current pi^e_a. With the currencies
-layer off there is one area, the world, and the update is the P2 rule bit for bit. One
+layer off there is one area, the world, and the update is the P2 rule bit for bit. Built (#778;
+`EconWorld::update_expectation`, `area_price_index`, `expected_inflation_at`): a hard peg or
+follower whose anchor country is in another area takes that area's pi^e, through chains of pegs;
+a peg on its own area or a cycle floats. The Regime component has no freely falling class until
+the 2000 regimes come from the pack (#947), so every float takes P45 (shortcut). One
 heuristic per expectation: Brock and Hommes (1997) switching (P19) is out of 1.0 unless an
 ablation on the 15.7 scores shows a gain (ADR 0488). The survey check (ADR 0487): on 2011:Q1 to
 2018:Q4, the Coibion and Gorodnichenko (2015) regression of the four-quarter ex-post error on
@@ -254,7 +258,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing as RFC 0451 pre-registers (ADRs 0619 to 0621): shock P209 and P210, windows over 48 months, 90% CRN intervals over 32 members | `policy_rate_shock_has_plausible_signs_and_lags` |
 | P5b HANK | responses within band of the reference given matched MPCs | per Branch H, fixed before running | `responses_match_hank_given_matched_intertemporal_mpcs` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
-| One area nests P2 | with the currencies layer off, the per-area expectation equals the world-wide rule | bit | `one_currency_area_expectation_equals_the_p2_rule` |
+| One area nests P2 | with one currency area (the layer off, or one currency for every country), the area's expectation equals the world-wide rule and the run equals the world without the layer | bit | `one_currency_area_expectation_equals_the_p2_rule` |
 | Areas separate | an area's pi^e moves only with its own index, and a peg's equals its anchor's | exact | `area_expectations_follow_their_own_index_and_pegs_their_anchor` |
 | Survey check | model CG coefficient inside the survey's 90% interval, 2011 to 2018 | report-only until P9 | `expectations_pass_the_coibion_gorodnichenko_check` (ADR 0487) |
 
