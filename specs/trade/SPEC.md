@@ -219,6 +219,17 @@ Gamma^-1 (K_od / pi_od)^(1/theta); that is p_o / P_d, without the trade cost; er
 The arrival slots (0 home, 1 domestic or a lag-0 crossing, 2 to 4 a crossing with lag 1 to 3)
 weighted by delivered units, which is by value, give the expected lead L_d,g in months.
 
+**Sourcing inertia (S12; ADRs 0027, 0633, 0634; built, off by default under ADRs 0590 and
+0638).** Design in spec 8.3. With S12 on, each cross-border source holds a quantity weight, the
+gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) and the origin price smoothed at
+power -(theta_g + 1), and both move toward the kernel above at the monthly rate rho (P53, one
+rate for every class, ADR 0588; `TradeParams::rho`, `partial_adjustment`, and
+`world::next_smoothed_price`); the spending weight is each times its current cost, and buyers
+pay the current delivered price at once (ADR 0634). At rho = 1, the default, every weight is
+its target and the run is the rule above bit for bit. Tests: `sticky_sourcing_runs_through_a_tariff_edit`,
+`smoothed_prices_round_trip`, `restore_rejects_invalid_sourcing_state`; V1 does not nest above a
+half-life of 2 to 4 months (#1213).
+
 **Low-rank evaluation.** International terms never materialize K_od. Backwards, on the origin
 weights:
 
@@ -334,7 +345,7 @@ dlnp_o = clip( a_o (l_o - lbar_g) + kappa_b (lbar_g - lbar)
 a_o is kappa_r / E_g (P03a; E_g = theta_g + 1 traded, 1 local), kappa_b the good-level gain (P178), kappa_m the anchor gain (P177, redefined from kappa_n), I0 and M0 the values at
 t0 or at the last money edit. The stock term reads kappa2_cell at the cell's own a_o (ADR 0573; Per-market inventory gain). Both gains are capped at the share m = P03d of their stability limits, as kappa1_cell is (RFC 0426): a_o at min(a_o, 2 m / J_cell, m L^a_cell), L^a_cell the block limit of a_o from this rule's own block map (ADRs 0562, 0591, 0593; Block gain; `MarketElasticity::gain_cap`), and kappa_b per good at min(P178, 2 m / J_g), J_g the mean J of the good's markets weighted by p (Q + D) / 2 at the calibrated steady state (ADR 0563; `world::good_gain_caps`); inputs without a calibration leave both uncapped. A market with D + b + Q = 0 keeps its price and expectation (ADR 0564): no term carries information about it. On the CI pack under E3 the caps take the stability radius from 4.19 to 1 within the measurement's resolution (0.998 over 120 ticks; on the regenerated pack 1.0004 x/ 1.0008 over 600 ticks, the off rule's 0.9996 x/ 1.0009, ADR 0572) and hold border x1 exactly to tick 200 (`docs/research/e3-anchor-gain-limits-2026-12-04.md`, `docs/research/stability-radius-window-2026-12-05.md`). pi^e is not added: the level target carries the nominal mode. The x10 criterion stays a P5a
 gate item (ADR 0339), carried by task E3, the zero-output production trap (ADR 0341): with the Q-floor gap one origin at Q near 0 put l_o at 1e4 to 1e11, set lbar_g and lbar through its weight p D / 2, and stepped every other price at -c_max to the price bound; with the bounded gap the index holds at x10 on the fixture but output dies province by province (`x10_border_shock_keeps_the_index_off_the_bound`; `docs/research/p5-e2-zero-output-step-spike-2026-11-10.md`). The
-switch off reproduces the rule above bit for bit (`price_rule_off_equals_status_quo`: the status-quo goldens). Fixture at P178 0.3, P177 0.2, kappa_r 0.25 traded and 0.05 local, no pi^e (`p5_price_anchor.rs`): a 5% money shock returns the index to within 1% of the new level at tick 9 (frictionless and default); the data state ends with V1 price 1.9e-9 frictionless and 2.5e-7 default, peak index 1.034 (tick 56 and 71), last-50-tick max |dlnp| 5e-11 and 2e-9; the as-built rule reaches 1.9e-6 and 5.2e-6. Pack data-state run pending (Mac). The reductions run serially in cell order. Spike
+switch off reproduces the rule above bit for bit (the status-quo goldens, which run with the anchor off). Fixture at P178 0.3, P177 0.2, kappa_r 0.25 traded and 0.05 local, no pi^e (`p5_price_anchor.rs`): a 5% money shock returns the index to within 1% of the new level at tick 9 (frictionless and default); the data state ends with V1 price 1.9e-9 frictionless and 2.5e-7 default, peak index 1.034 (tick 56 and 71), last-50-tick max |dlnp| 5e-11 and 2e-9; the as-built rule reaches 1.9e-6 and 5.2e-6. Pack data-state run pending (Mac). The reductions run serially in cell order. Spike
 numbers: `docs/research/p5-price-anchor-spike-2026-11-10.md`.
 
 **E3 package (ADRs 0343 to 0345, RFC 0342; built as `PriceAnchor::e3`, anchor mode only, off by default).** With it on, I in the nominal term is the chained index over cells that trade: `ln I_t = ln I_{t-1} + sum_c s_c ln(q_c,t / q_c,t-1)` over the cells bought at both repricings (traded cells with a finite buyer price, local cells with sales > 0), `s_c` the base consumption weight times last repricing's buyer price, normalised over those cells; the first repricing starts the chain at the fixed-weight index. A price nobody pays cannot move the price level. The chain (prices, cells bought, level) is state. The reported index, V1 and I0 stay fixed-weight. Reason: at x10 the island's idle local cells (Q = 0, D > 0) climbed to 316x base and lifted the fixed-weight I from 1.04 to 1.37 with money unchanged, deflating every other price to 3% (`docs/research/p5-e3-mainland-deflation-2026-11-10.md`). Pay on sales of econ SPEC E2 is the other part; the credit line on traded input orders that was the third is withdrawn (ADR 0571, RFC 0430).
@@ -1160,8 +1171,8 @@ miss is for the owner (B8).
   on a hand-computed two-class shortage, equal to Priority without essential consumption), price
   clip, zero-supply floor; expected
   inflation in the rule (`reprice_adds_expected_inflation`), outside the clip
-  (`clip_lets_expected_inflation_through`), the wider clip of storable goods
-  (`storable_goods_clip_at_0_3`) and clip counts (`clip_ticks_count_bindings`).
+  (`clip_lets_expected_inflation_through`), one clip for every good (ADR 0543,
+  `every_good_clips_at_c_max`) and clip counts (`clip_ticks_count_bindings`).
 - Stability: the Jury conditions against a toy market run through `Markets`
   (`stability_region_matches_simulation`), the default on the region's kappa2 = 0 edge
   (`default_lies_on_the_untargeted_stock_edge`) and a frictionless market beyond J2 that cycles

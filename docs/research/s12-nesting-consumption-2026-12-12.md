@@ -60,15 +60,17 @@ balance, because balances start at full-spend levels. It is smallest at high m.
 
 ## Findings
 
-1. The cycle runs through household spending. Every rule whose spending moves less than one for
-   one with income on impact nests S12 at 30.6 and 48 months; the whole-balance stand-in and the
-   buffer rule at m = 1 do not.
+1. The cycle runs through household spending. The whole-balance stand-in and the buffer rule at
+   m = 1 cycle at 30.6 and 48 months. Spending below one for one on impact is not enough by
+   itself: the share-of-balance rules at h 6 and 8 and the buffer rule at m = 0.8 miss 1% at 48.
+   The configurations that nest at 30.6 and 48 are share of balance at h 12 and 16, and the
+   buffer rule at m 0.5 to 0.7 with lambda 0.02, m 0.5 with lambda 0.05 and m 0.2.
 2. Smoothing income more slowly does not help when m = 1 (H 12, 60 and 120 all fail at 30.6).
    The impact propensity m is what matters.
 3. Inside P37's prior (m 0.5 to 1, lambda 0.01 to 0.05 per month), m = 0.5 to 0.7 with lambda
    0.02 nests at 30.6 and 48 in the frictionless and default modes. m = 1, the prior's top,
-   does not. m = 0.7 with lambda 0.05 and m = 0.5 with lambda 0.01 settle too slowly to be
-   within 1% at 48 months by tick 1200.
+   does not. m = 0.7 with lambda 0.05 settles too slowly to be within 1% at 48 months by
+   tick 1200. m = 0.5 with lambda 0.01 nests at 30.6 and 48 but misses 1% at instant sourcing.
 4. The price rule (P03, kappa1) and P53 need no change. The fix belongs to 8.6's consumption
    rule, which 8.6 already schedules for calibration in P5 with money and banks, disciplined by
    intertemporal MPCs (Fagereng, Holm and Natvik 2021; Auclert, Rognlie and Straub 2024).
