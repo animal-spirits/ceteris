@@ -236,8 +236,8 @@ n/a: the workbench computes no economics. Effects of tariff branches are compare
 
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
-| P53 | rho by class, short-run trade adjustment (ADR 0027) | half-life 12 to 48 months; fitted from BACI local projections (E2) | data, then free |
-| S12 | short-run trade adjustment switch: instant or partial | on if the falsification test passes, else instant | switch |
+| P53 | rho, short-run trade adjustment, one rate for every class (ADRs 0027, 0588) | rho = 1 while S12 is off (ADR 0639); prior half-life 12 to 48 months; fitted by indirect inference on BLP-N's projection (ADRs 0586 to 0589) | literature, then fitted |
+| S12 | short-run trade adjustment switch: instant or partial | off (instant) by default; on only when ADR 0590's test passes (ADR 0638) | switch |
 | S07 | replay: off, shocks, policy, all | all for hindcast | switch |
 
 Member draws reuse the existing register priors; no new code is taken until the PR that writes it.

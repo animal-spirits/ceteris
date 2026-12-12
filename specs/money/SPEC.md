@@ -219,7 +219,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | System ID | Name | Cadence | Reads | Writes | Position |
 |---|---|---|---|---|---|
 | 230 | policy and regimes | monthly | pi, y, reserves, r* | policy rate, regime | after 228 |
-| 231 | (unassigned; the r* filter (B3) runs inside 230, ADR 0383) | | | | |
+| 231 | exchange-rate rule (`fx`, ADR 0228; the r* filter (B3) runs inside 230) | monthly | policy rates of 230, financier balances, anchoring expectation | e_c, m_c, a peg's reserve transfers | after 230 |
 | 232 | fiscal collection and spending | monthly | Base, kappa, rules, pop accounts | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | prices, wedges | government account, pop accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
@@ -228,7 +228,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
 | 238 | flows and risk appetite | monthly | all | positions, risk state | after 237 |
 | 239 | services trade | monthly | incomes | traded services | after 238 |
-| 240 | SFC assert | monthly | all | | last |
+| 240 | SFC assert (not built: the ledger view's checks run in tests, `p5_sfc.rs`, `sfc_ci.rs`) | monthly | all | | last |
 | 241 | investment financing | monthly | orders, credit | pipeline, loans | after 234 |
 | 242 | demand-system clearing | monthly | holdings, eta, expectations | P, Q, FX | after 241 |
 
@@ -240,7 +240,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| SFC matrices close | `B` and `T` sum to zero across rows and columns | exact | 240; `matrices_sum_to_zero_across_rows_and_columns_every_tick` |
+| SFC matrices close | `B` and `T` sum to zero across rows and columns | exact | tests until 240 is built; `matrices_sum_to_zero_across_rows_and_columns_every_tick` |
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
@@ -270,7 +270,7 @@ none changes after seeing results without an RFC (development laws).
 | P37 | Consumption propensity m, wealth correction lambda, target wealth ratio | spec/17 | calibrated to intertemporal MPCs |
 | P10 | Depreciation by asset class (range widened to 1 to 35%, ADR 0204) | PWT rates | data |
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |
-| P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.5, set in region, 0.2, 0.3 (derived) | free, calibrated |
+| P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
 | P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
 | P173, P174 | Public capital elasticity (centred 0.08); efficiency | ADR 0042 | literature, data |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |
