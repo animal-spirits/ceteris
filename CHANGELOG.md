@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: tonne-km per sea zone for the shipping-density observable (RFC 0466, ADRs 0654 to 0656, #751)
+
+- `ensemble` writes `shipping_density.arrow` when the network comes from a pack: per member and sea zone (the pack's H3 resolution-1 zones), the tonne-km over the 12 ticks ending at the horizon on the sea and canal edges of the international crossings' least-cost paths. The table is keyed by zone, not province. Each crossing's path comes from the predecessor edges of the same Dijkstra that prices it (`Tree::pred`, `Tree::path_edges`, `Tree::sea_zone_km`). Domestic sea legs (#1271) and goods on their own iceberg paths (#1273) are marked shortcuts. The fit against AIS is P9's.
+
 ### Fixed: the NPE check refuses malformed summaries and powerless nulls (#1266)
 
 - `Npe::check`, `Npe::sample_checked` and `Npe::sample` return an error for summaries that are not as many finite values as the training summaries; before, extra values were dropped unseen. `mmd::Null::new` refuses fewer than 20 shuffles, where no p-value can fall below 0.05.

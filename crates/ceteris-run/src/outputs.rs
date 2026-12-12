@@ -111,7 +111,7 @@ pub const TABLES: &[(&str, &[(&str, Col)])] = &[
     ("night_lights", OBSERVABLE),
     ("no2", OBSERVABLE),
     ("built_up", OBSERVABLE),
-    ("shipping_density", OBSERVABLE),
+    ("shipping_density", SEA_OBSERVABLE),
     ("flaring", OBSERVABLE),
     ("greenness", OBSERVABLE),
 ];
@@ -125,8 +125,18 @@ const OBSERVABLE: &[(&str, Col)] = &[
     ("value", Col::Real),
 ];
 
-/// The tables of ADR 0087's observables, in [`TABLES`] with no writer until their operators
-/// are fitted (P9).
+/// Columns of the shipping-density observable (ADR 0654): per sea zone, an index into the
+/// pack's `sea_zones.arrow`, the tonne-km over the 12 ticks ending at `tick`.
+const SEA_OBSERVABLE: &[(&str, Col)] = &[
+    ("branch", Col::Text),
+    ("member", Col::Tick),
+    ("tick", Col::Tick),
+    ("zone", Col::Tick),
+    ("value", Col::Real),
+];
+
+/// The tables of ADR 0087's observables, in [`TABLES`]. Until their operators are fitted (P9)
+/// only `shipping_density` has a writer, of the operator's input ([`shipping_density`]).
 pub const OBSERVABLES: [&str; 6] = [
     "night_lights",
     "no2",
@@ -192,6 +202,36 @@ pub fn quantiles(tick: u32, rows: &[(&str, &str, Vec<f64>)]) -> Result<RecordBat
             Column::Real(q.iter().map(|q| q.p05).collect()),
             Column::Real(q.iter().map(|q| q.p50).collect()),
             Column::Real(q.iter().map(|q| q.p95).collect()),
+        ],
+    )
+}
+
+/// The `shipping_density` table at `tick`: per branch and member, the tonne-km of each sea zone,
+/// `[member][zone]`.
+pub fn shipping_density(
+    tick: u32,
+    branches: &[(&str, Vec<Vec<f64>>)],
+) -> Result<RecordBatch, ArrowError> {
+    let (mut branch, mut member, mut zone, mut value) = (vec![], vec![], vec![], vec![]);
+    for (b, members) in branches {
+        for (k, zones) in members.iter().enumerate() {
+            for (z, &v) in zones.iter().enumerate() {
+                branch.push(b.to_string());
+                member.push(k as u32);
+                zone.push(z as u32);
+                value.push(v);
+            }
+        }
+    }
+    let rows = branch.len();
+    batch(
+        "shipping_density",
+        vec![
+            Column::Text(branch),
+            Column::Tick(member),
+            Column::Tick(vec![tick; rows]),
+            Column::Tick(zone),
+            Column::Real(value),
         ],
     )
 }
@@ -284,12 +324,32 @@ mod tests {
     }
 
     #[test]
-    fn every_observable_of_adr_0087_has_a_province_table() {
+    fn every_observable_of_adr_0087_has_a_province_or_sea_zone_table() {
         for t in OBSERVABLES {
             let s = schema(t).unwrap();
-            assert!(s.field_with_name("province").is_ok(), "{t}");
+            // ADR 0654 keys shipping density by sea zone
+            let key = if t == "shipping_density" {
+                "zone"
+            } else {
+                "province"
+            };
+            assert!(s.field_with_name(key).is_ok(), "{t}");
             assert!(s.field_with_name("value").is_ok(), "{t}");
         }
+    }
+
+    #[test]
+    fn shipping_density_has_a_row_per_branch_member_and_zone() {
+        let b = shipping_density(
+            24,
+            &[
+                ("tariff", vec![vec![1.0, 0.0], vec![2.0, 3.0]]),
+                ("main", vec![vec![4.0, 5.0]]),
+            ],
+        )
+        .unwrap();
+        assert_eq!(b.num_rows(), 6);
+        assert_eq!(real_of(&b, 4), [1.0, 0.0, 2.0, 3.0, 4.0, 5.0]);
     }
 
     #[test]

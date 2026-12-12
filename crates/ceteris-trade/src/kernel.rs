@@ -793,6 +793,32 @@ fn validate(net: &Network, np: usize, ng: usize, goods: &Goods) {
             }
         }
     }
+    if let Some(sp) = &net.sea_paths {
+        // the kernel's crossing entries are then the legs in their order, which is how the
+        // shipping-density record finds each entry's zones
+        assert!(
+            net.crossings.is_sorted_by_key(|l| l.from),
+            "sea paths need crossings ordered by origin gateway"
+        );
+        let bulk = net.bulk.as_ref().map(|b| b.crossings.len());
+        for (name, z, n) in [
+            ("base", Some(&sp.base), Some(net.crossings.len())),
+            ("bulk", sp.bulk.as_ref(), bulk),
+        ] {
+            match (z, n) {
+                (Some(z), Some(n)) => {
+                    assert_eq!(z.crossings as usize, n, "{name} sea paths: crossings");
+                    assert_eq!(z.zones(), sp.base.zones(), "{name} sea paths: zones");
+                    assert!(
+                        z.crossing.iter().all(|&i| (i as usize) < n),
+                        "{name} sea paths: a crossing beyond {n}"
+                    );
+                }
+                (None, None) => {}
+                _ => panic!("{name} sea paths without {name} legs, or the reverse"),
+            }
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

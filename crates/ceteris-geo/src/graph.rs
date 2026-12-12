@@ -177,6 +177,9 @@ pub struct TransportGraph {
     pub chokepoint: Vec<u8>,
     pub cost: Vec<f64>,
     pub hours: Vec<f64>,
+    /// Each node's sea zone, an index into the pack's `sea_zones.arrow` ([`NO_ZONE`] for none);
+    /// empty when the graph has no zones.
+    pub sea_zone: Vec<u32>,
     offsets: Vec<u32>,
     arc_to: Vec<u32>,
     arc_edge: Vec<u32>,
@@ -184,6 +187,9 @@ pub struct TransportGraph {
     version: u64,
     params: TransportParams,
 }
+
+/// The sea zone of a node outside every zone.
+pub const NO_ZONE: u32 = u32::MAX;
 
 pub struct EdgeList {
     pub a: Vec<u32>,
@@ -254,6 +260,7 @@ impl TransportGraph {
             chokepoint: edges.chokepoint,
             cost: vec![0.0; m],
             hours: vec![0.0; m],
+            sea_zone: Vec::new(),
             offsets,
             arc_to,
             arc_edge,

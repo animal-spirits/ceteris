@@ -29,7 +29,8 @@ Options:
 - C. Per sea zone (the pack's H3 resolution-1 zones, 725, already in `nodes.arrow`): tonne-km over
   the 12 months ending at the tick on the sea and canal edges of international crossings'
   least-cost paths; an edge whose two end nodes lie in different zones splits its length equally
-  between them. The table's key is (branch, member, tick, zone). Domestic legs, which carry no
+  between them, and an edge with one zoned end (a port's connector to the sea) gives it all to
+  that end's zone. The table's key is (branch, member, tick, zone). Domestic legs, which carry no
   units or path, are left out: a marked shortcut, #1271.
 
 Recommendation: C, because it measures the traffic AIS counts, loses none of it, needs no new pack
@@ -45,8 +46,10 @@ Options:
 - A. Record the predecessor edge in `shortest_by` with its existing strict-less relaxation and
   lower-node tie order, so the edges are those of the path whose cost the kernel prices. Each
   crossing keeps a sparse list of (zone, km) for its sea and canal edges, built with the network
-  for every leg set the kernel uses (base, bulk, and per-good legs under iceberg path choice) and
-  rebuilt when the network changes.
+  for the base and bulk leg sets and rebuilt when the network changes. A good priced on its own
+  iceberg legs (ADR 0279) is attributed on its class's base or bulk path, a marked shortcut
+  (#1273): estimated at about 85 MB per list at 600 gateways and 356,080 crossings, one list per
+  iceberg set would reach about 3.8 GB with a set per traded good.
 - B. A separate path search for the operator (as in `ceteris-calibrate`'s cost trees). Its tie
   rule differs, so on ties its path can differ from the one the kernel prices.
 

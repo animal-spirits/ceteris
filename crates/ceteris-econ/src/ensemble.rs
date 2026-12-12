@@ -384,6 +384,12 @@ pub fn province_outcomes(w: &EconWorld) -> Vec<(&'static str, Vec<f64>)> {
     vec![("wage", w.wage.clone())]
 }
 
+/// The tonne-km per sea zone over the last 12 ticks (ADR 0654), the input of the shipping
+/// density observable; empty where the network has no sea paths.
+pub fn sea_tonne_km(w: &EconWorld) -> Vec<f64> {
+    w.scratch.flows.sea_tonne_km()
+}
+
 #[cfg(test)]
 mod tests {
     use ceteris_run::ensemble::Prior;
@@ -423,6 +429,78 @@ mod tests {
             assert_eq!(m.state_hash, lone.state_hash(), "member {}", m.seed);
         }
         assert_ne!(members[0].state_hash, members[1].state_hash);
+    }
+
+    /// ADR 0654: the window's tonne-km per sea zone are each tick's crossing units times the
+    /// good's tonnes per unit times the crossing's kilometres in the zone, summed over goods and
+    /// the recorded ticks, and the state is that of a run without sea paths.
+    #[test]
+    fn sea_tonne_km_sums_crossing_tonnes_over_their_zone_kilometres() {
+        let mut inputs = small_world();
+        let net = &mut inputs.network;
+        // sea paths need the crossings in origin order, as the pack gives them
+        net.crossings.sort_by_key(|l| l.from);
+        if let Some(b) = &mut net.bulk {
+            b.crossings.sort_by_key(|l| l.from);
+        }
+        if let Some(gl) = &mut net.good_legs {
+            gl.sets
+                .iter_mut()
+                .for_each(|s| s.crossings.sort_by_key(|l| l.from));
+        }
+        let plain = Arc::new(inputs.clone());
+        let net = &mut inputs.network;
+        let per_crossing: Vec<Vec<(u32, f64)>> = (0..net.crossings.len())
+            .map(|i| vec![((i % 3) as u32, 1.0 + i as f64)])
+            .collect();
+        let paths = ceteris_trade::ZoneKm::from_crossings(&per_crossing, 3);
+        // the bulk legs' paths, where there are any, are given the same kilometres
+        let shared = Arc::new(paths.clone());
+        net.sea_paths = Some(ceteris_trade::SeaPaths {
+            bulk: net.bulk.as_ref().map(|_| Arc::clone(&shared)),
+            base: shared,
+        });
+        let inputs = Arc::new(inputs);
+        let (p, t) = base();
+        let mut sim = EconWorld::sim(Arc::clone(&inputs), p.clone(), t.clone());
+        let mut lone = EconWorld::sim(plain, p, t);
+        assert!(sea_tonne_km(sim.world()).is_empty());
+        let mut want = vec![0.0; 3];
+        for _ in 0..3 {
+            sim.step().unwrap();
+            lone.step().unwrap();
+            let sourced = &sim.world().scratch.sourced;
+            let mut tick = [0.0; 3];
+            // the base legs' goods, then the bulk legs' (ADR 0247), each crossing summed over
+            // goods first
+            for list in [false, true] {
+                let on = |g: usize| {
+                    let bulk = inputs.network.bulk.as_ref();
+                    bulk.is_some_and(|b| b.classes[usize::from(base().1.theta_class[g])]) == list
+                };
+                let tonnes: Vec<f64> = (0..per_crossing.len())
+                    .map(|i| {
+                        let mut t = 0.0;
+                        for (g, r) in sourced.iter().enumerate().filter(|(g, _)| on(*g)) {
+                            t += r.crossing_units[i] * inputs.weight[g];
+                        }
+                        t
+                    })
+                    .collect();
+                for (z, s) in tick.iter_mut().enumerate() {
+                    for (i, km) in paths.of(z) {
+                        *s += tonnes[i as usize] * km;
+                    }
+                }
+            }
+            for (s, y) in want.iter_mut().zip(tick) {
+                *s += y;
+            }
+        }
+        let got = sea_tonne_km(sim.world());
+        assert!(got.iter().all(|&x| x > 0.0), "{got:?}");
+        assert_eq!(got, want);
+        assert_eq!(sim.state_hash(), lone.state_hash());
     }
 
     #[test]
