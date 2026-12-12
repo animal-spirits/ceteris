@@ -79,7 +79,9 @@ Row: ADR 0666
   `(N_c + r_c) / 5` at the last yearly ageing step, as `Cohorts::age` and the SPEC's own yearly
   ageing equation, which now states that transfer.
 - Population SPEC, Invariants: "checked at 229" pointed at settlement; the checks are at 220 and
-  227. No negative cell holds by construction (every outflow is at most its cell's count), with
+  227. Conservation keeps RFC 0032's statement, per cell and in aggregate, which #1244's edit had
+  narrowed to per province; the run checks it per province, and per cell only for ageing (the
+  other per-cell flows: #1290). No negative cell holds by construction (every outflow is at most its cell's count), with
   `u64` arithmetic panicking in debug builds and tests.
 - Econ SPEC, System order: 201 to 209 in order, then the population, money, fiscal and capital
   systems, then 210 last.

@@ -235,9 +235,10 @@ pub(crate) mod tests {
         dis.prevalence.iter_mut().for_each(|x| *x = 0.1);
         let deaths = |cov: f64| {
             let c = vec![[cov; N_DISEASE]];
-            cohorts.clone().die_with(&brass, Some(&dis.excess_q(&c)))
+            let d = cohorts.clone().die_with(&brass, Some(&dis.excess_q(&c)));
+            d.iter().sum::<u64>()
         };
-        let base = cohorts.clone().die(&brass);
+        let base: u64 = cohorts.clone().die(&brass).iter().sum();
         assert!(deaths(0.0) > base);
         assert!(deaths(1.0) < deaths(0.0));
     }

@@ -166,7 +166,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | 220 and 227 each tick; tests `population_is_conserved_by_cohort_cell`, `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
+| Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell only for ageing, by test `population_is_conserved_by_cohort_cell` (the other flows per cell: #1290); `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
 | No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests |
 | Ageing once a year | each person changes band at most once per year | exact | `ageing_shifts_bands_once_per_year` |
 | Disease does not double count | deaths from disease plus cause-group deaths equal Brass deaths | exact | `zero_prevalence_equals_the_cause_group_path` |

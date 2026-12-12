@@ -3007,19 +3007,33 @@ pub fn demography(w: &mut EconWorld, tick: u32) {
     let Some((d, cohorts)) = &mut w.pop else {
         return;
     };
-    let before = cohorts.total();
+    let before = cohorts.province_totals();
     let extra = w.disease.as_ref().map(|(dis, cov)| dis.excess_q(cov));
     let flows = d.step_with(cohorts, tick, extra.as_deref());
     if let Some((dis, cov)) = &mut w.disease {
         dis.step(cov);
     }
-    let expected = i128::from(before) + i128::from(flows.births) - i128::from(flows.deaths);
-    w.pop_drift = i64::try_from(i128::from(cohorts.total()) - expected).unwrap_or(i64::MAX);
+    let at = |v: &[u64], p: usize| i128::from(v.get(p).copied().unwrap_or(0));
+    w.pop_drift = breach(&before, &cohorts.province_totals(), |p| {
+        at(&flows.births, p) - at(&flows.deaths, p)
+    });
+}
+
+/// The first province whose head count changed by other than `expected`, with the excess.
+fn breach(before: &[u64], after: &[u64], expected: impl Fn(usize) -> i128) -> Option<(usize, i64)> {
+    before
+        .iter()
+        .zip(after)
+        .enumerate()
+        .find_map(|(p, (&b, &a))| {
+            let excess = i128::from(a) - i128::from(b) - expected(p);
+            (excess != 0).then(|| (p, i64::try_from(excess).unwrap_or(i64::MAX)))
+        })
 }
 
 /// System 227 (`specs/pop/SPEC.md`): internal migration and capped international admissions on
 /// the cohort cells. A no-op when population or migration is off. Moves persons between
-/// provinces only, so any change of the total is a conservation breach.
+/// provinces only, so each province's change must equal its arrivals less departures.
 pub fn migration(w: &mut EconWorld, tick: u32) {
     let (Some((_, cohorts)), Some(m)) = (&mut w.pop, &mut w.migration) else {
         return;
@@ -3027,12 +3041,10 @@ pub fn migration(w: &mut EconWorld, tick: u32) {
     let country: Vec<usize> = (0..w.inputs.n_provinces())
         .map(|i| w.inputs.country_of(i))
         .collect();
-    let before = cohorts.total();
-    m.step(cohorts, &w.wage, &country, tick);
-    let drift = i128::from(cohorts.total()) - i128::from(before);
-    w.pop_drift = w
-        .pop_drift
-        .saturating_add(i64::try_from(drift).unwrap_or(i64::MAX));
+    let before = cohorts.province_totals();
+    let net = m.step(cohorts, &w.wage, &country, tick);
+    let moved = breach(&before, &cohorts.province_totals(), |p| i128::from(net[p]));
+    w.pop_drift = w.pop_drift.or(moved);
 }
 
 /// System 225 (`specs/pop/SPEC.md`, P4 C1 and C2): monthly split of the province wages over
@@ -4699,5 +4711,15 @@ mod tests {
                     .join(", ")
             );
         }
+    }
+
+    /// #1244: persons moved from one province to another without a migration flow leave the
+    /// total unchanged and are still caught, at the first province they left.
+    #[test]
+    fn a_breach_that_nets_to_zero_across_provinces_is_caught() {
+        let before = [10, 20, 30];
+        assert_eq!(breach(&before, &[11, 19, 30], |_| 0), Some((0, 1)));
+        assert_eq!(breach(&before, &[11, 19, 30], |p| [1, -1, 0][p]), None);
+        assert_eq!(breach(&before, &[10, 20, 31], |_| 0), Some((2, 1)));
     }
 }
