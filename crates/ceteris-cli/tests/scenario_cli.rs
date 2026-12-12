@@ -70,6 +70,17 @@ fn new_fork_edit_diff_write_the_expected_scenario() {
     assert!(!ceteris(&["fork", f, "--from", "nope", "--at", "1", "--id", "x"]).0);
 }
 
+/// Spec 14.1: an ensemble is a branch times K seeds, default K = 32.
+#[test]
+fn new_without_seeds_writes_the_default_ensemble_of_32() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let f = file.to_str().unwrap();
+    assert!(ceteris(&["new", f, "--pack-hash", "abc", "--engine", "t+1"]).0);
+    let s = ceteris_run::Scenario::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(s.seeds, (1..=32).collect::<Vec<u64>>());
+}
+
 #[test]
 fn rebase_and_cherry_pick_rewrite_the_scenario_and_report_skips() {
     let dir = tempfile::tempdir().unwrap();
