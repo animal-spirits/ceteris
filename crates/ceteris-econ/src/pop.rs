@@ -774,6 +774,117 @@ mod tests {
         }
     }
 
+    /// Persons moving one step along `chain` (bands, or education levels) between two
+    /// snapshots: the movers from step `k` to `k + 1` are what steps above `k` gained. Asserts
+    /// the chain total is unchanged and each step loses at most what it held.
+    fn chain_moves(before: &[u64], after: &[u64], chain: &[usize]) {
+        let total = |n: &[u64]| chain.iter().map(|&i| n[i]).sum::<u64>();
+        assert_eq!(total(after), total(before), "chain {chain:?}");
+        for k in 0..chain.len() - 1 {
+            let gained: i128 = chain[k + 1..]
+                .iter()
+                .map(|&i| i128::from(after[i]) - i128::from(before[i]))
+                .sum();
+            assert!(
+                (0..=i128::from(before[chain[k]])).contains(&gained),
+                "chain {chain:?} step {k}: {gained} movers from {}",
+                before[chain[k]]
+            );
+        }
+    }
+
+    /// #1290: `N_{t+1} = N_t + births - deaths + inflow - outflow` per cohort cell, each flow
+    /// measured from the counts around its own kernel: ageing and education move persons one
+    /// step up their chain, deaths only remove, births only enter band 0 at education 0, and
+    /// migration only changes province. Kernels run in [`Demography::step_with`]'s order, then
+    /// the migration step, over three years of a two-country run with every mechanism on.
+    #[test]
+    fn every_flow_is_conserved_by_cohort_cell() {
+        use crate::migration::{ChoiceSet, Migration};
+        const P: usize = 3;
+        let (d, mut c) = toy(P);
+        let cost = [0.0, 0.5, 2.0, 0.5, 0.0, 2.0, 2.0, 2.0, 0.0];
+        let mut m = Migration::new(ChoiceSet::dense(&cost, P), 2, 0.95, 0.7, 0.05);
+        let (wage, country) = ([1.0, 1.5, 3.0], [0, 0, 1]);
+        let at = |p: usize, a: usize, s: usize, e: usize| p * CELLS + cell(a, s, e);
+        let (mut moved, mut gained_at_ageing) = (0, 0);
+        for t in 0..36 {
+            let mut reference = c.clone();
+            let flows = d.step(&mut reference, t);
+
+            let n0 = c.counts().to_vec();
+            c.age_at(t);
+            let n1 = c.counts().to_vec();
+            for p in 0..P {
+                for s in 0..N_SEX {
+                    for e in 0..N_EDU {
+                        let bands: Vec<_> = (0..N_AGE).map(|a| at(p, a, s, e)).collect();
+                        chain_moves(&n0, &n1, &bands);
+                    }
+                }
+            }
+            gained_at_ageing += usize::from(n1 != n0);
+
+            if Cohorts::is_ageing_tick(t) {
+                c.progress(d.education.as_ref().unwrap());
+            }
+            let n2 = c.counts().to_vec();
+            for p in 0..P {
+                for a in 0..N_AGE {
+                    for s in 0..N_SEX {
+                        let levels: Vec<_> = (0..N_EDU).map(|e| at(p, a, s, e)).collect();
+                        chain_moves(&n1, &n2, &levels);
+                        if !PROGRESS_BANDS.contains(&a) {
+                            assert!(levels.iter().all(|&i| n2[i] == n1[i]), "band {a}");
+                        }
+                    }
+                }
+            }
+
+            let deaths = c.die(d.mortality.as_ref().unwrap());
+            let n3 = c.counts().to_vec();
+            assert!(n3.iter().zip(&n2).all(|(after, before)| after <= before));
+            for (p, &dead) in deaths.iter().enumerate() {
+                let range = p * CELLS..(p + 1) * CELLS;
+                assert_eq!(
+                    n2[range.clone()].iter().sum::<u64>() - n3[range].iter().sum::<u64>(),
+                    dead
+                );
+            }
+
+            let births = c.bear(d.fertility.as_ref().unwrap());
+            let n4 = c.counts().to_vec();
+            for (p, &born) in births.iter().enumerate() {
+                let newborn = [at(p, 0, 0, 0), at(p, 0, 1, 0)];
+                for i in p * CELLS..(p + 1) * CELLS {
+                    if !newborn.contains(&i) {
+                        assert_eq!(n4[i], n3[i], "province {p} cell {}", i - p * CELLS);
+                    }
+                }
+                let entered: u64 = newborn.iter().map(|&i| n4[i] - n3[i]).sum();
+                assert_eq!(entered, born);
+            }
+            assert_eq!(c, reference, "the kernels in order are the demography step");
+            assert_eq!(Flows { births, deaths }, flows);
+
+            let net = m.step(&mut c, &wage, &country, t);
+            let n5 = c.counts().to_vec();
+            for k in 0..CELLS {
+                let across = |n: &[u64]| (0..P).map(|p| n[p * CELLS + k]).sum::<u64>();
+                assert_eq!(across(&n5), across(&n4), "cell {k} over provinces");
+            }
+            for (p, &arrived) in net.iter().enumerate() {
+                let range = p * CELLS..(p + 1) * CELLS;
+                let change = n5[range.clone()].iter().sum::<u64>() as i64
+                    - n4[range].iter().sum::<u64>() as i64;
+                assert_eq!(change, arrived);
+            }
+            moved += usize::from(n5 != n4);
+        }
+        assert_eq!(gained_at_ageing, 3, "ageing on ticks 0, 12 and 24 only");
+        assert!(moved > 30, "migration moved persons on {moved} of 36 ticks");
+    }
+
     #[test]
     fn ageing_shifts_bands_once_per_year() {
         let mut c = Cohorts::new(1);
