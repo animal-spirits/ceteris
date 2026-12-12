@@ -380,6 +380,18 @@ impl<T: Real> Markets<T> {
         stock_gain: &[T],
         expected_inflation: T,
     ) {
+        self.reprice_with(p, gain, stock_gain, |_| expected_inflation);
+    }
+
+    /// [`Markets::reprice`] with the expected inflation of each market's merchants,
+    /// `expected_inflation(market)`: their currency area's pi^e (RFC 0398, ADR 0484).
+    pub fn reprice_with(
+        &mut self,
+        p: &TradeParams,
+        gain: &[T],
+        stock_gain: &[T],
+        expected_inflation: impl Fn(usize) -> T,
+    ) {
         assert_eq!(gain.len(), self.price.len());
         assert_eq!(stock_gain.len(), self.price.len());
         let floor = self.floors();
@@ -406,7 +418,7 @@ impl<T: Real> Markets<T> {
                 gain,
                 stock,
                 floor[g],
-                expected_inflation,
+                expected_inflation(i / self.n_goods),
                 c_max,
                 self.smooth,
             );

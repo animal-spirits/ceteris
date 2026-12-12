@@ -1,16 +1,18 @@
 //! Currencies of the external-balance closure (ADR 0228, RFC 0366, ADRs 0403 to 0407): one
 //! currency per country (union members share one), a mint, a financier and a reserve account per
-//! currency, and the exchange rate e_c and its anchoring expectation m_c. Off by default
-//! (`EconWorld::with_currencies`); this layer holds every e_c at 1 and moves no real quantity.
+//! currency, the exchange rate e_c and its anchoring expectation m_c, and each currency area's
+//! expected inflation (RFC 0398). Off by default
+//! (`EconWorld::with_currencies`). Without the rate rule every e_c stays at 1, and the layer moves
+//! the real economy only through each area's expected inflation (ADR 0484).
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 use crate::world::{Accounts, MINT, to_numeraire_wide};
 
-/// Opens the currencies section of a snapshot, which follows the capital one. The second
-/// version holds the reserve accounts (RFC 0454); the first is refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F15;
+/// Opens the currencies section of a snapshot, which follows the capital one. The third
+/// version holds each area's expected inflation (RFC 0398); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F25;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -58,6 +60,11 @@ pub struct Currencies {
     pub base_index: Vec<f64>,
     pub base_money: Vec<f64>,
     pub chain_level: Vec<f64>,
+    /// Per currency area: expected inflation pi^e_a, log points per month, and the area's price
+    /// index I_a at its last update (ADR 0484); the price and wage rules of the area's countries
+    /// read pi^e_a.
+    pub expected_inflation: Vec<f64>,
+    pub price_level: Vec<f64>,
 }
 
 impl Currencies {
@@ -126,6 +133,8 @@ impl Currencies {
             base_index: Vec::new(),
             base_money: Vec::new(),
             chain_level: Vec::new(),
+            expected_inflation: vec![0.0; n],
+            price_level: vec![1.0; n],
         };
         for a in 0..ledger.n_accounts() {
             let c = this.of_account[a] as usize;
@@ -200,6 +209,16 @@ impl Currencies {
         got
     }
 
+    /// Per currency, the country whose central bank sets its rate: its first country (union
+    /// members follow the anchor's rate).
+    pub fn bank_country(&self) -> Vec<usize> {
+        let mut bank = vec![usize::MAX; self.e.len()];
+        for (k, &c) in self.of_country.iter().enumerate().rev() {
+            bank[c as usize] = k;
+        }
+        bank
+    }
+
     pub fn encode(&self, e: &mut Encoder) {
         e.u32(SNAPSHOT_TAG);
         e.u32(self.numeraire);
@@ -218,6 +237,8 @@ impl Currencies {
         e.f64s(&self.base_index);
         e.f64s(&self.base_money);
         e.f64s(&self.chain_level);
+        e.f64s(&self.expected_inflation);
+        e.f64s(&self.price_level);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -238,6 +259,8 @@ impl Currencies {
             base_index: Vec::new(),
             base_money: Vec::new(),
             chain_level: Vec::new(),
+            expected_inflation: Vec::new(),
+            price_level: Vec::new(),
         };
         let mut this = this;
         if d.u8()? != 0 {
@@ -249,9 +272,13 @@ impl Currencies {
         this.base_index = d.f64s()?;
         this.base_money = d.f64s()?;
         this.chain_level = d.f64s()?;
+        this.expected_inflation = d.f64s()?;
+        this.price_level = d.f64s()?;
         let n = this.e.len();
         let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
         if this.m.len() != n
+            || this.expected_inflation.len() != n
+            || this.price_level.len() != n
             || this.mint.len() != n
             || this.financier.len() != n
             || this.reserve.len() != n

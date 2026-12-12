@@ -98,12 +98,7 @@ pub fn step(w: &mut EconWorld) {
     let Some(fx) = cur.fx.clone() else {
         return;
     };
-    let n = cur.e.len();
-    // each currency's bank is its first country's; union members follow the anchor's rate
-    let mut bank_of = vec![usize::MAX; n];
-    for (k, &c) in cur.of_country.iter().enumerate().rev() {
-        bank_of[c as usize] = k;
-    }
+    let bank_of = cur.bank_country();
     let numeraire = cur.numeraire as usize;
     let annual = |w: &EconWorld, c: usize| w.monetary.as_ref().map_or(0.0, |p| p.rates[bank_of[c]]);
     let i_star = annual(w, numeraire) / 12.0;

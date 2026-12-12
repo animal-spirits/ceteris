@@ -519,7 +519,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let r = rho(seed("econ.sigma_fl", params.sigma_fl));
     let (price, wage, prev) = (&w.markets.price, &w.wage, &w.employment);
     let smooth = w.markets.smooth;
-    let (index, pi) = (&w.price_index, w.expected_inflation);
+    let index = &w.price_index;
     // enterprises value their inputs at the buyer price, energy wedge included (ADR 0640)
     let buyer = buyer_index(w);
     let input_index = buyer.as_deref().unwrap_or(index);
@@ -729,7 +729,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     w0,
                     excess,
                     c(u_star),
-                    pi,
+                    world.expected_inflation_at(i),
                     kappa_w,
                     delta_w,
                     c_max,
@@ -2435,8 +2435,11 @@ pub fn reprice(w: &mut EconWorld) {
 pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
     let gain = T::csts(&w.layout.price_gain);
     let stock_gain = T::csts(&w.layout.inventory_gain);
+    let pi: Vec<T> = (0..w.inputs.n_provinces())
+        .map(|i| w.expected_inflation_at(i))
+        .collect();
     w.markets
-        .reprice(&w.trade, &gain, &stock_gain, w.expected_inflation);
+        .reprice_with(&w.trade, &gain, &stock_gain, |i| pi[i]);
     w.update_expectation();
 }
 

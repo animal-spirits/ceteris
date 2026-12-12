@@ -51,11 +51,15 @@ fn inputs() -> EconInputs {
 }
 
 fn world(rates: Option<&[f64]>) -> EconWorld {
+    world_with(rates, TradeParams::default())
+}
+
+fn world_with(rates: Option<&[f64]>, trade: TradeParams) -> EconWorld {
     let params = EconParams {
         transfers: Transfers::FixedShares,
         ..EconParams::default()
     };
-    let w = EconWorld::new(Arc::new(inputs()), params, TradeParams::default());
+    let w = EconWorld::new(Arc::new(inputs()), params, trade);
     let Some(rates) = rates else { return w };
     // countries 0 and 1 share a currency; 2 and 3 float alone
     let mut w = w.with_currencies(vec![0, 0, 1, 2]);
@@ -72,10 +76,20 @@ fn sim(w: EconWorld) -> Sim<EconWorld> {
 
 /// With every rate at 1 and the switch on, the real allocation and every country account equal
 /// the run without the closure (the E3 run); only the mints, which hold each currency's
-/// issue, and the financiers differ.
+/// issue, and the financiers differ. Each area reads its own expected inflation (ADR 0484),
+/// which is the one channel by which the layer moves the real economy; with the expectation
+/// gain at 0 every area's and the world's expectation stay 0, so the border conversion is the
+/// only difference left between the runs.
 #[test]
 fn bop_at_unit_rates_matches_e3() {
-    let (mut off, mut on) = (sim(world(None)), sim(world(Some(&[1.0; 3]))));
+    let trade = TradeParams {
+        expectation_gain: 0.0,
+        ..TradeParams::default()
+    };
+    let (mut off, mut on) = (
+        sim(world_with(None, trade.clone())),
+        sim(world_with(Some(&[1.0; 3]), trade)),
+    );
     let n_accounts = off.world().ledger.n_accounts();
     for tick in 0..24 {
         off.step().unwrap_or_else(|v| panic!("{v}"));

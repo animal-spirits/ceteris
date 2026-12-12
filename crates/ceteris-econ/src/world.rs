@@ -932,7 +932,8 @@ pub struct EconWorld<T: Real = f64> {
     /// the run; a Walrasian wage (frictionless) has no step and never counts.
     pub wage_clip_ticks: Vec<u32>,
     /// Expected inflation pi^e of the price and wage rules (ADR 0019), log points per month:
-    /// the adaptive expectation of the world price index, updated after T4.
+    /// the adaptive expectation of the world price index, updated after T4. With the currencies
+    /// layer on, the rules read their area's instead ([`EconWorld::expected_inflation_at`]).
     pub expected_inflation: T,
     /// World price index I at the last update of `expected_inflation`.
     pub price_level: T,
@@ -2308,6 +2309,7 @@ impl EconWorld {
             &inp.network.gateway_country,
             &countries,
         ));
+        self.rebase_price_level();
     }
 
     /// Endows country `country`'s central bank with `amount` minor units of numeraire money as
@@ -2549,7 +2551,7 @@ impl EconWorld {
             }
         }
         self.refresh_price_index();
-        self.price_level = self.world_price_index();
+        self.rebase_price_level();
         self.stock_base_output();
     }
 
@@ -2609,7 +2611,7 @@ impl EconWorld {
         self.sales.copy_from_slice(&s.ent_sales);
         self.profit.copy_from_slice(&s.profit);
         self.refresh_price_index();
-        self.price_level = self.world_price_index();
+        self.rebase_price_level();
     }
 
     /// Moves a world at the start of a tick off its state, for V1 from a perturbed steady
@@ -2657,7 +2659,7 @@ impl EconWorld {
             }
         }
         self.refresh_price_index();
-        self.price_level = self.world_price_index();
+        self.rebase_price_level();
         factors
     }
 
@@ -3615,15 +3617,116 @@ impl<T: Real> EconWorld<T> {
         num / T::cst(den)
     }
 
+    /// Per currency area, the 12.2 index over its countries' cells (RFC 0398, ADR 0484): buyer
+    /// prices in the area's own currency with the base consumption weights of
+    /// [`price_index_weights`], cells whose buyer price is infinite left out.
+    pub fn area_price_index(&self) -> Vec<f64> {
+        let cur = self.currencies.as_ref().expect("areas need currencies");
+        let ng = self.inputs.n_goods();
+        let n = cur.e.len();
+        let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
+        for (c, (&a, &p)) in self
+            .layout
+            .index_weights
+            .iter()
+            .zip(&self.price_index)
+            .enumerate()
+        {
+            if p.is_finite() {
+                let k = cur.of_country[self.inputs.country_of(c / ng)] as usize;
+                num[k] += a * p.value();
+                den[k] += a;
+            }
+        }
+        num.iter().zip(&den).map(|(n, d)| n / d).collect()
+    }
+
+    /// Per currency area, the area whose expected inflation it takes (ADR 0485): its own when
+    /// its bank floats, the anchor's when its bank pegs to or follows a country of another area,
+    /// followed through chains of pegs. A peg on its own area or a cycle of pegs has no anchor in
+    /// the model and floats.
+    fn area_anchors(&self) -> Vec<usize> {
+        let cur = self.currencies.as_ref().expect("areas need currencies");
+        let n = cur.e.len();
+        let bank = cur.bank_country();
+        let direct: Vec<usize> = (0..n)
+            .map(
+                |a| match self.monetary.as_ref().map(|p| p.banks[bank[a]].regime) {
+                    Some(
+                        crate::monetary::Regime::HardPeg { anchor, .. }
+                        | crate::monetary::Regime::Follower { anchor },
+                    ) => cur.of_country[anchor] as usize,
+                    _ => a,
+                },
+            )
+            .collect();
+        (0..n)
+            .map(|a| {
+                let mut r = a;
+                for _ in 0..n {
+                    if direct[r] == r {
+                        return r;
+                    }
+                    r = direct[r];
+                }
+                a
+            })
+            .collect()
+    }
+
+    /// Expected inflation of the price and wage rules in province `i`: its currency area's with
+    /// the currencies layer on (ADR 0484), the world's otherwise.
+    pub fn expected_inflation_at(&self, i: usize) -> T {
+        match &self.currencies {
+            Some(cur) => {
+                T::cst(cur.expected_inflation[cur.of_country[self.inputs.country_of(i)] as usize])
+            }
+            None => self.expected_inflation,
+        }
+    }
+
     /// The adaptive expectation of ADR 0019, after T4: pi^e <- pi^e + g (ln(I_t / I_{t-1}) -
     /// pi^e), I_t the world price index at this tick's buyer prices (refreshed at E3, so the
-    /// inflation observed is that of the last repricing).
+    /// inflation observed is that of the last repricing). With the currencies layer on, each
+    /// area updates its own on its own index ([`EconWorld::area_price_index`]): a floating area
+    /// at the gain g (P45), a pegged or following area to its anchor's pi^e after the anchor's
+    /// update (RFC 0398, ADRs 0484, 0485). Every area's I is kept, so a regime change keeps
+    /// pi^e and switches only the rule.
     pub fn update_expectation(&mut self) {
         let level = self.world_price_index();
         let inflation = (level / self.price_level).ln();
         self.expected_inflation +=
             T::cst(self.trade.expectation_gain) * (inflation - self.expected_inflation);
         self.price_level = level;
+        if self.currencies.is_none() {
+            return;
+        }
+        let (index, anchor, g) = (
+            self.area_price_index(),
+            self.area_anchors(),
+            self.trade.expectation_gain,
+        );
+        let cur = self.currencies.as_mut().expect("checked");
+        let pi = &mut cur.expected_inflation;
+        for a in (0..index.len()).filter(|&a| anchor[a] == a) {
+            let inflation = libm::log(index[a] / cur.price_level[a]);
+            pi[a] += g * (inflation - pi[a]);
+        }
+        let floats = pi.clone();
+        for (p, &r) in pi.iter_mut().zip(&anchor) {
+            *p = floats[r];
+        }
+        cur.price_level = index;
+    }
+
+    /// Sets the last index of every expectation to the index at the current prices: the
+    /// world's and, with the currencies layer on, each area's.
+    pub fn rebase_price_level(&mut self) {
+        self.price_level = self.world_price_index();
+        let index = self.currencies.as_ref().map(|_| self.area_price_index());
+        if let (Some(cur), Some(index)) = (self.currencies.as_mut(), index) {
+            cur.price_level = index;
+        }
     }
 }
 
@@ -5855,10 +5958,12 @@ mod tests {
     }
 
     /// Switched on with every rate at 1 (RFC 0366 build step 2): each currency's accounts sum
-    /// to zero at the start, the world accounts are numeraire, the real economy equals the
-    /// world without the layer, and the section survives a snapshot.
+    /// to zero at the start, the world accounts are numeraire, the run is reproducible, and the
+    /// section survives a snapshot. Separate areas expect their own inflation (ADR 0484), so
+    /// only a one-currency layer equals the world without it
+    /// (`one_currency_area_expectation_equals_the_p2_rule`).
     #[test]
-    fn currency_layer_at_unit_rates_changes_nothing_real() {
+    fn currency_layer_at_unit_rates_opens_balanced_and_round_trips() {
         // countries 0 and 1 share a currency; 2 and 3 float alone
         let on = || world().with_currencies(vec![0, 0, 1, 2]);
         let w = on();
@@ -5876,22 +5981,99 @@ mod tests {
         assert_eq!(c.of_account[last_pop.0 as usize], c.of_country[last]);
         assert_ne!(c.of_account[last_pop.0 as usize], c.numeraire);
 
-        let run = |w: EconWorld| {
-            let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
-            sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-            sim
-        };
-        let (off, on_sim) = (run(world()), run(on()));
-        let (a, b) = (off.world(), on_sim.world());
+        let b = run_14(on());
+        let again = run_14(on());
+        assert_eq!(canonical(12, again.world()), canonical(12, b.world()));
+        let (bytes, back) = round_trip(b.world());
+        assert_eq!(canonical(12, &back), bytes);
+        assert_eq!(back.currencies, b.world().currencies);
+    }
+
+    fn run_14(w: EconWorld) -> Sim<EconWorld> {
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+        sim
+    }
+
+    /// One currency for every country is one area, the world: its expected inflation is the
+    /// world-wide rule's bit for bit and the real economy equals the world without the layer
+    /// (RFC 0398, ADR 0484).
+    #[test]
+    fn one_currency_area_expectation_equals_the_p2_rule() {
+        let nc = world().inputs().n_countries();
+        let mut on = Sim::new(
+            world().with_currencies(vec![0; nc]),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        );
+        for t in 1..=14 {
+            on.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+            let w = on.world();
+            let area = w.currencies.as_ref().expect("on").expected_inflation[0];
+            assert_eq!(area.to_bits(), w.expected_inflation.to_bits(), "tick {t}");
+        }
+        assert_ne!(on.world().expected_inflation, 0.0);
+        let off = run_14(world());
+        let (a, b) = (off.world(), on.world());
         assert_eq!(a.output, b.output);
         assert_eq!(a.sales, b.sales);
         assert_eq!(a.price_index, b.price_index);
         assert_eq!(a.wage, b.wage);
-        let again = run(on());
-        assert_eq!(canonical(12, again.world()), canonical(12, b));
-        let (bytes, back) = round_trip(b);
-        assert_eq!(canonical(12, &back), bytes);
-        assert_eq!(back.currencies, b.currencies);
+    }
+
+    /// An area's expected inflation moves only with its own index, at the gain P45; a pegged
+    /// area, and one following a pegged area, takes its anchor's (RFC 0398, ADRs 0484, 0485).
+    #[test]
+    fn area_expectations_follow_their_own_index_and_pegs_their_anchor() {
+        use crate::monetary::{Policy, Regime, Rule};
+        let rule = Rule {
+            r_star: 0.02,
+            a_pi: 0.5,
+            a_y: 0.5,
+            pi_star: 0.02,
+            lower_bound: 0.0,
+        };
+        let w = world();
+        let nc = w.inputs().n_countries();
+        assert_eq!(nc, 4);
+        let mut policy = Policy::floating(nc, rule);
+        policy.banks[2].regime = Regime::HardPeg {
+            anchor: 0,
+            fallback: rule,
+            defence_premium: 0.0,
+        };
+        policy.banks[3].regime = Regime::Follower { anchor: 2 };
+        let mut w = w.with_currencies(vec![0, 1, 2, 3]).with_monetary(policy);
+        let g = w.trade.expectation_gain;
+        let ng = w.inputs().n_goods();
+        let lift = |w: &mut EconWorld, country: usize, by: f64| {
+            let inp = Arc::clone(&w.inputs);
+            for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == country) {
+                for p in &mut w.price_index[i * ng..(i + 1) * ng] {
+                    *p *= by;
+                }
+            }
+        };
+        let pi = |w: &EconWorld| w.currencies.as_ref().unwrap().expected_inflation.clone();
+
+        let before = w.area_price_index();
+        lift(&mut w, 0, 1.02);
+        let after = w.area_price_index();
+        w.update_expectation();
+        let want = g * libm::log(after[0] / before[0]);
+        assert!(want > 0.0);
+        assert_eq!(pi(&w), vec![want, 0.0, want, want]);
+
+        lift(&mut w, 1, 0.99);
+        let moved = w.area_price_index();
+        w.update_expectation();
+        let one = g * libm::log(moved[1] / after[1]);
+        let zero = want + g * (0.0 - want);
+        assert_eq!(pi(&w), vec![zero, one, zero, zero]);
+        let in_3 = (0..w.inputs().n_provinces())
+            .find(|&i| w.inputs().country_of(i) == 3)
+            .expect("a province");
+        assert_eq!(w.expected_inflation_at(in_3), zero);
     }
 
     #[test]
