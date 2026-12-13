@@ -165,6 +165,36 @@ pub fn wpp_totals(
     Ok(out)
 }
 
+/// The reconstruction's persons for the pack country made of `parts`: `donor`'s where one is
+/// named, else the parts' own, summed.
+pub fn structure(
+    parts: &[String],
+    wic: &BTreeMap<String, CohortCells>,
+    donor: Option<&str>,
+) -> Result<CohortCells, String> {
+    if let Some(d) = donor {
+        return wic
+            .get(d)
+            .copied()
+            .ok_or_else(|| format!("donor {d} is not in the reconstruction"));
+    }
+    let mut structure: CohortCells = [[[0.0; COHORT_EDU]; BANDS]; 2];
+    let own: Vec<&CohortCells> = parts.iter().filter_map(|p| wic.get(p)).collect();
+    if own.is_empty() {
+        return Err(format!("{parts:?} is not in the reconstruction"));
+    }
+    for c in own {
+        for (s, bands) in c.iter().enumerate() {
+            for (a, levels) in bands.iter().enumerate() {
+                for (e, v) in levels.iter().enumerate() {
+                    structure[s][a][e] += v;
+                }
+            }
+        }
+    }
+    Ok(structure)
+}
+
 /// Counts of the pack country made of `parts` with WPP persons `totals`, split over education
 /// by the reconstruction's structure, the parts' own summed or, with none of them in it,
 /// `donor`'s.
@@ -174,26 +204,12 @@ pub fn country(
     totals: &Totals,
     donor: impl FnOnce() -> Result<String, String>,
 ) -> Result<Country, String> {
-    let mut structure: CohortCells = [[[0.0; COHORT_EDU]; BANDS]; 2];
-    let own: Vec<&CohortCells> = parts.iter().filter_map(|p| wic.get(p)).collect();
-    let donor = if own.is_empty() {
-        let d = donor()?;
-        structure = *wic
-            .get(&d)
-            .ok_or_else(|| format!("donor {d} is not in the reconstruction"))?;
-        Some(d)
-    } else {
-        for c in own {
-            for (s, bands) in c.iter().enumerate() {
-                for (a, levels) in bands.iter().enumerate() {
-                    for (e, v) in levels.iter().enumerate() {
-                        structure[s][a][e] += v;
-                    }
-                }
-            }
-        }
+    let donor = if parts.iter().any(|p| wic.contains_key(p)) {
         None
+    } else {
+        Some(donor()?)
     };
+    let structure = structure(parts, wic, donor.as_deref())?;
     let mut counts: Counts = [[[0; COHORT_EDU]; BANDS]; 2];
     for s in 0..2 {
         for a in 0..BANDS {

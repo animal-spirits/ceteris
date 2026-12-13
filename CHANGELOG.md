@@ -17,6 +17,18 @@
   before the table existed cannot be subset: rebuild it, then cut `tests/fixtures/pack-ci`
   again. The committed CI pack still holds the mean until that cut.
 
+### Added: the education progression table of the population pack (ADRs 0720, 0730, 0731, #949)
+
+- The econ build writes `econ_progression.arrow`: per country, sex and start band 10-14 to
+  30-34, the five-year progression ratios of the Wittgenstein reconstruction's 1995 to 2000
+  cohort change with survival by education removed (`rho_1..3`), and the yearly rates fitted so
+  the ageing tick reproduces that change (`rate_1..3`; for band 10-14 the split of its outflow
+  on entry to 15-19). A country outside the reconstruction takes its cohort donor's rows. The
+  build log counts the ratios clamped to [0, 1] and the rates and entry shares left at a bound
+  short of their target.
+- `pack subset` copies the table, the rest of world's rows the GDP-weighted means of its
+  members'. A full pack built before the table existed cannot be subset: rebuild it.
+
 ### Added: the mortality and cohort tables of the population pack (ADRs 0717, 0718, 0722, 0723, 0724, 0728, 0729, #949)
 
 - The econ build writes `econ_mortality_standard.arrow`: WPP 2024's World abridged life table
