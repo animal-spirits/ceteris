@@ -129,6 +129,19 @@ fn calibrate_needs_one_input() {
             ],
             "--refit-border needs --epsilon-from",
         ),
+        (
+            vec![
+                "calibrate",
+                "--inputs",
+                path(&fixture),
+                "--out",
+                path(&never),
+                "--epsilon-from",
+                path(&never),
+                "--refit-border",
+            ],
+            "--refit-border needs --pack",
+        ),
     ] {
         let run = ceteris(&args);
         assert!(!run.status.success(), "{args:?}");
