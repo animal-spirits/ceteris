@@ -30,6 +30,12 @@
   territories) shares its sovereign's rows by pack persons; a country whose provinces have no
   persons splits evenly. The build now needs `WPP2024_PopulationByAge5GroupSex_Medium.csv.gz`.
 
+### Fixed: the province split of the cohorts rejects a negative pops weight (ADR 0729, #949)
+
+- `econ_cohorts`: a province's econ pops weight that is negative or not finite now stops the
+  build. Before, a level whose weights summed to zero or less fell back to persons and the bad
+  weight was never checked.
+
 ### Changed: the policy rule reads an output gap (ADR 0686, #1319)
 
 - With `section.monetary` on, each bank's Taylor-type rule now reads the log of its country's
