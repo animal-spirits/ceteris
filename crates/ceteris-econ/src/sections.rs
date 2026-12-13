@@ -13,7 +13,8 @@
 //! `section.capital` switches capital on (#534, ADRs 0204, 0617, 0618) with two asset classes: structures,
 //! built from the `Construction` good on [`STRUCTURES`], and equipment, built from every other
 //! good on [`EQUIPMENT`]. It is refused by name on a world without a `Construction` good or
-//! without investment demand.
+//! without investment demand. `section.investment_rule` switches on the 7.4 order rule over it
+//! (RFC 0477) and is refused unless `section.capital` is on.
 
 use crate::edit::EditError;
 use crate::investment::Schedule;
@@ -106,6 +107,22 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 return Err(refuse("investment demand"));
             }
             Ok(())
+        }
+        "investment_rule" => {
+            if !on {
+                return Ok(());
+            }
+            match &w.capital {
+                None => Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.capital".into(),
+                }),
+                Some(c) if c.rule.is_some() => Ok(()),
+                Some(_) => {
+                    w.open_investment_rule();
+                    Ok(())
+                }
+            }
         }
         RE_STORAGE => match (on, w.trade().re_storage.is_some()) {
             (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
@@ -307,6 +324,56 @@ mod tests {
         assert_eq!(w.digest(), before);
         let mut sim = Sim::new(w, schedule(), SEED);
         sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+    }
+
+    /// `section.investment_rule` needs capital; switched on it takes the orders as its
+    /// references, a second switch changes nothing, and over 30 ticks with monetary policy on the
+    /// orders stay finite and positive and a snapshot taken mid-quarter resumes bit for bit
+    /// (RFC 0477 test 8).
+    #[test]
+    fn investment_rule_switches_on_over_capital_and_resumes_mid_quarter() {
+        let world = || {
+            EconWorld::new(
+                Arc::new(crate::fixture::invest_world()),
+                EconParams::default(),
+                TradeParams::default(),
+            )
+        };
+        let mut w = world();
+        assert_eq!(
+            switch(&mut w, "section.investment_rule", 1.0),
+            Err(EditError::NeedsSection {
+                target: "section.investment_rule".into(),
+                needs: "section.capital".into(),
+            })
+        );
+        for s in [
+            "section.monetary",
+            "section.capital",
+            "section.investment_rule",
+        ] {
+            switch(&mut w, s, 1.0).unwrap();
+        }
+        let c = w.capital.as_ref().unwrap();
+        assert_eq!(c.rule.as_ref().unwrap().reference, c.order);
+        let before = w.digest();
+        switch(&mut w, "section.investment_rule", 1.0).unwrap();
+        assert_eq!(w.digest(), before);
+        let mut sim = Sim::new(w.clone(), schedule(), SEED);
+        sim.run_until(13).unwrap_or_else(|v| panic!("{v}"));
+        let bytes = ceteris_core::snapshot::canonical(sim.tick(), sim.world());
+        sim.run_until(30).unwrap_or_else(|v| panic!("{v}"));
+        let c = sim.world().capital.as_ref().unwrap();
+        let rule = c.rule.as_ref().unwrap();
+        assert_eq!(rule.refreshes, 10);
+        for (&o, &o0) in c.order.iter().zip(&rule.reference) {
+            assert!(o.is_finite() && (o > 0.0) == (o0 > 0.0), "{o} from {o0}");
+        }
+        assert_ne!(c.order, rule.reference, "the rule moved no order");
+        let mut resumed = Sim::new(w, schedule(), SEED);
+        resumed.load(&bytes).unwrap();
+        resumed.run_until(30).unwrap_or_else(|v| panic!("{v}"));
+        assert_eq!(resumed.state_hash(), sim.state_hash());
     }
 
     /// The schedules' monthly depreciation compounds to PWT's annual rates.

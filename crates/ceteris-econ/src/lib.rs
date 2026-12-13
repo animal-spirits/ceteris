@@ -24,6 +24,7 @@ pub mod history;
 pub mod hlw;
 pub mod inputs;
 pub mod investment;
+pub mod investment_rule;
 pub mod krylov;
 pub mod labour;
 pub mod lanes;
