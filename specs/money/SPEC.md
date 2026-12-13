@@ -232,8 +232,7 @@ oracle, not a system: no ID, no RNG, never in a run's hash.
 
   Per-state calibration (income process, P35, fiscal rule, openness from initial data) and
   the matched-MPC comparison of gate item 3 wait on the calibrated P5a consumption rule
-  (`a1`, `lambda`; RFC 0480, #1346), whose iMPC targets are fixed in ADR 0707, and on one-off
-  transfers bypassing `ye` (#1347).
+  (`a1`, `lambda`; RFC 0480, #1346), whose iMPC targets are fixed in ADR 0707.
 
 ## System order
 

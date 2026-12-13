@@ -150,10 +150,9 @@ Row: ADR 0709
 
 ## Shortcuts
 
-- Until the ledger has a flow kind for one-off transfers, every receipt is regular and moves
-  `ye` (#1347). A transfer's impact response is then `a1 + g (1 - a1 - lambda w*)`, 0.408 at
-  `g = 0.033` and `w* = 10` rather than 0.40, so the calibration and the matched-MPC comparison
-  (#1346, #736) wait on #1347, and the iMPC tests feed the transfer past `ye` (`g = 0`).
+- Closed by RFC 0481 (#1347): until the ledger had a flow kind for one-off transfers, every
+  receipt was regular and moved `ye`, so a transfer's impact response was
+  `a1 + g (1 - a1 - lambda w*)`, 0.408 at `g = 0.033` and `w* = 10` rather than 0.40.
 - Government and investment demand stay inside the pop's spending until they have budgets of
   their own (D4, #1348).
 - The calibrated default waits on `w*` and the initial balances from one sector-accounts series

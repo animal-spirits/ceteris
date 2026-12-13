@@ -45,8 +45,8 @@ use crate::production::{
 };
 use crate::world::{
     Accounts, Buyer, DIVIDEND, EconWorld, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER, Layout,
-    LocalClear, Order, PURCHASE, Payments, REBATE, SALE, SPEND_BLOCK, TARIFF, TAX, TRADE, TRANSFER,
-    WAGE, WRITE_OFF, adjust_stock, to_minor, to_numeraire, to_numeraire_wide,
+    LocalClear, ONE_OFF, Order, PURCHASE, Payments, REBATE, SALE, SPEND_BLOCK, TARIFF, TAX, TRADE,
+    TRANSFER, WAGE, WRITE_OFF, adjust_stock, to_minor, to_numeraire, to_numeraire_wide,
 };
 
 /// P149 months of use an enterprise keeps in stock beyond replacement and transit (owner
@@ -1213,6 +1213,7 @@ pub(crate) fn buyer_index<T: Real>(w: &EconWorld<T>) -> Option<Vec<T>> {
 /// draws from the stock; pops then keep their fixed investment share unspent (`Layout::pop_demand_at`).
 pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+    let one_off = pay_one_offs(w);
     w.refresh_price_index();
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
@@ -1225,7 +1226,8 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
         let b = (0..n_pops)
             .map(|k| {
-                let spend = c.step(k, w.ledger.money(acc.pop[k]));
+                let o = one_off.as_ref().map_or(0, |o| o[k]);
+                let spend = c.step(k, w.ledger.money(acc.pop[k]), o);
                 lay.spend_in_full(inp, k, spend, firms_invest)
             })
             .collect();
@@ -3330,6 +3332,35 @@ pub fn fiscal(w: &mut EconWorld) {
             pay(&mut w.ledger, GOV_INTEREST, gov, acc.pop[k as usize], part);
         }
     }
+}
+
+/// Pays the one-off transfers due ([`crate::fiscal::Government::one_off`], RFC 0481) from each
+/// government account to its pops, split by population as the fiscal transfers are, and returns
+/// each pop's part, which expected income leaves out (ADR 0711); `None` when none is due.
+fn pay_one_offs<T: Real>(w: &mut EconWorld<T>) -> Option<Vec<i64>> {
+    let g = w.fiscal.as_mut()?;
+    if g.one_off.iter().all(|&x| x == 0) {
+        return None;
+    }
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let acc = &lay.accounts;
+    let (mut got, mut parts) = (vec![0; inp.n_pops()], Vec::new());
+    for (c, pops) in lay.country_pops.iter().enumerate() {
+        let total = std::mem::take(&mut g.one_off[c]);
+        let population = pops.iter().map(|&k| inp.pops.population[k as usize]);
+        split(total, population, &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            pay(
+                &mut w.ledger,
+                ONE_OFF,
+                acc.government[c],
+                acc.pop[k as usize],
+                part,
+            );
+            got[k as usize] = part;
+        }
+    }
+    Some(got)
 }
 
 /// System 234 (P5 D1, ADR 0204, #534): each enterprise places its order and its pipeline
