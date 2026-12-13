@@ -83,9 +83,9 @@ vintage for the United States, Canada and the euro area, the mean of the three f
 bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, 2% with none (ADR 0680). The annual
 update stays off from a run until HLW's quarterly parameters are mapped to the annual form
-(ADR 0681, #1314). A peg's filter is held
-at its fallback rule; when the peg breaks the filter restarts there at the next annual update, with
-that year's observation as both lags, and learns from the year after (#1308). Asset purchases at the
+(ADR 0681, #1314). A peg's filter is held at its fallback rule (a float that pegs freezes its own);
+when the peg breaks the filter restarts there at the next annual update, with that year's
+observation as both lags, and learns from the year after (#1308). Asset purchases at the
 bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
 members take the anchor's rate, whatever the anchor's regime, so a chain of pegs and followers

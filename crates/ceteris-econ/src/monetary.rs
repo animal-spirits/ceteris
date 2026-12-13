@@ -283,6 +283,9 @@ impl Policy {
                             fallback: rule,
                             defence_premium: h.defence_premium,
                         };
+                        if let Some(f) = self.hlw.get_mut(c) {
+                            *f = f.clone().freeze();
+                        }
                     }
                 }
                 _ => {}
@@ -518,6 +521,23 @@ mod tests {
         }
     }
 
+    // Illustrative values, as in `hlw`'s tests.
+    fn hlw_params() -> HlwParams {
+        HlwParams {
+            a1: 1.0,
+            a2: -0.2,
+            a_r: -0.3,
+            b_pi: 0.7,
+            b_y: 0.1,
+            c: 1.0,
+            sigma_y_gap: 0.005,
+            sigma_pi: 0.005,
+            sigma_y_star: 0.004,
+            sigma_g: 0.0005,
+            sigma_z: 0.0015,
+        }
+    }
+
     #[test]
     fn rule_at_target_sets_neutral_nominal_rate() {
         assert!((rule().rate(0.02, 0.0) - 0.04).abs() < 1e-15);
@@ -692,22 +712,7 @@ mod tests {
             fallback: rule(),
             defence_premium: 0.0,
         };
-        let mut p = p.with_hlw(
-            HlwParams {
-                a1: 1.0,
-                a2: -0.2,
-                a_r: -0.3,
-                b_pi: 0.7,
-                b_y: 0.1,
-                c: 1.0,
-                sigma_y_gap: 0.005,
-                sigma_pi: 0.005,
-                sigma_y_star: 0.004,
-                sigma_g: 0.0005,
-                sigma_z: 0.0015,
-            },
-            0.02,
-        );
+        let mut p = p.with_hlw(hlw_params(), 0.02);
         let r_star = |p: &Policy| match p.banks[1].regime {
             Regime::Float(r) => r.r_star,
             _ => unreachable!(),
@@ -725,6 +730,28 @@ mod tests {
         };
         assert_eq!(year(), (rule().r_star, false));
         assert_ne!(year().0, rule().r_star);
+    }
+
+    /// A float that pegs freezes its filter, so a later break restarts it (#1308).
+    #[test]
+    fn a_new_peg_freezes_its_filter() {
+        use crate::regime_hazard::TransitionHazards;
+        let mut beta = [[-20.0, 0.0, 0.0, 0.0, 0.0, 0.0]; 4];
+        beta[0][0] = 5.0;
+        let mut p = Policy::floating(2, rule())
+            .with_hlw(hlw_params(), 0.02)
+            .with_hazards(RegimeHazards {
+                model: TransitionHazards { scale: 1.0, beta },
+                anchor: 0,
+                defence_premium: 0.0,
+            });
+        p.step(&[1.0; 2], &[1.0; 2]);
+        p.switch_regimes(&[0.0; 2], &[1.0; 2]);
+        assert!(matches!(
+            p.banks[1].regime,
+            Regime::HardPeg { anchor: 0, .. }
+        ));
+        assert_eq!((p.hlw[0].is_frozen(), p.hlw[1].is_frozen()), (false, true));
     }
 
     #[test]
