@@ -35,7 +35,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 13] = [
+pub const TABLES: [&str; 14] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
