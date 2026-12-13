@@ -526,18 +526,27 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     if !missing.is_empty() {
         return Err(format!("cohorts: {}", missing.join("; ")));
     }
-    let mut country_mortality = Vec::with_capacity(countries.len());
+    // ADRs 0734, 0735: the life tables of the WPP rows the cohorts use; a country without
+    // adults takes that rows' country's row, else the standard's line.
+    let rows_of = |code: &str| wpp_totals[code].via.as_deref().unwrap_or(code).to_owned();
+    let mut fitted = BTreeMap::new();
     for (code, _) in &countries {
-        match mortality::country_tables(&parts(code, &iso), &life_tables, &wpp_population)
+        if !mortality::has_adults(&by_country[code]) {
+            continue;
+        }
+        match mortality::country_tables(&parts(&rows_of(code), &iso), &life_tables, &wpp_population)
             .and_then(|t| mortality::country(&t, standard, &by_country[code]))
         {
-            Ok(m) => country_mortality.push(m),
+            Ok(m) => {
+                fitted.insert(code.clone(), m);
+            }
             Err(e) => missing.push(format!("{code}: {e}")),
         }
     }
     if !missing.is_empty() {
         return Err(format!("mortality: {}", missing.join("; ")));
     }
+    let country_mortality = mortality::rows(&codes, rows_of, &fitted, standard);
     let pops_edu = population
         .iter()
         .zip(&country)

@@ -471,6 +471,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0486 | [Education progression: yearly rates from five-year ratios, and the entry into 15-19](0486-education-progression-cadence.md) | accepted; D1, D2 superseded by RFC 0488 | ADR 0725, ADR 0726, ADR 0727 |
 | 0487 | [Cohorts for pack countries without WPP rows, and provinces without persons](0487-cohorts-without-wpp-rows.md) | accepted | ADR 0728, ADR 0729 |
 | 0488 | [Education progression: rates fitted to the reconstruction's five-year change](0488-education-progression-fitted-rates.md) | accepted | ADR 0730, ADR 0731 |
+| 0489 | [Mortality for pack countries without WPP rows or without adults](0489-mortality-without-wpp-rows-or-adults.md) | accepted | ADR 0734, ADR 0735 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

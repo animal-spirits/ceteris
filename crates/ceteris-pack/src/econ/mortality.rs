@@ -237,6 +237,48 @@ pub fn country_tables(
     Ok(out)
 }
 
+/// Whether `cohorts` has anyone aged 15 and over, so [`country`] can weigh its levels.
+pub fn has_adults(cohorts: &Country) -> bool {
+    cohorts
+        .counts
+        .iter()
+        .any(|bands| bands[AGE_15..].iter().flatten().any(|&n| n > 0))
+}
+
+/// The World standard's own line (ADR 0735): slope 1, level 0 at every education, the
+/// standard's e100; the row of a country without adults whose WPP rows have none either.
+pub fn standard_row(standard: &[Table; 2]) -> CountryMortality {
+    CountryMortality {
+        fit: Fit {
+            alpha: 0.0,
+            beta: 1.0,
+            residual: 0.0,
+        },
+        alpha_edu: [0.0; 4],
+        e100: [standard[0].e[EDGES - 1], standard[1].e[EDGES - 1]],
+    }
+}
+
+/// One row per country of `codes` (ADR 0735): its own fitted row, else that of the country whose
+/// WPP rows it uses (`rows_of`), else [`standard_row`].
+pub fn rows(
+    codes: &[String],
+    rows_of: impl Fn(&str) -> String,
+    fitted: &BTreeMap<String, CountryMortality>,
+    standard: &[Table; 2],
+) -> Vec<CountryMortality> {
+    codes
+        .iter()
+        .map(|code| {
+            fitted
+                .get(code)
+                .or_else(|| fitted.get(&rows_of(code)))
+                .cloned()
+                .unwrap_or_else(|| standard_row(standard))
+        })
+        .collect()
+}
+
 /// The Brass row of one country: the pooled fit on `tables`, levels by education from its
 /// cohorts aged 15 and over, and its WPP e100 by sex.
 pub fn country(

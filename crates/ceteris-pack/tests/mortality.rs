@@ -230,3 +230,47 @@ fn a_country_row_comes_from_its_tables_and_cohorts() {
     assert!((got[0].l[10] - (0.75 * own[0].l[10] + 0.25 * st[0].l[10])).abs() < 1e-15);
     assert!(mortality::country_tables(&["XXX".to_owned()], &tables, &population).is_err());
 }
+
+/// ADRs 0734, 0735: a country without adults takes the row of the country whose WPP rows it
+/// uses, else the standard's line; a fitted country keeps its own.
+#[test]
+fn a_country_without_adults_takes_its_rows_country_row_else_the_standard() {
+    use ceteris_pack::econ::cohorts::Country;
+    use ceteris_pack::read::wpp::BANDS;
+    use std::collections::BTreeMap;
+    let st = [gompertz(1.0, 2.0), gompertz(0.7, 2.4)];
+    let mut counts = [[[0u64; 4]; BANDS]; 2];
+    counts[0][1] = [5, 0, 0, 0];
+    let children = Country {
+        counts,
+        donor: None,
+    };
+    assert!(!mortality::has_adults(&children));
+    assert!(mortality::country(&st, &st, &children).is_err());
+    counts[1][4] = [0, 1, 0, 0];
+    assert!(mortality::has_adults(&Country {
+        counts,
+        donor: None,
+    }));
+
+    let standard = mortality::standard_row(&st);
+    assert_eq!(standard.fit.beta, 1.0);
+    assert_eq!(standard.fit.alpha, 0.0);
+    assert_eq!(standard.alpha_edu, [0.0; 4]);
+    assert_eq!(standard.e100, [2.0, 2.4]);
+
+    let aus = mortality::CountryMortality {
+        fit: mortality::Fit {
+            alpha: -0.3,
+            beta: 0.9,
+            residual: 0.01,
+        },
+        alpha_edu: [0.1, 0.0, -0.2, -0.4],
+        e100: [2.1, 2.5],
+    };
+    let fitted: BTreeMap<String, _> = [("AUS".to_owned(), aus.clone())].into_iter().collect();
+    let codes = ["AUS", "ATC", "HMD"].map(str::to_owned);
+    let via = |c: &str| if c == "ATC" { "AUS" } else { c }.to_owned();
+    let got = mortality::rows(&codes, via, &fitted, &st);
+    assert_eq!(got, [aus.clone(), aus, standard]);
+}
