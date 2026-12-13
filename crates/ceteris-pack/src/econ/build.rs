@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, factors, foreign, goods, icio, mortality, people, price_level,
-    shocks, tariffs, transfers,
+    cohorts, currencies, drift, factors, fertility, foreign, goods, icio, mortality, people,
+    price_level, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -30,12 +30,14 @@ use crate::read::natural_earth::read_codes;
 use crate::read::people::{N_EDU, WIC, load_observed, parts, read_wic_cohorts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
-use crate::read::wpp::{LIFE_TABLE, POPULATION, read_life_tables, read_population};
+use crate::read::wpp::{
+    INDICATORS, LIFE_TABLE, POPULATION, read_indicators, read_life_tables, read_population,
+};
 use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 14] = [
+pub const TABLES: [&str; 15] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -50,6 +52,7 @@ pub const TABLES: [&str; 14] = [
     mortality::TABLE,
     cohorts::TABLE,
     mortality::COUNTRY_TABLE,
+    fertility::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -498,6 +501,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         mortality_t,
         cohorts_t,
         country_mortality_t,
+        fertility_t,
     ] = TABLES;
     // ICIO 2000 use of each economy, home and by origin, read once
     let (home_use, origin_use) = use_by_origin(&cache.join(icio::ICIO), YEAR)?;
@@ -556,6 +560,37 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         return Err(format!("mortality: {}", missing.join("; ")));
     }
     let country_mortality = mortality::rows(&codes, rows_of, &fitted, standard);
+    // ADR 0719 on the WPP rows the cohorts use (ADR 0728); a country without women aged 15 to
+    // 49 takes that rows' country's row, else the World's over every pack country's women.
+    let indicators = read_indicators(&cache.join(INDICATORS))?;
+    let mut built = BTreeMap::new();
+    let mut world_women = [0u64; 4];
+    for (code, _) in &countries {
+        let women = fertility::women(&by_country[code]);
+        if women.iter().sum::<u64>() == 0 {
+            continue;
+        }
+        for (w, n) in world_women.iter_mut().zip(women) {
+            *w += n;
+        }
+        match fertility::country_births(&parts(&rows_of(code), &iso), &indicators, &wpp_population)
+            .and_then(|b| fertility::row(b, women))
+        {
+            Ok(f) => {
+                built.insert(code.clone(), f);
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("fertility: {}", missing.join("; ")));
+    }
+    let world_fertility = indicators
+        .world
+        .ok_or_else(|| "WPP indicators: no World row".to_owned())
+        .and_then(|b| fertility::row(b, world_women))
+        .map_err(|e| format!("fertility: World: {e}"))?;
+    let country_fertility = fertility::rows(&codes, rows_of, &built, world_fertility);
     let pops_edu = population
         .iter()
         .zip(&country)
@@ -602,6 +637,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             country_mortality_t,
             mortality::country_columns(&country_mortality),
         )?,
+        write(out, fertility_t, fertility::columns(&country_fertility)?)?,
     ];
     Ok(BuildReport {
         tables,
@@ -618,6 +654,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             mortality::report(standard),
             cohorts::report(&by_country, &wpp_totals),
             mortality::country_report(&codes, &country_mortality),
+            fertility::report(&codes, &country_fertility, &built),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
