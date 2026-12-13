@@ -75,10 +75,17 @@ sums to zero (V0, 9.8).
 
 **Policy rule (9.2, 9.3; ADR 0176).** `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
 with coefficients P35 per central bank and `r*_t` the one-sided annual HLW Kalman filter state
-(published variances); P35's intercept is the 2000 initial value of `r*`. A peg's filter is held
-at its fallback rule (a float that pegs freezes its own); when the peg breaks the filter restarts
-there at the next annual update, with that year's observation as both lags, and learns from the
-year after (#1308). Asset purchases at the
+(published variances); P35's intercept is the 2000 initial value of `r*`. Each bank's 2000 values
+come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
+derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band, freely falling
+above 40% inflation (ADR 0677); r*0 and g0 from HLW's one-sided 1999Q4 estimates of one pinned
+vintage for the United States, Canada and the euro area, the mean of the three for every other
+bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
+P35's range (ADR 0679); pi* the target in force on 2000-01-01, 2% with none (ADR 0680). The annual
+update stays off from a run until HLW's quarterly parameters are mapped to the annual form
+(ADR 0681, #1314). A peg's filter is held at its fallback rule (a float that pegs freezes its own);
+when the peg breaks the filter restarts there at the next annual update, with that year's
+observation as both lags, and learns from the year after (#1308). Asset purchases at the
 bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
 members take the anchor's rate, whatever the anchor's regime, so a chain of pegs and followers
@@ -151,7 +158,7 @@ layer off there is one area, the world, and the update is the P2 rule bit for bi
 `EconWorld::update_expectation`, `area_price_index`, `expected_inflation_at`): a hard peg or
 follower whose anchor country is in another area takes that area's pi^e, through chains of pegs;
 a peg on its own area or a cycle floats. The Regime component has no freely falling class until
-the 2000 regimes come from the pack (#947), so every float takes P45 (shortcut). One
+the derived 2000 regimes are in the pack (#947, ADR 0677), so every float takes P45 (shortcut). One
 heuristic per expectation: Brock and Hommes (1997) switching (P19) is out of 1.0 unless an
 ablation on the 15.7 scores shows a gain (ADR 0488). The survey check (ADR 0487): on 2011:Q1 to
 2018:Q4, the Coibion and Gorodnichenko (2015) regression of the four-quarter ex-post error on
