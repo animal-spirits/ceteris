@@ -11,11 +11,11 @@ pub const N_CLASSES: usize = 5;
 /// 8.0 gave shares 0.2057, 0.2209 and 0.2780 against 0.2583), within two s.e. of the Mining
 /// estimate 13.53 (3.67). A Mac fit refines it.
 pub const GOOD2_THETA: f64 = 9.27;
-/// theta of good 2 as the Mac fit of run-20261202T185252Z (epsilon 0.38952, commit 5dcc661) refined it
-/// (`crates/ceteris-calibrate/fits/epsilon-5dcc661.json`); the earlier d5e2 fit gave 9.0531. The P01 default and the fixture keep
+/// theta of good 2 as the Mac fit of run-20261211T202605Z (epsilon 0.39017, commit 71832eee) refined it;
+/// the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
 /// [`GOOD2_THETA`]: the x10 border shock test of the fixture is a knife-edge in theta_2 (#673), so
 /// moving the default would be a coin flip. Runs on the pack take this value ([`TradeParams::fitted`]).
-pub const GOOD2_THETA_FITTED: f64 = 8.965_840_924_760_498;
+pub const GOOD2_THETA_FITTED: f64 = 8.925_084_926_004_098;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TradeParams {
