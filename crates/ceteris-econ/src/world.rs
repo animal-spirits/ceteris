@@ -4626,6 +4626,10 @@ impl State for EconWorld {
         if let Some((_, c)) = &pop {
             expect_len("cohort provinces", c.n_provinces(), np)?;
         }
+        if let Some(s) = &settlement {
+            expect_len("settlement provinces", s.n_provinces(), np)?;
+            expect_len("settlement countries", s.income.len(), nc)?;
+        }
         expect_len("expectation", expectation.len(), 2)?;
         expect_len("price index", price_index.len(), np * ng)?;
         for (what, column) in [("employed", &employed), ("income", &income)] {
@@ -5352,6 +5356,29 @@ mod tests {
         };
         let (held, raised) = (city_share(1.0), city_share(2.0));
         assert!(raised < held, "{raised} not below {held}");
+    }
+
+    /// The class premia survive a province wage under the utility floor: the floor applies to the
+    /// province wage, so scaling every wage down by 1e-30 moves the same persons.
+    #[test]
+    fn a_province_wage_under_the_floor_keeps_the_class_premia() {
+        let step = |scale: f64| {
+            let mut s = settlement_sim();
+            let w = s.world_mut();
+            w.wage.iter_mut().for_each(|x| *x *= scale);
+            crate::systems::settlement(w);
+            w.settlement.clone().unwrap().persons
+        };
+        assert_eq!(step(1e-30), step(1.0));
+    }
+
+    #[test]
+    fn restore_rejects_a_settlement_that_does_not_fit_the_world() {
+        let mut w = settlement_sim().world().clone();
+        w.settlement.as_mut().unwrap().income.push(2_000.0);
+        let bytes = canonical(12, &w);
+        let err = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap_err();
+        assert!(err.to_string().contains("settlement countries"), "{err}");
     }
 
     fn wage_grid_sim(enabled: bool) -> Sim<EconWorld> {
