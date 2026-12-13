@@ -11,9 +11,9 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 use crate::fx::move_wide;
 use crate::world::{Accounts, MINT, RESERVES, to_numeraire_wide};
 
-/// Opens the currencies section of a snapshot, which follows the capital one. The fourth
-/// version holds each currency's bank and retired flag (RFC 0472); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F26;
+/// Opens the currencies section of a snapshot, which follows the capital one. The fifth
+/// version holds each country's unit factor (RFC 0482); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F36;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -72,6 +72,10 @@ pub struct Currencies {
     /// Per currency: whether a union entry left it with no country (ADR 0674). A retired
     /// currency keeps its index, its e and m frozen, and has no area and no balances.
     pub retired: Vec<bool>,
+    /// Per country: the unit factor u_c (ADR 0713), 1 when the layer opens and multiplied by
+    /// the cross rate at each of the country's union entries; static nominal references read
+    /// at run time are read times it.
+    pub unit: Vec<f64>,
 }
 
 /// The country of each ledger account `n` long that a country owns, `None` for world accounts
@@ -114,6 +118,7 @@ impl Currencies {
     ) -> Self {
         assert_eq!(of_country.len(), gdp.len());
         let n = of_country.iter().max().map_or(0, |&c| c as usize + 1);
+        let unit = vec![1.0; of_country.len()];
         assert!(
             (0..n as u32).all(|c| of_country.contains(&c)),
             "currency indices must be dense"
@@ -164,6 +169,7 @@ impl Currencies {
             price_level: vec![1.0; n],
             bank,
             retired: vec![false; n],
+            unit,
         };
         for a in 0..ledger.n_accounts() {
             let c = this.of_account[a] as usize;
@@ -343,6 +349,7 @@ impl Currencies {
         e.f64s(&self.price_level);
         e.u32s(&self.bank);
         e.bools(&self.retired);
+        e.f64s(&self.unit);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -367,6 +374,7 @@ impl Currencies {
             price_level: Vec::new(),
             bank: Vec::new(),
             retired: Vec::new(),
+            unit: Vec::new(),
         };
         let mut this = this;
         if d.u8()? != 0 {
@@ -382,6 +390,7 @@ impl Currencies {
         this.price_level = d.f64s()?;
         this.bank = d.u32s()?;
         this.retired = d.bools()?;
+        this.unit = d.f64s()?;
         let n = this.e.len();
         let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
         if this.m.len() != n
@@ -392,6 +401,8 @@ impl Currencies {
             || this.reserve.len() != n
             || this.bank.len() != n
             || this.retired.len() != n
+            || this.unit.len() != this.of_country.len()
+            || this.unit.iter().any(|u| !(u.is_finite() && *u > 0.0))
             || this
                 .bank
                 .iter()

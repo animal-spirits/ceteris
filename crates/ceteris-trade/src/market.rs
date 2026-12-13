@@ -438,16 +438,20 @@ impl<T: Real> Markets<T> {
     /// l_o = 2 (D [+ b] - Q) / (D [+ b] + Q), 0 where both are 0 (ADR 0340), a_o = kappa_r /
     /// (theta_g + 1) traded and kappa_r local,
     /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
-    /// all markets, in cell order. `nominal` is kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency, per province. No pi^e.
+    /// all markets, in cell order, p valued in the numeraire at `rate`, each province's
+    /// currency's rate, all 1 when empty (#1363). `nominal` is kappa_m (ln(I / I0) - ln(M / M0))
+    /// of each province's currency, per province. No pi^e.
     /// `cap` caps a_o per cell and `good_cap` kappa_b per good at their stability limits (ADRs
     /// 0562, 0563), infinite where there is none. `stock_gain` is kappa2_cell of each market,
     /// at its a_o (ADR 0573) and its block's stock limit (ADR 0574). A market with no volume
     /// (D + b + Q = 0) keeps its price (ADR 0564): no term has information about it.
+    #[allow(clippy::too_many_arguments)]
     pub fn reprice_anchored(
         &mut self,
         p: &TradeParams,
         a: &PriceAnchor,
         nominal: &[T],
+        rate: &[f64],
         cap: &[f64],
         good_cap: &[f64],
         stock_gain: &[f64],
@@ -474,7 +478,8 @@ impl<T: Real> Markets<T> {
                 idle[i] = true;
                 zero
             };
-            let v = self.price[i] * T::cst(0.5) * (q + d);
+            let e = rate.get(i / ng).copied().unwrap_or(1.0);
+            let v = self.price[i] * T::cst(0.5 * e) * (q + d);
             num[g] += v * *l;
             den[g] += v;
         }
@@ -780,6 +785,7 @@ mod tests {
                 &p,
                 &a,
                 &[x[6]],
+                &[],
                 &vec![f64::INFINITY; n],
                 &[f64::INFINITY; N_GOODS],
                 &vec![p.kappa2; n],
@@ -1126,7 +1132,7 @@ mod tests {
     ) -> Vec<f64> {
         let mut m = anchored_pair(idle);
         let stock = [rule().kappa2; 2 * N_GOODS];
-        m.reprice_anchored(&rule(), a, &[0.001, -0.002], cap, good, &stock);
+        m.reprice_anchored(&rule(), a, &[0.001, -0.002], &[], cap, good, &stock);
         m.price
     }
 
@@ -1151,7 +1157,7 @@ mod tests {
             for i in 0..n {
                 m.inventory[i] = 1.05 * p.coverage[i % N_GOODS] * m.demand[i];
             }
-            m.reprice_anchored(p, &anchor(), &[0.001, -0.002], &open, &open_g, stock);
+            m.reprice_anchored(p, &anchor(), &[0.001, -0.002], &[], &open, &open_g, stock);
             m.price
         };
         let uniform = |p: &TradeParams| at(p, &[p.kappa2; 2 * N_GOODS]);

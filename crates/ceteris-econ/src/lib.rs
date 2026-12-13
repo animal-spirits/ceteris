@@ -36,6 +36,7 @@ pub mod pack;
 pub mod params;
 pub mod pop;
 pub mod production;
+mod redenominate;
 pub mod regime_hazard;
 pub mod sections;
 pub mod sectors;

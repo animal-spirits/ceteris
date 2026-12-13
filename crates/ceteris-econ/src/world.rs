@@ -2367,7 +2367,9 @@ impl EconWorld {
     }
 
     /// Country `country` enters the currency of country `host` at this tick boundary (RFC
-    /// 0472, ADRs 0673 to 0676): its accounts convert onto the host's currency U
+    /// 0472, ADRs 0673 to 0676): at a cross rate r = e_X / e_U other than 1, every level in its
+    /// local unit is first restated at r (RFC 0482, ADRs 0712 and 0713); its accounts convert
+    /// onto the host's currency U
     /// ([`crate::currency::Currencies::enter`]); its central bank leaves policy and follows U's
     /// bank, or the root of U's bank's follower chain. Its old regime and neutral-rate filter pass
     /// to its heir, the next bank of X if X carries on and U's bank if X retires, when the heir
@@ -2385,7 +2387,13 @@ impl EconWorld {
             &self.inputs.network.gateway_country,
             &holders,
         );
-        let cur = self.currencies.as_mut().expect("an entry needs currencies");
+        let cur = self.currencies.as_ref().expect("an entry needs currencies");
+        let (from, to) = (cur.of_country[country], cur.of_country[host]);
+        let r = cur.e[from as usize] / cur.e[to as usize];
+        if r != 1.0 {
+            self.restate_local(country, r);
+        }
+        let cur = self.currencies.as_mut().expect("checked");
         let (x, retired) = cur.enter(&mut self.ledger, &owner, country, host);
         let u = cur.of_country[country] as usize;
         let bank_u = cur.bank[u] as usize;
@@ -3639,7 +3647,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
 
     /// `p~` of every cell from [`EconWorld::smooth`]; the posted price where it equals the
     /// current one in logs, for local goods and for inactive markets.
-    fn refresh_weight_prices(&mut self) {
+    pub(crate) fn refresh_weight_prices(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
         self.weight_price.clear();
         self.weight_price.extend((0..self.smooth.len()).map(|cell| {
@@ -6792,6 +6800,329 @@ mod tests {
             again.world().currencies.clone()
         });
         assert_eq!(record(&mut back), continuous);
+    }
+
+    /// The cross-rate entry fixture (ADR 0715): the investment fixture with a currency per
+    /// country (or, `shared`, countries 1 and 2 sharing one, country 1 entering 0's), monetary and fiscal policy, energy wedges (odd, so halving ties), the
+    /// consumption rule, capital, the investment rule, the E3 money anchor and sourcing at
+    /// partial adjustment on. The entrant is the first country
+    /// off the numeraire and the host the next.
+    fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
+        use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+        let inputs = Arc::new(crate::fixture::invest_world());
+        let nc = inputs.n_countries();
+        let of_country = if shared {
+            assert_eq!(nc, 4);
+            vec![0, 1, 1, 2]
+        } else {
+            (0..nc as u32).collect()
+        };
+        let unit = MINOR_PER_UNIT as i128 / 20 + 1;
+        let mut trade = TradeParams::default();
+        trade.rho = trade.rho.map(|_| 0.5);
+        trade.anchor = Some(ceteris_trade::PriceAnchor {
+            e3: true,
+            ..Default::default()
+        });
+        let w = floating(
+            EconWorld::new(inputs, EconParams::default(), trade).with_currencies(of_country),
+        )
+        .with_fiscal(government(nc))
+        .with_energy_policy(EnergyPolicy {
+            goods: [1, 2, 7],
+            countries: vec![
+                EnergyWedges {
+                    wedge: [unit, -unit, unit]
+                };
+                nc
+            ],
+        });
+        let (np, ns) = (w.inputs().n_provinces(), w.inputs().n_goods());
+        let low = (0..np * ns).map(|i| 4000 + 100 * (i % 7) as u64).collect();
+        let high = (0..np * ns).map(|i| 1000 + 300 * (i % 5) as u64).collect();
+        let mut grid =
+            crate::wagegrid::WageGrid::new(crate::skills::SkillCes::new(1.6, 0.4), ns, low, high);
+        grid.enabled = true;
+        grid.skills.enabled = true;
+        let mut w = w.with_wage_grid(grid);
+        for s in [
+            "section.consumption",
+            "section.capital",
+            "section.investment_rule",
+        ] {
+            crate::sections::switch(&mut w, s, 1.0).unwrap();
+        }
+        if shared {
+            return (w, 1, 0);
+        }
+        let cur = w.currencies.as_ref().unwrap();
+        let c = (0..nc)
+            .find(|&c| cur.of_country[c] != cur.numeraire)
+            .expect("a non-numeraire country");
+        (w, c, (c + 1) % nc)
+    }
+
+    /// At r = 2 and 1/2 an entry restates the entrant (ADRs 0712, 0713, 0715): every converted
+    /// f64 level is exactly r times its value before, integer amounts exact at 2 and within half
+    /// a minor unit at 1/2, the smoothed sourcing price shifted by -(theta + 1) ln r, the unit
+    /// factor r; quantities and every other country's levels are unchanged, also for an entrant
+    /// whose old currency carries on.
+    #[test]
+    fn union_entry_at_a_cross_rate_converts_the_entrant() {
+        for shared in [false, true] {
+            let (w, c, h) = cross_rate_world(shared);
+            let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+            sim.run_until(7).unwrap_or_else(|v| panic!("{v}"));
+            let base = sim.world().clone();
+            let inp = Arc::clone(&base.inputs);
+            let (ng, nt) = (inp.n_goods(), inp.goods.traded);
+            let mine = |i: usize| inp.country_of(i) == c;
+            let ent = |e: usize| mine(inp.enterprises.province[e] as usize);
+            let pop = |k: usize| mine(inp.pops.province[k] as usize);
+            let owner = crate::currency::account_countries(
+                base.ledger.n_accounts(),
+                &base.layout.accounts,
+                &base.inputs.network.gateway_country,
+                &base.countries_of_holders(),
+            );
+            let near = |a: i128, b: i128, r: f64| {
+                if r == 2.0 {
+                    a == 2 * b
+                } else {
+                    (a as f64 - b as f64 * r).abs() <= 0.5
+                }
+            };
+            let g = base.fiscal.as_ref().unwrap();
+            assert!(
+                g.fiscal[c].instruments.iter().any(|x| x.base != 0),
+                "{:?}",
+                g.fiscal[c].instruments
+            );
+            for r in [2.0, 0.5] {
+                let mut before = base.clone();
+                let cur = before.currencies.as_mut().unwrap();
+                let (x, u) = (cur.of_country[c] as usize, cur.of_country[h] as usize);
+                if x as u32 == cur.numeraire {
+                    cur.e[u] = cur.e[x] / r;
+                } else {
+                    cur.e[x] = r * cur.e[u];
+                }
+                let mut after = before.clone();
+                after.enter_union(c, h);
+                let ln_r = libm::log(r);
+                for i in 0..inp.n_provinces() {
+                    let s = if mine(i) { r } else { 1.0 };
+                    for cell in i * ng..(i + 1) * ng {
+                        assert_eq!(after.markets.price[cell], before.markets.price[cell] * s);
+                        assert_eq!(after.price_index[cell], before.price_index[cell] * s);
+                        let g = cell % ng;
+                        if g < nt && mine(i) {
+                            let shift = (after.kernel.theta(g) + 1.0) * ln_r;
+                            assert_eq!(after.smooth[cell], before.smooth[cell] - shift);
+                        } else if g < nt {
+                            assert_eq!(after.smooth[cell], before.smooth[cell]);
+                        }
+                        let (a, b) = (
+                            after.anchor_chain.as_ref().unwrap(),
+                            before.anchor_chain.as_ref().unwrap(),
+                        );
+                        assert_eq!(a.price[cell], b.price[cell] * s);
+                    }
+                    assert_eq!(after.wage[i], before.wage[i] * s);
+                    let (ga, gb) = (
+                        &after.wage_grid.as_ref().unwrap().wage,
+                        &before.wage_grid.as_ref().unwrap().wage,
+                    );
+                    let per = ga.len() / inp.n_provinces();
+                    for j in i * per..(i + 1) * per {
+                        assert_eq!(ga[j], gb[j] * s);
+                    }
+                    assert_eq!(after.employment[i], before.employment[i]);
+                }
+                let (ca, cb) = (
+                    after.consumption.as_ref().unwrap(),
+                    before.consumption.as_ref().unwrap(),
+                );
+                for k in 0..inp.n_pops() {
+                    let s = if pop(k) { r } else { 1.0 };
+                    assert_eq!(after.income[k], before.income[k] * s);
+                    assert_eq!(ca.expected[k], cb.expected[k] * s);
+                    assert!(near(i128::from(ca.after[k]), i128::from(cb.after[k]), s));
+                    assert_eq!(after.employed[k], before.employed[k]);
+                }
+                let mut rule = before.capital.as_ref().unwrap().rule.clone().unwrap();
+                for e in 0..inp.n_enterprises() {
+                    let s = if ent(e) { r } else { 1.0 };
+                    assert_eq!(after.sales[e], before.sales[e] * s);
+                    assert_eq!(after.profit[e], before.profit[e] * s);
+                    assert_eq!(after.output[e], before.output[e]);
+                    if ent(e) {
+                        rule.restate(e, r);
+                    }
+                }
+                assert_eq!(after.capital.as_ref().unwrap().rule.as_ref(), Some(&rule));
+                let (pa, pb) = (
+                    after.monetary.as_ref().unwrap(),
+                    before.monetary.as_ref().unwrap(),
+                );
+                for k in 0..inp.n_countries() {
+                    let s = if k == c { r } else { 1.0 };
+                    assert_eq!(pa.level[k], pb.level[k] * s);
+                    assert_eq!(pa.year_level[k], pb.year_level[k] * s);
+                    let (fa, fb) = (
+                        &after.fiscal.as_ref().unwrap().fiscal[k],
+                        &before.fiscal.as_ref().unwrap().fiscal[k],
+                    );
+                    for (a, b) in fa.instruments.iter().zip(&fb.instruments) {
+                        assert!(near(a.base, b.base, s), "{} {}", a.base, b.base);
+                    }
+                    let (ea, eb) = (
+                        after.energy.as_ref().unwrap().countries[k].wedge,
+                        before.energy.as_ref().unwrap().countries[k].wedge,
+                    );
+                    for (a, b) in ea.iter().zip(&eb) {
+                        assert!(near(*a, *b, s), "{a} {b}");
+                    }
+                    let unit = after.currencies.as_ref().unwrap().unit[k];
+                    assert_eq!(unit, s);
+                }
+                for (a, o) in owner.iter().enumerate() {
+                    if *o == Some(c) {
+                        let id = AccountId(a as u32);
+                        let (m, n) = (after.ledger.money_wide(id), before.ledger.money_wide(id));
+                        assert!(near(m, n, r), "account {a}: {m} {n}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Redenominates country `c`'s own currency by `k` (ADR 0715's fixture): its local levels,
+    /// its currency's balances and the currency's levels times `k`, its rate over `k`.
+    fn redenominate(w: &mut EconWorld, c: usize, k: f64) {
+        w.restate_local(c, k);
+        let cur = w.currencies.as_mut().unwrap();
+        let x = cur.of_country[c] as usize;
+        assert_eq!(
+            cur.of_country.iter().filter(|&&q| q as usize == x).count(),
+            1
+        );
+        for a in 0..w.ledger.n_accounts() {
+            let id = AccountId(a as u32);
+            if cur.of_account[a] as usize == x && id != cur.mint[x] && w.ledger.is_open(id) {
+                let b = w.ledger.money_wide(id);
+                let add = (b as f64 * k).round_ties_even() as i128 - b;
+                crate::fx::move_wide(&mut w.ledger, MINT, cur.mint[x], id, add);
+            }
+        }
+        for v in [
+            &mut cur.price_level,
+            &mut cur.base_index,
+            &mut cur.chain_level,
+            &mut cur.base_money,
+        ] {
+            if let Some(l) = v.get_mut(x) {
+                *l *= k;
+            }
+        }
+        cur.e[x] /= k;
+        cur.m[x] /= k;
+    }
+
+    /// Redenomination is neutral across an entry (ADR 0715): the fixture with its entrant
+    /// redenominated by 2 at tick 0 and its rate at 1/2, rates held, follows the unconverted
+    /// fixture over ticks 1 to 48 across an entry into the host's union at tick 24 (cross rate
+    /// 1/2 against 1): every country's quantities and numeraire values agree within 1e-4
+    /// relative, the tolerance fixed in advance.
+    #[test]
+    fn redenomination_is_neutral_across_an_entry() {
+        const TOLERANCE: f64 = 1e-4;
+        let run = |k: f64| {
+            let (mut w, c, h) = cross_rate_world(false);
+            if k != 1.0 {
+                redenominate(&mut w, c, k);
+            }
+            let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+            let mut out = Vec::new();
+            while sim.tick() < 48 {
+                if sim.tick() == 24 {
+                    sim.world_mut().enter_union(c, h);
+                }
+                sim.step().unwrap_or_else(|v| panic!("{v}"));
+                out.push(observe(sim.world()));
+            }
+            out
+        };
+        fn observe(w: &EconWorld) -> Vec<(&'static str, Vec<f64>)> {
+            let inp = w.inputs();
+            let cur = w.currencies.as_ref().unwrap();
+            let rate = |k: usize| cur.e[cur.of_country[k] as usize];
+            let at = |i: usize| rate(inp.country_of(i));
+            let ng = inp.n_goods();
+            let ent = |e: usize| at(inp.enterprises.province[e] as usize);
+            let pop = |k: usize| at(inp.pops.province[k] as usize);
+            vec![
+                ("output", w.output.clone()),
+                ("employment", w.employment.clone()),
+                ("employed", w.employed.clone()),
+                (
+                    "price",
+                    (0..w.markets.price.len())
+                        .map(|j| w.markets.price[j] * at(j / ng))
+                        .collect(),
+                ),
+                (
+                    "price_index",
+                    (0..w.price_index.len())
+                        .map(|j| w.price_index[j] * at(j / ng))
+                        .collect(),
+                ),
+                (
+                    "wage",
+                    w.wage.iter().enumerate().map(|(i, &v)| v * at(i)).collect(),
+                ),
+                (
+                    "wage_grid",
+                    w.wage_grid.as_ref().map_or_else(Vec::new, |g| {
+                        let per = g.wage.len() / inp.n_provinces();
+                        g.wage
+                            .iter()
+                            .enumerate()
+                            .map(|(j, &v)| v * at(j / per))
+                            .collect()
+                    }),
+                ),
+                (
+                    "sales",
+                    w.sales
+                        .iter()
+                        .enumerate()
+                        .map(|(e, &v)| v * ent(e))
+                        .collect(),
+                ),
+                (
+                    "income",
+                    w.income
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &v)| v * pop(k))
+                        .collect(),
+                ),
+            ]
+        }
+        let (a, b) = (run(1.0), run(2.0));
+        let mut worst = (0.0f64, "", 0, 0);
+        for (t, (a, b)) in a.iter().zip(&b).enumerate() {
+            for ((name, a), (_, b)) in a.iter().zip(b) {
+                for (j, (&x, &y)) in a.iter().zip(b).enumerate() {
+                    let gap = (x - y).abs() / x.abs().max(y.abs()).max(f64::MIN_POSITIVE);
+                    if gap > worst.0 {
+                        worst = (gap, name, t + 1, j);
+                    }
+                }
+            }
+        }
+        assert!(worst.0 <= TOLERANCE, "{worst:?}");
     }
 
     /// A retired currency has no area: its index is NaN and its pi^e and last index stay as
