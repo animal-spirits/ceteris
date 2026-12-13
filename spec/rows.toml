@@ -3537,6 +3537,26 @@ topic = "[Band 10-14's outflow enters 15-19 split across levels by fitted condit
 sections = "6.3"
 
 [[entry]]
+rows = "0732"
+topic = "[Agriculture's storage speculation intensity psi is 10.42 (lambda 0.075 a month), the median of the six grain rows of Gorton, Hayashi and Rouwenhorst's 2008 Table 2; the register's 0.14 is corrected (owner choice 2026-12-13)](../rfcs/0485-storage-psi-for-agriculture.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0733"
+topic = "[Storage speculation intensity psi is one value per good in every block and country, not capped per block by its stability limit](../rfcs/0485-storage-psi-for-agriculture.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0734"
+topic = "[A pack country without its own WPP 2000 life tables takes those of the WPP rows its cohorts use (ADR 0728): its sovereign's](../rfcs/0489-mortality-without-wpp-rows-or-adults.md)"
+sections = "6.1, 6.2"
+
+[[entry]]
+rows = "0735"
+topic = "[A country with no persons aged 15 and over takes the mortality row of the country whose WPP rows it uses, where that country has adults, else the World standard's line (slope 1, level 0 at every education, the standard's e100)](../rfcs/0489-mortality-without-wpp-rows-or-adults.md)"
+sections = "6.1, 6.2"
+
+[[entry]]
 rows = "0736"
 topic = "[In the D3 validation settings that read the flagship fit, the small pack takes the flagship's epsilon, ln d_0 and scale and fits its own border friction nu to its own ICIO targets](../rfcs/0490-small-pack-border-fit-and-rest-of-world-share.md)"
 sections = "21.1"

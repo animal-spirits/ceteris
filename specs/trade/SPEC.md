@@ -381,7 +381,7 @@ S\* is the stock at which ADR 0091's expected net return of holding, pi^e + (k +
 1) with z = S / (s_g D) the cover and (k + delta) z^-zeta the convenience yield, is zero to first
 order in pi^e (Working 1949); at pi^e = 0 it is P02 cover s_g D. lambda_g is the monthly
 stock-persistence rate 1 - rho of Gorton, Hayashi and Rouwenhorst (2013) from which P144 psi is
-derived (DESIGN 17), 0.144, 0.15, 0.05 and 0.067 for goods 0, 1, 2 and 5 at the approved values:
+derived (DESIGN 17), 0.075 (ADR 0732), 0.15, 0.05 and 0.067 for goods 0, 1, 2 and 5 at the approved values, one value per good in every block (ADR 0733):
 no new parameter (`TradeParams::storage_target`, `storage_adjustment`). The order is linear in S
 and D, so its response to buyers' orders is lambda s_g (1 + pi^e / c) everywhere, where ADR
 0091's first rule, delta S + psi D x, had psi (x + c z^-zeta), unbounded as cover falls (ADR 0280
@@ -560,9 +560,9 @@ with A = rho E (1 + psi c) + eta eps, B = 1 - eta, C = rho (delta s - psi c). Wi
 the pi row decouples (its root 1 - g_s) and the rest is the 3 x 3 above at kappa2 = 0. The stock
 is now targeted: the storage order works as an inventory term of gain kappa rho (psi c - delta s),
 so the unit root of the kappa2 = 0 edge leaves (for goods 0, 1, 2, 5 at the P144 to P146 values,
-kappa rho psi c is 0.021, 0.0075, 0.005 and 0.0067 at kappa 0.05). The momentum loop through pi
+kappa rho psi c is 0.011, 0.0075, 0.005 and 0.0067 at kappa 0.05). The momentum loop through pi
 has gain 1 - g_s + g_s kappa rho psi, near 1 where kappa psi is near 1 (agriculture at the
-default kappa1: kappa psi = 1.0). Stability is the Schur-Cohn test on the characteristic
+default kappa1: kappa psi = 0.52). Stability is the Schur-Cohn test on the characteristic
 polynomial of M (`ceteris_calibrate::stability::storage_stable`; for a quartic, the Jury
 conditions of the 3 x 3 in general form), and `stability_with_storage_matches_simulation`
 (calibrate `tests/storage_loop.rs`, on `storage_matrix` itself) checks it against the toy market of agriculture run through
@@ -579,23 +579,23 @@ kept by `storage_table_of_the_fixture`:
 
 | Good | theta_g | s_g | kappa1 limit with storage | psi limit, fixture eps |
 |---|---|---|---|---|
-| 0 Agriculture | 7.68 | 3 | 0.168 / 0.151 | 49.75 |
+| 0 Agriculture | 7.68 | 3 | 0.191 / 0.168 | 49.75 |
 | 1 Crude oil, gas and refined fuels | 16.91 | 1 | 0.103 / 0.096 | 2.50 |
-| 2 Coal and other mining | 16.91 | 2 | 0.102 / 0.095 | 25.60 |
+| 2 Coal and other mining | 9.27 | 2 | 0.177 / 0.157 | 25.60 |
 | 5 Chemicals and metals | 2.91 | 2 | 0.424 / 0.295 | 28.70 |
 
 The default kappa1 0.05 is at most 0.52 of every limit. det(I - M) = c eta g_s kappa psi (E + eps)
 / s is positive for positive parameters, so no real root crosses +1: the storage loop leaves the
 region through a slow complex pair, the stock-price cycle that the momentum drives (loop gain
-kappa rho psi, 0.99 for agriculture at kappa1 0.05). g_s scales that loop and leaves the stock's
+kappa rho psi, 0.52 for agriculture at kappa1 0.05). g_s scales that loop and leaves the stock's
 pull psi c alone. At the earlier g_s 0.08 agriculture's limit was 0.054 / 0.170, and over the
 pack's eps range (0.09 to 30.4) agriculture at E near 0.6 and low eps was outside (radius 1.003).
-At g_s 0.006, over the pack's eps range, the limits are 0.121 / 0.0505 for agriculture, 0.083 /
+At g_s 0.006, over the pack's eps range, the limits are 0.121 / 0.0505 for agriculture (at the earlier psi 20), 0.083 /
 0.0425 and 0.082 / 0.041 for goods 1 and 2 and 0.212 / 0.0595 for good 5; every frictionless
 limit there comes from eps 30.4 at J above 36, the -1 side that the Per-market gain caps. With the
 cap applied, over E down to 0.3 (the island's effective E, below) and the pack's eps, psi's limit
 is 43.5, 2.1, 22.35 and 26.5 for goods 0, 1, 2, 5 (14.75 for agriculture at g_s 0.08), so the
-approved psi sit at 46%, 48%, 16% and 22% of it, each within the share m = P03d
+approved psi sit at 24% (ADR 0732; 46% at the earlier 20), 48%, 16% and 22% of it, each within the share m = P03d
 (`psi_limits_of_the_approved_storage_values`). Agriculture's limit binds in the default mode at
 E 0.3 and eps 30.4, where J is 5.9 and the market runs at kappa1 0.05 uncapped: a complex pair
 at about 40 degrees crosses the unit circle (`psi_limit_is_the_first_failing_grid_value`).
@@ -1115,7 +1115,7 @@ collapse ADR 0090 places beyond P2's range.
 | P03d | Share m of each market's J2 limit that its gain may use, and of each coupled block's stability limit (ADRs 0263, 0267) | 0 to 1, start 0.5: kappa1_cell = min(kappa1, 2 m / J_cell, m L_cell), L_cell the block's limit gain | Free |
 | P157 | Block stability tolerance (`block::TOLERANCE`, ADR 0267): a block is stable while its measured radius is at most 1 + this | 2e-3 (not tuned) | Free (numerical) |
 | P56 | Storage loss delta_g and money cost k_g per month, goods 0, 1, 2, 5 (ADR 0091), `TradeParams::storage_loss`, `storage_cost` | delta 0 by default (storage off, owner ruling 2026-10-31); approved (`with_storage`) 0.003, 0.0005, 0.001, 0; k 0.009, 0.011, 0.007, 0.0067 (interest 0.0047 included; DESIGN 17, P56) | Literature (weak) |
-| P144 | Speculation intensity psi_g, months, `TradeParams::speculation` | 0 by default (storage off); approved (`with_storage`) 20, 1.0, 3.571, 5.714; derived from a stock-persistence target, psi = lambda s / (zeta (k + delta)), except good 5: 5.714 is the source sheet's 40 (at zeta 0.5) rescaled to zeta 3.5, 40 x 0.5 / 3.5, where the formula at zeta 3.5 gives 5.54 (owner-approved as rescaled; DESIGN 17). The storage order adjusts at lambda = psi zeta (k + delta) / s, 0.144, 0.15, 0.05, 0.067 a month (ADR 0280): derived from psi, no new parameter | Free |
+| P144 | Speculation intensity psi_g, months, `TradeParams::speculation` | 0 by default (storage off); approved (`with_storage`) 10.42, 1.0, 3.571, 5.714 (good 0 by RFC 0485, ADR 0732); derived from a stock-persistence target, psi = lambda s / (zeta (k + delta)), except good 5: 5.714 is the source sheet's 40 (at zeta 0.5) rescaled to zeta 3.5, 40 x 0.5 / 3.5, where the formula at zeta 3.5 gives 5.54 (owner-approved as rescaled; DESIGN 17). The storage order adjusts at lambda = psi zeta (k + delta) / s, 0.075, 0.15, 0.05, 0.067 a month (ADR 0280; good 0 0.144 at the earlier psi 20): derived from psi, no new parameter | Free |
 | P145 | Convenience-yield elasticity zeta_g, `TradeParams::convenience` | 1.8, 13, 3.5, 3.5 (DESIGN 17) | Free |
 | P146 | Gain g_s of the per-market expectation pi^e_og, `TradeParams::storage_gain` | 0.006 per month (0.004 to 0.65; DESIGN 17) | Free |
 | P04 | Mode costs | geo SPEC (direct PPML estimate recorded as a diagnostic, ADR 0022: not identified) | Literature + calibrated |

@@ -289,8 +289,9 @@ impl TradeParams {
         }
     }
 
-    /// These parameters with competitive storage on at the owner-approved values (2026-10-30;
-    /// DESIGN 17 P56, P144 to P146): delta 0.003, 0.0005, 0.001, 0 and psi 20, 1.0, 3.571, 5.714
+    /// These parameters with competitive storage on at the owner-approved values (2026-10-30,
+    /// agriculture's psi 2026-12-13, ADR 0732; DESIGN 17 P56, P144 to P146): delta 0.003, 0.0005,
+    /// 0.001, 0 and psi 10.42, 1.0, 3.571, 5.714
     /// for goods 0, 1, 2, 5. Off by default until a value set passes the stability checks
     /// (ADR 0091, As built).
     #[must_use]
@@ -302,7 +303,7 @@ impl TradeParams {
         );
         Self {
             storage_loss: vec![0.003, 0.0005, 0.001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            speculation: vec![20.0, 1.0, 3.571, 0.0, 0.0, 5.714, 0.0, 0.0, 0.0, 0.0],
+            speculation: vec![10.42, 1.0, 3.571, 0.0, 0.0, 5.714, 0.0, 0.0, 0.0, 0.0],
             ..self
         }
     }
@@ -387,7 +388,7 @@ impl TradeParams {
 
     /// The merchants' adjustment speed lambda_g toward the target stock, per month (ADR 0280):
     /// psi zeta (k + delta) / s_g, the stock-persistence rate 1 - rho of Gorton, Hayashi and
-    /// Rouwenhorst (2013) from which P144 psi is derived; 0.144, 0.15, 0.05 and 0.067 for goods
+    /// Rouwenhorst from which P144 psi is derived; 0.075, 0.15, 0.05 and 0.067 for goods
     /// 0, 1, 2 and 5 at the approved values.
     pub fn storage_adjustment(&self, g: usize) -> f64 {
         let carry = self.storage_cost[g] + self.storage_loss[g];

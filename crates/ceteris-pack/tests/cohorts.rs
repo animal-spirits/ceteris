@@ -140,6 +140,11 @@ fn provinces_split_each_country_cell_exactly() {
     let out = cohorts::provinces(&country, &[[0.0; 3]; 2], &by_country).unwrap();
     assert_eq!((out[0][0][0][0], out[1][0][0][0]), (500, 500));
     assert_eq!((out[0][0][5][3], out[1][0][5][3]), (375, 375));
+    // Invalid weights are rejected, not split evenly.
+    let nan = [[f64::NAN, 0.0, 0.0], [0.0; 3]];
+    assert!(cohorts::provinces(&country, &nan, &by_country).is_err());
+    let negative = [[-1.0, 0.0, 0.0], [0.0; 3]];
+    assert!(cohorts::provinces(&country, &negative, &by_country).is_err());
 }
 
 #[test]

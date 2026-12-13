@@ -202,6 +202,14 @@ fn pack(dir: &Path) {
             ("use", f(&[0.9, 0.06, 0.04, 0.1, 1.6, 0.3, 0.6, 0.3, 1.5])),
         ],
     );
+    put(
+        dir,
+        "econ_mortality.arrow",
+        vec![
+            ("country", u(&[0, 1, 2, 3])),
+            ("beta", f(&[1.0, 1.1, 1.2, 0.8])),
+        ],
+    );
     let dates = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
     put(
         dir,
@@ -278,6 +286,9 @@ country = "key"
 origin = "key"
 good = "key"
 use = "sum"
+[rules.econ_mortality]
+country = "key"
+beta = "mean"
 [rules.econ_currencies]
 country = "key"
 currency = "const:ROW"
@@ -350,6 +361,10 @@ fn dropped_countries_aggregate_by_rule() {
     let hs = read(&out.join("econ_home_shares.arrow")).unwrap();
     assert_eq!(col_f(&hs, "absorption")[2], 3.0); // NaN skipped
     assert_eq!(col_f(&hs, "home_share")[2], 0.5);
+    let m = read(&out.join("econ_mortality.arrow")).unwrap();
+    let beta = col_f(&m, "beta");
+    assert_eq!(&beta[..2], &[1.0, 1.1]);
+    assert!((beta[2] - (1.2 * 30.0 + 0.8 * 10.0) / 40.0).abs() < 1e-12); // gdp-weighted
 }
 
 /// The home share tables of an ICIO grid of three countries, B (kept), C and D (both merged into

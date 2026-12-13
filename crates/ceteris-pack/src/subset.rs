@@ -57,6 +57,7 @@ const OTHER_TABLES: [&str; 7] = [
     crate::econ::currencies::TABLE,
     crate::econ::mortality::TABLE,
     crate::econ::cohorts::TABLE,
+    crate::econ::mortality::COUNTRY_TABLE,
 ];
 
 const HOME_SHARES: &str = "econ_home_shares.arrow";
@@ -1036,6 +1037,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         subset_home_shares(config, &home_shares, &origin_use, &map, row_index, &gdp)?,
     ));
     tables.push((USE_BY_ORIGIN, origin_use));
+    tables.push((
+        crate::econ::mortality::COUNTRY_TABLE,
+        agg(
+            crate::econ::mortality::COUNTRY_TABLE,
+            &t(crate::econ::mortality::COUNTRY_TABLE)?,
+            &["country"],
+        )?,
+    ));
 
     tables.push((
         crate::econ::currencies::TABLE,
