@@ -1,14 +1,14 @@
-//! The 7.4 order rule (RFC 0477, #214): at each calendar quarter a country total per asset class
-//! moves with expected output and the user cost (a flexible accelerator, Chirinko, Fazzari and
-//! Meyer 1999), and an anchored logit splits it over the country's pipelines of the class by
-//! expected gross return less the user cost (Wurgler 2000). Every factor is a ratio to its own
-//! stored reference, so at the reference state each order is its switch-on order O0 bit for bit.
-//! Off by default; the tick-0 edit `section.investment_rule` switches it on over capital.
+//! The 7.4 order rule (ADRs 0688 to 0697, #214): at each calendar quarter a country total per
+//! asset class moves with expected output and the user cost (a flexible accelerator, Chirinko,
+//! Fazzari and Meyer 1999), and an anchored logit splits it over the country's pipelines of the
+//! class by expected gross return less the user cost (Wurgler 2000). Every factor is a ratio to
+//! its own stored reference, so at the reference state each order is its switch-on order O0 bit
+//! for bit. Off by default; the tick-0 edit `section.investment_rule` switches it on over capital.
 //!
-//! Marked P5a shortcuts (RFC 0477 D9): funding stays enterprise cash; the risk-free rate is the
-//! policy rate and the spreads are United States 2000 values for every country (P212); the debt
-//! and equity weights are country-level; allocation stays within a country; no entry or exit;
-//! eta_c is 0.429 everywhere, so beta_c is P11; P11 is 0 until its fit.
+//! Marked P5a shortcuts (ADR 0696; #1328, #1329): funding stays enterprise cash; the risk-free
+//! rate is the policy rate and the spreads are United States 2000 values for every country
+//! (P212); the debt and equity weights are country-level; allocation stays within a country; no
+//! entry or exit; eta_c is 0.429 everywhere, so beta_c is P11; P11 is 0 until its fit.
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
@@ -27,13 +27,13 @@ pub const PREMIUM: f64 = 0.0205;
 /// P212, the debt weight of the cost of capital (shortcut: no 2000 leverage figure verified).
 pub const DEBT_WEIGHT: f64 = 0.5;
 
-/// P11, the logit dispersion scale. Shortcut: 0 until its fit runs (RFC 0477 D8, D9).
+/// P11, the logit dispersion scale. Shortcut: 0 until its fit runs (ADRs 0695, 0696; #1328).
 pub const P11: f64 = 0.0;
 
-/// Refreshes with z held at 1; x0 locks at the last of them (RFC 0477 D6).
+/// Refreshes with z held at 1; x0 locks at the last of them (ADR 0693).
 pub const WARM_UP: u32 = 4;
 
-/// Months per refresh (RFC 0477 D7).
+/// Months per refresh (ADR 0694).
 const QUARTER: u32 = 3;
 
 /// ADR 0231's P5a cost of capital, annual: `w_D (i + s) (1 - tau) + w_E (i + e)` at the policy
@@ -402,10 +402,16 @@ mod tests {
         assert_eq!(held, r.reference);
     }
 
-    /// RFC 0477 test 4: after the warm-up a higher return raises the cell's share and lowers
-    /// the others' in its country and class, the total unchanged.
+    /// RFC 0477 test 4: with a positive dispersion, after the warm-up a higher return raises the
+    /// cell's share and lowers the others' in its country and class, the total unchanged; at the
+    /// default P11 of 0 the orders do not move.
     #[test]
     fn higher_return_cell_gains_share() {
+        let mut still = rule(P11);
+        run(&mut still, 12, |_| obs([1.0, 0.5, 2.0], [0.07, 0.05]));
+        let order = run(&mut still, 3, |_| obs([3.0, 0.5, 2.0], [0.07, 0.05]));
+        assert_eq!(order, still.reference);
+
         let mut r = rule(1.0);
         let flat = |_| obs([1.0, 0.5, 2.0], [0.07, 0.05]);
         run(&mut r, 12, flat);
