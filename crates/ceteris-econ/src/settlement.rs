@@ -2,7 +2,7 @@
 //! split across rural, town and city; monthly class logit with agglomeration net of congestion
 //! (P167); slum share of the city rising where housing lags (P168). The tick system is 229
 //! (`EconWorld::with_settlement`, off by default); the initial class split and 2000 incomes have
-//! no pack source (GHSL, UN national accounts) yet, so callers supply them. Each class reads its
+//! no pack source (GHSL; WDI GDP per capita) yet, so callers supply them. Each class reads its
 //! real wage, the province wage times the class premium P213 (RFC 0478, ADRs 0698 to 0700).
 
 use crate::admission::hamilton;
@@ -64,7 +64,7 @@ pub struct Settlement {
     pub housing: Vec<f64>,
     /// Slum share of each province's city, in [0, 1].
     pub slum: Vec<f64>,
-    /// GDP per capita in 2000 per country, current USD.
+    /// GDP per capita near 2000 per country, current USD (WDI NY.GDP.MKTP.CD over SP.POP.TOTL).
     pub income: Vec<f64>,
     /// Each country's real wage index at the first step, empty before it.
     pub real_wage0: Vec<f64>,

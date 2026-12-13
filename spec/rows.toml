@@ -3368,7 +3368,7 @@ sections = "7.4, 17"
 
 [[entry]]
 rows = "0698"
-topic = "[Settlement class utility reads a class real wage, the province wage times exp(r_c) with r_rural = 0; a wage change common to a province's classes moves no class; no class price level in 1.0](../rfcs/0478-settlement-class-real-wages.md)"
+topic = "[Settlement class utility reads a class real wage, the province wage times exp(r_c) with r_rural = 0; at fixed y a wage change common to a province's classes moves no class; no class price level in 1.0](../rfcs/0478-settlement-class-real-wages.md)"
 sections = "6.5"
 
 [[entry]]
@@ -3378,7 +3378,7 @@ sections = "6.5, 17"
 
 [[entry]]
 rows = "0700"
-topic = "[r_c is piecewise linear in ln y between anchors at 1,035, 3,602 and 12,535 USD of 2019, flat outside, the middle and high anchors the low ones times the ILO unexplained gaps 11/23 and 7/23; y is the pack 2000 GDP per capita times 1.4847 times the country real wage index since tick 0 (P213)](../rfcs/0478-settlement-class-real-wages.md)"
+topic = "[r_c is piecewise linear in ln y between anchors at 1,035, 3,602 and 12,535 USD of 2019, flat outside, the middle and high anchors the low ones times the ILO unexplained gaps 11/23 and 7/23; y is the pack's GDP per capita in current USD near 2000 (WDI NY.GDP.MKTP.CD over SP.POP.TOTL, ADB KIDB where WDI has none) times 1.4847 times the country real wage index over its tick-0 value, the index being the person-weighted province wage over the country price level (P213)](../rfcs/0478-settlement-class-real-wages.md)"
 sections = "6.5, 17"
 
 [[entry]]
