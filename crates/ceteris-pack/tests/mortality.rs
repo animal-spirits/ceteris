@@ -180,10 +180,10 @@ fn a_country_row_comes_from_its_tables_and_cohorts() {
     let st = [gompertz(1.0, 2.0), gompertz(0.7, 2.4)];
     let own = [gompertz(1.3, 1.8), gompertz(0.9, 2.2)];
     let mut counts = [[[0u64; 4]; BANDS]; 2];
-    for s in 0..2 {
-        counts[s][1] = [100, 0, 0, 0];
-        for a in 3..BANDS {
-            counts[s][a] = [40, 30, 20, 10];
+    for sex in &mut counts {
+        sex[1] = [100, 0, 0, 0];
+        for band in &mut sex[3..] {
+            *band = [40, 30, 20, 10];
         }
     }
     let country = Country {
