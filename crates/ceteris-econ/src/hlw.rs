@@ -92,6 +92,22 @@ impl NeutralRateFilter {
         f
     }
 
+    /// The same filter, ignoring observations until [`NeutralRateFilter::restart`].
+    pub fn freeze(mut self) -> Self {
+        self.frozen = true;
+        self
+    }
+
+    pub fn is_frozen(&self) -> bool {
+        self.frozen
+    }
+
+    /// Starts updating again from `r_star0` at the filter's trend growth, with `obs` as both
+    /// lags (a broken peg's fallback rule, #1308).
+    pub fn restart(&mut self, r_star0: f64, obs: Observation) {
+        *self = Self::new(self.params, r_star0, self.trend_growth(), obs, obs);
+    }
+
     /// Flat snapshot form: params, state, covariance, lags, frozen flag.
     pub fn encode(&self) -> Vec<f64> {
         let p = &self.params;

@@ -75,7 +75,9 @@ sums to zero (V0, 9.8).
 
 **Policy rule (9.2, 9.3; ADR 0176).** `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
 with coefficients P35 per central bank and `r*_t` the one-sided annual HLW Kalman filter state
-(published variances); P35's intercept is the 2000 initial value of `r*`. Asset purchases at the
+(published variances); P35's intercept is the 2000 initial value of `r*`. A peg's filter is held
+at its fallback rule; when the peg breaks the filter restarts there at the next annual update, with
+that year's observation as both lags, and learns from the year after (#1308). Asset purchases at the
 bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
 members take the anchor's rate. Regime transition hazards on inflation, reserve cover and recent
