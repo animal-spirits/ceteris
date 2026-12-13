@@ -46,8 +46,8 @@ Options:
 - A. Nothing: the class shares the real wage leaves unexplained drift from tick 0.
 - B. A class amenity level `B_pc` per province and class (rural 0), inverted so the model's
   2000 class shares are a steady state.
-- C. `B_pc` inverted so the model's first-year class change in each province matches the
-  annualized GHS-SMOD change from 1995 to 2000.
+- C. `B_pc` inverted so the model's expected first-year class change in each province (logit
+  shares before Hamilton rounding) matches the annualized GHS-SMOD change from 1995 to 2000.
 
 Recommendation: C. Inverting for a location amenity is standard (Allen and Arkolakis 2014;
 Bryan and Morten 2019), but 2000 is not a steady state: B would read ongoing urbanization as a
@@ -64,12 +64,19 @@ Row: ADR 0703
 Options:
 
 - A. As ADR 0701: the 2000 class shares and rural-to-urban flows.
-- B. National rural-to-urban flows only, with `B_pc` re-inverted inside each trial, since
-  `B_pc` absorbs the shares exactly.
+- B. National gross rural-to-urban and urban-to-rural flows only, with `B_pc` re-inverted inside
+  each trial, since `B_pc` absorbs the shares and the net flows exactly.
 
 Recommendation: B. Once `B_pc` is inverted, shares carry no information left for P167 or the
 moving costs; flows do. This amends ADR 0701: the premium is still fixed first, but `B_pc`, not
 `A_c`, is the amenity residual.
+
+Identification: raising every province's `B_pc` for class `c` by `delta_c` and each moving cost
+`m_od` by `delta_d - delta_o` shifts each origin's scores by a constant and leaves every flow
+unchanged, so only the symmetric part of the cost matrix is identified beside `B_pc`. The fit
+therefore takes `m_od = m_do`, three off-diagonal costs, and any directional asymmetry is read as
+amenity (symmetric costs as in Allen and Arkolakis 2014). The flow series (source, period) is
+chosen and written into the population spec before the fit runs (#1343).
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR 0704
@@ -90,7 +97,7 @@ Row: ADR 0704
 ## Tests
 
 1. With `B_pc` zero and `A_c` zero, the class step equals today's (the field defaults to zero).
-2. The inversion reproduces a target first-year class change in a toy province to 1e-9.
+2. The inversion reproduces a target expected first-year class change in a toy province to 1e-9.
 3. A positive `B_pc` for the city raises the city share, other things fixed.
 
 ## Consequences
