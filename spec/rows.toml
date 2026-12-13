@@ -3428,7 +3428,7 @@ sections = "8.6, 17"
 
 [[entry]]
 rows = "0710"
-topic = "[A one-off transfer is the Policy edit one_off.<country>: an amount per person in model money, paid at the edit's tick from the country's government account and split over its pops by population by largest remainder; it needs the fiscal system](../rfcs/0481-one-off-transfers.md)"
+topic = "[A one-off transfer is the Policy edit one_off.<country>: an amount per person in model money, paid at the edit's tick from the country's government account and split over its pops by population as spending is; it needs the fiscal system](../rfcs/0481-one-off-transfers.md)"
 sections = "8.6, 9.6, 14.2"
 
 [[entry]]

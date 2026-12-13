@@ -25,7 +25,8 @@ Options:
 
 - A. A Policy edit `one_off.<country>` whose value is an amount per person in model money,
   paid at the edit's tick from the country's government account and split over its pops by
-  population by largest remainder, as the fiscal transfers of ADR 0361 are. Like the energy
+  population as the fiscal transfers of ADR 0361 are, cumulative shares rounded half to even so
+  the parts add up to the total. Like the energy
   wedges and state cells, it needs the fiscal system, since the government account is untouched
   while fiscal is off (ADR 0359); it is refused for a value that is not finite and positive.
 - B. A test hook that credits pops directly, with no edit.
@@ -80,7 +81,7 @@ Row: ADR 0711
 1. With the consumption section on at the literature start and `g = 0.033`, a one-off transfer
    is spent `a1` at impact to 1e-12 and leaves `ye` where the same run without it has it.
 2. The edit pays exactly `round_half_even(v x population x MINOR_PER_UNIT)` minor units per
-   country from the government account, split by largest remainder, and the ledger and the
+   country from the government account, split by population with parts adding up to it, and the ledger and the
    transactions-flow matrix close.
 3. Refused without the fiscal system, for a country out of range, and for a value that is not
    finite and positive.
