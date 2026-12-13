@@ -3485,3 +3485,18 @@ sections = "6.3"
 rows = "0721"
 topic = "[Headship rates by age and sex are UN Demographic Yearbook table 50 households by head over WPP population, census nearest 2000 within 1995 to 2005, subregion then region fallback; the education index carries one value, a marked shortcut](../rfcs/0483-population-pack-tables.md)"
 sections = "6.1, 8.7, 16"
+
+[[entry]]
+rows = "0722"
+topic = "[Population cells have 21 age bands: a = 0..19 the five-year bands 0-4 to 95-99, a = 20 the absorbing open band 100 and over, matching WPP and the WIC reconstruction band for band; 771,792 cells at 4,594 provinces](../rfcs/0484-twenty-one-age-bands.md)"
+sections = "6.1"
+
+[[entry]]
+rows = "0723"
+topic = "[The Brass standard is read at the 21 edges 0 to 100; the open band dies at the life-table rate 1 / e100, monthly risk 1 - exp(-1 / (12 e100)), e100 the country's WPP 2000 life expectancy at 100 by sex, flat across education and not responding to alpha (marked shortcut); econ_mortality gains e100 by sex](../rfcs/0484-twenty-one-age-bands.md)"
+sections = "6.2"
+
+[[entry]]
+rows = "0724"
+topic = "[Countries outside the WIC reconstruction take the (sex, band, education) shares of P2's donor (same World Bank region, closest log GDP per person), scaled to WPP 2000 by sex and band; amends ADR 0717's subregion fallback](../rfcs/0484-twenty-one-age-bands.md)"
+sections = "6.1, 6.3"
