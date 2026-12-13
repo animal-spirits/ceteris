@@ -11,9 +11,9 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 use crate::fx::move_wide;
 use crate::world::{Accounts, MINT, RESERVES, to_numeraire_wide};
 
-/// Opens the currencies section of a snapshot, which follows the capital one. The fourth
-/// version holds each currency's bank and retired flag (RFC 0472); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F26;
+/// Opens the currencies section of a snapshot, which follows the capital one. The fifth
+/// version holds each country's unit factor (RFC 0482); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F36;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -72,6 +72,10 @@ pub struct Currencies {
     /// Per currency: whether a union entry left it with no country (ADR 0674). A retired
     /// currency keeps its index, its e and m frozen, and has no area and no balances.
     pub retired: Vec<bool>,
+    /// Per country: the unit factor u_c (ADR 0713), 1 when the layer opens and multiplied by
+    /// the cross rate at each of the country's union entries; static nominal references read
+    /// at run time are read times it.
+    pub unit: Vec<f64>,
 }
 
 /// The country of each ledger account `n` long that a country owns, `None` for world accounts
@@ -114,6 +118,7 @@ impl Currencies {
     ) -> Self {
         assert_eq!(of_country.len(), gdp.len());
         let n = of_country.iter().max().map_or(0, |&c| c as usize + 1);
+        let unit = vec![1.0; of_country.len()];
         assert!(
             (0..n as u32).all(|c| of_country.contains(&c)),
             "currency indices must be dense"
@@ -164,6 +169,7 @@ impl Currencies {
             price_level: vec![1.0; n],
             bank,
             retired: vec![false; n],
+            unit,
         };
         for a in 0..ledger.n_accounts() {
             let c = this.of_account[a] as usize;
@@ -238,14 +244,11 @@ impl Currencies {
         got
     }
 
-    /// A wide `amount` of currency `from` in currency `to`, rounded half to even; exact when
-    /// the rates are equal.
-    fn convert_wide(&self, from: usize, to: usize, amount: i128) -> i128 {
-        let (ef, et) = (self.e[from], self.e[to]);
-        if ef == et {
-            return amount;
-        }
-        (amount as f64 * ef / et).round_ties_even() as i128
+    /// A wide `amount` of currency `from` in currency `to`: `amount e_from / e_to` exactly,
+    /// rounded half to even; `None` where a rate is not finite and positive or the value does
+    /// not fit an `i128`.
+    pub(crate) fn convert_wide(&self, from: usize, to: usize, amount: i128) -> Option<i128> {
+        crate::exact::scale(amount, self.e[from], self.e[to])
     }
 
     /// Moves `balance` of `account` from currency `from` to `to` through the two mints (ADR
@@ -255,7 +258,9 @@ impl Currencies {
         let b = ledger.money_wide(account);
         move_wide(ledger, MINT, account, self.mint[from], b);
         self.of_account[account.0 as usize] = to as u32;
-        let got = self.convert_wide(from, to, b);
+        let got = self
+            .convert_wide(from, to, b)
+            .expect("an entry checks its conversions");
         move_wide(ledger, MINT, self.mint[to], account, got);
     }
 
@@ -298,7 +303,9 @@ impl Currencies {
                 assert_ne!(x as u32, self.numeraire, "the numeraire cannot retire");
                 let q = ledger.money_wide(self.financier[x]);
                 move_wide(ledger, MINT, self.financier[x], self.mint[x], q);
-                let got = self.convert_wide(x, u, q);
+                let got = self
+                    .convert_wide(x, u, q)
+                    .expect("an entry checks its conversions");
                 move_wide(ledger, MINT, self.mint[u], self.financier[u], got);
                 let r = ledger.money_wide(self.reserve[x]);
                 let into = if u as u32 == self.numeraire {
@@ -343,6 +350,7 @@ impl Currencies {
         e.f64s(&self.price_level);
         e.u32s(&self.bank);
         e.bools(&self.retired);
+        e.f64s(&self.unit);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -367,6 +375,7 @@ impl Currencies {
             price_level: Vec::new(),
             bank: Vec::new(),
             retired: Vec::new(),
+            unit: Vec::new(),
         };
         let mut this = this;
         if d.u8()? != 0 {
@@ -382,6 +391,7 @@ impl Currencies {
         this.price_level = d.f64s()?;
         this.bank = d.u32s()?;
         this.retired = d.bools()?;
+        this.unit = d.f64s()?;
         let n = this.e.len();
         let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
         if this.m.len() != n
@@ -392,6 +402,8 @@ impl Currencies {
             || this.reserve.len() != n
             || this.bank.len() != n
             || this.retired.len() != n
+            || this.unit.len() != this.of_country.len()
+            || this.unit.iter().any(|u| !(u.is_finite() && *u > 0.0))
             || this
                 .bank
                 .iter()

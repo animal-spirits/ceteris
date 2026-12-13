@@ -130,6 +130,21 @@ impl OrderRule {
         }
     }
 
+    /// Enterprise `e`'s quarter sums of profit, work and capital at `r` times (ADR 0712).
+    pub(crate) fn restate(&mut self, e: usize, r: f64) {
+        for s in [&mut self.profit, &mut self.work, &mut self.capital] {
+            if let Some(x) = s.get_mut(e) {
+                *x *= r;
+            }
+        }
+    }
+
+    /// Enterprise `e`'s quarter sums of profit, work and capital.
+    #[cfg(test)]
+    pub(crate) fn sums(&self, e: usize) -> [f64; 3] {
+        [self.profit[e], self.work[e], self.capital[e]]
+    }
+
     fn classes(&self) -> usize {
         self.delta.len()
     }

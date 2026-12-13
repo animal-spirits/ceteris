@@ -17,21 +17,21 @@ transfers between cells.
 
 ## State components
 
-Cell key `c = (province p, age band a, sex s, education e)`. Age bands are five years, `a = 0..20`
-(0-4 to 95-99) plus `a = 21` for 100 and over: 22 bands. Education `e` in {none or in school,
+Cell key `c = (province p, age band a, sex s, education e)`. Age bands are five years, `a = 0..19`
+(0-4 to 95-99), plus `a = 20` for 100 and over: 21 bands (ADR 0722). Education `e` in {none or in school,
 below secondary, secondary, tertiary}: 4 levels (attainment is carried by the cohort for life
 once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation is exact.
 
 | Component | Entity | Type | Units | Initialized from |
 |---|---|---|---|---|
-| Cohort count N | cell (p, a, s, e) | `u64` | persons | WIC reconstruction (`wic-reconstruction`) for age, sex and education by country, downscaled to provinces by the econ pack's population shares; UN WPP 2000 for totals; largest-remainder apportionment so totals match WPP exactly |
+| Cohort count N | cell (p, a, s, e) | `u64` | persons | `econ_cohorts` (ADR 0717): WIC reconstruction (`wic-reconstruction`) 2000 by country, sex, band and level, P2's donor country's shares where it has no country (ADR 0724); scaled to UN WPP 2000 by country, sex and band, then to provinces by the econ pops' education shares, largest remainder so totals match WPP exactly |
 | Age residue | cell | `u8` | persons (0..4) carried | zero; the remainder of `(N_c + r_c) / 5` at the last yearly ageing step (see Equations, ageing) |
-| Brass level alpha | (country, education) | `f64` | logit units | WCDE life tables, one level per education group; per province offset zero |
-| Brass slope beta | country | `f64` | | WCDE life tables |
-| Fertility quantum TFR | (province, education) | `f64` | births per woman | ADR 0033/0032 schedule, WPP 2000 |
-| Fertility tempo mean age mu | (province, education) | `f64` | years | WPP mean age at childbearing 2000 |
-| Progression ratio rho_e | (country, sex, cohort band 15..34) | `f64` | share | WCDE schedules |
-| Headship rate h | (country, age band, sex, education) | `f64` | households per person | census and UN household data, WCDE for education |
+| Brass level alpha | (country, education) | `f64` | logit units | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, and per education the level giving e15 gaps of 0, 1, 3, 5 years with the population-weighted e15 equal to WPP's; bands 0 to 2 use the national level; per province offset zero |
+| Brass slope beta | country | `f64` | | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, both sexes, ages 5 to 85 |
+| Fertility quantum TFR | (province, education) | `f64` | births per woman | `econ_fertility` (ADR 0719): WPP 2000 TFR times education ratios, scaled to WPP over women 15 to 49; the country's value |
+| Fertility tempo mean age mu | (province, education) | `f64` | years | `econ_fertility` (ADR 0719): WPP 2000 mean age at childbearing with education offsets, recentred; the country's value |
+| Progression ratio rho_e | (country, sex, cohort band 15..34) | `f64` | share | `econ_progression` (ADR 0720): the WIC reconstruction's 1995 to 2000 cohort shares, survival by education removed |
+| Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 over WPP population; one value across education (marked shortcut) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
 | Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | UNAIDS, MAP, WHO TB (ADR 0182) |
 | Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
@@ -40,17 +40,31 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Admission account (Branch D2) | country | `u64` | persons this year | UN DESA stocks 2000-2005 |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | UN DESA bilateral stocks |
 
+## Pack tables (ADRs 0716 to 0721)
+
+Built owner-side from the fetch cache (`un-wpp`, `wic-reconstruction`, `un-dyb`); the CI pack
+fixture carries the same tables. A missing column in a source fails the build.
+
+| Table | Key | Content |
+|---|---|---|
+| `econ_cohorts.arrow` | province, band 0..20, sex, education 0..3 | persons `u64`; bands 0 to 2 all at education 0 |
+| `econ_mortality_standard.arrow` | sex, age x = 0, 5, ..., 100 | l_std at x, radix 1, and life expectancy e at x (e at 100 closes the open band); WPP 2024 World 2000 |
+| `econ_mortality.arrow` | country | beta, national alpha, alpha by education 0..3, e100 by sex (ADR 0723), fit residual |
+| `econ_fertility.arrow` | country, education | TFR (births per woman), mu (years); notes mark the tertiary ratio and the offsets as estimates |
+| `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3; clamped count in the build log |
+| `econ_headship.arrow` | country, band, sex | h (households per person), census year, fallback flag |
+
 Derived, not stored: working-age population, labour force (age-band participation), households,
 effective labour supply per province and skill (feeds econ's L^s).
 
-**Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells, 6.5 MB as `u64`
+**Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 21 x 2 x 4 = 771,792 cells, 6.2 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
 fixed, only counts change. Migration works on cell-by-destination flows over a sparse choice set
 of at most `K_d` destinations (provinces within the cost radius, the largest cities, foreign
 gateways, one pooled nest per country; `K_d <= 64`, to be confirmed by the D1 spike): flow
-scratch is at most 808,544 x 64 x 8 B = 414 MB if materialized, so flows are computed per
+scratch is at most 771,792 x 64 x 8 B = 395 MB if materialized, so flows are computed per
 (origin province, education) and consumed immediately, never stored: working set one origin's
-row, about 64 x 22 x 2 floats. Snapshots add 6.5 MB per frame before compression.
+row, about 64 x 21 x 2 floats. Snapshots add 6.2 MB per frame before compression.
 
 ## Equations
 
@@ -58,7 +72,7 @@ Register codes P162 to P170 are those of RFC 0335 (the ADRs wrote them provision
 
 **Ageing (Branch A1).** Yearly cadence for band transfers, applied once per year on tick
 `t mod 12 = 0` of the cohort calendar (the cohort tick count, not a date: ADR 0241). Persons in
-band `a` move to `a + 1` for `a < 21`; band 21 is absorbing. Exactly `N_c / 5` per year move out of
+band `a` move to `a + 1` for `a < 20`; band 20 is absorbing. Exactly `N_c / 5` per year move out of
 band `a` for a five-year band at uniform age density; the integer transfer is
 `floor((N_c + r_c) / 5)` and the cell's age residue `r_c` keeps the remainder, so ageing is not
 biased downward by repeated floors.
@@ -73,6 +87,12 @@ option 2), health spending and, in Branch B, cause-group components that sum:
 until P7 and P8. Deaths are `D_c = round(N_c * q_a)` by Hamilton apportionment over the cell's
 province-age row so that integer rounding does not accumulate bias; every death removes one from
 `N_c` and adds nothing elsewhere, so conservation is `births - deaths + net migration`.
+
+The standard is read at the 21 edges `x = 0, 5, ..., 100`; bands 0 to 19 use the survival ratio
+`l_{a+1} / l_a` spread over 60 months. The open band 20 dies at the life-table rate
+`m = 1 / e_100` (Preston, Heuveline and Guillot 2001, ch. 3), monthly risk
+`1 - exp(-1 / (12 e_100))`, with `e_100` the country's WPP 2000 life expectancy at 100 by sex, the
+same at every education, and not responding to alpha: a marked shortcut (ADR 0723).
 
 **Fertility with tempo (A2, ADR 0032).** Quantum:
 
@@ -249,5 +269,5 @@ prevalence, mortality equals the cause-group path; with added hazards at zero, t
 3. Cells for provinces of under 1,000 inhabitants: pool with the parent country's smallest
    province or keep a floor of one person per band. Default: keep, no pooling; the D1 spike
    reports the cost.
-4. The 22-band, 4-level cell count (808,544) rests on 4,594 provinces; a 50-goods pack
+4. The 21-band, 4-level cell count (771,792) rests on 4,594 provinces; a 50-goods pack
    (#206) does not change it.

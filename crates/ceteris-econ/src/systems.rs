@@ -2461,11 +2461,13 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
 pub fn reprice(w: &mut EconWorld) {
     if let Some(a) = w.trade.anchor {
         let nominal = anchor_nominal(w, &a);
+        let rate = province_rates(&w.currencies, &w.inputs);
         let lay = &w.layout;
         w.markets.reprice_anchored(
             &w.trade,
             &a,
             &nominal,
+            &rate,
             &lay.anchor_gain_cap,
             &lay.good_gain_cap,
             &lay.inventory_gain,
@@ -2907,8 +2909,18 @@ pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     }
 }
 
+/// An enterprise's loss cap read in its country's unit, `u` its unit factor (ADR 0713);
+/// `i64::MAX`, write-offs off, stays off.
+fn loss_cap(cap: i64, u: f64) -> i64 {
+    if u == 1.0 || cap == i64::MAX {
+        cap
+    } else {
+        (cap as f64 * u).round_ties_even() as i64
+    }
+}
+
 /// The loss write-off of E4 (ADR 0112): per country, the excess of every enterprise's retained
-/// loss over its cap (`Layout::ent_loss_cap`) is written off against the country's pops in
+/// loss over its cap (`Layout::ent_loss_cap`, times the country's unit factor) is written off against the country's pops in
 /// proportion to their positive money, never taking a pop below zero. Where the pops hold less than the excess, what they hold is
 /// written off, shared over the holders by their excess, and the rest stays with them. Both
 /// sides are exact [`largest_remainder`] splits of one total per country, moved through the
@@ -2918,16 +2930,19 @@ pub fn write_off<T: Real>(w: &mut EconWorld<T>) {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let bt = &mut w.balance_t;
+    let unit = w.currencies.as_ref().map(|c| c.unit.as_slice());
     let mut holders: Vec<Vec<(AccountId, i64, T)>> = vec![Vec::new(); inp.n_countries()];
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
+        let u = unit.map_or(1.0, |u| u[c]);
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];
             let cash = w.ledger.money(ent);
-            let excess = (-cash).saturating_sub(lay.ent_loss_cap[e]);
+            let cap = loss_cap(lay.ent_loss_cap[e], u);
+            let excess = (-cash).saturating_sub(cap);
             if excess > 0 {
                 let excess_t = if T::TANGENTS {
-                    T::cst(-to_numeraire(lay.ent_loss_cap[e])) - held_t(bt, ent, i128::from(cash))
+                    T::cst(-to_numeraire(cap)) - held_t(bt, ent, i128::from(cash))
                 } else {
                     T::cst(0.0)
                 };
@@ -3552,7 +3567,19 @@ pub fn assert_invariants(w: &mut EconWorld, tick: u32) {
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
-    use super::cap_cuts;
+    use super::{cap_cuts, loss_cap};
+
+    /// A loss cap scales with the unit factor, ties to even; `i64::MAX`, write-offs off, stays
+    /// off at any factor (#1366).
+    #[test]
+    fn loss_cap_scales_except_when_off() {
+        assert_eq!(loss_cap(5, 1.0), 5);
+        assert_eq!(loss_cap(5, 0.5), 2);
+        assert_eq!(loss_cap(7, 2.0), 14);
+        for u in [0.5, 2.0, 1e-3] {
+            assert_eq!(loss_cap(i64::MAX, u), i64::MAX);
+        }
+    }
 
     /// A target at its cap, one unit in the last place either side, decides as at the cap: the
     /// cap did not cut it. Beyond the margin it did; an infinite cap never cuts.
