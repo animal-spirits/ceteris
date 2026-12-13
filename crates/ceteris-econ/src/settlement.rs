@@ -50,7 +50,7 @@ pub struct Settlement {
     pub nu: f64,
     /// Monthly share of each class that reconsiders.
     pub mu_move: f64,
-    /// Agglomeration elasticity of class utility in class size.
+    /// Class size elasticity A_c of class utility (P214, ADR 0702): 0 for town and city in 1.0.
     pub agglomeration: [f64; N_CLASS],
     /// Congestion cost per unit of occupancy `N_c / H_c` (P167).
     pub congestion: f64,
@@ -66,6 +66,9 @@ pub struct Settlement {
     pub housing: Vec<f64>,
     /// Slum share of each province's city, in [0, 1].
     pub slum: Vec<f64>,
+    /// Class amenity B_pc `[p * N_CLASS + c]`, rural 0 (P215, ADR 0703), log points; zero until the
+    /// pack has the GHS-SMOD class table.
+    pub amenity: Vec<f64>,
     /// GDP per capita near 2000 per country, current USD (WDI NY.GDP.MKTP.CD over SP.POP.TOTL).
     pub income: Vec<f64>,
     /// Each country's real wage index at its first finite positive value, 0 until then; empty
@@ -88,6 +91,7 @@ impl Settlement {
             persons,
             housing,
             slum: vec![0.0; n],
+            amenity: vec![0.0; n * N_CLASS],
             income: Vec::new(),
             real_wage0: Vec::new(),
         }
@@ -126,7 +130,9 @@ impl Settlement {
         for (c, uc) in u.iter_mut().enumerate() {
             let i = p * N_CLASS + c;
             let n = self.persons[i] as f64;
-            *uc = libm::log(wage[i].max(WAGE_FLOOR)) + self.agglomeration[c] * libm::log(n + 1.0)
+            *uc = libm::log(wage[i].max(WAGE_FLOOR))
+                + self.amenity[i]
+                + self.agglomeration[c] * libm::log(n + 1.0)
                 - self.congestion * n / self.housing[i].max(1.0);
         }
         u
@@ -219,6 +225,7 @@ impl Settlement {
         );
         e.f64s(&self.housing);
         e.f64s(&self.slum);
+        e.f64s(&self.amenity);
         e.f64s(&self.income);
         e.f64s(&self.real_wage0);
     }
@@ -229,6 +236,7 @@ impl Settlement {
         let words = d.u32s()?;
         let housing = d.f64s()?;
         let slum = d.f64s()?;
+        let amenity = d.f64s()?;
         let income = d.f64s()?;
         let real_wage0 = d.f64s()?;
         let n = slum.len();
@@ -236,6 +244,7 @@ impl Settlement {
             || par.len() != 5 + N_CLASS + N_CLASS * N_CLASS
             || words.len() != 2 * N_CLASS * n
             || housing.len() != N_CLASS * n
+            || amenity.len() != N_CLASS * n
             || !(real_wage0.is_empty() || real_wage0.len() == income.len())
         {
             return Err(DecodeError("settlement section does not fit".into()));
@@ -251,6 +260,7 @@ impl Settlement {
         s.agglomeration.copy_from_slice(&par[5..5 + N_CLASS]);
         s.cost.copy_from_slice(&par[5 + N_CLASS..]);
         s.slum = slum;
+        s.amenity = amenity;
         s.income = income;
         s.real_wage0 = real_wage0;
         Ok(s)
@@ -279,6 +289,21 @@ mod tests {
     }
 
     const WAGE: [f64; 3] = [1.0, 1.3, 1.8];
+
+    /// A city amenity (P215) raises the city share, other things fixed (RFC 0479 test 3).
+    #[test]
+    fn a_city_amenity_raises_the_city_share() {
+        let city = |b: f64| {
+            let mut s = toy();
+            s.enabled = true;
+            s.amenity[CITY] = b;
+            for _ in 0..60 {
+                s.step(&WAGE);
+            }
+            s.persons[CITY]
+        };
+        assert!(city(0.3) > city(0.0));
+    }
 
     #[test]
     fn settlements_off_equals_status_quo() {

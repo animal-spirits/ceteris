@@ -146,11 +146,14 @@ price level, and its tick-0 value is held in the snapshot. A country with no per
 has no index: it reads 1 until its first finite value, which becomes its baseline. The wage
 floor of 1e-12 applies to the province wage, before `r_c`. `A_c` is P214, the class size
 elasticity from the literature: 0 for town and city, band -0.05 to 0.15 for sensitivity (ADR
-0702). `B_pc` is P215, the class amenity per province (rural 0), inverted so the first-year
-class change in each province matches the annualized GHS-SMOD change from 1995 to 2000, not 2000
-stocks as a steady state (ADR 0703). P167 and the class moving costs fit national rural-to-urban
-flows with `B_pc` re-inverted in each trial, so `B_pc` is the amenity residual (ADR 0704,
-amending ADR 0701). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
+0702). `B_pc` is P215, the class amenity per province (rural 0), inverted so the expected first-year
+class change in each province (logit shares before Hamilton rounding) matches the annualized
+GHS-SMOD change from 1995 to 2000, not 2000 stocks as a steady state (ADR 0703). P167 and the
+class moving costs fit national gross rural-to-urban and urban-to-rural flows with `B_pc`
+re-inverted in each trial, so `B_pc` is the amenity residual (ADR 0704, amending ADR 0701). The
+costs are symmetric, `m_od = m_do`: a common shift of `B_pc` by class and an antisymmetric cost
+shift leave every flow unchanged, so only the symmetric part is identified. The flow series is
+named here before the fit runs (#1343). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
 price level until a system reads class incomes, and `B_pc` zero until the pack has the GHS-SMOD
 class table. Flows are integer by
 Hamilton over `(o, d)` rows; each person moves once per tick (no chain moves).
@@ -207,7 +210,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P167, P168 | Congestion cost; slum share rise | ADR 0074 | free |
 | P213 | Class real wage premium r_c(y) over rural | city 0.405, town 0.068 at low income (ADRs 0699, 0700) | literature (Nakamura et al. 2023; ILO WP 107) |
 | P214 | Class size elasticity A_c, town and city | 0; band -0.05 to 0.15 (ADR 0702) | literature (Albouy 2008; Bryan and Morten 2019; Ahlfeldt et al. 2015) |
-| P215 | Class amenity B_pc per province, rural 0 | 0 until the pack table (ADRs 0703, 0704) | data (inverted on GHS-SMOD 1995 to 2000) |
+| P215 | Class amenity B_pc per province, rural 0 | 0 until the pack table (ADRs 0703, 0704) | data (expected first-year change inverted on GHS-SMOD 1995 to 2000) |
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
