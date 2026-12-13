@@ -3535,3 +3535,13 @@ sections = "6.3"
 rows = "0731"
 topic = "[Band 10-14's outflow enters 15-19 split across levels by fitted conditional shares r_k, chosen so the stationary 15-19 stock under the fitted rates has the reconstruction's 2000 15-19 attainment (supersedes ADR 0726)](../rfcs/0488-education-progression-fitted-rates.md)"
 sections = "6.3"
+
+[[entry]]
+rows = "0732"
+topic = "[Agriculture's storage speculation intensity psi is 10.42 (lambda 0.075 a month), the median of the six grain rows of Gorton, Hayashi and Rouwenhorst's 2008 Table 2; the register's 0.14 is corrected (owner choice 2026-12-13)](../rfcs/0485-storage-psi-for-agriculture.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0733"
+topic = "[Storage speculation intensity psi is one value per good in every block and country, not capped per block by its stability limit](../rfcs/0485-storage-psi-for-agriculture.md)"
+sections = "8.2, 17"
