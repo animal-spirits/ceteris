@@ -205,6 +205,24 @@ impl Country<'_> {
     }
 }
 
+/// The donor P2's rule picks for pack country `code` (sovereign `sovereign`) among the keys of
+/// `series`: same World Bank region, closest log GDP per person (ADR 0717 as amended by RFC 0484).
+pub fn country_donor<T>(
+    code: &str,
+    sovereign: &str,
+    series: &BTreeMap<String, T>,
+    obs: &Observed,
+    iso: &Names,
+) -> Result<String, String> {
+    let c = Country {
+        parts: parts(code, iso),
+        sovereign_parts: parts(sovereign, iso),
+        obs,
+    };
+    let income = c.lookup(&obs.gdp_per_capita).map(libm::log);
+    donor(c.region(), income, series, obs, &c.parts)
+}
+
 /// Labour inputs for each pack country (`(code, sovereign code)`), from data where any source has
 /// the country.
 ///

@@ -3,7 +3,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use arrow_array::{ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt32Array};
+use arrow_array::{
+    ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt32Array, UInt64Array,
+};
 use ceteris_pack::subset::{Config, Table, read, schema, subset};
 use ceteris_pack::table;
 
@@ -131,6 +133,17 @@ fn pack(dir: &Path) {
             ("population", f(&[1.0, 3.0, 4.0, 5.0])),
         ],
     );
+    put(
+        dir,
+        "econ_cohorts.arrow",
+        vec![
+            ("province", u(&[0, 2, 3, 4])),
+            ("band", b(&[0; 4])),
+            ("sex", b(&[0; 4])),
+            ("edu", b(&[0; 4])),
+            ("persons", Arc::new(UInt64Array::from(vec![1u64, 3, 4, 5]))),
+        ],
+    );
     let (mut imp, mut exp, mut grp, mut rate, mut agr, mut imputed) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
     for i in 0..4u32 {
@@ -223,6 +236,12 @@ va_0 = "sum"
 province = "key"
 edu = "key"
 population = "sum"
+[rules.econ_cohorts]
+province = "key"
+band = "key"
+sex = "key"
+edu = "key"
+persons = "sum"
 [rules.econ_io]
 country = "key"
 input = "key"
@@ -283,6 +302,13 @@ fn geography_is_filtered_and_renumbered() {
     assert_eq!(t("edges.arrow").rows(), 5);
     assert_eq!(t("econ_provinces.arrow").rows(), 4);
     assert_eq!(t("econ_pops.arrow").rows(), 3);
+    let cohorts = t("econ_cohorts.arrow");
+    assert_eq!(cohorts.rows(), 3);
+    let persons = cohorts.names.iter().position(|n| n == "persons").unwrap();
+    match &cohorts.cols[persons] {
+        ceteris_pack::subset::Col::U64(v) => assert_eq!(v.iter().sum::<u64>(), 13),
+        _ => panic!("persons"),
+    }
     // gateway of country A at node 1, and the rest of world's at its port
     assert_eq!(t("gateways.arrow").rows(), 2);
 }

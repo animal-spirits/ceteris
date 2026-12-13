@@ -132,3 +132,10 @@ population = "sum"
 working_age = "sum"
 labour_force = "sum"
 imputed = "any"
+
+[rules.econ_cohorts]
+province = "key"
+band = "key"
+sex = "key"
+edu = "key"
+persons = "sum"
