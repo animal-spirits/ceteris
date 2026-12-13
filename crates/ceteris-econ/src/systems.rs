@@ -1384,7 +1384,10 @@ pub(crate) fn source_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 
 /// Rate of each province's currency under the currency layer; empty without it, which leaves
 /// the kernel's inputs as they are.
-fn province_rates(cur: &Option<crate::currency::Currencies>, inp: &EconInputs) -> Vec<f64> {
+pub(crate) fn province_rates(
+    cur: &Option<crate::currency::Currencies>,
+    inp: &EconInputs,
+) -> Vec<f64> {
     cur.as_ref().map_or_else(Vec::new, |c| {
         (0..inp.n_provinces())
             .map(|i| c.e[c.of_country[inp.country_of(i)] as usize])
