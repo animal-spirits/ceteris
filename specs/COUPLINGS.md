@@ -2,7 +2,7 @@
 
 Status: draft (#1322)
 ADR: 0080 (RFC 0337)
-As of: main b3068d1 plus #1323's tests, 2026-12-13
+As of: main ba3f9d2, 2026-12-13
 
 Every coupling between two modules that runs in the tick, the state that carries it, where the
 reading side reads it, the switch it sits behind and the test whose assertion depends on it. Each
