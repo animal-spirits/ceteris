@@ -48,7 +48,7 @@ fixture carries the same tables. A missing column in a source fails the build.
 | Table | Key | Content |
 |---|---|---|
 | `econ_cohorts.arrow` | province, band 0..21, sex, education 0..3 | persons `u64`; bands 0 to 2 all at education 0 |
-| `econ_mortality_standard.arrow` | sex, band 0..22 (band edges) | l_std, radix 1, WPP 2024 World 2000 |
+| `econ_mortality_standard.arrow` | sex, age x = 0, 5, ..., 100 | l_std at x, radix 1, and life expectancy at 100 for the open band; WPP 2024 World 2000 |
 | `econ_mortality.arrow` | country | beta, national alpha, alpha by education 0..3, fit residual |
 | `econ_fertility.arrow` | country, education | TFR (births per woman), mu (years); notes mark the tertiary ratio and the offsets as estimates |
 | `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3; clamped count in the build log |
