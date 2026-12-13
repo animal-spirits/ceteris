@@ -3305,3 +3305,8 @@ sections = "9.3"
 rows = "0682"
 topic = "[One pack table `econ_monetary`, one row per currency's bank, carries regime, anchor, class, r*0, g0, pi*, a_pi and a_y with a source per value, built from a curated `policy_rules.toml`, a pinned HLW workbook and wb-gem; the build refuses a currency with no row and the section refuses without the table](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
 sections = "9.2, 14.2, 16"
+
+[[entry]]
+rows = "0686"
+topic = "[The policy rule's output gap is the log of real value added over value added at every enterprise's natural-rate employment L0 under this tick's productivity and capital, the CBO's production-function method; HLW reads log real value added](../rfcs/0475-output-gap-of-the-policy-rule.md)"
+sections = "9.2, 9.3"

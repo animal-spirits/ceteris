@@ -140,9 +140,9 @@ fn root(banks: &[CentralBank], i: usize) -> usize {
 
 /// Per-country policy state of system 230: one bank per country and the rate it set last month.
 /// Inflation is the annualised log change of the country's consumption-weighted buyer price
-/// level; the output gap is the log of employment against its level at the first step (a
-/// labour-input proxy; the potential-output filter is not built). FX pressure on pegs is zero
-/// until the exchange-rate system exists, so no peg is defended yet.
+/// level; the output gap is the log of real value added over potential, value added at
+/// natural-rate employment (ADR 0686). The rate carries no premium for FX pressure on a peg
+/// (#543); pegs are defended from reserves (`fx.rs`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Policy {
     pub banks: Vec<CentralBank>,
@@ -150,13 +150,14 @@ pub struct Policy {
     pub rates: Vec<f64>,
     /// Asset-purchase intensity per country at the last step.
     pub purchases: Vec<f64>,
-    /// Price level and employment at the previous step; empty before the first.
+    /// Price level at the previous step and real value added at the first; empty before the
+    /// first step.
     pub level: Vec<f64>,
-    pub base_employment: Vec<f64>,
+    pub base_output: Vec<f64>,
     /// Steps taken after the baseline step.
     pub months: u32,
     /// One HLW filter per country (B3), empty when off. Every 12th step it re-estimates r* from
-    /// the year's log employment (the output proxy above), inflation and real policy rate, and
+    /// the year's log real value added against the first step, inflation and real policy rate, and
     /// writes it into a floating bank's rule.
     pub hlw: Vec<NeutralRateFilter>,
     /// Price level a year ago, for annual inflation; empty before the first step.
@@ -212,7 +213,7 @@ impl Policy {
             rates: vec![rule.rate(rule.pi_star, 0.0); n_countries],
             purchases: vec![0.0; n_countries],
             level: Vec::new(),
-            base_employment: Vec::new(),
+            base_output: Vec::new(),
             months: 0,
             hlw: Vec::new(),
             year_level: Vec::new(),
@@ -317,12 +318,13 @@ impl Policy {
         self
     }
 
-    /// One month: sets every bank's rate from `price_level` and `employment` per country.
-    pub fn step(&mut self, price_level: &[f64], employment: &[f64]) {
+    /// One month: sets every bank's rate from `price_level`, real value added `output` and its
+    /// `potential` per country.
+    pub fn step(&mut self, price_level: &[f64], output: &[f64], potential: &[f64]) {
         let n = self.banks.len();
         if self.level.is_empty() {
             self.level = price_level.to_vec();
-            self.base_employment = employment.to_vec();
+            self.base_output = output.to_vec();
             self.year_level = price_level.to_vec();
             return;
         }
@@ -330,7 +332,7 @@ impl Policy {
             .map(|c| 12.0 * libm::log(price_level[c] / self.level[c]))
             .collect();
         let y_gap: Vec<f64> = (0..n)
-            .map(|c| libm::log(employment[c] / self.base_employment[c]))
+            .map(|c| libm::log(output[c] / potential[c]))
             .collect();
         self.rates = policy_rates(&self.banks, &pi, &y_gap, &vec![0.0; n]);
         if let Some(shock) = self.shock {
@@ -358,7 +360,7 @@ impl Policy {
             for c in 0..n {
                 let pi = libm::log(price_level[c] / self.year_level[c]);
                 let obs = Observation {
-                    y: libm::log(employment[c] / self.base_employment[c]),
+                    y: libm::log(output[c] / self.base_output[c]),
                     pi,
                     r: self.rates[c] - pi,
                 };
@@ -398,7 +400,7 @@ impl Policy {
         e.f64s(&self.rates);
         e.f64s(&self.purchases);
         e.f64s(&self.level);
-        e.f64s(&self.base_employment);
+        e.f64s(&self.base_output);
         e.u32(self.months);
         e.f64s(&self.year_level);
         e.f64s(&self.hlw.iter().flat_map(|f| f.encode()).collect::<Vec<_>>());
@@ -450,7 +452,7 @@ impl Policy {
         let rates = d.f64s()?;
         let purchases = d.f64s()?;
         let level = d.f64s()?;
-        let base_employment = d.f64s()?;
+        let base_output = d.f64s()?;
         let months = d.u32()?;
         let year_level = d.f64s()?;
         let hlw = d
@@ -496,7 +498,7 @@ impl Policy {
             rates,
             purchases,
             level,
-            base_employment,
+            base_output,
             months,
             hlw,
             year_level,
@@ -654,9 +656,9 @@ mod tests {
         p.banks[1].regime = Regime::Follower { anchor: 0 };
         p.banks[2].regime = Regime::Follower { anchor: 1 };
         let (level, jobs) = (vec![1.0; 3], vec![1.0; 3]);
-        p.step(&level, &jobs);
+        p.step(&level, &jobs, &jobs);
         p.shock(0, 0.01);
-        p.step(&level, &jobs);
+        p.step(&level, &jobs, &jobs);
         assert!(p.rates[0] > rule().rate(0.0, 0.0));
         assert_eq!(p.rates[1], p.rates[0]);
         assert_eq!(p.rates[2], p.rates[0]);
@@ -670,13 +672,13 @@ mod tests {
             let mut p = Policy::floating(3, rule());
             p.banks[1].regime = Regime::Follower { anchor: 0 };
             let (level, jobs) = (vec![1.0; 3], vec![1.0; 3]);
-            p.step(&level, &jobs);
+            p.step(&level, &jobs, &jobs);
             if shocked {
                 p.shock(0, 0.01);
             }
             (0..7)
                 .map(|_| {
-                    p.step(&level, &jobs);
+                    p.step(&level, &jobs, &jobs);
                     p.rates.clone()
                 })
                 .collect::<Vec<_>>()
@@ -694,10 +696,10 @@ mod tests {
     #[test]
     fn a_cut_shock_stops_at_the_rule_lower_bound() {
         let mut p = Policy::floating(2, rule());
-        p.step(&[1.0; 2], &[1.0; 2]);
+        p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
         let base = p.rates[0];
         p.shock(0, -(base + 1.0));
-        p.step(&[1.0; 2], &[1.0; 2]);
+        p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
         assert_eq!(p.rates[0], rule().lower_bound);
     }
 
@@ -719,12 +721,12 @@ mod tests {
         };
         let jobs = [1.0, 0.97];
         let mut level = vec![1.0; 2];
-        p.step(&level, &jobs);
+        p.step(&level, &jobs, &jobs);
         p.banks[1].regime = Regime::Float(rule());
         let mut year = || {
             for _ in 0..12 {
                 level[1] *= 1.004;
-                p.step(&level, &jobs);
+                p.step(&level, &jobs, &jobs);
             }
             (r_star(&p), p.hlw[1].is_frozen())
         };
@@ -745,7 +747,7 @@ mod tests {
                 anchor: 0,
                 defence_premium: 0.0,
             });
-        p.step(&[1.0; 2], &[1.0; 2]);
+        p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
         p.switch_regimes(&[0.0; 2], &[1.0; 2]);
         assert!(matches!(
             p.banks[1].regime,
@@ -757,7 +759,7 @@ mod tests {
     #[test]
     fn a_rate_shock_survives_a_snapshot() {
         let mut p = Policy::floating(2, rule());
-        p.step(&[1.0; 2], &[1.0; 2]);
+        p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
         let mut e = Encoder::default();
         p.encode(&mut e);
         let plain = e.into_bytes();

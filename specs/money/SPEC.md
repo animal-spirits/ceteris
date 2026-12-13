@@ -75,7 +75,10 @@ sums to zero (V0, 9.8).
 
 **Policy rule (9.2, 9.3; ADR 0176).** `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
 with coefficients P35 per central bank and `r*_t` the one-sided annual HLW Kalman filter state
-(published variances); P35's intercept is the 2000 initial value of `r*`. Each bank's 2000 values
+(published variances); P35's intercept is the 2000 initial value of `r*`. `y_t` is the log of
+the country's real value added over its potential, value added at every enterprise's
+natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and HLW's annual
+observation is log real value added against the first step (ADR 0686). Each bank's 2000 values
 come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
 derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger
 currency already decided as unpegged, taken in descending order of 1999 GDP, freely falling
