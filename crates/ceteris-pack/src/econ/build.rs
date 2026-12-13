@@ -501,11 +501,20 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
     let wic_cohorts = read_wic_cohorts(&cache.join(WIC), crate::read::YEAR, &m49_to_iso)?;
     let wpp_population = read_population(&cache.join(POPULATION))?;
+    let mut persons: BTreeMap<String, f64> = BTreeMap::new();
+    for (c, p) in country.iter().zip(&population) {
+        *persons.entry(c.clone()).or_default() += p;
+    }
+    let wpp_totals =
+        cohorts::wpp_totals(&countries, |c| parts(c, &iso), &wpp_population, &persons)?;
     let (mut by_country, mut missing) = (BTreeMap::new(), Vec::new());
     for (code, sovereign) in &countries {
-        match cohorts::country(&parts(code, &iso), &wic_cohorts, &wpp_population, || {
-            people::country_donor(code, sovereign, &wic_cohorts, &obs, &iso)
-        }) {
+        match cohorts::country(
+            &parts(code, &iso),
+            &wic_cohorts,
+            &wpp_totals[code].totals,
+            || people::country_donor(code, sovereign, &wic_cohorts, &obs, &iso),
+        ) {
             Ok(c) => {
                 by_country.insert(code.clone(), c);
             }
@@ -565,7 +574,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             drift::report(&drifts, &codes),
             shocks::report(&supply_shocks),
             mortality::report(standard),
-            cohorts::report(&by_country),
+            cohorts::report(&by_country, &wpp_totals),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
