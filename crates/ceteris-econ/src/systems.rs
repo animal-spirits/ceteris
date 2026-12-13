@@ -3410,8 +3410,9 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
 /// export does not. For each country and energy good the amount is the wedge times those units,
 /// summed in province then buyer order and rounded half to even once, and [`split`] shares it over
 /// the buyers by their units, the parts adding up to it exactly; an excise is paid to the country's
-/// government account under TAX, a subsidy from it under GOV_TRANSFER (ADR 0360). A no-op when the
-/// energy policy is off.
+/// government account under TAX, a subsidy from it under GOV_TRANSFER (ADR 0360). A pop's part
+/// settles its purchases, so it moves the consumption rule's carried balance `A`, not its next
+/// receipts (RFC 0480). A no-op when the energy policy is off.
 pub fn energy_policy(w: &mut EconWorld) {
     let Some(policy) = &w.energy else {
         return;
@@ -3461,14 +3462,29 @@ pub fn energy_policy(w: &mut EconWorld) {
             let amount = wedge_amount(wedge, units);
             split(amount, buyers.iter().map(|b| b.1), &mut parts);
             for (&(account, _), &part) in buyers.iter().zip(&parts) {
-                if wedge > 0 {
+                let paid = if wedge > 0 {
                     pay(&mut w.ledger, TAX, account, gov, part);
+                    -part
                 } else {
                     pay(&mut w.ledger, GOV_TRANSFER, gov, account, part);
+                    part
+                };
+                // the wedge settles a pop's purchases at the buyer price, so the consumption
+                // rule's carried balance moves with it rather than next month's receipts
+                if let Some(c) = &mut w.consumption
+                    && let Some(k) = pop_of(acc, account)
+                {
+                    c.after[k] += paid;
                 }
             }
         }
     }
+}
+
+/// The pop whose account is `a`, if any.
+fn pop_of(acc: &Accounts, a: AccountId) -> Option<usize> {
+    let k = a.0.checked_sub(acc.pop.first()?.0)? as usize;
+    (acc.pop.get(k) == Some(&a)).then_some(k)
 }
 
 /// `|wedge| units` in minor units, the product rounded half to even (IEEE 754

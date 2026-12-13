@@ -1030,14 +1030,17 @@ so that the rule switched on at those values spends exactly `B` too. With capita
 its investment share `s` of what it is given, so the rule gives it `C / (1 - s)`
 (`Layout::spend_in_full`) and it spends `C` in full. C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
-nothing): PIGL across three categories, a CES over goods within each.
+nothing): PIGL across three categories, a CES over goods within each. A pop's energy excise or
+subsidy (System 233) is part of what its purchases cost, so it moves the carried balance `A` and
+not the next month's receipts `y`.
 
 *Three demanders (ADR 0099 as accepted by ADRs 0301 to 0306, RFC 0301).* Where the inputs split final
 demand (`Countries::gov`, `inv`), a pop's spending M (the C above) is split over three demanders: government buys
 g_cg M and investment s_cg M of good g at fixed nominal shares (`demand::fixed_shares`; a good with
 no reachable origin gets nothing and its share goes to the demander's other goods in proportion),
-and households spend h_c M, h_c = 1 - sum_g (g_cg + s_cg), by PIGL at income per person h_c M /
-N. g_cg and s_cg are the shares of all final demand, absorption income + D_c, so the transfer is
+and households spend h_c M, h_c = 1 - sum_g (g_cg + s_cg), which the inputs keep positive (the
+shares are non-negative and a load that leaves households nothing is refused), by PIGL at income
+per person h_c M / N. g_cg and s_cg are the shares of all final demand, absorption income + D_c, so the transfer is
 spent by the three; calibrated in stage 4 (`PiglWeights::gov`, `inv`), else the data's parts over
 the country's final demand. The government and investment goods are consumed on arrival like the
 households': in P2 they are demand only (the fiscal and capital blocks, 9.6 and 7.4, replace the
