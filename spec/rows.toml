@@ -3535,3 +3535,13 @@ sections = "6.3"
 rows = "0731"
 topic = "[Band 10-14's outflow enters 15-19 split across levels by fitted conditional shares r_k, chosen so the stationary 15-19 stock under the fitted rates has the reconstruction's 2000 15-19 attainment (supersedes ADR 0726)](../rfcs/0488-education-progression-fitted-rates.md)"
 sections = "6.3"
+
+[[entry]]
+rows = "0736"
+topic = "[In the D3 validation settings that read the flagship fit, the small pack takes the flagship's epsilon, ln d_0 and scale and fits its own border friction nu to its own ICIO targets](../rfcs/0490-small-pack-border-fit-and-rest-of-world-share.md)"
+sections = "21.1"
+
+[[entry]]
+rows = "0737"
+topic = "[The small pack's rest of world home share is the consolidated ICIO 2000 share: its members' use of each traded good from origins among its members, over their total use](../rfcs/0490-small-pack-border-fit-and-rest-of-world-share.md)"
+sections = "21.1"
