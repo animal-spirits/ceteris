@@ -76,8 +76,7 @@ pub fn country(wpp: Births, cohorts: &Country) -> Result<Fertility, String> {
 
 /// WPP's 2000 TFR and mean age of a pack country's source economies `parts`: the only part
 /// with a row as it is, else the TFR averaged by each part's WPP women aged 15 to 49 and the
-/// mean age by their births (women times TFR). RFC 0483 does not say how a merged country's
-/// parts combine; this follows its weights and is an estimate.
+/// mean age by their births (women times TFR) (RFC 0491 D1, ADR 0738).
 pub fn country_births(
     parts: &[String],
     indicators: &Indicators,
@@ -113,8 +112,7 @@ pub fn country_births(
 }
 
 /// One row per country of `codes`: its own built row, else that of the country whose WPP rows
-/// it uses (`rows_of`), else `world`, the World's row. The order follows ADR 0735's for
-/// mortality; no ADR settles it for fertility, so it is an estimate.
+/// it uses (`rows_of`), else `world`, the World's row (RFC 0491 D2, ADR 0739).
 pub fn rows(
     codes: &[String],
     rows_of: impl Fn(&str) -> String,
@@ -134,7 +132,7 @@ pub fn rows(
 }
 
 /// `econ_fertility.arrow`: one row per country (in `econ_countries` order) and education; the
-/// flags mark the estimates of ADR 0719 (tertiary's ratio, every mean-age offset).
+/// flags mark the estimates of ADR 0719 (tertiary's ratio, every mean-age offset; ADR 0740).
 pub fn columns(rows: &[Fertility]) -> Result<Vec<(String, ArrayRef)>, String> {
     let cells = || (0..rows.len()).flat_map(|c| (0..COHORT_EDU).map(move |e| (c, e)));
     let country = |c: usize| u32::try_from(c).map_err(|_| "too many countries for uint32");

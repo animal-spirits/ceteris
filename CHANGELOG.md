@@ -30,7 +30,7 @@
   territories) shares its sovereign's rows by pack persons; a country whose provinces have no
   persons splits evenly. The build now needs `WPP2024_PopulationByAge5GroupSex_Medium.csv.gz`.
 
-### Added: the fertility table of the population pack (ADR 0719, #949)
+### Added: the fertility table of the population pack (RFC 0491, ADRs 0719, 0738 to 0740, #949)
 
 - The econ build writes `econ_fertility.arrow`: per country and education the 2000 TFR and mean
   age at childbearing. WPP's TFR is split by ratios to secondary of 1 + 0.85 w, 1 + 0.5 w, 1, 1
