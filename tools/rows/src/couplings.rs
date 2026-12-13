@@ -37,25 +37,24 @@ static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`([^`]+)`").unwrap(
 static ISSUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#\d+").unwrap());
 
 impl Code {
-    /// Adds the functions, modules and tests of one source file.
+    /// Adds the functions, modules and tests of one source file. String and comment contents are
+    /// read as blank ([`code_only`]), so a fixture or a doc example declares nothing.
     pub fn add(&mut self, text: &str) {
         let (mut test, mut ignored) = (false, false);
-        for line in text.lines() {
-            let t = line.trim_start();
-            if t.starts_with("#[test]") {
-                test = true;
-            } else if t.starts_with("#[ignore") {
-                ignored = true;
-            } else if let Some(c) = FN.captures(line) {
+        for line in code_only(text).lines() {
+            let (attrs, rest) = attributes(line);
+            test |= attrs.contains(&"#[test]");
+            ignored |= attrs.iter().any(|a| a.starts_with("#[ignore"));
+            if let Some(c) = FN.captures(rest) {
                 let name = c[1].to_string();
                 if test && !ignored {
                     self.tests.insert(name.clone());
                 }
                 self.names.insert(name);
                 (test, ignored) = (false, false);
-            } else if let Some(c) = MOD.captures(line) {
+            } else if let Some(c) = MOD.captures(rest) {
                 self.names.insert(c[1].to_string());
-            } else if !(t.is_empty() || t.starts_with("//") || t.starts_with("#[")) {
+            } else if !rest.trim().is_empty() {
                 (test, ignored) = (false, false);
             }
         }
@@ -66,6 +65,138 @@ impl Code {
             Some(prefix) => self.names.iter().any(|n| n.starts_with(prefix)),
             None => self.names.contains(name),
         }
+    }
+}
+
+/// The outer attributes that open `line`, and the rest of the line after them.
+fn attributes(line: &str) -> (Vec<&str>, &str) {
+    let mut attrs = Vec::new();
+    let mut rest = line.trim_start();
+    while rest.starts_with("#[") {
+        let mut depth = 0;
+        let Some(end) = rest.char_indices().find_map(|(i, ch)| {
+            match ch {
+                '[' => depth += 1,
+                ']' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0 && ch == ']').then_some(i)
+        }) else {
+            break;
+        };
+        attrs.push(&rest[..=end]);
+        rest = rest[end + 1..].trim_start();
+    }
+    (attrs, rest)
+}
+
+/// `text` with the contents of comments and string and char literals blanked, line breaks
+/// kept, so only code is matched. Handles nested block comments, escapes and raw strings.
+fn code_only(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    let blank = |out: &mut Vec<u8>, c: u8| out.push(if c == b'\n' { c } else { b' ' });
+    while i < b.len() {
+        let c = b[i];
+        if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+        } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            let mut depth = 0;
+            while i < b.len() {
+                if b[i] == b'/' && b.get(i + 1) == Some(&b'*') {
+                    depth += 1;
+                    i += 2;
+                } else if b[i] == b'*' && b.get(i + 1) == Some(&b'/') {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    blank(&mut out, b[i]);
+                    i += 1;
+                }
+            }
+        } else if c == b'r' && matches!(b.get(i + 1), Some(b'"' | b'#')) && !ident_before(b, i) {
+            let hashes = b[i + 1..].iter().take_while(|&&h| h == b'#').count();
+            if b.get(i + 1 + hashes) != Some(&b'"') {
+                out.push(c);
+                i += 1;
+                continue;
+            }
+            out.push(b'"');
+            i += 2 + hashes;
+            while i < b.len() {
+                if b[i] == b'"'
+                    && b[i + 1..]
+                        .iter()
+                        .take(hashes)
+                        .filter(|&&h| h == b'#')
+                        .count()
+                        == hashes
+                {
+                    i += 1 + hashes;
+                    break;
+                }
+                blank(&mut out, b[i]);
+                i += 1;
+            }
+            out.push(b'"');
+        } else if c == b'"' {
+            out.push(c);
+            i += 1;
+            while i < b.len() && b[i] != b'"' {
+                if b[i] == b'\\' {
+                    blank(&mut out, b[i]);
+                    i += 1;
+                }
+                if i < b.len() {
+                    blank(&mut out, b[i]);
+                    i += 1;
+                }
+            }
+            out.push(b'"');
+            i += 1;
+        } else if c == b'\'' && char_literal(b, i) {
+            out.push(c);
+            i += 1;
+            while i < b.len() && b[i] != b'\'' {
+                if b[i] == b'\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            out.push(b'\'');
+            i += 1;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn ident_before(b: &[u8], i: usize) -> bool {
+    i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')
+}
+
+/// Whether the quote at `i` opens a char literal rather than a lifetime or label.
+fn char_literal(b: &[u8], i: usize) -> bool {
+    match b.get(i + 1) {
+        Some(b'\\') => true,
+        Some(&lead) => {
+            let width = match lead {
+                0xF0.. => 4,
+                0xE0.. => 3,
+                0xC0.. => 2,
+                _ => 1,
+            };
+            b.get(i + 1 + width) == Some(&b'\'')
+        }
+        None => false,
     }
 }
 
@@ -82,7 +213,7 @@ fn rows(text: &str) -> Option<Vec<(String, Vec<String>)>> {
     Some(
         lines
             .skip(1)
-            .take_while(|l| l.starts_with('|'))
+            .take_while(|l| l.trim_start().starts_with('|'))
             .map(|l| {
                 let cells: Vec<String> = l
                     .trim()
@@ -245,5 +376,40 @@ mod tests {
         assert_eq!(check("no table", &code()).len(), 1);
         let e = check(&table("| 6 | a → b | x |"), &code());
         assert!(e[0].contains("3 cells"), "{e:?}");
+    }
+
+    #[test]
+    fn a_test_ignored_on_its_own_line_is_not_live() {
+        let mut c = Code::default();
+        c.add("#[test] #[ignore = \"slow\"]\nfn parked() {}\n#[test] fn inline() {}\n");
+        assert!(c.has("parked") && c.has("inline"));
+        assert_eq!(c.tests, BTreeSet::from(["inline".to_string()]));
+    }
+
+    #[test]
+    fn strings_and_comments_declare_nothing() {
+        let mut c = Code::default();
+        c.add(concat!(
+            "const S: &str = \"\\\npub fn in_string() {}\n\";\n",
+            "const R: &str = r#\"\nfn in_raw() {}\n\"#;\n",
+            "/* fn in_block() {}\n /* nested */ fn still_in() {} */\n",
+            "// fn in_line() {}\n",
+            "fn real<'a>(x: &'a str) -> char { let _ = x; '\"' }\n",
+            "fn after() {}\n",
+        ));
+        assert_eq!(
+            c.names,
+            BTreeSet::from(["after".to_string(), "real".to_string()])
+        );
+    }
+
+    #[test]
+    fn an_indented_row_is_still_read() {
+        let t = table(
+            "| 7 | a → b | domino | x | `runs` | on | `runs` |\n  | 8 | a → b | domino | x | `gone` | on | `runs` |",
+        );
+        let e = check(&t, &code());
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert!(e[0].contains("row 8"));
     }
 }
