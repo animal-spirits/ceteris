@@ -3425,3 +3425,13 @@ sections = "8.6, 17"
 rows = "0709"
 topic = "[The consumption rule's run default is a1 = 1, lambda = 1, w* = 0, which spends the whole balance exactly as P2 does: section.consumption is off by default and a tick-0 switch turns it on at the literature start; the calibrated values become the default in a named golden move](../rfcs/0480-buffer-stock-consumption-rule.md)"
 sections = "8.6, 17"
+
+[[entry]]
+rows = "0710"
+topic = "[A one-off transfer is the Policy edit one_off.<country>: an amount per person in model money, paid at the edit's tick from the country's government account and split over its pops by population by largest remainder; it needs the fiscal system](../rfcs/0481-one-off-transfers.md)"
+sections = "8.6, 9.6, 14.2"
+
+[[entry]]
+rows = "0711"
+topic = "[One-off transfers post under the Flow ONE_OFF in the transfers row; expected income adapts to y - o, o the pop's one-off receipts since its last spending, while the consumption rule's C reads the whole y; o is zero between ticks and adds no snapshot state](../rfcs/0481-one-off-transfers.md)"
+sections = "8.6, 9.6"
