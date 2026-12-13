@@ -286,5 +286,6 @@ Row: ADR NNNN
 
 - 7.4: the order rule, its return, cadence, reference and shortcuts replace the fixed-order
   stand-in paragraph's "Until the logit exists" clause (D1 to D7, D9, D10).
+- 14: `section.investment_rule` joins the section switches (D7).
 - 17: P11's target becomes Wurgler's elasticity with the per-country scaling (D8). A new row
   holds sigma (D3). A new row holds P5a's cost-of-capital values (D10).
