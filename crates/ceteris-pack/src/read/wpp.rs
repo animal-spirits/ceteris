@@ -148,8 +148,13 @@ pub fn read_population(path: &Path) -> Result<BTreeMap<String, BySexBand>, Strin
             return Err(format!("{origin}: {code} age {a} repeated in {year}"));
         }
         // WPP counts in thousands.
-        cells[0][i] = float(cell(&row, male), &origin)? * 1000.0;
-        cells[1][i] = float(cell(&row, female), &origin)? * 1000.0;
+        for (s, col) in [male, female].into_iter().enumerate() {
+            let n = float(cell(&row, col), &origin)? * 1000.0;
+            if !n.is_finite() || n < 0.0 {
+                return Err(format!("{origin}: {code} age {a} persons {n}"));
+            }
+            cells[s][i] = n;
+        }
     }
     for (code, cells) in &out {
         if let Some(i) = (0..BANDS).find(|&i| cells[0][i].is_nan()) {

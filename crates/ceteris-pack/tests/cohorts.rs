@@ -1,10 +1,10 @@
-//! The 2000 cohort counts (RFC 0483 D2, ADR 0717; RFC 0484, ADRs 0722 and 0724).
+//! The 2000 cohort counts (RFC 0483 D2, ADR 0717; RFC 0484, ADRs 0722 and 0724; RFC 0487).
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ceteris_pack::econ::cohorts::{self, Counts, apportion};
+use ceteris_pack::econ::cohorts::{self, Counts, Totals, apportion};
 use ceteris_pack::read::people::{COHORT_EDU, CohortCells, read_wic_cohorts};
 use ceteris_pack::read::wpp::{BANDS, BySexBand, POPULATION, read_population};
 
@@ -37,10 +37,52 @@ fn sources() -> (BTreeMap<String, CohortCells>, BTreeMap<String, BySexBand>) {
     (wic, wpp)
 }
 
+/// `code`'s WPP persons as a sovereign with its own rows.
+fn totals(wpp: &BTreeMap<String, BySexBand>, code: &str) -> Totals {
+    let one = [(code.to_owned(), code.to_owned())];
+    cohorts::wpp_totals(&one, |c| vec![c.to_owned()], wpp, &BTreeMap::new()).unwrap()[code].totals
+}
+
+#[test]
+fn a_territory_without_wpp_rows_shares_its_sovereigns_by_persons() {
+    let (_, wpp) = sources();
+    let pair = |c: &str, s: &str| (c.to_owned(), s.to_owned());
+    let countries = [
+        pair("AAA", "AAA"),
+        pair("TER", "AAA"),
+        pair("ATC", "AAA"),
+        pair("BBB", "BBB"),
+        pair("NOP", "NOP"),
+    ];
+    let people = BTreeMap::from([("AAA".to_owned(), 3.0), ("TER".to_owned(), 1.0)]);
+    let got = cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &wpp, &people).unwrap();
+    assert_eq!(got["AAA"].totals[0][4], 750);
+    assert_eq!(got["TER"].totals[0][4], 250);
+    assert_eq!(got["TER"].totals[1][0], 250);
+    assert_eq!(got["ATC"].totals, [[0; BANDS]; 2]);
+    assert_eq!(
+        (got["AAA"].via.as_deref(), got["TER"].via.as_deref()),
+        (None, Some("AAA"))
+    );
+    // No one with people on BBB's rows: BBB keeps them all; NOP has neither rows nor people.
+    assert_eq!(got["BBB"].totals, [[400; BANDS]; 2]);
+    assert_eq!(
+        (got["NOP"].totals, got["NOP"].via.clone()),
+        ([[0; BANDS]; 2], None)
+    );
+    let mut people = people;
+    people.insert("NOP".into(), 5.0);
+    let err = cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &wpp, &people).unwrap_err();
+    assert!(err.contains("NOP"), "{err}");
+}
+
 #[test]
 fn a_country_matches_rounded_wpp_by_sex_and_band() {
     let (wic, wpp) = sources();
-    let c = cohorts::country(&["AAA".into()], &wic, &wpp, || panic!("no donor")).unwrap();
+    let c = cohorts::country(&["AAA".into()], &wic, &totals(&wpp, "AAA"), || {
+        panic!("no donor")
+    })
+    .unwrap();
     assert_eq!(c.donor, None);
     for s in 0..2 {
         for a in 0..BANDS {
@@ -58,21 +100,21 @@ fn a_country_matches_rounded_wpp_by_sex_and_band() {
 #[test]
 fn a_country_outside_the_reconstruction_takes_its_donors_structure() {
     let (wic, wpp) = sources();
-    let c = cohorts::country(&["BBB".into()], &wic, &wpp, || Ok("AAA".into())).unwrap();
+    let bbb = totals(&wpp, "BBB");
+    let c = cohorts::country(&["BBB".into()], &wic, &bbb, || Ok("AAA".into())).unwrap();
     assert_eq!(c.donor.as_deref(), Some("AAA"));
     assert_eq!(c.counts[0][5], [0, 0, 100, 300]);
     assert_eq!(c.counts[0][20], [100, 100, 100, 100]);
-    let err = cohorts::country(&["BBB".into()], &wic, &wpp, || Ok("ZZZ".into())).unwrap_err();
+    let err = cohorts::country(&["BBB".into()], &wic, &bbb, || Ok("ZZZ".into())).unwrap_err();
     assert!(err.contains("ZZZ"), "{err}");
-    let err = cohorts::country(&["BBB".into()], &wic, &wpp, || Err("no donor".into()));
+    let err = cohorts::country(&["BBB".into()], &wic, &bbb, || Err("no donor".into()));
     assert_eq!(err.unwrap_err(), "no donor");
-    assert!(cohorts::country(&["CCC".into()], &wic, &wpp, || Ok("AAA".into())).is_err());
 }
 
 #[test]
 fn provinces_split_each_country_cell_exactly() {
     let (wic, wpp) = sources();
-    let a = cohorts::country(&["AAA".into()], &wic, &wpp, || panic!()).unwrap();
+    let a = cohorts::country(&["AAA".into()], &wic, &totals(&wpp, "AAA"), || panic!()).unwrap();
     let by_country = BTreeMap::from([("AAA".to_owned(), a.clone())]);
     let country = vec!["AAA".to_owned(), "AAA".to_owned()];
     // Province 0 has all the tertiary persons and a quarter of the rest.
@@ -94,6 +136,10 @@ fn provinces_split_each_country_cell_exactly() {
     assert_eq!((out[0][0][5][3], out[1][0][5][3]), (0, 750));
     assert_eq!((out[0][0][5][2], out[1][0][5][2]), (63, 187));
     assert!(cohorts::provinces(&["BBB".into()], &pops[..1], &by_country).is_err());
+    // A country with no persons in its provinces splits evenly.
+    let out = cohorts::provinces(&country, &[[0.0; 3]; 2], &by_country).unwrap();
+    assert_eq!((out[0][0][0][0], out[1][0][0][0]), (500, 500));
+    assert_eq!((out[0][0][5][3], out[1][0][5][3]), (375, 375));
 }
 
 #[test]
@@ -155,6 +201,15 @@ fn wpp_population_by_band_in_persons() {
         .chain(wpp_rows("AFG", 2000, [3].into_iter()))
         .collect::<Vec<_>>();
     assert!(read_population(&gz(dir.path(), POPULATION, &odd)).is_err());
+    for bad in ["nan", "-1.0", "inf"] {
+        let mut rows = [header.to_owned()]
+            .into_iter()
+            .chain(wpp_rows("AFG", 2000, (0..=100).step_by(5)))
+            .collect::<Vec<_>>();
+        rows[4] = format!("1,4,,AFG,2000,15,15,1.5,{bad}");
+        let err = read_population(&gz(dir.path(), POPULATION, &rows)).unwrap_err();
+        assert!(err.contains("AFG age 15"), "{bad}: {err}");
+    }
 }
 
 fn wic(dir: &Path, rows: &[&str]) -> PathBuf {
