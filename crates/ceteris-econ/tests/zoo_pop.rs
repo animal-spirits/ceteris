@@ -27,14 +27,30 @@ use ceteris_econ::pop::{Brass, Cohorts, Demography, Fertility, N_AGE, N_EDU};
 const DAUGHTERS: f64 = 100.0 / 205.0;
 const MU: f64 = 28.0;
 const STEP: f64 = 0.1;
-const MAX_AGE: f64 = 5.0 * N_AGE as f64;
+/// The grid's end: survival there is below 1e-9, so the open band 100+ is complete.
+const MAX_AGE: f64 = 150.0;
 
 fn survival(x: f64) -> f64 {
     libm::exp(-libm::pow(x / 70.0, 4.0))
 }
 
+/// Band of age `x`, the open band from 100.
+fn band(x: f64) -> usize {
+    ((x / 5.0) as usize).min(N_AGE - 1)
+}
+
+/// Life expectancy at 100 of the closed form.
+fn e100() -> f64 {
+    let start = 5.0 * (N_AGE - 1) as f64;
+    grid()
+        .filter(|&x| x > start)
+        .map(|x| survival(x) * STEP)
+        .sum::<f64>()
+        / survival(start)
+}
+
 fn demography(tfr: f64) -> Demography {
-    let mut std_l = [[1.0; N_AGE + 1]; 2];
+    let mut std_l = [[1.0; N_AGE]; 2];
     for row in &mut std_l {
         for (a, v) in row.iter_mut().enumerate() {
             *v = survival(5.0 * a as f64);
@@ -43,6 +59,7 @@ fn demography(tfr: f64) -> Demography {
     Demography {
         mortality: Some(Brass {
             std_l,
+            e100: [e100(); 2],
             alpha: [0.0; N_EDU],
             beta: 1.0,
         }),
@@ -133,7 +150,7 @@ fn z35_lotka_stable_population() {
     let w: Vec<f64> = (0..N_AGE)
         .map(|a| {
             grid()
-                .filter(|&x| (x / 5.0) as usize == a)
+                .filter(|&x| band(x) == a)
                 .map(|x| libm::exp(-r * x) * survival(x) * STEP)
                 .sum()
         })
@@ -174,14 +191,14 @@ fn z36_population_momentum() {
     let band_mass: Vec<f64> = (0..N_AGE)
         .map(|a| {
             grid()
-                .filter(|&x| (x / 5.0) as usize == a)
+                .filter(|&x| band(x) == a)
                 .map(|x| libm::exp(-r0 * x) * survival(x) * STEP)
                 .sum()
         })
         .collect();
     let n0_v: f64 = grid()
         .map(|x| {
-            let a = (x / 5.0) as usize;
+            let a = band(x);
             at_switch[a] * libm::exp(-r0 * x) * survival(x) / band_mass[a] * v(x) * STEP
         })
         .sum();

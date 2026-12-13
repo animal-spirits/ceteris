@@ -3,8 +3,8 @@
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Five-year age bands 0-4 .. 95-99 plus 100 and over.
-pub const N_AGE: usize = 22;
+/// Five-year age bands 0-4 .. 95-99 plus 100 and over (ADR 0722).
+pub const N_AGE: usize = 21;
 pub const N_SEX: usize = 2;
 /// None or in school, below secondary, secondary, tertiary.
 pub const N_EDU: usize = 4;
@@ -157,10 +157,13 @@ fn hamilton<const K: usize>(exact: &[f64; K], cap: &[u64; K]) -> [u64; K] {
 
 /// Brass relational life table: `logit(1 - l_x) = alpha_e + beta * logit(1 - l_x^std)`
 /// (`specs/pop/SPEC.md`, Mortality). `std_l[s][a]` is survivorship to the start of band `a`
-/// (`std_l[s][0] = 1`; the last entry closes the open band and must be positive).
+/// (`std_l[s][0] = 1`, every entry positive); the open band dies at the rate `1 / e100[s]` a
+/// year (ADR 0723).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Brass {
-    pub std_l: [[f64; N_AGE + 1]; N_SEX],
+    pub std_l: [[f64; N_AGE]; N_SEX],
+    /// Life expectancy at 100, years, by sex: closes the open band.
+    pub e100: [f64; N_SEX],
     /// Level by education.
     pub alpha: [f64; N_EDU],
     pub beta: f64,
@@ -176,9 +179,12 @@ impl Brass {
         1.0 / (1.0 + libm::exp(y))
     }
 
-    /// Probability of dying in one month for a person in band `a`, from band survival
-    /// `l_{a+1} / l_a` spread over 60 months.
+    /// Probability of dying in one month for a person in band `a`: from band survival
+    /// `l_{a+1} / l_a` spread over 60 months, in the open band `1 - exp(-1 / (12 e100))`.
     pub fn monthly_q(&self, a: usize, s: usize, e: usize) -> f64 {
+        if a == N_AGE - 1 {
+            return 1.0 - libm::exp(-1.0 / (12.0 * self.e100[s]));
+        }
         let ratio = self.transformed(s, e, a + 1) / self.transformed(s, e, a);
         1.0 - libm::pow(ratio.clamp(0.0, 1.0), 1.0 / 60.0)
     }
@@ -224,9 +230,10 @@ impl CauseGroups {
         })
     }
 
-    pub fn brass(&self, std_l: [[f64; N_AGE + 1]; N_SEX], beta: f64) -> Brass {
+    pub fn brass(&self, std_l: [[f64; N_AGE]; N_SEX], e100: [f64; N_SEX], beta: f64) -> Brass {
         Brass {
             std_l,
+            e100,
             alpha: self.alpha(),
             beta,
         }
@@ -493,6 +500,7 @@ impl Demography {
         e.u8(u8::from(self.mortality.is_some()));
         if let Some(b) = &self.mortality {
             e.f64s(&b.std_l.concat());
+            e.f64s(&b.e100);
             e.f64s(&b.alpha);
             e.f64(b.beta);
         }
@@ -531,11 +539,13 @@ impl Demography {
         let np = cohorts.n_provinces();
         let mut demography = Demography::default();
         if take_flag(d)? {
-            let std_l = take(d, N_SEX * (N_AGE + 1))?;
+            let std_l = take(d, N_SEX * N_AGE)?;
+            let e100 = take(d, N_SEX)?;
             let alpha = take(d, N_EDU)?;
             let beta = d.f64()?;
             demography.mortality = Some(Brass {
-                std_l: std::array::from_fn(|s| std::array::from_fn(|a| std_l[s * (N_AGE + 1) + a])),
+                std_l: std::array::from_fn(|s| std::array::from_fn(|a| std_l[s * N_AGE + a])),
+                e100: std::array::from_fn(|s| e100[s]),
                 alpha: std::array::from_fn(|e| alpha[e]),
                 beta,
             });
@@ -593,7 +603,7 @@ fn take_flag(d: &mut Decoder) -> Result<bool, DecodeError> {
 /// A populated toy demography with all three mechanisms on, for tests of the wiring and the
 /// tick-cost bench (`benches/pop.rs`); never a calibration input.
 pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
-    let mut std_l = [[1.0; N_AGE + 1]; N_SEX];
+    let mut std_l = [[1.0; N_AGE]; N_SEX];
     for row in &mut std_l {
         for (a, v) in row.iter_mut().enumerate() {
             *v = libm::exp(-0.004 * a as f64 * a as f64 / 4.0).max(1e-6);
@@ -612,6 +622,7 @@ pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
     let demography = Demography {
         mortality: Some(Brass {
             std_l,
+            e100: [2.0; N_SEX],
             alpha: [0.0; N_EDU],
             beta: 1.0,
         }),
@@ -667,7 +678,7 @@ mod tests {
         g.communicable = alpha.map(|x| x * 0.5);
         g.non_communicable = alpha.map(|x| x * 0.25);
         g.injuries = alpha.map(|x| x * 0.25);
-        let split = g.brass(base.std_l, base.beta);
+        let split = g.brass(base.std_l, base.e100, base.beta);
         for e in 0..N_EDU {
             assert!((split.alpha[e] - level.alpha[e]).abs() < 1e-15);
             for a in 0..N_AGE {
@@ -678,7 +689,11 @@ mod tests {
             }
         }
         g.hazards = [0.2; N_EDU];
-        assert!(g.brass(base.std_l, base.beta).monthly_q(10, 0, 0) > split.monthly_q(10, 0, 0));
+        assert!(
+            g.brass(base.std_l, base.e100, base.beta)
+                .monthly_q(10, 0, 0)
+                > split.monthly_q(10, 0, 0)
+        );
     }
 
     #[test]
@@ -933,8 +948,8 @@ mod tests {
     }
 
     /// Gompertz-like survivorship, enough to exercise the transform.
-    fn std_l() -> [[f64; N_AGE + 1]; N_SEX] {
-        let mut l = [[1.0; N_AGE + 1]; N_SEX];
+    fn std_l() -> [[f64; N_AGE]; N_SEX] {
+        let mut l = [[1.0; N_AGE]; N_SEX];
         for (s, row) in l.iter_mut().enumerate() {
             for (a, v) in row.iter_mut().enumerate() {
                 let x = 5.0 * a as f64;
@@ -950,6 +965,7 @@ mod tests {
     fn brass(alpha: f64) -> Brass {
         Brass {
             std_l: std_l(),
+            e100: [1.8, 2.2],
             alpha: [alpha; N_EDU],
             beta: 1.0,
         }
@@ -958,12 +974,30 @@ mod tests {
     #[test]
     fn brass_identity_reproduces_the_standard() {
         let b = brass(0.0);
-        for a in 0..N_AGE {
+        for a in 0..N_AGE - 1 {
             let want = 1.0 - libm::pow(b.std_l[0][a + 1] / b.std_l[0][a], 1.0 / 60.0);
             assert!((b.monthly_q(a, 0, 0) - want).abs() < 1e-12, "band {a}");
         }
         assert!(brass(0.5).monthly_q(10, 0, 0) > b.monthly_q(10, 0, 0));
         assert!(brass(-0.5).monthly_q(10, 0, 0) < b.monthly_q(10, 0, 0));
+    }
+
+    /// The open band dies at 1 / e100 a year whatever alpha (ADR 0723): over a year its monthly
+    /// risk compounds to 1 - exp(-1 / e100).
+    #[test]
+    fn the_open_band_dies_at_one_over_e100() {
+        let open = N_AGE - 1;
+        for alpha in [-0.5, 0.0, 0.5] {
+            let b = brass(alpha);
+            for s in 0..N_SEX {
+                let year = 1.0 - libm::pow(1.0 - b.monthly_q(open, s, 0), 12.0);
+                let want = 1.0 - libm::exp(-1.0 / b.e100[s]);
+                assert!(
+                    (year - want).abs() < 1e-12,
+                    "sex {s}: {year} against {want}"
+                );
+            }
+        }
     }
 
     #[test]
