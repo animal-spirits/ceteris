@@ -45,7 +45,7 @@ rate is counted once.
 the country's pipelines of class a, in index order. O0_j is the stand-in order.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0688
 
 ### D2. What sets the country total?
 
@@ -68,7 +68,7 @@ parameter. Known limit: K0 = I / delta is a zero-growth steady state, so in a gr
 capital over output settles below its 2000 value. The rule's first measurement reports it.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0689
 
 ### D3. What is the user-cost elasticity sigma?
 
@@ -87,7 +87,7 @@ only reach the lower edge of the 0.1% depth at 0.25. The consumption rule and a 
 are the other two channels #1188 names, and the elasticity is not raised to cover them.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0690
 
 ### D4. What return does a cell earn?
 
@@ -107,7 +107,7 @@ goods, which smoothing absorbs. The return is gross of depreciation because the 
 includes delta. A cell with no capital takes z = 1. C reads no run outcome.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0691
 
 ### D5. How are returns and output expected?
 
@@ -124,7 +124,7 @@ quarter's noise. The borrowed gain is recorded as a borrowed value. The expected
 inflation in the user cost is the area's expected inflation.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0692
 
 ### D6. What is the reference of the logit?
 
@@ -141,7 +141,7 @@ data state. The country total m is live from switch-on: kbar0 and V0 exist at th
 The four quarters are fixed here, before any run.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0693
 
 ### D7. When is the order refreshed?
 
@@ -163,7 +163,7 @@ sums, expectations, references) is a tagged part of the capital section of the s
 when the rule is off, so a snapshot without it is unchanged.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0694
 
 ### D8. How is P11 calibrated?
 
@@ -189,7 +189,7 @@ is fixed here, before any run: 0.329 to 0.529, the mean plus or minus 0.1, which
 standard errors of his cross-country mean.
 
 Decision: C, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0695
 
 ### D9. Does the rule ship in P5a before banks?
 
@@ -212,12 +212,12 @@ in the code and tracked by an issue:
 6. No entry or exit (ADR 0202 is wired separately, #535).
 7. The add-back uses work put in place, not purchases.
 8. Wurgler's Table 2 is not yet in the pack, so eta_c is 0.429 for every country and beta_c is
-   P11 until it is.
+   P11 until it is (#1329, with the per-country cost of capital of D10).
 9. P11 is 0 until its fit runs (D8), so until then the within-country step is inert and the
-   rule moves only the country totals.
+   rule moves only the country totals (#1328).
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0696
 
 ### D10. What cost of capital does P5a use before the pack has 2000 spreads and leverage?
 
@@ -245,7 +245,7 @@ A waits on the owner-side pack (#949). C drops ADR 0231's spreads and makes a 10
 larger share of k than the data imply.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
-Row: ADR NNNN
+Row: ADR 0697
 
 ## Tests
 
