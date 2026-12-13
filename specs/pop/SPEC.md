@@ -24,14 +24,14 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 
 | Component | Entity | Type | Units | Initialized from |
 |---|---|---|---|---|
-| Cohort count N | cell (p, a, s, e) | `u64` | persons | WIC reconstruction (`wic-reconstruction`) for age, sex and education by country, downscaled to provinces by the econ pack's population shares; UN WPP 2000 for totals; largest-remainder apportionment so totals match WPP exactly |
+| Cohort count N | cell (p, a, s, e) | `u64` | persons | `econ_cohorts` (ADR 0717): WIC reconstruction (`wic-reconstruction`) 2000 by country, sex, band and level, subregion shares where it has no country; scaled to UN WPP 2000 by country, sex and band, then to provinces by the econ pops' education shares, largest remainder so totals match WPP exactly |
 | Age residue | cell | `u8` | persons (0..4) carried | zero; the remainder of `(N_c + r_c) / 5` at the last yearly ageing step (see Equations, ageing) |
-| Brass level alpha | (country, education) | `f64` | logit units | WCDE life tables, one level per education group; per province offset zero |
-| Brass slope beta | country | `f64` | | WCDE life tables |
-| Fertility quantum TFR | (province, education) | `f64` | births per woman | ADR 0033/0032 schedule, WPP 2000 |
-| Fertility tempo mean age mu | (province, education) | `f64` | years | WPP mean age at childbearing 2000 |
-| Progression ratio rho_e | (country, sex, cohort band 15..34) | `f64` | share | WCDE schedules |
-| Headship rate h | (country, age band, sex, education) | `f64` | households per person | census and UN household data, WCDE for education |
+| Brass level alpha | (country, education) | `f64` | logit units | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, and per education the level giving e15 gaps of 0, 1, 3, 5 years with the population-weighted e15 equal to WPP's; bands 0 to 2 use the national level; per province offset zero |
+| Brass slope beta | country | `f64` | | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, both sexes, ages 5 to 85 |
+| Fertility quantum TFR | (province, education) | `f64` | births per woman | `econ_fertility` (ADR 0719): WPP 2000 TFR times education ratios, scaled to WPP over women 15 to 49; the country's value |
+| Fertility tempo mean age mu | (province, education) | `f64` | years | `econ_fertility` (ADR 0719): WPP 2000 mean age at childbearing with education offsets, recentred; the country's value |
+| Progression ratio rho_e | (country, sex, cohort band 15..34) | `f64` | share | `econ_progression` (ADR 0720): the WIC reconstruction's 1995 to 2000 cohort shares, survival by education removed |
+| Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 over WPP population; one value across education (marked shortcut) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
 | Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | UNAIDS, MAP, WHO TB (ADR 0182) |
 | Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
@@ -39,6 +39,20 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |
 | Admission account (Branch D2) | country | `u64` | persons this year | UN DESA stocks 2000-2005 |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | UN DESA bilateral stocks |
+
+## Pack tables (ADRs 0716 to 0721)
+
+Built owner-side from the fetch cache (`un-wpp`, `wic-reconstruction`, `un-dyb`); the CI pack
+fixture carries the same tables. A missing column in a source fails the build.
+
+| Table | Key | Content |
+|---|---|---|
+| `econ_cohorts.arrow` | province, band 0..21, sex, education 0..3 | persons `u64`; bands 0 to 2 all at education 0 |
+| `econ_mortality_standard.arrow` | sex, band 0..22 (band edges) | l_std, radix 1, WPP 2024 World 2000 |
+| `econ_mortality.arrow` | country | beta, national alpha, alpha by education 0..3, fit residual |
+| `econ_fertility.arrow` | country, education | TFR (births per woman), mu (years); notes mark the tertiary ratio and the offsets as estimates |
+| `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3; clamped count in the build log |
+| `econ_headship.arrow` | country, band, sex | h (households per person), census year, fallback flag |
 
 Derived, not stored: working-age population, labour force (age-band participation), households,
 effective labour supply per province and skill (feeds econ's L^s).
