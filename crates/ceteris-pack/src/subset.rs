@@ -23,11 +23,12 @@ use crate::table::{self, hex};
 const NONE: u32 = u32::MAX;
 
 /// Tables copied unchanged.
-const COPIED: [&str; 4] = [
+const COPIED: [&str; 5] = [
     "econ_goods.arrow",
     "sea_zones.arrow",
     "chokepoints.arrow",
     "econ_supply_shocks.arrow",
+    crate::econ::mortality::TABLE,
 ];
 
 /// Every table a subset of an uncalibrated pack holds.
@@ -47,11 +48,12 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 4] = [
+const OTHER_TABLES: [&str; 5] = [
     "gateways.arrow",
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
     crate::econ::currencies::TABLE,
+    crate::econ::mortality::TABLE,
 ];
 
 /// How a column of an aggregated group (the dropped countries) is combined.

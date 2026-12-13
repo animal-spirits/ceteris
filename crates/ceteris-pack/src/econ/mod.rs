@@ -10,6 +10,7 @@ pub mod gateways;
 pub mod goods;
 pub mod icio;
 pub mod leave_out;
+pub mod mortality;
 pub mod people;
 pub mod price_level;
 pub mod ras;

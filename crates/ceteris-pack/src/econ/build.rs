@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    currencies, drift, factors, foreign, goods, icio, people, price_level, shocks, tariffs,
-    transfers,
+    currencies, drift, factors, foreign, goods, icio, mortality, people, price_level, shocks,
+    tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -30,11 +30,12 @@ use crate::read::natural_earth::read_codes;
 use crate::read::people::{load_observed, parts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
+use crate::read::wpp::{LIFE_TABLE, read_life_tables};
 use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 10] = [
+pub const TABLES: [&str; 11] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -45,6 +46,7 @@ pub const TABLES: [&str; 10] = [
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
     currencies::TABLE,
+    mortality::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -489,8 +491,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         home_shares_t,
         shocks_t,
         currencies_t,
+        mortality_t,
     ] = TABLES;
     let supply_shocks = shocks::shocks(cache)?;
+    let life_tables = read_life_tables(&cache.join(LIFE_TABLE))?;
+    let standard = mortality::standard(&life_tables)?;
     let tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
@@ -514,6 +519,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             currencies_t,
             currencies::columns(&codes, &currencies::parse(currencies::CONFIG)?)?,
         )?,
+        write(out, mortality_t, mortality::columns(standard))?,
     ];
     Ok(BuildReport {
         tables,
@@ -527,6 +533,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             transfers::report(&imbalances, &codes, &pack_gdp),
             drift::report(&drifts, &codes),
             shocks::report(&supply_shocks),
+            mortality::report(standard),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
