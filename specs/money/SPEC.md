@@ -228,7 +228,8 @@ oracle, not a system: no ID, no RNG, never in a run's hash.
 | Gali | that household at zero assets, `C = Y`, NKPC `pi_t = kappa Y_t + beta pi_(t+1)`, Taylor rule `i_t = phi_pi pi_t + phi_y Y_t + v_t`, Fisher `1 + r_t = exp(i_(t-1) - pi_t)`, AR(1) `v`: `Y_t = -(1 - beta rho) Lambda v_t`, `pi_t = -kappa Lambda v_t`, `Lambda = 1 / ((1 - beta rho)(sigma (1 - rho) + phi_y) + kappa (phi_pi - rho))`, `sigma = 1/eis` (Gali 2015, ch. 3), first 40 periods at `T = 300` | max abs 1e-8 |
 
   Per-state calibration (income process, P35, fiscal rule, openness from initial data) and
-  the matched-MPC comparison of gate item 3 wait on the P5a consumption rule (m, lambda).
+  the matched-MPC comparison of gate item 3 wait on the calibrated P5a consumption rule
+  (`a1`, `lambda`; RFC 0480, #1346), whose iMPC targets are fixed in ADR 0707.
 
 ## System order
 
@@ -293,7 +294,7 @@ none changes after seeing results without an RFC (development laws).
 |---|---|---|---|
 | P35 | Taylor-rule coefficients; intercept is the 2000 initial r* | Inflation above 1, output positive | literature, calibrated |
 | P45 | Expectation gain by regime class (ADR 0485): g_f for floats, Cagan (1956) for class 5 | 0.004 to 0.65 per month, start 0.006 | data (g_f, ADR 0486), literature |
-| P37 | Consumption propensity m, wealth correction lambda, target wealth ratio | spec/17 | calibrated to intertemporal MPCs |
+| P37 | Consumption rule: impact propensity a1, wealth correction lambda, expected-income speed g, target balance ratio w* | spec/17 | a1, lambda calibrated to intertemporal MPCs; g literature; w* data |
 | P10 | Depreciation by asset class (range widened to 1 to 35%, ADR 0204) | PWT rates | data |
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
