@@ -86,29 +86,56 @@ impl CentralBank {
 }
 
 /// Policy rates of all banks for one tick. `pressure[i]` is bank i's currency outflow as a share of
-/// its short-term external debt, which raises a defended peg's rate above the anchor's. Anchors
-/// are resolved on their own rate, which must be a floating or peg bank, never a follower.
+/// its short-term external debt, which raises a defended peg's rate above the anchor's. A peg or
+/// follower takes its anchor's rate, whatever the anchor's regime, so a chain of pegs and
+/// followers reaches its floating root; a bank on a chain with no floating root (a cycle) gets 0.
 pub fn policy_rates(
     banks: &[CentralBank],
     pi: &[f64],
     y_gap: &[f64],
     pressure: &[f64],
 ) -> Vec<f64> {
-    let own = |i: usize| match banks[i].regime {
-        Regime::Float(rule) => Some(rule.rate(pi[i], y_gap[i])),
-        _ => None,
-    };
-    (0..banks.len())
+    let mut rate: Vec<Option<f64>> = (0..banks.len())
         .map(|i| match banks[i].regime {
-            Regime::Float(rule) => rule.rate(pi[i], y_gap[i]),
-            Regime::HardPeg {
-                anchor,
-                defence_premium,
-                ..
-            } => own(anchor).unwrap_or(0.0) + defence_premium * pressure[i],
-            Regime::Follower { anchor } => own(anchor).unwrap_or(0.0),
+            Regime::Float(rule) => Some(rule.rate(pi[i], y_gap[i])),
+            _ => None,
         })
-        .collect()
+        .collect();
+    for _ in 0..banks.len() {
+        let mut resolved = false;
+        for i in 0..banks.len() {
+            if rate[i].is_some() {
+                continue;
+            }
+            rate[i] = match banks[i].regime {
+                Regime::HardPeg {
+                    anchor,
+                    defence_premium,
+                    ..
+                } => rate[anchor].map(|r| r + defence_premium * pressure[i]),
+                Regime::Follower { anchor } => rate[anchor],
+                Regime::Float(_) => unreachable!("floats are set"),
+            };
+            resolved |= rate[i].is_some();
+        }
+        if !resolved {
+            break;
+        }
+    }
+    rate.into_iter().map(|r| r.unwrap_or(0.0)).collect()
+}
+
+/// The floating bank at the root of bank `i`'s chain of pegs and followers, `i` itself when it
+/// floats or the chain has no floating root.
+fn root(banks: &[CentralBank], i: usize) -> usize {
+    let mut r = i;
+    for _ in 0..banks.len() {
+        match banks[r].regime {
+            Regime::Float(_) => return r,
+            Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => r = anchor,
+        }
+    }
+    i
 }
 
 /// Per-country policy state of system 230: one bank per country and the rate it set last month.
@@ -310,12 +337,8 @@ impl Policy {
                 Regime::Float(rule) => rule.lower_bound,
                 _ => f64::NEG_INFINITY,
             };
-            for (c, (rate, bank)) in self.rates.iter_mut().zip(&self.banks).enumerate() {
-                let source = match bank.regime {
-                    Regime::Float(_) => c,
-                    Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => anchor,
-                };
-                if source == shock.country {
+            for (c, rate) in self.rates.iter_mut().enumerate() {
+                if root(&self.banks, c) == shock.country {
                     *rate = (*rate + term).max(floor);
                 }
             }
@@ -568,6 +591,55 @@ mod tests {
         );
         assert_eq!(i[0], i[1]);
         assert_eq!(i[0], i[2]);
+    }
+
+    /// A follower of a peg takes the peg's rate and a follower of a follower the root's; a
+    /// chain with no floating root gets 0 (#1305).
+    #[test]
+    fn chains_of_pegs_and_followers_reach_their_floating_root() {
+        let bank = |regime| CentralBank {
+            regime,
+            short_term_external_debt: 1.0,
+        };
+        let banks = [
+            bank(Regime::Float(rule())),
+            bank(Regime::HardPeg {
+                anchor: 0,
+                fallback: rule(),
+                defence_premium: 0.5,
+            }),
+            bank(Regime::Follower { anchor: 1 }),
+            bank(Regime::Follower { anchor: 2 }),
+            bank(Regime::Follower { anchor: 5 }),
+            bank(Regime::Follower { anchor: 4 }),
+        ];
+        let i = policy_rates(
+            &banks,
+            &[0.03; 6],
+            &[0.01; 6],
+            &[0.0, 0.1, 0.0, 0.0, 0.0, 0.0],
+        );
+        assert!(i[0] > 0.0);
+        assert_eq!(i[1], i[0] + 0.05);
+        assert_eq!(i[2], i[1]);
+        assert_eq!(i[3], i[1]);
+        assert_eq!((i[4], i[5]), (0.0, 0.0));
+    }
+
+    /// A shock to a floating bank reaches every bank on its chains, not only its direct
+    /// followers (#1305).
+    #[test]
+    fn a_rate_shock_reaches_followers_of_followers() {
+        let mut p = Policy::floating(3, rule());
+        p.banks[1].regime = Regime::Follower { anchor: 0 };
+        p.banks[2].regime = Regime::Follower { anchor: 1 };
+        let (level, jobs) = (vec![1.0; 3], vec![1.0; 3]);
+        p.step(&level, &jobs);
+        p.shock(0, 0.01);
+        p.step(&level, &jobs);
+        assert!(p.rates[0] > rule().rate(0.0, 0.0));
+        assert_eq!(p.rates[1], p.rates[0]);
+        assert_eq!(p.rates[2], p.rates[0]);
     }
 
     /// Countries 0 and 2 float, 1 follows 0. A shock to 0 adds P209 at the first step after the

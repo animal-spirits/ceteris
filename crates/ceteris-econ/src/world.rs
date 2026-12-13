@@ -2321,9 +2321,10 @@ impl EconWorld {
     /// Country `country` enters the currency of country `host` at this tick boundary (RFC
     /// 0472, ADRs 0673 to 0676): its accounts convert onto the host's currency U
     /// ([`crate::currency::Currencies::enter`]); its central bank leaves policy and follows U's
-    /// bank, or the bank U's bank follows. Its old regime passes to its heir, the next bank of X
-    /// if X carries on and U's bank if X retires, when the heir anchored on it; every other bank
-    /// that pegged to or followed it re-points to the heir. The last index of U, and of the
+    /// bank, or the root of U's bank's follower chain. Its old regime and neutral-rate filter pass
+    /// to its heir, the next bank of X if X carries on and U's bank if X retires, when the heir
+    /// anchored on it; every other bank that pegged to or followed it re-points to the heir. The
+    /// last index of U, and of the
     /// entrant's old currency X if it carries on, and U's money anchor I0 and M0 are re-taken
     /// at the current prices on the new membership. Needs the currency layer; the caller
     /// checks the countries ([`crate::edit`]).
@@ -2346,16 +2347,19 @@ impl EconWorld {
             cur.bank[x] as usize
         };
         if let Some(policy) = &mut self.monetary {
+            let inherits = matches!(
+                policy.banks[heir].regime,
+                Regime::Follower { anchor } | Regime::HardPeg { anchor, .. } if anchor == country
+            );
+            if inherits && !policy.hlw.is_empty() {
+                policy.hlw.swap(country, heir);
+            }
             let banks = &mut policy.banks;
             let prior = banks[country].regime;
             for (k, b) in banks.iter_mut().enumerate() {
                 b.regime = match b.regime {
                     _ if k == country => continue,
-                    Regime::Follower { anchor } | Regime::HardPeg { anchor, .. }
-                        if anchor == country && k == heir =>
-                    {
-                        prior
-                    }
+                    _ if k == heir && inherits => prior,
                     Regime::Follower { anchor } if anchor == country => {
                         Regime::Follower { anchor: heir }
                     }
@@ -6214,9 +6218,10 @@ mod tests {
         w.with_monetary(crate::monetary::Policy::floating(nc, rule))
     }
 
-    /// The entrant's old regime passes to its heir, and the banks that anchored on it re-point
-    /// to the heir, so none is left following a follower (#1304 review): C1's bank passes from
-    /// country 1 to country 2, which floats as 1 did, and C2's peg on 1 moves to 2.
+    /// The entrant's old regime and neutral-rate filter pass to its heir, and the banks that
+    /// anchored on it re-point to the heir, so none is left following a follower (#1304 and
+    /// #1307 reviews): C1's bank passes from country 1 to country 2, which floats as 1 did with
+    /// 1's filter, and C2's peg on 1 moves to 2.
     #[test]
     fn union_entry_passes_the_regime_to_the_heir() {
         use crate::monetary::{Regime, policy_rates};
@@ -6233,7 +6238,11 @@ mod tests {
         let banks = &mut w.monetary.as_mut().unwrap().banks;
         banks[2].regime = Regime::Follower { anchor: 1 };
         banks[3].regime = peg;
+        let mut w = hlw_world(w);
+        let filters = w.monetary.as_ref().unwrap().hlw.clone();
         w.enter_union(1, 0);
+        let hlw = &w.monetary.as_ref().unwrap().hlw;
+        assert_eq!((&hlw[1], &hlw[2]), (&filters[2], &filters[1]));
         let banks = &w.monetary.as_ref().unwrap().banks;
         assert_eq!(banks[1].regime, Regime::Follower { anchor: 0 });
         assert_eq!(banks[2].regime, prior);
