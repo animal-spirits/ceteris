@@ -102,5 +102,5 @@ Row: ADR 0724
 
 - Ageing: band 19 feeds band 20, band 20 keeps its persons apart from deaths.
 - The open band's monthly risk is 1 - exp(-1 / (12 e100)) and its yearly deaths in a stationary
-  open band match l_100 / e_100.
+  open band match l_100 (corrected by RFC 0486; the text read l_100 / e_100).
 - Snapshot round trip with the new fields.
