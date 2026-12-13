@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    currencies, drift, factors, foreign, goods, icio, people, price_level, shocks, tariffs,
-    transfers,
+    currencies, drift, factors, foreign, goods, icio, monetary, people, price_level, shocks,
+    tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -34,7 +34,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 10] = [
+pub const TABLES: [&str; 11] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -45,6 +45,7 @@ pub const TABLES: [&str; 10] = [
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
     currencies::TABLE,
+    monetary::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -489,8 +490,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         home_shares_t,
         shocks_t,
         currencies_t,
+        monetary_t,
     ] = TABLES;
     let supply_shocks = shocks::shocks(cache)?;
+    let currency_map = currencies::parse(currencies::CONFIG)?;
+    let (monetary_columns, monetary_report) = monetary::build(cache, &codes, &currency_map)?;
     let tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
@@ -512,8 +516,9 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         write(
             out,
             currencies_t,
-            currencies::columns(&codes, &currencies::parse(currencies::CONFIG)?)?,
+            currencies::columns(&codes, &currency_map)?,
         )?,
+        write(out, monetary_t, monetary_columns)?,
     ];
     Ok(BuildReport {
         tables,
@@ -527,6 +532,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             transfers::report(&imbalances, &codes, &pack_gdp),
             drift::report(&drifts, &codes),
             shocks::report(&supply_shocks),
+            monetary_report,
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))

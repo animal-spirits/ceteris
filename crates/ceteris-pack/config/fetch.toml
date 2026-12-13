@@ -4805,3 +4805,17 @@ name = "oecd_stes_revisions_2000q1.csv"
 sha256 = "90bb752f37e8be9c35dbbebf56a631836fc96f22edcdf1a04591aec82306528e"
 bytes = 148024287
 url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES_REVISIONS@DF_STES_REVISIONS,4.0/?startPeriod=2000-Q1&endPeriod=2000-Q1&format=csvfilewithlabels"
+
+[[file]]
+source = "wb-gem"
+name = "GemDataEXTR.zip"
+sha256 = "37f8789808531a51c6d21688fff0b47a7e51407fd0d6d6109d82c919451ed882"
+bytes = 10585824
+url = "https://datacatalogfiles.worldbank.org/ddh-published/0037798/DR0092042/GemDataEXTR.zip"
+
+[[file]]
+source = "ny-fed-hlw"
+name = "Holston_Laubach_Williams_current_estimates.xlsx"
+sha256 = "10bbbcfd2d2462e65bb9c221aa6212ac15a68fddba3b89d8857938d808f95ace"
+bytes = 179230
+url = "https://www.newyorkfed.org/medialibrary/media/research/economists/williams/data/Holston_Laubach_Williams_current_estimates.xlsx"

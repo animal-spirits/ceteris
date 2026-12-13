@@ -5,12 +5,22 @@
 //! dollar and the euro, the mean of the three for every other bank (ADR 0678); the slopes from one
 //! cited estimate per bank, Taylor (1993) where none lies in P35's range (ADR 0679); pi* from the
 //! target in force, 2% without one (ADR 0680). The curated slopes and targets are
-//! `config/policy_rules.toml`. The build refuses a currency the rates do not cover.
+//! `config/policy_rules.toml`. A currency the rates do not cover floats.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array};
+
+use super::currencies::{self, Period};
+use crate::read::gem::{self, GEM};
+use crate::read::hlw::{HLW, Q4_1999, read_hlw};
+use crate::read::wdi::{read_wdi, read_wdi_regions};
+
+/// The WDI download that carries 1999 GDP at market rates (ADR 0677) and the table names that map
+/// wb-gem's economy names to codes.
+pub const WDI_GDP: &str = "wdi_NY.GDP.MKTP.CD.zip";
 
 /// The curated slopes and targets, compiled in so the build and its tests read the same text.
 pub const CONFIG: &str = include_str!("../../config/policy_rules.toml");
@@ -91,18 +101,11 @@ pub struct Derived {
 /// Every currency's regime (ADR 0677, #1316): currencies in descending order of 1999 GDP (ties by
 /// code); a currency is pegged to an anchor already decided as unpegged when their cross rate
 /// passes [`pegged_in`] in 1999 and, where both have 1998, in 1998; among qualifying anchors the
-/// narrowest 1999 range wins, the larger on a tie. A currency with no 1999 rate is refused.
+/// narrowest 1999 range wins, the larger on a tie. A currency without twelve 1999 rates floats
+/// and anchors nothing, as no peg can be derived for it.
 pub fn regimes(data: &BTreeMap<String, Monthly>) -> Result<BTreeMap<String, Derived>, String> {
-    let missing: Vec<&str> = data
-        .iter()
-        .filter(|(_, m)| m.per_usd.len() != MONTHS || year(&m.per_usd, 1999).is_none())
-        .map(|(c, _)| c.as_str())
-        .collect();
-    if !missing.is_empty() {
-        return Err(format!(
-            "no complete 1999 rates against the dollar for {} (ADR 0677)",
-            missing.join(", ")
-        ));
+    if let Some((c, _)) = data.iter().find(|(_, m)| m.per_usd.len() != MONTHS) {
+        return Err(format!("{c}: rates must hold {MONTHS} months"));
     }
     let mut order: Vec<&String> = data.keys().collect();
     order.sort_by(|a, b| {
@@ -114,6 +117,17 @@ pub fn regimes(data: &BTreeMap<String, Monthly>) -> Result<BTreeMap<String, Deri
     let mut out: BTreeMap<String, Derived> = BTreeMap::new();
     let mut unpegged: Vec<&String> = Vec::new();
     for c in order {
+        if year(&data[c].per_usd, 1999).is_none() {
+            let why = "wb-gem has no twelve 1999 rates for its countries: floats, no peg derivable";
+            out.insert(
+                c.clone(),
+                Derived {
+                    regime: Regime::Float,
+                    why: why.into(),
+                },
+            );
+            continue;
+        }
         let mut best: Option<(&String, f64, bool)> = None;
         for &a in &unpegged {
             let cross = cross(&data[c].per_usd, &data[a].per_usd);
@@ -205,6 +219,70 @@ pub fn pegged_in(months: &[f64], december_before: Option<f64>) -> Option<f64> {
         .filter(|w| (w[1] - w[0]).abs() >= UNCHANGED)
         .count();
     (range <= BAND || changes <= 1).then_some(range)
+}
+
+/// Values by (year, month), keyed by country code.
+pub type ByMonth = BTreeMap<String, BTreeMap<(i32, u32), f64>>;
+
+/// The (year, month) of [`Monthly::per_usd`] index `i`.
+fn month(i: usize) -> (i32, u32) {
+    if i == 0 {
+        (1997, 12)
+    } else {
+        (1998 + ((i - 1) / 12) as i32, ((i - 1) % 12 + 1) as u32)
+    }
+}
+
+/// The regime test's inputs for each currency (ADR 0677), from `members`, its countries in pack
+/// order: the rates of its first member with twelve 1999 rates in `per_usd`; the December 1999
+/// inflation of its first member with both Decembers in `cpi`; its 1999 GDP, the sum over members
+/// of `gdp_1999` (a member without one adds nothing). The dollar is one dollar per dollar.
+pub fn monthly(
+    members: &BTreeMap<String, Vec<String>>,
+    per_usd: &ByMonth,
+    cpi: &ByMonth,
+    gdp_1999: &BTreeMap<String, f64>,
+) -> BTreeMap<String, Monthly> {
+    let rates = |code: &str| -> Option<Vec<Option<f64>>> {
+        let s = per_usd.get(code)?;
+        let v: Vec<Option<f64>> = (0..MONTHS).map(|i| s.get(&month(i)).copied()).collect();
+        year(&v, 1999).map(|_| v)
+    };
+    let inflation = |code: &str| {
+        let s = cpi.get(code)?;
+        Some(s.get(&(1999, 12))? / s.get(&(1998, 12))? - 1.0)
+    };
+    members
+        .iter()
+        .map(|(currency, codes)| {
+            let per_usd = if currency == "USD" {
+                vec![Some(1.0); MONTHS]
+            } else {
+                codes
+                    .iter()
+                    .find_map(|c| rates(c))
+                    .unwrap_or_else(|| vec![None; MONTHS])
+            };
+            let m = Monthly {
+                per_usd,
+                inflation_1999: codes.iter().find_map(|c| inflation(c)),
+                gdp_1999: codes.iter().filter_map(|c| gdp_1999.get(c)).sum(),
+            };
+            (currency.clone(), m)
+        })
+        .collect()
+}
+
+/// `series` keyed by country code instead of GEM's economy name, through `code_of` (WDI table
+/// names to codes); names it does not list, such as aggregates, are dropped.
+pub fn by_code(
+    series: BTreeMap<String, BTreeMap<(i32, u32), f64>>,
+    code_of: &BTreeMap<String, String>,
+) -> ByMonth {
+    series
+        .into_iter()
+        .filter_map(|(name, v)| Some((code_of.get(&name)?.clone(), v)))
+        .collect()
 }
 
 /// HLW's one-sided 1999Q4 estimates of one vintage (ADR 0678), annual fractions.
@@ -412,6 +490,69 @@ pub fn columns(
     ])
 }
 
+/// The table's columns for the pack's `codes` from the fetch cache, and a report of the derived
+/// regimes: each currency the countries hold on 2000-01-01, in order of its first country.
+pub fn build(
+    cache: &Path,
+    codes: &[String],
+    map: &BTreeMap<String, Vec<Period>>,
+) -> Result<(Vec<(String, ArrayRef)>, String), String> {
+    let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for code in codes {
+        let currency = map
+            .get(code)
+            .and_then(|p| currencies::in_use(p, currencies::START))
+            .ok_or_else(|| format!("pack country {code} holds no currency on 2000-01-01"))?;
+        if !members.contains_key(currency) {
+            order.push(currency.to_owned());
+        }
+        members
+            .entry(currency.to_owned())
+            .or_default()
+            .push(code.clone());
+    }
+    let wdi = cache.join(WDI_GDP);
+    let (_, code_of) = read_wdi_regions(&wdi)?;
+    let gdp_1999: BTreeMap<String, f64> = read_wdi(&wdi)?
+        .into_iter()
+        .filter_map(|(code, by_year)| Some((code, *by_year.get(&1999)?)))
+        .collect();
+    let path = cache.join(GEM);
+    let per_usd = by_code(gem::read_monthly(&path, gem::EXCHANGE_RATE)?, &code_of);
+    let cpi = by_code(gem::read_monthly(&path, gem::CPI)?, &code_of);
+    let data = monthly(&members, &per_usd, &cpi, &gdp_1999);
+    let derived = regimes(&data)?;
+    let (hlw, vintage) = read_hlw(&cache.join(HLW), Q4_1999)?;
+    let columns = columns(&order, &derived, &hlw, &vintage, &parse(CONFIG)?)?;
+    Ok((columns, report(&order, &derived)))
+}
+
+/// One line per kind of regime: the pegs with their anchors, the freely falling, and the
+/// currencies wb-gem does not cover.
+fn report(order: &[String], derived: &BTreeMap<String, Derived>) -> String {
+    let (mut pegs, mut falling, mut uncovered, mut floats) = (vec![], vec![], vec![], 0);
+    for c in order {
+        let d = &derived[c];
+        match &d.regime {
+            Regime::Peg { anchor } => pegs.push(format!("{c}>{anchor}")),
+            Regime::FreelyFalling => falling.push(c.as_str()),
+            Regime::Float if d.why.starts_with("wb-gem has no") => uncovered.push(c.as_str()),
+            Regime::Float => floats += 1,
+        }
+    }
+    format!(
+        "monetary: {} currencies, {floats} float\n  pegs ({}): {}\n  freely falling ({}): {}\n  no wb-gem 1999 rates, floated ({}): {}",
+        order.len(),
+        pegs.len(),
+        pegs.join(" "),
+        falling.len(),
+        falling.join(" "),
+        uncovered.len(),
+        uncovered.join(" "),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,14 +756,69 @@ mod tests {
     }
 
     #[test]
-    fn a_currency_without_1999_rates_is_refused() {
+    fn a_currency_without_1999_rates_floats_and_anchors_nothing() {
         let mut xxx = series(4.0, &[]);
         xxx[20] = None;
         let data = BTreeMap::from([
+            // Larger than the dollar: it would win the tie as an anchor if it were one.
+            ("XXX".into(), monthly(xxx, 1.0e13, Some(0.02))),
             ("USD".into(), monthly(series(1.0, &[]), 9.0e12, Some(0.027))),
-            ("XXX".into(), monthly(xxx, 1.0e10, Some(0.02))),
+            ("YYY".into(), monthly(series(4.0, &[]), 1.0e10, Some(0.02))),
         ]);
-        assert!(regimes(&data).unwrap_err().contains("XXX"));
+        let r = regimes(&data).unwrap();
+        assert_eq!(r["XXX"].regime, Regime::Float);
+        assert!(
+            r["XXX"].why.contains("no twelve 1999 rates"),
+            "{}",
+            r["XXX"].why
+        );
+        assert_eq!(
+            r["YYY"].regime,
+            Regime::Peg {
+                anchor: "USD".into()
+            }
+        );
+    }
+
+    #[test]
+    fn inputs_take_the_first_covered_member_and_sum_gdp() {
+        let full =
+            |x: f64| -> BTreeMap<(i32, u32), f64> { (0..MONTHS).map(|i| (month(i), x)).collect() };
+        let mut gap = full(7.0);
+        gap.remove(&(1999, 6));
+        let per_usd = BTreeMap::from([
+            ("AAA".to_owned(), gap),
+            ("BBB".to_owned(), full(2.0)),
+            ("CCC".to_owned(), full(3.0)),
+        ]);
+        let cpi = BTreeMap::from([(
+            "CCC".to_owned(),
+            BTreeMap::from([((1998, 12), 100.0), ((1999, 12), 150.0)]),
+        )]);
+        let members = BTreeMap::from([
+            (
+                "EUR".to_owned(),
+                vec!["AAA".into(), "BBB".into(), "CCC".into()],
+            ),
+            ("USD".to_owned(), vec!["USA".into()]),
+            ("ZZZ".to_owned(), vec!["DDD".into()]),
+        ]);
+        let gdp = BTreeMap::from([("AAA".to_owned(), 2.0), ("CCC".to_owned(), 3.0)]);
+        let m = super::monthly(&members, &per_usd, &cpi, &gdp);
+        assert_eq!(
+            m["EUR"].per_usd,
+            vec![Some(2.0); MONTHS],
+            "AAA lacks June 1999"
+        );
+        assert_eq!(m["EUR"].inflation_1999, Some(0.5));
+        assert_eq!(m["EUR"].gdp_1999, 5.0);
+        assert_eq!(m["USD"].per_usd, vec![Some(1.0); MONTHS]);
+        assert_eq!(m["USD"].gdp_1999, 0.0);
+        assert_eq!(m["ZZZ"].per_usd, vec![None; MONTHS]);
+        assert_eq!(
+            (month(1), month(12), month(24)),
+            ((1998, 1), (1998, 12), (1999, 12))
+        );
     }
 
     const HLW: Hlw = Hlw {
@@ -665,8 +861,15 @@ mod tests {
     }
 
     #[test]
-    fn the_config_parses() {
-        parse(CONFIG).unwrap();
+    fn the_config_parses_and_lists_currencies_in_use_at_the_start() {
+        let map = currencies::parse(currencies::CONFIG).unwrap();
+        let in_use: Vec<&str> = map
+            .values()
+            .filter_map(|p| currencies::in_use(p, currencies::START))
+            .collect();
+        for code in parse(CONFIG).unwrap().keys() {
+            assert!(in_use.contains(&code.as_str()), "{code}");
+        }
     }
 
     #[test]

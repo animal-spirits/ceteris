@@ -459,6 +459,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0471 | [System 231 is the exchange-rate rule](0471-system-231-is-the-exchange-rate-rule.md) | accepted | ADR 0669 |
 | 0472 | [Currency-union entries and dollarizations as replay events](0472-currency-union-entries-as-replay-events.md) | accepted | ADR 0670, ADR 0671, ADR 0672, ADR 0673, ADR 0674, ADR 0675, ADR 0676 |
 | 0473 | [Central banks in 2000 from the pack: regimes, r* and P35](0473-central-banks-in-2000-from-the-pack.md) | accepted | ADR 0677, ADR 0678, ADR 0679, ADR 0680, ADR 0681, ADR 0682 |
+| 0474 | [Inputs of the 2000 regimes and targets](0474-inputs-of-the-2000-regimes-and-targets.md) | accepted | ADR 0683, ADR 0684, ADR 0685 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

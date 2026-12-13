@@ -17,3 +17,192 @@
 # An estimate with phi_pi at or below 1, phi_y at or below 0 or smoothing at or above 0.95 is
 # outside P35's range: the build gives the bank Taylor (1993) and records the estimate as the
 # reason.
+#
+# A ceiling (EUR, CHF, MXN) gives the ceiling as pi*; a target published after 2000-01-01 (PEN,
+# IDR) is not in force (ADR 0685). Mohanty and Klau (2004)
+# also fit real exchange-rate change terms, which the model's rule does not have; their long-run
+# inflation and gap responses are read as they stand. Values were read from web-fetch
+# extractions of the papers, not checked by eye against the printed pages.
+
+[bank.USD]
+phi_pi = 1.99
+phi_y = 0.36
+smoothing = 0.88
+estimate_source = "Nikolsko-Rzhevskyy (2008), Monetary policy evaluation in real time, University of Houston WP 2008-01, Table 6, Panel A, column h = 1 (page not shown in the copy read)"
+note = "current-quarter real-time inflation nowcast and lagged gap, 1982:1-2007:1; nearer the current-inflation form than Clarida, Gali and Gertler (2000), whose rule is one quarter ahead"
+
+[bank.GBP]
+pi_star = 2.5
+measure = "RPIX"
+target_source = "HM Treasury, written answer, Hansard 9 March 2000: 2.5 per cent for RPIX since May 1997"
+phi_pi = 1.30
+phi_y = 0.40
+smoothing = 0.89
+estimate_source = "Nikolsko-Rzhevskyy (2008), University of Houston WP 2008-01, Table 6, Panel D, column h = 1"
+note = "Dong (2008) fits the UK too but does not state the interest-rate scale its output response is on, so it is not used"
+
+[bank.CAD]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Bank of Canada, Inflation-control targets extended, 24 February 1998: 1 to 3 per cent to the end of 2001"
+phi_pi = 0.54
+phi_y = 0.77
+smoothing = 0.96
+estimate_source = "Nikolsko-Rzhevskyy (2008), University of Houston WP 2008-01, Table 6, Panel B, column h = 1"
+note = "outside P35's range (phi_pi at or below 1): Taylor (1993); Dong (2008) is not used, its interest-rate scale is unstated"
+
+[bank.EUR]
+pi_star = 2.0
+measure = "HICP"
+target_source = "ECB, press release 1 December 1998: HICP year-on-year below 2%; the ceiling is taken"
+phi_pi = 0.03
+phi_y = 0.76
+smoothing = 0.84
+estimate_source = "Sauer and Sturm (2003), Using Taylor rules to understand ECB monetary policy, CESifo WP 1110, Table 2, p. 12, column 3"
+note = "the only explicitly contemporaneous inflation-and-gap euro-area estimate found; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.JPY]
+phi_pi = 1.457
+phi_y = 0.0746
+smoothing = 0.820
+estimate_source = "Leigh (2004), Monetary policy and the dangers of deflation: lessons from Japan, NBER conference draft, Table 1, p. 13, CPI column"
+note = "four-quarter-ahead inflation, 1979:4-1995:4, smoothing is the sum of two lags; no current-inflation estimate for Japan was found"
+
+[bank.CHF]
+pi_star = 2.0
+measure = "CPI"
+target_source = "SNB monetary policy framework announced December 1999, CPI inflation below 2 percent (IMF Public Information Notice 00/14); the ceiling is taken"
+phi_pi = 1.484
+phi_y = -0.165
+smoothing = 0.936
+estimate_source = "Perruchoud (2009), Swiss Journal of Economics and Statistics 145(2), Table 5, p. 206"
+note = "outside P35's range (phi_y at or below 0): Taylor (1993)"
+
+[bank.NZD]
+pi_star = 1.5
+measure = "CPI"
+target_source = "RBNZ, Policy Targets Agreement, 16 December 1999: 0 to 3 per cent"
+note = "Dong (2008) fits New Zealand but does not state its interest-rate scale: no verified estimate, Taylor (1993)"
+
+[bank.AUD]
+pi_star = 2.5
+measure = "underlying CPI"
+target_source = "RBA, Statement on the conduct of monetary policy, 14 August 1996: 2 to 3 per cent on average over the cycle"
+note = "Dong (2008) fits Australia but does not state its interest-rate scale: no verified estimate, Taylor (1993)"
+
+[bank.SEK]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Sveriges Riksbank, The Riksbank's inflation target: clarification and appraisal, 1999: 2 per cent, tolerance 1 percentage point"
+note = "Berg, Jansson and Vredin (2004) respond to output growth, not a gap: no estimate, Taylor (1993)"
+
+[bank.ILS]
+pi_star = 3.5
+measure = "CPI"
+target_source = "Bank of Israel, Inflation Report 2000 H2: target of 3-4 percent for 2000"
+
+[bank.CZK]
+pi_star = 4.5
+measure = "net inflation"
+target_source = "CNB target of 3.5 to 5.5 per cent for end-2000, set December 1997, as reported by finance.cz, 27 October 1999"
+note = "the CNB pages read confirm the end-2000 target but not its numbers; Mohanty and Klau (2004) give inconsistent Czech values in Tables 5 and B: no estimate"
+
+[bank.PLN]
+pi_star = 6.1
+measure = "CPI"
+target_source = "NBP, Monetary Policy Guidelines for 2000: 5.4% to 6.8%, December 2000 on December 1999"
+phi_pi = 0.68
+phi_y = 2.64
+smoothing = 0.75
+estimate_source = "Mohanty and Klau (2004), Monetary policy rules in emerging market economies, BIS WP 149, Table B, p. 11"
+note = "outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.CLP]
+pi_star = 3.5
+measure = "CPI"
+target_source = "Banco Central de Chile point target of 3.5 percent for 2000, announced September 1999 (Morande and Schmidt-Hebbel, IMF seminar 2000)"
+phi_pi = 1.43
+phi_y = 0.47
+smoothing = 0.32
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+
+[bank.BRL]
+pi_star = 6.0
+measure = "IPCA"
+target_source = "Conselho Monetario Nacional, Resolucao 2615, 30 June 1999: 6% for 2000, tolerance 2 points"
+phi_pi = 0.29
+phi_y = 3.50
+smoothing = 0.72
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.COP]
+pi_star = 10.0
+measure = "CPI"
+target_source = "Banco de la Republica, Board report to Congress, September 1999: the 10% target for 2000"
+
+[bank.MXN]
+pi_star = 10.0
+measure = "CPI"
+target_source = "Banco de Mexico annual inflation target for 2000 not exceeding 10 per cent (CEFP, Camara de Diputados, October 2000); the ceiling is taken"
+phi_pi = 1.10
+phi_y = 1.48
+smoothing = 0.50
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+
+[bank.KRW]
+pi_star = 2.5
+measure = "core CPI"
+target_source = "Bank of Korea target of 2.5 plus or minus 1 per cent for 2000 (Hoffmaister, IMF Staff Papers 48(2), 2001, footnote 2)"
+phi_pi = 1.53
+phi_y = 0.67
+smoothing = 0.57
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+
+[bank.THB]
+phi_pi = 1.33
+phi_y = 0.88
+smoothing = 0.58
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "the Bank of Thailand adopted its target in May 2000"
+
+[bank.PEN]
+phi_pi = 1.36
+phi_y = 1.07
+smoothing = 0.86
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "BCRP's 3.5-4.0% for 2000 was published in its Monetary Program on 27 January 2000, after the start"
+
+[bank.TWD]
+phi_pi = 1.35
+phi_y = 0.76
+smoothing = 0.83
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+
+[bank.INR]
+phi_pi = 0.43
+phi_y = 0.43
+smoothing = 0.70
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "WPI inflation and industrial production; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.PHP]
+phi_pi = 0.71
+phi_y = 0.49
+smoothing = 0.28
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "outside P35's range (phi_pi at or below 1): Taylor (1993); the BSP's first target was for 2002"
+
+[bank.HUF]
+phi_pi = 0.80
+phi_y = 1.40
+smoothing = 0.75
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "outside P35's range (phi_pi at or below 1): Taylor (1993); the MNB adopted its target in June 2001"
+
+[bank.ZAR]
+phi_pi = 4.00
+phi_y = 2.00
+smoothing = 0.98
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "outside P35's range (smoothing at or above 0.95): Taylor (1993); the CPIX target for 2002 was announced 23 February 2000"

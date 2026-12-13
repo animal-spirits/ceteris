@@ -1294,6 +1294,25 @@ checked = 2026-10-23
 confidence = "high"
 
 [[source]]
+id = "ny-fed-hlw"
+name = "Holston-Laubach-Williams estimates of the natural rate of interest"
+provider = "Federal Reserve Bank of New York"
+version = "Current estimates workbook, final data point 2026Q3, retrieved 2026-12-13"
+role = "Starting r* and trend growth g of the central banks, one-sided 1999Q4 (RFC 0473 D2, ADR 0678)"
+licence = "LicenseRef-NYFed-Terms"
+licence_url = "https://www.newyorkfed.org/research/policy/rstar"
+attribution = "Holston, Laubach and Williams (2017), Federal Reserve Bank of New York"
+commercial_use = false
+share_alike = false
+use = "primary"
+policy = "fetch"
+closed_source_only = true
+reason = "Terms of use not yet read: newyorkfed.org refuses cloud sessions; held closed-source-only until the bank's notice is recorded"
+checked = 2026-12-13
+confidence = "low"
+notes = "The pack reads six numbers, r* and g for the US, Canada and the euro area at 1999Q4, from the HLW Estimates sheet; every other bank takes their mean. Record the workbook's info-sheet notice and the bank's terms here before any release."
+
+[[source]]
 id = "wb-fiscal-space"
 name = "Cross-Country Database of Fiscal Space"
 provider = "World Bank Prospects Group"

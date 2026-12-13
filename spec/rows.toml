@@ -3305,3 +3305,18 @@ sections = "9.3"
 rows = "0682"
 topic = "[One pack table `econ_monetary`, one row per currency's bank, carries regime, anchor, class, r*0, g0, pi*, a_pi and a_y with a source per value, built from a curated `policy_rules.toml`, a pinned HLW workbook and wb-gem; the build refuses a currency with no row and the section refuses without the table](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
 sections = "9.2, 14.2, 16"
+
+[[entry]]
+rows = "0683"
+topic = "[The regime test reads wb-gem's monthly new-LCU-per-USD rate extended backward and its not seasonally adjusted CPI; a shared currency takes the rates of its first member in pack order with twelve 1999 rates and the inflation of the first with both Decembers](../rfcs/0474-inputs-of-the-2000-regimes-and-targets.md)"
+sections = "9.2, 16"
+
+[[entry]]
+rows = "0684"
+topic = "[A currency's 1999 GDP is the sum of its members' WDI 1999 GDP; a currency without twelve 1999 wb-gem rates floats and anchors nothing, with the reason in its row](../rfcs/0474-inputs-of-the-2000-regimes-and-targets.md)"
+sections = "9.2, 16"
+
+[[entry]]
+rows = "0685"
+topic = "[A target stated only as a ceiling gives the ceiling as pi*; a target published after 2000-01-01 is not in force](../rfcs/0474-inputs-of-the-2000-regimes-and-targets.md)"
+sections = "9.2"
