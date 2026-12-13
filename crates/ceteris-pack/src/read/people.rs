@@ -14,6 +14,8 @@ use crate::numeric::{fsum, pairwise_sum};
 
 /// UN World Population Prospects 2024 total population by sex and year (gzip CSV).
 pub const WPP: &str = "WPP2024_TotalPopulationBySex.csv.gz";
+/// The Wittgenstein reconstruction by region, year, age, sex and education.
+pub const WIC: &str = "BPJresult_AGE_V01.csv";
 /// Number of education levels: below secondary, secondary, tertiary.
 pub const N_EDU: usize = 3;
 /// Years whose mean unemployment rate is the natural rate u*.
@@ -227,6 +229,78 @@ pub fn read_swiid(
     )
 }
 
+/// Education levels of the cohort cells: none or in school, below secondary, secondary,
+/// tertiary (ADR 0717).
+pub const COHORT_EDU: usize = 4;
+/// Persons by sex (0 male, 1 female), band (0-4 to 95-99, 100 and over) and cohort education.
+pub type CohortCells = [[[f64; COHORT_EDU]; super::wpp::BANDS]; 2];
+
+/// Cohort education of a WIC code at age `age`: every code under 15 and e1 are 0, e2 and e3
+/// are 1, e4 and e5 are 2, e6 is 3 (ADR 0717).
+fn cohort_level(edu: &str, age: i64) -> Option<usize> {
+    match edu {
+        _ if age < 15 => Some(0),
+        "e1" => Some(0),
+        "e2" | "e3" => Some(1),
+        "e4" | "e5" => Some(2),
+        "e6" => Some(3),
+        _ => None,
+    }
+}
+
+/// WIC reconstruction CSV: persons in `year` by sex, band and cohort education, by ISO code
+/// (`m49_to_iso` places the WIC regions). Rows of both sexes or of the total code are skipped;
+/// any other sex or code, or a file without a sex column, is an error.
+pub fn read_wic_cohorts(
+    path: &Path,
+    year: i64,
+    m49_to_iso: &BTreeMap<i64, String>,
+) -> Result<BTreeMap<String, CohortCells>, String> {
+    let mut csv = open_csv(path)?;
+    let (time, age, sex, region, edu, pop) = (
+        csv.col("Time")?,
+        csv.col("agest")?,
+        csv.col("sex")?,
+        csv.col("region")?,
+        csv.col("edu")?,
+        csv.col("pop")?,
+    );
+    let origin = path.display().to_string();
+    let year = year.to_string();
+    let mut out: BTreeMap<String, CohortCells> = BTreeMap::new();
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        if cell(&row, time) != year {
+            continue;
+        }
+        let s = match cell(&row, sex).to_ascii_lowercase().as_str() {
+            "male" => 0,
+            "female" => 1,
+            "both" | "total" => continue,
+            other => return Err(format!("{origin}: unknown sex {other}")),
+        };
+        let code = cell(&row, edu);
+        if code == "total" {
+            continue;
+        }
+        let a = int(cell(&row, age), &origin)?;
+        if a < 0 || a % 5 != 0 {
+            return Err(format!("{origin}: age {a}"));
+        }
+        let level = cohort_level(code, a).ok_or_else(|| format!("{origin}: unknown edu {code}"))?;
+        let r = cell(&row, region);
+        let m = int(r.strip_prefix("reg").unwrap_or(r), &origin)?;
+        let Some(iso) = m49_to_iso.get(&m) else {
+            continue;
+        };
+        let band = ((a / 5) as usize).min(super::wpp::BANDS - 1);
+        out.entry(iso.clone())
+            .or_insert([[[0.0; COHORT_EDU]; super::wpp::BANDS]; 2])[s][band][level] +=
+            float(cell(&row, pop), &origin)?;
+    }
+    Ok(out)
+}
+
 /// UN WPP total population (gzip CSV): persons in `YEAR`, medium variant, by ISO code (rows
 /// without one are aggregates). Rejects oversized CSV records and more than 256 MiB expanded.
 pub fn read_wpp(path: &Path) -> Result<BTreeMap<String, f64>, String> {
@@ -402,7 +476,7 @@ pub fn load_observed(cache: &Path, admin0: &Path) -> Result<Observed, String> {
             nearest(&read_wdi(&cache.join("wdi_SP.POP.1564.TO.ZS.zip"))?),
             100.0,
         ),
-        edu_wic: read_wic(&cache.join("BPJresult_AGE_V01.csv"), &m49_to_iso)?,
+        edu_wic: read_wic(&cache.join(WIC), &m49_to_iso)?,
         edu_barro_lee: read_barro_lee(&cache.join("BL_v3_MF1564.csv"))?,
         labour_share: nearest(&pwt.labour_share),
         gini_wdi: scaled(nearest(&read_wdi(&gini_zip)?), 100.0),

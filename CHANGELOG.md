@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Added: the mortality standard table of the population pack (ADR 0718, #949)
+### Added: the mortality standard and cohort tables of the population pack (ADRs 0717, 0718, 0722, 0724, #949)
 
 - The econ build writes `econ_mortality_standard.arrow`: WPP 2024's World abridged life table
   for 2000 by sex at ages 0, 5, ..., 100, survivors on radix 1 and life expectancy at each age.

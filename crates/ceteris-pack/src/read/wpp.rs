@@ -12,6 +12,12 @@ use super::{Csv, YEAR, cell, float, int};
 
 /// Abridged life tables to 100 by sex, medium variant, 1950 to 2023.
 pub const LIFE_TABLE: &str = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz";
+/// Population on 1 July by five-year age group and sex, medium variant, 1950 to 2100.
+pub const POPULATION: &str = "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz";
+/// Five-year bands 0-4 to 95-99 and the open band 100 and over (RFC 0484).
+pub const BANDS: usize = 21;
+/// Persons by sex (0 male, 1 female) and band.
+pub type BySexBand = [[f64; BANDS]; 2];
 /// WPP's location id of the World.
 const WORLD: i64 = 900;
 /// lx radix.
@@ -111,4 +117,44 @@ pub fn read_life_tables(path: &Path) -> Result<LifeTables, String> {
         }
     }
     Ok(LifeTables { world, countries })
+}
+
+/// Persons on 1 July `YEAR` by sex and band, by ISO code; rows without a code are aggregates.
+pub fn read_population(path: &Path) -> Result<BTreeMap<String, BySexBand>, String> {
+    let mut csv = open(path)?;
+    let (iso, time, age, male, female) = (
+        csv.col("ISO3_code")?,
+        csv.col("Time")?,
+        csv.col("AgeGrpStart")?,
+        csv.col("PopMale")?,
+        csv.col("PopFemale")?,
+    );
+    let origin = path.display().to_string();
+    let year = YEAR.to_string();
+    let mut out: BTreeMap<String, BySexBand> = BTreeMap::new();
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        let code = cell(&row, iso);
+        if code.is_empty() || cell(&row, time) != year {
+            continue;
+        }
+        let a = int(cell(&row, age), &origin)?;
+        if a % 5 != 0 || !(0..=100).contains(&a) {
+            return Err(format!("{origin}: {code} age group {a}"));
+        }
+        let cells = out.entry(code.to_owned()).or_insert([[f64::NAN; BANDS]; 2]);
+        let i = (a / 5) as usize;
+        if !cells[0][i].is_nan() {
+            return Err(format!("{origin}: {code} age {a} repeated in {year}"));
+        }
+        // WPP counts in thousands.
+        cells[0][i] = float(cell(&row, male), &origin)? * 1000.0;
+        cells[1][i] = float(cell(&row, female), &origin)? * 1000.0;
+    }
+    for (code, cells) in &out {
+        if let Some(i) = (0..BANDS).find(|&i| cells[0][i].is_nan()) {
+            return Err(format!("{origin}: {code} has no age {} in {year}", 5 * i));
+        }
+    }
+    Ok(out)
 }

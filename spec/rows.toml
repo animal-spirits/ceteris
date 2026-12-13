@@ -3500,3 +3500,18 @@ sections = "6.2"
 rows = "0724"
 topic = "[Countries outside the WIC reconstruction take the (sex, band, education) shares of P2's donor (same World Bank region, closest log GDP per person), scaled to WPP 2000 by sex and band; amends ADR 0717's subregion fallback](../rfcs/0484-twenty-one-age-bands.md)"
 sections = "6.1, 6.3"
+
+[[entry]]
+rows = "0725"
+topic = "[Education progression's five-year probability P becomes a yearly rate by flow-through: on an ageing tick progression runs before ageing and moves 1 - q of a cell, q = 5 (1 - P) / (1 + 4 (1 - P)), so an entry cohort leaves the band unmoved with probability 1 - P under the yearly ageing of a fifth of a band](../rfcs/0486-education-progression-cadence.md)"
+sections = "6.3"
+
+[[entry]]
+rows = "0726"
+topic = "[The 10-14 progression row splits band 2's outflow across levels on entry to 15-19; rows 15-19 to 30-34 act half in their band and half in the next, staying probabilities sqrt(s_3), sqrt(s_3 s_4), sqrt(s_4 s_5), sqrt(s_5) s_6 in bands 15-19 to 30-34, f applied to the five-year probability](../rfcs/0486-education-progression-cadence.md)"
+sections = "6.3"
+
+[[entry]]
+rows = "0727"
+topic = "[Countries outside the WIC reconstruction take cohort shares from the donor that P2's rule (same World Bank region, closest log GDP per person) picks among the reconstruction's countries, which can differ from P2's own donor; amends ADR 0724's wording](../rfcs/0486-education-progression-cadence.md)"
+sections = "6.1, 6.3"
