@@ -465,6 +465,31 @@ fn rest_of_world_home_share_is_the_consolidated_icio_share() {
     assert_eq!(col_f(&hs, "home_share")[4], 0.475);
 }
 
+/// The consolidated share is a ratio of the members' totals: a mean of their absorption or of
+/// their use is refused, not divided into a share above 1.
+#[test]
+fn the_consolidated_share_needs_summed_totals() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    three_country_grid(&input, 8.0);
+    for (from, to) in [
+        ("absorption = \"sum\"", "absorption = \"mean\""),
+        ("use = \"sum\"", "use = \"mean\""),
+    ] {
+        let config = consolidated().replacen(from, to, 1);
+        assert_ne!(config, consolidated(), "{from}");
+        let err = subset(
+            &input,
+            &Config::parse(&config).unwrap(),
+            &dir.path().join("out"),
+        )
+        .unwrap_err();
+        assert!(err.contains("needs the rule \"sum\""), "{err}");
+    }
+}
+
 /// The subset reads `econ_use_by_origin` beside `econ_home_shares` and refuses a pack where they
 /// disagree or the table is missing: a consolidated share from another build's use would be a
 /// silent wrong target.

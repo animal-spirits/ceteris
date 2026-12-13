@@ -1332,6 +1332,10 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 .into(),
         );
     }
+    // the refit reads the pack's own ICIO targets: --inputs has none
+    if refit_border && pack.is_none() {
+        return Err("--refit-border needs --pack".into());
+    }
     // The export of a pack lives until the reference has read it.
     let mut export = None;
     let (dir, u_star, pack_province, out, pack) = match (pack, inputs) {

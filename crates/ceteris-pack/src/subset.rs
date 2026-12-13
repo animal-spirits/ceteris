@@ -1209,6 +1209,14 @@ fn subset_home_shares(
     if config.rule(name, "home_share") != Some(&Rule::Consolidated) {
         return aggregated(config);
     }
+    // the share is a ratio of the members' totals: a mean of either side is not one
+    for (table, column) in [(name, "absorption"), ("econ_use_by_origin", "use")] {
+        if config.rule(table, column) != Some(&Rule::Sum) {
+            return Err(format!(
+                "{table}.{column}: home_share = \"consolidated\" needs the rule \"sum\""
+            ));
+        }
+    }
     // the other columns by their rules; the rest of world's share is replaced below
     let mut others = config.clone();
     if let Some(rules) = others.rules.get_mut(name) {
