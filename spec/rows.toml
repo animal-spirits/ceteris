@@ -3517,6 +3517,16 @@ topic = "[Countries outside the WIC reconstruction take cohort shares from the d
 sections = "6.1, 6.3"
 
 [[entry]]
+rows = "0728"
+topic = "[A pack country without WPP 2000 rows shares its sovereign's: the countries on one set of rows split each sex and band cell by their pack persons, largest remainder, the rows' own country keeping it where none has persons; with neither, zero if it has no persons, else the build stops](../rfcs/0487-cohorts-without-wpp-rows.md)"
+sections = "6.1, 6.3"
+
+[[entry]]
+rows = "0729"
+topic = "[A country cell splits evenly over the country's provinces, largest remainder, where they have no persons](../rfcs/0487-cohorts-without-wpp-rows.md)"
+sections = "6.3"
+
+[[entry]]
 rows = "0730"
 topic = "[Education progression's yearly rates m_{b,k} for bands 15-19 to 30-34 are fitted by country and sex so the kernel step (progression before ageing, top level down, a fifth of a band aged a year) run five years without deaths on the reconstruction's 1995 band stock reproduces the 2000 attainment the ADR 0720 ratios imply; f scales the rates; a country outside the reconstruction takes its cohort donor's ratios and rates (supersedes ADR 0725; amends ADR 0720's subregion average)](../rfcs/0488-education-progression-fitted-rates.md)"
 sections = "6.3"

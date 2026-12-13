@@ -470,6 +470,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0484 | [Twenty-one age bands, the open band closed by life expectancy at 100](0484-twenty-one-age-bands.md) | accepted | ADR 0722, ADR 0723, ADR 0724 |
 | 0485 | [Storage speculation intensity psi for agriculture](0485-storage-psi-for-agriculture.md) | accepted | ADR 0732, ADR 0733 |
 | 0486 | [Education progression: yearly rates from five-year ratios, and the entry into 15-19](0486-education-progression-cadence.md) | accepted; D1, D2 superseded by RFC 0488 | ADR 0725, ADR 0726, ADR 0727 |
+| 0487 | [Cohorts for pack countries without WPP rows, and provinces without persons](0487-cohorts-without-wpp-rows.md) | accepted | ADR 0728, ADR 0729 |
 | 0488 | [Education progression: rates fitted to the reconstruction's five-year change](0488-education-progression-fitted-rates.md) | accepted | ADR 0730, ADR 0731 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
