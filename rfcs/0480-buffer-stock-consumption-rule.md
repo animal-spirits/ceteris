@@ -14,7 +14,8 @@ impact response to a one-off transfer equals `lambda`, so it cannot match the in
 that 8.6 names as its discipline. The rule becomes
 `C = a1 (y - ye) + ye + lambda (A(t-1) - w* ye)`: an impact propensity `a1` on news in this
 month's receipts, spending out of expected income, and a correction of last month's balance
-toward a target. The 8.6 form is the case `a1 = lambda`. `a1` and `lambda` are calibrated to the
+toward a target. The 8.6 form is the case `a1 = lambda`, with its `w*` moved by
+`(1 - lambda - m) / lambda` (unchanged only when `m = 1 - lambda`). `a1` and `lambda` are calibrated to the
 iMPC targets fixed here, `g` (the speed of `ye`) is from the literature and `w*` is data, so P37
 drops to 2 free scalars and the count to 54. The run default is the point that spends the whole
 balance, which is what P2 does today, so the rule lands without moving a golden.
@@ -33,8 +34,8 @@ Options:
 
 Recommendation: B. Under A the steady state is `W / ye = w* + (1 - m) / lambda`, so `m` and `w*`
 are not separately identified, and the impact response is `lambda`, so no `lambda` at or below
-0.10 a month gives both a year-0 iMPC near 0.5 and a smaller year 1. B nests A (`a1 = lambda`),
-separates impact from persistence, and has a closed-form response to a one-off transfer
+0.10 a month gives both a year-0 iMPC near 0.5 and a smaller year 1. B nests A (`a1 = lambda`, B's `w*`
+being A's plus `(1 - lambda - m) / lambda`, so the same only when `m = 1 - lambda`), separates impact from persistence, and has a closed-form response to a one-off transfer
 (`dC(0) = a1`, `dC(t) = lambda (1 - a1) (1 - lambda)^(t-1)`). C has no expected income, so a
 sustained income change is spent at `alpha1` for good and the 2000 world is not a steady state
 of the rule.
@@ -100,7 +101,12 @@ their own. B splits one balance between a smoothing household and two pass-throu
 moves today's results even at the spend-all point (leftover balances would belong to the
 household alone), and is undone when the fiscal follow-ups give governments budgets. When the
 government and investment shares leave the pop, the rule covers households alone with no change
-to its form. With capital on (system 234) the pop keeps its investment share unspent, as today.
+to its form. With capital on (system 234) enterprises buy the investment goods and the pop keeps
+its investment share of what it is given unspent; the rule's saving is then the pop's only
+saving, so `C` is grossed up by that share and spent in full on the household and government
+shares, and `A / ye` still tends to `w*`. Keeping the share out of `C` as well would raise the
+steady state to `w* + s / ((1 - s) lambda)` for an investment share `s` (amended after review,
+2026-12-13).
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR 0708
@@ -110,9 +116,12 @@ Row: ADR 0708
 Options:
 
 - A. The spend-all point `a1 = 1, lambda = 1, w* = 0`, at which `C = A(t-1) + y`, the whole
-  balance, exactly as P2 spends today. The rule is a section, `section.consumption`, off by
-  default (off is the spend-all point and carries no state); a tick-0 switch turns it on at the
-  literature start of D3, and tick-0 parameter edits set P37. The calibrated values become the
+  balance, exactly as P2 spends today (with capital on, off keeps the investment share as today
+  and the section at this point spends the whole balance, D4). The rule is a section,
+  `section.consumption`, off by default (off is the spend-all point and carries no state); a
+  tick-0 switch turns it on at the literature start of D3, `a1 = 0.40`, `lambda = 0.035` and
+  `g` of D2, with `w* = 0` until a tick-0 edit sets it, since the data value waits on #1346;
+  tick-0 parameter edits set P37. The calibrated values become the
   default, the section on, in a named golden move once `w*` and the initial balances come from
   one series in the pack.
 - B. The literature fit now, with `w*` from a placeholder ratio.
@@ -142,7 +151,9 @@ Row: ADR 0709
 ## Shortcuts
 
 - Until the ledger has a flow kind for one-off transfers, every receipt is regular and moves
-  `ye` (#1347).
+  `ye` (#1347). A transfer's impact response is then `a1 + g (1 - a1 - lambda w*)`, 0.408 at
+  `g = 0.033` and `w* = 10` rather than 0.40, so the calibration and the matched-MPC comparison
+  (#1346, #736) wait on #1347, and the iMPC tests feed the transfer past `ye` (`g = 0`).
 - Government and investment demand stay inside the pop's spending until they have budgets of
   their own (D4, #1348).
 - The calibrated default waits on `w*` and the initial balances from one sector-accounts series
@@ -151,7 +162,8 @@ Row: ADR 0709
 ## Tests
 
 1. With the section off the run is bit-identical to today (goldens unchanged); with it on at
-   the spend-all values, `C` equals the balance exactly for arbitrary `y`, `A(t-1)` and `ye`.
+   the spend-all values, `C` equals the balance exactly for arbitrary `y`, `A(t-1)` and `ye`,
+   and with capital off the run equals the section off bit for bit.
 2. With `g = 0` and a one-off transfer, the monthly response matches the closed form of D1 to
    1e-12, and the annual iMPCs over 12 arrival months match 0.503, 0.173, 0.113, 0.074, 0.048
    to 0.005 at `a1 = 0.40, lambda = 0.035`.
@@ -160,6 +172,8 @@ Row: ADR 0709
 5. Splitting a pop in two with the same per-person state leaves aggregate spending unchanged.
 6. State and journal hashes are bit-identical across thread counts, and across a snapshot and
    restore, with `section.consumption` on.
+7. With capital on, what the pop is given less the investment share it keeps is `C` to 1e-9,
+   and a run with both sections on is the same across thread counts.
 
 ## Consequences
 

@@ -1021,10 +1021,12 @@ transfer with their money next tick, through the three final demanders (ADRs 032
 **Final demand (ADRs 0021, 0705 to 0709).** Each pop spends C of its money balance each month
 (when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -
 lambda w* ye`, floored at 0 and capped at the balance `B = A + y`, with `A` the pop's balance
-after last month's spending, `y` its receipts since and `ye` its expected income. The rule is
-`section.consumption`, off by default; off is the spend-all point `a1 = 1, lambda = 1, w* = 0`,
-which spends exactly `B` as P2 does, and the three deviations are written from the whole balance
-so that the rule switched on at those values spends exactly `B` too. C is spent at buyer prices (q_d for traded goods, the
+after last month's spending, `y` its receipts since and `ye` its expected income; `a1`,
+`lambda`, `g` and `w*` are register P37. The rule is `section.consumption`, off by default; off
+is the spend-all point `a1 = 1, lambda = 1, w* = 0`, which spends exactly `B` as P2 does, and the
+three deviations are written from the whole balance so that the rule switched on at those values
+spends exactly `B` too. With capital on the pop keeps its investment share `s` of what it is
+given, so the rule gives it `C / (1 - s)` (`Layout::spend_in_full`) and it spends `C` in full. C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
 nothing): PIGL across three categories, a CES over goods within each.
 
@@ -1575,6 +1577,7 @@ Snapshots every 12 ticks (core). No RNG draws in P2; streams are reserved per sy
 | Goods | Created - destroyed = change in holdings (incl. transit). The transit part is true by construction right after T2b, which brings each transit account to the goods in flight (ADR 0200); the Selection invariant below does the real check | 1e-9 relative; transit 1e-9 relative plus 1e-12 of the good's market turnover, since markets fill it by differences of their holdings | every tick |
 | Selection | What T2b creates less what it destroys, per traded good (selection at home purchases and in transit, the melt), equals `dispatch`'s selection term less its melt (ADR 0200; trade SPEC, Invariants) | 1e-9 of the good's delivered and shipped units, plus 1e-12 of its market turnover | every tick; `goods_invariant_holds_with_selection` (120 ticks of the fixture) |
 | Population | Pops unchanged | exact | every tick |
+| Spend-all | With `section.consumption` on at `a1 = 1, lambda = 1, w* = 0` and capital off, every balance, the ledger and the price index equal the section off | exact (bits) | `consumption_switches_on_and_spends_the_balance_at_the_spend_all_point`; `the_spend_all_point_spends_the_balance_bit_for_bit` |
 | Labour | 0 <= employed <= labour force; sum L <= L^s | 1e-12 relative | every tick |
 | Leontief | Inputs used = coef_k Y, traded from stock, local through the same-tick chain | 1e-12 of max(coef_k Y, available); a local good (1e-12 + 2 FIT) of max(coef_k Y, available) plus 2 (N_GOODS + 1) eps D_k, D_k the units of k drawn at the province market that tick: where the passes stop short (U - R <= FIT (U + R)) a user drawing pro rata misses (n - b)(1 - R / U) < 2 FIT of its own need, and the draws from the market account round its balance M up to 2 (N_GOODS + 1) times by eps / 2, which the user at which it runs dry absorbs, with M <= D_k / (1 - (N_GOODS + 1) eps) < 2 D_k since it ends empty (ADR 0093, amendment of 2026-10-30) | every tick; `conservation_over_120_ticks` seed of tick 43, good 7; `a_tiny_local_user_left_without_its_input_breaks_leontief` |
 | Local fit | Each local good's uncovered need at most what its producer leaves, U_k <= R_k (exact where the passes end on a pass that changes nothing; to 1e-12 of the flows where they stop at what f64 resolves, ADR 0093 bounded work, seed 7778631857305059895) | 1e-12 of U_k + R_k | `fits_up_to_rounding` in the fill tests of `p2_properties.rs` |
