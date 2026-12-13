@@ -53,7 +53,11 @@ Options:
 
 - A. The user cost only: `m = (kbar / kbar0)^(-sigma)`.
 - B. Flexible accelerator: `m = (V_e / V0) (kbar / kbar0)^(-sigma)`. V_e is expected real value
-  added of the country, and kbar is the O0-weighted mean user-cost rate of the class.
+  added of the country, and kbar is the O0-weighted mean user-cost rate of the class,
+  `k = max(r - pi_e, 0) + delta_a`, with r the cost of capital (D10), pi_e the area's expected
+  inflation taken to a year (12 times its monthly log points) and delta_a the class's P10 annual
+  rate, `1 - (1 - delta)^12`. The floor keeps k positive: with D10's spreads it binds only
+  where expected inflation exceeds the policy rate by more than two points.
 - C. A q ratio: `m = ((rho / k) / (rho0 / k0))^sigma`.
 
 Recommendation: B, the form Chirinko, Fazzari and Meyer estimate. Desired capital is
@@ -145,14 +149,18 @@ Options:
 
 - A. Every tick.
 - B. At calendar quarters, when `tick % 3 == 0` (tick 0 is January 2000), from the quarter's
-  monthly means of profit, work and the policy rate. The order stays a per-tick amount for the
-  next three ticks.
+  monthly means of profit, work, capital and the policy rate. The order stays a per-tick amount
+  for the next three ticks.
 - C. A quarter's order placed in one tick.
 
 Recommendation: B, the quarterly cadence of 7.4. Reading the quarter's mean rate, not one
 month's, keeps the gate shock (half-life 3 months, P210) from aliasing against the refresh.
 Keeping the order per tick keeps the stand-in identity and goods demand smooth. C breaks both.
-The month counter lives in `Capital`, so system 234 keeps its signature.
+The month counter lives in `Capital`, so system 234 keeps its signature. The months count
+from switch-on, which is tick 0 for the tick-0 edit. The tick-0 edit `section.investment_rule`
+switches the rule on and is refused unless `section.capital` is on; its state (counter, quarter
+sums, expectations, references) is a tagged part of the capital section of the snapshot, absent
+when the rule is off, so a snapshot without it is unchanged.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR NNNN
@@ -203,6 +211,10 @@ in the code and tracked by an issue:
 5. Allocation is within a country, and the foreign share stays the fixed `ent_foreign`.
 6. No entry or exit (ADR 0202 is wired separately, #535).
 7. The add-back uses work put in place, not purchases.
+8. Wurgler's Table 2 is not yet in the pack, so eta_c is 0.429 for every country and beta_c is
+   P11 until it is.
+9. P11 is 0 until its fit runs (D8), so until then the within-country step is inert and the
+   rule moves only the country totals.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR NNNN
