@@ -5938,6 +5938,62 @@ mod tests {
         assert_eq!(record(&mut back), continuous);
     }
 
+    /// Government and investment shares that leave households no share of final demand are
+    /// refused at load: with capital on, the consumption rule's spending is grossed up by the
+    /// investment share kept, which needs a positive household share.
+    #[test]
+    #[should_panic(expected = "leave households")]
+    fn shares_that_leave_households_nothing_are_refused() {
+        let mut inp = crate::fixture::invest_world();
+        let c = &mut inp.countries;
+        let omega = c.omega[0].to_vec();
+        for (x, w) in c.inv[0].iter_mut().zip(&omega) {
+            *x = 0.9 * w;
+        }
+        inp.validate();
+    }
+
+    /// With the consumption rule on, a pop's energy wedge, excise or subsidy, settles its
+    /// purchases at the buyer price: it moves the rule's carried balance by what it moves the
+    /// pop's money, so the next month's receipts leave it out.
+    #[test]
+    fn energy_wedges_settle_the_consumption_carried_balance() {
+        use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+        let nc = world().inputs().n_countries();
+        let unit = MINOR_PER_UNIT as i128 / 20;
+        let money = |w: &EconWorld| -> Vec<i64> {
+            (w.layout.accounts.pop.iter())
+                .map(|&a| w.ledger.money(a))
+                .collect()
+        };
+        for sign in [1, -1] {
+            let wedge = [sign * unit, sign * 3 * unit, sign * unit];
+            let policy = EnergyPolicy {
+                goods: [1, 2, 7],
+                countries: vec![EnergyWedges { wedge }; nc],
+            };
+            let mut w = fiscal_world().with_energy_policy(policy);
+            crate::sections::switch(&mut w, "section.consumption", 1.0).unwrap();
+            let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+            sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+            let w = sim.world_mut();
+            let (paid, carried) = (money(w), w.consumption.as_ref().unwrap().after.clone());
+            crate::systems::energy_policy(w);
+            let diff = |a: &[i64], b: &[i64]| -> Vec<i64> {
+                a.iter().zip(b).map(|(x, y)| x - y).collect()
+            };
+            let moved = diff(&money(w), &paid);
+            assert!(
+                moved.iter().any(|&m| m.signum() == -sign as i64),
+                "{moved:?}"
+            );
+            assert_eq!(
+                diff(&w.consumption.as_ref().unwrap().after, &carried),
+                moved
+            );
+        }
+    }
+
     /// System 233 on one destination basis (ADRs 0640 to 0642, #631). With a wedge in country 0
     /// alone, one more pass of the system on the state a tick left moves country 0's government by
     /// the wedge times the units bought in country 0 that tick, rounded half to even once: of a
