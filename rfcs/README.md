@@ -462,6 +462,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0475 | [The output gap of the policy rule](0475-output-gap-of-the-policy-rule.md) | accepted | ADR 0686 |
 | 0476 | [How the coupling register is checked](0476-coupling-register-check.md) | accepted | ADR 0687 |
 | 0477 | [The 7.4 investment rule: a country total on the user cost, an anchored logit over cells](0477-quarterly-investment-rule.md) | accepted | ADRs 0688 to 0697 |
+| 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

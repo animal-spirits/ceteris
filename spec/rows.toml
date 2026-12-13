@@ -3365,3 +3365,23 @@ sections = "7.4"
 rows = "0697"
 topic = "[P5a's cost of capital takes one set of United States 2000 values for every country until the pack has them: credit spread 2.12 points (Baa less federal funds), equity premium 2.05% (Damodaran), debt weight 0.5 (P212)](../rfcs/0477-quarterly-investment-rule.md)"
 sections = "7.4, 17"
+
+[[entry]]
+rows = "0698"
+topic = "[Settlement class utility reads a class real wage, the province wage times exp(r_c) with r_rural = 0; a wage change common to a province's classes moves no class; no class price level in 1.0](../rfcs/0478-settlement-class-real-wages.md)"
+sections = "6.5"
+
+[[entry]]
+rows = "0699"
+topic = "[The class premium r_c is the selection-adjusted real gap of Nakamura et al. (2023, Table 5, deflated with demographic and education controls): city 0.405, town 0.068 log points at low income (P213)](../rfcs/0478-settlement-class-real-wages.md)"
+sections = "6.5, 17"
+
+[[entry]]
+rows = "0700"
+topic = "[r_c is piecewise linear in ln y between anchors at 1,035, 3,602 and 12,535 USD of 2019, flat outside, the middle and high anchors the low ones times the ILO unexplained gaps 11/23 and 7/23; y is the pack 2000 GDP per capita times 1.4847 times the country real wage index since tick 0 (P213)](../rfcs/0478-settlement-class-real-wages.md)"
+sections = "6.5, 17"
+
+[[entry]]
+rows = "0701"
+topic = "[The class premium is fixed before the agglomeration term, congestion (P167) and the class moving costs are fitted to the 2000 GHS-SMOD class shares and rural-to-urban flows, so the agglomeration term is the amenity residual of real wages](../rfcs/0478-settlement-class-real-wages.md)"
+sections = "6.5, 17"
