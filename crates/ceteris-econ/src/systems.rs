@@ -3086,9 +3086,10 @@ pub fn wage_grid(w: &mut EconWorld) {
 
 /// System 229 (`specs/pop/SPEC.md`, P4 D3): monthly settlement class step after migration. Class
 /// counts follow the cohort totals per province; classes only trade persons among themselves.
-/// A no-op when settlement is off.
+/// Each class reads the province wage times its premium P213 at the country's income, which
+/// moves with the person-weighted real wage (ADRs 0698, 0700). A no-op when settlement is off.
 pub fn settlement(w: &mut EconWorld) {
-    let (Some((_, cohorts)), Some(s)) = (&w.pop, &mut w.settlement) else {
+    let (Some((_, cohorts)), true) = (&w.pop, w.settlement.is_some()) else {
         return;
     };
     let totals: Vec<u64> = (0..cohorts.n_provinces())
@@ -3098,11 +3099,28 @@ pub fn settlement(w: &mut EconWorld) {
                 .sum()
         })
         .collect();
+    let level = price_levels(w);
+    let inp = &*w.inputs;
+    let (mut num, mut den) = (vec![0.0; inp.n_countries()], vec![0.0; inp.n_countries()]);
+    for (p, (&x, &n)) in w.wage.iter().zip(&totals).enumerate() {
+        let c = inp.country_of(p);
+        num[c] += x * n as f64;
+        den[c] += n as f64;
+    }
+    let real: Vec<f64> = num
+        .iter()
+        .zip(&den)
+        .zip(&level)
+        .map(|((n, d), l)| n / d / l)
+        .collect();
+    let s = w.settlement.as_mut().expect("checked above");
     s.sync_totals(&totals);
+    let premia = s.premia(&real);
     let wage: Vec<f64> = w
         .wage
         .iter()
-        .flat_map(|&x| [x; crate::settlement::N_CLASS])
+        .enumerate()
+        .flat_map(|(p, &x)| premia[inp.country_of(p)].map(|r| x * libm::exp(r)))
         .collect();
     s.step(&wage);
 }
