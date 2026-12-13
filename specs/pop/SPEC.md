@@ -135,7 +135,7 @@ diaspora preference `(1 + chi * stock_share_od)`; rejected applicants stay, and 
 of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
 shares move by the same logit with short distances; cities grow with agglomeration net of
 congestion (P167), slum share rises when housing supply lags (P168). Class utility is
-`u_pc = r_c(y) + ln w_p + A_c ln(N_pc + 1) - P167 N_pc / H_pc`: the class real wage is the
+`u_pc = r_c(y) + ln w_p + B_pc + A_c ln(N_pc + 1) - P167 N_pc / H_pc`: the class real wage is the
 province wage times `exp(r_c)`, `r_rural = 0`, so at fixed `y` a wage change common to a
 province's classes moves no class (ADR 0698). `r_c` is P213, the selection-adjusted real premium
 (ADR 0699), piecewise linear in `ln y` between its three anchors and flat outside (ADR 0700); `y`
@@ -144,11 +144,15 @@ KIDB where WDI has none) times 1.4847 (US CPI-U, 2019 over 2000) times the count
 index over its tick-0 value; the index is the person-weighted province wage over the country
 price level, and its tick-0 value is held in the snapshot. A country with no persons at tick 0
 has no index: it reads 1 until its first finite value, which becomes its baseline. The wage
-floor of 1e-12 applies to the province wage, before `r_c`. `A_c` is the class agglomeration
-elasticity, not yet in Section 17 (#1337). P213 is fixed before `A_c`, P167 and the class moving costs
-are fitted to the 2000 GHS-SMOD class shares and rural-to-urban flows, so `A_c` is the amenity
-residual (ADR 0701). Shortcuts (RFC 0478): one premium curve for every country, and no class
-price level until a system reads class incomes. Flows are integer by
+floor of 1e-12 applies to the province wage, before `r_c`. `A_c` is P214, the class size
+elasticity from the literature: 0 for town and city, band -0.05 to 0.15 for sensitivity (ADR
+0702). `B_pc` is P215, the class amenity per province (rural 0), inverted so the first-year
+class change in each province matches the annualized GHS-SMOD change from 1995 to 2000, not 2000
+stocks as a steady state (ADR 0703). P167 and the class moving costs fit national rural-to-urban
+flows with `B_pc` re-inverted in each trial, so `B_pc` is the amenity residual (ADR 0704,
+amending ADR 0701). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
+price level until a system reads class incomes, and `B_pc` zero until the pack has the GHS-SMOD
+class table. Flows are integer by
 Hamilton over `(o, d)` rows; each person moves once per tick (no chain moves).
 
 **Structural change (Branch E, ADR 0031).** The sector-class catch-up factor multiplies the
@@ -202,6 +206,8 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | ADR 0074 | free |
 | P213 | Class real wage premium r_c(y) over rural | city 0.405, town 0.068 at low income (ADRs 0699, 0700) | literature (Nakamura et al. 2023; ILO WP 107) |
+| P214 | Class size elasticity A_c, town and city | 0; band -0.05 to 0.15 (ADR 0702) | literature (Albouy 2008; Bryan and Morten 2019; Ahlfeldt et al. 2015) |
+| P215 | Class amenity B_pc per province, rural 0 | 0 until the pack table (ADRs 0703, 0704) | data (inverted on GHS-SMOD 1995 to 2000) |
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
