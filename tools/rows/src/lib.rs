@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 pub mod book;
+pub mod couplings;
 pub mod register;
 
 pub const SPEC_DIR: &str = "spec";
@@ -507,6 +508,7 @@ pub fn check(root: &Path) -> Result<Vec<String>, String> {
     errors.extend(check_codes(&spec_codes(root)?));
     errors.extend(register::check_repo(root)?);
     errors.extend(book::check_repo(root)?);
+    errors.extend(couplings::check_repo(root)?);
     errors.extend(check_v2(
         &read(root, VALIDATION_SPEC)?,
         &read(root, PREREGISTRATION)?,

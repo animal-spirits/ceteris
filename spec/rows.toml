@@ -3310,3 +3310,8 @@ sections = "9.2, 14.2, 16"
 rows = "0686"
 topic = "[The policy rule's output gap is the log of real value added over value added at every enterprise's natural-rate employment L0 under this tick's productivity and capital, the CBO's production-function method; HLW reads log real value added](../rfcs/0475-output-gap-of-the-policy-rule.md)"
 sections = "9.2, 9.3"
+
+[[entry]]
+rows = "0687"
+topic = "[`ceteris-rows check` reads the coupling register on every PR: each Read in name is a function or module of the workspace, each Test name a test not ignored, and a row with no test is marked gap or inert with its issue; completeness stays the gate audit of ADR 0080 until declared read and write sets come by the RFC of ADR 0663](../rfcs/0476-coupling-register-check.md)"
+sections = "21.2"
