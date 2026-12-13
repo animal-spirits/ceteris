@@ -291,21 +291,24 @@ impl Policy {
     }
 
     /// Switches the annual HLW neutral-rate update on for floating banks; others keep a frozen
-    /// filter. `g0` is the starting trend growth.
+    /// filter, a peg's at its fallback rule so that it restarts there if the peg breaks. `g0` is
+    /// the starting trend growth.
     pub fn with_hlw(mut self, params: HlwParams, g0: f64) -> Self {
+        let start = |rule: Rule| {
+            let flat = Observation {
+                y: 0.0,
+                pi: rule.pi_star,
+                r: rule.r_star,
+            };
+            NeutralRateFilter::new(params, rule.r_star, g0, flat, flat)
+        };
         self.hlw = self
             .banks
             .iter()
             .map(|b| match b.regime {
-                Regime::Float(rule) => {
-                    let flat = Observation {
-                        y: 0.0,
-                        pi: rule.pi_star,
-                        r: rule.r_star,
-                    };
-                    NeutralRateFilter::new(params, rule.r_star, g0, flat, flat)
-                }
-                _ => NeutralRateFilter::frozen(params, 0.0),
+                Regime::Float(rule) => start(rule),
+                Regime::HardPeg { fallback, .. } => start(fallback).freeze(),
+                Regime::Follower { .. } => NeutralRateFilter::frozen(params, 0.0),
             })
             .collect();
         self
@@ -356,9 +359,13 @@ impl Policy {
                     pi,
                     r: self.rates[c] - pi,
                 };
-                let r_star = self.hlw[c].update(obs);
-                if let Regime::Float(rule) = &mut self.banks[c].regime {
-                    rule.r_star = r_star;
+                let filter = &mut self.hlw[c];
+                match &mut self.banks[c].regime {
+                    Regime::Float(rule) if filter.is_frozen() => filter.restart(rule.r_star, obs),
+                    Regime::Float(rule) => rule.r_star = filter.update(obs),
+                    _ => {
+                        filter.update(obs);
+                    }
                 }
             }
             self.year_level = price_level.to_vec();
@@ -672,6 +679,52 @@ mod tests {
         p.shock(0, -(base + 1.0));
         p.step(&[1.0; 2], &[1.0; 2]);
         assert_eq!(p.rates[0], rule().lower_bound);
+    }
+
+    /// Bank 1 pegs to 0 when the filter starts and breaks in the first year. Its fallback rule
+    /// keeps its r* across the next annual update, where the filter restarts there, and then
+    /// learns from the observations (#1308).
+    #[test]
+    fn a_broken_peg_restarts_its_filter_at_the_fallback_r_star() {
+        let mut p = Policy::floating(2, rule());
+        p.banks[1].regime = Regime::HardPeg {
+            anchor: 0,
+            fallback: rule(),
+            defence_premium: 0.0,
+        };
+        let mut p = p.with_hlw(
+            HlwParams {
+                a1: 1.0,
+                a2: -0.2,
+                a_r: -0.3,
+                b_pi: 0.7,
+                b_y: 0.1,
+                c: 1.0,
+                sigma_y_gap: 0.005,
+                sigma_pi: 0.005,
+                sigma_y_star: 0.004,
+                sigma_g: 0.0005,
+                sigma_z: 0.0015,
+            },
+            0.02,
+        );
+        let r_star = |p: &Policy| match p.banks[1].regime {
+            Regime::Float(r) => r.r_star,
+            _ => unreachable!(),
+        };
+        let jobs = [1.0, 0.97];
+        let mut level = vec![1.0; 2];
+        p.step(&level, &jobs);
+        p.banks[1].regime = Regime::Float(rule());
+        let mut year = || {
+            for _ in 0..12 {
+                level[1] *= 1.004;
+                p.step(&level, &jobs);
+            }
+            (r_star(&p), p.hlw[1].is_frozen())
+        };
+        assert_eq!(year(), (rule().r_star, false));
+        assert_ne!(year().0, rule().r_star);
     }
 
     #[test]
