@@ -30,7 +30,8 @@ MPCs that 8.6 names as its discipline, how is `ye` formed, and what does each pa
 3. A Godley and Lavoie (2007, ch. 3) form, `C = alpha1 y + alpha2 A(t-1)`, separates them
    [V, alpha1 0.6, alpha2 0.4 per period]. Keeping expected income gives
    `C = a1 (y - ye) + ye + lambda (A(t-1) - w* ye)`, with `A(t-1)` the balance at the end of
-   last month and `y` this month's receipts. The 8.6 form is the case `a1 = lambda`.
+   last month and `y` this month's receipts. The 8.6 form is the case `a1 = lambda` with `w*`
+   moved by `(1 - lambda - m) / lambda`, the same `w*` only when `m = 1 - lambda`.
 4. For a one-off transfer that bypasses `ye`, the response is closed form:
    `dC(0) = a1`, `dC(t) = lambda (1 - a1) (1 - lambda)^(t-1)`. Averaging over 12 uniform arrival
    months, `a1 = 0.40` and `lambda = 0.035` per month give annual iMPCs 0.503, 0.173, 0.113,

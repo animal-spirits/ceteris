@@ -192,6 +192,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
     }
     match e.kind {
         EditKind::Param if target.starts_with("econ.alpha.") => set_alpha(w, target, e.op, e.value),
+        EditKind::Param if target.starts_with("econ.consume.") => {
+            set_consume(w, target, e.op, e.value)
+        }
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("rate_shock.") => set_rate_shock(w, target, e.value),
@@ -289,6 +292,34 @@ fn set_param_in(
         }
         _ => return Err(unknown()),
     }
+    Ok(())
+}
+
+/// `econ.consume.<a1|lambda|g|wstar>`, P37 of the consumption rule (RFC 0480); refused unless
+/// `section.consumption` is on, and out of range where the rule would be.
+fn set_consume(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
+    let unknown = || EditError::UnknownTarget(target.to_string());
+    let name = target.strip_prefix("econ.consume.").ok_or_else(unknown)?;
+    let c = w
+        .consumption
+        .as_mut()
+        .ok_or_else(|| EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "section.consumption".into(),
+        })?;
+    let mut rule = c.rule;
+    let slot = match name {
+        "a1" => &mut rule.a1,
+        "lambda" => &mut rule.lambda,
+        "g" => &mut rule.g,
+        "wstar" => &mut rule.wstar,
+        _ => return Err(unknown()),
+    };
+    *slot = combine(op, *slot, v);
+    if !rule.is_valid() {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    c.rule = rule;
     Ok(())
 }
 

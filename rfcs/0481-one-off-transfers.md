@@ -50,8 +50,9 @@ Options:
   payment records each pop's part with the consumption section when it is on, and the rule
   subtracts it from this month's receipts for `ye` alone: `ye_t = ye_{t-1} + g (y - o - ye_{t-1})`
   with `o` the one-off receipts since the last spending, while `C` still reads the whole `y`.
-  The edit pays before the tick's systems and E3 reads and clears `o` in the same tick, so `o`
-  is zero between ticks and adds nothing to a snapshot.
+  The edit records the amount due, and E3 of the edit's tick pays it before the rule reads the
+  balances, so the payment is in that tick's journal and `o` is zero between ticks and adds
+  nothing to a snapshot.
 - B. No new flow: the payment records its parts with the consumption section under
   GOV_TRANSFER.
 - C. A per-account tally by flow kind in the ledger, read by the rule.

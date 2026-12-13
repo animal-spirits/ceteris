@@ -3403,7 +3403,7 @@ sections = "6.5, 17"
 
 [[entry]]
 rows = "0705"
-topic = "[The consumption rule is C = a1 (y - ye) + ye + lambda (A(t-1) - w* ye), floored at 0 and capped at the balance: an impact propensity a1 apart from the wealth correction lambda; ADR 0021's form is the case a1 = lambda (amends ADR 0021)](../rfcs/0480-buffer-stock-consumption-rule.md)"
+topic = "[The consumption rule is C = a1 (y - ye) + ye + lambda (A(t-1) - w* ye), floored at 0 and capped at the balance: an impact propensity a1 apart from the wealth correction lambda; ADR 0021's form is the case a1 = lambda with w* moved by (1 - lambda - m) / lambda (amends ADR 0021)](../rfcs/0480-buffer-stock-consumption-rule.md)"
 sections = "8.6, 17"
 
 [[entry]]
@@ -3418,12 +3418,12 @@ sections = "8.6, 17"
 
 [[entry]]
 rows = "0708"
-topic = "[The consumption rule sets the pop's total spending, split over the households' PIGL share and the government and investment shares, until those demanders have budgets of their own; it then covers households alone](../rfcs/0480-buffer-stock-consumption-rule.md)"
+topic = "[The consumption rule sets the pop's total spending, split over the households' PIGL share and the government and investment shares, until those demanders have budgets of their own; it then covers households alone; with capital on, C is grossed up by the investment share the pop keeps and spent in full](../rfcs/0480-buffer-stock-consumption-rule.md)"
 sections = "8.6, 17"
 
 [[entry]]
 rows = "0709"
-topic = "[The consumption rule's run default is a1 = 1, lambda = 1, w* = 0, which spends the whole balance exactly as P2 does: section.consumption is off by default and a tick-0 switch turns it on at the literature start; the calibrated values become the default in a named golden move](../rfcs/0480-buffer-stock-consumption-rule.md)"
+topic = "[The consumption rule's run default is a1 = 1, lambda = 1, w* = 0, which spends the whole balance exactly as P2 does: section.consumption is off by default and a tick-0 switch turns it on at the literature start with w* = 0 until an edit sets it; the calibrated values become the default in a named golden move](../rfcs/0480-buffer-stock-consumption-rule.md)"
 sections = "8.6, 17"
 
 [[entry]]

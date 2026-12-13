@@ -112,7 +112,7 @@ their units, paid under TAX or, for a subsidy, GOV_TRANSFER (ADRs 0640 to 0642; 
 `energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). The government account is a ledger account per country
 (ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360), and ONE_OFF for a one-off
 transfer, the Policy edit `one_off.<country>`: `round_half_even(v x population x MINOR_PER_UNIT)`
-minor units paid at the edit's tick and split over the pops by population as spending is,
+minor units paid at the start of the edit's tick's E3 and split over the pops by population as spending is,
 refused while fiscal is off (ADR 0710); spending is paid to pops as
 transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
@@ -232,7 +232,8 @@ oracle, not a system: no ID, no RNG, never in a run's hash.
 
   Per-state calibration (income process, P35, fiscal rule, openness from initial data) and
   the matched-MPC comparison of gate item 3 wait on the calibrated P5a consumption rule
-  (`a1`, `lambda`; RFC 0480, #1346), whose iMPC targets are fixed in ADR 0707.
+  (`a1`, `lambda`; RFC 0480, #1346), whose iMPC targets are fixed in ADR 0707, and on one-off
+  transfers bypassing `ye` (#1347).
 
 ## System order
 

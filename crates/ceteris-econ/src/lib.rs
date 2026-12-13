@@ -6,6 +6,7 @@ pub mod block;
 pub mod block_tables;
 pub mod calibration;
 pub mod channels;
+pub mod consumption;
 pub mod currency;
 pub mod demand;
 pub mod disease;
