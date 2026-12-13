@@ -3458,6 +3458,50 @@ mod tests {
         assert!(gap[1..].iter().all(|g| g.abs() < 1e-12));
     }
 
+    /// Capital reaches the gap by weighting each enterprise's labour gap (coupling register row
+    /// 1): it scales output and potential alike, so it moves the gap only where enterprises'
+    /// employment ratios differ.
+    #[test]
+    fn capital_weights_the_output_gap() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        let mut w = EconWorld::new(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        let n = w.inputs.n_enterprises();
+        let home: Vec<usize> = (0..n)
+            .filter(|&e| {
+                w.inputs
+                    .country_of(w.inputs.enterprises.province[e] as usize)
+                    == 0
+            })
+            .collect();
+        assert!(home.len() > 1);
+        let gap = |w: &EconWorld| {
+            let (out, pot) = output_and_potential(w);
+            libm::log(out[0] / pot[0])
+        };
+        w.employment = w.inputs.enterprises.l0.clone();
+        w.scratch.cap = vec![1.0; n];
+        w.scratch.cap[home[0]] = 2.0;
+        assert!(
+            gap(&w).abs() < 1e-12,
+            "at natural employment capital leaves no gap"
+        );
+        w.employment[home[0]] *= 0.9;
+        let base = {
+            w.scratch.cap[home[0]] = 1.0;
+            gap(&w)
+        };
+        w.scratch.cap[home[0]] = 2.0;
+        assert!(gap(&w) < base, "{} not below {base}", gap(&w));
+    }
+
     #[test]
     fn largest_remainder_is_exact_and_bounded_by_the_weights() {
         let mut out = Vec::new();

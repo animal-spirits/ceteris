@@ -5212,6 +5212,36 @@ mod tests {
         assert!(back.migration.unwrap().diaspora.iter().sum::<u64>() > 0);
     }
 
+    /// Migration (227) reads the wage E1 set (coupling register row 14): with the wage channel
+    /// held at a recorded path, doubling province 0's wage on that path draws persons into it.
+    #[test]
+    fn a_higher_wage_draws_migrants() {
+        use crate::channels::Channel;
+        let sim = || {
+            let mut s = migration_sim(u64::MAX);
+            s.world_mut().pop.as_mut().unwrap().0 = Default::default();
+            s
+        };
+        let mut base = sim();
+        base.world_mut().scratch.channels.record_from(0);
+        base.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+        let path = base.world_mut().scratch.channels.take_record().unwrap();
+        let totals = |raise: f64| {
+            let mut path = path.clone();
+            path.wage.iter_mut().for_each(|row| row[0] *= raise);
+            let mut s = sim();
+            s.world_mut()
+                .scratch
+                .channels
+                .shut(Arc::new(path), &[Channel::Wages]);
+            s.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+            s.world().pop.as_ref().unwrap().1.province_totals()
+        };
+        let (held, raised) = (totals(1.0), totals(2.0));
+        assert_eq!(held.iter().sum::<u64>(), raised.iter().sum::<u64>());
+        assert!(raised[0] > held[0], "{} not above {}", raised[0], held[0]);
+    }
+
     fn settlement_sim() -> Sim<EconWorld> {
         use crate::settlement::{N_CLASS, Settlement};
         let mut sim = migration_sim(50);

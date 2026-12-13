@@ -111,6 +111,34 @@ fn bop_at_unit_rates_matches_e3() {
     }
 }
 
+/// Sourcing reads the exchange rate (coupling register row 3): with country 3's currency worth
+/// twice the numeraire, its goods cost foreign buyers twice as much and imports cost its own
+/// buyers half, so after the first tick (whose sales are the opening orders) its enterprises sell less than at
+/// unit rates.
+#[test]
+fn a_dearer_currency_sells_less() {
+    let trade = TradeParams {
+        expectation_gain: 0.0,
+        ..TradeParams::default()
+    };
+    let sold = |rates: &[f64]| -> Vec<f64> {
+        let mut s = sim(world_with(Some(rates), trade.clone()));
+        (0..4)
+            .map(|_| {
+                s.step().unwrap_or_else(|v| panic!("{v}"));
+                let w = s.world();
+                let inp = w.inputs();
+                (0..w.sales.len())
+                    .filter(|&e| inp.country_of(inp.enterprises.province[e] as usize) == 3)
+                    .map(|e| w.sales[e])
+                    .sum::<f64>()
+            })
+            .collect()
+    };
+    let (unit, dear) = (sold(&[1.0; 3]), sold(&[1.0, 1.0, 2.0]));
+    assert!(dear[3] < unit[3], "{dear:?} not below {unit:?}");
+}
+
 /// Every currency's balances sum to zero after every tick, at rates other than 1, and the
 /// financiers do carry the border flows (the switch-on behaviour).
 #[test]
