@@ -3385,3 +3385,18 @@ sections = "6.5, 17"
 rows = "0701"
 topic = "[The class premium is fixed before the agglomeration term, congestion (P167) and the class moving costs are fitted to the 2000 GHS-SMOD class shares and rural-to-urban flows, so the agglomeration term is the amenity residual of real wages](../rfcs/0478-settlement-class-real-wages.md)"
 sections = "6.5, 17"
+
+[[entry]]
+rows = "0702"
+topic = "[The settlement class size elasticity A_c is a literature row: 0 for town and city, rural normalized to 0, sensitivity band -0.05 to 0.15; productivity agglomeration stays in the wage and P213, housing congestion in P167 (P214)](../rfcs/0479-settlement-class-amenity.md)"
+sections = "6.5, 17"
+
+[[entry]]
+rows = "0703"
+topic = "[A class amenity B_pc per province and class, rural 0, is inverted so the model's first-year class change in each province matches the annualized GHS-SMOD change from 1995 to 2000, not 2000 stocks as a steady state (P215)](../rfcs/0479-settlement-class-amenity.md)"
+sections = "6.5, 17"
+
+[[entry]]
+rows = "0704"
+topic = "[Congestion (P167) and the class moving costs fit national rural-to-urban flows with B_pc re-inverted in each trial; B_pc, not A_c, is the amenity residual of real wages (amends ADR 0701)](../rfcs/0479-settlement-class-amenity.md)"
+sections = "6.5, 17"
