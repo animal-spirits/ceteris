@@ -3423,5 +3423,5 @@ sections = "8.6, 17"
 
 [[entry]]
 rows = "0709"
-topic = "[The consumption rule's run default is a1 = 1, lambda = 1, w* = 0, which spends the whole balance exactly as P2 does; the calibrated values become the default in a named golden move](../rfcs/0480-buffer-stock-consumption-rule.md)"
+topic = "[The consumption rule's run default is a1 = 1, lambda = 1, w* = 0, which spends the whole balance exactly as P2 does: section.consumption is off by default and a tick-0 switch turns it on at the literature start; the calibrated values become the default in a named golden move](../rfcs/0480-buffer-stock-consumption-rule.md)"
 sections = "8.6, 17"

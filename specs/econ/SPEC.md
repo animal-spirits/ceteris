@@ -1021,9 +1021,10 @@ transfer with their money next tick, through the three final demanders (ADRs 032
 **Final demand (ADRs 0021, 0705 to 0709).** Each pop spends C of its money balance each month
 (when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -
 lambda w* ye`, floored at 0 and capped at the balance `B = A + y`, with `A` the pop's balance
-after last month's spending, `y` its receipts since and `ye` its expected income. The three
-deviations are written from the whole balance so that the run default `a1 = 1, lambda = 1,
-w* = 0` spends exactly `B`, as P2 does. C is spent at buyer prices (q_d for traded goods, the
+after last month's spending, `y` its receipts since and `ye` its expected income. The rule is
+`section.consumption`, off by default; off is the spend-all point `a1 = 1, lambda = 1, w* = 0`,
+which spends exactly `B` as P2 does, and the three deviations are written from the whole balance
+so that the rule switched on at those values spends exactly `B` too. C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
 nothing): PIGL across three categories, a CES over goods within each.
 

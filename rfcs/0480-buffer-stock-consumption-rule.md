@@ -110,17 +110,21 @@ Row: ADR 0708
 Options:
 
 - A. The spend-all point `a1 = 1, lambda = 1, w* = 0`, at which `C = A(t-1) + y`, the whole
-  balance, exactly as P2 spends today; the calibrated values become the default in a named
-  golden move once `w*` and the initial balances come from one series in the pack.
+  balance, exactly as P2 spends today. The rule is a section, `section.consumption`, off by
+  default (off is the spend-all point and carries no state); a tick-0 switch turns it on at the
+  literature start of D3, and tick-0 parameter edits set P37. The calibrated values become the
+  default, the section on, in a named golden move once `w*` and the initial balances come from
+  one series in the pack.
 - B. The literature fit now, with `w*` from a placeholder ratio.
 
-Recommendation: A. It keeps every golden and acceptance test bit-identical, the rule is on the
-run path at every tick and its parameters are settable from a scenario (`[params]` P37), so it is
-wired, not parked (ADR 0353). B moves goldens on a placeholder `w*` that does not match the
+Recommendation: A. It keeps every golden and acceptance test bit-identical and adds no state to
+a default snapshot, and the section is reachable from a run with a switch-on test, so it is
+wired, not parked (ADRs 0353, 0419); as an off-by-default switch it carries a dated issue
+(#1346, ADR 0354). B moves goldens on a placeholder `w*` that does not match the
 initial balances, so every country starts out of steady state. The current spec's stand-in,
 "m = 1, lambda = 0 (spend current income)", does not describe the code, which spends the whole
-balance; A states what the code does. The code computes `C` as the balance less the three
-deviations from that point, so the default is exact by construction:
+balance; A states what the code does. With the section on, the code computes `C` as the
+balance less the three deviations from that point, so the spend-all values stay exact:
 `C = (A(t-1) + y) - (1 - a1)(y - ye) - (1 - lambda) A(t-1) - lambda w* ye`.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
@@ -146,20 +150,21 @@ Row: ADR 0709
 
 ## Tests
 
-1. At the spend-all default the run is bit-identical to today: goldens unchanged, and a unit
-   test checks `C` equals the balance exactly for arbitrary `y`, `A(t-1)` and `ye`.
+1. With the section off the run is bit-identical to today (goldens unchanged); with it on at
+   the spend-all values, `C` equals the balance exactly for arbitrary `y`, `A(t-1)` and `ye`.
 2. With `g = 0` and a one-off transfer, the monthly response matches the closed form of D1 to
    1e-12, and the annual iMPCs over 12 arrival months match 0.503, 0.173, 0.113, 0.074, 0.048
    to 0.005 at `a1 = 0.40, lambda = 0.035`.
 3. Responses to a transfer sum to 1 over a long horizon.
 4. With constant regular income, `A / ye` converges to `w*` and `C` to `ye`.
 5. Splitting a pop in two with the same per-person state leaves aggregate spending unchanged.
-6. State and journal hashes are bit-identical across thread counts with the literature values set
-   from a scenario.
+6. State and journal hashes are bit-identical across thread counts, and across a snapshot and
+   restore, with `section.consumption` on.
 
 ## Consequences
 
 - P37 loses 2 free scalars; the 1.0 count falls from 56 to 54 (cap and ceiling 60).
-- Each pop gains two state values in the snapshot: last month's end balance and `ye`.
+- With the section on, each pop gains two state values in a tagged snapshot section: its
+  balance after last month's spending and `ye`. A default snapshot is unchanged.
 - The S12 nesting test (#1295) and the HANK matched-MPC gate (#736) run under the calibrated
   rule of D3.
