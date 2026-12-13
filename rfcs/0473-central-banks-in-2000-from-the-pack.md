@@ -25,11 +25,13 @@ them.
 Options:
 
 - A. Derived at the pack build from wb-gem's monthly official rates (Shambaugh 2004): a currency
-  is a hard peg when, against an anchor that is not itself pegged, it stays within a plus or
-  minus 2% band in both 1998 and 1999 or is unchanged in eleven of the twelve months of each;
-  the anchor is the qualifying currency with the narrowest 1999 range; a non-peg whose
-  December 1999 twelve-month CPI inflation exceeds 40% is freely falling (Reinhart and Rogoff
-  2004). Shipped as our own data under wb-gem's licence, checked against IMF Table II.18.
+  is a hard peg when it stays within a plus or minus 2% band in both 1998 and 1999 against an
+  anchor, or is unchanged in eleven of the twelve months of each. Currencies are decided in
+  descending order of 1999 GDP at market rates (pack data); an anchor must be larger and already
+  decided as unpegged, so the largest currency is unpegged and a pair that holds steady against
+  each other pegs the smaller to the larger (#1316); among qualifying anchors the narrowest 1999
+  range chooses. A non-peg whose December 1999 twelve-month CPI inflation exceeds 40% is freely
+  falling (Reinhart and Rogoff 2004). Shipped as our own data under wb-gem's licence, checked against IMF Table II.18.
 - B. Curated by hand from IMF Annual Report 2000, Table II.18, anchors attributed from AREAER
   country chapters: the IMF names no anchors in the table, the chapters are not free, and
   commercial reuse needs the IMF's permission.
@@ -45,6 +47,9 @@ not overridden.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR 0677
+
+Amended 2026-12-13 (#1316, review of #1315): the order by 1999 GDP replaces "an anchor that is
+not itself pegged", which was circular for two currencies that hold steady against each other.
 
 ### D2. Which r* and trend growth does a bank start from?
 
