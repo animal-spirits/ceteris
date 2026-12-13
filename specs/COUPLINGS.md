@@ -2,7 +2,7 @@
 
 Status: draft (#1322)
 ADR: 0080 (RFC 0337)
-As of: main 6035e17, 2026-12-13
+As of: main b3068d1 plus #1323's tests, 2026-12-13
 
 Every coupling between two modules that runs in the tick, the state that carries it, where the
 reading side reads it, the switch it sits behind and the test whose assertion depends on it. Each
@@ -33,9 +33,9 @@ no coupling here.
 
 | # | From → to | Pathway | State | Read in | Switch | Test |
 |---|---|---|---|---|---|---|
-| 1 | economy → finance (230) | domino | `price_index` (E3); employment, drift and capital factor through value added | `systems::price_levels`, `systems::output_and_potential`, `monetary::Policy::step` | `section.monetary` (capital factor with `section.capital`) | `monetary_off_equals_status_quo_and_on_sets_policy_rates` (world.rs); `the_output_gap_is_value_added_over_its_level_at_natural_employment` (systems.rs) |
+| 1 | economy → finance (230) | domino | `price_index` (E3); employment, drift and capital factor through value added | `systems::price_levels`, `systems::output_and_potential`, `monetary::Policy::step` | `section.monetary` (capital factor with `section.capital`) | `monetary_off_equals_status_quo_and_on_sets_policy_rates` (world.rs); `the_output_gap_is_value_added_over_its_level_at_natural_employment`, `capital_weights_the_output_gap` (systems.rs, component: capital scales output and potential alike, so it moves the gap only by weighting enterprises' labour gaps) |
 | 2 | economy → finance (231) | feedback, with 3 | financier balances from cross-currency payments (`trade_legs`, `pay_across`) | `fx::step` (a peg's position, a float's q) | `section.currencies`, `section.fx` | `matrices_sum_to_zero_across_rows_and_columns_every_tick` (tests/p5_sfc.rs: the peg absorbs); `bop_money_conserved_per_currency` (tests/p5_bop.rs) |
-| 3 | finance (currencies) → economy | feedback, with 2 | exchange rate `e` | `source_inputs`, `dispatch_gather`, `dispatch_finish`, `transfer`, `world_price_index` | `section.currencies` (e moves with `section.fx`) | **gap**: `bop_unshocked_base_holds_its_steady_state_1500_ticks` holds e at 1; the response test `bop_x10_border_shock_holds_1500_ticks` is a recorded no-go and ignored |
+| 3 | finance (currencies) → economy | feedback, with 2 | exchange rate `e` | `source_inputs`, `dispatch_gather`, `dispatch_finish`, `transfer`, `world_price_index` | `section.currencies` (e moves with `section.fx`) | `a_dearer_currency_sells_less` (tests/p5_bop.rs: a currency at twice the numeraire sells less from the second tick) |
 | 4 | finance (currency money stock) → economy | feedback | mint balances, base index and money, chain level | `anchor_nominal`, `chained_index` (in 208) | price anchor on; per currency with `section.currencies` | `a_nominal_shock_returns_each_currency_to_its_own_level` (tests/p5_anchor_currency.rs) |
 | 5 | economy → finance (expected inflation) | feedback, with 6 | `price_index` into the area and world index | `EconWorld::update_expectation` (in 208) | always on; per area with `section.currencies` | `expected_inflation_follows_the_world_index` (tests/p2_properties.rs) |
 | 6 | finance (expected inflation) → economy | feedback, with 5 | `expected_inflation_at` | `labour` (wage rule), `reprice_rule` | always on | `dual_gradients_of_labour_match_central_differences` (systems.rs, component); `world_counts_clip_bindings` (tests/p2_properties.rs) |
@@ -46,9 +46,9 @@ no coupling here.
 | 11 | economy → energy | feedback, with 10 | units bought: dispatch orders, energy drawn at E2, local purchases at T3 | `systems::energy_policy` | `with_energy_policy` | `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 12 | energy → finance (232) | domino | government account balance (the debt) | `systems::fiscal` (interest on the debt) | `with_energy_policy` | `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
 | 13 | economy → energy (state cells) → finance (232) | domino | the state part of an enterprise's payout | `distribute`; the debt read by `systems::fiscal` | `with_state_cells` | `state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run`, `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
-| 14 | economy → demography (227) | domino | wage | `migration::Migration::step` | `with_migration`; `Channel::Wages` holds it | **gap**: `migration_conserves_persons_and_moves_cells` (world.rs) does not depend on the wage |
+| 14 | economy → demography (227) | domino | wage | `migration::Migration::step` | `with_migration`; `Channel::Wages` holds it | `a_higher_wage_draws_migrants` (world.rs: doubling one province's wage on a held wage path draws persons into it) |
 | 15 | economy → demography (225) | domino | wage | `wagegrid` split | `with_wage_grid` | `wages_differ_by_cell_and_average_to_the_province_wage` (wagegrid.rs, unit) |
-| 16 | economy → demography (229) | domino | wage | `settlement` | `with_settlement` | **gap**: no test depends on the wage |
+| 16 | economy → demography (229) | domino | wage | `settlement` | `with_settlement` | **inert**: the one province wage goes to every class and cancels in the class logit, so no wage moves a class (#1325) |
 | 17 | health → demography (220) | domino | disease prevalence as excess mortality | `pop::step_with`, `die_with` | `with_disease` | `disease_off_equals_status_quo_and_on_adds_deaths` (world.rs) |
 | 18 | infrastructure → economy | domino | trade kernel and target | `advance_kernel` (201), `source_kernel`, `dispatch_*`, `delivered_prices` | always on | `kernel_rebuilds_after_chokepoint_closure` (tests/p2_acceptance.rs, skips without a built pack); `tariff_edit_moves_crossings_along_the_closed_form` (world.rs) |
 | 19 | edit → finance (currencies, 230) | common stress | a `currency_union.*` edit rewrites currencies, bank regimes and neutral-rate filters | `EconWorld::enter_union` | `section.currencies` (and monetary) | `union_entry_passes_the_regime_to_the_heir` (world.rs) |
@@ -60,15 +60,12 @@ world.rs).
 
 ## Gaps
 
-Couplings in the tick with no test whose assertion depends on them (#1323), each failing the gate until
-it has one:
+Open items, each failing the gate until closed:
 
-1. Row 3: a moving exchange rate changes sourcing, delivered prices or transfers.
-2. Row 14: a wage difference moves migrants.
-3. Row 16: a wage difference moves settlement classes.
-4. Row 1: the capital factor moves the output gap and so the policy rate.
+1. Row 16 is read but inert: settlement has no class wage, so the wage cancels (#1325).
+2. No script checks declared read and write sets against this register (ADR 0080; #1323).
 
-Tested only at component or unit level: rows 6, 7 and 15. Row 18's acceptance test skips without
+Tested only at component or unit level: rows 1 (capital), 6, 7 and 15. Row 18's acceptance test skips without
 a built pack.
 
 ## Designed, not in the tick
