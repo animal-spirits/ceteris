@@ -3438,7 +3438,7 @@ sections = "8.6, 9.6"
 
 [[entry]]
 rows = "0712"
-topic = "[A currency-union entry converts every level in the entrant's local unit at r = e_X / e_U before ADR 0675's re-take: prices, buyer prices, wages, incomes, sales, profit, policy price levels, fiscal bases, energy wedges, consumption and investment sums; integers to the nearest minor unit, ties to even; log levels shifted by ln r; quantities, shares, rates and numeraire amounts unchanged](../rfcs/0482-union-entry-at-a-cross-rate.md)"
+topic = "[A currency-union entry converts every level in the entrant's local unit at r = e_X / e_U before ADR 0675's re-take: prices, buyer prices, wages, incomes, sales, profit, policy price levels, fiscal bases, energy wedges, consumption and investment sums; integers to the nearest minor unit, ties to even; the smoothed sourcing log price shifted by -(theta + 1) ln r, theta the good's P01 times P150; quantities, shares, rates and numeraire amounts unchanged](../rfcs/0482-union-entry-at-a-cross-rate.md)"
 sections = "9.2"
 
 [[entry]]
