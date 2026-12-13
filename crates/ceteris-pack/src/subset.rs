@@ -48,12 +48,13 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 5] = [
+const OTHER_TABLES: [&str; 6] = [
     "gateways.arrow",
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
     crate::econ::currencies::TABLE,
     crate::econ::mortality::TABLE,
+    crate::econ::cohorts::TABLE,
 ];
 
 /// How a column of an aggregated group (the dropped countries) is combined.
@@ -492,9 +493,14 @@ fn aggregate(
                 (Col::U32(o), Col::U32(v)) => {
                     o.push(first_or_const(rule, single, v[first], |c| c.parse().ok())?)
                 }
-                (Col::U64(o), Col::U64(v)) => {
-                    o.push(first_or_const(rule, single, v[first], |c| c.parse().ok())?)
-                }
+                (Col::U64(o), Col::U64(v)) => o.push(if !single && *rule == Rule::Sum {
+                    members
+                        .iter()
+                        .try_fold(0u64, |a, &r| a.checked_add(v[r]))
+                        .ok_or_else(|| format!("{name}.{}: sum overflows u64", t.names[i]))?
+                } else {
+                    first_or_const(rule, single, v[first], |c| c.parse().ok())?
+                }),
                 _ => return Err(format!("{name}: column type changed")),
             }
         }
@@ -953,6 +959,23 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     )?;
     kept_pops.append(&row_pops)?;
     tables.push(("econ_pops.arrow", kept_pops));
+    let cohorts = t(crate::econ::cohorts::TABLE)?;
+    let mut kept_cohorts = filter_by_province(cohorts.clone())?;
+    let dropped_cohorts: Vec<bool> = cohorts
+        .u32s("province")?
+        .iter()
+        .map(|&p| !province_kept[p as usize])
+        .collect();
+    kept_cohorts.append(&aggregate(
+        config,
+        "econ_cohorts",
+        &cohorts.keep(&dropped_cohorts),
+        &["province"],
+        &to_row,
+        row_province,
+        &province_weight,
+    )?)?;
+    tables.push((crate::econ::cohorts::TABLE, kept_cohorts));
 
     let rule_name = |n: &str| n.trim_end_matches(".arrow").to_owned();
     let agg = |n: &str, x: &Table, keys: &[&str]| {
