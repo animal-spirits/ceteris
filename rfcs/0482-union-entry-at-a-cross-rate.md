@@ -121,3 +121,19 @@ Row: ADR 0715
 
 The two tests of D4, in `crates/ceteris-econ/src/world.rs`, with the entry-tick test also run for
 an entrant whose old currency carries on.
+
+## Build
+
+Issue #1302 builds it after #1357 (PR #1359) and #1358. Build notes, each recommended and taken
+under Antonio's standing rule (ADR 0528), 2026-12-13, in #1302:
+
+- D4: the fixture is the investment fixture with a currency per country (and, for the
+  carry-on case, two countries sharing one), the wage grid, monetary and fiscal policy, energy
+  wedges, the consumption rule, capital, the investment rule, the E3 money anchor and sourcing at
+  partial adjustment on, so every field of D1's list moves.
+- D4 found a third path that compares local units across currencies: the money anchor's
+  good-level means weighted each origin at its posted price in its own currency. They now weight
+  it in the numeraire, e_o p_o (Q_o + D_o) / 2, bitwise as before at unit rates (#1363, fixed in
+  the same PR). With it the neutrality gap is 2.4e-11 relative against the 1e-4 fixed here; with
+  the entry's conversion removed it is 2.0.
+- D1: gradient runs refuse the currency layer (`EconWorld::lift`), so no tangent converts.

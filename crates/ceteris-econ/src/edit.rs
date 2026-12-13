@@ -64,12 +64,6 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
-    /// A currency-union entry between currencies at different rates: converting the entrant's
-    /// prices and wages with its balances is not built (#1302), so it is refused.
-    RatesDiffer {
-        /// The edit's target.
-        target: String,
-    },
     /// A parameter edit or the frictionless switch under which a block has no stable gain
     /// scale (RFC 0448): the edit is not applied.
     Limits {
@@ -113,11 +107,6 @@ impl fmt::Display for EditError {
             Self::NoInvestment { target, missing } => {
                 write!(f, "edit: `{target}`: the world has no {missing}")
             }
-            Self::RatesDiffer { target } => write!(
-                f,
-                "edit: `{target}`: the two currencies' rates differ, and an entry converts the \
-                 entrant's prices and wages only from #1302"
-            ),
             Self::Limits { target, error } => write!(f, "edit: `{target}`: {error}"),
         }
     }
@@ -400,7 +389,8 @@ fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
 /// `currency_union.<country>.<host>` with value 1 (RFC 0472, ADR 0672): `country` enters the
 /// currency `host` uses at this tick ([`EconWorld::enter_union`]). Needs `section.currencies`;
 /// refused where the two already share a currency, where the numeraire would be left with no
-/// country, at any value but 1, and while the two rates differ (#1302).
+/// country, and at any value but 1. At a cross rate other than 1 the entrant's local-unit state
+/// converts with its balances (RFC 0482).
 fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c, h] = indices::<2>(target, "currency_union")?;
     let n = w.inputs().n_countries();
@@ -418,11 +408,6 @@ fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError>
     let last = cur.of_country.iter().filter(|&&k| k == x).count() == 1;
     if x == u || (last && x == cur.numeraire) {
         return Err(out());
-    }
-    if cur.e[x as usize] != cur.e[u as usize] {
-        return Err(EditError::RatesDiffer {
-            target: target.to_string(),
-        });
     }
     w.enter_union(c, h);
     Ok(())
@@ -1304,15 +1289,10 @@ mod tests {
             );
         }
         w.currencies.as_mut().unwrap().e[2] = 1.25;
-        assert_eq!(
-            apply_edit(&mut w, &union("currency_union.3.0", 1.0)),
-            Err(EditError::RatesDiffer {
-                target: "currency_union.3.0".into()
-            })
-        );
-        w.currencies.as_mut().unwrap().e[2] = 1.0;
         apply_edit(&mut w, &union("currency_union.3.0", 1.0)).unwrap();
-        assert_eq!(w.currencies.as_ref().unwrap().of_country, vec![0, 1, 1, 0]);
+        let cur = w.currencies.as_ref().unwrap();
+        assert_eq!(cur.of_country, vec![0, 1, 1, 0]);
+        assert_eq!(cur.unit, vec![1.0, 1.0, 1.0, 1.25]);
     }
 
     /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the
