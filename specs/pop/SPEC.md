@@ -24,13 +24,13 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 
 | Component | Entity | Type | Units | Initialized from |
 |---|---|---|---|---|
-| Cohort count N | cell (p, a, s, e) | `u64` | persons | `econ_cohorts` (ADR 0717): WIC reconstruction (`wic-reconstruction`) 2000 by country, sex, band and level, P2's donor country's shares where it has no country (ADR 0724); scaled to UN WPP 2000 by country, sex and band, then to provinces by the econ pops' education shares, largest remainder so totals match WPP exactly |
+| Cohort count N | cell (p, a, s, e) | `u64` | persons | `econ_cohorts` (ADR 0717): WIC reconstruction (`wic-reconstruction`) 2000 by country, sex, band and level, where it has no country, the shares of the donor that P2's rule picks among the reconstruction's countries (ADRs 0724, 0727); scaled to UN WPP 2000 by country, sex and band, then to provinces by the econ pops' education shares, largest remainder so totals match WPP exactly |
 | Age residue | cell | `u8` | persons (0..4) carried | zero; the remainder of `(N_c + r_c) / 5` at the last yearly ageing step (see Equations, ageing) |
 | Brass level alpha | (country, education) | `f64` | logit units | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, and per education the level giving e15 gaps of 0, 1, 3, 5 years with the population-weighted e15 equal to WPP's; bands 0 to 2 use the national level; per province offset zero |
 | Brass slope beta | country | `f64` | | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, both sexes, ages 5 to 85 |
 | Fertility quantum TFR | (province, education) | `f64` | births per woman | `econ_fertility` (ADR 0719): WPP 2000 TFR times education ratios, scaled to WPP over women 15 to 49; the country's value |
 | Fertility tempo mean age mu | (province, education) | `f64` | years | `econ_fertility` (ADR 0719): WPP 2000 mean age at childbearing with education offsets, recentred; the country's value |
-| Progression ratio rho_e | (country, sex, cohort band 15..34) | `f64` | share | `econ_progression` (ADR 0720): the WIC reconstruction's 1995 to 2000 cohort shares, survival by education removed |
+| Progression ratio rho_e | (country, sex, start band 10-14..30-34) | `f64` | share | `econ_progression` (ADR 0720): the WIC reconstruction's 1995 to 2000 cohort shares, survival by education removed; read as yearly rates by band (ADRs 0725, 0726) |
 | Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 over WPP population; one value across education (marked shortcut) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
 | Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | UNAIDS, MAP, WHO TB (ADR 0182) |
@@ -48,10 +48,10 @@ fixture carries the same tables. A missing column in a source fails the build.
 | Table | Key | Content |
 |---|---|---|
 | `econ_cohorts.arrow` | province, band 0..20, sex, education 0..3 | persons `u64`; bands 0 to 2 all at education 0 |
-| `econ_mortality_standard.arrow` | sex, age x = 0, 5, ..., 100 | l_std at x, radix 1, and life expectancy e at x (e at 100 closes the open band); WPP 2024 World 2000 |
+| `econ_mortality_standard.arrow` | sex, age x = 0, 5, ..., 100 | l_std at x, radix 1, and life expectancy e at x (reference only: the open band closes on the country's `econ_mortality` e100, ADR 0723); WPP 2024 World 2000 |
 | `econ_mortality.arrow` | country | beta, national alpha, alpha by education 0..3, e100 by sex (ADR 0723), fit residual |
 | `econ_fertility.arrow` | country, education | TFR (births per woman), mu (years); notes mark the tertiary ratio and the offsets as estimates |
-| `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3; clamped count in the build log |
+| `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3; clamped count in the build log; start band 2 is the entry split into band 3 (ADR 0726) |
 | `econ_headship.arrow` | country, band, sex | h (households per person), census year, fallback flag |
 
 Derived, not stored: working-age population, labour force (age-band participation), households,
@@ -81,7 +81,7 @@ biased downward by repeated floors.
 
     logit(1 - l_x) = alpha_{c,e,t} + beta * logit(1 - l_x^std)
 
-`l_x^std` is the WCDE standard schedule. alpha responds to real income (Preston curve, ADR 0033
+`l_x^std` is `econ_mortality_standard` (WPP 2024 World 2000 by sex). alpha responds to real income (Preston curve, ADR 0033
 option 2), health spending and, in Branch B, cause-group components that sum:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
 until P7 and P8. Deaths are `D_c = round(N_c * q_a)` by Hamilton apportionment over the cell's
@@ -105,9 +105,21 @@ none, sex by the biological ratio 1.05 male per female (data constant, not free)
 a postponement and checks period TFR falls while cohort completed fertility does not
 (Bongaarts and Feeney 1998).
 
-**Education progression (A3).** For cohort bands 15..34 and each transition `e -> e + 1`:
-`progress_e = rho_e * clamp(f(spending, income))`, with `rho_e` the WCDE schedule prior and
-`f` the response of P164 to education spending per student and household income (ADR 0032).
+**Education progression (A3).** `econ_progression` gives, by country and sex, five-year ratios
+`rho_{a,k}` into level k for start bands a = 2..6 (10-14 to 30-34), and `f` is the response of
+P164 to education spending per student and household income (ADR 0032), `clamp(.., 0, 2)`.
+
+- Entry (ADR 0726): the yearly outflow of band 2 (all at education 0) enters band 3 at levels
+  0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`,
+  `r_k = min(rho_{2,k} f, 1)`, largest remainder so the counts sum to the outflow.
+- Bands 3 to 6 (ADR 0726): with `s_a = 1 - rho_{a,k}`, the five-year probability of staying is
+  `S_3 = sqrt(s_3)`, `S_4 = sqrt(s_3 s_4)`, `S_5 = sqrt(s_4 s_5)`, `S_6 = sqrt(s_5) s_6`, and
+  `P = min((1 - S) f, 1)`.
+- Yearly rate (ADR 0725): on an ageing tick progression runs before ageing and moves the share
+  `1 - q` of each cell `e -> e + 1`, `q = 5 (1 - P) / (1 + 4 (1 - P))`, from pre-step counts.
+  Under the yearly ageing of a fifth of a band, an entry cohort leaves the band unmoved with
+  probability `1 - P` exactly.
+
 Attainment above 34 is fixed. Headship: `households_p = sum h_{a,s,e} N_c`, used by housing
 demand (8.7) and consumption's household size.
 
