@@ -79,9 +79,11 @@ pub struct Wpp {
     pub via: Option<String>,
 }
 
-/// `weights`, or where they sum to zero, 1 for each index `keep` allows (every index if none).
+/// `weights`, or where they are valid and sum to zero, 1 for each index `keep` allows (every
+/// index if none). Invalid weights (not finite, or negative) pass through for [`apportion`] to
+/// reject.
 fn weights_or_even(weights: &[f64], keep: impl Fn(usize) -> bool) -> Vec<f64> {
-    if weights.iter().sum::<f64>() > 0.0 {
+    if weights.iter().any(|w| !w.is_finite() || *w < 0.0) || weights.iter().sum::<f64>() > 0.0 {
         return weights.to_vec();
     }
     let keep: Vec<f64> = (0..weights.len())

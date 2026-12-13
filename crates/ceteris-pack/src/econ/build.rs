@@ -35,7 +35,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 12] = [
+pub const TABLES: [&str; 13] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -48,6 +48,7 @@ pub const TABLES: [&str; 12] = [
     currencies::TABLE,
     mortality::TABLE,
     cohorts::TABLE,
+    mortality::COUNTRY_TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -494,6 +495,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         currencies_t,
         mortality_t,
         cohorts_t,
+        country_mortality_t,
     ] = TABLES;
     let supply_shocks = shocks::shocks(cache)?;
     let life_tables = read_life_tables(&cache.join(LIFE_TABLE))?;
@@ -524,6 +526,27 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     if !missing.is_empty() {
         return Err(format!("cohorts: {}", missing.join("; ")));
     }
+    // ADRs 0734, 0735: the life tables of the WPP rows the cohorts use; a country without
+    // adults takes that rows' country's row, else the standard's line.
+    let rows_of = |code: &str| wpp_totals[code].via.as_deref().unwrap_or(code).to_owned();
+    let mut fitted = BTreeMap::new();
+    for (code, _) in &countries {
+        if !mortality::has_adults(&by_country[code]) {
+            continue;
+        }
+        match mortality::country_tables(&parts(&rows_of(code), &iso), &life_tables, &wpp_population)
+            .and_then(|t| mortality::country(&t, standard, &by_country[code]))
+        {
+            Ok(m) => {
+                fitted.insert(code.clone(), m);
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("mortality: {}", missing.join("; ")));
+    }
+    let country_mortality = mortality::rows(&codes, rows_of, &fitted, standard);
     let pops_edu = population
         .iter()
         .zip(&country)
@@ -560,6 +583,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         )?,
         write(out, mortality_t, mortality::columns(standard))?,
         write(out, cohorts_t, cohorts::columns(&province_cohorts)?)?,
+        write(
+            out,
+            country_mortality_t,
+            mortality::country_columns(&country_mortality),
+        )?,
     ];
     Ok(BuildReport {
         tables,
@@ -575,6 +603,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             shocks::report(&supply_shocks),
             mortality::report(standard),
             cohorts::report(&by_country, &wpp_totals),
+            mortality::country_report(&codes, &country_mortality),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))

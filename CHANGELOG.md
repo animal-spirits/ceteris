@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-### Added: the mortality standard and cohort tables of the population pack (ADRs 0717, 0718, 0722, 0724, 0728, 0729, #949)
+### Added: the mortality and cohort tables of the population pack (ADRs 0717, 0718, 0722, 0723, 0724, 0728, 0729, #949)
 
 - The econ build writes `econ_mortality_standard.arrow`: WPP 2024's World abridged life table
   for 2000 by sex at ages 0, 5, ..., 100, survivors on radix 1 and life expectancy at each age.
   The build now needs `WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz` in the fetch cache.
+- The econ build writes `econ_mortality.arrow`: per country the Brass slope and level fitted
+  on its WPP 2000 life tables at ages 5 to 85, both sexes, a level per education giving e15 gaps
+  of 0, 1, 3 and 5 years around WPP's e15, and WPP's life expectancy at 100 by sex.
 - The econ build writes `econ_cohorts.arrow`: persons by province, band, sex and education,
   scaled to WPP 2000. A pack country WPP does not list (ATC, CYN, SOL and the other
   territories) shares its sovereign's rows by pack persons; a country whose provinces have no
