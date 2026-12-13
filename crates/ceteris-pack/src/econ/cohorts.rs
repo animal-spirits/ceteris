@@ -211,12 +211,20 @@ pub fn country(
 
 /// Per province (pack order) its counts: each country cell split over the country's provinces,
 /// bands below 15 by persons, adult levels by persons at the matching econ pops level (persons
-/// where the country has none at that level, evenly where it has no persons, RFC 0487 D2).
+/// where the country has none at that level, evenly where it has no persons, RFC 0487 D2). A
+/// pops weight that is not finite or is negative is an error.
 pub fn provinces(
     country: &[String],
     pops: &[[f64; N_EDU]],
     by_country: &BTreeMap<String, Country>,
 ) -> Result<Vec<Counts>, String> {
+    // A level whose weights sum to zero or less falls back to persons, so a negative weight
+    // would never reach `apportion`.
+    for (code, p) in country.iter().zip(pops) {
+        if p.iter().any(|w| !w.is_finite() || *w < 0.0) {
+            return Err(format!("{code}: pops weights {p:?}"));
+        }
+    }
     let mut out = vec![[[[0u64; COHORT_EDU]; BANDS]; 2]; country.len()];
     let mut members: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, c) in country.iter().enumerate() {

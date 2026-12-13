@@ -210,6 +210,17 @@ fn pack(dir: &Path) {
             ("beta", f(&[1.0, 1.1, 1.2, 0.8])),
         ],
     );
+    put(
+        dir,
+        "econ_fertility.arrow",
+        vec![
+            ("country", u(&[0, 0, 1, 1, 2, 2, 3, 3])),
+            ("edu", b(&[0, 1, 0, 1, 0, 1, 0, 1])),
+            ("tfr", f(&[2.0, 1.5, 3.0, 2.5, 6.0, 4.0, 2.0, 1.0])),
+            ("mu", f(&[27.0, 29.0, 28.0, 30.0, 26.0, 28.0, 30.0, 32.0])),
+            ("tfr_estimated", flags(&[false, true].repeat(4))),
+        ],
+    );
     let dates = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
     put(
         dir,
@@ -289,6 +300,12 @@ use = "sum"
 [rules.econ_mortality]
 country = "key"
 beta = "mean"
+[rules.econ_fertility]
+country = "key"
+edu = "key"
+tfr = "mean"
+mu = "mean"
+tfr_estimated = "any"
 [rules.econ_currencies]
 country = "key"
 currency = "const:ROW"
@@ -365,6 +382,15 @@ fn dropped_countries_aggregate_by_rule() {
     let beta = col_f(&m, "beta");
     assert_eq!(&beta[..2], &[1.0, 1.1]);
     assert!((beta[2] - (1.2 * 30.0 + 0.8 * 10.0) / 40.0).abs() < 1e-12); // gdp-weighted
+    // fertility keeps its education key: the rest of world has one row per level
+    let fert = read(&out.join("econ_fertility.arrow")).unwrap();
+    assert_eq!(fert.rows(), 6);
+    let (tfr, mu) = (col_f(&fert, "tfr"), col_f(&fert, "mu"));
+    assert_eq!(&tfr[..4], &[2.0, 1.5, 3.0, 2.5]);
+    assert!((tfr[4] - (6.0 * 30.0 + 2.0 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((tfr[5] - (4.0 * 30.0 + 1.0 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((mu[4] - (26.0 * 30.0 + 30.0 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((mu[5] - (28.0 * 30.0 + 32.0 * 10.0) / 40.0).abs() < 1e-12);
 }
 
 /// The home share tables of an ICIO grid of three countries, B (kept), C and D (both merged into

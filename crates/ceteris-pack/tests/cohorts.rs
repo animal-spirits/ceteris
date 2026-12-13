@@ -145,6 +145,10 @@ fn provinces_split_each_country_cell_exactly() {
     assert!(cohorts::provinces(&country, &nan, &by_country).is_err());
     let negative = [[-1.0, 0.0, 0.0], [0.0; 3]];
     assert!(cohorts::provinces(&country, &negative, &by_country).is_err());
+    // A negative weight in a level that sums to zero or less does not fall back to persons.
+    let hidden = [[-1.0, 2.0, 0.0], [0.0; 3]];
+    let err = cohorts::provinces(&country, &hidden, &by_country).unwrap_err();
+    assert!(err.starts_with("AAA: pops weights"), "{err}");
 }
 
 #[test]

@@ -30,6 +30,23 @@
   territories) shares its sovereign's rows by pack persons; a country whose provinces have no
   persons splits evenly. The build now needs `WPP2024_PopulationByAge5GroupSex_Medium.csv.gz`.
 
+### Added: the fertility table of the population pack (RFC 0491, ADRs 0719, 0738 to 0740, #949)
+
+- The econ build writes `econ_fertility.arrow`: per country and education the 2000 TFR and mean
+  age at childbearing. WPP's TFR is split by ratios to secondary of 1 + 0.85 w, 1 + 0.5 w, 1, 1
+  and the mean age shifted by -2, -1, 0 and +1.5 years, both recentred on WPP's national values
+  over the country's women aged 15 to 49. `tfr_estimated` and `mu_estimated` flag the tertiary
+  ratio and the offsets. A country without women aged 15 to 49 takes the row of the country
+  whose WPP rows it uses, else the World's. The build now needs
+  `WPP2024_Demographic_Indicators_Medium.csv.gz` in the fetch cache.
+- `pack subset` carries `econ_fertility`; the rest of world's rows are GDP-weighted means.
+
+### Fixed: the province split of the cohorts rejects a negative pops weight (ADR 0729, #949)
+
+- `econ_cohorts`: a province's econ pops weight that is negative or not finite now stops the
+  build. Before, a level whose weights summed to zero or less fell back to persons and the bad
+  weight was never checked.
+
 ### Changed: the policy rule reads an output gap (ADR 0686, #1319)
 
 - With `section.monetary` on, each bank's Taylor-type rule now reads the log of its country's
