@@ -2088,6 +2088,7 @@ impl EconWorld {
     pub fn with_settlement(mut self, settlement: Settlement) -> EconWorld {
         assert!(self.migration.is_some(), "settlement needs migration");
         assert_eq!(settlement.n_provinces(), self.inputs.n_provinces());
+        assert_eq!(settlement.income.len(), self.inputs.n_countries());
         self.settlement = Some(settlement);
         self
     }
@@ -5277,6 +5278,7 @@ mod tests {
             })
             .collect();
         let mut st = Settlement::new(persons, vec![1e6; np * N_CLASS]);
+        st.income = vec![2_000.0; sim.world().inputs().n_countries()];
         st.enabled = true;
         st.mu_move = 0.05;
         st.agglomeration = [0.0, 0.05, 0.1];
@@ -5313,6 +5315,43 @@ mod tests {
         let (bytes, back) = round_trip(w);
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.settlement.as_ref(), Some(st));
+    }
+
+    /// Settlement (229) reads the economy through income (coupling register row 16): with the
+    /// wage channel held at a recorded path, doubling every wage of country 0 after the first tick
+    /// raises its real wage index, lowers the class premium and leaves fewer of its persons in
+    /// cities.
+    #[test]
+    fn a_higher_real_wage_lowers_the_city_share() {
+        use crate::channels::Channel;
+        let mut base = settlement_sim();
+        base.world_mut().scratch.channels.record_from(0);
+        base.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+        let path = base.world_mut().scratch.channels.take_record().unwrap();
+        let inputs = base.world().inputs().clone();
+        let mine: Vec<usize> = (0..inputs.n_provinces())
+            .filter(|&p| inputs.country_of(p) == 0)
+            .collect();
+        let city_share = |raise: f64| {
+            let mut path = path.clone();
+            path.wage.iter_mut().skip(1).for_each(|row| {
+                mine.iter().for_each(|&p| row[p] *= raise);
+            });
+            let mut s = settlement_sim();
+            s.world_mut()
+                .scratch
+                .channels
+                .shut(Arc::new(path), &[Channel::Wages]);
+            s.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+            let st = s.world().settlement.as_ref().unwrap();
+            let (city, all) = mine.iter().fold((0u64, 0u64), |(c, a), &p| {
+                let cell = &st.persons[p * 3..p * 3 + 3];
+                (c + cell[2], a + cell.iter().sum::<u64>())
+            });
+            city as f64 / all as f64
+        };
+        let (held, raised) = (city_share(1.0), city_share(2.0));
+        assert!(raised < held, "{raised} not below {held}");
     }
 
     fn wage_grid_sim(enabled: bool) -> Sim<EconWorld> {

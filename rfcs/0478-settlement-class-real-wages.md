@@ -46,9 +46,9 @@ Options:
 
 Recommendation: C. Persons in a class are alike, so the logit needs a mover's gain, not a
 cross-section that includes sorting by skill (Young 2013; Hicks et al. 2017). C removes sorting
-on observables and keeps the sector change through which moving pays, and it lies between
-Lagakos et al.'s mover gain (0.23, urban average) and Bryan, Chowdhury and Mobarak's
-experimental 0.36. D removes that sector channel. A and B count sorting as a wage.
+on observables and keeps the sector change through which moving pays. The city value is
+close to Bryan, Chowdhury and Mobarak's experimental 0.36; Lagakos et al.'s mover gain (0.23)
+averages towns and cities, so it lies between the two class values. D removes that sector channel. A and B count sorting as a wage.
 
 Decision: C, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR 0699
@@ -66,10 +66,11 @@ Recommendation: C. The gap falls with income in every source (ILO 23, 11, 7 poin
 Gollin, Lagakos, Ma and Mandi 2025), so A overstates rich-country pull. B extrapolates past
 the data. Anchors sit at 1,035, 3,602 and 12,535 USD of 2019 (the World Bank fiscal 2021
 low-income ceiling, the high-income floor and their geometric midpoint, a convention). Income y
-is the pack's 2000 GDP per capita in current USD times 1.4847 (US CPI-U, 2019 over 2000),
-moved each tick by the country's real wage index since tick 0: the person-weighted province
-wage over the country price level. The province wage still cancels inside a province, since a
-raise common to all classes should move nobody; the economy reaches 229 through y.
+is the pack's GDP per capita in current USD near 2000 (WDI NY.GDP.MKTP.CD over SP.POP.TOTL, ADB
+KIDB where WDI has none) times 1.4847 (US CPI-U, 2019 over 2000), times the country's real wage
+index divided by its tick-0 value; the index is the person-weighted province wage over the
+country price level. At fixed y the province wage cancels inside a province, since a raise
+common to all classes should move nobody; the economy reaches 229 through y.
 
 Decision: C, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR 0700
@@ -112,10 +113,11 @@ Row: ADR 0701
 
 ## Tests
 
-1. With settlement on, raising one country's real wage index lowers its premium and moves class
-   shares; a wage change common to a province's classes moves nothing at fixed y.
-2. The premium equals the anchors at the anchor incomes, is flat outside them, and is
-   continuous between them.
+1. With settlement on and income inside the interpolation range, raising one country's real
+   wage index lowers its premium and moves class shares; a wage change common to a province's
+   classes moves nothing at fixed y.
+2. The premium equals the anchors at the anchor incomes, falls strictly between them, is flat
+   outside them (equal premia at two incomes in a tail), and is continuous at the midpoint.
 3. The coupling register row 16 test turns from inert to live.
 4. Snapshot restore carries the tick-0 real wage index, bit-identical across runs and threads.
 

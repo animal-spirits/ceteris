@@ -136,12 +136,14 @@ of them migrate irregularly at extra cost. Settlement classes (D3): within a pro
 shares move by the same logit with short distances; cities grow with agglomeration net of
 congestion (P167), slum share rises when housing supply lags (P168). Class utility is
 `u_pc = r_c(y) + ln w_p + A_c ln(N_pc + 1) - P167 N_pc / H_pc`: the class real wage is the
-province wage times `exp(r_c)`, `r_rural = 0`, so a wage change common to a province's classes
-moves no class (ADR 0698). `r_c` is P213, the selection-adjusted real premium (ADR 0699),
-piecewise linear in `ln y` between its three anchors and flat outside (ADR 0700); `y` is the
-pack's 2000 GDP per capita in current USD times 1.4847 (US CPI-U, 2019 over 2000) times the
-country's real wage index since tick 0, the person-weighted province wage over the country
-price level, held in the snapshot. P213 is fixed before `A_c`, P167 and the class moving costs
+province wage times `exp(r_c)`, `r_rural = 0`, so at fixed `y` a wage change common to a
+province's classes moves no class (ADR 0698). `r_c` is P213, the selection-adjusted real premium
+(ADR 0699), piecewise linear in `ln y` between its three anchors and flat outside (ADR 0700); `y`
+is the pack's GDP per capita in current USD near 2000 (WDI NY.GDP.MKTP.CD over SP.POP.TOTL, ADB
+KIDB where WDI has none) times 1.4847 (US CPI-U, 2019 over 2000) times the country's real wage
+index over its tick-0 value; the index is the person-weighted province wage over the country
+price level, and its tick-0 value is held in the snapshot. `A_c` is the class agglomeration
+elasticity, not yet in Section 17 (#1337). P213 is fixed before `A_c`, P167 and the class moving costs
 are fitted to the 2000 GHS-SMOD class shares and rural-to-urban flows, so `A_c` is the amenity
 residual (ADR 0701). Shortcuts (RFC 0478): one premium curve for every country, and no class
 price level until a system reads class incomes. Flows are integer by
@@ -183,6 +185,8 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | Disease does not double count | deaths from disease plus cause-group deaths equal Brass deaths | exact | `zero_prevalence_equals_the_cause_group_path` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads with `fixed_sum` | bit | `tests/golden.rs` |
+| Class premium schedule | P213 equals its anchors at the anchor incomes, falls strictly between them, is flat outside and continuous at the midpoint (ADR 0700) | 1e-12 at the midpoint anchor, 1e-9 across it; exact elsewhere | `premium_meets_its_anchors_and_falls_with_income` |
+| Common raise moves no class | at fixed `y`, scaling every class wage of a province leaves class counts unchanged (ADR 0698) | exact | `a_raise_common_to_every_class_moves_nobody` |
 | Population 2000-2010 | fertility, mortality, urbanization within the gate tolerances of Branch 0 RFC | per RFC D2 | Branch H |
 | WCDE SSP2 nesting | with WCDE scenario inputs fixed, population by age, sex and education to 2100 within tolerance | per RFC D2 | `wcde_ssp2_nesting` |
 

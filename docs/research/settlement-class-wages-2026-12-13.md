@@ -20,9 +20,10 @@ with the agglomeration term `A_c log(N_c + 1)` and congestion (P167)?
 2. The province wage `w` is per effective labour unit in the numeraire. The wage grid (225)
    splits it over sectors and skills, but sector wages differ only by skill mix, so the grid
    carries no agricultural productivity gap.
-3. No class sector mix, class price level or class income exists. The pack has GDP per capita
-   in current USD for 2000 (UN National Accounts) and the Kummu GDP PPP grid, which is uniform
-   inside each admin unit by construction [V], so it cannot give a gap between classes.
+3. No class sector mix, class price level or class income exists. The pack reads GDP per
+   capita in current USD near 2000 (WDI NY.GDP.MKTP.CD over SP.POP.TOTL, ADB KIDB where WDI has
+   none; `ceteris-pack` `read/icio.rs`) and the Kummu GDP PPP grid, which is uniform inside each
+   admin unit by construction [V], so neither gives a gap between classes.
 4. `price_levels` gives each country's consumer price level each tick.
 
 ## Literature
@@ -114,8 +115,8 @@ Model persons in a province are homogeneous within a class, so the premium the l
 the gain a mover gets, not the cross-sectional gap that includes sorting. Nakamura et al.'s
 deflated estimate with demographic and education controls (city 0.405, town 0.068) matches
 that: it removes sorting on observables but keeps the sector change through which migration
-pays, and it sits between Lagakos et al.'s mover gain (0.23, urban average) and Bryan et al.'s
-experimental 0.36. Employment controls would remove that sector channel, so that column is not
+pays. The city value is close to Bryan et al.'s experimental 0.36; Lagakos et al.'s mover gain
+(0.23) averages towns and cities, so it lies between the two class values. Employment controls would remove that sector channel, so that column is not
 used. The premium is real, so the logit needs no class price level; a nominal class wage would
 need the 0.15 and 0.06 price gaps, which only matter once another system reads class incomes.
 
@@ -131,9 +132,10 @@ into one curve.
 Income groups are the World Bank's for fiscal 2021, from 2019 GNI per capita (Atlas): low up to
 1,035 USD, high above 12,535 [R]. Anchors at ln 1,035, ln 12,535 and their geometric midpoint
 3,602 (a convention), interpolated linearly in ln y and flat outside, avoid extrapolating a line
-past the data. Income y is the pack's 2000 GDP per capita in current USD, raised to 2019 dollars
-by the US CPI-U ratio 255.657 / 172.2 = 1.4847 [R], and moved each tick by the country's real
-wage index since tick 0 (person-weighted province wage over the country price level). The
+past the data. Income y is the pack's GDP per capita in current USD near 2000 (point 3), raised
+to 2019 dollars by the US CPI-U ratio 255.657 / 172.2 = 1.4847 [R], times the country's real
+wage index (person-weighted province wage over the country price level) divided by its tick-0
+value. The
 province wage level still cancels inside a province, which is right: a raise common to every
 class should not move people between them. The economy reaches 229 through y, so coupling row
 16 becomes live, with a negative sign: richer countries have smaller premia.
