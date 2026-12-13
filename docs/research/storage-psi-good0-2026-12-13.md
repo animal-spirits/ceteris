@@ -39,7 +39,8 @@ Gorton, Hayashi and Rouwenhorst, three versions:
   (17.1), median 0.09 (12.5). All 31 commodities: median rho 0.92, lambda 0.08 (psi 11.1).
 - NBER WP 13249, 2007 (read in the source): the same method, median above 0.90.
 
-So 0.14 is not a grain figure that could be found in any version; it matches the published
+So 0.14 is not a grain figure in the versions read (the published Table 2 grain rows remain
+unread, so whether they match the 2008 rows is not checked); it matches the published
 cross-commodity bound (1 - 0.86). The grain rows spread over lambda 0.03 to 0.29, wider than the
 register's range (psi 14 to 37, lambda 0.10 to 0.27), and GHR summarise with medians.
 
