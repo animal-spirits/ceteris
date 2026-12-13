@@ -3352,11 +3352,7 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
     }
     crate::investment_rule::Observation {
-        profit: w
-            .profit
-            .iter()
-            .map(|&p| crate::world::to_numeraire_wide(p as i128))
-            .collect(),
+        profit: w.profit.clone(),
         unit_price,
         output: output_and_potential(w).0,
         cost,

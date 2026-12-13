@@ -269,10 +269,23 @@ impl OrderRule {
         let (months, refreshes) = (d.u32()?, d.u32()?);
         let mut v = (0..10).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
         let (ne, nc, n) = (country.len(), beta.len(), delta.len());
-        let lens = [ne, ne, ne, nc, nc];
+        let (seen, warm) = (refreshes > 0, refreshes >= WARM_UP);
+        let lens = [
+            ne,
+            ne,
+            ne,
+            nc,
+            nc,
+            if seen { ne } else { 0 },
+            if seen { nc } else { 0 },
+            if seen { nc } else { 0 },
+            if seen { nc * n } else { 0 },
+            if warm { ne * n } else { 0 },
+        ];
         if n == 0
             || reference.len() != ne * n
-            || v[..5].iter().zip(lens).any(|(x, l)| x.len() != l)
+            || refreshes != months / QUARTER
+            || v.iter().zip(lens).any(|(x, l)| x.len() != l)
             || country.iter().any(|&c| c as usize >= nc)
         {
             return Err(DecodeError("investment rule lengths".into()));
@@ -510,5 +523,28 @@ mod tests {
         let mut d = Decoder::new(&bytes);
         assert!(OrderRule::next(&d));
         assert_eq!(OrderRule::decode(&mut d).unwrap(), r);
+    }
+
+    /// A snapshot missing the expectations a refresh set, or the warm-up base, is refused.
+    #[test]
+    fn decode_refuses_state_missing_for_its_phase() {
+        let decode = |r: &OrderRule| {
+            let mut e = Encoder::default();
+            r.encode(&mut e);
+            let bytes = e.into_bytes();
+            OrderRule::decode(&mut Decoder::new(&bytes))
+        };
+        let mut r = rule(1.0);
+        run(&mut r, 3 * WARM_UP, base);
+        assert_eq!(decode(&r).unwrap(), r);
+        let mut bad = r.clone();
+        bad.expected_return.clear();
+        assert!(decode(&bad).is_err());
+        let mut bad = r.clone();
+        bad.base_x.clear();
+        assert!(decode(&bad).is_err());
+        let mut bad = r;
+        bad.months += QUARTER;
+        assert!(decode(&bad).is_err());
     }
 }

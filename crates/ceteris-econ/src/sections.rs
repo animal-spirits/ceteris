@@ -370,6 +370,14 @@ mod tests {
             assert!(o.is_finite() && (o > 0.0) == (o0 > 0.0), "{o} from {o0}");
         }
         assert_ne!(c.order, rule.reference, "the rule moved no order");
+        let profit = &sim.world().profit;
+        assert!(profit.iter().any(|p| p.fract() != 0.0), "{profit:?}");
+        let seen = crate::systems::investment_observation(sim.world()).profit;
+        assert!(
+            seen.iter()
+                .zip(profit)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
         let mut resumed = Sim::new(w, schedule(), SEED);
         resumed.load(&bytes).unwrap();
         resumed.run_until(30).unwrap_or_else(|v| panic!("{v}"));
