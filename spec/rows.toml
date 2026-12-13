@@ -3275,3 +3275,33 @@ sections = "9.2, 14.2"
 rows = "0676"
 topic = "[A currency's bank is fixed when the layer opens and kept at entry; the entrant's bank leaves policy](../rfcs/0472-currency-union-entries-as-replay-events.md)"
 sections = "9.2, 14.2"
+
+[[entry]]
+rows = "0677"
+topic = "[The 2000 regime and anchor of each currency are derived at the pack build from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against an unpegged anchor, the narrowest 1999 range choosing the anchor; a non-peg above 40% inflation is freely falling (Reinhart and Rogoff 2004); shipped as our own data and checked against IMF Table II.18](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+sections = "9.2, 16"
+
+[[entry]]
+rows = "0678"
+topic = "[A bank starts from HLW's one-sided 1999Q4 r* and g of one pinned vintage for the United States, Canada and the euro area, z0 = r*0 - g0; every other bank takes the equal-weight mean of the three](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+sections = "9.3, 16"
+
+[[entry]]
+rows = "0679"
+topic = "[P35's slopes come from one published estimate per bank, long-run, closest to the model's rule and then nearest 2000, each row cited; a bank with none, or one outside P35's range or with smoothing of 0.95 or more, takes Taylor (1993)](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+sections = "9.2, 17"
+
+[[entry]]
+rows = "0680"
+topic = "[A bank's pi* is the inflation target in force on 2000-01-01, the midpoint of a range, with its measure recorded; 2% for a bank with none](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+sections = "9.2"
+
+[[entry]]
+rows = "0681"
+topic = "[The annual HLW update uses each covered bank's published parameters and the United States' for the rest, mapped to the annual form by a separate study; it stays off from a run until that mapping lands](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+sections = "9.3"
+
+[[entry]]
+rows = "0682"
+topic = "[One pack table `econ_monetary`, one row per currency's bank, carries regime, anchor, class, r*0, g0, pi*, a_pi and a_y with a source per value, built from a curated `policy_rules.toml`, a pinned HLW workbook and wb-gem; the build refuses a currency with no row and the section refuses without the table](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+sections = "9.2, 14.2, 16"
