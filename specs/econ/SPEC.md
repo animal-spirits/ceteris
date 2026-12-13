@@ -1018,13 +1018,17 @@ without transfers keeps its ledger, and the switch enters the static digest and 
 then (`transfers_net_to_zero_every_tick`, `off_switch_reproduces_balanced_trade`). Pops spend the
 transfer with their money next tick, through the three final demanders (ADRs 0320, 0303).
 
-**Final demand (ADR 0021).** Each pop spends its whole money balance each month (when positive;
-the consumption rule of 8.6 with m = 1, lambda = 0) at buyer prices (q_d for traded goods, the
+**Final demand (ADRs 0021, 0705 to 0709).** Each pop spends C of its money balance each month
+(when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -
+lambda w* ye`, floored at 0 and capped at the balance `B = A + y`, with `A` the pop's balance
+after last month's spending, `y` its receipts since and `ye` its expected income. The three
+deviations are written from the whole balance so that the run default `a1 = 1, lambda = 1,
+w* = 0` spends exactly `B`, as P2 does. C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
 nothing): PIGL across three categories, a CES over goods within each.
 
 *Three demanders (ADR 0099 as accepted by ADRs 0301 to 0306, RFC 0301).* Where the inputs split final
-demand (`Countries::gov`, `inv`), a pop's money is spent by three demanders: government buys
+demand (`Countries::gov`, `inv`), a pop's spending M (the C above) is split over three demanders: government buys
 g_cg M and investment s_cg M of good g at fixed nominal shares (`demand::fixed_shares`; a good with
 no reachable origin gets nothing and its share goes to the demander's other goods in proportion),
 and households spend h_c M, h_c = 1 - sum_g (g_cg + s_cg), by PIGL at income per person h_c M /
