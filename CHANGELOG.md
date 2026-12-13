@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed: the policy rule reads an output gap (ADR 0686, #1319)
+
+- With `section.monetary` on, each bank's Taylor-type rule now reads the log of its country's
+  real value added over potential, value added at natural-rate employment, instead of log
+  employment against the first month. The HLW filter reads log real value added. Runs with
+  monetary policy off are unchanged.
+
 ### Fixed: thinning frees snapshots left by earlier runs (#1280)
 
 - Over its budget, the branch store's thinning first deletes the chunks no snapshot of the

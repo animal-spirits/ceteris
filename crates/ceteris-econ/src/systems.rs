@@ -3130,8 +3130,26 @@ pub fn price_levels(w: &EconWorld) -> Vec<f64> {
     num.iter().zip(&den).map(|(n, d)| n / d).collect()
 }
 
+/// Each country's real value added at this tick's employment and its potential, value added
+/// at every enterprise's natural-rate employment L0 (ADR 0686), both under this tick's
+/// productivity and capital. At L = L0 the production function gives A VA0 exactly.
+pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
+    let inp = &*w.inputs;
+    let nc = inp.n_countries();
+    let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let (mut output, mut potential) = (vec![0.0; nc], vec![0.0; nc]);
+    for (e, &l) in w.employment.iter().enumerate() {
+        let c = inp.country_of(inp.enterprises.province[e] as usize);
+        let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+        let va0 = inp.enterprises.va0[e];
+        output[c] += value_added(a, va0, l0, inp.ent_s_l(e), r, l);
+        potential[c] += a * va0;
+    }
+    (output, potential)
+}
+
 /// System 230 (`specs/money/SPEC.md`, P5 B1): monthly policy rate of each country's bank from
-/// its price level and employment. Reads the world, changes only the policy state. A no-op when
+/// its price level and output gap. Reads the world, changes only the policy state. A no-op when
 /// monetary policy is off.
 pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
     let Some(policy) = &w.monetary else {
@@ -3139,12 +3157,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
     };
     let nc = policy.banks.len();
     let level = price_levels(w);
-    let mut employment = vec![0.0; nc];
-    for (e, &l) in w.employment.iter().enumerate() {
-        employment[w
-            .inputs
-            .country_of(w.inputs.enterprises.province[e] as usize)] += l;
-    }
+    let (output, potential) = output_and_potential(w);
     let reserves: Vec<f64> = (0..nc)
         .map(|c| {
             w.currencies
@@ -3153,7 +3166,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
         })
         .collect();
     if let Some(policy) = &mut w.monetary {
-        policy.step(&level, &employment);
+        policy.step(&level, &output, &potential);
         if policy.hazards.is_some() {
             let u: Vec<f64> = (0..nc)
                 .map(|c| {
@@ -3405,6 +3418,45 @@ mod tests {
     use super::*;
     #[allow(unused_imports)]
     use ceteris_trade::goods::p2::{N as N_GOODS, TRADED as N_TRADED};
+
+    /// At natural-rate employment output is potential; employment 10% below it in one country
+    /// opens a smaller output gap there, as s_L < 1, where the employment proxy read log 0.9
+    /// (ADR 0686), and leaves the other countries at zero.
+    #[test]
+    fn the_output_gap_is_value_added_over_its_level_at_natural_employment() {
+        use crate::fixture::small_world;
+        use crate::params::EconParams;
+        use ceteris_trade::TradeParams;
+        use std::sync::Arc;
+
+        let mut w = EconWorld::new(
+            Arc::new(small_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        let country = |w: &EconWorld, e: usize| {
+            w.inputs
+                .country_of(w.inputs.enterprises.province[e] as usize)
+        };
+        w.employment = w.inputs.enterprises.l0.clone();
+        let (out, pot) = output_and_potential(&w);
+        for (y, p) in out.iter().zip(&pot) {
+            assert!((y / p - 1.0).abs() < 1e-12, "{y} {p}");
+        }
+        for e in 0..w.inputs.n_enterprises() {
+            if country(&w, e) == 0 {
+                w.employment[e] *= 0.9;
+            }
+        }
+        let (out, pot) = output_and_potential(&w);
+        let gap: Vec<f64> = out
+            .iter()
+            .zip(&pot)
+            .map(|(y, p)| libm::log(y / p))
+            .collect();
+        assert!(libm::log(0.9) < gap[0] && gap[0] < 0.0, "{}", gap[0]);
+        assert!(gap[1..].iter().all(|g| g.abs() < 1e-12));
+    }
 
     #[test]
     fn largest_remainder_is_exact_and_bounded_by_the_weights() {
