@@ -3291,18 +3291,77 @@ pub fn fiscal(w: &mut EconWorld) {
 /// System 234 (P5 D1, ADR 0204, #534): each enterprise places its order and its pipeline
 /// draws the goods it needs this tick from the enterprise's stocks, bought with its input
 /// orders at E3 ([`demand`]); the work moves on by the covered share ([`crate::investment::fill`]) and
-/// the goods drawn are destroyed as capital put in place. A no-op when capital is off.
+/// the goods drawn are destroyed as capital put in place. With the 7.4 order rule on, the rule
+/// then reads the tick ([`investment_observation`]) and refreshes the orders at a quarter's end
+/// (RFC 0477). A no-op when capital is off.
 pub fn investment(w: &mut EconWorld) {
-    let Some(c) = &mut w.capital else {
+    let Some(c) = &w.capital else {
         return;
     };
+    let obs = c.rule.is_some().then(|| investment_observation(w));
+    let c = w.capital.as_mut().expect("checked");
     let ng = w.inputs.n_goods();
     let (ledger, acc) = (std::cell::RefCell::new(&mut w.ledger), &w.layout.accounts);
-    c.invest(
+    let work = c.invest(
         ng,
         |e, g| ledger.borrow().goods(acc.enterprise[e], g),
         |e, g, q| ledger.borrow_mut().destroy(acc.enterprise[e], g, q),
     );
+    if let Some(obs) = obs {
+        let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
+        let rule = c.rule.as_mut().expect("checked");
+        rule.step(&obs, &work, &capital, &mut c.order);
+    }
+}
+
+/// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
+/// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
+/// its mix (goods without a finite price left out), each country's real value added
+/// ([`output_and_potential`]), its cost of capital at its policy rate and corporate tax rate
+/// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off) and its area's
+/// expected inflation over a year.
+pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
+    let inp = &*w.inputs;
+    let (nc, ng) = (inp.n_countries(), inp.n_goods());
+    let c = w.capital.as_ref().expect("capital on");
+    let unit_price = c
+        .mix
+        .iter()
+        .enumerate()
+        .map(|(j, mix)| {
+            let i = inp.enterprises.province[j / c.classes] as usize;
+            let price = &w.price_index[i * ng..(i + 1) * ng];
+            mix.iter()
+                .zip(price)
+                .filter(|(_, p)| p.is_finite())
+                .map(|(m, p)| m * p)
+                .sum()
+        })
+        .collect();
+    let cost = (0..nc)
+        .map(|k| {
+            let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
+            let tau = w.fiscal.as_ref().map_or(0.0, |g| {
+                g.fiscal[k].instruments[crate::fiscal::CORPORATE].rate
+            });
+            crate::investment_rule::cost_of_capital(i, tau)
+        })
+        .collect();
+    let mut inflation = vec![0.0; nc];
+    for i in 0..inp.n_provinces() {
+        inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
+    }
+    crate::investment_rule::Observation {
+        profit: w
+            .profit
+            .iter()
+            .map(|&p| crate::world::to_numeraire_wide(p as i128))
+            .collect(),
+        unit_price,
+        output: output_and_potential(w).0,
+        cost,
+        inflation,
+    }
 }
 
 /// System 233 (`specs/money/SPEC.md`, P5 C3; ADRs 0278, 0640 to 0642): the energy wedges held at

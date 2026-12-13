@@ -2259,6 +2259,25 @@ impl EconWorld {
         ));
     }
 
+    /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are
+    /// its references O0, at each class's depreciation and the expectation gain P45.
+    pub fn open_investment_rule(&mut self) {
+        let inp = &*self.inputs;
+        let country = (0..inp.n_enterprises())
+            .map(|e| inp.country_of(inp.enterprises.province[e] as usize) as u32)
+            .collect();
+        let gain = self.trade.expectation_gain;
+        let c = self.capital.as_mut().expect("capital on");
+        let delta: Vec<f64> = c.pipelines[..c.classes].iter().map(|p| p.delta()).collect();
+        c.rule = Some(crate::investment_rule::OrderRule::new(
+            c.order.clone(),
+            country,
+            inp.n_countries(),
+            &delta,
+            gain,
+        ));
+    }
+
     /// Switches the government accounts (system 232) on, one per country.
     pub fn with_fiscal(mut self, government: crate::fiscal::Government) -> EconWorld {
         assert_eq!(government.fiscal.len(), self.inputs.n_countries());
@@ -4531,7 +4550,11 @@ impl State for EconWorld {
         };
         let capital = if capital_next(d) {
             let c = crate::investment::Capital::decode(d)?;
-            expect_len("capital", c.pipelines.len(), self.inputs.n_enterprises())?;
+            expect_len(
+                "capital",
+                c.pipelines.len() / c.classes,
+                self.inputs.n_enterprises(),
+            )?;
             Some(c)
         } else {
             None
