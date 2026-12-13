@@ -1,9 +1,9 @@
 //! The buffer-stock consumption rule of 8.6 (RFC 0480, ADRs 0705 to 0709): each pop spends
 //! `C = a1 (y - ye) + ye + lambda (A - w* ye)` of its balance `B = A + y`, floored at 0 and capped
 //! at `B`, with `A` its balance after last month's spending, `y` its receipts since and `ye` its
-//! expected income, adapting at `g`. Off by default (`section.consumption`), which is the
-//! spend-all point: the pop spends `B`. Shortcuts: every receipt is regular (#1347); one `w*` for
-//! every country until the pack has the series (#1346).
+//! expected income, adapting at `g` to regular receipts: `y` less the one-off transfers of RFC
+//! 0481. Off by default (`section.consumption`), which is the spend-all point: the pop spends
+//! `B`. Shortcut: one `w*` for every country until the pack has the series (#1346).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
@@ -86,14 +86,17 @@ impl Consumption {
         }
     }
 
-    /// Updates pop `k`'s expected income from its balance `minor` at E3 and returns its spending.
-    pub fn step(&mut self, k: usize, minor: i64) -> f64 {
+    /// Updates pop `k`'s expected income from its balance `minor` at E3, of which `one_off`
+    /// minor units came this tick as one-off transfers (ADR 0711), and returns its spending.
+    pub fn step(&mut self, k: usize, minor: i64, one_off: i64) -> f64 {
         let b = to_numeraire(minor);
-        let y = to_numeraire_wide(i128::from(minor) - i128::from(self.after[k]));
+        let receipts = i128::from(minor) - i128::from(self.after[k]);
+        let y = to_numeraire_wide(receipts);
+        let regular = to_numeraire_wide(receipts - i128::from(one_off));
         let ye = if self.started {
-            self.expected[k] + self.rule.g * (y - self.expected[k])
+            self.expected[k] + self.rule.g * (regular - self.expected[k])
         } else {
-            y
+            regular
         };
         self.expected[k] = ye;
         self.rule.spend(b, y, to_numeraire(self.after[k]), ye)
@@ -231,7 +234,7 @@ mod tests {
         let mut balance = 0i64;
         for _ in 0..2_000 {
             balance += income;
-            let spend = c.step(0, balance);
+            let spend = c.step(0, balance, 0);
             balance -= (spend * crate::world::MINOR_PER_UNIT).round() as i64;
             c.after[0] = balance;
             c.started = true;
@@ -243,6 +246,40 @@ mod tests {
             "{}",
             to_numeraire(balance) / ye
         );
+    }
+
+    /// RFC 0481 test 1: a one-off transfer is spent `a1` at impact and leaves `ye` where the
+    /// run without it has it; counted as regular, it is spent `a1 + g (1 - a1 - lambda w*)`.
+    #[test]
+    fn a_one_off_transfer_is_spent_a1_at_impact_and_leaves_expected_income() {
+        let rule = Rule {
+            wstar: 6.0,
+            ..LITERATURE
+        };
+        let mut c = Consumption::new(rule, 1);
+        let income = 1_000_000i64;
+        let mut balance = 0i64;
+        for _ in 0..24 {
+            balance += income;
+            let spend = c.step(0, balance, 0);
+            balance -= (spend * crate::world::MINOR_PER_UNIT).round() as i64;
+            c.after[0] = balance;
+            c.started = true;
+        }
+        let o = crate::world::MINOR_PER_UNIT as i64;
+        // the month's spending and expected income with `extra` received, `one_off` of it one-off
+        let month = |extra: i64, one_off: i64| {
+            let mut c = c.clone();
+            let spend = c.step(0, balance + income + extra, one_off);
+            (spend, c.expected[0])
+        };
+        let (base, ye) = month(0, 0);
+        let (paid, ye_paid) = month(o, o);
+        assert_eq!(ye_paid.to_bits(), ye.to_bits());
+        assert!((paid - base - rule.a1).abs() < 1e-12, "{}", paid - base);
+        let (regular, _) = month(o, 0);
+        let want = rule.a1 + rule.g * (1.0 - rule.a1 - rule.lambda * rule.wstar);
+        assert!((regular - base - want).abs() < 1e-12, "{}", regular - base);
     }
 
     #[test]

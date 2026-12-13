@@ -93,6 +93,9 @@ pub const GOV_INTEREST: Flow = Flow(14);
 /// A central bank's foreign reserves (RFC 0454): endowed from the numeraire mint, and moved
 /// between a reserve account and the numeraire's financier when a peg is defended.
 pub const RESERVES: Flow = Flow(15);
+/// A one-off transfer from a government account to its pops, paid by the `one_off.<country>`
+/// edit (RFC 0481); expected income leaves it out (ADR 0711).
+pub const ONE_OFF: Flow = Flow(16);
 
 /// A numeraire amount as ledger minor units, rounded half to even.
 pub fn to_minor(value: f64) -> i64 {
@@ -4323,7 +4326,7 @@ impl State for EconWorld {
         for a in &lay.accounts.government {
             government[a.0 as usize] = true;
         }
-        let fiscal = [TAX, GOV_TRANSFER, GOV_INTEREST, DIVIDEND, MINT];
+        let fiscal = [TAX, GOV_TRANSFER, GOV_INTEREST, ONE_OFF, DIVIDEND, MINT];
         let touches = |a: AccountId| government[a.0 as usize];
         if let Some(x) = self
             .ledger
@@ -5797,6 +5800,142 @@ mod tests {
         let (bytes, back) = round_trip(excise.world());
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.energy, excise.world().energy);
+    }
+
+    fn one_off_edit(target: &str, value: f64) -> ceteris_run::Edit {
+        use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+        Edit {
+            tick: 0,
+            source: EditSource::User,
+            god: false,
+            kind: EditKind::Policy,
+            target: target.into(),
+            value,
+            op: EditOp::Set,
+            query: None,
+        }
+    }
+
+    /// The fiscal run with the consumption rule at the literature start until tick `until`,
+    /// paying `v` per person in country 0 at tick `at` when `v` is some.
+    fn one_off_sim(v: Option<f64>, at: u32, until: u32) -> Sim<EconWorld> {
+        let mut w = fiscal_world();
+        crate::sections::switch(&mut w, "section.consumption", 1.0).unwrap();
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        while sim.tick() < until {
+            if sim.tick() == at
+                && let Some(v) = v
+            {
+                crate::edit::apply_edit(sim.world_mut(), &one_off_edit("one_off.0", v)).unwrap();
+            }
+            sim.step().unwrap_or_else(|e| panic!("{e}"));
+        }
+        sim
+    }
+
+    /// RFC 0481 tests 1 and 2: `one_off.<country>` pays exactly `round_half_even(v x population x
+    /// MINOR_PER_UNIT)` from the country's government account at the edit's tick, under
+    /// [`ONE_OFF`] alone and split by population, and the tick's invariants hold; expected income
+    /// at that tick is the run's without the transfer, bit for bit.
+    #[test]
+    fn a_one_off_transfer_pays_by_population_and_leaves_expected_income() {
+        let (at, v) = (3, 25.0);
+        let without = one_off_sim(None, at, at + 1);
+        let with = one_off_sim(Some(v), at, at + 1);
+        let w = with.world();
+        let (inp, lay) = (w.inputs(), w.layout());
+        let pops = &lay.country_pops[0];
+        let population = |k: u32| inp.pops.population[k as usize];
+        let people: f64 = pops.iter().map(|&k| population(k)).sum();
+        let total = (v * people * MINOR_PER_UNIT).round_ties_even() as i64;
+        let paid: Vec<&Entry> = (w.ledger.journal().iter())
+            .filter(|x| x.flow == ONE_OFF)
+            .collect();
+        assert_eq!(paid.len(), pops.len());
+        assert_eq!(paid.iter().map(|x| x.amount).sum::<i64>(), total);
+        for (x, &k) in paid.iter().zip(pops) {
+            let to = lay.accounts.pop[k as usize];
+            assert_eq!((x.from, x.to), (lay.accounts.government[0], to));
+            let share = total as f64 * population(k) / people;
+            assert!(
+                (x.amount as f64 - share).abs() <= 1.0,
+                "pop {k}: {x:?} vs {share}"
+            );
+        }
+        assert!(w.fiscal.as_ref().unwrap().one_off.iter().all(|&x| x == 0));
+        let ye = |s: &Sim<EconWorld>| -> Vec<u64> {
+            let c = s.world().consumption.as_ref().unwrap();
+            c.expected.iter().map(|x| x.to_bits()).collect()
+        };
+        assert_eq!(ye(&with), ye(&without));
+        assert_ne!(with.state_hash(), without.state_hash());
+    }
+
+    /// RFC 0481 test 3: refused without the fiscal system, for a country out of range and for a
+    /// value that is not finite and positive or whose total does not fit the ledger.
+    #[test]
+    fn a_one_off_transfer_needs_the_fiscal_system_and_a_positive_amount() {
+        use crate::edit::{EditError, apply_edit};
+        assert_eq!(
+            apply_edit(&mut world(), &one_off_edit("one_off.0", 1.0)),
+            Err(EditError::NeedsSection {
+                target: "one_off.0".into(),
+                needs: "fiscal policy".into(),
+            })
+        );
+        let mut w = fiscal_world();
+        let n = w.inputs().n_countries();
+        let past = format!("one_off.{n}");
+        for (target, v) in [
+            (past.as_str(), 1.0),
+            ("one_off.0", 0.0),
+            ("one_off.0", -1.0),
+            ("one_off.0", f64::NAN),
+            ("one_off.0", f64::INFINITY),
+            ("one_off.0", 1e300),
+        ] {
+            assert_eq!(
+                apply_edit(&mut w, &one_off_edit(target, v)),
+                Err(EditError::OutOfRange(target.into())),
+                "{v}"
+            );
+        }
+        assert_eq!(
+            apply_edit(&mut w, &one_off_edit("one_off.0.1", 1.0)),
+            Err(EditError::UnknownTarget("one_off.0.1".into()))
+        );
+        assert_eq!(w.fiscal.as_ref().unwrap().one_off, vec![0; n]);
+        apply_edit(&mut w, &one_off_edit("one_off.0", 1.0)).unwrap();
+        assert!(w.fiscal.as_ref().unwrap().one_off[0] > 0);
+    }
+
+    /// RFC 0481 test 4: a run with a one-off transfer is bit-identical across thread counts, and
+    /// from a snapshot taken at the end of the transfer's tick.
+    #[test]
+    fn a_one_off_transfer_replays_across_threads_and_a_snapshot() {
+        let (at, until) = (3, 16);
+        let run = |threads: usize| {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            pool.install(|| one_off_sim(Some(25.0), at, until).state_hash())
+        };
+        assert_eq!(run(1), run(4));
+        let mut sim = one_off_sim(Some(25.0), at, at + 1);
+        let bytes = canonical(sim.tick(), sim.world());
+        let record = |sim: &mut Sim<EconWorld>| {
+            let mut out = Vec::new();
+            while sim.tick() < until {
+                sim.step().unwrap_or_else(|v| panic!("{v}"));
+                out.push(sim.state_hash());
+            }
+            out
+        };
+        let continuous = record(&mut sim);
+        let mut back = one_off_sim(None, at, 0);
+        back.load(&bytes).unwrap();
+        assert_eq!(record(&mut back), continuous);
     }
 
     /// Government and investment shares that leave households no share of final demand are

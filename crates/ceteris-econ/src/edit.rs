@@ -151,6 +151,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("ntb.")
         && !e.target.starts_with("rate_shock.")
         && !e.target.starts_with("currency_union.")
+        && !e.target.starts_with("one_off.")
 }
 
 /// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
@@ -201,6 +202,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Policy if target.starts_with("currency_union.") => {
             enter_union(w, target, e.value)
         }
+        EditKind::Policy if target.starts_with("one_off.") => one_off(w, target, e.value),
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
@@ -423,6 +425,31 @@ fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError>
         });
     }
     w.enter_union(c, h);
+    Ok(())
+}
+
+/// `one_off.<country>` (RFC 0481, ADR 0710): `v` model money per person, paid to the country's
+/// pops from its government account at this tick's E3 ([`crate::systems::demand`]) under
+/// [`crate::world::ONE_OFF`]. Needs the fiscal system; refused for a country out of range, a
+/// value that is not finite and positive, and a total due beyond the ledger.
+fn one_off(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "one_off")?;
+    let population = &w.inputs().pops.population;
+    let people: Option<f64> = (w.layout().country_pops.get(c))
+        .map(|pops| pops.iter().map(|&k| population[k as usize]).sum());
+    let Some(g) = &mut w.fiscal else {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "fiscal policy".into(),
+        });
+    };
+    let out = || EditError::OutOfRange(target.to_string());
+    let people = people.ok_or_else(out)?;
+    let minor = (v * people * crate::world::MINOR_PER_UNIT).round_ties_even();
+    if !(v.is_finite() && v > 0.0 && minor.abs() < i64::MAX as f64) {
+        return Err(out());
+    }
+    g.one_off[c] = g.one_off[c].checked_add(minor as i64).ok_or_else(out)?;
     Ok(())
 }
 
