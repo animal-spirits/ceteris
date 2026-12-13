@@ -1,6 +1,6 @@
 # RFC 0486. Education progression: yearly rates from five-year ratios, and the entry into 15-19
 
-Status: accepted
+Status: accepted; D1 and D2 (ADRs 0725, 0726) superseded by RFC 0488 before implementation
 Date: 2026-12-13
 Design sections: 6.3, 17 (P164); specs/pop/SPEC.md State components, Pack tables, Mortality, Education progression; ADRs 0032, 0717, 0720, 0723, 0724
 Release: 1.0, P4 (#1371, for #949)
