@@ -134,7 +134,17 @@ Moving costs from the pack: `m_od = c_d ln(1 + d_od / d_0) + c_b [country_o != c
 diaspora preference `(1 + chi * stock_share_od)`; rejected applicants stay, and a fraction `z`
 of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
 shares move by the same logit with short distances; cities grow with agglomeration net of
-congestion (P167), slum share rises when housing supply lags (P168). Flows are integer by
+congestion (P167), slum share rises when housing supply lags (P168). Class utility is
+`u_pc = r_c(y) + ln w_p + A_c ln(N_pc + 1) - P167 N_pc / H_pc`: the class real wage is the
+province wage times `exp(r_c)`, `r_rural = 0`, so a wage change common to a province's classes
+moves no class (ADR 0698). `r_c` is P213, the selection-adjusted real premium (ADR 0699),
+piecewise linear in `ln y` between its three anchors and flat outside (ADR 0700); `y` is the
+pack's 2000 GDP per capita in current USD times 1.4847 (US CPI-U, 2019 over 2000) times the
+country's real wage index since tick 0, the person-weighted province wage over the country
+price level, held in the snapshot. P213 is fixed before `A_c`, P167 and the class moving costs
+are fitted to the 2000 GHS-SMOD class shares and rural-to-urban flows, so `A_c` is the amenity
+residual (ADR 0701). Shortcuts (RFC 0478): one premium curve for every country, and no class
+price level until a system reads class incomes. Flows are integer by
 Hamilton over `(o, d)` rows; each person moves once per tick (no chain moves).
 
 **Structural change (Branch E, ADR 0031).** The sector-class catch-up factor multiplies the
@@ -185,6 +195,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | ADR 0074 | free |
+| P213 | Class real wage premium r_c(y) over rural | city 0.405, town 0.068 at low income (ADRs 0699, 0700) | literature (Nakamura et al. 2023; ILO WP 107) |
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
