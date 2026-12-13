@@ -265,6 +265,8 @@ Row: ADR 0697
 7. `simulated_wurgler_elasticity_within_band`: 0.329 to 0.529 (D8), with the fit.
 8. Orders finite and positive on the CI pack for 120 ticks; hashes identical across runs and
    thread counts; a snapshot taken mid-quarter resumes bit-identically.
+9. `zero_order_class_stays_zero`: a country class with no stand-in orders keeps orders of exactly
+   0.0 through every refresh, and every other order stays finite.
 
 ## References
 

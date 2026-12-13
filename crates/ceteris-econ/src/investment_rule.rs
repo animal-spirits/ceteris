@@ -375,6 +375,26 @@ mod tests {
         assert_eq!(r.refreshes, WARM_UP);
     }
 
+    /// ADR 0688: a country class with no stand-in orders keeps exact zeros through every refresh,
+    /// and the rest stay finite.
+    #[test]
+    fn zero_order_class_stays_zero() {
+        let mut r = rule(1.0);
+        r.reference[4] = 0.0;
+        for q in 0..6 {
+            let order = run(&mut r, 3, |_| {
+                obs([1.0 + f64::from(q), 0.5, 2.0], [0.07, 0.09])
+            });
+            assert_eq!(
+                order[4].to_bits(),
+                0.0_f64.to_bits(),
+                "refresh {}",
+                r.refreshes
+            );
+            assert!(order.iter().all(|o| o.is_finite()), "{order:?}");
+        }
+    }
+
     /// RFC 0477 test 3: a rate rise lowers each class total of its country at the next
     /// refresh, structures by a larger share, and leaves the other country as it was.
     #[test]
