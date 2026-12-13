@@ -104,8 +104,9 @@ a calibration question for the pop module, not part of an entry. C keeps finding
 
 Test:
 
-- A. Entry-tick exactness at r = 2 and 1/2 (every level times r, bitwise; integer amounts exact at
-  2 and within half a minor unit at 1/2; real and numeraire quantities unchanged), and the
+- A. Entry-tick exactness at r = 2 and 1/2 (every f64 level times r, bitwise; the smoothed
+  sourcing log price shifted by `-(theta + 1) ln r`; integer amounts exact at 2 and within half a
+  minor unit at 1/2; real quantities and amounts held in the numeraire unchanged), and the
   redenomination run of finding 6: 24 ticks before and 24 after an entry, every country's real
   quantities and numeraire values within 1e-4 relative of the unconverted run, fixed now.
 - B. Entry-tick exactness only.

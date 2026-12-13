@@ -86,7 +86,8 @@ Options:
 
 - A. Two tests. Entry-tick exactness at r = 2 and r = 1/2: every converted f64 level is r times
   its value before, bitwise; integer amounts exactly at 2 and within half a minor unit at 1/2;
-  every quantity, share and numeraire value unchanged. And redenomination neutrality: the fixture
+  the smoothed sourcing log price shifted by exactly `-(theta + 1) ln r`; every quantity, share and
+  amount held in the numeraire unchanged. And redenomination neutrality: the fixture
   with its entrant redenominated by 2 at tick 0 (the conversion of D1 and D2 with no change of
   currency) and the entrant's rate set to 1/2, rates held, against the same fixture unconverted;
   both enter the host's union at tick 24, at the cross rate 1/2 and at unit rates; over ticks 1 to
