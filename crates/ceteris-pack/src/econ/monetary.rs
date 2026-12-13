@@ -55,7 +55,8 @@ impl Regime {
         }
     }
 
-    fn name(&self) -> &'static str {
+    /// The table's `regime` value.
+    pub fn name(&self) -> &'static str {
         match self {
             Regime::Peg { .. } => "peg",
             Regime::Float => "float",
