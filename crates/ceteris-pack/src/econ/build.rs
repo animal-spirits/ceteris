@@ -25,7 +25,7 @@ use crate::raster::geotiff;
 use crate::raster::population::{BLOCK_ROWS, CellOwner, province_population};
 use crate::read::YEAR;
 use crate::read::baci::{read_hs_cpa, trade_by_country, trade_by_good};
-use crate::read::icio::{aggregate, home_use, load_wdi};
+use crate::read::icio::{aggregate, load_wdi, use_by_origin};
 use crate::read::natural_earth::read_codes;
 use crate::read::people::{N_EDU, WIC, load_observed, parts, read_wic_cohorts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
@@ -35,7 +35,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 12] = [
+pub const TABLES: [&str; 13] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -44,6 +44,7 @@ pub const TABLES: [&str; 12] = [
     "econ_tariffs.arrow",
     "gateways.arrow",
     "econ_home_shares.arrow",
+    icio::USE_BY_ORIGIN,
     "econ_supply_shocks.arrow",
     currencies::TABLE,
     mortality::TABLE,
@@ -490,11 +491,14 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         tariffs_t,
         gateways_t,
         home_shares_t,
+        use_by_origin_t,
         shocks_t,
         currencies_t,
         mortality_t,
         cohorts_t,
     ] = TABLES;
+    // ICIO 2000 use of each economy, home and by origin, read once
+    let (home_use, origin_use) = use_by_origin(&cache.join(icio::ICIO), YEAR)?;
     let supply_shocks = shocks::shocks(cache)?;
     let life_tables = read_life_tables(&cache.join(LIFE_TABLE))?;
     let standard = mortality::standard(&life_tables)?;
@@ -550,7 +554,12 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         write(
             out,
             home_shares_t,
-            icio::home_share_columns(&codes, &home_use(&cache.join(icio::ICIO), YEAR)?, &iso)?,
+            icio::home_share_columns(&codes, &home_use, &iso)?,
+        )?,
+        write(
+            out,
+            use_by_origin_t,
+            icio::use_by_origin_columns(&codes, &origin_use, &iso)?,
         )?,
         write(out, shocks_t, shocks::columns(&supply_shocks.shocks))?,
         write(

@@ -18,6 +18,7 @@ use arrow_ipc::reader::FileReader;
 use arrow_schema::DataType;
 use sha2::{Digest, Sha256};
 
+use crate::econ::icio::USE_BY_ORIGIN;
 use crate::table::{self, hex};
 
 const NONE: u32 = u32::MAX;
@@ -48,14 +49,17 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 6] = [
+const OTHER_TABLES: [&str; 7] = [
     "gateways.arrow",
-    "econ_home_shares.arrow",
+    HOME_SHARES,
+    USE_BY_ORIGIN,
     "econ_supply_shocks.arrow",
     crate::econ::currencies::TABLE,
     crate::econ::mortality::TABLE,
     crate::econ::cohorts::TABLE,
 ];
+
+const HOME_SHARES: &str = "econ_home_shares.arrow";
 
 /// How a column of an aggregated group (the dropped countries) is combined.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +76,10 @@ pub enum Rule {
     First,
     /// A constant (parsed to the column's type) for aggregated groups.
     Const(String),
+    /// `econ_home_shares.home_share` only (RFC 0490 D2, ADR 0737): the merged economy as one
+    /// country on the ICIO grid, its members' use from origins among its members
+    /// (`econ_use_by_origin`) over their total use.
+    Consolidated,
 }
 
 impl Rule {
@@ -82,6 +90,7 @@ impl Rule {
             "mean" => Rule::Mean,
             "any" => Rule::Any,
             "first" => Rule::First,
+            "consolidated" => Rule::Consolidated,
             _ => Rule::Const(
                 s.strip_prefix("const:")
                     .ok_or_else(|| format!("unknown rule '{s}'"))?
@@ -265,6 +274,13 @@ impl Table {
         match self.col(name)? {
             Col::U32(v) => Ok(v),
             _ => Err(format!("{name} is not u32")),
+        }
+    }
+
+    fn f64s(&self, name: &str) -> Result<&Vec<f64>, String> {
+        match self.col(name)? {
+            Col::F(v) => Ok(v),
+            _ => Err(format!("{name} is not f64")),
         }
     }
 
@@ -1010,14 +1026,16 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
             &["importer", "exporter"],
         )?,
     ));
+    let (home_shares, origin_use) = (t(HOME_SHARES)?, t(USE_BY_ORIGIN)?);
+    check_origin_use(&home_shares, &origin_use)?;
+    // every merged pair of countries summed: the rest of world's rows with itself as the origin
+    // are its members' use from its members
+    let origin_use = agg(USE_BY_ORIGIN, &origin_use, &["country", "origin"])?;
     tables.push((
-        "econ_home_shares.arrow",
-        agg(
-            "econ_home_shares.arrow",
-            &t("econ_home_shares.arrow")?,
-            &["country"],
-        )?,
+        HOME_SHARES,
+        subset_home_shares(config, &home_shares, &origin_use, &map, row_index, &gdp)?,
     ));
+    tables.push((USE_BY_ORIGIN, origin_use));
 
     tables.push((
         crate::econ::currencies::TABLE,
@@ -1084,6 +1102,134 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         provinces: n_provinces + 1,
         countries: new_codes.len() + 1,
     })
+}
+
+/// Use by (country, origin, good) of an `econ_use_by_origin` table; a repeated key is an error.
+fn origin_use_rows(t: &Table) -> Result<BTreeMap<(u32, u32, u64), f64>, String> {
+    let (country, origin, value) = (t.u32s("country")?, t.u32s("origin")?, t.f64s("use")?);
+    let good = t.col("good")?;
+    let mut rows = BTreeMap::new();
+    for r in 0..t.rows() {
+        let key = (country[r], origin[r], good.key(r)?);
+        if rows.insert(key, value[r]).is_some() {
+            return Err(format!("{USE_BY_ORIGIN}: two rows for {key:?}"));
+        }
+    }
+    Ok(rows)
+}
+
+/// Relative slack of the checks between `econ_use_by_origin` and `econ_home_shares`: the two
+/// tables are sums of the same ICIO cells in different orders.
+const ORIGIN_USE_TOL: f64 = 1e-9;
+
+/// The input pack's `econ_use_by_origin` against its `econ_home_shares` (RFC 0490 D2): only ICIO
+/// countries have rows, as buyer or origin; a country's use of a good from itself over its
+/// absorption is its home share; and its use from every origin listed is no more than its
+/// absorption. A table that fails here was not built with the home shares beside it.
+fn check_origin_use(home_shares: &Table, origin_use: &Table) -> Result<(), String> {
+    let (country, good) = (home_shares.u32s("country")?, home_shares.col("good")?);
+    let (share, absorption) = (
+        home_shares.f64s("home_share")?,
+        home_shares.f64s("absorption")?,
+    );
+    let Col::B(icio) = home_shares.col("icio")? else {
+        return Err(format!("{HOME_SHARES}: icio is not bool"));
+    };
+    let flagged: BTreeSet<u32> = (0..country.len())
+        .filter(|&r| icio[r])
+        .map(|r| country[r])
+        .collect();
+    let rows = origin_use_rows(origin_use)?;
+    let mut listed: BTreeMap<(u32, u64), f64> = BTreeMap::new();
+    for (&(c, o, g), &v) in &rows {
+        if !flagged.contains(&c) || !flagged.contains(&o) {
+            return Err(format!(
+                "{USE_BY_ORIGIN}: country {c} or origin {o} is no ICIO economy of {HOME_SHARES}"
+            ));
+        }
+        if v.is_nan() || v < 0.0 {
+            return Err(format!(
+                "{USE_BY_ORIGIN}: use {v} of country {c}, origin {o}, good {g}"
+            ));
+        }
+        *listed.entry((c, g)).or_insert(0.0) += v;
+    }
+    for r in (0..country.len()).filter(|&r| icio[r] && absorption[r] > 0.0) {
+        let (c, g) = (country[r], good.key(r)?);
+        let fail = |what: &str| {
+            Err(format!(
+                "{USE_BY_ORIGIN}: country {c}, good {g}: {what} ({HOME_SHARES} has home share {} \
+                 of absorption {})",
+                share[r], absorption[r]
+            ))
+        };
+        let Some(home) = rows.get(&(c, c, g)) else {
+            return fail("no row with the country as its own origin");
+        };
+        if (home / absorption[r] - share[r]).abs() > ORIGIN_USE_TOL {
+            return fail(&format!("home use {home} is not the home share"));
+        }
+        if listed[&(c, g)] > absorption[r] * (1.0 + ORIGIN_USE_TOL) {
+            return fail(&format!(
+                "use {} from the origins listed exceeds the absorption",
+                listed[&(c, g)]
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `econ_home_shares` of the subset. Kept countries keep their rows. The rest of world's row is
+/// combined by the config's rules; where the rule of `home_share` is `consolidated` (RFC 0490
+/// D2, ADR 0737) its share is the one of the rest of world as one country on the ICIO grid:
+/// `origin_use`, the subset's `econ_use_by_origin`, holds its members' use from its members in
+/// its rows with itself as the origin, and its `absorption` is its members' total use. Trade
+/// among the members is home use there, as it is in the model. A good the members do not use
+/// has a NaN share, as a country's has.
+fn subset_home_shares(
+    config: &Config,
+    input: &Table,
+    origin_use: &Table,
+    map: &[u32],
+    row_index: u32,
+    weight: &[f64],
+) -> Result<Table, String> {
+    let name = "econ_home_shares";
+    let aggregated =
+        |config: &Config| aggregate(config, name, input, &["country"], map, row_index, weight);
+    if config.rule(name, "home_share") != Some(&Rule::Consolidated) {
+        return aggregated(config);
+    }
+    // the other columns by their rules; the rest of world's share is replaced below
+    let mut others = config.clone();
+    if let Some(rules) = others.rules.get_mut(name) {
+        rules.insert("home_share".into(), Rule::First);
+    }
+    let mut out = aggregated(&others)?;
+    let own = origin_use_rows(origin_use)?;
+    let country = out.u32s("country")?.clone();
+    let good: Vec<u64> = (0..out.rows())
+        .map(|r| out.col("good")?.key(r))
+        .collect::<Result<_, _>>()?;
+    let absorption = out.f64s("absorption")?.clone();
+    let i = out.index("home_share")?;
+    let Col::F(share) = &mut out.cols[i] else {
+        return Err(format!("{HOME_SHARES}: home_share is not f64"));
+    };
+    for r in (0..country.len()).filter(|&r| country[r] == row_index) {
+        share[r] = if absorption[r] > 0.0 {
+            let home = own.get(&(row_index, row_index, good[r])).ok_or_else(|| {
+                format!(
+                    "{USE_BY_ORIGIN}: no use of good {} by the rest of world from its members",
+                    good[r]
+                )
+            })?;
+            home / absorption[r]
+        } else {
+            f64::NAN
+        };
+    }
+    Ok(out)
 }
 
 /// `econ_currencies` of the subset (ADR 0525): the kept countries' periods in their order, then

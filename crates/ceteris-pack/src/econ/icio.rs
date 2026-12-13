@@ -12,7 +12,7 @@ use super::people::donor;
 use super::ras;
 use crate::numeric::{median, pairwise_sum, py_sum};
 use crate::read::baci::Trade;
-use crate::read::icio::{CountryIo, HomeUse, N_GOODS, Wdi};
+use crate::read::icio::{CountryIo, HomeUse, N_GOODS, OriginUse, Wdi};
 use crate::read::people::{Observed, parts};
 use crate::read::wdi::Names;
 
@@ -1037,5 +1037,58 @@ pub fn home_share_columns(
                     .collect::<BooleanArray>(),
             ),
         ),
+    ])
+}
+
+/// The pack table of ICIO 2000 use by origin country (RFC 0490 D2, ADR 0737).
+pub const USE_BY_ORIGIN: &str = "econ_use_by_origin.arrow";
+
+/// `econ_use_by_origin.arrow` (RFC 0490 D2, ADR 0737): one row per pack country that is an ICIO
+/// economy, origin pack country that is one, and traded good, country-major then origin then
+/// good: `use` the ICIO 2000 use (intermediate plus final, as `econ_home_shares` counts it,
+/// million USD) by `country` of the good from `origin`. A country's rows with itself as the
+/// origin are its home use, `home_share` times `absorption` of `econ_home_shares`. Use from an
+/// ICIO economy that is no pack country (ICIO's own rest of world) has no row: it is the
+/// country's `absorption` less its rows here. A pack subset sums the rows over the countries it
+/// merges, which gives the merged economy's use from its own members. Two pack countries that
+/// are the same ICIO economy would count its use twice in such a sum, and are an error.
+pub fn use_by_origin_columns(
+    codes: &[String],
+    used: &OriginUse,
+    iso: &Names,
+) -> Result<Vec<(String, ArrayRef)>, String> {
+    // the pack countries that are ICIO economies, in pack order, with their ICIO code
+    let mut economy: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut inside: Vec<(u32, &str)> = Vec::new();
+    for (c, code) in codes.iter().enumerate() {
+        let e = iso.get(code).unwrap_or(code).as_str();
+        if !used.contains_key(e) {
+            continue;
+        }
+        if let Some(first) = economy.insert(e, code) {
+            return Err(format!(
+                "{USE_BY_ORIGIN}: pack countries {first} and {code} are both ICIO economy {e}"
+            ));
+        }
+        let c = u32::try_from(c).map_err(|_| "too many countries for uint32")?;
+        inside.push((c, e));
+    }
+    let (mut country, mut origin, mut good, mut value) = (vec![], vec![], vec![], vec![]);
+    for &(c, buyer) in &inside {
+        for &(o, seller) in &inside {
+            let from = used[buyer].get(seller);
+            for g in 0..TRADED {
+                country.push(c);
+                origin.push(o);
+                good.push(g as u8);
+                value.push(from.map_or(0.0, |u| u[g]));
+            }
+        }
+    }
+    Ok(vec![
+        ("country".into(), Arc::new(UInt32Array::from(country))),
+        ("origin".into(), Arc::new(UInt32Array::from(origin))),
+        ("good".into(), Arc::new(UInt8Array::from(good))),
+        ("use".into(), floats(value)),
     ])
 }

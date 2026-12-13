@@ -189,6 +189,19 @@ fn pack(dir: &Path) {
             ("icio", flags(&[true, true, true, false])),
         ],
     );
+    // use by origin among the ICIO countries A, B and C: each one's use from itself is its home
+    // share of its absorption above
+    let (buyer, origin): (Vec<u32>, Vec<u32>) = (0..9).map(|k| (k / 3, k % 3)).unzip();
+    put(
+        dir,
+        "econ_use_by_origin.arrow",
+        vec![
+            ("country", u(&buyer)),
+            ("origin", u(&origin)),
+            ("good", b(&[0; 9])),
+            ("use", f(&[0.9, 0.06, 0.04, 0.1, 1.6, 0.3, 0.6, 0.3, 1.5])),
+        ],
+    );
     let dates = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
     put(
         dir,
@@ -260,6 +273,11 @@ good = "key"
 home_share = "mean"
 absorption = "sum"
 icio = "any"
+[rules.econ_use_by_origin]
+country = "key"
+origin = "key"
+good = "key"
+use = "sum"
 [rules.econ_currencies]
 country = "key"
 currency = "const:ROW"
@@ -332,6 +350,136 @@ fn dropped_countries_aggregate_by_rule() {
     let hs = read(&out.join("econ_home_shares.arrow")).unwrap();
     assert_eq!(col_f(&hs, "absorption")[2], 3.0); // NaN skipped
     assert_eq!(col_f(&hs, "home_share")[2], 0.5);
+}
+
+/// The home share tables of an ICIO grid of three countries, B (kept), C and D (both merged into
+/// the rest of world), over two goods; A is outside ICIO. Use of good 0 by origin, million USD:
+///
+/// | buyer | from B | from C | from D | elsewhere | absorption | home share |
+/// |-------|--------|--------|--------|-----------|------------|------------|
+/// | B     | 6      | 3      | 1      | 0         | 10         | 0.6        |
+/// | C     | 2      | 5      | 3      | 0         | 10         | 0.5        |
+/// | D     | 4      | 6      | 8      | 2         | 20         | 0.4        |
+///
+/// "Elsewhere" is an ICIO economy that is no pack country: in D's absorption, in no row. Good 1
+/// is used by B alone (1 from itself, 3 from C).
+fn three_country_grid(dir: &Path, d_from_d: f64) {
+    let nan = f64::NAN;
+    put(
+        dir,
+        "econ_home_shares.arrow",
+        vec![
+            ("country", u(&[0, 0, 1, 1, 2, 2, 3, 3])),
+            ("good", b(&[0, 1, 0, 1, 0, 1, 0, 1])),
+            ("home_share", f(&[nan, nan, 0.6, 0.25, 0.5, nan, 0.4, nan])),
+            (
+                "absorption",
+                f(&[nan, nan, 10.0, 4.0, 10.0, 0.0, 20.0, 0.0]),
+            ),
+            (
+                "icio",
+                flags(&[false, false, true, true, true, true, true, true]),
+            ),
+        ],
+    );
+    let good_0 = [[6.0, 3.0, 1.0], [2.0, 5.0, 3.0], [4.0, 6.0, d_from_d]];
+    let good_1 = [[1.0, 3.0, 0.0], [0.0; 3], [0.0; 3]];
+    let (mut buyer, mut origin, mut good, mut value) = (vec![], vec![], vec![], vec![]);
+    for c in 0..3 {
+        for o in 0..3 {
+            for (g, table) in [good_0, good_1].iter().enumerate() {
+                buyer.push(c as u32 + 1);
+                origin.push(o as u32 + 1);
+                good.push(g as u8);
+                value.push(table[c][o]);
+            }
+        }
+    }
+    put(
+        dir,
+        "econ_use_by_origin.arrow",
+        vec![
+            ("country", u(&buyer)),
+            ("origin", u(&origin)),
+            ("good", b(&good)),
+            ("use", f(&value)),
+        ],
+    );
+}
+
+fn consolidated() -> String {
+    CONFIG.replace("home_share = \"mean\"", "home_share = \"consolidated\"")
+}
+
+/// RFC 0490 D2 (ADR 0737): the rest of world is one country on the ICIO grid. Its home share is
+/// its members' use from origins among its members over their total use, so trade between C and
+/// D is home use: (5 + 3 + 6 + 8) / (10 + 20) = 22/30 for good 0, where the GDP-weighted mean of
+/// the members' own shares is (0.5 x 30 + 0.4 x 10) / 40 = 0.475. The kept country B keeps its
+/// share, a good the members do not use has none, and the subset's `econ_use_by_origin` is the
+/// grid with C and D summed.
+#[test]
+fn rest_of_world_home_share_is_the_consolidated_icio_share() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    three_country_grid(&input, 8.0);
+    let out = dir.path().join("out");
+    subset(&input, &Config::parse(&consolidated()).unwrap(), &out).unwrap();
+
+    let hs = read(&out.join("econ_home_shares.arrow")).unwrap();
+    // country-major, two goods: A (outside ICIO), B, then the rest of world
+    assert_eq!(col_u(&hs, "country"), [0, 0, 1, 1, 2, 2]);
+    let (share, absorption) = (col_f(&hs, "home_share"), col_f(&hs, "absorption"));
+    assert!(share[0].is_nan() && share[1].is_nan());
+    assert_eq!((share[2], share[3]), (0.6, 0.25));
+    assert_eq!(share[4], 22.0 / 30.0);
+    assert!(share[5].is_nan(), "{share:?}");
+    assert_eq!(absorption[2..], [10.0, 4.0, 30.0, 0.0]);
+
+    let by = read(&out.join("econ_use_by_origin.arrow")).unwrap();
+    assert_eq!(col_u(&by, "country"), [1, 1, 1, 1, 2, 2, 2, 2]);
+    assert_eq!(col_u(&by, "origin"), [1, 1, 2, 2, 1, 1, 2, 2]);
+    // B from B, B from the rest of world, the rest of world from B, and from itself; goods 0, 1
+    assert_eq!(col_f(&by, "use"), [6.0, 1.0, 4.0, 3.0, 6.0, 0.0, 22.0, 0.0]);
+
+    // the rule is the config's: under `mean` the same pack gives the members' weighted mean
+    let mean = dir.path().join("mean");
+    subset(&input, &Config::parse(CONFIG).unwrap(), &mean).unwrap();
+    let hs = read(&mean.join("econ_home_shares.arrow")).unwrap();
+    assert_eq!(col_f(&hs, "home_share")[4], 0.475);
+}
+
+/// The subset reads `econ_use_by_origin` beside `econ_home_shares` and refuses a pack where they
+/// disagree or the table is missing: a consolidated share from another build's use would be a
+/// silent wrong target.
+#[test]
+fn use_by_origin_must_agree_with_the_home_shares() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let config = Config::parse(&consolidated()).unwrap();
+    // D's use from itself is 9 of 20, its home share says 0.4
+    three_country_grid(&input, 9.0);
+    let err = subset(&input, &config, &dir.path().join("o1")).unwrap_err();
+    assert!(
+        err.contains("econ_use_by_origin") && err.contains("home share"),
+        "{err}"
+    );
+    std::fs::remove_file(input.join("econ_use_by_origin.arrow")).unwrap();
+    let err = subset(&input, &config, &dir.path().join("o2")).unwrap_err();
+    assert!(err.contains("econ_use_by_origin.arrow"), "{err}");
+    // the rule fits the home share alone
+    three_country_grid(&input, 8.0);
+    let elsewhere = consolidated().replace("fd_0 = \"mean\"", "fd_0 = \"consolidated\"");
+    let err = subset(
+        &input,
+        &Config::parse(&elsewhere).unwrap(),
+        &dir.path().join("o3"),
+    )
+    .unwrap_err();
+    assert!(err.contains("fd_0"), "{err}");
 }
 
 fn col_s(t: &Table, name: &str) -> Vec<Option<String>> {
