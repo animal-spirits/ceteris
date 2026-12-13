@@ -3278,7 +3278,7 @@ sections = "9.2, 14.2"
 
 [[entry]]
 rows = "0677"
-topic = "[The 2000 regime and anchor of each currency are derived at the pack build from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against an unpegged anchor, the narrowest 1999 range choosing the anchor; a non-peg above 40% inflation is freely falling (Reinhart and Rogoff 2004); shipped as our own data and checked against IMF Table II.18](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
+topic = "[The 2000 regime and anchor of each currency are derived at the pack build from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger currency already decided as unpegged, currencies taken in descending order of 1999 GDP and the narrowest 1999 range choosing among qualifying anchors; a non-peg above 40% inflation is freely falling (Reinhart and Rogoff 2004); shipped as our own data and checked against IMF Table II.18](../rfcs/0473-central-banks-in-2000-from-the-pack.md)"
 sections = "9.2, 16"
 
 [[entry]]

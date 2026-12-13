@@ -77,8 +77,9 @@ sums to zero (V0, 9.8).
 with coefficients P35 per central bank and `r*_t` the one-sided annual HLW Kalman filter state
 (published variances); P35's intercept is the 2000 initial value of `r*`. Each bank's 2000 values
 come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
-derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band, freely falling
-above 40% inflation (ADR 0677); r*0 and g0 from HLW's one-sided 1999Q4 estimates of one pinned
+derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger
+currency already decided as unpegged, taken in descending order of 1999 GDP, freely falling
+above 40% inflation (ADR 0677, #1316); r*0 and g0 from HLW's one-sided 1999Q4 estimates of one pinned
 vintage for the United States, Canada and the euro area, the mean of the three for every other
 bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, 2% with none (ADR 0680). The annual
