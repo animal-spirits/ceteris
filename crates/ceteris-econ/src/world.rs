@@ -5814,6 +5814,22 @@ mod tests {
         inp.validate();
     }
 
+    /// The government and investment rows are on the scale of `omega`, so the load check
+    /// reads them over its total as the layout's split does: the same rows scaled together
+    /// load as before.
+    #[test]
+    fn shares_on_the_scale_of_omega_load() {
+        let mut inp = crate::fixture::invest_world();
+        let c = &mut inp.countries;
+        let scaled = |rows: &Rows<f64>| {
+            let mut r = rows.iter().map(<[f64]>::to_vec).collect::<Vec<_>>();
+            r[0].iter_mut().for_each(|x| *x *= 10.0);
+            Rows::from_rows(rows.width(), r)
+        };
+        (c.omega, c.gov, c.inv) = (scaled(&c.omega), scaled(&c.gov), scaled(&c.inv));
+        inp.validate();
+    }
+
     /// With the consumption rule on, a pop's energy wedge, excise or subsidy, settles its
     /// purchases at the buyer price: it moves the rule's carried balance by what it moves the
     /// pop's money, so the next month's receipts leave it out.
