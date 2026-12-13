@@ -2366,6 +2366,81 @@ impl EconWorld {
         }
     }
 
+    /// Per ledger account, the country that owns it, for an entry's conversion.
+    fn entry_owners(&self) -> Vec<Option<usize>> {
+        let holders = self.countries_of_holders();
+        crate::currency::account_countries(
+            self.ledger.n_accounts(),
+            &self.layout.accounts,
+            &self.inputs.network.gateway_country,
+            &holders,
+        )
+    }
+
+    /// Whether `country`'s entry into `host`'s currency converts within range (RFC 0482): both
+    /// rates finite and positive, every converted balance within its account's kind and every
+    /// mint and receiving account within its own, and the restated integer amounts within their
+    /// types ([`Self::local_amounts_fit`]). A refused entry changes nothing. Needs the currency
+    /// layer and two different currencies.
+    pub fn union_entry_fits(&self, country: usize, host: usize) -> bool {
+        let cur = self.currencies.as_ref().expect("an entry needs currencies");
+        let (x, u) = (
+            cur.of_country[country] as usize,
+            cur.of_country[host] as usize,
+        );
+        let (ex, eu) = (cur.e[x], cur.e[u]);
+        if !(ex.is_finite() && ex > 0.0 && eu.is_finite() && eu > 0.0) {
+            return false;
+        }
+        if ex != eu && !self.local_amounts_fit(country, ex, eu) {
+            return false;
+        }
+        let l = &self.ledger;
+        let fits = |a: AccountId, v: Option<i128>| {
+            v.is_some_and(|v| l.is_wide(a) || i64::try_from(v).is_ok())
+        };
+        let (mut out_x, mut in_u) = (Some(0i128), Some(0i128));
+        for (a, _) in (self.entry_owners().iter().enumerate()).filter(|(_, o)| **o == Some(country))
+        {
+            let a = AccountId(a as u32);
+            let b = l.money_wide(a);
+            let got = cur.convert_wide(x, u, b);
+            if !fits(a, got) {
+                return false;
+            }
+            out_x = out_x.and_then(|s| s.checked_add(b));
+            in_u = in_u.and_then(|s| s.checked_add(got?));
+        }
+        let mint_x = out_x.and_then(|s| l.money_wide(cur.mint[x]).checked_add(s));
+        let mint_u = in_u.and_then(|s| l.money_wide(cur.mint[u]).checked_sub(s));
+        if !fits(cur.mint[x], mint_x) || !fits(cur.mint[u], mint_u) {
+            return false;
+        }
+        let retires = cur.of_country.iter().filter(|&&c| c as usize == x).count() == 1;
+        if retires {
+            let q = l.money_wide(cur.financier[x]);
+            let got = cur.convert_wide(x, u, q);
+            let fin = got.and_then(|g| l.money_wide(cur.financier[u]).checked_add(g));
+            let mint = got.and_then(|g| mint_u?.checked_sub(g));
+            let into = if u as u32 == cur.numeraire {
+                cur.financier[u]
+            } else {
+                cur.reserve[u]
+            };
+            let reserve = l.money_wide(cur.reserve[x]);
+            let base = if into == cur.financier[u] {
+                fin
+            } else {
+                Some(l.money_wide(into))
+            };
+            let gains = base.and_then(|b| b.checked_add(reserve));
+            if !fits(cur.financier[u], fin) || !fits(cur.mint[u], mint) || !fits(into, gains) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Country `country` enters the currency of country `host` at this tick boundary (RFC
     /// 0472, ADRs 0673 to 0676): at a cross rate r = e_X / e_U other than 1, every level in its
     /// local unit is first restated at r (RFC 0482, ADRs 0712 and 0713); its accounts convert
@@ -2377,21 +2452,15 @@ impl EconWorld {
     /// last index of U, and of the
     /// entrant's old currency X if it carries on, and U's money anchor I0 and M0 are re-taken
     /// at the current prices on the new membership. Needs the currency layer; the caller
-    /// checks the countries ([`crate::edit`]).
+    /// checks the countries ([`crate::edit`]) and the conversions ([`Self::union_entry_fits`]).
     pub fn enter_union(&mut self, country: usize, host: usize) {
         use crate::monetary::Regime;
-        let holders = self.countries_of_holders();
-        let owner = crate::currency::account_countries(
-            self.ledger.n_accounts(),
-            &self.layout.accounts,
-            &self.inputs.network.gateway_country,
-            &holders,
-        );
+        let owner = self.entry_owners();
         let cur = self.currencies.as_ref().expect("an entry needs currencies");
         let (from, to) = (cur.of_country[country], cur.of_country[host]);
-        let r = cur.e[from as usize] / cur.e[to as usize];
-        if r != 1.0 {
-            self.restate_local(country, r);
+        let (ex, eu) = (cur.e[from as usize], cur.e[to as usize]);
+        if ex != eu {
+            self.restate_local(country, ex, eu);
         }
         let cur = self.currencies.as_mut().expect("checked");
         let (x, retired) = cur.enter(&mut self.ledger, &owner, country, host);
@@ -6859,6 +6928,7 @@ mod tests {
         let c = (0..nc)
             .find(|&c| cur.of_country[c] != cur.numeraire)
             .expect("a non-numeraire country");
+        w.endow_reserves(c, 7 * MINOR_PER_UNIT as i64 + 1);
         (w, c, (c + 1) % nc)
     }
 
@@ -6900,6 +6970,7 @@ mod tests {
             );
             for r in [2.0, 0.5] {
                 let mut before = base.clone();
+                before.fiscal.as_mut().unwrap().one_off[c] = 3;
                 let cur = before.currencies.as_mut().unwrap();
                 let (x, u) = (cur.of_country[c] as usize, cur.of_country[h] as usize);
                 if x as u32 == cur.numeraire {
@@ -6937,7 +7008,6 @@ mod tests {
                     for j in i * per..(i + 1) * per {
                         assert_eq!(ga[j], gb[j] * s);
                     }
-                    assert_eq!(after.employment[i], before.employment[i]);
                 }
                 let (ca, cb) = (
                     after.consumption.as_ref().unwrap(),
@@ -6950,17 +7020,18 @@ mod tests {
                     assert!(near(i128::from(ca.after[k]), i128::from(cb.after[k]), s));
                     assert_eq!(after.employed[k], before.employed[k]);
                 }
-                let mut rule = before.capital.as_ref().unwrap().rule.clone().unwrap();
+                let (ra, rb) = (
+                    after.capital.as_ref().unwrap().rule.as_ref().unwrap(),
+                    before.capital.as_ref().unwrap().rule.as_ref().unwrap(),
+                );
                 for e in 0..inp.n_enterprises() {
                     let s = if ent(e) { r } else { 1.0 };
                     assert_eq!(after.sales[e], before.sales[e] * s);
                     assert_eq!(after.profit[e], before.profit[e] * s);
                     assert_eq!(after.output[e], before.output[e]);
-                    if ent(e) {
-                        rule.restate(e, r);
-                    }
+                    assert_eq!(after.employment[e], before.employment[e]);
+                    assert_eq!(ra.sums(e), rb.sums(e).map(|v| v * s));
                 }
-                assert_eq!(after.capital.as_ref().unwrap().rule.as_ref(), Some(&rule));
                 let (pa, pb) = (
                     after.monetary.as_ref().unwrap(),
                     before.monetary.as_ref().unwrap(),
@@ -6983,8 +7054,41 @@ mod tests {
                     for (a, b) in ea.iter().zip(&eb) {
                         assert!(near(*a, *b, s), "{a} {b}");
                     }
+                    let (fa, fb) = (
+                        after.fiscal.as_ref().unwrap(),
+                        before.fiscal.as_ref().unwrap(),
+                    );
+                    assert!(near(
+                        i128::from(fa.one_off[k]),
+                        i128::from(fb.one_off[k]),
+                        s
+                    ));
                     let unit = after.currencies.as_ref().unwrap().unit[k];
                     assert_eq!(unit, s);
+                }
+                let (ca, cb) = (
+                    after.currencies.as_ref().unwrap(),
+                    before.currencies.as_ref().unwrap(),
+                );
+                if ca.retired[x] {
+                    let held = |w: &EconWorld, a| w.ledger.money_wide(a);
+                    let moved = held(&before, cb.reserve[x]);
+                    assert!(moved > 0);
+                    assert_eq!(held(&after, ca.reserve[x]), 0);
+                    if u as u32 == cb.numeraire {
+                        let got = cb
+                            .convert_wide(x, u, held(&before, cb.financier[x]))
+                            .unwrap();
+                        assert_eq!(
+                            held(&after, ca.financier[u]),
+                            held(&before, cb.financier[u]) + got + moved
+                        );
+                    } else {
+                        assert_eq!(
+                            held(&after, ca.reserve[u]),
+                            held(&before, cb.reserve[u]) + moved
+                        );
+                    }
                 }
                 for (a, o) in owner.iter().enumerate() {
                     if *o == Some(c) {
@@ -6997,10 +7101,46 @@ mod tests {
         }
     }
 
+    /// An entry whose rates are not finite and positive, or whose converted balances would leave
+    /// their range, is refused before anything changes (#1366).
+    #[test]
+    fn union_entry_out_of_range_is_refused_and_changes_nothing() {
+        use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+        let (w, c, h) = cross_rate_world(false);
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        sim.run_until(7).unwrap_or_else(|v| panic!("{v}"));
+        let target = format!("currency_union.{c}.{h}");
+        let edit = Edit {
+            tick: 7,
+            source: EditSource::Replay,
+            god: false,
+            kind: EditKind::Policy,
+            target: target.clone(),
+            value: 1.0,
+            op: EditOp::Set,
+            query: None,
+        };
+        assert!(sim.world().union_entry_fits(c, h));
+        for scale in [1e300, f64::INFINITY, f64::NAN, 0.0] {
+            let mut w = sim.world().clone();
+            let cur = w.currencies.as_mut().unwrap();
+            let (x, u) = (cur.of_country[c] as usize, cur.of_country[h] as usize);
+            cur.e[x] = scale * cur.e[u];
+            let before = canonical(7, &w);
+            assert!(!w.union_entry_fits(c, h), "{scale}");
+            assert_eq!(
+                crate::edit::apply_edit(&mut w, &edit),
+                Err(crate::edit::EditError::OutOfRange(target.clone())),
+                "{scale}"
+            );
+            assert_eq!(canonical(7, &w), before, "{scale}");
+        }
+    }
+
     /// Redenominates country `c`'s own currency by `k` (ADR 0715's fixture): its local levels,
     /// its currency's balances and the currency's levels times `k`, its rate over `k`.
     fn redenominate(w: &mut EconWorld, c: usize, k: f64) {
-        w.restate_local(c, k);
+        w.restate_local(c, k, 1.0);
         let cur = w.currencies.as_mut().unwrap();
         let x = cur.of_country[c] as usize;
         assert_eq!(
@@ -7011,7 +7151,7 @@ mod tests {
             let id = AccountId(a as u32);
             if cur.of_account[a] as usize == x && id != cur.mint[x] && w.ledger.is_open(id) {
                 let b = w.ledger.money_wide(id);
-                let add = (b as f64 * k).round_ties_even() as i128 - b;
+                let add = crate::exact::scale(b, k, 1.0).unwrap() - b;
                 crate::fx::move_wide(&mut w.ledger, MINT, cur.mint[x], id, add);
             }
         }
@@ -7108,6 +7248,15 @@ mod tests {
                         .map(|(k, &v)| v * pop(k))
                         .collect(),
                 ),
+                (
+                    "ledger",
+                    (0..w.ledger.n_accounts())
+                        .map(|a| {
+                            let b = w.ledger.money_wide(AccountId(a as u32));
+                            b as f64 * cur.e[cur.of_account[a] as usize]
+                        })
+                        .collect(),
+                ),
             ]
         }
         let (a, b) = (run(1.0), run(2.0));
@@ -7115,7 +7264,13 @@ mod tests {
         for (t, (a, b)) in a.iter().zip(&b).enumerate() {
             for ((name, a), (_, b)) in a.iter().zip(b) {
                 for (j, (&x, &y)) in a.iter().zip(b).enumerate() {
-                    let gap = (x - y).abs() / x.abs().max(y.abs()).max(f64::MIN_POSITIVE);
+                    let gap = if x == y {
+                        0.0
+                    } else if x.is_finite() && y.is_finite() {
+                        (x - y).abs() / x.abs().max(y.abs()).max(f64::MIN_POSITIVE)
+                    } else {
+                        f64::INFINITY
+                    };
                     if gap > worst.0 {
                         worst = (gap, name, t + 1, j);
                     }

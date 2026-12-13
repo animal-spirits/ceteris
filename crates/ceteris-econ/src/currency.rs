@@ -244,14 +244,11 @@ impl Currencies {
         got
     }
 
-    /// A wide `amount` of currency `from` in currency `to`, rounded half to even; exact when
-    /// the rates are equal.
-    fn convert_wide(&self, from: usize, to: usize, amount: i128) -> i128 {
-        let (ef, et) = (self.e[from], self.e[to]);
-        if ef == et {
-            return amount;
-        }
-        (amount as f64 * ef / et).round_ties_even() as i128
+    /// A wide `amount` of currency `from` in currency `to`: `amount e_from / e_to` exactly,
+    /// rounded half to even; `None` where a rate is not finite and positive or the value does
+    /// not fit an `i128`.
+    pub(crate) fn convert_wide(&self, from: usize, to: usize, amount: i128) -> Option<i128> {
+        crate::exact::scale(amount, self.e[from], self.e[to])
     }
 
     /// Moves `balance` of `account` from currency `from` to `to` through the two mints (ADR
@@ -261,7 +258,9 @@ impl Currencies {
         let b = ledger.money_wide(account);
         move_wide(ledger, MINT, account, self.mint[from], b);
         self.of_account[account.0 as usize] = to as u32;
-        let got = self.convert_wide(from, to, b);
+        let got = self
+            .convert_wide(from, to, b)
+            .expect("an entry checks its conversions");
         move_wide(ledger, MINT, self.mint[to], account, got);
     }
 
@@ -304,7 +303,9 @@ impl Currencies {
                 assert_ne!(x as u32, self.numeraire, "the numeraire cannot retire");
                 let q = ledger.money_wide(self.financier[x]);
                 move_wide(ledger, MINT, self.financier[x], self.mint[x], q);
-                let got = self.convert_wide(x, u, q);
+                let got = self
+                    .convert_wide(x, u, q)
+                    .expect("an entry checks its conversions");
                 move_wide(ledger, MINT, self.mint[u], self.financier[u], got);
                 let r = ledger.money_wide(self.reserve[x]);
                 let into = if u as u32 == self.numeraire {
