@@ -162,3 +162,12 @@ alpha_edu3 = "mean"
 e100_male = "mean"
 e100_female = "mean"
 residual = "mean"
+
+# TFR and mean age of the rest of world: GDP-weighted means of its members' (fixture only)
+[rules.econ_fertility]
+country = "key"
+edu = "key"
+tfr = "mean"
+mu = "mean"
+tfr_estimated = "any"
+mu_estimated = "any"

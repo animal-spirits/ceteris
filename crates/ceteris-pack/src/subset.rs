@@ -49,7 +49,7 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 8] = [
+const OTHER_TABLES: [&str; 9] = [
     "gateways.arrow",
     HOME_SHARES,
     USE_BY_ORIGIN,
@@ -58,6 +58,7 @@ const OTHER_TABLES: [&str; 8] = [
     crate::econ::mortality::TABLE,
     crate::econ::cohorts::TABLE,
     crate::econ::mortality::COUNTRY_TABLE,
+    crate::econ::fertility::TABLE,
 ];
 
 const HOME_SHARES: &str = "econ_home_shares.arrow";
@@ -1042,6 +1043,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         agg(
             crate::econ::mortality::COUNTRY_TABLE,
             &t(crate::econ::mortality::COUNTRY_TABLE)?,
+            &["country"],
+        )?,
+    ));
+    tables.push((
+        crate::econ::fertility::TABLE,
+        agg(
+            crate::econ::fertility::TABLE,
+            &t(crate::econ::fertility::TABLE)?,
             &["country"],
         )?,
     ));

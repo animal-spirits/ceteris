@@ -388,6 +388,13 @@ source = "un-wpp"
 name = "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
 
+# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719). Unpinned until
+# `ceteris pack fetch --record` on the owner host.
+[[file]]
+source = "un-wpp"
+name = "WPP2024_Demographic_Indicators_Medium.csv.gz"
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Demographic_Indicators_Medium.csv.gz"
+
 # GDP per person where WDI has none: Cook Islands from ADB, North Korea from the Maddison Project (2011 international dollars).
 [[file]]
 source = "adb-kidb"
