@@ -3,6 +3,8 @@
 # aggregated by the rules below. A column without a rule is an error: add it here.
 # Rules: key, sum, mean (GDP-weighted, NaN skipped), any, first, const:<value> (for the
 # aggregated row; a kept country keeps its own value). `prefix*` matches a column family.
+# consolidated (econ_home_shares.home_share only; RFC 0490 D2, ADR 0737): rest of world as one
+# country on the ICIO grid, its members' use from origins among its members over their total use.
 # The country list is fixed before the validation campaign (RFC 0353 D3); shock files name
 # countries by full-pack index and need translating to this pack's order.
 
@@ -83,9 +85,17 @@ imputed = "any"
 [rules.econ_home_shares]
 country = "key"
 good = "key"
-home_share = "mean"
+home_share = "consolidated"
 absorption = "sum"
 icio = "any"
+
+# ICIO 2000 use by origin country: summed over every merged pair, so rest of world's rows with
+# itself as the origin are its members' use from its members (RFC 0490 D2).
+[rules.econ_use_by_origin]
+country = "key"
+origin = "key"
+good = "key"
+use = "sum"
 
 # Rest of world's currency (ADR 0525): a currency of its own, open from before 2000.
 [rules.econ_currencies]

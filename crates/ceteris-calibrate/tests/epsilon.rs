@@ -1179,3 +1179,57 @@ fn a_class_with_no_international_flow_keeps_its_scale() {
         );
     }
 }
+
+/// RFC 0490 D1 (ADR 0736): a pack that reads another pack's fit (`--epsilon-from`) keeps the
+/// file's epsilon, ln d_0 and scale; with `--refit-border` its nu is fitted to its own targets
+/// instead of read from the file. The targets here are the model's at epsilon 0.4 and a known
+/// nu; the file carries the same distance cost and another pack's nu. Without the refit the
+/// applied nu is the file's and every group misses its target; with it the known nu comes back.
+#[test]
+fn a_fit_file_keeps_its_nu_unless_the_border_is_refitted() {
+    let w = world();
+    let (e0, own) = (0.4, [0.15, 0.6, 0.35, 0.2, 0.25]);
+    let (target, _) = known(&w, e0, &own);
+    let file = epsilon::FitFile {
+        epsilon: e0,
+        ln_d0: epsilon::class_offsets(&w.inp, &w.class, &w.ln_d),
+        scale: vec![1.0; border::N_CLASSES],
+        nu: vec![0.5, 0.1, 0.9, 0.6, 0.05],
+        theta2: None,
+    };
+    let at = epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &file.ln_d0, &file.scale, e0).unwrap();
+    let shares = |nu: &[f64]| {
+        let nu = border::nu_of_goods(&w.groups, nu, &at.border_nu);
+        border::data_state_shares(&at, &nu, &w.groups, &w.icio, Limits::default()).unwrap()
+    };
+    let miss = |nu: &[f64]| -> Vec<f64> {
+        shares(nu)
+            .iter()
+            .zip(&target)
+            .map(|(s, t)| (s / t - 1.0).abs())
+            .collect()
+    };
+
+    let kept = file
+        .border_nu(&at, &w.groups, None, Limits::default(), &mut quiet())
+        .unwrap();
+    assert_eq!(kept, file.nu);
+    assert!(miss(&kept).iter().all(|&m| m > 0.02), "{:?}", miss(&kept));
+
+    let refit = Some((&target[..], &w.icio[..]));
+    let fitted = file
+        .border_nu(&at, &w.groups, refit, Limits::default(), &mut quiet())
+        .unwrap();
+    for k in 0..w.groups.len() {
+        assert!(
+            (fitted[k] - own[k]).abs() < 1e-6 && (fitted[k] - file.nu[k]).abs() > 0.04,
+            "group {k}: fitted {fitted:?}, known {own:?}, file {:?}",
+            file.nu
+        );
+    }
+    assert!(
+        miss(&fitted).iter().all(|&m| m < 1e-7),
+        "{:?}",
+        miss(&fitted)
+    );
+}

@@ -12,6 +12,13 @@ rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
   centroid. Columns
   combined by the rules (`sum`, GDP-weighted `mean`, `any`, `first`, `const:`). `owner_k` columns
   are reindexed; dropped owners sum into the rest-of-world owner.
+- `econ_home_shares` and `econ_use_by_origin` (RFC 0490 D2, ADR 0737): kept countries keep their
+  rows. `econ_use_by_origin` (ICIO 2000 use by origin country) is summed over every merged pair,
+  so the rest of world's rows with itself as the origin are its members' use from its members.
+  With `home_share = "consolidated"` the rest of world's home share is that use over its members'
+  total use (its `absorption`): the rest of world as one country on the ICIO grid, trade among
+  its members counted as home. The subset refuses a pack whose two tables disagree. A full pack
+  built before `econ_use_by_origin` existed cannot be subset; rebuild it with `pack build`.
 - `econ_currencies` (ADR 0525) keeps each kept country's currency periods as they are and gives
   the rest of world one currency of its own, `ROW`, with open dates: the dropped countries hold
   many currencies, and none of them is the aggregate's. Its rules must be `country = "key"`,

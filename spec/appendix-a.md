@@ -716,4 +716,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0733 | [Storage speculation intensity psi is one value per good in every block and country, not capped per block by its stability limit](../rfcs/0485-storage-psi-for-agriculture.md) | 8.2, 17 |
 | 0734 | [A pack country without its own WPP 2000 life tables takes those of the WPP rows its cohorts use (ADR 0728): its sovereign's](../rfcs/0489-mortality-without-wpp-rows-or-adults.md) | 6.1, 6.2 |
 | 0735 | [A country with no persons aged 15 and over takes the mortality row of the country whose WPP rows it uses, where that country has adults, else the World standard's line (slope 1, level 0 at every education, the standard's e100)](../rfcs/0489-mortality-without-wpp-rows-or-adults.md) | 6.1, 6.2 |
+| 0736 | [In the D3 validation settings that read the flagship fit, the small pack takes the flagship's epsilon, ln d_0 and scale and fits its own border friction nu to its own ICIO targets](../rfcs/0490-small-pack-border-fit-and-rest-of-world-share.md) | 21.1 |
+| 0737 | [The small pack's rest of world home share is the consolidated ICIO 2000 share: its members' use of each traded good from origins among its members, over their total use](../rfcs/0490-small-pack-border-fit-and-rest-of-world-share.md) | 21.1 |
 <!-- rows:end -->

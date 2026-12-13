@@ -3,8 +3,10 @@
 # on the same six settings, then scripts/pack_validation_compare.py fills in the D3 table.
 # Settings: price anchor off, e1 and e3 at the fitted distance cost and border nu; border nu at its
 # default (P_NU, --no-border-fit); storage on (P_ST); epsilon off (ADR 0272, --no-epsilon-fit).
-# Both packs take the flagship run's fit (epsilon, ln d_0, s_c, nu), so they differ by pack and not
-# by fit. Each setting gets the flagship's export, H2 and benchmark, scored by flagship_score.sh.
+# Both packs take the flagship run's epsilon, ln d_0 and s_c, so they share one distance cost. The
+# full pack takes the fit's nu too, its own; the small pack fits nu to its own ICIO shares at that
+# distance cost (--refit-border; RFC 0490 D1, ADR 0736), since nu is a per-pack fit (ADR 0092).
+# Each setting gets the flagship's export, H2 and benchmark, scored by flagship_score.sh.
 # Needs a finished flagship run and the data cache (BACI, CEPII), so it runs owner-side.
 #   scripts/pack_validation.sh RUN OUT    start, detached (RUN: ~/ceteris-logs/flagship/run-STAMP)
 #   scripts/pack_validation.sh status OUT progress, then the D3 table when done
@@ -67,12 +69,15 @@ calibration() {
     *) echo "$1" ;;
   esac
 }
-# the calibration arguments of each calibration, into the array args
+# the calibration arguments of calibration $1 on pack kind $2, into the array args; the small
+# pack refits nu wherever it reads the flagship fit (RFC 0490 D1)
 calib_args() {
+  local refit=()
+  if [ "$2" = small ]; then refit=(--refit-border); fi
   case $1 in
-    fit) args=(--epsilon-from "$fit") ;;
+    fit) args=(--epsilon-from "$fit" ${refit[@]+"${refit[@]}"}) ;;
     nu) args=(--no-border-fit) ;;
-    st) args=(--storage --epsilon-from "$fit") ;;
+    st) args=(--storage --epsilon-from "$fit" ${refit[@]+"${refit[@]}"}) ;;
     eps0) args=(--no-epsilon-fit) ;;
   esac
 }
@@ -88,7 +93,7 @@ for kind in full small; do
     mkdir -p "$out/packs"
     cp -R "$src" "$pack"
     [ ! -L "$pack" ] || { echo "$pack is a symlink: the campaign would write into $src" >&2; exit 2; }
-    calib_args "$c"
+    calib_args "$c" "$kind"
     step "$out/packs/$kind-$c.calibrate.log" "$bin" calibrate --pack "$pack" "${args[@]}" \
       --out "$pack.calib"
     # a calibration without distance writes no distance tables: the run's own would stay in the

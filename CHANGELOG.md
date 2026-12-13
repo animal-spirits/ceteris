@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added: the small pack's own border fit and rest of world's consolidated home share (RFC 0490, ADRs 0736, 0737, #1383)
+
+- `ceteris calibrate --epsilon-from FILE --refit-border` keeps the file's epsilon, ln d_0 and
+  scale and fits border nu on the pack to its own ICIO shares instead of applying the file's nu.
+  `scripts/pack_validation.sh` calibrates the small pack this way in the off, e1, e3 and st
+  settings; the full pack's calibrations are unchanged.
+- The econ build writes `econ_use_by_origin.arrow`: ICIO 2000 use by origin country for each
+  pack country and traded good, among the pack countries that are ICIO economies.
+- `pack subset` copies that table, summed over the countries it merges, and with the rule
+  `home_share = "consolidated"` (now the CI config's) sets rest of world's `home_share` to its
+  members' use from origins among its members over their total use, where it was the
+  GDP-weighted mean of their own shares. Kept countries keep their shares. A full pack built
+  before the table existed cannot be subset: rebuild it, then cut `tests/fixtures/pack-ci`
+  again. The committed CI pack still holds the mean until that cut.
+
 ### Added: the mortality and cohort tables of the population pack (ADRs 0717, 0718, 0722, 0723, 0724, 0728, 0729, #949)
 
 - The econ build writes `econ_mortality_standard.arrow`: WPP 2024's World abridged life table

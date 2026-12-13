@@ -2025,6 +2025,34 @@ pub fn read_fit(file: &std::path::Path) -> Result<FitFile, String> {
     })
 }
 
+impl FitFile {
+    /// nu per friction group a calibration applies with this fit, `at` the inputs at the fit's
+    /// distance cost ([`at_distance`]). Without `refit` it is the file's own nu. With `refit`,
+    /// the pack's ICIO cross-border share per group and its ICIO flags
+    /// ([`border::target_shares`]), nu is fitted on `at` to those targets as the joint fit does
+    /// at a fixed epsilon, and the file's nu is not read: a pack that takes another pack's
+    /// epsilon, ln d_0 and scale still runs its own border friction (RFC 0490 D1, ADR 0736).
+    pub fn border_nu(
+        &self,
+        at: &Inputs,
+        groups: &[Vec<usize>],
+        refit: Option<(&[f64], &[bool])>,
+        limits: Limits,
+        progress: &mut dyn FnMut(&str),
+    ) -> Result<Vec<f64>, CalibrationError> {
+        let Some((target, icio)) = refit else {
+            return Ok(self.nu.clone());
+        };
+        let fit = border::fit_border_nu(at, groups, target, icio, limits, progress)?;
+        progress(&format!(
+            "border friction: refitted at epsilon {}, share {:?}, clamped at nu 0 {:?}, {} \
+             evaluations",
+            self.epsilon, fit.share, fit.clamped, fit.evaluations
+        ));
+        Ok(fit.nu)
+    }
+}
+
 impl EpsilonFit {
     /// The fit as printed and written: epsilon, the pooled coefficient against the data's, the
     /// nu, the floored classes ([`Trial::floored`]) and each class's held-out check.
