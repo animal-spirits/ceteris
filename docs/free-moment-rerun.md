@@ -34,6 +34,15 @@ at once. A failed econ build or calibration stops the run (gate A, or a void run
 - The V1 reference needs `CETERIS_PACK_EXPORT`: `ceteris export --pack P --out E` for `P` and
   `P_NU`, `ceteris export --pack P_ST --storage --out E_ST` for `P_ST`.
 
+## Small-pack validation (RFC 0353 D3)
+
+`scripts/pack_validation.sh RUN OUT` runs the full pack and the small pack
+(`tests/fixtures/pack-ci`) on the settings off, e1, e3, nu, st and eps0. The off, e1, e3 and st
+calibrations read the flagship fit: the full pack with `--epsilon-from RUN/fit/epsilon.json`,
+its own fit; the small pack with `--epsilon-from RUN/fit/epsilon.json --refit-border`, which
+keeps the fit's epsilon, ln d_0 and scale and fits border nu to the small pack's own ICIO shares
+(RFC 0490 D1, ADR 0736). The nu and eps0 calibrations read no fit on either pack.
+
 ## Free moments (H2 distance, Brexit, ACR-IO, US-China #245, x10)
 
 For each `A` in `off e1 e3`, on `P` (and `P_NU` for the border-nu column):

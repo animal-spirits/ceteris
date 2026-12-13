@@ -6,8 +6,8 @@
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 # PART splits the work over jobs, each calibrating on its own: `gate` runs gate items 1 to 3,
 # `bench` the benchmark, the x10 restart and the sector matrices, `reference` the run limits,
-# gate item 6 and the short-run fit; `all` (the default) runs every part. The PR workflow runs
-# `gate` and `bench`, the nightly all three parts as three jobs (#1055).
+# gate item 6, the short-run fit and the border refit; `all` (the default) runs every part. The
+# PR workflow runs `gate` and `bench`, the nightly all three parts as three jobs (#1055).
 set -euo pipefail
 
 logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR [all|gate|bench|reference]]}
@@ -44,9 +44,13 @@ fi
 if runs bench; then
   # border x10 is reported on the full pack only: on this pack it ends in the ledger overflow of
   # #975, and since the wage floor it takes longer than the job's timeout to get there (#1009);
-  # x10_overflow_diagnosis names full-pack provinces (#942); ADR 0207's openness criterion is the
-  # full pack's: here the rest of the world cannot export, so goods 2 and 1 cannot reach ICIO's
-  # import shares at any nu or theta (#1009); benchmark_cases_are_reported still prints them
+  # x10_overflow_diagnosis names full-pack provinces (#942); ADR 0207's openness criterion is
+  # not gated here: whether CI gates it on this pack is RFC 0353 D3's rule (B, ADR 0372). The
+  # rest of the world does export (it ships 56 and 69 percent of cross-border value in groups
+  # [2] and [1]); goods 2 and 1 fell short of ICIO's import shares because its home share target
+  # was the mean of its members' shares, which counts trade among them as foreign (#1009, #1383;
+  # RFC 0490 D2 makes it the consolidated ICIO share from the next cut of this pack);
+  # benchmark_cases_are_reported still prints them
   step benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored \
     --skip border_x10_is_reported --skip x10_overflow_diagnosis \
     --skip openness_within_1_5_of_icio --nocapture
@@ -65,6 +69,10 @@ if runs reference; then
   step run-limits cargo test --release -p ceteris-calibrate --test run_limits -- --nocapture
   step p3-reference cargo test --release -p ceteris-calibrate --test p3_reference_ci -- --nocapture
   step short-run cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
+  # RFC 0490 D1: the pack's own border fit at the full pack's distance cost (--refit-border),
+  # about 2 minutes; reads the fixture, not the calibrated pack
+  step refit-border cargo test --release -p ceteris-calibrate --test refit_border_ci -- \
+    --include-ignored --nocapture
   # Z14's bullwhip measure, report-only until C4 is graded on it (#1169), about 3 minutes
   step bullwhip cargo test --release -p ceteris-calibrate --test bullwhip_ci -- --nocapture
 fi
