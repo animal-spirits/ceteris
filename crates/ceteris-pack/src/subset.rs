@@ -48,13 +48,14 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 6] = [
+const OTHER_TABLES: [&str; 7] = [
     "gateways.arrow",
     "econ_home_shares.arrow",
     "econ_supply_shocks.arrow",
     crate::econ::currencies::TABLE,
     crate::econ::mortality::TABLE,
     crate::econ::cohorts::TABLE,
+    crate::econ::mortality::COUNTRY_TABLE,
 ];
 
 /// How a column of an aggregated group (the dropped countries) is combined.
@@ -1015,6 +1016,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         agg(
             "econ_home_shares.arrow",
             &t("econ_home_shares.arrow")?,
+            &["country"],
+        )?,
+    ));
+    tables.push((
+        crate::econ::mortality::COUNTRY_TABLE,
+        agg(
+            crate::econ::mortality::COUNTRY_TABLE,
+            &t(crate::econ::mortality::COUNTRY_TABLE)?,
             &["country"],
         )?,
     ));

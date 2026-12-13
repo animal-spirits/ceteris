@@ -110,3 +110,123 @@ fn wpp_2000_has_a_world_table_and_every_country() {
     assert!((65.0..73.0).contains(&standard[1].e[0]), "{standard:?}");
     assert!(got.countries.len() >= 230, "{}", got.countries.len());
 }
+
+/// A smooth Gompertz-like table on the edges; e is a placeholder but for e at 100.
+fn gompertz(scale: f64, e100: f64) -> ceteris_pack::read::wpp::Table {
+    let mut l = [1.0; EDGES];
+    for (i, v) in l.iter_mut().enumerate().skip(1) {
+        let x = 5.0 * i as f64;
+        *v = libm::exp(-scale * 0.0003 * (libm::exp(0.085 * x) - 1.0) - 0.02);
+    }
+    let mut e = [50.0; EDGES];
+    e[EDGES - 1] = e100;
+    ceteris_pack::read::wpp::Table { l, e }
+}
+
+/// Tables made at a known level and slope on the standard fit back exactly, both sexes pooled.
+#[test]
+fn a_brass_table_fits_back_to_its_level_and_slope() {
+    let st = [gompertz(1.0, 2.0), gompertz(0.7, 2.4)];
+    let made = st.clone().map(|s| ceteris_pack::read::wpp::Table {
+        l: mortality::survivors(-0.4, 1.1, &s),
+        e: s.e,
+    });
+    let f = mortality::fit(&made, &st);
+    assert!((f.alpha + 0.4).abs() < 1e-12, "{f:?}");
+    assert!((f.beta - 1.1).abs() < 1e-12, "{f:?}");
+    assert!(f.residual < 1e-12);
+}
+
+/// e15 of a table with no deaths after 15 is 85 years plus e100.
+#[test]
+fn e15_counts_person_years_to_the_open_band() {
+    assert_eq!(mortality::e15(&[1.0; EDGES], 3.0), 88.0);
+}
+
+/// The levels give the gaps of 0, 1, 3, 5 years and the education-weighted mean e15 is the
+/// national one; higher education has the lower alpha.
+#[test]
+fn education_levels_hold_the_gaps_and_the_national_mean() {
+    let st = [gompertz(1.0, 2.0), gompertz(0.7, 2.4)];
+    let f = mortality::Fit {
+        alpha: 0.1,
+        beta: 1.0,
+        residual: 0.0,
+    };
+    let (e100, w, edu) = ([2.0, 2.4], [0.48, 0.52], [0.3, 0.4, 0.2, 0.1]);
+    let at = |a: f64| -> f64 {
+        (0..2)
+            .map(|s| w[s] * mortality::e15(&mortality::survivors(a, f.beta, &st[s]), e100[s]))
+            .sum()
+    };
+    let national = at(f.alpha);
+    let a = mortality::education_levels(f, &st, e100, w, edu, national).unwrap();
+    let e: Vec<f64> = a.iter().map(|&x| at(x)).collect();
+    for k in 1..4 {
+        assert!((e[k] - e[0] - mortality::E15_GAP[k]).abs() < 1e-9, "{e:?}");
+    }
+    let mean: f64 = e.iter().zip(edu).map(|(x, w)| x * w).sum();
+    assert!((mean - national).abs() < 1e-9);
+    assert!(a.windows(2).all(|p| p[1] < p[0]));
+    assert!(mortality::education_levels(f, &st, e100, w, edu, 500.0).is_err());
+}
+
+/// A country's row: its own WPP e100 by sex, levels from its adults' education, and a split
+/// country's tables averaged by its parts' population.
+#[test]
+fn a_country_row_comes_from_its_tables_and_cohorts() {
+    use ceteris_pack::econ::cohorts::Country;
+    use ceteris_pack::read::wpp::{BANDS, LifeTables};
+    let st = [gompertz(1.0, 2.0), gompertz(0.7, 2.4)];
+    let own = [gompertz(1.3, 1.8), gompertz(0.9, 2.2)];
+    let mut counts = [[[0u64; 4]; BANDS]; 2];
+    for s in 0..2 {
+        counts[s][1] = [100, 0, 0, 0];
+        for a in 3..BANDS {
+            counts[s][a] = [40, 30, 20, 10];
+        }
+    }
+    let country = Country {
+        counts,
+        donor: None,
+    };
+    let m = mortality::country(&own, &st, &country).unwrap();
+    assert_eq!(m.e100, [1.8, 2.2]);
+    assert!(m.alpha_edu.windows(2).all(|p| p[1] < p[0]));
+    let cols = mortality::country_columns(&[m.clone(), m]);
+    let names: Vec<&str> = cols.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "country",
+            "beta",
+            "alpha",
+            "alpha_edu0",
+            "alpha_edu1",
+            "alpha_edu2",
+            "alpha_edu3",
+            "e100_male",
+            "e100_female",
+            "residual"
+        ]
+    );
+    assert!(cols.iter().all(|(_, c)| c.len() == 2));
+
+    let tables = LifeTables {
+        world: None,
+        countries: [
+            ("SRB".to_owned(), own.clone()),
+            ("MNE".to_owned(), st.clone()),
+        ]
+        .into_iter()
+        .collect(),
+    };
+    let pop = |n: f64| [[n; BANDS]; 2];
+    let population = [("SRB".to_owned(), pop(3.0)), ("MNE".to_owned(), pop(1.0))]
+        .into_iter()
+        .collect();
+    let parts = ["SRB".to_owned(), "MNE".to_owned()];
+    let got = mortality::country_tables(&parts, &tables, &population).unwrap();
+    assert!((got[0].l[10] - (0.75 * own[0].l[10] + 0.25 * st[0].l[10])).abs() < 1e-15);
+    assert!(mortality::country_tables(&["XXX".to_owned()], &tables, &population).is_err());
+}
