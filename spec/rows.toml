@@ -3435,3 +3435,23 @@ sections = "8.6, 9.6, 14.2"
 rows = "0711"
 topic = "[One-off transfers post under the Flow ONE_OFF in the transfers row; expected income adapts to y - o, o the pop's one-off receipts since its last spending, while the consumption rule's C reads the whole y; o is zero between ticks and adds no snapshot state](../rfcs/0481-one-off-transfers.md)"
 sections = "8.6, 9.6"
+
+[[entry]]
+rows = "0712"
+topic = "[A currency-union entry converts every level in the entrant's local unit at r = e_X / e_U before ADR 0675's re-take: prices, buyer prices, wages, incomes, sales, profit, policy price levels, fiscal bases, energy wedges, consumption and investment sums; integers to the nearest minor unit, ties to even; log levels shifted by ln r; quantities, shares, rates and numeraire amounts unchanged](../rfcs/0482-union-entry-at-a-cross-rate.md)"
+sections = "9.2"
+
+[[entry]]
+rows = "0713"
+topic = "[Static per-country nominal references follow an entry through a unit factor u_c in the currency layer, 1 at the start and multiplied by r at each entry, applied where a static nominal reference is read at run time and carried in the snapshot; the inputs stay the calibration record](../rfcs/0482-union-entry-at-a-cross-rate.md)"
+sections = "9.2"
+
+[[entry]]
+rows = "0714"
+topic = "[Migration compares wages in the numeraire, utility ln(w_p e_c), e_c 1 without the currency layer, so unit-rate runs are unchanged](../rfcs/0482-union-entry-at-a-cross-rate.md)"
+sections = "6.5, 9.2"
+
+[[entry]]
+rows = "0715"
+topic = "[An entry is tested exactly at r = 2 and 1/2 at the entry tick, and by redenomination neutrality: the fixture with its entrant redenominated by 2 at tick 0 and its rate at 1/2 follows the unconverted fixture within 1e-4 relative over 48 ticks across an entry at tick 24, the tolerance fixed in advance](../rfcs/0482-union-entry-at-a-cross-rate.md)"
+sections = "9.2"

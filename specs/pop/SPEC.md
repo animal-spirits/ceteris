@@ -129,7 +129,7 @@ province, education, age band, sex) reconsiders; destination shares by logit:
 
 Moving costs from the pack: `m_od = c_d ln(1 + d_od / d_0) + c_b [country_o != country_d]`, `m_oo = 0`, `d_od` the great-circle distance between pack province centroids (`MovingCost`); `c_d`, `d_0`, `c_b` are the calibrated part of `m_od` (D1).
 
-`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick. International admissions: if
+`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions: if
 `sum_o A_od > Q_d / 12` the destination rations proportionally to `A_od` weighted by a
 diaspora preference `(1 + chi * stock_share_od)`; rejected applicants stay, and a fraction `z`
 of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
