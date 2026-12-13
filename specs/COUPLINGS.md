@@ -15,6 +15,11 @@ stress**, one shock or edit acts on several modules at once.
 
 Paths are under `crates/ceteris-econ/`. A reader is named by its function, not by line.
 
+`ceteris-rows check` reads the Register table on every PR (ADR 0687): each name in Read in is a
+function or module of the workspace, each name in Test a test that is not ignored, and a row with
+no such test opens its Test cell with **gap** or **inert** and cites its issue. Missing rows are
+found at each phase gate by channel shutdown and by reading the systems (ADR 0080).
+
 ## Modules in the tick
 
 | Module | Systems | Switch |
@@ -60,10 +65,9 @@ world.rs).
 
 ## Gaps
 
-Open items, each failing the gate until closed:
+Open item, failing the gate until closed:
 
-1. Row 16 is read but inert: settlement has no class wage, so the wage cancels (#1325).
-2. No script checks declared read and write sets against this register (ADR 0080; #1323).
+- Row 16 is read but inert: settlement has no class wage, so the wage cancels (#1325).
 
 Tested only at component or unit level: rows 1 (capital), 6, 7 and 15. Row 18's acceptance test skips without
 a built pack.

@@ -58,4 +58,5 @@ The plan is written to be executed by coding agents in focused steps. Rules for 
 6. **Decisions recorded.** Any deviation from this document is an ADR with context, options and consequences.
 7. **Performance gates.** Benchmarks per system run in CI; regressions over 20% block merge.
 8. **Definition of done.** Spec updated, tests pass, invariants hold over a 100-year run, benchmarks within budget, UI exposes the new state where relevant. From P3, a release-build 100-year run on the full pack keeps the median tick of years 96 to 100 within 25% of years 1 to 5 and every state table within its bound (the flatness gate, ADR 0234). Every new mechanism also passes an ablation test (15.7): switching it off must lower out-of-sample skill or break a falsification test, or it stays off by default.
+9. **Coupling register.** Every coupling between modules that runs in the tick has a row in `specs/COUPLINGS.md` with the function that reads it and a test whose assertion depends on it, or is marked as a gap with its issue. `ceteris-rows check` checks the names and tests on every PR; each phase gate from P5a audits the register for missing couplings (ADR 0080, ADR 0687).
 
