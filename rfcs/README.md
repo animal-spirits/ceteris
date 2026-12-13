@@ -465,6 +465,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0479 | [The settlement class size elasticity from the literature, and a class amenity inverted on the 1995 to 2000 drift](0479-settlement-class-amenity.md) | accepted | ADRs 0702 to 0704 |
 | 0480 | [The buffer-stock consumption rule: an impact propensity apart from the wealth correction](0480-buffer-stock-consumption-rule.md) | accepted | ADRs 0705 to 0709 |
 | 0481 | [One-off transfers: a policy edit and a flow kind that expected income ignores](0481-one-off-transfers.md) | accepted | ADR 0710, ADR 0711 |
+| 0482 | [Currency-union entry at a cross rate: converting the entrant's local state](0482-union-entry-at-a-cross-rate.md) | accepted | ADR 0712, ADR 0713, ADR 0714, ADR 0715 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

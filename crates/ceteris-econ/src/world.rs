@@ -1890,7 +1890,10 @@ fn gamma_columns(gamma: &Rows<f64>, goods: &Goods) -> Vec<Vec<f64>> {
 /// same good at the same prices on it again, and `source` then reuses the origin access.
 /// Traded goods run in parallel, each on its own `sourced` and `columns` entry. Without
 /// `full`, the unit dispatch computes only the arrivals ([`arrivals`]), all that the index and
-/// the lead read; with it, every output of `dispatch`.
+/// the lead read; with it, every output of `dispatch`. Under the currency layer `rate` holds
+/// each province's rate: origin prices enter the kernel at their rate and a destination's
+/// buyer price leaves it at one over its own, as at T2 (econ SPEC, Currencies); empty, prices
+/// pass as posted.
 #[allow(clippy::too_many_arguments)]
 fn delivered_prices<T: Real + Send + Sync>(
     full: bool,
@@ -1900,6 +1903,7 @@ fn delivered_prices<T: Real + Send + Sync>(
     weight_price: &[T],
     active: &[bool],
     gamma: &[Vec<f64>],
+    rate: &[f64],
     sourced: &mut [Sourced<T>],
     columns: &mut [Columns<T>],
     index: &mut [T],
@@ -1923,6 +1927,7 @@ fn delivered_prices<T: Real + Send + Sync>(
         .for_each(|(g, (unit, col))| {
             col.gather(price, active, g, ng);
             col.gather_weight(weight_price, g, ng);
+            col.prices_to_numeraire(rate);
             let sticky = (!weight_price.is_empty()).then_some(Sticky {
                 weight_price: &col.weight_price[..],
                 target,
@@ -1943,6 +1948,9 @@ fn delivered_prices<T: Real + Send + Sync>(
                 arrivals(kernel, g, unit);
             }
             col.index.clone_from(&unit.buyer_price);
+            for (q, &e) in col.index.iter_mut().zip(rate) {
+                *q = *q / e;
+            }
             col.lead.clear();
             for d in 0..np {
                 let slots = unit.arrive.iter().map(|a| a[d][INTERMEDIATE]);
@@ -1999,6 +2007,7 @@ pub fn base_delivered_prices(inp: &EconInputs, trade: &TradeParams) -> (Rows<f64
         &[],
         &active,
         &ones,
+        &[],
         &mut sourced,
         &mut columns,
         &mut index,
@@ -3571,6 +3580,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         let target = Arc::clone(&self.target);
         let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
         let weight_price = self.weight_price.clone();
+        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
         rayon::spawn(move || {
             // A detached Rayon panic would abort the process. Publish the failure so
             // the caller can unwind as it would for a synchronous refresh.
@@ -3584,6 +3594,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                     &weight_price,
                     &active,
                     &layout.gamma,
+                    &rate,
                     &mut parts.sourced,
                     &mut parts.columns,
                     &mut parts.index,
@@ -3676,6 +3687,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             &self.weight_price,
             &self.markets.active,
             &self.layout.gamma,
+            &crate::systems::province_rates(&self.currencies, &self.inputs),
             &mut sc.sourced,
             &mut sc.columns,
             &mut self.price_index,
@@ -6662,6 +6674,41 @@ mod tests {
         let banks = &into_follower.monetary.as_ref().unwrap().banks;
         assert_eq!(banks[1].regime, Regime::Follower { anchor: 0 });
         assert_eq!(banks[2].regime, Regime::Follower { anchor: 3 });
+    }
+
+    /// The E3 refresh values origin prices at their rates and a destination's buyer prices in
+    /// its own currency (econ SPEC, Currencies; #1357): a currency at rate 2 whose posted
+    /// prices are halved leaves every other destination's index as at unit rates and halves its
+    /// own.
+    #[test]
+    fn price_refresh_converts_at_the_rates() {
+        let unit = world().with_currencies(vec![0, 1, 2, 3]);
+        let mut apart = unit.clone();
+        assert!(apart.weight_price.is_empty());
+        let ng = apart.inputs().n_goods();
+        let of = |w: &EconWorld, i: usize| w.inputs().country_of(i);
+        for i in 0..apart.inputs().n_provinces() {
+            if of(&apart, i) == 1 {
+                for p in &mut apart.markets.price[i * ng..(i + 1) * ng] {
+                    *p *= 0.5;
+                }
+            }
+        }
+        let cur = apart.currencies.as_mut().unwrap();
+        cur.e[cur.of_country[1] as usize] = 2.0;
+        let (mut unit, mut apart) = (unit, apart);
+        unit.refresh_price_index();
+        apart.refresh_price_index();
+        for i in 0..unit.inputs().n_provinces() {
+            let scale = if of(&unit, i) == 1 { 0.5 } else { 1.0 };
+            for c in i * ng..(i + 1) * ng {
+                assert_eq!(
+                    apart.price_index[c],
+                    unit.price_index[c] * scale,
+                    "cell {c}"
+                );
+            }
+        }
     }
 
     /// A currency that retires into the numeraire hands its reserves, numeraire money, to the
