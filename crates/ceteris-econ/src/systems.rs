@@ -2909,9 +2909,10 @@ pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     }
 }
 
-/// An enterprise's loss cap read in its country's unit, `u` its unit factor (ADR 0713).
+/// An enterprise's loss cap read in its country's unit, `u` its unit factor (ADR 0713);
+/// `i64::MAX`, write-offs off, stays off.
 fn loss_cap(cap: i64, u: f64) -> i64 {
-    if u == 1.0 {
+    if u == 1.0 || cap == i64::MAX {
         cap
     } else {
         (cap as f64 * u).round_ties_even() as i64
@@ -3566,7 +3567,19 @@ pub fn assert_invariants(w: &mut EconWorld, tick: u32) {
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
-    use super::cap_cuts;
+    use super::{cap_cuts, loss_cap};
+
+    /// A loss cap scales with the unit factor, ties to even; `i64::MAX`, write-offs off, stays
+    /// off at any factor (#1366).
+    #[test]
+    fn loss_cap_scales_except_when_off() {
+        assert_eq!(loss_cap(5, 1.0), 5);
+        assert_eq!(loss_cap(5, 0.5), 2);
+        assert_eq!(loss_cap(7, 2.0), 14);
+        for u in [0.5, 2.0, 1e-3] {
+            assert_eq!(loss_cap(i64::MAX, u), i64::MAX);
+        }
+    }
 
     /// A target at its cap, one unit in the last place either side, decides as at the cap: the
     /// cap did not cut it. Beyond the margin it did; an infinite cap never cuts.

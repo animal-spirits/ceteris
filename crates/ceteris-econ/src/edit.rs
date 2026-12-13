@@ -389,8 +389,9 @@ fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
 /// `currency_union.<country>.<host>` with value 1 (RFC 0472, ADR 0672): `country` enters the
 /// currency `host` uses at this tick ([`EconWorld::enter_union`]). Needs `section.currencies`;
 /// refused where the two already share a currency, where the numeraire would be left with no
-/// country, and at any value but 1. At a cross rate other than 1 the entrant's local-unit state
-/// converts with its balances (RFC 0482).
+/// country, at any value but 1, and where a rate is not finite and positive or a converted
+/// amount would leave its range ([`EconWorld::union_entry_fits`]), before anything changes. At a
+/// cross rate other than 1 the entrant's local-unit state converts with its balances (RFC 0482).
 fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c, h] = indices::<2>(target, "currency_union")?;
     let n = w.inputs().n_countries();
@@ -406,7 +407,7 @@ fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError>
     }
     let (x, u) = (cur.of_country[c], cur.of_country[h]);
     let last = cur.of_country.iter().filter(|&&k| k == x).count() == 1;
-    if x == u || (last && x == cur.numeraire) {
+    if x == u || (last && x == cur.numeraire) || !w.union_entry_fits(c, h) {
         return Err(out());
     }
     w.enter_union(c, h);
