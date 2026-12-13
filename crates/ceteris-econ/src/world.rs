@@ -5251,6 +5251,32 @@ mod tests {
         )
     }
 
+    /// Migration compares wages in the numeraire (ADR 0714, #1358): a currency at rate 2 whose
+    /// wages are halved moves the same persons as the same world at unit rates.
+    #[test]
+    fn migration_compares_wages_in_the_numeraire() {
+        let unit = {
+            let mut sim = migration_sim(50);
+            let w = std::mem::replace(sim.world_mut(), world());
+            w.with_currencies(vec![0, 1, 2, 3])
+        };
+        let mut apart = unit.clone();
+        for i in 0..apart.inputs().n_provinces() {
+            if apart.inputs().country_of(i) == 1 {
+                apart.wage[i] *= 0.5;
+            }
+        }
+        let cur = apart.currencies.as_mut().unwrap();
+        cur.e[cur.of_country[1] as usize] = 2.0;
+        let mut unit = unit;
+        let before = unit.pop.as_ref().unwrap().1.clone();
+        crate::systems::migration(&mut unit, 0);
+        assert_ne!(unit.pop.as_ref().unwrap().1, before);
+        crate::systems::migration(&mut apart, 0);
+        assert_eq!(apart.pop.as_ref().unwrap().1, unit.pop.as_ref().unwrap().1);
+        assert_eq!(apart.migration, unit.migration);
+    }
+
     /// Migration moves persons between provinces only: with no births or deaths the total is
     /// fixed, the cells change, and the end-of-tick conservation check stays green.
     #[test]
