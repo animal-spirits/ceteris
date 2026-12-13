@@ -1219,6 +1219,19 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let n_pops = inp.n_pops();
     let zero = T::cst(0.0);
     let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
+    // with capital on, enterprises buy the investment goods (system 234), not pops
+    let firms_invest = w.capital.is_some();
+    // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
+    let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
+        let b = (0..n_pops)
+            .map(|k| {
+                let spend = c.step(k, w.ledger.money(acc.pop[k]));
+                lay.spend_in_full(inp, k, spend, firms_invest)
+            })
+            .collect();
+        c.started = true;
+        b
+    });
     // households choose at the buyer price, market price plus the energy wedge (system 233)
     let buyer_index = buyer_index(w);
     let sc = &mut w.scratch;
@@ -1229,8 +1242,6 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let buyer = buyer_index.as_deref().unwrap_or(index);
     let buyer_row = |i: usize| &buyer[i * ng..(i + 1) * ng];
     // the price-only part of PIGL once per province, for all its pops
-    // with capital on, enterprises buy the investment goods (system 234), not pops
-    let firms_invest = w.capital.is_some();
     let at: Vec<PiglAt<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| lay.pigl_at(inp, params, i, buyer_row(i)))
@@ -1247,7 +1258,10 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 k,
                 &at[i],
                 buyer_row(i),
-                money_of(acc.pop[k]),
+                match &budget {
+                    Some(b) => T::cst(b[k]),
+                    None => money_of(acc.pop[k]),
+                },
                 firms_invest,
                 x,
             );
@@ -2487,6 +2501,12 @@ pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
 pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
+    // the pops' purchases have settled: what they receive from here to the next E3 is receipts
+    if let Some(c) = &mut w.consumption {
+        for (k, after) in c.after.iter_mut().enumerate() {
+            *after = w.ledger.money(acc.pop[k]);
+        }
+    }
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
     let mut parts_t = Vec::new();

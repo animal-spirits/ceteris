@@ -364,6 +364,19 @@ impl Layout {
         PiglAt::with(&self.pigl[inp.country_of(i)], price, knobs)
     }
 
+    /// What [`Layout::pop_demand_at`] must be given for pop `k` to spend `spend` in all. With
+    /// `firms_invest` the pop keeps its investment share of what it is given, so the consumption
+    /// rule's spending is grossed up by that share: the rule's saving is the pop's only saving
+    /// (RFC 0480 D4).
+    pub fn spend_in_full(&self, inp: &EconInputs, k: usize, spend: f64, firms_invest: bool) -> f64 {
+        let w = &self.pigl[inp.country_of(inp.pops.province[k] as usize)];
+        if firms_invest && !w.gov.is_empty() {
+            spend / (1.0 - w.inv.iter().sum::<f64>())
+        } else {
+            spend
+        }
+    }
+
     /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices. With
     /// `firms_invest` (capital on, system 234) the pop keeps its fixed investment share of the
     /// balance unspent.
@@ -984,6 +997,9 @@ pub struct EconWorld<T: Real = f64> {
     /// Currencies of the external-balance closure (ADR 0228, RFC 0366); `None` is off. Its
     /// section is tagged and after the capital one.
     pub currencies: Option<crate::currency::Currencies>,
+    /// The consumption rule of 8.6 (RFC 0480); `None` is off, the spend-all point. Its section
+    /// is tagged and after the currencies one.
+    pub consumption: Option<crate::consumption::Consumption>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,
@@ -2564,6 +2580,7 @@ impl EconWorld {
             state_cells: None,
             capital: None,
             currencies: None,
+            consumption: None,
             disease: None,
             demand_base: None,
             pop_drift: None,
@@ -3868,6 +3885,7 @@ impl EconWorld<f64> {
             ("state cells", self.state_cells.is_some()),
             ("capital", self.capital.is_some()),
             ("currencies", self.currencies.is_some()),
+            ("consumption", self.consumption.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -3924,6 +3942,7 @@ impl EconWorld<f64> {
             state_cells: None,
             capital: None,
             currencies: None,
+            consumption: None,
             disease: None,
             demand_base: self.demand_base.clone(),
             pop_drift: self.pop_drift,
@@ -4038,6 +4057,9 @@ impl Encode for EconWorld {
         if let Some(c) = &self.currencies {
             c.encode(e);
         }
+        if let Some(c) = &self.consumption {
+            c.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
@@ -4067,7 +4089,12 @@ fn tagged_next(d: &Decoder) -> bool {
         || state_cells_next(d)
         || capital_next(d)
         || currencies_next(d)
+        || consumption_next(d)
         || demand_next(d)
+}
+
+fn consumption_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::consumption::SNAPSHOT_TAG as usize)
 }
 
 fn currencies_next(d: &Decoder) -> bool {
@@ -4572,6 +4599,13 @@ impl State for EconWorld {
         } else {
             None
         };
+        let consumption = if consumption_next(d) {
+            let c = crate::consumption::Consumption::decode(d)?;
+            expect_len("consumption pops", c.after.len(), self.inputs.n_pops())?;
+            Some(c)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -4687,6 +4721,7 @@ impl State for EconWorld {
             state_cells,
             capital,
             currencies,
+            consumption,
             disease,
             demand_base: None,
             pop_drift: None,

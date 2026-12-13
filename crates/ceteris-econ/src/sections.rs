@@ -15,6 +15,10 @@
 //! good on [`EQUIPMENT`]. It is refused by name on a world without a `Construction` good or
 //! without investment demand. `section.investment_rule` switches on the 7.4 order rule over it
 //! (RFC 0477) and is refused unless `section.capital` is on.
+//!
+//! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
+//! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
+//! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
 
 use crate::edit::EditError;
 use crate::investment::Schedule;
@@ -123,6 +127,16 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     Ok(())
                 }
             }
+        }
+        "consumption" => {
+            if on && w.consumption.is_none() {
+                let n_pops = w.inputs().n_pops();
+                w.consumption = Some(crate::consumption::Consumption::new(
+                    crate::consumption::LITERATURE,
+                    n_pops,
+                ));
+            }
+            Ok(())
         }
         RE_STORAGE => match (on, w.trade().re_storage.is_some()) {
             (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
@@ -391,5 +405,148 @@ mod tests {
             let year = 1.0 - libm::pow(1.0 - s.delta, 12.0);
             assert!((year - annual).abs() < 1e-14, "{year}");
         }
+    }
+
+    /// RFC 0480 tests 1 and 6: switched on at the spend-all point, the rule spends what the run
+    /// without it spends, bit for bit; at the literature start it moves spending, its state
+    /// resumes from a snapshot bit for bit, and hashes do not depend on the thread count.
+    #[test]
+    fn consumption_switches_on_and_spends_the_balance_at_the_spend_all_point() {
+        use crate::consumption::{LITERATURE, SPEND_ALL};
+        let balances = |w: &EconWorld| -> Vec<i64> {
+            let acc = &w.layout().accounts;
+            (0..w.inputs().n_pops())
+                .map(|k| w.ledger.money(acc.pop[k]))
+                .collect()
+        };
+        let run = |rule: Option<crate::consumption::Rule>, threads: usize, ticks: u32| {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            pool.install(|| {
+                let mut w = world();
+                if let Some(rule) = rule {
+                    switch(&mut w, "section.consumption", 1.0).unwrap();
+                    w.consumption.as_mut().unwrap().rule = rule;
+                }
+                let mut sim = Sim::new(w, schedule(), SEED);
+                sim.run_until(ticks).unwrap_or_else(|v| panic!("{v}"));
+                sim
+            })
+        };
+        let off = run(None, 2, 13);
+        let all = run(Some(SPEND_ALL), 2, 13);
+        assert_eq!(balances(off.world()), balances(all.world()));
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(
+            bits(&off.world().price_index),
+            bits(&all.world().price_index)
+        );
+        assert_eq!(off.world().ledger, all.world().ledger);
+
+        let lit = run(Some(LITERATURE), 2, 13);
+        assert_ne!(
+            balances(off.world()),
+            balances(lit.world()),
+            "the rule moved nothing"
+        );
+        let c = lit.world().consumption.as_ref().unwrap();
+        assert!(c.started && c.expected.iter().all(|y| y.is_finite()));
+        assert_eq!(lit.state_hash(), run(Some(LITERATURE), 1, 13).state_hash());
+        assert_eq!(lit.state_hash(), run(Some(LITERATURE), 4, 13).state_hash());
+
+        let mut w = world();
+        switch(&mut w, "section.consumption", 1.0).unwrap();
+        let mut sim = Sim::new(w.clone(), schedule(), SEED);
+        sim.run_until(7).unwrap_or_else(|v| panic!("{v}"));
+        let bytes = ceteris_core::snapshot::canonical(sim.tick(), sim.world());
+        sim.run_until(13).unwrap_or_else(|v| panic!("{v}"));
+        let mut resumed = Sim::new(w, schedule(), SEED);
+        resumed.load(&bytes).unwrap();
+        resumed.run_until(13).unwrap_or_else(|v| panic!("{v}"));
+        assert_eq!(resumed.state_hash(), sim.state_hash());
+        assert_eq!(sim.state_hash(), lit.state_hash());
+    }
+
+    /// With capital on the pop keeps its investment share of what it is given, so the rule's
+    /// spending is grossed up by that share and the pop spends all of `C` (RFC 0480 D4); a run
+    /// with both sections on is the same for 1 and 4 threads.
+    #[test]
+    fn consumption_spends_all_of_c_with_capital_on() {
+        use crate::consumption::LITERATURE;
+        let mut w = EconWorld::new(
+            Arc::new(crate::fixture::invest_world()),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        {
+            let (inp, lay) = (w.inputs(), w.layout());
+            let ng = inp.goods.name.len();
+            let price: Vec<f64> = (0..ng).map(|g| 1.0 + 0.25 * g as f64).collect();
+            let mut out = vec![0.0; ng];
+            let c = 1000.0;
+            for k in 0..inp.n_pops() {
+                let i = inp.pops.province[k] as usize;
+                let at = lay.pigl_at(inp, &w.params, i, &price);
+                let money = lay.spend_in_full(inp, k, c, true);
+                assert!(money > c, "{k}: no investment share kept");
+                lay.pop_demand_at(inp, k, &at, &price, money, true, &mut out);
+                let spent: f64 = out.iter().zip(&price).map(|(q, p)| q * p).sum();
+                assert!((spent - c).abs() <= 1e-9 * c, "{k}: spent {spent}");
+            }
+        }
+        switch(&mut w, "section.capital", 1.0).unwrap();
+        switch(&mut w, "section.consumption", 1.0).unwrap();
+        assert_eq!(w.consumption.as_ref().unwrap().rule, LITERATURE);
+        let run = |threads: usize| {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            pool.install(|| {
+                let mut sim = Sim::new(w.clone(), schedule(), SEED);
+                sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+                sim.state_hash()
+            })
+        };
+        assert_eq!(run(1), run(4));
+    }
+
+    #[test]
+    fn consumption_edits_need_the_section_and_stay_in_range() {
+        use crate::edit::apply_edit;
+        use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+        let edit = |target: &str, value: f64| Edit {
+            tick: 0,
+            source: EditSource::User,
+            god: false,
+            kind: EditKind::Param,
+            target: target.into(),
+            value,
+            op: EditOp::Set,
+            query: None,
+        };
+        let mut w = world();
+        assert_eq!(
+            apply_edit(&mut w, &edit("econ.consume.a1", 0.3)),
+            Err(EditError::NeedsSection {
+                target: "econ.consume.a1".into(),
+                needs: "section.consumption".into(),
+            })
+        );
+        switch(&mut w, "section.consumption", 1.0).unwrap();
+        apply_edit(&mut w, &edit("econ.consume.a1", 0.3)).unwrap();
+        apply_edit(&mut w, &edit("econ.consume.wstar", 6.0)).unwrap();
+        let rule = w.consumption.as_ref().unwrap().rule;
+        assert_eq!((rule.a1, rule.wstar), (0.3, 6.0));
+        assert_eq!(
+            apply_edit(&mut w, &edit("econ.consume.lambda", 1.5)),
+            Err(EditError::OutOfRange("econ.consume.lambda".into()))
+        );
+        assert_eq!(
+            apply_edit(&mut w, &edit("econ.consume.nope", 0.5)),
+            Err(EditError::UnknownTarget("econ.consume.nope".into()))
+        );
     }
 }
