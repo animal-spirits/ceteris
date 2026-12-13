@@ -3120,7 +3120,10 @@ pub fn settlement(w: &mut EconWorld) {
         .wage
         .iter()
         .enumerate()
-        .flat_map(|(p, &x)| premia[inp.country_of(p)].map(|r| x * libm::exp(r)))
+        .flat_map(|(p, &x)| {
+            let x = x.max(crate::settlement::WAGE_FLOOR);
+            premia[inp.country_of(p)].map(|r| x * libm::exp(r))
+        })
         .collect();
     s.step(&wage);
 }

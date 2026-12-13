@@ -142,7 +142,9 @@ province's classes moves no class (ADR 0698). `r_c` is P213, the selection-adjus
 is the pack's GDP per capita in current USD near 2000 (WDI NY.GDP.MKTP.CD over SP.POP.TOTL, ADB
 KIDB where WDI has none) times 1.4847 (US CPI-U, 2019 over 2000) times the country's real wage
 index over its tick-0 value; the index is the person-weighted province wage over the country
-price level, and its tick-0 value is held in the snapshot. `A_c` is the class agglomeration
+price level, and its tick-0 value is held in the snapshot. A country with no persons at tick 0
+has no index: it reads 1 until its first finite value, which becomes its baseline. The wage
+floor of 1e-12 applies to the province wage, before `r_c`. `A_c` is the class agglomeration
 elasticity, not yet in Section 17 (#1337). P213 is fixed before `A_c`, P167 and the class moving costs
 are fitted to the 2000 GHS-SMOD class shares and rural-to-urban flows, so `A_c` is the amenity
 residual (ADR 0701). Shortcuts (RFC 0478): one premium curve for every country, and no class

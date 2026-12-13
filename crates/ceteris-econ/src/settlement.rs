@@ -20,6 +20,8 @@ const ANCHOR_INCOME: [f64; 3] = [1_035.0, 3_602.0, 12_535.0];
 const PREMIUM_LOW: [f64; N_CLASS] = [0.0, 0.068, 0.405];
 /// The low-income premium's scale at each anchor, ILO WP 107's unexplained gaps 23, 11 and 7.
 const ANCHOR_SCALE: [f64; 3] = [1.0, 11.0 / 23.0, 7.0 / 23.0];
+/// Lowest province wage the class utilities read.
+pub const WAGE_FLOOR: f64 = 1e-12;
 /// US CPI-U annual averages, 2019 over 2000 (ADR 0700).
 pub const USD_2019_PER_2000: f64 = 255.657 / 172.2;
 
@@ -66,7 +68,8 @@ pub struct Settlement {
     pub slum: Vec<f64>,
     /// GDP per capita near 2000 per country, current USD (WDI NY.GDP.MKTP.CD over SP.POP.TOTL).
     pub income: Vec<f64>,
-    /// Each country's real wage index at the first step, empty before it.
+    /// Each country's real wage index at its first finite positive value, 0 until then; empty
+    /// before the first step.
     pub real_wage0: Vec<f64>,
 }
 
@@ -91,15 +94,25 @@ impl Settlement {
     }
 
     /// P213 per country at this tick, given each country's real wage index: `y` is the 2000
-    /// income in USD of 2019 times the index over its value at the first call (ADR 0700).
+    /// income in USD of 2019 times the index over its first finite positive value (ADR 0700).
+    /// A country with no such value yet, as one with no persons, reads an index of 1.
     pub fn premia(&mut self, real_wage: &[f64]) -> Vec<[f64; N_CLASS]> {
         if self.real_wage0.is_empty() {
-            self.real_wage0 = real_wage.to_vec();
+            self.real_wage0 = vec![0.0; self.income.len()];
+        }
+        let valid = |r: f64| r.is_finite() && r > 0.0;
+        for (r0, &r) in self.real_wage0.iter_mut().zip(real_wage) {
+            if *r0 == 0.0 && valid(r) {
+                *r0 = r;
+            }
         }
         self.income
             .iter()
             .zip(real_wage.iter().zip(&self.real_wage0))
-            .map(|(&y, (&r, &r0))| premium(y * USD_2019_PER_2000 * r / r0))
+            .map(|(&y, (&r, &r0))| {
+                let index = if r0 > 0.0 && valid(r) { r / r0 } else { 1.0 };
+                premium(y * USD_2019_PER_2000 * index)
+            })
             .collect()
     }
 
@@ -113,7 +126,7 @@ impl Settlement {
         for (c, uc) in u.iter_mut().enumerate() {
             let i = p * N_CLASS + c;
             let n = self.persons[i] as f64;
-            *uc = libm::log(wage[i].max(1e-12)) + self.agglomeration[c] * libm::log(n + 1.0)
+            *uc = libm::log(wage[i].max(WAGE_FLOOR)) + self.agglomeration[c] * libm::log(n + 1.0)
                 - self.congestion * n / self.housing[i].max(1.0);
         }
         u
@@ -357,6 +370,20 @@ mod tests {
     }
 
     /// The premium locks the real wage index at the first call and falls as it rises.
+    /// A country with no finite index yet (no persons gives 0/0) reads an index of 1 and locks
+    /// its baseline at its first finite value.
+    #[test]
+    fn a_country_without_an_index_reads_one_until_it_has_one() {
+        let mut s = toy();
+        s.income = vec![2_000.0];
+        let base = premium(2_000.0 * USD_2019_PER_2000);
+        assert_eq!(s.premia(&[f64::NAN])[0], base);
+        assert_eq!(s.real_wage0, vec![0.0]);
+        assert_eq!(s.premia(&[0.8])[0], base);
+        assert_eq!(s.real_wage0, vec![0.8]);
+        assert!(s.premia(&[1.6])[0][CITY] < base[CITY]);
+    }
+
     #[test]
     fn premia_fall_as_the_real_wage_rises() {
         let mut s = toy();
