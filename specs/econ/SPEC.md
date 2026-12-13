@@ -1546,14 +1546,14 @@ optional, 19.1).
 | System ID | Name | Reads | Writes | Position (4.4) |
 |---|---|---|---|---|
 | T1 | deliver (trade) | pipeline | pops' consumption, enterprise input stocks | first |
-| E1 | labour | prices, last tick's buyer prices, wages, pi^e, A, traded input stocks (after T1) | L*, L, wages, wage clip counts, unemployment; for E3 the inputs that bound each enterprise's labour and its notional employment | labour market |
+| E1 | labour | prices, last tick's buyer prices (with energy wedges, 233), wages, pi^e, A, traded input stocks (after T1) | L*, L, wages, wage clip counts, unemployment; for E3 the inputs that bound each enterprise's labour and its notional employment | labour market |
 | E2 | produce | L, input stocks, local output (same-tick chain per province) | input use (local inputs drawn from this tick's output first, paid at the posted price), output to the province's market (Q), wages paid | production |
-| E3 | demand | pop money, prices, output, pipeline, E2 local draws, E1's binding inputs and notional employment | buyer prices q and leads L, household demand and enterprise input orders on top of the local draws | consumption demand |
-| T2 | source (trade) | traded spending, prices, kernel | orders at origin markets | inter-province trade |
+| E3 | demand | pop money, prices (buyer prices with energy wedges, 233), output, pipeline, E2 local draws, E1's binding inputs and notional employment | buyer prices q and leads L, household demand and enterprise input orders on top of the local draws | consumption demand |
+| T2 | source (trade) | traded spending, prices, kernel, exchange rates e (currencies) | orders at origin markets | inter-province trade |
 | T3 | clear (trade) | orders, output, inventory; local demand | fills, sales, inventory; local sales of what the chain left (S11) and payments | markets |
-| T2b | dispatch (trade) | fills | shipments, pipeline, payments, tariffs | inter-province trade |
-| T4 | reprice (trade) | D, Q, S, pi^e, buyer prices | prices, clip counts; then pi^e from the world price index | markets |
-| E4 | distribute | enterprise and market cash flow, rebates, pop money, last tick's income, the tick | profit pools (positive enterprise balances, signed market cash flow), pop money for next tick, the transfers D_c (ADR 0100), then the loss write-off (ADR 0112) | payouts |
+| T2b | dispatch (trade) | fills, exchange rates e | shipments, pipeline, payments, tariffs | inter-province trade |
+| T4 | reprice (trade) | D, Q, S, pi^e, buyer prices; each currency's mint balance and chain level (money anchor); bank regimes for the pi^e areas (230) | prices, clip counts; then pi^e from the world price index | markets |
+| E4 | distribute | enterprise and market cash flow, rebates, pop money, last tick's income, the tick, exchange rates e | profit pools (positive enterprise balances, signed market cash flow), pop money for next tick, the transfers D_c (ADR 0100), corporate tax and state-cell dividends to the government account, then the loss write-off (ADR 0112) | payouts |
 | E5 | assert | ledger, state | | accounting assertions |
 
 System IDs 201 to 209 in this order, then the population systems (220 to 229, ADR 0665), money and FX (230, 231), fiscal (232), energy policy (233) and investment (234), then 210 last.
