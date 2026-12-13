@@ -1,0 +1,19 @@
+# Central-bank policy rules on 2000-01-01 (RFC 0473, ADRs 0679, 0680): per currency, the
+# inflation target in force and one published estimate of the bank's rule. The pack build writes
+# `econ_monetary.arrow` from this file with the derived regimes and the HLW start (ADRs 0677,
+# 0678, 0682); a currency not listed takes Taylor (1993) and pi* 2%.
+#
+# Keys are ISO 4217 codes of currencies a pack country uses on 2000-01-01 (`currencies.toml`).
+#   pi_star          target in force on 2000-01-01, percent a year (the midpoint of a range)
+#   measure          the index the target is set on (CPI, RPIX, core CPI); the model reads CPI
+#   target_source    the bank's own publication that states it
+#   phi_pi, phi_y    long-run responses to inflation and the output gap of the estimate chosen:
+#                    the specification closest to the model's rule (current inflation and gap),
+#                    then the sample ending nearest 2000; a_pi = phi_pi - 1, a_y = phi_y
+#   smoothing        the estimate's interest-rate smoothing, where it has one
+#   estimate_source  author, year, paper, table and page the values were read at
+#   note             why the row reads as it does, where a reader could doubt it
+#
+# An estimate with phi_pi at or below 1, phi_y at or below 0 or smoothing at or above 0.95 is
+# outside P35's range: the build gives the bank Taylor (1993) and records the estimate as the
+# reason.
