@@ -120,7 +120,7 @@ fn code_only(text: &str) -> String {
                     i += 1;
                 }
             }
-        } else if c == b'r' && matches!(b.get(i + 1), Some(b'"' | b'#')) && !ident_before(b, i) {
+        } else if c == b'r' && matches!(b.get(i + 1), Some(b'"' | b'#')) && raw_start(b, i) {
             let hashes = b[i + 1..].iter().take_while(|&&h| h == b'#').count();
             if b.get(i + 1 + hashes) != Some(&b'"') {
                 out.push(c);
@@ -181,6 +181,11 @@ fn code_only(text: &str) -> String {
 
 fn ident_before(b: &[u8], i: usize) -> bool {
     i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')
+}
+
+/// Whether the `r` at `i` starts a raw string: alone, or after a `b` or `c` prefix.
+fn raw_start(b: &[u8], i: usize) -> bool {
+    !ident_before(b, i) || (matches!(b[i - 1], b'b' | b'c') && !ident_before(b, i - 1))
 }
 
 /// Whether the quote at `i` opens a char literal rather than a lifetime or label.
@@ -400,6 +405,20 @@ mod tests {
         assert_eq!(
             c.names,
             BTreeSet::from(["after".to_string(), "real".to_string()])
+        );
+    }
+
+    #[test]
+    fn raw_byte_and_c_strings_end_where_rust_ends_them() {
+        let mut c = Code::default();
+        c.add(concat!(
+            "const B: &[u8] = br#\"\"\"#;\nfn real() {}\n",
+            "const C: &core::ffi::CStr = cr#\"\nfn in_c() {}\n\"#;\nfn after() {}\n",
+            "fn bar(r: &str) -> &str { r }\n",
+        ));
+        assert_eq!(
+            c.names,
+            BTreeSet::from(["after".into(), "bar".into(), "real".into()])
         );
     }
 
