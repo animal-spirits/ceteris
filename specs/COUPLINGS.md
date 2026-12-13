@@ -66,9 +66,7 @@ world.rs).
 
 ## Gaps
 
-Open item, failing the gate until closed:
-
-- Row 16 is read but inert: settlement has no class wage, so the wage cancels (#1325).
+No open item fails the gate.
 
 Tested only at component or unit level: rows 1 (capital), 6, 7 and 15. Row 18's acceptance test skips without
 a built pack.
