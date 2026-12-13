@@ -42,7 +42,9 @@ delays. In B the within-country step is invariant to a common shift in the user 
 rate is counted once.
 
 `order_j = O0_j * m_(c,a) * z_j / A_(c,a)`, where `A_(c,a) = sum_j O0_j z_j / sum_j O0_j` over
-the country's pipelines of class a, in index order. O0_j is the stand-in order.
+the country's pipelines of class a, in index order. O0_j is the stand-in order. A class whose
+stand-in total `sum_j O0_j` is zero in a country keeps its zero orders, and its A, kbar and m are
+not computed.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
 Row: ADR 0688
@@ -137,7 +139,8 @@ Options:
 Recommendation: B. Enterprise cash runs below zero for the first ticks while stocks of
 investment goods build (capital-stock-flow study, 2026-12-11), and A would read any standing gap
 between ledger cash flow and base surplus (taxes, wedges, payment timing) as a signal at the
-data state. The country total m is live from switch-on: kbar0 and V0 exist at the first refresh.
+data state. The country total m is live from switch-on: V0 and kbar0 are the first refresh's
+own means, so m is 1 there and moves from the second refresh.
 The four quarters are fixed here, before any run.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-13.
@@ -157,7 +160,11 @@ Recommendation: B, the quarterly cadence of 7.4. Reading the quarter's mean rate
 month's, keeps the gate shock (half-life 3 months, P210) from aliasing against the refresh.
 Keeping the order per tick keeps the stand-in identity and goods demand smooth. C breaks both.
 The month counter lives in `Capital`, so system 234 keeps its signature. The months count
-from switch-on, which is tick 0 for the tick-0 edit. The tick-0 edit `section.investment_rule`
+from switch-on, which is tick 0 for the tick-0 edit. Ticks 0 to 2 place O0. The first refresh,
+at tick 3, takes the means of ticks 0 to 2, sets the expected return and output to them and V0
+and kbar0 to their values, so m and z are 1 and every order keeps the bits of O0. The refresh at
+tick t uses the means of ticks t - 3 to t - 1, and the fourth, at tick 12, locks x0. The tick-0
+edit `section.investment_rule`
 switches the rule on and is refused unless `section.capital` is on; its state (counter, quarter
 sums, expectations, references) is a tagged part of the capital section of the snapshot, absent
 when the rule is off, so a snapshot without it is unchanged.
@@ -256,8 +263,9 @@ Row: ADR 0697
 3. `policy_rate_rise_lowers_orders`: a rate rise lowers every class total in its country at the
    next refresh, structures by a larger share than equipment, and leaves another bank's country
    unchanged.
-4. `higher_return_cell_gains_share`: after the warm-up, a higher return raises that cell's share
-   and lowers the others in its country and class, with the total unchanged.
+4. `higher_return_cell_gains_share`: with a positive P11 and a country with positive eta_c,
+   after the warm-up a higher return raises that cell's share and lowers the others in its
+   country and class, with the total unchanged; at the default P11 of 0 the shares do not move.
 5. `shares_invariant_to_common_cost_shift`: adding a constant to every user-cost rate in a
    country leaves z / A unchanged to 1e-12.
 6. `user_cost_elasticity_is_sigma`: the log change of a class total over the log change of kbar

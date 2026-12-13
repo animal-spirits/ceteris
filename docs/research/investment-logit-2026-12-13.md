@@ -137,6 +137,8 @@ order_j = O0_j * m_c,a * z_j / A_c,a
 
 - i_c is the mean of the quarter's three `Policy::rates[c]`. The risk-free rate is the policy
   rate until P5b has a yield curve (shortcut).
+- A class whose stand-in total sum_j O0_j is zero in a country keeps its zero orders; its A,
+  kbar and m are not computed.
 - kbar is the O0-weighted mean of k over the country's pipelines of class a. kbar0, V0 and x0
   are stored references. V_e and pi_e are adaptive expectations (12.2, one heuristic per
   expectation, ADR 0488) on the country's real value added and on the currency area's expected
@@ -180,8 +182,8 @@ borrowed gain.
 **D6. Reference of the return.** (i) base gross operating surplus over K0 from the inputs;
 (ii) locked from the run after a fixed warm-up. **Recommend (ii)**, by finding 7: z = 1 for the
 first four quarters; at the refresh of tick 12 x0_j is set to the current x_j, so z stays 1
-there and moves afterwards. The country total m is live from switch-on, because kbar0 and V0
-are available at the first refresh. Four quarters is a fixed constant chosen before any run.
+there and moves afterwards. The country total m is live from switch-on: V0 and kbar0 are the
+first refresh's own means, so m is 1 there and moves from the second refresh. Four quarters is a fixed constant chosen before any run.
 
 **D7. Cadence.** (i) recompute every tick; (ii) refresh when `tick % 3 == 0` (tick 0 is January
 2000, so these are calendar quarters), hold the monthly order for three ticks; (iii) place a
@@ -190,7 +192,9 @@ division by three and the stand-in identity holds. Monthly: the pipeline steps, 
 accumulators add up (profit, work paid, policy rate). Quarterly, at the refresh, before orders
 are admitted: quarter means, expectation updates, m, z, new `order`. System 234 needs the tick
 or `Capital` carries a month counter; the second keeps the system's signature and is the
-smaller change. (iii) breaks the data-state identity and makes goods demand lumpy.
+smaller change. (iii) breaks the data-state identity and makes goods demand lumpy. Ticks 0 to 2
+place O0; the first refresh, at tick 3, sets expectations, V0 and kbar0 to the means of ticks 0
+to 2, so m = z = 1 and the order keeps O0's bits; the refresh at tick t uses ticks t - 3 to t - 1.
 
 **D8. Calibrating P11.** (i) one global beta fitted to 0.429; (ii) a free beta per country;
 (iii) `beta_c = P11 * eta_c / 0.429`, eta_c Wurgler's Table 2 estimate where the country is in
@@ -230,8 +234,9 @@ dispersion" to the Wurgler elasticity.
 3. `policy_rate_rise_lowers_orders`: a P209 shock lowers every class total in the shocked
    country at the next refresh, structures by a larger share than equipment, and leaves a
    country whose bank does not take that rate unchanged.
-4. `higher_return_cell_gains_share`: after the warm-up, raising one cell's return raises its
-   share and lowers every other share in its country and class, the country total unchanged.
+4. `higher_return_cell_gains_share`: with a positive P11 and a country with positive eta_c,
+   after the warm-up raising one cell's return raises its share and lowers every other share in
+   its country and class, the country total unchanged; at the default P11 of 0 shares stay put.
 5. `shares_invariant_to_common_cost_shift`: adding a constant to every k in a country leaves z/A
    unchanged within a tolerance recorded in the RFC.
 6. `user_cost_elasticity_is_sigma`: the log change of a class total over the log change of kbar
