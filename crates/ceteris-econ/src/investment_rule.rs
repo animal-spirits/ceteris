@@ -139,6 +139,12 @@ impl OrderRule {
         }
     }
 
+    /// Enterprise `e`'s quarter sums of profit, work and capital.
+    #[cfg(test)]
+    pub(crate) fn sums(&self, e: usize) -> [f64; 3] {
+        [self.profit[e], self.work[e], self.capital[e]]
+    }
+
     fn classes(&self) -> usize {
         self.delta.len()
     }
