@@ -73,11 +73,12 @@ The failing blocks at psi 120 (eta 0.3, three blocks of 57 cells), radius of the
 | every kappa_b x 0.1, a_o x 2^-12, kappa_m 0 | 1.008, 1.005, (third not read) |
 | good 0's kappa_b alone x 0.1 | 1.036, 1.030, (third not read) |
 
-So on the fixture the unstable mode is the good-level anchor term, kappa_b (l_g - lbar),
+So on the fixture, at the gains tried, the unstable mode is the good-level anchor term, kappa_b (l_g - lbar),
 reaching the stored good's expectation pi^e_og (which follows the cell's whole step under the
 anchored rule, trade SPEC, Storage): with kappa_b 0 the map is at its slow storage root, any
-positive kappa_b pushes it out, and lowering good 0's kappa_b alone makes it worse. No cap on
-a_o, kappa_m or kappa_b short of 0 mends it, so ADR 0613's scan reports no stable scale. The
+kappa_b at its cap pushes it out, and lowering good 0's kappa_b alone to a tenth makes it worse.
+None of the caps tried (a_o to 2^-12, kappa_m 0, every kappa_b or good 0's to a tenth) mends it,
+consistent with ADR 0613's scan finding no stable scale. The
 pack's cell 55 block was not probed here (its pack is on the Mac, busy with #588); that it fails
 the same way is an inference from the same error and the same scan.
 

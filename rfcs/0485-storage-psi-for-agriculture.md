@@ -1,6 +1,6 @@
 # RFC 0485. Storage speculation intensity psi for agriculture
 
-Status: proposed
+Status: accepted
 Date: 2026-12-13
 Design sections: 17 (P144); specs/trade/SPEC.md Competitive storage, Storage loop, Parameters; ADRs 0091, 0280, 0613
 Release: 1.0, pre-P3 (#1373, for #588)
@@ -12,11 +12,11 @@ With storage on at the owner-approved values, the full pack's frictionless calib
 one block of 233: the anchored nominal scan (ADR 0613) finds no stable kappa_m in cell 55's
 block. Good 0's psi of 20 fails, 16 and below pass (#1373). psi is derived from a monthly
 stock-persistence rate lambda, psi = lambda s / (zeta (k + delta)), and the register cites 0.14
-for grains from Gorton, Hayashi and Rouwenhorst (2013, Table 2). The published paper gives only
-the median across all commodities (autocorrelation above 0.85); the one version with grain rows
-(Yale ICF WP 07-08, 2008, Table 2) gives lambda 0.03 to 0.29 for six grains, median 0.075. On
+for grains from Gorton, Hayashi and Rouwenhorst (2013, Table 2). The text of the published
+paper as read gives only the median across all commodities (Table 2's rows did not extract) (autocorrelation above 0.85); the one version read with grain
+rows (Yale ICF WP 07-08, 2008, Table 2) gives lambda 0.03 to 0.29 for six grains, median 0.075. On
 the test world the failing mode is the anchored rule's good-level term reaching the stored good's
-expectation; no gain cap mends it. This RFC re-derives good 0's psi from the grain rows, keeps
+expectation; none of the gain caps tried mends it. This RFC re-derives good 0's psi from the grain rows, keeps
 one value per good and records the coupling as a separate question.
 
 ## Decisions
@@ -41,8 +41,8 @@ summarised as their source does, and it leaves a margin of about 40 percent with
 behavioural parameter to the model's stability. The citation in P144 is corrected either way:
 0.14 is not a grain figure in any version read.
 
-Decision: pending, Antonio (approved storage values are his, ADR 0091).
-Row: none yet
+Decision: C, psi 10.42 (lambda 0.075), Antonio, 2026-12-13 ("Use 10.42").
+Row: ADR 0732
 
 ### D2. One psi per good in every block, or per block or country?
 
@@ -58,22 +58,25 @@ cross-country difference found (Abbott 2014) is public against private stockhold
 the model would carry as its own mechanism, not a private-storage parameter. B would make
 storage behaviour follow the network's stability rather than data, and C has no data.
 
-Decision: pending, Antonio.
-Row: none yet
+Decision: A, the single value Antonio chose under D1 for good 0 in every block (2026-12-13);
+the recommendation, recorded under his standing rule (ADR 0528).
+Row: ADR 0733
 
 ## Not decided here
 
 On the p2 fixture the same error appears at psi 120 and above: with kappa_b 0 the failing blocks
-sit at their slow storage root (0.9994 to 0.9999), any positive kappa_b pushes them past 1, and
-lowering good 0's kappa_b alone makes it worse. Whether a stored good's expectation should follow
+sit at their slow storage root (0.9994 to 0.9999), kappa_b at its cap pushes them past 1, and
+the two reductions tried, every kappa_b x 0.1 and good 0's alone x 0.1, still leave them
+outside. Whether a stored good's expectation should follow
 the anchored step's good-level term is a design question of its own (#1375). Whether cell 55's
 block fails by the same mode is not verified; its pack is on the Mac.
 
 ## Spec changes
 
 - DESIGN 17 P144: agriculture's value and range, the corrected citation (D1).
-- specs/trade/SPEC.md Competitive storage, Parameters: lambda and psi for good 0, the derived
-  0.075 a month (D1); one value per good restated (D2).
-- `TradeParams::with_storage` and the tests that read the approved values, in the PR that takes
-  the rows; a storage-on recalibration of the full pack confirms every block before #588's st
-  member runs.
+- specs/trade/SPEC.md Competitive storage: good 0's lambda 0.075 a month at psi 10.42 (D1);
+  Storage loop: the approved psi's share of each limit, agriculture 24 percent (D1); one value
+  per good (D2).
+- `TradeParams::with_storage`: good 0's psi 10.42. A storage-on recalibration of the full pack
+  confirms every block before #588's st member runs (on the Mac, after the validation-588b
+  campaign).

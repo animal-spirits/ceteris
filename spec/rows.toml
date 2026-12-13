@@ -3515,3 +3515,13 @@ sections = "6.3"
 rows = "0727"
 topic = "[Countries outside the WIC reconstruction take cohort shares from the donor that P2's rule (same World Bank region, closest log GDP per person) picks among the reconstruction's countries, which can differ from P2's own donor; amends ADR 0724's wording](../rfcs/0486-education-progression-cadence.md)"
 sections = "6.1, 6.3"
+
+[[entry]]
+rows = "0732"
+topic = "[Agriculture's storage speculation intensity psi is 10.42 (lambda 0.075 a month), the median of the six grain rows of Gorton, Hayashi and Rouwenhorst's 2008 Table 2; the register's 0.14 is corrected (owner choice 2026-12-13)](../rfcs/0485-storage-psi-for-agriculture.md)"
+sections = "8.2, 17"
+
+[[entry]]
+rows = "0733"
+topic = "[Storage speculation intensity psi is one value per good in every block and country, not capped per block by its stability limit](../rfcs/0485-storage-psi-for-agriculture.md)"
+sections = "8.2, 17"
