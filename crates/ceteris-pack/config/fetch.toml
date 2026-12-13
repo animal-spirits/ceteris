@@ -376,6 +376,13 @@ sha256 = "66b84489fd7875b62de9b40d960b803b8c8439367c98deab89c2f770970925b9"
 bytes = 16980593
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_TotalPopulationBySex.csv.gz"
 
+# Abridged life tables by sex: the mortality standard and the national tables of 2000 (RFC 0483,
+# ADR 0718). Unpinned until `ceteris pack fetch --record` on the owner host.
+[[file]]
+source = "un-wpp"
+name = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
+
 # GDP per person where WDI has none: Cook Islands from ADB, North Korea from the Maddison Project (2011 international dollars).
 [[file]]
 source = "adb-kidb"

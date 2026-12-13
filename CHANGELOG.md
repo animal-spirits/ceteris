@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: the mortality standard table of the population pack (ADR 0718, #949)
+
+- The econ build writes `econ_mortality_standard.arrow`: WPP 2024's World abridged life table
+  for 2000 by sex at ages 0, 5, ..., 100, survivors on radix 1 and life expectancy at each age.
+  The build now needs `WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz` in the fetch cache.
+
 ### Changed: the policy rule reads an output gap (ADR 0686, #1319)
 
 - With `section.monetary` on, each bank's Taylor-type rule now reads the log of its country's
