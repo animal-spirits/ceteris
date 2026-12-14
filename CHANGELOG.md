@@ -7,7 +7,7 @@
 - `tests/fixtures/pack-ci` is cut from the 2000 pack's econ tables rebuilt at main 8f627003: the
   rest of world's home share is now the consolidated ICIO share (`econ_use_by_origin.arrow`), and
   the fixture carries the new population tables (`econ_cohorts`, `econ_fertility`,
-  `econ_mortality`, `econ_mortality_standard`). 32 countries, 24 tables, 9.9 MB of the 25 MB cap.
+  `econ_mortality`, `econ_mortality_standard`, `econ_progression`). 32 countries, 25 tables, 9.9 MB of the 25 MB cap.
 - ### BEHAVIOUR: `tests/golden/pack-ci.txt` (table digests) and `tests/golden/pack-ci-state.txt`
   (the small pack's state hashes at every snapshot, calibrated as `scripts/pack-ci.sh` does) are
   re-blessed for the new cut. `tests/golden/p1-pack.txt` and `p2-pack.txt` are not: a full
