@@ -1,4 +1,5 @@
-//! `ceteris pack fetch` on a cache that is complete, so no request is made.
+//! `ceteris pack fetch` on a cache that is complete, so no request is made, and the pin and
+//! output checks `pack build --econ-only` makes before it builds.
 
 use std::fs;
 use std::path::Path;
@@ -112,5 +113,49 @@ fn absent_optional_is_skipped_and_absent_manual_stops() {
     assert!(
         String::from_utf8_lossy(&out.stderr)
             .contains(&format!("o.bin: checksum mismatch, got {sha} (3 bytes)\n"))
+    );
+}
+
+fn econ_only(root: &Path, flags: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ceteris"))
+        .args(["pack", "build", "--econ-only"])
+        .args(flags)
+        .current_dir(root)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn econ_only_build_stops_on_a_cached_file_that_is_not_its_pin() {
+    let root = tempfile::tempdir().unwrap();
+    let sha = format!("{:x}", Sha256::digest(b"abc"));
+    setup(root.path(), &entry("a.bin", Some((&sha, 3)), ""));
+    fs::write(root.path().join("data/cache/a.bin"), b"abd").unwrap();
+    fs::create_dir(root.path().join("pack")).unwrap();
+    let out = econ_only(root.path(), &["--pack", "pack"]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("1 cached source file(s) do not match their pins"),
+        "{err}"
+    );
+    assert!(err.contains("a.bin: "), "{err}");
+    assert_eq!(fs::read_dir(root.path().join("pack")).unwrap().count(), 0);
+}
+
+#[test]
+fn econ_only_build_refuses_an_out_that_holds_another_pack() {
+    let root = tempfile::tempdir().unwrap();
+    setup(root.path(), "");
+    for dir in ["pack", "other"] {
+        fs::create_dir(root.path().join(dir)).unwrap();
+    }
+    fs::write(root.path().join("other/manifest.json"), "{}").unwrap();
+    let out = econ_only(root.path(), &["--pack", "pack", "--out", "other"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("holds another pack's manifest.json"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
     );
 }

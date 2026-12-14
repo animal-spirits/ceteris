@@ -834,8 +834,10 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 /// `data/packs/<year>`), on the owner-side `geos` feature; prints the build stats.
 ///
 /// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
-/// the fetch cache once its files match their pins; prints the summaries to stderr, then each
-/// table's SHA-256 and the build stats as JSON.
+/// the fetch cache once its files match their pins. Built in place (no `--out`), the pack's
+/// `manifest.json` takes the new econ tables, sources, lineage and econ stats; an `--out` that
+/// holds another pack's manifest is refused. Prints the summaries to stderr, then each table's
+/// SHA-256 and the build stats as JSON.
 fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let (mut econ_only, mut pack, mut out) = (false, None, None);
     while let Some(a) = args.next() {
@@ -861,10 +863,27 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         None => ceteris_pack::build::default_out(&sources::workspace_root())?,
     };
     let out = out.unwrap_or_else(|| pack.clone());
+    let in_place = out == pack
+        || matches!((pack.canonicalize(), out.canonicalize()), (Ok(p), Ok(o)) if p == o);
+    if !in_place && out.join("manifest.json").exists() {
+        return Err(format!(
+            "{} holds another pack's manifest.json: build in place or into a new directory",
+            out.display()
+        ));
+    }
     let root = sources::workspace_root();
     let cache = fetch::workspace_cache(&root)?;
-    fetch::verify_cached(&fetch::entries(&root)?, &cache)?;
+    let entries = fetch::entries(&root)?;
+    fetch::verify_cached(&entries, &cache)?;
     let report = econ::build::build(&pack, &out, &cache)?;
+    if in_place {
+        let econ = report
+            .tables
+            .iter()
+            .map(|(name, d)| (name.clone(), ceteris_pack::table::hex(d)))
+            .collect();
+        ceteris_pack::manifest::refresh_econ(&pack, &entries, &econ, report.stats.json())?;
+    }
     let tables = Json::object(
         report
             .tables

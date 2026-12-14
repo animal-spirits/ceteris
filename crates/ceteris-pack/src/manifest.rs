@@ -116,7 +116,73 @@ pub fn manifest(
     lineage: &BTreeMap<String, Vec<String>>,
     stats: Json,
 ) -> Result<Json, String> {
-    let config = toml_json(config)?;
+    assemble(toml_json(config)?, sources, tables, lineage, stats)
+}
+
+/// The sources the econ tables derive from: every fetched file's and the currency table's.
+pub fn econ_sources(entries: &[Entry]) -> BTreeSet<String> {
+    let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+    used.insert(crate::econ::currencies::SOURCE.to_owned());
+    used
+}
+
+/// Rewrites `manifest.json` of the pack in `pack` after its econ tables were rebuilt in place
+/// (`pack build --econ-only`): the econ tables' digests (`econ`, by path), the fetched files
+/// (`entries`), the lineage and the econ stats become this build's; the configuration, the other
+/// tables and the other stats stay as the full build wrote them. A pack of another format is
+/// refused, as its other tables would be.
+pub fn refresh_econ(
+    pack: &Path,
+    entries: &[Entry],
+    econ: &BTreeMap<String, String>,
+    econ_stats: Json,
+) -> Result<(), String> {
+    let path = pack.join("manifest.json");
+    let fail = |what: &str| format!("{}: {what}", path.display());
+    let text = std::fs::read_to_string(&path).map_err(|e| fail(&e.to_string()))?;
+    let Json::Fields(fields) = crate::json::parse_ordered(&text).map_err(|e| fail(&e))? else {
+        return Err(fail("not an object"));
+    };
+    let field = |key: &str| fields.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+    if field("pack_format").map(Json::text).as_deref() != Some(PACK_FORMAT) {
+        return Err(fail(&format!(
+            "pack format is not {PACK_FORMAT}; rebuild the whole pack"
+        )));
+    }
+    let config = field("config").ok_or_else(|| fail("no config"))?.clone();
+    let Some(Json::Fields(old)) = field("tables") else {
+        return Err(fail("no tables"));
+    };
+    let mut tables = old
+        .iter()
+        .map(|(t, d)| match d {
+            Json::Str(d) => Ok((t.clone(), d.clone())),
+            _ => Err(fail(&format!("{t}: no digest"))),
+        })
+        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    tables.extend(econ.iter().map(|(t, d)| (t.clone(), d.clone())));
+    let lineage = lineage(tables.keys(), &econ_sources(entries))?;
+    let Some(Json::Fields(stats)) = field("stats") else {
+        return Err(fail("no stats"));
+    };
+    let mut stats = stats.clone();
+    match stats.iter_mut().find(|(k, _)| k == "econ") {
+        Some((_, v)) => *v = econ_stats,
+        None => return Err(fail("no econ stats")),
+    }
+    let text = assemble(config, entries, &tables, &lineage, Json::Fields(stats))?.pretty() + "\n";
+    let part = pack.join("manifest.json.part");
+    std::fs::write(&part, text).map_err(|e| format!("{}: {e}", part.display()))?;
+    std::fs::rename(&part, &path).map_err(|e| fail(&e.to_string()))
+}
+
+fn assemble(
+    config: Json,
+    sources: &[Entry],
+    tables: &BTreeMap<String, String>,
+    lineage: &BTreeMap<String, Vec<String>>,
+    stats: Json,
+) -> Result<Json, String> {
     let year = match &config {
         Json::Fields(f) => f.iter().find(|(k, _)| k == "year").map(|(_, v)| v.clone()),
         _ => None,
@@ -326,5 +392,102 @@ mod tests {
         assert_ne!(hash(), base);
         write(r#"{"pack_format": 3, "tables": {}}"#);
         assert!(pack_hash(dir.path()).is_err());
+    }
+
+    fn pinned(source: &str) -> Entry {
+        Entry {
+            source: source.to_owned(),
+            name: format!("{source}.zip"),
+            sha256: Some(format!("{source}-sha")),
+            bytes: Some(1),
+            url: String::new(),
+            mirror: None,
+            optional: false,
+            manual: false,
+        }
+    }
+
+    /// A manifest as the full build writes it, with `entries` and the econ table's digest `econ`.
+    fn full_build(dir: &Path, entries: &[Entry], econ: &str) -> String {
+        let tables: BTreeMap<String, String> = [
+            ("cells.arrow", "01"),
+            ("econ_io.arrow", econ),
+            ("web/map.pmtiles:countries", "02"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .into();
+        let stats = Json::Fields(vec![
+            ("cells".to_owned(), Json::Int(7)),
+            ("share".to_owned(), Json::Float(0.1)),
+            ("tiny".to_owned(), Json::Float(1e-300)),
+            ("zero".to_owned(), Json::Float(-0.0)),
+            ("name".to_owned(), Json::from("Côte d'Ivoire \"x\"")),
+            (
+                "econ".to_owned(),
+                Json::object([("gateways", Json::Int(4))]),
+            ),
+            ("after".to_owned(), Json::Int(1)),
+        ]);
+        let lineage = lineage(tables.keys(), &econ_sources(entries)).unwrap();
+        let config = "year = 2000\nzeta = 1.5\nland_res = 4\n";
+        let text = manifest(config, entries, &tables, &lineage, stats)
+            .unwrap()
+            .pretty()
+            + "\n";
+        std::fs::write(dir.join("manifest.json"), &text).unwrap();
+        text
+    }
+
+    fn world() -> Vec<Entry> {
+        WORLD_SOURCES.iter().map(|s| pinned(s)).collect()
+    }
+
+    #[test]
+    fn an_unchanged_econ_rebuild_writes_the_manifest_back_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let before = full_build(dir.path(), &world(), "aa");
+        let econ = [("econ_io.arrow".to_owned(), "aa".to_owned())].into();
+        let stats = Json::object([("gateways", Json::Int(4))]);
+        refresh_econ(dir.path(), &world(), &econ, stats).unwrap();
+        let after = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(after, before);
+        assert!(!dir.path().join("manifest.json.part").exists());
+    }
+
+    #[test]
+    fn an_econ_rebuild_takes_its_tables_sources_lineage_and_stats() {
+        let dir = tempfile::tempdir().unwrap();
+        full_build(dir.path(), &world(), "aa");
+        let hash = pack_hash(dir.path()).unwrap();
+        let mut entries = world();
+        entries.push(pinned("wpp"));
+        let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
+        let stats = Json::object([("gateways", Json::Int(5))]);
+        refresh_econ(dir.path(), &entries, &econ, stats).unwrap();
+        let rebuilt = tempfile::tempdir().unwrap();
+        let want = full_build(rebuilt.path(), &entries, "bb")
+            .replace("\"gateways\": 4", "\"gateways\": 5");
+        let got = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(
+            got, want,
+            "as a full build with the new econ tables writes it"
+        );
+        assert_ne!(pack_hash(dir.path()).unwrap(), hash);
+        let lineage = crate::sources::lineage_sources(dir.path()).unwrap();
+        assert!(lineage.contains("wpp"));
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_pack_of_another_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = full_build(dir.path(), &world(), "aa");
+        let other = text.replacen("\"pack_format\": 3", "\"pack_format\": 2", 1);
+        assert_ne!(other, text);
+        std::fs::write(dir.path().join("manifest.json"), &other).unwrap();
+        let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
+        let err = refresh_econ(dir.path(), &world(), &econ, Json::Null).unwrap_err();
+        assert!(err.contains("rebuild the whole pack"), "{err}");
+        let kept = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(kept, other);
     }
 }
