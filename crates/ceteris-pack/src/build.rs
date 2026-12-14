@@ -729,6 +729,8 @@ mod full {
         for e in &entries {
             fetch::fetch(e, &cache).map_err(|e| e.to_string())?;
         }
+        // a missing or different headship file stops the build before it writes anything
+        crate::read::dyb::verified(&entries, &cache)?;
         let config_path = root.join(CONFIG_DIR).join("pack.toml");
         let config = read_table(&config_path)?;
         let w = world(&root, &cache, &config, &Centres::H3o)?;

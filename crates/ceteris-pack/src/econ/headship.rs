@@ -155,35 +155,40 @@ fn households(sizes: &BTreeMap<Group, f64>) -> Option<f64> {
 /// over), households of unknown age spread in proportion. An error says why the groups cannot
 /// give rates.
 fn age_spans(ages: &BTreeMap<Group, f64>) -> Result<Vec<Span>, &'static str> {
+    let first_age = 5 * FIRST_BAND as u32;
+    // coverage is scored on ages from 15, as the groups give rates (D1 A)
     let spans: Vec<Span> = ages
         .iter()
         .filter_map(|(g, v)| match g {
-            Group::Span(lo, hi) => Some((*lo, *hi, *v)),
+            Group::Span(lo, hi) if hi.is_none_or(|h| h > first_age) => {
+                Some(((*lo).max(first_age), *hi, *v))
+            }
             _ => None,
         })
         .collect();
-    let first_age = 5 * FIRST_BAND as u32;
     let mut out: Vec<Span> = Vec::new();
     for (lo, hi, v) in partition(&spans) {
-        if hi.is_some_and(|h| h <= first_age) {
-            continue;
-        }
         match out.last_mut() {
             Some(last) if lo >= OPEN_AGE && last.0 >= OPEN_AGE => {
                 last.1 = hi;
                 last.2 += v;
             }
             Some(last) if last.1 != Some(lo) => return Err("a gap between age groups"),
-            _ => out.push((lo.max(first_age), hi, v)),
+            None if lo > first_age => return Err("no age group from 15"),
+            _ => out.push((lo, hi, v)),
         }
     }
-    let known: f64 = out.iter().map(|s| s.2).sum();
-    if known <= 0.0 {
-        return Err("no households by age from 15 up");
+    if out.is_empty() {
+        return Err("no age groups from 15 up");
     }
+    let known: f64 = out.iter().map(|s| s.2).sum();
     let unknown = ages.get(&Group::Unknown).copied().unwrap_or(0.0);
-    for s in &mut out {
-        s.2 *= (known + unknown) / known;
+    if known > 0.0 {
+        for s in &mut out {
+            s.2 *= (known + unknown) / known;
+        }
+    } else if unknown > 0.0 {
+        return Err("households only of unknown age");
     }
     Ok(out)
 }
@@ -231,7 +236,17 @@ pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
             }
             age_spans(&ages)
         };
-        match by_sex(Sex::Male).and_then(|m| Ok([m, by_sex(Sex::Female)?])) {
+        let spans = by_sex(Sex::Male)
+            .and_then(|m| Ok([m, by_sex(Sex::Female)?]))
+            .and_then(|spans: [Vec<Span>; 2]| {
+                let total: f64 = spans.iter().flatten().map(|s| s.2).sum();
+                if total > 0.0 {
+                    Ok(spans)
+                } else {
+                    Err("no households by age from 15 up")
+                }
+            });
+        match spans {
             Ok(spans) => out.entry(country).or_default().push(Series {
                 year,
                 record,
@@ -356,14 +371,20 @@ pub struct Built {
 pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Built, String> {
     let wpp_names: BTreeMap<String, &String> =
         wpp.names.iter().map(|(n, c)| (normal(n), c)).collect();
-    let (by_name, unusable) = series(rows)?;
-    let mut by_code: BTreeMap<String, Vec<Series>> = BTreeMap::new();
+    // every name is placed, whether or not its records give rates (D5)
+    let mut placed: BTreeMap<&str, &String> = BTreeMap::new();
     let (mut skipped, mut unplaced) = (Vec::new(), Vec::new());
-    for (name, list) in by_name {
-        let key = normal(&name);
+    for name in rows
+        .iter()
+        .map(|r| r.country.as_str())
+        .collect::<BTreeSet<_>>()
+    {
+        let key = normal(name);
         match names.alias.get(&key).or(wpp_names.get(&key).copied()) {
-            Some(code) => by_code.entry(code.clone()).or_default().extend(list),
-            None if names.skip.contains(&key) => skipped.push(name),
+            Some(code) => {
+                placed.insert(name, code);
+            }
+            None if names.skip.contains(&key) => skipped.push(name.to_owned()),
             None => unplaced.push(format!("'{name}'")),
         }
     }
@@ -373,6 +394,13 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
              [alias] with its ISO code or in skip if WPP has no rows for it",
             unplaced.join(", ")
         ));
+    }
+    let (by_name, unusable) = series(rows)?;
+    let mut by_code: BTreeMap<String, Vec<Series>> = BTreeMap::new();
+    for (name, list) in by_name {
+        if let Some(code) = placed.get(name.as_str()) {
+            by_code.entry((*code).clone()).or_default().extend(list);
+        }
     }
     let mut built = Built {
         skipped,

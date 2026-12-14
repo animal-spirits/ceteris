@@ -119,6 +119,14 @@ fn age_and_size_labels_parse_in_every_scheme() {
 }
 
 #[test]
+fn a_label_whose_end_does_not_fit_is_rejected() {
+    assert_eq!(dyb::age("4294967295"), None);
+    assert_eq!(dyb::age("15 - 4294967295"), None);
+    assert_eq!(dyb::size("4294967295 persons"), None);
+    assert_eq!(dyb::age("15 - 19"), Some(Group::Span(15, Some(20))));
+}
+
+#[test]
 fn the_reader_keeps_total_area_rows_of_the_window() {
     let rows = fixture_rows();
     // 54 rows: one urban row and two of 2011 are left out
@@ -297,6 +305,91 @@ fn records_without_both_sexes_or_with_a_gap_are_unusable_and_named() {
         err.contains("repeats a cell") && err.contains("Gap 2000"),
         "{err}"
     );
+}
+
+fn record(country: &str, groups: &[(Group, [f64; 2])]) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for (age, counts) in groups {
+        for (sex, households) in [Sex::Male, Sex::Female].into_iter().zip(counts) {
+            rows.push(Row {
+                country: country.into(),
+                year: 2000,
+                age: *age,
+                sex,
+                size: Group::Total,
+                record: DE_JURE.into(),
+                reliability: FINAL.into(),
+                source_year: 2003,
+                households: *households,
+            });
+        }
+    }
+    rows
+}
+
+#[test]
+fn coverage_counts_ages_from_15_so_finer_groups_beat_a_group_from_under_15() {
+    let rows = record(
+        "Clip",
+        &[
+            (Group::Span(0, Some(25)), [1000.0; 2]),
+            (Group::Span(15, Some(20)), [100.0; 2]),
+            (Group::Span(20, Some(25)), [200.0; 2]),
+            (Group::Span(25, None), [5000.0; 2]),
+        ],
+    );
+    let (by_name, notes) = headship::series(&rows).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    let want = vec![
+        (15, Some(20), 100.0),
+        (20, Some(25), 200.0),
+        (25, None, 5000.0),
+    ];
+    assert_eq!(by_name["Clip"][0].spans, [want.clone(), want]);
+}
+
+#[test]
+fn a_record_starting_above_15_is_unusable_and_named() {
+    let rows = record(
+        "Late",
+        &[
+            (Group::Span(25, Some(30)), [100.0; 2]),
+            (Group::Span(30, None), [900.0; 2]),
+        ],
+    );
+    let (by_name, notes) = headship::series(&rows).unwrap();
+    assert!(by_name.is_empty());
+    assert!(
+        notes[0].contains("Late 2000") && notes[0].contains("no age group from 15"),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn a_measured_zero_for_one_sex_is_kept_and_a_record_of_zeros_is_not() {
+    let rows = record("Zero", &[(Group::Span(15, None), [9000.0, 0.0])]);
+    let (by_name, notes) = headship::series(&rows).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(
+        by_name["Zero"][0].spans,
+        [vec![(15, None, 9000.0)], vec![(15, None, 0.0)]]
+    );
+    let rows = record("Nil", &[(Group::Span(15, None), [0.0, 0.0])]);
+    let (by_name, notes) = headship::series(&rows).unwrap();
+    assert!(by_name.is_empty());
+    assert!(notes[0].contains("no households"), "{notes:?}");
+}
+
+#[test]
+fn a_name_with_only_unusable_records_is_still_placed() {
+    let mut rows = fixture_rows();
+    for r in &mut rows {
+        if r.country == "Deltaland" {
+            r.country = "Nowhere".into();
+        }
+    }
+    let err = headship::sources(&rows, &names(), &wpp()).unwrap_err();
+    assert!(err.contains("'Nowhere'"), "{err}");
 }
 
 #[test]
