@@ -49,7 +49,7 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 9] = [
+const OTHER_TABLES: [&str; 10] = [
     "gateways.arrow",
     HOME_SHARES,
     USE_BY_ORIGIN,
@@ -58,6 +58,7 @@ const OTHER_TABLES: [&str; 9] = [
     crate::econ::mortality::TABLE,
     crate::econ::cohorts::TABLE,
     crate::econ::mortality::COUNTRY_TABLE,
+    crate::econ::fertility::TABLE,
     crate::econ::progression::TABLE,
 ];
 
@@ -1047,6 +1048,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         )?,
     ));
     tables.push((
+        crate::econ::fertility::TABLE,
+        agg(
+            crate::econ::fertility::TABLE,
+            &t(crate::econ::fertility::TABLE)?,
+            &["country"],
+        )?,
+    ));
+    tables.push((
         crate::econ::progression::TABLE,
         agg(
             crate::econ::progression::TABLE,
@@ -1217,6 +1226,14 @@ fn subset_home_shares(
         |config: &Config| aggregate(config, name, input, &["country"], map, row_index, weight);
     if config.rule(name, "home_share") != Some(&Rule::Consolidated) {
         return aggregated(config);
+    }
+    // the share is a ratio of the members' totals: a mean of either side is not one
+    for (table, column) in [(name, "absorption"), ("econ_use_by_origin", "use")] {
+        if config.rule(table, column) != Some(&Rule::Sum) {
+            return Err(format!(
+                "{table}.{column}: home_share = \"consolidated\" needs the rule \"sum\""
+            ));
+        }
     }
     // the other columns by their rules; the rest of world's share is replaced below
     let mut others = config.clone();

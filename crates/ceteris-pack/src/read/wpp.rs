@@ -1,5 +1,6 @@
-//! UN World Population Prospects 2024 abridged life tables (gzip CSV), the source of the 2000
-//! mortality tables (RFC 0483, ADR 0718).
+//! UN World Population Prospects 2024 (gzip CSV): the abridged life tables, population by age
+//! and sex and demographic indicators behind the 2000 population tables (RFC 0483, ADRs 0717
+//! to 0719).
 
 use std::collections::BTreeMap;
 use std::io::BufReader;
@@ -14,6 +15,8 @@ use super::{Csv, YEAR, cell, float, int};
 pub const LIFE_TABLE: &str = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz";
 /// Population on 1 July by five-year age group and sex, medium variant, 1950 to 2100.
 pub const POPULATION: &str = "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz";
+/// Demographic indicators by location and year, medium variant, 1950 to 2100.
+pub const INDICATORS: &str = "WPP2024_Demographic_Indicators_Medium.csv.gz";
 /// Five-year bands 0-4 to 95-99 and the open band 100 and over (RFC 0484).
 pub const BANDS: usize = 21;
 /// Persons by sex (0 male, 1 female) and band.
@@ -159,6 +162,66 @@ pub fn read_population(path: &Path) -> Result<BTreeMap<String, BySexBand>, Strin
     for (code, cells) in &out {
         if let Some(i) = (0..BANDS).find(|&i| cells[0][i].is_nan()) {
             return Err(format!("{origin}: {code} has no age {} in {year}", 5 * i));
+        }
+    }
+    Ok(out)
+}
+
+/// A location's total fertility rate (births per woman) and mean age at childbearing (years).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Births {
+    pub tfr: f64,
+    pub mac: f64,
+}
+
+/// The `YEAR` fertility indicators: the World's and each country's by ISO code.
+#[derive(Debug, Default)]
+pub struct Indicators {
+    pub world: Option<Births>,
+    pub countries: BTreeMap<String, Births>,
+}
+
+/// TFR and MAC of `YEAR` by location; rows without a code, the World's aside, are aggregates.
+pub fn read_indicators(path: &Path) -> Result<Indicators, String> {
+    let mut csv = open(path)?;
+    let (loc, iso, time, tfr, mac) = (
+        csv.col("LocID")?,
+        csv.col("ISO3_code")?,
+        csv.col("Time")?,
+        csv.col("TFR")?,
+        csv.col("MAC")?,
+    );
+    let origin = path.display().to_string();
+    let year = YEAR.to_string();
+    let mut out = Indicators::default();
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        if cell(&row, time) != year {
+            continue;
+        }
+        let code = cell(&row, iso);
+        let world = int(cell(&row, loc), &origin)? == WORLD;
+        if !world && code.is_empty() {
+            continue;
+        }
+        let name = if world { "World" } else { code };
+        let b = Births {
+            tfr: float(cell(&row, tfr), &origin)?,
+            mac: float(cell(&row, mac), &origin)?,
+        };
+        if !(b.tfr.is_finite() && b.tfr > 0.0 && b.mac.is_finite() && b.mac > 0.0) {
+            return Err(format!(
+                "{origin}: {name} TFR {}, mean age {} in {year}",
+                b.tfr, b.mac
+            ));
+        }
+        let repeated = if world {
+            out.world.replace(b).is_some()
+        } else {
+            out.countries.insert(code.to_owned(), b).is_some()
+        };
+        if repeated {
+            return Err(format!("{origin}: {name} repeated in {year}"));
         }
     }
     Ok(out)

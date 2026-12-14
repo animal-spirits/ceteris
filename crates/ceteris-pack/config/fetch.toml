@@ -377,16 +377,27 @@ bytes = 16980593
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_TotalPopulationBySex.csv.gz"
 
 # Abridged life tables by sex: the mortality standard and the national tables of 2000 (RFC 0483,
-# ADR 0718). Unpinned until `ceteris pack fetch --record` on the owner host.
+# ADR 0718). Pinned from `ceteris pack fetch --record` on the owner host, 2026-12-13.
 [[file]]
 source = "un-wpp"
 name = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
+sha256 = "3d6e82f23023b5f20e1c190752758f637599974fdcac02d38b94c80c4081f982"
+bytes = 144479958
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
 
 [[file]]
 source = "un-wpp"
 name = "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
+sha256 = "a04d7d1486a5eb2832cc812d599448f0a71e8ac9e1e7e6fa4066673d6a2487cd"
+bytes = 29948947
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
+
+# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719). Unpinned until
+# `ceteris pack fetch --record` on the owner host.
+[[file]]
+source = "un-wpp"
+name = "WPP2024_Demographic_Indicators_Medium.csv.gz"
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Demographic_Indicators_Medium.csv.gz"
 
 # GDP per person where WDI has none: Cook Islands from ADB, North Korea from the Maddison Project (2011 international dollars).
 [[file]]

@@ -212,6 +212,17 @@ fn pack(dir: &Path) {
     );
     put(
         dir,
+        "econ_fertility.arrow",
+        vec![
+            ("country", u(&[0, 0, 1, 1, 2, 2, 3, 3])),
+            ("edu", b(&[0, 1, 0, 1, 0, 1, 0, 1])),
+            ("tfr", f(&[2.0, 1.5, 3.0, 2.5, 6.0, 4.0, 2.0, 1.0])),
+            ("mu", f(&[27.0, 29.0, 28.0, 30.0, 26.0, 28.0, 30.0, 32.0])),
+            ("tfr_estimated", flags(&[false, true].repeat(4))),
+        ],
+    );
+    put(
+        dir,
         "econ_progression.arrow",
         vec![
             ("country", u(&[0, 0, 1, 1, 2, 2, 3, 3])),
@@ -303,6 +314,12 @@ use = "sum"
 [rules.econ_mortality]
 country = "key"
 beta = "mean"
+[rules.econ_fertility]
+country = "key"
+edu = "key"
+tfr = "mean"
+mu = "mean"
+tfr_estimated = "any"
 [rules.econ_progression]
 country = "key"
 sex = "key"
@@ -385,6 +402,15 @@ fn dropped_countries_aggregate_by_rule() {
     let beta = col_f(&m, "beta");
     assert_eq!(&beta[..2], &[1.0, 1.1]);
     assert!((beta[2] - (1.2 * 30.0 + 0.8 * 10.0) / 40.0).abs() < 1e-12); // gdp-weighted
+    // fertility keeps its education key: the rest of world has one row per level
+    let fert = read(&out.join("econ_fertility.arrow")).unwrap();
+    assert_eq!(fert.rows(), 6);
+    let (tfr, mu) = (col_f(&fert, "tfr"), col_f(&fert, "mu"));
+    assert_eq!(&tfr[..4], &[2.0, 1.5, 3.0, 2.5]);
+    assert!((tfr[4] - (6.0 * 30.0 + 2.0 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((tfr[5] - (4.0 * 30.0 + 1.0 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((mu[4] - (26.0 * 30.0 + 30.0 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((mu[5] - (28.0 * 30.0 + 32.0 * 10.0) / 40.0).abs() < 1e-12);
     // kept countries keep their rows; the rest of world's are gdp-weighted by sex and band
     let p = read(&out.join("econ_progression.arrow")).unwrap();
     assert_eq!(p.rows(), 6);
@@ -491,6 +517,31 @@ fn rest_of_world_home_share_is_the_consolidated_icio_share() {
     subset(&input, &Config::parse(CONFIG).unwrap(), &mean).unwrap();
     let hs = read(&mean.join("econ_home_shares.arrow")).unwrap();
     assert_eq!(col_f(&hs, "home_share")[4], 0.475);
+}
+
+/// The consolidated share is a ratio of the members' totals: a mean of their absorption or of
+/// their use is refused, not divided into a share above 1.
+#[test]
+fn the_consolidated_share_needs_summed_totals() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    three_country_grid(&input, 8.0);
+    for (from, to) in [
+        ("absorption = \"sum\"", "absorption = \"mean\""),
+        ("use = \"sum\"", "use = \"mean\""),
+    ] {
+        let config = consolidated().replacen(from, to, 1);
+        assert_ne!(config, consolidated(), "{from}");
+        let err = subset(
+            &input,
+            &Config::parse(&config).unwrap(),
+            &dir.path().join("out"),
+        )
+        .unwrap_err();
+        assert!(err.contains("needs the rule \"sum\""), "{err}");
+    }
 }
 
 /// The subset reads `econ_use_by_origin` beside `econ_home_shares` and refuses a pack where they

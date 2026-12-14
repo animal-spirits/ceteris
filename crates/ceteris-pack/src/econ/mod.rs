@@ -6,6 +6,7 @@ pub mod currencies;
 pub mod downscale;
 pub mod drift;
 pub mod factors;
+pub mod fertility;
 pub mod foreign;
 pub mod gateways;
 pub mod goods;
