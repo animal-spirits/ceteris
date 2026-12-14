@@ -10,9 +10,19 @@
   `econ_mortality`, `econ_mortality_standard`, `econ_progression`). 32 countries, 25 tables, 9.9 MB of the 25 MB cap.
 - ### BEHAVIOUR: `tests/golden/pack-ci.txt` (table digests) and `tests/golden/pack-ci-state.txt`
   (the small pack's state hashes at every snapshot, calibrated as `scripts/pack-ci.sh` does) are
-  re-blessed for the new cut. `tests/golden/p1-pack.txt` and `p2-pack.txt` are not: a full
-  `pack build` of the 2000 pack at main gives different P1 digests from the 2026-10-30 golden,
-  which is a separate review (see #1383).
+  re-blessed for the new cut.
+- ### BEHAVIOUR: `tests/golden/p1-pack.txt` and `tests/golden/p2-pack.txt` are re-blessed from a
+  full `pack build` of the 2000 pack at main c4564b31 (owner decision, 2026-12-14). Against the
+  2026-10-30 golden, every P1 table digest moves (`cells`, `chokepoints`, `counties`,
+  `countries`, `edges`, `nodes`, `provinces`, `sea_zones`, `web/counties.fill`,
+  `web/provinces.json`, the map tiles) and `web/disputed.fill` and `web/disputed.json` are new;
+  p2-pack.txt moves with them (its econ tables and `gateways.arrow` read P1) and gains
+  `econ_use_by_origin`, `econ_currencies`, `econ_cohorts`, `econ_fertility`, `econ_mortality`,
+  `econ_mortality_standard` and `econ_progression`. The P1 builders changed after that bless
+  without a re-bless (among them the English short names of the states #1150, the disputed areas
+  of 2000 #850, the table lineage in the manifest #871 and the CodeRabbit scan fixes #1174); which
+  change moves which table was not traced. The calibration tables in the pack are unchanged, so
+  p2-pack.txt keeps their digests. The CI pack fixture is still cut from the previous P1 build.
 
 ### Fixed: the exchange-rate rule refuses a position at or past its pole (#1188)
 
