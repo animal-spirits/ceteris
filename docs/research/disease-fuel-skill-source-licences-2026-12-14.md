@@ -73,3 +73,29 @@ support measures (about 2005 on, budgetary transfers, not per litre).
 RFC 0494: UNAIDS user-fetch only; WHO TB from data.who.int under CC BY 4.0; Comparable Returns to
 Education fetch-only at low confidence until its catalog licence is read; fuel wedges from the WDI
 pump-price series once their metadata shows CC BY 4.0, with GIZ itself fetch-only.
+
+## Read on the Mac, 2026-12-14 (the two items RFC 0494 left open)
+
+Both hosts were read from the owner Mac after RFC 0494; this settles D3 and D4 as RFC 0494 wrote
+them, so no new decision follows.
+
+- **Comparable Returns to Education** (Data Catalog dataset 0059847, version 2, metadata last
+  updated 2021-11-08). The page shows "License: Creative Commons Attribution 4.0" and "This
+  dataset is licensed under Creative Commons Attribution 4.0", with the CreativeWork licence url
+  https://datacatalog.worldbank.org/public-licenses?fragment=cc. The embedded record has
+  `license_id` "Creative Commons Attribution 4.0" and `custom_license_information`,
+  `license_reference` and `exception` all null, so no additional terms apply. The file is
+  `Comparable Returns to Education Database.xlsx` (293.1 KB). Citation: Montenegro, C. E. and
+  H. A. Patrinos (2021), "A data set of comparable estimates of the private rate of return to
+  schooling in the world, 1970-2014", International Journal of Manpower. Under RFC 0494 D3 the
+  entry moves to bundle, confidence high, commercial use allowed (`wb-returns-education`).
+- **WDI pump prices** (EP.PMP.SGAS.CD gasoline, EP.PMP.DESL.CD diesel, US$ per litre). The
+  series metadata under WDI (source 2) and under the WDI Database Archives (source 57) gives
+  `License_Type` "CC BY-4.0", `License_URL` https://datacatalog.worldbank.org/public-licenses#cc-by
+  and `Source` "German Agency for International Cooperation (GIZ)", with no third-party
+  restriction field; the manifest's rule for third-party sources (WITS, IMF IFS, ICP) is the
+  World Bank's licence type, so both series join the `wdi` allowlist (RFC 0494 D4).
+  One practical point for the builder: the current WDI data endpoint no longer serves them
+  ("The indicator was not found. It may have been deleted or archived"); the data are in the
+  Archives source, one set per WDI release, and the 2024-07 release (version 202407) has 2000
+  values for 199 economies for each series. A builder names the release it reads.
