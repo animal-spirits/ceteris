@@ -15,6 +15,7 @@ pub mod leave_out;
 pub mod mortality;
 pub mod people;
 pub mod price_level;
+pub mod progression;
 pub mod ras;
 pub mod shocks;
 pub mod tariffs;

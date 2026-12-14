@@ -72,7 +72,8 @@ fn band_weights(structure: &CohortCells, s: usize, a: usize) -> [f64; COHORT_EDU
 /// Persons by sex and band.
 pub type Totals = [[u64; BANDS]; 2];
 
-/// A pack country's WPP 2000 persons, and the sovereign whose WPP rows it shares, if not its own.
+/// A pack country's WPP 2000 persons, and the sovereign or host whose WPP rows it shares, if not
+/// its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wpp {
     pub totals: Totals,
@@ -98,12 +99,14 @@ fn weights_or_even(weights: &[f64], keep: impl Fn(usize) -> bool) -> Vec<f64> {
 
 /// WPP 2000 persons by sex and band for each pack country (`(code, sovereign)`, `parts` its
 /// source economies), rounded per cell (RFC 0487 D1). A country without WPP rows shares its
-/// sovereign's: the countries on one set of rows split each cell by `people` (the pack's
-/// persons), largest remainder, the rows' own country taking all where none has people. A
-/// country with neither is zero if it has no people, else an error.
+/// sovereign's, else those of the country WPP counts it in (`inside`, (territory, host); RFC
+/// 0493 D1): the countries on one set of rows split each cell by `people` (the pack's persons),
+/// largest remainder, the rows' own country taking all where none has people. A country with
+/// none of these is zero if it has no people, else an error.
 pub fn wpp_totals(
     countries: &[(String, String)],
     parts: impl Fn(&str) -> Vec<String>,
+    inside: &[(&str, &str)],
     wpp: &BTreeMap<String, BySexBand>,
     people: &BTreeMap<String, f64>,
 ) -> Result<BTreeMap<String, Wpp>, String> {
@@ -113,14 +116,16 @@ pub fn wpp_totals(
     let mut missing = Vec::new();
     for (code, sovereign) in countries {
         let own = parts(code);
-        let theirs = parts(sovereign);
+        let host = inside.iter().find(|(t, _)| t == code).map(|(_, h)| *h);
+        let shared = [Some(sovereign.as_str()).filter(|s| s != code), host]
+            .into_iter()
+            .flatten()
+            .map(|via| (via, parts(via)))
+            .find(|(_, ps)| has(ps));
         if has(&own) {
             groups.entry(own).or_default().push((code, None));
-        } else if sovereign != code && has(&theirs) {
-            groups
-                .entry(theirs)
-                .or_default()
-                .push((code, Some(sovereign)));
+        } else if let Some((via, theirs)) = shared {
+            groups.entry(theirs).or_default().push((code, Some(via)));
         } else if people.get(code).copied().unwrap_or(0.0) > 0.0 {
             missing.push(code.clone());
         } else {
@@ -165,6 +170,36 @@ pub fn wpp_totals(
     Ok(out)
 }
 
+/// The reconstruction's persons for the pack country made of `parts`: `donor`'s where one is
+/// named, else the parts' own, summed.
+pub fn structure(
+    parts: &[String],
+    wic: &BTreeMap<String, CohortCells>,
+    donor: Option<&str>,
+) -> Result<CohortCells, String> {
+    if let Some(d) = donor {
+        return wic
+            .get(d)
+            .copied()
+            .ok_or_else(|| format!("donor {d} is not in the reconstruction"));
+    }
+    let mut structure: CohortCells = [[[0.0; COHORT_EDU]; BANDS]; 2];
+    let own: Vec<&CohortCells> = parts.iter().filter_map(|p| wic.get(p)).collect();
+    if own.is_empty() {
+        return Err(format!("{parts:?} is not in the reconstruction"));
+    }
+    for c in own {
+        for (s, bands) in c.iter().enumerate() {
+            for (a, levels) in bands.iter().enumerate() {
+                for (e, v) in levels.iter().enumerate() {
+                    structure[s][a][e] += v;
+                }
+            }
+        }
+    }
+    Ok(structure)
+}
+
 /// Counts of the pack country made of `parts` with WPP persons `totals`, split over education
 /// by the reconstruction's structure, the parts' own summed or, with none of them in it,
 /// `donor`'s.
@@ -174,26 +209,12 @@ pub fn country(
     totals: &Totals,
     donor: impl FnOnce() -> Result<String, String>,
 ) -> Result<Country, String> {
-    let mut structure: CohortCells = [[[0.0; COHORT_EDU]; BANDS]; 2];
-    let own: Vec<&CohortCells> = parts.iter().filter_map(|p| wic.get(p)).collect();
-    let donor = if own.is_empty() {
-        let d = donor()?;
-        structure = *wic
-            .get(&d)
-            .ok_or_else(|| format!("donor {d} is not in the reconstruction"))?;
-        Some(d)
-    } else {
-        for c in own {
-            for (s, bands) in c.iter().enumerate() {
-                for (a, levels) in bands.iter().enumerate() {
-                    for (e, v) in levels.iter().enumerate() {
-                        structure[s][a][e] += v;
-                    }
-                }
-            }
-        }
+    let donor = if parts.iter().any(|p| wic.contains_key(p)) {
         None
+    } else {
+        Some(donor()?)
     };
+    let structure = structure(parts, wic, donor.as_deref())?;
     let mut counts: Counts = [[[0; COHORT_EDU]; BANDS]; 2];
     for s in 0..2 {
         for a in 0..BANDS {
@@ -304,7 +325,7 @@ pub fn columns(counts: &[Counts]) -> Result<Vec<(String, ArrayRef)>, String> {
 }
 
 /// One line: persons, the countries that took a donor's structure and those that share their
-/// sovereign's WPP rows.
+/// sovereign's or host's WPP rows.
 pub fn report(by_country: &BTreeMap<String, Country>, wpp: &BTreeMap<String, Wpp>) -> String {
     let total: u64 = by_country
         .values()
@@ -320,7 +341,7 @@ pub fn report(by_country: &BTreeMap<String, Country>, wpp: &BTreeMap<String, Wpp
         .collect();
     format!(
         "cohorts: {total} persons in {} countries; {} by donor structure: {}; {} on their \
-         sovereign's WPP rows: {}",
+         sovereign's or host's WPP rows: {}",
         by_country.len(),
         donors.len(),
         donors.join(", "),

@@ -171,3 +171,12 @@ tfr = "mean"
 mu = "mean"
 tfr_estimated = "any"
 mu_estimated = "any"
+
+# Progression of the rest of world: GDP-weighted means of its members' ratios and rates
+# (fixture only)
+[rules.econ_progression]
+country = "key"
+sex = "key"
+band = "key"
+"rho_*" = "mean"
+"rate_*" = "mean"

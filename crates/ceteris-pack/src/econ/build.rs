@@ -17,7 +17,7 @@ use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
     cohorts, currencies, drift, factors, fertility, foreign, goods, icio, mortality, people,
-    price_level, shocks, tariffs, transfers,
+    price_level, progression, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -37,7 +37,7 @@ use crate::read::{aamne, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 15] = [
+pub const TABLES: [&str; 16] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -53,6 +53,7 @@ pub const TABLES: [&str; 15] = [
     cohorts::TABLE,
     mortality::COUNTRY_TABLE,
     fertility::TABLE,
+    progression::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -502,6 +503,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         cohorts_t,
         country_mortality_t,
         fertility_t,
+        progression_t,
     ] = TABLES;
     // ICIO 2000 use of each economy, home and by origin, read once
     let (home_use, origin_use) = use_by_origin(&cache.join(icio::ICIO), YEAR)?;
@@ -515,8 +517,13 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     for (c, p) in country.iter().zip(&population) {
         *persons.entry(c.clone()).or_default() += p;
     }
-    let wpp_totals =
-        cohorts::wpp_totals(&countries, |c| parts(c, &iso), &wpp_population, &persons)?;
+    let wpp_totals = cohorts::wpp_totals(
+        &countries,
+        |c| parts(c, &iso),
+        &icio::INSIDE,
+        &wpp_population,
+        &persons,
+    )?;
     let (mut by_country, mut missing) = (BTreeMap::new(), Vec::new());
     for (code, sovereign) in &countries {
         match cohorts::country(
@@ -586,6 +593,35 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         .and_then(|b| fertility::row(b, world_women))
         .map_err(|e| format!("fertility: World: {e}"))?;
     let country_fertility = fertility::rows(&codes, rows_of, &built, world_fertility);
+    // ADRs 0720, 0730: the reconstruction rows the cohorts use, the donor's outside it, with
+    // the survival of the pack country those rows belong to, else the country's own.
+    let wic_1995 = read_wic_cohorts(&cache.join(WIC), crate::read::YEAR - 5, &m49_to_iso)?;
+    let mut owner: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, code) in codes.iter().enumerate() {
+        if by_country[code].donor.is_none() {
+            for part in parts(code, &iso) {
+                owner.entry(part).or_insert(i);
+            }
+        }
+    }
+    let mut country_progression = Vec::with_capacity(codes.len());
+    for (i, code) in codes.iter().enumerate() {
+        let donor = by_country[code].donor.as_deref();
+        let own = parts(code, &iso);
+        let rows = |wic| cohorts::structure(&own, wic, donor);
+        match rows(&wic_1995).and_then(|y1995| Ok((y1995, rows(&wic_cohorts)?))) {
+            Ok((y1995, y2000)) => {
+                let of = donor.and_then(|d| owner.get(d)).copied().unwrap_or(i);
+                let survival =
+                    [0, 1].map(|s| progression::survival(&country_mortality[of], &standard[s]));
+                country_progression.push(progression::country(&y1995, &y2000, &survival));
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("progression: {}", missing.join("; ")));
+    }
     let pops_edu = population
         .iter()
         .zip(&country)
@@ -633,6 +669,11 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             mortality::country_columns(&country_mortality),
         )?,
         write(out, fertility_t, fertility::columns(&country_fertility)?)?,
+        write(
+            out,
+            progression_t,
+            progression::columns(&country_progression)?,
+        )?,
     ];
     Ok(BuildReport {
         tables,
@@ -650,6 +691,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             cohorts::report(&by_country, &wpp_totals),
             mortality::country_report(&codes, &country_mortality),
             fertility::report(&codes, &country_fertility, &built),
+            progression::report(&country_progression),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))

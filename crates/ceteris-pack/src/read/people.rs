@@ -249,8 +249,9 @@ fn cohort_level(edu: &str, age: i64) -> Option<usize> {
 }
 
 /// WIC reconstruction CSV: persons in `year` by sex, band and cohort education, by ISO code
-/// (`m49_to_iso` places the WIC regions). Rows of both sexes or of the total code are skipped;
-/// any other sex or code, or a file without a sex column, is an error.
+/// (`m49_to_iso` places the WIC regions). Sexes are spelled `m` and `f`, as the file has them; rows
+/// of both sexes or of the total code are skipped; any other sex or code, or a file without a sex
+/// column, is an error.
 pub fn read_wic_cohorts(
     path: &Path,
     year: i64,
@@ -274,8 +275,8 @@ pub fn read_wic_cohorts(
             continue;
         }
         let s = match cell(&row, sex).to_ascii_lowercase().as_str() {
-            "male" => 0,
-            "female" => 1,
+            "m" => 0,
+            "f" => 1,
             "both" | "total" => continue,
             other => return Err(format!("{origin}: unknown sex {other}")),
         };
