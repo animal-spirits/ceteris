@@ -834,8 +834,8 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 /// `data/packs/<year>`), on the owner-side `geos` feature; prints the build stats.
 ///
 /// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
-/// the fetch cache; prints the summaries to stderr, then each table's SHA-256 and the build
-/// stats as JSON.
+/// the fetch cache once its files match their pins; prints the summaries to stderr, then each
+/// table's SHA-256 and the build stats as JSON.
 fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let (mut econ_only, mut pack, mut out) = (false, None, None);
     while let Some(a) = args.next() {
@@ -861,7 +861,9 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         None => ceteris_pack::build::default_out(&sources::workspace_root())?,
     };
     let out = out.unwrap_or_else(|| pack.clone());
-    let cache = sources::workspace_root().join(fetch::CACHE_DIR);
+    let root = sources::workspace_root();
+    let cache = fetch::workspace_cache(&root)?;
+    fetch::verify_cached(&fetch::entries(&root)?, &cache)?;
     let report = econ::build::build(&pack, &out, &cache)?;
     let tables = Json::object(
         report
