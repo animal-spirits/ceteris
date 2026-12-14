@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed: the full econ build on the fetched 2000 inputs (RFC 0492, ADR 0741, #949)
+
+- The WIC reconstruction reader takes the file's sex codes `m` and `f`; it stopped on the first
+  row of the real file.
+- Northern Cyprus and Somaliland, which have neither WPP rows nor a sovereign with them, share
+  Cyprus's and Somalia's WPP 2000 rows by pack persons, so their cohorts, mortality and fertility
+  come from those rows; the build stopped on them.
+
 ### Added: the small pack's own border fit and rest of world's consolidated home share (RFC 0490, ADRs 0736, 0737, #1383)
 
 - `ceteris calibrate --epsilon-from FILE --refit-border` keeps the file's epsilon, ln d_0 and

@@ -72,7 +72,8 @@ fn band_weights(structure: &CohortCells, s: usize, a: usize) -> [f64; COHORT_EDU
 /// Persons by sex and band.
 pub type Totals = [[u64; BANDS]; 2];
 
-/// A pack country's WPP 2000 persons, and the sovereign whose WPP rows it shares, if not its own.
+/// A pack country's WPP 2000 persons, and the sovereign or host whose WPP rows it shares, if not
+/// its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wpp {
     pub totals: Totals,
@@ -98,12 +99,14 @@ fn weights_or_even(weights: &[f64], keep: impl Fn(usize) -> bool) -> Vec<f64> {
 
 /// WPP 2000 persons by sex and band for each pack country (`(code, sovereign)`, `parts` its
 /// source economies), rounded per cell (RFC 0487 D1). A country without WPP rows shares its
-/// sovereign's: the countries on one set of rows split each cell by `people` (the pack's
-/// persons), largest remainder, the rows' own country taking all where none has people. A
-/// country with neither is zero if it has no people, else an error.
+/// sovereign's, else those of the country WPP counts it in (`inside`, (territory, host); RFC
+/// 0492 D1): the countries on one set of rows split each cell by `people` (the pack's persons),
+/// largest remainder, the rows' own country taking all where none has people. A country with
+/// none of these is zero if it has no people, else an error.
 pub fn wpp_totals(
     countries: &[(String, String)],
     parts: impl Fn(&str) -> Vec<String>,
+    inside: &[(&str, &str)],
     wpp: &BTreeMap<String, BySexBand>,
     people: &BTreeMap<String, f64>,
 ) -> Result<BTreeMap<String, Wpp>, String> {
@@ -113,14 +116,16 @@ pub fn wpp_totals(
     let mut missing = Vec::new();
     for (code, sovereign) in countries {
         let own = parts(code);
-        let theirs = parts(sovereign);
+        let host = inside.iter().find(|(t, _)| t == code).map(|(_, h)| *h);
+        let shared = [Some(sovereign.as_str()).filter(|s| s != code), host]
+            .into_iter()
+            .flatten()
+            .map(|via| (via, parts(via)))
+            .find(|(_, ps)| has(ps));
         if has(&own) {
             groups.entry(own).or_default().push((code, None));
-        } else if sovereign != code && has(&theirs) {
-            groups
-                .entry(theirs)
-                .or_default()
-                .push((code, Some(sovereign)));
+        } else if let Some((via, theirs)) = shared {
+            groups.entry(theirs).or_default().push((code, Some(via)));
         } else if people.get(code).copied().unwrap_or(0.0) > 0.0 {
             missing.push(code.clone());
         } else {
@@ -304,7 +309,7 @@ pub fn columns(counts: &[Counts]) -> Result<Vec<(String, ArrayRef)>, String> {
 }
 
 /// One line: persons, the countries that took a donor's structure and those that share their
-/// sovereign's WPP rows.
+/// sovereign's or host's WPP rows.
 pub fn report(by_country: &BTreeMap<String, Country>, wpp: &BTreeMap<String, Wpp>) -> String {
     let total: u64 = by_country
         .values()
@@ -320,7 +325,7 @@ pub fn report(by_country: &BTreeMap<String, Country>, wpp: &BTreeMap<String, Wpp
         .collect();
     format!(
         "cohorts: {total} persons in {} countries; {} by donor structure: {}; {} on their \
-         sovereign's WPP rows: {}",
+         sovereign's or host's WPP rows: {}",
         by_country.len(),
         donors.len(),
         donors.join(", "),
