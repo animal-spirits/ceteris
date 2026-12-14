@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Changed: the CI pack is cut again, with rest of world's consolidated home share and the population tables (RFC 0490, #1383, #588)
+
+- `tests/fixtures/pack-ci` is cut from the 2000 pack's econ tables rebuilt at main 8f627003: the
+  rest of world's home share is now the consolidated ICIO share (`econ_use_by_origin.arrow`), and
+  the fixture carries the new population tables (`econ_cohorts`, `econ_fertility`,
+  `econ_mortality`, `econ_mortality_standard`, `econ_progression`). 32 countries, 25 tables, 9.9 MB of the 25 MB cap.
+- ### BEHAVIOUR: `tests/golden/pack-ci.txt` (table digests) and `tests/golden/pack-ci-state.txt`
+  (the small pack's state hashes at every snapshot, calibrated as `scripts/pack-ci.sh` does) are
+  re-blessed for the new cut.
+- ### BEHAVIOUR: `tests/golden/p1-pack.txt` and `tests/golden/p2-pack.txt` are re-blessed from a
+  full `pack build` of the 2000 pack at main c4564b31 (owner decision, 2026-12-14). Against the
+  2026-10-30 golden, every P1 table digest moves (`cells`, `chokepoints`, `counties`,
+  `countries`, `edges`, `nodes`, `provinces`, `sea_zones`, `web/counties.fill`,
+  `web/provinces.json`, the map tiles) and `web/disputed.fill` and `web/disputed.json` are new;
+  p2-pack.txt moves with them (its econ tables and `gateways.arrow` read P1) and gains
+  `econ_use_by_origin`, `econ_currencies`, `econ_cohorts`, `econ_fertility`, `econ_mortality`,
+  `econ_mortality_standard` and `econ_progression`. The P1 builders changed after that bless
+  without a re-bless (among them the English short names of the states #1150, the disputed areas
+  of 2000 #850, the table lineage in the manifest #871 and the CodeRabbit scan fixes #1174); which
+  change moves which table was not traced. The calibration tables in the pack are unchanged, so
+  p2-pack.txt keeps their digests. The CI pack fixture is still cut from the previous P1 build.
+
 ### Changed: a block with no stable kappa_m names its mode (#1375)
 
 - `block::nominal_limits` adds to "unstable at every gain scale" the block's radius at kappa_m
