@@ -1256,7 +1256,7 @@ reason = "CC BY 4.0 per series; replaces IMF series"
 checked = 2026-10-23
 confidence = "high"
 replaces = "imf-data"
-notes = "Bundle only an allowlist of series whose API metadata carries License_Type CC BY-4.0 and no third-party restriction. P2 people series, all CC BY-4.0 in the API metadata on 2026-10-24: SI.POV.GINI, SP.POP.TOTL, SP.POP.1564.TO.ZS. P2 tariff series, CC BY-4.0 in the API metadata on 2026-10-24 (their source line names WITS, TRAINS and the WTO IDB, but the licence type is the World Bank's): TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS. ADR 0098 series, CC BY-4.0 in the API metadata on 2026-11-01: PA.NUS.FCRF (its source line names the IMF IFS, but the licence type is the World Bank's); NY.GDP.PCAP.PP.CD, the WDI price level with NY.GDP.MKTP.CD and SP.POP.TOTL (ADR 0289; its source line names the ICP). ADR 0100 series, CC BY-4.0 in the API metadata on 2026-11-03: BN.CAB.XOKA.CD, the current accounts of the trade-imbalance transfers (its source line names the IMF Balance of Payments Statistics, but the licence type is the World Bank's). Not yet allowlisted (RFC 0494 D4): the pump prices EP.PMP.SGAS.CD and EP.PMP.DESL.CD, from GIZ International Fuel Prices, join once their API metadata shows License_Type CC BY-4.0 and no third-party restriction; until then `giz-fuel-prices` is the fetch-only route."
+notes = "Bundle only an allowlist of series whose API metadata carries License_Type CC BY-4.0 and no third-party restriction. P2 people series, all CC BY-4.0 in the API metadata on 2026-10-24: SI.POV.GINI, SP.POP.TOTL, SP.POP.1564.TO.ZS. P2 tariff series, CC BY-4.0 in the API metadata on 2026-10-24 (their source line names WITS, TRAINS and the WTO IDB, but the licence type is the World Bank's): TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS. ADR 0098 series, CC BY-4.0 in the API metadata on 2026-11-01: PA.NUS.FCRF (its source line names the IMF IFS, but the licence type is the World Bank's); NY.GDP.PCAP.PP.CD, the WDI price level with NY.GDP.MKTP.CD and SP.POP.TOTL (ADR 0289; its source line names the ICP). ADR 0100 series, CC BY-4.0 in the API metadata on 2026-11-03: BN.CAB.XOKA.CD, the current accounts of the trade-imbalance transfers (its source line names the IMF Balance of Payments Statistics, but the licence type is the World Bank's). RFC 0494 D4 series, CC BY-4.0 in the API metadata on 2026-12-14: EP.PMP.SGAS.CD and EP.PMP.DESL.CD, the pump prices of gasoline and diesel from GIZ International Fuel Prices (their source line names GIZ, but the licence type is the World Bank's: License_URL https://datacatalog.worldbank.org/public-licenses#cc-by, and the metadata has no third-party restriction field). Allowlisted. The current WDI data endpoint no longer serves them (api.worldbank.org answers \"The indicator was not found. It may have been deleted or archived\"); their values are in the WDI Database Archives, source 57, one set per WDI release, whose series metadata carries the same licence: the 2024-07 release (version 202407) has 2000 values for 199 economies for each series. A builder reads them from that source and names the version; `giz-fuel-prices` stays the fetch-only fallback."
 
 [[source]]
 id = "wdi-ppp"
@@ -2806,19 +2806,19 @@ notes = "Take the series from data.who.int, not the Global TB Programme data pag
 id = "wb-returns-education"
 name = "World Bank Comparable Returns to Education"
 provider = "World Bank (Montenegro and Patrinos)"
-version = "Database of 853 surveys, 142 economies, 1970 to 2014 (catalog metadata last updated 2021-11-08)"
+version = "Database of 853 surveys, 142 economies, 1970 to 2014 (Data Catalog dataset 0059847, version 2, metadata last updated 2021-11-08; Comparable Returns to Education Database.xlsx, 293.1 KB)"
 role = "Returns by level, tertiary over the rest, survey nearest 2000: econ_skill_premium (ADR 0521, #949)"
-licence = "LicenseRef-WB-catalog-unread"
-licence_url = "https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets"
-attribution = "Montenegro, C. E. and H. A. Patrinos, Comparable Returns to Education database, World Bank"
-commercial_use = false
+licence = "CC-BY-4.0"
+licence_url = "https://datacatalog.worldbank.org/search/dataset/0059847/comparable-returns-to-education"
+attribution = "Montenegro, C. E. and H. A. Patrinos (2021), A data set of comparable estimates of the private rate of return to schooling in the world, 1970 to 2014, International Journal of Manpower; Comparable Returns to Education, World Bank Data Catalog (dataset 0059847), CC BY 4.0"
+commercial_use = true
 share_alike = false
 use = "primary"
-policy = "fetch"
-reason = "The licence is on the dataset's World Bank Data Catalog page, not readable from the build environment on 2026-12-14; the World Bank dataset terms say catalog datasets carry their own terms. Fetch-only until read. RFC 0494 D3."
+policy = "bundle"
+reason = "The Data Catalog page of dataset 0059847 states \"License: Creative Commons Attribution 4.0\" and \"This dataset is licensed under Creative Commons Attribution 4.0\" (read 2026-12-14); the record's custom licence information, licence reference and exception fields are empty. RFC 0494 D3: a CC BY 4.0 statement on the catalog page moves the entry to bundle."
 checked = 2026-12-14
-confidence = "low"
-notes = "ADR 0521 calls it CC BY 4.0; that reading is unverified. The working paper WPS7020 is CC BY 3.0 IGO, which covers the paper, not the data. Reading a CC BY 4.0 statement on the catalog page moves this entry to policy bundle, confidence high, commercial_use true; any other licence reopens RFC 0494 D3."
+confidence = "high"
+notes = "Read 2026-12-14 on the Mac: the catalog page and its embedded record give license_id Creative Commons Attribution 4.0, custom_license_information null, license_reference null, exception null, and the CreativeWork licence url https://datacatalog.worldbank.org/public-licenses?fragment=cc. The data file is https://datacatalogfiles.worldbank.org/ddh-published/0059847/2/DR0083929/Comparable%20Returns%20to%20Education%20Database.xlsx. The working paper WPS7020 (CC BY 3.0 IGO) covers the paper; the catalog licence covers the data. No fetch.toml pin yet: the builder adds it."
 
 [[source]]
 id = "giz-fuel-prices"
@@ -2836,4 +2836,4 @@ policy = "fetch"
 reason = "Verdict: user-fetch only; excluded from the paid build. The copyright notice of the 2010/11 report, read through a summarising fetch and not verbatim, allows reproduction for educational or non-profit purposes and prohibits resale and commercial use; mirrors state CC BY or CC BY-SA, so the reading is non-commercial unless GIZ confirms otherwise (read 2026-12-14). The paid build takes the same series through WDI (RFC 0494 D4)."
 checked = 2026-12-14
 confidence = "medium"
-notes = "The only fuel-price source that reaches 2000. The IEA subsidies database (CC BY 4.0) starts in 2010, the IMF data need IMF permission for commercial reuse, and the OECD inventory starts about 2005 and is not per litre. GIZ takes the US retail price as the minimum benchmark for a non-subsidised road transport policy."
+notes = "The only fuel-price source that reaches 2000. The IEA subsidies database (CC BY 4.0) starts in 2010, the IMF data need IMF permission for commercial reuse, and the OECD inventory starts about 2005 and is not per litre. GIZ takes the US retail price as the minimum benchmark for a non-subsidised road transport policy. The WDI route is allowlisted since 2026-12-14 (see the wdi entry: EP.PMP.SGAS.CD and EP.PMP.DESL.CD carry License_Type CC BY-4.0 in the API metadata; their data are in the WDI Database Archives, source 57)."
