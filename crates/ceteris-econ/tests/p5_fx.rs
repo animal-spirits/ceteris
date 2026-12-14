@@ -95,6 +95,47 @@ fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
     assert!(path(0.024, 6).iter().all(|&e| e == 1.0));
 }
 
+/// The financier of currency `c` is short `share` of the currency's annual base output Y_c(0),
+/// so Gamma_c Q_c = -`share` at P184 = 1 and e_c = 1.
+fn short(w: &mut EconWorld, c: usize, share: f64) {
+    let cur = w.currencies.as_ref().expect("on");
+    let y = 1.0 / cur.fx.as_ref().expect("fx").gamma[c];
+    let unit = (1.0 / ceteris_econ::world::to_numeraire_wide(1)).round();
+    sell(w, c, -((share * y * unit).round() as i64));
+}
+
+#[test]
+fn a_surplus_position_inside_the_pole_appreciates_and_stays_positive() {
+    let mut w = world(1.0);
+    short(&mut w, 2, 0.5);
+    fx::step(&mut w);
+    let e = e(&w)[2];
+    assert!((e - 2.0).abs() < 1e-6, "{e}");
+}
+
+/// The rule's pole (#1188): a surplus currency whose financier is short its annual base output
+/// or more has no positive rate, and the step says so instead of posting a negative one.
+#[test]
+#[should_panic(expected = "at or past the pole of the rate rule")]
+fn a_surplus_position_past_the_pole_is_refused() {
+    let mut w = world(1.0);
+    short(&mut w, 2, 1.5);
+    fx::step(&mut w);
+}
+
+/// Held at 40% of annual base output, a short position revalued at each new rate carries the
+/// rate to the pole in a few months with no further trade: the rule's own valuation loop
+/// diverges past Gamma_c Q_c of about -0.38.
+#[test]
+#[should_panic(expected = "at or past the pole of the rate rule")]
+fn a_held_surplus_position_runs_to_the_pole_by_its_own_revaluation() {
+    let mut w = world(1.0);
+    short(&mut w, 2, 0.4);
+    for _ in 0..24 {
+        fx::step(&mut w);
+    }
+}
+
 #[test]
 fn a_deficit_depreciates_and_a_surplus_appreciates() {
     let mut w = world(1.0);

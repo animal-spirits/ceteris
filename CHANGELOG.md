@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed: the exchange-rate rule refuses a position at or past its pole (#1188)
+
+- `fx::step` stops with the currency, Gamma_c Q_c, m_c and e_c when the ADR 0622 rule gives a
+  rate that is not finite and positive (Gamma_c Q_c at or below -(1 + i*)). Before, the negative
+  rate went on and the run stopped later in the sourcing kernel on `active market N has price
+  -x`, the origin's positive price times that rate. No run that completed changes.
+
 ### Fixed: the full econ build on the fetched 2000 inputs (RFC 0493, ADR 0742, #949)
 
 - The WIC reconstruction reader takes the file's sex codes `m` and `f`; it stopped on the first

@@ -150,7 +150,21 @@ pub fn step(w: &mut EconWorld) {
         } else {
             let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c])) * cur.e[c];
             let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
-            rate(cur.m[c], i_star, i_c, fx.gamma[c], q)
+            let e = rate(cur.m[c], i_star, i_c, fx.gamma[c], q);
+            // the rule has a pole at Gamma_c Q_c = -(1 + i*): at or past it the rate is infinite
+            // or negative, and every price of the currency's origins would enter the kernel
+            // with that sign (#1188)
+            assert!(
+                e.is_finite() && e > 0.0,
+                "currency {c} has rate {e}: its financier's position is at or past the pole of \
+                 the rate rule, Gamma_c Q_c = {} against -(1 + i*) = {} (m_c {}, e_c {} last \
+                 tick, i_c {i_c})",
+                fx.gamma[c] * q,
+                -(1.0 + i_star),
+                cur.m[c],
+                cur.e[c],
+            );
+            e
         };
         cur.m[c] = anchor(cur.m[c], e, fx.decay);
         cur.e[c] = e;
