@@ -3582,6 +3582,6 @@ topic = "[econ_fertility marks its estimates in Boolean columns tfr_estimated (t
 sections = "6.2"
 
 [[entry]]
-rows = "0741"
-topic = "[A pack country without its own or its sovereign's WPP 2000 rows shares those of the country WPP counts it in (CYN in CYP, SOL in SOM; econ::icio::INSIDE) by pack persons, as ADR 0728 shares a sovereign's](../rfcs/0492-wpp-rows-of-territories-inside-another-country.md)"
+rows = "0742"
+topic = "[A pack country without its own or its sovereign's WPP 2000 rows shares those of the country WPP counts it in (CYN in CYP, SOL in SOM; econ::icio::INSIDE) by pack persons, as ADR 0728 shares a sovereign's](../rfcs/0493-wpp-rows-of-territories-inside-another-country.md)"
 sections = "6.1, 6.3"

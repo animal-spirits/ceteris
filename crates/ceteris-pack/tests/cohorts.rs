@@ -1,5 +1,5 @@
 //! The 2000 cohort counts (RFC 0483 D2, ADR 0717; RFC 0484, ADRs 0722 and 0724; RFC 0487;
-//! RFC 0492).
+//! RFC 0493).
 
 mod common;
 
@@ -120,7 +120,7 @@ fn a_country_without_its_or_its_sovereigns_rows_shares_its_hosts() {
 
 /// Data test: on the fetched reconstruction and WPP rows, both sexes are read and every country
 /// of the built pack with people has WPP persons (the build stopped on CYN and SOL before RFC
-/// 0492). Skips without the cache or a pack with econ tables.
+/// 0493). Skips without the cache or a pack with econ tables.
 #[test]
 fn the_real_inputs_cover_every_pack_country() {
     let (Some(wic), Some(population), Some(admin0), Some(countries), Some(provinces), Some(econ)) = (
