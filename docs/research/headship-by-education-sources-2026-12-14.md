@@ -26,9 +26,11 @@ ratios scale the table 50 rates?
    for any marketing or commercial venture". Aggregates are not addressed. STATcompiler's standard
    household tables give the head's sex, not age or education; its licence is unverified (a
    data.gov catalogue record says CC BY 4.0, not DHS's own page).
-3. **Eurostat EU-LFS `lfst_hhinded`** (read: ec.europa.eu/eurostat/help/copyright-notice, "licensed
-   under the Creative Commons Attribution 4.0 International licence", except data for countries
-   outside the EU, EFTA and candidates, which "may not be reused for commercial purposes"). It
+3. **Eurostat EU-LFS `lfst_hhinded`** (read: ec.europa.eu/eurostat/help/copyright-notice; CC BY 4.0
+   there covers editorial content only, while "Reuse of statistical data ... for commercial or
+   non-commercial purposes is authorised provided the source is acknowledged" under the
+   Commission's reuse decision of 12 December 2011; data for countries other than the EU, EFTA and
+   candidates "may not be reused for commercial purposes", which takes in the table's UK rows). It
    counts persons by household type and education (ISCED 0-2, 3-4, 5-8) in about 34 European
    countries from about 2006, with coarse ages (18-24, 25-49, 55-64, 65+). It has no head or
    reference-person dimension, so a headship rate would need an assumption (a single adult heads
@@ -51,7 +53,7 @@ ratios scale the table 50 rates?
 ## Conclusion
 
 No open source gives headship by education for the world. The two sources that identify the head
-by education bar redistribution and commercial use; the one open source does not identify the
+by education bar redistribution and commercial use; the one reusable source does not identify the
 head and covers Europe only, so a gradient from it would make education matter in Europe because
 of data availability, not behaviour. The flat index stays, as ADR 0721 marks it, and #1405 stays
 open as the shortcut's tracker. It is unblocked by either a new open source or written permission
