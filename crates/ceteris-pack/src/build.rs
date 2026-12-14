@@ -232,7 +232,7 @@ mod full {
     use crate::geo::transport::{self, Mode, NodeKind, Transport};
     use crate::geo::{counties, disputed, resources, sphere};
     use crate::json::Json;
-    use crate::manifest::{lineage, manifest};
+    use crate::manifest::{econ_sources, lineage, manifest};
     use crate::numeric::round;
     use crate::read::natural_earth::{ADMIN0, ADMIN1};
     use crate::sources::{CONFIG_DIR, read_table, workspace_root};
@@ -765,9 +765,7 @@ mod full {
         let stats = stats(&w, &written, &report)?;
         let config_text = std::fs::read_to_string(&config_path)
             .map_err(|e| format!("{}: {e}", config_path.display()))?;
-        let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
-        used.insert(econ::currencies::SOURCE.to_owned());
-        let lineage = lineage(pack.tables.keys(), &used)?;
+        let lineage = lineage(pack.tables.keys(), &econ_sources(&entries))?;
         let text = manifest(
             &config_text,
             &entries,

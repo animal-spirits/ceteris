@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Fixed: an in-place `pack build --econ-only` rewrites the pack's manifest (#1410)
+
+- Built in place (no `--out`), the econ-only build now writes the new econ table digests, the
+  current fetched files, the lineage and the econ stats into `manifest.json`; the configuration,
+  the other tables and the other stats stay as the full build wrote them. Before, the manifest kept
+  the earlier build's, so `pack subset` could publish lineage without a newly read source.
+- ### BEHAVIOUR: the pack hash (RFC 0383) of a pack whose econ tables were rebuilt in place now
+  names the rebuilt tables, so a scenario pinned to the pack before such a rebuild is refused
+  (ADR 0440) as it should have been.
+- An `--out` directory that already holds another pack's `manifest.json` is refused, and a pack
+  whose manifest has another pack format is refused before its manifest is touched.
+
 ### Fixed: the pack build checks every cached source against its pin before it reads (#1379)
 
 - `pack build` and `pack build --econ-only` hash every cached file that `fetch.toml` and the

@@ -12,7 +12,7 @@ ceteris pack check-sources --profile research        # licence check of what the
 ```
 
 The full build needs GEOS 3.15 and tippecanoe installed. `pack build --econ-only` rebuilds only
-the economic tables of an existing pack. `pack check-sources --profile release` checks the
+the economic tables of an existing pack, and in place updates its `manifest.json` to match. `pack check-sources --profile release` checks the
 sources a redistributable pack may hold (RFC 0333).
 
 Calibration writes its tables beside the pack, never into it:
