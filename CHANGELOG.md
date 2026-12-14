@@ -19,6 +19,8 @@
   change is refused.
 - A closed financier position is at parity even where Y_c is so small that Gamma_c is past f64;
   before, it stopped the run with a NaN rate (#1420).
+- A rate and an expectation both at the subnormal floor leave a positive expectation; before, the
+  mean could round to zero and stop the run on the next tick (#1422).
 
 ### Fixed: an in-place `pack build --econ-only` rewrites the pack's manifest (#1410)
 

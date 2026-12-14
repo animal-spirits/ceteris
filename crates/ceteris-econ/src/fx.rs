@@ -66,9 +66,15 @@ pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
 }
 
 /// The anchoring expectation after observing rate `e`: a weighted mean of the two, so a
-/// positive rate leaves a positive expectation at every `decay` in (0, 1].
+/// positive rate leaves a positive expectation at every `decay` in (0, 1]. Where both terms
+/// round to zero (both at the subnormal floor) the smaller of the two stands in: still in the
+/// interval the mean lies in, and positive.
 pub fn anchor(m: f64, e: f64, decay: f64) -> f64 {
-    (1.0 - decay) * m + decay * e
+    let a = (1.0 - decay) * m + decay * e;
+    if a == 0.0 && m > 0.0 && e > 0.0 {
+        return m.min(e);
+    }
+    a
 }
 
 /// The most `i64` transfers a peg's [`trade`] makes for one balance: far past any position a run
@@ -270,6 +276,15 @@ mod tests {
         assert!(e > 0.0);
         assert_eq!(anchor(1.0, e, 1.0), e);
         assert!(anchor(1.0, e, 0.5) > 0.0);
+    }
+
+    #[test]
+    fn positive_subnormals_leave_a_positive_expectation() {
+        // each half of the smallest subnormal rounds to zero (#1422)
+        let tiny = f64::from_bits(1);
+        assert_eq!(anchor(tiny, tiny, 0.5), tiny);
+        assert_eq!(anchor(tiny, f64::from_bits(3), 0.5), f64::from_bits(2));
+        assert_eq!(anchor(0.0, 0.0, 0.5), 0.0);
     }
 
     #[test]
