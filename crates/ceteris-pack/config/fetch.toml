@@ -392,11 +392,13 @@ sha256 = "a04d7d1486a5eb2832cc812d599448f0a71e8ac9e1e7e6fa4066673d6a2487cd"
 bytes = 29948947
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
 
-# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719). Unpinned until
-# `ceteris pack fetch --record` on the owner host.
+# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719). Pinned from
+# `ceteris pack fetch --record` on the owner host, 2026-12-14.
 [[file]]
 source = "un-wpp"
 name = "WPP2024_Demographic_Indicators_Medium.csv.gz"
+sha256 = "286ac36bb1415e2e1ade03acfef0a29f0e4c087e2f78e38c48f50c5df89082bc"
+bytes = 16557272
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Demographic_Indicators_Medium.csv.gz"
 
 # GDP per person where WDI has none: Cook Islands from ADB, North Korea from the Maddison Project (2011 international dollars).
