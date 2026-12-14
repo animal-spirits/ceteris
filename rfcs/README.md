@@ -479,6 +479,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0493 | [WPP rows of pack territories that WPP counts inside another country](0493-wpp-rows-of-territories-inside-another-country.md) | accepted | ADR 0742 |
 | 0494 | [Sources for HIV, TB, the skill premium and fuel wedges in 2000](0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md) | accepted | ADR 0743, ADR 0744, ADR 0745, ADR 0746 |
 | 0495 | [The storage expectation under the money-anchored rule](0495-storage-expectation-under-the-anchored-rule.md) | accepted | ADR 0747 |
+| 0496 | [The exchange-rate rule is positive at every financier position](0496-fx-rate-rule-domain.md) | accepted | ADR 0748, ADR 0749, ADR 0750, ADR 0751 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
