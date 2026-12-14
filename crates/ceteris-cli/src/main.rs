@@ -875,14 +875,18 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let cache = fetch::workspace_cache(&root)?;
     let entries = fetch::entries(&root)?;
     fetch::verify_cached(&entries, &cache)?;
+    // checked before a table is rewritten, written after
+    let manifest = in_place
+        .then(|| ceteris_pack::manifest::EconRefresh::read(&pack, &entries))
+        .transpose()?;
     let report = econ::build::build(&pack, &out, &cache)?;
-    if in_place {
+    if let Some(manifest) = manifest {
         let econ = report
             .tables
             .iter()
             .map(|(name, d)| (name.clone(), ceteris_pack::table::hex(d)))
             .collect();
-        ceteris_pack::manifest::refresh_econ(&pack, &entries, &econ, report.stats.json())?;
+        manifest.write(&entries, &econ, report.stats.json())?;
     }
     let tables = Json::object(
         report

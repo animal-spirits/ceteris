@@ -27,8 +27,14 @@
 - ### BEHAVIOUR: the pack hash (RFC 0383) of a pack whose econ tables were rebuilt in place now
   names the rebuilt tables, so a scenario pinned to the pack before such a rebuild is refused
   (ADR 0440) as it should have been.
-- An `--out` directory that already holds another pack's `manifest.json` is refused, and a pack
-  whose manifest has another pack format is refused before its manifest is touched.
+- An `--out` directory that already holds another pack's `manifest.json` is refused. The pack's
+  manifest is read and checked before any table is rewritten: another pack format, or a world
+  source (`natural-earth`, `geoboundaries` and the rest the world tables read) recorded with other
+  files than the cache pins, stops the build and asks for a full rebuild. The new manifest is
+  written to a freshly created `manifest.json.part`, never through a file or link already there.
+- The preflight also refuses a manifest whose configuration has no `year`, a source record without
+  a string `source`, `name` or `sha256`, and a `manifest.json.part` left by an earlier build; a
+  staged manifest the build created and could not move into place is removed (#1416).
 
 ### Fixed: the pack build checks every cached source against its pin before it reads (#1379)
 
