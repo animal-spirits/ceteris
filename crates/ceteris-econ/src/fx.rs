@@ -5,8 +5,9 @@
 //! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c(t)), with e_c numeraire per unit of c,
 //! Q_c = q_c e_c(0) the financier's balance at base parity (e_c(0) = 1, so its amount of c in
 //! the units Y_c(0) is measured in), m_c the anchoring expectation. The financier's log excess
-//! return on holding c, ln((1 + i_c) m_c / e_c) - ln(1 + i*), equals Gamma_c Q_c (RFC 0496; to
-//! first order in Gamma_c Q_c the rule of ADR 0622). The rate is positive at every position and
+//! return on holding c, ln((1 + i_c) m_c / e_c) - ln(1 + i*), equals Gamma_c Q_c (RFC 0496). ADR
+//! 0622's rule has the excess return ln(1 + Gamma_c q_c e_c(t-1) / (1 + i*)), so the two agree to
+//! first order in Gamma_c Q_c only where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every position and
 //! does not read its own last value. Rates are monthly: the policy rates of system 230 are
 //! annual and enter divided by 12; without monetary policy they are 0.
 
@@ -18,14 +19,21 @@ use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
 
 /// The rate that clears the financier's position `q` (its balance at base parity) given the
 /// expectation `expected` of next month's rate: positive for every finite `q`, and
-/// `expected (1 + i_c) / (1 + i_star)` exactly where `gamma_c * q` is zero.
+/// `expected (1 + i_c) / (1 + i_star)` exactly where `gamma_c * q` is zero. Where the premium
+/// factor alone over- or underflows but the rate fits f64, the rate is taken in logs.
 pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
-    expected * (1.0 + i_c) / (1.0 + i_star) * libm::exp(-gamma_c * q)
+    let parity = expected * (1.0 + i_c) / (1.0 + i_star);
+    let e = parity * libm::exp(-gamma_c * q);
+    if (e.is_finite() && e > 0.0) || !(parity.is_finite() && parity > 0.0) {
+        return e;
+    }
+    libm::exp(libm::log(parity) - gamma_c * q)
 }
 
-/// The anchoring expectation after observing rate `e`.
+/// The anchoring expectation after observing rate `e`: a weighted mean of the two, so a
+/// positive rate leaves a positive expectation at every `decay` in (0, 1].
 pub fn anchor(m: f64, e: f64, decay: f64) -> f64 {
-    m + decay * (e - m)
+    (1.0 - decay) * m + decay * e
 }
 
 /// The most `i64` transfers a peg's [`trade`] makes for one balance: far past any position a run
@@ -158,8 +166,8 @@ pub fn step(w: &mut EconWorld) {
             let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
             let e = rate(cur.m[c], i_star, i_c, fx.gamma[c], q);
             // the rule is positive at every position; what is left to refuse is a rate outside
-            // f64: |Gamma_c Q_c| in the hundreds (exp over- or underflows near 709 and -745),
-            // or an expectation that a long-held premium has carried out of range (#1188)
+            // f64: a premium that carries the rate itself past about 1e308 or below about
+            // 5e-324 (#1188)
             assert!(
                 e.is_finite() && e > 0.0,
                 "currency {c} has rate {e}, outside the f64 range of the rate rule: Gamma_c Q_c \
@@ -178,6 +186,37 @@ pub fn step(w: &mut EconWorld) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_premium_past_the_range_of_exp_still_gives_a_rate_that_fits() {
+        // exp(-750) underflows to zero, the rate 1e100 exp(-750) is about 1.9e-226 (#1404 review)
+        let e = rate(1e100, 0.0, 0.0, 1.0, 750.0);
+        let want = libm::exp(libm::log(1e100) - 750.0);
+        assert!(
+            e > 0.0 && (e - want).abs() <= 1e-12 * want,
+            "{e} against {want}"
+        );
+        // and the other way: exp(750) overflows, 1e-100 exp(750) is about 5.3e225
+        let e = rate(1e-100, 0.0, 0.0, 1.0, -750.0);
+        let want = libm::exp(libm::log(1e-100) + 750.0);
+        assert!(
+            e.is_finite() && (e - want).abs() <= 1e-12 * want,
+            "{e} against {want}"
+        );
+        // a rate truly outside f64 is still not finite and positive, for `step` to refuse
+        assert_eq!(rate(1.0, 0.0, 0.0, 1.0, 800.0), 0.0);
+        // the plain product is kept where it fits
+        assert_eq!(rate(2.0, 0.01, 0.02, 0.0, 5.0), 2.0 * 1.02 / 1.01);
+    }
+
+    #[test]
+    fn a_positive_rate_leaves_a_positive_expectation_at_full_decay() {
+        // m + decay (e - m) cancels to zero here (#1404 review)
+        let e = rate(1.0, 0.0, 0.0, 1.0, 50.0);
+        assert!(e > 0.0);
+        assert_eq!(anchor(1.0, e, 1.0), e);
+        assert!(anchor(1.0, e, 0.5) > 0.0);
+    }
 
     #[test]
     fn a_value_past_the_transfer_budget_is_none() {

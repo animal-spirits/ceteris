@@ -35,12 +35,13 @@ Options:
   for a reachable state.
 - D. The premium on the log return: `ln((1 + i_c) m_c / e_c) - ln(1 + i*) = Gamma_c Q_c`, so
   `e_c = m_c (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c)`. Positive at every position, no parameter,
-  equal to ADR 0622 to first order in Gamma_c Q_c (difference half its square: 1.105 against
-  1.111 at -0.1), exact parity at Gamma = 0, and the same rule read from either currency. It is
+  equal to ADR 0622 to first order in Gamma_c Q_c where i* = 0 and e_c(t-1) = e_c(0) (difference
+  half its square: 1.105 against 1.111 at -0.1; erratum, #1404 review: elsewhere ADR 0622's
+  premium is smaller by the factor e_c(t-1) / (1 + i*)), exact parity at Gamma = 0, and the same rule read from either currency. It is
   the mean-variance form (Itskhoki and Mukhin 2021, Lemma 1; Gabaix and Maggiori's equation 11).
 
 Recommendation: D, because it is the only option with a positive rate at every position and no
-new parameter, and it changes nothing at first order.
+new parameter, and at zero rates and base parity it changes nothing at first order.
 
 Decision: D, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-14.
 Row: ADR 0748
