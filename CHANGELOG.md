@@ -8,6 +8,15 @@
   0, with g_s 0 and with kappa_b 0. The storage expectation under the money-anchored rule is
   unchanged (the cell's whole step, RFC 0495) and is now held by two tests. No hash moves.
 
+### Fixed: the exchange-rate rule's range at extreme positions (#1188, #1404 review)
+
+- `fx::rate` takes the rate in logs where the premium factor exp(-Gamma_c Q_c) alone over- or
+  underflows but the rate fits f64; elsewhere the product is unchanged.
+- `fx::anchor` is the weighted mean (1 - decay) m + decay e, so a positive rate leaves a positive
+  expectation; m + decay (e - m) could cancel to zero at decay near 1. The two forms differ in
+  the last bits, so runs with `section.fx` on may move in the last digits; no golden runs it.
+- `POLICY_SHOCK_SEEDS` refuses a repeated seed, which would count one draw as two members.
+
 ### BEHAVIOUR: the exchange-rate rule is positive at every position (RFC 0496, #1188)
 
 - System 231 sets `e_c = m_c (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c)` with Q_c the financier's
@@ -15,7 +24,8 @@
   The old form had a pole at Gamma_c Q_c = -(1 + i*) and revalued the position at each new rate,
   which carried a held short position to the pole: member seed 5 of the full-pack policy-shock
   gate run stopped there at tick 58 with a rate of -5.79 (main 939ad4d).
-- The two rules agree to first order in Gamma_c Q_c at base parity. Runs with `section.fx` on
+- The two rules agree to first order in Gamma_c Q_c only where i* = 0 and the last rate is at base
+  parity; elsewhere ADR 0622's premium was smaller by the factor e_c(t-1) / (1 + i*). Runs with `section.fx` on
   move: on the fixture under the x10 border shock the largest change of a rate is 3.3% over the
   first year and 65% at tick 600 (the deficit currency, 0.085 against 0.243); with the transfer
   and foreign-owner flows of `p5_bop.rs`, 2.5% over 600 ticks. The rule is off by default, so no

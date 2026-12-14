@@ -67,6 +67,14 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
             .collect(),
         Err(_) => (0..k).collect(),
     };
+    // a repeated seed is the same draw: counted twice it would be two members and two bootstrap
+    // observations (#1404 review)
+    let distinct: std::collections::BTreeSet<u64> = seeds.iter().copied().collect();
+    assert_eq!(
+        distinct.len(),
+        seeds.len(),
+        "POLICY_SHOCK_SEEDS repeats a seed: {seeds:?}"
+    );
     let k = seeds.len();
     let t = Instant::now();
     let r = policy_shock::measure(&inputs, &base, &register_priors(), country, &seeds).unwrap();
