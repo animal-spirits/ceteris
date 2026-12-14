@@ -96,7 +96,7 @@ fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
 }
 
 /// The financier of currency `c` is short `share` of the currency's annual base output Y_c(0),
-/// so Gamma_c Q_c = -`share` at P184 = 1 and e_c = 1.
+/// so Gamma_c Q_c = -`share` at P184 = 1.
 fn short(w: &mut EconWorld, c: usize, share: f64) {
     let cur = w.currencies.as_ref().expect("on");
     let y = 1.0 / cur.fx.as_ref().expect("fx").gamma[c];
@@ -104,36 +104,136 @@ fn short(w: &mut EconWorld, c: usize, share: f64) {
     sell(w, c, -((share * y * unit).round() as i64));
 }
 
+fn close(got: f64, want: f64) -> bool {
+    (got - want).abs() <= 1e-9 * want.abs()
+}
+
 #[test]
-fn a_surplus_position_inside_the_pole_appreciates_and_stays_positive() {
+fn a_surplus_position_appreciates_by_its_log_premium() {
     let mut w = world(1.0);
     short(&mut w, 2, 0.5);
     fx::step(&mut w);
     let e = e(&w)[2];
-    assert!((e - 2.0).abs() < 1e-6, "{e}");
+    assert!(close(e, libm::exp(0.5)), "{e}");
 }
 
-/// The rule's pole (#1188): a surplus currency whose financier is short its annual base output
-/// or more has no positive rate, and the step says so instead of posting a negative one.
+/// RFC 0496 D1: to first order in Gamma_c Q_c the rule is ADR 0622's, m / (1 + Gamma_c Q_c) at
+/// zero policy rates; the two differ by about half the square of the position.
 #[test]
-#[should_panic(expected = "at or past the pole of the rate rule")]
-fn a_surplus_position_past_the_pole_is_refused() {
+fn near_a_zero_position_the_rule_is_adr_0622s_to_first_order() {
+    for x in [-0.02, -0.005, 0.005, 0.02] {
+        let mut w = world(1.0);
+        short(&mut w, 2, -x);
+        fx::step(&mut w);
+        let (new, old) = (e(&w)[2], 1.0 / (1.0 + x));
+        assert!(
+            (new - old).abs() <= 0.55 * x * x,
+            "{x}: {new} against {old}"
+        );
+        assert!(
+            (new - old).abs() >= 0.45 * x * x,
+            "{x}: {new} against {old}"
+        );
+    }
+}
+
+/// The position ADR 0622's rule had no positive rate for (#1188): short its annual base output
+/// or more, at or past that rule's pole.
+#[test]
+fn a_surplus_position_past_the_old_pole_has_a_positive_rate() {
+    for share in [1.0, 1.5, 5.0, 50.0, 600.0] {
+        let mut w = world(1.0);
+        short(&mut w, 2, share);
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(e.is_finite() && close(e, libm::exp(share)), "{share}: {e}");
+    }
+    // and a deficit of any size keeps it above zero
+    for share in [1.0, 50.0, 600.0] {
+        let mut w = world(1.0);
+        short(&mut w, 2, -share);
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(e > 0.0 && close(e, libm::exp(-share)), "{share}: {e}");
+    }
+}
+
+/// What is left to refuse is a rate f64 cannot hold: a position of some 700 years of base
+/// output or more.
+#[test]
+#[should_panic(expected = "outside the f64 range of the rate rule")]
+fn a_rate_outside_f64_is_refused() {
     let mut w = world(1.0);
-    short(&mut w, 2, 1.5);
+    short(&mut w, 2, 800.0);
     fx::step(&mut w);
 }
 
-/// Held at 40% of annual base output, a short position revalued at each new rate carries the
-/// rate to the pole in a few months with no further trade: the rule's own valuation loop
-/// diverges past Gamma_c Q_c of about -0.38.
+/// The state the full pack reached in member seed 5 of the policy-shock gate run (#1188,
+/// main 939ad4d): currency 84 with e 5.976 and m 1.587 and a short position that ADR 0622's
+/// rule valued at Gamma_c Q_c = -1.396, past its pole at -1.1218 (the numeraire's rate at
+/// 0.1218 a month, as there), and priced at -5.79. The position is 1.396 / 5.976 = 0.2336 of
+/// annual base output: the rate is positive and is the expectation times the premium.
 #[test]
-#[should_panic(expected = "at or past the pole of the rate rule")]
-fn a_held_surplus_position_runs_to_the_pole_by_its_own_revaluation() {
+fn the_full_packs_position_past_the_old_pole_has_a_positive_rate() {
+    let (e_last, m_last, gq_old) = (5.976_266_626_026_367_5, 1.587_233_607_273_316_2, 1.396);
+    let mut w = with_rates(world(1.0), [0.0, 0.0, 12.0 * 0.121_849_730_113_062_8, 0.0]);
+    short(&mut w, 2, gq_old / e_last);
+    let cur = w.currencies.as_mut().expect("on");
+    (cur.e[2], cur.m[2]) = (e_last, m_last);
+    // ADR 0622's rule on this state
+    let old = fx::rate(m_last, 0.0, 0.0, 1.0, 0.0) / (1.0 + 0.121_849_730_113_062_8 - gq_old);
+    assert!(old < 0.0, "{old}");
+    fx::step(&mut w);
+    let e = e(&w)[2];
+    let want = m_last / 1.121_849_730_113_062_8 * libm::exp(gq_old / e_last);
+    assert!(e > 0.0 && close(e, want), "{e} against {want}");
+}
+
+/// RFC 0496 D2: the position enters at base parity, so the rate does not read its own last
+/// value.
+#[test]
+fn the_rate_does_not_read_its_own_last_value() {
+    let run = |e_last: f64| {
+        let mut w = world(1.0);
+        short(&mut w, 2, 0.3);
+        w.currencies.as_mut().expect("on").e[2] = e_last;
+        fx::step(&mut w);
+        e(&w)[2]
+    };
+    assert_eq!(run(1.0), run(6.0));
+}
+
+/// A position held at 40% of annual base output carried ADR 0622's rule to its pole in three
+/// months with no further trade, the rate feeding its own premium. Held now, the premium is a
+/// fixed point: each month the rate stands at the same multiple exp(0.4) of its expectation,
+/// so it rises at a constant rate, (1 - 2^(-1/12)) (exp(0.4) - 1) a month, and stays finite
+/// over a 1,500-month run. (No rule that charges a held position a premium has a fixed rate
+/// under ADR 0405's expectation at equal policy rates: the expectation follows the rate.)
+#[test]
+fn a_held_surplus_position_has_a_fixed_premium_and_a_finite_rate() {
     let mut w = world(1.0);
     short(&mut w, 2, 0.4);
-    for _ in 0..24 {
+    let growth = 1.0 + (1.0 - libm::exp2(-1.0 / 12.0)) * (libm::exp(0.4) - 1.0);
+    let mut last = 1.0;
+    for t in 0..1500 {
+        let m = w.currencies.as_ref().expect("on").m[2];
         fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(
+            e.is_finite() && close(e / m, libm::exp(0.4)),
+            "{t}: {e} on {m}"
+        );
+        if t > 0 {
+            assert!(close(e / last, growth), "{t}: {}", e / last);
+        }
+        last = e;
     }
+    // back at a zero position the rate stops where it is
+    short(&mut w, 2, -0.4);
+    let cur = w.currencies.as_mut().expect("on");
+    cur.m[2] = cur.e[2];
+    fx::step(&mut w);
+    assert_eq!(e(&w)[2], last);
 }
 
 #[test]

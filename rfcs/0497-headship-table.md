@@ -1,10 +1,10 @@
-# RFC XXXX. Reading the Demographic Yearbook table into `econ_headship`
+# RFC 0497. Reading the Demographic Yearbook table into `econ_headship`
 
-Status: draft
+Status: accepted
 Date: 2026-12-14
 Design sections: 6.1, 8.7, 16; specs/pop/SPEC.md State components and Pack tables; ADRs 0716, 0721, 0741
 Release: 1.0, P4 (#949 table 5, for #729)
-Research: [Reading UN Demographic Yearbook table 50 into headship rates by five-year band](../docs/research/DRAFT-headship-table-2026-12-14.md)
+Research: [Reading UN Demographic Yearbook table 50 into headship rates by five-year band](../docs/research/headship-table-2026-12-14.md)
 
 ## Summary
 
@@ -41,7 +41,7 @@ country's measurement with its neighbours'. A's known error, one rate across a t
 is counted in the log.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-14.
-Row: ADR XXXX
+Row: ADR 0752
 
 ### D2. What are the households of an age group, and where do unknown ages go?
 
@@ -59,7 +59,7 @@ household count; B lowers every rate by the unknown share; C would also spread h
 and any group the cover left out, which are not unknown ages.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-14.
-Row: ADR XXXX
+Row: ADR 0753
 
 ### D3. Which record is a country's when the window holds several?
 
@@ -79,7 +79,7 @@ record with only "Total" sex cannot give rates by sex without importing another 
 ratio of heads.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-14.
-Row: ADR XXXX
+Row: ADR 0754
 
 ### D4. What are the fallback groups, and how do merged and hosted countries get rates?
 
@@ -103,7 +103,7 @@ step to every record covers a region with none. B would amend ADR 0721 and rest 
 rates on one donor's census where A pools several.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-14.
-Row: ADR XXXX
+Row: ADR 0755
 
 ### D5. How are the table's country names placed?
 
@@ -122,7 +122,7 @@ Recommendation: A. The table has no codes; a wrong match gives a country another
 without a trace, and a silent drop turns a spelling difference into a fallback row.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-14.
-Row: ADR XXXX
+Row: ADR 0756
 
 ## Spec changes
 

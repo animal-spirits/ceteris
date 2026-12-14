@@ -95,7 +95,7 @@ pack with no M49 table?
 
 ## Recommendation
 
-RFC DRAFT-headship-table, D1 to D5: finest disjoint cover and a constant rate per source group;
+RFC 0497, D1 to D5: finest disjoint cover and a constant rate per source group;
 "All households" before a sum over sizes; unknown ages prorated; census before estimate before
 survey, nearest 2000 with the earlier year on a tie, final before provisional, de facto before
 de jure; fallback up WPP's tree, weighted by WPP 2000 persons by sex and band; names placed by a

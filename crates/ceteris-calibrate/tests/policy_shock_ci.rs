@@ -3,7 +3,8 @@
 //! every criterion as scored. On the full pack this is the gate run.
 //!
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. `POLICY_SHOCK_K` sets the
-//! members per arm ([`MEMBERS`] by default). Run with `--release --ignored --nocapture`.
+//! members per arm ([`MEMBERS`] by default); `POLICY_SHOCK_SEEDS=5,27` runs those members
+//! instead, which scores fewer than 32 and so cannot meet the item. Run with `--release --ignored --nocapture`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -54,7 +55,19 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(MEMBERS as u64);
-    let seeds: Vec<u64> = (0..k).collect();
+    // chosen members, each at its own draws of `register_priors()` (#1188: 5 and 27)
+    let seeds: Vec<u64> = match std::env::var("POLICY_SHOCK_SEEDS") {
+        Ok(list) => list
+            .split(',')
+            .map(|s| {
+                s.trim()
+                    .parse()
+                    .expect("POLICY_SHOCK_SEEDS is a comma list of seeds")
+            })
+            .collect(),
+        Err(_) => (0..k).collect(),
+    };
+    let k = seeds.len();
     let t = Instant::now();
     let r = policy_shock::measure(&inputs, &base, &register_priors(), country, &seeds).unwrap();
     eprintln!(

@@ -1,5 +1,5 @@
 //! UN Demographic Yearbook table 50 and the headship rates built from it (RFC 0483 D6, ADR
-//! 0721; `rfcs/DRAFT-headship-table.md`).
+//! 0721; RFC 0497).
 
 mod common;
 

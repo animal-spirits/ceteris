@@ -25,7 +25,8 @@ pub struct CountryOf {
 /// The rate rule's parameters (P184, P185); present once `EconWorld::with_fx` switched it on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fx {
-    /// Per currency: Gamma_c = Gamma / Y_c(0), per unit of numeraire value, Y_c(0) annual.
+    /// Per currency: Gamma_c = Gamma / Y_c(0), per unit of the balance at base parity, Y_c(0)
+    /// annual.
     pub gamma: Vec<f64>,
     /// Weight of the latest rate in the anchoring expectation, 1 - 2^(-1/h) for half-life h in
     /// months.

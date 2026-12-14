@@ -3,7 +3,7 @@
 //! 50, of the census nearest 2000 within 1995 to 2005, over WPP population of that year; a
 //! country without one takes the population-weighted rates of the nearest group of WPP's
 //! location tree that has one. The reading of the table's age and size groups, the choice among
-//! a country's records and the fallback order are the draft RFC `rfcs/DRAFT-headship-table.md`.
+//! a country's records and the fallback order are RFC 0497.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
