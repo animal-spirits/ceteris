@@ -720,8 +720,9 @@ mod full {
         ]))
     }
 
-    /// Builds the pack into `out` from the fetch cache: the P1 tables, the map's tiles, fills
-    /// and attribute files in `out/web` (emptied first), the econ tables, and `manifest.json`.
+    /// Builds the pack into `out` from the fetch cache, once every cached file matches its pin:
+    /// the P1 tables, the map's tiles, fills and attribute files in `out/web` (emptied first),
+    /// the econ tables, and `manifest.json`.
     pub fn build(out: &Path) -> Result<Built, String> {
         let root = workspace_root();
         let cache = fetch::workspace_cache(&root)?;
@@ -729,6 +730,7 @@ mod full {
         for e in &entries {
             fetch::fetch(e, &cache).map_err(|e| e.to_string())?;
         }
+        fetch::verify_cached(&entries, &cache)?;
         // a missing or different headship file stops the build before it writes anything
         crate::read::dyb::verified(&entries, &cache)?;
         let config_path = root.join(CONFIG_DIR).join("pack.toml");

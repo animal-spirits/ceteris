@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed: the pack build checks every cached source against its pin before it reads (#1379)
+
+- `pack build` and `pack build --econ-only` hash every cached file that `fetch.toml` and the
+  county lock list and stop, naming each one, when a file has other bytes or size than its pin or
+  has no pin. Before, a file already in the cache was read unchecked, so the manifest could record
+  a source digest the build never read. `ceteris setup` replaces a wrong download.
+
 ### Changed: the CI pack is cut again, with rest of world's consolidated home share and the population tables (RFC 0490, #1383, #588)
 
 - `tests/fixtures/pack-ci` is cut from the 2000 pack's econ tables rebuilt at main 8f627003: the

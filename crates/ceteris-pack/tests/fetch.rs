@@ -339,3 +339,77 @@ fn no_pack_code_names_a_validation_file() {
         }
     }
 }
+
+fn cached(cache: &Path, name: &str, body: &[u8]) {
+    let path = cache.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, body).unwrap();
+}
+
+#[test]
+fn verified_missing_and_partial_files_pass_the_build_check() {
+    let cache = tempfile::tempdir().unwrap();
+    let base = entry("http://127.0.0.1:1");
+    let missing = Entry {
+        name: "sub/missing.bin".into(),
+        ..base.clone()
+    };
+    let partial = Entry {
+        name: "sub/partial.bin".into(),
+        ..base.clone()
+    };
+    cached(cache.path(), &base.name, BODY);
+    cached(cache.path(), "sub/partial.bin.part", &BODY[..4]);
+    fetch::verify_cached(&[base, missing, partial], cache.path()).unwrap();
+}
+
+#[test]
+fn the_build_check_names_every_wrong_or_unpinned_file() {
+    let cache = tempfile::tempdir().unwrap();
+    let base = entry("http://127.0.0.1:1");
+    let wrong = Entry {
+        name: "sub/wrong.bin".into(),
+        ..base.clone()
+    };
+    let longer = Entry {
+        name: "sub/longer.bin".into(),
+        bytes: Some(BODY.len() as u64 + 1),
+        ..base.clone()
+    };
+    let unpinned = Entry {
+        name: "sub/unpinned.bin".into(),
+        sha256: None,
+        bytes: None,
+        ..base.clone()
+    };
+    cached(cache.path(), &base.name, BODY);
+    cached(cache.path(), &wrong.name, b"other bytes");
+    cached(cache.path(), &longer.name, BODY);
+    cached(cache.path(), &unpinned.name, BODY);
+    let error = fetch::verify_cached(&[base, wrong, longer, unpinned], cache.path()).unwrap_err();
+    let lines: Vec<&str> = error.lines().collect();
+    assert!(lines[0].starts_with("3 cached source file(s) do not match their pins"));
+    assert_eq!(
+        lines[1],
+        format!(
+            "sub/wrong.bin: {} (11 bytes), pinned {} ({} bytes)",
+            hex(b"other bytes"),
+            hex(BODY),
+            BODY.len()
+        )
+    );
+    assert!(lines[2].starts_with("sub/longer.bin: "));
+    assert_eq!(lines[3], "sub/unpinned.bin: no pinned sha256");
+    assert_eq!(lines.len(), 4);
+}
+
+#[test]
+fn every_pack_source_has_a_pin_to_check() {
+    let unpinned: Vec<String> = fetch::entries(&workspace_root())
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.sha256.is_none() || e.bytes.is_none())
+        .map(|e| e.name)
+        .collect();
+    assert!(unpinned.is_empty(), "unpinned: {unpinned:?}");
+}
