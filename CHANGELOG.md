@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Changed: the exchange-rate premium is on the position over current nominal output (RFC 0498, #1403)
+
+- System 231 scales P184 each tick by Y_c(t), the annual potential value added of the currency's
+  countries at posted prices (`fx::nominal_output`), and takes the financier's balance in the
+  currency's own units, so Gamma_c Q_c is the position as a share of the area's nominal output.
+  Before, the scale was the base output Y_c(0) fixed when the rule opened, so a currency's
+  inflation or growth raised the premium on the same real position, a redenomination by k
+  multiplied it by k, and a union kept its host's base output after an entry. P184 stays 1.
+- ### BEHAVIOUR: with `section.fx` on, rates differ from before wherever output prices or
+  potential have left the data state, and after a union entry. A world settled to another
+  equilibrium starts at that equilibrium's output. The rule is off by default; default runs and
+  the goldens are unchanged.
+- The currencies section of a snapshot takes its sixth version (the rule's state is P184, not a
+  Gamma_c per currency): a checkpoint of a world with the currency layer on written before this
+  change is refused.
+
 ### Fixed: an in-place `pack build --econ-only` rewrites the pack's manifest (#1410)
 
 - Built in place (no `--out`), the econ-only build now writes the new econ table digests, the

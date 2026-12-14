@@ -11,9 +11,10 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 use crate::fx::move_wide;
 use crate::world::{Accounts, MINT, RESERVES, to_numeraire_wide};
 
-/// Opens the currencies section of a snapshot, which follows the capital one. The fifth
-/// version holds each country's unit factor (RFC 0482); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F36;
+/// Opens the currencies section of a snapshot, which follows the capital one. The sixth
+/// version holds P184 itself where the fifth held each currency's Gamma_c (RFC 0498); earlier
+/// ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F46;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -25,9 +26,10 @@ pub struct CountryOf {
 /// The rate rule's parameters (P184, P185); present once `EconWorld::with_fx` switched it on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fx {
-    /// Per currency: Gamma_c = Gamma / Y_c(0), per unit of the balance at base parity, Y_c(0)
-    /// annual.
-    pub gamma: Vec<f64>,
+    /// Gamma (P184). Gamma_c = Gamma / Y_c(t), per unit of the financier's balance of c, with
+    /// Y_c(t) the area's annual potential output at this tick's posted prices
+    /// ([`crate::fx::nominal_output`], RFC 0498).
+    pub gamma: f64,
     /// Weight of the latest rate in the anchoring expectation, 1 - 2^(-1/h) for half-life h in
     /// months.
     pub decay: f64,
@@ -341,7 +343,7 @@ impl Currencies {
         e.f64s(&self.m);
         e.u8(u8::from(self.fx.is_some()));
         if let Some(fx) = &self.fx {
-            e.f64s(&fx.gamma);
+            e.f64(fx.gamma);
             e.f64(fx.decay);
         }
         e.f64s(&self.base_index);
@@ -381,7 +383,7 @@ impl Currencies {
         let mut this = this;
         if d.u8()? != 0 {
             this.fx = Some(Fx {
-                gamma: d.f64s()?,
+                gamma: d.f64()?,
                 decay: d.f64()?,
             });
         }
@@ -394,7 +396,6 @@ impl Currencies {
         this.retired = d.bools()?;
         this.unit = d.f64s()?;
         let n = this.e.len();
-        let fx_len = this.fx.as_ref().is_some_and(|f| f.gamma.len() != n);
         if this.m.len() != n
             || this.expected_inflation.len() != n
             || this.price_level.len() != n
@@ -409,10 +410,25 @@ impl Currencies {
                 .bank
                 .iter()
                 .any(|&k| k as usize >= this.of_country.len())
-            || fx_len
         {
             return Err(DecodeError("currencies lengths".into()));
         }
         Ok(this)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// RFC 0498 D5: the fifth version held a Gamma_c per currency where the sixth holds P184,
+    /// so a fifth-version section is refused at its tag.
+    #[test]
+    fn a_fifth_version_currencies_section_is_refused() {
+        let mut e = Encoder::default();
+        e.u32(0x3A6E_6F36);
+        let bytes = e.into_bytes();
+        let got = Currencies::decode(&mut Decoder::new(&bytes));
+        assert_eq!(got, Err(DecodeError("currencies section tag".into())));
     }
 }

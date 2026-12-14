@@ -49,7 +49,7 @@ pub enum EditError {
         /// The target of the section it needs.
         needs: String,
     },
-    /// `section.fx` with a currency whose countries have no value added, which has no Y_c(0).
+    /// `section.fx` with a currency whose countries have no value added, which has no Y_c.
     NoOutput {
         /// The edit's target.
         target: String,
