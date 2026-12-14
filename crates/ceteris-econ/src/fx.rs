@@ -2,10 +2,13 @@
 //! ADRs 0403 to 0407; `specs/money/SPEC.md`, P5a). Off unless `EconWorld::with_fx` set P184 and
 //! P185.
 //!
-//! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i* + Gamma_c Q_c(t)), with e_c numeraire per unit of c,
-//! Q_c = q_c e_c(t-1) the financier's balance in numeraire value, m_c the anchoring expectation
-//! (ADR 0622: the financier's excess return on holding c is (1 + i_c) m_c / e_c - (1 + i*)). Rates are monthly: the policy
-//! rates of system 230 are annual and enter divided by 12; without monetary policy they are 0.
+//! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c(t)), with e_c numeraire per unit of c,
+//! Q_c = q_c e_c(0) the financier's balance at base parity (e_c(0) = 1, so its amount of c in
+//! the units Y_c(0) is measured in), m_c the anchoring expectation. The financier's log excess
+//! return on holding c, ln((1 + i_c) m_c / e_c) - ln(1 + i*), equals Gamma_c Q_c (RFC 0496; to
+//! first order in Gamma_c Q_c the rule of ADR 0622). The rate is positive at every position and
+//! does not read its own last value. Rates are monthly: the policy rates of system 230 are
+//! annual and enter divided by 12; without monetary policy they are 0.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
@@ -13,10 +16,11 @@ use crate::currency::Currencies;
 use crate::monetary::Regime;
 use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
 
-/// The rate that clears the financier's position `q` (numeraire value) given the expectation
-/// `expected` of next month's rate.
+/// The rate that clears the financier's position `q` (its balance at base parity) given the
+/// expectation `expected` of next month's rate: positive for every finite `q`, and
+/// `expected (1 + i_c) / (1 + i_star)` exactly where `gamma_c * q` is zero.
 pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
-    expected * (1.0 + i_c) / (1.0 + i_star + gamma_c * q)
+    expected * (1.0 + i_c) / (1.0 + i_star) * libm::exp(-gamma_c * q)
 }
 
 /// The anchoring expectation after observing rate `e`.
@@ -148,19 +152,19 @@ pub fn step(w: &mut EconWorld) {
         let e = if held {
             pegged.expect("held implies a peg")
         } else {
-            let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c])) * cur.e[c];
+            // the balance at base parity e_c(0) = 1, not at the last rate: a position revalued at
+            // the rate it sets feeds that rate back into its own premium (RFC 0496)
+            let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c]));
             let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
             let e = rate(cur.m[c], i_star, i_c, fx.gamma[c], q);
-            // the rule has a pole at Gamma_c Q_c = -(1 + i*): at or past it the rate is infinite
-            // or negative, and every price of the currency's origins would enter the kernel
-            // with that sign (#1188)
+            // the rule is positive at every position; what is left to refuse is a rate outside
+            // f64: |Gamma_c Q_c| in the hundreds (exp over- or underflows near 709 and -745),
+            // or an expectation that a long-held premium has carried out of range (#1188)
             assert!(
                 e.is_finite() && e > 0.0,
-                "currency {c} has rate {e}: its financier's position is at or past the pole of \
-                 the rate rule, Gamma_c Q_c = {} against -(1 + i*) = {} (m_c {}, e_c {} last \
-                 tick, i_c {i_c})",
+                "currency {c} has rate {e}, outside the f64 range of the rate rule: Gamma_c Q_c \
+                 = {} (m_c {}, e_c {} last tick, i_c {i_c}, i* {i_star})",
                 fx.gamma[c] * q,
-                -(1.0 + i_star),
                 cur.m[c],
                 cur.e[c],
             );

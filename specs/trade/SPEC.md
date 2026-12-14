@@ -366,6 +366,20 @@ pi^e_og, 0 at the start of a run and at a steady state, updated after its own T4
 pi^e_og <- pi^e_og + g_s ( dlnp_og - pi^e_og )        (P146; dlnp_og the step of the cell, pi^e included)
 ```
 
+Under the money-anchored rule dlnp_og is that rule's whole clipped step, the good-level and
+nominal terms included (RFC 0495; `Markets::reprice_anchored`,
+`anchored_storage_expectation_follows_the_whole_step`), as the stock-flow rule's is its whole
+step. A storer's return is its own price change against the carrying cost k, which holds a
+nominal rate (Frankel and Hardouvelis 1983; Deaton and Laroque 1996), and the relative term
+alone is zero at every origin when a shock is common to the good. On the fixture with good 0's
+psi raised, default mode, the anchored limits bind from psi 80 and the calibration stops from
+90 (unlimited to 70; 10.42 approved); an expectation on the relative term alone moves these to
+90 and 100, and no rule tried holds 120, where the block is outside at kappa_m 0 (1.0096) and
+with kappa_b 0 as well (1.0113), and at 1.0018 with g_s 0
+(`psi_120_stops_the_fixture_and_names_the_mode`;
+`docs/research/storage-expectation-under-the-anchored-rule-2026-12-14.md`). At psi 10.42 and 40 every rule reads
+0.9940, the expectation's root 1 - g_s.
+
 At T3, before clearing, the stock S carried into the tick loses delta_g S (P56, destroyed in the
 ledger and tallied as spoilage), and the merchants place a storage order against this tick's
 buyer orders D = D_int + D_hh, a partial adjustment toward a target stock (ADR 0280, amending
@@ -820,7 +834,9 @@ sum_k (1 - s_L) a_VA V_k):
   times the relative change of its buyers' orders D, which its sales follow. Its stock sigma_i =
   dS / S\* and its expectation pi^e_og are states, as in the Storage loop: the storage order adds
   rho ((delta s - psi c) sigma + psi pi) to the gap, the stock takes output less sales (S\* = s D,
-  Q = D / rho) and loses delta of itself, and the expectation moves by g_s toward the step. With
+  Q = D / rho) and loses delta of itself, and the expectation moves by g_s toward the step (under
+  the money-anchored rule that rule's whole step, RFC 0495;
+  `anchored_block_expectation_follows_the_whole_step`). With
   storage off (r_i = 1, no stored cell) the map is the one without storage, bit for bit. (The
   B7 merge's map took revenue as R_i (x + q + e), which overstates a stored cell's sales by
   r_i, and left the two states out; B7 review I1 and I2.)
@@ -975,7 +991,9 @@ than at P177. The calibration stores K^m_cell per cell, default mode and frictio
 `block::nominal_limits`, `MarketElasticity::nominal_gain`); a run off the calibration's
 parameters measures it (`Limit::Nominal`, ADR 0596). Where the scan did not hold a block's scale
 and the map is unstable there, the scale 1 included, the anchored limits are an error naming the
-block and its radius, as a block with no stable scale is (ADR 0591). On the calibrated fixture
+block and its radius, as a block with no stable scale is (ADR 0591); for a block with no stable
+kappa_m the error adds its radius at kappa_m 0, with the storage expectation's gain 0 and with
+kappa_b 0 (#1375). On the calibrated fixture
 three of four blocks are stable at P177 with their edges at 0.231 to 0.333, so kappa_m runs at
 0.116 (0.117 frictionless); in the factor-shares test world the three blocks are unstable at P177
 at any a_o below 1.35 times its J2-capped value and run at kappa_m 0.076, radius 0.991
@@ -1231,6 +1249,14 @@ parameters (`calibrated_start_rejects_other_storage_parameters`,
   with storage (`stage5_state_is_stationary_under_the_stock_rules`, calibrate) and the storage
   loop against the toy market (`stability_with_storage_matches_simulation`). The two last claims
   replace "stocks hit zero only on the cut side" (ADR 0091 Tests, amended 2026-10-31).
+- The storage expectation under the money-anchored rule (RFC 0495): two origins of agriculture
+  with the same shortfall take the same step from the good-level and nominal terms alone and
+  their expectation moves by g_s times it (`anchored_storage_expectation_follows_the_whole_step`,
+  `market.rs`); on the fixture with storage on the anchored block map's expectation row is
+  (1 - g_s) pi + g_s (x_t+1 - x_t) at every stored cell
+  (`anchored_block_expectation_follows_the_whole_step`, calibrate); with good 0's psi at 120 the
+  calibration stops and the error gives the block's radius at kappa_m 0, with g_s 0 and with
+  kappa_b 0 (`psi_120_stops_the_fixture_and_names_the_mode`, calibrate).
 - Rational-expectations storage (RFC 0419, ADRs 0540 and 0542), `re_storage`: the Gauss-Hermite
   rule integrates the normal moments (`hermite_integrates_the_normal_moments`); price falls and
   carry-out rises with availability at a slope in [0, 1) (`policy_is_monotone_with_slope_below_one`);

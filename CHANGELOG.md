@@ -24,12 +24,27 @@
   change moves which table was not traced. The calibration tables in the pack are unchanged, so
   p2-pack.txt keeps their digests. The CI pack fixture is still cut from the previous P1 build.
 
-### Fixed: the exchange-rate rule refuses a position at or past its pole (#1188)
+### Changed: a block with no stable kappa_m names its mode (#1375)
 
-- `fx::step` stops with the currency, Gamma_c Q_c, m_c and e_c when the ADR 0622 rule gives a
-  rate that is not finite and positive (Gamma_c Q_c at or below -(1 + i*)). Before, the negative
-  rate went on and the run stopped later in the sourcing kernel on `active market N has price
-  -x`, the origin's positive price times that rate. No run that completed changes.
+- `block::nominal_limits` adds to "unstable at every gain scale" the block's radius at kappa_m
+  0, with g_s 0 and with kappa_b 0. The storage expectation under the money-anchored rule is
+  unchanged (the cell's whole step, RFC 0495) and is now held by two tests. No hash moves.
+
+### BEHAVIOUR: the exchange-rate rule is positive at every position (RFC 0496, #1188)
+
+- System 231 sets `e_c = m_c (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c)` with Q_c the financier's
+  balance at base parity, in place of ADR 0622's `m_c (1 + i_c) / (1 + i* + Gamma_c q_c e_c(t-1))`.
+  The old form had a pole at Gamma_c Q_c = -(1 + i*) and revalued the position at each new rate,
+  which carried a held short position to the pole: member seed 5 of the full-pack policy-shock
+  gate run stopped there at tick 58 with a rate of -5.79 (main 939ad4d).
+- The two rules agree to first order in Gamma_c Q_c at base parity. Runs with `section.fx` on
+  move: on the fixture under the x10 border shock the largest change of a rate is 3.3% over the
+  first year and 65% at tick 600 (the deficit currency, 0.085 against 0.243); with the transfer
+  and foreign-owner flows of `p5_bop.rs`, 2.5% over 600 ticks. The rule is off by default, so no
+  golden moves.
+- #1399's stop stays only for a rate outside f64 (|Gamma_c Q_c| in the hundreds).
+- `policy_rate_shock_has_plausible_signs_and_lags` takes `POLICY_SHOCK_SEEDS` (a comma list) to
+  run chosen members.
 
 ### Fixed: the full econ build on the fetched 2000 inputs (RFC 0493, ADR 0742, #949)
 

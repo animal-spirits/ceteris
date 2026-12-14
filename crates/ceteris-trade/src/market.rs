@@ -1220,11 +1220,17 @@ mod tests {
         (0..N_GOODS).filter(|&g| STORABLE[g]).collect()
     }
 
-    /// Spoilage, storage, clearing and the price step of one tick at the approved storage values.
-    fn tick(m: &mut Markets, p: &TradeParams) -> Vec<f64> {
+    /// Spoilage, storage and clearing of one tick at the approved storage values.
+    fn tick_before_reprice(m: &mut Markets, p: &TradeParams) -> Vec<f64> {
         let mut spoiled = vec![f64::NAN; m.price.len()];
         m.store(p, &mut spoiled);
         clear(m);
+        spoiled
+    }
+
+    /// Spoilage, storage, clearing and the price step of one tick at the approved storage values.
+    fn tick(m: &mut Markets, p: &TradeParams) -> Vec<f64> {
+        let spoiled = tick_before_reprice(m, p);
         m.reprice(p, &kappa1(p, m), &kappa2(p, m), 0.0);
         spoiled
     }
@@ -1254,6 +1260,41 @@ mod tests {
             assert!(m.expectation[g].abs() < 1e-14, "good {g}");
             assert_eq!(m.clip_ticks[g], 0);
         }
+    }
+
+    /// RFC 0495: under the money-anchored rule a stored market's expectation moves by g_s toward
+    /// its whole step, as under the stock-flow rule. Two origins of agriculture with the same
+    /// shortfall have no relative gap (l_o = lbar_g), so the good-level and nominal terms are all
+    /// that move their price, and the expectation follows them.
+    #[test]
+    fn anchored_storage_expectation_follows_the_whole_step() {
+        let p = TradeParams::default().with_storage();
+        let n = 2 * N_GOODS;
+        let mut m = Markets::new(2, &Goods::p2());
+        let d = 1.0;
+        let s = p.coverage[0] * d;
+        for province in 0..2 {
+            // agriculture short by 10% at both origins, food in balance
+            set(&mut m, province * N_GOODS, s, 0.9 * d, d);
+            set(&mut m, province * N_GOODS + G, 2.0, 1.0, 1.0);
+        }
+        tick_before_reprice(&mut m, &p);
+        let before = m.price.clone();
+        let nominal = [0.002, 0.002];
+        let (open, open_g) = (vec![f64::INFINITY; n], [f64::INFINITY; N_GOODS]);
+        m.reprice_anchored(&p, &anchor(), &nominal, &[], &open, &open_g, &vec![0.0; n]);
+        let step: Vec<f64> = (0..n).map(|i| libm::log(m.price[i] / before[i])).collect();
+        // no relative gap: both origins take the same step
+        assert_eq!(step[0].to_bits(), step[N_GOODS].to_bits());
+        // the good-level term outweighs the nominal one: the price rises
+        assert!(step[0] > 1e-3, "{}", step[0]);
+        for i in [0, N_GOODS] {
+            let want = p.storage_gain * step[i];
+            assert!((m.expectation[i] - want).abs() < 1e-16, "market {i}");
+            assert!(m.expectation[i] > 0.0, "market {i}");
+        }
+        // a market that is not stored keeps no expectation
+        assert_eq!(m.expectation[G], 0.0);
     }
 
     /// ADR 0280: an origin with stock but no output and no buyers does not bid its own price up.
