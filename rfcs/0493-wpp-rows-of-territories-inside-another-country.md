@@ -1,4 +1,4 @@
-# RFC 0492. WPP rows of pack territories that WPP counts inside another country
+# RFC 0493. WPP rows of pack territories that WPP counts inside another country
 
 Status: accepted
 Date: 2026-12-13
@@ -35,12 +35,12 @@ Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-1
 WPP's world total exact, uses the same territory to host mapping the ICIO and WDI tables already
 use, and needs no new source. Mortality (ADR 0734) and fertility then take the host's rows too,
 since both follow the WPP rows the cohorts use.
-Row: ADR 0741
+Row: ADR 0742
 
 ## Spec changes
 
 `specs/pop/SPEC.md` State components, cohort count N and Brass slope beta: a country without its
-own or its sovereign's WPP rows shares its host's (ADR 0741).
+own or its sovereign's WPP rows shares its host's (ADR 0742).
 
 ## Code changes
 

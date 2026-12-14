@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Fixed: the full econ build on the fetched 2000 inputs (RFC 0492, ADR 0741, #949)
+### Fixed: the full econ build on the fetched 2000 inputs (RFC 0493, ADR 0742, #949)
 
 - The WIC reconstruction reader takes the file's sex codes `m` and `f`; it stopped on the first
   row of the real file.
