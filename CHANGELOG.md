@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: a block with no stable kappa_m names its mode (#1375)
+
+- `block::nominal_limits` adds to "unstable at every gain scale" the block's radius at kappa_m
+  0, with g_s 0 and with kappa_b 0. The storage expectation under the money-anchored rule is
+  unchanged (the cell's whole step, RFC 0495) and is now held by two tests. No hash moves.
+
 ### Fixed: the exchange-rate rule refuses a position at or past its pole (#1188)
 
 - `fx::step` stops with the currency, Gamma_c Q_c, m_c and e_c when the ADR 0622 rule gives a

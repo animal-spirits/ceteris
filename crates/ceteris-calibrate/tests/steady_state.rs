@@ -1896,6 +1896,107 @@ fn block_limits_with_storage_on() {
     assert!(err.to_string().contains("no speculation"), "{err}");
 }
 
+/// RFC 0495: under the money-anchored rule the block map's expectation row follows the cell's
+/// whole step x_i,t+1 - x_i,t, its good-level and nominal terms included, as a run's does
+/// (`Markets::reprice_anchored`).
+#[test]
+fn anchored_block_expectation_follows_the_whole_step() {
+    use ceteris_econ::block::{Anchored, Block, start};
+    let (inp, s) = fixture_with_storage();
+    let trade = TradeParams {
+        coverage: (0..10)
+            .map(|g| {
+                inp.coverage
+                    .as_ref()
+                    .unwrap()
+                    .get(g)
+                    .copied()
+                    .unwrap_or(0.0)
+            })
+            .collect(),
+        ..TradeParams::default().with_storage()
+    };
+    let m = Model::physical(inp).unwrap();
+    let src = m.sourcing(&s.price);
+    let params = ceteris_econ::EconParams::default();
+    let terms = block::terms(&m, s, &params, &trade);
+    let n_p = inp.n_provinces();
+    let mut stored = 0;
+    for map in block::maps(&m, &src, s, &inp.ent_s_l(), &trade) {
+        let base = map.at(&terms, &params, &trade);
+        let n = base.cells();
+        let block = Block {
+            anchored: Some(Anchored {
+                own: vec![0.02; n],
+                good: map.cells.iter().map(|&j| j / n_p).collect(),
+                good_gain: vec![0.1; inp.n_goods()],
+                within: map.within.clone(),
+                across: map.across.clone(),
+                nominal: 0.2,
+                index: map.index.clone(),
+            }),
+            ..base
+        };
+        let state: Vec<f64> = (0..block.dimension()).map(start).collect();
+        let next = block.apply(1.0, params.eta, params.kappa_w, &state);
+        let held = 2 * n + block.enterprises.len() + block.provinces.len() + 1;
+        for (k, st) in block.stored.iter().enumerate() {
+            let at = held + 2 * k + 1;
+            let step = next[st.cell] - state[st.cell];
+            let want = (1.0 - st.gain) * state[at] + st.gain * step;
+            assert!(
+                (next[at] - want).abs() < 1e-14,
+                "cell {}: {} vs {want}",
+                st.cell,
+                next[at]
+            );
+            stored += 1;
+        }
+    }
+    assert!(stored > 0, "no stored cell");
+}
+
+/// #1375: with good 0's psi at 120 the fixture's default mode has a block with no stable
+/// kappa_m, and the error names what holds it out (`block::nominal_limits`): its radius at
+/// kappa_m 0, with the expectation gain 0 and with kappa_b 0.
+#[test]
+fn psi_120_stops_the_fixture_and_names_the_mode() {
+    let on = TradeParams::default().with_storage();
+    let mut inp = io::load(fixture()).unwrap();
+    inp.storage_loss = on.storage_loss.to_vec();
+    let mut speculation = on.speculation.to_vec();
+    speculation[0] = 120.0;
+    inp.storage = io::Storage {
+        cost: on.storage_cost.to_vec(),
+        speculation,
+        convenience: on.convenience.to_vec(),
+        gain: on.storage_gain,
+        re: None,
+    };
+    let err = steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("the anchored nominal block of cell 0 is unstable at every gain scale"),
+        "{err}"
+    );
+    let radius = |label: &str| -> f64 {
+        let rest = err.split(label).nth(1).expect(label);
+        rest.split(',').next().unwrap().trim().parse().expect(label)
+    };
+    let (base, still, flat) = (
+        radius("radius at kappa_m 0 "),
+        radius("with g_s 0 "),
+        radius("with kappa_b 0 "),
+    );
+    eprintln!("kappa_m 0: {base}, g_s 0: {still}, kappa_b 0: {flat}");
+    let limit = 1.0 + ceteris_econ::block::TOLERANCE;
+    // outside with no anchor gain, and no nearer with the good-level gain off too: the storage
+    // loop's own momentum holds it out, which every expectation rule keeps (RFC 0495)
+    assert!(base > limit && flat > limit, "{err}");
+    assert!(still < base, "{err}");
+}
+
 /// ADR 0267: the measured radius against the Gelfand limit of the map's matrix, ||M^k||^(1/k)
 /// at k = 2^40 by repeated squaring (every direction, no start vector), on each of the fixture's
 /// blocks (57 cells, about 240 states), at gains / m and twice that, under every wage gain of
