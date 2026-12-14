@@ -3582,6 +3582,31 @@ topic = "[econ_fertility marks its estimates in Boolean columns tfr_estimated (t
 sections = "6.2"
 
 [[entry]]
+rows = "0741"
+topic = "[UN Demographic Yearbook tables taken from UNdata (data.un.org) are an adopted source, bundled with attribution to UNdata and the table, confidence medium; the first is table 50, households by age and sex of reference person and by size of household](../rfcs/0492-undata-demographic-yearbook-licence.md)"
+sections = "2.3, 15.4"
+
+[[entry]]
 rows = "0742"
 topic = "[A pack country without its own or its sovereign's WPP 2000 rows shares those of the country WPP counts it in (CYN in CYP, SOL in SOM; econ::icio::INSIDE) by pack persons, as ADR 0728 shares a sovereign's](../rfcs/0493-wpp-rows-of-territories-inside-another-country.md)"
 sections = "6.1, 6.3"
+
+[[entry]]
+rows = "0743"
+topic = "[UNAIDS HIV estimates are a fallback source, user-fetch only and excluded from the paid build (non-commercial terms); the paid build has no HIV prevalence or coverage until an open source or UNAIDS's written permission exists](../rfcs/0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md)"
+sections = "2.3, 15.4, 16"
+
+[[entry]]
+rows = "0744"
+topic = "[WHO TB series come from data.who.int (Global TB Programme indicators) under CC BY 4.0, bundled with attribution; ADR 0182's CC BY-NC-SA reading and own-table rule no longer apply to them](../rfcs/0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md)"
+sections = "2.3, 15.4, 16"
+
+[[entry]]
+rows = "0745"
+topic = "[The World Bank Comparable Returns to Education database is a primary source, fetch-only at low confidence until its Data Catalog licence is read; a CC BY 4.0 statement there moves it to bundle](../rfcs/0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md)"
+sections = "2.3, 15.4, 16"
+
+[[entry]]
+rows = "0746"
+topic = "[The 2000 fuel excise or subsidy comes from the WDI pump-price series EP.PMP.SGAS.CD and EP.PMP.DESL.CD, allowlisted once their metadata shows CC BY-4.0; GIZ International Fuel Prices itself is a fallback, user-fetch only](../rfcs/0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md)"
+sections = "2.3, 15.4, 16"

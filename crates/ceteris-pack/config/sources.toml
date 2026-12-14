@@ -1256,7 +1256,7 @@ reason = "CC BY 4.0 per series; replaces IMF series"
 checked = 2026-10-23
 confidence = "high"
 replaces = "imf-data"
-notes = "Bundle only an allowlist of series whose API metadata carries License_Type CC BY-4.0 and no third-party restriction. P2 people series, all CC BY-4.0 in the API metadata on 2026-10-24: SI.POV.GINI, SP.POP.TOTL, SP.POP.1564.TO.ZS. P2 tariff series, CC BY-4.0 in the API metadata on 2026-10-24 (their source line names WITS, TRAINS and the WTO IDB, but the licence type is the World Bank's): TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS. ADR 0098 series, CC BY-4.0 in the API metadata on 2026-11-01: PA.NUS.FCRF (its source line names the IMF IFS, but the licence type is the World Bank's); NY.GDP.PCAP.PP.CD, the WDI price level with NY.GDP.MKTP.CD and SP.POP.TOTL (ADR 0289; its source line names the ICP). ADR 0100 series, CC BY-4.0 in the API metadata on 2026-11-03: BN.CAB.XOKA.CD, the current accounts of the trade-imbalance transfers (its source line names the IMF Balance of Payments Statistics, but the licence type is the World Bank's)."
+notes = "Bundle only an allowlist of series whose API metadata carries License_Type CC BY-4.0 and no third-party restriction. P2 people series, all CC BY-4.0 in the API metadata on 2026-10-24: SI.POV.GINI, SP.POP.TOTL, SP.POP.1564.TO.ZS. P2 tariff series, CC BY-4.0 in the API metadata on 2026-10-24 (their source line names WITS, TRAINS and the WTO IDB, but the licence type is the World Bank's): TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS. ADR 0098 series, CC BY-4.0 in the API metadata on 2026-11-01: PA.NUS.FCRF (its source line names the IMF IFS, but the licence type is the World Bank's); NY.GDP.PCAP.PP.CD, the WDI price level with NY.GDP.MKTP.CD and SP.POP.TOTL (ADR 0289; its source line names the ICP). ADR 0100 series, CC BY-4.0 in the API metadata on 2026-11-03: BN.CAB.XOKA.CD, the current accounts of the trade-imbalance transfers (its source line names the IMF Balance of Payments Statistics, but the licence type is the World Bank's). Not yet allowlisted (RFC 0494 D4): the pump prices EP.PMP.SGAS.CD and EP.PMP.DESL.CD, from GIZ International Fuel Prices, join once their API metadata shows License_Type CC BY-4.0 and no third-party restriction; until then `giz-fuel-prices` is the fetch-only route."
 
 [[source]]
 id = "wdi-ppp"
@@ -1844,6 +1844,24 @@ reason = "The user agreement licenses the series the HMD team constructs under C
 checked = 2026-12-03
 confidence = "medium"
 notes = "The all-statistics zip (https://www.mortality.org/File/Download/hmd.v6/zip/all_hmd/hmd_statistics_20261111.zip, from https://www.mortality.org/Data/ZippedDataFiles) holds the by-statistic series as folders, each a combined table keyed by PopName, so one pinned file carries every series RFC 0425 adopts. Read, only by crates/ceteris-pack/tests/hmd_life_tables.rs (RFC 0425 D1, #982): lt_both/bltper_1x1, lt_male/mltper_1x1 and lt_female/fltper_1x1 (period life tables; the sex gap in l(x) and e0), population/Population/Population.txt (age-sex structure on 1 January, 2000 to 2024) and births/Births/Births.txt (births a year, sex ratio at birth). Not read (RFC 0425 D1): deaths, exposures, death_rates, sdr, e0_per and the cohort folders repeat what the life tables and population give, or end before 2000; STMF weekly deaths waits for 1.x and HCD causes for the release that builds causes. mortality.org has a user login, so the download is the owner's and its validation.toml entry is manual, pinned with its checksum by `ceteris pack fetch --record`; a new reader adds itself to that entry's read_by. A release may carry scores, residuals and figures computed from these files with the citation, never the files (RFC 0425 D3)."
+
+[[source]]
+id = "un-dyb"
+name = "UN Demographic Yearbook, via UNdata"
+provider = "UN Statistics Division"
+version = "Table 50, households by age and sex of reference person and by size of household (UNdata record view read 2026-12-14; Demographic Statistics Database)"
+role = "Households by age and sex of the reference person and by size: headship rates, econ_headship (6.2, #949)"
+licence = "LicenseRef-UNdata-terms"
+licence_url = "https://data.un.org/Host.aspx?Content=UNdataUse"
+attribution = "United Nations Statistics Division, Demographic Yearbook, table 50 (Households by age and sex of reference person and by size of household), via UNdata, https://data.un.org (accessed 2026-12-14)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "UNdata terms: all data and metadata \"are available free of charge and may be copied freely, duplicated and further distributed provided that UN data is cited as the reference\" (read 2026-12-14); owner decision RFC 0492 D1, adopt with attribution."
+checked = 2026-12-14
+confidence = "medium"
+notes = "Unlike unsd-nama (rejected: UN copyright on the Downloads page file, free for non-commercial use, with ADB KIDB and Maddison as replacements), this is a table of the Demographic Yearbook on data.un.org, under the UNdata terms, which grant free copying and distribution on citation and name no non-commercial condition, and no other source gives households by the age and sex of the head by country. Confidence is medium because the terms do not mention commercial use in words; recheck at each fetch. The file is a scrape of the record view (80,881 rows, 1,618 pages, 137 countries and areas, years 1995 to 2024, scraped 2026-12-14 with scripts/scrape_undata_dyb50.py and pinned in fetch.toml as a manual entry), because the official CSV download (Handlers/DownloadHandler.ashx) now answers with the UN Data Commons app. The scrape reads the same records UNdata shows; it is not UNdata's own export."
 
 [[source]]
 id = "un-ims"
@@ -2747,3 +2765,75 @@ reason = "FRED API terms not re-read here; the series are US federal statistics 
 checked = 2026-11-30
 confidence = "low"
 notes = "Needs a free API key (ALFRED_API_KEY, passed as api_key); the key is never part of a URL in this repository, so the entries are manual = true and the URLs below omit it. The vintage is the one in force on 1 January 2000, the read rule of RFC 0390. Not in fetch.toml, so neither pack reads it; fetched owner-side, the pinned files are alfred_GDP_asof_2000-01-01.json (19332 bytes, sha256 cd93fade716c7478f978890f2f04d19faf9e59fc4d60bfc00be41f8e29202d02), alfred_GDPC1_asof_2000-01-01.json (19369 bytes, sha256 f5cb01a7153abeeac6fe9bdd9b06b5a8fe230327f9de3719a9cbdd470b765aa8), alfred_CPIAUCSL_asof_2000-01-01.json (57573 bytes, sha256 458b1d8910ff69c09d8d4ffa39ec56f0da765238a8f59eb998ea1de3f0aa9322) and alfred_UNRATE_asof_2000-01-01.json (56592 bytes, sha256 19e44605effed4db64ad98b38964166742744b5986e7bf527b6ad981ac35b2bc), each from api.stlouisfed.org/fred/series/observations with series_id, file_type=json, realtime_start=realtime_end=2000-01-01 and observation_start=1950-01-01, observation_end=2000-01-01."
+
+[[source]]
+id = "unaids"
+name = "UNAIDS HIV estimates (AIDSinfo)"
+provider = "UNAIDS"
+version = "Current estimates release, 1990 to present (aidsinfo.unaids.org, read 2026-12-14)"
+role = "HIV prevalence by age and treatment coverage by country, 2000: econ_prevalence and econ_disease_coverage in research packs (ADR 0182, #949)"
+licence = "LicenseRef-UNAIDS-terms"
+licence_url = "https://unaids.org/en/terms-of-use"
+attribution = "UNAIDS, AIDSinfo (aidsinfo.unaids.org)"
+commercial_use = false
+share_alike = false
+use = "fallback"
+policy = "fetch"
+reason = "Verdict: user-fetch only; excluded from the paid build. The UNAIDS terms allow extracts \"for research or private study but not for sale or for use in conjunction with commercial purposes\"; other use needs written authorization (read 2026-12-14). RFC 0494 D1."
+checked = 2026-12-14
+confidence = "high"
+notes = "AIDSinfo has no data licence of its own; its terms link goes to the site terms. WHO's data portal republishes UNAIDS figures, but WHO's CC BY 4.0 excludes third-party materials, so that route does not change the licence. The paid build has no HIV prevalence or coverage term until an open source exists or UNAIDS grants written permission (a request in the owner's name, his to send). Some countries lack 2000 values."
+
+[[source]]
+id = "who-gtb"
+name = "WHO Global TB Programme estimates, via data.who.int"
+provider = "World Health Organization (Global TB Programme, WHO_HQ_UCN_GTB_TME)"
+version = "data.who.int indicators, first data 2000, most recent 2024 (indicator pages read 2026-12-14)"
+role = "TB incidence, mortality and treatment coverage by country, 2000: econ_prevalence and econ_disease_coverage (ADR 0182, #949)"
+licence = "CC-BY-4.0"
+licence_url = "https://data.who.int/about/data/terms-and-conditions"
+attribution = "World Health Organization, Global Tuberculosis Programme estimates, via data.who.int, attributed as each indicator's metadata states"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "data.who.int terms: \"these Datasets are provided to you under a Creative Commons Attribution 4.0 International License (CC BY 4.0)\"; each indicator page repeats it (read 2026-12-14). RFC 0494 D2."
+checked = 2026-12-14
+confidence = "high"
+notes = "Take the series from data.who.int, not the Global TB Programme data page: the CSVs there are under WHO's dataset terms, which bar commercial use and resale. ADR 0182's CC BY-NC-SA 3.0 IGO reading and its rule keeping WHO TB in its own derived table do not apply to these series. Do not imply WHO endorsement. Whether TB prevalence (beyond incidence, mortality and treatment coverage) is on data.who.int is to be checked by the builder. Not in fetch.toml yet; the builder pins the files it reads."
+
+[[source]]
+id = "wb-returns-education"
+name = "World Bank Comparable Returns to Education"
+provider = "World Bank (Montenegro and Patrinos)"
+version = "Database of 853 surveys, 142 economies, 1970 to 2014 (catalog metadata last updated 2021-11-08)"
+role = "Returns by level, tertiary over the rest, survey nearest 2000: econ_skill_premium (ADR 0521, #949)"
+licence = "LicenseRef-WB-catalog-unread"
+licence_url = "https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets"
+attribution = "Montenegro, C. E. and H. A. Patrinos, Comparable Returns to Education database, World Bank"
+commercial_use = false
+share_alike = false
+use = "primary"
+policy = "fetch"
+reason = "The licence is on the dataset's World Bank Data Catalog page, not readable from the build environment on 2026-12-14; the World Bank dataset terms say catalog datasets carry their own terms. Fetch-only until read. RFC 0494 D3."
+checked = 2026-12-14
+confidence = "low"
+notes = "ADR 0521 calls it CC BY 4.0; that reading is unverified. The working paper WPS7020 is CC BY 3.0 IGO, which covers the paper, not the data. Reading a CC BY 4.0 statement on the catalog page moves this entry to policy bundle, confidence high, commercial_use true; any other licence reopens RFC 0494 D3."
+
+[[source]]
+id = "giz-fuel-prices"
+name = "GIZ International Fuel Prices"
+provider = "Deutsche Gesellschaft fuer Internationale Zusammenarbeit (GIZ)"
+version = "Survey years 1991 to 2016, including 2000"
+role = "Retail gasoline and diesel prices by country, 2000, for the per-unit excise or subsidy of econ_energy_wedges (ADR 0278, #949)"
+licence = "LicenseRef-GIZ-fuel-prices"
+licence_url = "https://sutp.org/files/contents/documents/resources/K_International%20Fuel%20Prices/GIZ_SUTP_IFP_2010-11_EN.pdf"
+attribution = "GIZ, International Fuel Prices"
+commercial_use = false
+share_alike = false
+use = "fallback"
+policy = "fetch"
+reason = "Verdict: user-fetch only; excluded from the paid build. The copyright notice of the 2010/11 report, read through a summarising fetch and not verbatim, allows reproduction for educational or non-profit purposes and prohibits resale and commercial use; mirrors state CC BY or CC BY-SA, so the reading is non-commercial unless GIZ confirms otherwise (read 2026-12-14). The paid build takes the same series through WDI (RFC 0494 D4)."
+checked = 2026-12-14
+confidence = "medium"
+notes = "The only fuel-price source that reaches 2000. The IEA subsidies database (CC BY 4.0) starts in 2010, the IMF data need IMF permission for commercial reuse, and the OECD inventory starts about 2005 and is not per litre. GIZ takes the US retail price as the minimum benchmark for a non-subsidised road transport policy."
