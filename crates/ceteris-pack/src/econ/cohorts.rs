@@ -100,7 +100,7 @@ fn weights_or_even(weights: &[f64], keep: impl Fn(usize) -> bool) -> Vec<f64> {
 /// WPP 2000 persons by sex and band for each pack country (`(code, sovereign)`, `parts` its
 /// source economies), rounded per cell (RFC 0487 D1). A country without WPP rows shares its
 /// sovereign's, else those of the country WPP counts it in (`inside`, (territory, host); RFC
-/// 0492 D1): the countries on one set of rows split each cell by `people` (the pack's persons),
+/// 0493 D1): the countries on one set of rows split each cell by `people` (the pack's persons),
 /// largest remainder, the rows' own country taking all where none has people. A country with
 /// none of these is zero if it has no people, else an error.
 pub fn wpp_totals(
