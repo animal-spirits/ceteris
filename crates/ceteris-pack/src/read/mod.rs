@@ -5,6 +5,7 @@ pub mod aamne;
 pub mod baci;
 pub mod downscale;
 pub mod ds140;
+pub mod dyb;
 pub mod eia;
 pub mod faostat;
 pub mod geojson;

@@ -32,6 +32,21 @@
   before the table existed cannot be subset: rebuild it, then cut `tests/fixtures/pack-ci`
   again. The committed CI pack still holds the mean until that cut.
 
+### Added: the headship table of the population pack (ADR 0721, draft RFC on its reading, #949)
+
+- The econ build writes `econ_headship.arrow`: per country, band and sex, households per person
+  `h` from UN Demographic Yearbook table 50 (`un-dyb`, the pinned
+  `UNdata_DYB_table50_households.csv`) over WPP population of the census year, with `year` of
+  the census and `fallback` where the rates are those of the country's WPP subregion, region or
+  every record. Age groups of any width are read by their finest disjoint cover, one rate per
+  group; the build log counts records, fallback levels, clamped bands and unusable records.
+- The build stops at its start when the table is not in the cache or is not the pinned file,
+  and by name on a country name (`config/dyb_names.toml`) or an age, sex or size label it
+  cannot place.
+- `pack subset` carries the table, the rest of world's rates the GDP-weighted means of its
+  members' (CI config rule). A full pack built before the table existed cannot be subset:
+  rebuild it first.
+
 ### Added: the education progression table of the population pack (ADRs 0720, 0730, 0731, #949)
 
 - The econ build writes `econ_progression.arrow`: per country, sex and start band 10-14 to

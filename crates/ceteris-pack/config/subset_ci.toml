@@ -180,3 +180,13 @@ sex = "key"
 band = "key"
 "rho_*" = "mean"
 "rate_*" = "mean"
+
+# Headship of the rest of world: GDP-weighted means of its members' rates, no census year, and
+# a fallback row if any member's is (fixture only)
+[rules.econ_headship]
+country = "key"
+band = "key"
+sex = "key"
+h = "mean"
+year = "const:0"
+fallback = "any"

@@ -1,0 +1,93 @@
+# Country and area names of UN Demographic Yearbook table 50 (UNdata, source `un-dyb`) that the
+# headship build cannot place by WPP 2024's `Location` column (econ/headship.rs; RFC 0483 D6,
+# ADR 0721). The build compares names in lower case with single spaces, looks here first and
+# then in WPP's names, and stops with the list of names it could place nowhere.
+#
+# Written 2026-12-14 without the pinned file (it is on the owner's machine): the entries are the
+# spellings UNdata and WPP are known to differ on, older spellings included, not a reading of the
+# file. An unused entry is harmless; a missing one stops the build by name.
+
+# Areas WPP has no rows for, or states that no longer exist; their rows are not used.
+skip = [
+    "Åland Islands",
+    "Aland Islands",
+    "Norfolk Island",
+    "Pitcairn",
+    "Svalbard and Jan Mayen Islands",
+    "Christmas Island",
+    "Cocos (Keeling) Islands",
+    "Serbia and Montenegro",
+    "Netherlands Antilles",
+]
+
+# DYB name -> ISO 3166-1 alpha-3, as WPP's `ISO3_code` has it.
+[alias]
+"United Kingdom of Great Britain and Northern Ireland" = "GBR"
+"United Kingdom" = "GBR"
+"United States of America" = "USA"
+"United States" = "USA"
+"Netherlands" = "NLD"
+"Netherlands (Kingdom of the)" = "NLD"
+"Türkiye" = "TUR"
+"Turkey" = "TUR"
+"Czechia" = "CZE"
+"Czech Republic" = "CZE"
+"North Macedonia" = "MKD"
+"The former Yugoslav Republic of Macedonia" = "MKD"
+"TFYR of Macedonia" = "MKD"
+"Republic of Korea" = "KOR"
+"Democratic People's Republic of Korea" = "PRK"
+"Dem. People's Republic of Korea" = "PRK"
+"Republic of Moldova" = "MDA"
+"Russian Federation" = "RUS"
+"Iran (Islamic Republic of)" = "IRN"
+"Bolivia (Plurinational State of)" = "BOL"
+"Bolivia" = "BOL"
+"Venezuela (Bolivarian Republic of)" = "VEN"
+"Venezuela" = "VEN"
+"United Republic of Tanzania" = "TZA"
+"Democratic Republic of the Congo" = "COD"
+"Lao People's Democratic Republic" = "LAO"
+"Viet Nam" = "VNM"
+"Syrian Arab Republic" = "SYR"
+"State of Palestine" = "PSE"
+"Occupied Palestinian Territory" = "PSE"
+"China, Hong Kong SAR" = "HKG"
+"China, Hong Kong Special Administrative Region" = "HKG"
+"China, Macao SAR" = "MAC"
+"China, Macao Special Administrative Region" = "MAC"
+"Micronesia (Federated States of)" = "FSM"
+"Micronesia (Fed. States of)" = "FSM"
+"Côte d'Ivoire" = "CIV"
+"Cote d'Ivoire" = "CIV"
+"Cabo Verde" = "CPV"
+"Cape Verde" = "CPV"
+"Eswatini" = "SWZ"
+"Swaziland" = "SWZ"
+"Réunion" = "REU"
+"Reunion" = "REU"
+"Curaçao" = "CUW"
+"Curacao" = "CUW"
+"Saint Barthélemy" = "BLM"
+"Saint-Barthélemy" = "BLM"
+"Saint Martin (French part)" = "MAF"
+"Saint-Martin (French part)" = "MAF"
+"Sint Maarten (Dutch part)" = "SXM"
+"Bonaire, Sint Eustatius and Saba" = "BES"
+"Falkland Islands (Malvinas)" = "FLK"
+"Wallis and Futuna Islands" = "WLF"
+"United States Virgin Islands" = "VIR"
+"British Virgin Islands" = "VGB"
+"Turks and Caicos Islands" = "TCA"
+"Northern Mariana Islands" = "MNP"
+"Faroe Islands" = "FRO"
+"Faeroe Islands" = "FRO"
+"Holy See" = "VAT"
+"Saint Helena" = "SHN"
+"Saint Helena ex. dep." = "SHN"
+"Brunei Darussalam" = "BRN"
+"Timor-Leste" = "TLS"
+"Myanmar" = "MMR"
+"Kosovo" = "XKX"
+"Serbia" = "SRB"
+"Montenegro" = "MNE"

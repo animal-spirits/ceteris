@@ -235,6 +235,21 @@ fn pack(dir: &Path) {
             ),
         ],
     );
+    put(
+        dir,
+        "econ_headship.arrow",
+        vec![
+            ("country", u(&[0, 0, 1, 1, 2, 2, 3, 3])),
+            ("band", b(&[8; 8])),
+            ("sex", b(&[0, 1, 0, 1, 0, 1, 0, 1])),
+            ("h", f(&[0.8, 0.2, 0.7, 0.3, 0.9, 0.1, 0.5, 0.3])),
+            ("year", u(&[2000, 2000, 0, 0, 2001, 2001, 0, 0])),
+            (
+                "fallback",
+                flags(&[false, false, true, true, false, false, true, true]),
+            ),
+        ],
+    );
     let dates = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
     put(
         dir,
@@ -326,6 +341,13 @@ sex = "key"
 band = "key"
 "rho_*" = "mean"
 "rate_*" = "mean"
+[rules.econ_headship]
+country = "key"
+band = "key"
+sex = "key"
+h = "mean"
+year = "const:0"
+fallback = "any"
 [rules.econ_currencies]
 country = "key"
 currency = "const:ROW"
@@ -419,6 +441,20 @@ fn dropped_countries_aggregate_by_rule() {
     assert!((rho[4] - (0.5 * 30.0 + 0.9 * 10.0) / 40.0).abs() < 1e-12);
     assert!((rho[5] - (0.6 * 30.0 + 0.2 * 10.0) / 40.0).abs() < 1e-12);
     assert!((rate[5] - (0.06 * 30.0 + 0.02 * 10.0) / 40.0).abs() < 1e-12);
+    // headship: kept countries keep their rows, year and flag; the rest of world's rate is
+    // gdp-weighted by band and sex, with no census year and the flag of any member
+    let hs = read(&out.join("econ_headship.arrow")).unwrap();
+    assert_eq!(hs.rows(), 6);
+    let h = col_f(&hs, "h");
+    assert_eq!(&h[..4], &[0.8, 0.2, 0.7, 0.3]);
+    assert!((h[4] - (0.9 * 30.0 + 0.5 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((h[5] - (0.1 * 30.0 + 0.3 * 10.0) / 40.0).abs() < 1e-12);
+    assert_eq!(col_u(&hs, "year"), [2000, 2000, 0, 0, 0, 0]);
+    let fallback = hs.names.iter().position(|n| n == "fallback").unwrap();
+    assert_eq!(
+        hs.cols[fallback],
+        ceteris_pack::subset::Col::B(vec![false, false, true, true, true, true])
+    );
 }
 
 /// The home share tables of an ICIO grid of three countries, B (kept), C and D (both merged into

@@ -226,3 +226,97 @@ pub fn read_indicators(path: &Path) -> Result<Indicators, String> {
     }
     Ok(out)
 }
+
+/// WPP persons over a span of years with the location names and tree, for rates whose
+/// denominator is another year's population and whose fallback is a region's (RFC 0483 D6,
+/// ADR 0721).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct PopulationYears {
+    /// Persons on 1 July by sex and band, by (ISO code, year).
+    pub persons: BTreeMap<(String, i64), BySexBand>,
+    /// ISO code by WPP `Location` name.
+    pub names: BTreeMap<String, String>,
+    /// Each ISO code's `LocID`s up WPP's location tree (`ParentID`), the nearest first.
+    pub ancestors: BTreeMap<String, Vec<i64>>,
+}
+
+/// Persons of the years `years` by ISO code, with each country's name and ancestors. Rows
+/// without a code are aggregates: they give the tree and no persons.
+pub fn read_population_years(
+    path: &Path,
+    years: std::ops::RangeInclusive<i64>,
+) -> Result<PopulationYears, String> {
+    let mut csv = open(path)?;
+    let (loc, parent, name, iso, time, age, male, female) = (
+        csv.col("LocID")?,
+        csv.col("ParentID")?,
+        csv.col("Location")?,
+        csv.col("ISO3_code")?,
+        csv.col("Time")?,
+        csv.col("AgeGrpStart")?,
+        csv.col("PopMale")?,
+        csv.col("PopFemale")?,
+    );
+    let origin = path.display().to_string();
+    let mut out = PopulationYears::default();
+    let mut parents: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut ids: BTreeMap<String, i64> = BTreeMap::new();
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        let year = int(cell(&row, time), &origin)?;
+        if !years.contains(&year) {
+            continue;
+        }
+        let id = int(cell(&row, loc), &origin)?;
+        // The World's row has no parent.
+        if let Ok(p) = int(cell(&row, parent), &origin) {
+            parents.insert(id, p);
+        }
+        let code = cell(&row, iso);
+        if code.is_empty() {
+            continue;
+        }
+        let a = int(cell(&row, age), &origin)?;
+        if a % 5 != 0 || !(0..=100).contains(&a) {
+            return Err(format!("{origin}: {code} age group {a}"));
+        }
+        ids.insert(code.to_owned(), id);
+        out.names
+            .insert(cell(&row, name).trim().to_owned(), code.to_owned());
+        let cells = out
+            .persons
+            .entry((code.to_owned(), year))
+            .or_insert([[f64::NAN; BANDS]; 2]);
+        let i = (a / 5) as usize;
+        if !cells[0][i].is_nan() {
+            return Err(format!("{origin}: {code} age {a} repeated in {year}"));
+        }
+        // WPP counts in thousands.
+        for (s, col) in [male, female].into_iter().enumerate() {
+            let n = float(cell(&row, col), &origin)? * 1000.0;
+            if !n.is_finite() || n < 0.0 {
+                return Err(format!("{origin}: {code} age {a} persons {n}"));
+            }
+            cells[s][i] = n;
+        }
+    }
+    for ((code, year), cells) in &out.persons {
+        if let Some(i) = (0..BANDS).find(|&i| cells[0][i].is_nan()) {
+            return Err(format!("{origin}: {code} has no age {} in {year}", 5 * i));
+        }
+    }
+    for (code, id) in ids {
+        let mut chain = Vec::new();
+        let mut at = id;
+        while let Some(&p) = parents.get(&at) {
+            // A tree has no cycle; a file with one stops here.
+            if p == at || chain.contains(&p) {
+                break;
+            }
+            chain.push(p);
+            at = p;
+        }
+        out.ancestors.insert(code, chain);
+    }
+    Ok(out)
+}

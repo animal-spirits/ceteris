@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, factors, fertility, foreign, goods, icio, mortality, people,
-    price_level, progression, shocks, tariffs, transfers,
+    cohorts, currencies, drift, factors, fertility, foreign, goods, headship, icio, mortality,
+    people, price_level, progression, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -32,12 +32,13 @@ use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
 use crate::read::wpp::{
     INDICATORS, LIFE_TABLE, POPULATION, read_indicators, read_life_tables, read_population,
+    read_population_years,
 };
-use crate::read::{aamne, sea};
+use crate::read::{aamne, dyb, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 16] = [
+pub const TABLES: [&str; 17] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -54,6 +55,7 @@ pub const TABLES: [&str; 16] = [
     mortality::COUNTRY_TABLE,
     fertility::TABLE,
     progression::TABLE,
+    headship::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -322,6 +324,12 @@ fn goods_columns(
 
 /// Writes the econ tables of `pack` (its P1 tables) into `out`, reading the sources from `cache`.
 pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, String> {
+    // The headship table's source is a manual entry: a missing or different file stops the
+    // build before the long steps.
+    let table50 = dyb::verified(
+        &crate::fetch::entries(&crate::sources::workspace_root())?,
+        cache,
+    )?;
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let geo = read_geography(pack)?;
     let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len())?;
@@ -504,6 +512,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         country_mortality_t,
         fertility_t,
         progression_t,
+        headship_t,
     ] = TABLES;
     // ICIO 2000 use of each economy, home and by origin, read once
     let (home_use, origin_use) = use_by_origin(&cache.join(icio::ICIO), YEAR)?;
@@ -622,6 +631,21 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     if !missing.is_empty() {
         return Err(format!("progression: {}", missing.join("; ")));
     }
+    // ADR 0721 on the WPP rows the cohorts use: table 50 over WPP's persons of each census
+    // year, a country without a record on its WPP group's rates.
+    let headship_names = headship::parse_names(headship::CONFIG)?;
+    let wpp_years = read_population_years(&cache.join(POPULATION), headship::YEARS)?;
+    let headship_sources = headship::sources(
+        &dyb::read_table50(&table50, headship::YEARS)?,
+        &headship_names,
+        &wpp_years,
+    )
+    .map_err(|e| format!("headship: {e}"))?;
+    let headship_parts: Vec<Vec<String>> = codes
+        .iter()
+        .map(|code| parts(&rows_of(code), &iso))
+        .collect();
+    let country_headship = headship::rows(&headship_parts, &headship_sources, &wpp_years);
     let pops_edu = population
         .iter()
         .zip(&country)
@@ -674,6 +698,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             progression_t,
             progression::columns(&country_progression)?,
         )?,
+        write(out, headship_t, headship::columns(&country_headship)?)?,
     ];
     Ok(BuildReport {
         tables,
@@ -692,6 +717,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             mortality::country_report(&codes, &country_mortality),
             fertility::report(&codes, &country_fertility, &built),
             progression::report(&country_progression),
+            headship::report(&country_headship, &headship_sources),
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
