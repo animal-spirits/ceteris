@@ -221,6 +221,20 @@ fn pack(dir: &Path) {
             ("tfr_estimated", flags(&[false, true].repeat(4))),
         ],
     );
+    put(
+        dir,
+        "econ_progression.arrow",
+        vec![
+            ("country", u(&[0, 0, 1, 1, 2, 2, 3, 3])),
+            ("sex", b(&[0, 1, 0, 1, 0, 1, 0, 1])),
+            ("band", b(&[2; 8])),
+            ("rho_1", f(&[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.9, 0.2])),
+            (
+                "rate_1",
+                f(&[0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.09, 0.02]),
+            ),
+        ],
+    );
     let dates = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
     put(
         dir,
@@ -306,6 +320,12 @@ edu = "key"
 tfr = "mean"
 mu = "mean"
 tfr_estimated = "any"
+[rules.econ_progression]
+country = "key"
+sex = "key"
+band = "key"
+"rho_*" = "mean"
+"rate_*" = "mean"
 [rules.econ_currencies]
 country = "key"
 currency = "const:ROW"
@@ -391,6 +411,14 @@ fn dropped_countries_aggregate_by_rule() {
     assert!((tfr[5] - (4.0 * 30.0 + 1.0 * 10.0) / 40.0).abs() < 1e-12);
     assert!((mu[4] - (26.0 * 30.0 + 30.0 * 10.0) / 40.0).abs() < 1e-12);
     assert!((mu[5] - (28.0 * 30.0 + 32.0 * 10.0) / 40.0).abs() < 1e-12);
+    // kept countries keep their rows; the rest of world's are gdp-weighted by sex and band
+    let p = read(&out.join("econ_progression.arrow")).unwrap();
+    assert_eq!(p.rows(), 6);
+    let (rho, rate) = (col_f(&p, "rho_1"), col_f(&p, "rate_1"));
+    assert_eq!(&rho[..4], &[0.1, 0.2, 0.3, 0.4]);
+    assert!((rho[4] - (0.5 * 30.0 + 0.9 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((rho[5] - (0.6 * 30.0 + 0.2 * 10.0) / 40.0).abs() < 1e-12);
+    assert!((rate[5] - (0.06 * 30.0 + 0.02 * 10.0) / 40.0).abs() < 1e-12);
 }
 
 /// The home share tables of an ICIO grid of three countries, B (kept), C and D (both merged into
