@@ -33,7 +33,7 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Progression rate m_e | (country, sex, start band 10-14..30-34) | `f64` | yearly share | `econ_progression` (ADRs 0720, 0730, 0731): yearly rates fitted so the kernel reproduces the WIC reconstruction's 1995 to 2000 cohort change, survival by education removed; band 10-14 the entry split into 15-19; a country outside the reconstruction takes its cohort donor's |
 | Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 over WPP population; one value across education (marked shortcut) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
-| Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | UNAIDS, MAP, WHO TB (ADR 0182) |
+| Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | MAP (ADR 0182); TB from data.who.int, CC BY 4.0 (ADR 0744); HIV from UNAIDS, user-fetch only, so the paid build has no HIV term (ADR 0743) |
 | Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
 | Expected segment wage (Branch C) | (province, sector, skill) | `f64` | wage | the 2000 segment wage (ADR 0524) |
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |

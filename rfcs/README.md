@@ -476,6 +476,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0490 | [The small pack's own border fit and rest of world's consolidated home share](0490-small-pack-border-fit-and-rest-of-world-share.md) | accepted | ADR 0736, ADR 0737 |
 | 0491 | [Fertility for merged pack countries and countries without women 15 to 49](0491-fertility-for-merged-countries-and-countries-without-women.md) | accepted | ADR 0738, ADR 0739, ADR 0740 |
 | 0493 | [WPP rows of pack territories that WPP counts inside another country](0493-wpp-rows-of-territories-inside-another-country.md) | accepted | ADR 0742 |
+| 0494 | [Sources for HIV, TB, the skill premium and fuel wedges in 2000](0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md) | accepted | ADR 0743, ADR 0744, ADR 0745, ADR 0746 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
