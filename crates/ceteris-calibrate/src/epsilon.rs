@@ -26,7 +26,7 @@ use crate::run_log::{RunLog, trial_json};
 use crate::write::Table;
 
 use crate::border::{self, Brent, Fit};
-use crate::steady::{CalibrationError, Limits};
+use crate::steady::{CalibrationError, ClassMismatch, Limits};
 
 /// The bracket of epsilon searched; ADR 0272 expects about 0.35.
 pub const EPSILON_MAX: f64 = 2.0;
@@ -73,6 +73,20 @@ const SCALE_PASSES: usize = 10;
 /// The top of the bracket a class's s_c is fitted in to its own distance coefficient (ADR 0415);
 /// the d5e2 study puts class 0 at about 1.42 (estimate).
 pub const SCALE_MAX: f64 = 4.0;
+/// Half-width in s_c of the band the settled class fit's root must lie in at the returned nu
+/// ([`class_fit_met`], #1256). It is the sum of what the solvers leave between the point the
+/// class's root was solved at and the point the trial is returned at, in units of s_c: the
+/// root's own resolution, [`SCALE_TOL`] (Brent's bracket in [`coefficient_root`] and
+/// [`reduced_root`], the last step of [`joint_newton`]), and the settling of
+/// [`fit_class_scales`], which returns once no class's s_c moved more than 10 [`SCALE_TOL`] in a
+/// pass: the border fit's nu are the shares' at the scales the pass began with, the class's root
+/// its own at the scales the pass left, so each of the [`border::N_CLASSES`] scales lies within
+/// 10 [`SCALE_TOL`] between the two points. That is 1 + 10 [`border::N_CLASSES`] = 51
+/// [`SCALE_TOL`] when a unit of another class's s_c, and the nu that follow it along the shares,
+/// move the coefficient no more than a unit of the class's own; doubled and rounded, 100. A nu
+/// that does not follow the scales (a group met on its share's floor at a shifted target, #1212)
+/// is not in the sum: that is the mismatch the check names.
+const CLASS_FIT_BAND: f64 = 100.0 * SCALE_TOL;
 
 /// The regression sample of the gravity coefficient: ordered country pairs `a != b` with a
 /// finite positive distw and finite contiguity, in row-major order of `n_countries` squared.
@@ -483,6 +497,76 @@ fn check_short_at_zero(
             }
             e => e,
         })?;
+    }
+    Ok(())
+}
+
+/// Whether a class fitted to its data distance coefficient meets it at the returned state
+/// (#1256): `gap` is the returned coefficient less the data's `data`, `above` and `below` the
+/// same at the returned nu with the class's s_c [`CLASS_FIT_BAND`] lower and higher. Met when
+/// the gap is within [`MET_REL`] of the data's, or when the coefficient, which falls as s_c
+/// rises, crosses the data's inside the band (an end within [`MET_REL`] counts as at it): the
+/// returned s_c is then the class's root at the returned nu to the solvers' own resolution. The
+/// criterion is in s_c because that is what the solvers bound; the coefficient's slope is not.
+fn class_fit_met(gap: f64, above: f64, below: f64, data: f64) -> bool {
+    met(gap, data) || ((above >= 0.0 || met(above, data)) && (below <= 0.0 || met(below, data)))
+}
+
+/// At the settled class fit, every class whose s_c was fitted to its distance coefficient at an
+/// interior root (`rooted[c]` the nu per good that root used) has the returned coefficient
+/// `classes[c]`, read at the border fit's `nu`, at `data[c]` by [`class_fit_met`], or the fit
+/// ends in [`CalibrationError::ClassMismatch`] (#1256). The classes that miss their data by
+/// design carry no `rooted`: capped by the share, at P179's floor, at [`SCALE_MAX`], fitted
+/// through theta_2, or without a target.
+#[allow(clippy::too_many_arguments)]
+fn check_class_fit(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    data: &[f64],
+    classes: &[f64],
+    rooted: &[Option<Vec<f64>>],
+    fit: &border::Fit,
+    nu: &[f64],
+    limits: Limits,
+) -> Result<(), CalibrationError> {
+    let groups = border::friction_groups(t.theta_class);
+    for (c, root_nu) in rooted.iter().enumerate() {
+        let Some(root_nu) = root_nu else { continue };
+        let gap = classes[c] - data[c];
+        if met(gap, data[c]) {
+            continue;
+        }
+        let probe = |s: f64| -> Result<f64, CalibrationError> {
+            let mut sc = scale.to_vec();
+            sc[c] = s;
+            let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+            let (_, at_s) = within(model_coefficients(&at, t, nu, limits, Some(c)), || {
+                format!("epsilon {epsilon}: class {c}'s settled coefficient probed at s_c {s}")
+            })?;
+            Ok(at_s[c] - data[c])
+        };
+        let above = probe((scale[c] - CLASS_FIT_BAND).max(0.0))?;
+        let below = probe((scale[c] + CLASS_FIT_BAND).min(SCALE_MAX))?;
+        if class_fit_met(gap, above, below, data[c]) {
+            continue;
+        }
+        let own: Vec<usize> = (0..groups.len())
+            .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
+            .collect();
+        return Err(CalibrationError::ClassMismatch(Box::new(ClassMismatch {
+            epsilon,
+            class: c,
+            scale: scale[c],
+            model: classes[c],
+            data: data[c],
+            band: (below, above),
+            border_nu: own.iter().map(|&k| fit.nu[k]).collect(),
+            root_nu: own.iter().map(|&k| root_nu[groups[k][0]]).collect(),
+            groups: own,
+        })));
     }
     Ok(())
 }
@@ -1035,8 +1119,10 @@ fn nu_newton(
 /// against each other in both targets, so refitting them in turn settles too slowly. A class whose
 /// joint nu falls below 0, or whose groups the border fit holds at nu 0, takes the share root
 /// below its coefficient root ([`coefficient_root`], [`solve_scale`]): nu cannot go below 0, so
-/// the share caps it. With `theta_fit`, the class of [`THETA_GOOD`] keeps
-/// its s_c: theta_2 carries that class's distance elasticity (RFC 0355 D3).
+/// the share caps it. The returned coefficients are read at the border fit's nu, not at the nu a
+/// class's root used: a class fitted at an interior root meets its data there or the fit is a
+/// [`CalibrationError::ClassMismatch`] ([`check_class_fit`]). With `theta_fit`, the class of
+/// [`THETA_GOOD`] keeps its s_c: theta_2 carries that class's distance elasticity (RFC 0355 D3).
 pub fn fit_class_scales(
     inp: &Inputs,
     t: &Targets,
@@ -1118,6 +1204,9 @@ pub fn fit_class_scales(
             }
         }
         let mut moved = false;
+        // per class, the nu its coefficient root used this pass, where it has an interior one
+        let mut rooted: Vec<Option<Vec<f64>>> = vec![None; border::N_CLASSES];
+        let interior = |s: f64| s > 0.0 && s < SCALE_MAX;
         for c in (0..border::N_CLASSES).filter(|&c| fitted(c)) {
             let own: Vec<usize> = (0..groups.len())
                 .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
@@ -1137,6 +1226,15 @@ pub fn fit_class_scales(
                     Ok((x, id)) => {
                         moved |= (x[0] - scale[c]).abs() > 10.0 * SCALE_TOL;
                         scale[c] = x[0];
+                        if interior(x[0]) {
+                            let mut nu_x = nu.clone();
+                            for (i, &k) in own.iter().enumerate() {
+                                for &g in &groups[k] {
+                                    nu_x[g] = x[1 + i];
+                                }
+                            }
+                            rooted[c] = Some(nu_x);
+                        }
                         progress(&format!(
                             "epsilon {epsilon}: class {c} s_c {} to its distance coefficient {}, nu {:?}, resting on {}",
                             x[0],
@@ -1159,6 +1257,10 @@ pub fn fit_class_scales(
             )?;
             moved |= (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
+            // at the coefficient root, not below it at the share's
+            if s == s_coef && interior(s) {
+                rooted[c] = Some(nu_k.clone());
+            }
             let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
             let id = model_identification(&at, t, &nu_k, limits, c)?;
             if !id.identified {
@@ -1188,6 +1290,9 @@ pub fn fit_class_scales(
             let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
                 format!("epsilon {epsilon}: pair values at the class fit, scales {scale:?}")
             })?;
+            check_class_fit(
+                &inp, t, &ln_d0, &scale, epsilon, &data, &classes, &rooted, &fit, &nu, limits,
+            )?;
             return Ok(Trial {
                 epsilon,
                 theta2: inp.theta[THETA_GOOD],
@@ -2140,6 +2245,34 @@ mod tests {
     fn an_unbalanced_lower_end_of_the_band_is_an_error() {
         let f = |_: f64| Err(CalibrationError::Unbalanced("flat".into()));
         assert!(theta_root(f, 0.5, |_, _| "miss".into()).is_err());
+    }
+
+    /// #1256, figures of the P2 fixture. A settled class is read at the scales its last pass
+    /// began with, up to 10 SCALE_TOL from its root: the full search at epsilon 0.4000029 returns
+    /// class 0 with s_c 7.3e-6 from there and its coefficient 1.1e-6 of the data's away, past
+    /// MET_REL but a fourteenth of the way to the band's ends. A class fitted at nu 9.9 and read
+    /// at the border fit's 3.16 on a share's floor misses by 25.9 across the whole band.
+    #[test]
+    fn a_settled_class_meets_its_data_within_the_solvers_band_of_s_c() {
+        let data = -2.519163547277782;
+        assert!(!met(-2.768665368524381e-6, data));
+        assert!(class_fit_met(
+            -2.768665368524381e-6,
+            3.822472498749008e-5,
+            -3.821063447650985e-5,
+            data
+        ));
+        assert!(class_fit_met(1e-9, 1e-9, 1e-9, data));
+        // an end of the band at the data's within MET_REL is at it (s_c next to 0 or SCALE_MAX)
+        assert!(class_fit_met(-4e-6, -1e-7, -4.2e-5, data));
+        assert!(!class_fit_met(-4e-6, -3e-6, -4.2e-5, data));
+        assert!(!class_fit_met(4e-5, 8e-5, 3e-6, data));
+        assert!(!class_fit_met(
+            25.90151316161871,
+            25.901618829857277,
+            25.90140750986938,
+            -67.08214744978841
+        ));
     }
 
     /// #917: the flagship of 2026-12-01 (run-20261201T151213Z) stopped at epsilon 0.3597 on

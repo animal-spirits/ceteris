@@ -1233,3 +1233,56 @@ fn a_fit_file_keeps_its_nu_unless_the_border_is_refitted() {
         miss(&fitted)
     );
 }
+
+/// #1256: targets made at epsilon 0.4 and unit scales with group 3 at nu 9.9, fitted at 0.4.
+/// Group 3's share is on its floor from about nu 4 on (within 1e-8 of the target), so the border
+/// fit meets it at share = target + MET_REL target, at nu 3.16 (#1212). Class 3's joint root
+/// solves the unshifted share and settles at s_c 1 and nu 9.9, where its coefficient is the
+/// data's -67.08; no scale moves, and the trial's coefficient, read at the border fit's nu, is
+/// -41.18. The settled pass used to return that trial; it is now the typed mismatch naming the
+/// class, both nu and the gap.
+#[test]
+fn a_class_fitted_at_another_nu_than_the_border_fits_is_a_mismatch() {
+    let w = world();
+    let e = 0.4;
+    let (nu_target, data_flows) = known(&w, e, &[0.15, 0.6, 0.35, 9.9, 0.5]);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let mut lines = vec![];
+    let err = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut |l: &str| {
+        lines.push(l.to_string())
+    })
+    .unwrap_err();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("group 3") && l.contains("meets its target at the share's floor")),
+        "{lines:?}"
+    );
+    let CalibrationError::ClassMismatch(m) = &err else {
+        panic!("{err}");
+    };
+    let steady::ClassMismatch {
+        class,
+        scale,
+        model,
+        data,
+        band,
+        groups,
+        border_nu,
+        root_nu,
+        ..
+    } = (**m).clone();
+    assert_eq!((class, groups), (3, vec![3]));
+    assert!((scale - 1.0).abs() < 1e-6, "{scale}");
+    assert!(border_nu[0] > 2.0 && border_nu[0] < 4.5, "{border_nu:?}");
+    assert!((root_nu[0] - 9.9).abs() < 1e-3, "{root_nu:?}");
+    assert!(model - data > 20.0, "model {model} data {data}");
+    // the coefficient at the border fit's nu does not cross the data's anywhere the solvers
+    // resolve s_c
+    assert!(band.0 > 20.0 && band.1 > band.0, "{band:?}");
+    let said = err.to_string();
+    assert!(
+        said.contains("class 3's returned distance coefficient") && said.contains("fitted at nu"),
+        "{said}"
+    );
+}

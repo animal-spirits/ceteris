@@ -3690,3 +3690,13 @@ sections = "9.2"
 rows = "0762"
 topic = "[P184 stays 1 under the current-output scale; the RFC 0451 gate run, unscored, runs on it with its criteria, prior and members unchanged, and ADR 0407's gate is not rescored](../rfcs/0498-fx-premium-nominal-scale.md)"
 sections = "9.2, 17.1"
+
+[[entry]]
+rows = "0763"
+topic = "[In the epsilon class fit a class fitted to its distance coefficient at an interior root meets its data at the border fit's nu the trial returns, or the fit is a named error giving the class, both nu and the gap; classes capped by the share, at s_c 0 or the bracket's top, fitted through theta_2 or without a target are not checked (#1256)](../rfcs/0499-class-fit-checked-at-the-returned-nu.md)"
+sections = "17.1"
+
+[[entry]]
+rows = "0764"
+topic = "[A checked class meets its data within MET_REL, or when its coefficient at the returned nu crosses the data's within 100 SCALE_TOL of its s_c: the root's resolution and the settle of 10 SCALE_TOL on each of the five class scales, doubled (#1256)](../rfcs/0499-class-fit-checked-at-the-returned-nu.md)"
+sections = "17.1"

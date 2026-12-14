@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a class fit read at another nu than it was fitted at is an error (RFC 0499, #1256)
+
+- The epsilon class fit returns each class's distance coefficient at the border fit's nu. A class fitted to its data coefficient at an interior root now has to meet it there too: within `MET_REL`, or with the coefficient crossing the data's within 100 `SCALE_TOL` of the returned s_c. Otherwise the fit ends in `CalibrationError::ClassMismatch`, naming the class, the border fit's nu, the root's nu and the gap; before, the trial was returned. It happens where a group is met on its share's floor at the shifted target (#1212) and the class's own root solves the unshifted one: on the P2 fixture, group 3 made at nu 9.9 gave class 3 a coefficient of -41.18 against the data's -67.08. Classes capped by their share, at s_c 0 or 4, fitted through theta_2 or without a target are not checked. Fits that pass are unchanged.
+
 ### Changed: the exchange-rate premium is on the position over current nominal output (RFC 0498, #1403)
 
 - System 231 scales P184 each tick by Y_c(t), the annual potential value added of the currency's
