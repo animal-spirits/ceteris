@@ -2546,34 +2546,32 @@ impl EconWorld {
     }
 
     /// Switches the exchange-rate rule of system 231 on (ADR 0228, ADRs 0403 to 0407): `gamma`
-    /// is P184, `half_life` P185 in months. Needs the currency layer. Y_c(0) is the annual
-    /// base nominal GDP of the currency's countries, 12 times their monthly value added.
+    /// is P184, `half_life` P185 in months. Needs the currency layer. P184 is scaled each tick
+    /// by Y_c(t), the area's annual potential output at posted prices
+    /// ([`crate::fx::nominal_output`], RFC 0498); at the data state that is 12 times the monthly
+    /// value added of the currency's countries.
     pub fn with_fx(mut self, gamma: f64, half_life: f64) -> EconWorld {
         if let Err(c) = self.open_fx(gamma, half_life) {
-            panic!("currency {c} has no base output");
+            panic!("currency {c} has no output");
         }
         self
     }
 
     /// [`EconWorld::with_fx`] in place, for `section.fx` (ADR 0527). A currency whose countries
-    /// have no value added has no Y_c(0) to scale P184 by, and is refused by its index.
+    /// have no value added has no Y_c to scale P184 by, and is refused by its index.
     pub(crate) fn open_fx(&mut self, gamma: f64, half_life: f64) -> Result<(), u32> {
         assert!(
             gamma >= 0.0 && half_life > 0.0,
             "fx parameters out of range"
         );
-        let inp = Arc::clone(&self.inputs);
-        let cur = self.currencies.as_mut().expect("with_fx needs currencies");
-        let mut y = vec![0.0; cur.e.len()];
-        for e in 0..inp.n_enterprises() {
-            let country = inp.country_of(inp.enterprises.province[e] as usize);
-            y[cur.of_country[country] as usize] += 12.0 * inp.enterprises.va0[e];
-        }
-        if let Some(c) = y.iter().position(|&y| y.is_nan() || y <= 0.0) {
+        assert!(self.currencies.is_some(), "with_fx needs currencies");
+        let y = crate::fx::nominal_output(self);
+        let cur = self.currencies.as_mut().expect("checked");
+        if let Some(c) = (0..y.len()).find(|&c| !cur.retired[c] && !crate::fx::is_scale(y[c])) {
             return Err(c as u32);
         }
         cur.fx = Some(crate::currency::Fx {
-            gamma: y.iter().map(|&y| gamma / y).collect(),
+            gamma,
             decay: 1.0 - libm::exp2(-1.0 / half_life),
         });
         Ok(())
@@ -7278,6 +7276,40 @@ mod tests {
             }
         }
         assert!(worst.0 <= TOLERANCE, "{worst:?}");
+    }
+
+    /// RFC 0498 D3: after an entry at cross rate r the host currency's scale is its own output
+    /// plus the entrant's at r, and the next rate uses it. Gamma_c fixed when the rule opened
+    /// kept the host's output alone.
+    #[test]
+    fn a_union_entry_scales_p184_by_the_unions_output() {
+        for r in [1.0, 2.0] {
+            let (mut sim, c, _) = entry_world(3);
+            let w = sim.world_mut();
+            w.open_fx(1.0, 12.0).unwrap();
+            let cur = w.currencies.as_mut().unwrap();
+            let x = cur.of_country[c] as usize;
+            let h = (0..cur.of_country.len())
+                .find(|&k| k != c && cur.of_country[k] != cur.numeraire)
+                .expect("a host off the numeraire");
+            let u = cur.of_country[h] as usize;
+            cur.e[x] = r;
+            let before = crate::fx::nominal_output(w);
+            w.enter_union(c, h);
+            let after = crate::fx::nominal_output(w);
+            let want = before[u] + before[x] * r;
+            assert!((after[u] - want).abs() <= 1e-12 * want, "{r}: {after:?}");
+            assert_eq!(after[x], 0.0);
+            let cur = w.currencies.as_ref().unwrap();
+            let (fin, mint, m) = (cur.financier[u], cur.mint[u], cur.m[u]);
+            let q = w.ledger.money_wide(fin);
+            let short = (0.2 * want * MINOR_PER_UNIT).round() as i128;
+            crate::fx::move_wide(&mut w.ledger, MINT, fin, mint, short + q);
+            crate::fx::step(w);
+            let e = w.currencies.as_ref().unwrap().e[u];
+            let want = m * libm::exp(0.2);
+            assert!((e - want).abs() <= 1e-9 * want, "{r}: {e} {want}");
+        }
     }
 
     /// A retired currency has no area: its index is NaN and its pi^e and last index stay as

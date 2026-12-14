@@ -3,8 +3,11 @@
 //! P185.
 //!
 //! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c(t)), with e_c numeraire per unit of c,
-//! Q_c = q_c e_c(0) the financier's balance at base parity (e_c(0) = 1, so its amount of c in
-//! the units Y_c(0) is measured in), m_c the anchoring expectation. The financier's log excess
+//! Q_c = q_c the financier's balance of c in c's own units, Gamma_c = Gamma / Y_c(t) with Y_c(t)
+//! the area's annual potential output at this tick's posted prices ([`nominal_output`], RFC
+//! 0498), so Gamma_c Q_c is the position as a share of the area's nominal output and a
+//! redenomination leaves it where it is; m_c is the anchoring expectation. The financier's log
+//! excess
 //! return on holding c, ln((1 + i_c) m_c / e_c) - ln(1 + i*), equals Gamma_c Q_c (RFC 0496). ADR
 //! 0622's rule has the excess return ln(1 + Gamma_c q_c e_c(t-1) / (1 + i*)), so the two agree to
 //! first order in Gamma_c Q_c only where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every position and
@@ -17,7 +20,35 @@ use crate::currency::Currencies;
 use crate::monetary::Regime;
 use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
 
-/// The rate that clears the financier's position `q` (its balance at base parity) given the
+/// Whether `y` can scale P184: finite and positive.
+pub(crate) fn is_scale(y: f64) -> bool {
+    y.is_finite() && y > 0.0
+}
+
+/// Per currency, Y_c(t): the annual potential value added of the currency's countries at this
+/// tick's posted prices, in the currency's own units (RFC 0498). Each enterprise's base value
+/// added VA0, valued at the data state's price of its output, times its productivity and capital
+/// factors since then and the posted price of its output over the data state's; 12 times the
+/// monthly sum. Potential, not output, so employment does not enter; posted prices are set at
+/// T4, before system 231, so the scale never reads the rate it scales. A retired currency has
+/// no country and 0.
+pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
+    let inp = w.inputs();
+    let cur = w.currencies.as_ref().expect("areas need currencies");
+    let ng = inp.n_goods();
+    let mut y = vec![0.0; cur.e.len()];
+    for e in 0..inp.n_enterprises() {
+        let i = inp.enterprises.province[e] as usize;
+        let k = inp.country_of(i);
+        let growth = w.scratch.drift[k][0] * w.scratch.cap.get(e).copied().unwrap_or(1.0);
+        let price = w.markets.price[i * ng + usize::from(inp.enterprises.good[e])]
+            / inp.base_output_price(e);
+        y[cur.of_country[k] as usize] += 12.0 * inp.enterprises.va0[e] * (growth * price);
+    }
+    y
+}
+
+/// The rate that clears the financier's position `q` (its balance of c) given the
 /// expectation `expected` of next month's rate: positive for every finite `q`, and
 /// `expected (1 + i_c) / (1 + i_star)` exactly where `gamma_c * q` is zero. Where the premium
 /// factor alone over- or underflows but the rate fits f64, the rate is taken in logs.
@@ -120,6 +151,7 @@ pub fn step(w: &mut EconWorld) {
     let numeraire = cur.numeraire as usize;
     let annual = |w: &EconWorld, c: usize| w.monetary.as_ref().map_or(0.0, |p| p.rates[bank_of[c]]);
     let i_star = annual(w, numeraire) / 12.0;
+    let y = nominal_output(w);
     let cur = w.currencies.as_mut().expect("checked");
     let parity_of = |regime: Regime, of_country: &[u32], e: &[f64]| match regime {
         Regime::HardPeg { anchor, .. } => Some(e[of_country[anchor] as usize]),
@@ -160,11 +192,18 @@ pub fn step(w: &mut EconWorld) {
         let e = if held {
             pegged.expect("held implies a peg")
         } else {
-            // the balance at base parity e_c(0) = 1, not at the last rate: a position revalued at
-            // the rate it sets feeds that rate back into its own premium (RFC 0496)
+            // the balance in c's own units over the area's nominal output, never at the last
+            // rate: a position revalued at the rate it sets feeds that rate back into its own
+            // premium (RFC 0496)
+            assert!(
+                is_scale(y[c]),
+                "currency {c} has nominal potential output {}, no scale for P184",
+                y[c]
+            );
+            let gamma_c = fx.gamma / y[c];
             let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c]));
             let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
-            let e = rate(cur.m[c], i_star, i_c, fx.gamma[c], q);
+            let e = rate(cur.m[c], i_star, i_c, gamma_c, q);
             // the rule is positive at every position; what is left to refuse is a rate outside
             // f64: a premium that carries the rate itself past about 1e308 or below about
             // 5e-324 (#1188)
@@ -172,7 +211,7 @@ pub fn step(w: &mut EconWorld) {
                 e.is_finite() && e > 0.0,
                 "currency {c} has rate {e}, outside the f64 range of the rate rule: Gamma_c Q_c \
                  = {} (m_c {}, e_c {} last tick, i_c {i_c}, i* {i_star})",
-                fx.gamma[c] * q,
+                gamma_c * q,
                 cur.m[c],
                 cur.e[c],
             );

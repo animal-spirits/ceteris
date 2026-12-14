@@ -95,11 +95,10 @@ fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
     assert!(path(0.024, 6).iter().all(|&e| e == 1.0));
 }
 
-/// The financier of currency `c` is short `share` of the currency's annual base output Y_c(0),
-/// so Gamma_c Q_c = -`share` at P184 = 1.
+/// The financier of currency `c` is short `share` of the currency's annual nominal output Y_c
+/// (RFC 0498; Y_c(0) at the data state), so Gamma_c Q_c = -`share` at P184 = 1.
 fn short(w: &mut EconWorld, c: usize, share: f64) {
-    let cur = w.currencies.as_ref().expect("on");
-    let y = 1.0 / cur.fx.as_ref().expect("fx").gamma[c];
+    let y = fx::nominal_output(w)[c];
     let unit = (1.0 / ceteris_econ::world::to_numeraire_wide(1)).round();
     sell(w, c, -((share * y * unit).round() as i64));
 }
@@ -234,6 +233,118 @@ fn a_held_surplus_position_has_a_fixed_premium_and_a_finite_rate() {
     cur.m[2] = cur.e[2];
     fx::step(&mut w);
     assert_eq!(e(&w)[2], last);
+}
+
+/// Annual base value added Y_c(0) of currency `c`'s countries, from the inputs.
+fn base_output(w: &EconWorld, c: usize) -> f64 {
+    let inp = w.inputs();
+    let cur = w.currencies.as_ref().expect("on");
+    (0..inp.n_enterprises())
+        .filter(|&e| {
+            let k = inp.country_of(inp.enterprises.province[e] as usize);
+            cur.of_country[k] as usize == c
+        })
+        .map(|e| 12.0 * inp.enterprises.va0[e])
+        .sum()
+}
+
+/// `share` of currency `c`'s annual base output in minor units, a balance fixed in its units.
+fn short_minor(w: &EconWorld, c: usize, share: f64) -> i64 {
+    let unit = (1.0 / ceteris_econ::world::to_numeraire_wide(1)).round();
+    (share * base_output(w, c) * unit).round() as i64
+}
+
+/// Every posted price of currency `c`'s countries times `k`.
+fn inflate(w: &mut EconWorld, c: usize, k: f64) {
+    let (np, ng) = (w.inputs().n_provinces(), w.inputs().n_goods());
+    for i in 0..np {
+        let country = w.inputs().country_of(i);
+        if w.currencies.as_ref().expect("on").of_country[country] as usize == c {
+            for p in &mut w.markets.price[i * ng..(i + 1) * ng] {
+                *p *= k;
+            }
+        }
+    }
+}
+
+/// RFC 0498 D1 and D2: at the data state Y_c is the annual base value added of the currency's
+/// countries, so Gamma_c is P184 / Y_c(0) there, whatever the countries' price levels.
+#[test]
+fn at_the_data_state_the_scale_is_annual_base_value_added() {
+    let w = world(1.0);
+    let y = fx::nominal_output(&w);
+    for (c, y) in y.iter().enumerate() {
+        assert_eq!(*y, base_output(&w, c), "currency {c}");
+    }
+    let mut inp = small_world();
+    inp.set_price_levels(vec![1.0, 0.5, 2.0, 0.25], &TradeParams::default());
+    let w = EconWorld::new(Arc::new(inp), EconParams::default(), TradeParams::default())
+        .with_currencies(vec![1, 1, 0, 2])
+        .with_fx(1.0, 12.0);
+    let y = fx::nominal_output(&w);
+    for (c, y) in y.iter().enumerate() {
+        let want = base_output(&w, c);
+        assert!((y - want).abs() <= 1e-12 * want, "currency {c}: {y} {want}");
+    }
+}
+
+/// RFC 0498 D1: prices and the balance times k, a redenomination or a past inflation with the
+/// real position unchanged, leave the premium where it was. At base parity it was k times
+/// larger.
+#[test]
+fn a_redenomination_leaves_the_premium_unchanged() {
+    for k in [2.0, 100.0] {
+        let mut w = world(1.0);
+        let q = short_minor(&w, 2, 0.3);
+        inflate(&mut w, 2, k);
+        sell(&mut w, 2, -((q as f64 * k) as i64));
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(close(e, libm::exp(0.3)), "{k}: {e}");
+    }
+}
+
+/// RFC 0498 D1: the same balance after the currency's prices doubled is half the share of
+/// nominal output, and the premium halves; another currency's prices do not enter.
+#[test]
+fn own_inflation_shrinks_the_premium_of_a_fixed_balance() {
+    let mut w = world(1.0);
+    let q = short_minor(&w, 2, 0.3);
+    inflate(&mut w, 2, 2.0);
+    inflate(&mut w, 1, 5.0);
+    sell(&mut w, 2, -q);
+    fx::step(&mut w);
+    let e = e(&w)[2];
+    assert!(close(e, libm::exp(0.15)), "{e}");
+}
+
+/// RFC 0498 D1: potential output twice the base halves the premium of the same balance, and
+/// employment, which potential does not read, leaves it where it is.
+#[test]
+fn potential_growth_shrinks_the_premium_and_employment_does_not_enter() {
+    let run = |growth: f64, employment: f64| {
+        let mut w = world(1.0);
+        let q = short_minor(&w, 2, 0.3);
+        w.scratch.drift[3][0] = growth;
+        for l in &mut w.employment {
+            *l *= employment;
+        }
+        sell(&mut w, 2, -q);
+        fx::step(&mut w);
+        e(&w)[2]
+    };
+    assert!(close(run(2.0, 1.0), libm::exp(0.15)), "{}", run(2.0, 1.0));
+    assert_eq!(run(1.0, 0.5), run(1.0, 1.0));
+    assert!(close(run(1.0, 0.5), libm::exp(0.3)));
+}
+
+/// An area with no nominal output has no scale for P184, and the run stops by name.
+#[test]
+#[should_panic(expected = "no scale for P184")]
+fn a_currency_without_nominal_output_is_refused() {
+    let mut w = world(1.0);
+    inflate(&mut w, 2, 0.0);
+    fx::step(&mut w);
 }
 
 #[test]
