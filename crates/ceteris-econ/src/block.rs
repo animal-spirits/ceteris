@@ -170,7 +170,8 @@ pub struct Stocked {
 /// own_i (e_i - l_g) + good_gain_g (l_g - lbar) - nominal nu, with l_g and lbar the means of e
 /// over the block's cells at their world weights and nu the block's places' share of the index.
 /// A gain scale multiplies own_i alone: the block limit of a_o is read at the good gains and
-/// the anchor gain as run (ADR 0591).
+/// the anchor gain as run (ADR 0591). A stored cell's expectation moves by g_s toward this whole
+/// step, as a run's does (RFC 0495).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Anchored {
     /// a_o of each cell at its cap (ADR 0562).
@@ -712,6 +713,25 @@ impl Block {
         }
         block
     }
+
+    /// What holds an anchored block outside its region at every kappa_m (#1375): its radius at
+    /// kappa_m 0 with a_o as built, the same with the stored cells' expectation gain g_s 0, and
+    /// with every kappa_b 0. Read only where [`nominal_limits`] fails.
+    fn anchored_modes(&self, eta: f64) -> String {
+        let base = self.with_nominal(0.0);
+        let mut still = base.clone();
+        still.stored.iter_mut().for_each(|st| st.gain = 0.0);
+        let mut flat = base.clone();
+        if let Some(a) = &mut flat.anchored {
+            a.good_gain.iter_mut().for_each(|g| *g = 0.0);
+        }
+        format!(
+            "radius at kappa_m 0 {}, with g_s 0 {}, with kappa_b 0 {}",
+            base.spectral_radius(1.0, eta),
+            still.spectral_radius(1.0, eta),
+            flat.spectral_radius(1.0, eta)
+        )
+    }
 }
 
 /// The scale b in [0, 1] of a gain at margin `share` (P03d) under `stable`, the map's stability
@@ -1065,7 +1085,8 @@ pub fn anchored_limits(
 /// whose scale c of kappa_m ([`segment_scale`], read as [`Block::scale`] reads a_o's) is below 1,
 /// c kappa_m / m, else infinite. Infinite for a cell in no block, and for every cell at kappa_m 0,
 /// which leaves no gain to cap (#1181). A block with no stable scale of kappa_m on the grid, or
-/// unstable at its scale, is an error.
+/// unstable at its scale, is an error; with no stable scale the error adds the block's radius at
+/// kappa_m 0, with g_s 0 and with kappa_b 0 (#1375).
 pub fn nominal_limits(
     maps: &[Map],
     terms: &Terms,
@@ -1092,7 +1113,14 @@ pub fn nominal_limits(
             (c, checked),
             || stable(block, c),
             || block.with_nominal(c * k).spectral_radius(1.0, eta),
-        )?;
+        )
+        .map_err(|e| {
+            if c == 0.0 {
+                format!("{e}; {}", block.anchored_modes(eta))
+            } else {
+                e
+            }
+        })?;
         if c < 1.0 {
             for &j in &map.cells {
                 out[terms.at(j)] = c * k / trade.gain_share;
