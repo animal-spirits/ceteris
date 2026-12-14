@@ -16,6 +16,9 @@
   source (`natural-earth`, `geoboundaries` and the rest the world tables read) recorded with other
   files than the cache pins, stops the build and asks for a full rebuild. The new manifest is
   written to a freshly created `manifest.json.part`, never through a file or link already there.
+- The preflight also refuses a manifest whose configuration has no `year`, a source record without
+  a string `source`, `name` or `sha256`, and a `manifest.json.part` left by an earlier build; a
+  staged manifest the build created and could not move into place is removed (#1416).
 
 ### Fixed: the pack build checks every cached source against its pin before it reads (#1379)
 
