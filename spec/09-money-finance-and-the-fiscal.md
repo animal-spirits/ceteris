@@ -18,7 +18,7 @@ Each economy has households, non-financial enterprises, banks, government, centr
 
 Regimes are initialized from the de facto classification of Ilzetzki, Reinhart and Rogoff and change through transition hazards on inflation, reserve cover and recent peg breaks; entering or leaving a monetary union stays at t0 until 2.0 (ADR 0242). Floating exchange rates are cleared in one place, the global demand system of 9.9: current-account and income flows enter it as net currency demand absorbed by financiers with limited risk-bearing capacity (Gabaix and Maggiori 2015 is that special case), and central banks intervene from reserves as one more investor class.
 
-In P5a floating rates follow Gabaix and Maggiori (2015) with one class of financiers (ADR 0228), built per currency with an anchoring expectation (ADRs 0403 to 0407, money SPEC); the demand system of 9.9 replaces it in P5b.
+In P5a floating rates follow Gabaix and Maggiori (2015) with one class of financiers (ADR 0228), built per currency with an anchoring expectation (ADRs 0403 to 0407, money SPEC) and the financier's premium on its log return, at a position valued at base parity (RFC 0496); the demand system of 9.9 replaces it in P5b.
 
 ### 9.3 Banks and asset markets
 

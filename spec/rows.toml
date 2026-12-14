@@ -3615,3 +3615,23 @@ sections = "2.3, 15.4, 16"
 rows = "0747"
 topic = "[Under the money-anchored rule a stored market's expectation pi^e_og keeps following the cell's whole price step, as under the stock-flow rule; the psi limit is not an expectation question](../rfcs/0495-storage-expectation-under-the-anchored-rule.md)"
 sections = "8.2, 12.2, 17"
+
+[[entry]]
+rows = "0748"
+topic = "[The exchange rate is e_c = m_c (1+i_c)/(1+i*) exp(-Gamma_c Q_c): the financier's premium acts on the log return, so the rate is positive at every position](../rfcs/0496-fx-rate-rule-domain.md)"
+sections = "9.2, 9.9"
+
+[[entry]]
+rows = "0749"
+topic = "[The financier position in the rate rule is valued at base parity, Q_c = q_c e_c(0), not at the previous rate](../rfcs/0496-fx-rate-rule-domain.md)"
+sections = "9.2, 9.9"
+
+[[entry]]
+rows = "0750"
+topic = "[The block stability map carries no exchange-rate state until a run shows the rate rule itself unstable](../rfcs/0496-fx-rate-rule-domain.md)"
+sections = "9.2, 9.9"
+
+[[entry]]
+rows = "0751"
+topic = "[The RFC 0451 policy-shock gate run waits for the positive rate rule; seeds 5 and 27 are rerun on it](../rfcs/0496-fx-rate-rule-domain.md)"
+sections = "9.2, 9.9"
