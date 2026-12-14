@@ -4830,3 +4830,19 @@ name = "oecd_stes_revisions_2000q1.csv"
 sha256 = "90bb752f37e8be9c35dbbebf56a631836fc96f22edcdf1a04591aec82306528e"
 bytes = 148024287
 url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES_REVISIONS@DF_STES_REVISIONS,4.0/?startPeriod=2000-Q1&endPeriod=2000-Q1&format=csvfilewithlabels"
+
+# UN Demographic Yearbook table 50, households by age and sex of reference person and by size of
+# household, for the headship table (RFC 0492, ADR 0741, #949). A SCRAPE, not UNdata's own export:
+# the official download handler (Handlers/DownloadHandler.ashx) now answers with the UN Data Commons
+# web app, so the file is read page by page from the record view (Data.aspx, `&v=N`, 1,618 pages of
+# 50 rows) by `python3 scripts/scrape_undata_dyb50.py data/cache/UNdata_DYB_table50_households.csv`,
+# which checks the row count against the total the site reports (80,881) and writes the official
+# download's column names; scraped 2026-12-14. A re-scrape gives a different file once UNdata
+# revises the table: the pin then fails and the new file is reviewed before it is pinned.
+[[file]]
+source = "un-dyb"
+name = "UNdata_DYB_table50_households.csv"
+sha256 = "53310e68da4a3057cb0b07b19e74120ae7c2cf266adeae894151edec0ab823e8"
+bytes = 11586037
+manual = true
+url = "https://data.un.org/Data.aspx?d=POP&f=tableCode%3a50"
