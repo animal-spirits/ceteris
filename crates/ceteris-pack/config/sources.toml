@@ -1846,6 +1846,24 @@ confidence = "medium"
 notes = "The all-statistics zip (https://www.mortality.org/File/Download/hmd.v6/zip/all_hmd/hmd_statistics_20261111.zip, from https://www.mortality.org/Data/ZippedDataFiles) holds the by-statistic series as folders, each a combined table keyed by PopName, so one pinned file carries every series RFC 0425 adopts. Read, only by crates/ceteris-pack/tests/hmd_life_tables.rs (RFC 0425 D1, #982): lt_both/bltper_1x1, lt_male/mltper_1x1 and lt_female/fltper_1x1 (period life tables; the sex gap in l(x) and e0), population/Population/Population.txt (age-sex structure on 1 January, 2000 to 2024) and births/Births/Births.txt (births a year, sex ratio at birth). Not read (RFC 0425 D1): deaths, exposures, death_rates, sdr, e0_per and the cohort folders repeat what the life tables and population give, or end before 2000; STMF weekly deaths waits for 1.x and HCD causes for the release that builds causes. mortality.org has a user login, so the download is the owner's and its validation.toml entry is manual, pinned with its checksum by `ceteris pack fetch --record`; a new reader adds itself to that entry's read_by. A release may carry scores, residuals and figures computed from these files with the citation, never the files (RFC 0425 D3)."
 
 [[source]]
+id = "un-dyb"
+name = "UN Demographic Yearbook, via UNdata"
+provider = "UN Statistics Division"
+version = "Table 50, households by age and sex of reference person and by size of household (UNdata record view read 2026-12-14; Demographic Statistics Database)"
+role = "Households by age and sex of the reference person and by size: headship rates, econ_headship (6.2, #949)"
+licence = "LicenseRef-UNdata-terms"
+licence_url = "https://data.un.org/Host.aspx?Content=UNdataUse"
+attribution = "United Nations Statistics Division, Demographic Yearbook, table 50 (Households by age and sex of reference person and by size of household), via UNdata, https://data.un.org (accessed 2026-12-14)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "UNdata terms: all data and metadata \"are available free of charge and may be copied freely, duplicated and further distributed provided that UN data is cited as the reference\" (read 2026-12-14); owner decision RFC 0492 D1, adopt with attribution."
+checked = 2026-12-14
+confidence = "medium"
+notes = "Unlike unsd-nama (rejected: UN copyright on the Downloads page file, free for non-commercial use, with ADB KIDB and Maddison as replacements), this is a table of the Demographic Yearbook on data.un.org, under the UNdata terms, which grant free copying and distribution on citation and name no non-commercial condition, and no other source gives households by the age and sex of the head by country. Confidence is medium because the terms do not mention commercial use in words; recheck at each fetch. The file is a scrape of the record view (80,881 rows, 1,618 pages, 137 countries and areas, years 1995 to 2024, scraped 2026-12-14 with scripts/scrape_undata_dyb50.py and pinned in fetch.toml as a manual entry), because the official CSV download (Handlers/DownloadHandler.ashx) now answers with the UN Data Commons app. The scrape reads the same records UNdata shows; it is not UNdata's own export."
+
+[[source]]
 id = "un-ims"
 name = "UN International Migrant Stock"
 provider = "UN DESA Population Division"
