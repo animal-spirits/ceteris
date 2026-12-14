@@ -517,8 +517,13 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
     for (c, p) in country.iter().zip(&population) {
         *persons.entry(c.clone()).or_default() += p;
     }
-    let wpp_totals =
-        cohorts::wpp_totals(&countries, |c| parts(c, &iso), &wpp_population, &persons)?;
+    let wpp_totals = cohorts::wpp_totals(
+        &countries,
+        |c| parts(c, &iso),
+        &icio::INSIDE,
+        &wpp_population,
+        &persons,
+    )?;
     let (mut by_country, mut missing) = (BTreeMap::new(), Vec::new());
     for (code, sovereign) in &countries {
         match cohorts::country(

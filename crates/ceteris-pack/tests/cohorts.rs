@@ -1,12 +1,20 @@
-//! The 2000 cohort counts (RFC 0483 D2, ADR 0717; RFC 0484, ADRs 0722 and 0724; RFC 0487).
+//! The 2000 cohort counts (RFC 0483 D2, ADR 0717; RFC 0484, ADRs 0722 and 0724; RFC 0487;
+//! RFC 0492).
+
+mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use arrow_array::types::Float64Type;
 use ceteris_pack::econ::cohorts::{self, Counts, Totals, apportion};
-use ceteris_pack::read::people::{COHORT_EDU, CohortCells, read_wic_cohorts};
+use ceteris_pack::econ::icio::INSIDE;
+use ceteris_pack::read::natural_earth::{ADMIN0, read_codes};
+use ceteris_pack::read::people::{COHORT_EDU, CohortCells, WIC, parts, read_wic_cohorts};
 use ceteris_pack::read::wpp::{BANDS, BySexBand, POPULATION, read_population};
+use ceteris_pack::table;
+use common::{cached, pack_table, strings};
 
 #[test]
 fn apportion_keeps_the_total_and_breaks_ties_to_the_earlier_index() {
@@ -40,7 +48,8 @@ fn sources() -> (BTreeMap<String, CohortCells>, BTreeMap<String, BySexBand>) {
 /// `code`'s WPP persons as a sovereign with its own rows.
 fn totals(wpp: &BTreeMap<String, BySexBand>, code: &str) -> Totals {
     let one = [(code.to_owned(), code.to_owned())];
-    cohorts::wpp_totals(&one, |c| vec![c.to_owned()], wpp, &BTreeMap::new()).unwrap()[code].totals
+    cohorts::wpp_totals(&one, |c| vec![c.to_owned()], &[], wpp, &BTreeMap::new()).unwrap()[code]
+        .totals
 }
 
 #[test]
@@ -55,7 +64,7 @@ fn a_territory_without_wpp_rows_shares_its_sovereigns_by_persons() {
         pair("NOP", "NOP"),
     ];
     let people = BTreeMap::from([("AAA".to_owned(), 3.0), ("TER".to_owned(), 1.0)]);
-    let got = cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &wpp, &people).unwrap();
+    let got = cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &[], &wpp, &people).unwrap();
     assert_eq!(got["AAA"].totals[0][4], 750);
     assert_eq!(got["TER"].totals[0][4], 250);
     assert_eq!(got["TER"].totals[1][0], 250);
@@ -72,8 +81,87 @@ fn a_territory_without_wpp_rows_shares_its_sovereigns_by_persons() {
     );
     let mut people = people;
     people.insert("NOP".into(), 5.0);
-    let err = cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &wpp, &people).unwrap_err();
+    let err =
+        cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &[], &wpp, &people).unwrap_err();
     assert!(err.contains("NOP"), "{err}");
+}
+
+#[test]
+fn a_country_without_its_or_its_sovereigns_rows_shares_its_hosts() {
+    let (_, wpp) = sources();
+    let pair = |c: &str, s: &str| (c.to_owned(), s.to_owned());
+    let countries = [
+        pair("AAA", "AAA"),
+        pair("INS", "INS"),
+        pair("BBB", "BBB"),
+        pair("TER", "BBB"),
+    ];
+    // TER has a sovereign with rows, which comes before its host.
+    let inside = [("INS", "AAA"), ("TER", "AAA")];
+    let people = BTreeMap::from([
+        ("AAA".to_owned(), 3.0),
+        ("INS".to_owned(), 1.0),
+        ("BBB".to_owned(), 1.0),
+        ("TER".to_owned(), 1.0),
+    ]);
+    let got =
+        cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &inside, &wpp, &people).unwrap();
+    assert_eq!(got["INS"].totals[0][4], 250);
+    assert_eq!(got["AAA"].totals[0][4], 750);
+    assert_eq!(
+        (got["INS"].via.as_deref(), got["TER"].via.as_deref()),
+        (Some("AAA"), Some("BBB"))
+    );
+    assert_eq!(got["TER"].totals[0][4], 200);
+    let err =
+        cohorts::wpp_totals(&countries, |c| vec![c.to_owned()], &[], &wpp, &people).unwrap_err();
+    assert!(err.contains("INS"), "{err}");
+}
+
+/// Data test: on the fetched reconstruction and WPP rows, both sexes are read and every country
+/// of the built pack with people has WPP persons (the build stopped on CYN and SOL before RFC
+/// 0492). Skips without the cache or a pack with econ tables.
+#[test]
+fn the_real_inputs_cover_every_pack_country() {
+    let (Some(wic), Some(population), Some(admin0), Some(countries), Some(provinces), Some(econ)) = (
+        cached(WIC),
+        cached(POPULATION),
+        cached(ADMIN0),
+        pack_table("countries.arrow"),
+        pack_table("provinces.arrow"),
+        pack_table("econ_provinces.arrow"),
+    ) else {
+        return;
+    };
+    let (iso, m49) = read_codes(&admin0).unwrap();
+    let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
+    let cohorts = read_wic_cohorts(&wic, 2000, &m49_to_iso).unwrap();
+    assert!(cohorts.len() > 150, "{}", cohorts.len());
+    let sex_total =
+        |s: usize| -> f64 { cohorts.values().flat_map(|c| c[s].iter().flatten()).sum() };
+    let (male, female) = (sex_total(0), sex_total(1));
+    assert!((0.95..1.05).contains(&(male / female)), "{male} {female}");
+
+    let pairs: Vec<(String, String)> = strings(&countries, "code")
+        .into_iter()
+        .zip(strings(&countries, "sovereign"))
+        .collect();
+    let mut persons: BTreeMap<String, f64> = BTreeMap::new();
+    let population_of = table::values::<Float64Type>(&econ, "population").unwrap();
+    for (c, p) in strings(&provinces, "country")
+        .into_iter()
+        .zip(population_of)
+    {
+        *persons.entry(c).or_default() += p;
+    }
+    let wpp = read_population(&population).unwrap();
+    let got = cohorts::wpp_totals(&pairs, |c| parts(c, &iso), &INSIDE, &wpp, &persons).unwrap();
+    assert_eq!(got.len(), pairs.len());
+    for (territory, host) in INSIDE {
+        if let Some(w) = got.get(territory) {
+            assert!(w.via.is_some(), "{territory} on {host}");
+        }
+    }
 }
 
 #[test]
@@ -238,17 +326,17 @@ fn wic_cohorts_by_sex_band_and_level() {
     let path = wic(
         dir.path(),
         &[
-            "2000,reg4,10,Male,e3,5",
-            "2000,reg4,15,Male,e1,1",
-            "2000,reg4,15,Male,e2,2",
-            "2000,reg4,15,Male,e3,3",
-            "2000,reg4,15,Female,e6,4",
-            "2000,reg4,15,Female,total,99",
+            "2000,reg4,10,m,e3,5",
+            "2000,reg4,15,m,e1,1",
+            "2000,reg4,15,m,e2,2",
+            "2000,reg4,15,m,e3,3",
+            "2000,reg4,15,f,e6,4",
+            "2000,reg4,15,f,total,99",
             "2000,reg4,15,Both,e6,99",
-            "2000,reg4,100,Female,e4,6",
-            "2000,reg4,105,Female,e5,7",
-            "1995,reg4,15,Male,e1,99",
-            "2000,reg900,15,Male,e1,99",
+            "2000,reg4,100,f,e4,6",
+            "2000,reg4,105,f,e5,7",
+            "1995,reg4,15,m,e1,99",
+            "2000,reg900,15,m,e1,99",
         ],
     );
     let got = read_wic_cohorts(&path, 2000, &m49).unwrap();
@@ -261,6 +349,8 @@ fn wic_cohorts_by_sex_band_and_level() {
 
     let bad = wic(dir.path(), &["2000,reg4,15,X,e1,1"]);
     assert!(read_wic_cohorts(&bad, 2000, &m49).is_err());
-    let bad = wic(dir.path(), &["2000,reg4,15,Male,e9,1"]);
+    let bad = wic(dir.path(), &["2000,reg4,15,Male,e1,1"]);
+    assert!(read_wic_cohorts(&bad, 2000, &m49).is_err());
+    let bad = wic(dir.path(), &["2000,reg4,15,m,e9,1"]);
     assert!(read_wic_cohorts(&bad, 2000, &m49).is_err());
 }
