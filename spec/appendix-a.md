@@ -732,4 +732,9 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0749 | [The financier position in the rate rule is valued at base parity, Q_c = q_c e_c(0), not at the previous rate](../rfcs/0496-fx-rate-rule-domain.md) | 9.2, 9.9 |
 | 0750 | [The block stability map carries no exchange-rate state until a run shows the rate rule itself unstable](../rfcs/0496-fx-rate-rule-domain.md) | 9.2, 9.9 |
 | 0751 | [The RFC 0451 policy-shock gate run waits for the positive rate rule; seeds 5 and 27 are rerun on it](../rfcs/0496-fx-rate-rule-domain.md) | 9.2, 9.9 |
+| 0752 | [Table 50's age groups become band rates by the finest disjoint cover of a record's groups, one rate per source group at every five-year band inside it, a group starting below 15 counted from 15](../rfcs/0497-headship-table.md) | 6.1, 8.7, 16 |
+| 0753 | [An age group's households are the All households row, else the finest cover of household-size groups plus unknown size; households of unknown age are prorated over the known ages](../rfcs/0497-headship-table.md) | 6.1, 8.7, 16 |
+| 0754 | [A country's headship record is the census, then estimate, then survey nearest 2000 (earlier year on a tie), final before provisional, de facto before de jure; a record without both sexes or with an age gap is named and not used](../rfcs/0497-headship-table.md) | 6.1, 8.7, 16 |
+| 0755 | [Headship fallback groups follow WPP's own location tree (subregion, region, every record), weighted by WPP 2000 persons by sex and band](../rfcs/0497-headship-table.md) | 6.1, 8.7, 16 |
+| 0756 | [Table 50's country names are placed by config/dyb_names.toml, then WPP's location names; an unplaced name or unknown age label stops the build by name](../rfcs/0497-headship-table.md) | 6.1, 8.7, 16 |
 <!-- rows:end -->
