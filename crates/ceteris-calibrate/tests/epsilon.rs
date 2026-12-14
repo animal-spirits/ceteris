@@ -1286,3 +1286,52 @@ fn a_class_fitted_at_another_nu_than_the_border_fits_is_a_mismatch() {
         "{said}"
     );
 }
+
+/// #1426: the settled class fit returns one state: its border fit's nu and its coefficients are
+/// the ones at the scales it returns, so fitting the border and reading the coefficients again at
+/// the returned scales gives them bit for bit. It used to return the scales its last pass left
+/// with the border fit and coefficients of the scales that pass began with.
+#[test]
+fn a_settled_class_fit_is_read_at_the_scales_it_returns() {
+    let w = world();
+    let e = 0.4;
+    let (nu_target, data_flows) = known_scaled(
+        &w,
+        e,
+        &[1.2, 0.8, 1.0, 1.1, 0.9],
+        &[0.15, 0.6, 0.35, 0.4, 0.5],
+    );
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let tr = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut quiet())
+        .unwrap()
+        .trial;
+    let at = epsilon::at_epsilon(&w.inp, t.theta_class, t.ln_d, &tr.ln_d0, &tr.scale, e).unwrap();
+    let (fit, _) = border::fit_border_nu_holding(
+        &at,
+        &border::friction_groups(t.theta_class),
+        t.nu_target,
+        t.icio,
+        Limits::default(),
+        None,
+        &mut quiet(),
+    )
+    .unwrap();
+    let nu = fit.nu_of_goods(&at.border_nu);
+    let (pooled, classes) =
+        epsilon::model_coefficients(&at, &t, &nu, Limits::default(), None).unwrap();
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(
+        bits(&fit.nu),
+        bits(&tr.fit.nu),
+        "{:?} {:?}",
+        fit.nu,
+        tr.fit.nu
+    );
+    assert_eq!(
+        bits(&classes),
+        bits(&tr.classes),
+        "{classes:?} {:?}",
+        tr.classes
+    );
+    assert_eq!(pooled.to_bits(), tr.pooled.to_bits());
+}

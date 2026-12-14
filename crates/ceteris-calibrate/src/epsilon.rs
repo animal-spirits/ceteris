@@ -78,10 +78,10 @@ pub const SCALE_MAX: f64 = 4.0;
 /// class's root was solved at and the point the trial is returned at, in units of s_c: the
 /// root's own resolution, [`SCALE_TOL`] (Brent's bracket in [`coefficient_root`] and
 /// [`reduced_root`], the last step of [`joint_newton`]), and the settling of
-/// [`fit_class_scales`], which returns once no class's s_c moved more than 10 [`SCALE_TOL`] in a
-/// pass: the border fit's nu are the shares' at the scales the pass began with, the class's root
-/// its own at the scales the pass left, so each of the [`border::N_CLASSES`] scales lies within
-/// 10 [`SCALE_TOL`] between the two points. That is 1 + 10 [`border::N_CLASSES`] = 51
+/// [`fit_class_scales`], which settles once no class's s_c moved more than 10 [`SCALE_TOL`] in a
+/// pass: the class's root used the border fit's nu at the scales that pass began with, the trial
+/// is returned with the border fit's nu at the scales it left, so each of the
+/// [`border::N_CLASSES`] scales lies within 10 [`SCALE_TOL`] between the two points. That is 1 + 10 [`border::N_CLASSES`] = 51
 /// [`SCALE_TOL`] when a unit of another class's s_c, and the nu that follow it along the shares,
 /// move the coefficient no more than a unit of the class's own; doubled and rounded, 100. A nu
 /// that does not follow the scales (a group met on its share's floor at a shifted target, #1212)
@@ -580,7 +580,7 @@ fn class_goods(t: &Targets, c: usize) -> Vec<usize> {
 
 /// The model's pooled and per-class distance coefficients at `at` and `nu`, read at the data
 /// state; with `only`, that class's alone (the rest NaN). A class without goods is NaN.
-fn model_coefficients(
+pub fn model_coefficients(
     at: &Inputs,
     t: &Targets,
     nu: &[f64],
@@ -1173,6 +1173,12 @@ pub fn fit_class_scales(
     let ln_d0 = tr.ln_d0;
     let mut scale = tr.scale;
     let mut passes = 0;
+    // a pass that moved no class's s_c more than 10 SCALE_TOL settles the fit; one more border
+    // fit at the scales it left gives the trial one state, its nu and coefficients read at the
+    // scales it returns (#1426)
+    let mut settled = false;
+    // per class, the nu its coefficient root used in the settling pass, where it has an interior one
+    let mut rooted: Vec<Option<Vec<f64>>> = vec![None; border::N_CLASSES];
     loop {
         let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
         let (fit, held) = within(
@@ -1196,6 +1202,7 @@ pub fn fit_class_scales(
             let refit = fit_theta(&inp, t, epsilon, &ln_d0, &scale, &nu, limits)?;
             if (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE {
                 inp = refit;
+                settled = false;
                 passes += 1;
                 if passes > SCALE_PASSES {
                     return Err("theta_2 and the class s_c did not settle".into());
@@ -1203,9 +1210,30 @@ pub fn fit_class_scales(
                 continue;
             }
         }
+        if settled {
+            // a group held at its nu bracket is judged at the settled class scales (RFC 0422)
+            if let Some(e) = held.into_iter().next() {
+                return Err(e);
+            }
+            check_short_at_zero(&inp, t, &ln_d0, &scale, epsilon, &fit, &nu, limits)?;
+            let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
+                format!("epsilon {epsilon}: pair values at the class fit, scales {scale:?}")
+            })?;
+            check_class_fit(
+                &inp, t, &ln_d0, &scale, epsilon, &data, &classes, &rooted, &fit, &nu, limits,
+            )?;
+            return Ok(Trial {
+                epsilon,
+                theta2: inp.theta[THETA_GOOD],
+                fit,
+                ln_d0,
+                scale,
+                pooled,
+                classes,
+            });
+        }
         let mut moved = false;
-        // per class, the nu its coefficient root used this pass, where it has an interior one
-        let mut rooted: Vec<Option<Vec<f64>>> = vec![None; border::N_CLASSES];
+        rooted = vec![None; border::N_CLASSES];
         let interior = |s: f64| s > 0.0 && s < SCALE_MAX;
         for c in (0..border::N_CLASSES).filter(|&c| fitted(c)) {
             let own: Vec<usize> = (0..groups.len())
@@ -1282,26 +1310,8 @@ pub fn fit_class_scales(
             ));
         }
         if !moved {
-            // a group held at its nu bracket is judged at the settled class scales (RFC 0422)
-            if let Some(e) = held.into_iter().next() {
-                return Err(e);
-            }
-            check_short_at_zero(&inp, t, &ln_d0, &scale, epsilon, &fit, &nu, limits)?;
-            let (pooled, classes) = within(model_coefficients(&at, t, &nu, limits, None), || {
-                format!("epsilon {epsilon}: pair values at the class fit, scales {scale:?}")
-            })?;
-            check_class_fit(
-                &inp, t, &ln_d0, &scale, epsilon, &data, &classes, &rooted, &fit, &nu, limits,
-            )?;
-            return Ok(Trial {
-                epsilon,
-                theta2: inp.theta[THETA_GOOD],
-                fit,
-                ln_d0,
-                scale,
-                pooled,
-                classes,
-            });
+            settled = true;
+            continue;
         }
         passes += 1;
         if passes > SCALE_PASSES {

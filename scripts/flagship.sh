@@ -9,7 +9,9 @@
 #   scripts/flagship.sh rescore [RUN]  export, H2, benchmark and score again on a finished run's
 #                                      calibrated pack at the checked-out commit (default: latest run);
 #                                      stops before touching the run if its calibration format is
-#                                      not the checkout's
+#                                      not the checkout's, or if the run never installed a
+#                                      calibration of its own (its fit or calibrate failed: the
+#                                      pack would hold the source pack's tables, #1426)
 #   scripts/flagship.sh resume [RUN]   the steady state onward from the run's saved epsilon fit, at
 #                                      the checked-out commit: after a refusal of the fitted theta_2
 #                                      (set GOOD2_THETA_FITTED to it first) or a failure past the fit
@@ -54,6 +56,18 @@ if [ "${1:-}" != --detached ]; then
       [ "$have" = "$want" ] || {
         echo "$src is calibrated at format $have; this checkout reads format $want." >&2
         echo "Recalibrate at this commit (scripts/flagship.sh resume $run) or check out a commit at format $have." >&2
+        exit 2
+      }
+      # the run's calibrate wrote calib/ and copied it into the pack; a run that stopped before
+      # that holds the tables it was copied with, which a score would report as its own (#1426)
+      installed=$([ -n "$(ls -A "$run/calib" 2>/dev/null)" ] && echo yes || echo no)
+      for f in "$run"/calib/*; do
+        [ "$installed" = yes ] || break
+        cmp -s "$f" "$src/$(basename "$f")" || installed=no
+      done
+      [ "$installed" = yes ] || {
+        echo "$run installed no calibration of its own (exit $(cat "$run/exit")): its pack holds the tables it was copied with." >&2
+        echo "Calibrate it first (scripts/flagship.sh resume $run)." >&2
         exit 2
       }
     fi
@@ -130,12 +144,17 @@ if [ "$mode" = full ]; then
   step fit "$bin" calibrate --pack "$pack" --fit-epsilon --fit-cache "$cache" --out "$run/fit"
 fi
 if [ "$mode" != rescore ]; then
+  # a resume that stops before the copy below leaves no calibration a rescore would take as its own
+  rm -rf "$run/calib" "$run/calibrated"
   [ "$mode" = full ] || step econ "$bin" pack build --econ-only --pack "$pack"
   # refuses at once when the fitted theta_2 is not GOOD2_THETA_FITTED (then: set it, resume)
   step calibrate "$bin" calibrate --pack "$pack" --epsilon-from "$run/fit/epsilon.json" --out "$run/calib"
   cp "$run"/calib/* "$pack/"
+  git rev-parse HEAD > "$run/calibrated"
+elif [ -f "$run/calibrated" ]; then
+  echo "rescore of $run: calibrated at commit $(cat "$run/calibrated")"
 else
-  echo "rescore of $run: calibrated at $(head -1 "$(ls "$run"/run.log.* | head -1)")"
+  echo "rescore of $run: calibrated before runs recorded the commit; the first run's $(head -1 "$(ls "$run"/run.log.* | head -1)")"
 fi
 rm -rf "$run/export"
 
