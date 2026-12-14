@@ -55,7 +55,8 @@
   the census and `fallback` where the rates are those of the country's WPP subregion, region or
   every record. Age groups of any width are read by their finest disjoint cover, one rate per
   group; the build log counts records, fallback levels, clamped bands and unusable records.
-- The build stops at its start when the table is not in the cache or is not the pinned file,
+- The build stops before it writes anything when the table is not in the cache or is not the
+  pinned file (the econ-only build at its own start),
   and by name on a country name (`config/dyb_names.toml`) or an age, sex or size label it
   cannot place.
 - `pack subset` carries the table, the rest of world's rates the GDP-weighted means of its

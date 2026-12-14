@@ -101,7 +101,7 @@ pub fn age(label: &str) -> Option<Group> {
     }
     let (lo, rest) = leading(t)?;
     if rest.is_empty() {
-        return Some(Group::Span(lo, Some(lo + 1)));
+        return Some(Group::Span(lo, Some(lo.checked_add(1)?)));
     }
     if open_ended(rest) {
         return Some(Group::Span(lo, None));
@@ -112,7 +112,7 @@ pub fn age(label: &str) -> Option<Group> {
         .or_else(|| rest.strip_prefix("to"))?
         .trim();
     let (hi, tail) = leading(rest)?;
-    (tail.is_empty() && hi >= lo).then_some(Group::Span(lo, Some(hi + 1)))
+    (tail.is_empty() && hi >= lo).then_some(Group::Span(lo, Some(hi.checked_add(1)?)))
 }
 
 /// A household-size label: "All households" or "Total", "Unknown size" or "Unknown",
@@ -134,7 +134,7 @@ pub fn size(label: &str) -> Option<Group> {
         .unwrap_or(rest)
         .trim();
     if rest.is_empty() {
-        Some(Group::Span(n, Some(n + 1)))
+        Some(Group::Span(n, Some(n.checked_add(1)?)))
     } else if open_ended(rest) {
         Some(Group::Span(n, None))
     } else {
