@@ -167,7 +167,8 @@ Row: ADR 0762
   (`a_union_entry_scales_p184_by_the_unions_output`).
 - A fifth-version currencies section is refused at its tag
   (`a_fifth_version_currencies_section_is_refused`).
-- A currency whose posted prices are all 0 stops system 231 by name
+- A floating currency other than the numeraire whose posted prices are all 0 stops system 231
+  by name (the numeraire and a held peg do not read the scale)
   (`a_currency_without_nominal_output_is_refused`).
 - The tests of RFC 0496 pass with their assertions unchanged. Their helper `short` read Y_c as
   1 / Gamma_c from the rule's state, which no longer holds a Gamma_c; it now reads

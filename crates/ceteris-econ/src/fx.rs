@@ -31,7 +31,9 @@ pub(crate) fn is_scale(y: f64) -> bool {
 /// factors since then and the posted price of its output over the data state's; 12 times the
 /// monthly sum. Potential, not output, so employment does not enter; posted prices are set at
 /// T4, before system 231, so the scale never reads the rate it scales. A retired currency has
-/// no country and 0.
+/// no country and 0. The productivity and capital factors are this tick's from system E0, as
+/// every system after it reads them; a world restored from a snapshot holds them only once a
+/// tick has run E0 again.
 pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
     let inp = w.inputs();
     let cur = w.currencies.as_ref().expect("areas need currencies");
@@ -54,11 +56,13 @@ pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
 /// factor alone over- or underflows but the rate fits f64, the rate is taken in logs.
 pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
     let parity = expected * (1.0 + i_c) / (1.0 + i_star);
-    let e = parity * libm::exp(-gamma_c * q);
+    // a closed position carries no premium even where Gamma_c is past f64 (Y_c subnormal)
+    let premium = if q == 0.0 { 0.0 } else { gamma_c * q };
+    let e = parity * libm::exp(-premium);
     if (e.is_finite() && e > 0.0) || !(parity.is_finite() && parity > 0.0) {
         return e;
     }
-    libm::exp(libm::log(parity) - gamma_c * q)
+    libm::exp(libm::log(parity) - premium)
 }
 
 /// The anchoring expectation after observing rate `e`: a weighted mean of the two, so a
@@ -246,6 +250,17 @@ mod tests {
         assert_eq!(rate(1.0, 0.0, 0.0, 1.0, 800.0), 0.0);
         // the plain product is kept where it fits
         assert_eq!(rate(2.0, 0.01, 0.02, 0.0, 5.0), 2.0 * 1.02 / 1.01);
+    }
+
+    #[test]
+    fn a_closed_position_is_at_parity_where_the_scale_is_past_f64() {
+        // Gamma_c = 1 / 1e-310 is infinite; inf * 0 would be NaN (#1420)
+        let gamma_c = 1.0_f64 / 1e-310;
+        assert!(gamma_c.is_infinite());
+        assert_eq!(rate(2.0, 0.01, 0.02, gamma_c, 0.0), 2.0 * 1.02 / 1.01);
+        assert_eq!(rate(1.0, 0.0, 0.0, gamma_c, -0.0), 1.0);
+        // a nonzero position at that scale is truly outside f64, for `step` to refuse
+        assert_eq!(rate(1.0, 0.0, 0.0, gamma_c, 0.01), 0.0);
     }
 
     #[test]

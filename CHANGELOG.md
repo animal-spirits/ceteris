@@ -17,6 +17,8 @@
 - The currencies section of a snapshot takes its sixth version (the rule's state is P184, not a
   Gamma_c per currency): a checkpoint of a world with the currency layer on written before this
   change is refused.
+- A closed financier position is at parity even where Y_c is so small that Gamma_c is past f64;
+  before, it stopped the run with a NaN rate (#1420).
 
 ### Fixed: an in-place `pack build --econ-only` rewrites the pack's manifest (#1410)
 
