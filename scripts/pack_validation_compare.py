@@ -70,6 +70,8 @@ BASE = re.compile(r"^base scorable: (Ok|Err)")
 # the x10 welfare moment's own base, at 1,500 ticks
 X10_BASE = re.compile(r"^base scorable x10: (Ok|Err)")
 X10_ON_BASE = {"x10 welfare / ACR"}
+# the x10 moments are judged on their own base (X10_BASE), never the 1,200-tick one
+X10_MOMENTS = {"x10 ticks", "x10 index", "x10 welfare / ACR"}
 # libtest run on one thread prints a test's first output after "test NAME ... " on the same line
 LIBTEST = re.compile(r"^test \S+ \.\.\. ")
 
@@ -110,7 +112,7 @@ def read(d: Path) -> tuple[dict[str, float], set[str]]:
                     if found:
                         moments[name] = float(found.group(1))
         if log == "benchmark.log" and not base_ok:
-            void |= set(moments) - before
+            void |= set(moments) - before - X10_MOMENTS
         if log == "benchmark.log" and not x10_base_ok:
             void |= X10_ON_BASE & (set(moments) - before)
     return moments, void
