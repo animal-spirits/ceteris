@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the pack benchmark measures the border x10 row (RFC 0500, #1386)
+
+- `border_x10_is_reported` runs the x10 shock to RFC 0350's 1,500 ticks (was 1,200) and, for a run that survives, prints the world price index's largest value over its tick-0 value across every tick (ADR 0765) and the median province-weighted welfare / ACR-IO ratio against the base at the same tick (ADR 0766). `scripts/pack_validation_compare.py` reads both into the D3 table as `x10 index` and `x10 welfare / ACR`. Report only: no gate or band changes, and the goldens are unchanged.
+
 ### Changed: a headship record with only both-sex rows is used (RFC 0501, #949)
 
 - A Demographic Yearbook table 50 record with no rows by sex was named unusable and its country took its subregion's rates. It now gives its own both-sex rates by band, split by sex in the persons-weighted pattern of the nearest WPP group with records by sex, so each band keeps the record's households (ADR 0767). A record by sex still comes first (ADR 0768). The build log names each split country with its group's level. The owner-side check on the pinned table counted 44 usable records and 17 with only both-sex rows, so the count is expected to clear the floor of 50 (unverified until the rebuild); the 7 records without ages from 15 up stay unusable.

@@ -157,13 +157,38 @@ pub fn run(
     ticks: u32,
     anchor: Option<PriceAnchor>,
 ) -> Result<Outcome, String> {
+    run_indexed(pack, shocks, ticks, anchor).map(|(o, _)| o)
+}
+
+/// [`run`], with the largest world price index in the numeraire over its tick-0 value, read at
+/// every tick (the border x10 row's index, ADR 0765).
+pub fn run_indexed(
+    pack: &Path,
+    shocks: &[Shock],
+    ticks: u32,
+    anchor: Option<PriceAnchor>,
+) -> Result<(Outcome, f64), String> {
     let mut sim = Sim::new(world(pack, shocks, anchor)?, schedule(), SEED);
-    sim.run_until(ticks.saturating_sub(LAST))
-        .map_err(|v| v.to_string())?;
-    let before = sim.world().markets.price.clone();
-    sim.run_until(ticks).map_err(|v| v.to_string())?;
+    run_sim(&mut sim, ticks)
+}
+
+/// Runs `sim` to tick `ticks`: its [`outcome`] there, and the largest world price index over its
+/// value when the call began, read at every tick.
+pub fn run_sim(sim: &mut Sim<EconWorld>, ticks: u32) -> Result<(Outcome, f64), String> {
+    let i0 = sim.world().world_price_index();
+    let mut index_max = 1.0_f64;
+    // prices LAST ticks before the end, or where the call began if that is later
+    let last = ticks.saturating_sub(LAST);
+    let mut before = sim.world().markets.price.clone();
+    for t in sim.tick() + 1..=ticks {
+        if t == last + 1 {
+            before.clone_from(&sim.world().markets.price);
+        }
+        sim.run_until(t).map_err(|v| v.to_string())?;
+        index_max = index_max.max(sim.world().world_price_index() / i0);
+    }
     let w = sim.world();
-    Ok(outcome(w, max_dlnp(w, &before), sim.tick()))
+    Ok((outcome(w, max_dlnp(w, &before), sim.tick()), index_max))
 }
 
 /// Largest |d ln p| over the active markets of `w` since prices `before`.

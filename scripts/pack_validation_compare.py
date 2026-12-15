@@ -37,11 +37,12 @@ BANDS: dict[str, Band] = {
     "G3 ACR wrong sign": lambda v: v == 0,
     "G3 ACR median": lambda v: 0.8 <= v <= 1.25,
     "G3 ACR correlation": lambda v: v >= 0.9,
-    # survival through RFC 0350's horizon; the benchmark runs TICKS (1,200), so a run that ends
-    # short of it is unmeasured, not a pass or a miss
+    # survival through RFC 0350's horizon; a run that ends short of it is unmeasured, not a pass
+    # or a miss
     "x10 ticks": lambda v: v >= X10_HORIZON,
-    # RFC 0350's x10 row (index <= 1.07, welfare gain 0.5x to 2x of ACR): the benchmark prints
-    # neither yet, so both stay unvalidated in the table
+    # RFC 0350's x10 row as RFC 0500 measures it: the world price index's max over every tick
+    # (D1) and the median province-weighted welfare / ACR ratio (D2), printed only by a run that
+    # survives
     "x10 index": lambda v: v <= 1.07,
     "x10 welfare / ACR": lambda v: 0.5 <= v <= 2.0,
 }
@@ -62,7 +63,7 @@ LINES = [
     ),
 ]
 OPENNESS = re.compile(rf"^openness (.+): model {NUM}, ICIO {NUM}, ratio {NUM}")
-X10 = re.compile(r"^border x10: (?:(\d+) ticks,)?")
+X10 = re.compile(rf"^border x10: (?:(\d+) ticks,(?:.*?, index max {NUM}, welfare / ACR median {NUM})?)?")
 BASE = re.compile(r"^base scorable: (Ok|Err)")
 # libtest run on one thread prints a test's first output after "test NAME ... " on the same line
 LIBTEST = re.compile(r"^test \S+ \.\.\. ")
@@ -96,6 +97,9 @@ def read(d: Path) -> tuple[dict[str, float], set[str]]:
             if m:
                 # a panic or an error stops the run: no ticks survived to count
                 moments["x10 ticks"] = float(m.group(1)) if m.group(1) else 0.0
+                if m.group(2):
+                    moments["x10 index"] = float(m.group(2))
+                    moments["x10 welfare / ACR"] = float(m.group(3))
         if log == "benchmark.log" and not base_ok:
             void |= set(moments) - before
     return moments, void

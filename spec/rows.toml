@@ -3702,6 +3702,16 @@ topic = "[A checked class meets its data within MET_REL, or when its coefficient
 sections = "17.1"
 
 [[entry]]
+rows = "0765"
+topic = "[The border x10 row's index is the world price index in the numeraire over its tick-0 value, met when its maximum over every tick to 1,500 is at most 1.07, as the ADR 0228 gate reads it (#1386)](../rfcs/0500-x10-row-measured.md)"
+sections = "15"
+
+[[entry]]
+rows = "0766"
+topic = "[The border x10 row's welfare test is the ACR-IO row's: province-weighted welfare over the province-graded input-output ACR per ICIO country with |ACR| above 1e-4, met when the median ratio is in [0.5, 2]; wrong signs, p10 and p90 printed, not scored (#1386)](../rfcs/0500-x10-row-measured.md)"
+sections = "15"
+
+[[entry]]
 rows = "0767"
 topic = "[A headship record with only both-sex rows gives its both-sex rates split by sex in the pattern of its nearest WPP group with records by sex, each band keeping its households, amending ADR 0754](../rfcs/0501-headship-total-sex-rows.md)"
 sections = "6.1, 8.7, 16"
