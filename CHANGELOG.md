@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the P5a policy-shock gate runs the investment rule (RFC 0502, #1188)
+
+- `policy_shock::SECTIONS` adds `section.capital` and `section.investment_rule` after `section.fx` (ADR 0769), so the policy rate reaches demand through the cost of capital; on the full pack the gate configuration of ADR 0619 alone gave an output response of exactly zero. The exchange-rate criteria are kept: the effective rate is a mean of cross rates and does not depend on the numeraire (ADR 0770). The shock, windows and scoring are unchanged; the cause of the exchange-rate misses is #1433.
+
 ### Added: the pack benchmark measures the border x10 row (RFC 0500, #1386)
 
 - `border_x10_is_reported` runs the x10 shock to RFC 0350's 1,500 ticks (was 1,200) and, for a run that survives, prints the world price index's largest value over its tick-0 value across every tick (ADR 0765) and the median province-weighted welfare / ACR-IO ratio against the base at the same tick (ADR 0766). `scripts/pack_validation_compare.py` reads both into the D3 table as `x10 index` and `x10 welfare / ACR`. Report only: no gate or band changes, and the goldens are unchanged.
