@@ -63,8 +63,15 @@ LINES = [
     ),
 ]
 OPENNESS = re.compile(rf"^openness (.+): model {NUM}, ICIO {NUM}, ratio {NUM}")
-X10 = re.compile(rf"^border x10: (?:(\d+) ticks,(?:.*?, index max {NUM}, welfare / ACR median {NUM})?)?")
+X10 = re.compile(r"^border x10: (?:(\d+) ticks,)?")
+X10_INDEX = re.compile(rf", index max {NUM}")
+X10_WELFARE = re.compile(rf", welfare / ACR median {NUM}")
 BASE = re.compile(r"^base scorable: (Ok|Err)")
+# the x10 welfare moment's own base, at 1,500 ticks
+X10_BASE = re.compile(r"^base scorable x10: (Ok|Err)")
+X10_ON_BASE = {"x10 welfare / ACR"}
+# the x10 moments are judged on their own base (X10_BASE), never the 1,200-tick one
+X10_MOMENTS = {"x10 ticks", "x10 index", "x10 welfare / ACR"}
 # libtest run on one thread prints a test's first output after "test NAME ... " on the same line
 LIBTEST = re.compile(r"^test \S+ \.\.\. ")
 
@@ -79,12 +86,15 @@ def read(d: Path) -> tuple[dict[str, float], set[str]]:
         if not p.exists():
             continue
         before = set(moments)
-        base_ok = False
+        base_ok = x10_base_ok = False
         for line in p.read_text(errors="replace").splitlines():
             line = LIBTEST.sub("", line)
             m = BASE.match(line)
             if m:
                 base_ok = m.group(1) == "Ok"
+            m = X10_BASE.match(line)
+            if m:
+                x10_base_ok = m.group(1) == "Ok"
             for pattern, names in LINES:
                 m = re.match(pattern, line)
                 if m:
@@ -97,11 +107,14 @@ def read(d: Path) -> tuple[dict[str, float], set[str]]:
             if m:
                 # a panic or an error stops the run: no ticks survived to count
                 moments["x10 ticks"] = float(m.group(1)) if m.group(1) else 0.0
-                if m.group(2):
-                    moments["x10 index"] = float(m.group(2))
-                    moments["x10 welfare / ACR"] = float(m.group(3))
+                for name, pattern in (("x10 index", X10_INDEX), ("x10 welfare / ACR", X10_WELFARE)):
+                    found = pattern.search(line)
+                    if found:
+                        moments[name] = float(found.group(1))
         if log == "benchmark.log" and not base_ok:
-            void |= set(moments) - before
+            void |= set(moments) - before - X10_MOMENTS
+        if log == "benchmark.log" and not x10_base_ok:
+            void |= X10_ON_BASE & (set(moments) - before)
     return moments, void
 
 
