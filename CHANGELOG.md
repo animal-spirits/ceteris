@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: a headship record with only both-sex rows is used (RFC 0501, #949)
+
+- A Demographic Yearbook table 50 record with no rows by sex was named unusable and its country took its subregion's rates. It now gives its own both-sex rates by band, split by sex in the persons-weighted pattern of the nearest WPP group with records by sex, so each band keeps the record's households (ADR 0767). A record by sex still comes first (ADR 0768). The build log names each split country with its group's level. The owner-side check on the pinned table counted 44 usable records and 17 with only both-sex rows, so the count is expected to clear the floor of 50 (unverified until the rebuild); the 7 records without ages from 15 up stay unusable.
+
 ### Fixed: the settled class fit returns one state; rescore refuses a run without its own calibration (#1426)
 
 - The epsilon class fit settled when a pass moved no class's s_c more than 10 `SCALE_TOL`, then returned the scales that pass left with the border fit and coefficients of the scales it began with. It now fits the border once more at the settled scales and returns that state: its nu and coefficients are the ones at the scales it returns. Returned scales are unchanged; the border fit's nu and the coefficients move by what 10 `SCALE_TOL` per class moves them. The RFC 0499 band is unchanged. `epsilon::model_coefficients` is public.

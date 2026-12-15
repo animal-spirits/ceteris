@@ -3,7 +3,8 @@
 //! 50, of the census nearest 2000 within 1995 to 2005, over WPP population of that year; a
 //! country without one takes the population-weighted rates of the nearest group of WPP's
 //! location tree that has one. The reading of the table's age and size groups, the choice among
-//! a country's records and the fallback order are RFC 0497.
+//! a country's records and the fallback order are RFC 0497; a record with only both-sex rows
+//! is RFC 0500.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,6 +119,27 @@ pub fn partition(spans: &[Span]) -> Vec<Span> {
     out
 }
 
+/// Households over contiguous age groups from 15 up, ascending, households of unknown age
+/// spread in proportion.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heads {
+    /// By sex of the reference person (0 male, 1 female).
+    BySex([Vec<Span>; 2]),
+    /// Reference persons of both sexes: the record has no rows by sex (RFC 0500).
+    Pooled(Vec<Span>),
+}
+
+impl Heads {
+    fn spans(&self) -> impl Iterator<Item = &Span> {
+        match self {
+            Heads::BySex(s) => s.as_slice(),
+            Heads::Pooled(s) => std::slice::from_ref(s),
+        }
+        .iter()
+        .flatten()
+    }
+}
+
 /// One record of a country: a year's table from one record type, reliability and source year.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Series {
@@ -125,10 +147,10 @@ pub struct Series {
     pub record: String,
     pub reliability: String,
     pub source_year: i64,
-    /// Households by sex (0 male, 1 female) over contiguous age groups from 15 up, ascending,
-    /// households of unknown age spread in proportion.
-    pub spans: [Vec<Span>; 2],
+    pub heads: Heads,
 }
+
+const NO_ROWS: &str = "no rows by sex";
 
 /// Households of one sex and age group: the "All households" row, else the size groups' best
 /// partition with the households of unknown size.
@@ -197,7 +219,8 @@ fn age_spans(ages: &BTreeMap<Group, f64>) -> Result<Vec<Span>, &'static str> {
 pub type Records = BTreeMap<String, Vec<Series>>;
 
 /// The usable records of each DYB country name, and a note for each record that cannot give
-/// rates by sex. Two rows for one cell of a record are an error.
+/// rates. A record with no rows for either sex is read from its both-sex rows (RFC 0500). Two
+/// rows for one cell of a record are an error.
 pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
     type Key = (String, i64, String, String, i64);
     type Cells = BTreeMap<(Sex, Group), BTreeMap<Group, f64>>;
@@ -232,27 +255,28 @@ pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
                 .filter_map(|((_, age), sizes)| Some((*age, households(sizes)?)))
                 .collect();
             if ages.is_empty() {
-                return Err("no rows by sex");
+                return Err(NO_ROWS);
             }
             age_spans(&ages)
         };
-        let spans = by_sex(Sex::Male)
-            .and_then(|m| Ok([m, by_sex(Sex::Female)?]))
-            .and_then(|spans: [Vec<Span>; 2]| {
-                let total: f64 = spans.iter().flatten().map(|s| s.2).sum();
-                if total > 0.0 {
-                    Ok(spans)
-                } else {
-                    Err("no households by age from 15 up")
-                }
-            });
-        match spans {
-            Ok(spans) => out.entry(country).or_default().push(Series {
+        let heads = match (by_sex(Sex::Male), by_sex(Sex::Female)) {
+            (Err(NO_ROWS), Err(NO_ROWS)) => by_sex(Sex::Both).map(Heads::Pooled),
+            (m, f) => m.and_then(|m| Ok(Heads::BySex([m, f?]))),
+        }
+        .and_then(|heads| {
+            if heads.spans().map(|s| s.2).sum::<f64>() > 0.0 {
+                Ok(heads)
+            } else {
+                Err("no households by age from 15 up")
+            }
+        });
+        match heads {
+            Ok(heads) => out.entry(country).or_default().push(Series {
                 year,
                 record,
                 reliability,
                 source_year,
-                spans,
+                heads,
             }),
             Err(why) => notes.push(format!("{country} {year} ({record}): {why}")),
         }
@@ -311,35 +335,75 @@ fn share(a: usize, lo: u32, hi: Option<u32>) -> f64 {
     f64::from(top.saturating_sub(lo.max(b0))) / 5.0
 }
 
-/// Headship by sex and band of `series` over `persons`, WPP's population of its year: each age
-/// group's households over the persons of its ages, that rate at every band inside the group
-/// and, for the last group, at every band above it; bands below 15 zero; clamped to [0, 1].
-/// Also the number of bands clamped.
-pub fn rates(series: &Series, persons: &BySexBand) -> (Rates, usize) {
-    let mut h = [[0.0; BANDS]; 2];
-    let mut clamped = 0;
-    for s in 0..2 {
-        let spans = &series.spans[s];
-        for (k, &(lo, hi, households)) in spans.iter().enumerate() {
-            let people: f64 = (0..BANDS).map(|a| persons[s][a] * share(a, lo, hi)).sum();
-            let rate = if people > 0.0 {
-                households / people
-            } else {
-                0.0
-            };
-            let reach = if k + 1 == spans.len() { None } else { hi };
-            for (a, cell) in h[s].iter_mut().enumerate().skip(FIRST_BAND) {
-                *cell += rate * share(a, lo, reach);
-            }
+/// Each age group's households over `persons` of its ages, that rate at every band inside the
+/// group and, for the last group, at every band above it; bands below 15 zero.
+fn band_rates(spans: &[Span], persons: &[f64; BANDS]) -> [f64; BANDS] {
+    let mut h = [0.0; BANDS];
+    for (k, &(lo, hi, households)) in spans.iter().enumerate() {
+        let people: f64 = (0..BANDS).map(|a| persons[a] * share(a, lo, hi)).sum();
+        let rate = if people > 0.0 {
+            households / people
+        } else {
+            0.0
+        };
+        let reach = if k + 1 == spans.len() { None } else { hi };
+        for (a, cell) in h.iter_mut().enumerate().skip(FIRST_BAND) {
+            *cell += rate * share(a, lo, reach);
         }
-        for cell in &mut h[s] {
-            if *cell > 1.0 {
-                *cell = 1.0;
-                clamped += 1;
-            }
+    }
+    h
+}
+
+/// `h` clamped to [0, 1], and the number of bands clamped.
+fn clamp(mut h: Rates) -> (Rates, usize) {
+    let mut clamped = 0;
+    for cell in h.iter_mut().flatten() {
+        if *cell > 1.0 {
+            *cell = 1.0;
+            clamped += 1;
         }
     }
     (h, clamped)
+}
+
+/// Headship by sex and band of `series` over `persons`, WPP's population of its year: each age
+/// group's households over the persons of its ages, that rate at every band inside the group
+/// and, for the last group, at every band above it; bands below 15 zero; clamped to [0, 1].
+/// A pooled record gives its both-sex rate, over persons of both sexes, to each sex. Also the
+/// number of bands clamped.
+pub fn rates(series: &Series, persons: &BySexBand) -> (Rates, usize) {
+    clamp(match &series.heads {
+        Heads::BySex(spans) => [
+            band_rates(&spans[0], &persons[0]),
+            band_rates(&spans[1], &persons[1]),
+        ],
+        Heads::Pooled(spans) => {
+            let both = std::array::from_fn(|a| persons[0][a] + persons[1][a]);
+            let h = band_rates(spans, &both);
+            [h, h]
+        }
+    })
+}
+
+/// A both-sex rate `pooled` split by sex in the proportions of `pattern`, rates by sex of a
+/// group of economies with records by sex: in each band `h_s = pooled * pattern_s * (P_m + P_f)
+/// / (pattern_m P_m + pattern_f P_f)` over `persons` P, so the band keeps its households;
+/// `pooled` for both sexes where the pattern gives no heads. Clamped to [0, 1], with the number
+/// of bands clamped (RFC 0500).
+pub fn split(pooled: &[f64; BANDS], pattern: &Rates, persons: &BySexBand) -> (Rates, usize) {
+    let mut h = [[0.0; BANDS]; 2];
+    for a in 0..BANDS {
+        let people = persons[0][a] + persons[1][a];
+        let heads = pattern[0][a] * persons[0][a] + pattern[1][a] * persons[1][a];
+        for s in 0..2 {
+            h[s][a] = if heads > 0.0 {
+                pooled[a] * pattern[s][a] * people / heads
+            } else {
+                pooled[a]
+            };
+        }
+    }
+    clamp(h)
 }
 
 /// One source economy's rates and the record they come from.
@@ -352,6 +416,9 @@ pub struct Source {
     /// The record has an age group that starts below 65 and is wider than five years or open,
     /// so bands inside it share a rate.
     pub wide: bool,
+    /// The record has no rows by sex: its rates are split by sex in the pattern of this level
+    /// of WPP's tree above it (as `CountryHeadship::level`) (RFC 0500).
+    pub split: Option<u8>,
 }
 
 /// The rates of every economy with a usable record.
@@ -366,7 +433,9 @@ pub struct Built {
 }
 
 /// Rates by ISO code from the table's `rows`: each DYB name placed by `names`, else by WPP's
-/// location names, its preferred record (`rank`) over WPP's persons of that year. A name
+/// location names, its preferred record (`rank`, a record by sex before one without) over
+/// WPP's persons of that year. A record without rows by sex is split in the sex pattern of
+/// the nearest group above it in WPP's tree that holds a record by sex (RFC 0500). A name
 /// neither places nor skips is an error listing every such name.
 pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Built, String> {
     let wpp_names: BTreeMap<String, &String> =
@@ -407,8 +476,12 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
         unusable,
         ..Built::default()
     };
+    let mut pooled = Vec::new();
     for (code, list) in by_code {
-        let Some(chosen) = list.iter().min_by_key(|&s| rank(s)) else {
+        let Some(chosen) = list
+            .iter()
+            .min_by_key(|&s| (matches!(s.heads, Heads::Pooled(_)), rank(s)))
+        else {
             continue;
         };
         let persons = wpp
@@ -416,25 +489,54 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
             .get(&(code.clone(), chosen.year))
             .ok_or_else(|| format!("no WPP {} population for {code}", chosen.year))?;
         let (h, clamped) = rates(chosen, persons);
-        built.sources.insert(
-            code,
-            Source {
-                h,
-                year: chosen.year,
-                record: chosen.record.clone(),
-                clamped,
-                wide: chosen
-                    .spans
-                    .iter()
-                    .flatten()
-                    .any(|&(lo, hi, _)| lo < WIDE_BELOW && hi.is_none_or(|h| h - lo > 5)),
-            },
-        );
+        let source = Source {
+            h,
+            year: chosen.year,
+            record: chosen.record.clone(),
+            clamped,
+            wide: chosen
+                .heads
+                .spans()
+                .any(|&(lo, hi, _)| lo < WIDE_BELOW && hi.is_none_or(|h| h - lo > 5)),
+            split: None,
+        };
+        match chosen.heads {
+            Heads::BySex(_) => {
+                built.sources.insert(code, source);
+            }
+            Heads::Pooled(_) => pooled.push((code, source, *persons)),
+        }
     }
     if built.sources.is_empty() {
-        return Err("table 50 gives no country a usable record in 1995 to 2005".into());
+        return Err("table 50 gives no country a usable record by sex in 1995 to 2005".into());
+    }
+    let by_sex: Vec<String> = built.sources.keys().cloned().collect();
+    for (code, mut source, persons) in pooled {
+        let (level, donors) = group(&code, &by_sex, wpp);
+        let (h, clamped) = split(&source.h[0], &mean(&donors, &built, wpp), &persons);
+        source.h = h;
+        source.clamped = clamped;
+        source.split = Some(level);
+        built.sources.insert(code, source);
     }
     Ok(built)
+}
+
+/// The nearest group above `code` in WPP's tree that holds an economy of `pool`, as its level
+/// (as `CountryHeadship::level`) and those economies; every economy of `pool` at
+/// `WORLD_LEVEL` where none does.
+fn group<'a>(code: &str, pool: &'a [String], wpp: &PopulationYears) -> (u8, Vec<&'a String>) {
+    let chain = wpp.ancestors.get(code).map_or(&[][..], Vec::as_slice);
+    for (i, g) in chain.iter().enumerate() {
+        let donors: Vec<&String> = pool
+            .iter()
+            .filter(|c| wpp.ancestors.get(*c).is_some_and(|a| a.contains(g)))
+            .collect();
+        if !donors.is_empty() {
+            return (u8::try_from(i + 1).unwrap_or(WORLD_LEVEL - 1), donors);
+        }
+    }
+    (WORLD_LEVEL, pool.iter().collect())
 }
 
 /// One pack country's rates.
@@ -484,7 +586,7 @@ pub fn rows(parts: &[Vec<String>], built: &Built, wpp: &PopulationYears) -> Vec<
             .get(&(code.clone(), YEAR))
             .map_or(0.0, |p| p.iter().flatten().sum())
     };
-    let every: Vec<&String> = built.sources.keys().collect();
+    let every: Vec<String> = built.sources.keys().cloned().collect();
     parts
         .iter()
         .map(|own| {
@@ -509,27 +611,12 @@ pub fn rows(parts: &[Vec<String>], built: &Built, wpp: &PopulationYears) -> Vec<
                     level: 0,
                 };
             }
-            let chain = largest(&own.iter().collect::<Vec<_>>())
-                .and_then(|main| wpp.ancestors.get(&main))
-                .map_or(&[][..], Vec::as_slice);
-            for (i, group) in chain.iter().enumerate() {
-                let donors: Vec<&String> = every
-                    .iter()
-                    .copied()
-                    .filter(|c| wpp.ancestors.get(*c).is_some_and(|a| a.contains(group)))
-                    .collect();
-                if !donors.is_empty() {
-                    return CountryHeadship {
-                        h: mean(&donors, built, wpp),
-                        year: 0,
-                        level: u8::try_from(i + 1).unwrap_or(WORLD_LEVEL - 1),
-                    };
-                }
-            }
+            let main = largest(&own.iter().collect::<Vec<_>>()).unwrap_or_default();
+            let (level, donors) = group(&main, &every, wpp);
             CountryHeadship {
-                h: mean(&every, built, wpp),
+                h: mean(&donors, built, wpp),
                 year: 0,
-                level: WORLD_LEVEL,
+                level,
             }
         })
         .collect()
@@ -587,9 +674,10 @@ pub fn columns(rows: &[CountryHeadship]) -> Result<Vec<(String, ArrayRef)>, Stri
     ])
 }
 
-/// One line: the economies with a record, how many are censuses and how many have age groups
-/// below 65 wider than five years or open, the pack countries by fallback level, the clamped bands, the range of
-/// men's rate at 40 to 44, and the skipped areas and unusable records by name.
+/// One line: the economies with a record, how many are censuses, how many have age groups below
+/// 65 wider than five years or open and which are split by sex in a group's pattern, the pack
+/// countries by fallback level, the clamped bands, the range of men's rate at 40 to 44, and
+/// the skipped areas and unusable records by name.
 pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
     let level = |pick: &dyn Fn(u8) -> bool| rows.iter().filter(|r| pick(r.level)).count();
     let class = |word: &str| {
@@ -602,6 +690,11 @@ pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
     let years = built.sources.values().map(|s| s.year);
     let wide = built.sources.values().filter(|s| s.wide).count();
     let clamped: usize = built.sources.values().map(|s| s.clamped).sum();
+    let split: Vec<String> = built
+        .sources
+        .iter()
+        .filter_map(|(code, s)| Some(format!("{code} (level {})", s.split?)))
+        .collect();
     let men = rows
         .iter()
         .map(|r| r.h[0][8])
@@ -610,14 +703,16 @@ pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
         });
     format!(
         "headship (DYB table 50 over WPP, 1995 to 2005): {} economies with a record ({} census, \
-         years {} to {}, {wide} with age groups wider or open below 65), {clamped} bands clamped \
-         to 1; {} pack countries: {} own, {} subregion, \
-         {} region, {} wider; men 40-44 h {:.3} to {:.3}; skipped areas: {}; unusable records \
-         ({}): {}",
+         years {} to {}, {wide} with age groups wider or open below 65, {} without rows by sex \
+         split in a group's pattern: {}), {clamped} bands clamped to 1; {} pack countries: {} \
+         own, {} subregion, {} region, {} wider; men 40-44 h {:.3} to {:.3}; skipped areas: {}; \
+         unusable records ({}): {}",
         built.sources.len(),
         class("census"),
         years.clone().min().unwrap_or(0),
         years.max().unwrap_or(0),
+        split.len(),
+        split.join(", "),
         rows.len(),
         level(&|l| l == 0),
         level(&|l| l == 1),

@@ -3700,3 +3700,13 @@ sections = "17.1"
 rows = "0764"
 topic = "[A checked class meets its data within MET_REL, or when its coefficient at the returned nu crosses the data's within 100 SCALE_TOL of its s_c: the root's resolution and the settle of 10 SCALE_TOL on each of the five class scales, doubled (#1256)](../rfcs/0499-class-fit-checked-at-the-returned-nu.md)"
 sections = "17.1"
+
+[[entry]]
+rows = "0767"
+topic = "[A headship record with only both-sex rows gives its both-sex rates split by sex in the pattern of its nearest WPP group with records by sex, each band keeping its households, amending ADR 0754](../rfcs/0501-headship-total-sex-rows.md)"
+sections = "6.1, 8.7, 16"
+
+[[entry]]
+rows = "0768"
+topic = "[A headship record by sex comes before one with only both-sex rows, then ADR 0754's order within each kind](../rfcs/0501-headship-total-sex-rows.md)"
+sections = "6.1, 8.7, 16"

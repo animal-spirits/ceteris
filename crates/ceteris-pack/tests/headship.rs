@@ -1,5 +1,5 @@
 //! UN Demographic Yearbook table 50 and the headship rates built from it (RFC 0483 D6, ADR
-//! 0721; RFC 0497).
+//! 0721; RFC 0497; RFC 0500).
 
 mod common;
 
@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use arrow_array::{Array, BooleanArray, Float64Array, UInt8Array, UInt32Array};
 use ceteris_pack::econ::headship::{
-    self, Built, CONFIG, CountryHeadship, FIRST_BAND, Names, Series, Span, WORLD_LEVEL, YEARS,
+    self, Built, CONFIG, CountryHeadship, FIRST_BAND, Heads, Names, Series, Span, WORLD_LEVEL,
+    YEARS,
 };
 use ceteris_pack::fetch::{self, Entry};
 use ceteris_pack::read::dyb::{self, COLUMNS, Group, Row, Sex, TABLE50};
@@ -32,8 +33,8 @@ fn fixture_rows() -> Vec<Row> {
 }
 
 /// 1,000 persons per sex and band in every country and year, Betaland 3,000 in 2000. Alphaland,
-/// Betaland and Deltaland share subregion 10, Gammaland is in 20, all in region 1; the United
-/// Kingdom and Epsilon are in region 2; Zeta has no rows.
+/// Betaland and Deltaland share subregion 10, Gammaland and Etaland are in 20, all in region 1;
+/// the United Kingdom and Epsilon are in region 2; Zeta has no rows.
 fn wpp() -> PopulationYears {
     let mut out = PopulationYears::default();
     for (name, code, chain) in [
@@ -43,6 +44,7 @@ fn wpp() -> PopulationYears {
         ("Deltaland", "DEL", [10, 1, 900]),
         ("United Kingdom", "GBR", [30, 2, 900]),
         ("Epsilon", "EPS", [40, 2, 900]),
+        ("Etaland", "ETA", [20, 1, 900]),
     ] {
         out.names.insert(name.into(), code.into());
         out.ancestors.insert(code.into(), chain.to_vec());
@@ -129,8 +131,8 @@ fn a_label_whose_end_does_not_fit_is_rejected() {
 #[test]
 fn the_reader_keeps_total_area_rows_of_the_window() {
     let rows = fixture_rows();
-    // 54 rows: one urban row and two of 2011 are left out
-    assert_eq!(rows.len(), 51);
+    // 57 rows: one urban row and two of 2011 are left out
+    assert_eq!(rows.len(), 54);
     assert!(rows.iter().all(|r| YEARS.contains(&r.year)));
     let first = &rows[0];
     assert_eq!(
@@ -345,7 +347,7 @@ fn coverage_counts_ages_from_15_so_finer_groups_beat_a_group_from_under_15() {
         (20, Some(25), 200.0),
         (25, None, 5000.0),
     ];
-    assert_eq!(by_name["Clip"][0].spans, [want.clone(), want]);
+    assert_eq!(by_name["Clip"][0].heads, Heads::BySex([want.clone(), want]));
 }
 
 #[test]
@@ -371,8 +373,8 @@ fn a_measured_zero_for_one_sex_is_kept_and_a_record_of_zeros_is_not() {
     let (by_name, notes) = headship::series(&rows).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(
-        by_name["Zero"][0].spans,
-        [vec![(15, None, 9000.0)], vec![(15, None, 0.0)]]
+        by_name["Zero"][0].heads,
+        Heads::BySex([vec![(15, None, 9000.0)], vec![(15, None, 0.0)]])
     );
     let rows = record("Nil", &[(Group::Span(15, None), [0.0, 0.0])]);
     let (by_name, notes) = headship::series(&rows).unwrap();
@@ -450,7 +452,7 @@ fn a_final_census_comes_before_a_provisional_one_and_a_survey() {
         record: record.into(),
         reliability: reliability.into(),
         source_year,
-        spans: [Vec::new(), Vec::new()],
+        heads: Heads::BySex([Vec::new(), Vec::new()]),
     };
     let order = [
         series(DE_FACTO, FINAL, 2000, 2003),
@@ -469,6 +471,52 @@ fn a_final_census_comes_before_a_provisional_one_and_a_survey() {
             "{pair:?}"
         );
     }
+}
+
+#[test]
+fn a_record_without_rows_by_sex_is_split_in_its_subregions_pattern() {
+    let (by_name, _) = headship::series(&fixture_rows()).unwrap();
+    assert_eq!(
+        by_name["Etaland"][0].heads,
+        Heads::Pooled(vec![(15, Some(30), 900.0), (30, None, 6000.0)])
+    );
+    let b = built();
+    let (eta, gam) = (&b.sources["ETA"], &b.sources["GAM"]);
+    assert_eq!((eta.year, eta.split, eta.clamped), (2000, Some(1), 0));
+    // 900 households over 6,000 persons of 15 to 29, 6,000 over 30,000 from 30; Gammaland, the
+    // only record by sex in subregion 20, has men 0.5 and women 0.2, so with 1,000 persons of
+    // each sex a band's men take 0.5 * 2,000 / 700 of the both-sex rate and women 0.2 * 2,000
+    // / 700
+    for (a, pooled) in [(3, 0.15), (5, 0.15), (6, 0.2), (20, 0.2)] {
+        assert!(close(eta.h[0][a], pooled * 10.0 / 7.0), "{:?}", eta.h[0]);
+        assert!(close(eta.h[1][a], pooled * 4.0 / 7.0), "{:?}", eta.h[1]);
+        // the band keeps its households
+        assert!(close((eta.h[0][a] + eta.h[1][a]) * 1000.0, pooled * 2000.0));
+    }
+    assert_eq!(eta.h[0][..FIRST_BAND], [0.0; FIRST_BAND]);
+    // Gammaland's 2001 census has no rows by sex: its 2002 census by sex is used, nearer or not
+    assert_eq!((gam.year, gam.split), (2002, None));
+    // records by sex give no split
+    assert!(b.sources.values().filter(|s| s.split.is_some()).count() == 1);
+}
+
+#[test]
+fn a_split_keeps_each_bands_households_and_is_clamped() {
+    let pooled = [0.5; BANDS];
+    let mut pattern = [[0.0; BANDS]; 2];
+    pattern[0][3] = 0.6;
+    pattern[1][3] = 0.2;
+    pattern[0][4] = 0.9;
+    let persons = [[1000.0; BANDS], [3000.0; BANDS]];
+    let (h, clamped) = headship::split(&pooled, &pattern, &persons);
+    // band 3: 0.5 * 4,000 households over 0.6 * 1,000 + 0.2 * 3,000 weighted heads
+    assert!(close(h[0][3], 0.5 * 0.6 * 4000.0 / 1200.0));
+    assert!(close(h[1][3], 0.5 * 0.2 * 4000.0 / 1200.0));
+    assert!(close(h[0][3] * 1000.0 + h[1][3] * 3000.0, 2000.0));
+    // band 4: only men are heads in the pattern; 2,000 households over 1,000 men clamp to 1
+    assert_eq!((h[0][4], h[1][4], clamped), (1.0, 0.0, 1));
+    // a band where the pattern has no heads keeps the both-sex rate for each sex
+    assert_eq!((h[0][10], h[1][10]), (0.5, 0.5));
 }
 
 #[test]
@@ -494,10 +542,10 @@ fn rates_above_one_are_clamped_and_counted() {
         record: DE_JURE.into(),
         reliability: FINAL.into(),
         source_year: 2003,
-        spans: [
+        heads: Heads::BySex([
             vec![(15, Some(20), 2500.0), (20, None, 100.0)],
             vec![(15, None, 0.0)],
-        ],
+        ]),
     };
     let mut persons = [[1000.0; BANDS]; 2];
     persons[1] = [0.0; BANDS];
@@ -592,7 +640,8 @@ fn a_country_without_a_record_takes_its_subregion_then_region_then_every_record(
     assert_eq!(rows[2].h, gbr.h);
     // Zeta has no WPP rows: every record, by persons
     assert_eq!(rows[3].level, WORLD_LEVEL);
-    let want = (alp.h[0][8] + 3.0 * bet.h[0][8] + gam.h[0][8] + gbr.h[0][8]) / 6.0;
+    let eta = &b.sources["ETA"];
+    let want = (alp.h[0][8] + 3.0 * bet.h[0][8] + gam.h[0][8] + gbr.h[0][8] + eta.h[0][8]) / 7.0;
     assert!(close(rows[3].h[0][8], want));
     // a merged country: the part with a record; two parts with records, by persons, the year
     // of the more populous
@@ -628,7 +677,8 @@ fn the_table_has_one_row_per_country_band_and_sex() {
     assert_eq!((year.value(0), fallback.value(0)), (2000, false));
     let line = headship::report(&rows, &b);
     for part in [
-        "4 economies with a record (4 census, years 1999 to 2002, 4 with age groups wider or open below 65",
+        "5 economies with a record (5 census, years 1999 to 2002, 5 with age groups wider or open below 65",
+        "1 without rows by sex split in a group's pattern: ETA (level 1)",
         "6 pack countries: 3 own, 1 subregion, 1 region, 1 wider",
         "skipped areas: Åland Islands",
         "unusable records (1): Deltaland 2003",
@@ -713,7 +763,7 @@ proptest! {
             record: DE_JURE.into(),
             reliability: FINAL.into(),
             source_year: 2003,
-            spans: [spans.clone(), spans],
+            heads: Heads::BySex([spans.clone(), spans]),
         };
         let mut cells = [[0.0; BANDS]; 2];
         cells[0].copy_from_slice(&persons);
