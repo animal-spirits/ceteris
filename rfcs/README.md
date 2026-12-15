@@ -483,6 +483,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0497 | [Reading the Demographic Yearbook table into `econ_headship`](0497-headship-table.md) | accepted | ADR 0752, ADR 0753, ADR 0754, ADR 0755, ADR 0756 |
 | 0498 | [The exchange-rate premium is on the position over current nominal output](0498-fx-premium-nominal-scale.md) | accepted | ADR 0757, ADR 0758, ADR 0759, ADR 0760, ADR 0761, ADR 0762 |
 | 0499 | [A settled class fit meets its data at the nu it returns](0499-class-fit-checked-at-the-returned-nu.md) | accepted | ADR 0763, ADR 0764 |
+| 0500 | [What the border x10 row of RFC 0350 reads](0500-x10-row-measured.md) | accepted | ADR 0765, ADR 0766 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
