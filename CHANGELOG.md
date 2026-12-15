@@ -4,7 +4,7 @@
 
 ### Added: the pack benchmark measures the border x10 row (RFC 0500, #1386)
 
-- `border_x10_is_reported` runs the x10 shock to RFC 0350's 1,500 ticks (was 1,200) and, for a run that survives, prints the world price index's largest value over its tick-0 value across every tick (ADR 0765) and the median province-weighted welfare / ACR-IO ratio against the base at the same tick (ADR 0766). `scripts/pack_validation_compare.py` reads both into the D3 table as `x10 index` and `x10 welfare / ACR`. Report only: no gate or band changes, and the goldens are unchanged.
+- `border_x10_is_reported` runs the x10 shock to RFC 0350's 1,500 ticks (was 1,200) and, for a run that survives, prints the world price index's largest value over its tick-0 value across every tick (ADR 0765) and the median province-weighted welfare / ACR-IO ratio against the base at the same tick (ADR 0766). Both print at full precision, and the 1,500-tick base prints its own stationarity verdict (`base scorable x10`). `scripts/pack_validation_compare.py` reads both into the D3 table as `x10 index` and `x10 welfare / ACR`, the latter void when its base is not stationary. Report only: no gate or band changes, and the goldens are unchanged.
 
 ### Changed: a headship record with only both-sex rows is used (RFC 0501, #949)
 

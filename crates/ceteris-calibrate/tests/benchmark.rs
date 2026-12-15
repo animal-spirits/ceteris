@@ -1195,8 +1195,9 @@ fn benchmark_cases_are_reported() {
 
 /// RFC 0350's border x10 row on the pack, printed for the record (RFC 0090: reported, not
 /// scored): the ticks survived of 1,500, the largest world price index over its tick-0 value
-/// (ADR 0765), and the ACR-IO row's statistic against the base at the same tick (ADR 0766). Its
-/// own test so the other cases do not wait on it; the CI pack job skips it (#1009).
+/// (ADR 0765), and the ACR-IO row's statistic against the base at the same tick (ADR 0766),
+/// with that base's own stationarity verdict. Its own test so the other cases do not wait on
+/// it; the CI pack job skips it (#1009).
 #[test]
 #[ignore = "report only; minutes on the pack in release"]
 fn border_x10_is_reported() {
@@ -1215,7 +1216,22 @@ fn border_x10_is_reported() {
         Ok(Err(e)) => return eprintln!("border x10: {e}"),
         Ok(Ok(run)) => run,
     };
-    let base = benchmark::run(&pack, &[], X10_TICKS, anchor()).unwrap();
+    // the welfare moment is scored on its own base, checked as the 1,200-tick base is; full
+    // precision so a band edge is read as the run gave it
+    let head = format!(
+        "border x10: {} ticks, max |dlnp| over the last {} {:e}, index max {index:e}",
+        o.ticks,
+        benchmark::LAST,
+        o.max_dlnp_last
+    );
+    let base = match benchmark::run(&pack, &[], X10_TICKS, anchor()) {
+        Ok(base) => base,
+        Err(e) => return eprintln!("{head}; base run: {e}"),
+    };
+    eprintln!(
+        "base scorable x10: {:?}",
+        benchmark::base_scorable(base.max_dlnp_last)
+    );
     let (_, _, icio) = openness_groups(&pack);
     let world = benchmark::world(&pack, &[], anchor()).unwrap();
     let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
@@ -1226,12 +1242,8 @@ fn border_x10_is_reported() {
     );
     let (wrong, [p10, median, p90], _) = acr_stats(&pairs);
     eprintln!(
-        "border x10: {} ticks, max |dlnp| over the last {} {:e}, index max {index:.4}, \
-         welfare / ACR median {median:.3} ({} countries, {wrong} of the wrong sign, \
-         p10 {p10:.3}, p90 {p90:.3})",
-        o.ticks,
-        benchmark::LAST,
-        o.max_dlnp_last,
+        "{head}, welfare / ACR median {median:e} ({} countries, {wrong} of the wrong sign, p10 \
+         {p10:.3}, p90 {p90:.3})",
         pairs.len()
     );
 }
