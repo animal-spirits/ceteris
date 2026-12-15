@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a both-sex headship rate is clamped after its split, and only a record with no rows by sex is pooled (RFC 0501, #949)
+
+- A pooled band rate above 1 was clamped before the split, so the sex below the group mean lost its share; it is now split first and clamped after, as RFC 0501 D1 reads. A record whose rows by sex give no households is now unusable with that reason, instead of being read from its both-sex rows. The pack's headship table changes where either case occurs; rebuild after merge.
+
 ### Fixed: the 1,200-tick base no longer voids the x10 moments (#1386)
 
 - `scripts/pack_validation_compare.py` voided every benchmark moment, the x10 ones included, when the 1,200-tick base was not stationary. The x10 moments run to 1,500 ticks and are judged on their own base: `x10 welfare / ACR` is void only when `base scorable x10` is not Ok, and `x10 ticks` and `x10 index` need no base.
