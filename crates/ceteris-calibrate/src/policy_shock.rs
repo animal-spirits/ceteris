@@ -25,8 +25,15 @@ use ceteris_trade::TradeParams;
 pub const P209: f64 = 0.01;
 /// Run month of the shock edit (ADR 0619); month `h = 0` is the first month the rate carries it.
 pub const SHOCK_MONTH: u32 = 12;
-/// The sections the gate configuration switches on at tick 0, in order (ADR 0619).
-pub const SECTIONS: [&str; 3] = ["section.monetary", "section.currencies", "section.fx"];
+/// The sections the gate configuration switches on at tick 0, in order (ADR 0619, RFC 0502):
+/// the investment rule carries the policy rate to demand through the cost of capital.
+pub const SECTIONS: [&str; 5] = [
+    "section.monetary",
+    "section.currencies",
+    "section.fx",
+    "section.capital",
+    "section.investment_rule",
+];
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
@@ -386,9 +393,10 @@ mod tests {
         }
     }
 
-    /// The fixture world with its own currency per country, as the gate configuration needs.
+    /// The fixture world with investment demand and its own currency per country, as the gate
+    /// configuration needs.
     fn fixture() -> Arc<EconInputs> {
-        let mut inputs = ceteris_econ::fixture::small_world();
+        let mut inputs = ceteris_econ::fixture::invest_world();
         let n = inputs.n_countries();
         inputs.currencies = Some(ceteris_econ::inputs::CurrencyMap {
             codes: (0..n).map(|c| format!("C{c}")).collect(),
@@ -424,6 +432,61 @@ mod tests {
         let checks = score(&r, Seed(1));
         assert_eq!(checks.len(), 8);
         assert!(!met(&checks));
+    }
+
+    /// The gate's sections carry the rate to demand: within the first year after the shock
+    /// the investment rule's orders differ from the baseline's (RFC 0502 D1).
+    #[test]
+    fn the_shock_moves_investment_orders_within_a_year() {
+        let inputs = fixture();
+        let base = (EconParams::default(), TradeParams::default());
+        let (baseline, branch) = logs(0);
+        let orders = |w: &EconWorld| w.capital.as_ref().map(|c| c.order.iter().sum::<f64>());
+        let pair = run_pair_path(
+            &inputs,
+            &base,
+            &[],
+            (&baseline, &branch),
+            &[0],
+            (SHOCK_MONTH + 12, 1),
+            orders,
+        )
+        .unwrap();
+        let (b, s) = (&pair.baseline[0].outcome, &pair.branch[0].outcome);
+        let year = |path: &[(u32, Option<f64>)]| -> Vec<f64> {
+            path.iter()
+                .filter(|(t, _)| *t > SHOCK_MONTH)
+                .map(|(t, o)| o.unwrap_or_else(|| panic!("no capital at tick {t}")))
+                .collect()
+        };
+        let (b, s) = (year(b), year(s));
+        assert_eq!(b.len(), 12);
+        assert!(b.iter().zip(&s).any(|(x, y)| x != y), "{b:?} {s:?}");
+    }
+
+    /// Renaming the numeraire adds one constant to every log value, so the effective rate,
+    /// a weighted mean of cross rates, is the same for the numeraire and for any other country
+    /// (RFC 0502 D2).
+    #[test]
+    fn the_effective_rate_does_not_depend_on_the_numeraire() {
+        let weights = [0.0, 0.5, 0.3, 0.2];
+        let log_e = vec![0.0, -0.4, 0.7, 1.9];
+        let at = |log_e: Vec<f64>| Obs {
+            va: 1.0,
+            level: 1.0,
+            log_e,
+            trade: Vec::new(),
+        };
+        let shifted: Vec<f64> = log_e.iter().map(|e| e - log_e[2]).collect();
+        let (a, b) = (
+            neer(&at(log_e), &weights, 0),
+            neer(&at(shifted), &weights, 0),
+        );
+        assert!((a - b).abs() < 1e-15, "{a} {b}");
+        assert!(
+            (a - (0.5 * 0.4 - 0.3 * 0.7 - 0.2 * 1.9)).abs() < 1e-15,
+            "{a}"
+        );
     }
 
     #[test]
