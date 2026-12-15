@@ -478,9 +478,15 @@ mod tests {
             trade: Vec::new(),
         };
         let shifted: Vec<f64> = log_e.iter().map(|e| e - log_e[2]).collect();
-        let (a, b) = (neer(&at(log_e), &weights, 0), neer(&at(shifted), &weights, 0));
+        let (a, b) = (
+            neer(&at(log_e), &weights, 0),
+            neer(&at(shifted), &weights, 0),
+        );
         assert!((a - b).abs() < 1e-15, "{a} {b}");
-        assert!((a - (0.5 * 0.4 - 0.3 * 0.7 - 0.2 * 1.9)).abs() < 1e-15, "{a}");
+        assert!(
+            (a - (0.5 * 0.4 - 0.3 * 0.7 - 0.2 * 1.9)).abs() < 1e-15,
+            "{a}"
+        );
     }
 
     #[test]
