@@ -4,7 +4,7 @@
 //! country without one takes the population-weighted rates of the nearest group of WPP's
 //! location tree that has one. The reading of the table's age and size groups, the choice among
 //! a country's records and the fallback order are RFC 0497; a record with only both-sex rows
-//! is RFC 0500.
+//! is RFC 0501.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -125,7 +125,7 @@ pub fn partition(spans: &[Span]) -> Vec<Span> {
 pub enum Heads {
     /// By sex of the reference person (0 male, 1 female).
     BySex([Vec<Span>; 2]),
-    /// Reference persons of both sexes: the record has no rows by sex (RFC 0500).
+    /// Reference persons of both sexes: the record has no rows by sex (RFC 0501).
     Pooled(Vec<Span>),
 }
 
@@ -219,7 +219,7 @@ fn age_spans(ages: &BTreeMap<Group, f64>) -> Result<Vec<Span>, &'static str> {
 pub type Records = BTreeMap<String, Vec<Series>>;
 
 /// The usable records of each DYB country name, and a note for each record that cannot give
-/// rates. A record with no rows for either sex is read from its both-sex rows (RFC 0500). Two
+/// rates. A record with no rows for either sex is read from its both-sex rows (RFC 0501). Two
 /// rows for one cell of a record are an error.
 pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
     type Key = (String, i64, String, String, i64);
@@ -249,13 +249,17 @@ pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
     let (mut out, mut notes) = (Records::new(), Vec::new());
     for ((country, year, record, reliability, source_year), cells) in records {
         let by_sex = |sex: Sex| -> Result<Vec<Span>, &'static str> {
+            // only a sex with no rows at all leaves the record to its both-sex rows (RFC 0501)
+            if !cells.keys().any(|(s, _)| *s == sex) {
+                return Err(NO_ROWS);
+            }
             let ages: BTreeMap<Group, f64> = cells
                 .iter()
                 .filter(|((s, _), _)| *s == sex)
                 .filter_map(|((_, age), sizes)| Some((*age, households(sizes)?)))
                 .collect();
             if ages.is_empty() {
-                return Err(NO_ROWS);
+                return Err("rows by sex give no households");
             }
             age_spans(&ages)
         };
@@ -369,27 +373,27 @@ fn clamp(mut h: Rates) -> (Rates, usize) {
 /// Headship by sex and band of `series` over `persons`, WPP's population of its year: each age
 /// group's households over the persons of its ages, that rate at every band inside the group
 /// and, for the last group, at every band above it; bands below 15 zero; clamped to [0, 1].
-/// A pooled record gives its both-sex rate, over persons of both sexes, to each sex. Also the
-/// number of bands clamped.
+/// A pooled record gives its both-sex rate, over persons of both sexes, to each sex, unclamped:
+/// [`split`] clamps once the rate is split. Also the number of bands clamped.
 pub fn rates(series: &Series, persons: &BySexBand) -> (Rates, usize) {
-    clamp(match &series.heads {
-        Heads::BySex(spans) => [
+    match &series.heads {
+        Heads::BySex(spans) => clamp([
             band_rates(&spans[0], &persons[0]),
             band_rates(&spans[1], &persons[1]),
-        ],
+        ]),
         Heads::Pooled(spans) => {
             let both = std::array::from_fn(|a| persons[0][a] + persons[1][a]);
             let h = band_rates(spans, &both);
-            [h, h]
+            ([h, h], 0)
         }
-    })
+    }
 }
 
 /// A both-sex rate `pooled` split by sex in the proportions of `pattern`, rates by sex of a
 /// group of economies with records by sex: in each band `h_s = pooled * pattern_s * (P_m + P_f)
 /// / (pattern_m P_m + pattern_f P_f)` over `persons` P, so the band keeps its households;
 /// `pooled` for both sexes where the pattern gives no heads. Clamped to [0, 1], with the number
-/// of bands clamped (RFC 0500).
+/// of bands clamped (RFC 0501).
 pub fn split(pooled: &[f64; BANDS], pattern: &Rates, persons: &BySexBand) -> (Rates, usize) {
     let mut h = [[0.0; BANDS]; 2];
     for a in 0..BANDS {
@@ -417,7 +421,7 @@ pub struct Source {
     /// so bands inside it share a rate.
     pub wide: bool,
     /// The record has no rows by sex: its rates are split by sex in the pattern of this level
-    /// of WPP's tree above it (as `CountryHeadship::level`) (RFC 0500).
+    /// of WPP's tree above it (as `CountryHeadship::level`) (RFC 0501).
     pub split: Option<u8>,
 }
 
@@ -435,7 +439,7 @@ pub struct Built {
 /// Rates by ISO code from the table's `rows`: each DYB name placed by `names`, else by WPP's
 /// location names, its preferred record (`rank`, a record by sex before one without) over
 /// WPP's persons of that year. A record without rows by sex is split in the sex pattern of
-/// the nearest group above it in WPP's tree that holds a record by sex (RFC 0500). A name
+/// the nearest group above it in WPP's tree that holds a record by sex (RFC 0501). A name
 /// neither places nor skips is an error listing every such name.
 pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Built, String> {
     let wpp_names: BTreeMap<String, &String> =

@@ -1,5 +1,5 @@
 //! UN Demographic Yearbook table 50 and the headship rates built from it (RFC 0483 D6, ADR
-//! 0721; RFC 0497; RFC 0500).
+//! 0721; RFC 0497; RFC 0501).
 
 mod common;
 
@@ -517,6 +517,63 @@ fn a_split_keeps_each_bands_households_and_is_clamped() {
     assert_eq!((h[0][4], h[1][4], clamped), (1.0, 0.0, 1));
     // a band where the pattern has no heads keeps the both-sex rate for each sex
     assert_eq!((h[0][10], h[1][10]), (0.5, 0.5));
+}
+
+/// A pooled rate above 1 is split before it is clamped, so the sex the pattern puts below the
+/// mean keeps its share (RFC 0501 D1; #1431 review).
+#[test]
+fn a_pooled_rate_is_clamped_after_the_split_not_before() {
+    let series = Series {
+        year: 2000,
+        record: DE_JURE.into(),
+        reliability: FINAL.into(),
+        source_year: 2003,
+        heads: Heads::Pooled(vec![(15, None, 2400.0 * (BANDS - FIRST_BAND) as f64)]),
+    };
+    let persons = [[1000.0; BANDS]; 2];
+    let (h, clamped) = headship::rates(&series, &persons);
+    assert_eq!(clamped, 0);
+    assert!(close(h[0][3], 1.2) && close(h[1][3], 1.2), "{h:?}");
+    let pattern = [[0.6; BANDS], [0.2; BANDS]];
+    let (s, clamped) = headship::split(&h[0], &pattern, &persons);
+    // men 1.2 * 0.6 * 2,000 / 800 = 1.8, clamped; women 1.2 * 0.2 * 2,000 / 800 = 0.6
+    assert_eq!(s[0][3], 1.0);
+    assert!(close(s[1][3], 0.6), "{:?}", s[1]);
+    assert_eq!(clamped, BANDS - FIRST_BAND);
+    // a pattern with no heads gives each sex the pooled rate, clamped in both
+    let (s, clamped) = headship::split(&h[0], &[[0.0; BANDS]; 2], &persons);
+    assert_eq!((s[0][3], s[1][3]), (1.0, 1.0));
+    assert_eq!(clamped, 2 * (BANDS - FIRST_BAND));
+}
+
+/// A record with rows by sex that give no households is unusable; only a record with no rows
+/// by sex at all is read from its both-sex rows (RFC 0501; #1431 review).
+#[test]
+fn rows_by_sex_without_households_do_not_fall_back_to_both_sexes() {
+    let row = |sex: Sex, size: Group| Row {
+        country: "Thetaland".into(),
+        year: 2000,
+        age: Group::Span(15, None),
+        sex,
+        size,
+        record: DE_JURE.into(),
+        reliability: FINAL.into(),
+        source_year: 2003,
+        households: 5.0,
+    };
+    let rows = vec![
+        row(Sex::Male, Group::Unknown),
+        row(Sex::Female, Group::Total),
+        row(Sex::Both, Group::Total),
+    ];
+    let (by_name, notes) = headship::series(&rows).unwrap();
+    assert!(!by_name.contains_key("Thetaland"), "{by_name:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("Thetaland") && n.contains("rows by sex give no households")),
+        "{notes:?}"
+    );
 }
 
 #[test]
