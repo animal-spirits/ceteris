@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the pack benchmark measures the border x10 row (RFC 0500, #1386)
+
+- `border_x10_is_reported` runs the x10 shock to RFC 0350's 1,500 ticks (was 1,200) and, for a run that survives, prints the world price index's largest value over its tick-0 value across every tick (ADR 0765) and the median province-weighted welfare / ACR-IO ratio against the base at the same tick (ADR 0766). `scripts/pack_validation_compare.py` reads both into the D3 table as `x10 index` and `x10 welfare / ACR`. Report only: no gate or band changes, and the goldens are unchanged.
+
 ### Fixed: a class fit read at another nu than it was fitted at is an error (RFC 0499, #1256)
 
 - The epsilon class fit returns each class's distance coefficient at the border fit's nu. A class fitted to its data coefficient at an interior root now has to meet it there too: within `MET_REL`, or with the coefficient crossing the data's within 100 `SCALE_TOL` of the returned s_c. Otherwise the fit ends in `CalibrationError::ClassMismatch`, naming the class, the border fit's nu, the root's nu and the gap; before, the trial was returned. It happens where a group is met on its share's floor at the shifted target (#1212) and the class's own root solves the unshifted one: on the P2 fixture, group 3 made at nu 9.9 gave class 3 a coefficient of -41.18 against the data's -67.08. Classes capped by their share, at s_c 0 or 4, fitted through theta_2 or without a target are not checked. Fits that pass are unchanged.
