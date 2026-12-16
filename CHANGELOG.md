@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the P2 pack golden gains the headship table (#949)
+
+- `tests/golden/p2-pack.txt` adds `econ_headship.arrow` (sha256 15fa59ea...e14e641), built from the pinned Demographic Yearbook table 50 over WPP at main 49731fd3 (RFCs 0497, 0501, 0503, #1442): 63 economies with a record, men 40 to 44 between 0.337 and 0.955. Owner decision. No other table moved; the six `econ_calib*` digests are unchanged.
+
 ### Changed: the P5a policy-shock gate runs the investment rule (RFC 0502, #1188)
 
 - `policy_shock::SECTIONS` adds `section.capital` and `section.investment_rule` after `section.fx` (ADR 0769), so the policy rate reaches demand through the cost of capital; on the full pack the gate configuration of ADR 0619 alone gave an output response of exactly zero. The exchange-rate criteria are kept: the effective rate is a mean of cross rates and does not depend on the numeraire (ADR 0770). The shock, windows and scoring are unchanged; the cause of the exchange-rate misses is #1433.
