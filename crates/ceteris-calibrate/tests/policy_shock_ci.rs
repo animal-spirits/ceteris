@@ -84,7 +84,7 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         t.elapsed().as_secs_f64()
     );
     print(&r);
-    let checks = policy_shock::score(&r, Seed(0x0451));
+    let checks = policy_shock::score(&r, Seed(0x0451), policy_shock::Gate::P5a);
     for c in &checks {
         eprintln!("  {:?}: {:.5} met {}", c.criterion, c.value, c.met);
     }

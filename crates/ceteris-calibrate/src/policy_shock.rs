@@ -1,4 +1,5 @@
-//! Scoring of P5a gate item 2, the policy-rate shock (RFC 0451, ADRs 0619 to 0621, #1099).
+//! Scoring of the policy-rate shock (RFC 0451, ADRs 0619 to 0621, #1099): P5a gate item 2, and
+//! its credit criterion at the P5b gate (RFC 0504, ADR 0774).
 //!
 //! Inputs are paired responses, branch minus baseline per ensemble member, at months
 //! `h = 0..=HORIZON` after the shock. A sign criterion is met when the 90% bootstrap interval of
@@ -68,7 +69,16 @@ pub struct Responses {
     pub credit: Option<Vec<Vec<f64>>>,
 }
 
-/// The criteria of item 2, in the order [`score`] returns them.
+/// The gate a score is read for: P5a without the credit criterion, P5b with it (ADR 0774).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gate {
+    /// Item 2 of the P5a gate: output, prices, the exchange rate and members.
+    P5a,
+    /// The P5b gate: the P5a criteria and [`Criterion::CreditBelow`].
+    P5b,
+}
+
+/// The criteria of the shock, in the order [`score`] returns them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Criterion {
     /// The ensemble mean output path is lowest in [`OUTPUT_TROUGH`].
@@ -100,12 +110,12 @@ pub struct Check {
     pub met: bool,
 }
 
-/// Every criterion of item 2 on `r`, with the bootstrap keyed by `seed`.
+/// Every criterion `gate` reads on `r`, with the bootstrap keyed by `seed`.
 ///
 /// # Panics
 ///
 /// If a present response has no members or a member's path is not `HORIZON + 1` long.
-pub fn score(r: &Responses, seed: Seed) -> Vec<Check> {
+pub fn score(r: &Responses, seed: Seed, gate: Gate) -> Vec<Check> {
     let output_mean = mean_path(&r.output);
     let trough = argext(&output_mean, |a, b| a < b);
     let depth = -output_mean[trough];
@@ -117,7 +127,7 @@ pub fn score(r: &Responses, seed: Seed) -> Vec<Check> {
         value,
         met,
     };
-    vec![
+    let checks = vec![
         check(
             Criterion::OutputTroughTiming,
             (trough as f64, OUTPUT_TROUGH.contains(&trough)),
@@ -150,7 +160,11 @@ pub fn score(r: &Responses, seed: Seed) -> Vec<Check> {
                 .all(|x| x.len() == n);
             (n as f64, same && n == MEMBERS)
         }),
-    ]
+    ];
+    checks
+        .into_iter()
+        .filter(|c| gate == Gate::P5b || c.criterion != Criterion::CreditBelow)
+        .collect()
 }
 
 fn edit(tick: u32, kind: EditKind, target: String, value: f64) -> Edit {
@@ -429,7 +443,7 @@ mod tests {
         );
         assert!(r.credit.is_none());
         assert!(r.fx.iter().all(|m| m[0] != 0.0), "{:?}", r.fx);
-        let checks = score(&r, Seed(1));
+        let checks = score(&r, Seed(1), Gate::P5b);
         assert_eq!(checks.len(), 8);
         assert!(!met(&checks));
     }
@@ -508,17 +522,20 @@ mod tests {
 
     #[test]
     fn a_textbook_response_meets_every_criterion() {
-        let checks = score(&textbook(32), Seed(1));
+        let checks = score(&textbook(32), Seed(1), Gate::P5b);
         assert!(met(&checks), "{checks:?}");
         assert_eq!(checks[0].value, 18.0);
         assert!((checks[2].value - 0.005).abs() < 1e-3);
     }
 
     #[test]
-    fn a_run_without_private_loans_does_not_meet_item_2() {
+    fn a_run_without_private_loans_meets_p5a_item_2_and_not_the_p5b_credit_criterion() {
         let mut r = textbook(MEMBERS);
         r.credit = None;
-        let checks = score(&r, Seed(1));
+        let p5a = score(&r, Seed(1), Gate::P5a);
+        assert!(met(&p5a), "{p5a:?}");
+        assert!(p5a.iter().all(|c| c.criterion != Criterion::CreditBelow));
+        let checks = score(&r, Seed(1), Gate::P5b);
         assert!(!met(&checks));
         assert_eq!(
             checks
@@ -537,7 +554,7 @@ mod tests {
             m[2] = -0.02;
         }
         let failed = |r: &Responses| -> Vec<Criterion> {
-            score(r, Seed(1))
+            score(r, Seed(1), Gate::P5b)
                 .into_iter()
                 .filter(|c| !c.met)
                 .map(|c| c.criterion)
@@ -564,7 +581,7 @@ mod tests {
         for m in &mut r.prices {
             m[..12].iter_mut().for_each(|x| *x = 0.002);
         }
-        assert!(met(&score(&r, Seed(1))));
+        assert!(met(&score(&r, Seed(1), Gate::P5b)));
     }
 
     #[test]
@@ -576,7 +593,7 @@ mod tests {
             fx: zero.clone(),
             credit: Some(zero),
         };
-        let checks = score(&r, Seed(1));
+        let checks = score(&r, Seed(1), Gate::P5b);
         for c in [1, 3, 4, 6] {
             assert!(!checks[c].met, "{:?}", checks[c]);
         }
@@ -587,7 +604,7 @@ mod tests {
     #[test]
     fn a_response_short_of_32_members_does_not_meet_item_2() {
         for n in [1, MEMBERS - 1] {
-            let checks = score(&textbook(n), Seed(1));
+            let checks = score(&textbook(n), Seed(1), Gate::P5b);
             assert!(!met(&checks));
             let failed: Vec<_> = checks
                 .iter()
@@ -598,6 +615,6 @@ mod tests {
         }
         let mut uneven = textbook(MEMBERS);
         uneven.fx.pop();
-        assert!(!met(&score(&uneven, Seed(1))));
+        assert!(!met(&score(&uneven, Seed(1), Gate::P5b)));
     }
 }
