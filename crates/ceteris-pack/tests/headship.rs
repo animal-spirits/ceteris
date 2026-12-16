@@ -1,5 +1,5 @@
 //! UN Demographic Yearbook table 50 and the headship rates built from it (RFC 0483 D6, ADR
-//! 0721; RFC 0497; RFC 0501).
+//! 0721; RFC 0497; RFC 0501; RFC 0503).
 
 mod common;
 
@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use arrow_array::{Array, BooleanArray, Float64Array, UInt8Array, UInt32Array};
 use ceteris_pack::econ::headship::{
-    self, Built, CONFIG, CountryHeadship, FIRST_BAND, Heads, Names, Series, Span, WORLD_LEVEL,
-    YEARS,
+    self, AllAges, Built, CONFIG, CountryHeadship, FIRST_BAND, Heads, Names, Series, Span,
+    WORLD_LEVEL, YEARS,
 };
 use ceteris_pack::fetch::{self, Entry};
 use ceteris_pack::read::dyb::{self, COLUMNS, Group, Row, Sex, TABLE50};
@@ -546,6 +546,120 @@ fn a_pooled_rate_is_clamped_after_the_split_not_before() {
     assert_eq!(clamped, 2 * (BANDS - FIRST_BAND));
 }
 
+/// Epsilon's rows of `year`: households by sex of the reference person and age group.
+fn epsilon(year: i64, cells: &[(Group, Sex, f64)]) -> Vec<Row> {
+    cells
+        .iter()
+        .map(|&(age, sex, households)| Row {
+            country: "Epsilon".into(),
+            year,
+            age,
+            sex,
+            size: Group::Total,
+            record: DE_JURE.into(),
+            reliability: FINAL.into(),
+            source_year: year + 3,
+            households,
+        })
+        .collect()
+}
+
+/// A record with only all-ages households takes the age and sex pattern of its nearest group
+/// with records by sex, scaled to them: by sex where it has rows by sex, else one factor for
+/// both (RFC 0503).
+#[test]
+fn a_record_of_all_ages_takes_its_groups_pattern_scaled_to_its_households() {
+    let by_sex = [
+        (Group::Total, Sex::Both, 4000.0),
+        (Group::Total, Sex::Male, 3000.0),
+        (Group::Total, Sex::Female, 1000.0),
+    ];
+    for (cells, want) in [
+        (&by_sex[..], AllAges::BySex([3000.0, 1000.0])),
+        (&by_sex[..1], AllAges::Pooled(4000.0)),
+    ] {
+        let mut rows = fixture_rows();
+        rows.extend(epsilon(2000, cells));
+        let (by_name, _) = headship::series(&rows).unwrap();
+        assert_eq!(by_name["Epsilon"][0].heads, Heads::AllAges(want));
+        let b = headship::sources(&rows, &names(), &wpp()).unwrap();
+        let (eps, gbr) = (&b.sources["EPS"], &b.sources["GBR"]);
+        // subregion 40 has no record by sex; region 2 has the United Kingdom's alone
+        assert_eq!((eps.year, eps.scaled, eps.split), (2000, Some(2), None));
+        let heads = |s: usize| eps.h[s].iter().sum::<f64>() * 1000.0;
+        let factor = |s: usize| eps.h[s][8] / gbr.h[s][8];
+        for s in 0..2 {
+            for a in 0..BANDS {
+                assert!(close(eps.h[s][a], gbr.h[s][a] * factor(s)), "{s} {a}");
+            }
+        }
+        match want {
+            AllAges::BySex([m, f]) => {
+                assert!(close(heads(0), m) && close(heads(1), f));
+            }
+            AllAges::Pooled(t) => {
+                assert!(close(heads(0) + heads(1), t));
+                assert!(close(factor(0), factor(1)));
+            }
+        }
+        assert!(b.sources.values().filter(|s| s.scaled.is_some()).count() == 1);
+        let line = headship::report(&[], &b);
+        assert!(
+            line.contains(
+                "1 with only all-ages households scaled to a group's pattern: EPS (level 2)"
+            ),
+            "{line}"
+        );
+    }
+}
+
+/// A record with households by age comes before one with only all-ages households, nearer
+/// 2000 or not; ages for one sex and only all ages for the other are unusable (RFC 0503).
+#[test]
+fn a_record_by_age_comes_before_one_of_all_ages() {
+    let mut rows = fixture_rows();
+    rows.extend(epsilon(2000, &[(Group::Total, Sex::Both, 4000.0)]));
+    rows.extend(epsilon(2004, &[(Group::Span(15, None), Sex::Both, 4000.0)]));
+    let b = headship::sources(&rows, &names(), &wpp()).unwrap();
+    assert_eq!(
+        (
+            b.sources["EPS"].year,
+            b.sources["EPS"].split,
+            b.sources["EPS"].scaled
+        ),
+        (2004, Some(2), None)
+    );
+    let rows = epsilon(
+        2000,
+        &[
+            (Group::Span(15, None), Sex::Male, 3000.0),
+            (Group::Total, Sex::Female, 1000.0),
+        ],
+    );
+    let (by_name, notes) = headship::series(&rows).unwrap();
+    assert!(by_name.is_empty());
+    assert!(
+        notes[0].contains("only all ages for the other"),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn scaling_keeps_the_households_gives_zero_where_the_pattern_has_none_and_clamps() {
+    let mut pattern = [[0.0; BANDS]; 2];
+    pattern[0][3] = 0.2;
+    pattern[0][4] = 0.6;
+    let persons = [[1000.0; BANDS], [3000.0; BANDS]];
+    let (h, clamped) = headship::scale(AllAges::BySex([400.0, 900.0]), &pattern, &persons);
+    // men: 400 households over 800 weighted heads; women: no heads in the pattern
+    assert!(close(h[0][3], 0.1) && close(h[0][4], 0.3), "{:?}", h[0]);
+    assert_eq!((h[1], clamped), ([0.0; BANDS], 0));
+    let (h, clamped) = headship::scale(AllAges::Pooled(1600.0), &pattern, &persons);
+    // 1,600 over 800: men 0.4 and 1.2, clamped
+    assert!(close(h[0][3], 0.4), "{:?}", h[0]);
+    assert_eq!((h[0][4], clamped), (1.0, 1));
+}
+
 /// A record with rows by sex that give no households is unusable; only a record with no rows
 /// by sex at all is read from its both-sex rows (RFC 0501; #1431 review).
 #[test]
@@ -735,7 +849,8 @@ fn the_table_has_one_row_per_country_band_and_sex() {
     let line = headship::report(&rows, &b);
     for part in [
         "5 economies with a record (5 census, years 1999 to 2002, 5 with age groups wider or open below 65",
-        "1 without rows by sex split in a group's pattern: ETA (level 1)",
+        "1 without rows by sex split in a group's pattern: ETA (level 1), 0 with only all-ages \
+         households scaled to a group's pattern: )",
         "6 pack countries: 3 own, 1 subregion, 1 region, 1 wider",
         "skipped areas: Åland Islands",
         "unusable records (1): Deltaland 2003",
