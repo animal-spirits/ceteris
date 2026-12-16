@@ -448,14 +448,18 @@ mod tests {
         assert!(!met(&checks));
     }
 
-    /// The gate's sections carry the rate to demand: within the first year after the shock
-    /// the investment rule's orders differ from the baseline's (RFC 0502 D1).
+    /// The gate's sections carry the rate to demand and on to production: within the first
+    /// year after the shock both the investment rule's orders and the shocked country's real
+    /// value added differ from the baseline's (RFC 0502 D1).
     #[test]
-    fn the_shock_moves_investment_orders_within_a_year() {
+    fn the_shock_moves_investment_orders_and_output_within_a_year() {
         let inputs = fixture();
         let base = (EconParams::default(), TradeParams::default());
         let (baseline, branch) = logs(0);
-        let orders = |w: &EconWorld| w.capital.as_ref().map(|c| c.order.iter().sum::<f64>());
+        let read = |w: &EconWorld| {
+            let orders = w.capital.as_ref().map(|c| c.order.iter().sum::<f64>());
+            (orders, observe(w, 0).va)
+        };
         let pair = run_pair_path(
             &inputs,
             &base,
@@ -463,19 +467,32 @@ mod tests {
             (&baseline, &branch),
             &[0],
             (SHOCK_MONTH + 12, 1),
-            orders,
+            read,
         )
         .unwrap();
-        let (b, s) = (&pair.baseline[0].outcome, &pair.branch[0].outcome);
-        let year = |path: &[(u32, Option<f64>)]| -> Vec<f64> {
+        let year = |path: &[(u32, (Option<f64>, f64))]| -> (Vec<f64>, Vec<f64>) {
             path.iter()
                 .filter(|(t, _)| *t > SHOCK_MONTH)
-                .map(|(t, o)| o.unwrap_or_else(|| panic!("no capital at tick {t}")))
-                .collect()
+                .map(|(t, (o, va))| (o.unwrap_or_else(|| panic!("no capital at tick {t}")), *va))
+                .unzip()
         };
-        let (b, s) = (year(b), year(s));
-        assert_eq!(b.len(), 12);
-        assert!(b.iter().zip(&s).any(|(x, y)| x != y), "{b:?} {s:?}");
+        let (b, s) = (
+            year(&pair.baseline[0].outcome),
+            year(&pair.branch[0].outcome),
+        );
+        assert_eq!(b.0.len(), 12);
+        assert!(
+            b.0.iter().zip(&s.0).any(|(x, y)| x != y),
+            "{:?} {:?}",
+            b.0,
+            s.0
+        );
+        assert!(
+            b.1.iter().zip(&s.1).any(|(x, y)| x != y),
+            "{:?} {:?}",
+            b.1,
+            s.1
+        );
     }
 
     /// Renaming the numeraire adds one constant to every log value, so the effective rate,
