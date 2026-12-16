@@ -488,6 +488,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0502 | [The policy-shock gate runs the investment rule, and reads the shocked numeraire's rate](0502-policy-shock-gate-sections.md) | accepted | ADR 0769, ADR 0770 |
 | 0503 | [Headship from a record with only all-ages households](0503-headship-all-ages-records.md) | accepted | ADR 0771, ADR 0772, ADR 0773 |
 | 0504 | [When the policy-shock gate's credit criterion is read](0504-policy-shock-credit-gate.md) | accepted | ADR 0774 |
+| 0505 | [Headship groups whose size rows leave out sizes](0505-headship-partial-size-groups.md) | accepted | ADR 0775 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

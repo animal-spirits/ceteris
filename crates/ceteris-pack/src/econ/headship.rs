@@ -182,13 +182,24 @@ pub struct Series {
 }
 
 const NO_ROWS: &str = "no rows by sex";
+const NO_SIZES: &str = "no age group with every household size";
 const NO_AGES: &str = "no age groups from 15 up";
 
-/// Households of one sex and age group: the "All households" row, else the size groups' best
-/// partition with the households of unknown size.
-fn households(sizes: &BTreeMap<Group, f64>) -> Option<f64> {
+/// The households of one sex and age group.
+enum Cell {
+    /// The "All households" row, else the size groups' best partition with the households of
+    /// unknown size.
+    Households(f64),
+    /// Size groups that do not cover every size from one person to an open top group, and no
+    /// "All households" row: the cell's count is not its households (RFC 0505).
+    Partial,
+    /// Households only of unknown size.
+    Empty,
+}
+
+fn households(sizes: &BTreeMap<Group, f64>) -> Cell {
     if let Some(total) = sizes.get(&Group::Total) {
-        return Some(*total);
+        return Cell::Households(*total);
     }
     let spans: Vec<Span> = sizes
         .iter()
@@ -198,10 +209,17 @@ fn households(sizes: &BTreeMap<Group, f64>) -> Option<f64> {
         })
         .collect();
     if spans.is_empty() {
-        return None;
+        return Cell::Empty;
     }
-    let known: f64 = partition(&spans).iter().map(|s| s.2).sum();
-    Some(known + sizes.get(&Group::Unknown).copied().unwrap_or(0.0))
+    let groups = partition(&spans);
+    let every_size = groups.first().is_some_and(|g| g.0 == 1)
+        && groups.windows(2).all(|w| w[0].1 == Some(w[1].0))
+        && groups.last().is_some_and(|g| g.1.is_none());
+    if !every_size {
+        return Cell::Partial;
+    }
+    let known: f64 = groups.iter().map(|s| s.2).sum();
+    Cell::Households(known + sizes.get(&Group::Unknown).copied().unwrap_or(0.0))
 }
 
 /// One sex's age groups from 15 up: the best partition of `ages`, groups from 100 merged into
@@ -257,11 +275,22 @@ enum Ages {
     All(f64),
 }
 
-/// The usable records of each DYB country name, and a note for each record that cannot give
-/// rates. A record with no rows for either sex is read from its both-sex rows (RFC 0501); one
+/// What `series` reads from table 50.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Read {
+    /// The usable records of each DYB country name.
+    pub records: Records,
+    /// Each record that cannot give rates, with the reason.
+    pub unusable: Vec<String>,
+    /// Each record with groups whose size rows leave out some sizes, and how many (RFC 0505).
+    pub partial: Vec<String>,
+}
+
+/// The records of table 50's `rows`. A group's size rows count only when they cover every size
+/// (RFC 0505). A record with no such rows by sex is read from its both-sex rows (RFC 0501); one
 /// with no age groups from 15 up from its all-ages rows (RFC 0503). Two rows for one cell of a
 /// record are an error.
-pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
+pub fn series(rows: &[Row]) -> Result<Read, String> {
     type Key = (String, i64, String, String, i64);
     type Cells = BTreeMap<(Sex, Group), BTreeMap<Group, f64>>;
     let mut records: BTreeMap<Key, Cells> = BTreeMap::new();
@@ -286,20 +315,46 @@ pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
         repeated.truncate(10);
         return Err(format!("table 50 repeats a cell: {}", repeated.join("; ")));
     }
-    let (mut out, mut notes) = (Records::new(), Vec::new());
+    let mut read = Read::default();
     for ((country, year, record, reliability, source_year), cells) in records {
+        let partial = cells
+            .values()
+            .filter(|sizes| matches!(households(sizes), Cell::Partial))
+            .count();
+        if partial > 0 {
+            read.partial.push(format!(
+                "{country} {year} ({record}): {partial} of {} groups",
+                cells.len()
+            ));
+        }
         let by_sex = |sex: Sex| -> Result<Ages, &'static str> {
             // only a sex with no rows at all leaves the record to its both-sex rows (RFC 0501)
             if !cells.keys().any(|(s, _)| *s == sex) {
                 return Err(NO_ROWS);
             }
-            let ages: BTreeMap<Group, f64> = cells
-                .iter()
-                .filter(|((s, _), _)| *s == sex)
-                .filter_map(|((_, age), sizes)| Some((*age, households(sizes)?)))
-                .collect();
+            let (mut ages, mut cut, mut cut_age) = (BTreeMap::new(), false, false);
+            for ((_, age), sizes) in cells.iter().filter(|((s, _), _)| *s == sex) {
+                match households(sizes) {
+                    Cell::Households(h) => {
+                        ages.insert(*age, h);
+                    }
+                    Cell::Partial => {
+                        cut = true;
+                        cut_age |= matches!(age, Group::Span(..));
+                    }
+                    Cell::Empty => {}
+                }
+            }
+            // a sex whose every group leaves out sizes is read as one with no rows (RFC 0505)
             if ages.is_empty() {
-                return Err("rows by sex give no households");
+                return Err(if cut {
+                    NO_SIZES
+                } else {
+                    "rows by sex give no households"
+                });
+            }
+            if cut_age && ages.keys().any(|a| matches!(a, Group::Span(..))) {
+                return Err("age groups that leave out sizes beside ones with every size");
             }
             match age_spans(&ages) {
                 Err(NO_AGES) => ages
@@ -310,10 +365,12 @@ pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
             }
         };
         let heads = match (by_sex(Sex::Male), by_sex(Sex::Female)) {
-            (Err(NO_ROWS), Err(NO_ROWS)) => by_sex(Sex::Both).map(|both| match both {
-                Ages::Spans(s) => Heads::Pooled(s),
-                Ages::All(t) => Heads::AllAges(AllAges::Pooled(t)),
-            }),
+            (Err(NO_ROWS | NO_SIZES), Err(NO_ROWS | NO_SIZES)) => {
+                by_sex(Sex::Both).map(|both| match both {
+                    Ages::Spans(s) => Heads::Pooled(s),
+                    Ages::All(t) => Heads::AllAges(AllAges::Pooled(t)),
+                })
+            }
             (m, f) => m.and_then(|m| match (m, f?) {
                 (Ages::Spans(m), Ages::Spans(f)) => Ok(Heads::BySex([m, f])),
                 (Ages::All(m), Ages::All(f)) => Ok(Heads::AllAges(AllAges::BySex([m, f]))),
@@ -328,17 +385,19 @@ pub fn series(rows: &[Row]) -> Result<(Records, Vec<String>), String> {
             }
         });
         match heads {
-            Ok(heads) => out.entry(country).or_default().push(Series {
+            Ok(heads) => read.records.entry(country).or_default().push(Series {
                 year,
                 record,
                 reliability,
                 source_year,
                 heads,
             }),
-            Err(why) => notes.push(format!("{country} {year} ({record}): {why}")),
+            Err(why) => read
+                .unusable
+                .push(format!("{country} {year} ({record}): {why}")),
         }
     }
-    Ok((out, notes))
+    Ok(read)
 }
 
 /// The order records are preferred in: a census before an estimate before a sample survey,
@@ -515,6 +574,8 @@ pub struct Built {
     pub skipped: Vec<String>,
     /// Records that cannot give rates by sex, with the reason.
     pub unusable: Vec<String>,
+    /// Records with groups whose size rows leave out some sizes (RFC 0505).
+    pub partial: Vec<String>,
 }
 
 /// Rates by ISO code from the table's `rows`: each DYB name placed by `names`, else by WPP's
@@ -550,9 +611,13 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
             unplaced.join(", ")
         ));
     }
-    let (by_name, unusable) = series(rows)?;
+    let Read {
+        records,
+        unusable,
+        partial,
+    } = series(rows)?;
     let mut by_code: BTreeMap<String, Vec<Series>> = BTreeMap::new();
-    for (name, list) in by_name {
+    for (name, list) in records {
         if let Some(code) = placed.get(name.as_str()) {
             by_code.entry((*code).clone()).or_default().extend(list);
         }
@@ -560,6 +625,7 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
     let mut built = Built {
         skipped,
         unusable,
+        partial,
         ..Built::default()
     };
     let mut later = Vec::new();
@@ -770,7 +836,8 @@ pub fn columns(rows: &[CountryHeadship]) -> Result<Vec<(String, ArrayRef)>, Stri
 /// One line: the economies with a record, how many are censuses, how many have age groups below
 /// 65 wider than five years or open, which are split by sex in a group's pattern and which are
 /// scaled from all-ages households, the pack countries by fallback level, the clamped bands, the
-/// range of men's rate at 40 to 44, and the skipped areas and unusable records by name.
+/// range of men's rate at 40 to 44, the skipped areas and unusable records by name, and the
+/// records whose groups leave out sizes (RFC 0505).
 pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
     let level = |pick: &dyn Fn(u8) -> bool| rows.iter().filter(|r| pick(r.level)).count();
     let class = |word: &str| {
@@ -803,7 +870,7 @@ pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
          split in a group's pattern: {}, {} with only all-ages households scaled to a group's \
          pattern: {}), {clamped} bands clamped to 1; {} pack countries: {} \
          own, {} subregion, {} region, {} wider; men 40-44 h {:.3} to {:.3}; skipped areas: {}; \
-         unusable records ({}): {}",
+         unusable records ({}): {}; records with groups leaving out sizes ({}): {}",
         built.sources.len(),
         class("census"),
         years.clone().min().unwrap_or(0),
@@ -821,6 +888,8 @@ pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
         men.1,
         built.skipped.join(", "),
         built.unusable.len(),
-        built.unusable.join("; ")
+        built.unusable.join("; "),
+        built.partial.len(),
+        built.partial.join("; ")
     )
 }

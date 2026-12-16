@@ -3750,3 +3750,8 @@ sections = "6.1, 8.7, 16"
 rows = "0774"
 topic = "[The credit criterion of the policy-shock gate (ADR 0621: real private credit below baseline over months 12 to 36, by the 90% CRN interval over 32 members, a run with no private loans not meeting it) is read at the P5b gate, where bank loans first exist; P5a item 2 is scored on output, prices, the exchange rate and members; amends ADR 0621 (#1188)](../rfcs/0504-policy-shock-credit-gate.md)"
 sections = "21.1"
+
+[[entry]]
+rows = "0775"
+topic = "[A headship age group's size rows give its households only where they cover every size from one person to an open group; a group without an All households row that leaves out sizes is dropped, a sex whose groups are all dropped reads as one with no rows, one mixing dropped and complete age groups is unusable, and the build log lists such records; amends ADR 0753 (#949)](../rfcs/0505-headship-partial-size-groups.md)"
+sections = "6.1, 8.7, 16"
