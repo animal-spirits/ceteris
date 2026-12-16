@@ -20,8 +20,8 @@ use ceteris_trade::{
 use rayon::prelude::*;
 
 use crate::inputs::{
-    Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData, TRANSFER_FIRST_YEAR,
-    TRANSFER_YEARS,
+    BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
+    TRANSFER_FIRST_YEAR, TRANSFER_YEARS,
 };
 use crate::params::EconParams;
 
@@ -224,6 +224,57 @@ fn read_currencies(dir: &Path, codes: &[String]) -> Result<Option<CurrencyMap>, 
         );
     }
     Ok(Some(map))
+}
+
+/// Each currency's central bank on 2000-01-01 from `econ_monetary` (ADR 0682), in the order of
+/// `currencies`' codes; `None` for a pack without the table. The table needs `econ_currencies`,
+/// one row for every currency, and an anchor among them.
+fn read_monetary(
+    dir: &Path,
+    currencies: Option<&CurrencyMap>,
+) -> Result<Option<Vec<BankStart>>, PackError> {
+    let path = dir.join("econ_monetary.arrow");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let map = currencies.ok_or_else(|| err("econ_monetary needs econ_currencies"))?;
+    let t = read_table(&path)?;
+    let (currency, anchor, class) = (
+        strings(&t, "currency")?,
+        strings(&t, "anchor")?,
+        u8s(&t, "irr_class")?,
+    );
+    let [r_star, g, pi_star, a_pi, a_y] =
+        ["r_star", "g", "pi_star", "a_pi", "a_y"].map(|c| f64s(&t, c));
+    let (r_star, g, pi_star, a_pi, a_y) = (r_star?, g?, pi_star?, a_pi?, a_y?);
+    let index = |code: &str| map.codes.iter().position(|c| c == code);
+    map.codes
+        .iter()
+        .map(|code| {
+            let mut rows = (0..currency.len()).filter(|&r| &currency[r] == code);
+            let (Some(r), None) = (rows.next(), rows.next()) else {
+                return Err(err(format!("econ_monetary: currency {code} needs one row")));
+            };
+            let anchor = match anchor[r].as_str() {
+                "" => None,
+                a => Some(index(a).ok_or_else(|| {
+                    err(format!(
+                        "econ_monetary: {code} pegs to {a}, which no country uses"
+                    ))
+                })? as u32),
+            };
+            Ok(BankStart {
+                anchor,
+                irr_class: class[r],
+                r_star: r_star[r],
+                g: g[r],
+                pi_star: pi_star[r],
+                a_pi: a_pi[r],
+                a_y: a_y[r],
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
 }
 
 /// The goods table of `econ_goods`: one good per row, traded goods first. A pack without
@@ -481,6 +532,8 @@ impl EconInputs {
         }
 
         check_owners(&codes, &provinces, &pop_data, &ent)?;
+        let currencies = read_currencies(dir, &codes)?;
+        let monetary = read_monetary(dir, currencies.as_ref())?;
         let mut inputs = EconInputs {
             goods,
             network: Network {
@@ -498,7 +551,8 @@ impl EconInputs {
             storage: false,
             re_storage: false,
             supply_shock_sigma: read_supply_shocks(dir, ng)?,
-            currencies: read_currencies(dir, &codes)?,
+            currencies,
+            monetary,
             fitted: false,
             market_elasticity: None,
         };
@@ -1195,5 +1249,63 @@ mod tests {
         let e = Gateways::read(&dir).unwrap_err();
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(e.0.contains("has no mass column"), "{e}");
+    }
+
+    /// `econ_monetary` is read in the currency map's order, an empty anchor is unpegged, and a
+    /// currency without a row, an anchor no country uses or a missing currency map is refused.
+    #[test]
+    fn read_monetary_orders_rows_by_the_currency_map() {
+        use arrow_array::{ArrayRef, Float64Array, RecordBatch, StringArray, UInt8Array};
+        let dir = tempfile::tempdir().unwrap();
+        let write = |currency: &[&str], anchor: &[Option<&str>]| {
+            let n = currency.len();
+            let f = |v: f64| -> ArrayRef { Arc::new(Float64Array::from(vec![v; n])) };
+            let t = RecordBatch::try_from_iter([
+                (
+                    "currency",
+                    Arc::new(StringArray::from(currency.to_vec())) as ArrayRef,
+                ),
+                ("anchor", Arc::new(StringArray::from(anchor.to_vec()))),
+                ("irr_class", Arc::new(UInt8Array::from(vec![4; n]))),
+                ("r_star", f(0.03)),
+                ("g", f(0.025)),
+                ("pi_star", f(0.02)),
+                ("a_pi", f(0.5)),
+                ("a_y", f(0.5)),
+            ])
+            .unwrap();
+            let file = std::fs::File::create(dir.path().join("econ_monetary.arrow")).unwrap();
+            let mut w = arrow_ipc::writer::FileWriter::try_new(file, &t.schema()).unwrap();
+            w.write(&t).unwrap();
+            w.finish().unwrap();
+        };
+        let map = CurrencyMap {
+            codes: ["EUR", "XOF"].map(String::from).to_vec(),
+            of_country: vec![0, 1, 0],
+            periods: Vec::new(),
+        };
+        assert_eq!(read_monetary(dir.path(), Some(&map)).unwrap(), None);
+        write(&["XOF", "EUR", "USD"], &[Some("EUR"), None, None]);
+        let banks = read_monetary(dir.path(), Some(&map)).unwrap().unwrap();
+        assert_eq!(
+            banks.iter().map(|b| b.anchor).collect::<Vec<_>>(),
+            vec![None, Some(0)]
+        );
+        assert_eq!((banks[0].r_star, banks[0].g), (0.03, 0.025));
+        assert!(read_monetary(dir.path(), None).is_err());
+        write(&["EUR"], &[None]);
+        assert!(
+            read_monetary(dir.path(), Some(&map))
+                .unwrap_err()
+                .0
+                .contains("XOF")
+        );
+        write(&["EUR", "XOF"], &[None, Some("FRF")]);
+        assert!(
+            read_monetary(dir.path(), Some(&map))
+                .unwrap_err()
+                .0
+                .contains("FRF")
+        );
     }
 }

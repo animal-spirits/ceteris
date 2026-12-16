@@ -407,17 +407,11 @@ mod tests {
         }
     }
 
-    /// The fixture world with investment demand and its own currency per country, as the gate
-    /// configuration needs.
+    /// The fixture world with investment demand and its own currency and bank per country, as the
+    /// gate configuration needs.
     fn fixture() -> Arc<EconInputs> {
-        let mut inputs = ceteris_econ::fixture::invest_world();
-        let n = inputs.n_countries();
-        inputs.currencies = Some(ceteris_econ::inputs::CurrencyMap {
-            codes: (0..n).map(|c| format!("C{c}")).collect(),
-            of_country: (0..n as u32).collect(),
-            periods: Vec::new(),
-        });
-        Arc::new(inputs)
+        use ceteris_econ::fixture::{TAYLOR_1993, invest_world, with_banks};
+        Arc::new(with_banks(invest_world(), TAYLOR_1993))
     }
 
     /// The shock runs end to end: the gate's sections switch on, the shocked country is found,

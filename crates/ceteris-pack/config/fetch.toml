@@ -4846,3 +4846,17 @@ sha256 = "53310e68da4a3057cb0b07b19e74120ae7c2cf266adeae894151edec0ab823e8"
 bytes = 11586037
 manual = true
 url = "https://data.un.org/Data.aspx?d=POP&f=tableCode%3a50"
+
+[[file]]
+source = "wb-gem"
+name = "GemDataEXTR.zip"
+sha256 = "37f8789808531a51c6d21688fff0b47a7e51407fd0d6d6109d82c919451ed882"
+bytes = 10585824
+url = "https://datacatalogfiles.worldbank.org/ddh-published/0037798/DR0092042/GemDataEXTR.zip"
+
+[[file]]
+source = "ny-fed-hlw"
+name = "Holston_Laubach_Williams_current_estimates.xlsx"
+sha256 = "10bbbcfd2d2462e65bb9c221aa6212ac15a68fddba3b89d8857938d808f95ace"
+bytes = 179230
+url = "https://www.newyorkfed.org/medialibrary/media/research/economists/williams/data/Holston_Laubach_Williams_current_estimates.xlsx"

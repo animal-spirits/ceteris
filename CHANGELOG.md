@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the P2 pack golden gains the monetary table (#947)
+
+- `tests/golden/p2-pack.txt` adds `econ_monetary.arrow` (sha256 9c13d81f...b39f676), built from wb-gem, the pinned Holston-Laubach-Williams workbook and `policy_rules.toml` (RFC 0474, ADRs 0683 to 0685), on a full `pack build` of main merged into this branch. Owner decision. No other table moved. The `ny-fed-hlw` source entry records the bank's Terms of Use (read 2026-12-16) and is no longer closed-source-only.
+
 ### BEHAVIOUR: the P2 pack golden gains the headship table (#949)
 
 - `tests/golden/p2-pack.txt` adds `econ_headship.arrow` (sha256 15fa59ea...e14e641), built from the pinned Demographic Yearbook table 50 over WPP at main 49731fd3 (RFCs 0497, 0501, 0503, #1442): 63 economies with a record, men 40 to 44 between 0.337 and 0.955. Owner decision. No other table moved; the six `econ_calib*` digests are unchanged.

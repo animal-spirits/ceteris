@@ -261,6 +261,7 @@ fn pack(dir: &Path) {
             ("to", dates(&[Some("2002-01-01"), None, None, None, None])),
         ],
     );
+    monetary(dir, Some("EUR"));
     std::fs::write(
         dir.join("manifest.json"),
         r#"{"pack_format":3,"year":2000,"sources":[
@@ -270,6 +271,31 @@ fn pack(dir: &Path) {
             "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"]}}"#,
     )
     .unwrap();
+}
+
+/// `econ_monetary` with AAA pegged to `aaa_anchor`, EUR and CCC on HLW's euro-area and US starts
+/// and DDD on their mean.
+fn monetary(dir: &Path, aaa_anchor: Option<&str>) {
+    let text = |v: &[Option<&str>]| -> ArrayRef { Arc::new(StringArray::from(v.to_vec())) };
+    put(
+        dir,
+        "econ_monetary.arrow",
+        vec![
+            ("currency", s(&["AAA", "EUR", "CCC", "DDD"])),
+            ("regime", s(&["peg", "float", "float", "float"])),
+            ("anchor", text(&[aaa_anchor, None, None, None])),
+            ("irr_class", b(&[1, 4, 4, 4])),
+            ("regime_source", s(&["band", "none", "none", "none"])),
+            ("r_star", f(&[0.025, 0.02, 0.03, 0.025])),
+            ("g", f(&[0.022, 0.018, 0.031, 0.022])),
+            ("r_star_source", s(&["mean", "ea", "us", "mean"])),
+            ("pi_star", f(&[0.03, 0.02, 0.02, 0.02])),
+            ("pi_star_source", s(&["t", "t", "t", "t"])),
+            ("a_pi", f(&[0.9, 0.5, 0.5, 0.5])),
+            ("a_y", f(&[0.3, 0.5, 0.5, 0.5])),
+            ("slopes_source", s(&["e", "e", "e", "e"])),
+        ],
+    );
 }
 
 const CONFIG: &str = r#"
@@ -652,6 +678,30 @@ fn currencies_keep_periods_and_give_the_rest_of_world_its_own() {
     )
     .unwrap_err();
     assert!(err.contains("econ_currencies"), "{err}");
+}
+
+/// The subset keeps the banks of the currencies its countries hold on 2000-01-01 and adds the
+/// rest of world's, floating on Taylor (1993) from the uncovered start; a kept currency pegged
+/// to a dropped one is refused (ADR 0682).
+#[test]
+fn monetary_keeps_held_currencies_and_adds_the_rest_of_worlds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, out, _) = run(dir.path(), CONFIG);
+    let m = read(&out.join("econ_monetary.arrow")).unwrap();
+    let some = |v: &[Option<&str>]| v.iter().map(|x| x.map(str::to_owned)).collect::<Vec<_>>();
+    assert_eq!(
+        col_s(&m, "currency"),
+        some(&[Some("AAA"), Some("EUR"), Some("ROW")])
+    );
+    assert_eq!(col_s(&m, "anchor"), some(&[Some("EUR"), None, None]));
+    assert_eq!(col_f(&m, "r_star"), vec![0.025, 0.02, 0.025]);
+    assert_eq!(col_f(&m, "g"), vec![0.022, 0.018, 0.022]);
+    assert_eq!(col_f(&m, "pi_star")[2], 0.02);
+    assert_eq!((col_f(&m, "a_pi")[2], col_f(&m, "a_y")[2]), (0.5, 0.5));
+    let input = dir.path().join("in");
+    monetary(&input, Some("DDD"));
+    let err = subset(&input, &cfg, &dir.path().join("o")).unwrap_err();
+    assert!(err.contains("AAA pegs to DDD"), "{err}");
 }
 
 #[test]

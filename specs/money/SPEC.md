@@ -82,10 +82,13 @@ observation is log real value added against the first step (ADR 0686). Each bank
 come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
 derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger
 currency already decided as unpegged, taken in descending order of 1999 GDP, freely falling
-above 40% inflation (ADR 0677, #1316); r*0 and g0 from HLW's one-sided 1999Q4 estimates of one pinned
+above 40% inflation (ADR 0677, #1316), from the extended new-LCU rate and CPI, a shared currency
+from its first covered member and its members' summed GDP, a currency wb-gem lacks floating (ADRs
+0683, 0684); r*0 and g0 from HLW's one-sided 1999Q4 estimates of one pinned
 vintage for the United States, Canada and the euro area, the mean of the three for every other
 bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
-P35's range (ADR 0679); pi* the target in force on 2000-01-01, 2% with none (ADR 0680). The annual
+P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
+0685). The annual
 update stays off from a run until HLW's quarterly parameters are mapped to the annual form
 (ADR 0681, #1314). A peg's filter is held at its fallback rule (a float that pegs freezes its own);
 when the peg breaks the filter restarts there at the next annual update, with that year's

@@ -285,6 +285,22 @@ pub struct CurrencyMap {
     pub periods: Vec<Vec<ceteris_run::CurrencyPeriod>>,
 }
 
+/// A currency's central bank on 2000-01-01 (RFC 0473, ADRs 0677 to 0680): its regime, start
+/// r* and g, target and slopes, annual fractions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BankStart {
+    /// The currency it pegs to, an index into `CurrencyMap::codes`; `None` unpegged.
+    pub anchor: Option<u32>,
+    /// Ilzetzki, Reinhart and Rogoff coarse class (ADR 0485): 1 peg, 4 float, 5 freely falling.
+    pub irr_class: u8,
+    pub r_star: f64,
+    /// Trend growth g0, the HLW filter's start (ADR 0681).
+    pub g: f64,
+    pub pi_star: f64,
+    pub a_pi: f64,
+    pub a_y: f64,
+}
+
 /// All static data of a P2 world.
 ///
 /// The base point (`ProvinceData::w0`, `EntData::l0`) is data here, not derived at load: the
@@ -326,6 +342,10 @@ pub struct EconInputs {
     /// 0526), which `section.currencies` builds the layer from (ADR 0527); `None` where the pack
     /// has no table (the fixture, packs before #734).
     pub currencies: Option<CurrencyMap>,
+    /// Each currency's central bank on 2000-01-01 from the pack's `econ_monetary` (ADR 0682), in
+    /// the order of `currencies`' codes, which `section.monetary` builds policy from; `None`
+    /// where the pack has no table.
+    pub monetary: Option<Vec<BankStart>>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -1012,6 +1032,8 @@ impl EconInputs {
             supply_shock_sigma: _,
             // read by section.currencies only; the layer it builds is in the world's state
             currencies: _,
+            // read by section.monetary only; the policy it builds is in the world's state
+            monetary: _,
             fitted: _,
             border_nu,
             market_elasticity,

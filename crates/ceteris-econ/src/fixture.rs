@@ -18,7 +18,10 @@ use ceteris_core::rows::Rows;
 use ceteris_trade::goods::p2::N as N_GOODS;
 use ceteris_trade::{BulkLegs, Goods, Leg, Network, TradeParams, Wedges, equal_gateway_mass};
 
-use crate::inputs::{Countries, EconInputs, EntData, N_EDU, PopData, ProvinceData, TRANSFER_YEARS};
+use crate::inputs::{
+    BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
+    TRANSFER_YEARS,
+};
 use crate::params::EconParams;
 
 const MAINLAND: usize = 3;
@@ -98,6 +101,31 @@ fn mainland_goods(c: usize, j: usize) -> Vec<usize> {
 
 pub fn small_world() -> EconInputs {
     generate(&BALANCE)
+}
+
+/// Taylor (1993, p. 202) floating from r* 2% with g 2%: the bank of a fixture without a cited
+/// one.
+pub const TAYLOR_1993: BankStart = BankStart {
+    anchor: None,
+    irr_class: 4,
+    r_star: 0.02,
+    g: 0.02,
+    pi_star: 0.02,
+    a_pi: 0.5,
+    a_y: 0.5,
+};
+
+/// `inputs` with the pack's monetary tables: each country its own currency where `inputs`
+/// has no currency map, and every currency's bank `bank`.
+pub fn with_banks(mut inputs: EconInputs, bank: BankStart) -> EconInputs {
+    let n = inputs.n_countries();
+    let map = inputs.currencies.get_or_insert_with(|| CurrencyMap {
+        codes: (0..n).map(|c| format!("C{c}")).collect(),
+        of_country: (0..n as u32).collect(),
+        periods: Vec::new(),
+    });
+    inputs.monetary = Some(vec![bank; map.codes.len()]);
+    inputs
 }
 
 /// [`small_world`] with ADR 0099's three demanders (as `p2_properties`): government buys 15%
@@ -311,6 +339,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         re_storage: false,
         supply_shock_sigma: None,
         currencies: None,
+        monetary: None,
         fitted: false,
         market_elasticity: None,
     };

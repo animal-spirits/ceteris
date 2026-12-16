@@ -49,7 +49,7 @@ const TABLES: [&str; 14] = [
     "econ_pops.arrow",
     "econ_tariffs.arrow",
 ];
-const OTHER_TABLES: [&str; 11] = [
+const OTHER_TABLES: [&str; 12] = [
     "gateways.arrow",
     HOME_SHARES,
     USE_BY_ORIGIN,
@@ -61,6 +61,7 @@ const OTHER_TABLES: [&str; 11] = [
     crate::econ::fertility::TABLE,
     crate::econ::progression::TABLE,
     crate::econ::headship::TABLE,
+    crate::econ::monetary::TABLE,
 ];
 
 const HOME_SHARES: &str = "econ_home_shares.arrow";
@@ -1073,10 +1074,12 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         )?,
     ));
 
+    let subset_currencies = currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?;
     tables.push((
-        crate::econ::currencies::TABLE,
-        currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?,
+        crate::econ::monetary::TABLE,
+        monetary(&t(crate::econ::monetary::TABLE)?, &subset_currencies)?,
     ));
+    tables.push((crate::econ::currencies::TABLE, subset_currencies));
 
     // the countries the rest of world absorbed and their GDP, the weights of its distances and
     // flows in `epsilon::pack_data` (RFC 0357, ADR 0378)
@@ -1314,6 +1317,105 @@ fn currencies(input: &Table, config: &Config, kept: &[&str]) -> Result<Table, St
             Col::S(vec![Some(currency)]),
             Col::S(vec![None]),
             Col::S(vec![None]),
+        ],
+    ))?;
+    Ok(out)
+}
+
+/// `econ_monetary` of the subset (ADR 0682): the rows of the currencies the subset's countries
+/// hold on 2000-01-01 in the input's order, the rest of world's last, which floats on Taylor
+/// (1993) with pi* 2% from the start the input gives a bank HLW do not cover (ADRs 0678 to
+/// 0680). A kept currency pegged to one the subset drops is refused.
+fn monetary(input: &Table, currencies: &Table) -> Result<Table, String> {
+    use crate::econ::monetary::{Curated, Regime};
+    let name = "econ_monetary";
+    let (country, currency) = (
+        currencies.strings("country")?,
+        currencies.strings("currency")?,
+    );
+    let date = |c: &str| -> Result<Vec<Option<String>>, String> {
+        match currencies.col(c)? {
+            Col::S(v) => Ok(v.clone()),
+            _ => Err(format!("econ_currencies.{c} is not text")),
+        }
+    };
+    let (from, to) = (date("from")?, date("to")?);
+    let start = crate::econ::currencies::START;
+    let mut held: Vec<&str> = Vec::new();
+    for r in 0..country.len() {
+        let in_use = from[r].as_deref().is_none_or(|f| f <= start)
+            && to[r].as_deref().is_none_or(|t| start < t);
+        if in_use && !held.contains(&currency[r].as_str()) {
+            held.push(&currency[r]);
+        }
+    }
+    let row_currency = currency.last().ok_or("econ_currencies: no rows")?.as_str();
+    let codes = input.strings("currency")?;
+    let rows: Vec<usize> = (0..codes.len())
+        .filter(|&r| held.contains(&codes[r].as_str()))
+        .collect();
+    let mut out = input.take(&rows);
+    let anchors = match out.col("anchor")? {
+        Col::S(v) => v.clone(),
+        _ => return Err(format!("{name}.anchor is not text")),
+    };
+    if let Some((c, a)) = out
+        .strings("currency")?
+        .iter()
+        .zip(&anchors)
+        .find_map(|(c, a)| {
+            a.as_deref()
+                .filter(|a| !held.contains(a))
+                .map(|a| (c.clone(), a.to_owned()))
+        })
+    {
+        return Err(format!(
+            "{name}: kept currency {c} pegs to {a}, which the subset drops"
+        ));
+    }
+    let uncovered = (0..codes.len())
+        .find(|&r| !["USD", "CAD", "EUR"].contains(&codes[r].as_str()))
+        .ok_or_else(|| format!("{name}: no bank outside HLW's coverage to take the start from"))?;
+    let num = |c: &str| -> Result<f64, String> {
+        match input.col(c)? {
+            Col::F(v) => Ok(v[uncovered]),
+            _ => Err(format!("{name}.{c} is not f64")),
+        }
+    };
+    let text = |c: &str| -> Result<String, String> { Ok(input.strings(c)?[uncovered].clone()) };
+    let (pi_star, pi_src) = Curated::default().pi_star();
+    let (a_pi, a_y, slope_src) = Curated::default().slopes();
+    let s = |v: &str| Col::S(vec![Some(v.to_owned())]);
+    out.append(&one_row(
+        &[
+            "currency",
+            "regime",
+            "anchor",
+            "irr_class",
+            "regime_source",
+            "r_star",
+            "g",
+            "r_star_source",
+            "pi_star",
+            "pi_star_source",
+            "a_pi",
+            "a_y",
+            "slopes_source",
+        ],
+        vec![
+            s(row_currency),
+            s(Regime::Float.name()),
+            Col::S(vec![None]),
+            Col::U8(vec![Regime::Float.irr_class()]),
+            s("rest of world of the subset: floats"),
+            Col::F(vec![num("r_star")?]),
+            Col::F(vec![num("g")?]),
+            s(&text("r_star_source")?),
+            Col::F(vec![pi_star]),
+            s(&pi_src),
+            Col::F(vec![a_pi]),
+            Col::F(vec![a_y]),
+            s(&slope_src),
         ],
     ))?;
     Ok(out)

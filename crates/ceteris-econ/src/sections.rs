@@ -5,6 +5,9 @@
 //! built with the world, whose block limits are calibrated under it (RFC 0419 D7): a world
 //! from inputs calibrated under it has it on, and on any other world it is refused.
 //!
+//! `section.monetary` builds one central bank per country from the pack's `econ_monetary` and
+//! `econ_currencies` tables ([`central_banks`]); without them it is refused by name.
+//!
 //! `section.currencies` opens the currency layer from the pack's `econ_currencies` table, the
 //! currency each country holds on 2000-01-01 (ADRs 0525 to 0527); without the table it is
 //! refused by name. `section.fx` switches on the exchange-rate rule with [`FX_GAMMA`] and
@@ -21,20 +24,55 @@
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
 
 use crate::edit::EditError;
+use crate::inputs::EconInputs;
 use crate::investment::Schedule;
-use crate::monetary::{Policy, Rule};
+use crate::monetary::{CentralBank, Policy, Regime, Rule};
 use crate::world::EconWorld;
 
-/// Taylor (1993, p. 202): `i = pi + 0.5 y + 0.5 (pi - 2) + 2`, annual rates. Every bank floats
-/// on it from 2000 (shortcut #947: P35 per bank, the HLW r* and the 2000 regimes are not in the
-/// pack).
-pub const TAYLOR_1993: Rule = Rule {
-    r_star: 0.02,
-    a_pi: 0.5,
-    a_y: 0.5,
-    pi_star: 0.02,
-    lower_bound: 0.0,
-};
+/// One bank per country from the pack's `econ_monetary` (RFC 0473, ADRs 0677 to 0682), `None`
+/// without it or without `econ_currencies`. The first country of each currency by index sets its
+/// rate, as the currency layer's bank (ADR 0676), and the currency's other countries follow it.
+/// A pegged currency's bank defends its anchor currency's bank with its own rule as fallback and
+/// a zero defence premium (FX pressure on pegs is zero, system 230); any other bank, freely
+/// falling included, floats on its rule. The annual HLW update stays off (ADR 0681, #1314).
+pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
+    let (map, starts) = (inputs.currencies.as_ref()?, inputs.monetary.as_ref()?);
+    let mut bank = vec![usize::MAX; map.codes.len()];
+    for (k, &c) in map.of_country.iter().enumerate().rev() {
+        bank[c as usize] = k;
+    }
+    let banks = map
+        .of_country
+        .iter()
+        .enumerate()
+        .map(|(k, &c)| {
+            let s = starts[c as usize];
+            let rule = Rule {
+                r_star: s.r_star,
+                a_pi: s.a_pi,
+                a_y: s.a_y,
+                pi_star: s.pi_star,
+                lower_bound: 0.0,
+            };
+            let regime = match s.anchor {
+                _ if bank[c as usize] != k => Regime::Follower {
+                    anchor: bank[c as usize],
+                },
+                Some(a) => Regime::HardPeg {
+                    anchor: bank[a as usize],
+                    fallback: rule,
+                    defence_premium: 0.0,
+                },
+                None => Regime::Float(rule),
+            };
+            CentralBank {
+                regime,
+                short_term_external_debt: 1.0,
+            }
+        })
+        .collect();
+    Some(Policy::new(banks))
+}
 
 pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditError> {
     let unknown = || EditError::UnknownTarget(target.to_string());
@@ -47,7 +85,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
     match name {
         "monetary" => {
             if on && w.monetary.is_none() {
-                w.monetary = Some(Policy::floating(w.inputs().n_countries(), TAYLOR_1993));
+                w.monetary = Some(central_banks(w.inputs()).ok_or_else(|| EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_monetary".into(),
+                })?);
             }
             Ok(())
         }
@@ -185,7 +226,8 @@ mod tests {
     use ceteris_trade::TradeParams;
 
     use super::*;
-    use crate::fixture::small_world;
+    use crate::fixture::{TAYLOR_1993, small_world, with_banks};
+    use crate::inputs::BankStart;
     use crate::params::EconParams;
     use crate::systems::{SEED, schedule};
 
@@ -213,11 +255,20 @@ mod tests {
         );
     }
 
-    /// Switched on, every country floats on the Taylor rule: rates start at r* + pi*, move with
-    /// inflation and the employment gap, and a second switch leaves the section as it is.
+    fn banked(inputs: EconInputs) -> EconWorld {
+        EconWorld::new(
+            Arc::new(inputs),
+            EconParams::default(),
+            TradeParams::default(),
+        )
+    }
+
+    /// Switched on with the fixture's Taylor banks, every country floats on its rule: rates
+    /// start at r* + pi*, move with inflation and the employment gap, and a second switch leaves
+    /// the section as it is.
     #[test]
-    fn monetary_switches_on_with_the_taylor_rule() {
-        let mut w = world();
+    fn monetary_switches_on_from_the_table() {
+        let mut w = banked(with_banks(small_world(), TAYLOR_1993));
         switch(&mut w, "section.monetary", 1.0).unwrap();
         let m = w.monetary.as_ref().unwrap();
         assert_eq!(m.banks.len(), w.inputs().n_countries());
@@ -230,6 +281,69 @@ mod tests {
         let mut w = sim.world().clone();
         switch(&mut w, "section.monetary", 1.0).unwrap();
         assert_eq!(w.monetary.as_ref(), Some(&after));
+    }
+
+    /// Without `econ_monetary` the switch is refused by name and builds nothing.
+    #[test]
+    fn monetary_needs_the_table() {
+        let mut w = world();
+        assert_eq!(
+            switch(&mut w, "section.monetary", 1.0),
+            Err(EditError::NoTable {
+                target: "section.monetary".into(),
+                table: "econ_monetary".into(),
+            })
+        );
+        assert!(w.monetary.is_none());
+    }
+
+    /// A union's first country sets its rate and the rest follow it; a pegged currency's bank
+    /// defends its anchor currency's bank with its own rule as fallback; each bank takes its
+    /// row's r*, target and slopes (ADRs 0677 to 0680).
+    #[test]
+    fn banks_take_their_rows() {
+        let mut inputs = small_world();
+        inputs.currencies = Some(crate::inputs::CurrencyMap {
+            codes: ["C0", "C1", "C2"].map(String::from).to_vec(),
+            of_country: vec![0, 1, 1, 2],
+            periods: Vec::new(),
+        });
+        let own = BankStart {
+            r_star: 0.03,
+            pi_star: 0.015,
+            a_pi: 0.93,
+            a_y: 0.28,
+            ..TAYLOR_1993
+        };
+        let peg = BankStart {
+            anchor: Some(1),
+            irr_class: 1,
+            ..TAYLOR_1993
+        };
+        inputs.monetary = Some(vec![own, TAYLOR_1993, peg]);
+        let p = central_banks(&inputs).unwrap();
+        let rule = |b: &BankStart| Rule {
+            r_star: b.r_star,
+            a_pi: b.a_pi,
+            a_y: b.a_y,
+            pi_star: b.pi_star,
+            lower_bound: 0.0,
+        };
+        assert_eq!(
+            p.banks.iter().map(|b| b.regime).collect::<Vec<_>>(),
+            vec![
+                Regime::Float(rule(&own)),
+                Regime::Float(rule(&TAYLOR_1993)),
+                Regime::Follower { anchor: 1 },
+                Regime::HardPeg {
+                    anchor: 1,
+                    fallback: rule(&peg),
+                    defence_premium: 0.0,
+                },
+            ]
+        );
+        assert_eq!(p.rates[0], 0.03 + 0.015);
+        assert_eq!(p.rates[1..], [0.04; 3]);
     }
 
     fn with_table(of_country: Vec<u32>) -> EconWorld {
@@ -348,7 +462,10 @@ mod tests {
     fn investment_rule_switches_on_over_capital_and_resumes_mid_quarter() {
         let world = || {
             EconWorld::new(
-                Arc::new(crate::fixture::invest_world()),
+                Arc::new(crate::fixture::with_banks(
+                    crate::fixture::invest_world(),
+                    crate::fixture::TAYLOR_1993,
+                )),
                 EconParams::default(),
                 TradeParams::default(),
             )

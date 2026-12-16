@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, factors, fertility, foreign, goods, headship, icio, mortality,
-    people, price_level, progression, shocks, tariffs, transfers,
+    cohorts, currencies, drift, factors, fertility, foreign, goods, headship, icio, monetary,
+    mortality, people, price_level, progression, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -38,7 +38,7 @@ use crate::read::{aamne, dyb, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 17] = [
+pub const TABLES: [&str; 18] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -56,6 +56,7 @@ pub const TABLES: [&str; 17] = [
     fertility::TABLE,
     progression::TABLE,
     headship::TABLE,
+    monetary::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
 pub use crate::read::natural_earth::ADMIN0;
@@ -513,6 +514,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         fertility_t,
         progression_t,
         headship_t,
+        monetary_t,
     ] = TABLES;
     // ICIO 2000 use of each economy, home and by origin, read once
     let (home_use, origin_use) = use_by_origin(&cache.join(icio::ICIO), YEAR)?;
@@ -657,6 +659,8 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         })
         .collect::<Result<Vec<[f64; N_EDU]>, String>>()?;
     let province_cohorts = cohorts::provinces(&country, &pops_edu, &by_country)?;
+    let currency_map = currencies::parse(currencies::CONFIG)?;
+    let (monetary_columns, monetary_report) = monetary::build(cache, &codes, &currency_map)?;
     let tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
@@ -683,7 +687,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         write(
             out,
             currencies_t,
-            currencies::columns(&codes, &currencies::parse(currencies::CONFIG)?)?,
+            currencies::columns(&codes, &currency_map)?,
         )?,
         write(out, mortality_t, mortality::columns(standard))?,
         write(out, cohorts_t, cohorts::columns(&province_cohorts)?)?,
@@ -699,6 +703,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             progression::columns(&country_progression)?,
         )?,
         write(out, headship_t, headship::columns(&country_headship)?)?,
+        write(out, monetary_t, monetary_columns)?,
     ];
     Ok(BuildReport {
         tables,
@@ -718,6 +723,7 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             fertility::report(&codes, &country_fertility, &built),
             progression::report(&country_progression),
             headship::report(&country_headship, &headship_sources),
+            monetary_report,
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))

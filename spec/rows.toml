@@ -3307,6 +3307,21 @@ topic = "[One pack table `econ_monetary`, one row per currency's bank, carries r
 sections = "9.2, 14.2, 16"
 
 [[entry]]
+rows = "0683"
+topic = "[The regime test reads wb-gem's monthly new-LCU-per-USD rate extended backward and its not seasonally adjusted CPI; a shared currency takes the rates of its first member in pack order with twelve 1999 rates and the inflation of the first with both Decembers](../rfcs/0474-inputs-of-the-2000-regimes-and-targets.md)"
+sections = "9.2, 16"
+
+[[entry]]
+rows = "0684"
+topic = "[A currency's 1999 GDP is the sum of its members' WDI 1999 GDP; a currency without twelve 1999 wb-gem rates floats and anchors nothing, with the reason in its row](../rfcs/0474-inputs-of-the-2000-regimes-and-targets.md)"
+sections = "9.2, 16"
+
+[[entry]]
+rows = "0685"
+topic = "[A target stated only as a ceiling gives the ceiling as pi*; a target published after 2000-01-01 is not in force](../rfcs/0474-inputs-of-the-2000-regimes-and-targets.md)"
+sections = "9.2"
+
+[[entry]]
 rows = "0686"
 topic = "[The policy rule's output gap is the log of real value added over value added at every enterprise's natural-rate employment L0 under this tick's productivity and capital, the CBO's production-function method; HLW reads log real value added](../rfcs/0475-output-gap-of-the-policy-rule.md)"
 sections = "9.2, 9.3"

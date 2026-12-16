@@ -208,9 +208,29 @@ impl Policy {
             regime: Regime::Float(rule),
             short_term_external_debt: 1.0,
         };
+        Self::new(vec![bank; n_countries])
+    }
+
+    /// Policy with one bank per country; each float starts at its rule's rate at its target
+    /// with a zero gap, and pegs and followers at their anchor's, until the first step sets them.
+    pub fn new(banks: Vec<CentralBank>) -> Self {
+        let n_countries = banks.len();
+        let pi: Vec<f64> = banks
+            .iter()
+            .map(|b| match b.regime {
+                Regime::Float(rule) => rule.pi_star,
+                _ => 0.0,
+            })
+            .collect();
+        let rates = policy_rates(
+            &banks,
+            &pi,
+            &vec![0.0; n_countries],
+            &vec![0.0; n_countries],
+        );
         Self {
-            banks: vec![bank; n_countries],
-            rates: vec![rule.rate(rule.pi_star, 0.0); n_countries],
+            banks,
+            rates,
             purchases: vec![0.0; n_countries],
             level: Vec::new(),
             base_output: Vec::new(),

@@ -459,6 +459,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0471 | [System 231 is the exchange-rate rule](0471-system-231-is-the-exchange-rate-rule.md) | accepted | ADR 0669 |
 | 0472 | [Currency-union entries and dollarizations as replay events](0472-currency-union-entries-as-replay-events.md) | accepted | ADR 0670, ADR 0671, ADR 0672, ADR 0673, ADR 0674, ADR 0675, ADR 0676 |
 | 0473 | [Central banks in 2000 from the pack: regimes, r* and P35](0473-central-banks-in-2000-from-the-pack.md) | accepted | ADR 0677, ADR 0678, ADR 0679, ADR 0680, ADR 0681, ADR 0682 |
+| 0474 | [Inputs of the 2000 regimes and targets](0474-inputs-of-the-2000-regimes-and-targets.md) | accepted | ADR 0683, ADR 0684, ADR 0685 |
 | 0475 | [The output gap of the policy rule](0475-output-gap-of-the-policy-rule.md) | accepted | ADR 0686 |
 | 0476 | [How the coupling register is checked](0476-coupling-register-check.md) | accepted | ADR 0687 |
 | 0477 | [The 7.4 investment rule: a country total on the user cost, an anchored logit over cells](0477-quarterly-investment-rule.md) | accepted | ADRs 0688 to 0697 |

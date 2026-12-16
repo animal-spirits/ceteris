@@ -153,7 +153,7 @@ pub fn each_row(
 pub fn each_row_in(
     path: &Path,
     sheet: usize,
-    mut f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
+    f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut book: Xlsx<_> = open_workbook(path).map_err(|e| err(path, e))?;
     let name = book
@@ -162,7 +162,42 @@ pub fn each_row_in(
         .ok_or_else(|| err(path, "no worksheet"))?
         .name
         .clone();
-    let range = bounded_range(&mut book, &name, true).map_err(|e| err(path, e))?;
+    rows_of(&mut book, &name, path, f)
+}
+
+/// [`each_row`] over the worksheet named `name` of the workbook at `path`; a missing sheet is an
+/// error.
+pub fn each_row_named(
+    path: &Path,
+    name: &str,
+    f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut book: Xlsx<_> = open_workbook(path).map_err(|e| err(path, e))?;
+    rows_of(&mut book, name, path, f)
+}
+
+/// [`each_row_named`] over a workbook held in memory, such as a zip member; `path` names it in
+/// errors.
+pub fn each_row_named_in(
+    bytes: Vec<u8>,
+    path: &Path,
+    name: &str,
+    f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut book = Xlsx::new(std::io::Cursor::new(bytes)).map_err(|e| err(path, e))?;
+    rows_of(&mut book, name, path, f)
+}
+
+fn rows_of<R: std::io::Read + std::io::Seek>(
+    book: &mut Xlsx<R>,
+    name: &str,
+    path: &Path,
+    mut f: impl FnMut(Vec<Option<Cell>>) -> Result<(), String>,
+) -> Result<(), String> {
+    if !book.sheet_names().iter().any(|n| n == name) {
+        return Err(err(path, format!("no worksheet {name}")));
+    }
+    let range = bounded_range(book, name, true).map_err(|e| err(path, e))?;
     let (top, left) = range.start().unwrap_or((0, 0));
     let blank = || vec![None; left as usize];
     for _ in 0..top {

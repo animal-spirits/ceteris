@@ -586,6 +586,18 @@ mod tests {
         )
     }
 
+    /// [`world`] with a central bank per country, for `section.monetary`.
+    fn banked() -> EconWorld {
+        EconWorld::new(
+            Arc::new(crate::fixture::with_banks(
+                small_world(),
+                crate::fixture::TAYLOR_1993,
+            )),
+            EconParams::default(),
+            TradeParams::default(),
+        )
+    }
+
     fn edit(tick: u32, source: EditSource, kind: EditKind, target: &str, value: f64) -> Edit {
         Edit {
             tick,
@@ -1236,7 +1248,7 @@ mod tests {
     #[test]
     fn rate_shock_edit_needs_monetary_policy_and_sets_the_shock() {
         let shock = |target: &str, v: f64| edit(12, EditSource::User, EditKind::Policy, target, v);
-        let mut w = world();
+        let mut w = banked();
         assert_eq!(
             apply_edit(&mut w, &shock("rate_shock.0", 0.01)),
             Err(EditError::NeedsSection {
@@ -1364,7 +1376,7 @@ mod tests {
     fn a_rate_shock_beside_tariffs_at_one_tick_is_applied_one_by_one() {
         let policy = |target: &str, v: f64| edit(3, EditSource::User, EditKind::Policy, target, v);
         let fresh = || {
-            let mut w = world();
+            let mut w = banked();
             crate::sections::switch(&mut w, "section.monetary", 1.0).unwrap();
             w
         };
