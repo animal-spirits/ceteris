@@ -486,6 +486,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0500 | [What the border x10 row of RFC 0350 reads](0500-x10-row-measured.md) | accepted | ADR 0765, ADR 0766 |
 | 0501 | [Headship from a record with only both-sex rows](0501-headship-total-sex-rows.md) | accepted | ADR 0767, ADR 0768 |
 | 0502 | [The policy-shock gate runs the investment rule, and reads the shocked numeraire's rate](0502-policy-shock-gate-sections.md) | accepted | ADR 0769, ADR 0770 |
+| 0503 | [Headship from a record with only all-ages households](0503-headship-all-ages-records.md) | accepted | ADR 0771, ADR 0772, ADR 0773 |
 | 0504 | [When the policy-shock gate's credit criterion is read](0504-policy-shock-credit-gate.md) | proposed | none yet |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
