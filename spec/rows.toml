@@ -3745,3 +3745,8 @@ sections = "16"
 rows = "0773"
 topic = "[A headship record with households by age comes before one with only all-ages households, by sex before both sexes within each, then ADR 0754's order (extends ADR 0768; #949)](../rfcs/0503-headship-all-ages-records.md)"
 sections = "6.1, 8.7, 16"
+
+[[entry]]
+rows = "0774"
+topic = "[The credit criterion of the policy-shock gate (ADR 0621: real private credit below baseline over months 12 to 36, by the 90% CRN interval over 32 members, a run with no private loans not meeting it) is read at the P5b gate, where bank loans first exist; P5a item 2 is scored on output, prices, the exchange rate and members; amends ADR 0621 (#1188)](../rfcs/0504-policy-shock-credit-gate.md)"
+sections = "21.1"

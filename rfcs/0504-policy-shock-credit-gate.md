@@ -1,8 +1,8 @@
 # RFC 0504. When the policy-shock gate's credit criterion is read
 
-Status: proposed
+Status: accepted
 Date: 2026-12-16
-Design sections: 9.2, 21.1; would amend ADR 0621 (RFC 0451)
+Design sections: 9.2, 21.1; amends ADR 0621 (RFC 0451)
 Release: P5a gate item 2 and the P5b gate (#1188)
 Research: none (RFC 0451 cites the credit literature; the gate run on main 195a552a, #1188)
 
@@ -52,17 +52,18 @@ in P5b, and B reads the pre-registered criterion unchanged where its stock first
 listed in RFC 0451 before any run. A leaves P5a unable to close for a reason that is not a defect
 of P5a's money and fiscal layer; C measures something else; D builds the loan book twice.
 
-Decision: pending (Antonio's own question: it moves a criterion between gates, law 9 and RFC 0451).
-Row: none until decided.
+Decision: B, by Antonio on 2026-12-16 ("Move it to p5b"); it moves a criterion between gates,
+his own question under law 9 and RFC 0451.
+Row: ADR 0774.
 
 ## Spec changes
 
-On B: spec/21 section 21.1 item 6 (P5a accept drops "credit", P5b accept gains the credit
-criterion of ADR 0621), specs/p5/PLAN.md gate lists and B4, the credit sentence of
-`crates/ceteris-calibrate/src/policy_shock.rs`'s scoring split by gate. On A, none.
+spec/21 section 21.1 item 6 (P5a accept drops "credit", P5b accept gains the credit criterion of
+ADR 0621), specs/p5/PLAN.md gate lists, B4 and the gate branch, and the scoring of
+`crates/ceteris-calibrate/src/policy_shock.rs` split by gate.
 
 ## Build notes
 
-On B, `policy_shock::score` gains a P5a set without `CreditBelow` and a P5b set with it;
+`policy_shock::score` takes the gate: the P5a set has no `CreditBelow`, the P5b set has it;
 `measure` reads credit once Branch F's loan stock exists. Tests: the P5a set passes the textbook
 response with `credit` None; the P5b set does not.
