@@ -77,6 +77,10 @@ pub struct Government {
     pub capacity_spend: [f64; N_REVENUE],
     /// Interest per tick on the debt (#546).
     pub interest_rate: f64,
+    /// Per country, the one-off transfers due at this tick's E3 (`one_off.<country>`, RFC 0481),
+    /// minor units. E3 pays them before the tick's spending, so they are zero between ticks and
+    /// outside the snapshot.
+    pub one_off: Vec<i64>,
 }
 
 /// One tick of one country's government account, minor units.
@@ -101,6 +105,7 @@ impl Government {
             spending_share,
             capacity_spend,
             interest_rate,
+            one_off: vec![0; n_countries],
         }
     }
 
@@ -139,6 +144,10 @@ impl Government {
     }
 
     pub fn encode(&self, e: &mut Encoder) {
+        assert!(
+            self.one_off.iter().all(|&x| x == 0),
+            "one-off transfers due outside a tick"
+        );
         e.u32(SNAPSHOT_TAG);
         e.f64s(&self.spending_share);
         e.f64s(&self.capacity_spend);
@@ -191,6 +200,7 @@ impl Government {
             });
         }
         Ok(Self {
+            one_off: vec![0; fiscal.len()],
             fiscal,
             spending_share,
             capacity_spend,

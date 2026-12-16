@@ -2,6 +2,234 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the P2 pack golden gains the monetary table (#947)
+
+- `tests/golden/p2-pack.txt` adds `econ_monetary.arrow` (sha256 9c13d81f...b39f676), built from wb-gem, the pinned Holston-Laubach-Williams workbook and `policy_rules.toml` (RFC 0474, ADRs 0683 to 0685), on a full `pack build` of main merged into this branch. Owner decision. No other table moved. The `ny-fed-hlw` source entry records the bank's Terms of Use (read 2026-12-16) and is no longer closed-source-only.
+
+### BEHAVIOUR: the P2 pack golden gains the headship table (#949)
+
+- `tests/golden/p2-pack.txt` adds `econ_headship.arrow` (sha256 15fa59ea...e14e641), built from the pinned Demographic Yearbook table 50 over WPP at main 49731fd3 (RFCs 0497, 0501, 0503, #1442): 63 economies with a record, men 40 to 44 between 0.337 and 0.955. Owner decision. No other table moved; the six `econ_calib*` digests are unchanged.
+
+### Changed: the P5a policy-shock gate runs the investment rule (RFC 0502, #1188)
+
+- `policy_shock::SECTIONS` adds `section.capital` and `section.investment_rule` after `section.fx` (ADR 0769), so the policy rate reaches demand through the cost of capital; on the full pack the gate configuration of ADR 0619 alone gave an output response of exactly zero. The exchange-rate criteria are kept: the effective rate is a mean of cross rates and does not depend on the numeraire (ADR 0770). The shock, windows and scoring are unchanged; the cause of the exchange-rate misses is #1433.
+
+### Changed: a headship record with only all-ages households is used (RFC 0503, #949)
+
+- A Demographic Yearbook table 50 record with households of all ages and no age groups from 15 up was named unusable and its country took its group's rates. It now gives the age and sex pattern of the nearest WPP group with records by sex, scaled so the country's heads over its own WPP persons equal its households, by sex where the record has rows by sex (ADR 0771). A record by age still comes first (ADR 0773). These economies keep their own level and borrow their shape from regional averages; the build log names each with its group's level, and the data test's floor of 50 counts them (ADR 0772). The owner-side check named 17 such economies beside 46 usable records, so the count is expected to clear 50 (unverified until the rebuild). The pack's headship table changes; rebuild after merge.
+
+### Fixed: a both-sex headship rate is clamped after its split, and only a record with no rows by sex is pooled (RFC 0501, #949)
+
+- A pooled band rate above 1 was clamped before the split, so the sex below the group mean lost its share; it is now split first and clamped after, as RFC 0501 D1 reads. A record whose rows by sex give no households is now unusable with that reason, instead of being read from its both-sex rows. The pack's headship table changes where either case occurs; rebuild after merge.
+
+### Fixed: the 1,200-tick base no longer voids the x10 moments (#1386)
+
+- `scripts/pack_validation_compare.py` voided every benchmark moment, the x10 ones included, when the 1,200-tick base was not stationary. The x10 moments run to 1,500 ticks and are judged on their own base: `x10 welfare / ACR` is void only when `base scorable x10` is not Ok, and `x10 ticks` and `x10 index` need no base.
+
+### Added: the pack benchmark measures the border x10 row (RFC 0500, #1386)
+
+- `border_x10_is_reported` runs the x10 shock to RFC 0350's 1,500 ticks (was 1,200) and, for a run that survives, prints the world price index's largest value over its tick-0 value across every tick (ADR 0765) and the median province-weighted welfare / ACR-IO ratio against the base at the same tick (ADR 0766). Both print at full precision, and the 1,500-tick base prints its own stationarity verdict (`base scorable x10`). `scripts/pack_validation_compare.py` reads both into the D3 table as `x10 index` and `x10 welfare / ACR`, the latter void when its base is not stationary. Report only: no gate or band changes, and the goldens are unchanged.
+
+### Changed: a headship record with only both-sex rows is used (RFC 0501, #949)
+
+- A Demographic Yearbook table 50 record with no rows by sex was named unusable and its country took its subregion's rates. It now gives its own both-sex rates by band, split by sex in the persons-weighted pattern of the nearest WPP group with records by sex, so each band keeps the record's households (ADR 0767). A record by sex still comes first (ADR 0768). The build log names each split country with its group's level. The owner-side check on the pinned table counted 44 usable records and 17 with only both-sex rows, so the count is expected to clear the floor of 50 (unverified until the rebuild); the 7 records without ages from 15 up stay unusable.
+
+### Fixed: the settled class fit returns one state; rescore refuses a run without its own calibration (#1426)
+
+- The epsilon class fit settled when a pass moved no class's s_c more than 10 `SCALE_TOL`, then returned the scales that pass left with the border fit and coefficients of the scales it began with. It now fits the border once more at the settled scales and returns that state: its nu and coefficients are the ones at the scales it returns. Returned scales are unchanged; the border fit's nu and the coefficients move by what 10 `SCALE_TOL` per class moves them. The RFC 0499 band is unchanged. `epsilon::model_coefficients` is public.
+- `scripts/flagship.sh rescore` stops when the run never installed a calibration of its own (its fit or calibrate failed), where it scored the source pack's tables as the run's. A resume clears the run's calibration before it starts, and the run records the commit it calibrated at, which rescore reports.
+
+### Fixed: a class fit read at another nu than it was fitted at is an error (RFC 0499, #1256)
+
+- The epsilon class fit returns each class's distance coefficient at the border fit's nu. A class fitted to its data coefficient at an interior root now has to meet it there too: within `MET_REL`, or with the coefficient crossing the data's within 100 `SCALE_TOL` of the returned s_c. Otherwise the fit ends in `CalibrationError::ClassMismatch`, naming the class, the border fit's nu, the root's nu and the gap; before, the trial was returned. It happens where a group is met on its share's floor at the shifted target (#1212) and the class's own root solves the unshifted one: on the P2 fixture, group 3 made at nu 9.9 gave class 3 a coefficient of -41.18 against the data's -67.08. Classes capped by their share, at s_c 0 or 4, fitted through theta_2 or without a target are not checked. Fits that pass are unchanged.
+
+### Changed: the exchange-rate premium is on the position over current nominal output (RFC 0498, #1403)
+
+- System 231 scales P184 each tick by Y_c(t), the annual potential value added of the currency's
+  countries at posted prices (`fx::nominal_output`), and takes the financier's balance in the
+  currency's own units, so Gamma_c Q_c is the position as a share of the area's nominal output.
+  Before, the scale was the base output Y_c(0) fixed when the rule opened, so a currency's
+  inflation or growth raised the premium on the same real position, a redenomination by k
+  multiplied it by k, and a union kept its host's base output after an entry. P184 stays 1.
+- ### BEHAVIOUR: with `section.fx` on, rates differ from before wherever output prices or
+  potential have left the data state, and after a union entry. A world settled to another
+  equilibrium starts at that equilibrium's output. The rule is off by default; default runs and
+  the goldens are unchanged.
+- The currencies section of a snapshot takes its sixth version (the rule's state is P184, not a
+  Gamma_c per currency): a checkpoint of a world with the currency layer on written before this
+  change is refused.
+- A closed financier position is at parity even where Y_c is so small that Gamma_c is past f64;
+  before, it stopped the run with a NaN rate (#1420).
+- A rate and an expectation both at the subnormal floor leave a positive expectation; before, the
+  mean could round to zero and stop the run on the next tick (#1422).
+
+### Fixed: an in-place `pack build --econ-only` rewrites the pack's manifest (#1410)
+
+- Built in place (no `--out`), the econ-only build now writes the new econ table digests, the
+  current fetched files, the lineage and the econ stats into `manifest.json`; the configuration,
+  the other tables and the other stats stay as the full build wrote them. Before, the manifest kept
+  the earlier build's, so `pack subset` could publish lineage without a newly read source.
+- ### BEHAVIOUR: the pack hash (RFC 0383) of a pack whose econ tables were rebuilt in place now
+  names the rebuilt tables, so a scenario pinned to the pack before such a rebuild is refused
+  (ADR 0440) as it should have been.
+- An `--out` directory that already holds another pack's `manifest.json` is refused. The pack's
+  manifest is read and checked before any table is rewritten: another pack format, or a world
+  source (`natural-earth`, `geoboundaries` and the rest the world tables read) recorded with other
+  files than the cache pins, stops the build and asks for a full rebuild. The new manifest is
+  written to a freshly created `manifest.json.part`, never through a file or link already there.
+- The preflight also refuses a manifest whose configuration has no `year`, a source record without
+  a string `source`, `name` or `sha256`, and a `manifest.json.part` left by an earlier build; a
+  staged manifest the build created and could not move into place is removed (#1416).
+
+### Fixed: the pack build checks every cached source against its pin before it reads (#1379)
+
+- `pack build` and `pack build --econ-only` hash every cached file that `fetch.toml` and the
+  county lock list and stop, naming each one, when a file has other bytes or size than its pin or
+  has no pin. Before, a file already in the cache was read unchecked, so the manifest could record
+  a source digest the build never read. `ceteris setup` replaces a wrong download.
+
+### Changed: the CI pack is cut again, with rest of world's consolidated home share and the population tables (RFC 0490, #1383, #588)
+
+- `tests/fixtures/pack-ci` is cut from the 2000 pack's econ tables rebuilt at main 8f627003: the
+  rest of world's home share is now the consolidated ICIO share (`econ_use_by_origin.arrow`), and
+  the fixture carries the new population tables (`econ_cohorts`, `econ_fertility`,
+  `econ_mortality`, `econ_mortality_standard`, `econ_progression`). 32 countries, 25 tables, 9.9 MB of the 25 MB cap.
+- ### BEHAVIOUR: `tests/golden/pack-ci.txt` (table digests) and `tests/golden/pack-ci-state.txt`
+  (the small pack's state hashes at every snapshot, calibrated as `scripts/pack-ci.sh` does) are
+  re-blessed for the new cut.
+- ### BEHAVIOUR: `tests/golden/p1-pack.txt` and `tests/golden/p2-pack.txt` are re-blessed from a
+  full `pack build` of the 2000 pack at main c4564b31 (owner decision, 2026-12-14). Against the
+  2026-10-30 golden, every P1 table digest moves (`cells`, `chokepoints`, `counties`,
+  `countries`, `edges`, `nodes`, `provinces`, `sea_zones`, `web/counties.fill`,
+  `web/provinces.json`, the map tiles) and `web/disputed.fill` and `web/disputed.json` are new;
+  p2-pack.txt moves with them (its econ tables and `gateways.arrow` read P1) and gains
+  `econ_use_by_origin`, `econ_currencies`, `econ_cohorts`, `econ_fertility`, `econ_mortality`,
+  `econ_mortality_standard` and `econ_progression`. The P1 builders changed after that bless
+  without a re-bless (among them the English short names of the states #1150, the disputed areas
+  of 2000 #850, the table lineage in the manifest #871 and the CodeRabbit scan fixes #1174); which
+  change moves which table was not traced. The calibration tables in the pack are unchanged, so
+  p2-pack.txt keeps their digests. The CI pack fixture is still cut from the previous P1 build.
+
+### Changed: a block with no stable kappa_m names its mode (#1375)
+
+- `block::nominal_limits` adds to "unstable at every gain scale" the block's radius at kappa_m
+  0, with g_s 0 and with kappa_b 0. The storage expectation under the money-anchored rule is
+  unchanged (the cell's whole step, RFC 0495) and is now held by two tests. No hash moves.
+
+### Fixed: the exchange-rate rule's range at extreme positions (#1188, #1404 review)
+
+- `fx::rate` takes the rate in logs where the premium factor exp(-Gamma_c Q_c) alone over- or
+  underflows but the rate fits f64; elsewhere the product is unchanged.
+- `fx::anchor` is the weighted mean (1 - decay) m + decay e, so a positive rate leaves a positive
+  expectation; m + decay (e - m) could cancel to zero at decay near 1. The two forms differ in
+  the last bits, so runs with `section.fx` on may move in the last digits; no golden runs it.
+- `POLICY_SHOCK_SEEDS` refuses a repeated seed, which would count one draw as two members.
+
+### BEHAVIOUR: the exchange-rate rule is positive at every position (RFC 0496, #1188)
+
+- System 231 sets `e_c = m_c (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c)` with Q_c the financier's
+  balance at base parity, in place of ADR 0622's `m_c (1 + i_c) / (1 + i* + Gamma_c q_c e_c(t-1))`.
+  The old form had a pole at Gamma_c Q_c = -(1 + i*) and revalued the position at each new rate,
+  which carried a held short position to the pole: member seed 5 of the full-pack policy-shock
+  gate run stopped there at tick 58 with a rate of -5.79 (main 939ad4d).
+- The two rules agree to first order in Gamma_c Q_c only where i* = 0 and the last rate is at base
+  parity; elsewhere ADR 0622's premium was smaller by the factor e_c(t-1) / (1 + i*). Runs with `section.fx` on
+  move: on the fixture under the x10 border shock the largest change of a rate is 3.3% over the
+  first year and 65% at tick 600 (the deficit currency, 0.085 against 0.243); with the transfer
+  and foreign-owner flows of `p5_bop.rs`, 2.5% over 600 ticks. The rule is off by default, so no
+  golden moves.
+- #1399's stop stays only for a rate outside f64 (|Gamma_c Q_c| in the hundreds).
+- `policy_rate_shock_has_plausible_signs_and_lags` takes `POLICY_SHOCK_SEEDS` (a comma list) to
+  run chosen members.
+
+### Fixed: the full econ build on the fetched 2000 inputs (RFC 0493, ADR 0742, #949)
+
+- The WIC reconstruction reader takes the file's sex codes `m` and `f`; it stopped on the first
+  row of the real file.
+- Northern Cyprus and Somaliland, which have neither WPP rows nor a sovereign with them, share
+  Cyprus's and Somalia's WPP 2000 rows by pack persons, so their cohorts, mortality and fertility
+  come from those rows; the build stopped on them.
+
+### Added: the small pack's own border fit and rest of world's consolidated home share (RFC 0490, ADRs 0736, 0737, #1383)
+
+- `ceteris calibrate --epsilon-from FILE --refit-border` keeps the file's epsilon, ln d_0 and
+  scale and fits border nu on the pack to its own ICIO shares instead of applying the file's nu.
+  `scripts/pack_validation.sh` calibrates the small pack this way in the off, e1, e3 and st
+  settings; the full pack's calibrations are unchanged.
+- The econ build writes `econ_use_by_origin.arrow`: ICIO 2000 use by origin country for each
+  pack country and traded good, among the pack countries that are ICIO economies.
+- `pack subset` copies that table, summed over the countries it merges, and with the rule
+  `home_share = "consolidated"` (now the CI config's) sets rest of world's `home_share` to its
+  members' use from origins among its members over their total use, where it was the
+  GDP-weighted mean of their own shares. Kept countries keep their shares. A full pack built
+  before the table existed cannot be subset: rebuild it, then cut `tests/fixtures/pack-ci`
+  again. The committed CI pack still holds the mean until that cut.
+
+### Added: the headship table of the population pack (ADR 0721, RFC 0497, ADRs 0752 to 0756, #949)
+
+- The econ build writes `econ_headship.arrow`: per country, band and sex, households per person
+  `h` from UN Demographic Yearbook table 50 (`un-dyb`, the pinned
+  `UNdata_DYB_table50_households.csv`) over WPP population of the census year, with `year` of
+  the census and `fallback` where the rates are those of the country's WPP subregion, region or
+  every record. Age groups of any width are read by their finest disjoint cover, one rate per
+  group; the build log counts records, fallback levels, clamped bands and unusable records.
+- The build stops before it writes anything when the table is not in the cache or is not the
+  pinned file (the econ-only build at its own start),
+  and by name on a country name (`config/dyb_names.toml`) or an age, sex or size label it
+  cannot place.
+- `pack subset` carries the table, the rest of world's rates the GDP-weighted means of its
+  members' (CI config rule). A full pack built before the table existed cannot be subset:
+  rebuild it first.
+
+### Added: the education progression table of the population pack (ADRs 0720, 0730, 0731, #949)
+
+- The econ build writes `econ_progression.arrow`: per country, sex and start band 10-14 to
+  30-34, the five-year progression ratios of the Wittgenstein reconstruction's 1995 to 2000
+  cohort change with survival by education removed (`rho_1..3`), and the yearly rates fitted so
+  the ageing tick reproduces that change (`rate_1..3`; for band 10-14 the split of its outflow
+  on entry to 15-19). A country outside the reconstruction takes its cohort donor's rows. The
+  build log counts the ratios clamped to [0, 1] and the rates and entry shares left at a bound
+  short of their target.
+- `pack subset` copies the table, the rest of world's rows the GDP-weighted means of its
+  members'. A full pack built before the table existed cannot be subset: rebuild it.
+
+### Added: the mortality and cohort tables of the population pack (ADRs 0717, 0718, 0722, 0723, 0724, 0728, 0729, #949)
+
+- The econ build writes `econ_mortality_standard.arrow`: WPP 2024's World abridged life table
+  for 2000 by sex at ages 0, 5, ..., 100, survivors on radix 1 and life expectancy at each age.
+  The build now needs `WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz` in the fetch cache.
+- The econ build writes `econ_mortality.arrow`: per country the Brass slope and level fitted
+  on its WPP 2000 life tables at ages 5 to 85, both sexes, a level per education giving e15 gaps
+  of 0, 1, 3 and 5 years around WPP's e15, and WPP's life expectancy at 100 by sex.
+- The econ build writes `econ_cohorts.arrow`: persons by province, band, sex and education,
+  scaled to WPP 2000. A pack country WPP does not list (ATC, CYN, SOL and the other
+  territories) shares its sovereign's rows by pack persons; a country whose provinces have no
+  persons splits evenly. The build now needs `WPP2024_PopulationByAge5GroupSex_Medium.csv.gz`.
+
+### Added: the fertility table of the population pack (RFC 0491, ADRs 0719, 0738 to 0740, #949)
+
+- The econ build writes `econ_fertility.arrow`: per country and education the 2000 TFR and mean
+  age at childbearing. WPP's TFR is split by ratios to secondary of 1 + 0.85 w, 1 + 0.5 w, 1, 1
+  and the mean age shifted by -2, -1, 0 and +1.5 years, both recentred on WPP's national values
+  over the country's women aged 15 to 49. `tfr_estimated` and `mu_estimated` flag the tertiary
+  ratio and the offsets. A country without women aged 15 to 49 takes the row of the country
+  whose WPP rows it uses, else the World's. The build now needs
+  `WPP2024_Demographic_Indicators_Medium.csv.gz` in the fetch cache.
+- `pack subset` carries `econ_fertility`; the rest of world's rows are GDP-weighted means.
+
+### Fixed: the province split of the cohorts rejects a negative pops weight (ADR 0729, #949)
+
+- `econ_cohorts`: a province's econ pops weight that is negative or not finite now stops the
+  build. Before, a level whose weights summed to zero or less fell back to persons and the bad
+  weight was never checked.
+
+### Changed: the policy rule reads an output gap (ADR 0686, #1319)
+
+- With `section.monetary` on, each bank's Taylor-type rule now reads the log of its country's
+  real value added over potential, value added at natural-rate employment, instead of log
+  employment against the first month. The HLW filter reads log real value added. Runs with
+  monetary policy off are unchanged.
+
 ### Fixed: thinning frees snapshots left by earlier runs (#1280)
 
 - Over its budget, the branch store's thinning first deletes the chunks no snapshot of the

@@ -177,6 +177,27 @@ pub enum CalibrationError {
     Failed(String),
     /// Sinkhorn found no balanced scaling at these inputs: the residual is flat, not falling.
     Unbalanced(String),
+    /// The settled class fit returns a class's distance coefficient away from the data's it was
+    /// fitted to (#1256).
+    ClassMismatch(Box<ClassMismatch>),
+}
+
+/// The settled class fit returns class `class`'s distance coefficient `model`, read at the
+/// border fit's nu, away from the data's `data` it was fitted to at its root's nu (#1256): the
+/// two nu per friction group of `groups`, the class's `scale`, and `band`, the coefficient less
+/// the data's at the returned nu with the scale at the top and the bottom of the band the
+/// solvers resolve.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClassMismatch {
+    pub epsilon: f64,
+    pub class: usize,
+    pub scale: f64,
+    pub model: f64,
+    pub data: f64,
+    pub band: (f64, f64),
+    pub groups: Vec<usize>,
+    pub border_nu: Vec<f64>,
+    pub root_nu: Vec<f64>,
 }
 
 impl fmt::Display for CalibrationError {
@@ -186,6 +207,21 @@ impl fmt::Display for CalibrationError {
                 f,
                 "passes did not settle in {passes}, last change {}",
                 sci(*change)
+            ),
+            CalibrationError::ClassMismatch(m) => write!(
+                f,
+                "epsilon {}: class {}'s returned distance coefficient {} misses the data's {} it was fitted to by {} at s_c {}: read at the border fit's nu {:?}, fitted at nu {:?} (groups {:?}); over the s_c the solvers resolve the miss runs {} to {}, not through 0",
+                m.epsilon,
+                m.class,
+                m.model,
+                m.data,
+                m.model - m.data,
+                m.scale,
+                m.border_nu,
+                m.root_nu,
+                m.groups,
+                m.band.0,
+                m.band.1
             ),
             CalibrationError::TooLittleCost(s)
             | CalibrationError::Infeasible(s)

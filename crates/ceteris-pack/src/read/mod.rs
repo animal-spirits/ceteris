@@ -5,6 +5,7 @@ pub mod aamne;
 pub mod baci;
 pub mod downscale;
 pub mod ds140;
+pub mod dyb;
 pub mod eia;
 pub mod faostat;
 pub mod gem;
@@ -17,6 +18,7 @@ pub mod sea;
 pub mod tariffs;
 pub mod wdi;
 pub mod wid;
+pub mod wpp;
 pub mod xlsx;
 
 use std::collections::BTreeMap;

@@ -17,40 +17,54 @@ transfers between cells.
 
 ## State components
 
-Cell key `c = (province p, age band a, sex s, education e)`. Age bands are five years, `a = 0..20`
-(0-4 to 95-99) plus `a = 21` for 100 and over: 22 bands. Education `e` in {none or in school,
+Cell key `c = (province p, age band a, sex s, education e)`. Age bands are five years, `a = 0..19`
+(0-4 to 95-99), plus `a = 20` for 100 and over: 21 bands (ADR 0722). Education `e` in {none or in school,
 below secondary, secondary, tertiary}: 4 levels (attainment is carried by the cohort for life
 once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation is exact.
 
 | Component | Entity | Type | Units | Initialized from |
 |---|---|---|---|---|
-| Cohort count N | cell (p, a, s, e) | `u64` | persons | WIC reconstruction (`wic-reconstruction`) for age, sex and education by country, downscaled to provinces by the econ pack's population shares; UN WPP 2000 for totals; largest-remainder apportionment so totals match WPP exactly |
+| Cohort count N | cell (p, a, s, e) | `u64` | persons | `econ_cohorts` (ADR 0717): WIC reconstruction (`wic-reconstruction`) 2000 by country, sex, band and level, where it has no country, the shares of the donor that P2's rule (same World Bank region, closest log GDP per person; every candidate where none is in the region) picks among the reconstruction's countries (ADRs 0724, 0727); scaled to UN WPP 2000 by country, sex and band, a country without WPP rows sharing its sovereign's, else its host's (CYN in CYP, SOL in SOM), by pack persons (ADRs 0728, 0742), then to provinces by the econ pops' education shares, evenly where they have no persons (ADR 0729), largest remainder so totals match WPP exactly |
 | Age residue | cell | `u8` | persons (0..4) carried | zero; the remainder of `(N_c + r_c) / 5` at the last yearly ageing step (see Equations, ageing) |
-| Brass level alpha | (country, education) | `f64` | logit units | WCDE life tables, one level per education group; per province offset zero |
-| Brass slope beta | country | `f64` | | WCDE life tables |
-| Fertility quantum TFR | (province, education) | `f64` | births per woman | ADR 0033/0032 schedule, WPP 2000 |
-| Fertility tempo mean age mu | (province, education) | `f64` | years | WPP mean age at childbearing 2000 |
-| Progression ratio rho_e | (country, sex, cohort band 15..34) | `f64` | share | WCDE schedules |
-| Headship rate h | (country, age band, sex, education) | `f64` | households per person | census and UN household data, WCDE for education |
+| Brass level alpha | (country, education) | `f64` | logit units | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, and per education the level giving e15 gaps of 0, 1, 3, 5 years with the population-weighted e15 equal to WPP's; bands 0 to 2 use the national level; per province offset zero; a country without adults takes the row of the country whose WPP rows it uses, else the World standard's line (ADR 0735) |
+| Brass slope beta | country | `f64` | | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, both sexes, ages 5 to 85; a country without its own tables takes those of the WPP rows its cohorts use, its sovereign's or host's (ADRs 0728, 0734, 0742) |
+| Fertility quantum TFR | (province, education) | `f64` | births per woman | `econ_fertility` (ADR 0719): WPP 2000 TFR times education ratios, scaled to WPP over women 15 to 49; the country's value; a merged country's parts weighted by their women 15 to 49 (ADR 0738); a country without such women takes the row of the country whose WPP rows it uses, else the World row (ADR 0739) |
+| Fertility tempo mean age mu | (province, education) | `f64` | years | `econ_fertility` (ADR 0719): WPP 2000 mean age at childbearing with education offsets, recentred; the country's value; a merged country's parts weighted by their births (ADR 0738); fallback as TFR (ADR 0739) |
+| Progression rate m_e | (country, sex, start band 10-14..30-34) | `f64` | yearly share | `econ_progression` (ADRs 0720, 0730, 0731): yearly rates fitted so the kernel reproduces the WIC reconstruction's 1995 to 2000 cohort change, survival by education removed; band 10-14 the entry split into 15-19; a country outside the reconstruction takes its cohort donor's |
+| Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 households by age and sex of the reference person, the census nearest 2000 within 1995 to 2005, over WPP population of that year; each age group's rate at every band inside it, zero below 15; a group's households are its All households row, else its size rows only where they cover every size from one person to an open group, a sex whose groups all leave out sizes reads as one with no rows, and one mixing such age groups with complete ones is unusable (ADR 0775); a record with only both-sex rows, used after any record by sex, is split by sex in the pattern of its nearest WPP group with records by sex, each band keeping its households (ADRs 0767, 0768); a record with only all-ages households, used after any record by age, takes that group's age and sex pattern scaled to its households, by sex where it has rows by sex (ADRs 0771, 0773); a country without a record takes the population-weighted rates of its WPP subregion, then region, then every record (RFC 0497); one value across education (marked shortcut, #1405) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
-| Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | UNAIDS, MAP, WHO TB (ADR 0182) |
+| Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | MAP (ADR 0182); TB from data.who.int, CC BY 4.0 (ADR 0744); HIV from UNAIDS, user-fetch only, so the paid build has no HIV term (ADR 0743) |
 | Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
 | Expected segment wage (Branch C) | (province, sector, skill) | `f64` | wage | the 2000 segment wage (ADR 0524) |
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |
 | Admission account (Branch D2) | country | `u64` | persons this year | UN DESA stocks 2000-2005 |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | UN DESA bilateral stocks |
 
+## Pack tables (ADRs 0716 to 0721)
+
+Built owner-side from the fetch cache (`un-wpp`, `wic-reconstruction`, `un-dyb`); the CI pack
+fixture carries the same tables. A missing column in a source fails the build.
+
+| Table | Key | Content |
+|---|---|---|
+| `econ_cohorts.arrow` | province, band 0..20, sex, education 0..3 | persons `u64`; bands 0 to 2 all at education 0 |
+| `econ_mortality_standard.arrow` | sex, age x = 0, 5, ..., 100 | l_std at x, radix 1, and life expectancy e at x (reference only: the open band closes on the country's `econ_mortality` e100, ADR 0723); WPP 2024 World 2000 |
+| `econ_mortality.arrow` | country | beta, national alpha, alpha by education 0..3, e100 by sex (ADR 0723), fit residual |
+| `econ_fertility.arrow` | country, education | TFR (births per woman), mu (years); Boolean columns `tfr_estimated` (tertiary's ratio) and `mu_estimated` (the offsets) mark the estimates (ADR 0740) |
+| `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3 (ADR 0720, the record) and rate into 1, 2, 3: start band 2 the fitted entry split `r_k` (ADR 0731), bands 3..6 the fitted yearly rates `m_{b,k}` (ADR 0730); clamped ratios and rates counted in the build log |
+| `econ_headship.arrow` | country, band 0..20, sex | `h` (households per person, in [0, 1], zero in bands 0 to 2), `year` of the census (0 on a fallback row), Boolean `fallback` (the rates are a group's, not the country's own); a country split from both-sex rows or scaled from all-ages households has its own `year` and `fallback` false; the build log counts the records (those scaled from all-ages households among them, which count toward the data test's floor of 50), the fallback levels, the clamped bands, the unusable records and the records with groups that leave out sizes (ADR 0775), and names the split and scaled countries with their group's level (RFC 0497, ADRs 0767, 0771, 0772) |
+
 Derived, not stored: working-age population, labour force (age-band participation), households,
 effective labour supply per province and skill (feeds econ's L^s).
 
-**Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells, 6.5 MB as `u64`
+**Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 21 x 2 x 4 = 771,792 cells, 6.2 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
 fixed, only counts change. Migration works on cell-by-destination flows over a sparse choice set
 of at most `K_d` destinations (provinces within the cost radius, the largest cities, foreign
 gateways, one pooled nest per country; `K_d <= 64`, to be confirmed by the D1 spike): flow
-scratch is at most 808,544 x 64 x 8 B = 414 MB if materialized, so flows are computed per
+scratch is at most 771,792 x 64 x 8 B = 395 MB if materialized, so flows are computed per
 (origin province, education) and consumed immediately, never stored: working set one origin's
-row, about 64 x 22 x 2 floats. Snapshots add 6.5 MB per frame before compression.
+row, about 64 x 21 x 2 floats. Snapshots add 6.2 MB per frame before compression.
 
 ## Equations
 
@@ -58,7 +72,7 @@ Register codes P162 to P170 are those of RFC 0335 (the ADRs wrote them provision
 
 **Ageing (Branch A1).** Yearly cadence for band transfers, applied once per year on tick
 `t mod 12 = 0` of the cohort calendar (the cohort tick count, not a date: ADR 0241). Persons in
-band `a` move to `a + 1` for `a < 21`; band 21 is absorbing. Exactly `N_c / 5` per year move out of
+band `a` move to `a + 1` for `a < 20`; band 20 is absorbing. Exactly `N_c / 5` per year move out of
 band `a` for a five-year band at uniform age density; the integer transfer is
 `floor((N_c + r_c) / 5)` and the cell's age residue `r_c` keeps the remainder, so ageing is not
 biased downward by repeated floors.
@@ -67,12 +81,18 @@ biased downward by repeated floors.
 
     logit(1 - l_x) = alpha_{c,e,t} + beta * logit(1 - l_x^std)
 
-`l_x^std` is the WCDE standard schedule. alpha responds to real income (Preston curve, ADR 0033
+`l_x^std` is `econ_mortality_standard` (WPP 2024 World 2000 by sex). alpha responds to real income (Preston curve, ADR 0033
 option 2), health spending and, in Branch B, cause-group components that sum:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
 until P7 and P8. Deaths are `D_c = round(N_c * q_a)` by Hamilton apportionment over the cell's
 province-age row so that integer rounding does not accumulate bias; every death removes one from
 `N_c` and adds nothing elsewhere, so conservation is `births - deaths + net migration`.
+
+The standard is read at the 21 edges `x = 0, 5, ..., 100`; bands 0 to 19 use the survival ratio
+`l_{a+1} / l_a` spread over 60 months. The open band 20 dies at the life-table rate
+`m = 1 / e_100` (Preston, Heuveline and Guillot 2001, ch. 3), monthly risk
+`1 - exp(-1 / (12 e_100))`, with `e_100` the country's WPP 2000 life expectancy at 100 by sex, the
+same at every education, and not responding to alpha: a marked shortcut (ADR 0723).
 
 **Fertility with tempo (A2, ADR 0032).** Quantum:
 
@@ -85,9 +105,22 @@ none, sex by the biological ratio 1.05 male per female (data constant, not free)
 a postponement and checks period TFR falls while cohort completed fertility does not
 (Bongaarts and Feeney 1998).
 
-**Education progression (A3).** For cohort bands 15..34 and each transition `e -> e + 1`:
-`progress_e = rho_e * clamp(f(spending, income))`, with `rho_e` the WCDE schedule prior and
-`f` the response of P164 to education spending per student and household income (ADR 0032).
+**Education progression (A3).** `econ_progression` gives, by country and sex, yearly rates
+`m_{b,k}` into level k for bands b = 3..6 (15-19 to 30-34) and an entry split `r_k` for band 2,
+and `f` is the response of P164 to education spending per student and household income
+(ADR 0032), `clamp(.., 0, 2)`.
+
+- Entry (ADR 0731): the yearly outflow of band 2 (all at education 0) enters band 3 at levels
+  0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` taken as
+  `min(r_k f, 1)`, largest remainder so the counts sum to the outflow.
+- Bands 3 to 6 (ADR 0730): on an ageing tick progression runs before ageing, from the top level
+  down, moving the share `min(m_{b,k} f, 1)` of each cell `k - 1 -> k` by apportionment, so a
+  person moves at most one level a year.
+- Fit (ADRs 0730, 0731): the builder chooses the rates so that this step, run five years
+  without deaths on the reconstruction's 1995 stock of each band, gives the 2000 attainment the
+  ratios imply, and the entry split so that the stationary 15-19 stock has the reconstruction's
+  2000 15-19 attainment.
+
 Attainment above 34 is fixed. Headship: `households_p = sum h_{a,s,e} N_c`, used by housing
 demand (8.7) and consumption's household size.
 
@@ -129,12 +162,33 @@ province, education, age band, sex) reconsiders; destination shares by logit:
 
 Moving costs from the pack: `m_od = c_d ln(1 + d_od / d_0) + c_b [country_o != country_d]`, `m_oo = 0`, `d_od` the great-circle distance between pack province centroids (`MovingCost`); `c_d`, `d_0`, `c_b` are the calibrated part of `m_od` (D1).
 
-`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick. International admissions: if
+`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions: if
 `sum_o A_od > Q_d / 12` the destination rations proportionally to `A_od` weighted by a
 diaspora preference `(1 + chi * stock_share_od)`; rejected applicants stay, and a fraction `z`
 of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
 shares move by the same logit with short distances; cities grow with agglomeration net of
-congestion (P167), slum share rises when housing supply lags (P168). Flows are integer by
+congestion (P167), slum share rises when housing supply lags (P168). Class utility is
+`u_pc = r_c(y) + ln w_p + B_pc + A_c ln(N_pc + 1) - P167 N_pc / H_pc`: the class real wage is the
+province wage times `exp(r_c)`, `r_rural = 0`, so at fixed `y` a wage change common to a
+province's classes moves no class (ADR 0698). `r_c` is P213, the selection-adjusted real premium
+(ADR 0699), piecewise linear in `ln y` between its three anchors and flat outside (ADR 0700); `y`
+is the pack's GDP per capita in current USD near 2000 (WDI NY.GDP.MKTP.CD over SP.POP.TOTL, ADB
+KIDB where WDI has none) times 1.4847 (US CPI-U, 2019 over 2000) times the country's real wage
+index over its tick-0 value; the index is the person-weighted province wage over the country
+price level, and its tick-0 value is held in the snapshot. A country with no persons at tick 0
+has no index: it reads 1 until its first finite value, which becomes its baseline. The wage
+floor of 1e-12 applies to the province wage, before `r_c`. `A_c` is P214, the class size
+elasticity from the literature: 0 for town and city, band -0.05 to 0.15 for sensitivity (ADR
+0702). `B_pc` is P215, the class amenity per province (rural 0), inverted so the expected first-year
+class change in each province (logit shares before Hamilton rounding) matches the annualized
+GHS-SMOD change from 1995 to 2000, not 2000 stocks as a steady state (ADR 0703). P167 and the
+class moving costs fit national gross rural-to-urban and urban-to-rural flows with `B_pc`
+re-inverted in each trial, so `B_pc` is the amenity residual (ADR 0704, amending ADR 0701). The
+costs are symmetric, `m_od = m_do`: a common shift of `B_pc` by class and an antisymmetric cost
+shift leave every flow unchanged, so only the symmetric part is identified. The flow series is
+named here before the fit runs (#1343). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
+price level until a system reads class incomes, and `B_pc` zero until the pack has the GHS-SMOD
+class table. Flows are integer by
 Hamilton over `(o, d)` rows; each person moves once per tick (no chain moves).
 
 **Structural change (Branch E, ADR 0031).** The sector-class catch-up factor multiplies the
@@ -170,9 +224,12 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell for every flow (births, deaths, ageing, education, migration) by test `every_flow_is_conserved_by_cohort_cell`; `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
 | No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests; test `every_flow_is_conserved_by_cohort_cell` checks each flow takes at most what its cell held |
 | Ageing once a year | each person changes band at most once per year | exact | `ageing_shifts_bands_once_per_year` |
+| Progression reproduces the reconstruction | the kernel step run five years without deaths on each 1995 band stock gives the 2000 attainment the ratios imply; the stationary 15-19 stock under the entry split has the 2000 15-19 attainment (ADRs 0730, 0731), except targets out of reach, which are counted | 1e-9 | builder tests `fitted_rates_reproduce_the_five_year_change`, `the_entry_split_reproduces_15_19` |
 | Disease does not double count | deaths from disease plus cause-group deaths equal Brass deaths | exact | `zero_prevalence_equals_the_cause_group_path` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads with `fixed_sum` | bit | `tests/golden.rs` |
+| Class premium schedule | P213 equals its anchors at the anchor incomes, falls strictly between them, is flat outside and continuous at the midpoint (ADR 0700) | 1e-12 at the midpoint anchor, 1e-9 across it; exact elsewhere | `premium_meets_its_anchors_and_falls_with_income` |
+| Common raise moves no class | at fixed `y`, scaling every class wage of a province leaves class counts unchanged (ADR 0698) | exact | `a_raise_common_to_every_class_moves_nobody` |
 | Population 2000-2010 | fertility, mortality, urbanization within the gate tolerances of Branch 0 RFC | per RFC D2 | Branch H |
 | WCDE SSP2 nesting | with WCDE scenario inputs fixed, population by age, sex and education to 2100 within tolerance | per RFC D2 | `wcde_ssp2_nesting` |
 
@@ -185,6 +242,9 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | ADR 0074 | free |
+| P213 | Class real wage premium r_c(y) over rural | city 0.405, town 0.068 at low income (ADRs 0699, 0700) | literature (Nakamura et al. 2023; ILO WP 107) |
+| P214 | Class size elasticity A_c, town and city | 0; band -0.05 to 0.15 (ADR 0702) | literature (Albouy 2008; Bryan and Morten 2019; Ahlfeldt et al. 2015) |
+| P215 | Class amenity B_pc per province, rural 0 | 0 until the pack table (ADRs 0703, 0704) | data (expected first-year change inverted on GHS-SMOD 1995 to 2000) |
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
@@ -223,5 +283,5 @@ prevalence, mortality equals the cause-group path; with added hazards at zero, t
 3. Cells for provinces of under 1,000 inhabitants: pool with the parent country's smallest
    province or keep a floor of one person per band. Default: keep, no pooling; the D1 spike
    reports the cost.
-4. The 22-band, 4-level cell count (808,544) rests on 4,594 provinces; a 50-goods pack
+4. The 21-band, 4-level cell count (771,792) rests on 4,594 provinces; a 50-goods pack
    (#206) does not change it.

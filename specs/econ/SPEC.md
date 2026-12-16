@@ -73,6 +73,7 @@ licences in `sources.toml`, byte-identical rebuilds, `tests/golden/p2-pack.txt`)
 | `econ_tariffs.arrow` | importer x exporter x 2 groups | applied tariff, primary and manufactured; agreement and imputed flags | WDI weighted applied rates by importer (TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS); zero inside agreements and customs unions (CEPII gravity, WB DTA), as below |
 | `gateways.arrow` | about 600 | node, country, kind (port, airport, land crossing), mass (share of the country's trade throughput, ADR 0092) | P1 graph, BACI 2000 trade by country |
 | `econ_home_shares.arrow` | countries x 7 traded goods | country, good, home_share (ICIO 2000 domestic-origin use over total use, intermediate plus final demand without DPABR), absorption (total use, million USD), icio (an ICIO economy; outside ICIO the share and absorption are NaN, as is the share of a good an ICIO economy does not use) | ICIO 2000 (ADR 0092) |
+| `econ_use_by_origin.arrow` | ICIO countries x ICIO countries x 7 traded goods | country, origin, good, use (ICIO 2000 use by `country` of the good from `origin`, intermediate plus final demand without DPABR, million USD); rows only for pack countries that are ICIO economies, as buyer and as origin; a country's rows with itself as the origin are its home use; use from an ICIO economy that is no pack country has no row and is the country's absorption less its rows. A pack subset sums it over the countries it merges and takes rest of world's `home_share` from it: its members' use from its members over their total use (RFC 0490 D2, ADR 0737) | ICIO 2000 (ADR 0737) |
 | `econ_supply_shocks.arrow` | 4 (the stored goods 0, 1, 2, 5) | good, sigma (P189, per tick: sqrt(12) times sd\_annual), sd\_annual (standard deviation of ln(x / line), the line the least-squares line of world production in levels on the year, n - 2 degrees of freedom), source (`sources.toml` id), series (what was measured), first\_year and last\_year (the source's first year, 1961 at the earliest, and 1999: goods 0 and 5 from 1961, goods 1 and 2 from 1980); every year of the window, and for good 0 every year 1961 to 2006 of the report's literature check, must hold a positive value or the build stops (ADRs 0546 to 0548, 0557, 0558) | good 0: FAOSTAT QCL world production of wheat (15), rice, paddy (27), maize (56) and soybeans (236), tonnes at 334, 280, 356 and 335 kcal per 100 g summed (ADR 0556); good 1: EIA world crude oil including lease condensate plus dry natural gas production, MTOE summed; good 2: EIA world coal production, MTOE; good 5: USGS DS140 world production of aluminum, copper, iron and steel, lead, nickel and zinc, summed at 2000 unit values in current dollars per metric ton |
 | `econ_currencies.arrow` | one per (country, currency period) | country code, ISO 4217 currency code, from (first day in use) and to (first day no longer in use, null while open) as ISO 8601 dates, null from where the period starts before 2000; each country's periods are contiguous and in time order (ADR 0525); the currency layer reads the row in use on 2000-01-01 (ADR 0526) | `config/currencies.toml`: ISO 4217 current and historic lists (SIX), ECB, BCEAO, BEAC and ECCB union records |
 
@@ -963,7 +964,7 @@ rule (`split`) over the province's pops by employed effective labour.
 
 *E3 package: pay on sales (ADRs 0344, 0345, 0571, RFCs 0342, 0430; `PriceAnchor::e3`, off by default).* E2 ships output to the market without the SALE payment and adds it to the enterprise's consigned units. After clearing (T2b, system 207) each market pays p_o per unit sold (`Markets::sales`): this tick's output first, then the backlog, both pro rata over the cell's enterprises; the backlog of a traded cell is capped at the market's stock and that of a local cell perishes. Traded input orders are not limited by cash (ADR 0571, RFC 0430, withdrawing ADR 0344's credit line of one loss cap): on the 2000 pack at border x1.1 the line stopped import-dependent provinces for good, since a firm at it with no output sells nothing and cannot leave it (`docs/research/e3-credit-line-border-2026-12-05.md`). Consigned units are state. Spike on the fixture at x10 with the chained index of the trade SPEC and the line: 1,500 ticks, Y min 0.989, island enterprise debt held at -2.9e8; ntb 1 exact (`docs/research/p5-e3-mainland-deflation-2026-11-10.md`); without the line the RFC 0378 ensemble keeps 31 of 32, as with it.
 
-*Currencies (ADRs 0403, 0404; off by default).* With the ADR 0228 closure on, every payment inside a country is in its currency: wages (E2), local goods, pop spending, dividends, rebates and the write-off (E4). An international leg pays the destination gateway in c_d, which pays the c_d financier; the c_o financier pays the origin gateway amount e_d / e_o, rounded half to even per leg. Transfers (ADR 0100) and foreign dividends (ADR 0310) cross the same way. The trade kernel is unchanged: origin costs enter it at e_o and delivered prices leave it at 1 / e_d.
+*Currencies (ADRs 0403, 0404; off by default).* With the ADR 0228 closure on, every payment inside a country is in its currency: wages (E2), local goods, pop spending, dividends, rebates and the write-off (E4). An international leg pays the destination gateway in c_d, which pays the c_d financier; the c_o financier pays the origin gateway amount e_d / e_o, rounded half to even per leg. Transfers (ADR 0100) and foreign dividends (ADR 0310) cross the same way. The trade kernel is unchanged: origin costs enter it at e_o and delivered prices leave it at 1 / e_d, at T2 and at the E3 refresh alike (#1357). A union entry converts the entrant's local state at e_X / e_U and its static nominal references follow its unit factor u_c (money SPEC, Exchange rates; ADRs 0712, 0713).
 
 *Loss write-off (E4, ADR 0112).* After the distribution, enterprise e's retained loss beyond
 T_e = M S_e (M P148, 3 months; S_e = VA0_e / a_VA_e its base monthly sales, the calibrated
@@ -1018,17 +1019,29 @@ without transfers keeps its ledger, and the switch enters the static digest and 
 then (`transfers_net_to_zero_every_tick`, `off_switch_reproduces_balanced_trade`). Pops spend the
 transfer with their money next tick, through the three final demanders (ADRs 0320, 0303).
 
-**Final demand (ADR 0021).** Each pop spends its whole money balance each month (when positive;
-the consumption rule of 8.6 with m = 1, lambda = 0) at buyer prices (q_d for traded goods, the
+**Final demand (ADRs 0021, 0705 to 0711).** Each pop spends C of its money balance each month
+(when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -
+lambda w* ye`, floored at 0 and capped at the balance `B = A + y`, with `A` the pop's balance
+after last month's spending, `y` its receipts since and `ye` its expected income, which adapts to
+the regular receipts `y - o`, `o` the pop's receipts under the Flow `ONE_OFF` since its last
+spending (ADRs 0710, 0711); `a1`, `lambda`, `g` and `w*` are register P37. The rule is
+`section.consumption`, off by default; off is the spend-all point `a1 = 1, lambda = 1, w* = 0`,
+which spends exactly `B` as P2 does, and the three deviations are written from the whole balance
+so that the rule switched on at those values spends exactly `B` too. With capital on the pop keeps
+its investment share `s` of what it is given, so the rule gives it `C / (1 - s)`
+(`Layout::spend_in_full`) and it spends `C` in full. C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
-nothing): PIGL across three categories, a CES over goods within each.
+nothing): PIGL across three categories, a CES over goods within each. A pop's energy excise or
+subsidy (System 233) is part of what its purchases cost, so it moves the carried balance `A` and
+not the next month's receipts `y`.
 
 *Three demanders (ADR 0099 as accepted by ADRs 0301 to 0306, RFC 0301).* Where the inputs split final
-demand (`Countries::gov`, `inv`), a pop's money is spent by three demanders: government buys
+demand (`Countries::gov`, `inv`), a pop's spending M (the C above) is split over three demanders: government buys
 g_cg M and investment s_cg M of good g at fixed nominal shares (`demand::fixed_shares`; a good with
 no reachable origin gets nothing and its share goes to the demander's other goods in proportion),
-and households spend h_c M, h_c = 1 - sum_g (g_cg + s_cg), by PIGL at income per person h_c M /
-N. g_cg and s_cg are the shares of all final demand, absorption income + D_c, so the transfer is
+and households spend h_c M, h_c = 1 - sum_g (g_cg + s_cg), which the inputs keep positive (the
+shares are non-negative and a load that leaves households nothing is refused), by PIGL at income
+per person h_c M / N. g_cg and s_cg are the shares of all final demand, absorption income + D_c, so the transfer is
 spent by the three; calibrated in stage 4 (`PiglWeights::gov`, `inv`), else the data's parts over
 the country's final demand. The government and investment goods are consumed on arrival like the
 households': in P2 they are demand only (the fiscal and capital blocks, 9.6 and 7.4, replace the
@@ -1546,14 +1559,14 @@ optional, 19.1).
 | System ID | Name | Reads | Writes | Position (4.4) |
 |---|---|---|---|---|
 | T1 | deliver (trade) | pipeline | pops' consumption, enterprise input stocks | first |
-| E1 | labour | prices, last tick's buyer prices, wages, pi^e, A, traded input stocks (after T1) | L*, L, wages, wage clip counts, unemployment; for E3 the inputs that bound each enterprise's labour and its notional employment | labour market |
+| E1 | labour | prices, last tick's buyer prices (with energy wedges, 233), wages, pi^e, A, traded input stocks (after T1) | L*, L, wages, wage clip counts, unemployment; for E3 the inputs that bound each enterprise's labour and its notional employment | labour market |
 | E2 | produce | L, input stocks, local output (same-tick chain per province) | input use (local inputs drawn from this tick's output first, paid at the posted price), output to the province's market (Q), wages paid | production |
-| E3 | demand | pop money, prices, output, pipeline, E2 local draws, E1's binding inputs and notional employment | buyer prices q and leads L, household demand and enterprise input orders on top of the local draws | consumption demand |
-| T2 | source (trade) | traded spending, prices, kernel | orders at origin markets | inter-province trade |
+| E3 | demand | pop money, prices (buyer prices with energy wedges, 233), output, pipeline, E2 local draws, E1's binding inputs and notional employment | buyer prices q and leads L, household demand and enterprise input orders on top of the local draws | consumption demand |
+| T2 | source (trade) | traded spending, prices, kernel, exchange rates e (currencies) | orders at origin markets | inter-province trade |
 | T3 | clear (trade) | orders, output, inventory; local demand | fills, sales, inventory; local sales of what the chain left (S11) and payments | markets |
-| T2b | dispatch (trade) | fills | shipments, pipeline, payments, tariffs | inter-province trade |
-| T4 | reprice (trade) | D, Q, S, pi^e, buyer prices | prices, clip counts; then pi^e from the world price index | markets |
-| E4 | distribute | enterprise and market cash flow, rebates, pop money, last tick's income, the tick | profit pools (positive enterprise balances, signed market cash flow), pop money for next tick, the transfers D_c (ADR 0100), then the loss write-off (ADR 0112) | payouts |
+| T2b | dispatch (trade) | fills, exchange rates e | shipments, pipeline, payments, tariffs | inter-province trade |
+| T4 | reprice (trade) | D, Q, S, pi^e, buyer prices; each currency's mint balance and chain level (money anchor); bank regimes for the pi^e areas (230) | prices, clip counts; then pi^e from the world price index | markets |
+| E4 | distribute | enterprise and market cash flow, rebates, pop money, last tick's income, the tick, exchange rates e | profit pools (positive enterprise balances, signed market cash flow), pop money for next tick, the transfers D_c (ADR 0100), corporate tax and state-cell dividends to the government account, then the loss write-off (ADR 0112) | payouts |
 | E5 | assert | ledger, state | | accounting assertions |
 
 System IDs 201 to 209 in this order, then the population systems (220 to 229, ADR 0665), money and FX (230, 231), fiscal (232), energy policy (233) and investment (234), then 210 last.
@@ -1570,6 +1583,8 @@ Snapshots every 12 ticks (core). No RNG draws in P2; streams are reserved per sy
 | Goods | Created - destroyed = change in holdings (incl. transit). The transit part is true by construction right after T2b, which brings each transit account to the goods in flight (ADR 0200); the Selection invariant below does the real check | 1e-9 relative; transit 1e-9 relative plus 1e-12 of the good's market turnover, since markets fill it by differences of their holdings | every tick |
 | Selection | What T2b creates less what it destroys, per traded good (selection at home purchases and in transit, the melt), equals `dispatch`'s selection term less its melt (ADR 0200; trade SPEC, Invariants) | 1e-9 of the good's delivered and shipped units, plus 1e-12 of its market turnover | every tick; `goods_invariant_holds_with_selection` (120 ticks of the fixture) |
 | Population | Pops unchanged | exact | every tick |
+| Spend-all | With `section.consumption` on at `a1 = 1, lambda = 1, w* = 0` and capital off, every balance, the ledger and the price index equal the section off | exact (bits) | `consumption_switches_on_and_spends_the_balance_at_the_spend_all_point`; `the_spend_all_point_spends_the_balance_bit_for_bit` |
+| One-off | A `one_off.<country>` transfer pays `round_half_even(v x population x MINOR_PER_UNIT)` from the government account by population under ONE_OFF, is spent `a1` at impact, and leaves `ye` where the run without it has it | exact (bits; impact 1e-12) | `a_one_off_transfer_pays_by_population_and_leaves_expected_income`; `a_one_off_transfer_is_spent_a1_at_impact_and_leaves_expected_income` |
 | Labour | 0 <= employed <= labour force; sum L <= L^s | 1e-12 relative | every tick |
 | Leontief | Inputs used = coef_k Y, traded from stock, local through the same-tick chain | 1e-12 of max(coef_k Y, available); a local good (1e-12 + 2 FIT) of max(coef_k Y, available) plus 2 (N_GOODS + 1) eps D_k, D_k the units of k drawn at the province market that tick: where the passes stop short (U - R <= FIT (U + R)) a user drawing pro rata misses (n - b)(1 - R / U) < 2 FIT of its own need, and the draws from the market account round its balance M up to 2 (N_GOODS + 1) times by eps / 2, which the user at which it runs dry absorbs, with M <= D_k / (1 - (N_GOODS + 1) eps) < 2 D_k since it ends empty (ADR 0093, amendment of 2026-10-30) | every tick; `conservation_over_120_ticks` seed of tick 43, good 7; `a_tiny_local_user_left_without_its_input_breaks_leontief` |
 | Local fit | Each local good's uncovered need at most what its producer leaves, U_k <= R_k (exact where the passes end on a pass that changes nothing; to 1e-12 of the flows where they stop at what f64 resolves, ADR 0093 bounded work, seed 7778631857305059895) | 1e-12 of U_k + R_k | `fits_up_to_rounding` in the fill tests of `p2_properties.rs` |

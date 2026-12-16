@@ -11,11 +11,11 @@ pub const N_CLASSES: usize = 5;
 /// 8.0 gave shares 0.2057, 0.2209 and 0.2780 against 0.2583), within two s.e. of the Mining
 /// estimate 13.53 (3.67). A Mac fit refines it.
 pub const GOOD2_THETA: f64 = 9.27;
-/// theta of good 2 as the Mac fit of run-20261202T185252Z (epsilon 0.38952, commit 5dcc661) refined it
-/// (`crates/ceteris-calibrate/fits/epsilon-5dcc661.json`); the earlier d5e2 fit gave 9.0531. The P01 default and the fixture keep
+/// theta of good 2 as the Mac fit of run-20261211T202605Z (epsilon 0.39017, commit 71832eee) refined it;
+/// the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
 /// [`GOOD2_THETA`]: the x10 border shock test of the fixture is a knife-edge in theta_2 (#673), so
 /// moving the default would be a coin flip. Runs on the pack take this value ([`TradeParams::fitted`]).
-pub const GOOD2_THETA_FITTED: f64 = 8.965_840_924_760_498;
+pub const GOOD2_THETA_FITTED: f64 = 8.925_084_926_004_098;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TradeParams {
@@ -289,8 +289,9 @@ impl TradeParams {
         }
     }
 
-    /// These parameters with competitive storage on at the owner-approved values (2026-10-30;
-    /// DESIGN 17 P56, P144 to P146): delta 0.003, 0.0005, 0.001, 0 and psi 20, 1.0, 3.571, 5.714
+    /// These parameters with competitive storage on at the owner-approved values (2026-10-30,
+    /// agriculture's psi 2026-12-13, ADR 0732; DESIGN 17 P56, P144 to P146): delta 0.003, 0.0005,
+    /// 0.001, 0 and psi 10.42, 1.0, 3.571, 5.714
     /// for goods 0, 1, 2, 5. Off by default until a value set passes the stability checks
     /// (ADR 0091, As built).
     #[must_use]
@@ -302,7 +303,7 @@ impl TradeParams {
         );
         Self {
             storage_loss: vec![0.003, 0.0005, 0.001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            speculation: vec![20.0, 1.0, 3.571, 0.0, 0.0, 5.714, 0.0, 0.0, 0.0, 0.0],
+            speculation: vec![10.42, 1.0, 3.571, 0.0, 0.0, 5.714, 0.0, 0.0, 0.0, 0.0],
             ..self
         }
     }
@@ -387,7 +388,7 @@ impl TradeParams {
 
     /// The merchants' adjustment speed lambda_g toward the target stock, per month (ADR 0280):
     /// psi zeta (k + delta) / s_g, the stock-persistence rate 1 - rho of Gorton, Hayashi and
-    /// Rouwenhorst (2013) from which P144 psi is derived; 0.144, 0.15, 0.05 and 0.067 for goods
+    /// Rouwenhorst from which P144 psi is derived; 0.075, 0.15, 0.05 and 0.067 for goods
     /// 0, 1, 2 and 5 at the approved values.
     pub fn storage_adjustment(&self, g: usize) -> f64 {
         let carry = self.storage_cost[g] + self.storage_loss[g];

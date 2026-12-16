@@ -144,6 +144,11 @@ impl Pipeline {
         })
     }
 
+    /// Depreciation a month.
+    pub fn delta(&self) -> f64 {
+        self.delta
+    }
+
     pub fn capital(&self) -> f64 {
         self.capital
     }
@@ -256,6 +261,9 @@ pub struct Capital {
     pub mix: Vec<Vec<f64>>,
     /// Each pipeline's capital at switch-on, the reference of [`Capital::factor`].
     base: Vec<f64>,
+    /// The 7.4 order rule rewriting `order` each quarter, `None` while the stand-in holds
+    /// (RFC 0477).
+    pub rule: Option<crate::investment_rule::OrderRule>,
 }
 
 /// One asset class's schedule (ADR 0204): `stages` Erlang stages of mean total time `mean_time`
@@ -291,6 +299,7 @@ impl Capital {
             order,
             mix,
             base,
+            rule: None,
         }
     }
 
@@ -417,6 +426,9 @@ impl Capital {
         for m in &self.mix {
             e.f64s(m);
         }
+        if let Some(r) = &self.rule {
+            r.encode(e);
+        }
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -440,12 +452,22 @@ impl Capital {
             return Err(DecodeError("capital base".into()));
         }
         let mix = (0..n).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        let rule = if crate::investment_rule::OrderRule::next(d) {
+            let r = crate::investment_rule::OrderRule::decode(d)?;
+            if r.reference.len() != n || r.delta.len() != classes {
+                return Err(DecodeError("investment rule pipelines".into()));
+            }
+            Some(r)
+        } else {
+            None
+        };
         Ok(Self {
             pipelines,
             classes,
             order,
             mix,
             base,
+            rule,
         })
     }
 }

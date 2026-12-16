@@ -116,7 +116,176 @@ pub fn manifest(
     lineage: &BTreeMap<String, Vec<String>>,
     stats: Json,
 ) -> Result<Json, String> {
-    let config = toml_json(config)?;
+    assemble(toml_json(config)?, sources, tables, lineage, stats)
+}
+
+/// The sources the econ tables derive from: every fetched file's and the currency table's.
+pub fn econ_sources(entries: &[Entry]) -> BTreeSet<String> {
+    let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+    used.insert(crate::econ::currencies::SOURCE.to_owned());
+    used
+}
+
+/// The manifest of a pack whose econ tables are about to be rebuilt in place (`pack build
+/// --econ-only`), read and checked before the build touches a table: its format is this build's,
+/// and its world sources (`WORLD_SOURCES`) are recorded with the same files and digests as
+/// `entries`, since the world tables it keeps were read from them. Its configuration has a year,
+/// every source record names its source, file and digest, and no staged manifest is left over.
+pub struct EconRefresh {
+    path: std::path::PathBuf,
+    config: Json,
+    tables: BTreeMap<String, String>,
+    stats: Vec<(String, Json)>,
+}
+
+impl EconRefresh {
+    pub fn read(pack: &Path, entries: &[Entry]) -> Result<Self, String> {
+        let path = pack.join("manifest.json");
+        let fail = |what: &str| format!("{}: {what}", path.display());
+        let text = std::fs::read_to_string(&path).map_err(|e| fail(&e.to_string()))?;
+        let Json::Fields(fields) = crate::json::parse_ordered(&text).map_err(|e| fail(&e))? else {
+            return Err(fail("not an object"));
+        };
+        let field = |key: &str| fields.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+        if field("pack_format").map(Json::text).as_deref() != Some(PACK_FORMAT) {
+            return Err(fail(&format!(
+                "pack format is not {PACK_FORMAT}; rebuild the whole pack"
+            )));
+        }
+        let config = field("config").ok_or_else(|| fail("no config"))?.clone();
+        if !matches!(&config, Json::Fields(f) if f.iter().any(|(k, _)| k == "year")) {
+            return Err(fail("config: no year"));
+        }
+        let Some(Json::Fields(tables)) = field("tables") else {
+            return Err(fail("no tables"));
+        };
+        let tables = tables
+            .iter()
+            .map(|(t, d)| match d {
+                Json::Str(d) => Ok((t.clone(), d.clone())),
+                _ => Err(fail(&format!("{t}: no digest"))),
+            })
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
+        let Some(Json::Fields(stats)) = field("stats") else {
+            return Err(fail("no stats"));
+        };
+        if !stats.iter().any(|(k, _)| k == "econ") {
+            return Err(fail("no econ stats"));
+        }
+        let Some(Json::List(recorded)) = field("sources") else {
+            return Err(fail("no sources"));
+        };
+        let text_of = |v: &Json, key: &str| match v {
+            Json::Fields(f) => f.iter().find_map(|(k, v)| match v {
+                Json::Str(s) if k == key => Some(s.clone()),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let world = |source: &str| WORLD_SOURCES.contains(&source);
+        let recorded = recorded
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let key = |key: &str| {
+                    text_of(r, key).ok_or_else(|| fail(&format!("sources[{i}]: no {key}")))
+                };
+                Ok((key("source")?, key("name")?, key("sha256")?))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let before: BTreeSet<(String, String, String)> =
+            recorded.into_iter().filter(|(s, _, _)| world(s)).collect();
+        let now: BTreeSet<(String, String, String)> = entries
+            .iter()
+            .filter(|e| world(&e.source))
+            .map(|e| {
+                let sha = e
+                    .sha256
+                    .clone()
+                    .ok_or_else(|| format!("{}: no sha256", e.name))?;
+                Ok((e.source.clone(), e.name.clone(), sha))
+            })
+            .collect::<Result<_, String>>()?;
+        let changed: Vec<&str> = before
+            .symmetric_difference(&now)
+            .map(|(_, name, _)| name.as_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !changed.is_empty() {
+            return Err(fail(&format!(
+                "the world tables were built from other source files than the cache pins ({}); \
+                 rebuild the whole pack",
+                changed.join(", ")
+            )));
+        }
+        let part = staging(&path);
+        if part.symlink_metadata().is_ok() {
+            return Err(format!(
+                "{}: left by an earlier build; remove it",
+                part.display()
+            ));
+        }
+        Ok(Self {
+            path,
+            config,
+            tables,
+            stats: stats.clone(),
+        })
+    }
+
+    /// Writes the manifest with the rebuilt econ tables' digests (`econ`, by path), the fetched
+    /// files (`entries`), the lineage and the econ stats; the configuration, the other tables and
+    /// the other stats stay as the full build wrote them. The new text goes to a fresh
+    /// `manifest.json.part` first, never through a file already there.
+    pub fn write(
+        self,
+        entries: &[Entry],
+        econ: &BTreeMap<String, String>,
+        econ_stats: Json,
+    ) -> Result<(), String> {
+        let mut tables = self.tables;
+        tables.extend(econ.iter().map(|(t, d)| (t.clone(), d.clone())));
+        let lineage = lineage(tables.keys(), &econ_sources(entries))?;
+        let mut stats = self.stats;
+        if let Some((_, v)) = stats.iter_mut().find(|(k, _)| k == "econ") {
+            *v = econ_stats;
+        }
+        let text =
+            assemble(self.config, entries, &tables, &lineage, Json::Fields(stats))?.pretty() + "\n";
+        let part = staging(&self.path);
+        let at = |e: std::io::Error| format!("{}: {e}", part.display());
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+            .map_err(at)?;
+        let written = std::io::Write::write_all(&mut file, text.as_bytes()).map_err(at);
+        drop(file);
+        let written = written.and_then(|()| {
+            std::fs::rename(&part, &self.path).map_err(|e| format!("{}: {e}", self.path.display()))
+        });
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        written
+    }
+}
+
+/// Where a manifest is staged before it replaces `manifest`.
+fn staging(manifest: &Path) -> std::path::PathBuf {
+    let mut part = manifest.to_owned().into_os_string();
+    part.push(".part");
+    part.into()
+}
+
+fn assemble(
+    config: Json,
+    sources: &[Entry],
+    tables: &BTreeMap<String, String>,
+    lineage: &BTreeMap<String, Vec<String>>,
+    stats: Json,
+) -> Result<Json, String> {
     let year = match &config {
         Json::Fields(f) => f.iter().find(|(k, _)| k == "year").map(|(_, v)| v.clone()),
         _ => None,
@@ -326,5 +495,214 @@ mod tests {
         assert_ne!(hash(), base);
         write(r#"{"pack_format": 3, "tables": {}}"#);
         assert!(pack_hash(dir.path()).is_err());
+    }
+
+    fn pinned(source: &str) -> Entry {
+        Entry {
+            source: source.to_owned(),
+            name: format!("{source}.zip"),
+            sha256: Some(format!("{source}-sha")),
+            bytes: Some(1),
+            url: String::new(),
+            mirror: None,
+            optional: false,
+            manual: false,
+        }
+    }
+
+    /// A manifest as the full build writes it, with `entries` and the econ table's digest `econ`.
+    fn full_build(dir: &Path, entries: &[Entry], econ: &str) -> String {
+        let tables: BTreeMap<String, String> = [
+            ("cells.arrow", "01"),
+            ("econ_io.arrow", econ),
+            ("web/map.pmtiles:countries", "02"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .into();
+        let stats = Json::Fields(vec![
+            ("cells".to_owned(), Json::Int(7)),
+            ("share".to_owned(), Json::Float(0.1)),
+            ("tiny".to_owned(), Json::Float(1e-300)),
+            ("zero".to_owned(), Json::Float(-0.0)),
+            ("name".to_owned(), Json::from("Côte d'Ivoire \"x\"")),
+            (
+                "econ".to_owned(),
+                Json::object([("gateways", Json::Int(4))]),
+            ),
+            ("after".to_owned(), Json::Int(1)),
+        ]);
+        let lineage = lineage(tables.keys(), &econ_sources(entries)).unwrap();
+        let config = "year = 2000\nzeta = 1.5\nland_res = 4\n";
+        let text = manifest(config, entries, &tables, &lineage, stats)
+            .unwrap()
+            .pretty()
+            + "\n";
+        std::fs::write(dir.join("manifest.json"), &text).unwrap();
+        text
+    }
+
+    fn world() -> Vec<Entry> {
+        WORLD_SOURCES.iter().map(|s| pinned(s)).collect()
+    }
+
+    #[test]
+    fn an_unchanged_econ_rebuild_writes_the_manifest_back_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let before = full_build(dir.path(), &world(), "aa");
+        let econ = [("econ_io.arrow".to_owned(), "aa".to_owned())].into();
+        let stats = Json::object([("gateways", Json::Int(4))]);
+        EconRefresh::read(dir.path(), &world())
+            .unwrap()
+            .write(&world(), &econ, stats)
+            .unwrap();
+        let after = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(after, before);
+        assert!(!dir.path().join("manifest.json.part").exists());
+    }
+
+    #[test]
+    fn an_econ_rebuild_takes_its_tables_sources_lineage_and_stats() {
+        let dir = tempfile::tempdir().unwrap();
+        full_build(dir.path(), &world(), "aa");
+        let hash = pack_hash(dir.path()).unwrap();
+        let mut entries = world();
+        entries.push(pinned("wpp"));
+        let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
+        let stats = Json::object([("gateways", Json::Int(5))]);
+        EconRefresh::read(dir.path(), &entries)
+            .unwrap()
+            .write(&entries, &econ, stats)
+            .unwrap();
+        let rebuilt = tempfile::tempdir().unwrap();
+        let want = full_build(rebuilt.path(), &entries, "bb")
+            .replace("\"gateways\": 4", "\"gateways\": 5");
+        let got = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(
+            got, want,
+            "as a full build with the new econ tables writes it"
+        );
+        assert_ne!(pack_hash(dir.path()).unwrap(), hash);
+        let lineage = crate::sources::lineage_sources(dir.path()).unwrap();
+        assert!(lineage.contains("wpp"));
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_pack_of_another_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = full_build(dir.path(), &world(), "aa");
+        let other = text.replacen("\"pack_format\": 3", "\"pack_format\": 2", 1);
+        assert_ne!(other, text);
+        std::fs::write(dir.path().join("manifest.json"), &other).unwrap();
+        let err = EconRefresh::read(dir.path(), &world()).err().unwrap();
+        assert!(err.contains("rebuild the whole pack"), "{err}");
+        let kept = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(kept, other);
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_pack_whose_world_sources_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        full_build(dir.path(), &world(), "aa");
+        let mut entries = world();
+        entries[1].sha256 = Some("new-sha".to_owned());
+        let err = EconRefresh::read(dir.path(), &entries).err().unwrap();
+        assert!(
+            err.contains("other source files than the cache pins"),
+            "{err}"
+        );
+        assert!(err.contains(&entries[1].name), "{err}");
+        let mut entries = world();
+        entries.push(Entry {
+            name: "geoboundaries/X-ADM1.geojson".to_owned(),
+            ..pinned("geoboundaries")
+        });
+        let err = EconRefresh::read(dir.path(), &entries).err().unwrap();
+        assert!(err.contains("geoboundaries/X-ADM1.geojson"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_manifest_is_never_written_through_a_file_at_its_staging_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let before = full_build(dir.path(), &world(), "aa");
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("victim");
+        std::fs::write(&target, "kept").unwrap();
+        let refresh = EconRefresh::read(dir.path(), &world()).unwrap();
+        std::os::unix::fs::symlink(&target, dir.path().join("manifest.json.part")).unwrap();
+        let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
+        let err = refresh.write(&world(), &econ, Json::Null).unwrap_err();
+        assert!(err.contains("manifest.json.part"), "{err}");
+        assert!(
+            dir.path()
+                .join("manifest.json.part")
+                .symlink_metadata()
+                .is_ok()
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "kept");
+        let kept = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
+        assert_eq!(kept, before);
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_staged_manifest_left_by_an_earlier_build() {
+        let dir = tempfile::tempdir().unwrap();
+        full_build(dir.path(), &world(), "aa");
+        let part = dir.path().join("manifest.json.part");
+        std::fs::write(&part, "half").unwrap();
+        let err = EconRefresh::read(dir.path(), &world()).err().unwrap();
+        assert!(err.contains("manifest.json.part"), "{err}");
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), "half");
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_manifest_without_a_config_year() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = full_build(dir.path(), &world(), "aa");
+        let other = text.replacen("\"year\": 2000,\n    \"zeta\"", "\"zeta\"", 1);
+        assert_ne!(other, text);
+        std::fs::write(dir.path().join("manifest.json"), &other).unwrap();
+        let err = EconRefresh::read(dir.path(), &world()).err().unwrap();
+        assert!(err.contains("config: no year"), "{err}");
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_source_record_without_a_name_or_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = full_build(dir.path(), &world(), "aa");
+        for (from, to, key) in [
+            ("\"name\": \"etopo-2022.zip\"", "\"name\": 1", "name"),
+            (
+                "\"sha256\": \"etopo-2022-sha\"",
+                "\"digest\": \"x\"",
+                "sha256",
+            ),
+            (
+                "\"source\": \"etopo-2022\"",
+                "\"from\": \"etopo-2022\"",
+                "source",
+            ),
+        ] {
+            let other = text.replacen(from, to, 1);
+            assert_ne!(other, text, "{from}");
+            std::fs::write(dir.path().join("manifest.json"), &other).unwrap();
+            let err = EconRefresh::read(dir.path(), &world()).err().unwrap();
+            assert!(err.contains(&format!("no {key}")), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_failed_manifest_rename_removes_its_staging_file() {
+        let dir = tempfile::tempdir().unwrap();
+        full_build(dir.path(), &world(), "aa");
+        let refresh = EconRefresh::read(dir.path(), &world()).unwrap();
+        let manifest = dir.path().join("manifest.json");
+        std::fs::remove_file(&manifest).unwrap();
+        std::fs::create_dir(&manifest).unwrap();
+        std::fs::write(manifest.join("kept"), "x").unwrap();
+        let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
+        let err = refresh.write(&world(), &econ, Json::Null).unwrap_err();
+        assert!(err.contains("manifest.json"), "{err}");
+        assert!(!dir.path().join("manifest.json.part").exists());
     }
 }

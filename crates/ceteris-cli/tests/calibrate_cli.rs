@@ -111,6 +111,37 @@ fn calibrate_needs_one_input() {
             ],
             "--out is the pack",
         ),
+        // RFC 0490 D1: the flag replaces the nu of a fit file, so it needs one, and a border
+        // fit and a distance cost to refit under
+        (
+            vec!["calibrate", "--pack", path(&fixture), "--refit-border"],
+            "--refit-border needs --epsilon-from",
+        ),
+        (
+            vec![
+                "calibrate",
+                "--pack",
+                path(&fixture),
+                "--epsilon-from",
+                path(&never),
+                "--refit-border",
+                "--no-epsilon-fit",
+            ],
+            "--refit-border needs --epsilon-from",
+        ),
+        (
+            vec![
+                "calibrate",
+                "--inputs",
+                path(&fixture),
+                "--out",
+                path(&never),
+                "--epsilon-from",
+                path(&never),
+                "--refit-border",
+            ],
+            "--refit-border needs --pack",
+        ),
     ] {
         let run = ceteris(&args);
         assert!(!run.status.success(), "{args:?}");

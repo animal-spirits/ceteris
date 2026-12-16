@@ -94,6 +94,74 @@ impl Json {
     }
 }
 
+/// Reads JSON with each object's keys in the order the text gives them (`Fields`), so that a file
+/// `pretty` wrote is written back unchanged.
+pub fn parse_ordered(text: &str) -> Result<Json, String> {
+    serde_json::from_str::<Ordered>(text)
+        .map(|o| o.0)
+        .map_err(|e| e.to_string())
+}
+
+struct Ordered(Json);
+
+impl<'de> serde::Deserialize<'de> for Ordered {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(Visit).map(Ordered)
+    }
+}
+
+struct Visit;
+
+impl<'de> serde::de::Visitor<'de> for Visit {
+    type Value = Json;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_unit<E>(self) -> Result<Json, E> {
+        Ok(Json::Null)
+    }
+
+    fn visit_bool<E>(self, b: bool) -> Result<Json, E> {
+        Ok(Json::Bool(b))
+    }
+
+    fn visit_i64<E>(self, i: i64) -> Result<Json, E> {
+        Ok(Json::Int(i))
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, u: u64) -> Result<Json, E> {
+        i64::try_from(u)
+            .map(Json::Int)
+            .map_err(|_| E::custom(format!("{u} does not fit i64")))
+    }
+
+    fn visit_f64<E>(self, x: f64) -> Result<Json, E> {
+        Ok(Json::Float(x))
+    }
+
+    fn visit_str<E>(self, s: &str) -> Result<Json, E> {
+        Ok(Json::Str(s.to_owned()))
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Json, A::Error> {
+        let mut items = Vec::new();
+        while let Some(Ordered(v)) = seq.next_element()? {
+            items.push(v);
+        }
+        Ok(Json::List(items))
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Json, A::Error> {
+        let mut fields = Vec::new();
+        while let Some((k, Ordered(v))) = map.next_entry::<String, Ordered>()? {
+            fields.push((k, v));
+        }
+        Ok(Json::Fields(fields))
+    }
+}
+
 fn write_str(s: &str, ascii: bool, out: &mut String) {
     out.push('"');
     for c in s.chars() {
@@ -205,6 +273,19 @@ impl<T: Into<Json>> From<BTreeSet<T>> for Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parsed_object_keeps_its_key_order_and_numbers_their_kind() {
+        let text = "{\n  \"z\": 1,\n  \"a\": [\n    2.0,\n    -0.0,\n    1e+300,\n    \
+                    \"\\u00e9\"\n  ],\n  \"m\": {}\n}";
+        let json = parse_ordered(text).unwrap();
+        assert_eq!(json.pretty(), text);
+        let Json::Fields(fields) = &json else {
+            panic!("{json:?}")
+        };
+        assert_eq!(fields[0], ("z".to_owned(), Json::Int(1)));
+        assert!(parse_ordered("18446744073709551615").is_err());
+    }
 
     #[test]
     fn writes_python_canonical_json() {

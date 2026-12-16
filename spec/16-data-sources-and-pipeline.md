@@ -34,6 +34,10 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | ERA5 reanalysis | Weather 2000-2024 | Replay history (ADR 0241) | Copernicus licence (attribution) | Fetch, bundle aggregates |
 | FaIR | Climate emulator (software) | Climate module | Apache 2.0 | Dependency |
 | Human Mortality Database (life tables by sex, population on 1 January, births) | Observed demography of about 40 countries | Validation only, held out of calibration (RFC 0425, ADRs 0559 to 0561) | CC BY 4.0 for constructed series; input data never read | User fetches; never bundled, a release carries derived checks only |
+| WHO Global TB Programme estimates (data.who.int) | TB incidence, mortality, treatment coverage, 2000 | Endemic disease (ADR 0744) | CC BY 4.0 | Bundle |
+| UNAIDS estimates (AIDSinfo) | HIV prevalence and treatment coverage | Endemic disease, research packs only (ADR 0743) | Non-commercial; written permission for other use | User fetches; never bundled |
+| World Bank Comparable Returns to Education | Returns to schooling by level, surveys 1970 to 2014 | 2000 skill premium (ADR 0521) | CC BY 4.0 (Data Catalog dataset 0059847, read 2026-12-14) | Bundle (ADR 0745) |
+| WDI pump prices (EP.PMP.SGAS.CD, EP.PMP.DESL.CD), from GIZ International Fuel Prices | Retail gasoline and diesel prices, survey years to 2016 | 2000 fuel excise or subsidy (ADR 0278) | CC BY 4.0 in the series metadata (read 2026-12-14); GIZ itself non-commercial | Bundle from the WDI Database Archives, source 57; GIZ fetch (ADR 0746) |
 | Disaster databases (e.g. EM-DAT) | Disaster events | Validation only | Restricted | User fetches; never bundled |
 
 ### 16.1 Pipeline

@@ -376,6 +376,31 @@ sha256 = "66b84489fd7875b62de9b40d960b803b8c8439367c98deab89c2f770970925b9"
 bytes = 16980593
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_TotalPopulationBySex.csv.gz"
 
+# Abridged life tables by sex: the mortality standard and the national tables of 2000 (RFC 0483,
+# ADR 0718). Pinned from `ceteris pack fetch --record` on the owner host, 2026-12-13.
+[[file]]
+source = "un-wpp"
+name = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
+sha256 = "3d6e82f23023b5f20e1c190752758f637599974fdcac02d38b94c80c4081f982"
+bytes = 144479958
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
+
+[[file]]
+source = "un-wpp"
+name = "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
+sha256 = "a04d7d1486a5eb2832cc812d599448f0a71e8ac9e1e7e6fa4066673d6a2487cd"
+bytes = 29948947
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
+
+# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719). Pinned from
+# `ceteris pack fetch --record` on the owner host, 2026-12-14.
+[[file]]
+source = "un-wpp"
+name = "WPP2024_Demographic_Indicators_Medium.csv.gz"
+sha256 = "286ac36bb1415e2e1ade03acfef0a29f0e4c087e2f78e38c48f50c5df89082bc"
+bytes = 16557272
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Demographic_Indicators_Medium.csv.gz"
+
 # GDP per person where WDI has none: Cook Islands from ADB, North Korea from the Maddison Project (2011 international dollars).
 [[file]]
 source = "adb-kidb"
@@ -4805,6 +4830,22 @@ name = "oecd_stes_revisions_2000q1.csv"
 sha256 = "90bb752f37e8be9c35dbbebf56a631836fc96f22edcdf1a04591aec82306528e"
 bytes = 148024287
 url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES_REVISIONS@DF_STES_REVISIONS,4.0/?startPeriod=2000-Q1&endPeriod=2000-Q1&format=csvfilewithlabels"
+
+# UN Demographic Yearbook table 50, households by age and sex of reference person and by size of
+# household, for the headship table (RFC 0492, ADR 0741, #949). A SCRAPE, not UNdata's own export:
+# the official download handler (Handlers/DownloadHandler.ashx) now answers with the UN Data Commons
+# web app, so the file is read page by page from the record view (Data.aspx, `&v=N`, 1,618 pages of
+# 50 rows) by `python3 scripts/scrape_undata_dyb50.py data/cache/UNdata_DYB_table50_households.csv`,
+# which checks the row count against the total the site reports (80,881) and writes the official
+# download's column names; scraped 2026-12-14. A re-scrape gives a different file once UNdata
+# revises the table: the pin then fails and the new file is reviewed before it is pinned.
+[[file]]
+source = "un-dyb"
+name = "UNdata_DYB_table50_households.csv"
+sha256 = "53310e68da4a3057cb0b07b19e74120ae7c2cf266adeae894151edec0ab823e8"
+bytes = 11586037
+manual = true
+url = "https://data.un.org/Data.aspx?d=POP&f=tableCode%3a50"
 
 [[file]]
 source = "wb-gem"

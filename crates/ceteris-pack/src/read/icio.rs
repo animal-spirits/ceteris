@@ -501,10 +501,23 @@ impl HomeUse {
     }
 }
 
+/// Buyer economy to origin economy to the buyer's use of each good from that origin (million
+/// USD), as [`home_use`] counts use; an origin the buyer uses nothing from still has a row.
+pub type OriginUse = BTreeMap<String, BTreeMap<String, [f64; N_GOODS]>>;
+
 /// Economy code to its use of each good by origin (ADR 0092's home shares): the buyer is the
 /// economy of the column, the origin that of the row; DPABR (purchases abroad by residents) is
 /// left out, as in [`aggregate`].
 pub fn home_use(path: &Path, year: i64) -> Result<BTreeMap<String, HomeUse>, String> {
+    Ok(use_by_origin(path, year)?.0)
+}
+
+/// [`home_use`] and, read in the same pass, each economy's use by origin economy (RFC 0490 D2,
+/// ADR 0737). A buyer's use from itself is its `HomeUse::home`, added in the same order.
+pub fn use_by_origin(
+    path: &Path,
+    year: i64,
+) -> Result<(BTreeMap<String, HomeUse>, OriginUse), String> {
     let table = open_table(path, year)?;
     let (mut rows, mut seller, mut good) = (Vec::new(), Vec::new(), Vec::new());
     for (i, label) in table.labels.iter().enumerate() {
@@ -517,7 +530,15 @@ pub fn home_use(path: &Path, year: i64) -> Result<BTreeMap<String, HomeUse>, Str
             )?);
         }
     }
+    // the origins in code order, and each row's origin among them
+    let mut index: BTreeMap<&str, usize> = seller.iter().map(|s| (*s, 0)).collect();
+    for (k, o) in index.values_mut().enumerate() {
+        *o = k;
+    }
+    let origins: Vec<&str> = index.keys().copied().collect();
+    let origin: Vec<usize> = seller.iter().map(|s| index[s]).collect();
     let mut out: BTreeMap<String, HomeUse> = BTreeMap::new();
+    let mut by_origin: BTreeMap<String, Vec<[f64; N_GOODS]>> = BTreeMap::new();
     for (name, x) in table.names.iter().zip(&table.columns) {
         let (buyer, tail) = split_once(name);
         let tail = tail.ok_or_else(|| format!("column {name} has no industry"))?;
@@ -531,14 +552,25 @@ pub fn home_use(path: &Path, year: i64) -> Result<BTreeMap<String, HomeUse>, Str
             home: [0.0; N_GOODS],
             total: [0.0; N_GOODS],
         });
-        for ((&i, s), &g) in rows.iter().zip(&seller).zip(&good) {
+        let from = by_origin
+            .entry(buyer.to_owned())
+            .or_insert_with(|| vec![[0.0; N_GOODS]; origins.len()]);
+        for (((&i, s), &g), &o) in rows.iter().zip(&seller).zip(&good).zip(&origin) {
             u.total[g] += x[i];
             if *s == buyer {
                 u.home[g] += x[i];
             }
+            from[o][g] += x[i];
         }
     }
-    Ok(out)
+    let by_origin = by_origin
+        .into_iter()
+        .map(|(buyer, from)| {
+            let from = origins.iter().map(|o| (*o).to_owned()).zip(from).collect();
+            (buyer, from)
+        })
+        .collect();
+    Ok((out, by_origin))
 }
 
 /// Value of the year nearest 2000 within `INCOME_YEARS` (the earlier year on a tie).

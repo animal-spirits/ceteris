@@ -334,8 +334,8 @@ GE reference is unchanged. Every tick the clip binds on the gap terms at a cell 
 
 **Money-anchored rule (ADR 0338; built as `TradeParams::anchor`, off by default).** P5 Branch E1 replaces the aggregate
 term of ADR 0090 with a money anchor and a good-level term. With l_o = 2 (D_o + b_o - Q_o) / (D_o + b_o + Q_o), 0 where both are 0 (ADR 0340: bounded in [-2, 2] at zero output, first order equal to (D - Q) / Q at the steady state, no Q floor),
-lbar_g the mean of l_o over the active origins of good g weighted by p_o (Q_o + D_o) / 2, lbar the
-same over all markets (one `fixed_sum` reduction per good per tick), I the world price index
+lbar_g the mean of l_o over the active origins of good g weighted by e_o p_o (Q_o + D_o) / 2, e_o
+the rate of o's currency (1 without the currency layer; #1363), lbar the same over all markets (one `fixed_sum` reduction per good per tick), I the world price index
 above and M the money issued by the mint:
 
 ```
@@ -366,6 +366,20 @@ pi^e_og, 0 at the start of a run and at a steady state, updated after its own T4
 pi^e_og <- pi^e_og + g_s ( dlnp_og - pi^e_og )        (P146; dlnp_og the step of the cell, pi^e included)
 ```
 
+Under the money-anchored rule dlnp_og is that rule's whole clipped step, the good-level and
+nominal terms included (RFC 0495; `Markets::reprice_anchored`,
+`anchored_storage_expectation_follows_the_whole_step`), as the stock-flow rule's is its whole
+step. A storer's return is its own price change against the carrying cost k, which holds a
+nominal rate (Frankel and Hardouvelis 1983; Deaton and Laroque 1996), and the relative term
+alone is zero at every origin when a shock is common to the good. On the fixture with good 0's
+psi raised, default mode, the anchored limits bind from psi 80 and the calibration stops from
+90 (unlimited to 70; 10.42 approved); an expectation on the relative term alone moves these to
+90 and 100, and no rule tried holds 120, where the block is outside at kappa_m 0 (1.0096) and
+with kappa_b 0 as well (1.0113), and at 1.0018 with g_s 0
+(`psi_120_stops_the_fixture_and_names_the_mode`;
+`docs/research/storage-expectation-under-the-anchored-rule-2026-12-14.md`). At psi 10.42 and 40 every rule reads
+0.9940, the expectation's root 1 - g_s.
+
 At T3, before clearing, the stock S carried into the tick loses delta_g S (P56, destroyed in the
 ledger and tallied as spoilage), and the merchants place a storage order against this tick's
 buyer orders D = D_int + D_hh, a partial adjustment toward a target stock (ADR 0280, amending
@@ -381,7 +395,7 @@ S\* is the stock at which ADR 0091's expected net return of holding, pi^e + (k +
 1) with z = S / (s_g D) the cover and (k + delta) z^-zeta the convenience yield, is zero to first
 order in pi^e (Working 1949); at pi^e = 0 it is P02 cover s_g D. lambda_g is the monthly
 stock-persistence rate 1 - rho of Gorton, Hayashi and Rouwenhorst (2013) from which P144 psi is
-derived (DESIGN 17), 0.144, 0.15, 0.05 and 0.067 for goods 0, 1, 2 and 5 at the approved values:
+derived (DESIGN 17), 0.075 (ADR 0732), 0.15, 0.05 and 0.067 for goods 0, 1, 2 and 5 at the approved values, one value per good in every block (ADR 0733):
 no new parameter (`TradeParams::storage_target`, `storage_adjustment`). The order is linear in S
 and D, so its response to buyers' orders is lambda s_g (1 + pi^e / c) everywhere, where ADR
 0091's first rule, delta S + psi D x, had psi (x + c z^-zeta), unbounded as cover falls (ADR 0280
@@ -560,9 +574,9 @@ with A = rho E (1 + psi c) + eta eps, B = 1 - eta, C = rho (delta s - psi c). Wi
 the pi row decouples (its root 1 - g_s) and the rest is the 3 x 3 above at kappa2 = 0. The stock
 is now targeted: the storage order works as an inventory term of gain kappa rho (psi c - delta s),
 so the unit root of the kappa2 = 0 edge leaves (for goods 0, 1, 2, 5 at the P144 to P146 values,
-kappa rho psi c is 0.021, 0.0075, 0.005 and 0.0067 at kappa 0.05). The momentum loop through pi
+kappa rho psi c is 0.011, 0.0075, 0.005 and 0.0067 at kappa 0.05). The momentum loop through pi
 has gain 1 - g_s + g_s kappa rho psi, near 1 where kappa psi is near 1 (agriculture at the
-default kappa1: kappa psi = 1.0). Stability is the Schur-Cohn test on the characteristic
+default kappa1: kappa psi = 0.52). Stability is the Schur-Cohn test on the characteristic
 polynomial of M (`ceteris_calibrate::stability::storage_stable`; for a quartic, the Jury
 conditions of the 3 x 3 in general form), and `stability_with_storage_matches_simulation`
 (calibrate `tests/storage_loop.rs`, on `storage_matrix` itself) checks it against the toy market of agriculture run through
@@ -579,23 +593,23 @@ kept by `storage_table_of_the_fixture`:
 
 | Good | theta_g | s_g | kappa1 limit with storage | psi limit, fixture eps |
 |---|---|---|---|---|
-| 0 Agriculture | 7.68 | 3 | 0.168 / 0.151 | 49.75 |
+| 0 Agriculture | 7.68 | 3 | 0.191 / 0.168 | 49.75 |
 | 1 Crude oil, gas and refined fuels | 16.91 | 1 | 0.103 / 0.096 | 2.50 |
-| 2 Coal and other mining | 16.91 | 2 | 0.102 / 0.095 | 25.60 |
+| 2 Coal and other mining | 9.27 | 2 | 0.177 / 0.157 | 25.60 |
 | 5 Chemicals and metals | 2.91 | 2 | 0.424 / 0.295 | 28.70 |
 
 The default kappa1 0.05 is at most 0.52 of every limit. det(I - M) = c eta g_s kappa psi (E + eps)
 / s is positive for positive parameters, so no real root crosses +1: the storage loop leaves the
 region through a slow complex pair, the stock-price cycle that the momentum drives (loop gain
-kappa rho psi, 0.99 for agriculture at kappa1 0.05). g_s scales that loop and leaves the stock's
+kappa rho psi, 0.52 for agriculture at kappa1 0.05). g_s scales that loop and leaves the stock's
 pull psi c alone. At the earlier g_s 0.08 agriculture's limit was 0.054 / 0.170, and over the
 pack's eps range (0.09 to 30.4) agriculture at E near 0.6 and low eps was outside (radius 1.003).
-At g_s 0.006, over the pack's eps range, the limits are 0.121 / 0.0505 for agriculture, 0.083 /
+At g_s 0.006, over the pack's eps range, the limits are 0.121 / 0.0505 for agriculture (at the earlier psi 20), 0.083 /
 0.0425 and 0.082 / 0.041 for goods 1 and 2 and 0.212 / 0.0595 for good 5; every frictionless
 limit there comes from eps 30.4 at J above 36, the -1 side that the Per-market gain caps. With the
 cap applied, over E down to 0.3 (the island's effective E, below) and the pack's eps, psi's limit
 is 43.5, 2.1, 22.35 and 26.5 for goods 0, 1, 2, 5 (14.75 for agriculture at g_s 0.08), so the
-approved psi sit at 46%, 48%, 16% and 22% of it, each within the share m = P03d
+approved psi sit at 24% (ADR 0732; 46% at the earlier 20), 48%, 16% and 22% of it, each within the share m = P03d
 (`psi_limits_of_the_approved_storage_values`). Agriculture's limit binds in the default mode at
 E 0.3 and eps 30.4, where J is 5.9 and the market runs at kappa1 0.05 uncapped: a complex pair
 at about 40 degrees crosses the unit circle (`psi_limit_is_the_first_failing_grid_value`).
@@ -820,7 +834,9 @@ sum_k (1 - s_L) a_VA V_k):
   times the relative change of its buyers' orders D, which its sales follow. Its stock sigma_i =
   dS / S\* and its expectation pi^e_og are states, as in the Storage loop: the storage order adds
   rho ((delta s - psi c) sigma + psi pi) to the gap, the stock takes output less sales (S\* = s D,
-  Q = D / rho) and loses delta of itself, and the expectation moves by g_s toward the step. With
+  Q = D / rho) and loses delta of itself, and the expectation moves by g_s toward the step (under
+  the money-anchored rule that rule's whole step, RFC 0495;
+  `anchored_block_expectation_follows_the_whole_step`). With
   storage off (r_i = 1, no stored cell) the map is the one without storage, bit for bit. (The
   B7 merge's map took revenue as R_i (x + q + e), which overstates a stored cell's sales by
   r_i, and left the two states out; B7 review I1 and I2.)
@@ -975,7 +991,9 @@ than at P177. The calibration stores K^m_cell per cell, default mode and frictio
 `block::nominal_limits`, `MarketElasticity::nominal_gain`); a run off the calibration's
 parameters measures it (`Limit::Nominal`, ADR 0596). Where the scan did not hold a block's scale
 and the map is unstable there, the scale 1 included, the anchored limits are an error naming the
-block and its radius, as a block with no stable scale is (ADR 0591). On the calibrated fixture
+block and its radius, as a block with no stable scale is (ADR 0591); for a block with no stable
+kappa_m the error adds its radius at kappa_m 0, with the storage expectation's gain 0 and with
+kappa_b 0 (#1375). On the calibrated fixture
 three of four blocks are stable at P177 with their edges at 0.231 to 0.333, so kappa_m runs at
 0.116 (0.117 frictionless); in the factor-shares test world the three blocks are unstable at P177
 at any a_o below 1.35 times its J2-capped value and run at kappa_m 0.076, radius 0.991
@@ -1115,7 +1133,7 @@ collapse ADR 0090 places beyond P2's range.
 | P03d | Share m of each market's J2 limit that its gain may use, and of each coupled block's stability limit (ADRs 0263, 0267) | 0 to 1, start 0.5: kappa1_cell = min(kappa1, 2 m / J_cell, m L_cell), L_cell the block's limit gain | Free |
 | P157 | Block stability tolerance (`block::TOLERANCE`, ADR 0267): a block is stable while its measured radius is at most 1 + this | 2e-3 (not tuned) | Free (numerical) |
 | P56 | Storage loss delta_g and money cost k_g per month, goods 0, 1, 2, 5 (ADR 0091), `TradeParams::storage_loss`, `storage_cost` | delta 0 by default (storage off, owner ruling 2026-10-31); approved (`with_storage`) 0.003, 0.0005, 0.001, 0; k 0.009, 0.011, 0.007, 0.0067 (interest 0.0047 included; DESIGN 17, P56) | Literature (weak) |
-| P144 | Speculation intensity psi_g, months, `TradeParams::speculation` | 0 by default (storage off); approved (`with_storage`) 20, 1.0, 3.571, 5.714; derived from a stock-persistence target, psi = lambda s / (zeta (k + delta)), except good 5: 5.714 is the source sheet's 40 (at zeta 0.5) rescaled to zeta 3.5, 40 x 0.5 / 3.5, where the formula at zeta 3.5 gives 5.54 (owner-approved as rescaled; DESIGN 17). The storage order adjusts at lambda = psi zeta (k + delta) / s, 0.144, 0.15, 0.05, 0.067 a month (ADR 0280): derived from psi, no new parameter | Free |
+| P144 | Speculation intensity psi_g, months, `TradeParams::speculation` | 0 by default (storage off); approved (`with_storage`) 10.42, 1.0, 3.571, 5.714 (good 0 by RFC 0485, ADR 0732); derived from a stock-persistence target, psi = lambda s / (zeta (k + delta)), except good 5: 5.714 is the source sheet's 40 (at zeta 0.5) rescaled to zeta 3.5, 40 x 0.5 / 3.5, where the formula at zeta 3.5 gives 5.54 (owner-approved as rescaled; DESIGN 17). The storage order adjusts at lambda = psi zeta (k + delta) / s, 0.075, 0.15, 0.05, 0.067 a month (ADR 0280; good 0 0.144 at the earlier psi 20): derived from psi, no new parameter | Free |
 | P145 | Convenience-yield elasticity zeta_g, `TradeParams::convenience` | 1.8, 13, 3.5, 3.5 (DESIGN 17) | Free |
 | P146 | Gain g_s of the per-market expectation pi^e_og, `TradeParams::storage_gain` | 0.006 per month (0.004 to 0.65; DESIGN 17) | Free |
 | P04 | Mode costs | geo SPEC (direct PPML estimate recorded as a diagnostic, ADR 0022: not identified) | Literature + calibrated |
@@ -1231,6 +1249,14 @@ parameters (`calibrated_start_rejects_other_storage_parameters`,
   with storage (`stage5_state_is_stationary_under_the_stock_rules`, calibrate) and the storage
   loop against the toy market (`stability_with_storage_matches_simulation`). The two last claims
   replace "stocks hit zero only on the cut side" (ADR 0091 Tests, amended 2026-10-31).
+- The storage expectation under the money-anchored rule (RFC 0495): two origins of agriculture
+  with the same shortfall take the same step from the good-level and nominal terms alone and
+  their expectation moves by g_s times it (`anchored_storage_expectation_follows_the_whole_step`,
+  `market.rs`); on the fixture with storage on the anchored block map's expectation row is
+  (1 - g_s) pi + g_s (x_t+1 - x_t) at every stored cell
+  (`anchored_block_expectation_follows_the_whole_step`, calibrate); with good 0's psi at 120 the
+  calibration stops and the error gives the block's radius at kappa_m 0, with g_s 0 and with
+  kappa_b 0 (`psi_120_stops_the_fixture_and_names_the_mode`, calibrate).
 - Rational-expectations storage (RFC 0419, ADRs 0540 and 0542), `re_storage`: the Gauss-Hermite
   rule integrates the normal moments (`hermite_integrates_the_normal_moments`); price falls and
   carry-out rises with availability at a slope in [0, 1) (`policy_is_monotone_with_slope_below_one`);

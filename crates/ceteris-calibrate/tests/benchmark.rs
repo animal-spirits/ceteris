@@ -34,6 +34,8 @@ const TRADED: [bool; N_GOODS] = {
 
 /// Ticks of every pack run, as the 28 October benchmark.
 const TICKS: u32 = 1_200;
+/// Ticks the border x10 row of RFC 0350 asks a run to survive, its base run to the same tick.
+const X10_TICKS: u32 = 1_500;
 
 /// The EU's 27 members after Brexit.
 const EU27: [&str; 27] = [
@@ -832,13 +834,12 @@ fn base(pack: &Path) -> &'static Outcome {
 }
 
 fn run(pack: &Path, file: &str) -> Result<Outcome, String> {
+    benchmark::run(pack, &shocks(pack, file)?, TICKS, anchor())
+}
+
+fn shocks(pack: &Path, file: &str) -> Result<Vec<Shock>, String> {
     let text = std::fs::read_to_string(data(file)).unwrap();
-    benchmark::run(
-        pack,
-        &shock::parse(&text, codes(pack), benchmark::n_goods(pack)?)?,
-        TICKS,
-        anchor(),
-    )
+    shock::parse(&text, codes(pack), benchmark::n_goods(pack)?)
 }
 
 /// The `kind` Brexit case ("soft" or "hard") as (baseline, shocked): Dhingra et al.'s welfare is
@@ -1192,25 +1193,59 @@ fn benchmark_cases_are_reported() {
     );
 }
 
-/// ADR 0207's convergence under border costs x10 on the pack, printed for the record (RFC 0090:
-/// reported, not scored). Its own test so the other cases do not wait on it; the CI pack job
-/// skips it (#1009).
+/// RFC 0350's border x10 row on the pack, printed for the record (RFC 0090: reported, not
+/// scored): the ticks survived of 1,500, the largest world price index over its tick-0 value
+/// (ADR 0765), and the ACR-IO row's statistic against the base at the same tick (ADR 0766),
+/// with that base's own stationarity verdict. Its own test so the other cases do not wait on
+/// it; the CI pack job skips it (#1009).
 #[test]
 #[ignore = "report only; minutes on the pack in release"]
 fn border_x10_is_reported() {
     let Some(pack) = pack() else { return };
     // the run may stop on a panic in the model rather than an invariant violation
-    let x10 = std::panic::catch_unwind(|| run(&pack, "border-10.shocks"));
-    match x10 {
-        Err(_) => eprintln!("border x10: the run panicked (above)"),
-        Ok(Ok(o)) => eprintln!(
-            "border x10: {} ticks, max |dlnp| over the last {} {:e}",
-            o.ticks,
-            benchmark::LAST,
-            o.max_dlnp_last
-        ),
-        Ok(Err(e)) => eprintln!("border x10: {e}"),
-    }
+    let x10 = std::panic::catch_unwind(|| {
+        benchmark::run_indexed(
+            &pack,
+            &shocks(&pack, "border-10.shocks")?,
+            X10_TICKS,
+            anchor(),
+        )
+    });
+    let (o, index) = match x10 {
+        Err(_) => return eprintln!("border x10: the run panicked (above)"),
+        Ok(Err(e)) => return eprintln!("border x10: {e}"),
+        Ok(Ok(run)) => run,
+    };
+    // the welfare moment is scored on its own base, checked as the 1,200-tick base is; full
+    // precision so a band edge is read as the run gave it
+    let head = format!(
+        "border x10: {} ticks, max |dlnp| over the last {} {:e}, index max {index:e}",
+        o.ticks,
+        benchmark::LAST,
+        o.max_dlnp_last
+    );
+    let base = match benchmark::run(&pack, &[], X10_TICKS, anchor()) {
+        Ok(base) => base,
+        Err(e) => return eprintln!("{head}; base run: {e}"),
+    };
+    eprintln!(
+        "base scorable x10: {:?}",
+        benchmark::base_scorable(base.max_dlnp_last)
+    );
+    let (_, _, icio) = openness_groups(&pack);
+    let world = benchmark::world(&pack, &[], anchor()).unwrap();
+    let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
+    let pairs = graded(
+        &icio,
+        &benchmark::welfare_province(&base, &o),
+        &benchmark::acr_io_province(&base, &o, &theta, &world.inputs().countries.io),
+    );
+    let (wrong, [p10, median, p90], _) = acr_stats(&pairs);
+    eprintln!(
+        "{head}, welfare / ACR median {median:e} ({} countries, {wrong} of the wrong sign, p10 \
+         {p10:.3}, p90 {p90:.3})",
+        pairs.len()
+    );
 }
 
 /// Two countries, two traded goods; country 0 exports both to country 1 at a base unit value of
@@ -1575,4 +1610,39 @@ fn x10_overflow_diagnosis() {
         }
     }
     eprintln!("x10 completed {TICKS} ticks without a panic");
+}
+
+/// ADR 0765: the indexed run is the plain run, the outcome bit for bit, with the largest world
+/// price index over its tick-0 value across every tick beside it.
+#[test]
+fn an_indexed_run_reads_the_world_index_at_every_tick() {
+    const TICKS: u32 = 60;
+    let sim = || {
+        let world = EconWorld::new(
+            Arc::new(small_world()),
+            EconParams::frictionless(),
+            TradeParams::default(),
+        );
+        Sim::new(world, schedule(), SEED)
+    };
+    let mut plain = sim();
+    let i0 = plain.world().world_price_index();
+    let mut want = 1.0_f64;
+    let mut before = vec![];
+    for t in 1..=TICKS {
+        if t == TICKS - benchmark::LAST + 1 {
+            before = plain.world().markets.price.clone();
+        }
+        plain.run_until(t).unwrap();
+        want = want.max(plain.world().world_price_index() / i0);
+    }
+    let w = plain.world();
+    let want_o = benchmark::outcome(w, benchmark::max_dlnp(w, &before), plain.tick());
+    let (o, index) = benchmark::run_sim(&mut sim(), TICKS).unwrap();
+    assert_eq!(index.to_bits(), want.to_bits());
+    assert!(index >= 1.0);
+    assert_eq!(o.ticks, TICKS);
+    assert_eq!(o.max_dlnp_last.to_bits(), want_o.max_dlnp_last.to_bits());
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&o.income), bits(&want_o.income));
 }

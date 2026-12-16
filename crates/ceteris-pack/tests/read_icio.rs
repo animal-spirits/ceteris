@@ -12,7 +12,7 @@ use ceteris_pack::econ::goods::TRADED;
 use ceteris_pack::numeric::repr_f64;
 use ceteris_pack::read::icio::{
     CRITICAL_QUANTILE, CountryIo, IMPORTANT_QUANTILE, N_GOODS, aggregate, bilateral,
-    critical_thresholds, exports, home_use, income_by_year, rating,
+    critical_thresholds, exports, home_use, income_by_year, rating, use_by_origin,
 };
 use common::{Uniform, approx, cached, write_zip};
 
@@ -315,6 +315,30 @@ fn home_shares_follow_the_icio_aggregation() {
         assert!(u.share(0) > 0.0 && u.share(0) < 1.0);
         assert!(approx(u.share(0), home[0] / total[0], 1e-12));
         assert!(u.share(2).is_nan(), "a good without use has no share");
+    }
+}
+
+/// RFC 0490 D2: the use by origin read beside the home shares. A buyer's use from itself is its
+/// home use to the bit, its use over every origin is its total use, and the home shares are the
+/// ones [`home_use`] reads alone.
+#[test]
+fn use_by_origin_splits_the_home_shares_total_by_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, _) = write_table(dir.path(), "2000_SML.csv", None, None);
+    let (home, by_origin) = use_by_origin(&path, 2000).unwrap();
+    assert_eq!(home, home_use(&path, 2000).unwrap());
+    assert_eq!(by_origin.keys().collect::<Vec<_>>(), ["AAA", "BBB"]);
+    for (buyer, from) in &by_origin {
+        assert_eq!(from.keys().collect::<Vec<_>>(), ["AAA", "BBB"]);
+        let u = &home[buyer];
+        let mut abroad = 0.0;
+        for g in 0..N_GOODS {
+            assert_eq!(from[buyer][g].to_bits(), u.home[g].to_bits(), "{buyer} {g}");
+            let total: f64 = from.values().map(|o| o[g]).sum();
+            assert!(approx(total, u.total[g], 1e-12), "{buyer} good {g}");
+            abroad += total - from[buyer][g];
+        }
+        assert!(abroad > 0.0, "{buyer} uses nothing from the other economy");
     }
 }
 

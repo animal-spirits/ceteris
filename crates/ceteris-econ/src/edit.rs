@@ -49,7 +49,7 @@ pub enum EditError {
         /// The target of the section it needs.
         needs: String,
     },
-    /// `section.fx` with a currency whose countries have no value added, which has no Y_c(0).
+    /// `section.fx` with a currency whose countries have no value added, which has no Y_c.
     NoOutput {
         /// The edit's target.
         target: String,
@@ -63,12 +63,6 @@ pub enum EditError {
         target: String,
         /// What is missing.
         missing: String,
-    },
-    /// A currency-union entry between currencies at different rates: converting the entrant's
-    /// prices and wages with its balances is not built (#1302), so it is refused.
-    RatesDiffer {
-        /// The edit's target.
-        target: String,
     },
     /// A parameter edit or the frictionless switch under which a block has no stable gain
     /// scale (RFC 0448): the edit is not applied.
@@ -113,11 +107,6 @@ impl fmt::Display for EditError {
             Self::NoInvestment { target, missing } => {
                 write!(f, "edit: `{target}`: the world has no {missing}")
             }
-            Self::RatesDiffer { target } => write!(
-                f,
-                "edit: `{target}`: the two currencies' rates differ, and an entry converts the \
-                 entrant's prices and wages only from #1302"
-            ),
             Self::Limits { target, error } => write!(f, "edit: `{target}`: {error}"),
         }
     }
@@ -151,6 +140,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("ntb.")
         && !e.target.starts_with("rate_shock.")
         && !e.target.starts_with("currency_union.")
+        && !e.target.starts_with("one_off.")
 }
 
 /// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
@@ -192,12 +182,16 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
     }
     match e.kind {
         EditKind::Param if target.starts_with("econ.alpha.") => set_alpha(w, target, e.op, e.value),
+        EditKind::Param if target.starts_with("econ.consume.") => {
+            set_consume(w, target, e.op, e.value)
+        }
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("rate_shock.") => set_rate_shock(w, target, e.value),
         EditKind::Policy if target.starts_with("currency_union.") => {
             enter_union(w, target, e.value)
         }
+        EditKind::Policy if target.starts_with("one_off.") => one_off(w, target, e.value),
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
@@ -292,6 +286,34 @@ fn set_param_in(
     Ok(())
 }
 
+/// `econ.consume.<a1|lambda|g|wstar>`, P37 of the consumption rule (RFC 0480); refused unless
+/// `section.consumption` is on, and out of range where the rule would be.
+fn set_consume(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
+    let unknown = || EditError::UnknownTarget(target.to_string());
+    let name = target.strip_prefix("econ.consume.").ok_or_else(unknown)?;
+    let c = w
+        .consumption
+        .as_mut()
+        .ok_or_else(|| EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "section.consumption".into(),
+        })?;
+    let mut rule = c.rule;
+    let slot = match name {
+        "a1" => &mut rule.a1,
+        "lambda" => &mut rule.lambda,
+        "g" => &mut rule.g,
+        "wstar" => &mut rule.wstar,
+        _ => return Err(unknown()),
+    };
+    *slot = combine(op, *slot, v);
+    if !rule.is_valid() {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    c.rule = rule;
+    Ok(())
+}
+
 /// `econ.alpha.<country>.<good>`, the household within-category CES weight of one good; the
 /// other goods of its category are rescaled by one factor so the category still sums to 1
 /// (ADR 0422). A good alone in its category, or a weight outside (0, 1), is refused.
@@ -367,7 +389,9 @@ fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
 /// `currency_union.<country>.<host>` with value 1 (RFC 0472, ADR 0672): `country` enters the
 /// currency `host` uses at this tick ([`EconWorld::enter_union`]). Needs `section.currencies`;
 /// refused where the two already share a currency, where the numeraire would be left with no
-/// country, at any value but 1, and while the two rates differ (#1302).
+/// country, at any value but 1, and where a rate is not finite and positive or a converted
+/// amount would leave its range ([`EconWorld::union_entry_fits`]), before anything changes. At a
+/// cross rate other than 1 the entrant's local-unit state converts with its balances (RFC 0482).
 fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c, h] = indices::<2>(target, "currency_union")?;
     let n = w.inputs().n_countries();
@@ -383,15 +407,35 @@ fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError>
     }
     let (x, u) = (cur.of_country[c], cur.of_country[h]);
     let last = cur.of_country.iter().filter(|&&k| k == x).count() == 1;
-    if x == u || (last && x == cur.numeraire) {
+    if x == u || (last && x == cur.numeraire) || !w.union_entry_fits(c, h) {
         return Err(out());
     }
-    if cur.e[x as usize] != cur.e[u as usize] {
-        return Err(EditError::RatesDiffer {
-            target: target.to_string(),
-        });
-    }
     w.enter_union(c, h);
+    Ok(())
+}
+
+/// `one_off.<country>` (RFC 0481, ADR 0710): `v` model money per person, paid to the country's
+/// pops from its government account at this tick's E3 ([`crate::systems::demand`]) under
+/// [`crate::world::ONE_OFF`]. Needs the fiscal system; refused for a country out of range, a
+/// value that is not finite and positive, and a total due beyond the ledger.
+fn one_off(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "one_off")?;
+    let population = &w.inputs().pops.population;
+    let people: Option<f64> = (w.layout().country_pops.get(c))
+        .map(|pops| pops.iter().map(|&k| population[k as usize]).sum());
+    let Some(g) = &mut w.fiscal else {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "fiscal policy".into(),
+        });
+    };
+    let out = || EditError::OutOfRange(target.to_string());
+    let people = people.ok_or_else(out)?;
+    let minor = (v * people * crate::world::MINOR_PER_UNIT).round_ties_even();
+    if !(v.is_finite() && v > 0.0 && minor.abs() < i64::MAX as f64) {
+        return Err(out());
+    }
+    g.one_off[c] = g.one_off[c].checked_add(minor as i64).ok_or_else(out)?;
     Ok(())
 }
 
@@ -1258,15 +1302,10 @@ mod tests {
             );
         }
         w.currencies.as_mut().unwrap().e[2] = 1.25;
-        assert_eq!(
-            apply_edit(&mut w, &union("currency_union.3.0", 1.0)),
-            Err(EditError::RatesDiffer {
-                target: "currency_union.3.0".into()
-            })
-        );
-        w.currencies.as_mut().unwrap().e[2] = 1.0;
         apply_edit(&mut w, &union("currency_union.3.0", 1.0)).unwrap();
-        assert_eq!(w.currencies.as_ref().unwrap().of_country, vec![0, 1, 1, 0]);
+        let cur = w.currencies.as_ref().unwrap();
+        assert_eq!(cur.of_country, vec![0, 1, 1, 0]);
+        assert_eq!(cur.unit, vec![1.0, 1.0, 1.0, 1.25]);
     }
 
     /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the

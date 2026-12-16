@@ -13,7 +13,7 @@
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
 //! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR [--from DIR]
-//! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
+//! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
 //! ceteris calibrate stability [--storage] [FIXTURE_DIR]
 //! ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
 //!     [--base Y] [--shock Y]
@@ -68,6 +68,10 @@
 //! solved from. Before the steady state it fits the border friction per friction group to ICIO's
 //! cross-border shares (ADRs 0092, 0276) and reports the shares at the steady state;
 //! `--no-border-fit` keeps the default instead, for comparisons, and reads no ICIO shares.
+//! `--epsilon-from FILE` applies the epsilon, ln d_0, scale and nu of an `epsilon.json` a fit wrote
+//! instead of fitting; with `--refit-border` it keeps the file's epsilon, ln d_0 and scale and
+//! fits nu on this pack to its own ICIO shares, for a pack that reads another pack's fit
+//! (RFC 0490 D1, ADR 0736).
 //! `--storage` exports and calibrates under the approved storage values
 //! (`TradeParams::with_storage`): the tables' static digest records it, and a run of a pack
 //! holding them has storage on (RFC 0286 screen). `--re-storage` does the same under the
@@ -145,7 +149,7 @@ const USAGE: &str = "usage:
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
   ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR [--from DIR]
-  ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] | --inputs DIR [--out DIR]
+  ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
   ceteris calibrate stability [--storage] [FIXTURE_DIR]
   ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
     [--base YEAR] [--shock YEAR]
@@ -830,8 +834,10 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 /// `data/packs/<year>`), on the owner-side `geos` feature; prints the build stats.
 ///
 /// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
-/// the fetch cache; prints the summaries to stderr, then each table's SHA-256 and the build
-/// stats as JSON.
+/// the fetch cache once its files match their pins. Built in place (no `--out`), the pack's
+/// `manifest.json` takes the new econ tables, sources, lineage and econ stats; an `--out` that
+/// holds another pack's manifest is refused. Prints the summaries to stderr, then each table's
+/// SHA-256 and the build stats as JSON.
 fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let (mut econ_only, mut pack, mut out) = (false, None, None);
     while let Some(a) = args.next() {
@@ -857,8 +863,31 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         None => ceteris_pack::build::default_out(&sources::workspace_root())?,
     };
     let out = out.unwrap_or_else(|| pack.clone());
-    let cache = sources::workspace_root().join(fetch::CACHE_DIR);
+    let in_place = out == pack
+        || matches!((pack.canonicalize(), out.canonicalize()), (Ok(p), Ok(o)) if p == o);
+    if !in_place && out.join("manifest.json").exists() {
+        return Err(format!(
+            "{} holds another pack's manifest.json: build in place or into a new directory",
+            out.display()
+        ));
+    }
+    let root = sources::workspace_root();
+    let cache = fetch::workspace_cache(&root)?;
+    let entries = fetch::entries(&root)?;
+    fetch::verify_cached(&entries, &cache)?;
+    // checked before a table is rewritten, written after
+    let manifest = in_place
+        .then(|| ceteris_pack::manifest::EconRefresh::read(&pack, &entries))
+        .transpose()?;
     let report = econ::build::build(&pack, &out, &cache)?;
+    if let Some(manifest) = manifest {
+        let econ = report
+            .tables
+            .iter()
+            .map(|(name, d)| (name.clone(), ceteris_pack::table::hex(d)))
+            .collect();
+        manifest.write(&entries, &econ, report.stats.json())?;
+    }
     let tables = Json::object(
         report
             .tables
@@ -1255,8 +1284,8 @@ fn air_share(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String>
     Ok(ExitCode::SUCCESS)
 }
 
-/// `calibrate --pack DIR [--no-border-fit] | --inputs DIR [--out DIR]`: exit 1 without a
-/// calibration.
+/// `calibrate --pack DIR [--no-border-fit] [--epsilon-from FILE [--refit-border]] | --inputs DIR
+/// [--out DIR]`: exit 1 without a calibration.
 fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut args = args.peekable();
     if args.peek().map(String::as_str) == Some("stability") {
@@ -1271,6 +1300,7 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let (mut storage, mut fit_epsilon, mut epsilon_on) = (StorageMode::Off, false, true);
     let mut fit_cache = None;
     let mut epsilon_from: Option<PathBuf> = None;
+    let mut refit_border = false;
     let mut fit_at: Option<f64> = None;
     let mut limits = Limits::default();
     while let Some(a) = args.next() {
@@ -1301,6 +1331,7 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                     args.next().ok_or("--epsilon-from needs an epsilon.json")?,
                 ))
             }
+            "--refit-border" => refit_border = true,
             "--no-border-fit" => fit_border = false,
             "--storage" => storage = StorageMode::On,
             "--re-storage" => storage = StorageMode::Re,
@@ -1317,6 +1348,18 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             "--out" => out = Some(PathBuf::from(args.next().ok_or("--out needs a directory")?)),
             other => return Err(format!("unknown argument '{other}'")),
         }
+    }
+    // --refit-border replaces the nu of the fit --epsilon-from reads (RFC 0490 D1): without that
+    // file, or with the border or the distance cost off, there is no file nu to replace
+    if refit_border && (epsilon_from.is_none() || !fit_border || !epsilon_on || fit_epsilon) {
+        return Err(
+            "--refit-border needs --epsilon-from, with the border fit and the distance cost on"
+                .into(),
+        );
+    }
+    // the refit reads the pack's own ICIO targets: --inputs has none
+    if refit_border && pack.is_none() {
+        return Err("--refit-border needs --pack".into());
     }
     // The export of a pack lives until the reference has read it.
     let mut export = None;
@@ -1377,8 +1420,10 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             // ADR 0272: the dark distance cost and the border friction are fitted together
             let n_traded = inp.traded.iter().filter(|&&t| t).count();
             let groups = border::friction_groups(&inp.theta_class[..n_traded]);
-            let (_, icio) = border::target_shares(pack, &groups)?;
-            // epsilon, ln d_0 and nu of a fit written earlier by --fit-epsilon, or a fit now
+            let (target, icio) = border::target_shares(pack, &groups)?;
+            // epsilon, ln d_0 and nu of a fit written earlier by --fit-epsilon, or a fit now;
+            // `file_fit` is the fit read, whose nu --refit-border replaces below
+            let mut file_fit = None;
             let (epsilon, ln_d0, scale, nu, ln_d) = match &epsilon_from {
                 Some(file) => {
                     let fit = epsilon::read_fit(file)?;
@@ -1395,7 +1440,7 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                         scale,
                         nu,
                         ..
-                    } = fit;
+                    } = file_fit.insert(fit).clone();
                     let data = ceteris_calibrate::epsilon::pack_data(
                         pack,
                         &sources::workspace_root().join(fetch::CACHE_DIR),
@@ -1447,7 +1492,6 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                     )
                 }
             };
-            println!("border friction: nu {nu:?}");
             let d = calibration::Distance {
                 epsilon,
                 ln_d0,
@@ -1455,6 +1499,29 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 ln_d,
             };
             inp = epsilon::at_distance(&inp, &d)?;
+            // a fit read from a file gives its own nu, or with --refit-border its epsilon, ln d_0
+            // and scale alone, nu fitted on this pack to its own ICIO shares (RFC 0490 D1)
+            let nu = match &file_fit {
+                Some(fit) => {
+                    let refit = refit_border.then_some((&target[..], &icio[..]));
+                    if refit_border {
+                        println!(
+                            "border friction: the file's nu {nu:?} is not applied \
+                             (--refit-border); ICIO cross-border share by group {groups:?}: \
+                             {target:?}"
+                        );
+                    }
+                    match fit.border_nu(&inp, &groups, refit, limits, &mut progress) {
+                        Ok(nu) => nu,
+                        Err(e) => {
+                            eprintln!("no calibration: {e}");
+                            return Ok(ExitCode::FAILURE);
+                        }
+                    }
+                }
+                None => nu,
+            };
+            println!("border friction: nu {nu:?}");
             inp = border::at_border_nu(&inp, &border::nu_of_goods(&groups, &nu, &inp.border_nu))?;
             distance = (epsilon > 0.0).then_some(d);
             Some((icio, groups))

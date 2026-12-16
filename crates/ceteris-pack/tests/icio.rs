@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use ceteris_pack::econ::icio::{
     Basis, Economy, ICIO, INSIDE, IncomeSource, IoBasis, REGIONS, Rules, home_share_columns,
     impute, impute_pack, median_va_over_gdp, oil_gas_most_of_industry, oil_gas_va_over_rents,
-    sector_shares, world_oil_gas_column, world_oil_gas_phi,
+    sector_shares, use_by_origin_columns, world_oil_gas_column, world_oil_gas_phi,
 };
 use ceteris_pack::raster::geotiff;
 use ceteris_pack::raster::population::{BLOCK_ROWS, CellOwner, province_population};
@@ -1476,4 +1476,64 @@ fn real_oil_exporters_outside_icio_have_their_oil_and_gas() {
         let va = d.imputed[code].table.va[1] / 1e3;
         assert!(va > low, "{code} {va}");
     }
+}
+
+/// `econ_use_by_origin.arrow` (RFC 0490 D2): rows for the pack countries that are ICIO economies
+/// (by their ISO code), as buyer and as origin, country-major then origin then traded good. Use
+/// from an ICIO economy that is no pack country (ROW here) has no row, and neither has a pack
+/// country outside ICIO. Two pack countries that are one ICIO economy are an error.
+#[test]
+fn use_by_origin_rows_are_the_icio_pack_countries() {
+    use arrow_array::cast::AsArray;
+    use arrow_array::types::{Float64Type, UInt8Type, UInt32Type};
+
+    let from = |k: f64| {
+        let mut u = [0.0; N_GOODS];
+        for (g, x) in u.iter_mut().enumerate() {
+            *x = k + g as f64;
+        }
+        u
+    };
+    let buyer = |k: f64| {
+        map(&[
+            ("AAA", from(k)),
+            ("CCC", from(k + 100.0)),
+            ("ROW", from(1e3)),
+        ])
+    };
+    let used = map(&[
+        ("AAA", buyer(10.0)),
+        ("CCC", buyer(20.0)),
+        ("ROW", buyer(30.0)),
+    ]);
+    let iso = map(&[("XAA", "AAA".to_owned())]);
+    let codes = ["XAA".to_owned(), "BBB".to_owned(), "CCC".to_owned()];
+    let batch = arrow_array::RecordBatch::try_from_iter(
+        use_by_origin_columns(&codes, &used, &iso).unwrap(),
+    )
+    .unwrap();
+    // pack countries 0 (XAA, ICIO's AAA) and 2 (CCC): 2 x 2 pairs x 7 traded goods
+    assert_eq!(batch.num_rows(), 28);
+    let col = |n: &str| batch.column_by_name(n).unwrap().clone();
+    let country = col("country")
+        .as_primitive::<UInt32Type>()
+        .values()
+        .to_vec();
+    let origin = col("origin").as_primitive::<UInt32Type>().values().to_vec();
+    let good = col("good").as_primitive::<UInt8Type>().values().to_vec();
+    let value = col("use").as_primitive::<Float64Type>().values().to_vec();
+    for r in 0..28 {
+        let (c, o, g) = (r / 14, r / 7 % 2, r % 7);
+        assert_eq!(
+            (country[r], origin[r], usize::from(good[r])),
+            ([0, 2][c], [0, 2][o], g)
+        );
+        let expected = [10.0, 20.0][c] + [0.0, 100.0][o] + g as f64;
+        assert_eq!(value[r], expected, "row {r}");
+    }
+
+    let twice = map(&[("XAA", "AAA".to_owned()), ("XAB", "AAA".to_owned())]);
+    let codes = ["XAA".to_owned(), "XAB".to_owned()];
+    let err = use_by_origin_columns(&codes, &used, &twice).unwrap_err();
+    assert!(err.contains("XAA") && err.contains("XAB"), "{err}");
 }

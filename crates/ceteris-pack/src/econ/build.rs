@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    currencies, drift, factors, foreign, goods, icio, monetary, people, price_level, shocks,
-    tariffs, transfers,
+    cohorts, currencies, drift, factors, fertility, foreign, goods, headship, icio, monetary,
+    mortality, people, price_level, progression, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -25,16 +25,20 @@ use crate::raster::geotiff;
 use crate::raster::population::{BLOCK_ROWS, CellOwner, province_population};
 use crate::read::YEAR;
 use crate::read::baci::{read_hs_cpa, trade_by_country, trade_by_good};
-use crate::read::icio::{aggregate, home_use, load_wdi};
+use crate::read::icio::{aggregate, load_wdi, use_by_origin};
 use crate::read::natural_earth::read_codes;
-use crate::read::people::{load_observed, parts};
+use crate::read::people::{N_EDU, WIC, load_observed, parts, read_wic_cohorts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
-use crate::read::{aamne, sea};
+use crate::read::wpp::{
+    INDICATORS, LIFE_TABLE, POPULATION, read_indicators, read_life_tables, read_population,
+    read_population_years,
+};
+use crate::read::{aamne, dyb, sea};
 use crate::table;
 
 /// The written tables, in writing order.
-pub const TABLES: [&str; 11] = [
+pub const TABLES: [&str; 18] = [
     "econ_goods.arrow",
     "econ_countries.arrow",
     "econ_io.arrow",
@@ -43,8 +47,15 @@ pub const TABLES: [&str; 11] = [
     "econ_tariffs.arrow",
     "gateways.arrow",
     "econ_home_shares.arrow",
+    icio::USE_BY_ORIGIN,
     "econ_supply_shocks.arrow",
     currencies::TABLE,
+    mortality::TABLE,
+    cohorts::TABLE,
+    mortality::COUNTRY_TABLE,
+    fertility::TABLE,
+    progression::TABLE,
+    headship::TABLE,
     monetary::TABLE,
 ];
 pub const WORLDPOP: &str = "ppp_2000_1km_Aggregated.tif";
@@ -314,13 +325,19 @@ fn goods_columns(
 
 /// Writes the econ tables of `pack` (its P1 tables) into `out`, reading the sources from `cache`.
 pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, String> {
+    // The headship table's source is a manual entry: a missing or different file stops the
+    // build before the long steps.
+    let table50 = dyb::verified(
+        &crate::fetch::entries(&crate::sources::workspace_root())?,
+        cache,
+    )?;
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let geo = read_geography(pack)?;
     let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len())?;
     let country = geo.country.clone();
     let admin0 = cache.join(ADMIN0);
 
-    let (iso, _) = read_codes(&admin0)?;
+    let (iso, m49) = read_codes(&admin0)?;
     let obs = load_observed(cache, &admin0)?;
     let countries: Vec<(String, String)> = codes.iter().cloned().zip(sovereign).collect();
     let labour = people::country_labour(&countries, &obs, &iso)?;
@@ -488,11 +505,160 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         tariffs_t,
         gateways_t,
         home_shares_t,
+        use_by_origin_t,
         shocks_t,
         currencies_t,
+        mortality_t,
+        cohorts_t,
+        country_mortality_t,
+        fertility_t,
+        progression_t,
+        headship_t,
         monetary_t,
     ] = TABLES;
+    // ICIO 2000 use of each economy, home and by origin, read once
+    let (home_use, origin_use) = use_by_origin(&cache.join(icio::ICIO), YEAR)?;
     let supply_shocks = shocks::shocks(cache)?;
+    let life_tables = read_life_tables(&cache.join(LIFE_TABLE))?;
+    let standard = mortality::standard(&life_tables)?;
+    let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
+    let wic_cohorts = read_wic_cohorts(&cache.join(WIC), crate::read::YEAR, &m49_to_iso)?;
+    let wpp_population = read_population(&cache.join(POPULATION))?;
+    let mut persons: BTreeMap<String, f64> = BTreeMap::new();
+    for (c, p) in country.iter().zip(&population) {
+        *persons.entry(c.clone()).or_default() += p;
+    }
+    let wpp_totals = cohorts::wpp_totals(
+        &countries,
+        |c| parts(c, &iso),
+        &icio::INSIDE,
+        &wpp_population,
+        &persons,
+    )?;
+    let (mut by_country, mut missing) = (BTreeMap::new(), Vec::new());
+    for (code, sovereign) in &countries {
+        match cohorts::country(
+            &parts(code, &iso),
+            &wic_cohorts,
+            &wpp_totals[code].totals,
+            || people::country_donor(code, sovereign, &wic_cohorts, &obs, &iso),
+        ) {
+            Ok(c) => {
+                by_country.insert(code.clone(), c);
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("cohorts: {}", missing.join("; ")));
+    }
+    // ADRs 0734, 0735: the life tables of the WPP rows the cohorts use; a country without
+    // adults takes that rows' country's row, else the standard's line.
+    let rows_of = |code: &str| wpp_totals[code].via.as_deref().unwrap_or(code).to_owned();
+    let mut fitted = BTreeMap::new();
+    for (code, _) in &countries {
+        if !mortality::has_adults(&by_country[code]) {
+            continue;
+        }
+        match mortality::country_tables(&parts(&rows_of(code), &iso), &life_tables, &wpp_population)
+            .and_then(|t| mortality::country(&t, standard, &by_country[code]))
+        {
+            Ok(m) => {
+                fitted.insert(code.clone(), m);
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("mortality: {}", missing.join("; ")));
+    }
+    let country_mortality = mortality::rows(&codes, rows_of, &fitted, standard);
+    // ADR 0719 on the WPP rows the cohorts use (ADR 0728); a country without women aged 15 to
+    // 49 takes that rows' country's row, else the World's over every pack country's women.
+    let indicators = read_indicators(&cache.join(INDICATORS))?;
+    let mut built = BTreeMap::new();
+    let mut world_women = [0u64; 4];
+    for (code, _) in &countries {
+        let women = fertility::women(&by_country[code]);
+        if women.iter().sum::<u64>() == 0 {
+            continue;
+        }
+        for (w, n) in world_women.iter_mut().zip(women) {
+            *w += n;
+        }
+        match fertility::country_births(&parts(&rows_of(code), &iso), &indicators, &wpp_population)
+            .and_then(|b| fertility::row(b, women))
+        {
+            Ok(f) => {
+                built.insert(code.clone(), f);
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("fertility: {}", missing.join("; ")));
+    }
+    let world_fertility = indicators
+        .world
+        .ok_or_else(|| "WPP indicators: no World row".to_owned())
+        .and_then(|b| fertility::row(b, world_women))
+        .map_err(|e| format!("fertility: World: {e}"))?;
+    let country_fertility = fertility::rows(&codes, rows_of, &built, world_fertility);
+    // ADRs 0720, 0730: the reconstruction rows the cohorts use, the donor's outside it, with
+    // the survival of the pack country those rows belong to, else the country's own.
+    let wic_1995 = read_wic_cohorts(&cache.join(WIC), crate::read::YEAR - 5, &m49_to_iso)?;
+    let mut owner: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, code) in codes.iter().enumerate() {
+        if by_country[code].donor.is_none() {
+            for part in parts(code, &iso) {
+                owner.entry(part).or_insert(i);
+            }
+        }
+    }
+    let mut country_progression = Vec::with_capacity(codes.len());
+    for (i, code) in codes.iter().enumerate() {
+        let donor = by_country[code].donor.as_deref();
+        let own = parts(code, &iso);
+        let rows = |wic| cohorts::structure(&own, wic, donor);
+        match rows(&wic_1995).and_then(|y1995| Ok((y1995, rows(&wic_cohorts)?))) {
+            Ok((y1995, y2000)) => {
+                let of = donor.and_then(|d| owner.get(d)).copied().unwrap_or(i);
+                let survival =
+                    [0, 1].map(|s| progression::survival(&country_mortality[of], &standard[s]));
+                country_progression.push(progression::country(&y1995, &y2000, &survival));
+            }
+            Err(e) => missing.push(format!("{code}: {e}")),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("progression: {}", missing.join("; ")));
+    }
+    // ADR 0721 on the WPP rows the cohorts use: table 50 over WPP's persons of each census
+    // year, a country without a record on its WPP group's rates.
+    let headship_names = headship::parse_names(headship::CONFIG)?;
+    let wpp_years = read_population_years(&cache.join(POPULATION), headship::YEARS)?;
+    let headship_sources = headship::sources(
+        &dyb::read_table50(&table50, headship::YEARS)?,
+        &headship_names,
+        &wpp_years,
+    )
+    .map_err(|e| format!("headship: {e}"))?;
+    let headship_parts: Vec<Vec<String>> = codes
+        .iter()
+        .map(|code| parts(&rows_of(code), &iso))
+        .collect();
+    let country_headship = headship::rows(&headship_parts, &headship_sources, &wpp_years);
+    let pops_edu = population
+        .iter()
+        .zip(&country)
+        .map(|(p, c)| {
+            labour
+                .get(c)
+                .map(|l| l.edu_shares.map(|s| p * s))
+                .ok_or_else(|| format!("no labour inputs for {c}"))
+        })
+        .collect::<Result<Vec<[f64; N_EDU]>, String>>()?;
+    let province_cohorts = cohorts::provinces(&country, &pops_edu, &by_country)?;
     let currency_map = currencies::parse(currencies::CONFIG)?;
     let (monetary_columns, monetary_report) = monetary::build(cache, &codes, &currency_map)?;
     let tables = vec![
@@ -510,7 +676,12 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
         write(
             out,
             home_shares_t,
-            icio::home_share_columns(&codes, &home_use(&cache.join(icio::ICIO), YEAR)?, &iso)?,
+            icio::home_share_columns(&codes, &home_use, &iso)?,
+        )?,
+        write(
+            out,
+            use_by_origin_t,
+            icio::use_by_origin_columns(&codes, &origin_use, &iso)?,
         )?,
         write(out, shocks_t, shocks::columns(&supply_shocks.shocks))?,
         write(
@@ -518,6 +689,20 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             currencies_t,
             currencies::columns(&codes, &currency_map)?,
         )?,
+        write(out, mortality_t, mortality::columns(standard))?,
+        write(out, cohorts_t, cohorts::columns(&province_cohorts)?)?,
+        write(
+            out,
+            country_mortality_t,
+            mortality::country_columns(&country_mortality),
+        )?,
+        write(out, fertility_t, fertility::columns(&country_fertility)?)?,
+        write(
+            out,
+            progression_t,
+            progression::columns(&country_progression)?,
+        )?,
+        write(out, headship_t, headship::columns(&country_headship)?)?,
         write(out, monetary_t, monetary_columns)?,
     ];
     Ok(BuildReport {
@@ -532,6 +717,12 @@ pub fn build(pack: &Path, out: &Path, cache: &Path) -> Result<BuildReport, Strin
             transfers::report(&imbalances, &codes, &pack_gdp),
             drift::report(&drifts, &codes),
             shocks::report(&supply_shocks),
+            mortality::report(standard),
+            cohorts::report(&by_country, &wpp_totals),
+            mortality::country_report(&codes, &country_mortality),
+            fertility::report(&codes, &country_fertility, &built),
+            progression::report(&country_progression),
+            headship::report(&country_headship, &headship_sources),
             monetary_report,
         ]
         .into_iter()

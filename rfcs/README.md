@@ -460,6 +460,37 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0472 | [Currency-union entries and dollarizations as replay events](0472-currency-union-entries-as-replay-events.md) | accepted | ADR 0670, ADR 0671, ADR 0672, ADR 0673, ADR 0674, ADR 0675, ADR 0676 |
 | 0473 | [Central banks in 2000 from the pack: regimes, r* and P35](0473-central-banks-in-2000-from-the-pack.md) | accepted | ADR 0677, ADR 0678, ADR 0679, ADR 0680, ADR 0681, ADR 0682 |
 | 0474 | [Inputs of the 2000 regimes and targets](0474-inputs-of-the-2000-regimes-and-targets.md) | accepted | ADR 0683, ADR 0684, ADR 0685 |
+| 0475 | [The output gap of the policy rule](0475-output-gap-of-the-policy-rule.md) | accepted | ADR 0686 |
+| 0476 | [How the coupling register is checked](0476-coupling-register-check.md) | accepted | ADR 0687 |
+| 0477 | [The 7.4 investment rule: a country total on the user cost, an anchored logit over cells](0477-quarterly-investment-rule.md) | accepted | ADRs 0688 to 0697 |
+| 0479 | [The settlement class size elasticity from the literature, and a class amenity inverted on the 1995 to 2000 drift](0479-settlement-class-amenity.md) | accepted | ADRs 0702 to 0704 |
+| 0480 | [The buffer-stock consumption rule: an impact propensity apart from the wealth correction](0480-buffer-stock-consumption-rule.md) | accepted | ADRs 0705 to 0709 |
+| 0481 | [One-off transfers: a policy edit and a flow kind that expected income ignores](0481-one-off-transfers.md) | accepted | ADR 0710, ADR 0711 |
+| 0482 | [Currency-union entry at a cross rate: converting the entrant's local state](0482-union-entry-at-a-cross-rate.md) | accepted | ADR 0712, ADR 0713, ADR 0714, ADR 0715 |
+| 0483 | [The population pack tables for 2000](0483-population-pack-tables.md) | accepted | ADRs 0716 to 0721 |
+| 0484 | [Twenty-one age bands, the open band closed by life expectancy at 100](0484-twenty-one-age-bands.md) | accepted | ADR 0722, ADR 0723, ADR 0724 |
+| 0485 | [Storage speculation intensity psi for agriculture](0485-storage-psi-for-agriculture.md) | accepted | ADR 0732, ADR 0733 |
+| 0486 | [Education progression: yearly rates from five-year ratios, and the entry into 15-19](0486-education-progression-cadence.md) | accepted; D1, D2 superseded by RFC 0488 | ADR 0725, ADR 0726, ADR 0727 |
+| 0487 | [Cohorts for pack countries without WPP rows, and provinces without persons](0487-cohorts-without-wpp-rows.md) | accepted | ADR 0728, ADR 0729 |
+| 0488 | [Education progression: rates fitted to the reconstruction's five-year change](0488-education-progression-fitted-rates.md) | accepted | ADR 0730, ADR 0731 |
+| 0489 | [Mortality for pack countries without WPP rows or without adults](0489-mortality-without-wpp-rows-or-adults.md) | accepted | ADR 0734, ADR 0735 |
+| 0490 | [The small pack's own border fit and rest of world's consolidated home share](0490-small-pack-border-fit-and-rest-of-world-share.md) | accepted | ADR 0736, ADR 0737 |
+| 0491 | [Fertility for merged pack countries and countries without women 15 to 49](0491-fertility-for-merged-countries-and-countries-without-women.md) | accepted | ADR 0738, ADR 0739, ADR 0740 |
+| 0492 | [UN Demographic Yearbook tables from UNdata: adopt with attribution](0492-undata-demographic-yearbook-licence.md) | accepted | ADR 0741 |
+| 0493 | [WPP rows of pack territories that WPP counts inside another country](0493-wpp-rows-of-territories-inside-another-country.md) | accepted | ADR 0742 |
+| 0494 | [Sources for HIV, TB, the skill premium and fuel wedges in 2000](0494-hiv-tb-skill-premium-and-fuel-wedge-sources.md) | accepted | ADR 0743, ADR 0744, ADR 0745, ADR 0746 |
+| 0495 | [The storage expectation under the money-anchored rule](0495-storage-expectation-under-the-anchored-rule.md) | accepted | ADR 0747 |
+| 0496 | [The exchange-rate rule is positive at every financier position](0496-fx-rate-rule-domain.md) | accepted | ADR 0748, ADR 0749, ADR 0750, ADR 0751 |
+| 0497 | [Reading the Demographic Yearbook table into `econ_headship`](0497-headship-table.md) | accepted | ADR 0752, ADR 0753, ADR 0754, ADR 0755, ADR 0756 |
+| 0498 | [The exchange-rate premium is on the position over current nominal output](0498-fx-premium-nominal-scale.md) | accepted | ADR 0757, ADR 0758, ADR 0759, ADR 0760, ADR 0761, ADR 0762 |
+| 0499 | [A settled class fit meets its data at the nu it returns](0499-class-fit-checked-at-the-returned-nu.md) | accepted | ADR 0763, ADR 0764 |
+| 0500 | [What the border x10 row of RFC 0350 reads](0500-x10-row-measured.md) | accepted | ADR 0765, ADR 0766 |
+| 0501 | [Headship from a record with only both-sex rows](0501-headship-total-sex-rows.md) | accepted | ADR 0767, ADR 0768 |
+| 0502 | [The policy-shock gate runs the investment rule, and reads the shocked numeraire's rate](0502-policy-shock-gate-sections.md) | accepted | ADR 0769, ADR 0770 |
+| 0503 | [Headship from a record with only all-ages households](0503-headship-all-ages-records.md) | accepted | ADR 0771, ADR 0772, ADR 0773 |
+| 0504 | [When the policy-shock gate's credit criterion is read](0504-policy-shock-credit-gate.md) | accepted | ADR 0774 |
+| 0505 | [Headship groups whose size rows leave out sizes](0505-headship-partial-size-groups.md) | accepted | ADR 0775 |
+| 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
 | 0401 | [Robust NPE: train on simulations carrying the Kennedy-O'Hagan discrepancy](0401-robust-npe-with-known-discrepancy.md) | accepted | ADR 0494 |

@@ -172,7 +172,7 @@ Build notes from the #1301 review, each recommended and taken under Antonio's st
   reserves and the world accounts are numeraire and cannot move with X's own accounts.
 - D5: an entry while e_X and e_U differ is refused, since prices, wages and base values are in
   local units and converting balances alone would move real value; converting them is #1302 (a
-  marked shortcut; every rate is 1 until `section.fx`).
+  marked shortcut; every rate is 1 until `section.fx`). Decided by RFC 0482 (ADRs 0712 to 0715), built by #1302.
 - D6: when X carries on, its money anchor I0 and M0 are re-taken with U's, since the entrant's
   balances leave X's money stock.
 - D7: when the entrant held X's bank and X carries on, X's next remaining country by index takes

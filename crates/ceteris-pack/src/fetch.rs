@@ -410,6 +410,36 @@ pub fn status(entry: &Entry, cache: &Path) -> std::io::Result<Status> {
     })
 }
 
+/// Checks every file of `entries` that is in `cache` against its pin, before a build reads it:
+/// the manifest records the pins, so a file without one or with other bytes would build a pack
+/// that names a source it did not read. A file not in the cache fails at the step that reads
+/// it. The error names every unpinned or wrong file.
+pub fn verify_cached(entries: &[Entry], cache: &Path) -> Result<(), String> {
+    let mut bad = Vec::new();
+    for entry in entries {
+        match status(entry, cache).map_err(|e| format!("{}: {e}", entry.name))? {
+            Status::Verified | Status::Missing | Status::Partial(_) => {}
+            Status::Unpinned => bad.push(format!("{}: no pinned sha256", entry.name)),
+            Status::Wrong { sha256, bytes } => bad.push(format!(
+                "{}: {sha256} ({bytes} bytes), pinned {} ({} bytes)",
+                entry.name,
+                entry.sha256.as_deref().unwrap_or_default(),
+                entry.bytes.map_or("?".into(), |b| b.to_string())
+            )),
+        }
+    }
+    if bad.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} cached source file(s) do not match their pins in {}; `ceteris setup` replaces a \
+         wrong download:\n{}",
+        bad.len(),
+        cache.display(),
+        bad.join("\n")
+    ))
+}
+
 /// Copies a file the user downloaded by hand into the cache when it matches the pin. A wrong
 /// file is refused with the name and size the entry expects; `source` is left untouched.
 pub fn accept(entry: &Entry, source: &Path, cache: &Path) -> Result<PathBuf, String> {

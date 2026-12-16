@@ -3,6 +3,8 @@
 # aggregated by the rules below. A column without a rule is an error: add it here.
 # Rules: key, sum, mean (GDP-weighted, NaN skipped), any, first, const:<value> (for the
 # aggregated row; a kept country keeps its own value). `prefix*` matches a column family.
+# consolidated (econ_home_shares.home_share only; RFC 0490 D2, ADR 0737): rest of world as one
+# country on the ICIO grid, its members' use from origins among its members over their total use.
 # The country list is fixed before the validation campaign (RFC 0353 D3); shock files name
 # countries by full-pack index and need translating to this pack's order.
 
@@ -83,9 +85,17 @@ imputed = "any"
 [rules.econ_home_shares]
 country = "key"
 good = "key"
-home_share = "mean"
+home_share = "consolidated"
 absorption = "sum"
 icio = "any"
+
+# ICIO 2000 use by origin country: summed over every merged pair, so rest of world's rows with
+# itself as the origin are its members' use from its members (RFC 0490 D2).
+[rules.econ_use_by_origin]
+country = "key"
+origin = "key"
+good = "key"
+use = "sum"
 
 # Rest of world's currency (ADR 0525): a currency of its own, open from before 2000.
 [rules.econ_currencies]
@@ -132,3 +142,51 @@ population = "sum"
 working_age = "sum"
 labour_force = "sum"
 imputed = "any"
+
+[rules.econ_cohorts]
+province = "key"
+band = "key"
+sex = "key"
+edu = "key"
+persons = "sum"
+
+# Brass parameters of the rest of world: GDP-weighted means of its members' (fixture only)
+[rules.econ_mortality]
+country = "key"
+beta = "mean"
+alpha = "mean"
+alpha_edu0 = "mean"
+alpha_edu1 = "mean"
+alpha_edu2 = "mean"
+alpha_edu3 = "mean"
+e100_male = "mean"
+e100_female = "mean"
+residual = "mean"
+
+# TFR and mean age of the rest of world: GDP-weighted means of its members' (fixture only)
+[rules.econ_fertility]
+country = "key"
+edu = "key"
+tfr = "mean"
+mu = "mean"
+tfr_estimated = "any"
+mu_estimated = "any"
+
+# Progression of the rest of world: GDP-weighted means of its members' ratios and rates
+# (fixture only)
+[rules.econ_progression]
+country = "key"
+sex = "key"
+band = "key"
+"rho_*" = "mean"
+"rate_*" = "mean"
+
+# Headship of the rest of world: GDP-weighted means of its members' rates, no census year, and
+# a fallback row if any member's is (fixture only)
+[rules.econ_headship]
+country = "key"
+band = "key"
+sex = "key"
+h = "mean"
+year = "const:0"
+fallback = "any"

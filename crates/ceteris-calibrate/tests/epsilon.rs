@@ -876,14 +876,14 @@ fn live_progress_is_emitted_per_line_with_stamp_and_epsilon_and_keeps_the_result
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The committed 5dcc661 fit (flagship run-20261202T185252Z) is what a pack calibration applies
+/// The committed 71832ee fit (flagship run-20261211T202605Z) is what a pack calibration applies
 /// (#667, #940): its theta_2 is
 /// `GOOD2_THETA_FITTED`, which `TradeParams::fitted` carries while the default keeps the fixture's
 /// 9.27, and its epsilon switches the distance cost on, moving the crossings of the fixture off
 /// the frictionless ones.
 #[test]
 fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-5dcc661.json");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-71832ee.json");
     let fit = epsilon::read_fit(&file).unwrap();
     assert_eq!(fit.theta2, Some(ceteris_trade::params::GOOD2_THETA_FITTED));
     assert_eq!(
@@ -894,7 +894,7 @@ fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
         ceteris_trade::TradeParams::default().theta[epsilon::THETA_GOOD],
         ceteris_trade::params::GOOD2_THETA
     );
-    assert_eq!((fit.epsilon * 1e5).round(), 38_952.0);
+    assert_eq!((fit.epsilon * 1e5).round(), 39_017.0);
     assert_eq!(fit.ln_d0.len(), border::N_CLASSES);
     let w = world();
     let at = |epsilon: f64| {
@@ -1178,4 +1178,160 @@ fn a_class_with_no_international_flow_keeps_its_scale() {
             fit.trial.scale
         );
     }
+}
+
+/// RFC 0490 D1 (ADR 0736): a pack that reads another pack's fit (`--epsilon-from`) keeps the
+/// file's epsilon, ln d_0 and scale; with `--refit-border` its nu is fitted to its own targets
+/// instead of read from the file. The targets here are the model's at epsilon 0.4 and a known
+/// nu; the file carries the same distance cost and another pack's nu. Without the refit the
+/// applied nu is the file's and every group misses its target; with it the known nu comes back.
+#[test]
+fn a_fit_file_keeps_its_nu_unless_the_border_is_refitted() {
+    let w = world();
+    let (e0, own) = (0.4, [0.15, 0.6, 0.35, 0.2, 0.25]);
+    let (target, _) = known(&w, e0, &own);
+    let file = epsilon::FitFile {
+        epsilon: e0,
+        ln_d0: epsilon::class_offsets(&w.inp, &w.class, &w.ln_d),
+        scale: vec![1.0; border::N_CLASSES],
+        nu: vec![0.5, 0.1, 0.9, 0.6, 0.05],
+        theta2: None,
+    };
+    let at = epsilon::at_epsilon(&w.inp, &w.class, &w.ln_d, &file.ln_d0, &file.scale, e0).unwrap();
+    let shares = |nu: &[f64]| {
+        let nu = border::nu_of_goods(&w.groups, nu, &at.border_nu);
+        border::data_state_shares(&at, &nu, &w.groups, &w.icio, Limits::default()).unwrap()
+    };
+    let miss = |nu: &[f64]| -> Vec<f64> {
+        shares(nu)
+            .iter()
+            .zip(&target)
+            .map(|(s, t)| (s / t - 1.0).abs())
+            .collect()
+    };
+
+    let kept = file
+        .border_nu(&at, &w.groups, None, Limits::default(), &mut quiet())
+        .unwrap();
+    assert_eq!(kept, file.nu);
+    assert!(miss(&kept).iter().all(|&m| m > 0.02), "{:?}", miss(&kept));
+
+    let refit = Some((&target[..], &w.icio[..]));
+    let fitted = file
+        .border_nu(&at, &w.groups, refit, Limits::default(), &mut quiet())
+        .unwrap();
+    for k in 0..w.groups.len() {
+        assert!(
+            (fitted[k] - own[k]).abs() < 1e-6 && (fitted[k] - file.nu[k]).abs() > 0.04,
+            "group {k}: fitted {fitted:?}, known {own:?}, file {:?}",
+            file.nu
+        );
+    }
+    assert!(
+        miss(&fitted).iter().all(|&m| m < 1e-7),
+        "{:?}",
+        miss(&fitted)
+    );
+}
+
+/// #1256: targets made at epsilon 0.4 and unit scales with group 3 at nu 9.9, fitted at 0.4.
+/// Group 3's share is on its floor from about nu 4 on (within 1e-8 of the target), so the border
+/// fit meets it at share = target + MET_REL target, at nu 3.16 (#1212). Class 3's joint root
+/// solves the unshifted share and settles at s_c 1 and nu 9.9, where its coefficient is the
+/// data's -67.08; no scale moves, and the trial's coefficient, read at the border fit's nu, is
+/// -41.18. The settled pass used to return that trial; it is now the typed mismatch naming the
+/// class, both nu and the gap.
+#[test]
+fn a_class_fitted_at_another_nu_than_the_border_fits_is_a_mismatch() {
+    let w = world();
+    let e = 0.4;
+    let (nu_target, data_flows) = known(&w, e, &[0.15, 0.6, 0.35, 9.9, 0.5]);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let mut lines = vec![];
+    let err = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut |l: &str| {
+        lines.push(l.to_string())
+    })
+    .unwrap_err();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("group 3") && l.contains("meets its target at the share's floor")),
+        "{lines:?}"
+    );
+    let CalibrationError::ClassMismatch(m) = &err else {
+        panic!("{err}");
+    };
+    let steady::ClassMismatch {
+        class,
+        scale,
+        model,
+        data,
+        band,
+        groups,
+        border_nu,
+        root_nu,
+        ..
+    } = (**m).clone();
+    assert_eq!((class, groups), (3, vec![3]));
+    assert!((scale - 1.0).abs() < 1e-6, "{scale}");
+    assert!(border_nu[0] > 2.0 && border_nu[0] < 4.5, "{border_nu:?}");
+    assert!((root_nu[0] - 9.9).abs() < 1e-3, "{root_nu:?}");
+    assert!(model - data > 20.0, "model {model} data {data}");
+    // the coefficient at the border fit's nu does not cross the data's anywhere the solvers
+    // resolve s_c
+    assert!(band.0 > 20.0 && band.1 > band.0, "{band:?}");
+    let said = err.to_string();
+    assert!(
+        said.contains("class 3's returned distance coefficient") && said.contains("fitted at nu"),
+        "{said}"
+    );
+}
+
+/// #1426: the settled class fit returns one state: its border fit's nu and its coefficients are
+/// the ones at the scales it returns, so fitting the border and reading the coefficients again at
+/// the returned scales gives them bit for bit. It used to return the scales its last pass left
+/// with the border fit and coefficients of the scales that pass began with.
+#[test]
+fn a_settled_class_fit_is_read_at_the_scales_it_returns() {
+    let w = world();
+    let e = 0.4;
+    let (nu_target, data_flows) = known_scaled(
+        &w,
+        e,
+        &[1.2, 0.8, 1.0, 1.1, 0.9],
+        &[0.15, 0.6, 0.35, 0.4, 0.5],
+    );
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let tr = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut quiet())
+        .unwrap()
+        .trial;
+    let at = epsilon::at_epsilon(&w.inp, t.theta_class, t.ln_d, &tr.ln_d0, &tr.scale, e).unwrap();
+    let (fit, _) = border::fit_border_nu_holding(
+        &at,
+        &border::friction_groups(t.theta_class),
+        t.nu_target,
+        t.icio,
+        Limits::default(),
+        None,
+        &mut quiet(),
+    )
+    .unwrap();
+    let nu = fit.nu_of_goods(&at.border_nu);
+    let (pooled, classes) =
+        epsilon::model_coefficients(&at, &t, &nu, Limits::default(), None).unwrap();
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(
+        bits(&fit.nu),
+        bits(&tr.fit.nu),
+        "{:?} {:?}",
+        fit.nu,
+        tr.fit.nu
+    );
+    assert_eq!(
+        bits(&classes),
+        bits(&tr.classes),
+        "{classes:?} {:?}",
+        tr.classes
+    );
+    assert_eq!(pooled.to_bits(), tr.pooled.to_bits());
 }

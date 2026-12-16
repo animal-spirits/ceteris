@@ -823,6 +823,16 @@ impl EconInputs {
                     "country {k}: wealth shares {w:?}"
                 );
             }
+            if !c.gov.is_empty() {
+                // on the scale of `omega`, as the layout's split reads them
+                let (g, i) = (&c.gov[k], &c.inv[k]);
+                let total: f64 = c.omega[k].iter().sum();
+                let households = 1.0 - (g.iter().sum::<f64>() + i.iter().sum::<f64>()) / total;
+                assert!(
+                    g.iter().chain(i).all(|&x| x >= 0.0) && households > 0.0,
+                    "country {k}: government and investment shares leave households {households}"
+                );
+            }
             if !c.foreign.is_empty() {
                 let (f, o) = (&c.foreign[k], &c.owners[k]);
                 assert!(

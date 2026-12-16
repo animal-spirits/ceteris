@@ -17,12 +17,13 @@ use ceteris_econ::monetary::{CentralBank, Policy, Regime, Rule};
 use ceteris_econ::params::Transfers;
 use ceteris_econ::sfc::{
     BalanceSheets, CAPITAL_TRANSFERS, CONSUMPTION, CURRENCY, DIVIDENDS, ENTERPRISES, FX_RESERVES,
-    HOUSEHOLDS, INTEREST, LedgerView, N_FLOW, N_INSTRUMENT, N_SECTOR, NET_EXPORTS, TAXES,
-    TRANSFERS, WAGES,
+    GOVERNMENT, HOUSEHOLDS, INTEREST, LedgerView, N_FLOW, N_INSTRUMENT, N_SECTOR, NET_EXPORTS,
+    TAXES, TRANSFERS, WAGES,
 };
 use ceteris_econ::systems::{self, SEED};
-use ceteris_econ::world::WRITE_OFF;
+use ceteris_econ::world::{ONE_OFF, WRITE_OFF};
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::TradeParams;
 use ceteris_trade::goods::p2::N as N_GOODS;
 
@@ -238,4 +239,61 @@ fn a_write_off_is_a_capital_transfer() {
     assert!(m.closes());
     assert!(m.flows.flows[CAPITAL_TRANSFERS][ENTERPRISES] > 0);
     assert!(m.flows.flows[CAPITAL_TRANSFERS][HOUSEHOLDS] < 0);
+}
+
+/// RFC 0481 test 2: a one-off transfer paid by `one_off.0` mid-run, in the world with every
+/// layer on, is a transfer from government to households in country 0's transactions-flow
+/// matrix, and every state's matrices close at its tick and after.
+#[test]
+fn a_one_off_transfer_is_a_transfer_from_government_to_households() {
+    const AT: u32 = 3;
+    let edit = Edit {
+        tick: AT,
+        source: EditSource::User,
+        god: false,
+        kind: EditKind::Policy,
+        target: "one_off.0".into(),
+        value: 50.0,
+        op: EditOp::Set,
+        query: None,
+    };
+    // country 0's transfers row at the edit's tick and the one-off total paid
+    let run = |pay: bool| -> ([i128; N_SECTOR], i64) {
+        let mut sim = Sim::new(full(), systems::schedule(), SEED);
+        let mut view = LedgerView::new(sim.world());
+        let (mut row, mut paid) = ([0; N_SECTOR], 0);
+        for tick in 0..AT + 3 {
+            if pay && tick == AT {
+                ceteris_econ::edit::apply_edit(sim.world_mut(), &edit).unwrap();
+            }
+            sim.step().unwrap_or_else(|v| panic!("{v}"));
+            let ticks = view
+                .tick(sim.world())
+                .expect("no account opened in the run");
+            for (c, m) in ticks.iter().enumerate() {
+                assert!(m.closes(), "state {c}, tick {tick}: {m:?}");
+            }
+            if tick == AT {
+                row = ticks[0].flows.flows[TRANSFERS];
+                paid = (sim.world().ledger.journal().iter())
+                    .filter(|x| x.flow == ONE_OFF)
+                    .map(|x| x.amount)
+                    .sum();
+            }
+        }
+        (row, paid)
+    };
+    let (without, none) = run(false);
+    let (with, paid) = run(true);
+    assert_eq!(none, 0);
+    assert!(paid > 0);
+    let paid = i128::from(paid);
+    assert!(
+        with[HOUSEHOLDS] - without[HOUSEHOLDS] > paid / 2,
+        "{with:?} vs {without:?}"
+    );
+    assert!(
+        without[GOVERNMENT] - with[GOVERNMENT] > paid / 2,
+        "{with:?} vs {without:?}"
+    );
 }

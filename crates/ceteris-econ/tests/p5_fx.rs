@@ -95,6 +95,258 @@ fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
     assert!(path(0.024, 6).iter().all(|&e| e == 1.0));
 }
 
+/// The financier of currency `c` is short `share` of the currency's annual nominal output Y_c
+/// (RFC 0498; Y_c(0) at the data state), so Gamma_c Q_c = -`share` at P184 = 1.
+fn short(w: &mut EconWorld, c: usize, share: f64) {
+    let y = fx::nominal_output(w)[c];
+    let unit = (1.0 / ceteris_econ::world::to_numeraire_wide(1)).round();
+    sell(w, c, -((share * y * unit).round() as i64));
+}
+
+fn close(got: f64, want: f64) -> bool {
+    (got - want).abs() <= 1e-9 * want.abs()
+}
+
+#[test]
+fn a_surplus_position_appreciates_by_its_log_premium() {
+    let mut w = world(1.0);
+    short(&mut w, 2, 0.5);
+    fx::step(&mut w);
+    let e = e(&w)[2];
+    assert!(close(e, libm::exp(0.5)), "{e}");
+}
+
+/// RFC 0496 D1: to first order in Gamma_c Q_c the rule is ADR 0622's, m / (1 + Gamma_c Q_c) at
+/// zero policy rates; the two differ by about half the square of the position.
+#[test]
+fn near_a_zero_position_the_rule_is_adr_0622s_to_first_order() {
+    for x in [-0.02, -0.005, 0.005, 0.02] {
+        let mut w = world(1.0);
+        short(&mut w, 2, -x);
+        fx::step(&mut w);
+        let (new, old) = (e(&w)[2], 1.0 / (1.0 + x));
+        assert!(
+            (new - old).abs() <= 0.55 * x * x,
+            "{x}: {new} against {old}"
+        );
+        assert!(
+            (new - old).abs() >= 0.45 * x * x,
+            "{x}: {new} against {old}"
+        );
+    }
+}
+
+/// The position ADR 0622's rule had no positive rate for (#1188): short its annual base output
+/// or more, at or past that rule's pole.
+#[test]
+fn a_surplus_position_past_the_old_pole_has_a_positive_rate() {
+    for share in [1.0, 1.5, 5.0, 50.0, 600.0] {
+        let mut w = world(1.0);
+        short(&mut w, 2, share);
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(e.is_finite() && close(e, libm::exp(share)), "{share}: {e}");
+    }
+    // and a deficit of any size keeps it above zero
+    for share in [1.0, 50.0, 600.0] {
+        let mut w = world(1.0);
+        short(&mut w, 2, -share);
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(e > 0.0 && close(e, libm::exp(-share)), "{share}: {e}");
+    }
+}
+
+/// What is left to refuse is a rate f64 cannot hold: a position of some 700 years of base
+/// output or more.
+#[test]
+#[should_panic(expected = "outside the f64 range of the rate rule")]
+fn a_rate_outside_f64_is_refused() {
+    let mut w = world(1.0);
+    short(&mut w, 2, 800.0);
+    fx::step(&mut w);
+}
+
+/// The state the full pack reached in member seed 5 of the policy-shock gate run (#1188,
+/// main 939ad4d): currency 84 with e 5.976 and m 1.587 and a short position that ADR 0622's
+/// rule valued at Gamma_c Q_c = -1.396, past its pole at -1.1218 (the numeraire's rate at
+/// 0.1218 a month, as there), and priced at -5.79. The position is 1.396 / 5.976 = 0.2336 of
+/// annual base output: the rate is positive and is the expectation times the premium.
+#[test]
+fn the_full_packs_position_past_the_old_pole_has_a_positive_rate() {
+    let (e_last, m_last, gq_old) = (5.976_266_626_026_367_5, 1.587_233_607_273_316_2, 1.396);
+    let mut w = with_rates(world(1.0), [0.0, 0.0, 12.0 * 0.121_849_730_113_062_8, 0.0]);
+    short(&mut w, 2, gq_old / e_last);
+    let cur = w.currencies.as_mut().expect("on");
+    (cur.e[2], cur.m[2]) = (e_last, m_last);
+    // ADR 0622's rule on this state
+    let old = fx::rate(m_last, 0.0, 0.0, 1.0, 0.0) / (1.0 + 0.121_849_730_113_062_8 - gq_old);
+    assert!(old < 0.0, "{old}");
+    fx::step(&mut w);
+    let e = e(&w)[2];
+    let want = m_last / 1.121_849_730_113_062_8 * libm::exp(gq_old / e_last);
+    assert!(e > 0.0 && close(e, want), "{e} against {want}");
+}
+
+/// RFC 0496 D2: the position enters at base parity, so the rate does not read its own last
+/// value.
+#[test]
+fn the_rate_does_not_read_its_own_last_value() {
+    let run = |e_last: f64| {
+        let mut w = world(1.0);
+        short(&mut w, 2, 0.3);
+        w.currencies.as_mut().expect("on").e[2] = e_last;
+        fx::step(&mut w);
+        e(&w)[2]
+    };
+    assert_eq!(run(1.0), run(6.0));
+}
+
+/// A position held at 40% of annual base output carried ADR 0622's rule to its pole in three
+/// months with no further trade, the rate feeding its own premium. Held now, the premium is a
+/// fixed point: each month the rate stands at the same multiple exp(0.4) of its expectation,
+/// so it rises at a constant rate, (1 - 2^(-1/12)) (exp(0.4) - 1) a month, and stays finite
+/// over a 1,500-month run. (No rule that charges a held position a premium has a fixed rate
+/// under ADR 0405's expectation at equal policy rates: the expectation follows the rate.)
+#[test]
+fn a_held_surplus_position_has_a_fixed_premium_and_a_finite_rate() {
+    let mut w = world(1.0);
+    short(&mut w, 2, 0.4);
+    let growth = 1.0 + (1.0 - libm::exp2(-1.0 / 12.0)) * (libm::exp(0.4) - 1.0);
+    let mut last = 1.0;
+    for t in 0..1500 {
+        let m = w.currencies.as_ref().expect("on").m[2];
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(
+            e.is_finite() && close(e / m, libm::exp(0.4)),
+            "{t}: {e} on {m}"
+        );
+        if t > 0 {
+            assert!(close(e / last, growth), "{t}: {}", e / last);
+        }
+        last = e;
+    }
+    // back at a zero position the rate stops where it is
+    short(&mut w, 2, -0.4);
+    let cur = w.currencies.as_mut().expect("on");
+    cur.m[2] = cur.e[2];
+    fx::step(&mut w);
+    assert_eq!(e(&w)[2], last);
+}
+
+/// Annual base value added Y_c(0) of currency `c`'s countries, from the inputs.
+fn base_output(w: &EconWorld, c: usize) -> f64 {
+    let inp = w.inputs();
+    let cur = w.currencies.as_ref().expect("on");
+    (0..inp.n_enterprises())
+        .filter(|&e| {
+            let k = inp.country_of(inp.enterprises.province[e] as usize);
+            cur.of_country[k] as usize == c
+        })
+        .map(|e| 12.0 * inp.enterprises.va0[e])
+        .sum()
+}
+
+/// `share` of currency `c`'s annual base output in minor units, a balance fixed in its units.
+fn short_minor(w: &EconWorld, c: usize, share: f64) -> i64 {
+    let unit = (1.0 / ceteris_econ::world::to_numeraire_wide(1)).round();
+    (share * base_output(w, c) * unit).round() as i64
+}
+
+/// Every posted price of currency `c`'s countries times `k`.
+fn inflate(w: &mut EconWorld, c: usize, k: f64) {
+    let (np, ng) = (w.inputs().n_provinces(), w.inputs().n_goods());
+    for i in 0..np {
+        let country = w.inputs().country_of(i);
+        if w.currencies.as_ref().expect("on").of_country[country] as usize == c {
+            for p in &mut w.markets.price[i * ng..(i + 1) * ng] {
+                *p *= k;
+            }
+        }
+    }
+}
+
+/// RFC 0498 D1 and D2: at the data state Y_c is the annual base value added of the currency's
+/// countries, so Gamma_c is P184 / Y_c(0) there, whatever the countries' price levels.
+#[test]
+fn at_the_data_state_the_scale_is_annual_base_value_added() {
+    let w = world(1.0);
+    let y = fx::nominal_output(&w);
+    for (c, y) in y.iter().enumerate() {
+        assert_eq!(*y, base_output(&w, c), "currency {c}");
+    }
+    let mut inp = small_world();
+    inp.set_price_levels(vec![1.0, 0.5, 2.0, 0.25], &TradeParams::default());
+    let w = EconWorld::new(Arc::new(inp), EconParams::default(), TradeParams::default())
+        .with_currencies(vec![1, 1, 0, 2])
+        .with_fx(1.0, 12.0);
+    let y = fx::nominal_output(&w);
+    for (c, y) in y.iter().enumerate() {
+        let want = base_output(&w, c);
+        assert!((y - want).abs() <= 1e-12 * want, "currency {c}: {y} {want}");
+    }
+}
+
+/// RFC 0498 D1: prices and the balance times k, a redenomination or a past inflation with the
+/// real position unchanged, leave the premium where it was. At base parity it was k times
+/// larger.
+#[test]
+fn a_redenomination_leaves_the_premium_unchanged() {
+    for k in [2.0, 100.0] {
+        let mut w = world(1.0);
+        let q = short_minor(&w, 2, 0.3);
+        inflate(&mut w, 2, k);
+        sell(&mut w, 2, -((q as f64 * k) as i64));
+        fx::step(&mut w);
+        let e = e(&w)[2];
+        assert!(close(e, libm::exp(0.3)), "{k}: {e}");
+    }
+}
+
+/// RFC 0498 D1: the same balance after the currency's prices doubled is half the share of
+/// nominal output, and the premium halves; another currency's prices do not enter.
+#[test]
+fn own_inflation_shrinks_the_premium_of_a_fixed_balance() {
+    let mut w = world(1.0);
+    let q = short_minor(&w, 2, 0.3);
+    inflate(&mut w, 2, 2.0);
+    inflate(&mut w, 1, 5.0);
+    sell(&mut w, 2, -q);
+    fx::step(&mut w);
+    let e = e(&w)[2];
+    assert!(close(e, libm::exp(0.15)), "{e}");
+}
+
+/// RFC 0498 D1: potential output twice the base halves the premium of the same balance, and
+/// employment, which potential does not read, leaves it where it is.
+#[test]
+fn potential_growth_shrinks_the_premium_and_employment_does_not_enter() {
+    let run = |growth: f64, employment: f64| {
+        let mut w = world(1.0);
+        let q = short_minor(&w, 2, 0.3);
+        w.scratch.drift[3][0] = growth;
+        for l in &mut w.employment {
+            *l *= employment;
+        }
+        sell(&mut w, 2, -q);
+        fx::step(&mut w);
+        e(&w)[2]
+    };
+    assert!(close(run(2.0, 1.0), libm::exp(0.15)), "{}", run(2.0, 1.0));
+    assert_eq!(run(1.0, 0.5), run(1.0, 1.0));
+    assert!(close(run(1.0, 0.5), libm::exp(0.3)));
+}
+
+/// An area with no nominal output has no scale for P184, and the run stops by name.
+#[test]
+#[should_panic(expected = "no scale for P184")]
+fn a_currency_without_nominal_output_is_refused() {
+    let mut w = world(1.0);
+    inflate(&mut w, 2, 0.0);
+    fx::step(&mut w);
+}
+
 #[test]
 fn a_deficit_depreciates_and_a_surplus_appreciates() {
     let mut w = world(1.0);
