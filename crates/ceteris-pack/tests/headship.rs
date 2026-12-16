@@ -273,7 +273,11 @@ fn the_partition_takes_the_finest_cover() {
 
 #[test]
 fn records_without_both_sexes_or_with_a_gap_are_unusable_and_named() {
-    let (by_name, notes) = headship::series(&fixture_rows()).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&fixture_rows()).unwrap();
     assert!(!by_name.contains_key("Deltaland"));
     assert!(
         notes
@@ -297,7 +301,11 @@ fn records_without_both_sexes_or_with_a_gap_are_unusable_and_named() {
         rows.push(row(Group::Span(15, Some(25)), sex));
         rows.push(row(Group::Span(35, None), sex));
     }
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(by_name.is_empty());
     assert!(notes[0].contains("gap"), "{notes:?}");
     // the same cell twice is an error
@@ -340,7 +348,11 @@ fn coverage_counts_ages_from_15_so_finer_groups_beat_a_group_from_under_15() {
             (Group::Span(25, None), [5000.0; 2]),
         ],
     );
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     let want = vec![
         (15, Some(20), 100.0),
@@ -359,7 +371,11 @@ fn a_record_starting_above_15_is_unusable_and_named() {
             (Group::Span(30, None), [900.0; 2]),
         ],
     );
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(by_name.is_empty());
     assert!(
         notes[0].contains("Late 2000") && notes[0].contains("no age group from 15"),
@@ -370,14 +386,22 @@ fn a_record_starting_above_15_is_unusable_and_named() {
 #[test]
 fn a_measured_zero_for_one_sex_is_kept_and_a_record_of_zeros_is_not() {
     let rows = record("Zero", &[(Group::Span(15, None), [9000.0, 0.0])]);
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(
         by_name["Zero"][0].heads,
         Heads::BySex([vec![(15, None, 9000.0)], vec![(15, None, 0.0)]])
     );
     let rows = record("Nil", &[(Group::Span(15, None), [0.0, 0.0])]);
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(by_name.is_empty());
     assert!(notes[0].contains("no households"), "{notes:?}");
 }
@@ -475,7 +499,9 @@ fn a_final_census_comes_before_a_provisional_one_and_a_survey() {
 
 #[test]
 fn a_record_without_rows_by_sex_is_split_in_its_subregions_pattern() {
-    let (by_name, _) = headship::series(&fixture_rows()).unwrap();
+    let headship::Read {
+        records: by_name, ..
+    } = headship::series(&fixture_rows()).unwrap();
     assert_eq!(
         by_name["Etaland"][0].heads,
         Heads::Pooled(vec![(15, Some(30), 900.0), (30, None, 6000.0)])
@@ -580,7 +606,9 @@ fn a_record_of_all_ages_takes_its_groups_pattern_scaled_to_its_households() {
     ] {
         let mut rows = fixture_rows();
         rows.extend(epsilon(2000, cells));
-        let (by_name, _) = headship::series(&rows).unwrap();
+        let headship::Read {
+            records: by_name, ..
+        } = headship::series(&rows).unwrap();
         assert_eq!(by_name["Epsilon"][0].heads, Heads::AllAges(want));
         let b = headship::sources(&rows, &names(), &wpp()).unwrap();
         let (eps, gbr) = (&b.sources["EPS"], &b.sources["GBR"]);
@@ -636,7 +664,11 @@ fn a_record_by_age_comes_before_one_of_all_ages() {
             (Group::Total, Sex::Female, 1000.0),
         ],
     );
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(by_name.is_empty());
     assert!(
         notes[0].contains("only all ages for the other"),
@@ -680,7 +712,11 @@ fn rows_by_sex_without_households_do_not_fall_back_to_both_sexes() {
         row(Sex::Female, Group::Total),
         row(Sex::Both, Group::Total),
     ];
-    let (by_name, notes) = headship::series(&rows).unwrap();
+    let headship::Read {
+        records: by_name,
+        unusable: notes,
+        ..
+    } = headship::series(&rows).unwrap();
     assert!(!by_name.contains_key("Thetaland"), "{by_name:?}");
     assert!(
         notes
@@ -988,4 +1024,103 @@ fn the_real_table_gives_every_pack_country_rates() {
     let brazil = by_code[&"BRA".to_owned()];
     assert_eq!(brazil.level, 0);
     assert!((1998..=2002).contains(&brazil.year), "{}", brazil.year);
+}
+
+/// Iotaland's rows of 1999: households by age group, sex and household size.
+fn iota(cells: &[(Group, Sex, Group, f64)]) -> Vec<Row> {
+    cells
+        .iter()
+        .map(|&(age, sex, size, households)| Row {
+            country: "Iotaland".into(),
+            year: 1999,
+            age,
+            sex,
+            size,
+            record: DE_JURE.into(),
+            reliability: FINAL.into(),
+            source_year: 2009,
+            households,
+        })
+        .collect()
+}
+
+/// A group's size rows count only when they cover every size from one person to an open top
+/// group: a record whose groups by age hold only one-person households, as Belarus 1999, is
+/// read from its all-ages households and listed (RFC 0505).
+#[test]
+fn size_rows_that_leave_out_sizes_are_not_a_groups_households() {
+    let one = Group::Span(1, Some(2));
+    let mut cells = vec![
+        (Group::Total, Sex::Both, one, 300.0),
+        (Group::Total, Sex::Both, Group::Span(2, Some(3)), 400.0),
+        (Group::Total, Sex::Both, Group::Span(3, None), 500.0),
+    ];
+    for sex in [Sex::Male, Sex::Female, Sex::Both] {
+        if sex != Sex::Both {
+            cells.push((Group::Total, sex, one, 150.0));
+        }
+        cells.push((Group::Span(15, Some(40)), sex, one, 100.0));
+        cells.push((Group::Span(40, None), sex, one, 50.0));
+    }
+    let read = headship::series(&iota(&cells)).unwrap();
+    assert_eq!(
+        read.records["Iotaland"][0].heads,
+        Heads::AllAges(AllAges::Pooled(1200.0))
+    );
+    assert!(read.unusable.is_empty(), "{:?}", read.unusable);
+    assert_eq!(
+        read.partial,
+        ["Iotaland 1999 (Census - de jure - complete tabulation): 8 of 9 groups"]
+    );
+    // a gap between sizes, or no open top group, leaves out sizes too; such groups beside a
+    // group with every size make the record unusable
+    let full = |age: Group, sex: Sex, sizes: &[(u32, Option<u32>)]| {
+        sizes
+            .iter()
+            .map(move |&(lo, hi)| (age, sex, Group::Span(lo, hi), 10.0))
+            .collect::<Vec<_>>()
+    };
+    let mut cells = Vec::new();
+    for sex in [Sex::Male, Sex::Female] {
+        cells.extend(full(
+            Group::Span(15, Some(30)),
+            sex,
+            &[(1, Some(2)), (2, None)],
+        ));
+        cells.extend(full(
+            Group::Span(30, Some(50)),
+            sex,
+            &[(1, Some(2)), (3, None)],
+        ));
+        cells.extend(full(
+            Group::Span(50, None),
+            sex,
+            &[(1, Some(2)), (2, Some(3))],
+        ));
+    }
+    let read = headship::series(&iota(&cells)).unwrap();
+    assert!(read.records.is_empty());
+    assert!(
+        read.unusable[0].contains("beside ones with every size"),
+        "{:?}",
+        read.unusable
+    );
+    assert!(
+        read.partial[0].ends_with("4 of 6 groups"),
+        "{:?}",
+        read.partial
+    );
+    // groups by sex that all leave out sizes, beside complete both-sex groups by age
+    let mut cells = full(Group::Span(15, None), Sex::Male, &[(1, Some(2))]);
+    cells.extend(full(Group::Span(15, None), Sex::Female, &[(1, Some(2))]));
+    cells.extend(full(
+        Group::Span(15, None),
+        Sex::Both,
+        &[(1, Some(2)), (2, None)],
+    ));
+    let read = headship::series(&iota(&cells)).unwrap();
+    assert_eq!(
+        read.records["Iotaland"][0].heads,
+        Heads::Pooled(vec![(15, None, 20.0)])
+    );
 }
