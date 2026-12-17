@@ -409,7 +409,7 @@ fn held_out(class: &str, validation_file: &str, extra_files: &[(&str, &str)]) ->
     config
 }
 
-const READ_FILE: &str = "[[file]]\nsource = \"sample\"\nname = \"sample.csv\"\nsha256 = \"abc\"\nurl = \"u\"\nread_by = [\"crates/x/tests/score.rs\"]\n";
+const READ_FILE: &str = "[[file]]\nsource = \"sample\"\nname = \"sample.csv\"\nsha256 = \"abc\"\nurl = \"u\"\nread_by = [\"crates/ceteris-score/src/score.rs\"]\n";
 const PREREG: &str =
     "[[entry]]\nsource = \"sample\"\nmetric = \"m\"\ntolerance = \"t\"\ntarget_sha256 = \"abc\"\n";
 
@@ -423,7 +423,10 @@ fn a_registered_held_out_source_read_only_by_its_scorer_passes() {
         "H",
         READ_FILE,
         &[
-            ("crates/x/tests/score.rs", "const F: &str = \"sample.csv\";"),
+            (
+                "crates/ceteris-score/src/score.rs",
+                "const F: &str = \"sample.csv\";",
+            ),
             (&format!("{CONFIG_DIR}/prereg.toml"), PREREG),
         ],
     );
@@ -449,9 +452,31 @@ fn a_held_out_source_cannot_be_in_the_pack_build() {
 
 #[test]
 fn a_held_out_file_needs_read_by() {
-    let file = READ_FILE.replace("read_by = [\"crates/x/tests/score.rs\"]\n", "");
+    let file = READ_FILE.replace("read_by = [\"crates/ceteris-score/src/score.rs\"]\n", "");
     let config = held_out("R", &file, &[]);
     assert!(has(&config.lines(None), "needs read_by"));
+}
+
+/// Only the scorer's library code may open a held-out file (#741): a `read_by` elsewhere, a
+/// scorer test included, is reported.
+#[test]
+fn a_held_out_file_read_outside_the_scorer_is_reported() {
+    for outside in [
+        "crates/x/tests/score.rs",
+        "crates/ceteris-score/tests/score.rs",
+    ] {
+        let file = READ_FILE.replace("crates/ceteris-score/src/score.rs", outside);
+        let config = held_out("R", &file, &[(outside, "\"sample.csv\"")]);
+        let lines = config.lines(None);
+        assert!(
+            has(
+                &lines,
+                &format!("read_by {outside} is outside crates/ceteris-score/src/")
+            ),
+            "{lines:?}"
+        );
+        assert!(!has(&lines, "opens held-out"), "{lines:?}");
+    }
 }
 
 #[test]
@@ -460,7 +485,7 @@ fn another_file_opening_a_held_out_file_is_reported() {
         "R",
         READ_FILE,
         &[
-            ("crates/x/tests/score.rs", "\"sample.csv\""),
+            ("crates/ceteris-score/src/score.rs", "\"sample.csv\""),
             (
                 "crates/ceteris-calibrate/src/fit.rs",
                 "open(\"sample.csv\")",
@@ -472,7 +497,7 @@ fn another_file_opening_a_held_out_file_is_reported() {
         &lines,
         "crates/ceteris-calibrate/src/fit.rs opens held-out sample.csv"
     ));
-    assert!(!has(&lines, "crates/x/tests/score.rs opens"));
+    assert!(!has(&lines, "crates/ceteris-score/src/score.rs opens"));
 }
 
 #[test]

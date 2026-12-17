@@ -3,7 +3,7 @@
 # not pack sources: the build neither fetches nor lists them, and `ceteris pack check-sources` profiles only fetch.toml. Each
 # names a manifest source with use = "validation".
 
-# Gravity estimator check (ADR 0022): the published sample of Yotov et al. (2016), read only by crates/ceteris-calibrate/tests/gravity.rs.
+# Gravity estimator check (ADR 0022): the published sample of Yotov et al. (2016), read only by crates/ceteris-calibrate/tests/gravity.rs. No holdout class (RFC 0512 D3).
 [[file]]
 source = "yotov-2016"
 name = "AdvancedGuideFiles.zip"
@@ -11,33 +11,33 @@ sha256 = "928deb36d48453ce03a61881c656aade30baee241c5315b0ea4b3b0b28963b65"
 bytes = 29863975
 url = "https://www.wto.org/english/res_e/reser_e/AdvancedGuideFiles.zip"
 
-# Real GDP check (ADR 0098 as amended by ADRs 0285 and 0290): WDI GDP at PPP in current international dollars, read only by crates/ceteris-pack/tests/econ_build.rs.
+# Real GDP check (ADR 0098 as amended by ADRs 0285 and 0290): WDI GDP at PPP in current international dollars, opened only by the scorer's ceteris_score::files (#741) for crates/ceteris-score/tests/econ_heldout.rs.
 [[file]]
 source = "wdi-ppp"
 name = "wdi_NY.GDP.MKTP.PP.CD.zip"
-read_by = ["crates/ceteris-pack/tests/econ_build.rs"]
+read_by = ["crates/ceteris-score/src/files.rs"]
 sha256 = "f7cefde2c09ad40a7ac59be954375794fb04d94275fefd86ece47709ba32f3fd"
 bytes = 95240
 url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.MKTP.PP.CD?downloadformat=csv"
 
-# Wealth proxy check (ADR 0312): WID 2000 shares of net personal wealth, read only by the C6 gate report of a research pack.
+# Wealth proxy check (ADR 0312): WID 2000 shares of net personal wealth, opened only by the scorer's ceteris_score::files (#741) for the C6 gate report of a research pack (crates/ceteris-score/tests/econ_heldout.rs).
 [[file]]
 source = "wid"
 name = "wid_all_data.zip"
-read_by = ["crates/ceteris-pack/tests/econ_build.rs"]
+read_by = ["crates/ceteris-score/src/files.rs"]
 sha256 = "c107eb456096d0dfc76c6e61977d545d7897d7f7fd3e8789af7db0de50c7691e"
 bytes = 819884358
 url = "https://wid.world/bulk_download/wid_all_data.zip"
 
-# ADB MRIO 62-economy table of 2000 (#500, #758): held-out IO cross-check, read only by the scorer's real-file test and the T0 io_check.
+# ADB MRIO 62-economy table of 2000 (#500, #758): held-out IO cross-check, opened only by the scorer's ceteris_score::files (#741) for its real-file test and the T0 io_check.
 [[file]]
 source = "adb-mrio"
 name = "ADB-MRIO-2000_Mar2022-3.xlsx"
-read_by = ["crates/ceteris-score/tests/mrio_adb.rs"]
+read_by = ["crates/ceteris-score/src/files.rs"]
 sha256 = "7881415a969890bc9f559ef7a62ced4a0cc1564c48c05576009d0f4223f8da24"
 bytes = 68366341
 url = "https://kidb.adb.org/download/mrio-file/4"
-# MAcMap-HS6 2001 table (#864): year 2001 of Replic_FGO.zip (see the cepii-macmap-hs6 note for the source file and the filter). CC BY-NC-SA, cache only.
+# MAcMap-HS6 2001 table (#864): year 2001 of Replic_FGO.zip (see the cepii-macmap-hs6 note for the source file and the filter). CC BY-NC-SA, cache only. No holdout class: an input of the gravity estimator, kept out of the pack for its licence, so calibration opens it directly (RFC 0512 D3).
 # manual = true: made by filtering a 8 GB source zip, not downloaded as one URL.
 [[file]]
 source = "cepii-macmap-hs6"
@@ -48,12 +48,12 @@ sha256 = "45ffe1458ed99836fd04cb5e2786b840a805006eb80a11f10be62bce5d01cb3e"
 bytes = 2675439249
 url = "https://www.dropbox.com/scl/fi/3ywkeocpjg5p7q0b9px0g/Replic_FGO.zip?rlkey=zilz3xp3x2c1xq6d2yhrq3dus&dl=1"
 
-# HMD (#502, RFC 0425): the held-out P4 demography checks; of the zip's 176 entries five are read, by crates/ceteris-pack/tests/hmd_life_tables.rs: the period life tables lt_both/bltper_1x1, lt_male/mltper_1x1 and lt_female/fltper_1x1, population/Population/Population.txt and births/Births/Births.txt.
+# HMD (#502, RFC 0425): the held-out P4 demography checks; of the zip's 176 entries five are read, through the scorer's ceteris_score::files (#741), by crates/ceteris-score/tests/hmd_life_tables.rs: the period life tables lt_both/bltper_1x1, lt_male/mltper_1x1 and lt_female/fltper_1x1, population/Population/Population.txt and births/Births/Births.txt.
 # manual = true: mortality.org has a user login, so the owner saves the zip into the cache.
 [[file]]
 source = "hmd"
 name = "hmd_statistics_20261111.zip"
-read_by = ["crates/ceteris-pack/tests/hmd_life_tables.rs"]
+read_by = ["crates/ceteris-score/src/files.rs"]
 manual = true
 sha256 = "ebe97e67492a2e317c41b17e1a6bf7c3f2d45b79cfb5ae885695afcfa3bac3cc"
 bytes = 195059254

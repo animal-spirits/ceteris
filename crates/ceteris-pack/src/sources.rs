@@ -273,9 +273,12 @@ fn strings(table: &Table, key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The crate whose code alone opens a held-out file (RFC 0314; #741).
+pub const SCORER: &str = "crates/ceteris-score/src/";
+
 /// The held-out register rules (RFC 0314): none in the pack build, files opened only by their
-/// `read_by` paths, a pre-registration for every H source that is read, and an H source that
-/// moves to calibration names its replacement.
+/// `read_by` paths, every one of them in the scorer (#741), a pre-registration for every H source
+/// that is read, and an H source that moves to calibration names its replacement.
 fn holdout_problems(root: &Path, by_id: &BTreeMap<&str, &Table>) -> Result<Vec<String>, String> {
     let config = root.join(CONFIG_DIR);
     let class = |id: &str| by_id.get(id).and_then(|s| text(s, "holdout"));
@@ -352,6 +355,11 @@ fn holdout_problems(root: &Path, by_id: &BTreeMap<&str, &Table>) -> Result<Vec<S
         let read_by = strings(file, "read_by");
         if read_by.is_empty() {
             errors.push(format!("{sid}: {name} is held out and needs read_by"));
+        }
+        for rel in read_by.iter().filter(|r| !r.starts_with(SCORER)) {
+            errors.push(format!(
+                "{sid}: {name} is held out and read_by {rel} is outside {SCORER}"
+            ));
         }
         for (rel, code) in &sources {
             if code.contains(name) && !read_by.contains(rel) {

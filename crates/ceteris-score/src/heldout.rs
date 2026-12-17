@@ -70,12 +70,14 @@ pub enum Refusal {
         pinned: String,
         found: String,
     },
+    /// The file opened but its reader failed.
+    Read(String),
 }
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Config(m) => f.write_str(m),
+            Self::Config(m) | Self::Read(m) => f.write_str(m),
             Self::UnknownSource(s) => write!(f, "{s}: not in sources.toml"),
             Self::NotValidation { source, usage } => {
                 write!(f, "{source}: use is '{usage}', not validation")

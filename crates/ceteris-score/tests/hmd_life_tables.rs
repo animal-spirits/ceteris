@@ -1,20 +1,19 @@
-//! HMD (#502, RFC 0425): the held-out P4 demography validation source. Its file is read here
-//! only, never by the pack build or calibration; its `validation.toml` entry has `read_by` naming
-//! this file. With the file in the cache the readers check each population's period life tables
-//! (both sexes, male, female), population on 1 January and births against their own definitions
-//! and report the 2000 figures; the comparison with the run follows when the population section
-//! is wired, with pass criteria fixed by RFC before the first scored run (#982).
+//! HMD (#502, RFC 0425): the held-out P4 demography validation source. Its file opens only
+//! through the scorer's `files::hmd` (#741), never in the pack build or calibration; its
+//! `validation.toml` entry has `read_by` naming `files`. With the file in the cache the readers
+//! check each population's period life tables (both sexes, male, female), population on 1
+//! January and births against their own definitions and report the 2000 figures; the comparison
+//! with the run follows when the population section is wired, with pass criteria fixed by RFC
+//! before the first scored run (#982).
 
 mod common;
 
 use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::Read;
 
 use ceteris_pack::{fetch, sources};
+use ceteris_score::files::{self, HMD};
+use common::{cache, fetched, root};
 
-/// The owner's all-statistics download from mortality.org (manual: the site has a login).
-const FILE: &str = "hmd_statistics_20261111.zip";
 /// Period life tables, 1-year ages by 1-year periods, both sexes, male and female: every
 /// population in one table each.
 const LIFE_TABLES: [&str; 3] = [
@@ -269,14 +268,14 @@ fn counts_by_sex_parse_and_their_check_names_a_planted_error() {
 }
 
 /// The held-out rule of RFC 0314 for HMD: a report-only validation source, absent from the pack
-/// build; once its file is listed, only this test reads it. The manifest check holds for the whole
-/// repository.
+/// build; once its file is listed, only the scorer's `files` opens it. The manifest check holds
+/// for the whole repository.
 #[test]
 fn hmd_never_feeds_calibration() {
     let root = sources::workspace_root();
     assert!(!sources::pack_sources(&root).unwrap().contains("hmd"));
     for e in fetch::validation_entries(&root).unwrap() {
-        assert_eq!(e.source == "hmd", e.name == FILE, "{e:?}");
+        assert_eq!(e.source == "hmd", e.name == HMD, "{e:?}");
     }
     let problems = sources::problems(&root, None).unwrap();
     assert!(problems.is_empty(), "{problems:?}");
@@ -291,24 +290,7 @@ fn hmd_never_feeds_calibration() {
 
 /// The text of each member of [`READ`], in that order, from the cached zip; None without it.
 fn members() -> Option<Vec<String>> {
-    let path = common::cached(FILE)?;
-    let mut zip = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
-    let mut text = vec![None; READ.len()];
-    for i in 0..zip.len() {
-        let mut member = zip.by_index(i).unwrap();
-        let name = member.name().unwrap().into_owned();
-        if let Some(k) = READ.iter().position(|&n| n == name) {
-            let mut t = String::new();
-            member.read_to_string(&mut t).unwrap();
-            text[k] = Some(t);
-        }
-    }
-    Some(
-        text.into_iter()
-            .zip(READ)
-            .map(|(t, n)| t.unwrap_or_else(|| panic!("no {n} in {FILE}")))
-            .collect(),
-    )
+    fetched(files::hmd(&root(), &cache(), &READ))
 }
 
 /// With the file in the cache: every population's period table, both sexes, male and female,
