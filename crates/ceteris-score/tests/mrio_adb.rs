@@ -1,22 +1,17 @@
 #![allow(clippy::disallowed_methods)] // tests are not hashed
 //! The ADB MRIO 62-economy table of 2000 (validation.toml, source `adb-mrio`): the reader
-//! accepts the real file. Skipped when the file is not in the fetch cache.
+//! accepts the real file, opened through `files::adb_mrio` (#741). Skipped when the file is not
+//! in the fetch cache.
+
+mod common;
 
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::path::{Path, PathBuf};
 
 use arrow_array::cast::AsArray;
 use arrow_ipc::reader::FileReader;
-use ceteris_score::mrio;
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn pack() -> PathBuf {
-    std::env::var_os("CETERIS_PACK").map_or_else(|| root().join("data/packs/2000"), PathBuf::from)
-}
+use ceteris_score::files;
+use common::{cache, fetched, pack, root};
 
 /// ISO codes of the pack's countries table, `None` without a pack.
 fn pack_countries() -> Option<BTreeSet<String>> {
@@ -38,11 +33,9 @@ fn pack_countries() -> Option<BTreeSet<String>> {
 
 #[test]
 fn reads_the_real_2000_table() {
-    let path = root().join("data/cache/ADB-MRIO-2000_Mar2022-3.xlsx");
-    if !path.exists() {
+    let Some(table) = fetched(files::adb_mrio(&root(), &cache())) else {
         return;
-    }
-    let table = mrio::read(&path).unwrap();
+    };
     // 62 economies and the rest of the world, which ADB labels `RoW`.
     assert_eq!(table.uses.len(), 63, "{:?}", table.uses.keys());
     assert_eq!(table.io.len(), 63);

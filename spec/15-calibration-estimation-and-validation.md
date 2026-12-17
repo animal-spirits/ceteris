@@ -92,6 +92,8 @@ The financial sanctions of 2022 are P7 (2.0).
 
 Targets, holdout periods and natural experiments are fixed in a pre-registration file before estimation; every tuned parameter is in the register; models with more free parameters must beat simpler variants on holdout scores, not in-sample fit.
 
+A held-out file, one of a validation source classed H or R, is opened only by the scorer's library code, `ceteris_score::files`, through `heldout::open`, which checks the register, an H source's pre-registration and the pinned sha256; the checks that read such files are the scorer's tests; the econ checks score a scratch build by the revision's own builder (ADR 0796). `check-sources` fails when a held-out file's `read_by` lies outside `crates/ceteris-score/src/` (ADR 0797). A validation file whose source has no class, such as the gravity estimator's tariff input, is not held out (ADR 0798).
+
 ### 15.7 Accuracy and anti-overfitting
 
 Accuracy comes first from how the model is fed and judged, second from targeted additions, and never from mechanisms that cannot prove their value out of sample.

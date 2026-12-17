@@ -1,6 +1,6 @@
 [package]
 name = "ceteris-score"
-description = "Held-out scorer of the Ceteris Paribus simulator: the one library reader of validation sources"
+description = "Held-out scorer of the Ceteris Paribus simulator: the one library reader of held-out files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -6,9 +6,10 @@ Design sections: [15.3, 15.4, 15.6, 15.7](../../spec/15-calibration-estimation-a
 
 ## Purpose
 
-`ceteris-score` is the one library reader of the files of sources registered `use = "validation"`
-and the home of the scoring metrics. It owns no simulation state, is never called by a run and
-adds no kernel (ADR 0353 does not apply). No crate but `ceteris-cli` depends on it, so the pack
+`ceteris-score` is the one library reader of held-out files, those of sources registered
+`use = "validation"` and classed H or R (ADRs 0796, 0798), and the home of the scoring metrics.
+It owns no simulation state, is never called by a run and adds no kernel (ADR 0353 does not
+apply). No crate but `ceteris-cli` depends on it, so the pack
 build and calibration cannot link a held-out reader (RFC 0314 D2, option C as the end state).
 No crate depends on it yet: its first dependent is the P9 scorecard command, specified here
 before it is built (#1486; ADR 0782).
@@ -30,6 +31,11 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   `validation.toml` with a sha256, an H source has a `prereg.toml` entry with that sha256, and
   the cached copy's sha256 equals it. Only H scores are independent passes; R scores are
   cross-checks (research protocol, rule 5).
+- **Held-out files** (`files`, ADR 0796). Each file of an H or R source is named only here and
+  opened only by its reader, through **Open**, then parsed with the pack's reader of its format:
+  `wdi_ppp` (WDI GDP at PPP, R), `wid` (WID wealth and income shares, H), `adb_mrio` (R) and
+  `hmd` (named members of the HMD zip, R). `files.rs` is each one's `read_by`, and
+  `check-sources` fails on a held-out `read_by` outside `crates/ceteris-score/src/` (ADR 0797).
 - **CRPS** (`metrics::crps`), fair ensemble form (Ferro 2014), `m >= 2` members `x`, value `y`:
   `mean_i |x_i - y| - sum_ij |x_i - x_j| / (2 m (m - 1))`, the pair sum taken over sorted
   members as `2 sum_i (2i - m + 1) x_(i)`.
@@ -73,6 +79,7 @@ n/a: no systems.
 |---|---|---|---|
 | One reader | No crate but `ceteris-cli` depends on `ceteris-score` | exact | `tests/heldout.rs` |
 | Register | Every held-out file in `validation.toml` resolves; a pack source is refused | exact | `tests/heldout.rs` |
+| Scorer reads | Every held-out `read_by` is in `crates/ceteris-score/src/`, and no other file names a held-out file | exact | `ceteris-calibrate/tests/holdout_guard.rs`, `ceteris-pack/tests/check_sources.rs` |
 | Order-free | Metrics sort members before summing, so member order does not change a score; batch means take seed order by design | exact | construction |
 | No look-ahead | A run from an origin reads no release dated after it | exact | `tests/vintage.rs` |
 | Sealed | No 2019-2024 value is read without a gate whose opening is in the changelog | exact | `tests/vintage.rs` |
@@ -98,6 +105,11 @@ Pass numbers fixed before the first run.
 - Register: refusals for a non-validation source, an H file without pre-registration, a file
   outside `validation.toml`, a moved digest and a missing file; R is never independent; a miss
   renders as a row.
+- Held-out checks (ADR 0796): `econ_heldout.rs` (real GDP against WDI at PPP, P160 and the
+  pinned figures of the econ SPEC; wealth proxy against WID, report-only; both on a scratch build
+  of the econ tables by the current builder), `hmd_life_tables.rs` (the source data),
+  `mrio_adb.rs` (the built pack's `countries.arrow`). Each skips without its inputs and fails on
+  any other refusal.
 - `a_2010_origin_forecast_reads_only_data_released_by_then`: 2008 as revised by October 2009,
   nothing later; a release on the origin day counts; first and latest outcome.
 - `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`:
