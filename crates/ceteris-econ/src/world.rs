@@ -4513,11 +4513,11 @@ impl State for EconWorld {
         }
 
         // pops hold the first account IDs; the ledger tallies the income flows per account
-        // as it posts them, the sum the journal gives
+        // as it posts them, the sum the journal gives, in i128 on every account (#1446)
         drop(span);
         let _span = timing::span("end.income", timing::NONE);
         let credited = |k: usize| self.ledger.tally(AccountId(k as u32));
-        if let Some(k) = (0..inp.n_pops()).find(|&k| credited(k) != sc.income_paid[k]) {
+        if let Some(k) = (0..inp.n_pops()).find(|&k| credited(k) != i128::from(sc.income_paid[k])) {
             let detail = format!(
                 "pop {k}: journal credits {}, income paid {}",
                 credited(k),

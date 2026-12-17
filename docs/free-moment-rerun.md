@@ -43,6 +43,13 @@ its own fit; the small pack with `--epsilon-from RUN/fit/epsilon.json --refit-bo
 keeps the fit's epsilon, ln d_0 and scale and fits border nu to the small pack's own ICIO shares
 (RFC 0490 D1, ADR 0736). The nu and eps0 calibrations read no fit on either pack.
 
+Result (#588, closed 2026-12-16; campaign at main 9ea8e2f6, x10 rerun at main ca82e95e): the
+compare script's D3 agreement test passes 4 of 22 moments. Three are passes on both packs:
+F3 JPN, F3 EU27 and the G3 wrong-sign count. The fourth, x10 ticks survived, fails identically
+on both packs: the run panics on the ledger's `tally overflow` in off, nu, st and eps0 and
+reaches 1,500 ticks only in e1 and e3, whose index misses its band. It is agreement on a
+failure, not a pass (#1446). The other 18 moments stay report-only on the small pack.
+
 ## Free moments (H2 distance, Brexit, ACR-IO, US-China #245, x10)
 
 For each `A` in `off e1 e3`, on `P` (and `P_NU` for the border-nu column):

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: an unread ledger tally no longer halts a run (#1446)
+
+- `Ledger::tally` is an `i128` on every account, as balances are held. A wide pool's tally of a tick's tracked flows (a country's gross dividend payout) passed `i64` while its balance did not, and halted the x10 run with `tally overflow` in the off, nu, st and eps0 settings. Tallies are per-tick scratch outside the state hash, so no golden moves. The runaway itself stays with #985.
+
 ### Added: the econ world's event log, written by the regime hazards (RFC 0509, #1484)
 
 - `EconWorld` holds core's `EventLog` (`EconWorld::events`, ADR 0786). With the regime hazards on, system 230 logs each regime switch a bank makes: the tick, system 230, kind 1, the country and the class switched to (ADR 0787). The log is a tagged section closing the snapshot, written while a logging section is on or the log holds an event; restore refuses a logging world without it (ADR 0788). It has no switch of its own (ADR 0789). With the hazards off no byte changes and no golden moves. `Policy::switch_regimes` returns the switches it applied.
