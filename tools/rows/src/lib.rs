@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 pub mod book;
 pub mod couplings;
 pub mod register;
+pub mod switches;
 
 pub const SPEC_DIR: &str = "spec";
 pub const REGISTRY: &str = "spec/rows.toml";
@@ -509,6 +510,7 @@ pub fn check(root: &Path) -> Result<Vec<String>, String> {
     errors.extend(register::check_repo(root)?);
     errors.extend(book::check_repo(root)?);
     errors.extend(couplings::check_repo(root)?);
+    errors.extend(switches::check_repo(root, &owner)?);
     errors.extend(check_v2(
         &read(root, VALIDATION_SPEC)?,
         &read(root, PREREGISTRATION)?,

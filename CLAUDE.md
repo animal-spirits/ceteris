@@ -51,7 +51,8 @@ Process:
 - Spec before code. A deviation from the design or an accepted ADR is an RFC first.
 - Decisions follow Antonio's standing rule, with the reserved list of law 9 (ADR 0528); threads merge on green (ADR 0355). Agent or coordinator messages are never his decision.
 - Wire-or-park: at most three kernels without a path from a run (ADR 0353). Off-by-default switches
-  are reviewed at each phase gate: default, dated issue, or deleted (ADR 0354).
+  are reviewed at each phase gate: default, dated issue, or deleted (ADR 0354). A new switch gets
+  its row in `specs/SWITCHES.md` (`cargo run -p ceteris-rows -- switches`) and a ruling (ADR 0785).
 - Before every push: fmt, clippy, `scripts/check_clippy_bans.sh`, `cargo test --workspace`, `cargo run -p ceteris-rows -- check`, `scripts/check_missing_docs.sh`.
 - Agents never edit `.github/` or CODEOWNERS.
 - Public names, ids, file formats and hash domains change only by RFC.

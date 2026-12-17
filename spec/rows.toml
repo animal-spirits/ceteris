@@ -3810,3 +3810,13 @@ sections = "15.4"
 rows = "0783"
 topic = "[At 2026-12-17 the ADR 0353 count is 11 unwired against the cap of three, a recorded breach: eight sections without a switch (wage grid, population, migration, disease, settlement, fiscal, energy policy, state cells) and three parked kernels (entry and exit #535, structural change #536, route choice #235); wiring the five #949 sections brings it to six; supersedes ADR 0419's recorded count (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
 sections = "21.2"
+
+[[entry]]
+rows = "0784"
+topic = "[The ADR 0354 review lives in `specs/SWITCHES.md`: switch, file and default generated from the code's switch surfaces (switch fields of `EconParams`, `TradeParams` and `TransportParams`, the section targets, the export's `StorageMode`) by `ceteris-rows switches`; `ceteris-rows check` fails a stale register or an unruled switch on every PR; each phase gate records the rulings at its commit (#1469)](../rfcs/0508-switch-register.md)"
+sections = "21.2"
+
+[[entry]]
+rows = "0785"
+topic = "[A switch's ruling is dated (one open issue in a phase milestone with a due date, written as issue, milestone code and date), delete (by such an issue), on (on by default; only for a code default that reads as on) or instrument (a nesting or attribution tool a CI run exercises, never the default, the run named); amends ADR 0354 (#1469)](../rfcs/0508-switch-register.md)"
+sections = "21.2"
