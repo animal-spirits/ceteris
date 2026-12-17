@@ -181,10 +181,25 @@ fn apportion<const K: usize>(total: u64, weights: &[f64; K]) -> [u64; K] {
     assert!(sum > 0.0, "apportion: weights sum to {sum}");
     let exact = weights.map(|w| total as f64 * (w / sum));
     let mut out = exact.map(|x| (x as u64).min(total));
-    let mut left = total.saturating_sub(out.iter().sum());
+    let given: u64 = out.iter().sum();
+    let mut left = total.saturating_sub(given);
     let mut order: [usize; K] = core::array::from_fn(|k| k);
     let frac = |k: usize| exact[k] - libm::floor(exact[k]);
     order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));
+    // Above 2^53 persons the products round, so the floors can overshoot `total`: the
+    // smallest remainders give back the surplus, in the reverse of the order that hands out.
+    let mut over = given.saturating_sub(total);
+    while over > 0 {
+        for &k in order.iter().rev() {
+            if over == 0 {
+                break;
+            }
+            if out[k] > 0 {
+                out[k] -= 1;
+                over -= 1;
+            }
+        }
+    }
     while left > 0 {
         for &k in &order {
             if left == 0 {
@@ -925,6 +940,10 @@ mod tests {
             [1, 0],
             "ties to the lowest index"
         );
+        // above 2^53 a quarter of 9007199254740995 rounds up four times: the surplus goes back
+        let big = 9_007_199_254_740_995;
+        let split = apportion(big, &[0.25; 4]);
+        assert_eq!(split.iter().sum::<u64>(), big, "#1495");
     }
 
     /// RFC 0488 Tests: f = 0 freezes attainment; the year is then ageing alone.
