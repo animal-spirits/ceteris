@@ -31,9 +31,12 @@ Options:
   through `heldout::open` (register, pre-registration of an H source, pinned sha256), then
   parses it with the pack's reader of its format. It is the `read_by` of each held-out file in
   `validation.toml`. The checks move into `ceteris-score`'s tests (`econ_heldout.rs` for the
-  real GDP and wealth proxy checks, `hmd_life_tables.rs`, `mrio_adb.rs`) and score the built
-  pack's tables, as the ADB MRIO test and the P9 scorecard do, rather than an econ build made
-  inside the test. A refusal other than a file missing from the cache fails the test.
+  real GDP and wealth proxy checks, `hmd_life_tables.rs`, `mrio_adb.rs`). The econ checks score
+  the `econ_countries.arrow` that the revision's own builder writes from the fetch cache into a
+  scratch directory, as before the move, so a stale table installed in a pack cannot pass for the
+  current builder; the ADB MRIO check reads the built pack's `countries.arrow`; the HMD checks
+  validate the source data itself. A refusal other than a file missing from the cache fails the
+  test.
 - B. `ceteris-pack` takes `ceteris-score` as a dev-dependency and its tests call
   `heldout::open`: a dependency cycle through dev-dependencies, and it breaks ADR 0782 and the
   score SPEC's one-reader invariant, which counts dev-dependencies.
@@ -43,9 +46,7 @@ Options:
 
 Recommendation: A, because it is the only option that meets RFC 0314's acceptance without a
 dependency ADR 0782 forbids, and it checks the digest and the pre-registration on every read
-where today nothing does. The cost is that the two econ checks now need the econ tables
-installed in the pack (`ceteris pack build --econ-only`) before they run, which is already the
-order in `specs/pre-p3/PLAN.md`; their pass numbers are unchanged.
+where today nothing does. The econ checks keep their scratch build and their pass numbers.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-17 (#741).
 Row: ADR 0796

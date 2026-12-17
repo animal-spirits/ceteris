@@ -1,19 +1,49 @@
 #![allow(clippy::disallowed_methods)] // tests are not hashed
 //! The pack's econ tables against their held-out sources (RFC 0314; #741): the real GDP check
 //! against WDI GDP at PPP (R) and the wealth proxy check against WID (H). Each file opens through
-//! `ceteris_score::files`; the checks read the built pack's `econ_countries.arrow`, so build the
-//! econ tables into it first (`ceteris pack build --econ-only`). Skipped without the pack or the
-//! file in the fetch cache.
+//! `ceteris_score::files`; the checks score the `econ_countries.arrow` that this revision's
+//! builder writes from the fetch cache into a scratch directory, so a stale table in the pack never
+//! passes for the current builder. Skipped without the pack's cells, the builder's inputs or the
+//! file in the fetch cache, and in debug builds (summing WorldPop takes over 10 minutes).
 
 mod common;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
+use ceteris_pack::econ::build::{WORLDPOP, build};
+use ceteris_pack::econ::downscale::{GEM, KUMMU};
 use ceteris_pack::econ::factors::wealth_proxy;
+use ceteris_pack::econ::icio::ICIO;
 use ceteris_pack::read::natural_earth::{ADMIN0, iso3_by_iso2};
+use ceteris_pack::read::tariffs::{DTA, GRAVITY};
 use ceteris_pack::read::wdi::read_wdi;
 use ceteris_score::files;
 use common::{cache, cached, fetched, floats, optional_strings, pack_table, root, strings};
+
+/// `econ_countries.arrow` as this revision's builder writes it, built once into a scratch
+/// directory from the pack's cells and the fetch cache; None (with a note) without them.
+fn econ_countries() -> Option<PathBuf> {
+    static OUT: OnceLock<Option<tempfile::TempDir>> = OnceLock::new();
+    OUT.get_or_init(|| {
+        if cfg!(debug_assertions) {
+            eprintln!(
+                "skipping: summing WorldPop takes over 10 minutes unoptimised; run with --release"
+            );
+            return None;
+        }
+        let pack = pack_table("cells.arrow")?.parent()?.to_owned();
+        for name in [WORLDPOP, ICIO, GRAVITY, DTA, GEM[0], GEM[1], KUMMU] {
+            cached(name)?;
+        }
+        let out = tempfile::TempDir::new().unwrap();
+        build(&pack, out.path(), &cache()).unwrap();
+        Some(out)
+    })
+    .as_ref()
+    .map(|out| out.path().join("econ_countries.arrow"))
+}
 
 /// P160: the real GDP check's tolerance on the economies whose PWT price level of 2000 is a
 /// benchmark (RFC 0282 D8, ADR 0290).
@@ -26,7 +56,7 @@ const BENCHMARK_TOLERANCE: f64 = 0.10;
 /// RFC 0380) is Benchmark, reported with it elsewhere.
 #[test]
 fn real_gdp_against_wdi_ppp() {
-    let Some(path) = pack_table("econ_countries.arrow") else {
+    let Some(path) = econ_countries() else {
         return;
     };
     let Some(pop) = cached("wdi_SP.POP.TOTL.zip") else {
@@ -124,7 +154,7 @@ fn real_gdp_against_wdi_ppp() {
 /// WID in the fetch cache, a research profile.
 #[test]
 fn wealth_proxy_against_wid() {
-    let Some(path) = pack_table("econ_countries.arrow") else {
+    let Some(path) = econ_countries() else {
         return;
     };
     let Some(admin0) = cached(ADMIN0) else {

@@ -5,7 +5,7 @@
 ### Changed: held-out files open only in the scorer (RFC 0512, ADRs 0796 to 0798, #741)
 
 - `ceteris_score::files` names each file of an H or R validation source (WDI GDP at PPP, WID, ADB MRIO, HMD) and opens it through `heldout::open`, so the register, an H source's pre-registration and the pinned sha256 are checked on every read; `validation.toml`'s `read_by` for all four is `crates/ceteris-score/src/files.rs`.
-- The real GDP and wealth proxy checks move from `ceteris-pack`'s `econ_build.rs` to `crates/ceteris-score/tests/econ_heldout.rs`, and the HMD checks to `crates/ceteris-score/tests/hmd_life_tables.rs`. They read the built pack's `econ_countries.arrow` instead of building the econ tables inside the test, so run them after `ceteris pack build --econ-only`; their assertions are unchanged. A digest that differs from the pin now fails a check instead of being read.
+- The real GDP and wealth proxy checks move from `ceteris-pack`'s `econ_build.rs` to `crates/ceteris-score/tests/econ_heldout.rs`, and the HMD checks to `crates/ceteris-score/tests/hmd_life_tables.rs`. The econ checks still score a scratch build of the econ tables by the current builder; their assertions are unchanged. A digest that differs from the pin now fails a check instead of being read.
 - `check-sources` reports a held-out file whose `read_by` lies outside `crates/ceteris-score/src/`. The MAcMap-HS6 2001 tariffs and the Yotov sample have no holdout class and stay with calibration.
 - Spec 19.3 lists `ceteris-score` in the crate tree.
 

@@ -105,10 +105,11 @@ Pass numbers fixed before the first run.
 - Register: refusals for a non-validation source, an H file without pre-registration, a file
   outside `validation.toml`, a moved digest and a missing file; R is never independent; a miss
   renders as a row.
-- Held-out checks on the built pack (ADR 0796): `econ_heldout.rs` (real GDP against WDI at
-  PPP, P160 and the pinned figures of the econ SPEC; wealth proxy against WID, report-only),
-  `hmd_life_tables.rs`, `mrio_adb.rs`. Each skips without the pack or the file and fails on any
-  other refusal.
+- Held-out checks (ADR 0796): `econ_heldout.rs` (real GDP against WDI at PPP, P160 and the
+  pinned figures of the econ SPEC; wealth proxy against WID, report-only; both on a scratch build
+  of the econ tables by the current builder), `hmd_life_tables.rs` (the source data),
+  `mrio_adb.rs` (the built pack's `countries.arrow`). Each skips without its inputs and fails on
+  any other refusal.
 - `a_2010_origin_forecast_reads_only_data_released_by_then`: 2008 as revised by October 2009,
   nothing later; a release on the origin day counts; first and latest outcome.
 - `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`:
