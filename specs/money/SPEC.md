@@ -246,8 +246,9 @@ oracle, not a system: no ID, no RNG, never in a run's hash.
 
 ## System order
 
-System IDs 230 to 249 are money's block (econ 201 to 210, pop 220 to 229). An ID is part of every
-RNG stream address and a hash domain: once a system runs under an ID it keeps it (ADR 0383).
+System IDs 230 to 249 are money's block (econ 201 to 210, pop 220 to 229); 243 is the next free
+after 242. An ID is part of every RNG stream address and a hash domain: once a system runs under
+an ID it keeps it (ADR 0383).
 Schedule order is the order of the `schedule()` list, not ID order. Cadence is monthly unless
 noted; finance runs after the real economy of the tick (E4) and population, and before the next tick's E1.
 
@@ -258,6 +259,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 232 | fiscal collection and spending | monthly | Base (wages, employment, pop spending), kappa, rules, the government account's balance (debt) | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | units bought (T2b orders, E2 draws, T3 local purchases), wedges | government account, pop and enterprise accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
+| 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | right after 234 |
 | 235 | banks and contagion | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
 | 236 | housing | monthly | income, credit | prices, mortgages | after 242 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |

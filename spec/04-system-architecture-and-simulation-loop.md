@@ -46,6 +46,10 @@ As built, the econ world holds one event log, appended to by each system in the 
 | Quarterly | Enterprise investment and entry/exit, bond issuance |
 | Annual | Cohort aging, fertility and mortality rate updates, productivity catch-up step, climate emulator step, elections calendar, census outputs, harvest realization for annual crops |
 
+As built, the econ schedule runs the 7.4 order rule's refresh as a quarterly system (243, right
+after investment, ADR 0790) and cohort ageing with education progression as an annual system in
+month 0 (223, right before demography, ADR 0791); every other econ system is monthly.
+
 ### 4.4 Monthly tick pipeline
 
 1. Apply scheduled interventions (including any replay) for tick t.

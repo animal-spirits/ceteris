@@ -95,6 +95,12 @@ pub fn schedule() -> Schedule<EconWorld> {
         cadence: Cadence::Monthly,
         run,
     };
+    let at = |id, name, cadence, run| SystemDef {
+        id: SystemId(id),
+        name,
+        cadence,
+        run,
+    };
     Schedule::new(vec![
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
@@ -118,7 +124,10 @@ pub fn schedule() -> Schedule<EconWorld> {
             crate::channels::after_reprice(w, ctx.tick)
         }),
         def(209, "distribute", |w, ctx| distribute(w, ctx.tick)),
-        def(220, "demography", |w, ctx| demography(w, ctx.tick)),
+        at(223, "ageing", Cadence::Annual { month: 0 }, |w, _| {
+            ageing(w)
+        }),
+        def(220, "demography", |w, _| demography(w)),
         def(225, "wage_grid", |w, _| wage_grid(w)),
         def(227, "migration", |w, ctx| migration(w, ctx.tick)),
         def(229, "settlement", |w, _| settlement(w)),
@@ -127,6 +136,9 @@ pub fn schedule() -> Schedule<EconWorld> {
         def(232, "fiscal", |w, _| fiscal(w)),
         def(233, "energy_policy", |w, _| energy_policy(w)),
         def(234, "investment", |w, _| investment(w)),
+        at(243, "investment_order", Cadence::Quarterly, |w, _| {
+            investment_order(w)
+        }),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ])
 }
@@ -3071,15 +3083,25 @@ fn mul_div(x: u64, t: u128, s: u128) -> (u64, u128) {
     (q, r)
 }
 
-/// Systems 220 to 223 (`specs/pop/SPEC.md`): age, mortality, fertility, education on the cohort
-/// tick. A no-op when population is off.
-pub fn demography(w: &mut EconWorld, tick: u32) {
+/// System 223 (`specs/pop/SPEC.md`, RFC 0510): ageing, then education progression, on the
+/// ageing tick (`Cadence::Annual { month: 0 }`), right before system 220. Persons only change
+/// cells within their province. A no-op when population is off.
+pub fn ageing(w: &mut EconWorld) {
+    if let Some((d, cohorts)) = &mut w.pop {
+        d.year(cohorts);
+    }
+}
+
+/// System 220 (`specs/pop/SPEC.md`): mortality with disease's excess hazard, fertility and the
+/// disease step, every tick; system 223 ages the cohorts before it on the ageing tick. Checks
+/// each province's change against its births less deaths. A no-op when population is off.
+pub fn demography(w: &mut EconWorld) {
     let Some((d, cohorts)) = &mut w.pop else {
         return;
     };
     let before = cohorts.province_totals();
     let extra = w.disease.as_ref().map(|(dis, cov)| dis.excess_q(cov));
-    let flows = d.step_with(cohorts, tick, extra.as_deref());
+    let flows = d.month_with(cohorts, extra.as_deref());
     if let Some((dis, cov)) = &mut w.disease {
         dis.step(cov);
     }
@@ -3399,8 +3421,8 @@ fn pay_one_offs<T: Real>(w: &mut EconWorld<T>) -> Option<Vec<i64>> {
 /// draws the goods it needs this tick from the enterprise's stocks, bought with its input
 /// orders at E3 ([`demand`]); the work moves on by the covered share ([`crate::investment::fill`]) and
 /// the goods drawn are destroyed as capital put in place. With the 7.4 order rule on, the rule
-/// then reads the tick ([`investment_observation`]) and refreshes the orders at a quarter's end
-/// (RFC 0477). A no-op when capital is off.
+/// then adds the tick ([`investment_observation`]) to the quarter's sums (RFC 0477); system 243
+/// ([`investment_order`]) refreshes the orders at the quarter's end. A no-op when capital is off.
 pub fn investment(w: &mut EconWorld) {
     let Some(c) = &w.capital else {
         return;
@@ -3417,16 +3439,35 @@ pub fn investment(w: &mut EconWorld) {
     if let Some(obs) = obs {
         let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
         let rule = c.rule.as_mut().expect("checked");
-        rule.step(&obs, &work, &capital, &mut c.order);
+        rule.step(&obs, &work, &capital);
     }
+}
+
+/// System 243 (`specs/money/SPEC.md`, RFC 0510): at a calendar quarter's end, after system 234,
+/// the 7.4 order rule writes the next quarter's per-tick orders from the quarter's sums and each
+/// country's area expected inflation over a year ([`OrderRule::refresh`], RFC 0477). A no-op
+/// when the rule is off.
+///
+/// [`OrderRule::refresh`]: crate::investment_rule::OrderRule::refresh
+pub fn investment_order(w: &mut EconWorld) {
+    if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
+        return;
+    }
+    let inp = &*w.inputs;
+    let mut inflation = vec![0.0; inp.n_countries()];
+    for i in 0..inp.n_provinces() {
+        inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
+    }
+    let c = w.capital.as_mut().expect("checked");
+    let rule = c.rule.as_mut().expect("checked");
+    rule.refresh(&inflation, &mut c.order);
 }
 
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
 /// ([`output_and_potential`]), its cost of capital at its policy rate and corporate tax rate
-/// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off) and its area's
-/// expected inflation over a year.
+/// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let inp = &*w.inputs;
     let (nc, ng) = (inp.n_countries(), inp.n_goods());
@@ -3454,16 +3495,11 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
             crate::investment_rule::cost_of_capital(i, tau)
         })
         .collect();
-    let mut inflation = vec![0.0; nc];
-    for i in 0..inp.n_provinces() {
-        inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
-    }
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
         unit_price,
         output: output_and_potential(w).0,
         cost,
-        inflation,
     }
 }
 
@@ -3578,6 +3614,75 @@ pub fn assert_invariants(w: &mut EconWorld, tick: u32) {
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::{cap_cuts, loss_cap};
+
+    /// RFC 0510 (#1485): the econ schedule reaches both cadences. System 243, the order rule's
+    /// refresh, is quarterly right after 234 and fires at ticks 2, 5, 8, ...; system 223,
+    /// ageing and education, is annual in month 0 right before 220 and fires at ticks 0, 12, 24.
+    /// With the rule on, a run has refreshed once per quarter's end it has passed, and with
+    /// population on, tick 0 ages the cohorts as `Demography::step` does.
+    #[test]
+    fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
+        use ceteris_core::schedule::Cadence;
+        use ceteris_core::sim::Sim;
+        let s = super::schedule();
+        let ids: Vec<u16> = s.systems().iter().map(|d| d.id.0).collect();
+        let at = |id: u16| ids.iter().position(|&x| x == id).expect("system scheduled");
+        let def = |id: u16| &s.systems()[at(id)];
+        assert_eq!(def(243).cadence, Cadence::Quarterly);
+        assert_eq!(at(243), at(234) + 1);
+        assert_eq!(def(223).cadence, Cadence::Annual { month: 0 });
+        assert_eq!(at(223) + 1, at(220));
+        assert_eq!(at(223), at(209) + 1);
+        let due = |id: u16| {
+            (0..36)
+                .filter(|&t| def(id).cadence.due(t))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(due(243), (0..12).map(|q| 3 * q + 2).collect::<Vec<_>>());
+        assert_eq!(due(223), vec![0, 12, 24]);
+        for d in s.systems() {
+            if ![223, 243].contains(&d.id.0) {
+                assert_eq!(d.cadence, Cadence::Monthly, "system {}", d.id.0);
+            }
+        }
+
+        let mut w = crate::EconWorld::new(
+            std::sync::Arc::new(crate::fixture::with_banks(
+                crate::fixture::invest_world(),
+                crate::fixture::TAYLOR_1993,
+            )),
+            crate::EconParams::default(),
+            ceteris_trade::TradeParams::default(),
+        );
+        for x in [
+            "section.monetary",
+            "section.capital",
+            "section.investment_rule",
+        ] {
+            crate::sections::switch(&mut w, x, 1.0).unwrap();
+        }
+        let mut sim = Sim::new(w, super::schedule(), super::SEED);
+        for t in 0..9 {
+            sim.run_until(t + 1).unwrap_or_else(|v| panic!("{v}"));
+            let rule = sim.world().capital.as_ref().unwrap().rule.as_ref().unwrap();
+            assert_eq!(rule.refreshes, (t + 1) / 3, "after tick {t}");
+        }
+
+        let inputs = std::sync::Arc::new(crate::fixture::small_world());
+        let (d, c) = crate::pop::toy(inputs.n_provinces());
+        let mut kernel = c.clone();
+        d.step(&mut kernel, 0);
+        let w = crate::EconWorld::new(
+            inputs.clone(),
+            crate::EconParams::default(),
+            inputs.trade_params(),
+        )
+        .with_population(d, c);
+        let mut sim = Sim::new(w, super::schedule(), super::SEED);
+        sim.run_until(1).unwrap_or_else(|v| panic!("{v}"));
+        let (_, cohorts) = sim.world().pop.as_ref().unwrap();
+        assert_eq!(cohorts.counts(), kernel.counts());
+    }
 
     /// A loss cap scales with the unit factor, ties to even; `i64::MAX`, write-offs off, stays
     /// off at any factor (#1366).
