@@ -3850,3 +3850,23 @@ sections = "4.3, 4.4, 7.4"
 rows = "0791"
 topic = "[Ageing and education progression are system 223 `ageing`, `Cadence::Annual { month: 0 }`, right before 220, on the same ticks (0, 12, 24 ...) as before; 220 keeps mortality, fertility, disease and its check; population runs five systems, amending ADR 0666; deleting the variant is rejected (#1485)](../rfcs/0510-scheduler-cadences.md)"
 sections = "4.3, 4.4, 6.1, 6.3"
+
+[[entry]]
+rows = "0792"
+topic = "[The log score `-ln f(y)` is reported beside the CRPS, never a pass rule; an ensemble's is a Gaussian kernel density of its members, bandwidth `1.06 min(s, IQR / 1.34) m^(-1/5)` (R's `bw.nrd`; `s` alone where the quartiles coincide), the members first rescaled about their mean by `sqrt(m / (m - 1) (1 - h^2 / s^2))` so the density keeps their mean and variance (Jones 1991), by log-sum-exp over sorted members; members with no spread are refused (#740)](../rfcs/0511-benchmark-densities-and-log-score.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0793"
+topic = "[The random walk, AR(1) and VAR(1) benchmarks of the macro targets are Gaussian: random walk mean the last value, variance `h` times the mean squared difference; AR(1) and VAR(1) of GDP growth, inflation and unemployment with intercepts by OLS on the origin's vintage, lag 1, the h-step mean iterated and the covariance the innovation term plus the delta-method estimation term conditional on the last observation (Luetkepohl 2005, 3.5); the AR(1) is the one-variable VAR(1); a fit short of one residual degree of freedom, collinear or exact is an error (#740)](../rfcs/0511-benchmark-densities-and-log-score.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0794"
+topic = "[The IMF WEO benchmark is a Gaussian centred on the WEO point with standard deviation the root mean square, about zero, of the WEO's past real-time errors for that country, variable and horizon (vintages and first releases published by the origin); the point's absolute error, its CRPS, is reported beside (#740)](../rfcs/0511-benchmark-densities-and-log-score.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0795"
+topic = "[The equal-weight combination is the linear pool of the random walk, AR(1), the VAR's marginal and WEO Gaussians, a missing component left out and named; its CRPS is the closed-form Gaussian-mixture CRPS (Grimit et al. 2006) and its log score `-ln sum_i w_i f_i(y)` by log-sum-exp, with no fitted weights or recalibration (#740)](../rfcs/0511-benchmark-densities-and-log-score.md)"
+sections = "15.4"

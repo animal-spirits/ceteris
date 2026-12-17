@@ -495,6 +495,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0508 | [A switch register generated from the code and checked on every PR](0508-switch-register.md) | accepted | ADR 0784, ADR 0785 |
 | 0509 | [The econ world's event log, written first by the regime hazards](0509-econ-event-log.md) | accepted | ADRs 0786 to 0789 |
 | 0510 | [The quarterly and annual econ steps run as Quarterly and Annual systems](0510-scheduler-cadences.md) | accepted | ADR 0790, ADR 0791 |
+| 0511 | [The macro benchmarks' predictive distributions and the log score](0511-benchmark-densities-and-log-score.md) | accepted | ADRs 0792 to 0795 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
