@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: education progression runs before ageing on fitted rates, with the entry split into 15-19 (ADRs 0730, 0731, #1492)
+
+- `Demography::year` (system 223) progresses education first, from the top level down in bands 15-19 to 30-34, then ages the cohorts, band 10-14's outflow at none entering 15-19 across levels with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, largest remainder. `Progression` holds `econ_progression`'s `rate_1..3` by sex and start band 10-14 to 30-34 in place of the older five-year `rho` by sex; the response f scales each rate and split share, capped at 1, and each band's three moves are rounded together by largest remainder. The kernel was the older one, run after ageing. Population is off in every run (#729), so no golden moves; a population snapshot's progression block grows from 6 to 30 values.
+
 ### Fixed: an unread ledger tally no longer halts a run (#1446)
 
 - `Ledger::tally` is an `i128` on every account, as balances are held. A wide pool's tally of a tick's tracked flows (a country's gross dividend payout) passed `i64` while its balance did not, and halted the x10 run with `tally overflow` in the off, nu, st and eps0 settings. Tallies are per-tick scratch outside the state hash, so no golden moves. The runaway itself stays with #985.
