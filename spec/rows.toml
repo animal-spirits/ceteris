@@ -3840,3 +3840,13 @@ sections = "4.1, 14.3"
 rows = "0789"
 topic = "[The event log has no switch of its own: it is on with the sections that log, today the monetary section with its regime hazards, and has no row in `specs/SWITCHES.md` (#1484)](../rfcs/0509-econ-event-log.md)"
 sections = "4.1, 21.2"
+
+[[entry]]
+rows = "0790"
+topic = "[The 7.4 order rule's refresh is system 243 `investment_order`, `Cadence::Quarterly`, right after 234, on the same ticks (2, 5, 8 ...) as before; 234 keeps the quarter's sums and the month counter the snapshot checks, and the refresh asserts it; amends ADR 0694's trigger; deleting the variant is rejected (#1485)](../rfcs/0510-scheduler-cadences.md)"
+sections = "4.3, 4.4, 7.4"
+
+[[entry]]
+rows = "0791"
+topic = "[Ageing and education progression are system 223 `ageing`, `Cadence::Annual { month: 0 }`, right before 220, on the same ticks (0, 12, 24 ...) as before; 220 keeps mortality, fertility, disease and its check; population runs five systems, amending ADR 0666; deleting the variant is rejected (#1485)](../rfcs/0510-scheduler-cadences.md)"
+sections = "4.3, 4.4, 6.1, 6.3"

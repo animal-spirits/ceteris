@@ -179,6 +179,7 @@ Total 11 against the cap of three; #1468's acceptance allows three plus #629's t
 so six. Outside the count and listed for the record: `LegTaus` (wired, D2), least-iceberg paths
 (law 9b, #1483), `EventLog` and the two cadences (core services, #1484, #1485), `ceteris-score`
 (not a kernel, #1486). The ensemble lanes are deleted (ADR 0776).
+Later: the two cadences are wired by RFC 0510 (ADRs 0790, 0791; 2026-12-17, #1485).
 
 Options:
 

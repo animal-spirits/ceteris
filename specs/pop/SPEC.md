@@ -197,15 +197,18 @@ capacity (P163). Lives in `ceteris-econ`, not here; listed for the test plan.
 
 ## System order
 
-System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Four are built (ADR
-0666); 221 to 224, 226 and 228 stay reserved. They run after E4 (income is known) and before
-monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 can see the
+System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Five are built (ADRs
+0666, 0791); 221, 222, 224, 226 and 228 stay reserved. They run after E4 (income is known) and
+before monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 can see the
 population they leave (ADR 0665); as built E1 still reads labour supply from the pack inputs
-(#1293). All are monthly; yearly components act on the ageing tick.
+(#1293). System 223 is annual in month 0 (`Cadence::Annual { month: 0 }`, the ageing tick
+`tick % 12 == 0`) and runs first; the others are monthly. Schedule order is the order of the
+table, not ID order.
 
 | System ID | Name | Reads | Writes | Steps, in order |
 |---|---|---|---|---|
-| 220 | demography | N, age residue, the stored progression ratios (education spending and income against 2000; not yet updated from E4, #1293), alpha, TFR, tempo, disease prevalence | N, residue, prevalence, births and deaths per province | ageing and education (yearly ageing tick), mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
+| 223 | ageing (annual, month 0) | N, age residue, the stored progression ratios (education spending and income against 2000; not yet updated from E4, #1293) | N, residue | ageing, then education progression; persons only change cells within their province |
+| 220 | demography | N, alpha, TFR, tempo, disease prevalence | N, prevalence, births and deaths per province | mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
 | 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
 | 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | every origin cell's moves to domestic and foreign destinations drawn together from the pre-tick counts; domestic moves made, foreign applications rationed by each destination's cap, admitted and irregular moved; checks each province's change against its arrivals less departures |
 | 229 | settlement | cohort totals per province, wages | settlement-class counts | class counts follow the province totals, then classes trade persons among themselves |
