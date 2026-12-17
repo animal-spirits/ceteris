@@ -72,6 +72,8 @@ honest-records law forbids.
 Decision: A, recommended, under the same rule, 2026-11-30.
 Row: ADR 0419
 
+The recorded count is superseded by ADR 0783 (RFC 0507 D7, 2026-12-17).
+
 ## Landing plan (after the freeze)
 
 Order by data readiness, one PR per section or layer, each removing its test's `ignore`:

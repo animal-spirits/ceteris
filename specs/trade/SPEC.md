@@ -39,7 +39,7 @@ them only as quantities offered to and demanded from each market.
 | Expected inflation pi^e and the world price index I of its last update | world | `f64` | log points per month; numeraire | 0 and the index at the initial prices (the data state's, or the calibrated steady state's) |
 | Buyer price q_d (traded) or posted price (local) | (province, good) | `f64` | numeraire per arriving unit | sourcing at the initial posted prices (the data state's, or the calibrated steady state's) |
 | Selection constant Gamma_d,g (ADR 0200) | (province, traded good) | `f64` (`ProvinceData::gamma`; static) | | the data state's 1 / (alpha_d P_d) at prices 1, or the calibration tables' value at the calibrated prices; 1 where no origin is reachable |
-| Trade kernel legs | domestic pairs, province-gateway legs, gateway pairs, per traded good | `f64` K = tau^-theta_g and the reciprocals 1 / tau, 1 / (tau (1 + nu)), 1 / (1 + t), CSR | | least-cost leg costs (S05; route-choice factors from `Network.route_taus` are off in P2, ADR 0017) at load; rebuilt when the graph version moves |
+| Trade kernel legs | domestic pairs, province-gateway legs, gateway pairs, per traded good | `f64` K = tau^-theta_g and the reciprocals 1 / tau, 1 / (tau (1 + nu)), 1 / (1 + t), CSR | | least-cost leg costs (S05) at load; per-leg factors from `Network.route_taus` where the benchmark's iceberg shocks set them (ADR 0778); rebuilt when the graph version moves |
 | Transit lag | gateway pair | `u8` | months | gateway-pair hours |
 | Pipeline: goods paid for and in flight | (delivery slot 1 to 4, traded good, buyer), stored good-major (ADR 0332; snapshot bytes buyer-major, ADR 0333) | `f64` | units | empty; in the calibrated steady state, j ticks ahead one month of the shipments of every arrival slot j or later |
 | Tariff and border wedge | (importer country, exporter country, traded good) | `f32` | ad valorem | border friction P05 plus 2000 tariffs (econ pack) |
@@ -59,7 +59,12 @@ Symbols: o origin province, d destination province, a and b gateways, A and B co
 g good, theta = theta_g = P01 of good g (its class's value, ADR 0023) times P150 (1 by default), w_g weight per value (tonnes per unit, econ pack), c path cost per tonne
 (`ceteris-geo`).
 
-**Leg factors.** Two sources, chosen by the network (`Network.route_taus`):
+**Leg factors.** Least-cost legs unless the network carries per-leg factors (`Network.route_taus`,
+`LegTaus`), which replace them leg by leg. The comparative-statics benchmark's border and
+non-tariff shocks (`ceteris_calibrate::shock`, ADRs 0200, 0207, RFC 0370) set them: they fold
+the kernel's least-cost factors, bulk legs included, into `route_taus` and scale the shocked
+crossings, and the fixture's unreachable island does the same (ADR 0778). Route choice would set
+them too (below, parked):
 
 - Least-cost legs (S05; the P2 default, the fixture and the pack): for a leg with least-cost path cost c (USD per tonne)
   and transit time T (days, hours along the same path / 24),
@@ -84,7 +89,8 @@ g good, theta = theta_g = P01 of good g (its class's value, ADR 0023) times P150
   `bulk_rate_rejects_nan`, `bulk_rate_is_on_for_class_3_by_default` (params), `bulk_rate_reprices_sea_and_port_fees` (geo),
   `bulk_legs_follow_the_bulk_paths`, `bulk_rate_can_switch_the_path` (econ pack),
   `routing_matches_rust` (reference CLI).
-- Least-iceberg legs (ADR 0279, accepted 2026-11-01; built, off until its ablation test passes:
+- Least-iceberg legs (ADR 0279, accepted 2026-11-01; built, off until its ablation test passes,
+  an off-by-default mode with no run-level setting yet, #1483 (ADR 0779):
   `TransportParams::path_choice = Iceberg`, read from the graph's parameters by
   `EconInputs::network_from_graph`): per traded good, the leg's path minimises
   `sum_e (w_g c_e + lambda_g h_e / 24)`, so `tau_leg,g = 1 + that minimum`; the hours come from
@@ -107,8 +113,8 @@ g good, theta = theta_g = P01 of good g (its class's value, ADR 0023) times P150
   `iceberg_legs_price_each_good_on_its_paths`, `iceberg_at_zero_time_cost_is_freight` and
   `iceberg_legs_are_thread_count_independent` (econ pack),
   `iceberg_country_costs_follow_the_kernel` (calibrate gravity).
-- Route choice (ADR 0017, `LegTaus`; built and tested but off in P2: `Network.route_taus` stays
-  `None`, route choice is deferred past P2, owner 2026-10-24): per good,
+- Route choice (ADR 0017; built and tested in `ceteris-geo`, parked: no run reaches it, wiring
+  issue #235, after 1.0, ADR 0777; the pack leaves `Network.route_taus` `None`): per good,
   `tau_leg,g = z^(-1/theta_r)` over every walk on the transport graph with edge factors
   `t = 1 + c_kl w_g + lambda_g hours_kl / 24` and dispersion theta_r (P44), and the transit
   time is the route-probability-weighted hours (geo SPEC, Route choice). Domestic legs solve on

@@ -31,8 +31,10 @@ pub struct Leg {
 /// over the country's gateways (ADR 0092): a crossing a to b weighs `m_a m_b`, so splitting a
 /// gateway into copies that share its mass changes no access.
 ///
-/// `route_taus`, when present, replaces the least-cost leg factors (S05) with route-choice
-/// factors (ADR 0017).
+/// `route_taus`, when present, replaces the least-cost leg factors (S05) with per-leg factors:
+/// today the comparative-statics benchmark's border and non-tariff shocks on the kernel's own
+/// least-cost factors (`EconInputs::fold_bulk_into_route_taus`); route-choice factors (ADR 0017)
+/// would come the same way (RFC 0507 D2).
 ///
 /// `bulk`, when present, gives the theta classes it names their own least-cost legs at the bulk
 /// freight rate (ADR 0247).
@@ -193,8 +195,9 @@ pub struct BulkLegs {
     pub crossings: Vec<Leg>,
 }
 
-/// Route-choice leg factors per good (ADR 0017, `ceteris_geo::route_choice`) and the
-/// route-probability-weighted hours, aligned with the leg lists of [`Network`]: entry i of
+/// Per-leg factors per good and their hours, in place of the least-cost legs: the kernel's
+/// least-cost factors with the benchmark's iceberg shocks applied (`ceteris_calibrate::shock`), or
+/// route-choice factors and route-probability-weighted hours (ADR 0017, parked), aligned with the leg lists of [`Network`]: entry i of
 /// `domestic` belongs to `Network::domestic[i]`, and so on. Factors are at least 1, infinite
 /// for a leg with no route; local goods' entries are unused. Rows are one entry per good.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -5,7 +5,7 @@
 
 use rayon::prelude::*;
 
-use crate::entity::{EntityId, IdAlloc, Kind, compact};
+use crate::entity::{EntityId, Kind};
 use crate::event::{Event, EventKind, EventLog};
 use crate::invariant::Violation;
 use crate::ledger::{AccountId, Flow, Ledger};
@@ -449,5 +449,65 @@ impl Decode for Toy {
             return Err(DecodeError("toy column lengths disagree".into()));
         }
         Ok(toy)
+    }
+}
+
+/// Allocates firm IDs in creation order and never reuses them, so random streams keyed by ID stay
+/// aligned across branches whose histories agree. The fixture's own: no run table adds rows
+/// (RFC 0507 D5).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct IdAlloc {
+    next: u32,
+}
+
+impl IdAlloc {
+    fn alloc(&mut self) -> EntityId {
+        let id = EntityId(self.next);
+        self.next = self.next.checked_add(1).expect("entity ID space exhausted");
+        id
+    }
+}
+
+impl Encode for IdAlloc {
+    fn encode(&self, e: &mut Encoder) {
+        e.u32(self.next);
+    }
+}
+
+impl Decode for IdAlloc {
+    fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
+        Ok(Self { next: d.u32()? })
+    }
+}
+
+/// Drops rows whose `keep` flag is false, preserving order. Apply the same mask to every column
+/// of a table.
+fn compact<T>(column: &mut Vec<T>, keep: &[bool]) {
+    assert_eq!(column.len(), keep.len());
+    let mut flags = keep.iter();
+    column.retain(|_| *flags.next().unwrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn compact_keeps_flagged_rows_in_order(keep in proptest::collection::vec(any::<bool>(), 0..200)) {
+            let mut col: Vec<usize> = (0..keep.len()).collect();
+            compact(&mut col, &keep);
+            let expected: Vec<usize> = (0..keep.len()).filter(|&i| keep[i]).collect();
+            prop_assert_eq!(col, expected);
+        }
+    }
+
+    #[test]
+    fn ids_are_never_reused() {
+        let mut ids = IdAlloc::default();
+        let a = ids.alloc();
+        let b = ids.alloc();
+        assert!(b > a);
     }
 }

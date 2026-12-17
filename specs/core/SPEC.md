@@ -10,17 +10,19 @@ Design sections: 4.1, 4.4, 4.5, 4.6, 14.3, 14.4, 19.4, 21.1 (P0)
 system scheduler, counter-based random streams, the double-entry ledger for money
 and goods, the event log, deterministic reductions, and snapshot and restore. It
 holds no economics. The toy world in `ceteris_core::toy` is the P0 fixture that
-exercises all of it; P2 replaces it with the economic core.
+exercises all of it; P2 replaces it with the economic core. The toy and the flatness gate's
+arithmetic (`flatness`) are behind the cargo feature `test-support`, which tests, benchmarks and
+examples turn on through their dev-dependencies; no run links them (ADR 0780).
 
 ## State components
 
 | Component | Owner | Type | Notes |
 |---|---|---|---|
-| Entity IDs | per entity kind | `EntityId(u32)` from `IdAlloc` | Monotonic, never reused, part of the snapshot |
+| Entity IDs | per entity kind | `EntityId(u32)`, the entity's row in its fixed-shape table | No 1.0 table adds or removes rows at run time; the toy's firm table keeps its own allocator (monotonic, never reused, in its snapshot) and row compaction (ADR 0781) |
 | Money balances | `Ledger` | `i64` minor units per narrow account, `i128` per wide account (ADR 0106) | Negative balance = net liability (issuers); the kind is chosen at `open` |
 | Goods holdings | `Ledger` | `f64` per (account, good), goods innermost | Never negative |
 | Account open flags | `Ledger` | `bool` per account | Closed accounts must be empty; IDs are not reused |
-| Event log | `EventLog` | `Vec<Event>` | Discrete decisions; part of the snapshot |
+| Event log | `EventLog` | `Vec<Event>` | Discrete decisions; part of the snapshot. Parked: only the toy writes one; the econ world's log is #1484 (ADR 0781) |
 | Tick | `Sim` | `u32` | Number of completed ticks; tick 0 is January of the start year |
 
 Per-tick scratch (ledger journal, goods created and destroyed tallies, opening
@@ -54,6 +56,9 @@ they need lives in `W`, so a snapshot of `W` is the complete state.
 | Monthly | every tick |
 | Quarterly | `tick % 3 == 2` (last month of each quarter) |
 | Annual { month } | `tick % 12 == month` |
+
+Every econ system is monthly; Quarterly and Annual are parked, reached only by the toy until
+the quarterly and annual econ steps use them (#1485, ADR 0781).
 
 Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(t)`
 (invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`.
@@ -179,7 +184,7 @@ n/a: the core holds no behaviour.
 
 - Philox known-answer vectors from Random123.
 - Property tests: ledger operations keep money summing to zero; snapshot encode and
-  decode round-trip; `fixed_sum` is identical across thread pools; `compact`
+  decode round-trip; `fixed_sum` is identical across thread pools; the toy's `compact`
   preserves order; random seeds never violate toy invariants.
 - Acceptance (P0 gate): 10-province toy, 1,200 ticks, two runs identical; 1 vs 8
   threads identical; restore-and-replay from every snapshot matches.

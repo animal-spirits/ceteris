@@ -77,10 +77,11 @@ per distinct `(kappa_g, bulk)`, the bulk flag giving a bulk class's goods the ed
 freight rate (ADR 0247). The freight-cost trees and `PathCache` stay for the map mode. The graph
 records the parameters it was last priced at (`TransportGraph::params`).
 
-### Route choice (ADR 0017; `route_choice.rs`): built but off
+### Route choice (ADR 0017; `route_choice.rs`): built, parked
 
 Built and tested in P2 but not used: route choice is deferred past P2 (owner, 2026-10-24; ADR
-0017, Deferral) and trade keeps least-cost legs (S05). No dispersion in the P44 prior brings the
+0017, Deferral) and trade keeps least-cost legs (S05). Parked under ADR 0353 with wiring issue
+#235 (after 1.0), counted as unwired (ADR 0777). No dispersion in the P44 prior brings the
 spectral radius below 1 on the P1 graph.
 
 Per traded good g, with weight per value w_g, time cost lambda_g (trade P43) and route

@@ -10,6 +10,8 @@ Design sections: [15.3, 15.4, 15.6, 15.7](../../spec/15-calibration-estimation-a
 and the home of the scoring metrics. It owns no simulation state, is never called by a run and
 adds no kernel (ADR 0353 does not apply). No crate but `ceteris-cli` depends on it, so the pack
 build and calibration cannot link a held-out reader (RFC 0314 D2, option C as the end state).
+No crate depends on it yet: its first dependent is the P9 scorecard command, specified here
+before it is built (#1486; ADR 0782).
 Scores are report-only until P9 (RFC 0314 D3): a miss is a row in the report, never an error.
 
 Real-time vintages (ADR 0052 as amended by ADRs 0460 to 0462, RFC 0390), the sealed

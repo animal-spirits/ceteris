@@ -1,5 +1,8 @@
 # P3 Branch L: ensemble lanes
 
+> Record only: the lanes were measured and deleted (ADR 0776). The result is in
+> `specs/workbench/SPEC.md` (Ensembles); nothing below is planned work.
+
 > Draft for the owner; decisions of 2026-11-07 applied (section at the end). Refines Branch L of `specs/p3/PLAN.md` against the kernel signatures on main
 > after Branches A, B, D and E. Nothing here is built; ADR 0024 and the requirements of pre-P3
 > Branch E (kept in `specs/pre-p3/PLAN.md`) are the contract.

@@ -27,4 +27,5 @@ zstd = "0.14.3"
 rustix = { version = "1.1.5", default-features = false, features = ["process"] }
 
 [dev-dependencies]
+ceteris-core = { path = "../ceteris-core", features = ["test-support"] }
 tempfile = "3.27.0"

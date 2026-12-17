@@ -31,6 +31,9 @@ stalling P4 and P5.
 Decision: A, Antonio, 2026-11-12.
 Row: ADR 0353
 
+Count: the unwired list and count are recorded by ADR 0783 (RFC 0507 D7, 2026-12-17): 11
+against the cap of three, a recorded breach.
+
 ### D2. How are off-by-default switches handled at phase gates?
 
 Options:
