@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the macro benchmarks' predictive distributions and the log score (RFC 0511, ADRs 0792 to 0795, #740)
+
+- `ceteris_score::metrics::log_score` scores an ensemble by `-ln f(y)` from a variance-corrected Gaussian kernel density of its members (`bw.nrd` bandwidth; ADR 0792). `ceteris_score::predictive` holds `Normal` and `Mixture` with closed-form CRPS, log score, distribution function (the PIT) and central band. `ceteris_score::benchmark` fits the random walk, `ar1` and `Var1` (OLS with intercepts, Gaussian forecasts carrying the delta-method parameter term; ADR 0793), the `weo` Gaussian from the root mean square of past real-time WEO errors with `point_crps` beside it (ADR 0794), and the equal-weight `combination` (ADR 0795). Report-only, like the rest of the scorecard; nothing calls them yet.
+
 ### Changed: education progression runs before ageing on fitted rates, with the entry split into 15-19 (ADRs 0730, 0731, #1492)
 
 - `Demography::year` (system 223) progresses education first, from the top level down in bands 15-19 to 30-34, then ages the cohorts, band 10-14's outflow at none entering 15-19 across levels with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, largest remainder. `Progression` holds `econ_progression`'s `rate_1..3` by sex and start band 10-14 to 30-34 in place of the older five-year `rho` by sex; the response f scales each rate and split share, capped at 1, and each band's three moves are rounded together by largest remainder. The kernel was the older one, run after ageing. Population is off in every run (#729), so no golden moves; a population snapshot's progression block grows from 6 to 30 values.

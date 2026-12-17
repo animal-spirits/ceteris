@@ -1,8 +1,10 @@
-//! Proper scores of an ensemble forecast against one realised value (spec 15.4): CRPS, central
-//! interval, interval score, coverage and PIT, the energy and variogram scores of a joint
+//! Proper scores of an ensemble forecast against one realised value (spec 15.4): CRPS, log score,
+//! central interval, interval score, coverage and PIT, the energy and variogram scores of a joint
 //! forecast of several variables, and the Monte Carlo error of a score (ADR 0107). Scores sum in
 //! sorted order, so they do not depend on member order; batch means take members in seed order
 //! by design.
+
+use crate::predictive::{LN_SQRT_2PI, log_sum_exp};
 
 fn sorted(members: &[f64]) -> Vec<f64> {
     let mut x = members.to_vec();
@@ -25,6 +27,64 @@ pub fn crps(members: &[f64], y: f64) -> f64 {
     }
     let m = m as f64;
     to_y / m - spread / (m * (m - 1.0))
+}
+
+/// Log score `-ln f(y)` of an ensemble (ADR 0792; lower is better, as the CRPS): a Gaussian
+/// kernel density of the members with the rule-of-thumb bandwidth
+/// `h = 1.06 min(s, IQR / 1.34) m^(-1/5)` (Scott 1992; R's `bw.nrd`), `s` the members' standard
+/// deviation over `m - 1` and `IQR` from [`quantile`]; `s` alone where the quartiles coincide.
+/// The members are first rescaled about their mean by `a = sqrt(m / (m - 1) (1 - h^2 / s^2))`
+/// (Jones 1991), so the density's mean and variance are the members' mean and `s^2`, not
+/// `s^2 + h^2`. Evaluated by log-sum-exp over sorted members, so a far miss scores finite and the
+/// score does not depend on member order. Members spread so little or so much that their
+/// variance leaves `[1e-270, 1e270]` are first divided by the power of two at their largest
+/// magnitude, exactly for every member above `2^-1021` of it, and the score is shifted back by
+/// its log, so a tiny or huge scale neither underflows nor overflows. Panics with fewer than two members or none apart.
+pub fn log_score(members: &[f64], y: f64) -> f64 {
+    let m = members.len();
+    assert!(m >= 2, "the log score needs at least two members");
+    let x = sorted(members);
+    if let Some(score) = kde_log_score(&x, y, true) {
+        return score;
+    }
+    let top = x.iter().fold(0.0_f64, |acc, v| acc.max(v.abs()));
+    let (_, e) = libm::frexp(top);
+    let scaled: Vec<f64> = x.iter().map(|v| libm::ldexp(*v, -e)).collect();
+    let score = kde_log_score(&scaled, libm::ldexp(y, -e), false)
+        .expect("the members do not spread, so they have no density and no log score");
+    score + f64::from(e) * std::f64::consts::LN_2
+}
+
+/// The kernel log score of [`log_score`] over sorted members `x`; `None` when their variance is
+/// zero or, with `plain_range`, outside `[1e-270, 1e270]`, where squares lose digits or overflow.
+fn kde_log_score(x: &[f64], y: f64, plain_range: bool) -> Option<f64> {
+    let mf = x.len() as f64;
+    let mean = x.iter().sum::<f64>() / mf;
+    let ss: f64 = x.iter().map(|v| (v - mean) * (v - mean)).sum();
+    let s2 = ss / (mf - 1.0);
+    let usable = if plain_range {
+        (1e-270..=1e270).contains(&s2)
+    } else {
+        s2 > 0.0 && s2.is_finite()
+    };
+    if !usable {
+        return None;
+    }
+    let s = s2.sqrt();
+    let iqr = (quantile(x, 0.75) - quantile(x, 0.25)) / 1.34;
+    let spread = if iqr > 0.0 { s.min(iqr) } else { s };
+    let h = 1.06 * spread * libm::pow(mf, -0.2);
+    // 1.06 m^(-1/5) <= 0.93 for m >= 2, so h < s and the shrink factor is real
+    let a = (mf / (mf - 1.0) * (1.0 - h * h / s2)).sqrt();
+    let terms: Vec<f64> = x
+        .iter()
+        .map(|xi| {
+            let u = (y - (mean + a * (xi - mean))) / h;
+            -0.5 * u * u
+        })
+        .collect();
+    let log_f = log_sum_exp(&terms) - libm::log(mf) - libm::log(h) - LN_SQRT_2PI;
+    Some(-log_f)
 }
 
 /// Members of a joint forecast, each a vector of the same `d` variables, sorted
