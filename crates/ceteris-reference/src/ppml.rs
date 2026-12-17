@@ -314,6 +314,25 @@ fn matvec(x: &[Vec<f64>], beta: &[f64], n: usize) -> Vec<f64> {
         .collect()
 }
 
+/// The first of t = 1, 1/2, 1/4, ... whose candidate `at(t)` does not raise the deviance above
+/// `dev`, with its deviance. A step halved below 1e-8 that still raises it is a stall, not
+/// convergence (#1452).
+fn halve<T>(dev: f64, mut at: impl FnMut(f64) -> (T, f64)) -> Result<(T, f64), PpmlError> {
+    let mut t = 1.0;
+    loop {
+        let (cand, dev_c) = at(t);
+        if dev_c <= dev {
+            return Ok((cand, dev_c));
+        }
+        if t < 1e-8 {
+            return Err(PpmlError::NoConvergence(format!(
+                "PPML step halving stalled: deviance {dev_c} above {dev} at step {t}"
+            )));
+        }
+        t /= 2.0;
+    }
+}
+
 /// Poisson IRLS with step halving: the coefficients and fitted means.
 fn irls(y: &[f64], x: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), PpmlError> {
     let n = y.len();
@@ -332,8 +351,7 @@ fn irls(y: &[f64], x: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), PpmlError> {
             .map(|i| sw[i] * (eta[i] + (y[i] - mu[i]) / mu[i]))
             .collect();
         let step = lstsq(&cols, &rhs).map_err(PpmlError::NoConvergence)?;
-        let mut t = 1.0;
-        let (cand, eta_c, mu_c, dev_c) = loop {
+        let ((cand, eta_c, mu_c), dev_c) = halve(dev, |t| {
             let cand: Vec<f64> = beta
                 .iter()
                 .zip(&step)
@@ -345,11 +363,8 @@ fn irls(y: &[f64], x: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), PpmlError> {
                 .collect();
             let mu_c: Vec<f64> = eta_c.iter().map(|e| e.exp()).collect();
             let dev_c = deviance(y, &mu_c);
-            if dev_c <= dev || t < 1e-8 {
-                break (cand, eta_c, mu_c, dev_c);
-            }
-            t /= 2.0;
-        };
+            ((cand, eta_c, mu_c), dev_c)
+        })?;
         let converged = (dev - dev_c).abs() <= TOL * (dev_c.abs() + 0.1);
         (beta, eta, mu, dev) = (cand, eta_c, mu_c, dev_c);
         if converged {
@@ -1063,6 +1078,14 @@ mod tests {
     fn separation_is_sized_by_the_groups_present() {
         let keep = active(&[1.0, 1.0, 0.0], &[0, 1 << 40, 7], &[0, 1, usize::MAX]);
         assert_eq!(keep, [true, true, false]);
+    }
+
+    #[test]
+    fn a_step_no_halving_improves_is_a_stall() {
+        let stalled = halve(1.0, |t| (t, 2.0));
+        assert!(matches!(stalled, Err(PpmlError::NoConvergence(_))), "#1452");
+        let quarter = halve(1.0, |t| (t, if t < 0.3 { 0.5 } else { 2.0 }));
+        assert_eq!(quarter, Ok((0.25, 0.5)));
     }
 
     #[test]
