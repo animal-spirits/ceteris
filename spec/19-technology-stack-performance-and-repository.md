@@ -63,6 +63,7 @@ ceteris/
     ceteris-geos-coverage/  GEOS coverage simplification, owner-side map build only
     ceteris-reference/    GE hat-algebra reference model
     ceteris-calibrate/    calibration, estimation, SBI, MSM, emulators
+    ceteris-score/        held-out scorer: the one reader of held-out files, scoring metrics (ADR 0796)
     ceteris-cli/          the ceteris binary: pack, reference, calibrate, runs, branch and ensemble runners
   app/                    native app (winit, Slint, wgpu), its own cargo workspace (ADR 0088)
   tests/golden/           golden runs with state hashes

@@ -3870,3 +3870,18 @@ sections = "15.4"
 rows = "0795"
 topic = "[The equal-weight combination is the linear pool of the random walk, AR(1), the VAR's marginal and WEO Gaussians, a missing component left out and named; its CRPS is the closed-form Gaussian-mixture CRPS (Grimit et al. 2006) and its log score `-ln sum_i w_i f_i(y)` by log-sum-exp, with no fitted weights or recalibration (#740)](../rfcs/0511-benchmark-densities-and-log-score.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0796"
+topic = "[Every file of an H or R validation source opens only through `ceteris_score::files`, which names it and opens it with `heldout::open` (register, pre-registration of an H source, pinned sha256) and is its `read_by`; the checks that read held-out files are the scorer's tests and score the built pack's tables; a refusal other than a missing file fails them; `ceteris-score` joins the crate tree (#741)](../rfcs/0512-held-out-files-open-only-in-the-scorer.md)"
+sections = "15.6, 17.1, 19.3"
+
+[[entry]]
+rows = "0797"
+topic = "[The held-out guard of `check-sources` fails when a held-out file's `read_by` lies outside `crates/ceteris-score/src/` (#741)](../rfcs/0512-held-out-files-open-only-in-the-scorer.md)"
+sections = "15.6"
+
+[[entry]]
+rows = "0798"
+topic = "[A validation file whose source has no `holdout` class is not held out: RFC 0314's rules and ADR 0796 cover H and R only, and calibration keeps opening the MAcMap-HS6 2001 tariffs and the Yotov et al. (2016) sample directly (#741)](../rfcs/0512-held-out-files-open-only-in-the-scorer.md)"
+sections = "15.6"

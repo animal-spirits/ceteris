@@ -254,8 +254,9 @@ other 48 (37 Interpolated, the US among them, and 11 Extrapolated) are reported 
 not gated: PWT interpolates between ICP 1996 and 2005 there or extrapolates back from 2005, WDI
 backcasts from ICP 2011. Over
 all 79: 35 within 5%, 51 within 10%, median 0.955 (0.165 Nigeria to 1.88 DR Congo), slope of the
-log ratio on ln income 0.0523, correlation 0.267, pinned (`econ_build.rs`
-`real_gdp_against_wdi_ppp`).
+log ratio on ln income 0.0523, correlation 0.267, pinned (the scorer's
+`crates/ceteris-score/tests/econ_heldout.rs` `real_gdp_against_wdi_ppp`, on the built pack's
+tables; WDI GDP at PPP is held out, R, and opens only through `ceteris_score::files`, #741).
 
 **Initial drift** (`econ::drift`; ADR 0103, C5). From PWT 11, 1995 to 2000, in every profile.
 TFP: the OLS trend of ln rtfpna of each economy with all six years, less the world's (the mean
