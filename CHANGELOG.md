@@ -5,7 +5,7 @@
 ### BEHAVIOUR: the data state holds its input stocks at the order-up-to level (RFC 0513, ADR 0799, #1260)
 
 - `EconWorld::start_data_state` creates (1 + COVER + L_k) months of base use of every input, L_k the lead at the data state's prices after the load's price refresh (0 for local goods), in place of one month; nothing is in flight, as before. With one month, tick 1 used the stocks, E3 ordered 2 + L_k months, and ADR 0266's cap cut labour while the orders were in transit: world unemployment 6.41% at tick 0 and 60.46% at tick 2 on the CI pack (frictionless), 7.35% at tick 2 on the fixture. Now frictionless unemployment stays at tick 0's on both fixtures (`data_state_start_keeps_unemployment_through_the_first_year`). The calibrated start is unchanged.
-- Why the hashes move: the data state's tick-0 stocks change, so `tests/golden/p2-econ.txt` (from tick 0) and the P3 workbench golden move. Not re-blessed in this commit: re-blessing them, and rewriting the fixture tests whose scenario was the one-month start's rationing, are the owner's (RFC 0513, Consequences).
+- Why the hashes move: the data state's tick-0 stocks change, so `tests/golden/p2-econ.txt` (from tick 0) and every P3 workbench line move; re-blessed with the owner's approval (2026-12-17). The rationing fixtures whose scenario was the one-month start set those stocks explicitly (`one_month_of_inputs`), so their expected values are unchanged.
 
 ### Changed: held-out files open only in the scorer (RFC 0512, ADRs 0796 to 0798, #741)
 
