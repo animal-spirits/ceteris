@@ -2,7 +2,8 @@
 //! the sources registered `use = "validation"`, real-time vintages and the sealed window, the
 //! scoring metrics with their Monte Carlo error, and a report that records a miss without failing.
 //! Scores are report-only until P9 (RFC 0314 D3). No crate but the CLI may depend on this one, so
-//! calibration cannot link a held-out reader.
+//! calibration cannot link a held-out reader. No crate depends on it yet; its first dependent is
+//! the P9 scorecard command (#1486, RFC 0507 D6).
 
 pub mod heldout;
 pub mod metrics;
