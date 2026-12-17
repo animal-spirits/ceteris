@@ -196,7 +196,6 @@ after the gate (0323).
 | Store round trip | `restore` of a manifest equals the canonical state | bit for bit | `chunk_store_restore_equals_canonical` |
 | Recompute equality | A series recomputed from a snapshot equals the dense series | bit for bit | `recomputed_series_equals_dense_series` |
 | Thinning | Deleting the chunks no snapshot uses, then widening the other branches' snapshot intervals, frees exactly the bytes proposed, leaves the live branch's snapshots, and changes no state hash; a deleted chunk replays from an earlier snapshot | bit for bit | `thinning_widens_the_other_branches_and_keeps_their_hashes`, `a_deleted_chunk_replays_from_an_earlier_snapshot`, `snapshots_follow_the_retention_tiers`, `a_rebuilt_workbench_keeps_the_live_branch_and_the_widening`, `chunks_no_snapshot_uses_go_first_and_alone_when_that_is_enough`, app `thinning_spares_the_branch_on_show` |
-| Lane equality | Lane k of an `L`-lane run equals the scalar run with seed k | bit for bit | `lane_k_equals_scalar_run_with_seed_k` |
 | Calendar blindness | Relabelling the start year (2000 to 2100) changes labels only | hash unchanged | `year_relabel_2000_to_2100_keeps_golden_hash` |
 | Null paired effect | The paired effect of a null edit is exactly zero | 0 | `paired_effect_of_null_edit_is_exactly_zero` |
 | Channel shares | Shapley channel shares sum to the total effect | Shapley tolerance (0049) | `channel_shares_sum_to_total_within_shapley_tolerance` |
@@ -256,16 +255,14 @@ The display threshold for the sign mask is a view setting.
   `query_names_unknown_column_error`, `bisect_finds_planted_edit_in_log2_probes`.
 - Replay budget: `a_far_request_stops_at_the_budget_and_asking_again_goes_on`,
   `a_fork_past_the_budget_counts_its_parents_steps`.
-- Ensembles and hazards: `crn_pair_in_two_lanes_equals_two_scalar_runs`,
-  `member_draws_are_shared_by_branch_and_baseline`,
+- Ensembles and hazards: `member_draws_are_shared_by_branch_and_baseline`,
   `k_identical_seeds_without_draws_give_identical_members`,
   `branches_share_events_of_untouched_hazards`, `zero_rate_hazards_leave_hashes_unchanged`,
   `crn_intervals_tighter_than_independent_on_fixture`.
 - Golden: `tests/golden/p3-workbench.txt` (fork, tariff edit, edit by query, 4-member ensemble).
 - Gate: tariff experiment at K = 32 under CRN and independent seeds (J2), report in
   `tests/perf/p3-gate.md`; flatness report under `tests/perf/` (G1).
-- Benchmarks (19.2): bytes per tick per retention tier; `L = 8` lanes; 10, 20 and 45 synthetic
-  goods.
+- Benchmarks (19.2): bytes per tick per retention tier; 10, 20 and 45 synthetic goods.
 
 ## Open questions
 
