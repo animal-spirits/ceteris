@@ -22,6 +22,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 root=$PWD
 logs=$HOME/ceteris-logs/flagship
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 if [ "${1:-}" = status ]; then
   run=$(ls -td "$logs"/run-* 2>/dev/null | head -1 || true)
@@ -59,12 +60,25 @@ if [ "${1:-}" != --detached ]; then
         exit 2
       }
       # the run's calibrate wrote calib/ and copied it into the pack; a run that stopped before
-      # that holds the tables it was copied with, which a score would report as its own (#1426)
-      installed=$([ -n "$(ls -A "$run/calib" 2>/dev/null)" ] && echo yes || echo no)
-      for f in "$run"/calib/*; do
-        [ "$installed" = yes ] || break
-        cmp -s "$f" "$src/$(basename "$f")" || installed=no
-      done
+      # that holds the tables it was copied with, which a score would report as its own (#1426).
+      # The pack's calibration tables must be exactly the installed ones: a table the calibration
+      # left out (cleared distance tables) must be absent too (#1429).
+      present=$(cd "$src" && ls econ_calib*.arrow 2>/dev/null | sort || true)
+      if [ "$(wc -l 2>/dev/null < "$run/calibrated" || echo 0)" -gt 1 ]; then
+        # written after the install: the commit, then the digest of every table it installed
+        listed=$(tail -n +2 "$run/calibrated" | sed 's/^[0-9a-f]* [ *]//' | sort)
+        installed=yes
+        [ -n "$listed" ] && [ "$listed" = "$present" ] || installed=no
+        (cd "$src" && sha -c --status <(tail -n +2 "$run/calibrated")) || installed=no
+      else
+        # a run before #1429: calib/ written in place, no digests
+        installed=$([ -n "$(ls -A "$run/calib" 2>/dev/null)" ] && echo yes || echo no)
+        [ "$(cd "$run/calib" 2>/dev/null && ls econ_calib*.arrow | sort)" = "$present" ] || installed=no
+        for f in "$run"/calib/*; do
+          [ "$installed" = yes ] || break
+          cmp -s "$f" "$src/$(basename "$f")" || installed=no
+        done
+      fi
       [ "$installed" = yes ] || {
         echo "$run installed no calibration of its own (exit $(cat "$run/exit")): its pack holds the tables it was copied with." >&2
         echo "Calibrate it first (scripts/flagship.sh resume $run)." >&2
@@ -120,7 +134,6 @@ step() {
 
 echo "commit $(git rev-parse HEAD) tree $(git rev-parse 'HEAD^{tree}')"
 echo "host $(uname -sm), $(getconf _NPROCESSORS_ONLN) cores"
-sha() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; }
 echo "source pack $src: $(find "$src" -type f -print0 | sort -z | xargs -0 cat | sha | cut -d' ' -f1)"
 
 cargo build --release --bin ceteris
@@ -145,14 +158,20 @@ if [ "$mode" = full ]; then
 fi
 if [ "$mode" != rescore ]; then
   # a resume that stops before the copy below leaves no calibration a rescore would take as its own
-  rm -rf "$run/calib" "$run/calibrated"
+  rm -rf "$run/calib" "$run/calib.part" "$run/calibrated"
   [ "$mode" = full ] || step econ "$bin" pack build --econ-only --pack "$pack"
-  # refuses at once when the fitted theta_2 is not GOOD2_THETA_FITTED (then: set it, resume)
-  step calibrate "$bin" calibrate --pack "$pack" --epsilon-from "$run/fit/epsilon.json" --out "$run/calib"
+  # refuses at once when the fitted theta_2 is not GOOD2_THETA_FITTED (then: set it, resume);
+  # written aside so a calibrate that stops partway leaves no calib/ (#1429)
+  step calibrate "$bin" calibrate --pack "$pack" --epsilon-from "$run/fit/epsilon.json" --out "$run/calib.part"
+  mv "$run/calib.part" "$run/calib"
+  # the pack's calibration tables become exactly the run's: one it left out goes (#1429)
+  find "$pack" -maxdepth 1 -name 'econ_calib*.arrow' -exec rm -f {} +
   cp "$run"/calib/* "$pack/"
-  git rev-parse HEAD > "$run/calibrated"
+  # written last, so its presence marks a complete install; binds the commit to the tables
+  { git rev-parse HEAD; (cd "$pack" && sha econ_calib*.arrow); } > "$run/calibrated.part"
+  mv "$run/calibrated.part" "$run/calibrated"
 elif [ -f "$run/calibrated" ]; then
-  echo "rescore of $run: calibrated at commit $(cat "$run/calibrated")"
+  echo "rescore of $run: calibrated at commit $(head -1 "$run/calibrated")"
 else
   echo "rescore of $run: calibrated before runs recorded the commit; the first run's $(head -1 "$(ls "$run"/run.log.* | head -1)")"
 fi
