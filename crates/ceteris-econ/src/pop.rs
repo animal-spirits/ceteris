@@ -441,8 +441,9 @@ impl Cohorts {
     }
 }
 
-/// Demography on the monthly clock: age (yearly), mortality, fertility, in that order
-/// (systems 220 to 222). A `None` mechanism is off and leaves counts as ageing alone does.
+/// Demography on the monthly clock: age and education (yearly, system 223), then mortality and
+/// fertility (system 220), in that order. A `None` mechanism is off and leaves counts as ageing
+/// alone does.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Demography {
     pub mortality: Option<Brass>,
@@ -457,16 +458,28 @@ impl Demography {
     }
 
     /// As [`Demography::step`] with an additive monthly death probability per (province, band),
-    /// `extra[p * N_AGE + a]` (disease excess, B2).
+    /// `extra[p * N_AGE + a]` (disease excess, B2): [`Demography::year`] on an ageing tick, then
+    /// [`Demography::month_with`].
     pub fn step_with(&self, cohorts: &mut Cohorts, tick: u32, extra: Option<&[f64]>) -> Flows {
-        cohorts.age_at(tick);
-        if let Some(p) = self
-            .education
-            .as_ref()
-            .filter(|_| Cohorts::is_ageing_tick(tick))
-        {
+        if Cohorts::is_ageing_tick(tick) {
+            self.year(cohorts);
+        }
+        self.month_with(cohorts, extra)
+    }
+
+    /// The yearly components, system 223 on the ageing tick (`Cadence::Annual { month: 0 }`):
+    /// ageing, then education progression. Both only move persons between cells of a
+    /// province, so each province's total is unchanged.
+    pub fn year(&self, cohorts: &mut Cohorts) {
+        cohorts.age();
+        if let Some(p) = &self.education {
             cohorts.progress(p);
         }
+    }
+
+    /// The monthly components of system 220: mortality with the additive death probability
+    /// `extra`, then fertility.
+    pub fn month_with(&self, cohorts: &mut Cohorts, extra: Option<&[f64]>) -> Flows {
         let deaths = self
             .mortality
             .as_ref()

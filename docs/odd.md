@@ -57,7 +57,7 @@ in the same tick in their province (spec 7, 8).
 
 ## 3. Process overview and scheduling
 
-Each tick runs the systems below once, in this order (`ceteris_econ::systems::schedule`); a
+Each tick runs the systems below that are due, in this order (`ceteris_econ::systems::schedule`); a
 switchable system is a no-op when its switch is off. Heavy per-entity work runs in parallel into
 fixed slots, and every ledger operation is then applied serially in ID order, so results do not
 depend on the thread count (spec 4.5). After the last system, `State::end_tick` asserts the
@@ -84,23 +84,28 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
    then the update of expected inflation from the world price index (ADR 0019).
 9. `distribute` (209): corporate tax and payouts from the profit pools to pops (foreign-owned
    shares through the world dividend account), cross-country transfers, and loss write-offs.
-10. `demography` (220): ageing, mortality, fertility and education on the cohort cells.
-11. `wage_grid` (225): province wages split over sectors and skills, and sector switching.
-12. `migration` (227): internal migration and capped international admissions.
-13. `settlement` (229): settlement-class counts follow the cohort totals per province.
-14. `monetary` (230): each country's policy rate from its price level and employment, with
+10. `ageing` (223): in month 0 of each year (ticks 0, 12, 24 ...), ageing and education
+    progression on the cohort cells.
+11. `demography` (220): mortality, fertility and the disease step on the cohort cells.
+12. `wage_grid` (225): province wages split over sectors and skills, and sector switching.
+13. `migration` (227): internal migration and capped international admissions.
+14. `settlement` (229): settlement-class counts follow the cohort totals per province.
+15. `monetary` (230): each country's policy rate from its price level and employment, with
     hazard-driven regime switches.
-15. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
-16. `fiscal` (232): taxes on wage income, payroll and spending, government spending, transfers
+16. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
+17. `fiscal` (232): taxes on wage income, payroll and spending, government spending, transfers
     and interest; deficits are debt on the government account.
-17. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
-18. `investment` (234): advances the capital pipelines.
-19. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+18. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
+19. `investment` (234): advances the capital pipelines.
+20. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
+    rule's refresh of the next quarter's orders.
+21. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;
 ADR 0241).
-Quarterly and annual processes of spec 4.3 that exist run inside these systems on their month.
+Spec 4.3's quarterly and annual processes that exist run as the quarterly and annual systems
+above (ADRs 0790, 0791); the rest are monthly.
 
 ## 4. Design concepts
 

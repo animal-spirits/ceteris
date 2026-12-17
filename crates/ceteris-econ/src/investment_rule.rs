@@ -53,8 +53,6 @@ pub struct Observation {
     pub output: Vec<f64>,
     /// Per country, the cost of capital r, annual ([`cost_of_capital`]).
     pub cost: Vec<f64>,
-    /// Per country, its area's expected inflation over a year.
-    pub inflation: Vec<f64>,
 }
 
 /// The rule's state: references, expectations and the quarter's sums.
@@ -149,10 +147,10 @@ impl OrderRule {
         self.delta.len()
     }
 
-    /// One tick: adds the observation, `work` put in place and `capital` per pipeline to the
-    /// quarter's sums, and at the end of a quarter writes the next quarter's per-tick orders
-    /// into `order`.
-    pub fn step(&mut self, obs: &Observation, work: &[f64], capital: &[f64], order: &mut [f64]) {
+    /// One tick of system 234: adds the observation, `work` put in place and `capital` per
+    /// pipeline to the quarter's sums and counts the month. The refresh at the quarter's end is
+    /// system 243's ([`OrderRule::refresh`]).
+    pub fn step(&mut self, obs: &Observation, work: &[f64], capital: &[f64]) {
         let n = self.classes();
         for (e, &p) in obs.profit.iter().enumerate() {
             self.profit[e] += p;
@@ -166,12 +164,20 @@ impl OrderRule {
             self.cost[c] += r;
         }
         self.months += 1;
-        if self.months.is_multiple_of(QUARTER) {
-            self.refresh(&obs.inflation, order);
-        }
     }
 
-    fn refresh(&mut self, inflation: &[f64], order: &mut [f64]) {
+    /// System 243, at a calendar quarter's end (`Cadence::Quarterly`, after system 234 of the
+    /// same tick): writes the next quarter's per-tick orders into `order` from the quarter's
+    /// sums and each country's area expected inflation over a year, `inflation`, and clears the
+    /// sums. The rule is switched on at tick 0, so its month count, which the snapshot keeps,
+    /// is then a whole number of quarters past the last refresh; any other count panics.
+    pub fn refresh(&mut self, inflation: &[f64], order: &mut [f64]) {
+        assert!(
+            self.months.is_multiple_of(QUARTER) && self.months / QUARTER == self.refreshes + 1,
+            "order refresh after {} months and {} refreshes: the rule is switched on at tick 0",
+            self.months,
+            self.refreshes
+        );
         let (n, q) = (self.classes(), f64::from(QUARTER));
         let output: Vec<f64> = self.output.iter().map(|s| s / q).collect();
         let returns: Vec<f64> = (0..self.country.len())
@@ -362,21 +368,46 @@ mod tests {
             unit_price: vec![1.0, 1.1, 0.9, 1.0, 1.2, 0.8],
             output: vec![100.0, 50.0],
             cost: cost.to_vec(),
-            inflation: vec![0.02, 0.03],
         }
     }
+
+    /// Each country's area expected inflation over a year, as system 243 reads it.
+    const INFLATION: [f64; 2] = [0.02, 0.03];
 
     const WORK: [f64; 6] = [0.1, 0.2, 0.05, 0.1, 0.3, 0.1];
     const CAPITAL: [f64; 6] = [40.0, 10.0, 30.0, 5.0, 60.0, 12.0];
 
-    /// Steps `r` for `months` months on `obs(t)`, returning the orders.
+    /// Steps `r` for `months` months on `obs(t)` as the schedule does, system 234 each month
+    /// and system 243 at each quarter's end at `INFLATION`, returning the orders.
     fn run(r: &mut OrderRule, months: u32, obs: impl Fn(u32) -> Observation) -> Vec<f64> {
+        run_at(r, months, obs, &INFLATION)
+    }
+
+    /// As [`run`] with each country's expected inflation `inflation`.
+    fn run_at(
+        r: &mut OrderRule,
+        months: u32,
+        obs: impl Fn(u32) -> Observation,
+        inflation: &[f64],
+    ) -> Vec<f64> {
         let mut order = r.reference.clone();
         for _ in 0..months {
-            let t = r.months;
-            r.step(&obs(t), &WORK, &CAPITAL, &mut order);
+            r.step(&obs(r.months), &WORK, &CAPITAL);
+            if r.months.is_multiple_of(QUARTER) {
+                r.refresh(inflation, &mut order);
+            }
         }
         order
+    }
+
+    /// A refresh off the quarter, as a rule switched on after tick 0 would make, panics.
+    #[test]
+    #[should_panic(expected = "order refresh after 2 months")]
+    fn refresh_off_the_quarter_panics() {
+        let mut r = rule(1.0);
+        let mut order = r.reference.clone();
+        run(&mut r, 2, base);
+        r.refresh(&INFLATION, &mut order);
     }
 
     fn base(t: u32) -> Observation {
@@ -514,12 +545,16 @@ mod tests {
     fn output_scales_the_total_and_the_floor_holds() {
         let mut r = rule(0.0);
         run(&mut r, 3, |_| obs([1.0, 0.5, 2.0], [0.07, 0.05]));
-        let order = run(&mut r, 3, |_| {
-            let mut o = obs([1.0, 0.5, 2.0], [0.07, 0.05]);
-            o.output[0] = 110.0;
-            o.inflation[1] = 0.5;
-            o
-        });
+        let order = run_at(
+            &mut r,
+            3,
+            |_| {
+                let mut o = obs([1.0, 0.5, 2.0], [0.07, 0.05]);
+                o.output[0] = 110.0;
+                o
+            },
+            &[INFLATION[0], 0.5],
+        );
         let m = 1.0 + r.gain * 0.1;
         assert!((total(&order, 0, 0) / total(&r.reference, 0, 0) - m).abs() < 1e-12);
         let k = |c: f64, pi: f64| (c - pi).max(0.0) + r.delta[0];
