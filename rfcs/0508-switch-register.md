@@ -62,8 +62,9 @@ Options:
 - B. Four rulings. **dated**: off by default, with one open issue that owns the default-or-delete
   decision, in a phase milestone with a due date, written as the issue and the milestone's code
   and date (`#1138`, `P9 2026-12-30`). **delete**: to be deleted by such an issue. **on**: on by
-  default, the "becomes the default" outcome done; the check refuses it for a switch whose
-  default in the code is off. **instrument**: a nesting or attribution tool that a CI run
+  default, the "becomes the default" outcome done; the check accepts it only for a code default
+  that reads as on (`true`, `On`, `Some(..)`), since it cannot tell whether another default (a
+  number, an array, an enum variant) is the switch's off position. **instrument**: a nesting or attribution tool that a CI run
   exercises and that is never meant to be the default, with the run named, as the P3 review ruled
   frictionless (#1095).
 

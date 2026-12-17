@@ -29,8 +29,9 @@ const NOTES: usize = 7;
 /// (the switch became the default), or an instrument (a nesting or attribution tool a CI run
 /// exercises, never meant to be the default).
 pub const RULINGS: &[&str] = &["dated", "delete", "on", "instrument"];
-/// Code defaults that read as off.
-const OFF: &[&str] = &["false", "None", "off", "Off"];
+/// Code defaults that read as on. An `on` ruling needs one: the check cannot tell whether any
+/// other default (a number, an array, an enum variant) is the switch's off position.
+const ON: &[&str] = &["true", "On", "on"];
 /// Where the enums a switch field may have as its type are declared.
 const ENUM_DIRS: &[&str] = &["crates"];
 
@@ -98,11 +99,11 @@ pub struct Switch {
 
 static S_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bS\d{2}\b").unwrap());
 static FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^pub(?:\([^)]*\))?\s+(\w+)\s*:\s*(.+?)\s*,\s*$").unwrap());
+    LazyLock::new(|| Regex::new(r"^(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:\s*(.+?)\s*,?$").unwrap());
+static PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:::)?(?:\w+::)*").unwrap());
 static ENUM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\benum\s+(\w+)").unwrap());
-static STR_ARM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^"(\w+)"\s*=>"#).unwrap());
-static CONST_ARM: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^([A-Z][A-Z0-9_]*)\s*=>").unwrap());
+static STR_PAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^"(\w+)"$"#).unwrap());
+static CONST_PAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Z][A-Z0-9_]*$").unwrap());
 static VARIANT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\w+)\s*[,({]?").unwrap());
 static ISSUE_CELL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#\d+$").unwrap());
 static DUE_CELL: LazyLock<Regex> = LazyLock::new(|| {
@@ -115,6 +116,13 @@ struct Line<'a> {
     end: usize,
     raw: &'a str,
     code: String,
+}
+
+impl Line<'_> {
+    /// The raw text without a trailing line comment, string literals kept.
+    fn text(&self) -> &str {
+        self.raw.get(..self.code.len()).unwrap_or(self.raw)
+    }
 }
 
 fn lines(text: &str) -> Vec<Line<'_>> {
@@ -141,15 +149,15 @@ fn lines(text: &str) -> Vec<Line<'_>> {
 }
 
 /// The lines of the first block whose opening line (code only) matches `open`, after that
-/// line, as (depth relative to the opening line, raw text), the closing line included.
-fn block<'a>(ls: &'a [Line<'a>], open: &Regex) -> Option<Vec<(usize, &'a str)>> {
+/// line, with their depth relative to the opening line, the closing line included.
+fn block<'a>(ls: &'a [Line<'a>], open: &Regex) -> Option<Vec<(usize, &'a Line<'a>)>> {
     let i = ls
         .iter()
         .position(|l| open.is_match(&l.code) && l.end > l.start)?;
     let d = ls[i].start;
     let mut out = Vec::new();
     for l in &ls[i + 1..] {
-        out.push((l.start - d, l.raw));
+        out.push((l.start - d, l));
         if l.end <= d {
             break;
         }
@@ -161,7 +169,8 @@ fn word(name: &str) -> String {
     regex::escape(name)
 }
 
-/// The switch fields of struct `ty` in `text`, as (field, default).
+/// The switch fields of struct `ty` in `text`, as (field, default). Every field must sit on
+/// one line (`name: Type,`), so none escapes the scan unread.
 fn fields(text: &str, ty: &str, enums: &BTreeSet<String>) -> Result<Vec<(String, String)>, String> {
     let ls = lines(text);
     let open = Regex::new(&format!(r"\bstruct\s+{}\b", word(ty))).unwrap();
@@ -170,40 +179,46 @@ fn fields(text: &str, ty: &str, enums: &BTreeSet<String>) -> Result<Vec<(String,
     let defaults = block(&ls, &defaults).ok_or_else(|| format!("no `impl Default for {ty}`"))?;
     let mut out = Vec::new();
     let mut doc = String::new();
-    for (depth, raw) in body {
-        let t = raw.trim();
+    for (depth, l) in body {
         if depth != 1 {
             continue;
         }
-        if let Some(d) = t.strip_prefix("///") {
+        if let Some(d) = l.raw.trim().strip_prefix("///") {
             doc.push_str(d);
             doc.push(' ');
             continue;
         }
-        if t.starts_with("#[") {
+        let t = l.code.trim();
+        if t.is_empty() || t == "}" {
             continue;
         }
-        if let Some(c) = FIELD.captures(t) {
-            let (name, kind) = (&c[1], &c[2]);
-            let switch = kind == "bool"
-                || kind.starts_with("Option<")
-                || enums.contains(kind)
-                || S_CODE.is_match(&doc);
-            if switch {
-                let line = Regex::new(&format!(r"^{}\s*:\s*(.+?)\s*,\s*$", word(name))).unwrap();
-                let default = defaults
-                    .iter()
-                    .find_map(|(_, r)| line.captures(r.trim()).map(|c| c[1].to_string()))
-                    .ok_or_else(|| format!("no one-line default for {ty}::{name}"))?;
-                out.push((name.to_string(), default));
-            }
+        if t.starts_with("#[") && t.ends_with(']') {
+            continue;
+        }
+        let c = FIELD
+            .captures(t)
+            .ok_or_else(|| format!("{ty}: cannot read `{t}`; write each field on one line"))?;
+        let (name, kind) = (&c[1], PATH.replace(&c[2], ""));
+        let switch = kind == "bool"
+            || kind.starts_with("Option<")
+            || enums.contains(kind.as_ref())
+            || S_CODE.is_match(&doc);
+        if switch {
+            let line = Regex::new(&format!(r"^{}\s*:\s*(.+?)\s*,?$", word(name))).unwrap();
+            let default = defaults
+                .iter()
+                .find_map(|(_, d)| line.captures(d.text().trim()).map(|c| c[1].to_string()))
+                .ok_or_else(|| format!("no one-line default for {ty}::{name}"))?;
+            out.push((name.to_string(), default));
         }
         doc.clear();
     }
     Ok(out)
 }
 
-/// The string arms of the first `match` in function `func` of `text`.
+/// The string targets of the first `match` in function `func` of `text`: each string or
+/// string-constant alternative of each arm. Any other pattern but `_` is an error, so no
+/// target escapes the scan unread.
 fn arms(text: &str, func: &str) -> Result<Vec<String>, String> {
     let ls = lines(text);
     let open = Regex::new(&format!(r"\bfn\s+{}\b", word(func))).unwrap();
@@ -222,19 +237,32 @@ fn arms(text: &str, func: &str) -> Result<Vec<String>, String> {
     let d = ls[m].start;
     let mut out = Vec::new();
     for l in &ls[m + 1..] {
-        if l.start == d + 1 {
-            let t = l.raw.trim();
-            if let Some(c) = STR_ARM.captures(t) {
-                out.push(c[1].to_string());
-            } else if let Some(c) = CONST_ARM.captures(t) {
+        if l.start == d + 1
+            && let Some(at) = l.code.find("=>")
+        {
+            for p in l.text()[..at]
+                .split('|')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+            {
+                if p == "_" {
+                    continue;
+                }
+                if let Some(c) = STR_PAT.captures(p) {
+                    out.push(c[1].to_string());
+                    continue;
+                }
+                if !CONST_PAT.is_match(p) {
+                    return Err(format!("arm pattern `{p}` of fn {func} is no string"));
+                }
                 let def = Regex::new(&format!(
                     r#"\bconst\s+{}\s*:\s*&(?:'static\s+)?str\s*=\s*"(\w+)"\s*;"#,
-                    word(&c[1])
+                    word(p)
                 ))
                 .unwrap();
                 let v = def
                     .captures(text)
-                    .ok_or_else(|| format!("arm {} of fn {func} is no string constant", &c[1]))?;
+                    .ok_or_else(|| format!("arm {p} of fn {func} is no string constant"))?;
                 out.push(v[1].to_string());
             }
         }
@@ -251,8 +279,8 @@ fn mode_default(text: &str, ty: &str) -> Result<String, String> {
     let open = Regex::new(&format!(r"\benum\s+{}\b", word(ty))).unwrap();
     let body = block(&ls, &open).ok_or_else(|| format!("no enum {ty}"))?;
     let mut marked = false;
-    for (depth, raw) in body {
-        let t = raw.trim();
+    for (depth, l) in body {
+        let t = l.raw.trim();
         if depth != 1 || t.starts_with("///") {
             continue;
         }
@@ -445,9 +473,12 @@ fn check_ruling(at: &str, row: &[String], registered: &BTreeMap<Id, usize>) -> V
                     "{at}: an {ruling} ruling has `-` or one issue, and no due date"
                 ));
             }
-            if ruling == "on" && OFF.contains(&unquote(&row[2])) {
+            let default = unquote(&row[2]);
+            if ruling == "on" && !(ON.contains(&default) || default.starts_with("Some(")) {
                 errors.push(format!(
-                    "{at}: ruled on, but its default in the code is off"
+                    "{at}: ruled on, but its default `{default}` does not read as on \
+                     ({}, `Some(..)`)",
+                    ON.join(", ")
                 ));
             }
             if ruling == "instrument" && row[NOTES].is_empty() {
@@ -709,7 +740,7 @@ pub enum Storage {
         "| `calibrate.storage` | `lib.rs` | `Off` | ADR 0091 | dated | #1138 | P9 2026-12-30 | |",
         "| `p.extra` | `params.rs` | `None` | ADR 0091 | delete | #1 | P5a 2026-12-22 | |",
         "| `p.flag` | `params.rs` | `false` | ADR 0354 | instrument | - | - | nesting runs |",
-        "| `p.mode` | `params.rs` | `Mode::A` | ADRs 0091 and 0354 | on | - | - | |",
+        "| `p.mode` | `params.rs` | `Mode::A` | ADRs 0091 and 0354 | dated | #5 | P9 2026-12-30 | |",
         "| `p.rho` | `params.rs` | `[1.0; 5]` | ADR 0580 | dated | #2 | P5b 2026-12-23 | |",
         "| `section.monetary` | `sections.rs` | `off` | ADR 0354 | dated | #3 | R 2027-01-03 | |",
         "| `section.re_storage` | `sections.rs` | `off` | ADR 0091 | dated | #4 | P9 2026-12-30 | |",
@@ -772,7 +803,7 @@ pub enum Storage {
             "ADR 0999 is not registered",
             "cites one issue",
             "milestone and due date",
-            "default in the code is off",
+            "`None` does not read as on",
             "names the run that uses it",
             "ruling `maybe`",
         ] {
@@ -782,6 +813,77 @@ pub enum Storage {
             );
         }
         assert_eq!(errors.len(), 6, "{errors:?}");
+    }
+
+    #[test]
+    fn on_needs_a_default_that_reads_as_on() {
+        let row = |default: &str| -> Vec<String> {
+            ["`x`", "`f.rs`", default, "ADR 0354", "on", "-", "-", ""]
+                .map(String::from)
+                .to_vec()
+        };
+        for on in ["`true`", "`On`", "`Some(2)`"] {
+            assert!(
+                check_ruling("x", &row(on), &registered()).is_empty(),
+                "{on}"
+            );
+        }
+        for off in ["`false`", "`[1.0; 5]`", "`Mode::A`", "`0.0`"] {
+            let e = check_ruling("x", &row(off), &registered());
+            assert_eq!(e.len(), 1, "{off}: {e:?}");
+            assert!(e[0].contains("does not read as on"));
+        }
+    }
+
+    #[test]
+    fn fields_with_comments_or_paths_are_read() {
+        let text = "\
+pub struct Q {
+    pub noted: bool, // why
+    pub opt: std::option::Option<u8>,
+    pub mode: crate::m::Mode,
+    pub rate: f64
+}
+impl Default for Q {
+    fn default() -> Self {
+        Self {
+            noted: true, // on
+            opt: None,
+            mode: crate::m::Mode::B,
+            rate: 0.1,
+        }
+    }
+}
+";
+        let got = fields(text, "Q", &enums()).unwrap();
+        let want = [
+            ("noted", "true"),
+            ("opt", "None"),
+            ("mode", "crate::m::Mode::B"),
+        ];
+        assert_eq!(
+            got,
+            want.map(|(a, b)| (a.to_string(), b.to_string())).to_vec()
+        );
+    }
+
+    #[test]
+    fn a_field_over_two_lines_is_an_error() {
+        let text = PARAMS.replace("pub flag: bool,", "pub flag:\n        bool,");
+        let e = fields(&text, "Params", &enums()).unwrap_err();
+        assert!(e.contains("cannot read `pub flag:`"), "{e}");
+    }
+
+    #[test]
+    fn every_alternative_of_an_arm_is_a_target() {
+        let text = SECTIONS.replace("\"monetary\" =>", "\"monetary\" | \"fx\" =>");
+        assert_eq!(
+            arms(&text, "switch").unwrap(),
+            ["monetary", "fx", "re_storage"]
+        );
+        let text = SECTIONS.replace("RE =>", "s if s.is_empty() =>");
+        let e = arms(&text, "switch").unwrap_err();
+        assert!(e.contains("`s if s.is_empty()`"), "{e}");
     }
 
     #[test]

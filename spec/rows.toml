@@ -3818,5 +3818,5 @@ sections = "21.2"
 
 [[entry]]
 rows = "0785"
-topic = "[A switch's ruling is dated (one open issue in a phase milestone with a due date, written as issue, milestone code and date), delete (by such an issue), on (on by default; refused for an off default) or instrument (a nesting or attribution tool a CI run exercises, never the default, the run named); amends ADR 0354 (#1469)](../rfcs/0508-switch-register.md)"
+topic = "[A switch's ruling is dated (one open issue in a phase milestone with a due date, written as issue, milestone code and date), delete (by such an issue), on (on by default; only for a code default that reads as on) or instrument (a nesting or attribution tool a CI run exercises, never the default, the run named); amends ADR 0354 (#1469)](../rfcs/0508-switch-register.md)"
 sections = "21.2"
