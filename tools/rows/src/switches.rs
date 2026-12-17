@@ -1,4 +1,4 @@
-//! The switch register, `specs/SWITCHES.md` (ADR 0354, law 9b): every setting a run can change
+//! The switch register, `specs/SWITCHES.md` (ADRs 0354, 0784, 0785): every setting a run can change
 //! that turns a mechanism on or off or picks between model variants, generated from the code's
 //! switch surfaces ([`SURFACES`]), with its owning ADR and its ruling. A switch that is off by
 //! default carries a dated issue: an open issue in a phase milestone with a due date, written as
@@ -25,9 +25,9 @@ const RULING: usize = 4;
 const ISSUE: usize = 5;
 const DUE: usize = 6;
 const NOTES: usize = 7;
-/// The rulings of law 9b: a dated issue, deletion by a dated issue, on by default (the switch
-/// became the default), or an instrument (a nesting or attribution tool a CI run exercises,
-/// never meant to be the default).
+/// The rulings of law 9b (ADR 0785): a dated issue, deletion by a dated issue, on by default
+/// (the switch became the default), or an instrument (a nesting or attribution tool a CI run
+/// exercises, never meant to be the default).
 pub const RULINGS: &[&str] = &["dated", "delete", "on", "instrument"];
 /// Code defaults that read as off.
 const OFF: &[&str] = &["false", "None", "off", "Off"];
@@ -455,7 +455,7 @@ fn check_ruling(at: &str, row: &[String], registered: &BTreeMap<Id, usize>) -> V
             }
         }
         "" => errors.push(format!(
-            "{at}: no ruling; give it one of {} (ADR 0354)",
+            "{at}: no ruling; give it one of {} (ADR 0785)",
             RULINGS.join(", ")
         )),
         other => errors.push(format!(
@@ -512,7 +512,7 @@ pub fn check(text: &str, switches: &[Switch], registered: &BTreeMap<Id, usize>) 
         if !seen.contains(&s.name) {
             stale = true;
             errors.push(format!(
-                "{SWITCHES}: switch `{}` ({}) has no row; give it a ruling (ADR 0354)",
+                "{SWITCHES}: switch `{}` ({}) has no row; give it a ruling (ADR 0785)",
                 s.name, s.file
             ));
         }

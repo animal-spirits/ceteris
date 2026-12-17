@@ -1,7 +1,7 @@
 # Switch register
 
-ADR: 0354 (law 9b)
-Reviewed: P4 gate, 2026-12-17, main 406fc4d (#1469)
+ADR: 0354 (law 9b), 0784, 0785 (RFC 0508)
+Reviewed: P4 gate, 2026-12-17, main 43e0f46 (#1469)
 
 Every setting a run can change that turns a mechanism on or off or picks between model
 variants. At each phase gate every switch that is off by default becomes the default (a named
@@ -23,10 +23,12 @@ PR until its row is ruled. The other columns are the review:
 - **instrument**: a nesting or attribution tool that a CI run exercises and that is never meant
   to be the default (the P3 review, #1095); Notes names the run.
 
-Kernels with no run path (the sections whose tests in
-`crates/ceteris-calibrate/tests/section_switches.rs` are ignored: population, migration, disease,
-settlement, wage grid, fiscal, energy policy, state cells) have no switch yet; they are counted
-under wire-or-park (ADR 0353) with their wiring issues (#729 to #733, #629). Run-start and
+Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 11
+against the cap of three at 2026-12-17 (ADR 0783): the sections whose tests in
+`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (population, migration, disease,
+settlement, wage grid, fiscal, energy policy, state cells; #729 to #733, #629) and the parked
+kernels (entry and exit #535, structural change #536, route choice #235). A section gets its row
+here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
 `--timing`), solver options and free parameters at a start value (P03b `kappa2`) are not
 switches (#1095).
@@ -50,4 +52,4 @@ switches (#1095).
 | `trade.anchor` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0338, 0343 and 0571 | dated | #561 | P5a 2026-12-22 | The E1 rule and the E3 package, `run --price-anchor e1` or `e3` |
 | `trade.re_storage` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0111, 0541 and 0542 | dated | #1138 | P9 2026-12-30 | Set from a calibration solved under `calibrate.storage` `Re`; the report-only pack-ci re-storage job runs it |
 | `trade.rho` | `crates/ceteris-trade/src/params.rs` | `[1.0; N_CLASSES]` | ADRs 0590, 0638 and 0639 | dated | #1295 | P5b 2026-12-23 | S12; off is rho = 1 for every class; the default needs ADR 0590's test and the nesting of ADR 0668 |
-| `transport.path_choice` | `crates/ceteris-geo/src/graph.rs` | `PathChoice::Freight` | ADR 0279 | dated | #1483 | P9 2026-12-30 | `Iceberg`, least-iceberg legs, reached only from the benchmark: a run-level setting and the ablation, then the default with P04d or deletion |
+| `transport.path_choice` | `crates/ceteris-geo/src/graph.rs` | `PathChoice::Freight` | ADRs 0279 and 0779 | dated | #1483 | P9 2026-12-30 | `Iceberg`, least-iceberg legs, reached only from the benchmark: a run-level setting and the ablation, then the default with P04d or deletion |

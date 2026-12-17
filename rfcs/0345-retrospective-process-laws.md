@@ -48,6 +48,9 @@ Recommendation: A, because an off path is outside the goldens and literature che
 Decision: A, Antonio, 2026-11-12.
 Row: ADR 0354
 
+Register: the review lives in `specs/SWITCHES.md`, generated from the code and checked on every
+PR, with the rulings dated, delete, on and instrument (ADRs 0784, 0785; RFC 0508, 2026-12-17).
+
 ### D3. Who merges spec, RFC and research PRs?
 
 Options:
