@@ -236,11 +236,19 @@ fn arms(text: &str, func: &str) -> Result<Vec<String>, String> {
         .ok_or_else(|| format!("no match in fn {func}"))?;
     let d = ls[m].start;
     let mut out = Vec::new();
+    // A pattern may run over several lines: lines at arm depth after an arm ends are pattern
+    // text until the `=>`.
+    let (mut pattern, mut at_arm) = (String::new(), true);
     for l in &ls[m + 1..] {
-        if l.start == d + 1
-            && let Some(at) = l.code.find("=>")
-        {
-            for p in l.text()[..at]
+        let code = l.code.trim();
+        if l.start == d + 1 && at_arm && !code.is_empty() {
+            let Some(at) = l.code.find("=>") else {
+                pattern.push_str(l.text());
+                pattern.push(' ');
+                continue;
+            };
+            pattern.push_str(&l.text()[..at]);
+            for p in std::mem::take(&mut pattern)
                 .split('|')
                 .map(str::trim)
                 .filter(|p| !p.is_empty())
@@ -265,6 +273,9 @@ fn arms(text: &str, func: &str) -> Result<Vec<String>, String> {
                     .ok_or_else(|| format!("arm {p} of fn {func} is no string constant"))?;
                 out.push(v[1].to_string());
             }
+        }
+        if l.end == d + 1 && !code.is_empty() {
+            at_arm = code.ends_with(',') || code.ends_with('}');
         }
         if l.end <= d {
             break;
@@ -877,6 +888,11 @@ impl Default for Q {
     #[test]
     fn every_alternative_of_an_arm_is_a_target() {
         let text = SECTIONS.replace("\"monetary\" =>", "\"monetary\" | \"fx\" =>");
+        assert_eq!(
+            arms(&text, "switch").unwrap(),
+            ["monetary", "fx", "re_storage"]
+        );
+        let text = SECTIONS.replace("\"monetary\" =>", "\"monetary\"\n        | \"fx\" =>");
         assert_eq!(
             arms(&text, "switch").unwrap(),
             ["monetary", "fx", "re_storage"]
