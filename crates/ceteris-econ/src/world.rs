@@ -2060,7 +2060,146 @@ impl EconWorld {
             &inputs.wedges,
             &trade,
         ));
-        Self::with_kernel(inputs, params, trade, kernel)
+        inputs.validate();
+        trade.check_storage().unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            !params.critical_inputs || inputs.has_phi(),
+            "S24 critical inputs needs binding weights phi in the inputs (ADR 0577)"
+        );
+        let inp = &*inputs;
+        let (np, nc) = (inp.n_provinces(), inp.n_countries());
+        let (n_pops, n_ent) = (inp.n_pops(), inp.n_enterprises());
+        let target = Arc::clone(&kernel);
+        let digest = static_digest(inp, &params, &trade);
+        let (base_digest, network) = (inp.base_digest(), network_digest(&inp.network));
+        let networks = Arc::new(vec![(network, Arc::new(inp.network.clone()))]);
+
+        assert_eq!(
+            trade.goods, inp.goods,
+            "the trade parameters are for other goods than the inputs"
+        );
+        let (ng, n_traded) = (inp.n_goods(), inp.goods.traded);
+        let mut ledger = Ledger::new(ng);
+        let accounts = Accounts {
+            pop: open_n(&mut ledger, n_pops),
+            enterprise: open_n(&mut ledger, n_ent),
+            market: open_wide_n(&mut ledger, np),
+            gateway: open_wide_n(&mut ledger, inp.network.n_gateways()),
+            transit: open_n(&mut ledger, n_traded),
+            rebate: open_wide_n(&mut ledger, nc),
+            dividend: open_wide_n(&mut ledger, nc),
+            mint: ledger.open_wide(),
+            transfer: transfers_on(inp, &params).then(|| ledger.open_wide()),
+            foreign: inp.has_foreign().then(|| ledger.open_wide()),
+            government: open_wide_n(&mut ledger, nc),
+        };
+
+        let edu_eff = |k: usize| params.edu_eff[usize::from(inp.pops.edu[k])];
+        let layout = Layout::build(inp, &params, &trade, accounts);
+        let employed: Vec<f64> = (0..n_pops)
+            .map(|k| {
+                let i = inp.pops.province[k] as usize;
+                (1.0 - inp.countries.u_star[inp.country_of(i)]) * inp.pops.labour_force[k]
+            })
+            .collect();
+        for i in 0..np {
+            let l0: f64 = layout.enterprises(i).map(|e| inp.enterprises.l0[e]).sum();
+            let u = inp.countries.u_star[inp.country_of(i)];
+            let base = (1.0 - u) * layout.labour_supply[i];
+            assert!(
+                (l0 / base - 1.0).abs() <= LABOUR_TOLERANCE,
+                "province {i}: base employment {l0} is not (1 - u*) L^s = {base}; \
+                 fill the base point with these education efficiencies"
+            );
+            let effective: f64 = layout.pops(i).map(|k| edu_eff(k) * employed[k]).sum();
+            assert!(effective > 0.0, "province {i} has no employed labour");
+        }
+
+        let mut markets = Markets::new(np, &inp.goods);
+        markets.active = active_cells(inp);
+
+        let mut w = EconWorld {
+            wage: inp.provinces.w0.clone(),
+            wage_clip_ticks: vec![0; np],
+            expected_inflation: 0.0,
+            price_level: 0.0,
+            anchor_base: None,
+            employment: inp.enterprises.l0.clone(),
+            employed,
+            income: vec![0.0; n_pops],
+            output: vec![0.0; n_ent],
+            sales: vec![0.0; n_ent],
+            profit: vec![0.0; n_ent],
+            consigned: vec![0.0; n_ent],
+            anchor_chain: None,
+            pop: None,
+            migration: None,
+            settlement: None,
+            wage_grid: None,
+            monetary: None,
+            fiscal: None,
+            energy: None,
+            state_cells: None,
+            capital: None,
+            currencies: None,
+            consumption: None,
+            disease: None,
+            demand_base: None,
+            pop_drift: None,
+            scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
+            ledger,
+            balance_t: None,
+            goods_t: None,
+            seeds: Seeds::default(),
+            markets,
+            pipeline: Pipeline::new(n_pops + n_ent, ng),
+            price_index: vec![0.0; np * ng],
+            inputs,
+            kernel,
+            target,
+            smooth: Vec::new(),
+            weight_price: Vec::new(),
+            params,
+            trade,
+            layout: Arc::new(layout),
+            digest,
+            base_digest,
+            network_digest: network,
+            networks,
+        };
+        match w.inputs.steady.clone() {
+            Some(steady) => {
+                assert_eq!(
+                    structural_digest(&w.inputs, &w.params, &w.trade),
+                    structural_digest(&w.inputs, &EconParams::default(), &w.inputs.trade_params()),
+                    "the calibrated steady state was built under the default structural \
+                     parameters and the calibrated border friction (`EconInputs::trade_params`); \
+                     start from the data state (`--data-state`) or recalibrate"
+                );
+                w.start_steady(&steady)
+            }
+            None => {
+                if w.inputs.market_elasticity.is_some() {
+                    assert_eq!(
+                        structural_digest(&w.inputs, &w.params, &w.trade),
+                        structural_digest(
+                            &w.inputs,
+                            &EconParams::default(),
+                            &w.inputs.trade_params()
+                        ),
+                        "the market elasticities were computed under the default structural \
+                         parameters and the calibrated border friction \
+                         (`EconInputs::trade_params`), so their price gains (ADR 0263) would be \
+                         stale; recalibrate, or start inputs without a calibration"
+                    );
+                }
+                w.start_data_state()
+            }
+        }
+        if let Some(cells) = &w.layout.re_cells {
+            w.markets.enable_re_storage(cells.clone());
+        }
+        w
     }
 
     /// [`EconWorld::new`], returning the block whose limits fail at `params` and `trade`
@@ -2575,156 +2714,6 @@ impl EconWorld {
             decay: 1.0 - libm::exp2(-1.0 / half_life),
         });
         Ok(())
-    }
-
-    /// [`EconWorld::new`] on a kernel built from these inputs and trade parameters, which
-    /// worlds of equal trade parameters share (ADR 0024).
-    pub fn with_kernel(
-        inputs: Arc<EconInputs>,
-        params: EconParams,
-        trade: TradeParams,
-        kernel: Arc<Kernel>,
-    ) -> EconWorld {
-        inputs.validate();
-        trade.check_storage().unwrap_or_else(|e| panic!("{e}"));
-        assert!(
-            !params.critical_inputs || inputs.has_phi(),
-            "S24 critical inputs needs binding weights phi in the inputs (ADR 0577)"
-        );
-        let inp = &*inputs;
-        let (np, nc) = (inp.n_provinces(), inp.n_countries());
-        let (n_pops, n_ent) = (inp.n_pops(), inp.n_enterprises());
-        let target = Arc::clone(&kernel);
-        let digest = static_digest(inp, &params, &trade);
-        let (base_digest, network) = (inp.base_digest(), network_digest(&inp.network));
-        let networks = Arc::new(vec![(network, Arc::new(inp.network.clone()))]);
-
-        assert_eq!(
-            trade.goods, inp.goods,
-            "the trade parameters are for other goods than the inputs"
-        );
-        let (ng, n_traded) = (inp.n_goods(), inp.goods.traded);
-        let mut ledger = Ledger::new(ng);
-        let accounts = Accounts {
-            pop: open_n(&mut ledger, n_pops),
-            enterprise: open_n(&mut ledger, n_ent),
-            market: open_wide_n(&mut ledger, np),
-            gateway: open_wide_n(&mut ledger, inp.network.n_gateways()),
-            transit: open_n(&mut ledger, n_traded),
-            rebate: open_wide_n(&mut ledger, nc),
-            dividend: open_wide_n(&mut ledger, nc),
-            mint: ledger.open_wide(),
-            transfer: transfers_on(inp, &params).then(|| ledger.open_wide()),
-            foreign: inp.has_foreign().then(|| ledger.open_wide()),
-            government: open_wide_n(&mut ledger, nc),
-        };
-
-        let edu_eff = |k: usize| params.edu_eff[usize::from(inp.pops.edu[k])];
-        let layout = Layout::build(inp, &params, &trade, accounts);
-        let employed: Vec<f64> = (0..n_pops)
-            .map(|k| {
-                let i = inp.pops.province[k] as usize;
-                (1.0 - inp.countries.u_star[inp.country_of(i)]) * inp.pops.labour_force[k]
-            })
-            .collect();
-        for i in 0..np {
-            let l0: f64 = layout.enterprises(i).map(|e| inp.enterprises.l0[e]).sum();
-            let u = inp.countries.u_star[inp.country_of(i)];
-            let base = (1.0 - u) * layout.labour_supply[i];
-            assert!(
-                (l0 / base - 1.0).abs() <= LABOUR_TOLERANCE,
-                "province {i}: base employment {l0} is not (1 - u*) L^s = {base}; \
-                 fill the base point with these education efficiencies"
-            );
-            let effective: f64 = layout.pops(i).map(|k| edu_eff(k) * employed[k]).sum();
-            assert!(effective > 0.0, "province {i} has no employed labour");
-        }
-
-        let mut markets = Markets::new(np, &inp.goods);
-        markets.active = active_cells(inp);
-
-        let mut w = EconWorld {
-            wage: inp.provinces.w0.clone(),
-            wage_clip_ticks: vec![0; np],
-            expected_inflation: 0.0,
-            price_level: 0.0,
-            anchor_base: None,
-            employment: inp.enterprises.l0.clone(),
-            employed,
-            income: vec![0.0; n_pops],
-            output: vec![0.0; n_ent],
-            sales: vec![0.0; n_ent],
-            profit: vec![0.0; n_ent],
-            consigned: vec![0.0; n_ent],
-            anchor_chain: None,
-            pop: None,
-            migration: None,
-            settlement: None,
-            wage_grid: None,
-            monetary: None,
-            fiscal: None,
-            energy: None,
-            state_cells: None,
-            capital: None,
-            currencies: None,
-            consumption: None,
-            disease: None,
-            demand_base: None,
-            pop_drift: None,
-            scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
-            ledger,
-            balance_t: None,
-            goods_t: None,
-            seeds: Seeds::default(),
-            markets,
-            pipeline: Pipeline::new(n_pops + n_ent, ng),
-            price_index: vec![0.0; np * ng],
-            inputs,
-            kernel,
-            target,
-            smooth: Vec::new(),
-            weight_price: Vec::new(),
-            params,
-            trade,
-            layout: Arc::new(layout),
-            digest,
-            base_digest,
-            network_digest: network,
-            networks,
-        };
-        match w.inputs.steady.clone() {
-            Some(steady) => {
-                assert_eq!(
-                    structural_digest(&w.inputs, &w.params, &w.trade),
-                    structural_digest(&w.inputs, &EconParams::default(), &w.inputs.trade_params()),
-                    "the calibrated steady state was built under the default structural \
-                     parameters and the calibrated border friction (`EconInputs::trade_params`); \
-                     start from the data state (`--data-state`) or recalibrate"
-                );
-                w.start_steady(&steady)
-            }
-            None => {
-                if w.inputs.market_elasticity.is_some() {
-                    assert_eq!(
-                        structural_digest(&w.inputs, &w.params, &w.trade),
-                        structural_digest(
-                            &w.inputs,
-                            &EconParams::default(),
-                            &w.inputs.trade_params()
-                        ),
-                        "the market elasticities were computed under the default structural \
-                         parameters and the calibrated border friction \
-                         (`EconInputs::trade_params`), so their price gains (ADR 0263) would be \
-                         stale; recalibrate, or start inputs without a calibration"
-                    );
-                }
-                w.start_data_state()
-            }
-        }
-        if let Some(cells) = &w.layout.re_cells {
-            w.markets.enable_re_storage(cells.clone());
-        }
-        w
     }
 
     /// The 2000 data state of [`EconWorld::new`] on a world fresh from its accounts.

@@ -3770,3 +3770,8 @@ sections = "21.1"
 rows = "0775"
 topic = "[A headship age group's size rows give its households only where they cover every size from one person to an open group; a group without an All households row that leaves out sizes is dropped, a sex whose groups are all dropped reads as one with no rows, one mixing dropped and complete age groups is unusable, and the build log lists such records; amends ADR 0753 (#949)](../rfcs/0505-headship-partial-size-groups.md)"
 sections = "6.1, 8.7, 16"
+
+[[entry]]
+rows = "0776"
+topic = "[The ensemble lanes are deleted: `EconLanes`, `EconWorld::with_kernel`, trade's lane kernels and the lanes benchmark, measured at 0.6 to 0.7 of scalar throughput and about 350 MiB per lane with at most about 20% to gain from any lane kernel; members run as lone worlds; amends ADR 0662, supersedes ADR 0024 (#1468)](../rfcs/0506-delete-ensemble-lanes.md)"
+sections = "19.4, 21.2"

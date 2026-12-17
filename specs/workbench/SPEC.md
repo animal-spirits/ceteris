@@ -132,8 +132,8 @@ Drawn at 1.0 (ids key the streams and are never reused):
 P45 and P53 join when they have edit targets.
 
 Members run as lone worlds, one after another, each with the full thread pool (owner, 2026-11-08).
-Lane blocks (ADR 0024, `EconLanes`) stay as a tested API with lane l of an `L = 8` run equal to
-the `L = 1` run with lane l's parameters, but they are not the runner: on the Mac (idle, 40 ticks,
+Lane blocks (ADR 0024, `EconLanes`), with lane l of an `L = 8` run equal to the `L = 1` run
+with lane l's parameters, were measured and then deleted (ADR 0776): on the Mac (idle, 40 ticks,
 2000 pack) lanes ran at 0.6 to 0.7 of scalar throughput for L = 8, 16 and 32 and held about 350 MiB
 per lane (11.8 GiB at L = 32 against a flat 1.4 GiB for scalar). Only the lane dispatch kernel
 scales badly (7.4 ms per run-tick at L = 1, 29 to 34 ms at L = 8 and 16); the kernel is 7.4 of

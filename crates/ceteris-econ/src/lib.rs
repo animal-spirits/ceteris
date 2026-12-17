@@ -29,7 +29,6 @@ pub mod investment;
 pub mod investment_rule;
 pub mod krylov;
 pub mod labour;
-pub mod lanes;
 pub mod local;
 pub mod migration;
 pub mod monetary;

@@ -145,12 +145,6 @@ impl FlowWindow {
         }
     }
 
-    /// A window that records nothing and holds no data, for worlds whose flows are never
-    /// exported (ensemble lanes): its means are empty.
-    pub fn off(n_goods: usize, n_traded: usize) -> Self {
-        Self::new(0, 0, n_goods, n_traded)
-    }
-
     /// Ticks recorded, at most [`WINDOW`].
     pub fn ticks(&self) -> usize {
         self.ticks
