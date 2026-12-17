@@ -81,11 +81,11 @@ These are binding rules for the coding agent: the speed comes from layout and al
 - Sparse relations (trade partners, transport edges, financial claims by holder and issuer) in compressed-row form; 45x45 input-output blocks stay dense.
 - Goods are the innermost dimension of every goods-indexed array, padded to a multiple of 4 (f32) or 2 (f64), aligned to 128 bytes (the M-series cache line).
 - Ledger goods holdings are account-major (an account's goods side by side); accounts are opened by kind and each kind in province order, so a province's accounts are contiguous ranges (ADR 0328).
-- Exception: the pipeline slots are good-major, `[slot][good][buyer]` with ensemble lanes innermost, because every hot reader (deliver, push, in-flight totals) works one good at a time; each good's sums keep the order of the buyer-major layout (ADR 0332). Snapshots keep the buyer-major bytes; encode and decode transpose (ADR 0333). Each good's in-flight total is computed inside the per-good task of T1 deliver and of T2b dispatch that last touched it, in storage-slot then buyer order (ADR 0334).
-- Goods that share a kernel (theta class and kappa group, in good order) are stored for batched kernels in goods-innermost blocks of B = 4 or 8 goods, `[row][B]`, padded and aligned; ensemble lanes sit outside the block, `[row][lane][B]`. Each good keeps its scalar summation order (ADR 0330).
+- Exception: the pipeline slots are good-major, `[slot][good][buyer]`, because every hot reader (deliver, push, in-flight totals) works one good at a time; each good's sums keep the order of the buyer-major layout (ADR 0332). Snapshots keep the buyer-major bytes; encode and decode transpose (ADR 0333). Each good's in-flight total is computed inside the per-good task of T1 deliver and of T2b dispatch that last touched it, in storage-slot then buyer order (ADR 0334).
+- Goods that share a kernel (theta class and kappa group, in good order) are stored for batched kernels in goods-innermost blocks of B = 4 or 8 goods, `[row][B]`, padded and aligned. Each good keeps its scalar summation order (ADR 0330).
 - Ledger balances in fixed-point `i64`; prices and quantities in `f64`; kernel values in `f32` where the spec allows.
 - Economic kernels are generic over a Real trait implemented by f64 and by forward-mode dual numbers (ADR 0096). Release builds instantiate f64 only, so derivatives cost nothing outside calibration.
-- Ensemble members run as lone worlds; the lane layouts above serve `EconLanes`, a tested API with no run path (ADR 0662).
+- Ensemble members run as lone worlds; the lanes of ADR 0024 were measured and deleted (ADR 0776).
 
 **State tables**
 
@@ -137,7 +137,7 @@ These are binding rules for the coding agent: the speed comes from layout and al
 
 **Ensembles and calibration**
 
-- Ensemble members run as lone worlds one after another, each with the full thread pool. Lanes (ADR 0024) measured 0.6 to 0.7 of scalar throughput at about 350 MiB per lane, so `EconLanes` stays a tested API with no run path (`specs/workbench/SPEC.md`, ADR 0662).
+- Ensemble members run as lone worlds one after another, each with the full thread pool. Lanes (ADR 0024) measured 0.6 to 0.7 of scalar throughput at about 350 MiB per lane (`specs/workbench/SPEC.md`, ADR 0662), so they were deleted (ADR 0776).
 - Data packs are immutable Arrow files memory-mapped by every process, so ensembles share one physical copy through the page cache.
 - Copy-on-write snapshots in content-hashed zstd chunks at fixed 64 KiB offsets (ADR 0326).
 - Emulate principal components of output series; reuse Saltelli sample matrices; random Fourier features keep emulators linear in run count; analysis tools read runs only through Arrow IPC outputs, never per-entity calls.

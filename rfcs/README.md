@@ -41,7 +41,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0021 | [PIGL demand and a household consumption rule](0021-pigl-demand-and-consumption-rule.md) | accepted | ADR 0021 |
 | 0022 | [Uniqueness check, static nesting gate and direct estimation](0022-uniqueness-nesting-gate-and-direct-estimation.md) | accepted | ADR 0022 |
 | 0023 | [Trade elasticity classes](0023-trade-elasticity-classes.md) | accepted | ADR 0023 |
-| 0024 | [Ensemble lanes](0024-ensemble-lanes.md) | proposed; superseded for the runner by RFC 0468 (lanes stay a tested API) | ADR 0024 |
+| 0024 | [Ensemble lanes](0024-ensemble-lanes.md) | proposed; superseded for the runner by RFC 0468, lanes deleted by RFC 0506 | ADR 0024 |
 | 0025 | [Sequence-space HANK reference for the macro block](0025-sequence-space-hank-reference.md) | accepted (RFC 0337) | ADR 0025 |
 | 0026 | [Firm heterogeneity within cells](0026-firm-heterogeneity-within-cells.md) | proposed | ADR 0026 |
 | 0027 | [Short- and long-run trade elasticities](0027-short-and-long-run-trade-elasticities.md) | proposed | ADR 0027 |
@@ -490,6 +490,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0503 | [Headship from a record with only all-ages households](0503-headship-all-ages-records.md) | accepted | ADR 0771, ADR 0772, ADR 0773 |
 | 0504 | [When the policy-shock gate's credit criterion is read](0504-policy-shock-credit-gate.md) | accepted | ADR 0774 |
 | 0505 | [Headship groups whose size rows leave out sizes](0505-headship-partial-size-groups.md) | accepted | ADR 0775 |
+| 0506 | [Delete the ensemble lanes](0506-delete-ensemble-lanes.md) | accepted | ADR 0776 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
