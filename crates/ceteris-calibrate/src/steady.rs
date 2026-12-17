@@ -177,6 +177,9 @@ pub enum CalibrationError {
     Failed(String),
     /// Sinkhorn found no balanced scaling at these inputs: the residual is flat, not falling.
     Unbalanced(String),
+    /// A root search reached its round cap with its bracket still wider than its tolerance
+    /// (#1452): its last point is not a root.
+    Unconverged(String),
     /// The settled class fit returns a class's distance coefficient away from the data's it was
     /// fitted to (#1256).
     ClassMismatch(Box<ClassMismatch>),
@@ -226,6 +229,7 @@ impl fmt::Display for CalibrationError {
             CalibrationError::TooLittleCost(s)
             | CalibrationError::Infeasible(s)
             | CalibrationError::Unbalanced(s)
+            | CalibrationError::Unconverged(s)
             | CalibrationError::Failed(s) => f.write_str(s),
         }
     }

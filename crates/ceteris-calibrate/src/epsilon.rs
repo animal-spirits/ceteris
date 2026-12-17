@@ -438,13 +438,12 @@ fn solve_scale(
         return Ok(hi);
     }
     let mut brent = Brent::new(0.0, f_lo, hi, f_hi);
-    for _ in 0..SCALE_ROUNDS {
-        let Some(s) = brent.next(SCALE_TOL) else {
-            break;
-        };
-        brent.update(f(s)?);
-    }
-    Ok(brent.root())
+    brent.solve(
+        SCALE_TOL,
+        SCALE_ROUNDS,
+        || format!("epsilon {epsilon}: class {c}'s pooled scale"),
+        f,
+    )
 }
 
 /// A class's pooled miss `f_lo` at scale 0 against its `target` share, at the settled state:
@@ -713,13 +712,12 @@ fn coefficient_root(
         ));
     }
     let mut brent = Brent::new(0.0, f_lo, SCALE_MAX, f_hi);
-    for _ in 0..SCALE_ROUNDS {
-        let Some(s) = brent.next(SCALE_TOL) else {
-            break;
-        };
-        brent.update(f(s)?);
-    }
-    Ok(brent.root())
+    brent.solve(
+        SCALE_TOL,
+        SCALE_ROUNDS,
+        || format!("epsilon {epsilon}: class {c}'s scale"),
+        f,
+    )
 }
 
 /// `x` solving the dense `a x = b` (row-major, n squared) by Gaussian elimination with partial
@@ -1016,7 +1014,8 @@ fn reduced_root(
             Err(below) => return Ok(Joint::Below(below)),
         }
     }
-    Ok(match at(brent.root())? {
+    let root = brent.settled(SCALE_TOL, SCALE_ROUNDS, || format!("{what}: s_c"))?;
+    Ok(match at(root)? {
         Ok((_, x)) => Joint::Root(x),
         Err(below) => Joint::Below(below),
     })
@@ -1412,13 +1411,12 @@ fn theta_root(
         return Ok(THETA_BAND.1);
     }
     let mut brent = Brent::new(THETA_BAND.0, f_lo, THETA_BAND.1, f_hi);
-    for _ in 0..THETA_ROUNDS {
-        let Some(x) = brent.next(THETA_TOL) else {
-            break;
-        };
-        brent.update(probe(x)?);
-    }
-    Ok(brent.root())
+    brent.solve(
+        THETA_TOL,
+        THETA_ROUNDS,
+        || format!("theta at target share {target}"),
+        probe,
+    )
 }
 
 /// Whether a group takes part in its class's s_c solve. `scale` is the class's s_c once solved. A

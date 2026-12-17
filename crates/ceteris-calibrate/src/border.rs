@@ -531,6 +531,47 @@ impl Brent {
     pub(crate) fn root(&self) -> f64 {
         self.b
     }
+
+    /// The root within `tol`, `f` evaluated at each point [`Brent::next`] names, in at most
+    /// `rounds` evaluations. A bracket still wider than `tol` at the cap is an error that names
+    /// `what`, not its last point (#1452).
+    pub(crate) fn solve<E: From<CalibrationError>>(
+        &mut self,
+        tol: f64,
+        rounds: usize,
+        what: impl FnOnce() -> String,
+        mut f: impl FnMut(f64) -> Result<f64, E>,
+    ) -> Result<f64, E> {
+        for _ in 0..rounds {
+            let Some(x) = self.next(tol) else {
+                return Ok(self.b);
+            };
+            self.fb = f(x)?;
+        }
+        self.settled(tol, rounds, what).map_err(E::from)
+    }
+
+    /// After the last of `rounds` evaluations: the root if the bracket is within `tol`, an
+    /// error that names `what` otherwise. Only a settled bracket takes [`Brent::next`]'s step,
+    /// so an error reports the last point evaluated.
+    pub(crate) fn settled(
+        &mut self,
+        tol: f64,
+        rounds: usize,
+        what: impl FnOnce() -> String,
+    ) -> Result<f64, CalibrationError> {
+        let mut probe = self.clone();
+        if probe.next(tol).is_none() {
+            *self = probe;
+            return Ok(self.b);
+        }
+        Err(CalibrationError::Unconverged(format!(
+            "{}: Brent did not converge in {rounds} rounds, f {} at its last point {}",
+            what(),
+            self.fb,
+            self.b
+        )))
+    }
 }
 
 /// nu per group of `groups` such that the model's cross-border share of the group equals
@@ -904,6 +945,39 @@ mod tests {
     use arrow_ipc::writer::FileWriter;
 
     use super::target_shares;
+
+    use super::Brent;
+    use crate::steady::CalibrationError;
+
+    fn cubic(x: f64) -> Result<f64, CalibrationError> {
+        Ok(x * x * x - 2.0)
+    }
+
+    #[test]
+    fn brent_at_its_round_cap_is_an_error() {
+        let mut brent = Brent::new(0.0, -2.0, 2.0, 6.0);
+        let err = brent.solve(1e-12, 2, || "cubic".into(), cubic).unwrap_err();
+        assert!(matches!(err, CalibrationError::Unconverged(_)), "#1452");
+        assert!(
+            err.to_string()
+                .starts_with("cubic: Brent did not converge in 2 rounds")
+        );
+    }
+
+    #[test]
+    fn brent_within_its_cap_returns_the_root_the_loop_did() {
+        let mut old = Brent::new(0.0, -2.0, 2.0, 6.0);
+        for _ in 0..100 {
+            let Some(x) = old.next(1e-12) else {
+                break;
+            };
+            old.update(cubic(x).unwrap());
+        }
+        let mut brent = Brent::new(0.0, -2.0, 2.0, 6.0);
+        let root = brent.solve(1e-12, 100, || "cubic".into(), cubic).unwrap();
+        assert_eq!(root.to_bits(), old.root().to_bits());
+        assert!((root - 2f64.cbrt()).abs() < 1e-11);
+    }
 
     fn home_shares(dir: &std::path::Path, country: Vec<u32>, good: Vec<u32>) {
         let n = country.len();
