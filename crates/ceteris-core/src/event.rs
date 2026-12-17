@@ -5,28 +5,39 @@ use crate::entity::EntityId;
 use crate::schedule::SystemId;
 use crate::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder};
 
+/// What happened, numbered within the system that logs it: `(system, kind)` names an event
+/// type, as `system << 16 | kind` addresses a random stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EventKind(pub u16);
 
+/// One discrete decision.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Event {
+    /// The tick being computed when the decision was taken.
     pub tick: u32,
+    /// The system that took it.
     pub system: SystemId,
+    /// What it was, numbered within `system`.
     pub kind: EventKind,
+    /// The entity it concerns, in the table the kind names.
     pub subject: EntityId,
+    /// The decision's value, as the kind defines it.
     pub value: f64,
 }
 
+/// The events of a run in the order taken; append-only.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EventLog {
     events: Vec<Event>,
 }
 
 impl EventLog {
+    /// Appends an event.
     pub fn push(&mut self, event: Event) {
         self.events.push(event);
     }
 
+    /// Every event so far, oldest first.
     pub fn events(&self) -> &[Event] {
         &self.events
     }

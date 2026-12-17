@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use rayon::prelude::*;
 
+use ceteris_core::event::EventLog;
 use ceteris_core::invariant::Violation;
 use ceteris_core::ledger::{
     AccountId, Entry, Flow, GOODS_TOLERANCE, GoodColumn, Ledger, PostScratch,
@@ -1011,6 +1012,10 @@ pub struct EconWorld<T: Real = f64> {
     /// made. While `Some`, the snapshot carries every country's within-category weights in a
     /// tagged section after the currencies one.
     demand_base: Option<Option<Vec<PiglWeights>>>,
+    /// The event log of spec 4.1 (RFC 0509): each discrete decision a system takes, in the order
+    /// taken. Today system 230's regime switches. Its section is tagged and closes the snapshot,
+    /// written while [`EconWorld::logging`] or once the log holds an event.
+    pub(crate) events: EventLog,
     /// The first province whose head count the last demography or migration step changed by
     /// other than its births less deaths plus arrivals less departures, with the excess; `None`
     /// while conservation holds. Not state.
@@ -2145,6 +2150,7 @@ impl EconWorld {
             consumption: None,
             disease: None,
             demand_base: None,
+            events: EventLog::default(),
             pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
             ledger,
@@ -2272,6 +2278,17 @@ impl EconWorld {
         assert_eq!(policy.banks.len(), self.inputs.n_countries());
         self.monetary = Some(policy);
         self
+    }
+
+    /// Whether a section that writes the event log is on (RFC 0509): today the monetary
+    /// section with its regime hazards. The snapshot carries the log while this holds.
+    pub fn logging(&self) -> bool {
+        self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
+    }
+
+    /// The event log (spec 4.1): every discrete decision of the run so far, in the order taken.
+    pub fn events(&self) -> &EventLog {
+        &self.events
     }
 
     /// Switches the energy wedges (system 233) on, one set per country. Needs the fiscal system:
@@ -4024,6 +4041,7 @@ impl EconWorld<f64> {
             consumption: None,
             disease: None,
             demand_base: self.demand_base.clone(),
+            events: self.events.clone(),
             pop_drift: self.pop_drift,
             scratch: self.scratch.lift(),
         }
@@ -4145,6 +4163,11 @@ impl Encode for EconWorld {
                 e.f64s(&w.within);
             }
         }
+        // last, and only with a logging section on or an event logged, so the bytes of a run
+        // with every logging section off are those it had before the log (RFC 0509)
+        if self.logging() || !self.events.events().is_empty() {
+            crate::events::encode(&self.events, e);
+        }
     }
 }
 
@@ -4170,6 +4193,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || currencies_next(d)
         || consumption_next(d)
         || demand_next(d)
+        || crate::events::next(d)
 }
 
 fn consumption_next(d: &Decoder) -> bool {
@@ -4697,6 +4721,12 @@ impl State for EconWorld {
         } else {
             None
         };
+        let events = if crate::events::next(d) {
+            Some(crate::events::decode(d)?)
+        } else {
+            None
+        };
+        let has_log = events.is_some();
 
         let inp = &*self.inputs;
         let (nc, np) = (inp.n_countries(), inp.n_provinces());
@@ -4803,9 +4833,15 @@ impl State for EconWorld {
             consumption,
             disease,
             demand_base: None,
+            events: events.unwrap_or_default(),
             pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };
+        if restored.logging() && !has_log {
+            return Err(DecodeError(
+                "a logging section is on but the snapshot has no event log".into(),
+            ));
+        }
         let same_tariff = tariff
             .iter()
             .zip(&self.inputs.wedges.tariff)
@@ -5735,6 +5771,85 @@ mod tests {
         let (bytes, back) = round_trip(w);
         assert_eq!(canonical(12, &back), bytes);
         assert_eq!(back.monetary, w.monetary);
+    }
+
+    /// With the regime hazards on, system 230 logs each regime switch a bank makes, at its tick
+    /// with its country and new class, and nothing else; the log survives a snapshot and replays
+    /// from one (RFC 0509).
+    #[test]
+    fn regime_switches_are_logged_one_event_each() {
+        use crate::monetary::Regime;
+        use crate::regime_hazard::RegimeClass;
+        let class = |r: &Regime| match r {
+            Regime::HardPeg { .. } => Some(RegimeClass::HardPeg),
+            Regime::Float(_) => Some(RegimeClass::FreeFloat),
+            Regime::Follower { .. } => None,
+        };
+        let mut on = hazard_sim(1.0);
+        assert!(on.world().logging());
+        let mut seen = Vec::new();
+        while on.tick() < 14 {
+            let before: Vec<_> = on.world().monetary.as_ref().unwrap().banks.clone();
+            let t = on.tick();
+            on.step().unwrap_or_else(|v| panic!("{v}"));
+            let after = &on.world().monetary.as_ref().unwrap().banks;
+            for (c, (b, a)) in before.iter().zip(after).enumerate() {
+                if class(&b.regime) != class(&a.regime) {
+                    seen.push((t, c as u32, class(&a.regime).unwrap().index() as f64));
+                }
+            }
+        }
+        assert!(!seen.is_empty());
+        let events = on.world().events().events();
+        let logged: Vec<_> = events
+            .iter()
+            .map(|e| (e.tick, e.subject.0, e.value))
+            .collect();
+        assert_eq!(logged, seen);
+        assert!(events.iter().all(|e| {
+            e.system == ceteris_core::schedule::SystemId(230)
+                && e.kind == crate::events::REGIME_SWITCH
+        }));
+
+        let w = on.world();
+        let (bytes, back) = round_trip(w);
+        assert_eq!(canonical(12, &back), bytes);
+        assert_eq!(back.events(), w.events());
+
+        let log = w.events().clone();
+        on.seek(12).unwrap();
+        on.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+        assert_eq!(on.world().events(), &log);
+    }
+
+    /// With the hazards at zero the log is on and empty, and a snapshot without it is refused;
+    /// with the hazards off (monetary policy on) or every section off nothing is logged and the
+    /// snapshot has no log section, so its bytes are those it had before the log (RFC 0509).
+    #[test]
+    fn no_hazards_log_no_events() {
+        let tag = crate::events::SNAPSHOT_TAG.to_le_bytes();
+        let mut zero = hazard_sim(0.0);
+        zero.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+        let w = zero.world();
+        assert!(w.logging());
+        assert!(w.events().events().is_empty());
+        let (bytes, back) = round_trip(w);
+        assert_eq!(back.events(), w.events());
+        let (rest, section) = bytes.split_at(bytes.len() - 8);
+        assert_eq!(section, [tag, [0; 4]].concat());
+        let err = decode_canonical_with(rest, |d| w.restore(d)).unwrap_err();
+        assert!(err.to_string().contains("no event log"), "{err}");
+
+        let mut plain = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
+        for sim in [&mut monetary_sim(), &mut plain] {
+            sim.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+            let w = sim.world();
+            assert!(!w.logging());
+            assert!(w.events().events().is_empty());
+            let (bytes, back) = round_trip(w);
+            assert_ne!(bytes[bytes.len() - 8..bytes.len() - 4], tag);
+            assert!(back.events().events().is_empty());
+        }
     }
 
     fn government(nc: usize) -> crate::fiscal::Government {

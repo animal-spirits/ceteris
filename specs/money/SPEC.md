@@ -43,6 +43,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Province housing stock, price | province | `f64` | dwellings, price index | Residential price series, land availability (ADR 0040) |
 | Capital pipeline | (cell, asset class, stage) | `f64` | work in progress, money | 2000 steady state of ADR 0089 (ADR 0204) |
 | Risk-appetite state | world | `f64` | log scale | Stationary draw from the run's streams (9.12) |
+| Event log | world | core `EventLog`, 20 bytes an event | events | Empty at t0; a tagged section closing the snapshot while a logging section is on or it holds an event (ADRs 0786, 0788) |
 
 Money amounts are exact integers; `i128` where flows can exceed `i64` (aggregates, world and
 rest-of-world accounts, as in ADR 0106). Prices, rates and ratios are `f64` (ADR 0108's f64 rule
@@ -98,6 +99,11 @@ and stop when reserve cover `R / short-term external debt` is exhausted; dollari
 members take the anchor's rate, whatever the anchor's regime, so a chain of pegs and followers
 reaches its floating root and one with none gets 0 (#1305). Regime transition hazards on inflation,
 reserve cover and recent peg breaks come from the hazards register (ADR 0242, Branch I); at zero rates regimes stay fixed.
+Each switch a bank makes is one event in the world's log: the tick, system 230, kind 1
+(`events::REGIME_SWITCH`), the country, and the index in `regime_hazard::CLASSES` of the class
+switched to; a drawn class the bank has no regime for changes nothing and is not logged (ADR 0787).
+The hazards make the monetary section a logging section; set by `Policy::with_hazards` until the P9
+fit supplies coefficients, they have no switch, and neither has the log (ADR 0789).
 A Policy edit `rate_shock.<country>` adds `size x 2^(-(m - m0)/P210)` to that country's rule from
 the edit's month m0, never taking the rate below that rule's lower bound, and every peg and union
 member on its chains takes it with the anchor's rate (ADR 0619).
@@ -293,6 +299,8 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Replay off holds the 2000 map | with S07 off no entry is applied and the goldens hold | bit | `tests/golden.rs`; `replay_off_applies_no_union_entry` (ADR 0670) |
 | Entry snapshots replay | a snapshot taken after an entry restores and replays the later hashes | exact | `union_entry_snapshot_replays` (ADR 0674) |
 | Table split | the loader reads 14 entries and 25 relabels from today's table and refuses an exit or split row | exact | `currency_table_splits_entries_from_relabels` (ADR 0671) |
+| Regime switches logged | with the hazards on, one event per regime change, at its tick, country and class; the log survives a snapshot and replays | exact | `regime_switches_are_logged_one_event_each` (ADR 0787) |
+| No hazards, no events | hazards at zero log nothing and restore refuses the snapshot without its log; hazards off, or every section off, write no log section and keep the goldens | bit | `no_hazards_log_no_events`, `tests/golden.rs` (ADR 0788) |
 
 Tolerances marked "per Branch H" and "per Branch K" are fixed in writing before the first run;
 none changes after seeing results without an RFC (development laws).

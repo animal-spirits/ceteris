@@ -263,14 +263,17 @@ impl Policy {
     /// One month of regime hazards after [`Policy::step`], with `u[c]` the uniform draw of country
     /// c. Covariates are inflation over the last year (not 24 months), reserve cover and a peg
     /// break within 24 months; log income and the anchor trade share enter as zero until the pack
-    /// supplies them. `reserves[c]` is country c's bank's reserves in numeraire value. Does
-    /// nothing before the baseline step.
-    pub fn switch_regimes(&mut self, u: &[f64], reserves: &[f64]) {
+    /// supplies them. `reserves[c]` is country c's bank's reserves in numeraire value. Returns
+    /// the switches applied, `(country, class switched to)` in country order: a drawn class the
+    /// bank has no regime for, or a peg to an anchor that does not float, changes nothing and is
+    /// not returned. Does nothing before the baseline step.
+    pub fn switch_regimes(&mut self, u: &[f64], reserves: &[f64]) -> Vec<(usize, RegimeClass)> {
+        let mut switched = Vec::new();
         let Some(h) = self.hazards else {
-            return;
+            return switched;
         };
         if self.level.is_empty() || self.year_level.is_empty() {
-            return;
+            return switched;
         }
         assert_eq!(u.len(), reserves.len());
         for (c, &u) in u.iter().enumerate() {
@@ -293,6 +296,7 @@ impl Policy {
                     if let Regime::HardPeg { fallback, .. } = bank.regime {
                         self.banks[c].regime = Regime::Float(fallback);
                         self.peg_break_month[c] = self.months;
+                        switched.push((c, RegimeClass::FreeFloat));
                     }
                 }
                 (RegimeClass::FreeFloat, RegimeClass::HardPeg)
@@ -307,11 +311,13 @@ impl Policy {
                         if let Some(f) = self.hlw.get_mut(c) {
                             *f = f.clone().freeze();
                         }
+                        switched.push((c, RegimeClass::HardPeg));
                     }
                 }
                 _ => {}
             }
         }
+        switched
     }
 
     /// Switches the annual HLW neutral-rate update on for floating banks; others keep a frozen
@@ -768,7 +774,10 @@ mod tests {
                 defence_premium: 0.0,
             });
         p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
-        p.switch_regimes(&[0.0; 2], &[1.0; 2]);
+        assert_eq!(
+            p.switch_regimes(&[0.0; 2], &[1.0; 2]),
+            [(1, RegimeClass::HardPeg)]
+        );
         assert!(matches!(
             p.banks[1].regime,
             Regime::HardPeg { anchor: 0, .. }

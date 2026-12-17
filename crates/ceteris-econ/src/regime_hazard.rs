@@ -18,6 +18,13 @@ pub enum RegimeClass {
     FreeFloat,
 }
 
+impl RegimeClass {
+    /// The class's index in [`CLASSES`]: 0 hard peg to 3 free float.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
 pub const CLASSES: [RegimeClass; 4] = [
     RegimeClass::HardPeg,
     RegimeClass::BandOrCrawl,
@@ -130,6 +137,13 @@ mod tests {
         assert!(h(cov(0.3, 1.0, 0.0)) > h(cov(0.02, 1.0, 0.0)));
         assert!(h(cov(0.1, 0.2, 0.0)) > h(cov(0.1, 2.0, 0.0)));
         assert!(h(cov(0.1, 1.0, 1.0)) > h(cov(0.1, 1.0, 0.0)));
+    }
+
+    #[test]
+    fn a_class_index_is_its_place_in_classes() {
+        for (k, class) in CLASSES.iter().enumerate() {
+            assert_eq!(class.index(), k);
+        }
     }
 
     #[test]

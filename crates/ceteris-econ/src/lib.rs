@@ -16,6 +16,7 @@ pub mod energy_policy;
 pub mod ensemble;
 pub mod entry_exit;
 pub mod equilibrium;
+pub mod events;
 mod exact;
 pub mod export;
 pub mod fiscal;

@@ -3820,3 +3820,23 @@ sections = "21.2"
 rows = "0785"
 topic = "[A switch's ruling is dated (one open issue in a phase milestone with a due date, written as issue, milestone code and date), delete (by such an issue), on (on by default; only for a code default that reads as on) or instrument (a nesting or attribution tool a CI run exercises, never the default, the run named); amends ADR 0354 (#1469)](../rfcs/0508-switch-register.md)"
 sections = "21.2"
+
+[[entry]]
+rows = "0786"
+topic = "[The econ world holds one event log, core's `EventLog`, as `EconWorld` state read through `EconWorld::events`; systems append to it in the order they decide; `EventLog` leaves ADR 0781's parked core services, and ADR 0353's count is unchanged (#1484)](../rfcs/0509-econ-event-log.md)"
+sections = "4.1"
+
+[[entry]]
+rows = "0787"
+topic = "[A regime switch a bank makes in system 230 is one event: the tick, system 230, kind 1, the country, and the index in `CLASSES` of the class switched to; drawn classes that change nothing are not events; an event kind is numbered from 1 within its system, so (system, kind) names it (#1484)](../rfcs/0509-econ-event-log.md)"
+sections = "4.1, 9.2"
+
+[[entry]]
+rows = "0788"
+topic = "[The event log is a tagged section (0x3A6E_6F08) closing the econ snapshot, in core's encoding of 20 bytes an event, written while a logging section is on or the log holds an event, so runs with logging off keep their bytes and goldens; restore refuses a logging world without it; the state hash covers it; the tag and kind numbers are frozen (#1484)](../rfcs/0509-econ-event-log.md)"
+sections = "4.1, 14.3"
+
+[[entry]]
+rows = "0789"
+topic = "[The event log has no switch of its own: it is on with the sections that log, today the monetary section with its regime hazards, and has no row in `specs/SWITCHES.md` (#1484)](../rfcs/0509-econ-event-log.md)"
+sections = "4.1, 21.2"

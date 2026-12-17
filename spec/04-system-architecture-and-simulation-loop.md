@@ -16,6 +16,8 @@ The map client sends edits straight into the systems pipeline and reads results 
 6. **Query API**: Arrow-based reads for the map client and external analysis tools.
 7. **Clients**: the native desktop app (wgpu map, Slint panels; ADR 0088), the CLI batch runner; analysis reads the Arrow IPC outputs.
 
+As built, the econ world holds one event log, appended to by each system in the order it decides (ADR 0786); an event kind is numbered within its system, and its first writer is system 230, one event per regime switch (ADR 0787). The log is a tagged section closing the snapshot, written while a section that logs is on or the log holds an event, so a run with every logging section off keeps its bytes (ADR 0788). It has no switch of its own (ADR 0789).
+
 ### 4.2 Entity model
 
 | Entity | Key components | Approx. count |

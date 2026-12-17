@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the econ world's event log, written by the regime hazards (RFC 0509, #1484)
+
+- `EconWorld` holds core's `EventLog` (`EconWorld::events`, ADR 0786). With the regime hazards on, system 230 logs each regime switch a bank makes: the tick, system 230, kind 1, the country and the class switched to (ADR 0787). The log is a tagged section closing the snapshot, written while a logging section is on or the log holds an event; restore refuses a logging world without it (ADR 0788). It has no switch of its own (ADR 0789). With the hazards off no byte changes and no golden moves. `Policy::switch_regimes` returns the switches it applied.
+
 ### BEHAVIOUR: the P2 pack golden gains the monetary table (#947)
 
 - `tests/golden/p2-pack.txt` adds `econ_monetary.arrow` (sha256 9c13d81f...b39f676), built from wb-gem, the pinned Holston-Laubach-Williams workbook and `policy_rules.toml` (RFC 0474, ADRs 0683 to 0685), on a full `pack build` of main merged into this branch. Owner decision. No other table moved. The `ny-fed-hlw` source entry records the bank's Terms of Use (read 2026-12-16) and is no longer closed-source-only.

@@ -22,7 +22,7 @@ examples turn on through their dev-dependencies; no run links them (ADR 0780).
 | Money balances | `Ledger` | `i64` minor units per narrow account, `i128` per wide account (ADR 0106) | Negative balance = net liability (issuers); the kind is chosen at `open` |
 | Goods holdings | `Ledger` | `f64` per (account, good), goods innermost | Never negative |
 | Account open flags | `Ledger` | `bool` per account | Closed accounts must be empty; IDs are not reused |
-| Event log | `EventLog` | `Vec<Event>` | Discrete decisions; part of the snapshot. Parked: only the toy writes one; the econ world's log is #1484 (ADR 0781) |
+| Event log | `EventLog` | `Vec<Event>` | Discrete decisions; part of the snapshot. The toy writes one, and `EconWorld` holds the econ world's (ADR 0786), first written by system 230's regime switches. An event's kind is numbered within its system, so `(system, kind)` names it (ADR 0787) |
 | Tick | `Sim` | `u32` | Number of completed ticks; tick 0 is January of the start year |
 
 Per-tick scratch (ledger journal, goods created and destroyed tallies, opening
