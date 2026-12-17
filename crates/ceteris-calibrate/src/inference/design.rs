@@ -23,6 +23,8 @@ pub const NPE: u16 = 0xC1D8;
 pub const FACE: u16 = 0xC1D9;
 /// The MMD misspecification check: null subsets and the reference subset.
 pub const MMD: u16 = 0xC1DA;
+/// The neural surrogate (`super::surrogate`): initial weights and each member's epoch orders.
+pub const SURROGATE: u16 = 0xC1DB;
 
 /// The stream of draw `index` at `stage` of `tool`.
 pub fn stream(seed: u64, tool: u16, stage: u32, index: u32) -> Stream {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: neural surrogates for history matching (RFC RFCNUM, ADRs ADR1 to ADR3, #764)
+
+- `ceteris_calibrate::inference::surrogate`: a deep ensemble of five Gaussian-head networks on the in-tree network, trained on the negative log likelihood; it predicts the mixture's mean and run variance, bit-identical on any thread count. `history::implausibility` and `history::wave` take any `Emulator`, the GP or the ensemble. New tool stream `SURROGATE` (0xC1DB). The GP stays the emulator within n <= 2000; the ensemble runs past it.
+
 ### Changed: held-out files open only in the scorer (RFC 0512, ADRs 0796 to 0798, #741)
 
 - `ceteris_score::files` names each file of an H or R validation source (WDI GDP at PPP, WID, ADB MRIO, HMD) and opens it through `heldout::open`, so the register, an H source's pre-registration and the pinned sha256 are checked on every read; `validation.toml`'s `read_by` for all four is `crates/ceteris-score/src/files.rs`.
