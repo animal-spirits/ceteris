@@ -3887,6 +3887,11 @@ topic = "[A validation file whose source has no `holdout` class is not held out:
 sections = "15.6"
 
 [[entry]]
+rows = "0799"
+topic = "[A data-state start holds every input at E3's order-up-to level, (1 + COVER + L_k) months of base use with the lead at the data state's prices, nothing in flight (amends ADR 0266's one month of every input; #1260)](../rfcs/0513-data-state-input-stocks-at-the-order-up-to-level.md)"
+sections = "7.3, 15.3"
+
+[[entry]]
 rows = "0800"
 topic = "[P40 delta_w is identified by the pre-registered share of notional nominal wage cuts still realised as cuts (Grigsby, Hurst and Yildirmaz 2021), not a mass of changes at zero, which the cell wage rule cannot produce (#745)](../rfcs/0514-register-moments-for-p40-and-p41.md)"
 sections = "17.1"

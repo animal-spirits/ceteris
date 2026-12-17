@@ -2046,9 +2046,11 @@ impl EconWorld {
     /// Builds the kernel, opens the accounts and seeds the initial state: the calibrated
     /// steady state of `EconInputs::steady` (ADR 0089, [`EconWorld::start_steady`]) when the
     /// inputs carry one, else the 2000 data state: prices 1 (p_c for local goods, ADR 0098),
-    /// base wages w0 and employment L0 from the inputs, unemployment at the natural rate u*, input stocks at one month of base
-    /// use (base output Y0 = A VA0 / a_VA), origin inventories at coverage times own base
-    /// output (see [`EconWorld::stock_base_output`]), nothing in flight, and one month of base
+    /// base wages w0 and employment L0 from the inputs, unemployment at the natural rate u*,
+    /// input stocks at E3's order-up-to level, (1 + COVER + L_k) months of base use (base
+    /// output Y0 = A VA0 / a_VA, L_k the lead at those prices), origin inventories at
+    /// coverage times own base output (see [`EconWorld::stock_base_output`]), nothing in
+    /// flight, and one month of base
     /// dividends (the pop's population share of its country's profit pool, `(1 - s_L) VA0`
     /// per enterprise) minted to each pop: tick 0 wages are paid at E2, so tick 0 spending is
     /// one month of base income. Panics on invalid inputs or a base point other than base
@@ -2753,17 +2755,21 @@ impl EconWorld {
                 self.markets.price[i * ng + g] = inp.data_state_price(i, g);
             }
         }
-        // input stocks at one month of base use (Y0 = A VA0 / a_VA)
+        self.refresh_price_index();
+        // input stocks at E3's order-up-to level, (1 + COVER + L_k) months of base use with
+        // L_k the lead at these prices (0 for local goods) and Y0 = A VA0 / a_VA, nothing in
+        // flight: the inventory position of the steady state (RFC 0513)
         for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
             let y0 = inp.enterprises.a[e] * inp.enterprises.va0[e] / lay.a_va[e];
             for k in 0..ng {
-                let q = lay.coef[e][k] * y0;
+                let target = 1.0 + crate::systems::COVER + self.scratch.lead[i * ng + k];
+                let q = target * lay.coef[e][k] * y0;
                 if q > 0.0 {
                     self.ledger.create(accounts.enterprise[e], k, q);
                 }
             }
         }
-        self.refresh_price_index();
         self.rebase_price_level();
         self.stock_base_output();
     }
@@ -5059,14 +5065,20 @@ mod tests {
             let u = inp.countries.unemployment[inp.country_of(inp.pops.province[k] as usize)];
             assert_eq!(w.employed[k], (1.0 - u) * inp.pops.labour_force[k]);
         }
-        // input stocks: one month of base use, coef_k A VA0 / a_VA
+        // input stocks at the order-up-to level: (1 + COVER + L_k) coef_k A VA0 / a_VA, L_k
+        // the lead at load, 0 for local goods; nothing in flight
         for e in 0..inp.n_enterprises() {
+            let i = inp.enterprises.province[e] as usize;
             let y0 = inp.enterprises.a[e] * inp.enterprises.va0[e] / w.layout.a_va[e];
             for k in 0..N_GOODS {
+                let lead = w.scratch.lead[i * N_GOODS + k];
+                assert!(lead >= 0.0 && (k < N_TRADED || lead == 0.0));
+                let want = (1.0 + crate::systems::COVER + lead) * inp.coef(e, k) * y0;
                 let held = w.ledger.goods(w.layout.accounts.enterprise[e], k);
-                assert!((held - inp.coef(e, k) * y0).abs() <= 1e-12 * y0);
+                assert!((held - want).abs() <= 1e-12 * y0);
             }
         }
+        assert!(w.pipeline.in_flight_all().iter().all(|&u| u == 0.0));
         // origin inventories at coverage times own base output; local goods and cells
         // without a market hold none
         for i in 0..25 {

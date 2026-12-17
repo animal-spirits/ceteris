@@ -43,7 +43,7 @@
 //! calibration starts from. `--from-equilibrium` starts the run from a GE reference solution
 //! (`ceteris reference solve --out DIR`) instead of the data state. `--data-state`
 //! starts a calibrated pack from the data state of its calibrated inputs (prices 1, base
-//! wages and employment, one month of base use in stock, nothing in flight) instead of the
+//! wages and employment, input stocks at the order-up-to level, nothing in flight) instead of the
 //! steady state. `--perturb SEED` moves the start by `EconWorld::perturb` (10%, ADR 0089) and
 //! prints the factors' range. `--no-drift` turns the initial drift off (S23, ADR 0103), as the
 //! P2 gate runs. `--history` also writes the per-tick series of
