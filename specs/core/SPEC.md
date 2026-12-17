@@ -91,7 +91,11 @@ equals the serial one (19.4, ADR 0663).
   tick's entries of those flows as it posts them, from `transfer` and `post_all` alike;
   `tally(a)` reads it and `begin_tick` zeroes it. It equals the journal's sum over those flows
   (test `tally_is_the_journal_sum_of_tracked_flows`), so an invariant over it need not scan the
-  journal (RFC 0287 item 3).
+  journal (RFC 0287 item 3). The tally is an `i128` on every account, narrow or wide, as the
+  balances are held: a wide pool's gross tracked flows in one tick can pass `i64` while its
+  balance does not, and leaving `i128` would take more than 2^63 entries on one account (Kani
+  `credit_and_debit_are_exact_within_reach`; test
+  `a_wide_pool_tallies_past_i64_and_pops_read_their_income`, #1446).
 - Money scale (minor units per currency unit) is a P5 decision; P0 uses one numeraire.
 
 ## Deterministic reduction (Section 19.4, parallelism)

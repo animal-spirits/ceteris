@@ -68,7 +68,7 @@ struct Part<'a> {
     money: &'a mut [i128],
     wide: &'a [bool],
     goods: &'a mut [f64],
-    tally: &'a mut [i64],
+    tally: &'a mut [i128],
 }
 
 /// A province's accounts of the ledger, taken by [`Ledger::province_slices`] so that provinces
@@ -173,14 +173,20 @@ fn tracks(mask: u64, flow: Flow) -> bool {
     flow.0 < 64 && mask >> flow.0 & 1 == 1
 }
 
-/// A tally plus a tracked amount, panicking past `i64` as a balance does (#911).
-fn credit(tally: i64, amount: i64) -> i64 {
-    tally.checked_add(amount).expect("tally overflow")
+/// A tally plus a tracked amount. Tallies are `i128` on every account, narrow or wide (#1446),
+/// so leaving the range takes more than 2^64 entries on one account in one tick; the check
+/// keeps that loud rather than wrapping (#911).
+fn credit(tally: i128, amount: i64) -> i128 {
+    tally
+        .checked_add(i128::from(amount))
+        .expect("tally overflow")
 }
 
-/// A tally less a tracked amount, panicking past `i64`.
-fn debit(tally: i64, amount: i64) -> i64 {
-    tally.checked_sub(amount).expect("tally overflow")
+/// A tally less a tracked amount, checked as [`credit`] is.
+fn debit(tally: i128, amount: i64) -> i128 {
+    tally
+        .checked_sub(i128::from(amount))
+        .expect("tally overflow")
 }
 
 /// `balance + delta` for an account of the given kind, panicking past its range.
@@ -296,7 +302,9 @@ pub struct Ledger {
     journal: Journal,
     /// Flows whose net amount per account this tick is kept in `tally` ([`Ledger::track`]).
     tracked: u64,
-    tally: Vec<i64>,
+    /// `i128` on every account, as balances are held: a pool's gross flows in a tick can pass
+    /// `i64` while its balance and every pop's tally stay small (#1446).
+    tally: Vec<i128>,
     created: Vec<f64>,
     destroyed: Vec<f64>,
     opening: Vec<f64>,
@@ -422,8 +430,9 @@ impl Ledger {
         });
     }
 
-    /// Account `a`'s credits less debits this tick in the tracked flows.
-    pub fn tally(&self, a: AccountId) -> i64 {
+    /// Account `a`'s credits less debits this tick in the tracked flows, exact for an account
+    /// of either kind.
+    pub fn tally(&self, a: AccountId) -> i128 {
         self.tally[a.0 as usize]
     }
 
@@ -872,11 +881,14 @@ mod tests {
         let block = [entry(3, 2, 0, 5), entry(2, 0, 3, 8), entry(1, 3, 1, -2)];
         l.post_all(&[&block, &block[..1]], &mut PostScratch::default());
         for &a in &ids {
-            let want: i64 = l
+            let want: i128 = l
                 .journal()
                 .iter()
                 .filter(|e| [Flow(1), Flow(3)].contains(&e.flow))
-                .map(|e| i64::from(e.to == a) * e.amount - i64::from(e.from == a) * e.amount)
+                .map(|e| {
+                    let x = i128::from(e.amount);
+                    i128::from(e.to == a) * x - i128::from(e.from == a) * x
+                })
                 .sum();
             assert_eq!(l.tally(a), want, "account {a:?}");
         }
@@ -1224,16 +1236,58 @@ mod tests {
         l.close(b);
     }
 
-    /// A tracked tally past `i64` panics as a balance does, where it used to wrap in release
-    /// (found by the Kani harness `tally_out_of_range_panics`, #911).
+    /// A wide pool whose tracked flows in one tick pass `i64` either way, through `transfer`,
+    /// `post_all` and a province's slices, as a dividend pool's do in a runaway: no account's
+    /// tally panics (it did at `i64`, #1446), the pool's tally is its exact gross net, and each
+    /// pop's tally is still the income it was paid.
     #[test]
-    #[should_panic(expected = "tally overflow")]
-    fn tally_past_i64_panics() {
+    fn a_wide_pool_tallies_past_i64_and_pops_read_their_income() {
         let mut l = Ledger::new(0);
-        let (a, b) = (l.open_wide(), l.open_wide());
-        l.track(&[Flow(0)]);
-        l.transfer(Flow(0), a, b, i64::MAX);
-        l.transfer(Flow(0), a, b, 1);
+        let pops: Vec<AccountId> = (0..2).map(|_| l.open()).collect();
+        let (firm, pool, mint) = (l.open_wide(), l.open_wide(), l.open_wide());
+        let paid = Flow(1);
+        l.track(&[paid]);
+        l.begin_tick();
+        let big = i64::MAX;
+        // the firm pays the pool `big` four times (serially, then in one posted block), the
+        // pool pays most of it on to the mint, and both pops are paid through a province
+        l.transfer(Flow(0), mint, firm, big);
+        l.transfer(Flow(0), mint, firm, big);
+        l.transfer(Flow(0), mint, firm, big);
+        l.transfer(Flow(0), mint, firm, big);
+        l.transfer(paid, firm, pool, big);
+        l.transfer(paid, firm, pool, big);
+        let entry = |from, to, amount| Entry {
+            flow: paid,
+            from,
+            to,
+            amount,
+        };
+        let block = [entry(firm, pool, big), entry(firm, pool, big)];
+        l.post_all(&[&block], &mut PostScratch::default());
+        assert_eq!(l.tally(pool), 4 * i128::from(big));
+        assert_eq!(l.tally(firm), -4 * i128::from(big));
+        let payout = [entry(pool, mint, big), entry(pool, mint, big - 10)];
+        l.post_all(&[&payout], &mut PostScratch::default());
+        // one province: the pops and the pool
+        let mut slices = l.province_slices(&[[0..2, 3..4, 0..0]]);
+        slices[0].transfer(paid, pool, pops[0], 3);
+        slices[0].transfer(paid, pool, pops[1], 7);
+        slices[0].transfer(paid, pops[1], pool, 2);
+        let done = slices.into_iter().map(ProvinceLedger::finish).collect();
+        l.put_province_slices(done);
+        assert_eq!(l.tally(pool), 2 * i128::from(big) + 10 - 8);
+        assert_eq!(l.money_wide(pool), l.tally(pool));
+        assert_eq!(l.tally(mint), 2 * i128::from(big) - 10);
+        assert_eq!((l.tally(pops[0]), l.tally(pops[1])), (3, 5));
+        assert_eq!((l.money(pops[0]), l.money(pops[1])), (3, 5));
+        assert!(l.check(0).is_ok());
+        l.begin_tick();
+        assert!(
+            [firm, pool, mint, pops[0], pops[1]]
+                .iter()
+                .all(|&a| l.tally(a) == 0)
+        );
     }
 }
 
@@ -1300,46 +1354,46 @@ mod verification {
         assert_eq!(ids.iter().map(|&a| l.money_wide(a)).sum::<i128>(), 0);
         for i in 0..N {
             assert_eq!(l.money_wide(ids[i]), net[i]);
-            assert_eq!(i128::from(l.tally(ids[i])), tracked[i]);
+            assert_eq!(l.tally(ids[i]), tracked[i]);
         }
         assert_eq!(l.journal().len(), STEPS);
     }
 
-    /// Net tracked amounts of `a` and `b` after each of two transfers from `a` to `b`.
-    fn nets(x: i64, y: i64) -> [i128; 4] {
-        let (x, y) = (i128::from(x), i128::from(y));
-        [-x, x, -x - y, x + y]
-    }
-
-    fn fits_i64(v: i128) -> bool {
-        i64::try_from(v).is_ok()
-    }
-
-    /// Wherever the net tracked amount fits `i64`, the tally is that net exactly, at any
-    /// amounts and between wide accounts, whose balances do not bound it.
+    /// The tally is the net tracked amount exactly at any amounts, between wide accounts whose
+    /// balances do not bound it, past `i64` included: it no longer panics where `i64` would
+    /// overflow (#1446).
     #[kani::proof]
-    fn tally_is_exact_where_it_fits() {
+    fn tally_is_exact_at_any_amounts() {
         let (x, y): (i64, i64) = (kani::any(), kani::any());
-        kani::assume(nets(x, y).into_iter().all(fits_i64));
         let mut l = Ledger::new(0);
         let (a, b) = (l.open_wide(), l.open_wide());
         l.track(&[Flow(0)]);
         l.transfer(Flow(0), a, b, x);
         l.transfer(Flow(0), a, b, y);
-        assert_eq!(i128::from(l.tally(a)), -i128::from(x) - i128::from(y));
-        assert_eq!(i128::from(l.tally(b)), i128::from(x) + i128::from(y));
+        assert_eq!(l.tally(a), -i128::from(x) - i128::from(y));
+        assert_eq!(l.tally(b), i128::from(x) + i128::from(y));
     }
 
-    /// Where it does not, the transfer panics: a tally never wraps.
+    /// Bound of [`credit_and_debit_are_exact_within_reach`]: 2^63 entries of the largest
+    /// amount, far more than one tick posts, keep a tally within it.
+    const REACH: i128 = 1 << 126;
+
+    /// `credit` and `debit` are exact wherever the tally is within `REACH`, so leaving `i128`
+    /// takes more than 2^63 entries on one account.
+    #[kani::proof]
+    fn credit_and_debit_are_exact_within_reach() {
+        let (tally, amount): (i128, i64) = (kani::any(), kani::any());
+        kani::assume(-REACH <= tally && tally <= REACH);
+        assert_eq!(credit(tally, amount), tally + i128::from(amount));
+        assert_eq!(debit(tally, amount), tally - i128::from(amount));
+    }
+
+    /// Where the sum leaves `i128`, `credit` panics: a tally never wraps.
     #[kani::proof]
     #[kani::should_panic]
-    fn tally_out_of_range_panics() {
-        let (x, y): (i64, i64) = (kani::any(), kani::any());
-        kani::assume(!nets(x, y).into_iter().all(fits_i64));
-        let mut l = Ledger::new(0);
-        let (a, b) = (l.open_wide(), l.open_wide());
-        l.track(&[Flow(0)]);
-        l.transfer(Flow(0), a, b, x);
-        l.transfer(Flow(0), a, b, y);
+    fn credit_out_of_range_panics() {
+        let (tally, amount): (i128, i64) = (kani::any(), kani::any());
+        kani::assume(tally.checked_add(i128::from(amount)).is_none());
+        credit(tally, amount);
     }
 }
