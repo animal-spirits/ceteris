@@ -497,6 +497,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0510 | [The quarterly and annual econ steps run as Quarterly and Annual systems](0510-scheduler-cadences.md) | accepted | ADR 0790, ADR 0791 |
 | 0511 | [The macro benchmarks' predictive distributions and the log score](0511-benchmark-densities-and-log-score.md) | accepted | ADRs 0792 to 0795 |
 | 0512 | [Held-out files open only in the scorer](0512-held-out-files-open-only-in-the-scorer.md) | accepted | ADRs 0796 to 0798 |
+| 0514 | [Register moments for P40 and P41](0514-register-moments-for-p40-and-p41.md) | accepted | ADR 0800, ADR 0801 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
