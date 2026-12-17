@@ -92,7 +92,7 @@ fn attributes(line: &str) -> (Vec<&str>, &str) {
 
 /// `text` with the contents of comments and string and char literals blanked, line breaks
 /// kept, so only code is matched. Handles nested block comments, escapes and raw strings.
-fn code_only(text: &str) -> String {
+pub(crate) fn code_only(text: &str) -> String {
     let b = text.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -272,7 +272,7 @@ pub fn check(text: &str, code: &Code) -> Vec<String> {
     errors
 }
 
-fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(read) = fs::read_dir(dir) else { return };
     let mut items: Vec<_> = read
         .flatten()

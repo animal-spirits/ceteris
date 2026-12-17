@@ -1,0 +1,53 @@
+# Switch register
+
+ADR: 0354 (law 9b)
+Reviewed: P4 gate, 2026-12-17, main 406fc4d (#1469)
+
+Every setting a run can change that turns a mechanism on or off or picks between model
+variants. At each phase gate every switch that is off by default becomes the default (a named
+golden move), gets a dated issue, or is deleted (ADR 0354); this table is that review, kept
+current between gates.
+
+The first three columns are generated from the code by `cargo run -p ceteris-rows -- switches`,
+which reads the switch surfaces listed in `tools/rows/src/switches.rs`: the fields of
+`EconParams`, `TradeParams` and `TransportParams` whose type is `bool`, an `Option` or an enum,
+or whose doc names a Section 17.2 code; the section targets of `crates/ceteris-econ/src/sections.rs`;
+and the export's `StorageMode`. A new switch on any of them fails `ceteris-rows check` on every
+PR until its row is ruled. The other columns are the review:
+
+- **dated**: off by default, with an open issue that owns the default-or-delete decision, in a
+  phase milestone with a due date (Due: the milestone's code and date). Its gate reviews it again.
+- **delete**: to be deleted by the dated issue.
+- **on**: on by default (the switch became the default); its off position is the status quo
+  that switch-off tests reproduce.
+- **instrument**: a nesting or attribution tool that a CI run exercises and that is never meant
+  to be the default (the P3 review, #1095); Notes names the run.
+
+Kernels with no run path (the sections whose tests in
+`crates/ceteris-calibrate/tests/section_switches.rs` are ignored: population, migration, disease,
+settlement, wage grid, fiscal, energy policy, state cells) have no switch yet; they are counted
+under wire-or-park (ADR 0353) with their wiring issues (#729 to #733, #629). Run-start and
+diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
+`--timing`), solver options and free parameters at a start value (P03b `kappa2`) are not
+switches (#1095).
+
+| Switch | Defined in | Default | ADR | Ruling | Issue | Due | Notes |
+|---|---|---|---|---|---|---|---|
+| `calibrate.storage` | `crates/ceteris-calibrate/src/lib.rs` | `Off` | ADRs 0091 and 0542 | dated | #1138 | P9 2026-12-30 | P56 and P144 competitive storage (`On`, `TradeParams::with_storage`) and the RE switch (`Re`), from `calibrate --storage` or `--re-storage`; the default waits on the P9 holdout fit (ADR 0091) |
+| `econ.critical_inputs` | `crates/ceteris-econ/src/params.rs` | `false` | ADRs 0576 to 0580 | dated | #1025 | P5a 2026-12-22 | S24; becomes the default once ADR 0580's criteria pass on the full pack |
+| `econ.drift` | `crates/ceteris-econ/src/params.rs` | `true` | ADR 0103 | on | - | - | S23; `run --no-drift` turns it off for steady-state tests |
+| `econ.frictionless` | `crates/ceteris-econ/src/params.rs` | `false` | ADRs 0022 and 0583 | instrument | - | - | V1 and H1 nesting: `benchmark::world` turns it on, so the pack-ci benchmark and the nightly p3-reference steps run it (#1095) |
+| `econ.rationing` | `crates/ceteris-econ/src/params.rs` | `Rationing::Priority` | ADR 0020 | dated | #1139 | P9 2026-12-30 | S11 `Proportional` and `Mixed`, reached only from tests: wired to a run or deleted by the P9 gate |
+| `econ.technology` | `crates/ceteris-econ/src/params.rs` | `Technology::PuttyClay` | ADR 0020 | dated | #1139 | P9 2026-12-30 | S09 `FixedLeontief`, reached only from tests: wired to a run or deleted by the P9 gate |
+| `econ.transfers` | `crates/ceteris-econ/src/params.rs` | `Transfers::FixedShares` | ADR 0100 | dated | #1139 | P9 2026-12-30 | S22 `ObservedPath` (lab profile); `Off` serves inputs without transfers and is out of scope (#1139) |
+| `section.capital` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0204, 0617 and 0618 | dated | #214 | P5a 2026-12-22 | Shortcuts #1186; a golden for the switched-on configuration #1455 |
+| `section.consumption` | `crates/ceteris-econ/src/sections.rs` | `off` | ADR 0709 | dated | #1346 | P5a 2026-12-22 | The default once P37 is calibrated and w* and the initial balances come from one pack series (RFC 0480) |
+| `section.currencies` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0525 to 0527 | dated | #213 | P5a 2026-12-22 | Wired by #734; a golden for the switched-on configuration #1455 |
+| `section.fx` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0403 to 0407 and 0527 | dated | #213 | P5a 2026-12-22 | Needs `section.currencies`; peg defence #1321 |
+| `section.investment_rule` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0694 and 0696 | dated | #214 | P5a 2026-12-22 | Needs `section.capital`; its shortcuts wait on #1328 and #1329 (ADR 0696) |
+| `section.monetary` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0176, 0417 and 0418 | dated | #947 | P5a 2026-12-22 | One bank per country from the pack; the HLW update stays off (#1314) |
+| `section.re_storage` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0541 and 0542 | dated | #1138 | P9 2026-12-30 | The run surface of `trade.re_storage`: refused unless the calibration was solved under it (RFC 0419) |
+| `trade.anchor` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0338, 0343 and 0571 | dated | #561 | P5a 2026-12-22 | The E1 rule and the E3 package, `run --price-anchor e1` or `e3` |
+| `trade.re_storage` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0111, 0541 and 0542 | dated | #1138 | P9 2026-12-30 | Set from a calibration solved under `calibrate.storage` `Re`; the report-only pack-ci re-storage job runs it |
+| `trade.rho` | `crates/ceteris-trade/src/params.rs` | `[1.0; N_CLASSES]` | ADRs 0590, 0638 and 0639 | dated | #1295 | P5b 2026-12-23 | S12; off is rho = 1 for every class; the default needs ADR 0590's test and the nesting of ADR 0668 |
+| `transport.path_choice` | `crates/ceteris-geo/src/graph.rs` | `PathChoice::Freight` | ADR 0279 | dated | #1483 | P9 2026-12-30 | `Iceberg`, least-iceberg legs, reached only from the benchmark: a run-level setting and the ablation, then the default with P04d or deletion |

@@ -2,7 +2,7 @@ use ceteris_rows as rows;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: rows check | next [N] | next-code FAMILY | render | count";
+const USAGE: &str = "usage: rows check | next [N] | next-code FAMILY | render | switches | count";
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -38,6 +38,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["render"] => {
             if rows::render_in_place(&root)? {
                 println!("rows: rewrote {}", rows::APPENDIX);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        ["switches"] => {
+            if rows::switches::render_in_place(&root)? {
+                println!("rows: rewrote {}", rows::switches::SWITCHES);
             }
             Ok(ExitCode::SUCCESS)
         }
