@@ -3,6 +3,10 @@
 //! `tau_sd^-theta_r = z_sd = [(I - A)^-1]_sd` with `a_kl = t_kl^-theta_r` edge by edge. The
 //! inverse is never formed. See `specs/geo/SPEC.md`, Route choice.
 //!
+//! Parked (ADR 0353, RFC 0507 D1): no run reaches this module; its tests, the pack property
+//! test and the `route_choice_radius` example keep it measured until route choice is revisited
+//! after 1.0 (#235).
+//!
 //! z spans hundreds of decades across the globe (`t^-theta_r` per edge, compounded over
 //! hundreds of edges), so a residual norm, as conjugate gradient minimizes, says nothing about
 //! far entries. Each solve instead scales z by the least-cost walk, `z_k = exp(-D_k) u_k` with D

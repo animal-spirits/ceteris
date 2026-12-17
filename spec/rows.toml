@@ -3775,3 +3775,38 @@ sections = "6.1, 8.7, 16"
 rows = "0776"
 topic = "[The ensemble lanes are deleted: `EconLanes`, `EconWorld::with_kernel`, trade's lane kernels and the lanes benchmark, measured at 0.6 to 0.7 of scalar throughput and about 350 MiB per lane with at most about 20% to gain from any lane kernel; members run as lone worlds; amends ADR 0662, supersedes ADR 0024 (#1468)](../rfcs/0506-delete-ensemble-lanes.md)"
 sections = "19.4, 21.2"
+
+[[entry]]
+rows = "0777"
+topic = "[Route choice (`ceteris_geo::route_choice`, its radius example and pack test) is parked, tested and counted as unwired, with wiring issue #235 after 1.0, since no theta_r in P44's prior brings the spectral radius below 1 on the P1 graph; spec 5.4 revisits it after 1.0, not with a P8 corridor network (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "5.4, 21.2"
+
+[[entry]]
+rows = "0778"
+topic = "[`Network.route_taus` (`LegTaus`) is the trade kernel's per-leg factor table, filled by the comparative-statics benchmark's border and NTB shocks on the kernel's own least-cost factors and by the unreachable-island fixture; it is wired through the benchmark and is not route choice's (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "8.3"
+
+[[entry]]
+rows = "0779"
+topic = "[Least-iceberg legs (`PathChoice::Iceberg`, ADR 0279) are an off-by-default mode of the wired network builder under ADR 0354, outside ADR 0353's count, with dated issue #1483 (P9): a run-level setting, ADR 0279's ablation, then the default with P04d or deletion (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "5.4, 8.3, 21.2"
+
+[[entry]]
+rows = "0780"
+topic = "[`ceteris_core::toy` and `ceteris_core::flatness` sit behind the cargo feature `test-support`, which tests, benchmarks and examples turn on through their dev-dependencies (core through one on itself); no run links them (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "19.3, 21.2"
+
+[[entry]]
+rows = "0781"
+topic = "[Core's `EventLog` (#1484) and `Cadence::Quarterly` and `Annual` (#1485) are parked core services with wiring issues, outside ADR 0353's count; `IdAlloc` and `entity::compact` move into the toy as its private helpers, since no 1.0 table adds or removes rows at run time; the toy's snapshot bytes are unchanged (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "4.1, 4.3, 4.5"
+
+[[entry]]
+rows = "0782"
+topic = "[`ceteris-score` stays with no dependent and outside ADR 0353's count (not a kernel); its first dependent is the P9 scorecard command, specified in the score SPEC before it is built (#1486) (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0783"
+topic = "[At 2026-12-17 the ADR 0353 count is 11 unwired against the cap of three, a recorded breach: eight sections without a switch (wage grid, population, migration, disease, settlement, fiscal, energy policy, state cells) and three parked kernels (entry and exit #535, structural change #536, route choice #235); wiring the five #949 sections brings it to six; supersedes ADR 0419's recorded count (#1468)](../rfcs/0507-wire-or-park-route-choice-core-and-scorer.md)"
+sections = "21.2"

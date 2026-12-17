@@ -22,6 +22,7 @@ libm = "0.2.16"
 rayon = "1.12.0"
 
 [dev-dependencies]
+ceteris-core = { path = "../ceteris-core", features = ["test-support"] }
 mimalloc = { version = "0.1.52", default-features = false }
 criterion = "0.8.2"
 proptest = "1.12.0"
