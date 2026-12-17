@@ -372,7 +372,7 @@ run without it is refused, as a run with it on inputs calibrated without it (ADR
 | Output, sales, profit last tick | enterprise | `f64` | | |
 | Input coefficients coef_k (putty-clay, ADR 0020; static in P2) | enterprise x 10 goods | `f64` | units per unit of output | one vintage, the 2000 column `EntData::column`: calibrated a_kg p_o / q_ik (calibration tables), else the country's ICIO column at base delivered prices, a_kg p_o / q_k(base), p_o the base price of the output (1 for traded goods, p_c for local goods, ADR 0098) |
 | VA coefficient a_VA | enterprise | `f64` | real VA per unit of output | calibrated 1 - sum_k a_kg, else 1 - sum_k coef_k q_k(base) / p_o (1 - sum_k a_kg) |
-| Input stock | enterprise x 10 goods | `f64`, held in the ledger | units | calibrated (1 + COVER) months of use, else one month of base input use |
+| Input stock | enterprise x 10 goods | `f64`, held in the ledger | units | calibrated (1 + COVER) months of use, else (1 + COVER + L_k) months of base input use (the order-up-to level, ADR 0799) |
 | Wage w | province | `f64` | numeraire per effective unit | base w0 = sum_g s_L VA0_ig / ((1 - u*_i) L^s_i) |
 | Wage clip ticks: ticks at which the wage step clip bound | province | `u32` | ticks | zero |
 | Effective labour supply L^s | province | `f64` | effective units | sum_k e_k LF_k |
@@ -384,13 +384,32 @@ run without it is refused, as a run with it on inputs calibrated without it (ADR
 the pipeline, each pop's money (dividends and rebates; wages come at E2) and last income, each
 enterprise's last output, sales and profit; wages w0, employment L0, unemployment u*, pi^e = 0
 and buyer prices refreshed at the posted prices. Otherwise it starts from the data state: prices
-1 for traded goods and p_c for local goods (ADR 0098, below), the same base point, input stocks at one month of base use, merchant stocks at coverage times
+1 for traded goods and p_c for local goods (ADR 0098, below), the same base point, input stocks at E3's order-up-to level (below), merchant stocks at coverage times
 the origin's own base output of the good (s_g Y0 at every active traded cell, Y0 = A VA0 / a_VA
 of the province's enterprise of that good, the base output that sizes the input stocks; local
 goods hold none, as before), nothing in flight and one month of base dividends minted to each
 pop. The stock ignores storage loss: with competitive storage on, the steady state holds
 coverage times sales, Y / (1 + delta s) (Calibration, stage 5), so the data state starts above it
 by the factor 1 + delta s; with storage off (the default, delta 0) the two agree.
+
+Input stocks of the data state (ADR 0799, 2026-12-17, taken under the owner's standing rule,
+ADR 0528; #1260). Each enterprise holds (1 + COVER + L_k) coef_k Y0 of every input k, Y0 = A VA0 /
+a_VA, L_k the lead of k to its province at the data state's prices (`Scratch::lead` after the
+load's price refresh; 0 for local goods): the inventory position E3 orders up to, held on hand
+since nothing is in flight. The first order replaces one month of use, the stock falls to
+(1 + COVER) months while it is in transit, and no input cap binds. One month of base use, the rule
+before, sat L_k + COVER months below that position: tick 1 used the month, E3 ordered 2 + L_k
+months, traded orders landed a lead later, and the cap of ADR 0266 cut labour to the stocks: world
+unemployment 6.41% at tick 0 and 60.46% at tick 2 on the CI pack (frictionless, `--no-drift`),
+7.35% at tick 2 on the fixture. Under the order-up-to start the fixture's frictionless
+unemployment stays at its tick-0 value to 1e-9 through tick 12 on both fixtures
+(`data_state_start_keeps_unemployment_through_the_first_year`, `p2_properties.rs`). The
+coal-led price and quantity gap of the data state (Open questions) stays: on the unbalanced
+fixture the world price index still rises to 1.072 at tick 120 (1.132 at tick 24 before). Study
+`docs/research/data-state-input-stocks-2026-12-17.md`. The full-pack stress test
+(`v1_full_pack_from_the_data_state_stays_open`, P2 gate) has not been run under this start; if V1
+from the data state now holds, that test fails and the question goes to the owner, as the P2 gate
+says.
 
 **Load guard and interventions** (ADRs 0291 to 0293). A calibrated start runs only under the structural
 parameters its tables were built under (`structural_digest`: the defaults with the calibrated
@@ -693,8 +712,8 @@ meets. So:
 
 - A traded input k **binds** the enterprise's labour at E1 when the input cap cut its target there
   (the target without the cap, at the wage the targets were set at, exceeds L_in) and k sets Y_in:
-  M_k / coef_k <= Y_in (1 + 1e-9), the margin taking in ties to the last bits (the data state holds
-  one month of every input). `systems::scarcest_inputs`; E1 keeps the set per enterprise
+  M_k / coef_k <= Y_in (1 + 1e-9), the margin taking in ties to the last bits (a stock of the same
+  months of use of every input, as the data state held before ADR 0799). `systems::scarcest_inputs`; E1 keeps the set per enterprise
   (`Scratch::short`).
 - "Exceeds" carries the same relative margin: the cap cut the target when L*_notional > L_in
   (1 + 1e-9) (`systems::cap_cuts`; B9; option A, owner, 2026-11-01). Frictionless and rationed,
@@ -849,11 +868,12 @@ the allocation caps (sum L_ig <= L^s), and eta = 1. Where demand never meets sup
 enterprise that would hire (p_VA > 0, L_in > 0) is at its input cap at that wage, labour demand
 is flat in w up to w_top = min over them of p_VA dVA/dL(L_in): every wage up to w_top hires the
 sum of their caps. That happens when the caps sum to (1 - u*) L^s or less. At equality (the
-fixture's data state, whose one month of stocks caps every enterprise at L0 exactly) the root is
+fixture's data state with one month of every input in stock, the start before ADR 0799, caps every
+enterprise at L0 exactly) the root is
 not unique; below it no wage clears and the caps leave more than u* unemployed. Either way the
 wage is min(w_{t-1}, w_top): the last wage where it is on the flat stretch, else the highest wage
 that is (owner decision 2026-10-30T21:51Z; ADR 0266). Without it the search runs down the flat
-stretch to its lower limit, and the data state would set wages near 1e-58 at tick 0. Where no
+stretch to its lower limit, and that start would set wages near 1e-58 at tick 0. Where no
 enterprise would hire (every p_VA <= 0 or every L_in = 0) demand is 0 at every wage and the
 no-root bound above applies: the wage halves. Where the local chain cuts some enterprise's output
 at the targets of that wage, the wage instead clears on the chained targets, with the same rule for

@@ -14,8 +14,8 @@
 //! the point solves the model. V1 runs from two starts, so that a run that never left the steady
 //! state cannot pass trivially: (a) the steady state with every price, wage and stock moved by
 //! its own draw in [-10%, 10%] (`EconWorld::perturb`, each of the seeds [`PERTURB_SEEDS`]) and
-//! (b) the 2000 data state of the calibrated inputs (prices 1, base wages, one month of base use in stock,
-//! nothing in flight), the start before ADR 0089.
+//! (b) the 2000 data state of the calibrated inputs (prices 1, base wages, input stocks at the
+//! order-up-to level, nothing in flight), the start before ADR 0089.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -541,8 +541,11 @@ fn v1_full_pack_from_the_perturbed_steady_state() {
 /// losses become pop debts (Mali, Albania) and the price level returns slowly; see ADRs 0090
 /// and 0112 and the econ SPEC open questions. It is expected to fail
 /// V1, and this test fails when it passes, so that the question is reopened. On the C6 pack the
-/// run diverges instead: a local input the labour cap does not see (ADR 0266) starves a
-/// province and the ledger overflows (#160); a diverged run counts as open.
+/// run once diverged: a local input the labour cap did not see (ADR 0266) starved a province and
+/// the ledger overflowed (#160). Since labour is capped by the same-tick local chain (RFC 0423,
+/// #977) the run completes; a run that diverges on a payment too large for the ledger still
+/// counts as open. The data state holds its input stocks at E3's order-up-to level (RFC 0513),
+/// so the stress is the start's prices and quantities, not traded inputs running out at tick 2.
 #[test]
 fn v1_full_pack_from_the_data_state_stays_open() {
     let Some(r) = reference() else { return };

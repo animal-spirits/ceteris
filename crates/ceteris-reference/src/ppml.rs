@@ -318,7 +318,8 @@ fn matvec(x: &[Vec<f64>], beta: &[f64], n: usize) -> Vec<f64> {
 /// `dev`, with its deviance. A step halved below 1e-8 that still raises it is a stall, not
 /// convergence (#1452), unless `first`: the start's means come from the flows, not from a
 /// coefficient vector, so its deviance may lie below every candidate's, and the last candidate
-/// is taken.
+/// is taken. A raise there within the convergence tolerance is rounding at the optimum, and the
+/// last candidate is taken too (#1508).
 fn halve<T>(
     dev: f64,
     first: bool,
@@ -327,7 +328,8 @@ fn halve<T>(
     let mut t = 1.0;
     loop {
         let (cand, dev_c) = at(t);
-        if dev_c <= dev || (first && t < 1e-8) {
+        let floor = t < 1e-8 && (first || dev_c - dev <= TOL * (dev.abs() + 0.1));
+        if dev_c <= dev || floor {
             return Ok((cand, dev_c));
         }
         if t < 1e-8 {
@@ -1101,6 +1103,15 @@ mod tests {
         assert!(matches!(stalled, Err(PpmlError::NoConvergence(_))), "#1452");
         let quarter = halve(1.0, false, |t| (t, if t < 0.3 { 0.5 } else { 2.0 }));
         assert_eq!(quarter, Ok((0.25, 0.5)));
+    }
+
+    #[test]
+    fn a_rounding_level_raise_at_the_floor_is_convergence() {
+        let dev = 0.3360699737134653;
+        let (cand, dev_c) = halve(dev, false, |t| (t, 0.3360699737134672)).unwrap();
+        assert!(cand < 1e-8 && dev_c > dev, "#1508");
+        let raised = halve(dev, false, |t| (t, dev + 1e-9));
+        assert!(matches!(raised, Err(PpmlError::NoConvergence(_))), "#1452");
     }
 
     #[test]
