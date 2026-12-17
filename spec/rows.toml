@@ -3885,3 +3885,8 @@ sections = "15.6"
 rows = "0798"
 topic = "[A validation file whose source has no `holdout` class is not held out: RFC 0314's rules and ADR 0796 cover H and R only, and calibration keeps opening the MAcMap-HS6 2001 tariffs and the Yotov et al. (2016) sample directly (#741)](../rfcs/0512-held-out-files-open-only-in-the-scorer.md)"
 sections = "15.6"
+
+[[entry]]
+rows = "0799"
+topic = "[A data-state start holds every input at E3's order-up-to level, (1 + COVER + L_k) months of base use with the lead at the data state's prices, nothing in flight (amends ADR 0266's one month of every input; #1260)](../rfcs/0513-data-state-input-stocks-at-the-order-up-to-level.md)"
+sections = "7.3, 15.3"

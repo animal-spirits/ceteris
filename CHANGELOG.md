@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the data state holds its input stocks at the order-up-to level (RFC 0513, ADR 0799, #1260)
+
+- `EconWorld::start_data_state` creates (1 + COVER + L_k) months of base use of every input, L_k the lead at the data state's prices after the load's price refresh (0 for local goods), in place of one month; nothing is in flight, as before. With one month, tick 1 used the stocks, E3 ordered 2 + L_k months, and ADR 0266's cap cut labour while the orders were in transit: world unemployment 6.41% at tick 0 and 60.46% at tick 2 on the CI pack (frictionless), 7.35% at tick 2 on the fixture. Now frictionless unemployment stays at tick 0's on both fixtures (`data_state_start_keeps_unemployment_through_the_first_year`). The calibrated start is unchanged.
+- Why the hashes move: the data state's tick-0 stocks change, so `tests/golden/p2-econ.txt` (from tick 0) and the P3 workbench golden move. Not re-blessed in this commit: re-blessing them, and rewriting the fixture tests whose scenario was the one-month start's rationing, are the owner's (RFC 0513, Consequences).
+
 ### Changed: held-out files open only in the scorer (RFC 0512, ADRs 0796 to 0798, #741)
 
 - `ceteris_score::files` names each file of an H or R validation source (WDI GDP at PPP, WID, ADB MRIO, HMD) and opens it through `heldout::open`, so the register, an H source's pre-registration and the pinned sha256 are checked on every read; `validation.toml`'s `read_by` for all four is `crates/ceteris-score/src/files.rs`.

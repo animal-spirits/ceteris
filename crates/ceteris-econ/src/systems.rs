@@ -494,8 +494,9 @@ fn local_caps<T: Real>(
     )
 }
 
-/// Relative rounding within which a traded input ties for the scarcest (ADR 0266): the data
-/// state holds one month of every input, so their ratios agree only to the last bits.
+/// Relative rounding within which a traded input ties for the scarcest (ADR 0266): stocks of
+/// the same months of use of every input (the data state before RFC 0513) give ratios that
+/// agree only to the last bits.
 pub const SCARCEST: f64 = 1e-9;
 /// Step in ln w of the central difference that reads a province's labour-demand slope Lambda_i.
 const SLOPE_STEP: f64 = 1e-6;

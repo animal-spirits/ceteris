@@ -4586,3 +4586,32 @@ fn fill_tangents_match_central_differences_on_random_provinces() {
     eprintln!("{provinces} provinces, {inputs} inputs checked, {kinks} at kinks");
     assert!(inputs > 0);
 }
+
+/// RFC 0513: the data state holds its input stocks at E3's order-up-to level, (1 + COVER +
+/// L_k) months of base use, so no enterprise runs out of a traded input while its first orders
+/// are in transit. Frictionless, world unemployment stays at tick 0's through the first year on
+/// both fixtures (with one month in stock it rose to 7.35% at tick 2, 30.4% at tick 7 on the
+/// unbalanced fixture).
+#[test]
+fn data_state_start_keeps_unemployment_through_the_first_year() {
+    for inp in [small_world(), unbalanced_world()] {
+        let mut sim = sim_of(EconWorld::new(
+            Arc::new(inp),
+            EconParams::frictionless(),
+            TradeParams::default(),
+        ));
+        let rate = |w: &EconWorld| {
+            let l: f64 = w.employment.iter().sum();
+            1.0 - l / w.layout().labour_supply.iter().sum::<f64>()
+        };
+        let start = rate(sim.world());
+        for tick in 1..=12 {
+            sim.step().unwrap();
+            let u = rate(sim.world());
+            assert!(
+                (u - start).abs() <= 1e-9,
+                "tick {tick}: unemployment {u}, {start} at the start"
+            );
+        }
+    }
+}
