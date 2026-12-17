@@ -22,6 +22,7 @@ use rayon::prelude::*;
 
 use crate::world::Post;
 use ceteris_core::entity::EntityId;
+use ceteris_core::event::Event;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
 use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
@@ -3217,8 +3218,9 @@ pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
 }
 
 /// System 230 (`specs/money/SPEC.md`, P5 B1): monthly policy rate of each country's bank from
-/// its price level and output gap. Reads the world, changes only the policy state. A no-op when
-/// monetary policy is off.
+/// its price level and output gap. Reads the world, changes only the policy state and, with the
+/// regime hazards on, appends each regime switch to the event log in country order (RFC 0509).
+/// A no-op when monetary policy is off.
 pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
     let Some(policy) = &w.monetary else {
         return;
@@ -3242,7 +3244,15 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
                         .uniform()
                 })
                 .collect();
-            policy.switch_regimes(&u, &reserves);
+            for (c, class) in policy.switch_regimes(&u, &reserves) {
+                w.events.push(Event {
+                    tick: ctx.tick,
+                    system: ctx.system,
+                    kind: crate::events::REGIME_SWITCH,
+                    subject: EntityId(c as u32),
+                    value: class.index() as f64,
+                });
+            }
         }
     }
 }

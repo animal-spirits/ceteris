@@ -1,0 +1,38 @@
+//! The econ world's event log (spec 4.1, RFC 0509): core's append-only [`EventLog`] of discrete
+//! decisions, held by [`crate::world::EconWorld`] and written by the systems that decide them.
+//! An event's kind is numbered within its system, so `(system, kind)` names it, as
+//! `system << 16 | kind` addresses a random stream (core SPEC).
+//!
+//! The log is a tagged section that closes the snapshot. It is written when a section that logs
+//! is on ([`crate::world::EconWorld::logging`]) or when the log holds an event, so a run with
+//! every logging section off has the bytes it had before the log existed.
+
+use ceteris_core::event::{EventKind, EventLog};
+use ceteris_core::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder};
+
+/// Tag that opens the event-log section of the snapshot.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F08;
+
+/// System 230: a central bank's regime switched, drawn by the regime hazards (ADR 0242). The
+/// subject is the country; the value is the index in [`crate::regime_hazard::CLASSES`] of the
+/// class the bank switched to (0 hard peg, 3 free float).
+pub const REGIME_SWITCH: EventKind = EventKind(1);
+
+/// Writes the tagged section.
+pub fn encode(log: &EventLog, e: &mut Encoder) {
+    e.u32(SNAPSHOT_TAG);
+    log.encode(e);
+}
+
+/// Whether the event-log section comes next.
+pub fn next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(SNAPSHOT_TAG as usize)
+}
+
+/// Reads the tagged section that [`encode`] wrote.
+pub fn decode(d: &mut Decoder) -> Result<EventLog, DecodeError> {
+    if d.u32()? != SNAPSHOT_TAG {
+        return Err(DecodeError("event log tag".into()));
+    }
+    EventLog::decode(d)
+}
