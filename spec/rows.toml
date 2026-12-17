@@ -3885,3 +3885,13 @@ sections = "15.6"
 rows = "0798"
 topic = "[A validation file whose source has no `holdout` class is not held out: RFC 0314's rules and ADR 0796 cover H and R only, and calibration keeps opening the MAcMap-HS6 2001 tariffs and the Yotov et al. (2016) sample directly (#741)](../rfcs/0512-held-out-files-open-only-in-the-scorer.md)"
 sections = "15.6"
+
+[[entry]]
+rows = "0800"
+topic = "[P40 delta_w is identified by the pre-registered share of notional nominal wage cuts still realised as cuts (Grigsby, Hurst and Yildirmaz 2021), not a mass of changes at zero, which the cell wage rule cannot produce (#745)](../rfcs/0514-register-moments-for-p40-and-p41.md)"
+sections = "17.1"
+
+[[entry]]
+rows = "0801"
+topic = "[P41 eta is identified by the pre-registered Okun coefficient (Ball, Leigh and Loungani 2017); job creation and destruction rates are reported only, since enterprise-cell flows net out establishment churn (#745)](../rfcs/0514-register-moments-for-p40-and-p41.md)"
+sections = "17.1"
