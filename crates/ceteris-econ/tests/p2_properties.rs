@@ -71,6 +71,32 @@ fn sim_of(world: EconWorld) -> Sim<EconWorld> {
     Sim::new(world, systems::schedule(), SEED)
 }
 
+/// Sets every enterprise's input stocks to one month of base use, coef_k A VA0 / a_VA, the
+/// data state's stocks before RFC 0513 (ADR 0266), for the tests whose scenario is the
+/// rationing that start gave. Bit for bit what that start created: each holding is emptied
+/// and the month created on the empty slot.
+fn one_month_of_inputs(w: &mut EconWorld) {
+    let (inp, lay) = (w.inputs(), w.layout());
+    let month: Vec<(AccountId, Vec<f64>)> = (0..inp.n_enterprises())
+        .map(|e| {
+            let y0 = inp.enterprises.a[e] * inp.enterprises.va0[e] / lay.a_va[e];
+            let q = (0..N_GOODS).map(|k| lay.coef[e][k] * y0).collect();
+            (lay.accounts.enterprise[e], q)
+        })
+        .collect();
+    for (account, q) in month {
+        for (k, q) in q.into_iter().enumerate() {
+            let held = w.ledger.goods(account, k);
+            if held != 0.0 {
+                w.ledger.destroy(account, k, held);
+            }
+            if q > 0.0 {
+                w.ledger.create(account, k, q);
+            }
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(6))]
     #[test]
@@ -615,6 +641,7 @@ fn expected_inflation_follows_the_world_index() {
 fn world_counts_clip_bindings() {
     let pi = 10.0;
     let mut w = world(EconParams::default());
+    one_month_of_inputs(&mut w);
     w.expected_inflation = pi;
     let (price, wage) = (w.markets.price.clone(), w.wage.clone());
     let trade = w.trade().clone();
@@ -640,6 +667,7 @@ fn world_counts_clip_bindings() {
         );
     }
     let mut w = world(EconParams::frictionless());
+    one_month_of_inputs(&mut w);
     w.expected_inflation = pi;
     let mut sim = sim_of(w);
     sim.step().unwrap();
@@ -647,7 +675,9 @@ fn world_counts_clip_bindings() {
         sim.world().wage_clip_ticks.iter().all(|&n| n == 0),
         "a Walrasian wage counted a clip"
     );
-    let mut sim = sim_of(world(EconParams::default()));
+    let mut w = world(EconParams::default());
+    one_month_of_inputs(&mut w);
+    let mut sim = sim_of(w);
     sim.run_until(120).unwrap();
     let w = sim.world();
     let counts = w.markets.clip_ticks.iter().chain(&w.wage_clip_ticks);
@@ -1145,11 +1175,13 @@ fn limited_liability_keeps_losses_and_repays_them_first() {
 #[test]
 fn frictionless_unemployment_is_the_natural_rate() {
     // the fixture before ADR 0299's balance, whose data state rations labour in these provinces
-    let mut sim = sim_of(EconWorld::new(
+    let mut w = EconWorld::new(
         Arc::new(unbalanced_world()),
         EconParams::frictionless(),
         TradeParams::default(),
-    ));
+    );
+    one_month_of_inputs(&mut w);
+    let mut sim = sim_of(w);
     let mut rationed = Vec::new();
     for tick in 0..24 {
         let mut probe = sim.world().clone();
@@ -1360,6 +1392,7 @@ fn input_orders_count_goods_on_order() {
 #[test]
 fn input_orders_plan_on_notional_output_for_the_short_input() {
     let mut w = world(EconParams::default());
+    one_month_of_inputs(&mut w);
     // starve enterprise 0 of every input, so its output is cut far below capacity
     let account = w.layout().accounts.enterprise[0];
     for k in 0..N_GOODS {
@@ -1892,8 +1925,13 @@ fn kink_bound(p: &Province) -> usize {
 /// the unit test `a_jump_ahead_ends_after_the_last_whole_cycle_on_the_pieces`.
 #[test]
 fn local_chain_terminates_on_cycles() {
-    let inputs = Arc::new(cycle_fixture());
-    let mut sim = EconWorld::sim(inputs, EconParams::default(), TradeParams::default());
+    let mut w = EconWorld::new(
+        Arc::new(cycle_fixture()),
+        EconParams::default(),
+        TradeParams::default(),
+    );
+    one_month_of_inputs(&mut w);
+    let mut sim = sim_of(w);
     let (mut binding, mut most) = (0, 0);
     for tick in 0..120 {
         let mut probe = sim.world().clone();
@@ -3173,11 +3211,13 @@ fn exact_fill_equals_converged_iteration() {
         (cycle_fixture(), 120),
         (stressed, 60),
     ] {
-        let mut sim = EconWorld::sim(
+        let mut w = EconWorld::new(
             Arc::new(inputs),
             EconParams::default(),
             TradeParams::default(),
         );
+        one_month_of_inputs(&mut w);
+        let mut sim = sim_of(w);
         for tick in 0..ticks {
             let mut probe = sim.world().clone();
             probe.begin_tick();

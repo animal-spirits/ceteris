@@ -4060,11 +4060,36 @@ mod tests {
         }
     }
 
-    /// ADR 0266: the fixture's data state holds one month of base inputs, so every enterprise
-    /// is at its cap L0, and frictionless labour demand is flat at (1 - u*) L^s below the
-    /// lowest marginal value product at the caps, w_top, which there is w0. The wage stays where
-    /// it clears (not at the bottom of the flat stretch, near 1e-58) and comes down to w_top
-    /// from above it.
+    /// Sets every enterprise's input stocks to one month of base use, coef_k A VA0 / a_VA, the
+    /// data state's stocks before RFC 0513 (ADR 0266), for the tests whose scenario is that
+    /// start. Bit for bit what that start created: each holding is emptied and the month
+    /// created on the empty slot.
+    fn one_month_of_inputs(w: &mut EconWorld) {
+        let (inp, lay) = (
+            std::sync::Arc::clone(&w.inputs),
+            std::sync::Arc::clone(&w.layout),
+        );
+        for e in 0..inp.n_enterprises() {
+            let account = lay.accounts.enterprise[e];
+            let y0 = inp.enterprises.a[e] * inp.enterprises.va0[e] / lay.a_va[e];
+            for k in 0..inp.n_goods() {
+                let held = w.ledger.goods(account, k);
+                if held != 0.0 {
+                    w.ledger.destroy(account, k, held);
+                }
+                let q = lay.coef[e][k] * y0;
+                if q > 0.0 {
+                    w.ledger.create(account, k, q);
+                }
+            }
+        }
+    }
+
+    /// ADR 0266: the fixture's data state with one month of base inputs
+    /// (`one_month_of_inputs`) has every enterprise at its cap L0, and frictionless labour
+    /// demand is flat at (1 - u*) L^s below the lowest marginal value product at the caps,
+    /// w_top, which there is w0. The wage stays where it clears (not at the bottom of the flat
+    /// stretch, near 1e-58) and comes down to w_top from above it.
     #[test]
     fn rationed_frictionless_wage_is_the_last_one_that_clears() {
         use crate::fixture::small_world;
@@ -4072,11 +4097,12 @@ mod tests {
         use ceteris_trade::TradeParams;
         use std::sync::Arc;
 
-        let fresh = EconWorld::new(
+        let mut fresh = EconWorld::new(
             Arc::new(small_world()),
             EconParams::frictionless(),
             TradeParams::default(),
         );
+        one_month_of_inputs(&mut fresh);
         let (w0, l0) = (fresh.wage.clone(), fresh.employment.clone());
         let close = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x / y - 1.0).abs() < 1e-9);
         let mut w = fresh.clone();
@@ -4106,6 +4132,7 @@ mod tests {
             EconParams::default(),
             TradeParams::default(),
         );
+        one_month_of_inputs(&mut w);
         let lay = Arc::clone(&w.layout);
         let coef = lay.coef.clone();
         let used = |e: usize| {
