@@ -13,6 +13,43 @@ pub fn point_crps(point: f64, y: f64) -> f64 {
     (point - y).abs()
 }
 
+/// Why a root mean square cannot be a Gaussian's standard deviation.
+enum Spread {
+    /// Every value is zero.
+    Zero,
+    /// The result, or a value, is beyond the finite positive range of f64.
+    Unrepresentable,
+}
+
+/// `sqrt(factor * sum_i v_i^2 / n)`, in index order. Where the plain sum of squares is finite
+/// and well above the subnormal range it is used as is, so ordinary values are unchanged; otherwise, when a square overflows or underflows though the
+/// result is representable, every value is first divided by the largest magnitude, which keeps
+/// the squares within (0, 1], and the root is multiplied back.
+fn scaled_rms(values: &[f64], factor: f64) -> Result<f64, Spread> {
+    let n = values.len() as f64;
+    let sum_sq: f64 = values.iter().map(|v| v * v).sum();
+    if sum_sq.is_finite() && sum_sq >= 1e-290 {
+        let sd = (factor * (sum_sq / n)).sqrt();
+        if sd.is_finite() {
+            return Ok(sd);
+        }
+    }
+    let top = values.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+    if top == 0.0 {
+        return Err(Spread::Zero);
+    }
+    if !top.is_finite() {
+        return Err(Spread::Unrepresentable);
+    }
+    let scaled: f64 = values.iter().map(|v| (v / top) * (v / top)).sum();
+    let sd = top * (factor * (scaled / n)).sqrt();
+    if sd.is_finite() && sd > 0.0 {
+        Ok(sd)
+    } else {
+        Err(Spread::Unrepresentable)
+    }
+}
+
 fn check_series(history: &[f64]) -> Result<(), String> {
     match history.iter().position(|v| !v.is_finite()) {
         Some(t) => Err(format!("observation {t} is not finite")),
@@ -29,15 +66,14 @@ pub fn random_walk(history: &[f64], h: usize) -> Result<Normal, String> {
     if n < 2 {
         return Err(format!("a random walk needs two observations, got {n}"));
     }
-    let sum_sq: f64 = history
-        .windows(2)
-        .map(|w| (w[1] - w[0]) * (w[1] - w[0]))
-        .sum();
-    let var = sum_sq / (n - 1) as f64;
-    if var <= 0.0 {
-        return Err("the series never changes, so a random walk has no spread".into());
-    }
-    Ok(Normal::new(history[n - 1], (h as f64 * var).sqrt()))
+    let diffs: Vec<f64> = history.windows(2).map(|w| w[1] - w[0]).collect();
+    let sd = scaled_rms(&diffs, h as f64).map_err(|e| match e {
+        Spread::Zero => "the series never changes, so a random walk has no spread".to_string(),
+        Spread::Unrepresentable => {
+            "the random walk's spread is beyond the range of f64".to_string()
+        }
+    })?;
+    Ok(Normal::new(history[n - 1], sd))
 }
 
 /// AR(1) with intercept by OLS (ADR 0793): the VAR(1) of one variable.
@@ -57,11 +93,13 @@ pub fn weo(point: f64, past_errors: &[f64]) -> Result<Normal, String> {
     if !point.is_finite() {
         return Err(format!("WEO point {point} is not finite"));
     }
-    let ms = past_errors.iter().map(|e| e * e).sum::<f64>() / past_errors.len() as f64;
-    if ms <= 0.0 {
-        return Err("every past WEO error is zero, so the Gaussian has no spread".into());
-    }
-    Ok(Normal::new(point, ms.sqrt()))
+    let sd = scaled_rms(past_errors, 1.0).map_err(|e| match e {
+        Spread::Zero => "every past WEO error is zero, so the Gaussian has no spread".to_string(),
+        Spread::Unrepresentable => {
+            "the WEO Gaussian's spread is beyond the range of f64".to_string()
+        }
+    })?;
+    Ok(Normal::new(point, sd))
 }
 
 /// The equal-weight combination of the benchmarks' predictive distributions (ADR 0795): the

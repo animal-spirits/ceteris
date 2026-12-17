@@ -340,3 +340,205 @@ fn ensemble_log_score_of_a_gaussian_ensemble_tends_to_the_gaussian_log_score() {
 fn ensemble_log_score_refuses_members_with_no_spread() {
     log_score(&[1.0, 1.0, 1.0], 1.0);
 }
+
+fn rel_close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol * b.abs()
+}
+
+#[test]
+fn ordinary_values_are_pinned_to_the_bit() {
+    // Values of the first implementation (fe9081da); the guards for extreme scales leave them
+    // unchanged.
+    assert_eq!(random_walk(&SERIES, 2).unwrap().sd, 2.236_067_977_499_79);
+    assert_eq!(
+        random_walk(&[0.3, -1.7, 2.9, 0.1], 1).unwrap().sd,
+        3.316_624_790_355_399_4
+    );
+    assert_eq!(
+        weo(3.0, &[1.0, -1.0, 2.0]).unwrap().sd,
+        std::f64::consts::SQRT_2
+    );
+    assert_eq!(
+        weo(0.4, &[0.7, -1.3, 0.2, 2.9]).unwrap().sd,
+        1.630_184_038_690_110_7
+    );
+    let x = [0.3, -1.2, 2.2, 0.9, 1.4, -0.1, 0.0, 3.3];
+    assert_eq!(log_score(&x, 0.7), 1.288_399_634_297_725_7);
+    assert_eq!(log_score(&[-1.0, 1.0], 0.3), 1.970_972_438_663_358_3);
+    let n = Normal::new(0.5, 2.0);
+    assert_eq!(n.crps(1.0), 0.516_999_625_798_808_1);
+    assert_eq!(Normal::new(-0.3, 0.7).crps(2.9), 2.805_067_975_056_143_6);
+    assert_eq!(
+        n.central_interval(0.9),
+        (-2.789_707_253_902_945_7, 3.789_707_253_902_944)
+    );
+    assert_eq!(
+        n.central_interval(0.99),
+        (-4.651_658_607_097_801, 5.651_658_607_097_794)
+    );
+    let parts = [
+        Normal::new(-1.0, 0.5),
+        Normal::new(2.0, 1.0),
+        Normal::new(0.5, 2.0),
+    ];
+    let mix = Mixture::new(&[0.2, 0.7, 0.1], &parts);
+    assert_eq!(
+        mix.weights(),
+        &[
+            0.200_000_000_000_000_04,
+            0.700_000_000_000_000_1,
+            0.100_000_000_000_000_02
+        ]
+    );
+    assert_eq!(mix.crps(0.4), 0.679_874_840_148_019);
+    assert_eq!(mix.crps(-2.5), 2.849_207_646_182_877_7);
+    assert_eq!(mix.log_score(0.4), 2.295_282_217_882_492_8);
+    assert_eq!(mix.quantile(0.95), 3.536_425_049_700_976);
+    assert_eq!(
+        mix.central_interval(0.9),
+        (-1.479_909_480_330_664_7, 3.536_425_049_700_976)
+    );
+}
+
+#[test]
+fn benchmark_spreads_far_from_one_stay_representable() {
+    // CodeRabbit 4965005247: squaring 1e160 overflows, though the sd is representable.
+    let rw = random_walk(&[0.0, 1e160], 1).unwrap();
+    assert!(rel_close(rw.sd, 1e160, 1e-15), "{}", rw.sd);
+    assert!(rel_close(
+        random_walk(&[0.0, 1e160], 4).unwrap().sd,
+        2e160,
+        1e-15
+    ));
+    assert!(rel_close(weo(0.0, &[1e160]).unwrap().sd, 1e160, 1e-15));
+    // and squaring 1e-170 underflows to zero, though the series moves
+    let tiny = random_walk(&[0.0, 1e-170, 0.0], 1).unwrap();
+    assert!(rel_close(tiny.sd, 1e-170, 1e-15), "{}", tiny.sd);
+    assert!(rel_close(
+        weo(0.0, &[1e-170, -1e-170]).unwrap().sd,
+        1e-170,
+        1e-15
+    ));
+    // a spread beyond f64 is an error, not a panic
+    assert!(random_walk(&[0.0, 1e308], 4).is_err());
+    assert!(random_walk(&[-1e308, 1e308], 1).is_err());
+    // zero spread is still refused
+    assert!(random_walk(&[2.0, 2.0], 1).is_err());
+    assert!(weo(1.0, &[0.0]).is_err());
+}
+
+#[test]
+fn ensemble_log_score_shifts_by_the_log_of_the_scale() {
+    // CodeRabbit 4965005261: at 1e-200 the variance underflows, at 1e200 it overflows.
+    let base = log_score(&[-1.0, 1.0], 0.3);
+    for c in [1e-200, 1e200, 1e-300, 1e300] {
+        let got = log_score(&[-c, c], 0.3 * c);
+        let want = base + libm::log(c);
+        assert!(
+            (got - want).abs() <= 1e-12 * want.abs().max(1.0),
+            "scale {c}: {got} vs {want}"
+        );
+    }
+    let x = [0.3, -1.2, 2.2, 0.9, 1.4, -0.1, 0.0, 3.3];
+    let big: Vec<f64> = x.iter().map(|v| v * 1e250).collect();
+    assert!(close(
+        log_score(&big, 0.7e250),
+        log_score(&x, 0.7) + libm::log(1e250),
+        1e-10
+    ));
+}
+
+#[test]
+fn a_miss_beyond_f64_scores_infinite_not_nan() {
+    // CodeRabbit 4965005275: every log-sum-exp term is -inf.
+    let n = Normal::new(0.0, 1.0);
+    assert_eq!(n.log_score(1e200), f64::INFINITY);
+    assert_eq!(Mixture::equal(&[n]).log_score(1e200), f64::INFINITY);
+    assert_eq!(log_score(&[-1.0, 1.0], 1e200), f64::INFINITY);
+}
+
+#[test]
+fn gaussian_crps_with_a_subnormal_sd_is_the_absolute_error() {
+    // CodeRabbit 4965005290: z = 1 / 1e-310 overflows; the CRPS rounds to 1.
+    let n = Normal::new(0.0, 1e-310);
+    assert_eq!(n.crps(1.0), 1.0);
+    assert_eq!(n.crps(-2.0), 2.0);
+}
+
+#[test]
+fn central_bands_near_full_level_have_interior_ends() {
+    // CodeRabbit 4965005303: 1 - tail rounds to 1 at level 1 - 2^-53.
+    let level = 0.999_999_999_999_999_9;
+    let n = Normal::new(0.0, 1.0);
+    let (lo, hi) = n.central_interval(level);
+    assert!(
+        lo.is_finite() && hi.is_finite() && lo < -8.0 && hi > 8.0,
+        "{lo} {hi}"
+    );
+    assert_eq!(hi, -lo);
+    let shifted = Normal::new(1.0, 2.0).central_interval(level);
+    assert!(close(shifted.0, 1.0 + 2.0 * lo, 1e-13) && close(shifted.1, 1.0 + 2.0 * hi, 1e-13));
+    let (mlo, mhi) = Mixture::equal(&[n]).central_interval(level);
+    assert!(
+        close(mlo, lo, 1e-12) && close(mhi, hi, 1e-12),
+        "{mlo} {mhi}"
+    );
+    let two = Mixture::equal(&[Normal::new(-1.0, 0.5), Normal::new(2.0, 1.0)]);
+    let (a, b) = two.central_interval(level);
+    assert!(
+        a.is_finite() && b.is_finite() && a < -5.0 && b > 9.0,
+        "{a} {b}"
+    );
+}
+
+#[test]
+fn mixture_weights_far_above_one_normalise() {
+    // CodeRabbit 4965005309: the total of 1e308 and 1e308 overflows.
+    let n = Normal::new(0.0, 1.0);
+    let big = Mixture::new(&[1e308, 1e308], &[n, n]);
+    assert_eq!(big.weights(), &[0.5, 0.5]);
+    assert_eq!(big.weights(), Mixture::new(&[1.0, 1.0], &[n, n]).weights());
+    assert!(close(big.crps(0.3), n.crps(0.3), 1e-15));
+    let uneven = Mixture::new(&[1.5e308, 0.5e308], &[n, n]);
+    assert!(close(uneven.weights()[0], 0.75, 1e-15) && close(uneven.weights()[1], 0.25, 1e-15));
+}
+
+#[test]
+fn mixture_crps_with_extreme_sds_matches_its_gaussian() {
+    // CodeRabbit 4965005321: sd^2 underflows at 1e-200 and overflows at 1e155.
+    for sd in [1e-200, 1e155, 1e-160, 1e200] {
+        let n = Normal::new(0.0, sd);
+        let m = Mixture::equal(&[n]);
+        for y in [0.0, 0.5 * sd, -2.0 * sd] {
+            let (got, want) = (m.crps(y), n.crps(y));
+            assert!(
+                rel_close(got, want, 1e-13),
+                "sd {sd} y {y}: {got} vs {want}"
+            );
+        }
+    }
+    // two components on different scales: the pair's sd is their hypot
+    let parts = [Normal::new(0.0, 1e-200), Normal::new(1e-200, 2e-200)];
+    let small = Mixture::equal(&parts);
+    let unit = Mixture::equal(&[Normal::new(0.0, 1.0), Normal::new(1.0, 2.0)]);
+    assert!(rel_close(
+        small.crps(0.5e-200),
+        1e-200 * unit.crps(0.5),
+        1e-13
+    ));
+}
+
+#[test]
+fn mixture_quantile_with_a_huge_sd_is_finite() {
+    // CodeRabbit 4965005342: the bracket mean +- 40 sd overflows at sd 1e307.
+    let m = Mixture::equal(&[Normal::new(0.0, 1e307)]);
+    let q = m.quantile(0.95);
+    assert!(rel_close(q, 1.644_853_626_951_472e307, 1e-12), "{q}");
+    assert!(rel_close(
+        m.quantile(0.05),
+        -1.644_853_626_951_472e307,
+        1e-12
+    ));
+    let (lo, hi) = m.central_interval(0.9);
+    assert!(lo.is_finite() && hi.is_finite());
+}
