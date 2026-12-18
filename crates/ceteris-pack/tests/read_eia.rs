@@ -5,6 +5,9 @@ mod common;
 use ceteris_pack::read::eia::{Flow, Fuel, read_intl};
 use common::{approx, write_zip};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 fn row(id: &str, data: &str) -> String {
     format!("{{\"series_id\":\"INTL.{id}.A\",\"data\":{data}}}\n")
 }
@@ -28,7 +31,7 @@ fn read_intl_keeps_country_mtoe_series_for_the_nearest_year() {
     ]
     .concat();
     let path = write_zip(&dir.path().join("INTL.zip"), &[("INTL.txt", &text)]);
-    let got = read_intl(&path).unwrap();
+    let got = read_intl(&path, ORIGIN).unwrap();
     assert_eq!(got.len(), 4);
     assert!(approx(
         got[&("CHN".into(), Fuel::Coal, Flow::Production)],
@@ -57,7 +60,7 @@ fn read_intl_reads_the_cached_file_when_present() {
     let Some(pack) = std::env::var_os("CETERIS_INTL") else {
         return;
     };
-    let got = read_intl(std::path::Path::new(&pack)).unwrap();
+    let got = read_intl(std::path::Path::new(&pack), ORIGIN).unwrap();
     let usa_coal = got[&("USA".into(), Fuel::Coal, Flow::Production)];
     assert!((400.0..700.0).contains(&usa_coal), "{usa_coal}");
 }

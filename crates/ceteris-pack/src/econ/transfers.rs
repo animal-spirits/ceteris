@@ -19,14 +19,14 @@ pub const CURRENT_ACCOUNT: &str = "wdi_BN.CAB.XOKA.CD.zip";
 pub const FIRST: i64 = 2000;
 pub const LAST: i64 = 2024;
 
-/// The 2000 current accounts and the ratios of every year.
+/// The current accounts of the origin year and the ratios of every year.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Transfers {
     /// USD, 0 where none of the country's economies reports one.
-    pub ca_2000: Vec<f64>,
+    pub ca: Vec<f64>,
     pub missing: Vec<bool>,
-    /// The fixed-share mode's rho_c: the 2000 current account over the pack's `gdp` (ADRs
-    /// 0321, 0315).
+    /// The fixed-share mode's rho_c: the origin year's current account over the pack's `gdp`
+    /// (ADRs 0321, 0315).
     pub share: Vec<f64>,
     /// rho_c of each year FIRST to LAST, over the country's GDP that year (ADRs 0300, 0315);
     /// `path[year - FIRST][country]`.
@@ -59,13 +59,15 @@ pub fn shares(ca: &[Option<f64>], gdp: &[Option<f64>]) -> Vec<f64> {
         .collect()
 }
 
-/// The transfers of the pack countries `codes`, at their 2000 GDP `gdp` (the `gdp` column).
+/// The transfers of the pack countries `codes`, at their GDP `gdp` of the origin `origin` (the
+/// `gdp` column).
 pub fn transfers(
     codes: &[String],
     iso: &Names,
     gdp: &[f64],
     current_account: &BTreeMap<String, ByYear>,
     gdp_by_year: &BTreeMap<String, ByYear>,
+    origin: i64,
 ) -> Transfers {
     let year = |series: &BTreeMap<String, ByYear>, y: i64| -> Vec<Option<f64>> {
         codes
@@ -73,10 +75,10 @@ pub fn transfers(
             .map(|c| of_country(series, c, iso, y))
             .collect()
     };
-    let ca = year(current_account, FIRST);
+    let ca = year(current_account, origin);
     let pack_gdp: Vec<Option<f64>> = gdp.iter().map(|&g| Some(g)).collect();
     Transfers {
-        ca_2000: ca.iter().map(|x| x.unwrap_or(0.0)).collect(),
+        ca: ca.iter().map(|x| x.unwrap_or(0.0)).collect(),
         missing: ca.iter().map(Option::is_none).collect(),
         share: shares(&ca, &pack_gdp),
         path: (FIRST..=LAST)
@@ -85,12 +87,12 @@ pub fn transfers(
     }
 }
 
-/// `econ_countries.arrow` columns: `ca_2000`, `ca_missing`, `transfer` and `transfer_2000` to
-/// `transfer_2024`.
+/// `econ_countries.arrow` columns: `ca_2000` (the origin year's, under its pack format 3 name),
+/// `ca_missing`, `transfer` and `transfer_2000` to `transfer_2024`.
 pub fn columns(t: &Transfers) -> Vec<(String, ArrayRef)> {
     let floats = |v: &[f64]| Arc::new(v.iter().copied().collect::<Float64Array>()) as ArrayRef;
     let mut out = vec![
-        ("ca_2000".into(), floats(&t.ca_2000)),
+        ("ca_2000".into(), floats(&t.ca)),
         (
             "ca_missing".into(),
             Arc::new(t.missing.iter().map(|&m| Some(m)).collect::<BooleanArray>()) as ArrayRef,
@@ -103,8 +105,9 @@ pub fn columns(t: &Transfers) -> Vec<(String, ArrayRef)> {
     out
 }
 
-/// One line of the build summary: coverage of the 2000 current accounts and the largest shares.
-pub fn report(t: &Transfers, codes: &[String], gdp: &[f64]) -> String {
+/// One line of the build summary: coverage of the current accounts of the origin `year` and the
+/// largest shares.
+pub fn report(t: &Transfers, codes: &[String], gdp: &[f64], year: i64) -> String {
     let world = pairwise_sum(gdp);
     let missing: Vec<f64> = (0..codes.len())
         .filter(|&c| t.missing[c])
@@ -114,12 +117,12 @@ pub fn report(t: &Transfers, codes: &[String], gdp: &[f64]) -> String {
     order.sort_by(|&a, &b| t.share[b].total_cmp(&t.share[a]).then(a.cmp(&b)));
     let name = |c: usize| format!("{} {:+.5}", codes[c], t.share[c]);
     format!(
-        "transfers: 2000 current accounts for {} of {} countries (missing {:.4} of world GDP), \
+        "transfers: {year} current accounts for {} of {} countries (missing {:.4} of world GDP), \
          their sum {:+.5} of world GDP; largest deficits over GDP {}; largest surpluses {}",
         codes.len() - missing.len(),
         codes.len(),
         pairwise_sum(&missing) / world,
-        pairwise_sum(&t.ca_2000) / world,
+        pairwise_sum(&t.ca) / world,
         order
             .iter()
             .take(3)

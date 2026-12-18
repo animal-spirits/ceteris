@@ -22,6 +22,9 @@ use ceteris_pack::read::people::{Observed, load_observed};
 use ceteris_pack::read::wdi::Names;
 use common::{approx, cached, pack_table, strings};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 const DONOR_VA: [f64; N_GOODS] = [10.0, 4.0, 1.0, 6.0, 2.0, 1.0, 1.0, 3.0, 2.0, 70.0];
 
 fn map<T: Clone>(v: &[(&str, T)]) -> BTreeMap<String, T> {
@@ -1126,9 +1129,9 @@ fn data() -> Option<&'static Data> {
         );
         let admin0 = cached("ne_10m_admin_0_countries.zip").unwrap();
         let cache = admin0.parent().unwrap();
-        let obs = load_observed(cache, &admin0).unwrap();
+        let obs = load_observed(cache, &admin0, ORIGIN).unwrap();
         let (iso, _) = read_codes(&admin0).unwrap();
-        let wdi = load_wdi(cache).unwrap();
+        let wdi = load_wdi(cache, ORIGIN).unwrap();
         let countries: Vec<(String, String)> = strings(&countries, "code")
             .into_iter()
             .zip(strings(&countries, "sovereign"))

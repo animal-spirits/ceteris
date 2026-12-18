@@ -1,4 +1,4 @@
-//! CEPII BACI 2000 flows (HS 1992) and the OECD HS to CPA 2.1 conversion key.
+//! CEPII BACI flows of one year (HS 1992) and the OECD HS to CPA 2.1 conversion key.
 //!
 //! BACI sums are taken by group within each batch of rows, in row order, and then across
 //! batches: a batch is the rows ending in one 1 MiB block of the decompressed member (cut at
@@ -17,8 +17,10 @@ use super::xlsx::{self, Cell};
 use super::{Csv, cell, err, float, int, with_member, with_member_limit};
 use crate::numeric::py_sum;
 
-/// The BACI 2000 member of the package zip.
-pub const BACI_2000: &str = "Y2000_V202601.csv";
+/// The member of the package zip with the flows of `year`.
+pub fn member(year: i64) -> String {
+    format!("Y{year}_V202601.csv")
+}
 /// Sheet of the OECD BTiGE HS to CPA 2.1 conversion key.
 pub const KEY_SHEET: &str = "BTiGE FromHS-ToCPA-ToENDUSE";
 /// Non-monetary gold (HS 7108) is basic metals (C24B), not metal ore.
@@ -115,17 +117,18 @@ fn lpad6(k: &str) -> String {
     }
 }
 
-/// Tonnes and value (USD) by HS 6-digit line over the 2000 flows with a reported quantity.
+/// Tonnes and value (USD) by HS 6-digit line over the flows of `year` with a reported quantity.
 ///
 /// BACI gives value v in thousands of USD and quantity q in metric tons; rows with missing q
 /// are left out of both sums so that their ratio is a weight per value.
-pub fn baci_by_product(baci: &Path) -> Result<(ByLine, ByLine), String> {
+pub fn baci_by_product(baci: &Path, year: i64) -> Result<(ByLine, ByLine), String> {
     let origin = baci.display().to_string();
+    let suffix = member(year);
     let (mut tonnes, mut value) = (BTreeMap::new(), BTreeMap::new());
     let mut groups: Ordered<String, 2> = Ordered::new();
     with_member(
         baci,
-        |n| n.ends_with(BACI_2000),
+        |n| n.ends_with(&suffix),
         |member| {
             batches(member, baci, &["k", "v", "q"], |row| {
                 let Some((r, c)) = row else {
@@ -148,14 +151,15 @@ pub fn baci_by_product(baci: &Path) -> Result<(ByLine, ByLine), String> {
     Ok((tonnes, value))
 }
 
-/// Trade value (USD) by HS 6-digit line over every 2000 flow.
-pub fn baci_values(baci: &Path) -> Result<ByLine, String> {
+/// Trade value (USD) by HS 6-digit line over every flow of `year`.
+pub fn baci_values(baci: &Path, year: i64) -> Result<ByLine, String> {
     let origin = baci.display().to_string();
+    let suffix = member(year);
     let mut value = BTreeMap::new();
     let mut groups: Ordered<String, 1> = Ordered::new();
     with_member(
         baci,
-        |n| n.ends_with(BACI_2000),
+        |n| n.ends_with(&suffix),
         |member| {
             batches(member, baci, &["k", "v"], |row| {
                 let Some((r, c)) = row else {
@@ -196,7 +200,7 @@ pub fn country_codes(baci: &Path) -> Result<BTreeMap<i64, String>, String> {
     )
 }
 
-/// One 2000 BACI flow: exporter and importer codes, HS 6-digit line and value in thousands of
+/// One BACI flow: exporter and importer codes, HS 6-digit line and value in thousands of
 /// USD (NaN where empty).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flow {
@@ -206,9 +210,9 @@ pub struct Flow {
     pub v: f64,
 }
 
-/// Calls `f` with every 2000 flow in file order and with None at the end of each batch.
-pub fn for_each_flow(baci: &Path, f: impl FnMut(Option<Flow>)) -> Result<(), String> {
-    for_each_flow_in(baci, BACI_2000, f)
+/// Calls `f` with every flow of `year` in file order and with None at the end of each batch.
+pub fn for_each_flow(baci: &Path, year: i64, f: impl FnMut(Option<Flow>)) -> Result<(), String> {
+    for_each_flow_in(baci, &member(year), f)
 }
 
 /// [`for_each_flow`] for the member whose name ends in `suffix` (`Y2018_V202601.csv`).
@@ -239,20 +243,22 @@ pub fn for_each_flow_in(
     )
 }
 
-/// 2000 exports plus imports (USD) of each pack country in `codes` from BACI, summing the
+/// Exports plus imports (USD) in `year` of each pack country in `codes` from BACI, summing the
 /// economies a country combines.
 pub fn trade_by_country(
     baci: &Path,
     iso: &Names,
     codes: &[String],
+    year: i64,
 ) -> Result<BTreeMap<String, f64>, String> {
     let origin = baci.display().to_string();
+    let suffix = member(year);
     let numeric = country_codes(baci)?;
     let mut total: Ordered<i64, 1> = Ordered::new();
     let (mut by_i, mut by_j): (Ordered<i64, 1>, Ordered<i64, 1>) = (Ordered::new(), Ordered::new());
     with_member(
         baci,
-        |n| n.ends_with(BACI_2000),
+        |n| n.ends_with(&suffix),
         |member| {
             batches(member, baci, &["i", "j", "v"], |row| {
                 let Some((r, c)) = row else {
@@ -300,26 +306,27 @@ pub fn trade_by_country(
     Ok(out)
 }
 
-/// One pack country's 2000 goods trade by good, USD.
+/// One pack country's goods trade of one year by good, USD.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Trade {
     pub exports: [f64; N_GOODS],
     pub imports: [f64; N_GOODS],
 }
 
-/// 2000 exports and imports (USD) by good of each pack country in `codes` that BACI lists, summing
-/// the economies a country combines as [`trade_by_country`] does; `goods` gives the good of an HS
-/// line, and lines it leaves out and flows without a value are left out.
+/// Exports and imports (USD) in `year` by good of each pack country in `codes` that BACI lists,
+/// summing the economies a country combines as [`trade_by_country`] does; `goods` gives the good of
+/// an HS line, and lines it leaves out and flows without a value are left out.
 pub fn trade_by_good(
     baci: &Path,
     goods: &BTreeMap<&str, usize>,
     iso: &Names,
     codes: &[String],
+    year: i64,
 ) -> Result<BTreeMap<String, Trade>, String> {
     let numeric = country_codes(baci)?;
     let mut by_code: BTreeMap<i64, Trade> = BTreeMap::new();
     let mut line = String::new();
-    for_each_flow(baci, |flow| {
+    for_each_flow(baci, year, |flow| {
         let Some(f) = flow else { return };
         line.clear();
         line.push_str(&lpad6(&f.k.to_string()));

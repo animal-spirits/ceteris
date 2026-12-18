@@ -8,9 +8,12 @@ use std::io::Write;
 use std::path::Path;
 
 use ceteris_pack::read::gem::{EXCHANGE_RATE, read_monthly};
-use ceteris_pack::read::hlw::{Q4_1999, read_hlw};
+use ceteris_pack::read::hlw::{q4_before, read_hlw};
 use common::write_xlsx;
 use zip::write::SimpleFileOptions;
+
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
 
 fn s(r: &str, t: &str) -> String {
     format!(r#"<c r="{r}" t="str"><v>{t}</v></c>"#)
@@ -128,8 +131,8 @@ fn hlw(dir: &Path, final_point: &str, q4: &[f64; 6]) -> std::path::PathBuf {
             ],
         ),
         row(6, &header),
-        quarter(7, Q4_1999 - 92.0, &[9.0; 6]),
-        quarter(8, Q4_1999, q4),
+        quarter(7, q4_before(ORIGIN) - 92.0, &[9.0; 6]),
+        quarter(8, q4_before(ORIGIN), q4),
     ]
     .concat();
     write_xlsx(
@@ -147,7 +150,7 @@ fn hlw_reads_r_star_and_g_of_the_quarter_in_fractions() {
         "Final data point: 2026Q3",
         &[3.5, 2.75, 2.0, 3.25, 3.0, 2.25],
     );
-    let (h, vintage) = read_hlw(&path, Q4_1999).unwrap();
+    let (h, vintage) = read_hlw(&path, q4_before(ORIGIN)).unwrap();
     assert_eq!(vintage, "2026Q3");
     assert_eq!(h.usd, (0.0325, 0.035));
     assert_eq!(h.cad, (0.03, 0.0275));
@@ -158,9 +161,9 @@ fn hlw_reads_r_star_and_g_of_the_quarter_in_fractions() {
 fn hlw_refuses_a_missing_quarter_or_vintage() {
     let dir = tempfile::tempdir().unwrap();
     let path = hlw(dir.path(), "Final data point: 2026Q3", &[1.0; 6]);
-    let e = read_hlw(&path, Q4_1999 + 92.0).unwrap_err();
+    let e = read_hlw(&path, q4_before(ORIGIN) + 92.0).unwrap_err();
     assert!(e.contains("no row"), "{e}");
     let path = hlw(dir.path(), "no note", &[1.0; 6]);
-    let e = read_hlw(&path, Q4_1999).unwrap_err();
+    let e = read_hlw(&path, q4_before(ORIGIN)).unwrap_err();
     assert!(e.contains("no final data point"), "{e}");
 }

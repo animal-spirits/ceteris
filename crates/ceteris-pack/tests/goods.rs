@@ -26,6 +26,9 @@ use ceteris_pack::read::icio::N_GOODS;
 use ceteris_pack::sources;
 use common::{approx, cached, hs_key, write_zip};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 /// ICIO 2025 edition, 50 industries (ReadMe_ICIO_small.xlsx, "Areas and Economic Activities").
 const ICIO_2025: [&str; 50] = [
     "A01", "A02", "A03", "B05", "B06", "B07", "B08", "B09", "C10T12", "C13T15", "C16", "C17_18",
@@ -234,6 +237,7 @@ fn weights_from_baci_pins_tonnes_per_usd() {
     let w = weights_from_baci(
         &baci(&dir.path().join("baci.zip"), &rows),
         &hs_key(&dir.path().join("key.xlsx"), &lines),
+        ORIGIN,
     )
     .unwrap();
     // tonnes / (v x 1000): the 100 and 0.5 kUSD rows without q must not enter the denominator.
@@ -322,6 +326,7 @@ fn theta_by_good_is_weighted_by_trade() {
     let t = caliendo_parro_by_good(
         &baci(&dir.path().join("baci.zip"), &rows),
         &hs_key(&dir.path().join("key.xlsx"), &lines),
+        ORIGIN,
     )
     .unwrap();
     assert!(approx(t[4], 4.0 / (3.0 / 8.10 + 1.0 / 11.50), 1e-12));
@@ -539,12 +544,14 @@ fn key() -> Option<&'static BTreeMap<String, String>> {
 
 fn weights() -> Option<[f64; N_GOODS]> {
     static W: OnceLock<Option<[f64; N_GOODS]>> = OnceLock::new();
-    *W.get_or_init(|| Some(weights_from_baci(&cached(BACI)?, &cached(HS_KEY)?).unwrap()))
+    *W.get_or_init(|| Some(weights_from_baci(&cached(BACI)?, &cached(HS_KEY)?, ORIGIN).unwrap()))
 }
 
 fn cp() -> Option<([f64; N_GOODS], [f64; N_GOODS])> {
     static CP: OnceLock<Option<([f64; N_GOODS], [f64; N_GOODS])>> = OnceLock::new();
-    *CP.get_or_init(|| Some(caliendo_parro_with_value(&cached(BACI)?, &cached(HS_KEY)?).unwrap()))
+    *CP.get_or_init(|| {
+        Some(caliendo_parro_with_value(&cached(BACI)?, &cached(HS_KEY)?, ORIGIN).unwrap())
+    })
 }
 
 #[test]
@@ -691,7 +698,7 @@ fn h2_prior_bands_follow_the_standard_errors() {
         return;
     };
     let lines = hs_goods(key);
-    let value = baci_values(&baci_path).unwrap();
+    let value = baci_values(&baci_path, ORIGIN).unwrap();
     let (t, v) = by_good(key, &lines, &value);
     let (of, ct) = classes(&t[..7], &v[..7]).unwrap();
     let (centre, se) = class_bands(&sector_values(key, &lines, &value)[..7], &of);

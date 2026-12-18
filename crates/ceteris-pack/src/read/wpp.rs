@@ -9,7 +9,7 @@ use std::path::Path;
 use csv::StringRecord;
 use flate2::read::MultiGzDecoder;
 
-use super::{Csv, YEAR, cell, float, int};
+use super::{Csv, cell, float, int};
 
 /// Abridged life tables to 100 by sex, medium variant, 1950 to 2023.
 pub const LIFE_TABLE: &str = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz";
@@ -43,7 +43,7 @@ fn open(path: &Path) -> Result<Csv<MultiGzDecoder<BufReader<std::fs::File>>>, St
     Csv::new_bounded(MultiGzDecoder::new(BufReader::new(file)), path, 1 << 30)
 }
 
-/// The `YEAR` life tables by sex (0 male, 1 female): the World's and each country's by ISO
+/// One year's life tables by sex (0 male, 1 female): the World's and each country's by ISO
 /// code. l is radix 1 at x = 0, 5, ..., 100 (the age-1 row is skipped), e is the life
 /// expectancy at x.
 #[derive(Debug, Default)]
@@ -52,7 +52,8 @@ pub struct LifeTables {
     pub countries: BTreeMap<String, [Table; 2]>,
 }
 
-pub fn read_life_tables(path: &Path) -> Result<LifeTables, String> {
+/// The life tables of `year` in the file at `path` (see [`LifeTables`]).
+pub fn read_life_tables(path: &Path, year: i64) -> Result<LifeTables, String> {
     let mut csv = open(path)?;
     let (loc, iso, time, sex, age, lx, ex) = (
         csv.col("LocID")?,
@@ -64,7 +65,7 @@ pub fn read_life_tables(path: &Path) -> Result<LifeTables, String> {
         csv.col("ex")?,
     );
     let origin = path.display().to_string();
-    let year = YEAR.to_string();
+    let year = year.to_string();
     let empty = || Table {
         l: [f64::NAN; EDGES],
         e: [f64::NAN; EDGES],
@@ -122,8 +123,8 @@ pub fn read_life_tables(path: &Path) -> Result<LifeTables, String> {
     Ok(LifeTables { world, countries })
 }
 
-/// Persons on 1 July `YEAR` by sex and band, by ISO code; rows without a code are aggregates.
-pub fn read_population(path: &Path) -> Result<BTreeMap<String, BySexBand>, String> {
+/// Persons on 1 July `year` by sex and band, by ISO code; rows without a code are aggregates.
+pub fn read_population(path: &Path, year: i64) -> Result<BTreeMap<String, BySexBand>, String> {
     let mut csv = open(path)?;
     let (iso, time, age, male, female) = (
         csv.col("ISO3_code")?,
@@ -133,7 +134,7 @@ pub fn read_population(path: &Path) -> Result<BTreeMap<String, BySexBand>, Strin
         csv.col("PopFemale")?,
     );
     let origin = path.display().to_string();
-    let year = YEAR.to_string();
+    let year = year.to_string();
     let mut out: BTreeMap<String, BySexBand> = BTreeMap::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
@@ -174,15 +175,15 @@ pub struct Births {
     pub mac: f64,
 }
 
-/// The `YEAR` fertility indicators: the World's and each country's by ISO code.
+/// One year's fertility indicators: the World's and each country's by ISO code.
 #[derive(Debug, Default)]
 pub struct Indicators {
     pub world: Option<Births>,
     pub countries: BTreeMap<String, Births>,
 }
 
-/// TFR and MAC of `YEAR` by location; rows without a code, the World's aside, are aggregates.
-pub fn read_indicators(path: &Path) -> Result<Indicators, String> {
+/// TFR and MAC of `year` by location; rows without a code, the World's aside, are aggregates.
+pub fn read_indicators(path: &Path, year: i64) -> Result<Indicators, String> {
     let mut csv = open(path)?;
     let (loc, iso, time, tfr, mac) = (
         csv.col("LocID")?,
@@ -192,7 +193,7 @@ pub fn read_indicators(path: &Path) -> Result<Indicators, String> {
         csv.col("MAC")?,
     );
     let origin = path.display().to_string();
-    let year = YEAR.to_string();
+    let year = year.to_string();
     let mut out = Indicators::default();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {

@@ -9,8 +9,11 @@ use crate::econ::monetary::Hlw;
 /// The pinned current-estimates workbook (ADR 0678).
 pub const HLW: &str = "Holston_Laubach_Williams_current_estimates.xlsx";
 const SHEET: &str = "HLW Estimates";
-/// Excel serial of 1 October 1999, the date the workbook gives 1999Q4.
-pub const Q4_1999: f64 = 36434.0;
+/// The Excel serial the workbook gives the fourth quarter before the origin `year`: 1 October of
+/// the year before (36434, 1999Q4, for 2000).
+pub fn q4_before(year: i64) -> f64 {
+    super::xlsx::serial(year - 1, 10, 1)
+}
 
 /// The three economies' columns of one group, from its header row: US, Canada, euro area.
 fn economies(header: &[Option<Cell>], from: usize) -> Option<[usize; 3]> {

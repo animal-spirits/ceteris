@@ -1,11 +1,12 @@
 //! `econ_monetary.arrow` (RFC 0473, ADRs 0677 to 0682): each pack currency's central bank on
-//! 2000-01-01, one row per currency. Its regime and anchor are derived from monthly official
-//! rates against the dollar by Shambaugh's (2004) 2% band, freely falling above 40% inflation
-//! (ADR 0677); r*0 and g0 come from HLW's one-sided 1999Q4 estimates for the dollar, the Canadian
-//! dollar and the euro, the mean of the three for every other bank (ADR 0678); the slopes from one
-//! cited estimate per bank, Taylor (1993) where none lies in P35's range (ADR 0679); pi* from the
-//! target in force, 2% without one (ADR 0680). The curated slopes and targets are
-//! `config/policy_rules.toml`. A currency the rates do not cover floats.
+//! 1 January of the origin year (2000-01-01 for 2000), one row per currency. Its regime and anchor
+//! are derived from monthly official rates against the dollar in the two years before by
+//! Shambaugh's (2004) 2% band, freely falling above 40% inflation (ADR 0677); r*0 and g0 come
+//! from HLW's one-sided estimates of the fourth quarter before (1999Q4 for 2000) for the dollar,
+//! the Canadian dollar and the euro, the mean of the three for every other bank (ADR 0678); the
+//! slopes from one cited estimate per bank, Taylor (1993) where none lies in P35's range (ADR
+//! 0679); pi* from the target in force, 2% without one (ADR 0680). The curated slopes and targets
+//! are `config/policy_rules.toml`. A currency the rates do not cover floats.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,11 +16,11 @@ use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array};
 
 use super::currencies::{self, Period};
 use crate::read::gem::{self, GEM};
-use crate::read::hlw::{HLW, Q4_1999, read_hlw};
+use crate::read::hlw::{HLW, q4_before, read_hlw};
 use crate::read::wdi::{read_wdi, read_wdi_regions};
 
-/// The WDI download that carries 1999 GDP at market rates (ADR 0677) and the table names that map
-/// wb-gem's economy names to codes.
+/// The WDI download that carries GDP at market rates of the year before the origin (ADR 0677) and
+/// the table names that map wb-gem's economy names to codes.
 pub const WDI_GDP: &str = "wdi_NY.GDP.MKTP.CD.zip";
 
 /// The curated slopes and targets, compiled in so the build and its tests read the same text.
@@ -42,14 +43,15 @@ pub const DEFAULT_PI_STAR: f64 = 0.02;
 /// Smoothing at or above which an estimate's long-run values are unstable (ADR 0679).
 pub const MAX_SMOOTHING: f64 = 0.95;
 
-/// A currency's regime on 2000-01-01 (ADR 0677).
+/// A currency's regime on 1 January of the origin year (ADR 0677).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Regime {
     /// Not pegged, twelve-month inflation at or below 40% (IRR class 4).
     Float,
-    /// Within the band against `anchor` in 1998 and 1999 (IRR class 1).
+    /// Within the band against `anchor` in the two years before the origin (IRR class 1).
     Peg { anchor: String },
-    /// Not pegged, twelve-month inflation above 40% in December 1999 (IRR class 5).
+    /// Not pegged, twelve-month inflation above 40% in the December before the origin (IRR
+    /// class 5).
     FreelyFalling,
 }
 
@@ -75,19 +77,19 @@ impl Regime {
     }
 }
 
-/// One currency's monthly data for the regime test.
+/// One currency's monthly data for the regime test, for an origin year Y.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Monthly {
-    /// Units per US dollar, monthly, `None` where missing: index 0 is December 1997, 1 to 12
-    /// are 1998, 13 to 24 are 1999.
+    /// Units per US dollar, monthly, `None` where missing: index 0 is December of Y - 3, 1 to 12
+    /// are Y - 2, 13 to 24 are Y - 1 (December 1997 to December 1999 for 2000).
     pub per_usd: Vec<Option<f64>>,
-    /// December 1999 CPI over December 1998, minus one; `None` where missing.
-    pub inflation_1999: Option<f64>,
-    /// 1999 GDP at market rates of the currency's pack countries, USD.
-    pub gdp_1999: f64,
+    /// December Y - 1 CPI over December Y - 2, minus one; `None` where missing.
+    pub inflation: Option<f64>,
+    /// GDP of Y - 1 at market rates of the currency's pack countries, USD.
+    pub gdp: f64,
 }
 
-/// Months in [`Monthly::per_usd`]: December 1997 to December 1999.
+/// Months in [`Monthly::per_usd`]: December Y - 3 to December Y - 1.
 pub const MONTHS: usize = 25;
 
 /// A derived regime and how it was decided.
@@ -98,32 +100,34 @@ pub struct Derived {
     pub why: String,
 }
 
-/// Every currency's regime (ADR 0677, #1316): currencies in descending order of 1999 GDP (ties by
+/// Every currency's regime at the origin `origin` (ADR 0677, #1316), the years below being
+/// Y - 1 and Y - 2 (1999 and 1998 for 2000): currencies in descending order of Y - 1 GDP (ties by
 /// code); a currency is pegged to an anchor already decided as unpegged when their cross rate
-/// passes [`pegged_in`] in 1999 and, where both have 1998, in 1998; among qualifying anchors the
-/// narrowest 1999 range wins, the larger on a tie. A currency without twelve 1999 rates floats
-/// and anchors nothing, as no peg can be derived for it.
-pub fn regimes(data: &BTreeMap<String, Monthly>) -> Result<BTreeMap<String, Derived>, String> {
+/// passes [`pegged_in`] in Y - 1 and, where both have Y - 2, in Y - 2; among qualifying anchors
+/// the narrowest Y - 1 range wins, the larger on a tie. A currency without twelve Y - 1 rates
+/// floats and anchors nothing, as no peg can be derived for it.
+pub fn regimes(
+    data: &BTreeMap<String, Monthly>,
+    origin: i64,
+) -> Result<BTreeMap<String, Derived>, String> {
+    let (last, before) = (origin - 1, origin - 2);
     if let Some((c, _)) = data.iter().find(|(_, m)| m.per_usd.len() != MONTHS) {
         return Err(format!("{c}: rates must hold {MONTHS} months"));
     }
     let mut order: Vec<&String> = data.keys().collect();
-    order.sort_by(|a, b| {
-        data[*b]
-            .gdp_1999
-            .total_cmp(&data[*a].gdp_1999)
-            .then(a.cmp(b))
-    });
+    order.sort_by(|a, b| data[*b].gdp.total_cmp(&data[*a].gdp).then(a.cmp(b)));
     let mut out: BTreeMap<String, Derived> = BTreeMap::new();
     let mut unpegged: Vec<&String> = Vec::new();
     for c in order {
-        if year(&data[c].per_usd, 1999).is_none() {
-            let why = "wb-gem has no twelve 1999 rates for its countries: floats, no peg derivable";
+        if year(&data[c].per_usd, 1).is_none() {
+            let why = format!(
+                "wb-gem has no twelve {last} rates for its countries: floats, no peg derivable"
+            );
             out.insert(
                 c.clone(),
                 Derived {
                     regime: Regime::Float,
-                    why: why.into(),
+                    why,
                 },
             );
             continue;
@@ -131,40 +135,36 @@ pub fn regimes(data: &BTreeMap<String, Monthly>) -> Result<BTreeMap<String, Deri
         let mut best: Option<(&String, f64, bool)> = None;
         for &a in &unpegged {
             let cross = cross(&data[c].per_usd, &data[a].per_usd);
-            let Some(range) = year(&cross, 1999).and_then(|y| pegged_in(&y, prior(&cross, 1999)))
-            else {
+            let Some(range) = year(&cross, 1).and_then(|y| pegged_in(&y, prior(&cross, 1))) else {
                 continue;
             };
-            let both_1998 = year(&cross, 1998);
-            if both_1998
+            let both_before = year(&cross, 2);
+            if both_before
                 .as_ref()
-                .is_some_and(|y| pegged_in(y, prior(&cross, 1998)).is_none())
+                .is_some_and(|y| pegged_in(y, prior(&cross, 2)).is_none())
             {
                 continue;
             }
             if best.is_none_or(|(_, r, _)| range < r) {
-                best = Some((a, range, both_1998.is_none()));
+                best = Some((a, range, both_before.is_none()));
             }
         }
         let derived = match best {
-            Some((a, _, only_1999)) => Derived {
+            Some((a, _, only_last)) => Derived {
                 regime: Regime::Peg { anchor: a.clone() },
-                why: format!(
-                    "Shambaugh (2004) 2% band against {a} in {}",
-                    if only_1999 {
-                        "1999 (no 1998 rate)"
-                    } else {
-                        "1998 and 1999"
-                    }
-                ),
+                why: if only_last {
+                    format!("Shambaugh (2004) 2% band against {a} in {last} (no {before} rate)")
+                } else {
+                    format!("Shambaugh (2004) 2% band against {a} in {before} and {last}")
+                },
             },
             None => {
                 unpegged.push(c);
-                match data[c].inflation_1999 {
+                match data[c].inflation {
                     Some(i) if i > FREELY_FALLING => Derived {
                         regime: Regime::FreelyFalling,
                         why: format!(
-                            "no peg; December 1999 inflation {:.1}% above 40% (Reinhart and Rogoff 2004)",
+                            "no peg; December {last} inflation {:.1}% above 40% (Reinhart and Rogoff 2004)",
                             100.0 * i
                         ),
                     },
@@ -174,7 +174,9 @@ pub fn regimes(data: &BTreeMap<String, Monthly>) -> Result<BTreeMap<String, Deri
                     },
                     None => Derived {
                         regime: Regime::Float,
-                        why: "no peg against a larger unpegged currency (Shambaugh 2004); no 1999 CPI".into(),
+                        why: format!(
+                            "no peg against a larger unpegged currency (Shambaugh 2004); no {last} CPI"
+                        ),
                     },
                 }
             }
@@ -192,15 +194,15 @@ fn cross(x: &[Option<f64>], anchor: &[Option<f64>]) -> Vec<Option<f64>> {
         .collect()
 }
 
-/// The twelve months of `y` (1998 or 1999), if all present.
-fn year(series: &[Option<f64>], y: u32) -> Option<Vec<f64>> {
-    let start = 1 + 12 * (y - 1998) as usize;
+/// The twelve months of the year `back` years before the origin (1 or 2), if all present.
+fn year(series: &[Option<f64>], back: usize) -> Option<Vec<f64>> {
+    let start = 1 + 12 * (2 - back);
     series[start..start + 12].iter().copied().collect()
 }
 
-/// The December before `y`, if present.
-fn prior(series: &[Option<f64>], y: u32) -> Option<f64> {
-    series[12 * (y - 1998) as usize]
+/// The December before the year `back` years before the origin, if present.
+fn prior(series: &[Option<f64>], back: usize) -> Option<f64> {
+    series[12 * (2 - back)]
 }
 
 /// The year's log range when it is a peg year (Shambaugh 2004): the range is within [`BAND`],
@@ -224,33 +226,39 @@ pub fn pegged_in(months: &[f64], december_before: Option<f64>) -> Option<f64> {
 /// Values by (year, month), keyed by country code.
 pub type ByMonth = BTreeMap<String, BTreeMap<(i32, u32), f64>>;
 
-/// The (year, month) of [`Monthly::per_usd`] index `i`.
-fn month(i: usize) -> (i32, u32) {
+/// The (year, month) of [`Monthly::per_usd`] index `i` for the origin `origin`.
+fn month(i: usize, origin: i64) -> (i32, u32) {
+    let first = i32::try_from(origin - 2).expect("an origin year fits i32");
     if i == 0 {
-        (1997, 12)
+        (first - 1, 12)
     } else {
-        (1998 + ((i - 1) / 12) as i32, ((i - 1) % 12 + 1) as u32)
+        (first + ((i - 1) / 12) as i32, ((i - 1) % 12 + 1) as u32)
     }
 }
 
-/// The regime test's inputs for each currency (ADR 0677), from `members`, its countries in pack
-/// order: the rates of its first member with twelve 1999 rates in `per_usd`; the December 1999
-/// inflation of its first member with both Decembers in `cpi`; its 1999 GDP, the sum over members
-/// of `gdp_1999` (a member without one adds nothing). The dollar is one dollar per dollar.
+/// The regime test's inputs for each currency (ADR 0677) at the origin Y `origin`, from
+/// `members`, its countries in pack order: the rates of its first member with twelve Y - 1 rates
+/// in `per_usd`; the December Y - 1 inflation of its first member with both Decembers in `cpi`;
+/// its Y - 1 GDP, the sum over members of `gdp` (a member without one adds nothing). The dollar
+/// is one dollar per dollar.
 pub fn monthly(
     members: &BTreeMap<String, Vec<String>>,
     per_usd: &ByMonth,
     cpi: &ByMonth,
-    gdp_1999: &BTreeMap<String, f64>,
+    gdp: &BTreeMap<String, f64>,
+    origin: i64,
 ) -> BTreeMap<String, Monthly> {
     let rates = |code: &str| -> Option<Vec<Option<f64>>> {
         let s = per_usd.get(code)?;
-        let v: Vec<Option<f64>> = (0..MONTHS).map(|i| s.get(&month(i)).copied()).collect();
-        year(&v, 1999).map(|_| v)
+        let v: Vec<Option<f64>> = (0..MONTHS)
+            .map(|i| s.get(&month(i, origin)).copied())
+            .collect();
+        year(&v, 1).map(|_| v)
     };
+    let (december, december_before) = (month(MONTHS - 1, origin), month(MONTHS - 13, origin));
     let inflation = |code: &str| {
         let s = cpi.get(code)?;
-        Some(s.get(&(1999, 12))? / s.get(&(1998, 12))? - 1.0)
+        Some(s.get(&december)? / s.get(&december_before)? - 1.0)
     };
     members
         .iter()
@@ -265,8 +273,8 @@ pub fn monthly(
             };
             let m = Monthly {
                 per_usd,
-                inflation_1999: codes.iter().find_map(|c| inflation(c)),
-                gdp_1999: codes.iter().filter_map(|c| gdp_1999.get(c)).sum(),
+                inflation: codes.iter().find_map(|c| inflation(c)),
+                gdp: codes.iter().filter_map(|c| gdp.get(c)).sum(),
             };
             (currency.clone(), m)
         })
@@ -285,7 +293,8 @@ pub fn by_code(
         .collect()
 }
 
-/// HLW's one-sided 1999Q4 estimates of one vintage (ADR 0678), annual fractions.
+/// HLW's one-sided estimates of the fourth quarter before the origin, of one vintage (ADR 0678),
+/// annual fractions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Hlw {
     /// (r*, g) of the United States, Canada and the euro area.
@@ -295,14 +304,15 @@ pub struct Hlw {
 }
 
 impl Hlw {
-    /// (r*0, g0, source) of `currency`'s bank: its own where HLW cover it, the mean of the three
-    /// otherwise.
-    pub fn start(&self, currency: &str, vintage: &str) -> (f64, f64, String) {
+    /// (r*0, g0, source) of `currency`'s bank at the origin `year`: its own where HLW cover it,
+    /// the mean of the three otherwise.
+    pub fn start(&self, currency: &str, vintage: &str, year: i64) -> (f64, f64, String) {
+        let quarter = format!("{}Q4", year - 1);
         let own = |(r, g): (f64, f64), who: &str| {
             (
                 r,
                 g,
-                format!("HLW one-sided 1999Q4, {who}, vintage {vintage}"),
+                format!("HLW one-sided {quarter}, {who}, vintage {vintage}"),
             )
         };
         match currency {
@@ -312,7 +322,7 @@ impl Hlw {
             _ => (
                 (self.usd.0 + self.cad.0 + self.eur.0) / 3.0,
                 (self.usd.1 + self.cad.1 + self.eur.1) / 3.0,
-                format!("mean of HLW one-sided 1999Q4 US, Canada, euro area, vintage {vintage}"),
+                format!("mean of HLW one-sided {quarter} US, Canada, euro area, vintage {vintage}"),
             ),
         }
     }
@@ -350,12 +360,14 @@ impl Curated {
         }
     }
 
-    /// (pi*, source) under ADR 0680.
-    pub fn pi_star(&self) -> (f64, String) {
-        self.target.clone().unwrap_or((
-            DEFAULT_PI_STAR,
-            "no target in force on 2000-01-01: 2%".into(),
-        ))
+    /// (pi*, source) under ADR 0680 at the origin `year`.
+    pub fn pi_star(&self, year: i64) -> (f64, String) {
+        self.target.clone().unwrap_or_else(|| {
+            (
+                DEFAULT_PI_STAR,
+                format!("no target in force on {}: 2%", currencies::start(year)),
+            )
+        })
     }
 }
 
@@ -429,13 +441,15 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, Curated>, String> {
 }
 
 /// The table's columns for `currencies` in their order: the derived regime, the HLW start and
-/// the curated slopes and target of each. A currency `regimes` does not cover is refused.
+/// the curated slopes and target of each at the origin `year`. A currency `regimes` does not
+/// cover is refused.
 pub fn columns(
     currencies: &[String],
     regimes: &BTreeMap<String, Derived>,
     hlw: &Hlw,
     vintage: &str,
     curated: &BTreeMap<String, Curated>,
+    year: i64,
 ) -> Result<Vec<(String, ArrayRef)>, String> {
     if let Some(c) = curated.keys().find(|c| !currencies.contains(c)) {
         return Err(format!(
@@ -459,11 +473,11 @@ pub fn columns(
         });
         class.push(d.regime.irr_class());
         regime_src.push(d.why.clone());
-        let (r0, g0, src) = hlw.start(c, vintage);
+        let (r0, g0, src) = hlw.start(c, vintage, year);
         r.push(r0);
         g.push(g0);
         start_src.push(src);
-        let (p, src) = cur.pi_star();
+        let (p, src) = cur.pi_star(year);
         pi_star.push(p);
         pi_src.push(src);
         let (ap, ay, src) = cur.slopes();
@@ -491,19 +505,22 @@ pub fn columns(
 }
 
 /// The table's columns for the pack's `codes` from the fetch cache, and a report of the derived
-/// regimes: each currency the countries hold on 2000-01-01, in order of its first country.
+/// regimes: each currency the countries hold on 1 January of the origin `year`, in order of its
+/// first country.
 pub fn build(
     cache: &Path,
     codes: &[String],
     map: &BTreeMap<String, Vec<Period>>,
+    year: i64,
 ) -> Result<(Vec<(String, ArrayRef)>, String), String> {
+    let start = currencies::start(year);
     let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
     for code in codes {
         let currency = map
             .get(code)
-            .and_then(|p| currencies::in_use(p, currencies::START))
-            .ok_or_else(|| format!("pack country {code} holds no currency on 2000-01-01"))?;
+            .and_then(|p| currencies::in_use(p, &start))
+            .ok_or_else(|| format!("pack country {code} holds no currency on {start}"))?;
         if !members.contains_key(currency) {
             order.push(currency.to_owned());
         }
@@ -514,23 +531,23 @@ pub fn build(
     }
     let wdi = cache.join(WDI_GDP);
     let (_, code_of) = read_wdi_regions(&wdi)?;
-    let gdp_1999: BTreeMap<String, f64> = read_wdi(&wdi)?
+    let gdp: BTreeMap<String, f64> = read_wdi(&wdi)?
         .into_iter()
-        .filter_map(|(code, by_year)| Some((code, *by_year.get(&1999)?)))
+        .filter_map(|(code, by_year)| Some((code, *by_year.get(&(year - 1))?)))
         .collect();
     let path = cache.join(GEM);
     let per_usd = by_code(gem::read_monthly(&path, gem::EXCHANGE_RATE)?, &code_of);
     let cpi = by_code(gem::read_monthly(&path, gem::CPI)?, &code_of);
-    let data = monthly(&members, &per_usd, &cpi, &gdp_1999);
-    let derived = regimes(&data)?;
-    let (hlw, vintage) = read_hlw(&cache.join(HLW), Q4_1999)?;
-    let columns = columns(&order, &derived, &hlw, &vintage, &parse(CONFIG)?)?;
-    Ok((columns, report(&order, &derived)))
+    let data = monthly(&members, &per_usd, &cpi, &gdp, year);
+    let derived = regimes(&data, year)?;
+    let (hlw, vintage) = read_hlw(&cache.join(HLW), q4_before(year))?;
+    let columns = columns(&order, &derived, &hlw, &vintage, &parse(CONFIG)?, year)?;
+    Ok((columns, report(&order, &derived, year)))
 }
 
 /// One line per kind of regime: the pegs with their anchors, the freely falling, and the
 /// currencies wb-gem does not cover.
-fn report(order: &[String], derived: &BTreeMap<String, Derived>) -> String {
+fn report(order: &[String], derived: &BTreeMap<String, Derived>, year: i64) -> String {
     let (mut pegs, mut falling, mut uncovered, mut floats) = (vec![], vec![], vec![], 0);
     for c in order {
         let d = &derived[c];
@@ -542,12 +559,13 @@ fn report(order: &[String], derived: &BTreeMap<String, Derived>) -> String {
         }
     }
     format!(
-        "monetary: {} currencies, {floats} float\n  pegs ({}): {}\n  freely falling ({}): {}\n  no wb-gem 1999 rates, floated ({}): {}",
+        "monetary: {} currencies, {floats} float\n  pegs ({}): {}\n  freely falling ({}): {}\n  no wb-gem {} rates, floated ({}): {}",
         order.len(),
         pegs.len(),
         pegs.join(" "),
         falling.len(),
         falling.join(" "),
+        year - 1,
         uncovered.len(),
         uncovered.join(" "),
     )
@@ -556,6 +574,8 @@ fn report(order: &[String], derived: &BTreeMap<String, Derived>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ORIGIN: i64 = 2000;
     use arrow_array::Array;
 
     /// A series flat at `level` with the given month indices overwritten.
@@ -577,8 +597,8 @@ mod tests {
     fn monthly(per_usd: Vec<Option<f64>>, gdp: f64, inflation: Option<f64>) -> Monthly {
         Monthly {
             per_usd,
-            inflation_1999: inflation,
-            gdp_1999: gdp,
+            inflation,
+            gdp,
         }
     }
 
@@ -600,7 +620,7 @@ mod tests {
                 monthly(series(7.75, &[(5, 7.746)]), 1.6e11, Some(-0.04)),
             ),
         ]);
-        let r = regimes(&data).unwrap();
+        let r = regimes(&data, ORIGIN).unwrap();
         assert_eq!(r["USD"].regime, Regime::Float);
         assert_eq!(r["JPY"].regime, Regime::Float);
         assert_eq!(
@@ -623,7 +643,7 @@ mod tests {
             ("EUR".into(), monthly(eur, 6.5e12, Some(0.017))),
             ("DKK".into(), monthly(dkk, 1.7e11, Some(0.03))),
         ]);
-        let r = regimes(&data).unwrap();
+        let r = regimes(&data, ORIGIN).unwrap();
         assert_eq!(r["EUR"].regime, Regime::Float);
         assert_eq!(
             r["DKK"].regime,
@@ -644,7 +664,7 @@ mod tests {
             ("EUR".into(), monthly(eur, 6.5e12, Some(0.017))),
             ("XXX".into(), monthly(xxx, 2.0e10, Some(0.01))),
         ]);
-        let r = regimes(&data).unwrap();
+        let r = regimes(&data, ORIGIN).unwrap();
         assert_eq!(
             r["EUR"].regime,
             Regime::Float,
@@ -675,7 +695,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            regimes(&data).unwrap()["XXX"].regime,
+            regimes(&data, ORIGIN).unwrap()["XXX"].regime,
             Regime::Peg {
                 anchor: "USD".into()
             }
@@ -709,7 +729,7 @@ mod tests {
                 ),
             ),
         ]);
-        let r = regimes(&data).unwrap();
+        let r = regimes(&data, ORIGIN).unwrap();
         assert_eq!(r["CRW"].regime, Regime::Float);
         assert_eq!(r["NEW"].regime, Regime::Float);
     }
@@ -722,7 +742,7 @@ mod tests {
             ("USD".into(), monthly(series(1.0, &[]), 9.0e12, Some(0.027))),
             ("XXX".into(), monthly(xxx, 1.0e10, Some(0.02))),
         ]);
-        let d = &regimes(&data).unwrap()["XXX"];
+        let d = &regimes(&data, ORIGIN).unwrap()["XXX"];
         assert_eq!(
             d.regime,
             Regime::Peg {
@@ -745,7 +765,7 @@ mod tests {
                 monthly(drifting(250_000.0, 0.04), 1.8e11, Some(0.40)),
             ),
         ]);
-        let r = regimes(&data).unwrap();
+        let r = regimes(&data, ORIGIN).unwrap();
         assert_eq!(r["ECX"].regime, Regime::FreelyFalling);
         assert_eq!(r["ECX"].regime.irr_class(), 5);
         assert_eq!(
@@ -765,7 +785,7 @@ mod tests {
             ("USD".into(), monthly(series(1.0, &[]), 9.0e12, Some(0.027))),
             ("YYY".into(), monthly(series(4.0, &[]), 1.0e10, Some(0.02))),
         ]);
-        let r = regimes(&data).unwrap();
+        let r = regimes(&data, ORIGIN).unwrap();
         assert_eq!(r["XXX"].regime, Regime::Float);
         assert!(
             r["XXX"].why.contains("no twelve 1999 rates"),
@@ -782,8 +802,9 @@ mod tests {
 
     #[test]
     fn inputs_take_the_first_covered_member_and_sum_gdp() {
-        let full =
-            |x: f64| -> BTreeMap<(i32, u32), f64> { (0..MONTHS).map(|i| (month(i), x)).collect() };
+        let full = |x: f64| -> BTreeMap<(i32, u32), f64> {
+            (0..MONTHS).map(|i| (month(i, ORIGIN), x)).collect()
+        };
         let mut gap = full(7.0);
         gap.remove(&(1999, 6));
         let per_usd = BTreeMap::from([
@@ -804,19 +825,19 @@ mod tests {
             ("ZZZ".to_owned(), vec!["DDD".into()]),
         ]);
         let gdp = BTreeMap::from([("AAA".to_owned(), 2.0), ("CCC".to_owned(), 3.0)]);
-        let m = super::monthly(&members, &per_usd, &cpi, &gdp);
+        let m = super::monthly(&members, &per_usd, &cpi, &gdp, ORIGIN);
         assert_eq!(
             m["EUR"].per_usd,
             vec![Some(2.0); MONTHS],
             "AAA lacks June 1999"
         );
-        assert_eq!(m["EUR"].inflation_1999, Some(0.5));
-        assert_eq!(m["EUR"].gdp_1999, 5.0);
+        assert_eq!(m["EUR"].inflation, Some(0.5));
+        assert_eq!(m["EUR"].gdp, 5.0);
         assert_eq!(m["USD"].per_usd, vec![Some(1.0); MONTHS]);
-        assert_eq!(m["USD"].gdp_1999, 0.0);
+        assert_eq!(m["USD"].gdp, 0.0);
         assert_eq!(m["ZZZ"].per_usd, vec![None; MONTHS]);
         assert_eq!(
-            (month(1), month(12), month(24)),
+            (month(1, ORIGIN), month(12, ORIGIN), month(24, ORIGIN)),
             ((1998, 1), (1998, 12), (1999, 12))
         );
     }
@@ -829,8 +850,8 @@ mod tests {
 
     #[test]
     fn hlw_covers_three_banks_and_the_rest_take_the_mean() {
-        assert_eq!(HLW.start("CAD", "v").0, 0.033);
-        let (r, g, src) = HLW.start("JPY", "v");
+        assert_eq!(HLW.start("CAD", "v", ORIGIN).0, 0.033);
+        let (r, g, src) = HLW.start("JPY", "v", ORIGIN);
         assert_eq!(r, (0.030 + 0.033 + 0.021) / 3.0);
         assert_eq!(g, (0.032 + 0.029 + 0.020) / 3.0);
         assert!(src.starts_with("mean"));
@@ -857,15 +878,15 @@ mod tests {
             Curated::default().slopes().2,
             "Taylor (1993): no verified estimate"
         );
-        assert_eq!(Curated::default().pi_star().0, DEFAULT_PI_STAR);
+        assert_eq!(Curated::default().pi_star(ORIGIN).0, DEFAULT_PI_STAR);
     }
 
     #[test]
     fn the_config_parses_and_lists_currencies_in_use_at_the_start() {
-        let map = currencies::parse(currencies::CONFIG).unwrap();
+        let map = currencies::parse(currencies::CONFIG, ORIGIN).unwrap();
         let in_use: Vec<&str> = map
             .values()
-            .filter_map(|p| currencies::in_use(p, currencies::START))
+            .filter_map(|p| currencies::in_use(p, &currencies::start(ORIGIN)))
             .collect();
         for code in parse(CONFIG).unwrap().keys() {
             assert!(in_use.contains(&code.as_str()), "{code}");
@@ -886,7 +907,7 @@ estimate_source = "Dong (2008), Table 7""#,
         )
         .unwrap();
         let nzd = &ok["NZD"];
-        assert_eq!(nzd.pi_star().0, 0.015);
+        assert_eq!(nzd.pi_star(ORIGIN).0, 0.015);
         assert_eq!(nzd.estimate.as_ref().unwrap().2, Some(0.8));
         assert!(parse("[bank.NZD]\npi_star = 1.5\n").is_err());
         assert!(parse("[bank.NZD]\nphi_pi = 1.5\nphi_y = 0.5\n").is_err());
@@ -915,7 +936,7 @@ estimate_source = "Dong (2008), Table 7""#,
             ),
         ]);
         let codes = vec!["USD".to_string(), "HKD".to_string()];
-        let cols = columns(&codes, &regimes, &HLW, "v", &BTreeMap::new()).unwrap();
+        let cols = columns(&codes, &regimes, &HLW, "v", &BTreeMap::new(), ORIGIN).unwrap();
         assert_eq!(cols.len(), 13);
         assert!(cols.iter().all(|(_, c)| c.len() == 2));
         let anchor = cols[2].1.as_any().downcast_ref::<StringArray>().unwrap();
@@ -923,13 +944,13 @@ estimate_source = "Dong (2008), Table 7""#,
         assert_eq!(anchor.value(1), "USD");
         let more = vec!["USD".to_string(), "JPY".to_string()];
         assert!(
-            columns(&more, &regimes, &HLW, "v", &BTreeMap::new())
+            columns(&more, &regimes, &HLW, "v", &BTreeMap::new(), ORIGIN)
                 .unwrap_err()
                 .contains("JPY")
         );
         let stray = BTreeMap::from([("GBP".to_string(), Curated::default())]);
         assert!(
-            columns(&codes, &regimes, &HLW, "v", &stray)
+            columns(&codes, &regimes, &HLW, "v", &stray, ORIGIN)
                 .unwrap_err()
                 .contains("GBP")
         );

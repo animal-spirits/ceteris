@@ -1,6 +1,7 @@
-//! Headship rates by country, age band and sex of the 2000 population tables (RFC 0483 D6, ADR
-//! 0721): households by age and sex of the reference person from UN Demographic Yearbook table
-//! 50, of the census nearest 2000 within 1995 to 2005, over WPP population of that year; a
+//! Headship rates by country, age band and sex of the origin's population tables (RFC 0483 D6,
+//! ADR 0721): households by age and sex of the reference person from UN Demographic Yearbook
+//! table 50, of the census nearest the origin within five years of it (1995 to 2005 for 2000),
+//! over WPP population of that year; a
 //! country without one takes the population-weighted rates of the nearest group of WPP's
 //! location tree that has one. The reading of the table's age and size groups, the choice among
 //! a country's records and the fallback order are RFC 0497; a record with only both-sex rows
@@ -13,15 +14,17 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, UInt8Array, UInt32Array};
 use toml::{Table, Value};
 
+use crate::read::WINDOW;
 use crate::read::dyb::{Group, Row, Sex};
 use crate::read::wpp::{BANDS, BySexBand, PopulationYears};
-use crate::read::{WINDOW, YEAR};
 
 pub const TABLE: &str = "econ_headship.arrow";
 /// DYB names that differ from WPP's and the areas WPP has no rows for.
 pub const CONFIG: &str = include_str!("../../config/dyb_names.toml");
-/// The census years read: 1995 to 2005 (ADR 0721).
-pub const YEARS: std::ops::RangeInclusive<i64> = YEAR - WINDOW..=YEAR + WINDOW;
+/// The census years read for the origin `year`: 1995 to 2005 for 2000 (ADR 0721).
+pub fn years(year: i64) -> std::ops::RangeInclusive<i64> {
+    year - WINDOW..=year + WINDOW
+}
 /// Bands below 15 have no heads (ADR 0721).
 pub const FIRST_BAND: usize = 3;
 /// The age the model's open band starts at.
@@ -401,10 +404,10 @@ pub fn series(rows: &[Row]) -> Result<Read, String> {
 }
 
 /// The order records are preferred in: a census before an estimate before a sample survey,
-/// then the year nearest 2000 (the earlier on a tie), a final figure before a provisional one,
-/// a de facto count before a de jure one (WPP's population is de facto), the later source
-/// year.
-pub fn rank(s: &Series) -> (u8, i64, i64, u8, u8, Reverse<i64>, &str) {
+/// then the year nearest the origin `year` (the earlier on a tie), a final figure before a
+/// provisional one, a de facto count before a de jure one (WPP's population is de facto), the later
+/// source year.
+pub fn rank(s: &Series, year: i64) -> (u8, i64, i64, u8, u8, Reverse<i64>, &str) {
     let has = |text: &str, word: &str| text.to_ascii_lowercase().contains(word);
     let class = if has(&s.record, "census") {
         0
@@ -431,7 +434,7 @@ pub fn rank(s: &Series) -> (u8, i64, i64, u8, u8, Reverse<i64>, &str) {
     };
     (
         class,
-        (s.year - YEAR).abs(),
+        (s.year - year).abs(),
         s.year,
         reliability,
         presence,
@@ -583,8 +586,13 @@ pub struct Built {
 /// WPP's persons of that year. A record without rows by sex is split in the sex pattern of
 /// the nearest group above it in WPP's tree that holds a record by sex (RFC 0501); a record
 /// with only all-ages households takes that group's pattern scaled to them (RFC 0503). A name
-/// neither places nor skips is an error listing every such name.
-pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Built, String> {
+/// neither places nor skips is an error listing every such name. `year` is the origin.
+pub fn sources(
+    rows: &[Row],
+    names: &Names,
+    wpp: &PopulationYears,
+    year: i64,
+) -> Result<Built, String> {
     let wpp_names: BTreeMap<String, &String> =
         wpp.names.iter().map(|(n, c)| (normal(n), c)).collect();
     // every name is placed, whether or not its records give rates (D5)
@@ -630,7 +638,7 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
     };
     let mut later = Vec::new();
     for (code, list) in by_code {
-        let Some(chosen) = list.iter().min_by_key(|&s| (s.heads.kind(), rank(s))) else {
+        let Some(chosen) = list.iter().min_by_key(|&s| (s.heads.kind(), rank(s, year))) else {
             continue;
         };
         let persons = wpp
@@ -658,12 +666,17 @@ pub fn sources(rows: &[Row], names: &Names, wpp: &PopulationYears) -> Result<Bui
         }
     }
     if built.sources.is_empty() {
-        return Err("table 50 gives no country a usable record by sex in 1995 to 2005".into());
+        let span = years(year);
+        return Err(format!(
+            "table 50 gives no country a usable record by sex in {} to {}",
+            span.start(),
+            span.end()
+        ));
     }
     let by_sex: Vec<String> = built.sources.keys().cloned().collect();
     for (code, mut source, persons, heads) in later {
         let (level, donors) = group(&code, &by_sex, wpp);
-        let pattern = mean(&donors, &built, wpp);
+        let pattern = mean(&donors, &built, wpp, year);
         let (h, clamped) = match heads {
             Heads::AllAges(total) => {
                 source.scaled = Some(level);
@@ -709,9 +722,9 @@ pub struct CountryHeadship {
     pub level: u8,
 }
 
-/// The mean of `codes`' rates weighted by their WPP 2000 persons by sex and band, the plain mean
-/// where none has persons.
-fn mean(codes: &[&String], built: &Built, wpp: &PopulationYears) -> Rates {
+/// The mean of `codes`' rates weighted by their WPP persons of the origin `year` by sex and band,
+/// the plain mean where none has persons.
+fn mean(codes: &[&String], built: &Built, wpp: &PopulationYears, year: i64) -> Rates {
     let mut out = [[0.0; BANDS]; 2];
     for s in 0..2 {
         for a in 0..BANDS {
@@ -720,7 +733,7 @@ fn mean(codes: &[&String], built: &Built, wpp: &PopulationYears) -> Rates {
                 let h = built.sources[*code].h[s][a];
                 let n = wpp
                     .persons
-                    .get(&((*code).clone(), YEAR))
+                    .get(&((*code).clone(), year))
                     .map_or(0.0, |p| p[s][a]);
                 weighted += h * n;
                 people += n;
@@ -739,10 +752,16 @@ fn mean(codes: &[&String], built: &Built, wpp: &PopulationYears) -> Rates {
 /// One row per pack country, `parts[i]` the source economies whose WPP rows country `i` uses:
 /// the population-weighted rates of its parts with a record, else those of the nearest group
 /// above its most populous part in WPP's tree that holds a record, else of every record.
-pub fn rows(parts: &[Vec<String>], built: &Built, wpp: &PopulationYears) -> Vec<CountryHeadship> {
+/// `year` is the origin, whose WPP persons weigh the rates.
+pub fn rows(
+    parts: &[Vec<String>],
+    built: &Built,
+    wpp: &PopulationYears,
+    year: i64,
+) -> Vec<CountryHeadship> {
     let people = |code: &String| -> f64 {
         wpp.persons
-            .get(&(code.clone(), YEAR))
+            .get(&(code.clone(), year))
             .map_or(0.0, |p| p.iter().flatten().sum())
     };
     let every: Vec<String> = built.sources.keys().cloned().collect();
@@ -765,7 +784,7 @@ pub fn rows(parts: &[Vec<String>], built: &Built, wpp: &PopulationYears) -> Vec<
             };
             if let Some(main) = largest(&found) {
                 return CountryHeadship {
-                    h: mean(&found, built, wpp),
+                    h: mean(&found, built, wpp, year),
                     year: u32::try_from(built.sources[&main].year).unwrap_or(0),
                     level: 0,
                 };
@@ -773,7 +792,7 @@ pub fn rows(parts: &[Vec<String>], built: &Built, wpp: &PopulationYears) -> Vec<
             let main = largest(&own.iter().collect::<Vec<_>>()).unwrap_or_default();
             let (level, donors) = group(&main, &every, wpp);
             CountryHeadship {
-                h: mean(&donors, built, wpp),
+                h: mean(&donors, built, wpp, year),
                 year: 0,
                 level,
             }

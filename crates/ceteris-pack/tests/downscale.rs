@@ -9,11 +9,11 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use ceteris_pack::econ::build::{ADMIN0, WORLDPOP, read_geography};
+use ceteris_pack::econ::build::{ADMIN0, read_geography, worldpop};
 use ceteris_pack::econ::downscale::{
-    DoseMatch, Downscaled, GEM, Geography, KUMMU, LEVELS, Level, MANUFACTURING, MIN_WORKING_AGE,
-    Provinces, Proxies, allocate, coverage, eia_oil_gas, gridded_gdp, load_proxies, match_dose,
-    mineral_sites, point_sums, report,
+    DoseMatch, Downscaled, GEM, Geography, LEVELS, Level, MANUFACTURING, MIN_WORKING_AGE,
+    Provinces, Proxies, allocate, coverage, eia_oil_gas, gridded_gdp, kummu, load_proxies,
+    match_dose, mineral_sites, point_sums, report,
 };
 use ceteris_pack::econ::icio::{Basis, Economy, IncomeSource, IoBasis, impute_pack};
 use ceteris_pack::econ::people::{country_labour, national_population, scale_to_national};
@@ -25,6 +25,9 @@ use ceteris_pack::read::natural_earth::read_codes;
 use ceteris_pack::read::people::load_observed;
 use common::{Uniform, approx, cached, pack_table, strings};
 use h3o::Resolution;
+
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
 
 // Hand-made world: AAA has four provinces (the second below 1,000 working-age people), BBB three,
 // CCC one tiny one.
@@ -648,7 +651,7 @@ fn coal_share_is_coal_value_added_over_mining() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("2000_SML.csv");
     fs::write(&path, lines.join("\n") + "\n").unwrap();
-    let got = aggregate(&path, 2000).unwrap();
+    let got = aggregate(&path, ORIGIN).unwrap();
     for (k, code) in ["AAA", "BBB"].iter().enumerate() {
         let industry_va: Vec<f64> = (0..n)
             .map(|j| out[j] - (0..n).map(|i| z[i][j]).sum::<f64>())
@@ -661,13 +664,12 @@ fn coal_share_is_coal_value_added_over_mining() {
 
 // The 2000 pack and sources.
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 5] = [
     "1995-2000_SML.zip",
     "ne_10m_admin_1_states_provinces.zip",
     "spam2000v3.0.7_global_physical-area.geotiff.zip",
     "DOSE_V2.14.csv",
     "Complete_SEDS.csv",
-    WORLDPOP,
 ];
 
 struct Real {
@@ -689,7 +691,7 @@ fn real() -> Option<&'static Real> {
             );
             return None;
         }
-        if NAMES.iter().any(|n| cached(n).is_none()) {
+        if NAMES.iter().any(|n| cached(n).is_none()) || cached(&worldpop(ORIGIN)).is_none() {
             return None;
         }
         let pack = pack_table("provinces.arrow")?.parent()?.to_owned();
@@ -697,7 +699,7 @@ fn real() -> Option<&'static Real> {
         let admin0 = cached(ADMIN0)?;
         let cache = admin0.parent()?.to_owned();
         let (iso, _) = read_codes(&admin0).unwrap();
-        let obs = load_observed(&cache, &admin0).unwrap();
+        let obs = load_observed(&cache, &admin0, ORIGIN).unwrap();
         let codes = strings(&countries, "code");
         let pairs: Vec<(String, String)> = codes
             .iter()
@@ -708,7 +710,7 @@ fn real() -> Option<&'static Real> {
         let geo = read_geography(&pack).unwrap();
         let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len()).unwrap();
         let raw = province_population(
-            &mut geotiff::open(&cache.join(WORLDPOP)).unwrap(),
+            &mut geotiff::open(&cache.join(worldpop(ORIGIN))).unwrap(),
             &mut owner,
             BLOCK_ROWS,
         )
@@ -726,8 +728,8 @@ fn real() -> Option<&'static Real> {
             .collect();
         let world = impute_pack(
             &pairs,
-            &aggregate(&cache.join(NAMES[0]), 2000).unwrap(),
-            &load_wdi(&cache).unwrap(),
+            &aggregate(&cache.join(NAMES[0]), ORIGIN).unwrap(),
+            &load_wdi(&cache, ORIGIN).unwrap(),
             &obs,
             &iso,
             &worldpop,
@@ -747,6 +749,7 @@ fn real() -> Option<&'static Real> {
             &obs.population,
             &iso,
             gem,
+            ORIGIN,
         )
         .unwrap();
         let provinces = Provinces {
@@ -868,7 +871,7 @@ fn real_gem_places_oil_and_coal_where_they_are() {
 #[test]
 fn real_gridded_gdp_places_manufacturing_dose_leaves() {
     let Some(r) = real() else { return };
-    if cached(KUMMU).is_none() {
+    if cached(&kummu(ORIGIN)).is_none() {
         return;
     }
     let gdp = r.proxies.gdp.as_ref().expect("gridded GDP loaded");

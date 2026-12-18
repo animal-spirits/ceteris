@@ -16,8 +16,8 @@ use arrow_array::types::{Float64Type, UInt8Type, UInt32Type};
 use arrow_array::{ArrowPrimitiveType, RecordBatch};
 use arrow_ipc::reader::FileReader;
 use ceteris_pack::econ::build::{BACI, HS_KEY};
-use ceteris_pack::econ::build::{BuildReport, BuildStats, TABLES, WORLDPOP, build};
-use ceteris_pack::econ::downscale::{GEM, KUMMU, Level};
+use ceteris_pack::econ::build::{BuildReport, BuildStats, TABLES, build, worldpop};
+use ceteris_pack::econ::downscale::{GEM, Level, kummu};
 use ceteris_pack::econ::goods::hs_goods;
 use ceteris_pack::econ::icio::{ICIO, INSIDE};
 use ceteris_pack::read::baci::{read_hs_cpa, trade_by_good};
@@ -27,6 +27,9 @@ use ceteris_pack::sources;
 use common::{cached, pack_table, strings};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
+
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
 
 const N_GOODS: usize = 10;
 const GOLDEN_P2: &str = "tests/golden/p2-pack.txt";
@@ -77,10 +80,19 @@ fn inputs() -> Option<(PathBuf, PathBuf)> {
         return None;
     }
     let pack = pack_table("cells.arrow")?.parent()?.to_owned();
-    for name in [WORLDPOP, ICIO, GRAVITY, DTA, GEM[0], GEM[1], KUMMU] {
+    let (worldpop, kummu) = (worldpop(ORIGIN), kummu(ORIGIN));
+    for name in [
+        worldpop.as_str(),
+        ICIO,
+        GRAVITY,
+        DTA,
+        GEM[0],
+        GEM[1],
+        kummu.as_str(),
+    ] {
         cached(name)?;
     }
-    let cache = cached(WORLDPOP)?.parent()?.to_owned();
+    let cache = cached(&worldpop)?.parent()?.to_owned();
     Some((pack, cache))
 }
 
@@ -193,10 +205,11 @@ fn econ_build_is_reproducible() {
 fn missing_optional_source_falls_back() {
     let Some(f) = full() else { return };
     let full_levels = levels(f.out.path());
+    let kummu = kummu(ORIGIN);
     let cases: [(&str, &[Level]); 3] = [
         (GEM[0], &[Level::Gem, Level::Mining]),
         (GEM[1], &[Level::Gem, Level::Mining]),
-        (KUMMU, &[Level::Gdp]),
+        (&kummu, &[Level::Gdp]),
     ];
     for (missing, gone) in cases {
         let cache = cache_without(&f.cache, missing);
@@ -298,7 +311,7 @@ fn donor_tables_are_balanced_to_domestic_use() {
     assert_eq!((count("icio"), count("ras"), count("donor")), (82, 88, 72));
     let (iso, _) = read_codes(&f.cache.join("ne_10m_admin_0_countries.zip")).unwrap();
     let hs = read_hs_cpa(&f.cache.join(HS_KEY)).unwrap();
-    let trade = trade_by_good(&f.cache.join(BACI), &hs_goods(&hs), &iso, &code).unwrap();
+    let trade = trade_by_good(&f.cache.join(BACI), &hs_goods(&hs), &iso, &code, ORIGIN).unwrap();
     let a = values::<Float64Type>(&f.out.path().join("econ_io.arrow"), "a");
     let per_good = |name: &str| -> Vec<Vec<f64>> {
         (0..N_GOODS)

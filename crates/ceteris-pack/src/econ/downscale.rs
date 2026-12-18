@@ -34,18 +34,21 @@ use super::icio::{Basis, Economy};
 use crate::numeric::{pairwise_sum, py_sum};
 use crate::raster::geotiff;
 use crate::raster::population::{BLOCK_ROWS, CellOwner, province_population, spam_physical_area};
+use crate::read::WINDOW;
 use crate::read::downscale::{
     Asset, DOSE, Dose, SEDS, read_dose, read_gem_coal, read_gem_oil_gas, read_seds,
 };
 use crate::read::icio::N_GOODS;
 use crate::read::natural_earth::{province_names, us_states};
 use crate::read::wdi::Names;
-use crate::read::{WINDOW, YEAR};
 
 /// Provinces with fewer working-age people get no VA.
 pub const MIN_WORKING_AGE: f64 = 1000.0;
 pub const SPAM: &str = "spam2000v3.0.7_global_physical-area.geotiff.zip";
-pub const KUMMU: &str = "kummu_gdp_ppp_2000_5arcmin.tif";
+/// Kummu et al. gridded GDP of `year`, the band `scripts/convert_kummu.py` takes from the NetCDF.
+pub fn kummu(year: i64) -> String {
+    format!("kummu_gdp_ppp_{year}_5arcmin.tif")
+}
 pub use crate::read::natural_earth::ADMIN1;
 /// GEM coal mines and oil and gas fields.
 pub const GEM: [&str; 2] = [
@@ -745,14 +748,15 @@ pub fn cropland(spam: &Path, owner: &mut CellOwner) -> Result<Vec<f64>, String> 
     province_population(&mut spam_physical_area(spam)?, owner, BLOCK_ROWS)
 }
 
-/// Kummu et al. gridded GDP (PPP, constant 2011 international dollars) of 2000 per province.
+/// Kummu et al. gridded GDP (PPP, constant 2011 international dollars) of one year per province.
 pub fn gridded_gdp(path: &Path, owner: &mut CellOwner) -> Result<Vec<f64>, String> {
     province_population(&mut geotiff::open(path)?, owner, BLOCK_ROWS)
 }
 
-/// Every proxy from the fetch cache and the P1 tables; `national` is the 2000 population by ISO
-/// code (WDI), `gem` is (coal mines, oil and gas fields) or None. Gridded GDP is used when its
-/// file is in the cache (it is a manual, optional download).
+/// Every proxy from the fetch cache and the P1 tables at the origin `year`; `national` is that
+/// year's population by ISO code (WDI), `gem` is (coal mines, oil and gas fields) or None.
+/// Gridded GDP is used when its file is in the cache (it is a manual, optional download).
+#[allow(clippy::too_many_arguments)]
 pub fn load_proxies(
     cache: &Path,
     geo: &Geography,
@@ -761,10 +765,11 @@ pub fn load_proxies(
     national: &BTreeMap<String, f64>,
     iso: &Names,
     gem: Option<(PathBuf, PathBuf)>,
+    year: i64,
 ) -> Result<(Proxies, DoseMatch), String> {
     let n = geo.id.len();
     let crops = cropland(&cache.join(SPAM), owner)?;
-    let kummu = cache.join(KUMMU);
+    let kummu = cache.join(kummu(year));
     let gdp = if kummu.exists() {
         Some(gridded_gdp(&kummu, owner)?)
     } else {
@@ -772,11 +777,11 @@ pub fn load_proxies(
     };
     let oil = gem
         .as_ref()
-        .map(|(_, oil)| read_gem_oil_gas(oil))
+        .map(|(_, oil)| read_gem_oil_gas(oil, year))
         .transpose()?;
     let split = gdp.as_deref().unwrap_or(population);
     let (dose, dose_rest, matched) = match_dose(
-        &read_dose(&cache.join(DOSE), national, YEAR, WINDOW)?,
+        &read_dose(&cache.join(DOSE), national, year, WINDOW)?,
         &geo.id,
         &geo.country,
         &province_names(&cache.join(ADMIN1))?,
@@ -791,7 +796,7 @@ pub fn load_proxies(
         None => (None, None),
     };
     let eia = eia_oil_gas(
-        &read_seds(&cache.join(SEDS), YEAR)?,
+        &read_seds(&cache.join(SEDS), year)?,
         geo,
         &us_states(&cache.join(ADMIN1))?,
         owner,
@@ -799,7 +804,7 @@ pub fn load_proxies(
         oil.as_deref(),
     )?;
     let coal = match &gem {
-        Some((coal, _)) => Some(point_sums(&read_gem_coal(coal)?, owner, n)?),
+        Some((coal, _)) => Some(point_sums(&read_gem_coal(coal, year)?, owner, n)?),
         None => None,
     };
     let proxies = Proxies {

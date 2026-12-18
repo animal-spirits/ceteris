@@ -1,10 +1,13 @@
 //! The union entries and relabels of today's currency table (RFC 0472, ADR 0671).
 
-use ceteris_pack::econ::currencies::{CONFIG, START, parse};
+use ceteris_pack::econ::currencies::{CONFIG, parse, start};
 use ceteris_run::{CurrencyChange, CurrencyPeriod, ReplayError, currency_changes};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 fn table() -> (Vec<String>, Vec<Vec<CurrencyPeriod>>) {
-    let map = parse(CONFIG).expect("currencies.toml");
+    let map = parse(CONFIG, ORIGIN).expect("currencies.toml");
     let codes = map.keys().cloned().collect();
     let periods = map
         .values()
@@ -26,7 +29,7 @@ fn table() -> (Vec<String>, Vec<Vec<CurrencyPeriod>>) {
 #[test]
 fn currency_table_splits_entries_from_relabels() {
     let (codes, periods) = table();
-    let changes = currency_changes(&periods, START).expect("no refused row");
+    let changes = currency_changes(&periods, &start(ORIGIN)).expect("no refused row");
     let mut entries: Vec<(&str, &str, &str)> = changes
         .iter()
         .filter_map(|c| match c {
@@ -75,7 +78,7 @@ fn currency_table_splits_entries_from_relabels() {
         to: String::new(),
     });
     assert!(matches!(
-        currency_changes(&exit, START),
+        currency_changes(&exit, &start(ORIGIN)),
         Err(ReplayError::Currency { country, ref date, .. }) if country == grc && date == "2030-01-01"
     ));
 }

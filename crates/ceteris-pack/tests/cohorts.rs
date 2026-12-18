@@ -16,6 +16,9 @@ use ceteris_pack::read::wpp::{BANDS, BySexBand, POPULATION, read_population};
 use ceteris_pack::table;
 use common::{cached, pack_table, strings};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 #[test]
 fn apportion_keeps_the_total_and_breaks_ties_to_the_earlier_index() {
     assert_eq!(apportion(10, &[1.0, 1.0, 1.0]).unwrap(), vec![4, 3, 3]);
@@ -154,7 +157,7 @@ fn the_real_inputs_cover_every_pack_country() {
     {
         *persons.entry(c).or_default() += p;
     }
-    let wpp = read_population(&population).unwrap();
+    let wpp = read_population(&population, ORIGIN).unwrap();
     let got = cohorts::wpp_totals(&pairs, |c| parts(c, &iso), &INSIDE, &wpp, &persons).unwrap();
     assert_eq!(got.len(), pairs.len());
     for (territory, host) in INSIDE {
@@ -282,7 +285,7 @@ fn wpp_population_by_band_in_persons() {
     lines.extend(wpp_rows("AFG", 2000, (0..=100).step_by(5)));
     lines.extend(wpp_rows("AFG", 2001, (0..=100).step_by(5)));
     lines.extend(wpp_rows("", 2000, (0..=100).step_by(5)));
-    let got = read_population(&gz(dir.path(), POPULATION, &lines)).unwrap();
+    let got = read_population(&gz(dir.path(), POPULATION, &lines), ORIGIN).unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!(got["AFG"][0], [1_500.0; BANDS]);
     assert_eq!(got["AFG"][1], [2_250.0; BANDS]);
@@ -291,20 +294,20 @@ fn wpp_population_by_band_in_persons() {
         .into_iter()
         .chain(wpp_rows("AFG", 2000, (0..=95).step_by(5)))
         .collect::<Vec<_>>();
-    let err = read_population(&gz(dir.path(), POPULATION, &short)).unwrap_err();
+    let err = read_population(&gz(dir.path(), POPULATION, &short), ORIGIN).unwrap_err();
     assert!(err.contains("no age 100"), "{err}");
     let odd = [header.to_owned()]
         .into_iter()
         .chain(wpp_rows("AFG", 2000, [3].into_iter()))
         .collect::<Vec<_>>();
-    assert!(read_population(&gz(dir.path(), POPULATION, &odd)).is_err());
+    assert!(read_population(&gz(dir.path(), POPULATION, &odd), ORIGIN).is_err());
     for bad in ["nan", "-1.0", "inf"] {
         let mut rows = [header.to_owned()]
             .into_iter()
             .chain(wpp_rows("AFG", 2000, (0..=100).step_by(5)))
             .collect::<Vec<_>>();
         rows[4] = format!("1,4,,AFG,2000,15,15,1.5,{bad}");
-        let err = read_population(&gz(dir.path(), POPULATION, &rows)).unwrap_err();
+        let err = read_population(&gz(dir.path(), POPULATION, &rows), ORIGIN).unwrap_err();
         assert!(err.contains("AFG age 15"), "{bad}: {err}");
     }
 }

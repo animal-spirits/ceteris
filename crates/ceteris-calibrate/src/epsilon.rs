@@ -1936,7 +1936,7 @@ fn read_members(pack: &Path) -> Result<Option<(Vec<String>, Vec<f64>)>, String> 
 /// flows into and out of it are the sums over its members; its distance to a country is the
 /// members' mean weighted by GDP (members without a CEPII pair skipped; unweighted if the weights
 /// vanish). Row-major `n` squared, the rest of world's own pair NaN in distw and contig.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn row_data(
     codes: &[String],
     iso3: &[String],
@@ -1945,13 +1945,14 @@ fn row_data(
     cepii: &BTreeMap<(String, String), (f64, f64)>,
     members: &[String],
     gdp: &[f64],
+    year: i64,
 ) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>), String> {
     let n = codes.len();
     let r = n - 1;
     let mut ext: Vec<String> = codes[..r].to_vec();
     ext.extend(members.iter().cloned());
     let nc = ext.len();
-    let flows = baci_flows(cache, &ext, iso)?;
+    let flows = baci_flows(cache, &ext, iso, year)?;
     let n_g = flows.len() / (nc * nc);
     let at = |i: usize| i.min(r);
     let mut data_flows = vec![0.0; n * n * n_g];
@@ -2019,9 +2020,10 @@ pub struct PackData {
 }
 
 /// The model's country-pair distance (pop-weighted distw of the pack's provinces), the data's
-/// 2000 BACI flows, and the CEPII 2000 distw and contiguity of the pack's
-/// countries, from the pack in `pack` and the source files in `cache`.
+/// BACI flows and the CEPII distw and contiguity of the pack's countries at the pack's origin
+/// year, from the pack in `pack` and the source files in `cache`.
 pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
+    let year = ceteris_pack::manifest::year(pack)?;
     let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;
     let n = codes.len();
     let (iso, _) = read_codes(&cache.join(ADMIN0))?;
@@ -2029,7 +2031,7 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
         .iter()
         .map(|c| iso.get(c).cloned().unwrap_or_else(|| c.clone()))
         .collect();
-    let cepii: BTreeMap<(String, String), (f64, f64)> = read_distances(&cache.join(GRAVITY), 2000)?
+    let cepii: BTreeMap<(String, String), (f64, f64)> = read_distances(&cache.join(GRAVITY), year)?
         .into_iter()
         .map(|r| ((r.iso3_o, r.iso3_d), (r.distw, r.contig)))
         .collect();
@@ -2038,7 +2040,7 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
     let members = read_members(pack)?;
     let (data_flows, distw, contig) = match &members {
         None => {
-            let data_flows = baci_flows(cache, &codes, &iso)?;
+            let data_flows = baci_flows(cache, &codes, &iso, year)?;
             let (mut distw, mut contig) = (vec![f64::NAN; n * n], vec![f64::NAN; n * n]);
             for o in 0..n {
                 for d in (0..n).filter(|&d| d != o) {
@@ -2050,7 +2052,7 @@ pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
             (data_flows, distw, contig)
         }
         Some((member_codes, gdp)) => {
-            row_data(&codes, &iso3, &iso, cache, &cepii, member_codes, gdp)?
+            row_data(&codes, &iso3, &iso, cache, &cepii, member_codes, gdp, year)?
         }
     };
 

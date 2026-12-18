@@ -9,6 +9,9 @@ use ceteris_pack::econ::mortality;
 use ceteris_pack::read::wpp::{EDGES, LIFE_TABLE, read_life_tables};
 use common::cached;
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 const HEADER: &str = "SortOrder,LocID,Notes,ISO3_code,ISO2_code,SDMX_code,LocTypeID,LocTypeName,ParentID,Location,VarID,Variant,Time,MidPeriod,SexID,Sex,AgeGrp,AgeGrpStart,AgeGrpSpan,mx,qx,px,lx,dx,Lx,Sx,Tx,ex,ax";
 
 /// Rows of one location's table: ages 0, 1, 5, ..., 100 with lx falling by `step` per edge.
@@ -56,7 +59,7 @@ fn sample() -> Vec<String> {
 #[test]
 fn life_tables_of_2000_by_sex_skip_age_1_and_aggregates() {
     let dir = tempfile::tempdir().unwrap();
-    let got = read_life_tables(&write(dir.path(), &sample())).unwrap();
+    let got = read_life_tables(&write(dir.path(), &sample()), ORIGIN).unwrap();
     let world = got.world.unwrap();
     assert_eq!(got.countries.keys().collect::<Vec<_>>(), ["AFG"]);
     assert_eq!(world[0].l[0], 1.0);
@@ -73,19 +76,19 @@ fn a_missing_column_or_age_fails_the_read() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut gz, b"LocID,ISO3_code,Time,SexID,AgeGrpStart,lx\n").unwrap();
     fs::write(&path, gz.finish().unwrap()).unwrap();
-    let e = read_life_tables(&path).unwrap_err();
+    let e = read_life_tables(&path, ORIGIN).unwrap_err();
     assert!(e.ends_with("no column ex"), "{e}");
 
     let mut lines = sample();
     lines.retain(|l| !(l.starts_with("1,4,") && l.contains(",2000,2000.5,2,S,85,")));
-    let e = read_life_tables(&write(dir.path(), &lines)).unwrap_err();
+    let e = read_life_tables(&write(dir.path(), &lines), ORIGIN).unwrap_err();
     assert!(e.ends_with("AFG sex 1 has no age 85 in 2000"), "{e}");
 }
 
 #[test]
 fn the_standard_is_the_world_table_row_by_sex_and_age() {
     let dir = tempfile::tempdir().unwrap();
-    let got = read_life_tables(&write(dir.path(), &sample())).unwrap();
+    let got = read_life_tables(&write(dir.path(), &sample()), ORIGIN).unwrap();
     let standard = mortality::standard(&got).unwrap();
     let cols = mortality::columns(standard);
     let names: Vec<&str> = cols.iter().map(|(n, _)| n.as_str()).collect();
@@ -103,7 +106,7 @@ fn wpp_2000_has_a_world_table_and_every_country() {
     let Some(path) = cached(LIFE_TABLE) else {
         return;
     };
-    let got = read_life_tables(&path).unwrap();
+    let got = read_life_tables(&path, ORIGIN).unwrap();
     let standard = mortality::standard(&got).unwrap();
     // WPP 2024: World e0 in 2000 near 64 for men and 69 for women.
     assert!((60.0..68.0).contains(&standard[0].e[0]), "{standard:?}");

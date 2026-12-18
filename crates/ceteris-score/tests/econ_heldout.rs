@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use ceteris_pack::econ::build::{WORLDPOP, build};
-use ceteris_pack::econ::downscale::{GEM, KUMMU};
+use ceteris_pack::econ::build::{build, worldpop};
+use ceteris_pack::econ::downscale::{GEM, kummu};
 use ceteris_pack::econ::factors::wealth_proxy;
 use ceteris_pack::econ::icio::ICIO;
 use ceteris_pack::read::natural_earth::{ADMIN0, iso3_by_iso2};
@@ -34,7 +34,17 @@ fn econ_countries() -> Option<PathBuf> {
             return None;
         }
         let pack = pack_table("cells.arrow")?.parent()?.to_owned();
-        for name in [WORLDPOP, ICIO, GRAVITY, DTA, GEM[0], GEM[1], KUMMU] {
+        let year = ceteris_pack::manifest::config_year(&pack).ok()?;
+        let (worldpop, kummu) = (worldpop(year), kummu(year));
+        for name in [
+            worldpop.as_str(),
+            ICIO,
+            GRAVITY,
+            DTA,
+            GEM[0],
+            GEM[1],
+            kummu.as_str(),
+        ] {
             cached(name)?;
         }
         let out = tempfile::TempDir::new().unwrap();

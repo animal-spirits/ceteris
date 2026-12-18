@@ -12,6 +12,9 @@ use ceteris_pack::econ::fertility::{self, Fertility, MU_OFFSET};
 use ceteris_pack::read::wpp::{BANDS, Births, INDICATORS, Indicators, read_indicators};
 use common::cached;
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 const HEADER: &str = "SortOrder,LocID,Notes,ISO3_code,ISO2_code,SDMX_code,LocTypeID,LocTypeName,ParentID,Location,VarID,Variant,Time,TPopulation1Jan,Births,TFR,NRR,MAC,SRB";
 
 fn line(loc: i64, iso: &str, kind: &str, year: i64, tfr: &str, mac: &str) -> String {
@@ -45,7 +48,7 @@ fn sample() -> Vec<String> {
 #[test]
 fn indicators_of_2000_by_country_skip_other_years_and_aggregates() {
     let dir = tempfile::tempdir().unwrap();
-    let got = read_indicators(&write(dir.path(), HEADER, &sample())).unwrap();
+    let got = read_indicators(&write(dir.path(), HEADER, &sample()), ORIGIN).unwrap();
     assert_eq!(
         got.world,
         Some(Births {
@@ -67,19 +70,19 @@ fn indicators_of_2000_by_country_skip_other_years_and_aggregates() {
 fn a_missing_column_or_a_bad_or_repeated_row_fails_the_read() {
     let dir = tempfile::tempdir().unwrap();
     let short = HEADER.replace(",MAC", ",Mac");
-    let e = read_indicators(&write(dir.path(), &short, &sample())).unwrap_err();
+    let e = read_indicators(&write(dir.path(), &short, &sample()), ORIGIN).unwrap_err();
     assert!(e.ends_with("no column MAC"), "{e}");
 
     let mut twice = sample();
     twice.push(line(392, "JPN", "Country/Area", 2000, "1.4", "29.0"));
-    let e = read_indicators(&write(dir.path(), HEADER, &twice)).unwrap_err();
+    let e = read_indicators(&write(dir.path(), HEADER, &twice), ORIGIN).unwrap_err();
     assert!(e.ends_with("JPN repeated in 2000"), "{e}");
 
     for (tfr, mac) in [("", "29.0"), ("0", "29.0"), ("1.4", "-1"), ("1.4", "x")] {
         let mut bad = sample();
         bad.push(line(76, "BRA", "Country/Area", 2000, tfr, mac));
         assert!(
-            read_indicators(&write(dir.path(), HEADER, &bad)).is_err(),
+            read_indicators(&write(dir.path(), HEADER, &bad), ORIGIN).is_err(),
             "{tfr:?} {mac:?}"
         );
     }
@@ -90,7 +93,7 @@ fn wpp_2000_has_a_world_row_and_every_country() {
     let Some(path) = cached(INDICATORS) else {
         return;
     };
-    let got = read_indicators(&path).unwrap();
+    let got = read_indicators(&path, ORIGIN).unwrap();
     // WPP 2024: World TFR in 2000 near 2.7, mean age at childbearing near 28.
     let world = got.world.unwrap();
     assert!((2.3..3.2).contains(&world.tfr), "{world:?}");

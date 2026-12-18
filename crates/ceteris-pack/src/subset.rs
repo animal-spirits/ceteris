@@ -1077,7 +1077,11 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     let subset_currencies = currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?;
     tables.push((
         crate::econ::monetary::TABLE,
-        monetary(&t(crate::econ::monetary::TABLE)?, &subset_currencies)?,
+        monetary(
+            &t(crate::econ::monetary::TABLE)?,
+            &subset_currencies,
+            crate::manifest::year(pack)?,
+        )?,
     ));
     tables.push((crate::econ::currencies::TABLE, subset_currencies));
 
@@ -1323,10 +1327,10 @@ fn currencies(input: &Table, config: &Config, kept: &[&str]) -> Result<Table, St
 }
 
 /// `econ_monetary` of the subset (ADR 0682): the rows of the currencies the subset's countries
-/// hold on 2000-01-01 in the input's order, the rest of world's last, which floats on Taylor
-/// (1993) with pi* 2% from the start the input gives a bank HLW do not cover (ADRs 0678 to
-/// 0680). A kept currency pegged to one the subset drops is refused.
-fn monetary(input: &Table, currencies: &Table) -> Result<Table, String> {
+/// hold on 1 January of the origin `year` in the input's order, the rest of world's last, which
+/// floats on Taylor (1993) with pi* 2% from the start the input gives a bank HLW do not cover (ADRs
+/// 0678 to 0680). A kept currency pegged to one the subset drops is refused.
+fn monetary(input: &Table, currencies: &Table, year: i64) -> Result<Table, String> {
     use crate::econ::monetary::{Curated, Regime};
     let name = "econ_monetary";
     let (country, currency) = (
@@ -1340,7 +1344,8 @@ fn monetary(input: &Table, currencies: &Table) -> Result<Table, String> {
         }
     };
     let (from, to) = (date("from")?, date("to")?);
-    let start = crate::econ::currencies::START;
+    let start = crate::econ::currencies::start(year);
+    let start = start.as_str();
     let mut held: Vec<&str> = Vec::new();
     for r in 0..country.len() {
         let in_use = from[r].as_deref().is_none_or(|f| f <= start)
@@ -1383,7 +1388,7 @@ fn monetary(input: &Table, currencies: &Table) -> Result<Table, String> {
         }
     };
     let text = |c: &str| -> Result<String, String> { Ok(input.strings(c)?[uncovered].clone()) };
-    let (pi_star, pi_src) = Curated::default().pi_star();
+    let (pi_star, pi_src) = Curated::default().pi_star(year);
     let (a_pi, a_y, slope_src) = Curated::default().slopes();
     let s = |v: &str| Col::S(vec![Some(v.to_owned())]);
     out.append(&one_row(

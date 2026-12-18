@@ -1,4 +1,4 @@
-//! OECD Analytical AMNE, 2026 edition (ICIO 2025 grid): value added of 2000 by host, industry
+//! OECD Analytical AMNE, 2026 edition (ICIO 2025 grid): value added of one year by host, industry
 //! and ownership, and gross output by host, industry and parent, summed onto the goods with a
 //! foreign-owned share (ADR 0309).
 
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use csv::StringRecord;
 
 use super::icio::N_GOODS;
-use super::{Csv, YEAR, cell, err, float};
+use super::{Csv, cell, err, float};
 use crate::econ::goods::good_of_division;
 
 /// Value added by ownership and gross output by parent.
@@ -56,17 +56,18 @@ fn value(text: &str, origin: &str) -> Result<f64, String> {
     }
 }
 
-/// The 2000 GVA of `VA` by host, ownership (`D`, `F`) and good.
-pub fn read_owned(path: &Path) -> Result<Owned, String> {
+/// The GVA of `VA` in `at_year` by host, ownership (`D`, `F`) and good.
+pub fn read_owned(path: &Path, at_year: i64) -> Result<Owned, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut csv = Csv::new(BufReader::new(file), path)?;
     let [year, cou, own, isic, gva] = ["year", "cou", "own", "isic", "GVA"].map(|c| csv.col(c));
     let (year, cou, own, isic, gva) = (year?, cou?, own?, isic?, gva?);
     let origin = path.display().to_string();
+    let at_year = at_year.to_string();
     let mut out = Owned::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
-        if cell(&row, year) != YEAR.to_string() {
+        if cell(&row, year) != at_year {
             continue;
         }
         let foreign = match cell(&row, own) {
@@ -89,9 +90,9 @@ pub fn read_owned(path: &Path) -> Result<Owned, String> {
     Ok(out)
 }
 
-/// Gross output of 2000 in [`GOODS`] (mining once) owned abroad, by host and parent economy;
-/// a host's own column left out. Missing, empty and zero cells contribute nothing.
-pub fn read_parents(path: &Path) -> Result<Parents, String> {
+/// Gross output of `at_year` in [`GOODS`] (mining once) owned abroad, by host and parent
+/// economy; a host's own column left out. Missing, empty and zero cells contribute nothing.
+pub fn read_parents(path: &Path, at_year: i64) -> Result<Parents, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut csv = Csv::new(BufReader::new(file), path)?;
     let [year, cou, isic] = ["year", "cou", "isic"].map(|c| csv.col(c));
@@ -104,10 +105,11 @@ pub fn read_parents(path: &Path) -> Result<Parents, String> {
         .map(|(i, name)| (i, Arc::from(name.as_str())))
         .collect();
     let origin = path.display().to_string();
+    let at_year = at_year.to_string();
     let mut out = Parents::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
-        if cell(&row, year) != YEAR.to_string() || goods_of(cell(&row, isic)).is_empty() {
+        if cell(&row, year) != at_year || goods_of(cell(&row, isic)).is_empty() {
             continue;
         }
         let host = cell(&row, cou);
@@ -130,6 +132,8 @@ pub fn read_parents(path: &Path) -> Result<Parents, String> {
 mod tests {
     use super::*;
 
+    const ORIGIN: i64 = 2000;
+
     #[test]
     fn parents_share_labels_and_skip_cells_without_output() {
         let dir = tempfile::tempdir().unwrap();
@@ -144,7 +148,7 @@ mod tests {
         )
         .unwrap();
 
-        let parents = read_parents(&path).unwrap();
+        let parents = read_parents(&path, ORIGIN).unwrap();
         assert!(parents["MEX"].is_empty());
         assert_eq!(parents["USA"].len(), 1);
         assert_eq!(parents["CAN"].len(), 1);

@@ -10,7 +10,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{ByYear, WINDOW, YEAR, err, nearest_year, with_member};
+use super::{ByYear, WINDOW, err, nearest_year, with_member};
 
 const UNIT: &str = "MTOE";
 /// The EIA's codes of the world total: `WORL` in the bulk files, `WLD` in older ones.
@@ -96,9 +96,9 @@ pub fn world_production(path: &Path) -> Result<BTreeMap<Fuel, ByYear>, String> {
     )
 }
 
-/// Nearest-year (within the window of 2000) MTOE by country (ISO 3166 alpha-3 or the EIA code of
-/// a historical entity) and series.
-pub fn read_intl(path: &Path) -> Result<BTreeMap<(String, Fuel, Flow), f64>, String> {
+/// Nearest-year (within the window of `year`) MTOE by country (ISO 3166 alpha-3 or the EIA code
+/// of a historical entity) and series.
+pub fn read_intl(path: &Path, year: i64) -> Result<BTreeMap<(String, Fuel, Flow), f64>, String> {
     with_member(
         path,
         |n| n.ends_with("INTL.txt"),
@@ -126,7 +126,7 @@ pub fn read_intl(path: &Path) -> Result<BTreeMap<(String, Fuel, Flow), f64>, Str
                     continue;
                 }
                 let values = points(&row);
-                if let Some(v) = nearest_year(&values, YEAR, WINDOW) {
+                if let Some(v) = nearest_year(&values, year, WINDOW) {
                     out.insert((country.to_owned(), key.0, key.1), v);
                 }
             }

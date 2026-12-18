@@ -119,6 +119,45 @@ pub fn manifest(
     assemble(toml_json(config)?, sources, tables, lineage, stats)
 }
 
+/// The field `key` of a JSON object.
+fn field<'a>(object: &'a Json, key: &str) -> Option<&'a Json> {
+    match object {
+        Json::Fields(f) => f.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+/// The integer `year` of a JSON object: a manifest's own or its configuration's.
+fn year_of(object: &Json) -> Option<i64> {
+    match field(object, "year") {
+        Some(Json::Int(y)) => Some(*y),
+        _ => None,
+    }
+}
+
+/// The `manifest.json` of `pack` and its path.
+fn read_manifest(pack: &Path) -> Result<(Json, std::path::PathBuf), String> {
+    let path = pack.join("manifest.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let m = crate::json::parse_ordered(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((m, path))
+}
+
+/// The origin year of the pack at `pack` (RFC 0518, ADR 0811): `config.year` of its
+/// `manifest.json`, the `year` of the `pack.toml` it was built from.
+pub fn config_year(pack: &Path) -> Result<i64, String> {
+    let (m, path) = read_manifest(pack)?;
+    let config = field(&m, "config").ok_or_else(|| format!("{}: no config", path.display()))?;
+    year_of(config).ok_or_else(|| format!("{}: config: no year", path.display()))
+}
+
+/// The origin year a pack's `manifest.json` records at its top level, which every pack carries:
+/// a full pack's equals its `config.year`, and a subset keeps its input's (RFC 0518).
+pub fn year(pack: &Path) -> Result<i64, String> {
+    let (m, path) = read_manifest(pack)?;
+    year_of(&m).ok_or_else(|| format!("{}: no year", path.display()))
+}
+
 /// The sources the econ tables derive from: every fetched file's and the currency table's.
 pub fn econ_sources(entries: &[Entry]) -> BTreeSet<String> {
     let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
@@ -153,7 +192,7 @@ impl EconRefresh {
             )));
         }
         let config = field("config").ok_or_else(|| fail("no config"))?.clone();
-        if !matches!(&config, Json::Fields(f) if f.iter().any(|(k, _)| k == "year")) {
+        if year_of(&config).is_none() {
             return Err(fail("config: no year"));
         }
         let Some(Json::Fields(tables)) = field("tables") else {
@@ -286,11 +325,9 @@ fn assemble(
     lineage: &BTreeMap<String, Vec<String>>,
     stats: Json,
 ) -> Result<Json, String> {
-    let year = match &config {
-        Json::Fields(f) => f.iter().find(|(k, _)| k == "year").map(|(_, v)| v.clone()),
-        _ => None,
-    }
-    .ok_or("pack.toml: no year")?;
+    let year = field(&config, "year")
+        .cloned()
+        .ok_or("pack.toml: no year")?;
     let format: i64 = PACK_FORMAT.parse().map_err(|_| "pack format")?;
     let sources = sources
         .iter()

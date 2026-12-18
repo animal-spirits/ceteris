@@ -23,6 +23,9 @@ use ceteris_pack::read::wdi::Names;
 use common::{approx, cached, pack_table, strings};
 use h3o::{CellIndex, LatLng, Resolution};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| (*x).to_owned()).collect()
 }
@@ -489,7 +492,7 @@ fn data() -> Option<&'static Data> {
             pack_table("provinces.arrow")?,
         );
         let admin0 = cached("ne_10m_admin_0_countries.zip").unwrap();
-        let obs = load_observed(admin0.parent().unwrap(), &admin0).unwrap();
+        let obs = load_observed(admin0.parent().unwrap(), &admin0, ORIGIN).unwrap();
         let (iso, _) = read_codes(&admin0).unwrap();
         let pairs: Vec<(String, String)> = strings(&countries, "code")
             .into_iter()

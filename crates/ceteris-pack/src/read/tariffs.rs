@@ -1,5 +1,5 @@
-//! Trade agreements in force in 2000: the CEPII gravity RTA flags and the World Bank Deep Trade
-//! Agreements pair list.
+//! Trade agreements in force at the pack's origin: the CEPII gravity RTA flags and the World Bank
+//! Deep Trade Agreements pair list.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -7,7 +7,7 @@ use std::path::Path;
 use csv::StringRecord;
 
 use super::xlsx::{self, Cell};
-use super::{Csv, YEAR, cell, float, int, with_member};
+use super::{Csv, cell, float, int, with_member};
 
 /// CEPII gravity package.
 pub const GRAVITY: &str = "Gravity_csv_V202211.zip";
@@ -18,8 +18,6 @@ pub const DTA: &str = "DTA 1.0 - Horizontal Content (v2).xlsx";
 pub const CEPII_FREE: [i64; 4] = [1, 2, 4, 5];
 /// DTA agreement types that remove tariffs on goods.
 pub const DTA_FREE: [&str; 4] = ["CU", "CU & EIA", "FTA", "FTA & EIA"];
-/// 1 January 2000 as an Excel serial date (the DTA workbook's dates).
-pub const NEW_YEAR_SERIAL: f64 = 36526.0;
 
 /// Pairs of source codes.
 pub type Pairs = BTreeSet<(String, String)>;
@@ -30,18 +28,20 @@ const NULLS: [&str; 17] = [
     "N/A", "NA", "NULL", "NaN", "n/a", "nan", "null",
 ];
 
-/// Source code pairs with a goods FTA or customs union flagged in force in both 1999 and 2000.
-pub fn read_cepii(path: &Path) -> Result<Pairs, String> {
+/// Source code pairs with a goods FTA or customs union flagged in force in both the year before
+/// `year` and `year`.
+pub fn read_cepii(path: &Path, year: i64) -> Result<Pairs, String> {
     let origin = path.display().to_string();
+    let (last, this) = ((year - 1).to_string(), year.to_string());
     let (mut before, mut now) = (Pairs::new(), Pairs::new());
     with_member(
         path,
         |n| n.starts_with("Gravity_V"),
         |member| {
             let mut csv = Csv::new(member, path)?;
-            let [year, o, d, fta, rta] =
+            let [at, o, d, fta, rta] =
                 ["year", "iso3_o", "iso3_d", "fta_wto", "rta_type"].map(|c| csv.col(c));
-            let (year, o, d, fta, rta) = (year?, o?, d?, fta?, rta?);
+            let (at, o, d, fta, rta) = (at?, o?, d?, fta?, rta?);
             let number = |text: &str| -> Result<Option<f64>, String> {
                 if NULLS.contains(&text) {
                     Ok(None)
@@ -51,10 +51,10 @@ pub fn read_cepii(path: &Path) -> Result<Pairs, String> {
             };
             let mut row = StringRecord::new();
             while csv.next(&mut row)? {
-                let y = cell(&row, year);
-                let set = if y == "1999" {
+                let y = cell(&row, at);
+                let set = if y == last {
                     &mut before
-                } else if y == "2000" {
+                } else if y == this {
                     &mut now
                 } else {
                     continue;
@@ -122,13 +122,16 @@ pub fn read_distances(path: &Path, year: i64) -> Result<Vec<Distance>, String> {
     Ok(out)
 }
 
-/// Source code pairs in a goods FTA or customs union in force on 1 January 2000 (World Bank DTA
-/// pair list).
+/// Source code pairs in a goods FTA or customs union in force on 1 January of `year` (World Bank
+/// DTA pair list).
 ///
-/// A pair listed for 2000 is in force on 1 January when it is also listed for an earlier year,
-/// or when its agreement entered into force on 1 January 2000.
-pub fn read_dta(path: &Path) -> Result<Pairs, String> {
+/// A pair listed for `year` is in force on 1 January when it is also listed for an earlier year,
+/// or when its agreement entered into force on 1 January of `year`.
+pub fn read_dta(path: &Path, year: i64) -> Result<Pairs, String> {
     let origin = path.display().to_string();
+    // the DTA workbook gives dates as Excel serials
+    let new_year = xlsx::serial(year, 1, 1);
+    let year = year as f64;
     let mut entry: BTreeMap<i64, f64> = BTreeMap::new();
     for r in xlsx::sheet(path, "Agreements")? {
         if let (Some(Cell::Number(id)), Some(Cell::Number(date))) =
@@ -140,14 +143,14 @@ pub fn read_dta(path: &Path) -> Result<Pairs, String> {
     let mut first: BTreeMap<(String, String, i64), f64> = BTreeMap::new();
     let mut listed = BTreeSet::new();
     for r in xlsx::sheet(path, "Bilateral Information")? {
-        let Some(Cell::Number(year)) = r.get("year") else {
+        let Some(Cell::Number(listed_in)) = r.get("year") else {
             continue;
         };
         let free = r
             .get("type")
             .and_then(Cell::text)
             .is_some_and(|t| DTA_FREE.contains(&t));
-        if !free || *year > YEAR as f64 {
+        if !free || *listed_in > year {
             continue;
         }
         let text = |name: &str| {
@@ -162,14 +165,14 @@ pub fn read_dta(path: &Path) -> Result<Pairs, String> {
         };
         let key = (text("iso1")?, text("iso2")?, wbid);
         let f = first.entry(key.clone()).or_insert(f64::INFINITY);
-        *f = f.min(*year);
-        if *year == YEAR as f64 {
+        *f = f.min(*listed_in);
+        if *listed_in == year {
             listed.insert(key);
         }
     }
     Ok(listed
         .into_iter()
-        .filter(|key| first[key] < YEAR as f64 || entry.get(&key.2) == Some(&NEW_YEAR_SERIAL))
+        .filter(|key| first[key] < year || entry.get(&key.2) == Some(&new_year))
         .map(|(a, b, _)| (a, b))
         .collect())
 }

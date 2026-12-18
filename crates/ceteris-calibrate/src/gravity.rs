@@ -40,7 +40,6 @@ pub use crate::yotov::{GRAVITY_TERMS, Published, YOTOV, YOTOV_PUBLISHED, YOTOV_Y
 pub const BACI: &str = "BACI_HS92_V202601.zip";
 const ICIO: &str = "1995-2000_SML.zip";
 const HS_KEY: &str = "OECD-Bilateral-Trade-in-Goods-End-use-Conversion-Key.xlsx";
-const YEAR: i64 = 2000;
 /// The P04 estimation reads its sources through the P2 goods' keys (`aggregate`, the HS key).
 pub const N_TRADED: usize = ceteris_trade::goods::p2::TRADED;
 
@@ -86,11 +85,16 @@ pub(crate) fn pack_index(codes: &[String], iso: &IsoCodes) -> BTreeMap<String, u
     index
 }
 
-/// 2000 BACI trade by (exporter, importer, traded good) of the pack countries, USD, as
+/// BACI trade of `year` by (exporter, importer, traded good) of the pack countries, USD, as
 /// `flows[(o * C + d) * N_TRADED + g]`; HS lines assigned to goods by the OECD HS to CPA key,
 /// which puts each line wholly in one good. Key lines that are not numbers (the EU aggregates)
 /// match no BACI line.
-pub fn baci_flows(cache: &Path, codes: &[String], iso: &IsoCodes) -> Result<Vec<f64>, String> {
+pub fn baci_flows(
+    cache: &Path,
+    codes: &[String],
+    iso: &IsoCodes,
+    year: i64,
+) -> Result<Vec<f64>, String> {
     let hs_cpa = read_hs_cpa(&cache.join(HS_KEY))?;
     let good_of: BTreeMap<i64, usize> = hs_goods(&hs_cpa)
         .into_iter()
@@ -108,7 +112,7 @@ pub fn baci_flows(cache: &Path, codes: &[String], iso: &IsoCodes) -> Result<Vec<
     // Sums run per batch and are then added, as a bincount per batch would.
     let mut batch = vec![0.0; nc * nc * N_TRADED];
     let (mut touched, mut seen) = (Vec::new(), vec![false; nc * nc]);
-    for_each_flow(&baci, |row| {
+    for_each_flow(&baci, year, |row| {
         let Some(f) = row else {
             for &cell in &touched {
                 for g in 0..N_TRADED {
@@ -257,7 +261,7 @@ pub fn with_good_tariffs(s: &Sample, rate: &[f64], nc: usize) -> Sample {
     out
 }
 
-/// Domestic flows by (pack country, traded good), USD: 2000 ICIO output less exports, for the
+/// Domestic flows by (pack country, traded good), USD: ICIO output of `year` less exports, for the
 /// countries that are ICIO economies (`va_basis` icio); NaN elsewhere and where exports exceed
 /// output.
 pub fn icio_domestic(
@@ -265,10 +269,11 @@ pub fn icio_domestic(
     codes: &[String],
     iso: &IsoCodes,
     va_basis: &[String],
+    year: i64,
 ) -> Result<Vec<[f64; N_TRADED]>, String> {
     let icio = cache.join(ICIO);
-    let output = aggregate(&icio, YEAR)?;
-    let sold = exports(&icio, YEAR)?;
+    let output = aggregate(&icio, year)?;
+    let sold = exports(&icio, year)?;
     codes
         .iter()
         .zip(va_basis)
@@ -885,12 +890,14 @@ pub fn samples(pack: &Path, cache: &Path) -> Result<(Sample, Sample, Notes), Str
     let codes = read("countries.arrow")?.strings("code")?;
     let (iso, _) = read_codes(&cache.join(ADMIN0))?;
     let nc = codes.len();
-    let flows = baci_flows(cache, &codes, &iso)?;
+    let year = ceteris_pack::manifest::year(pack)?;
+    let flows = baci_flows(cache, &codes, &iso, year)?;
     let domestic = icio_domestic(
         cache,
         &codes,
         &iso,
         &read("econ_countries.arrow")?.strings("va_basis")?,
+        year,
     )?;
     let t = read("econ_tariffs.arrow")?;
     let mut rate = vec![0.0; nc * nc * 2];

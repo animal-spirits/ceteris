@@ -15,6 +15,9 @@ use ceteris_pack::read::wdi::{read_wdi, read_wdi_regions};
 use ceteris_pack::read::xlsx::{self, Cell};
 use common::{approx, cached, write_xlsx, write_zip};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 #[test]
 fn read_ilostat_keeps_both_sexes_and_the_asked_age_class_as_fractions() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,13 +83,13 @@ fn read_wic_groups_working_ages_into_three_levels() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wic.csv");
     fs::write(&path, rows.join("\n") + "\n").unwrap();
-    let shares = read_wic(&path, &[(4, "AFG".to_owned())].into()).unwrap()["AFG"];
+    let shares = read_wic(&path, &[(4, "AFG".to_owned())].into(), ORIGIN).unwrap()["AFG"];
     // Ages 15 and 60 only, both sexes: 2 sexes x 2 ages x (1+2+3, 4+5, 6).
     for (got, want) in shares.iter().zip([6.0 / 21.0, 9.0 / 21.0, 6.0 / 21.0]) {
         assert!(approx(*got, want, 1e-12));
     }
     assert!(
-        read_wic(&path, &[(5, "XXX".to_owned())].into())
+        read_wic(&path, &[(5, "XXX".to_owned())].into(), ORIGIN)
             .unwrap()
             .is_empty()
     );
@@ -104,7 +107,7 @@ fn read_barro_lee_uses_the_total_population_of_2000() {
          1,\"Romania\",2000,\"F\",15,64,0,0,0,100,0,0,0,9,5,3,1,\"ROM\",\"Europe\",1\n",
     )
     .unwrap();
-    let got = read_barro_lee(&path).unwrap()["ROU"];
+    let got = read_barro_lee(&path, ORIGIN).unwrap()["ROU"];
     for (g, w) in got.iter().zip([0.4, 0.5, 0.1]) {
         assert!(approx(*g, w, 1e-12));
     }
@@ -167,7 +170,7 @@ fn read_wpp_keeps_the_medium_variant_of_2000_in_persons() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut gz, text.as_bytes()).unwrap();
     fs::write(&path, gz.finish().unwrap()).unwrap();
-    let got = read_wpp(&path).unwrap();
+    let got = read_wpp(&path, ORIGIN).unwrap();
     assert_eq!(got.len(), 1);
     assert!(approx(got["ESH"], 271_943.0, 1e-12));
 }
@@ -183,14 +186,14 @@ fn wpp_limits_records_before_filtering_rows() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut gz, text.as_bytes()).unwrap();
     fs::write(&path, gz.finish().unwrap()).unwrap();
-    let error = read_wpp(&path).unwrap_err();
+    let error = read_wpp(&path, ORIGIN).unwrap_err();
     assert!(error.contains("CSV record exceeds"), "{error}");
 }
 
 #[test]
 fn wpp_has_western_sahara_which_wdi_lacks() {
     let Some(path) = cached(WPP) else { return };
-    let got = read_wpp(&path).unwrap();
+    let got = read_wpp(&path, ORIGIN).unwrap();
     assert!(approx(got["ESH"], 271_943.0, 1e-9));
     assert_eq!(got.len(), 237);
 }
@@ -367,7 +370,7 @@ fn wic_and_barro_lee_agree_on_education() {
         return;
     }
     let admin0 = cached("ne_10m_admin_0_countries.zip").unwrap();
-    let obs = load_observed(admin0.parent().unwrap(), &admin0).unwrap();
+    let obs = load_observed(admin0.parent().unwrap(), &admin0, ORIGIN).unwrap();
     let both: Vec<&String> = obs
         .edu_wic
         .keys()

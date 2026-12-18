@@ -29,9 +29,8 @@ use std::path::Path;
 use csv::StringRecord;
 use zip::ZipArchive;
 
-/// The reference year of the econ pack.
-pub const YEAR: i64 = 2000;
-/// A value from another year is used when it lies within this many years of `YEAR`.
+/// A value from another year is used when it lies within this many years of the pack's origin
+/// year.
 pub const WINDOW: i64 = 5;
 
 /// Values by year.
@@ -46,11 +45,11 @@ pub fn nearest_year(series: &ByYear, year: i64, window: i64) -> Option<f64> {
         .map(|(_, v)| *v)
 }
 
-/// The nearest-year value of every series that has one.
-pub fn nearest(series: &BTreeMap<String, ByYear>) -> BTreeMap<String, f64> {
+/// The value of every series that has one, of the year nearest `year` within `WINDOW`.
+pub fn nearest(series: &BTreeMap<String, ByYear>, year: i64) -> BTreeMap<String, f64> {
     series
         .iter()
-        .filter_map(|(k, v)| Some((k.clone(), nearest_year(v, YEAR, WINDOW)?)))
+        .filter_map(|(k, v)| Some((k.clone(), nearest_year(v, year, WINDOW)?)))
         .collect()
 }
 

@@ -6,11 +6,14 @@ mod common;
 use std::path::Path;
 
 use ceteris_pack::econ::shocks::{
-    self, CHECK, CROPS, DS140, FROM_1961, FROM_EIA, INTL, LAST, gouel_legrand_cv,
+    self, CHECK, CROPS, DS140, FROM_1961, FROM_EIA, INTL, gouel_legrand_cv,
 };
 use ceteris_pack::read::eia::{Fuel, world_production};
 use ceteris_pack::read::{ds140, faostat};
 use common::{V, approx, write_rows, write_zip};
+
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
 
 /// `a (1 + 0.02 t) exp(d)` for t = 0.. from `first` to `last`, `d` alternating in sign: a line
 /// in levels with deviations of size `d` in logs.
@@ -225,7 +228,7 @@ fn shocks_measure_each_stored_good_from_its_source() {
     let (d0, d1, d2, d5) = (0.021, 0.01, 0.03, 0.02);
     crops(cache, d0);
     // Oil and gas with the same deviations: their sum keeps them.
-    let eia = |a, d| series(a, d, FROM_EIA, LAST);
+    let eia = |a, d| series(a, d, FROM_EIA, shocks::last(ORIGIN));
     let text = [
         intl_row("57-1-USA-MTOE", &eia(3000.0, d1)),
         intl_row("26-1-USA-MTOE", &eia(1800.0, d1)),
@@ -236,12 +239,12 @@ fn shocks_measure_each_stored_good_from_its_source() {
     for (k, (_, file, sheet)) in DS140.iter().enumerate() {
         ds140_book(
             &cache.join(file),
-            &series(1e6 * (k + 1) as f64, d5, FROM_1961, LAST),
+            &series(1e6 * (k + 1) as f64, d5, FROM_1961, shocks::last(ORIGIN)),
             1000.0 * (k + 1) as f64,
             *sheet,
         );
     }
-    let got = shocks::shocks(cache).unwrap();
+    let got = shocks::shocks(cache, ORIGIN).unwrap();
     let goods = &got.shocks;
     assert_eq!(
         goods.iter().map(|s| s.good).collect::<Vec<_>>(),
@@ -291,7 +294,7 @@ fn shocks_name_a_missing_year_of_a_crop_in_the_literature_sample() {
         })
         .collect();
     qcl(cache, &rows);
-    let e = shocks::shocks(cache).unwrap_err();
+    let e = shocks::shocks(cache, ORIGIN).unwrap_err();
     assert!(e.contains("wheat") && e.contains("2004"), "{e}");
 }
 
@@ -301,19 +304,28 @@ fn shocks_name_a_missing_year_of_a_metal() {
     let cache = dir.path();
     crops(cache, 0.02);
     let text = [
-        intl_row("57-1-USA-MTOE", &series(3000.0, 0.01, FROM_EIA, LAST)),
-        intl_row("26-1-USA-MTOE", &series(1800.0, 0.01, FROM_EIA, LAST)),
-        intl_row("7-1-USA-MTOE", &series(2000.0, 0.01, FROM_EIA, LAST)),
+        intl_row(
+            "57-1-USA-MTOE",
+            &series(3000.0, 0.01, FROM_EIA, shocks::last(ORIGIN)),
+        ),
+        intl_row(
+            "26-1-USA-MTOE",
+            &series(1800.0, 0.01, FROM_EIA, shocks::last(ORIGIN)),
+        ),
+        intl_row(
+            "7-1-USA-MTOE",
+            &series(2000.0, 0.01, FROM_EIA, shocks::last(ORIGIN)),
+        ),
     ]
     .concat();
     write_zip(&cache.join(INTL), &[("INTL.txt", &text)]);
     for (k, (_, file, sheet)) in DS140.iter().enumerate() {
-        let mut s = series(1e6, 0.02, FROM_1961, LAST);
+        let mut s = series(1e6, 0.02, FROM_1961, shocks::last(ORIGIN));
         if k == 4 {
             s.retain(|(y, _)| *y != 1965);
         }
         ds140_book(&cache.join(file), &s, 500.0, *sheet);
     }
-    let e = shocks::shocks(cache).unwrap_err();
+    let e = shocks::shocks(cache, ORIGIN).unwrap_err();
     assert!(e.contains("nickel") && e.contains("1965"), "{e}");
 }

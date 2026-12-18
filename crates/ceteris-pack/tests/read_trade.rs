@@ -12,6 +12,9 @@ use ceteris_pack::read::tariffs::{read_cepii, read_dta};
 use ceteris_pack::read::wdi::plausible_rates;
 use common::{V, approx, cached, hs_key as key, write_rows, write_zip};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 fn names(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs
         .iter()
@@ -79,7 +82,7 @@ fn baci_by_product_sums_flows_with_a_quantity_by_padded_line() {
         "2000,1,2,10121,0.5,NA",
         "2000,1,2,270900,8,2",
     ];
-    let (tonnes, value) = baci_by_product(&baci(dir.path(), &rows, "")).unwrap();
+    let (tonnes, value) = baci_by_product(&baci(dir.path(), &rows, ""), ORIGIN).unwrap();
     assert_eq!(
         tonnes,
         [("010121".to_owned(), 4.0), ("270900".to_owned(), 2.0)].into()
@@ -98,7 +101,7 @@ fn baci_values_weigh_every_flow() {
         "2000,1,3,520100,2,5",
         "2000,1,2,20110,4,1",
     ];
-    let got = baci_values(&baci(dir.path(), &rows, "")).unwrap();
+    let got = baci_values(&baci(dir.path(), &rows, ""), ORIGIN).unwrap();
     assert_eq!(
         got,
         [("020110".to_owned(), 4000.0), ("520100".to_owned(), 3000.0)].into()
@@ -117,7 +120,7 @@ fn trade_by_country_sums_exports_and_imports_of_the_economies_a_country_combines
     ];
     let iso = names(&[("TWN", "TWN"), ("AFG", "AFG")]);
     let pack: Vec<String> = ["AFG", "TWN", "YUG", "FRA"].map(String::from).into();
-    let got = trade_by_country(&baci(dir.path(), &rows, codes), &iso, &pack).unwrap();
+    let got = trade_by_country(&baci(dir.path(), &rows, codes), &iso, &pack, ORIGIN).unwrap();
     // Taiwan is BACI's "Other Asia, nes"; YUG combines Serbia (with Serbia and Montenegro) and Montenegro.
     assert_eq!(
         got,
@@ -146,7 +149,7 @@ fn trade_by_good_sums_exports_and_imports_by_the_good_of_each_line() {
     let goods: BTreeMap<&str, usize> = [("010121", 0), ("270900", 1)].into();
     let iso = names(&[("TWN", "TWN"), ("AFG", "AFG")]);
     let pack: Vec<String> = ["AFG", "TWN", "YUG", "FRA"].map(String::from).into();
-    let got = trade_by_good(&baci(dir.path(), &rows, codes), &goods, &iso, &pack).unwrap();
+    let got = trade_by_good(&baci(dir.path(), &rows, codes), &goods, &iso, &pack, ORIGIN).unwrap();
     let mut afg = Trade::default();
     (afg.exports[0], afg.imports[1]) = (2000.0, 3000.0);
     let mut twn = Trade::default();
@@ -177,7 +180,7 @@ fn tariff_rates_skip_implausible_years() {
     ]
     .into();
     assert_eq!(
-        plausible_rates(&series),
+        plausible_rates(&series, ORIGIN),
         [("DJI".to_owned(), 0.2097), ("EGY".to_owned(), 0.1288)].into()
     );
 }
@@ -234,7 +237,7 @@ fn read_dta_keeps_goods_fta_and_customs_unions_in_force_on_new_year() {
         ("AAA".to_owned(), "DDD".to_owned()),
     ]
     .into();
-    assert_eq!(read_dta(&path).unwrap(), want);
+    assert_eq!(read_dta(&path, ORIGIN).unwrap(), want);
 }
 
 #[test]
@@ -257,7 +260,7 @@ fn read_cepii_needs_a_goods_agreement_in_1999_and_2000() {
         &[("Gravity_V202211.csv", &(rows.join("\n") + "\n"))],
     );
     assert_eq!(
-        read_cepii(&path).unwrap(),
+        read_cepii(&path, ORIGIN).unwrap(),
         [("AAA".to_owned(), "BBB".to_owned())].into()
     );
 }
@@ -276,8 +279,8 @@ fn real_key_and_baci_cover_the_traded_lines() {
         ("B05", "B06")
     );
     assert!(key.len() > 5000);
-    let (tonnes, value) = baci_by_product(&baci).unwrap();
-    let all = baci_values(&baci).unwrap();
+    let (tonnes, value) = baci_by_product(&baci, ORIGIN).unwrap();
+    let all = baci_values(&baci, ORIGIN).unwrap();
     assert!(value.keys().all(|k| k.len() == 6 && all.contains_key(k)));
     // Flows without a quantity are only in the full values.
     let (with_q, every): (f64, f64) = (value.values().sum(), all.values().sum());
@@ -301,6 +304,9 @@ fn baci_sums_each_1_mib_block_then_across_blocks() {
     let per_block = 1.0 * 1000.0 + (0.0 + 1e-16 + 1e-16) * 1000.0;
     let whole_file = (1.0 + 1e-16 + 1e-16) * 1000.0;
     assert_ne!(per_block, whole_file);
-    assert_eq!(baci_values(&path).unwrap()["010121"], per_block);
-    assert_eq!(baci_by_product(&path).unwrap().1["010121"], per_block);
+    assert_eq!(baci_values(&path, ORIGIN).unwrap()["010121"], per_block);
+    assert_eq!(
+        baci_by_product(&path, ORIGIN).unwrap().1["010121"],
+        per_block
+    );
 }
