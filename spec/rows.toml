@@ -3945,3 +3945,18 @@ sections = "14.1"
 rows = "0810"
 topic = "[A workbench branch of seed k is the CLI's member k: member_sim's draws on seed k, the scenario's replay events on every branch, each tick's edits through apply_due; EconInputs::scenario_log is the one log builder (#1453)](../rfcs/0517-member-seed-and-one-run-per-hash.md)"
 sections = "14.1, 14.4"
+
+[[entry]]
+rows = "0811"
+topic = "[The origin year threads through the pack build: pack.toml's year, or --year for one build, recorded in the manifest; config files and source files dated by the origin are named by it (borders_Y, disputed_Y, policy_rules_Y, the disputed field at_origin, year-named source files), and a build missing any of them stops naming the file, never falling back to 2000 (#226)](../rfcs/0518-origin-pack-build.md)"
+sections = "16.1"
+
+[[entry]]
+rows = "0812"
+topic = "[A gap in an origin's data is filled from the latest year from the origin less five to the origin, never a later year (ADR 0462 applied to data years); the 2000 rebuild and its golden move are owner-side (#226)](../rfcs/0518-origin-pack-build.md)"
+sections = "16.1"
+
+[[entry]]
+rows = "0813"
+topic = "[A scenario's start_year must equal its pack's recorded year; a run, the CLI and the Workbench refuse a mismatch naming both (#226)](../rfcs/0518-origin-pack-build.md)"
+sections = "15.4"
