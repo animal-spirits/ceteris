@@ -11,9 +11,11 @@ use arrow_array::{ArrayRef, StringArray};
 
 /// The curated map, compiled in so the build and its tests read the same text.
 pub const CONFIG: &str = include_str!("../../config/currencies.toml");
-/// The date the currency layer reads (ADR 0526): the run's start, 1 January of the origin `year`.
+/// The date the currency layer reads (ADR 0526): the run's start, 1 January of the origin `year`,
+/// four digits like the periods' dates so the two compare as strings ([`parse`] refuses a year
+/// outside 0 to 9999).
 pub fn start(year: i64) -> String {
-    format!("{year}-01-01")
+    format!("{year:04}-01-01")
 }
 /// The `sources.toml` id of the map's facts.
 pub const SOURCE: &str = "iso-4217";
@@ -34,6 +36,11 @@ pub struct Period {
 /// Every country's periods in time order, from `text` (the format of `currencies.toml`), each
 /// covering the [`start`] of the origin `year`.
 pub fn parse(text: &str, year: i64) -> Result<BTreeMap<String, Vec<Period>>, String> {
+    if !(0..=9999).contains(&year) {
+        return Err(format!(
+            "currencies: origin year {year} is outside 0 to 9999"
+        ));
+    }
     let start = start(year);
     let table: toml::Table = text.parse().map_err(|e| format!("currencies.toml: {e}"))?;
     let countries = table
@@ -271,6 +278,15 @@ mod tests {
             from: from.map(Into::into),
             to: to.map(Into::into),
         }
+    }
+
+    #[test]
+    fn the_start_date_has_four_digits_and_parse_refuses_a_year_beyond_them() {
+        assert_eq!(start(ORIGIN), "2000-01-01");
+        assert_eq!(start(999), "0999-01-01");
+        assert!(start(999).as_str() < "1000-01-01");
+        assert!(parse(CONFIG, 10_000).is_err());
+        assert!(parse(CONFIG, -1).is_err());
     }
 
     #[test]

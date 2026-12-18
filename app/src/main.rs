@@ -106,18 +106,20 @@ fn econ(dir: &Path) -> Result<Sim<EconWorld>, String> {
     inputs(dir).map(world)
 }
 
-/// The build a branch session runs on: this engine and the pack's hash (ADR 0439).
+/// The build a branch session runs on: this engine, the pack's hash (ADR 0439) and its origin
+/// year (ADR 0813).
 #[derive(Clone)]
 struct Build {
     pack: PathBuf,
     engine: String,
     pack_hash: String,
+    year: u32,
 }
 
 /// The branch session for `scenario` (None for a new one with a single root branch), pinned to
 /// this build. A scenario made with another engine or pack does not run: it opens read-only
-/// and the banner names both builds (ADR 0440). The economy loads once, on the first session
-/// that runs.
+/// and the banner names both builds (ADR 0440). One whose start year is not the pack's is
+/// refused (ADR 0813). The economy loads once, on the first session that runs.
 fn branch_session(
     build: &Build,
     economy: &OnceLock<Arc<EconInputs>>,
@@ -127,9 +129,19 @@ fn branch_session(
         pack,
         engine,
         pack_hash,
+        year,
     } = build;
     if scenario.as_ref().is_some_and(|s| s.branches.is_empty()) {
         return Err(tr("scenario-no-branch", &[]));
+    }
+    if let Some(Err(m)) = scenario.as_ref().map(|s| s.check_year(*year)) {
+        return Err(tr(
+            "scenario-wrong-year",
+            &[
+                ("start", &m.start_year.to_string()),
+                ("pack", &m.pack_year.to_string()),
+            ],
+        ));
     }
     let scenario = match scenario {
         Some(mut s) => match s.pin(engine, pack_hash) {
@@ -138,6 +150,7 @@ fn branch_session(
         },
         None => ceteris_run::commands::new_scenario(
             pack_hash,
+            *year,
             engine,
             ceteris_run::commands::default_seeds(),
         ),
@@ -1489,9 +1502,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         waker(&app),
     );
+    let year = ceteris_pack::manifest::year(&pack)?;
     let build = Build {
         engine: ceteris_run::engine_id(),
         pack_hash: ceteris_pack::manifest::pack_hash(&pack)?,
+        year: u32::try_from(year)
+            .map_err(|_| format!("{}: year {year} out of range", pack.display()))?,
         pack: pack.clone(),
     };
     let autosave = match Autosave::default_dir().map(|d| Autosave::open(&d)) {

@@ -857,7 +857,7 @@ pub fn columns(rows: &[CountryHeadship]) -> Result<Vec<(String, ArrayRef)>, Stri
 /// scaled from all-ages households, the pack countries by fallback level, the clamped bands, the
 /// range of men's rate at 40 to 44, the skipped areas and unusable records by name, and the
 /// records whose groups leave out sizes (RFC 0505).
-pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
+pub fn report(rows: &[CountryHeadship], built: &Built, year: i64) -> String {
     let level = |pick: &dyn Fn(u8) -> bool| rows.iter().filter(|r| pick(r.level)).count();
     let class = |word: &str| {
         built
@@ -866,7 +866,8 @@ pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
             .filter(|s| s.record.to_ascii_lowercase().contains(word))
             .count()
     };
-    let years = built.sources.values().map(|s| s.year);
+    let window = years(year);
+    let recorded = built.sources.values().map(|s| s.year);
     let wide = built.sources.values().filter(|s| s.wide).count();
     let clamped: usize = built.sources.values().map(|s| s.clamped).sum();
     let named = |level: fn(&Source) -> Option<u8>| -> Vec<String> {
@@ -884,16 +885,18 @@ pub fn report(rows: &[CountryHeadship], built: &Built) -> String {
             (lo.min(x), hi.max(x))
         });
     format!(
-        "headship (DYB table 50 over WPP, 1995 to 2005): {} economies with a record ({} census, \
+        "headship (DYB table 50 over WPP, {} to {}): {} economies with a record ({} census, \
          years {} to {}, {wide} with age groups wider or open below 65, {} without rows by sex \
          split in a group's pattern: {}, {} with only all-ages households scaled to a group's \
          pattern: {}), {clamped} bands clamped to 1; {} pack countries: {} \
          own, {} subregion, {} region, {} wider; men 40-44 h {:.3} to {:.3}; skipped areas: {}; \
          unusable records ({}): {}; records with groups leaving out sizes ({}): {}",
+        window.start(),
+        window.end(),
         built.sources.len(),
         class("census"),
-        years.clone().min().unwrap_or(0),
-        years.max().unwrap_or(0),
+        recorded.clone().min().unwrap_or(0),
+        recorded.max().unwrap_or(0),
         split.len(),
         split.join(", "),
         scaled.len(),

@@ -34,8 +34,8 @@ const fn cmd(
 pub const REGISTRY: &[Command] = &[
     cmd(
         "new",
-        "new FILE --pack-hash H --engine E [--seeds 1,2]",
-        "write a scenario with a root branch `main` (seeds 1 to 32 unless given)",
+        "new FILE --pack-hash H --engine E [--start-year Y] [--seeds 1,2]",
+        "write a scenario with a root branch `main` (start year 2000, seeds 1 to 32 unless given)",
         true,
     ),
     cmd(
@@ -140,12 +140,14 @@ pub fn default_seeds() -> Vec<u64> {
     (1..=DEFAULT_K).collect()
 }
 
-pub fn new_scenario(pack_hash: &str, engine: &str, seeds: Vec<u64>) -> Scenario {
+/// A scenario with one root branch on the pack `pack_hash`, starting at that pack's origin
+/// `start_year` (ADR 0813).
+pub fn new_scenario(pack_hash: &str, start_year: u32, engine: &str, seeds: Vec<u64>) -> Scenario {
     Scenario {
         format: crate::scenario::FORMAT,
         pack_hash: pack_hash.to_string(),
         engine: engine.to_string(),
-        start_year: 2000,
+        start_year,
         replay: Default::default(),
         seeds,
         params: Default::default(),
@@ -290,7 +292,7 @@ mod tests {
 
     #[test]
     fn edit_refuses_past_the_cap_instead_of_truncating() {
-        let mut s = new_scenario("p", "e", vec![1]);
+        let mut s = new_scenario("p", 2000, "e", vec![1]);
         let edit = user_edit(0, EditKind::Param, "p.0", 1.0, None);
         s.branches[0].edits = vec![edit.clone(); MAX_EDITS_PER_BRANCH];
         assert_eq!(
@@ -302,7 +304,7 @@ mod tests {
 
     #[test]
     fn edit_refuses_a_tick_before_the_fork() {
-        let s = fork(&new_scenario("p", "e", vec![1]), "main", 12, "tariff").unwrap();
+        let s = fork(&new_scenario("p", 2000, "e", vec![1]), "main", 12, "tariff").unwrap();
         let edit = user_edit(11, EditKind::Policy, "tariff.0.1.0", 0.25, None);
         assert_eq!(
             add_edit(&s, "tariff", edit),
@@ -316,7 +318,7 @@ mod tests {
 
     #[test]
     fn fork_refuses_past_the_cap() {
-        let mut s = new_scenario("p", "e", vec![1]);
+        let mut s = new_scenario("p", 2000, "e", vec![1]);
         for i in 1..MAX_BRANCHES {
             s = fork(&s, "main", 1, &format!("b{i}")).unwrap();
         }
@@ -328,7 +330,7 @@ mod tests {
 
     #[test]
     fn new_fork_edit_diff_compose() {
-        let s = new_scenario("p", "e", vec![1]);
+        let s = new_scenario("p", 2000, "e", vec![1]);
         let s = fork(&s, "main", 12, "tariff").unwrap();
         let hash = s.run_hash("tariff", 1).unwrap();
         let s = add_edit(

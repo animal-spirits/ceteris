@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn a_document_is_dirty_after_an_edit_and_clean_after_a_save() {
         let dir = tempfile::tempdir().unwrap();
-        let s0 = new_scenario("p", "e", vec![1]);
+        let s0 = new_scenario("p", 2000, "e", vec![1]);
         let mut doc = Document::default();
         doc.update(&snap(&s0, 1, false, 0));
         assert!(!doc.dirty(), "a newly opened scenario is its saved state");
@@ -321,7 +321,7 @@ mod tests {
     fn the_ring_keeps_three_versions_and_overwrites_the_oldest() {
         let dir = tempfile::tempdir().unwrap();
         let mut ring = Autosave::open(dir.path()).unwrap();
-        let s0 = new_scenario("p", "e", vec![1]);
+        let s0 = new_scenario("p", 2000, "e", vec![1]);
         let mut doc = Document::default();
         doc.update(&snap(&s0, 1, false, 0));
         ring.record(&doc).unwrap();
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn a_killed_session_leaves_its_newest_unsaved_version_and_a_closed_one_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        let s0 = new_scenario("p", "e", vec![1]);
+        let s0 = new_scenario("p", 2000, "e", vec![1]);
         let mut doc = Document::default();
         doc.update(&snap(&s0, 1, false, 0));
         let mut ring = Autosave::open(dir.path()).unwrap();

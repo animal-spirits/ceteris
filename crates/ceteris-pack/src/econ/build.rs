@@ -734,7 +734,7 @@ pub fn build_at(pack: &Path, out: &Path, cache: &Path, year: i64) -> Result<Buil
             mortality::country_report(&codes, &country_mortality),
             fertility::report(&codes, &country_fertility, &built),
             progression::report(&country_progression),
-            headship::report(&country_headship, &headship_sources),
+            headship::report(&country_headship, &headship_sources, year),
             monetary_report,
         ]
         .into_iter()

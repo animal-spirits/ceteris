@@ -19,7 +19,7 @@ use ceteris_run::{Branch, EditKind, Scenario, Workbench};
 use ceteris_trade::TradeParams;
 
 fn scenario() -> Scenario {
-    let mut s = ceteris_run::commands::new_scenario("fixture", "test+1", vec![1]);
+    let mut s = ceteris_run::commands::new_scenario("fixture", 2000, "test+1", vec![1]);
     s.branches.push(Branch {
         id: "tariff".into(),
         parent: Some("main".into()),

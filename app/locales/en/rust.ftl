@@ -175,6 +175,7 @@ economy-not-loaded = the economy did not load: { $error }
 economy-loading = loading the economy
 scenario-no-seed = the scenario has no seed
 scenario-no-branch = the scenario has no branch
+scenario-wrong-year = the scenario starts in { $start } but the pack's origin is { $pack }; a scenario runs only from its pack's year
 scenario-untitled = an untitled scenario
 scenario-last-failed = the last scenario did not open: { $error }
 scenario-filter = Ceteris scenario
