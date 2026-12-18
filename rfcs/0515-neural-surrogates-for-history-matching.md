@@ -1,4 +1,4 @@
-# RFC RFCNUM. Neural surrogates for history matching: a deep ensemble behind one emulator interface
+# RFC 0515. Neural surrogates for history matching: a deep ensemble behind one emulator interface
 
 Status: accepted
 Date: 2026-12-17
@@ -40,7 +40,7 @@ underestimates off the design; HMC costs many times five fits. M = 5 and the rat
 the layers, batch and stopping rule are NPE's (ADR 0492). On the spike it passed G1 to G4.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-17.
-Row: ADR ADR1
+Row: ADR 0802
 
 ### D2. How does history matching take it, and from which streams?
 
@@ -58,7 +58,7 @@ formula is unchanged; B duplicates code. A tool stream of its own keeps the ense
 apart from NPE's and the design's.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-17.
-Row: ADR ADR2
+Row: ADR 0803
 
 ### D3. When is the ensemble the emulator?
 
@@ -74,12 +74,12 @@ run. B gives up that accuracy for time the calibration budget does not need insi
 C has no switch point: the ensemble was faster at every size from 250 to 2000.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-17.
-Row: ADR ADR3
+Row: ADR 0804
 
 ## Spec changes
 
 - 15.2, History matching row: GP emulators within n <= 2000, deep-ensemble surrogates past it
-  (ADR ADR3).
-- specs/inference/SPEC.md, Equations: history matching over any emulator (ADR ADR2); new
-  subsection Neural surrogates (ADRs ADR1 to ADR3); Bounds: the ensemble's size; Test plan: the
+  (ADR 0804).
+- specs/inference/SPEC.md, Equations: history matching over any emulator (ADR 0803); new
+  subsection Neural surrogates (ADRs 0802 to 0804); Bounds: the ensemble's size; Test plan: the
   four surrogate tests and the first run.

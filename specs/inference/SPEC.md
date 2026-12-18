@@ -57,7 +57,7 @@ with a SHA-256 digest of their floats.
 - **History matching** (`history`). `I(x) = max_k |z_k - E_k(x)| / sqrt(V_em,k(x) + V_obs,k + V_md,k)`;
   `x` is ruled out when `I(x) > 3` (Pukelsheim 1994). A wave keeps the non-implausible points of
   a Latin-hypercube candidate set. `E_k` and `V_em,k` come from any emulator giving the mean and
-  the variance of a run at `x` in output units: the GP, or the neural surrogate below (ADR ADR2).
+  the variance of a run at `x` in output units: the GP, or the neural surrogate below (ADR 0803).
 - **Sobol** (`sobol`). Matrices A, B of `n` uniform draws and A_B^j (column `j` from B).
   Outputs are centred on their mean over A and B (Sobol 2001). `V` = variance of f over A and B; `S_j = mean(f(B) (f(A_B^j) - f(A))) / V` (Saltelli et al.
   2010); `ST_j = mean((f(A) - f(A_B^j))^2) / (2V)` (Jansen 1999). Cost `n (d + 2)`.
@@ -253,7 +253,7 @@ correction since the proposal is the prior).
   show the model is right: with one observation the test has little power against small
   discrepancies (Schmitt et al. 2023), which the Kennedy-O'Hagan noise covers.
 
-### Neural surrogates (`surrogate`; ADRs ADR1 to ADR3; #764)
+### Neural surrogates (`surrogate`; ADRs 0802 to 0804; #764)
 
 A deep ensemble (Lakshminarayanan, Pritzel and Blundell 2017) emulates one output, as the GP does.
 
@@ -265,12 +265,12 @@ A deep ensemble (Lakshminarayanan, Pritzel and Blundell 2017) emulates one outpu
   uniform, biases 0) come from stage 0 of the `SURROGATE` stream, index `m`; its epoch `e` order
   from stage `1 + m`, index `e`. Adam (0.9, 0.999, 1e-8) on minibatches of 200; a member stops
   after 20 epochs without a lower held-out loss, or at 1000, and keeps the weights of the lowest.
-  Members train in parallel, each serially, and are combined in member order (ADR ADR2).
-  Defaults: `M = 5` and rate 1e-3 (the paper's), two hidden tanh layers of 50 (ADR ADR1).
+  Members train in parallel, each serially, and are combined in member order (ADR 0803).
+  Defaults: `M = 5` and rate 1e-3 (the paper's), two hidden tanh layers of 50 (ADR 0802).
 - **Prediction.** The mixture's mean `m = mean_j mu_j` and variance
   `mean_j (var_j + mu_j^2) - m^2` (floored at 1e-6), in output units: the members' variances carry
   the simulator's jitter, their spread the emulator's own error.
-- **Which emulator** (ADR ADR3). The GP within its bound, `n <= 2000`; the ensemble past it, or
+- **Which emulator** (ADR 0804). The GP within its bound, `n <= 2000`; the ensemble past it, or
   where the caller chooses it. On the spike (study of 2026-12-17) the GP's mean was twice as
   accurate at `n = 2000` and the ensemble fit 44 to 195 times faster.
 

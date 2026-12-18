@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Added: neural surrogates for history matching (RFC RFCNUM, ADRs ADR1 to ADR3, #764)
+### Added: neural surrogates for history matching (RFC 0515, ADRs 0802 to 0804, #764)
 
 - `ceteris_calibrate::inference::surrogate`: a deep ensemble of five Gaussian-head networks on the in-tree network, trained on the negative log likelihood; it predicts the mixture's mean and run variance, bit-identical on any thread count. `history::implausibility` and `history::wave` take any `Emulator`, the GP or the ensemble. New tool stream `SURROGATE` (0xC1DB). The GP stays the emulator within n <= 2000; the ensemble runs past it.
 

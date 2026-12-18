@@ -1,6 +1,6 @@
 # Neural surrogates for history matching: deep ensemble against the Gaussian process
 
-2026-12-17, main 35e9056a, issue #764 (item 1, neural surrogates). Feeds RFC RFCNUM.
+2026-12-17, main 35e9056a, issue #764 (item 1, neural surrogates). Feeds RFC 0515.
 
 ## Question
 
