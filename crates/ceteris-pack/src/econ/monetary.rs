@@ -886,17 +886,18 @@ mod tests {
     }
 
     #[test]
-    fn the_config_parses_and_lists_currencies_in_use_at_the_start() {
-        let map = currencies::parse(currencies::CONFIG, ORIGIN).unwrap();
-        let in_use: Vec<&str> = map
-            .values()
-            .filter_map(|p| currencies::in_use(p, &currencies::start(ORIGIN)))
-            .collect();
-        for code in parse(&dated_config(&workspace_root(), RULES, ORIGIN).unwrap())
-            .unwrap()
-            .keys()
-        {
-            assert!(in_use.contains(&code.as_str()), "{code}");
+    fn each_origins_config_parses_and_lists_currencies_in_use_at_its_start() {
+        for origin in [2000, 2005, 2010] {
+            let map = currencies::parse(currencies::CONFIG, origin).unwrap();
+            let in_use: Vec<&str> = map
+                .values()
+                .filter_map(|p| currencies::in_use(p, &currencies::start(origin)))
+                .collect();
+            let rules = parse(&dated_config(&workspace_root(), RULES, origin).unwrap()).unwrap();
+            assert!(!rules.is_empty(), "{origin}");
+            for code in rules.keys() {
+                assert!(in_use.contains(&code.as_str()), "{origin} {code}");
+            }
         }
     }
 
