@@ -7,7 +7,7 @@ use std::path::Path;
 use csv::StringRecord;
 
 use super::xlsx::{self, Cell, Row};
-use super::{ByYear, cell, float, int, nearest_year, open_csv};
+use super::{ByYear, cell, float, int, latest_entry, open_csv};
 use crate::numeric::median;
 
 /// Cubic metres of natural gas per barrel of oil equivalent (5,800 cubic feet).
@@ -24,7 +24,7 @@ pub const COAL_OPEN: [&str; 2] = ["Operating", "Mothballed"];
 /// Statuses of oil and gas fields that may have produced in the origin year.
 pub const FIELD_PRODUCED: [&str; 4] = ["operating", "mothballed", "abandoned", "decommissioning"];
 
-/// One country's DOSE regions in the year nearest the origin.
+/// One country's DOSE regions in the latest year up to the origin.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dose {
     /// Manufacturing GVA (local currency) by region name, in the order of the regions' first rows.
@@ -33,8 +33,8 @@ pub struct Dose {
     pub coverage: f64,
 }
 
-/// DOSE manufacturing GVA by region for each ISO country, of the year nearest `year` within
-/// `window` years. `coverage` is the regions' people over the national `population` (of `year`),
+/// DOSE manufacturing GVA by region for each ISO country, of the latest year from `year - window`
+/// to `year`. `coverage` is the regions' people over the national `population` (of `year`),
 /// 1 where that is unknown.
 pub fn read_dose(
     path: &Path,
@@ -83,11 +83,10 @@ pub fn read_dose(
     }
     let mut out = BTreeMap::new();
     for (code, mut years) in values {
-        let index: ByYear = years.keys().map(|y| (*y, *y as f64)).collect();
-        let Some(found) = nearest_year(&index, year, window) else {
+        let index: ByYear = years.keys().map(|y| (*y, 0.0)).collect();
+        let Some((found, _)) = latest_entry(&index, year, window) else {
             continue;
         };
-        let found = found as i64;
         let coverage = match population.get(&code) {
             Some(total) if *total != 0.0 => {
                 let share = people[&code][&found] / total;

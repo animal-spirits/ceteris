@@ -464,7 +464,7 @@ mod tests {
         .into();
         let config = "year = 2000\nland_res = 4\n";
         // json.dumps(manifest, indent=2) + "\n".
-        let want = "{\n  \"pack_format\": 3,\n  \"year\": 2000,\n  \"config\": {\n    \"year\": 2000,\n    \
+        let want = "{\n  \"pack_format\": 4,\n  \"year\": 2000,\n  \"config\": {\n    \"year\": 2000,\n    \
                     \"land_res\": 4\n  },\n  \"sources\": [\n    {\n      \"source\": \"natural-earth\",\n      \
                     \"name\": \"b.zip\",\n      \"sha256\": \"ab\"\n    },\n    {\n      \"source\": \"x\",\n      \
                     \"name\": \"geoboundaries/A-ADM2.geojson\",\n      \"sha256\": \"cd\"\n    }\n  ],\n  \
@@ -627,7 +627,7 @@ mod tests {
     fn an_econ_rebuild_refuses_a_pack_of_another_format() {
         let dir = tempfile::tempdir().unwrap();
         let text = full_build(dir.path(), &world(), "aa");
-        let other = text.replacen("\"pack_format\": 3", "\"pack_format\": 2", 1);
+        let other = text.replacen("\"pack_format\": 4", "\"pack_format\": 3", 1);
         assert_ne!(other, text);
         std::fs::write(dir.path().join("manifest.json"), &other).unwrap();
         let err = EconRefresh::read(dir.path(), &world()).err().unwrap();

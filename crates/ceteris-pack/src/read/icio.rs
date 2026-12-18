@@ -10,7 +10,7 @@ use csv::StringRecord;
 
 use super::wdi::read_wdi;
 use super::xlsx::{self, Cell};
-use super::{ByYear, Csv, WINDOW, cell, err, float, int, nearest_year, open_csv, with_member};
+use super::{ByYear, Csv, WINDOW, cell, err, float, int, latest_year, open_csv, with_member};
 use crate::econ::goods::{Industry, icio_industry};
 use crate::numeric::pairwise_sum;
 
@@ -671,7 +671,7 @@ pub fn load_wdi(cache: &Path, year: i64) -> Result<Wdi, String> {
     let series = |indicator: &str, scale: f64| -> Result<BTreeMap<String, f64>, String> {
         Ok(wdi(indicator)?
             .iter()
-            .filter_map(|(k, v)| Some((k.clone(), nearest_year(v, year, WINDOW)? / scale)))
+            .filter_map(|(k, v)| Some((k.clone(), latest_year(v, year, WINDOW)? / scale)))
             .collect())
     };
     let mut income = income_by_year(&wdi("NY.GDP.MKTP.CD")?, &wdi("SP.POP.TOTL")?, year);

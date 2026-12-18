@@ -8,7 +8,7 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, StringArray};
 
 use crate::numeric::pairwise_sum;
-use crate::read::{ByYear, WINDOW};
+use crate::read::{ByYear, WINDOW, latest_entry};
 
 /// WDI GDP at market rates, GDP per person at PPP and population, whose ratio is the WDI price
 /// level (`wdi_implied`).
@@ -50,7 +50,8 @@ pub struct Level {
     pub source: Source,
 }
 
-/// Each economy's value of the year nearest `year` within `WINDOW` over the US's of that year.
+/// Each economy's value of the latest year within `WINDOW` before `year` over the US's of that
+/// year (ADR 0812).
 pub fn relative(
     series: &BTreeMap<String, ByYear>,
     name: &str,
@@ -62,11 +63,8 @@ pub fn relative(
     Ok(series
         .iter()
         .filter_map(|(k, by_year)| {
-            let (found, v) = by_year
-                .iter()
-                .filter(|(y, _)| (**y - year).abs() <= WINDOW)
-                .min_by_key(|(y, _)| ((**y - year).abs(), **y))?;
-            Some((k.clone(), v / base.get(found).filter(|b| **b > 0.0)?))
+            let (found, v) = latest_entry(by_year, year, WINDOW)?;
+            Some((k.clone(), v / base.get(&found).filter(|b| **b > 0.0)?))
         })
         .collect())
 }

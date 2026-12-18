@@ -173,7 +173,7 @@ fn tariff_rates_skip_implausible_years() {
     let series: BTreeMap<String, BTreeMap<i64, f64>> = [
         (
             "DJI".to_owned(),
-            [(1998, 100.13), (1999, 534.76), (2002, 20.97)].into(),
+            [(1996, 20.97), (1998, 100.13), (1999, 534.76), (2002, 9.0)].into(),
         ),
         ("EGY".to_owned(), [(1999, 12.53), (2000, 12.88)].into()),
         ("XXX".to_owned(), [(1990, 5.0)].into()),

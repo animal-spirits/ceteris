@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the CI pack is cut again at pack format 4 (#1555, #1529)
+
+- `tests/fixtures/pack-ci` is re-cut with `pack subset` from a full format 4 build of the look-back branch (27 tables, 32 countries, 1,373 provinces, 9.7 MB of the 25 MB cap), and `tests/golden/pack-ci.txt` takes its digests (owner decision). Against the format 3 fixture of #1396 it adds `econ_headship` and `econ_monetary` and moves values in `econ_countries` (131 of 161 columns, up to 27% relative), `econ_provinces`, `econ_tariffs`, `row_members`, `econ_io`, `econ_progression` and smaller ones, from the five-year look-back (ADR 0812) and the main changes since #1396. `pack-ci-state.txt` is unchanged.
+- The manifest now carries a per-table `lineage`, so the export notice lists the lineage's fetch-only sources: BoC-BoE, FAOSTAT, Holston-Laubach-Williams and PRIMAP-hist as well as geoBoundaries. `an_export_carries_the_notice_of_its_pack` asserts the list against `sources::restricted` instead of the first line. The lineage is the econ build's whole source union, not per table.
+
+### BEHAVIOUR: the P2 pack golden moves for the five-year look-back (RFC 0518, ADR 0812, #1529)
+
+- `tests/golden/p2-pack.txt` re-blesses nine econ tables from a full `pack build` on the look-back branch: `econ_countries` (226 of 371 columns differ, `gdp` by up to 75%), `econ_provinces` (19 of 33), `econ_progression` (6 of 9), `econ_mortality` (4 of 10), `econ_pops` (3 of 6), `econ_fertility` (2 of 6), `econ_io` (2 of 5), `econ_tariffs` (2 of 6) and `econ_cohorts` (1 of 5). A 2000 value that was missing and filled from 2001 to 2005 is now filled from 1995 to 2000 only, or stays missing. Geography tables and the other econ tables are unchanged. Owner decision, second of two events. Detail: `ceteris pack compare` of the two builds, ~/ceteris-logs/pack-1529/compare-base.log on the Mac.
+
+### BEHAVIOUR: the P1 and P2 pack goldens move for pack format 4 (#1529)
+
+- `tests/golden/p1-pack.txt` and `p2-pack.txt` take the digests of a full `pack build` with only the format 3 to 4 bump (ADR 0814) at the branch's main base 3f89d155. Every table's digest moves through its `pack_format` metadata; no value moves (`ceteris pack compare` against the format 3 build shows no value difference). Owner decision, first of two events; the look-back (ADR 0812) follows. The six `econ_calib*` lines keep their format 3 digests until `calibrate` rewrites those tables.
+
+### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
+
+- `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances, ICIO's industry accounts, DOSE's manufacturing GVA and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged. The 2000 pack reads differently wherever a country's 2000 value was missing and a later year filled it, so its rebuild and golden move are owner-side; no golden moves in this PR.
+
 ### Added: `pack build --year` and config files dated by the origin (RFC 0518, ADR 0811, #226)
 
 - `ceteris pack build --year Y` builds for origin Y in place of `pack.toml`'s `year`; the manifest records the configuration with Y and the default output is `data/packs/Y`. The build reads `borders_Y.toml`, `disputed_Y.toml` and `policy_rules_Y.toml` and stops naming any that is missing, with no fallback to 2000. Only the 2000 files exist, so other origins stop at the first missing file until their configs are written. `policy_rules.toml` is now `policy_rules_2000.toml` and the disputed field `in_2000` is `at_origin`. The 2000 build reads the same configuration, so no table or golden moves.

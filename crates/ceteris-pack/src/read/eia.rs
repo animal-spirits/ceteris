@@ -10,7 +10,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{ByYear, WINDOW, err, nearest_year, with_member};
+use super::{ByYear, WINDOW, err, latest_year, with_member};
 
 const UNIT: &str = "MTOE";
 /// The EIA's codes of the world total: `WORL` in the bulk files, `WLD` in older ones.
@@ -126,7 +126,7 @@ pub fn read_intl(path: &Path, year: i64) -> Result<BTreeMap<(String, Fuel, Flow)
                     continue;
                 }
                 let values = points(&row);
-                if let Some(v) = nearest_year(&values, year, WINDOW) {
+                if let Some(v) = latest_year(&values, year, WINDOW) {
                     out.insert((country.to_owned(), key.0, key.1), v);
                 }
             }
