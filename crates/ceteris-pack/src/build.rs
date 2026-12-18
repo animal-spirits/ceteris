@@ -244,7 +244,7 @@ mod full {
     use crate::manifest::{econ_sources, lineage, manifest};
     use crate::numeric::round;
     use crate::read::natural_earth::{ADMIN0, ADMIN1};
-    use crate::sources::{CONFIG_DIR, workspace_root};
+    use crate::sources::{CONFIG_DIR, dated_config, workspace_root};
     use crate::table::hex;
     use crate::{econ, fetch, table, web};
 
@@ -760,6 +760,10 @@ mod full {
             None => config_text,
         };
         let year = origin_year(&config)?;
+        // every dated config is read before anything is written: the world reads the borders and
+        // the disputed table, and the policy rules are checked here, so a missing one leaves an
+        // existing pack as it was (ADR 0811)
+        econ::monetary::parse(&dated_config(&root, econ::monetary::RULES, year)?)?;
         let w = world(&root, &cache, &config, &Centres::H3o)?;
 
         std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
