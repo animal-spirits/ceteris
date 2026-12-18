@@ -56,7 +56,8 @@ with a SHA-256 digest of their floats.
   in output units.
 - **History matching** (`history`). `I(x) = max_k |z_k - E_k(x)| / sqrt(V_em,k(x) + V_obs,k + V_md,k)`;
   `x` is ruled out when `I(x) > 3` (Pukelsheim 1994). A wave keeps the non-implausible points of
-  a Latin-hypercube candidate set.
+  a Latin-hypercube candidate set. `E_k` and `V_em,k` come from any emulator giving the mean and
+  the variance of a run at `x` in output units: the GP, or the neural surrogate below (ADR 0803).
 - **Sobol** (`sobol`). Matrices A, B of `n` uniform draws and A_B^j (column `j` from B).
   Outputs are centred on their mean over A and B (Sobol 2001). `V` = variance of f over A and B; `S_j = mean(f(B) (f(A_B^j) - f(A))) / V` (Saltelli et al.
   2010); `ST_j = mean((f(A) - f(A_B^j))^2) / (2V)` (Jansen 1999). Cost `n (d + 2)`.
@@ -252,6 +253,27 @@ correction since the proposal is the prior).
   show the model is right: with one observation the test has little power against small
   discrepancies (Schmitt et al. 2023), which the Kennedy-O'Hagan noise covers.
 
+### Neural surrogates (`surrogate`; ADRs 0802 to 0804; #764)
+
+A deep ensemble (Lakshminarayanan, Pritzel and Blundell 2017) emulates one output, as the GP does.
+
+- **Members.** `M` networks with a Gaussian head: output `(mu, s)`, variance
+  `softplus(s) + 1e-6`, both in standardised output units. Each is trained on the negative log
+  likelihood `ln(var) / 2 + (y - mu)^2 / (2 var)`. Inputs are scaled to the unit cube, the output
+  standardised by its mean and sd over all points.
+- **Training.** The last `round(0.1 n)` points are held out. Member `m`'s initial weights (Glorot
+  uniform, biases 0) come from stage 0 of the `SURROGATE` stream, index `m`; its epoch `e` order
+  from stage `1 + m`, index `e`. Adam (0.9, 0.999, 1e-8) on minibatches of 200; a member stops
+  after 20 epochs without a lower held-out loss, or at 1000, and keeps the weights of the lowest.
+  Members train in parallel, each serially, and are combined in member order (ADR 0803).
+  Defaults: `M = 5` and rate 1e-3 (the paper's), two hidden tanh layers of 50 (ADR 0802).
+- **Prediction.** The mixture's mean `m = mean_j mu_j` and variance
+  `mean_j (var_j + mu_j^2) - m^2` (floored at 1e-6), in output units: the members' variances carry
+  the simulator's jitter, their spread the emulator's own error.
+- **Which emulator** (ADR 0804). The GP within its bound, `n <= 2000`; the ensemble past it, or
+  where the caller chooses it. On the spike (study of 2026-12-17) the GP's mean was twice as
+  accurate at `n = 2000` and the ensemble fit 44 to 195 times faster.
+
 ## Hindcast protocol (Branches D and G)
 
 - **Origins.** Packs for 2005 and 2010 built with the same code (ADR 0241: only initial
@@ -325,7 +347,8 @@ golden scenario (ADR 0096 amendment).
 
 No run-state table grows. `Dual<N>` multiplies the float state of a calibration build by at most
 17; release builds are unchanged. Tool outputs are bounded by their call: an emulator stores its
-`n` design points (`n <= 2000`, O(n^2) memory), an ABC posterior `particles x d`, a hindcast
+`n` design points (`n <= 2000`, O(n^2) memory), a neural surrogate its `M` members' weights
+(independent of `n`), an ABC posterior `particles x d`, a hindcast
 `origins x switch settings x K x series x months to 2024`. Nothing scales with simulated time
 past 2024, so the size at 2150 is the size at 2024.
 
@@ -414,6 +437,21 @@ posterior sd (largest at (-1.5, 0.5)), sd ratios 0.91 to 1.06, correlations -0.6
 p 0.403 and 0.020, the second near its bound. With `noise` 0.4: stopped at epoch 234, best 213;
 mean errors 0.00 to 0.09 posterior sd, sd ratios 0.88 to 1.10, correlations -0.68 to -0.75. Under
 the unmodelled error, SBC p 0.134 and 0.094 with `noise`, 1.3e-29 and 3.3e-29 without.
+
+Neural surrogates (#764), on `sin(3 x1) + x2^2 - 0.5 x3 + 0.05 e` on [0, 1]^3, default settings,
+a Latin-hypercube design of 2000 points (gates fixed before the spike of 2026-12-17):
+
+- `surrogate_covers_and_tracks_held_out_runs`: 500 fresh runs; at least 95 percent within 3
+  predictive sd, RMSE of the mean against the noise-free output at most 0.10.
+- `history_matching_on_the_surrogate_keeps_the_truth_and_rules_out_half`: truth (0.4, 0.6, 0.3)
+  has implausibility at most 3; a wave of 4000 candidates rules out at least half.
+- `surrogate_reproduces_across_runs_and_thread_counts`: digest equal on 1 and 4 threads and
+  across runs (500 points).
+- `surrogate_refuses_bad_designs`; unit tests: the Gaussian head's gradient within 1e-7 of central
+  differences, the mixture variance at least the members' spread.
+
+First run (2026-12-17): share 0.996, RMSE 0.0142, members stopped at epochs 140 to 222; truth
+implausibility 0.005, 75.6 percent ruled out.
 
 Branch A (#227):
 

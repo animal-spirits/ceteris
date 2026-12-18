@@ -6,7 +6,7 @@ use rayon::prelude::*;
 
 use super::Bounds;
 use super::design::latin_hypercube;
-use super::gp::Gp;
+use super::surrogate::Emulator;
 
 /// Pukelsheim's three-sigma rule: any unimodal density has 95% of its mass within 3 sd.
 pub const CUTOFF: f64 = 3.0;
@@ -28,12 +28,12 @@ impl Target {
 }
 
 /// Largest implausibility over the outputs at `x`; `emulators[k]` emulates `targets[k]`.
-pub fn implausibility(emulators: &[Gp], targets: &[Target], x: &[f64]) -> f64 {
+pub fn implausibility<E: Emulator>(emulators: &[E], targets: &[Target], x: &[f64]) -> f64 {
     emulators
         .iter()
         .zip(targets)
-        .map(|(gp, t)| {
-            let (m, var) = gp.predict(x);
+        .map(|(e, t)| {
+            let (m, var) = e.predict(x);
             (t.observed - m).abs() / libm::sqrt(var + t.var_obs + t.var_md)
         })
         .fold(0.0, f64::max)
@@ -41,8 +41,8 @@ pub fn implausibility(emulators: &[Gp], targets: &[Target], x: &[f64]) -> f64 {
 
 /// One wave: `n` Latin-hypercube candidates in `bounds`, keeping those not ruled out, in
 /// design order.
-pub fn wave(
-    emulators: &[Gp],
+pub fn wave<E: Emulator + Sync>(
+    emulators: &[E],
     targets: &[Target],
     bounds: &Bounds,
     n: usize,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: neural surrogates for history matching (RFC 0515, ADRs 0802 to 0804, #764)
+
+- `ceteris_calibrate::inference::surrogate`: a deep ensemble of five Gaussian-head networks on the in-tree network, trained on the negative log likelihood; it predicts the mixture's mean and run variance, bit-identical on any thread count. `history::implausibility` and `history::wave` take any `Emulator`, the GP or the ensemble. New tool stream `SURROGATE` (0xC1DB). The GP stays the emulator within n <= 2000; the ensemble runs past it.
+
 ### BEHAVIOUR: the data state holds its input stocks at the order-up-to level (RFC 0513, ADR 0799, #1260)
 
 - `EconWorld::start_data_state` creates (1 + COVER + L_k) months of base use of every input, L_k the lead at the data state's prices after the load's price refresh (0 for local goods), in place of one month; nothing is in flight, as before. With one month, tick 1 used the stocks, E3 ordered 2 + L_k months, and ADR 0266's cap cut labour while the orders were in transit: world unemployment 6.41% at tick 0 and 60.46% at tick 2 on the CI pack (frictionless), 7.35% at tick 2 on the fixture. Now frictionless unemployment stays at tick 0's on both fixtures (`data_state_start_keeps_unemployment_through_the_first_year`). The calibrated start is unchanged.
