@@ -64,7 +64,7 @@ pub fn run_member<T>(
 }
 
 /// Member `seed` at tick 0: a world over `base` with the member's draws from `priors` applied,
-/// its systems drawing from the member's seed (RFC RFCNUM). The world an ensemble member and a
+/// its systems drawing from the member's seed (RFC 0517). The world an ensemble member and a
 /// workbench branch of seed `seed` start from.
 pub fn member_sim(
     inputs: &Arc<EconInputs>,

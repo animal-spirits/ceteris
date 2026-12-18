@@ -133,7 +133,7 @@ pub fn apply_due(w: &mut EconWorld, edits: &[Edit], tick: u32) -> Result<usize, 
 }
 
 /// [`apply_due`] as a workbench takes it (`ceteris_run::branch::ApplyDue`): the branches of the
-/// app apply their edits as the CLI's runs do (RFC RFCNUM).
+/// app apply their edits as the CLI's runs do (RFC 0517).
 pub fn workbench_apply(w: &mut EconWorld, log: &[Edit], tick: u32) -> Result<(), String> {
     apply_due(w, log, tick).map(drop).map_err(|e| e.to_string())
 }
@@ -1335,7 +1335,7 @@ mod tests {
         inputs
     }
 
-    /// A workbench branch runs as the CLI's member of its seed (RFC RFCNUM): built by
+    /// A workbench branch runs as the CLI's member of its seed (RFC 0517): built by
     /// `member_sim`, with replay's events on every branch and edits applied as `apply_due` does,
     /// a forked branch reaches the state the CLI's member reaches on the scenario's log, at each
     /// seed, and two seeds reach two states.

@@ -1,4 +1,4 @@
-# RFC RFCNUM. A member's seed drives its run, and a workbench branch is the CLI's member
+# RFC 0517. A member's seed drives its run, and a workbench branch is the CLI's member
 
 Status: accepted
 Date: 2026-12-18
@@ -42,7 +42,7 @@ counter-based streams (Salmon et al. 2011) keep draws of different systems indep
 seed; it moves no hash today; and it is the seed the run hash already names.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-18.
-Row: ADR ADRA
+Row: ADR 0807
 
 ### D2. Which stream id do the off-tick draws use?
 
@@ -61,7 +61,7 @@ both options remove; A removes it without moving a recorded result. The two uses
 meet at an equal seed, and the export check's draws are test data, not a model input.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-18.
-Row: ADR ADRB
+Row: ADR 0808
 
 ### D3. Does the run hash take a domain line and version now?
 
@@ -79,7 +79,7 @@ other objects, while B breaks every shared format-1 run hash. The next format ra
 (#1515).
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-18.
-Row: ADR ADRC
+Row: ADR 0809
 
 ### D4. How does the workbench run a branch?
 
@@ -101,14 +101,14 @@ drift. The app's branch view becomes member `seeds[0]` with its draws, which is 
 names.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-18.
-Row: ADR ADRD
+Row: ADR 0810
 
 ## Spec changes
 
-- specs/core/SPEC.md, Hazard draws: `OFF_TICK`, refused as a system id (ADR ADRB).
+- specs/core/SPEC.md, Hazard draws: `OFF_TICK`, refused as a system id (ADR 0808).
 - specs/workbench/SPEC.md, Ensembles and common random numbers: a member's systems draw from its
-  seed; a workbench branch is the CLI's member of its seed (ADRs ADRA, ADRD); the run hash's
-  domain line waits for the next format (ADR ADRC).
+  seed; a workbench branch is the CLI's member of its seed (ADRs 0807, 0810); the run hash's
+  domain line waits for the next format (ADR 0809).
 
 Scenario parameters (`Scenario::params`) enter the run hash but no run applies them, in the
 workbench or the CLI; that is a separate gap (#1516).

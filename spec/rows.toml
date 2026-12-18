@@ -3925,3 +3925,23 @@ sections = "15.2"
 rows = "0806"
 topic = "[The GP's off-design unit test bounds each prediction error by 0.04, moved from 0.02 with the kernel; its 3-sd coverage criterion is unchanged (#1511)](../rfcs/0516-gp-emulator-matern-kernel.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0807"
+topic = "[An ensemble member's and a workbench branch's systems draw from the member's own seed k, keyed apart from its parameter draws by system id; a run naming no seed steps on SEED (#1453)](../rfcs/0517-member-seed-and-one-run-per-hash.md)"
+sections = "4.5, 14.4"
+
+[[entry]]
+rows = "0808"
+topic = "[Stream id 0 is SystemId::OFF_TICK, for fixed-seed draws made before or beside a run; Schedule::new refuses it as a system id, and its draws are unchanged (#1453)](../rfcs/0517-member-seed-and-one-run-per-hash.md)"
+sections = "4.5"
+
+[[entry]]
+rows = "0809"
+topic = "[The run hash takes no domain line at format 1, whose hashes every build reproduces (ADR 0437); the next format raise hashes its files with a domain line and the format (#1453, #1515)](../rfcs/0517-member-seed-and-one-run-per-hash.md)"
+sections = "14.1"
+
+[[entry]]
+rows = "0810"
+topic = "[A workbench branch of seed k is the CLI's member k: member_sim's draws on seed k, the scenario's replay events on every branch, each tick's edits through apply_due; EconInputs::scenario_log is the one log builder (#1453)](../rfcs/0517-member-seed-and-one-run-per-hash.md)"
+sections = "14.1, 14.4"

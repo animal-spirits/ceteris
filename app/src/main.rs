@@ -158,7 +158,7 @@ fn branch_session(
     let root = workbench::cache_root(engine);
     // Opened once here so a store that cannot open is reported; the closure reopens it per fork.
     ChunkStore::open(&root, engine).map_err(|e| e.to_string())?;
-    // A branch runs as the CLI's member of its seed (RFC RFCNUM): the draws and replay's events
+    // A branch runs as the CLI's member of its seed (RFC 0517): the draws and replay's events
     // are checked here, so a failure is reported, and are the same in every rebuild.
     let base = (EconParams::default(), inputs.trade_params());
     let priors = register_priors();

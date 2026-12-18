@@ -385,7 +385,7 @@ impl EconInputs {
     }
 
     /// The edit log branch `branch` of `scenario` runs: replay's events and the edits of the
-    /// branch and its ancestors before each fork (RFC RFCNUM). The CLI runs it whole; a
+    /// branch and its ancestors before each fork (RFC 0517). The CLI runs it whole; a
     /// workbench runs the replay part on every branch.
     pub fn scenario_log(
         &self,

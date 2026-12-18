@@ -33,7 +33,7 @@ pub struct Pairing {
 
 impl Pairing {
     /// The baseline's and the branch's logs with replay's events, as the CLI runs them
-    /// (RFC RFCNUM).
+    /// (RFC 0517).
     pub fn logs(&self, inputs: &EconInputs) -> Result<(Vec<Edit>, Vec<Edit>), String> {
         let log = |l: &[Edit]| {
             inputs

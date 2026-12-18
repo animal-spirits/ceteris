@@ -142,7 +142,7 @@ pub struct Workbench<W> {
     build: Box<dyn Fn(Seed) -> Sim<W>>,
     apply: ApplyDue<W>,
     /// Replay's events, run on every branch at their ticks before the branch's own edits of the
-    /// tick (RFC RFCNUM).
+    /// tick (RFC 0517).
     replay: Vec<Edit>,
     store: ChunkStore,
     manifests: BTreeMap<(String, u32), Manifest>,
@@ -175,7 +175,7 @@ impl<W: State> Workbench<W> {
     }
 
     /// Runs `replay`, the events the scenario's replay choice emits, on every branch: the run
-    /// of a branch is then the CLI's for the same scenario and seed (RFC RFCNUM).
+    /// of a branch is then the CLI's for the same scenario and seed (RFC 0517).
     pub fn with_replay(mut self, replay: Vec<Edit>) -> Self {
         self.replay = replay;
         self

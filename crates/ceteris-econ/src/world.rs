@@ -3186,7 +3186,7 @@ impl EconWorld {
     }
 
     /// [`EconWorld::try_sim`] whose systems draw from `seed`'s streams: an ensemble member's or
-    /// a workbench branch's (RFC RFCNUM).
+    /// a workbench branch's (RFC 0517).
     ///
     /// # Errors
     ///
@@ -5779,7 +5779,7 @@ mod tests {
 
     /// With the regime hazards on, an ensemble member's seed picks the switches: two members
     /// break the pegs in different months, and one member twice gives the same state, bit for
-    /// bit (RFC RFCNUM).
+    /// bit (RFC 0517).
     #[test]
     fn a_member_seed_picks_the_regime_switches() {
         let inputs = Arc::new(small_world());

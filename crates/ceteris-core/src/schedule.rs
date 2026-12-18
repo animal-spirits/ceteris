@@ -11,7 +11,7 @@ pub struct SystemId(pub u16);
 /// `OFF_TICK` and every id in the reserved range.
 impl SystemId {
     /// Fixed-seed draws made before a run or beside it, at tick 0: the perturbation of a world's
-    /// start, test data and calibration draws (RFC RFCNUM).
+    /// start, test data and calibration draws (RFC 0517).
     pub const OFF_TICK: SystemId = SystemId(0);
     pub const RESERVED: u16 = 0xFFF0;
     /// Hazard draws by thinning (ADR 0241).

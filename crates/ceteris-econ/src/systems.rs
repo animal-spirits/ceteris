@@ -60,7 +60,7 @@ pub const COVER: f64 = 1.0;
 pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 
 /// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
-/// workbench branch run on their own seed (RFC RFCNUM); the P2 tick draws nothing, so the seed
+/// workbench branch run on their own seed (RFC 0517); the P2 tick draws nothing, so the seed
 /// changes a state only through the regime hazards.
 pub const SEED: Seed = Seed(42);
 
