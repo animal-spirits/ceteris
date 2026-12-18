@@ -87,7 +87,7 @@ fn the_transport_build_gives_the_graph_of_the_pack() {
         Resolution::try_from(u8::try_from(config[key].as_integer().unwrap()).unwrap()).unwrap()
     };
     let centres = provinces::Centres::H3o;
-    let provs = provinces::build(&admin1, &admin0).unwrap();
+    let provs = provinces::build(&admin1, &admin0, 2000).unwrap();
     let tri = column::<Float64Type>(&pack_provinces, "tri_m");
     let cache = root.join(ceteris_pack::fetch::CACHE_DIR);
     let t = transport::build(

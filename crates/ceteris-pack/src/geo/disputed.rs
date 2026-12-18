@@ -1,5 +1,6 @@
-//! Disputed areas on 1 January 2000 (ADR 0222): Natural Earth's disputed-areas layer joined to
-//! `disputed_2000.toml`, which gives each feature its 2000 holder and claimants or excludes it.
+//! Disputed areas at the origin (ADR 0222): Natural Earth's disputed-areas layer joined to
+//! `disputed_Y.toml` for origin year Y (ADR 0811), which gives each feature its holder and
+//! claimants at the origin or excludes it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -9,10 +10,10 @@ use toml::{Table as Toml, Value};
 
 use crate::geo::{provinces, sphere};
 use crate::read::natural_earth::{Dbf, parse_shapes};
-use crate::sources::{CONFIG_DIR, workspace_root};
+use crate::sources::{dated_config, workspace_root};
 
-/// The config file under `config/`.
-pub const CONFIG: &str = "disputed_2000.toml";
+/// The stem of the config file under `config/`, dated by the origin year.
+pub const STEM: &str = "disputed";
 /// Natural Earth's disputed-areas shapes, in the source cache.
 pub const SHP: &str = "ne_10m_admin_0_disputed_areas.shp";
 /// Their attributes.
@@ -41,10 +42,10 @@ pub struct Entry {
     /// Every other party with a claim.
     pub claimed_by: Vec<String>,
     /// The situation on 1 January 2000, in a sentence or two.
-    pub in_2000: String,
+    pub at_origin: String,
 }
 
-const FIELDS: [&str; 5] = ["name", "kind", "held_by", "claimed_by", "in_2000"];
+const FIELDS: [&str; 5] = ["name", "kind", "held_by", "claimed_by", "at_origin"];
 
 fn entry(id: &str, v: &Value) -> Result<Entry, String> {
     let t = v.as_table().ok_or("not a table")?;
@@ -74,7 +75,7 @@ fn entry(id: &str, v: &Value) -> Result<Entry, String> {
         kind: text("kind")?,
         held_by: text("held_by")?,
         claimed_by,
-        in_2000: text("in_2000")?,
+        at_origin: text("at_origin")?,
     })
 }
 
@@ -89,30 +90,30 @@ pub struct Table {
 
 /// The table in `text`, in the config file's format.
 pub fn parse(text: &str) -> Result<Table, String> {
-    let file: Toml = text.parse().map_err(|e| format!("{CONFIG}: {e}"))?;
+    let file: Toml = text.parse().map_err(|e| format!("{STEM}: {e}"))?;
     if let Some(k) = file
         .keys()
         .find(|k| !["area", "excluded"].contains(&k.as_str()))
     {
-        return Err(format!("{CONFIG}: unknown table {k}"));
+        return Err(format!("{STEM}: unknown table {k}"));
     }
     let section = |k: &str| {
         file.get(k)
             .and_then(Value::as_table)
-            .ok_or(format!("{CONFIG}: no table {k}"))
+            .ok_or(format!("{STEM}: no table {k}"))
     };
     let excluded: BTreeMap<String, String> = section("excluded")?
         .iter()
         .map(|(id, why)| {
             why.as_str()
                 .map(|w| (id.clone(), w.to_owned()))
-                .ok_or(format!("{CONFIG}: excluded {id} is not text"))
+                .ok_or(format!("{STEM}: excluded {id} is not text"))
         })
         .collect::<Result<_, _>>()?;
     let mut names = BTreeSet::new();
     let mut areas = Vec::new();
     for (id, v) in section("area")? {
-        let fail = |what: &str| Err(format!("{CONFIG}: area {id}: {what}"));
+        let fail = |what: &str| Err(format!("{STEM}: area {id}: {what}"));
         let e = match entry(id, v) {
             Ok(e) => e,
             Err(what) => return fail(&what),
@@ -130,11 +131,11 @@ pub fn parse(text: &str) -> Result<Table, String> {
         if e.kind == "unclaimed" && e.held_by != "none" {
             return fail("an unclaimed area is held by none");
         }
-        if [&e.name, &e.held_by, &e.in_2000]
+        if [&e.name, &e.held_by, &e.at_origin]
             .iter()
             .any(|s| s.trim().is_empty())
         {
-            return fail("empty name, held_by or in_2000");
+            return fail("empty name, held_by or at_origin");
         }
         if e.claimed_by.contains(&e.held_by) {
             return fail("held by a claimant");
@@ -147,10 +148,9 @@ pub fn parse(text: &str) -> Result<Table, String> {
     Ok(Table { areas, excluded })
 }
 
-/// The table in the repository's config file.
-pub fn table() -> Result<Table, String> {
-    let path = workspace_root().join(CONFIG_DIR).join(CONFIG);
-    parse(&std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?)
+/// The table in the repository's config file for origin `year`.
+pub fn table(year: i64) -> Result<Table, String> {
+    parse(&dated_config(&workspace_root(), STEM, year)?)
 }
 
 /// An area with its shape.
@@ -191,9 +191,7 @@ fn join(
         let id = id.ok_or(format!("{DBF}: a row without BRK_A3"))?;
         let geom = shape.ok_or(format!("{SHP}: {id} has no shape"))?;
         if !table.excluded.contains_key(id) && !table.areas.iter().any(|a| a.id == id) {
-            return Err(format!(
-                "{CONFIG}: Natural Earth feature {id} is not listed"
-            ));
+            return Err(format!("{STEM}: Natural Earth feature {id} is not listed"));
         }
         if by_id
             .insert(id.to_owned(), provinces::parts(&geom))
@@ -206,11 +204,11 @@ fn join(
     for entry in table.areas {
         let geom = by_id
             .remove(&entry.id)
-            .ok_or(format!("{CONFIG}: {} is not in {DBF}", entry.id))?;
+            .ok_or(format!("{STEM}: {} is not in {DBF}", entry.id))?;
         out.push((sphere::area_km2(&geom), Area { entry, geom }));
     }
     if let Some(id) = table.excluded.keys().find(|id| !by_id.contains_key(*id)) {
-        return Err(format!("{CONFIG}: excluded {id} is not in {DBF}"));
+        return Err(format!("{STEM}: excluded {id} is not in {DBF}"));
     }
     out.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.entry.id.cmp(&b.1.entry.id)));
     Ok(out.into_iter().map(|(_, a)| a).collect())
@@ -224,14 +222,14 @@ mod tests {
         format!("[area.B01]\n{fields}\n[excluded]\nB02 = \"later\"\n")
     }
 
-    const OK: &str = "name = \"A\"\nkind = \"claim\"\nheld_by = \"X\"\nclaimed_by = [\"Y\"]\nin_2000 = \"Held by X.\"";
+    const OK: &str = "name = \"A\"\nkind = \"claim\"\nheld_by = \"X\"\nclaimed_by = [\"Y\"]\nat_origin = \"Held by X.\"";
 
     #[test]
     fn the_committed_table_is_valid_and_every_area_says_who_held_it() {
-        let t = table().unwrap();
+        let t = table(2000).unwrap();
         assert!(t.areas.len() >= 90, "{}", t.areas.len());
         for a in &t.areas {
-            assert!(a.in_2000.ends_with('.'), "{}", a.id);
+            assert!(a.at_origin.ends_with('.'), "{}", a.id);
         }
     }
 

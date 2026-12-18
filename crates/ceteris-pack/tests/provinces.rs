@@ -21,7 +21,7 @@ fn loading_gives_the_regions_of_the_pack() {
     ) else {
         return;
     };
-    let base = provinces::regions(&admin1, &admin0).unwrap();
+    let base = provinces::regions(&admin1, &admin0, 2000).unwrap();
     let ids = strings(&pack, "id");
     assert_eq!(base.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ids);
     let by_id: BTreeMap<&str, &provinces::Province> =
@@ -75,7 +75,7 @@ fn recording_the_cached_files_reproduces_the_lock() {
             .unwrap();
         meta.entry(level).or_default().insert(text("iso"), record);
     }
-    let per_country = counties::regions_per_country(&admin1).unwrap();
+    let per_country = counties::regions_per_country(&admin1, 2000).unwrap();
     let mut missing = false;
     let text = counties::lock_text(&meta, &per_country, |e| {
         let path = ceteris_pack::fetch::path_of(&e.name);
@@ -143,7 +143,7 @@ fn the_geo_build_gives_the_provinces_counties_and_cells_of_the_pack() {
     let res = Resolution::try_from(u8::try_from(config["land_res"].as_integer().unwrap()).unwrap())
         .unwrap();
     let units = counties::load(&root).unwrap();
-    let provs = provinces::build(&admin1, &admin0).unwrap();
+    let provs = provinces::build(&admin1, &admin0, 2000).unwrap();
     let ids: Vec<&str> = provs.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, strings(&pack, "id"));
     let names: Vec<&str> = provs.iter().map(|p| p.name.as_str()).collect();
@@ -203,7 +203,7 @@ fn admin_1_repairs_leave_no_collection() {
         return;
     };
     let mut repaired = Vec::new();
-    for p in provinces::regions(&admin1, &admin0).unwrap() {
+    for p in provinces::regions(&admin1, &admin0, 2000).unwrap() {
         let g = overlay::from_geo(&p.geom).unwrap();
         if !overlay::is_valid(&g).unwrap() {
             let kind = overlay::make_valid(&g).unwrap().geometry_type().unwrap();

@@ -28,12 +28,15 @@ pub fn origin_year(config: &toml::Table) -> Result<i64, String> {
         .ok_or_else(|| "pack.toml: no year".to_owned())
 }
 
-/// Where a build writes by default: `data/packs/<year of pack.toml>` under `root`.
+/// Where a build for origin `year` writes by default: `data/packs/<year>` under `root`.
+pub fn out_for(root: &Path, year: i64) -> PathBuf {
+    root.join("data/packs").join(year.to_string())
+}
+
+/// Where a build writes by default: [`out_for`] the year of `pack.toml`.
 pub fn default_out(root: &Path) -> Result<PathBuf, String> {
     let config = read_table(&root.join(CONFIG_DIR).join("pack.toml"))?;
-    Ok(root
-        .join("data/packs")
-        .join(origin_year(&config)?.to_string()))
+    Ok(out_for(root, origin_year(&config)?))
 }
 
 /// An H3 resolution of `pack.toml`.
@@ -366,8 +369,9 @@ mod full {
             .filter_map(toml::Value::as_str)
             .collect();
 
+        let year = origin_year(config)?;
         let units = counties::load(root)?;
-        let provs = provinces::build(&cache.join(ADMIN1), &cache.join(ADMIN0))?;
+        let provs = provinces::build(&cache.join(ADMIN1), &cache.join(ADMIN0), year)?;
         let n = provs.len();
         // Counties: each in the province it overlaps most, clipped to it (ADR 0009).
         let clipped = counties::clip(&units, &provs)?;
@@ -431,7 +435,7 @@ mod full {
             }
         }
         let colour = colour_countries(&codes, &borders)?;
-        let names = country_names(&cache.join(ADMIN0), &provinces::borders()?.names)?;
+        let names = country_names(&cache.join(ADMIN0), &provinces::borders(year)?.names)?;
         let name_or_code = |c: &str| name_of(&names, c).map(str::to_owned);
         let mut sovereign: BTreeMap<&str, &str> = BTreeMap::new();
         for p in &provs {
@@ -490,7 +494,7 @@ mod full {
             sovereigns,
             sovereign_names,
             colours,
-            disputed: disputed::areas(cache, disputed::table()?)?,
+            disputed: disputed::areas(cache, disputed::table(year)?)?,
         })
     }
 
@@ -728,8 +732,9 @@ mod full {
 
     /// Builds the pack into `out` from the fetch cache, once every cached file matches its pin:
     /// the P1 tables, the map's tiles, fills and attribute files in `out/web` (emptied first),
-    /// the econ tables, and `manifest.json`.
-    pub fn build(out: &Path) -> Result<Built, String> {
+    /// the econ tables, and `manifest.json`. `year`, when given, replaces `pack.toml`'s for this
+    /// build and the manifest records the configuration with it (ADR 0811).
+    pub fn build(out: &Path, year: Option<i64>) -> Result<Built, String> {
         let root = workspace_root();
         let cache = fetch::workspace_cache(&root)?;
         let entries = fetch::entries(&root)?;
@@ -744,9 +749,16 @@ mod full {
         let config_path = root.join(CONFIG_DIR).join("pack.toml");
         let config_text = std::fs::read_to_string(&config_path)
             .map_err(|e| format!("{}: {e}", config_path.display()))?;
-        let config: toml::Table = config_text
+        let mut config: toml::Table = config_text
             .parse()
             .map_err(|e| format!("{}: {e}", config_path.display()))?;
+        let config_text = match year {
+            Some(y) => {
+                config.insert("year".into(), toml::Value::Integer(y));
+                toml::to_string(&config).map_err(|e| format!("pack.toml with year {y}: {e}"))?
+            }
+            None => config_text,
+        };
         let year = origin_year(&config)?;
         let w = world(&root, &cache, &config, &Centres::H3o)?;
 

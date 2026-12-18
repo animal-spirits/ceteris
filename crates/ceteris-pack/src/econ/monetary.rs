@@ -6,7 +6,7 @@
 //! the Canadian dollar and the euro, the mean of the three for every other bank (ADR 0678); the
 //! slopes from one cited estimate per bank, Taylor (1993) where none lies in P35's range (ADR
 //! 0679); pi* from the target in force, 2% without one (ADR 0680). The curated slopes and targets
-//! are `config/policy_rules.toml`. A currency the rates do not cover floats.
+//! are `config/policy_rules_Y.toml` for the origin Y (ADR 0811). A currency the rates do not cover floats.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -18,13 +18,14 @@ use super::currencies::{self, Period};
 use crate::read::gem::{self, GEM};
 use crate::read::hlw::{HLW, q4_before, read_hlw};
 use crate::read::wdi::{read_wdi, read_wdi_regions};
+use crate::sources::{dated_config, workspace_root};
 
 /// The WDI download that carries GDP at market rates of the year before the origin (ADR 0677) and
 /// the table names that map wb-gem's economy names to codes.
 pub const WDI_GDP: &str = "wdi_NY.GDP.MKTP.CD.zip";
 
-/// The curated slopes and targets, compiled in so the build and its tests read the same text.
-pub const CONFIG: &str = include_str!("../../config/policy_rules.toml");
+/// The stem of the curated slopes and targets, `policy_rules_Y.toml` for the origin Y (ADR 0811).
+pub const RULES: &str = "policy_rules";
 /// The table's file name.
 pub const TABLE: &str = "econ_monetary.arrow";
 
@@ -328,7 +329,7 @@ impl Hlw {
     }
 }
 
-/// A curated row of `policy_rules.toml`.
+/// A curated row of `policy_rules_Y.toml`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Curated {
     /// pi*, annual fraction, and its source; `None` for no target in force.
@@ -371,20 +372,18 @@ impl Curated {
     }
 }
 
-/// Every curated bank, by currency code, from `text` (the format of `policy_rules.toml`).
+/// Every curated bank, by currency code, from `text` (the format of `policy_rules_Y.toml`).
 pub fn parse(text: &str) -> Result<BTreeMap<String, Curated>, String> {
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e| format!("policy_rules.toml: {e}"))?;
+    let table: toml::Table = text.parse().map_err(|e| format!("policy rules: {e}"))?;
     let Some(banks) = table.get("bank") else {
         return Ok(BTreeMap::new());
     };
     let banks = banks
         .as_table()
-        .ok_or("policy_rules.toml: [bank] is not a table")?;
+        .ok_or("policy rules: [bank] is not a table")?;
     let mut out = BTreeMap::new();
     for (code, row) in banks {
-        let fail = |m: &str| format!("policy_rules.toml: {code}: {m}");
+        let fail = |m: &str| format!("policy rules: {code}: {m}");
         if code.len() != 3 || !code.bytes().all(|b| b.is_ascii_uppercase()) {
             return Err(fail("not an ISO 4217 alphabetic code"));
         }
@@ -452,9 +451,7 @@ pub fn columns(
     year: i64,
 ) -> Result<Vec<(String, ArrayRef)>, String> {
     if let Some(c) = curated.keys().find(|c| !currencies.contains(c)) {
-        return Err(format!(
-            "policy_rules.toml lists {c}, which no pack country uses"
-        ));
+        return Err(format!("policy rules list {c}, which no pack country uses"));
     }
     let blank = Curated::default();
     let (mut regime, mut anchor, mut class, mut regime_src) = (vec![], vec![], vec![], vec![]);
@@ -541,7 +538,14 @@ pub fn build(
     let data = monthly(&members, &per_usd, &cpi, &gdp, year);
     let derived = regimes(&data, year)?;
     let (hlw, vintage) = read_hlw(&cache.join(HLW), q4_before(year))?;
-    let columns = columns(&order, &derived, &hlw, &vintage, &parse(CONFIG)?, year)?;
+    let columns = columns(
+        &order,
+        &derived,
+        &hlw,
+        &vintage,
+        &parse(&dated_config(&workspace_root(), RULES, year)?)?,
+        year,
+    )?;
     Ok((columns, report(&order, &derived, year)))
 }
 
@@ -888,7 +892,10 @@ mod tests {
             .values()
             .filter_map(|p| currencies::in_use(p, &currencies::start(ORIGIN)))
             .collect();
-        for code in parse(CONFIG).unwrap().keys() {
+        for code in parse(&dated_config(&workspace_root(), RULES, ORIGIN).unwrap())
+            .unwrap()
+            .keys()
+        {
             assert!(in_use.contains(&code.as_str()), "{code}");
         }
     }
