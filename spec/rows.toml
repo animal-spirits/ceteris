@@ -4052,6 +4052,11 @@ topic = "[The scorecard reports no Diebold-Mariano or Giacomini-White test for t
 sections = "15.4"
 
 [[entry]]
+rows = "0832"
+topic = "[The ensemble variogram score is the fair U-statistic estimator, per ordered pair `a^2 - 2 a mean_k u_k + sum_{k != l} u_k u_l / (m (m - 1))`, unbiased at any member count, amending ADR 0648 (#1543)](../rfcs/0527-fair-variogram-score.md)"
+sections = "15.4"
+
+[[entry]]
 rows = "0833"
 topic = "[P142's shipping density is scored against the commercial layer of the World Bank and IMF Global Shipping Traffic Density, aggregated to sea zones by the zone holding each cell's centre; stationary ships count, a marked shortcut (#1275)](../rfcs/0528-shipping-density-held-out-score.md)"
 sections = "15.4, 17.1"
