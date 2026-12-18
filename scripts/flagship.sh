@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Flagship rerun against the RFC 0350 bands (reports/flagship-plan-2026-11-17.md): refresh the
 # econ tables, refit and calibrate, export, H2, benchmark, radius, the US-China envelope, then
-# score F1 to F3 and G1 to G3.
+# score the spec 15.7 hard gates (scripts/flagship_score.sh).
 # Works on macOS (caffeinate) and Linux. Verifies the sources in the foreground, then runs
 # detached; logs under ~/ceteris-logs/flagship/.
 #   scripts/flagship.sh [PACK_DIR]     start (default data/packs/2000; the pack is not modified)

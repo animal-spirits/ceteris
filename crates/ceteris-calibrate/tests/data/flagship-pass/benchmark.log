@@ -1,0 +1,14 @@
+running 9 tests
+test base_scorability_is_reported_per_price_rule ... base scorable: Ok(())
+hard Brexit: GBR -2.5e-2, EU27 -3e-3, IRL -4e-3; max |dlnp| 1e-8
+soft Brexit: GBR -1.2e-2, EU27 -1e-3, JPN -1e-4; shocked max |dlnp| 1e-8
+border x1.1: JPN -1e-3, GBR -2e-3, EU27 -1.5e-3; base max |dlnp| 1e-8, shocked 1e-8
+openness class group 1: model 0.2100, ICIO 0.2000, ratio 1.050
+openness class group 2: model 0.1800, ICIO 0.2000, ratio 0.900
+ACR x1.1 province: 40 countries, 0 of the wrong sign, median 1.020 (p10 0.900, p90 1.150), correlation 0.950
+base scorable x10: Ok(())
+border x10: 1500 ticks, max |dlnp| over the last 50 3.2e-8, index max 1.03e0, welfare / ACR median 9.5e-1 (40 countries, 0 of the wrong sign, p10 0.800, p90 1.200)
+US-China 2018 USA terms (RFC 0372): d ln I -1e-4, traded price term -2e-4, local price term 1e-5, rest-of-world d ln I 1e-5, import share of income 1.5e-1, third-country terms of trade (d ln I - d ln I_row) x imports -1.65e-5
+US-China 2018: USA welfare -4e-4, CHN welfare -1e-3; traded buyer price d ln q USA 1e-3, CHN -2e-4; border pass-through 0.995 (band [0.8, 1.2]), proxy 0.900; max |dlnp| 1e-8
+test ppml_theta_spread_meets_the_rfc_0350_band ... PPML theta spread 4.200 (band >= 3)
+test result: ok. 9 passed; 0 failed

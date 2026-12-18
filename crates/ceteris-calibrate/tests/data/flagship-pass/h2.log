@@ -1,0 +1,3 @@
+running 1 test
+H2 distance (diagnostic, ADR 0264): -0.8500 (s.e. 0.0300) against the data's -1.1 to -0.7: in band; iceberg leg costs give a cost-distance slope near 0.09 per class, a log-distance leg-cost component is the scheduled fix
+test h2_distance_elasticity ... ok

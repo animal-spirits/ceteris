@@ -11,45 +11,70 @@ and its values stay in the table. Counts are discrete, so they are held to (1) a
 0353 asks the ranking of continuous moments).
 
     python3 scripts/pack_validation_compare.py OUT
+
+The bands are read from crates/ceteris-calibrate/bands.toml, or the file CETERIS_BANDS names.
 """
 
 import math
+import os
 import re
 import sys
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 SETTINGS = ["off", "e1", "e3", "nu", "st", "eps0"]
-X10_HORIZON = 1500
 DISCRETE = {"G3 ACR wrong sign", "x10 ticks"}
 # a signed infinity before the plain number, so "-inf" is read whole
 NUM = r"(-?inf|NaN|nan|[-+0-9.eE]+)"
 
-# RFC 0350 bands per moment, as scripts/flagship_score.sh scores them (reports/flagship-plan-
-# 2026-11-17.md section 2); openness per class row and x10 are added below
+# RFC 0350 bands per moment, read from the one bands file that every gate scorer reads (#1456);
+# the openness band covers every per-class row
+BANDS_FILE = Path(
+    os.environ.get("CETERIS_BANDS")
+    or Path(__file__).resolve().parent.parent / "crates/ceteris-calibrate/bands.toml"
+)
 Band = Callable[[float], bool]
-BANDS: dict[str, Band] = {
-    "F1 hard Brexit, GBR": lambda v: -0.04 <= v <= -0.0133,
-    "F2 soft Brexit, GBR": lambda v: -0.02 <= v <= -0.0067,
-    "F3 JPN": lambda v: v < 0,
-    "F3 EU27": lambda v: v < 0,
-    "G1 H2 distance": lambda v: -1.1 <= v <= -0.7,
-    "G3 ACR wrong sign": lambda v: v == 0,
-    "G3 ACR median": lambda v: 0.8 <= v <= 1.25,
-    "G3 ACR correlation": lambda v: v >= 0.9,
+# each moment printed here, with the id of its band in the bands file
+MOMENTS = {
+    "F1 hard Brexit, GBR": "F1",
+    "F2 soft Brexit, GBR": "F2",
+    "F3 JPN": "F3",
+    "F3 EU27": "F3",
+    "G1 H2 distance": "G1",
+    "G3 ACR wrong sign": "G3_wrong_sign",
+    "G3 ACR median": "G3_median",
+    "G3 ACR correlation": "G3_correlation",
     # survival through RFC 0350's horizon; a run that ends short of it is unmeasured, not a pass
     # or a miss
-    "x10 ticks": lambda v: v >= X10_HORIZON,
+    "x10 ticks": "x10_ticks",
     # RFC 0350's x10 row as RFC 0500 measures it: the world price index's max over every tick
     # (D1) and the median province-weighted welfare / ACR ratio (D2), printed only by a run that
     # survives
-    "x10 index": lambda v: v <= 1.07,
-    "x10 welfare / ACR": lambda v: 0.5 <= v <= 2.0,
+    "x10 index": "x10_index",
+    "x10 welfare / ACR": "x10_welfare_acr",
 }
 
 
-def openness_band(v: float) -> bool:
-    return 1 / 1.5 <= v <= 1.5
+def load_bands(path: Path) -> dict[str, dict[str, float]]:
+    with path.open("rb") as f:
+        return tomllib.load(f)
+
+
+def make_band(b: dict[str, float]) -> Band:
+    lo, hi, below = b.get("min"), b.get("max"), b.get("below")
+    return lambda v: (
+        not math.isnan(v)
+        and (lo is None or v >= lo)
+        and (hi is None or v <= hi)
+        and (below is None or v < below)
+    )
+
+
+TABLE = load_bands(BANDS_FILE)
+BANDS: dict[str, Band] = {name: make_band(TABLE[i]) for name, i in MOMENTS.items()}
+openness_band = make_band(TABLE["G2"])
+X10_HORIZON = int(TABLE["x10_ticks"]["min"])
 
 
 LINES = [

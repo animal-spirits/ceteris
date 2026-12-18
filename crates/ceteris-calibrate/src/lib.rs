@@ -6,6 +6,7 @@
 
 pub mod air_share;
 pub mod balance;
+pub mod bands;
 pub mod benchmark;
 pub mod block;
 pub mod border;
