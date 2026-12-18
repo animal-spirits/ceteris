@@ -74,6 +74,11 @@ Row: ADR 0841
   K^b_cell and the run's kappa_b,g cap; the kappa_m scan at the jointly capped gains (D1, D2).
 - trade SPEC, the money-anchored rule's caps: kappa_b,g at min(P178, 2 m / J_g, m min K^b_cell)
   (D2).
+- Order of the scans, as D2's B implies (#1564, 2026-12-18): the joint scan with kappa_b,g at
+  min(P178, 2 m / J_g) and kappa_m from P177 gives b, L^a_cell and K^b_cell; the kappa_m scan at
+  those caps from b P177 gives K^m_cell = c b P177 / m, finite where c b < 1; then the anchored
+  stock limits at the run's kappa_m and the check of every block at the run's gains. a_o's anchored
+  limits are no longer measured at the run's kappa_m (the SPEC's ADR 0613 wording).
 
 ## Implementation
 

@@ -28,7 +28,8 @@ takes the step to the identity on prices, whose radius is set by the other state
 The p2 fixture (`tests/golden/p2-fixture`, 4 blocks), storage on, good 0's psi at 10.42, 40 and
 70 (the three agree to four digits), default anchor (P177 0.2, P178 0.3, an upper bound on the
 run's kappa_m, which the fixture caps at 0.116), largest radius over the blocks. Scale 1 is the
-run's gains (a_o at the share m = 0.5 of its J2 limit), 2 is gains / m. "Alone" scales a_o;
+probe's baseline: a_o at the share m = 0.5 of its J2 limit, kappa_b,g at its per-good cap and
+kappa_m at P177 0.2 (see Limits); 2 is those gains / m. "Alone" scales a_o;
 "joint" scales a_o, kappa_b,g and kappa_m by the same factor. A throwaway probe on the branch,
 not committed (`Block::spectral_radius` on `block::anchored_blocks`).
 

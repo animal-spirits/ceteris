@@ -4098,5 +4098,5 @@ sections = "8.2"
 
 [[entry]]
 rows = "0841"
-topic = "[A joint anchored scale below 1 reaches a run at its own granularity: a_o per cell at b a_i, kappa_b,g at m min K^b_cell over the good's cells (K^b_cell = b kappa_b,g / m), and the kappa_m scan measured at those caps from b P177; every block checked at the run's gains](../rfcs/0531-anchored-joint-gain-scale.md)"
+topic = "[A joint anchored scale below 1 reaches a run at its own granularity: a_o per cell at b a_i, kappa_b,g at m min K^b_cell over the good's cells (K^b_cell = b kappa_b,g / m), and the kappa_m scan measured at those caps from b P177, after them (amends ADR 0613's order); every block checked at the run's gains](../rfcs/0531-anchored-joint-gain-scale.md)"
 sections = "8.2"
