@@ -350,18 +350,21 @@ impl Scenario {
         Ok(chain)
     }
 
-    /// The edit log a run of `branch` applies: each ancestor's edits before the next branch's
-    /// fork tick, then the branch's own, in lineage order.
+    /// The edit log a run of `branch` applies: each ancestor's edits before the earliest fork
+    /// tick below it, then the branch's own, in lineage order. A child forks from its parent's
+    /// state at its fork tick, so a grandchild that forks earlier than its parent did inherits
+    /// none of the root's edits between the two forks (#1518).
     pub fn edits_of(&self, branch: &str) -> Result<Vec<Edit>, ScenarioError> {
         let lineage = self.lineage(branch)?;
-        let mut out = Vec::new();
-        for (i, b) in lineage.iter().enumerate() {
-            let until = lineage
-                .get(i + 1)
-                .map_or(u32::MAX, |c| c.fork_tick.unwrap_or(0));
-            out.extend(b.edits.iter().filter(|e| e.tick < until).cloned());
+        let mut until = vec![u32::MAX; lineage.len()];
+        for i in (0..lineage.len().saturating_sub(1)).rev() {
+            until[i] = until[i + 1].min(lineage[i + 1].fork_tick.unwrap_or(0));
         }
-        Ok(out)
+        Ok(lineage
+            .iter()
+            .zip(until)
+            .flat_map(|(b, t)| b.edits.iter().filter(move |e| e.tick < t).cloned())
+            .collect())
     }
 
     /// Hash of everything that determines the run: pack, engine, parameters, replay choice,
