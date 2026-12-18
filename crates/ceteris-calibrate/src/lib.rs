@@ -45,7 +45,7 @@ use std::path::Path;
 
 use ceteris_econ::export::write_inputs;
 use ceteris_econ::{EconInputs, EconParams};
-use ceteris_geo::graph::TransportParams;
+use ceteris_geo::graph::{PathChoice, TransportParams};
 use ceteris_geo::pack::Pack;
 use ceteris_reference::io::Inputs;
 use ceteris_trade::{Kernel, TradeParams};
@@ -65,9 +65,19 @@ pub enum StorageMode {
 }
 
 /// Exports the data state of the pack in `pack` into `out`, as `ceteris export --pack` does,
-/// under `storage`.
-pub fn export_pack(pack: &Path, out: &Path, storage: StorageMode) -> Result<(), String> {
-    let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
+/// under `storage`, on the legs `paths` chooses (ADR 0279; the static digest records them, so a
+/// calibration of the export carries the choice).
+pub fn export_pack(
+    pack: &Path,
+    out: &Path,
+    storage: StorageMode,
+    paths: PathChoice,
+) -> Result<(), String> {
+    let params = TransportParams {
+        path_choice: paths,
+        ..TransportParams::default()
+    };
+    let graph = Pack::load(pack, &params).map_err(|e| e.to_string())?;
     let inputs = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
     let trade = pack_trade(&inputs, storage)?;
     let kernel = Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);

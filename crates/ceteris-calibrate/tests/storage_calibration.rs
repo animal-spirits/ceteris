@@ -195,11 +195,12 @@ fn re_storage_calibration_runs_with_the_switch_on() {
 #[test]
 fn ci_pack_export_carries_the_switch() {
     use ceteris_calibrate::{StorageMode, export_pack};
+    use ceteris_geo::graph::PathChoice;
 
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
     let export = |mode| {
         let dir = tempfile::tempdir().unwrap();
-        export_pack(&pack, dir.path(), mode).unwrap();
+        export_pack(&pack, dir.path(), mode, PathChoice::Freight).unwrap();
         io::load(dir.path()).unwrap()
     };
     let (sigma, normal_gain) = export(StorageMode::Re).storage.re.unwrap();

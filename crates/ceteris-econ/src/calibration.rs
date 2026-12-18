@@ -103,6 +103,11 @@ fn per_good(batch: &RecordBatch, prefix: &str, n: usize) -> Result<Rows<f64>, Pa
     ))
 }
 
+/// The static digest of the inputs the calibration in `dir` was solved from.
+pub fn calibration_digest(dir: &Path) -> Result<String, PackError> {
+    calibrated_digest(&table(dir, "econ_calib.arrow")?)
+}
+
 /// The `static_digest` in the JSON metadata `calibration` of `econ_calib.arrow`.
 fn calibrated_digest(t: &RecordBatch) -> Result<String, PackError> {
     let json = t
@@ -161,24 +166,16 @@ impl EconInputs {
         dir.join("econ_calib.arrow").exists()
     }
 
-    /// Reads the calibration tables in `dir` (ADR 0089) into these inputs, which must be the
-    /// uncalibrated world the tables were solved from: A, VA0, L0, a_VA, the coefficients
-    /// (both the putty-clay vintage and the 2000 column that S09 FixedLeontief reads), w0, the
-    /// PIGL weights, the selection constants Gamma (ADR 0200), the market elasticities that cap
-    /// each market's price gain (ADR 0263, [`EconInputs::market_elasticity`]), and the steady
-    /// state a world starts from ([`EconInputs::steady`]).
-    pub fn calibrate(&mut self, dir: &Path) -> Result<(), PackError> {
-        let ent_table = table(dir, "econ_calib.arrow")?;
+    /// The (fitted, storage, re_storage) settings under which these inputs' static digest is
+    /// `found`, the digest of a calibration ([`calibration_digest`]); `None` when it is the digest
+    /// of other inputs. A calibration solved under the approved storage values runs with storage
+    /// on (RFC 0286 screen), one solved under the rational-expectations storage switch as well
+    /// runs with it (ADR 0541), and one solved at the fitted good-2 theta runs at it (#667).
+    pub fn calibration_variant(&self, found: &str) -> Option<(bool, bool, bool)> {
         let digest = |trade: &TradeParams| hex(&static_digest(self, &EconParams::default(), trade));
-        let want = digest(&TradeParams::default().for_goods(self.goods.clone()));
-        let found = calibrated_digest(&ent_table)?;
-        // a calibration solved under the approved storage values runs with storage on (RFC 0286
-        // screen), one solved under the rational-expectations storage switch as well runs with
-        // it (ADR 0541), and one solved at the fitted good-2 theta runs at it (#667); its digest
-        // says which
         let p2 = self.goods == Goods::p2();
         let re = self.re_storage_params();
-        let (fitted, storage, re_storage) = [
+        [
             (false, true, false),
             (true, false, false),
             (true, true, false),
@@ -200,14 +197,33 @@ impl EconInputs {
                 })
             }
         })
-        .unwrap_or((false, false, false));
-        if found != want && !fitted && !storage {
-            return Err(err(format!(
+        .or_else(|| {
+            (found == digest(&TradeParams::default().for_goods(self.goods.clone())))
+                .then_some((false, false, false))
+        })
+    }
+
+    /// Reads the calibration tables in `dir` (ADR 0089) into these inputs, which must be the
+    /// uncalibrated world the tables were solved from: A, VA0, L0, a_VA, the coefficients
+    /// (both the putty-clay vintage and the 2000 column that S09 FixedLeontief reads), w0, the
+    /// PIGL weights, the selection constants Gamma (ADR 0200), the market elasticities that cap
+    /// each market's price gain (ADR 0263, [`EconInputs::market_elasticity`]), and the steady
+    /// state a world starts from ([`EconInputs::steady`]).
+    pub fn calibrate(&mut self, dir: &Path) -> Result<(), PackError> {
+        let found = calibration_digest(dir)?;
+        let (fitted, storage, re_storage) = self.calibration_variant(&found).ok_or_else(|| {
+            let want = hex(&static_digest(
+                self,
+                &EconParams::default(),
+                &TradeParams::default().for_goods(self.goods.clone()),
+            ));
+            err(format!(
                 "the calibration in {} belongs to other inputs (static digest {found}, these \
                  inputs {want}); recalibrate with `ceteris calibrate`",
                 dir.display()
-            )));
-        }
+            ))
+        })?;
+        let ent_table = table(dir, "econ_calib.arrow")?;
         let ng = self.n_goods();
         let border_nu = calibrated_border_nu(&ent_table, ng)?;
         let (np, n_pops, n_ent) = (self.n_provinces(), self.n_pops(), self.n_enterprises());

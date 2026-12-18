@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use ceteris_calibrate::steady::Limits;
 use ceteris_calibrate::{StorageMode, border, epsilon, export_pack, write::Distance};
+use ceteris_geo::graph::PathChoice;
 use ceteris_reference::io;
 
 /// `calibrate --pack tests/fixtures/pack-ci --epsilon-from FILE --refit-border`, up to the steady
@@ -20,7 +21,7 @@ fn the_ci_pack_fits_its_own_nu_at_the_full_packs_distance_cost() {
     let pack = root.join("../../tests/fixtures/pack-ci");
     let file = epsilon::read_fit(&root.join("fits/epsilon-71832ee.json")).unwrap();
     let tmp = tempfile::tempdir().unwrap();
-    export_pack(&pack, tmp.path(), StorageMode::Off).unwrap();
+    export_pack(&pack, tmp.path(), StorageMode::Off, PathChoice::Freight).unwrap();
     let inp = io::load(tmp.path()).unwrap();
     assert!(epsilon::theta_matches(
         file.theta2.unwrap(),

@@ -80,8 +80,10 @@ the Monte Carlo of Qu, Timmermann and Zhu (2023).
 - The tolerance has to be fixed before the next run. It should be set from something other than
   these counts. The D3 table prints four significant figures; the coarsest relative step of that
   precision is 1e-3 (one unit in the fourth figure of a mantissa near 1). A tolerance of 1e-3 ties
-  every pair the report cannot tell apart and no pair it can, at the coarse end; it is far below
-  the width of every two-sided band.
+  every pair the report cannot tell apart; near a mantissa of 1 it also ties some pairs one unit
+  apart in the fourth figure (1.0 and 1.001, relative difference 0.000999), which the report
+  prints apart. It is a tolerance at the coarsest reporting step, far below the width of every
+  two-sided band.
 - Grouping from the smallest value of each group (an anchor) keeps the relation from chaining:
   1.0, 1.0008 and 1.0016 make two groups, not one.
 - A median or correlation over fewer than 10 countries is not a statistic the band was written
