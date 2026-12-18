@@ -122,7 +122,7 @@ regime hazards are on. A workbench branch of seed k is the CLI's member k: built
 `ensemble::member_sim`, with the scenario's replay events on every branch and each tick's edits
 through `edit::apply_due`; `EconInputs::scenario_log` is the one builder of a branch's log
 (ADR 0810). A child forks from its parent's state at its fork tick, so a branch inherits each
-ancestor's edits before the earliest fork tick between them (`Scenario::edits_of`, #1518). The run hash has no domain line at format 1, whose hashes every build reproduces
+ancestor's edits before the earliest fork tick between them (`Scenario::edits_of`, #1518). A branch's own edit before its fork tick would never act, so a file with one is refused (`ScenarioError::EditBeforeFork`, #1521). The run hash has no domain line at format 1, whose hashes every build reproduces
 (ADR 0437); the next format raise adds one with the format (ADR 0809). Structural parameters (theta scale P150, border friction nu) are not
 drawn at 1.0: they change the steady state (`structural_digest`), and a calibration run per member
 is too slow today (owner, 2026-11-07); they join once calibration is fast.

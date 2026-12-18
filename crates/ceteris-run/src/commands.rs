@@ -188,6 +188,7 @@ pub fn add_edit(s: &Scenario, branch: &str, edit: Edit) -> Result<Scenario, Scen
         return Err(ScenarioError::TooManyEdits(branch.to_string()));
     }
     b.edits.push(edit);
+    out.validate()?;
     Ok(out)
 }
 
@@ -297,6 +298,20 @@ mod tests {
             Err(ScenarioError::TooManyEdits("main".to_string()))
         );
         assert_eq!(s.branches[0].edits.len(), MAX_EDITS_PER_BRANCH);
+    }
+
+    #[test]
+    fn edit_refuses_a_tick_before_the_fork() {
+        let s = fork(&new_scenario("p", "e", vec![1]), "main", 12, "tariff").unwrap();
+        let edit = user_edit(11, EditKind::Policy, "tariff.0.1.0", 0.25, None);
+        assert_eq!(
+            add_edit(&s, "tariff", edit),
+            Err(ScenarioError::EditBeforeFork {
+                branch: "tariff".to_string(),
+                tick: 11,
+                fork_tick: 12,
+            })
+        );
     }
 
     #[test]
