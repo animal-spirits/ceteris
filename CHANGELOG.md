@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a branch forked earlier than its parent inherits the parent's state at its fork (#1518)
+
+- `Scenario::edits_of` cuts each ancestor's edits at the earliest fork tick below it, not only at its own child's. A grandchild forked before its parent's fork no longer gets the root's edits between the two forks in the CLI while the workbench drops them; both now run the same log. `Workbench::with_replay` drops the snapshots taken under the previous replay.
+
 ### Changed: a member's seed drives its run, and an app branch is the CLI's member (RFC 0517, ADRs 0807 to 0810, #1453)
 
 - An ensemble member's systems draw from its own seed (`EconWorld::try_sim_seeded`, `ensemble::member_sim`) in place of `systems::SEED`; a run that names no seed keeps `SEED`. With the regime hazards on, two members now draw different switches. The P2 tick draws nothing otherwise, so no state hash or golden moves.

@@ -175,9 +175,11 @@ impl<W: State> Workbench<W> {
     }
 
     /// Runs `replay`, the events the scenario's replay choice emits, on every branch: the run
-    /// of a branch is then the CLI's for the same scenario and seed (RFC 0517).
+    /// of a branch is then the CLI's for the same scenario and seed (RFC 0517). Snapshots taken
+    /// under the previous replay are dropped, so none is restored without the new events.
     pub fn with_replay(mut self, replay: Vec<Edit>) -> Self {
         self.replay = replay;
+        self.manifests.clear();
         self
     }
 
@@ -562,6 +564,38 @@ mod tests {
             ],
         );
         assert_eq!(hash(&mut wb, "c", 36), hash(&mut wb, "flat", 36));
+    }
+
+    #[test]
+    fn a_grandchild_forked_before_its_parent_is_the_cli_log() {
+        // `b` forks at 20 and `c` at 6 off `b`: `c` starts from `b` at 6, which has none of the
+        // root's edits from 6 on, so the CLI's log and the Workbench agree (#1518).
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(
+            &dir,
+            vec![
+                branch("a", None, vec![edit(2, 0, 2.0), edit(10, 1, 0.5)]),
+                branch("b", Some(("a", 20)), vec![edit(21, 2, 3.0)]),
+                branch("c", Some(("b", 6)), vec![edit(8, 3, 4.0)]),
+            ],
+        );
+        let log = wb.scenario.edits_of("c").unwrap();
+        assert_eq!(log, vec![edit(2, 0, 2.0), edit(8, 3, 4.0)]);
+        let dir2 = tempfile::tempdir().unwrap();
+        let mut flat = bench(&dir2, vec![branch("flat", None, log)]);
+        assert_eq!(hash(&mut wb, "c", 30), hash(&mut flat, "flat", 30));
+    }
+
+    #[test]
+    fn a_new_replay_drops_the_snapshots_taken_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut wb = bench(&dir, vec![branch("base", None, vec![])]);
+        hash(&mut wb, "base", 30);
+        let mut wb = wb.with_replay(vec![edit(2, 0, 2.0)]);
+        let dir2 = tempfile::tempdir().unwrap();
+        let mut fresh =
+            bench(&dir2, vec![branch("base", None, vec![])]).with_replay(vec![edit(2, 0, 2.0)]);
+        assert_eq!(hash(&mut wb, "base", 12), hash(&mut fresh, "base", 12));
     }
 
     #[test]
