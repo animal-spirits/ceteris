@@ -570,6 +570,7 @@ version = "0.0.1"
 dependencies = [
  "arrow-array",
  "arrow-ipc",
+ "ceteris-core",
  "ceteris-pack",
  "libm",
  "statrs",
