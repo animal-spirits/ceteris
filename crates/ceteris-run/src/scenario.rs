@@ -32,6 +32,16 @@ pub enum ScenarioError {
     ParentCycle(String),
     RootWithForkTick(String),
     ChildWithoutForkTick(String),
+    /// A child's edit before its fork tick: the child starts from its parent's state at the
+    /// fork, so such an edit never acts (#1521).
+    EditBeforeFork {
+        /// The child branch.
+        branch: String,
+        /// The edit's tick.
+        tick: u32,
+        /// The child's fork tick.
+        fork_tick: u32,
+    },
     UnknownBranch(String),
     /// The branch tree is empty: a scenario has at least one branch.
     NoBranch,
@@ -72,6 +82,15 @@ impl fmt::Display for ScenarioError {
             Self::ChildWithoutForkTick(b) => {
                 write!(f, "scenario: branch `{b}` has a parent but no fork_tick")
             }
+            Self::EditBeforeFork {
+                branch,
+                tick,
+                fork_tick,
+            } => write!(
+                f,
+                "scenario: branch `{branch}` has an edit at tick {tick}, before its fork tick \
+                 {fork_tick}"
+            ),
             Self::UnknownBranch(b) => write!(f, "scenario: no branch `{b}`"),
             Self::NoBranch => write!(f, "scenario: no branch; a scenario has at least one"),
             Self::TooManyBranches => {
@@ -275,6 +294,15 @@ impl Scenario {
                     });
                 }
                 _ => {}
+            }
+            if let Some(fork_tick) = b.fork_tick
+                && let Some(e) = b.edits.iter().find(|e| e.tick < fork_tick)
+            {
+                return Err(ScenarioError::EditBeforeFork {
+                    branch: b.id.clone(),
+                    tick: e.tick,
+                    fork_tick,
+                });
             }
             let mut path = Vec::new();
             let mut at = i;
@@ -661,6 +689,21 @@ tick = 24
             Scenario::parse(&text),
             Err(ScenarioError::UnknownEditKind("teleport".into()))
         );
+    }
+
+    #[test]
+    fn an_edit_before_its_fork_tick_is_refused() {
+        let early = TEXT.replace("\ntick = 24", "\ntick = 3");
+        assert_eq!(
+            Scenario::parse(&early),
+            Err(ScenarioError::EditBeforeFork {
+                branch: "tariff".into(),
+                tick: 3,
+                fork_tick: 24,
+            })
+        );
+        // At the fork tick the edit is the child's own and acts.
+        assert_eq!(scenario().branches[1].edits[0].tick, 24);
     }
 
     #[test]
