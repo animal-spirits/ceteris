@@ -11,6 +11,7 @@ fn score(fixture: &str) -> String {
     let out = Command::new("bash")
         .arg(root.join("../../scripts/flagship_score.sh"))
         .arg(root.join("tests/data").join(fixture))
+        .env_remove("CETERIS_BANDS")
         .output()
         .unwrap();
     assert!(

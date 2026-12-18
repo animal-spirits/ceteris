@@ -56,9 +56,28 @@ MOMENTS = {
 }
 
 
+BAND_KEYS = {"name", "min", "max", "below"}
+
+
 def load_bands(path: Path) -> dict[str, dict[str, float]]:
+    """Every table of the bands file, refused unless it holds only a string `name` and finite
+    float bounds, at least one of them: the rule `ceteris_calibrate::bands` applies (#1534)."""
     with path.open("rb") as f:
-        return tomllib.load(f)
+        table = tomllib.load(f)
+    for band_id, t in table.items():
+        if not isinstance(t, dict):
+            raise ValueError(f"bands file: `{band_id}` is not a table")
+        if extra := sorted(t.keys() - BAND_KEYS):
+            raise ValueError(f"bands file: `{band_id}.{extra[0]}` is not a band key")
+        if "name" in t and not isinstance(t["name"], str):
+            raise ValueError(f"bands file: `{band_id}.name` is not a string")
+        bounds = [k for k in ("min", "max", "below") if k in t]
+        if not bounds:
+            raise ValueError(f"bands file: `{band_id}` has no bound")
+        for k in bounds:
+            if not isinstance(t[k], float) or not math.isfinite(t[k]):
+                raise ValueError(f"bands file: `{band_id}.{k}` is not a finite float")
+    return table
 
 
 def make_band(b: dict[str, float]) -> Band:

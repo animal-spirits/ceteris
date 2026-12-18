@@ -45,7 +45,8 @@ Politics, diplomacy and war come after 1.0.
 ## Quick start
 
 These steps are for macOS with Homebrew, where the project is developed. You need Rust (the version is
-pinned in `rust-toolchain.toml`).
+pinned in `rust-toolchain.toml`) and Python 3.11 or later as `python3` (`brew install python`): the
+workspace tests run `scripts/pack_validation_compare.py`, which reads the gate bands with `tomllib`.
 
 ```sh
 git clone https://github.com/animal-spirits/ceteris && cd ceteris

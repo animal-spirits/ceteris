@@ -43,6 +43,10 @@ impl std::fmt::Display for Band {
     }
 }
 
+/// The keys a band table may hold. Every reader of the bands file applies the same rule: a table
+/// holds only these keys, its bounds are finite floats, and it has at least one bound (#1534).
+const KEYS: [&str; 4] = ["name", "min", "max", "below"];
+
 /// The band of moment `id` in `text`, a bands file.
 pub fn parse(text: &str, id: &str) -> Result<Band, String> {
     let table: toml::Table = text.parse().map_err(|e| format!("bands file: {e}"))?;
@@ -50,11 +54,18 @@ pub fn parse(text: &str, id: &str) -> Result<Band, String> {
         .get(id)
         .and_then(|v| v.as_table())
         .ok_or_else(|| format!("bands file: no band `{id}`"))?;
+    if let Some(k) = t.keys().find(|k| !KEYS.contains(&k.as_str())) {
+        return Err(format!("bands file: `{id}.{k}` is not a band key"));
+    }
+    if t.get("name").is_some_and(|v| !v.is_str()) {
+        return Err(format!("bands file: `{id}.name` is not a string"));
+    }
     let num = |k: &str| -> Result<Option<f64>, String> {
         t.get(k)
             .map(|v| {
                 v.as_float()
-                    .ok_or_else(|| format!("bands file: `{id}.{k}` is not a float"))
+                    .filter(|x| x.is_finite())
+                    .ok_or_else(|| format!("bands file: `{id}.{k}` is not a finite float"))
             })
             .transpose()
     };
