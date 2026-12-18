@@ -111,7 +111,7 @@ fn encode(trial: &Option<Trial>) -> String {
     let clamped: Vec<usize> = f.clamped.iter().map(|&c| usize::from(c)).collect();
     format!(
         "trial\ngroups {groups}\nnu {}\ntarget {}\nshare {}\nevaluations {}\nclamped {}\n\
-         ln_d0 {}\nscale {}\npooled {}\nclasses {}\ntheta2 {}\n",
+         ln_d0 {}\nscale {}\npooled {}\nclasses {}\ntheta2 {}\ntheta_surrogates {}\n",
         floats(&f.nu),
         floats(&f.target),
         floats(&f.share),
@@ -122,6 +122,10 @@ fn encode(trial: &Option<Trial>) -> String {
         floats(&[t.pooled]),
         floats(&t.classes),
         floats(&[t.theta2]),
+        t.theta_surrogates
+            .iter()
+            .map(|s| format!("{};", floats(s)))
+            .collect::<String>(),
     )
 }
 
@@ -158,6 +162,11 @@ fn decode(text: &str, epsilon: f64) -> Option<Option<Trial>> {
     let pooled = *parse_f(field("pooled")?)?.first()?;
     let classes = parse_f(field("classes")?)?;
     let theta2 = *parse_f(field("theta2")?)?.first()?;
+    // a file from before #1498 has no surrogate line: a miss, recomputed
+    let theta_surrogates = field("theta_surrogates")?
+        .split_terminator(';')
+        .map(parse_f)
+        .collect::<Option<Vec<_>>>()?;
     Some(Some(Trial {
         epsilon,
         theta2,
@@ -173,5 +182,6 @@ fn decode(text: &str, epsilon: f64) -> Option<Option<Trial>> {
         scale,
         pooled,
         classes,
+        theta_surrogates,
     }))
 }
