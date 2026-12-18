@@ -10,7 +10,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 fn rng(c: &mut Criterion) {
     c.bench_function("philox 1M u32", |b| {
         b.iter(|| {
-            let mut s = Seed(black_box(1)).stream(0, SystemId(0), Kind(0), EntityId(0));
+            let mut s = Seed(black_box(1)).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(0));
             (0..1_000_000).fold(0u32, |acc, _| acc ^ s.next_u32())
         })
     });

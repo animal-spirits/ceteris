@@ -858,7 +858,7 @@ pub fn profile_fit(
     for rep in 0..BOOT_REPLICATIONS {
         let mut s = ceteris_core::rng::Seed(seed).stream(
             0,
-            ceteris_core::schedule::SystemId(0),
+            ceteris_core::schedule::SystemId::OFF_TICK,
             ceteris_core::entity::Kind(0),
             ceteris_core::entity::EntityId(rep),
         );

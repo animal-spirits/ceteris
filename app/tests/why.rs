@@ -26,6 +26,7 @@ fn request(branch_log: Vec<ceteris_run::Edit>, province: usize) -> Request {
             branch_log,
             baseline_log: vec![],
             seeds: vec![1, 2, 3],
+            replay: Default::default(),
         },
         mode: Mode::Wage,
         ticks: 18,

@@ -1905,7 +1905,7 @@ fn scenario_member(
 
     let inputs = source.load(true)?;
     let base = (EconParams::default(), inputs.trade_params());
-    let log = scenario_log(scenario, branch, &inputs)?;
+    let log = inputs.scenario_log(scenario, branch)?;
     run_member(
         &Arc::new(inputs),
         &base,
@@ -1916,23 +1916,6 @@ fn scenario_member(
         outcomes,
     )
     .map_err(|e| format!("{e:?}"))
-}
-
-/// The edit log a scenario branch runs: the replay events of the scenario's replay choice from
-/// the pack (the union entries, ADR 0670) and the branch's own edits, in tick order. Within a
-/// tick the engine applies a user's edits before replay's (`ceteris_run::branch::due`), as it
-/// does tape rows.
-fn scenario_log(
-    scenario: &ceteris_run::Scenario,
-    branch: &str,
-    inputs: &ceteris_econ::inputs::EconInputs,
-) -> Result<Vec<ceteris_run::Edit>, String> {
-    let mut log = inputs
-        .union_entry_edits(scenario.replay)
-        .map_err(|e| e.to_string())?;
-    log.extend(scenario.edits_of(branch).map_err(|e| e.to_string())?);
-    log.sort_by_key(|e| e.tick);
-    Ok(log)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -2098,7 +2081,7 @@ fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
     let inputs = Arc::new(inputs);
     let priors = register_priors();
     let run = |s: &ceteris_run::Scenario, branch: &str| -> Result<Vec<f64>, String> {
-        let log = scenario_log(s, branch, &inputs)?;
+        let log = inputs.scenario_log(s, branch)?;
         let m = run_member(&inputs, &base, &priors, &log, seed, ticks, |w| {
             outcomes(w)
                 .into_iter()
@@ -2268,9 +2251,9 @@ fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     let inputs = source.load(true)?;
     let base = (EconParams::default(), inputs.trade_params());
     let inputs = Arc::new(inputs);
-    let branch_log = scenario_log(&scenario, branch, &inputs)?;
+    let branch_log = inputs.scenario_log(&scenario, branch)?;
     let baseline_log = match &baseline {
-        Some(b) => scenario_log(&scenario, b, &inputs)?,
+        Some(b) => inputs.scenario_log(&scenario, b)?,
         None => Vec::new(),
     };
     let priors = register_priors();

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: a member's seed drives its run, and an app branch is the CLI's member (RFC RFCNUM, ADRs ADRA to ADRD, #1453)
+
+- An ensemble member's systems draw from its own seed (`EconWorld::try_sim_seeded`, `ensemble::member_sim`) in place of `systems::SEED`; a run that names no seed keeps `SEED`. With the regime hazards on, two members now draw different switches. The P2 tick draws nothing otherwise, so no state hash or golden moves.
+- The app's workbench builds a branch as the CLI's member of the scenario's first seed: the register-prior draws, the replay events on every branch, and each tick's edits through `edit::apply_due` (`Workbench::with_replay`, `edit::workbench_apply`). `Workbench::new` takes a per-tick apply. `EconInputs::scenario_log` and `with_replay` build every log, and the app's effects, why and comparison jobs add replay's events as the CLI does. The branch view therefore shows that member's parameters, not the defaults.
+- `SystemId::OFF_TICK` (id 0) names the fixed-seed draws made outside a run; `Schedule::new` refuses it. Draws are unchanged.
+
 ### Added: neural surrogates for history matching (RFC 0515, ADRs 0802 to 0804, #764)
 
 - `ceteris_calibrate::inference::surrogate`: a deep ensemble of five Gaussian-head networks on the in-tree network, trained on the negative log likelihood; it predicts the mixture's mean and run variance, bit-identical on any thread count. `history::implausibility` and `history::wave` take any `Emulator`, the GP or the ensemble. New tool stream `SURROGATE` (0xC1DB). The GP stays the emulator within n <= 2000; the ensemble runs past it.

@@ -370,6 +370,33 @@ impl EconInputs {
         }
     }
 
+    /// `edits` with the currency-union entries replay `sel` emits, in tick order: the log a run
+    /// applies (ADR 0670). Within a tick a user's edits come before replay's
+    /// (`ceteris_run::branch::due`), as tape rows do.
+    pub fn with_replay(
+        &self,
+        sel: ceteris_run::ReplaySel,
+        edits: impl IntoIterator<Item = ceteris_run::Edit>,
+    ) -> Result<Vec<ceteris_run::Edit>, ceteris_run::ReplayError> {
+        let mut log = self.union_entry_edits(sel)?;
+        log.extend(edits);
+        log.sort_by_key(|e| e.tick);
+        Ok(log)
+    }
+
+    /// The edit log branch `branch` of `scenario` runs: replay's events and the edits of the
+    /// branch and its ancestors before each fork (RFC RFCNUM). The CLI runs it whole; a
+    /// workbench runs the replay part on every branch.
+    pub fn scenario_log(
+        &self,
+        scenario: &ceteris_run::Scenario,
+        branch: &str,
+    ) -> Result<Vec<ceteris_run::Edit>, String> {
+        let edits = scenario.edits_of(branch).map_err(|e| e.to_string())?;
+        self.with_replay(scenario.replay, edits)
+            .map_err(|e| e.to_string())
+    }
+
     /// The default trade parameters with the calibrated border friction, where there is one:
     /// the parameters the calibrated steady state holds under, mapped onto these inputs' goods
     /// ([`TradeParams::for_goods`]; the identity for the P2 goods).

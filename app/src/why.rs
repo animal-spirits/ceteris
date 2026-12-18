@@ -55,6 +55,7 @@ fn name(c: Shut) -> String {
 pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Why, String> {
     let base = (EconParams::default(), inputs.trade_params());
     let p = &r.pairing;
+    let (baseline_log, branch_log) = p.logs(inputs)?;
     let title = OnceCell::new();
     let value = |w: &ceteris_econ::EconWorld| {
         let view = View::of(w, r.ticks, &Arc::new(Layout::new(w)));
@@ -73,7 +74,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Why, String> {
                 inputs,
                 &base,
                 &register_priors(),
-                (&p.baseline_log, &p.branch_log),
+                (&baseline_log, &branch_log),
                 k,
                 r.ticks,
                 value,

@@ -21,6 +21,7 @@ fn the_panel_gives_the_verdicts_of_the_comparison_rows() {
             branch_log: vec![user_edit(4, EditKind::Policy, "tariff.0.1.0", 0.25, None)],
             baseline_log: vec![],
             seeds: vec![1, 2],
+            replay: Default::default(),
         },
         ticks: 8,
         pack: None,

@@ -301,7 +301,7 @@ fn calibration_unique_from_eight_starts() {
     for seed in 0..8u64 {
         let mut start = Mat::filled(n_p, n_g, 1.0);
         for p in 0..n_p {
-            let mut draw = Seed(seed).stream(0, SystemId(0), Kind(0), EntityId(p as u32));
+            let mut draw = Seed(seed).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(p as u32));
             for g in (0..n_g).filter(|&g| inp.traded[g]) {
                 start[(p, g)] = inp.base_price[(p, g)] * (0.5 + draw.uniform());
             }

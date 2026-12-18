@@ -10,7 +10,7 @@ use ceteris_app::session::Session;
 use ceteris_app::workbench::{Host, Open};
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
-use ceteris_econ::edit::apply_edit;
+use ceteris_econ::edit::workbench_apply;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_run::commands::user_edit;
@@ -45,7 +45,7 @@ fn bench(s: Scenario) -> Workbench<EconWorld> {
                 TradeParams::default(),
             )
         },
-        |w, e| apply_edit(w, e).map_err(|e| e.to_string()),
+        workbench_apply,
         store,
     )
 }

@@ -61,7 +61,7 @@ fn with_provinces(inputs: &EconInputs) -> Vec<bool> {
 pub fn draw(inputs: &EconInputs) -> Vec<Edit> {
     let nc = inputs.n_countries();
     let has = with_provinces(inputs);
-    let mut s = Seed(DRAW_SEED).stream(0, SystemId(0), Kind(0), EntityId(0));
+    let mut s = Seed(DRAW_SEED).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(0));
     let mut out = Vec::new();
     for i in (0..nc).filter(|&i| has[i]) {
         for e in (0..nc).filter(|&e| e != i && has[e]) {
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn two_way_slope_recovers_beta_under_both_effects() {
         let (na, nb) = (7, 5);
-        let mut s = Seed(9).stream(0, SystemId(0), Kind(0), EntityId(0));
+        let mut s = Seed(9).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(0));
         let fa: Vec<f64> = (0..na).map(|_| s.normal()).collect();
         let fb: Vec<f64> = (0..nb).map(|_| s.normal()).collect();
         let mut rows = Vec::new();

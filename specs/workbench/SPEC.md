@@ -115,8 +115,14 @@ next earlier snapshot.
 Ensemble member k draws the uncertain dynamic parameters from their register priors with streams
 keyed by (seed k, `SystemId::PARAM_DRAW`, parameter id), applied as tick-0 parameter edits from the
 calibrated steady state, so the draw is in the log (ADR 0322). A branch and its baseline with the
-same k share the draw (CRN, 14.4). Without draws, K seeds give K identical members because the P2
-tick draws no random numbers. Structural parameters (theta scale P150, border friction nu) are not
+same k share the draw (CRN, 14.4). A member's systems draw from its own seed k, keyed apart from
+the draws by system id; a run that names no seed steps on `systems::SEED` (ADR ADRA). Without
+draws, K seeds give K identical members because the P2 tick draws no random numbers unless the
+regime hazards are on. A workbench branch of seed k is the CLI's member k: built by
+`ensemble::member_sim`, with the scenario's replay events on every branch and each tick's edits
+through `edit::apply_due`; `EconInputs::scenario_log` is the one builder of a branch's log
+(ADR ADRD). The run hash has no domain line at format 1, whose hashes every build reproduces
+(ADR 0437); the next format raise adds one with the format (ADR ADRC). Structural parameters (theta scale P150, border friction nu) are not
 drawn at 1.0: they change the steady state (`structural_digest`), and a calibration run per member
 is too slow today (owner, 2026-11-07); they join once calibration is fast.
 
@@ -258,7 +264,9 @@ The display threshold for the sign mask is a view setting.
 - Ensembles and hazards: `member_draws_are_shared_by_branch_and_baseline`,
   `k_identical_seeds_without_draws_give_identical_members`,
   `branches_share_events_of_untouched_hazards`, `zero_rate_hazards_leave_hashes_unchanged`,
-  `crn_intervals_tighter_than_independent_on_fixture`.
+  `crn_intervals_tighter_than_independent_on_fixture`, `a_member_seed_picks_the_regime_switches`
+  (ADR ADRA), `a_workbench_branch_is_the_cli_member_of_its_seed` (ADR ADRD),
+  `a_system_cannot_take_the_off_tick_stream_id` (ADR ADRB).
 - Golden: `tests/golden/p3-workbench.txt` (fork, tariff edit, edit by query, 4-member ensemble).
 - Gate: tariff experiment at K = 32 under CRN and independent seeds (J2), report in
   `tests/perf/p3-gate.md`; flatness report under `tests/perf/` (G1).

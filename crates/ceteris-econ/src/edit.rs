@@ -132,6 +132,12 @@ pub fn apply_due(w: &mut EconWorld, edits: &[Edit], tick: u32) -> Result<usize, 
     Ok(due.len())
 }
 
+/// [`apply_due`] as a workbench takes it (`ceteris_run::branch::ApplyDue`): the branches of the
+/// app apply their edits as the CLI's runs do (RFC RFCNUM).
+pub fn workbench_apply(w: &mut EconWorld, log: &[Edit], tick: u32) -> Result<(), String> {
+    apply_due(w, log, tick).map(drop).map_err(|e| e.to_string())
+}
+
 /// Whether [`apply_edit`] sends `e` to [`set_tariff`].
 fn sets_tariff(e: &Edit) -> bool {
     e.kind == EditKind::Policy
@@ -896,7 +902,7 @@ mod tests {
                         TradeParams::default(),
                     )
                 },
-                apply,
+                workbench_apply,
                 store,
             );
             (dir, wb)
@@ -914,10 +920,6 @@ mod tests {
                 workbench().1.at("base", 12).unwrap().state_hash()
             );
         }
-    }
-
-    fn apply(w: &mut EconWorld, e: &Edit) -> Result<(), String> {
-        apply_edit(w, e).map_err(|e| e.to_string())
     }
 
     #[test]
@@ -974,7 +976,7 @@ mod tests {
                     TradeParams::default(),
                 )
             },
-            apply,
+            workbench_apply,
             store,
         );
         let parent = wb.at("base", 18).unwrap().state_hash();
@@ -1021,7 +1023,7 @@ mod tests {
                     TradeParams::default(),
                 )
             },
-            apply,
+            workbench_apply,
             store,
         );
         let mut sim = wb.at("base", tick).unwrap();
@@ -1308,10 +1310,8 @@ mod tests {
         assert_eq!(cur.unit, vec![1.0, 1.0, 1.0, 1.25]);
     }
 
-    /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the
-    /// run holds the 2000 map; on, the entry lands at its month counted from the map's date.
-    #[test]
-    fn replay_off_applies_no_union_entry() {
+    /// [`small_world`] whose country 1 enters country 0's currency in March 2000.
+    fn union_world() -> EconInputs {
         use ceteris_run::CurrencyPeriod;
         let period = |currency: &str, from: &str, to: &str| CurrencyPeriod {
             currency: currency.into(),
@@ -1332,6 +1332,80 @@ mod tests {
                 vec![period("C3", "", "")],
             ],
         });
+        inputs
+    }
+
+    /// A workbench branch runs as the CLI's member of its seed (RFC RFCNUM): built by
+    /// `member_sim`, with replay's events on every branch and edits applied as `apply_due` does,
+    /// a forked branch reaches the state the CLI's member reaches on the scenario's log, at each
+    /// seed, and two seeds reach two states.
+    #[test]
+    fn a_workbench_branch_is_the_cli_member_of_its_seed() {
+        use crate::ensemble::{member_sim, run_member};
+        use ceteris_run::ensemble::register_priors;
+        let inputs = Arc::new(union_world());
+        let base = (EconParams::default(), TradeParams::default());
+        let priors = register_priors();
+        let branch = |id: &str, parent: Option<(&str, u32)>, edits| Branch {
+            id: id.to_string(),
+            parent: parent.map(|(p, _)| p.to_string()),
+            fork_tick: parent.map(|(_, t)| t),
+            edits,
+        };
+        let on = edit(
+            0,
+            EditSource::User,
+            EditKind::Switch,
+            "section.currencies",
+            1.0,
+        );
+        let tariffs = vec![
+            edit(3, EditSource::User, EditKind::Policy, "tariff.0.1.0", 0.25),
+            edit(3, EditSource::User, EditKind::Policy, "tariff.1.0.1", 0.1),
+        ];
+        let scenario = Scenario {
+            format: ceteris_run::scenario::FORMAT,
+            pack_hash: "fixture".into(),
+            engine: "test+1".into(),
+            start_year: 2000,
+            replay: ReplaySel::Policy,
+            seeds: vec![3, 4],
+            params: Default::default(),
+            branches: vec![
+                branch("base", None, vec![on]),
+                branch("tariff", Some(("base", 1)), tariffs),
+            ],
+        };
+        let log = inputs.scenario_log(&scenario, "tariff").unwrap();
+        assert!(log.iter().any(|e| e.source == EditSource::Replay));
+        let ticks = 6;
+        let state = |seed: u64| {
+            let cli = run_member(&inputs, &base, &priors, &log, seed, ticks, |_| ())
+                .unwrap()
+                .state_hash;
+            let dir = tempfile::tempdir().unwrap();
+            let store = ChunkStore::open(dir.path().join("cache"), "test+1").unwrap();
+            let (i, b, p) = (Arc::clone(&inputs), base.clone(), priors.clone());
+            let mut wb = Workbench::new(
+                scenario.clone(),
+                Seed(seed),
+                move |s| member_sim(&i, &b, &p, s.0).unwrap(),
+                workbench_apply,
+                store,
+            )
+            .with_replay(inputs.union_entry_edits(scenario.replay).unwrap());
+            let bench = wb.at("tariff", ticks).unwrap().state_hash();
+            assert_eq!(bench, cli, "seed {seed}");
+            bench
+        };
+        assert_ne!(state(3), state(4));
+    }
+
+    /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the
+    /// run holds the 2000 map; on, the entry lands at its month counted from the map's date.
+    #[test]
+    fn replay_off_applies_no_union_entry() {
+        let inputs = union_world();
         for sel in [ReplaySel::Off, ReplaySel::Shocks] {
             assert_eq!(inputs.union_entry_edits(sel).unwrap(), vec![]);
         }
@@ -1502,7 +1576,7 @@ mod tests {
                     TradeParams::default(),
                 )
             },
-            apply,
+            workbench_apply,
             store,
         );
         wb.at("base", 18).unwrap();

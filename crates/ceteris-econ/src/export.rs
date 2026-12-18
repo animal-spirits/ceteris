@@ -500,7 +500,7 @@ fn pigl_check(inputs: &EconInputs, params: &EconParams) -> Vec<Column> {
     let (nc, ng, nt) = (inputs.n_countries(), inputs.n_goods(), inputs.goods.traded);
     let mut rows = Vec::with_capacity(PIGL_CHECK_DRAWS);
     for r in 0..PIGL_CHECK_DRAWS {
-        let mut s = Seed(21).stream(0, SystemId(0), Kind(0), EntityId(r as u32));
+        let mut s = Seed(21).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(r as u32));
         let c = (s.next_u32() as usize) % nc;
         let mut price: Vec<f64> = (0..ng)
             .map(|_| libm::exp(4.0 * s.uniform() - 2.0))

@@ -59,7 +59,9 @@ pub const COVER: f64 = 1.0;
 /// `ceteris_reference::io::NON_EMPLOYMENT_VALUE`).
 pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 
-/// No RNG draws in P2; streams stay reserved per system ID.
+/// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
+/// workbench branch run on their own seed (RFC RFCNUM); the P2 tick draws nothing, so the seed
+/// changes a state only through the regime hazards.
 pub const SEED: Seed = Seed(42);
 
 /// Relative gap between labour demand and supply above which the clearing wage is taken to
