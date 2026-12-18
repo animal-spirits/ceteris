@@ -3,6 +3,7 @@
 //! opened only through `files` (ADR 0796); real-time vintages and the sealed window; the scoring metrics with their Monte
 //! Carlo error; the macro benchmarks and their closed-form predictive distributions (RFC 0511);
 //! the Diebold-Mariano and Giacomini-White tests of a model against a benchmark (RFC 0521);
+//! the ensemble forecasts of an external model, run outside the workspace (RFC 0525);
 //! and a report that records a miss without failing. Scores are report-only until P9 (RFC 0314
 //! D3). No crate but the CLI may depend on this one, so calibration cannot link a held-out reader.
 //! No crate depends on it yet; its first dependent is the P9 scorecard command (#1486, RFC 0507
@@ -10,6 +11,7 @@
 
 pub mod benchmark;
 pub mod compare;
+pub mod external;
 pub mod files;
 pub mod heldout;
 pub mod metrics;

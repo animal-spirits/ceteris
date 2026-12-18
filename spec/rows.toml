@@ -4020,3 +4020,18 @@ sections = "14"
 rows = "0825"
 topic = "[Access legs, between a province and its own country's gateways, stay out of the shipping-density tonne-km, a marked shortcut measured on the full pack before they are added (#1546)](../rfcs/0524-shipping-density-domestic-sea-legs.md)"
 sections = "14"
+
+[[entry]]
+rows = "0826"
+topic = "[Wiese et al. (2024) publish no forecasts, so the scorecard cites them and does not score them; their forecasts register as a validation source and are read like the BeforeIT file once published as data (#1502)](../rfcs/0525-external-model-benchmarks.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0827"
+topic = "[BeforeIT.jl runs on the Mac, unconditional at a pinned release, for Austria and Italy at each scorecard origin its data cover, and keeps only annual values on spec 15.4's definitions in a long CSV `origin,country,variable,year,member,value` (`ceteris_score::external`); its data are latest-vintage, so its scores are flagged and reported apart (#1502)](../rfcs/0525-external-model-benchmarks.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0828"
+topic = "[The BeforeIT ensemble is scored by the model's own ensemble estimators with their Monte Carlo error, beside the benchmarks of ADRs 0793 to 0795 and against the model by the tests of ADRs 0817 and 0818 where defined; it is a reference, never a pass criterion (#1502)](../rfcs/0525-external-model-benchmarks.md)"
+sections = "15.4"
