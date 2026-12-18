@@ -958,14 +958,17 @@ fn graded(icio: &[bool], w: &[f64], a: &[f64]) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The fewest graded countries a welfare / ACR quantile or correlation is computed over (ADR 0838),
+/// the cross-section RFC 0526 refuses below.
+const MIN_GRADED: usize = 10;
+
 /// Countries of the wrong sign, the model / ACR ratio at quantiles p10, p50 and p90, and the
-/// correlation of `pairs`.
+/// correlation of `pairs`; the quantiles and correlation are NaN below [`MIN_GRADED`] countries.
 fn acr_stats(pairs: &[(f64, f64)]) -> (usize, [f64; 3], f64) {
-    if pairs.is_empty() {
-        // no gradable country (every ICIO welfare or ACR is NaN): nothing to rank
-        return (0, [f64::NAN; 3], f64::NAN);
-    }
     let wrong = pairs.iter().filter(|(w, a)| w * a <= 0.0).count();
+    if pairs.len() < MIN_GRADED {
+        return (wrong, [f64::NAN; 3], f64::NAN);
+    }
     let mut ratio: Vec<f64> = pairs.iter().map(|(w, a)| w / a).collect();
     ratio.sort_by(f64::total_cmp);
     let at = |q: f64| ratio[((ratio.len() - 1) as f64 * q).round() as usize];
@@ -987,6 +990,20 @@ fn acr_stats_of_no_graded_country_are_nan_not_a_panic() {
     let (wrong, quantiles, corr) = acr_stats(&[]);
     assert_eq!(wrong, 0);
     assert!(quantiles.iter().all(|q| q.is_nan()) && corr.is_nan());
+}
+
+#[test]
+fn acr_stats_need_ten_graded_countries() {
+    let pairs: Vec<(f64, f64)> = (1..=MIN_GRADED)
+        .map(|c| (c as f64, if c == 1 { -1.0 } else { c as f64 }))
+        .collect();
+    let (wrong, quantiles, corr) = acr_stats(&pairs[..MIN_GRADED - 1]);
+    assert_eq!(wrong, 1);
+    assert!(quantiles.iter().all(|q| q.is_nan()) && corr.is_nan());
+    let (wrong, [_, median, _], corr) = acr_stats(&pairs);
+    assert_eq!(wrong, 1);
+    assert_eq!(median, 1.0);
+    assert!(corr.is_finite());
 }
 
 /// The model's theta per good, the theta classes of the traded goods grouped, and the ICIO

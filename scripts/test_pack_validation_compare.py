@@ -84,6 +84,30 @@ class Compare(unittest.TestCase):
         self.assertIn("| F1 hard Brexit, GBR | no: off, e1, e3, nu, st, eps0 |", out)
         self.assertIn("Validated: 12 of 13 moments.", out)
 
+    def set_g1(self, kind: str, setting: str, value: str):
+        log = self.out / f"{kind}-{setting}" / "h2.log"
+        log.write_text(log.read_text().replace("H2 distance (diagnostic, ADR 0264): -0.8500", f"H2 distance (diagnostic, ADR 0264): {value}"))
+
+    def test_settings_within_the_tolerance_rank_as_tied(self):
+        # ADR 0837: the small pack's st 1.2e-4 below the others ranks with them
+        self.set_g1("small", "st", "-0.8501")
+        out = self.run_script()
+        self.assertIn("| G1 H2 distance | yes | equal (1.000) |", out)
+        self.assertIn("Validated: 13 of 13 moments.", out)
+
+    def test_a_setting_beyond_the_tolerance_is_ranked(self):
+        self.set_g1("small", "st", "-0.8600")
+        out = self.run_script()
+        self.assertIn("| G1 H2 distance | yes | differs (nan) |", out)
+        self.assertIn("Validated: 12 of 13 moments.", out)
+
+    def test_a_tie_group_starts_at_its_smallest_value(self):
+        ranks = load().ranks
+        # 1.0016 is within 1e-3 of 1.0008 but not of 1.0, so the chain does not merge
+        self.assertEqual(ranks([1.0016, 1.0, 1.0008]), [2.0, 0.5, 0.5])
+        self.assertEqual(ranks([-0.7274, -0.7274, -0.7274, -0.4425, -0.7273, -0.4704]), [1.5, 1.5, 1.5, 5.0, 1.5, 4.0])
+        self.assertEqual(ranks([1.0, 1.0008], rtol=0.0), [0.0, 1.0])
+
     def test_a_malformed_band_is_refused(self):
         load_bands = load().load_bands
         bands = self.tmp / "bands.toml"
