@@ -4005,3 +4005,18 @@ sections = "14.2, 17.2"
 rows = "0822"
 topic = "[S22's observed transfer path is reached through replay (ADR 0241), from the P9 hindcast with replay on (#225), and gets no switch edit (#1139)](../rfcs/0523-section-17-2-alternatives-as-switch-edits.md)"
 sections = "17.2"
+
+[[entry]]
+rows = "0823"
+topic = "[The shipping-density tonne-km count domestic legs' sea and canal edges too: a domestic leg's tonnes are its value at the origin's price times the good's tonnes per unit, origin units before loss as for crossings (#1271)](../rfcs/0524-shipping-density-domestic-sea-legs.md)"
+sections = "14"
+
+[[entry]]
+rows = "0824"
+topic = "[A domestic leg's sea zones are the predecessor edges of the province tree that prices it, base or bulk by class, kept per leg as (zone, km) with ADR 0654's split rule; each zone sums its crossings, then its domestic legs, in leg order (#1271)](../rfcs/0524-shipping-density-domestic-sea-legs.md)"
+sections = "14"
+
+[[entry]]
+rows = "0825"
+topic = "[Access legs, between a province and its own country's gateways, stay out of the shipping-density tonne-km, a marked shortcut measured on the full pack before they are added (#1546)](../rfcs/0524-shipping-density-domestic-sea-legs.md)"
+sections = "14"

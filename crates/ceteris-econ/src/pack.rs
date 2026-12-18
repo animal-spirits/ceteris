@@ -15,7 +15,8 @@ use ceteris_geo::pack::{Pack, PackError, bools, f64s, read_table, strings, u8s, 
 use ceteris_geo::paths::{Tree, shortest_by};
 use ceteris_trade::goods::p2;
 use ceteris_trade::{
-    BulkLegs, GoodLegs, Goods, Leg, LegSet, Network, SeaPaths, TradeParams, Wedges, ZoneKm, kappa,
+    BulkLegs, GoodLegs, Goods, Leg, LegSet, Network, SeaLegs, SeaPaths, TradeParams, Wedges,
+    ZoneKm, kappa,
 };
 use rayon::prelude::*;
 
@@ -25,7 +26,7 @@ use crate::inputs::{
 };
 use crate::params::EconParams;
 
-/// Each crossing's sea zone kilometres as (zone, km), in crossing order (ADR 0655).
+/// Each leg's sea zone kilometres as (zone, km), in leg order (ADR 0655).
 type Zoned = Vec<Vec<(u32, f64)>>;
 
 /// Million USD per year, the pack's VA unit, to numeraire (USD) per month.
@@ -656,7 +657,10 @@ impl EconInputs {
             }
         });
         let zones = u32::try_from(pack.sea_zones.len()).expect("fewer than 2^32 sea zones");
-        let by_zone = |c: Zoned| Arc::new(ZoneKm::from_crossings(&c, zones));
+        let by_zone = |[crossings, domestic]: [Zoned; 2]| SeaLegs {
+            crossings: Arc::new(ZoneKm::from_legs(&crossings, zones)),
+            domestic: Arc::new(ZoneKm::from_legs(&domestic, zones)),
+        };
         let sea_paths = base_zones.map(|base| SeaPaths {
             base: by_zone(base),
             bulk: bulk_zones.map(by_zone),
@@ -682,15 +686,16 @@ impl EconInputs {
         self.legs_and_zones(graph, gateways, kappa, false).0
     }
 
-    /// [`Self::legs_on`] and, with `zones` on a graph that has sea zones, each crossing's sea
-    /// zone kilometres (ADR 0655) in crossing order.
+    /// [`Self::legs_on`] and, with `zones` on a graph that has sea zones, the sea zone
+    /// kilometres (ADR 0655) of each crossing and of each domestic leg (RFC 0524), each in leg
+    /// order.
     fn legs_and_zones(
         &self,
         graph: &TransportGraph,
         gateways: &Gateways,
         kappa: f64,
         zones: bool,
-    ) -> ([Vec<Leg>; 3], Option<Zoned>) {
+    ) -> ([Vec<Leg>; 3], Option<[Zoned; 2]>) {
         let zones = zones && !graph.sea_zone.is_empty();
         let nodes = &self.provinces.pack;
         assert!(
@@ -718,13 +723,25 @@ impl EconInputs {
                 hours: t.hours[node as usize],
             })
         };
+        let zoned = |t: &Tree, legs: &[Leg], node: &dyn Fn(u32) -> u32| -> Zoned {
+            if !zones {
+                return Vec::new();
+            }
+            legs.iter()
+                .map(|l| {
+                    let mut out = Vec::new();
+                    t.sea_zone_km(graph, node(l.to), &mut out);
+                    out
+                })
+                .collect()
+        };
         let legs: Vec<(Vec<Leg>, Vec<Leg>, Zoned)> = (0..np + ng)
             .into_par_iter()
             .map(|s| {
                 if s < np {
                     let t = shortest_by(graph, nodes[s], kappa);
                     let c = usize::from(country[s]);
-                    let domestic = provinces_of[c]
+                    let domestic: Vec<Leg> = provinces_of[c]
                         .iter()
                         .filter(|&&d| d != s)
                         .filter_map(|&d| leg(&t, s, d, nodes[d]))
@@ -733,7 +750,8 @@ impl EconInputs {
                         .iter()
                         .filter_map(|&a| leg(&t, s, a, gateways.node[a]))
                         .collect();
-                    (domestic, access, Vec::new())
+                    let z = zoned(&t, &domestic, &|d| nodes[d as usize]);
+                    (domestic, access, z)
                 } else {
                     let a = s - np;
                     let t = shortest_by(graph, gateways.node[a], kappa);
@@ -741,31 +759,23 @@ impl EconInputs {
                         .filter(|&b| gateways.country[b] != gateways.country[a])
                         .filter_map(|b| leg(&t, a, b, gateways.node[b]))
                         .collect();
-                    let zoned = if zones {
-                        crossings
-                            .iter()
-                            .map(|l| {
-                                let mut out = Vec::new();
-                                t.sea_zone_km(graph, gateways.node[l.to as usize], &mut out);
-                                out
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
-                    (crossings, Vec::new(), zoned)
+                    let z = zoned(&t, &crossings, &|b| gateways.node[b as usize]);
+                    (crossings, Vec::new(), z)
                 }
             })
             .collect();
         let [mut domestic, mut access, mut crossings] = [Vec::new(), Vec::new(), Vec::new()];
-        let mut zone_km = zones.then(Vec::new);
+        let mut zone_km = zones.then(|| [Vec::new(), Vec::new()]);
         for (s, (first, second, zoned)) in legs.into_iter().enumerate() {
             if s < np {
                 domestic.extend(first);
                 access.extend(second);
+                if let Some([_, z]) = &mut zone_km {
+                    z.extend(zoned);
+                }
             } else {
                 crossings.extend(first);
-                if let Some(z) = &mut zone_km {
+                if let Some([z, _]) = &mut zone_km {
                     z.extend(zoned);
                 }
             }
@@ -948,12 +958,61 @@ mod tests {
         };
         let net = inputs.network_from_graph(&pack, &gateways(), &bulk);
         let sp = net.sea_paths.as_ref().unwrap();
-        for z in [&*sp.base, &**sp.bulk.as_ref().unwrap()] {
-            assert_eq!((z.crossings as usize, z.zones()), (net.crossings.len(), 2));
-            assert_eq!(z.of(0).count(), 0);
-            assert_eq!(z.of(1).collect::<Vec<_>>(), [(0, 2000.0), (1, 2000.0)]);
+        for z in [&sp.base, sp.bulk.as_ref().unwrap()] {
+            let c = &z.crossings;
+            assert_eq!((c.legs as usize, c.zones()), (net.crossings.len(), 2));
+            assert_eq!(c.of(0).count(), 0);
+            assert_eq!(c.of(1).collect::<Vec<_>>(), [(0, 2000.0), (1, 2000.0)]);
+            // the domestic legs, by road, cross no sea
+            assert_eq!(z.domestic.legs as usize, net.domestic.len());
+            assert!(z.domestic.km.is_empty());
         }
         Kernel::build(&net, &vec![1.0; bulk.goods.n()], &Wedges::none(2), &bulk);
+    }
+
+    /// RFC 0524: a domestic leg whose least-cost path runs by sea keeps its sea kilometres by
+    /// zone, as a crossing does. Provinces 0, 1 and 2 in one country: legs to and from province
+    /// 2 sail from port 4 by sea node 6 (zone 1) to port 5, 2000 km.
+    #[test]
+    fn domestic_legs_by_sea_keep_their_sea_kilometres_by_zone() {
+        let mut pack = pack();
+        pack.graph.sea_zone = vec![NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, 1];
+        pack.sea_zones = vec!["a".into(), "b".into()];
+        let one = EconInputs {
+            countries: Countries {
+                s_l: vec![0.5],
+                ..Countries::default()
+            },
+            provinces: ProvinceData {
+                country: vec![0, 0, 0],
+                pack: vec![0, 1, 2],
+                ..ProvinceData::default()
+            },
+            ..EconInputs::default()
+        };
+        let gateways = Gateways {
+            country: vec![0, 0],
+            mass: vec![0.5, 0.5],
+            ..gateways()
+        };
+        let net = one.network_from_graph(&pack, &gateways, &TradeParams::default());
+        let ends = |legs: &[Leg]| legs.iter().map(|l| (l.from, l.to)).collect::<Vec<_>>();
+        assert_eq!(
+            ends(&net.domestic),
+            [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+        );
+        assert!(net.crossings.is_empty());
+        let d = &net.sea_paths.as_ref().unwrap().base.domestic;
+        assert_eq!((d.legs, d.zones()), (6, 2));
+        assert_eq!(d.of(0).count(), 0);
+        let by_sea: Vec<(u32, f64)> = [1, 3, 4, 5].map(|j| (j, 2000.0)).to_vec();
+        assert_eq!(d.of(1).collect::<Vec<_>>(), by_sea);
+        Kernel::build(
+            &net,
+            &vec![1.0; TradeParams::default().goods.n()],
+            &Wedges::none(1),
+            &TradeParams::default(),
+        );
     }
 
     /// ADR 0247: a class with a bulk freight rate gets legs with the same endpoints, priced on
