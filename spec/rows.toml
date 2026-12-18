@@ -3985,3 +3985,13 @@ sections = "15.4"
 rows = "0818"
 topic = "[The Giacomini-White test takes the test function (1, the last known loss differential), the uncentred moment variance with Newey-West weights to lag tau - 1, and chi-square with 2 degrees of freedom; a variance that is not positive definite is refused (#1503)](../rfcs/0521-forecast-comparison-tests.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0821"
+topic = "[S09 and S11 are tick-0 module-switch edits, `econ.technology` (0 putty-clay, 1 fixed Leontief) and `econ.rationing` (0 priority, 1 proportional, 2 mixed), the value the variant's position in its 17.2 row; another value or a later tick is refused, and both are ruled instruments in the switch register (#1139)](../rfcs/0523-section-17-2-alternatives-as-switch-edits.md)"
+sections = "14.2, 17.2"
+
+[[entry]]
+rows = "0822"
+topic = "[S22's observed transfer path is reached through replay (ADR 0241), from the P9 hindcast with replay on (#225), and gets no switch edit (#1139)](../rfcs/0523-section-17-2-alternatives-as-switch-edits.md)"
+sections = "17.2"

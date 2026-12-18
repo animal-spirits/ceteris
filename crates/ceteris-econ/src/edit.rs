@@ -3,17 +3,17 @@
 //! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
 //! province, merchant stocks per traded market, currency-union entries (RFC 0472), the
-//! frictionless switch and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
+//! frictionless switch, the S09 and S11 alternatives and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
 use std::fmt;
 
 use ceteris_run::{Edit, EditKind, EditOp, Query, QueryError};
 
-use ceteris_trade::{TradeParams, Wedges};
+use ceteris_trade::{Rationing, TradeParams, Wedges};
 
 use crate::inputs::EconInputs;
-use crate::params::EconParams;
+use crate::params::{EconParams, Technology};
 use crate::world::{BlockError, EconWorld};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,6 +211,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
                     error,
                 })
             }
+            "econ.technology" | "econ.rationing" => set_mode(w, target, e.value),
             t if t.starts_with("section.") => crate::sections::switch(w, t, e.value),
             _ => Err(EditError::UnknownTarget(e.target.clone())),
         },
@@ -218,6 +219,30 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
             Err(EditError::NoTarget(kind))
         }
     }
+}
+
+/// A Section 17.2 alternative picked at tick 0 (ADR 0821): S09 `econ.technology` (0
+/// putty-clay, 1 fixed Leontief) or S11 `econ.rationing` (0 priority, 1 proportional, 2 mixed),
+/// the value being the variant's position in its 17.2 row.
+fn set_mode(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let bad = || EditError::OutOfRange(target.to_string());
+    let code = [0.0, 1.0, 2.0]
+        .iter()
+        .position(|&c| c == v)
+        .ok_or_else(bad)?;
+    let mut p = w.params().clone();
+    match (target, code) {
+        ("econ.technology", 0) => p.technology = Technology::PuttyClay,
+        ("econ.technology", 1) => p.technology = Technology::FixedLeontief,
+        ("econ.rationing", 0) => p.rationing = Rationing::Priority,
+        ("econ.rationing", 1) => p.rationing = Rationing::Proportional,
+        ("econ.rationing", 2) => p.rationing = Rationing::Mixed,
+        _ => return Err(bad()),
+    }
+    w.try_set_params(p).map_err(|error| EditError::Limits {
+        target: target.to_string(),
+        error,
+    })
 }
 
 /// The value an edit leaves: `v`, or the current value times `v`.
@@ -666,6 +691,51 @@ mod tests {
         let early = edit(0, EditSource::User, EditKind::Switch, "frictionless", 1.0);
         apply_edit(&mut w, &early).unwrap();
         assert!(w.params().frictionless);
+    }
+
+    /// ADR 0821: the S09 and S11 alternatives are tick-0 switch edits whose value is the
+    /// variant's position in its 17.2 row; another value or a later tick is refused.
+    #[test]
+    fn model_alternatives_are_tick_zero_switches() {
+        let mut inputs = small_world();
+        inputs.enterprises.coef[0][0] *= 1.5;
+        let mut w = EconWorld::new(
+            Arc::new(inputs),
+            EconParams::default(),
+            TradeParams::default(),
+        );
+        let before = w.digest();
+        let switch = |target: &str, v| edit(0, EditSource::User, EditKind::Switch, target, v);
+        apply_edit(&mut w, &switch("econ.technology", 1.0)).unwrap();
+        assert_eq!(w.params().technology, Technology::FixedLeontief);
+        assert_eq!(&w.layout().coef[0], w.inputs().base_column(0));
+        assert_ne!(w.digest(), before);
+        for (v, mode) in [
+            (1.0, Rationing::Proportional),
+            (2.0, Rationing::Mixed),
+            (0.0, Rationing::Priority),
+        ] {
+            apply_edit(&mut w, &switch("econ.rationing", v)).unwrap();
+            assert_eq!(w.params().rationing, mode);
+        }
+        apply_edit(&mut w, &switch("econ.technology", 0.0)).unwrap();
+        assert_eq!(w.digest(), before);
+        for (target, v) in [
+            ("econ.technology", 2.0),
+            ("econ.rationing", 3.0),
+            ("econ.rationing", 0.5),
+        ] {
+            assert_eq!(
+                apply_edit(&mut w, &switch(target, v)),
+                Err(EditError::OutOfRange(target.into()))
+            );
+        }
+        let late = edit(1, EditSource::User, EditKind::Switch, "econ.rationing", 1.0);
+        assert_eq!(
+            apply_edit(&mut w, &late),
+            Err(EditError::SwitchAfterStart { tick: 1 })
+        );
+        assert_eq!(w.digest(), before);
     }
 
     #[test]
