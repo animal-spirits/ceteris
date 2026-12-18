@@ -241,7 +241,7 @@ mod full {
     use crate::manifest::{econ_sources, lineage, manifest};
     use crate::numeric::round;
     use crate::read::natural_earth::{ADMIN0, ADMIN1};
-    use crate::sources::{CONFIG_DIR, read_table, workspace_root};
+    use crate::sources::{CONFIG_DIR, workspace_root};
     use crate::table::hex;
     use crate::{econ, fetch, table, web};
 
