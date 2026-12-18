@@ -76,6 +76,7 @@ conditional.
 | GDP growth, CPI inflation, unemployment by country, horizons 1 to 3 years | CRPS, log score, PIT, coverage of the 90% band; relative CRPS with the cross-section test per origin and the time-block t-test across origins (RFC 0526) | Random walk, AR(1), small VAR, IMF WEO (real-time vintage), their equal-weight combination | Per series: pooled 90% coverage in [0.80, 0.97]; median relative CRPS against AR(1) below 1 at the 1-year horizon |
 | Bilateral trade by sector | PPML gravity coefficients, share RMSE | Gravity-only fit | The free-moment bands of spec 15.7 (ADRs 0364, 0365), not restated here |
 | Subnational output and population | Log RMSE, Spearman | Country average | Spearman at least 0.7 |
+| Shipping density by sea zone (P142, RFC 0528) | Spearman over zones of ensemble-mean tonne-km with the commercial AIS counts; log RMSE on the pooled held-out folds | Each zone's sea and canal edge length, split as ADR 0654 splits tonne-km | Spearman at least 0.7 and above the benchmark's |
 | Commodity prices | Volatility and co-movement | Random walk | Reported |
 | Migration, spreads and crises, emissions | Flow RMSE, distribution match, path match | AR(1) where defined | Reported |
 | Regimes, coups, conflict | Hazards and frequencies by region, banded counts per decade | ViEWS | Reported; never specific events |
@@ -85,6 +86,18 @@ countries with both scores: the cross-section test once per origin and horizon, 
 read with Bonferroni across those origins and horizons (six on S), and the time-block t-test per
 horizon with one block per origin. Neither is a pass rule; the time-block test is reported as
 low-power.
+
+Shipping density (RFC 0528, ADRs 0833 to 0836). Data: the commercial layer of the World Bank and
+IMF Global Shipping Traffic Density (AIS, January 2015 to February 2021, one aggregate raster),
+cells summed to sea zones by the zone holding each cell's centre; stationary ships count, a marked
+shortcut. Folds: five, by the zone's H3 base cell (bits 45 to 51 of the index) mod 5; the operator
+is fitted on four folds and predicts the fifth, and the log RMSE is taken over the five held-out
+predictions pooled, over zones where data and prediction are positive, with the count of zero
+zones; the benchmark's operator is the same form fitted the same way on edge length. S: the
+model's mean annual tonne-km over 2015-2018 against the full raster, a marked shortcut. Z: the
+whole window, once per gate under the sealed-gate flag, with the operator fitted in S. Ties take
+average ranks. The 0.7 bound is the subnational row's; no published zone-level figure exists for
+this observable.
 
 Z uses the same metrics and rules; its result is recorded, and a Z miss is reported to Antonio,
 never used to change structure.
@@ -177,6 +190,7 @@ not built; the scorer refuses it.
 | Section 4, macro series | Real-time vintages per origin (#739) | |
 | Section 4, trade | BACI and ICIO targets | |
 | Section 4, T0 held-out | One table per `use = "validation"` source in `sources.toml` | |
+| Section 4, shipping density | Commercial AIS counts per sea zone, from `wb-shipping-density` | |
 | Section 4, natural experiments | One row per 1.0 episode of spec 15.5, below | |
 | Section 5 | The section 3 and T0 tables, split by region | |
 
