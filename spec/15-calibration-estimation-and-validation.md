@@ -62,6 +62,7 @@ held-out code is missing from section 8, or appears in a calibration section (3 
 | GDP growth, inflation, unemployment by country | National accounts, IMF and World Bank series | Rolling-origin forecasts vs AR(1) and VAR (as in Poledna and Wiese) |
 | Bilateral trade by sector | BACI, ICIO | PPML gravity coefficients, share RMSE |
 | Subnational output and population | Subnational output data, gridded population | Log RMSE, rank correlation |
+| Shipping density by sea zone | World Bank and IMF Global Shipping Traffic Density, commercial layer (AIS, 2015 to February 2021) | Rank correlation against a network edge-length benchmark, log RMSE on five blocked folds of zones by H3 base cell; S on 2015-2018 model traffic (ADRs 0833 to 0836) |
 | Commodity prices | Commodity price series (oil, food, metals) | Volatility and co-movement |
 | Migration stocks and flows | UN migrant stock, flow estimates | Flow RMSE |
 | Sovereign spreads, defaults, banking crises | Market data, crisis databases | Distribution match |

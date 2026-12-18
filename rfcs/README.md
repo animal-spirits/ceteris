@@ -511,6 +511,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0524 | [Shipping density: domestic legs by sea](0524-shipping-density-domestic-sea-legs.md) | accepted | ADR 0823, ADR 0824, ADR 0825 |
 | 0525 | [External model benchmarks: Wiese et al. and BeforeIT.jl](0525-external-model-benchmarks.md) | accepted | ADR 0826, ADR 0827, ADR 0828 |
 | 0526 | [Scorecard comparison tests across countries](0526-panel-forecast-comparison-tests.md) | accepted | ADR 0829, ADR 0830, ADR 0831 |
+| 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
