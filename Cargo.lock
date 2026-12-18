@@ -572,6 +572,7 @@ dependencies = [
  "arrow-ipc",
  "ceteris-pack",
  "libm",
+ "statrs",
  "tempfile",
  "toml",
 ]

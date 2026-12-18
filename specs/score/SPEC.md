@@ -55,6 +55,15 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
 - **Monte Carlo error** (`metrics`, ADR 0107). Probability: `sqrt(p (1 - p) / K)`. Any other
   statistic: batch means, the statistic on 8 batches of K/8 members in seed order,
   `sd(batch values) / sqrt(8)`, K a multiple of 8.
+- **Comparison tests** (`compare`, RFC 0521). Losses in time order, `d_t = model_t -
+  benchmark_t`. Diebold-Mariano (ADR 0817): `V = g_0 + 2 sum_{k=1}^{h-1} g_k`,
+  `g_k = sum_{t > k} (d_t - dbar)(d_{t-k} - dbar) / T`; statistic `dbar / sqrt(V / T)` times
+  `sqrt((T + 1 - 2h + h (h - 1) / T) / T)`, two-sided p-value from Student's t with `T - 1`
+  degrees of freedom. Giacomini-White (ADR 0818): `z_s = (d_s, d_{s-tau} d_s)` for `s > tau`,
+  `n = T - tau`; `Omega = G_0 + sum_{j=1}^{tau-1} (1 - j / tau)(G_j + G_j')` with uncentred
+  `G_j = sum_{s > j} z_s z_{s-j}' / n`; statistic `n zbar' Omega^-1 zbar`, p-value
+  `exp(-W / 2)` (chi-square, 2 degrees of freedom). Each refuses a variance that is not
+  positive (definite), a horizon of 0 or past the series, unequal lengths and a non-finite loss.
 - **T0 checks** (RFC 0314 D3): per-country ratio model/data in `[1/1.5, 1.5]` for at least 70%
   of countries, with median, p10 and p90; Spearman on mid-ranks at least 0.7; log RMSE reported.
 - **IO check** (`t0::io_check`, #500): per economy named by both, the foreign share of the use
@@ -114,6 +123,12 @@ Pass numbers fixed before the first run.
   nothing later; a release on the origin day counts; first and latest outcome.
 - `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`:
   every sealed year refused as outcome and as origin input; the entry text exact.
+- `tests/compare.rs`: both tests within 1e-12 (p-values 1e-10) of an independent numpy and
+  scipy computation of the same formulas, Diebold-Mariano at `h` 1 to 3 and Giacomini-White at
+  `tau` 1 to 3 (at `tau = 1` it equals `n R^2` of the uncentred regression of ones on `z`); a
+  negative truncated variance and a singular moment variance refused; size at 5% under iid
+  normal losses, 4000 replications, Diebold-Mariano at `T = 40` in [0.035, 0.065] and
+  Giacomini-White at `T = 100` in [0.03, 0.08]. First run: 0.0473 and 0.0443.
 - `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`: p = 0.3, K = 32, 20 000
   replications; mean reported SE within 10% of the empirical sd, binomial and batch means.
 
@@ -124,3 +139,5 @@ Pass numbers fixed before the first run.
   first owner-side fetch.
 - Which benchmarks (random walk, AR(1), small VAR, IMF WEO, ViEWS) land in this crate and which
   run outside it (BeforeIT.jl is AGPL and never embedded).
+- How the scorecard forms the loss series for the comparison tests: one country has two or three
+  losses per horizon over the rolling origins, too few for either test (#1541).

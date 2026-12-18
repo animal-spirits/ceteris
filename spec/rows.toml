@@ -3975,3 +3975,13 @@ sections = "16.1"
 rows = "0816"
 topic = "[Country codes at the 2005 and 2010 origins: a merged entity keeps its code at every origin, named for the origin (YUG is Serbia and Montenegro at 2005); 2010 takes Natural Earth's countries and sovereigns where they match the origin (Serbia, Montenegro, Kosovo); currencies.toml stays one map, with SRB and MNE listed from 2000 (#226)](../rfcs/0520-country-codes-at-the-2005-and-2010-origins.md)"
 sections = "5.2, 16.1"
+
+[[entry]]
+rows = "0817"
+topic = "[The Diebold-Mariano test of a model's loss against a benchmark's sums autocovariances to lag h - 1 with equal weights, applies the Harvey, Leybourne and Newbold correction and refers to Student's t with T - 1 degrees of freedom; a variance that is not positive is refused, not patched (#1503)](../rfcs/0521-forecast-comparison-tests.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0818"
+topic = "[The Giacomini-White test takes the test function (1, the last known loss differential), the uncentred moment variance with Newey-West weights to lag tau - 1, and chi-square with 2 degrees of freedom; a variance that is not positive definite is refused (#1503)](../rfcs/0521-forecast-comparison-tests.md)"
+sections = "15.4"
