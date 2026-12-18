@@ -303,6 +303,9 @@ pub struct Trial {
     pub scale: Vec<f64>,
     pub pooled: f64,
     pub classes: Vec<f64>,
+    /// Per theta_2 root search of the trial, in order, the thetas whose probe had no balanced
+    /// scaling and read as [`UNBALANCED_RESIDUAL`] (#1498).
+    pub theta_surrogates: Vec<Vec<f64>>,
 }
 
 impl Trial {
@@ -326,6 +329,9 @@ pub struct EpsilonFit {
     pub evaluations: usize,
     /// The data's coefficient is already met at epsilon 0, which is kept.
     pub at_zero: bool,
+    /// The epsilons of the root search whose trial had too little distance cost, so read as the
+    /// data's coefficient's magnitude (#1498).
+    pub too_little_cost: Vec<f64>,
 }
 
 /// What the epsilon fit reads besides the inputs.
@@ -1171,6 +1177,7 @@ pub fn fit_class_scales(
     };
     let ln_d0 = tr.ln_d0;
     let mut scale = tr.scale;
+    let mut theta_surrogates = tr.theta_surrogates;
     let mut passes = 0;
     // a pass that moved no class's s_c more than 10 SCALE_TOL settles the fit; one more border
     // fit at the scales it left gives the trial one state, its nu and coefficients read at the
@@ -1198,7 +1205,16 @@ pub fn fit_class_scales(
         )?;
         let nu = fit.nu_of_goods(&at.border_nu);
         if t.theta_fit {
-            let refit = fit_theta(&inp, t, epsilon, &ln_d0, &scale, &nu, limits)?;
+            let refit = fit_theta(
+                &inp,
+                t,
+                epsilon,
+                &ln_d0,
+                &scale,
+                &nu,
+                limits,
+                &mut theta_surrogates,
+            )?;
             if (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE {
                 inp = refit;
                 settled = false;
@@ -1229,6 +1245,7 @@ pub fn fit_class_scales(
                 scale,
                 pooled,
                 classes,
+                theta_surrogates,
             });
         }
         let mut moved = false;
@@ -1348,6 +1365,7 @@ fn fit_theta(
     scale: &[f64],
     nu_of: &[f64],
     limits: Limits,
+    surrogates: &mut Vec<Vec<f64>>,
 ) -> Result<Inputs, CalibrationError> {
     let groups = border::friction_groups(t.theta_class);
     let k = groups
@@ -1379,44 +1397,50 @@ fn fit_theta(
         )?;
         Ok(shares[k] - target)
     };
-    let theta = theta_root(f, target, |f_lo, f_hi| {
+    let (theta, hits) = theta_root(f, target, |f_lo, f_hi| {
         format!(
             "epsilon {epsilon}: good {THETA_GOOD}'s share at nu 0 misses its target {target} for every theta in {THETA_BAND:?} (residuals {f_lo} and {f_hi})"
         )
     })?;
+    surrogates.push(hits);
     Ok(at_theta(inp, THETA_GOOD, theta)?)
 }
 
 /// The root of `f` (share minus target, falling in theta) in [`THETA_BAND`]. A probe whose
 /// Sinkhorn has no balanced scaling is past the root and reads as [`UNBALANCED_RESIDUAL`]; the
 /// band's lower end must balance. A band that does not bracket the root is an error, not a clamp,
-/// unless an end is within [`MET_REL`] of `target`: then the root is that end.
+/// unless an end is within [`MET_REL`] of `target`: then the root is that end. Returns the root
+/// and the thetas, in probe order, read as the surrogate (#1498).
 fn theta_root(
     f: impl Fn(f64) -> Result<f64, CalibrationError>,
     target: f64,
     misses: impl FnOnce(f64, f64) -> String,
-) -> Result<f64, CalibrationError> {
-    let probe = |theta: f64| match f(theta) {
-        Err(CalibrationError::Unbalanced(_)) if theta > THETA_BAND.0 => Ok(UNBALANCED_RESIDUAL),
+) -> Result<(f64, Vec<f64>), CalibrationError> {
+    let mut hits = vec![];
+    let mut probe = |theta: f64| match f(theta) {
+        Err(CalibrationError::Unbalanced(_)) if theta > THETA_BAND.0 => {
+            hits.push(theta);
+            Ok(UNBALANCED_RESIDUAL)
+        }
         r => r,
     };
     let (f_lo, f_hi) = (probe(THETA_BAND.0)?, probe(THETA_BAND.1)?);
     if (f_lo < 0.0 && !met(f_lo, target)) || (f_hi > 0.0 && !met(f_hi, target)) {
         return Err(misses(f_lo, f_hi).into());
     }
-    if f_lo < 0.0 {
-        return Ok(THETA_BAND.0);
-    }
-    if f_hi > 0.0 {
-        return Ok(THETA_BAND.1);
-    }
-    let mut brent = Brent::new(THETA_BAND.0, f_lo, THETA_BAND.1, f_hi);
-    brent.solve(
-        THETA_TOL,
-        THETA_ROUNDS,
-        || format!("theta at target share {target}"),
-        probe,
-    )
+    let root = if f_lo < 0.0 {
+        THETA_BAND.0
+    } else if f_hi > 0.0 {
+        THETA_BAND.1
+    } else {
+        Brent::new(THETA_BAND.0, f_lo, THETA_BAND.1, f_hi).solve(
+            THETA_TOL,
+            THETA_ROUNDS,
+            || format!("theta at target share {target}"),
+            &mut probe,
+        )?
+    };
+    Ok((root, hits))
 }
 
 /// Whether a group takes part in its class's s_c solve. `scale` is the class's s_c once solved. A
@@ -1447,6 +1471,7 @@ fn trial(
     let groups = border::friction_groups(t.theta_class);
     let ln_d0 = class_offsets(inp, t.theta_class, t.ln_d);
     let refit_theta = t.theta_fit && epsilon > 0.0;
+    let mut theta_surrogates = vec![];
     let mut inp = if refit_theta {
         fit_theta(
             inp,
@@ -1456,6 +1481,7 @@ fn trial(
             &[1.0; border::N_CLASSES],
             &inp.border_nu,
             limits,
+            &mut theta_surrogates,
         )?
     } else {
         inp.clone()
@@ -1487,7 +1513,16 @@ fn trial(
         // theta_2 was fitted before the other classes' s_c and nu were known; refit it at
         // the current state so its share at nu 0 meets the target there too
         if refit_theta {
-            let refit = fit_theta(inp, t, epsilon, &ln_d0, &scale, &nu, limits)?;
+            let refit = fit_theta(
+                inp,
+                t,
+                epsilon,
+                &ln_d0,
+                &scale,
+                &nu,
+                limits,
+                &mut theta_surrogates,
+            )?;
             let moved = (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE;
             progress(&format!(
                 "epsilon {epsilon}: theta_2 {} at the current scales",
@@ -1551,6 +1586,7 @@ fn trial(
             scale,
             pooled,
             classes,
+            theta_surrogates,
         });
     }
 }
@@ -1705,6 +1741,7 @@ fn fit_epsilon_inner(
         .coefficient(&sums(t.data_flows, n_c * n_c, n_t, &all))?
         .0;
     let mut evaluations = 0;
+    let mut too_little_cost = vec![];
     // A trial where no nu reaches a group's target share (its share at NU_MAX is still above
     // it) has too little distance cost: None, and f counts as the data's magnitude above.
     // Computing a trial touches nothing shared, so two can run at once; `commit` then applies
@@ -1763,6 +1800,9 @@ fn fit_epsilon_inner(
             }
         }
         let result = c.result?;
+        if result.is_none() {
+            too_little_cost.push(eps);
+        }
         if c.cached {
             return Ok(result);
         }
@@ -1867,6 +1907,7 @@ fn fit_epsilon_inner(
         held_out,
         evaluations,
         at_zero,
+        too_little_cost,
     })
 }
 
@@ -2168,6 +2209,16 @@ impl FitFile {
     }
 }
 
+/// Per root search, the points read as a surrogate (#1498).
+pub fn surrogates_json(searches: &[Vec<f64>]) -> Json {
+    Json::List(
+        searches
+            .iter()
+            .map(|s| Json::List(s.iter().map(|&x| Json::Float(x)).collect()))
+            .collect(),
+    )
+}
+
 impl EpsilonFit {
     /// The fit as printed and written: epsilon, the pooled coefficient against the data's, the
     /// nu, the floored classes ([`Trial::floored`]) and each class's held-out check.
@@ -2178,7 +2229,9 @@ impl EpsilonFit {
             ("epsilon", Json::Float(t.epsilon)),
             ("at_zero", Json::Int(i64::from(self.at_zero))),
             ("evaluations", Json::Int(self.evaluations as i64)),
+            ("too_little_cost", floats(&self.too_little_cost)),
             ("theta2", Json::Float(t.theta2)),
+            ("theta_surrogates", surrogates_json(&t.theta_surrogates)),
             ("model_pooled", Json::Float(t.pooled)),
             ("data_pooled", Json::Float(self.data_pooled)),
             ("nu", floats(&t.fit.nu)),
@@ -2247,8 +2300,20 @@ mod tests {
                 Ok(0.01 * (root - theta))
             }
         };
-        let got = theta_root(f, 0.5, |_, _| "miss".into()).unwrap();
+        let (got, hits) = theta_root(f, 0.5, |_, _| "miss".into()).unwrap();
         assert!((got - root).abs() < 1e-5, "{got}");
+        assert!(
+            !hits.is_empty() && hits.iter().all(|&t| t > 12.0),
+            "{hits:?}"
+        );
+    }
+
+    /// #1498: a search that never reads a surrogate records no hits.
+    #[test]
+    fn a_balanced_theta_search_records_no_surrogate() {
+        let f = |theta: f64| Ok(0.01 * (9.04 - theta));
+        let (_, hits) = theta_root(f, 0.5, |_, _| "miss".into()).unwrap();
+        assert!(hits.is_empty(), "{hits:?}");
     }
 
     #[test]
@@ -2296,7 +2361,9 @@ mod tests {
         // theta's band: an end within MET_REL of the target is the root, a wider miss an error
         let shifted = |by: f64| move |theta: f64| Ok(0.01 * (THETA_BAND.0 - theta) + by);
         assert_eq!(
-            theta_root(shifted(-1e-8), 0.25, |_, _| "miss".into()).unwrap(),
+            theta_root(shifted(-1e-8), 0.25, |_, _| "miss".into())
+                .unwrap()
+                .0,
             THETA_BAND.0
         );
         assert!(theta_root(shifted(-1e-3), 0.25, |_, _| "miss".into()).is_err());
