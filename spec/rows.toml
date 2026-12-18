@@ -4050,3 +4050,8 @@ sections = "15.4"
 rows = "0831"
 topic = "[The scorecard reports no Diebold-Mariano or Giacomini-White test for the macro targets, whose countries hold two or three losses each; both stay in `ceteris_score::compare` for one long loss series (#1541)](../rfcs/0526-panel-forecast-comparison-tests.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0832"
+topic = "[The ensemble variogram score is the fair U-statistic estimator, per ordered pair `a^2 - 2 a mean_k u_k + sum_{k != l} u_k u_l / (m (m - 1))`, unbiased at any member count, amending ADR 0648 (#1543)](../rfcs/0527-fair-variogram-score.md)"
+sections = "15.4"
