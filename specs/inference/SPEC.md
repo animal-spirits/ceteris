@@ -47,8 +47,9 @@ with a SHA-256 digest of their floats.
 
 - **Design.** Uniform and Latin-hypercube points in a box (McKay et al. 1979). Draw `i` at stage
   `s` of tool `t` is the Philox stream `Seed(seed).stream(s, SystemId(t), Kind(0), EntityId(i))`.
-- **Emulator** (`gp`). Inputs scaled to the unit cube, output standardised. Kernel
-  `k(a, b) = sf2 exp(-1/2 sum_i ((a_i - b_i) / l_i)^2)` plus nugget `sn2` on the diagonal.
+- **Emulator** (`gp`). Inputs scaled to the unit cube, output standardised. Matern 5/2 kernel
+  (ADR ADRK) `k(a, b) = sf2 (1 + r + r^2 / 3) exp(-r)`, `r = sqrt(5 sum_i ((a_i - b_i) / l_i)^2)`,
+  plus nugget `sn2` on the diagonal.
   Hyperparameters maximise the log marginal likelihood (Rasmussen and Williams 2006, alg. 2.1)
   by Nelder-Mead from three fixed starts, in the box `ln l in [-4.6, 2.3]`,
   `ln sf2 in [-6.9, 6.9]`, `ln sn2 in [-23, 0]`. Prediction: mean `k*' alpha`, variance of a
@@ -350,9 +351,12 @@ Built (Branch B2, ABC-SMC):
 - `emulator_variance_covers_held_out_toy_world_outputs`: at least 8 of 10 inside 2 emulator sd.
   First run: 7 of 10 with the latent variance alone, a miss. The toy world is rough at about
   1e-7 (second differences of the output along each input); the fitted nugget has sd 1.5e-7.
-  With the nugget in the predictive variance: 9 of 10 (#737).
-- Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction,
-  simplex projection and least squares on the simplex.
+  With the nugget in the predictive variance: 9 of 10 (#737). After the data state's start moved
+  (#1506): 5 of 10 with the squared-exponential kernel (0.82 of 100 held-out runs), 10 of 10
+  with the Matern 5/2 kernel (0.98 of 100; RFC RFCNUM, #1511). RMSE 8.4e-4 of the held-out sd.
+- Unit tests: Nelder-Mead on Rosenbrock, emulator interpolation and off-design prediction
+  (each of 20 points within 0.04, moved from 0.02 with the kernel, RFC RFCNUM; at least 18
+  inside 3 sd), simplex projection and least squares on the simplex.
 
 Built (B1 diagnostics, #754, `tests/diagnostics.rs`): the SBC, stacking and causal tests of
 Branch B below (first runs: SBC p 0.282 and 0.248; stacking weight 1.0 on the true variant;

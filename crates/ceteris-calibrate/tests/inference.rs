@@ -172,7 +172,9 @@ fn emulator_reproduces_held_out_toy_world_outputs_within_tolerance() {
 
 /// First run (PR #735): 7 of 10 with the latent variance alone. The simulator is rough at about
 /// 1e-7 (second differences of the price index along each input), which the fitted nugget
-/// (sd 1.5e-7) captures; with the nugget in the predictive variance (#737), 9 of 10.
+/// (sd 1.5e-7) captures; with the nugget in the predictive variance (#737), 9 of 10. After the
+/// data state's start moved (#1506), 5 of 10 with the squared-exponential kernel; with the Matern
+/// 5/2 kernel (RFC RFCNUM, #1511), 10 of 10.
 #[test]
 fn emulator_variance_covers_held_out_toy_world_outputs() {
     let inside = held_out_toy_world()
