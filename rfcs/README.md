@@ -514,6 +514,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0527 | [The fair ensemble variogram score](0527-fair-variogram-score.md) | accepted | ADR 0832 |
 | 0529 | [Ties in the D3 ranking and the country count of the welfare median](0529-d3-ranking-ties-and-country-count.md) | accepted | ADR 0837, ADR 0838 |
 | 0530 | [Least-iceberg legs from a run](0530-least-iceberg-paths-from-a-run.md) | accepted | ADR 0839 |
+| 0531 | [The anchored block scale moves the rule's three gains together](0531-anchored-joint-gain-scale.md) | accepted | ADRs 0840, 0841 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
