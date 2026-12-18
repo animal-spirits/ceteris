@@ -37,7 +37,7 @@ every block whose scale is 1, which is every block at the approved psi.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-18. Amends
 ADR 0593.
-Row: ADR NNNN
+Row: ADR 0840
 
 ### D2. How does a run carry a joint scale below 1?
 
@@ -59,7 +59,7 @@ existing ones. Lowering kappa_b and kappa_m in other blocks is the direction awa
 D1 removes but was not measured, so the final check turns any such failure into an error.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-18.
-Row: ADR NNNN
+Row: ADR 0841
 
 ## Not decided here
 
