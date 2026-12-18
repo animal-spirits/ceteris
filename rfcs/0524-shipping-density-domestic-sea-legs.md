@@ -1,7 +1,7 @@
 # RFC 0524. Shipping density: domestic legs by sea
 
 Status: accepted
-Date: 2026-12-18
+Date: 2026-12-18 (D2 order amended 2026-12-18, #1550: the text now states the class-first order the code uses)
 Design sections: 14 (`specs/workbench/SPEC.md`, Outputs)
 Release: 1.0 (P9, #1271)
 Research: none; the decision follows ADRs 0654 and 0655 and RFC 0466's study
@@ -41,8 +41,9 @@ Options:
 
 - A. The predecessor edges of the province's least-cost tree, the very tree whose cost prices the
   leg, base or bulk by the good's class (ADR 0655), kept per domestic leg as (zone, km) with ADR
-  0654's split rule and rebuilt with the network; each zone sums its crossings, then its domestic
-  legs, in leg order. A good on its own iceberg legs keeps its class's path (#1273).
+  0654's split rule and rebuilt with the network; each zone sums the base class's crossings, then
+  its domestic legs, then the bulk class's, each in leg order. A good on its own iceberg legs keeps
+  its class's path (#1273).
 - B. A separate search for the operator: its ties can pick another path than the one priced.
 
 Recommendation: A, because one path per leg is computed once and shared with the cost, and the

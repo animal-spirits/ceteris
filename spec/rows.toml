@@ -4013,7 +4013,7 @@ sections = "14"
 
 [[entry]]
 rows = "0824"
-topic = "[A domestic leg's sea zones are the predecessor edges of the province tree that prices it, base or bulk by class, kept per leg as (zone, km) with ADR 0654's split rule; each zone sums its crossings, then its domestic legs, in leg order (#1271)](../rfcs/0524-shipping-density-domestic-sea-legs.md)"
+topic = "[A domestic leg's sea zones are the predecessor edges of the province tree that prices it, base or bulk by class, kept per leg as (zone, km) with ADR 0654's split rule; each zone sums the base class's crossings, then its domestic legs, then the bulk class's, each in leg order (#1271, #1550)](../rfcs/0524-shipping-density-domestic-sea-legs.md)"
 sections = "14"
 
 [[entry]]

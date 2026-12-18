@@ -187,8 +187,8 @@ equally and a port's connector given wholly to its sea end's zone (ADR 0654); a 
 tonnes are its value at the origin's price times the good's tonnes per unit (ADR 0823), and access
 legs are left out as a marked shortcut (ADR 0825, #1546). A leg's edges are the predecessor edges of
 the least-cost tree, base or bulk by the good's class, kept per leg as (zone, km) and rebuilt with
-the network, each zone summing its crossings and then its domestic legs in order (ADR 0655, ADR
-0824); a good on its own iceberg legs is attributed on that path, a marked shortcut (ADR 0655,
+the network, each zone summing the base class's crossings and then its domestic legs, then the
+bulk class's, each in leg order (ADR 0655, ADR 0824); a good on its own iceberg legs is attributed on that path, a marked shortcut (ADR 0655,
 #1273). Verbs: `ceteris new | fork | edit | run | ensemble | diff | effects | explain |
 blame | bisect | rebase | cherry-pick | share | fetch`, names and arguments from one command
 registry (0188) shared with the app. Read-only `ceteris serve` (0197) belongs to the lab-UI track
