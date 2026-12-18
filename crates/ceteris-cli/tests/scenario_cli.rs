@@ -765,7 +765,12 @@ fn fetch_replays_the_last_branch_matching_a_shared_run_hash() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("scenario.toml");
     let f = file.to_str().unwrap();
-    let s = ceteris_run::commands::new_scenario(ceteris_run::FIXTURE_PACK, &ENGINE, vec![1, 2, 1]);
+    let s = ceteris_run::commands::new_scenario(
+        ceteris_run::FIXTURE_PACK,
+        ceteris_run::FIXTURE_YEAR,
+        &ENGINE,
+        vec![1, 2, 1],
+    );
     let s = ceteris_run::commands::fork(&s, "main", 1, "first").unwrap();
     let s = ceteris_run::commands::fork(&s, "main", 1, "last").unwrap();
     std::fs::write(&file, s.to_toml()).unwrap();
@@ -975,4 +980,54 @@ fn serve_creates_the_token_file_private_and_never_overwrites_one() {
         .expect("runs");
     assert!(!out.status.success());
     assert!(!dir.path().join("nowhere").exists());
+}
+
+#[test]
+fn a_scenario_starting_off_its_packs_year_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let f = file.to_str().unwrap();
+    let o = dir.path().join("out");
+    let new = |year: &str| {
+        ceteris(&[
+            "new",
+            f,
+            "--pack-hash",
+            ceteris_run::FIXTURE_PACK,
+            "--engine",
+            &ENGINE,
+            "--start-year",
+            year,
+            "--seeds",
+            "1",
+        ])
+        .0
+    };
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_ceteris"))
+            .args(["run", f, "--branch", "main", "--seed", "1", "--ticks", "1"])
+            .args(["--fixture", "--out", o.to_str().unwrap()])
+            .output()
+            .expect("runs")
+    };
+    assert!(new("2005"));
+    let out = run();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(err.contains("2005") && err.contains("2000"), "{err}");
+    assert!(new("2000"));
+    assert!(run().status.success());
+    assert!(
+        !ceteris(&[
+            "new",
+            f,
+            "--pack-hash",
+            "abc",
+            "--engine",
+            "t+1",
+            "--start-year",
+            "x"
+        ])
+        .0
+    );
 }

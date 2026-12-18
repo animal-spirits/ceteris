@@ -546,6 +546,7 @@ fn estimates(modes: Result<gravity::Modes, String>) -> gravity::Estimates {
         border,
         modes,
         class_shares: vec![0.1, 0.4, 0.5],
+        year: 2000,
         n_countries: 30,
         n_domestic_countries: 30,
         notes: gravity::Notes {
@@ -587,7 +588,12 @@ fn p04_failure_leaves_the_toml_unchanged() {
         gravity::stop_rules(&ok)
     );
     assert!(gravity::write_toml(&ok, &out).unwrap());
-    assert!(std::fs::read_to_string(&out).unwrap().contains("P04d/P04a"));
+    let written = std::fs::read_to_string(&out).unwrap();
+    assert!(written.contains("P04d/P04a"));
+    assert!(
+        written.contains("# 2000 BACI with"),
+        "the header names the origin year"
+    );
 }
 
 /// A cost ratio at or below zero is not a cost, whatever the ordering: sea < 0 < rail < 1 < air

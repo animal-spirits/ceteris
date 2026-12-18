@@ -1726,8 +1726,15 @@ fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
                     .collect::<Result<Vec<u64>, _>>()?,
                 None => c::default_seeds(),
             };
+            let start_year = match flag("--start-year") {
+                Some(y) => y
+                    .parse()
+                    .map_err(|_| "--start-year wants a year".to_string())?,
+                None => ceteris_run::FIXTURE_YEAR,
+            };
             write(&c::new_scenario(
                 need("--pack-hash")?,
+                start_year,
                 need("--engine")?,
                 seeds,
             ))?;
@@ -1924,14 +1931,29 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The scenario `file`, pinned to this engine and to the pack `source` runs on (ADR 0440): a
 /// scenario made with another engine or pack is refused with the mismatch, a template
-/// (`UNPINNED`) takes this build.
+/// (`UNPINNED`) takes this build. One whose `start_year` is not the pack's year is refused too
+/// (ADR 0813).
 fn open_scenario(file: &str, source: &Source) -> Result<ceteris_run::Scenario, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let mut scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
     scenario
         .pin(&ceteris_run::engine_id(), &source_pack_hash(source)?)
         .map_err(|e| format!("{file}: {e}"))?;
+    scenario
+        .check_year(source_year(source)?)
+        .map_err(|e| format!("{file}: {e}"))?;
     Ok(scenario)
+}
+
+/// The origin year of the pack `source` runs on: the manifest's, or the fixture's.
+fn source_year(source: &Source) -> Result<u32, String> {
+    match source {
+        Source::Pack(dir) => {
+            let year = ceteris_pack::manifest::year(dir)?;
+            u32::try_from(year).map_err(|_| format!("{}: year {year} out of range", dir.display()))
+        }
+        Source::Fixture => Ok(ceteris_run::FIXTURE_YEAR),
+    }
 }
 
 /// The pack hash a scenario pins: the pack's manifest hash, or [`ceteris_run::FIXTURE_PACK`] for

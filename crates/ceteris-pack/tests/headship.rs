@@ -650,7 +650,7 @@ fn a_record_of_all_ages_takes_its_groups_pattern_scaled_to_its_households() {
             }
         }
         assert!(b.sources.values().filter(|s| s.scaled.is_some()).count() == 1);
-        let line = headship::report(&[], &b);
+        let line = headship::report(&[], &b, 2000);
         assert!(
             line.contains(
                 "1 with only all-ages households scaled to a group's pattern: EPS (level 2)"
@@ -901,7 +901,7 @@ fn the_table_has_one_row_per_country_band_and_sex() {
     assert_eq!(h.value(i), rows[1].h[1][3]);
     assert_eq!((year.value(i), fallback.value(i)), (0, true));
     assert_eq!((year.value(0), fallback.value(0)), (2000, false));
-    let line = headship::report(&rows, &b);
+    let line = headship::report(&rows, &b, 2000);
     for part in [
         "5 economies with a record (5 census, years 1999 to 2002, 5 with age groups wider or open below 65",
         "1 without rows by sex split in a group's pattern: ETA (level 1), 0 with only all-ages \
@@ -1029,7 +1029,7 @@ fn the_real_table_gives_every_pack_country_rates() {
     let codes = strings(&countries, "code");
     let own: Vec<Vec<String>> = codes.iter().map(|c| parts(c, &iso)).collect();
     let got = headship::rows(&own, &built, &wpp, ORIGIN);
-    eprintln!("{}", headship::report(&got, &built));
+    eprintln!("{}", headship::report(&got, &built, 2000));
     assert_eq!(got.len(), codes.len());
     let by_code: BTreeMap<&String, &CountryHeadship> = codes.iter().zip(&got).collect();
     for (code, r) in &by_code {

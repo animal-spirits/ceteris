@@ -241,7 +241,7 @@ mod full {
     use crate::manifest::{econ_sources, lineage, manifest};
     use crate::numeric::round;
     use crate::read::natural_earth::{ADMIN0, ADMIN1};
-    use crate::sources::{CONFIG_DIR, read_table, workspace_root};
+    use crate::sources::{CONFIG_DIR, workspace_root};
     use crate::table::hex;
     use crate::{econ, fetch, table, web};
 
@@ -739,8 +739,15 @@ mod full {
         fetch::verify_cached(&entries, &cache)?;
         // a missing or different headship file stops the build before it writes anything
         crate::read::dyb::verified(&entries, &cache)?;
+        // pack.toml is read once: the build and the manifest it publishes use the same text, and
+        // a bad year stops the build before it writes anything
         let config_path = root.join(CONFIG_DIR).join("pack.toml");
-        let config = read_table(&config_path)?;
+        let config_text = std::fs::read_to_string(&config_path)
+            .map_err(|e| format!("{}: {e}", config_path.display()))?;
+        let config: toml::Table = config_text
+            .parse()
+            .map_err(|e| format!("{}: {e}", config_path.display()))?;
+        let year = origin_year(&config)?;
         let w = world(&root, &cache, &config, &Centres::H3o)?;
 
         std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -757,8 +764,7 @@ mod full {
         pack.tables.extend(written.tables.clone());
         write_attributes(&mut pack, &w)?;
 
-        // manifest.json is written last, so the year comes from pack.toml, as it will record it
-        let report = econ::build::build_at(out, out, &cache, origin_year(&config)?)?;
+        let report = econ::build::build_at(out, out, &cache, year)?;
         for line in &report.summary {
             eprintln!("{line}");
         }
@@ -770,8 +776,6 @@ mod full {
             .extend(report.tables.iter().map(|(name, d)| (name.clone(), hex(d))));
 
         let stats = stats(&w, &written, &report)?;
-        let config_text = std::fs::read_to_string(&config_path)
-            .map_err(|e| format!("{}: {e}", config_path.display()))?;
         let lineage = lineage(pack.tables.keys(), &econ_sources(&entries))?;
         let text = manifest(
             &config_text,

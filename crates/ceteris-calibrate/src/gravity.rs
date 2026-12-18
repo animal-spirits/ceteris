@@ -875,8 +875,10 @@ pub struct Estimates {
     /// A failed P04 fit is a diagnostic, not an error of the estimation (ADR 0022, Amendment
     /// 2026-10-29).
     pub modes: Result<Modes, String>,
-    /// 2000 BACI international trade by class, the weights of P05.
+    /// BACI international trade of the origin year by class, the weights of P05.
     pub class_shares: Vec<f64>,
+    /// The pack's origin year, the BACI and ICIO year the estimates are on (ADR 0811).
+    pub year: i64,
     pub n_countries: usize,
     pub n_domestic_countries: usize,
     pub notes: Notes,
@@ -1037,6 +1039,7 @@ pub fn estimate(pack: &Path, cache: &Path) -> Result<Estimates, String> {
         border: border_friction(&with_domestic, &CLASSES, Some(&shares))?,
         modes: mode_costs(&international, &CLASSES, &p),
         class_shares: shares,
+        year: ceteris_pack::manifest::year(pack)?,
         n_countries: notes.countries,
         n_domestic_countries: notes.domestic_countries,
         notes,
@@ -1106,18 +1109,19 @@ pub fn rows(est: &Estimates, p: &Transport) -> Vec<Row> {
     out
 }
 
-/// `gravity_2000.toml`.
+/// `gravity_2000.toml`, its header naming the BACI year the estimates are on.
 pub fn to_toml(est: &Estimates) -> String {
-    let mut lines: Vec<String> = [
-        "# P01 theta by class, P05 border friction and P04 mode cost ratios, estimated by PPML structural gravity on",
-        "# 2000 BACI with least-cost (S05) costs between the countries of the pack (ADR 0022; written by",
-        "# `ceteris gravity --write`).",
-        "# TradeParams::default() keeps its values until the owner decides on the switch.",
-        "provenance = \"data\"",
-        "",
-    ]
-    .map(str::to_owned)
-    .to_vec();
+    let mut lines: Vec<String> = vec![
+        "# P01 theta by class, P05 border friction and P04 mode cost ratios, estimated by PPML structural gravity on".to_owned(),
+        format!(
+            "# {} BACI with least-cost (S05) costs between the countries of the pack (ADR 0022; written by",
+            est.year
+        ),
+        "# `ceteris gravity --write`).".to_owned(),
+        "# TradeParams::default() keeps its values until the owner decides on the switch.".to_owned(),
+        "provenance = \"data\"".to_owned(),
+        String::new(),
+    ];
     for r in rows(est, &Transport::default()) {
         lines.extend([
             "[[estimate]]".to_owned(),

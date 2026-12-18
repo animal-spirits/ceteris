@@ -34,7 +34,11 @@ fn econ_countries() -> Option<PathBuf> {
             return None;
         }
         let pack = pack_table("cells.arrow")?.parent()?.to_owned();
-        let year = ceteris_pack::manifest::config_year(&pack).ok()?;
+        let year = ceteris_pack::manifest::config_year(&pack).expect("the pack's config year");
+        if year != 2000 {
+            eprintln!("skipping: the held-out references and expectations are 2000's, the pack is {year}'s");
+            return None;
+        }
         let (worldpop, kummu) = (worldpop(year), kummu(year));
         for name in [
             worldpop.as_str(),

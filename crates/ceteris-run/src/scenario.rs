@@ -17,6 +17,9 @@ pub const UNPINNED: &str = "UNPINNED";
 /// id already fixes the fixture's content.
 pub const FIXTURE_PACK: &str = "fixture";
 
+/// The origin year of the built-in fixture, which has no manifest to record one.
+pub const FIXTURE_YEAR: u32 = 2000;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScenarioError {
     Parse(String),
@@ -347,6 +350,19 @@ impl Scenario {
         Ok(())
     }
 
+    /// Refuses a scenario whose `start_year` is not its pack's origin year (ADR 0813): the replay
+    /// tape and the scorer key dates by `start_year`, so a mismatch would replay the wrong years.
+    pub fn check_year(&self, pack_year: u32) -> Result<(), YearMismatch> {
+        if self.start_year == pack_year {
+            Ok(())
+        } else {
+            Err(YearMismatch {
+                start_year: self.start_year,
+                pack_year,
+            })
+        }
+    }
+
     /// The same scenario on another build: what "Re-simulate" writes, as a new file beside the
     /// original, which stays untouched (RFC 0383).
     pub fn resimulated(&self, engine: &str, pack_hash: &str) -> Scenario {
@@ -529,6 +545,27 @@ impl fmt::Display for BuildMismatch {
 }
 
 impl std::error::Error for BuildMismatch {}
+
+/// A scenario's `start_year` beside its pack's origin year, where they differ (ADR 0813).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct YearMismatch {
+    /// The scenario's `start_year`.
+    pub start_year: u32,
+    /// The origin year the pack's manifest records.
+    pub pack_year: u32,
+}
+
+impl fmt::Display for YearMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(
+            f,
+            "start_year {} is not the pack's year {}; a scenario runs only from its pack's origin",
+            self.start_year, self.pack_year
+        )
+    }
+}
+
+impl std::error::Error for YearMismatch {}
 
 fn check_format(value: &toml::Value) -> Result<(), ScenarioError> {
     let format = value.get("format").ok_or(ScenarioError::MissingFormat)?;
@@ -845,6 +882,17 @@ tick = 24
             (s.engine.as_str(), s.pack_hash.as_str()),
             ("0.0.2+y", "def")
         );
+    }
+
+    #[test]
+    fn a_start_year_other_than_the_packs_is_refused_naming_both() {
+        let mut s = scenario();
+        s.start_year = 2000;
+        assert_eq!(s.check_year(2000), Ok(()));
+        let m = s.check_year(2005).unwrap_err();
+        assert_eq!((m.start_year, m.pack_year), (2000, 2005));
+        let e = m.to_string();
+        assert!(e.contains("2000") && e.contains("2005"), "{e}");
     }
 
     #[test]

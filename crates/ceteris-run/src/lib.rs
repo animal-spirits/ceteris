@@ -24,8 +24,8 @@ pub use replay::{
     union_entry_edits,
 };
 pub use scenario::{
-    Branch, BuildMismatch, Edit, EditKind, EditOp, EditSource, FIXTURE_PACK, FORMAT, ReplaySel,
-    Scenario, ScenarioError, UNPINNED,
+    Branch, BuildMismatch, Edit, EditKind, EditOp, EditSource, FIXTURE_PACK, FIXTURE_YEAR, FORMAT,
+    ReplaySel, Scenario, ScenarioError, UNPINNED, YearMismatch,
 };
 
 /// Crate version plus the git commit of the build; a dirty tree appends `+dirty` and its runs
