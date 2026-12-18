@@ -977,13 +977,15 @@ calibration format 11).
 Anchored block limit of a_o (ADRs 0591, 0593, 0840). Under the money-anchored rule the block limit of
 the origin gain comes from that rule's own block map at kappa2 0 (the step above without the stock
 term), not from the stock-flow map: the gain scale b is found as above with the own term's gain
-a_i / m, a_i = min(a_o, 2 m / J_cell), and kappa_b,g (at its per-good cap) and kappa_m scaled by the
-same b (ADR 0840, amending ADR 0593's a_o alone: scaled alone, a_o leaves the fixture's region below
+a_i / m, a_i = min(a_o, 2 m / J_cell), and kappa_b,g (at its per-good cap min(P178, 2 m / J_g)) and
+kappa_m (from P177, not from the run's kappa_m) scaled by the same b (ADR 0840, amending ADR 0593's a_o alone: scaled alone, a_o leaves the fixture's region below
 a quarter of its run gain at every psi and does not come back, where the joint map stays inside down
 to 2^-12, `docs/research/anchored-joint-gain-scale-2026-12-18.md`). The limit L^a_cell is b a_i / m
 where b < 1 and infinite otherwise, and K^b_cell = b kappa_b,g / m likewise; a run caps kappa_b,g at
 m min K^b_cell over the good's cells, and the kappa_m scan below measures each block at those caps
-from b P177 (ADR 0841; the joint scale and K^b_cell are not implemented yet, #1561). Both are computed at the default anchor parameters, default mode and frictionless, and written
+from b P177 (ADR 0841). The order is: this joint scan (b, L^a_cell, K^b_cell), then the kappa_m scan
+at its caps (K^m_cell), then the anchored stock limits and the check of every block at the run's
+gains (ADR 0841; #1564; the joint scale and K^b_cell are not implemented yet, #1561). Both are computed at the default anchor parameters, default mode and frictionless, and written
 beside the others (`anchored_block_limit_default`, `anchored_block_limit_frictionless`;
 calibration format 12; `block::anchored_limits`, `MarketElasticity::anchored_limit`). The
 stock-flow rule keeps L_cell. On the CI pack (main a1bd6c5, 2026-12-06) no block's anchored scale
@@ -994,14 +996,16 @@ anchored stock limit at the new cap), 1 within resolution
 (`docs/research/anchored-block-gain-cap-2026-12-06.md`).
 
 Anchored block limit of kappa_m (ADRs 0613, 0614). The anchor gain kappa_m (P177) has a block
-limit of its own, read from the same map with a_o at the share m of its J2 limit and kappa_b,g at
-its per-good cap: each block's scale c of kappa_m is the bisection's edge c P177 / m, checked
-stable on 16 equal steps from c P177 up to it and searched again below an unstable step (ADR
-0598's scan), and the limit K^m_cell is c P177 / m where c < 1 and infinite otherwise; at P177
+limit of its own, read from the same map with a_o and kappa_b,g at the run's caps from the joint scan above (a_o at
+min(a_i, m L^a_cell), kappa_b,g at min(P178, 2 m / J_g, m min K^b_cell)), from the block's joint scale b:
+each block's scale c of kappa_m is the bisection's edge c b P177 / m, checked stable on 16 equal
+steps from c b P177 up to it and searched again below an unstable step (ADR 0598's scan), and the
+limit K^m_cell is c b P177 / m where c b < 1 and infinite otherwise (b is 1 where the joint scan
+left the block at scale 1, so the rule reads as ADRs 0613 and 0614 there); at P177
 0 every K^m_cell is infinite, as there is no gain to cap (#1181). kappa_m is
 one value for every currency, so a run's kappa_m is P177 capped at m min_cell K^m_cell in its
-mode, and a_o's anchored limits and the anchored stock limits are measured at that kappa_m rather
-than at P177. The calibration stores K^m_cell per cell, default mode and frictionless
+mode, and the anchored stock limits are measured at that kappa_m rather than at P177; a_o's
+anchored limits come before it, from the joint scan at P177 (ADR 0841). The calibration stores K^m_cell per cell, default mode and frictionless
 (`nominal_block_limit_default`, `nominal_block_limit_frictionless`; calibration format 14;
 `block::nominal_limits`, `MarketElasticity::nominal_gain`); a run off the calibration's
 parameters measures it (`Limit::Nominal`, ADR 0596). Where the scan did not hold a block's scale
