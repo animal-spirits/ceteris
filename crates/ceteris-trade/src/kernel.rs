@@ -794,25 +794,35 @@ fn validate(net: &Network, np: usize, ng: usize, goods: &Goods) {
         }
     }
     if let Some(sp) = &net.sea_paths {
-        // the kernel's crossing entries are then the legs in their order, which is how the
-        // shipping-density record finds each entry's zones
-        assert!(
-            net.crossings.is_sorted_by_key(|l| l.from),
-            "sea paths need crossings ordered by origin gateway"
-        );
-        let bulk = net.bulk.as_ref().map(|b| b.crossings.len());
-        for (name, z, n) in [
-            ("base", Some(&sp.base), Some(net.crossings.len())),
+        // the kernel's crossing and domestic entries are then the legs in their order, which is
+        // how the shipping-density record finds each entry's zones
+        let bulk = net.bulk.as_ref().map(|b| (&b.crossings, &b.domestic));
+        for (name, z, legs) in [
+            (
+                "base",
+                Some(&sp.base),
+                Some((&net.crossings, &net.domestic)),
+            ),
             ("bulk", sp.bulk.as_ref(), bulk),
         ] {
-            match (z, n) {
-                (Some(z), Some(n)) => {
-                    assert_eq!(z.crossings as usize, n, "{name} sea paths: crossings");
-                    assert_eq!(z.zones(), sp.base.zones(), "{name} sea paths: zones");
-                    assert!(
-                        z.crossing.iter().all(|&i| (i as usize) < n),
-                        "{name} sea paths: a crossing beyond {n}"
-                    );
+            match (z, legs) {
+                (Some(z), Some((crossings, domestic))) => {
+                    for (kind, zk, legs) in [
+                        ("crossings", &z.crossings, crossings),
+                        ("domestic legs", &z.domestic, domestic),
+                    ] {
+                        let n = legs.len();
+                        assert!(
+                            legs.is_sorted_by_key(|l| l.from),
+                            "sea paths need {name} {kind} ordered by origin"
+                        );
+                        assert_eq!(zk.legs as usize, n, "{name} sea paths: {kind}");
+                        assert_eq!(zk.zones(), sp.base.zones(), "{name} sea paths: zones");
+                        assert!(
+                            zk.leg.iter().all(|&i| (i as usize) < n),
+                            "{name} sea paths: one of the {kind} beyond {n}"
+                        );
+                    }
                 }
                 (None, None) => {}
                 _ => panic!("{name} sea paths without {name} legs, or the reverse"),
