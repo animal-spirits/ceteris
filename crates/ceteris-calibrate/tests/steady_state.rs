@@ -1997,6 +1997,63 @@ fn psi_120_stops_the_fixture_and_names_the_mode() {
     assert!(still < base, "{err}");
 }
 
+/// RFC 0531 (ADR 0840): on the fixture with storage on, a_o scaled alone to a tenth of the
+/// run's gain leaves the stability region in both modes (radius 1.0173 default, 1.0147
+/// frictionless, the study of 2026-12-18), so a block that needs a small a_o has no stable scale
+/// of a_o alone; the joint scale, which moves kappa_b and kappa_m with a_o, holds every block
+/// inside at the same scale.
+#[test]
+fn the_joint_scale_holds_where_a_o_alone_leaves_the_region() {
+    use ceteris_econ::block::{Anchored, Block, TOLERANCE};
+    let (inp, s) = fixture_with_storage();
+    let trade = TradeParams {
+        coverage: (0..10)
+            .map(|g| {
+                inp.coverage
+                    .as_ref()
+                    .unwrap()
+                    .get(g)
+                    .copied()
+                    .unwrap_or(0.0)
+            })
+            .collect(),
+        ..TradeParams::default().with_storage()
+    };
+    let m = Model::physical(inp).unwrap();
+    let src = m.sourcing(&s.price);
+    let limit = 1.0 + TOLERANCE;
+    for params in [
+        ceteris_econ::EconParams::default(),
+        ceteris_econ::EconParams::frictionless(),
+    ] {
+        let blocks = block::anchored_blocks(
+            &m,
+            &src,
+            s,
+            &inp.ent_s_l(),
+            &params,
+            &trade,
+            &ceteris_trade::PriceAnchor::default(),
+        );
+        let (mut alone, mut joint) = (0.0f64, 0.0f64);
+        for b in &blocks {
+            let a = b.anchored.as_ref().unwrap();
+            let own_only = Block {
+                anchored: Some(Anchored {
+                    own: a.own.iter().map(|x| 0.1 * x).collect(),
+                    ..a.clone()
+                }),
+                ..b.clone()
+            };
+            alone = alone.max(own_only.spectral_radius(1.0, params.eta));
+            joint = joint.max(b.spectral_radius(0.1, params.eta));
+        }
+        eprintln!("frictionless {}: alone {alone}, joint {joint}", params.frictionless);
+        assert!(alone > limit, "a_o alone at 0.1: {alone}");
+        assert!(joint <= limit, "joint at 0.1: {joint}");
+    }
+}
+
 /// ADR 0267: the measured radius against the Gelfand limit of the map's matrix, ||M^k||^(1/k)
 /// at k = 2^40 by repeated squaring (every direction, no start vector), on each of the fixture's
 /// blocks (57 cells, about 240 states), at gains / m and twice that, under every wage gain of

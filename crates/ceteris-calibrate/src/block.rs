@@ -610,18 +610,20 @@ fn mat(inp: &Inputs, v: Vec<f64>) -> Mat {
     Mat::from_fn(inp.n_provinces(), n_g, |p, g| v[p * n_g + g])
 }
 
-/// The limits of every cell (P, G) the calibration stores (ADRs 0267, 0574, 0575, 0591; #1052),
-/// each measured by `ceteris_econ::block` from the blocks of `maps`: the block limit, the
-/// anchored block limit of kappa_m and the anchored block limit of a_o (at kappa_m as run) under
-/// each mode, and the stock limit of each rule under each mode, at the default parameters of
-/// each mode and the default anchor.
+/// The limits of every cell (P, G) the calibration stores (ADRs 0267, 0574, 0575, 0591, 0841;
+/// #1052), each measured by `ceteris_econ::block` from the blocks of `maps`: the block limit,
+/// the anchored block limits of a_o and kappa_b from the joint scan at P177, the anchored block
+/// limit of kappa_m at their caps under each mode, and the stock limit of each rule under each
+/// mode, at the default parameters of each mode and the default anchor.
 pub struct CalibratedLimits {
     /// `[mode]`: default, frictionless.
     pub block: [Mat; 2],
     /// `[mode]`: the anchored block limit of kappa_m (#1052).
     pub nominal: [Mat; 2],
-    /// `[mode]`: the anchored block limit (ADR 0575).
+    /// `[mode]`: the anchored block limit of a_o (ADRs 0575, 0840).
     pub anchored: [Mat; 2],
+    /// `[mode]`: the anchored block limit of kappa_b (ADR 0841).
+    pub good: [Mat; 2],
     /// `[rule][mode]`: the stock-flow rule, the money-anchored rule.
     pub stock: [[Mat; 2]; 2],
 }
@@ -642,7 +644,42 @@ impl CalibratedLimits {
         let good_gain = terms
             .each_ref()
             .map(|t| weights.good_gain(t, trade, &default));
-        // kappa_m's limit first: the anchored rule's other limits are measured at kappa_m as run
+        // the four first measurements are independent: measured in parallel, their errors read
+        // in the order block, anchored of each mode; the anchored is the joint scan at P177
+        // (ADR 0841)
+        let measured: Vec<Result<(Vec<f64>, Vec<f64>), String>> = (0..4)
+            .into_par_iter()
+            .map(|i| {
+                let mode = i / 2;
+                if i % 2 == 0 {
+                    measure::limits(maps, &terms[mode], &modes[mode], trade).map(|v| (v, vec![]))
+                } else {
+                    measure::anchored_limits(
+                        maps,
+                        &terms[mode],
+                        &modes[mode],
+                        trade,
+                        &default,
+                        &good_gain[mode],
+                    )
+                    .map(|l| (l.own, l.good))
+                }
+            })
+            .collect();
+        let (mut block, mut anchored, mut good) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, v) in measured.into_iter().enumerate() {
+            let (v, g) = v?;
+            if i % 2 == 0 {
+                block.push(v);
+            } else {
+                anchored.push(v);
+                good.push(g);
+            }
+        }
+        // kappa_b of each good as run, then kappa_m's limit at those caps (ADR 0841)
+        let run_good: Vec<Vec<f64>> = (0..2)
+            .map(|mode| measure::run_good_gains(&good_gain[mode], &good[mode], trade.gain_share))
+            .collect();
         let nominal: Vec<Vec<f64>> = (0..2)
             .into_par_iter()
             .map(|mode| {
@@ -652,7 +689,8 @@ impl CalibratedLimits {
                     &modes[mode],
                     trade,
                     &default,
-                    &good_gain[mode],
+                    &run_good[mode],
+                    &anchored[mode],
                 )
             })
             .collect::<Result<_, _>>()?;
@@ -663,35 +701,6 @@ impl CalibratedLimits {
                 ..default
             })
             .collect();
-        // the four measurements are independent: measured in parallel, their errors read in the
-        // order block, anchored of each mode
-        let measured: Vec<Result<Vec<f64>, String>> = (0..4)
-            .into_par_iter()
-            .map(|i| {
-                let mode = i / 2;
-                if i % 2 == 0 {
-                    measure::limits(maps, &terms[mode], &modes[mode], trade)
-                } else {
-                    measure::anchored_limits(
-                        maps,
-                        &terms[mode],
-                        &modes[mode],
-                        trade,
-                        &anchor[mode],
-                        &good_gain[mode],
-                    )
-                }
-            })
-            .collect();
-        let mut block = Vec::new();
-        let mut anchored = Vec::new();
-        for (i, v) in measured.into_iter().enumerate() {
-            if i % 2 == 0 {
-                block.push(v?);
-            } else {
-                anchored.push(v?);
-            }
-        }
         // each rule's stock limit at its run gains under each mode's block limit of that rule
         // (ADRs 0574, 0575, 0591)
         let stock: Vec<Mat> = (0..4)
@@ -701,7 +710,7 @@ impl CalibratedLimits {
                 let (price_limit, a) = if anchored_rule {
                     (
                         &anchored[mode],
-                        Some((&anchor[mode], good_gain[mode].as_slice())),
+                        Some((&anchor[mode], run_good[mode].as_slice())),
                     )
                 } else {
                     (&block[mode], None)
@@ -723,6 +732,7 @@ impl CalibratedLimits {
             block: pair(block),
             nominal: pair(nominal),
             anchored: pair(anchored),
+            good: pair(good),
             stock,
         })
     }
@@ -743,8 +753,8 @@ pub fn limits(
 }
 
 /// The block limit gain of a_o of every cell (P, G) under the money-anchored rule `anchor` and
-/// `params` (ADR 0591, `ceteris_econ::block::anchored_limits`), kappa_b of each good at its cap
-/// (ADR 0563).
+/// `params` from the joint scan (ADRs 0591, 0840, `ceteris_econ::block::anchored_limits`),
+/// kappa_b of each good at its cap (ADR 0563).
 pub fn anchored_limits(
     m: &Model,
     src: &Sourcing,
@@ -758,7 +768,25 @@ pub fn anchored_limits(
     let terms = terms(m, s, params, trade);
     let good_gain = AnchorWeights::new(m, s).good_gain(&terms, trade, anchor);
     measure::anchored_limits(&maps, &terms, params, trade, anchor, &good_gain)
-        .map(|v| mat(m.inp, v))
+        .map(|l| mat(m.inp, l.own))
+}
+
+/// The block of each of [`maps`] under the money-anchored rule `anchor` and `params` at the
+/// run's gains (`ceteris_econ::block::anchored_blocks`), kappa_b of each good at its cap (ADR
+/// 0563): the blocks [`anchored_limits`] scans.
+pub fn anchored_blocks(
+    m: &Model,
+    src: &Sourcing,
+    s: &Steady,
+    s_l: &[f64],
+    params: &EconParams,
+    trade: &TradeParams,
+    anchor: &PriceAnchor,
+) -> Vec<Block> {
+    let maps = maps(m, src, s, s_l, trade);
+    let terms = terms(m, s, params, trade);
+    let good_gain = AnchorWeights::new(m, s).good_gain(&terms, trade, anchor);
+    measure::anchored_blocks(&maps, &terms, params, trade, anchor, &good_gain)
 }
 
 /// The stock limit K_b of every cell (P, G) under `params` (ADR 0574,
@@ -990,11 +1018,12 @@ mod tests {
         assert!((got[0] - state[0] - 0.3 * (e[0] - 0.5 * (e[0] + e[1]))).abs() < 1e-12);
     }
 
-    /// ADR 0591: a gain scale moves the anchored step's own term alone. With no good or world
-    /// weight the anchored block's scale of a_o is the stock-flow block's at gains a_o; with each
-    /// cell its good's whole weight the own term is 0 and the scale leaves the step unchanged.
+    /// ADR 0840: a gain scale multiplies the whole anchored step. With no good or world weight
+    /// the anchored block's scale of a_o is the stock-flow block's at gains a_o; with each cell
+    /// its good's whole weight the own term is 0 and the scale still moves the good-level term,
+    /// each price's step at scale 0.5 half its step at 1.
     #[test]
-    fn anchored_scale_moves_the_own_gain_alone() {
+    fn anchored_scale_multiplies_the_whole_step() {
         let flow = Block {
             gain: coupled().gain.iter().map(|k| 8.0 * k).collect(),
             ..coupled()
@@ -1015,9 +1044,17 @@ mod tests {
         assert!(b > 0.0 && b < 1.0, "{b}");
         assert_eq!(anchored(0.0, 0.0).scale(0.3, SHARE), b);
         let state: Vec<f64> = (0..flow.dimension()).map(start).collect();
-        let at = |scale: f64| anchored(1.0, 0.5).apply(scale, 0.3, 0.0, &state);
-        assert_eq!(at(0.5)[..2], at(1.0)[..2]);
+        let step = |scale: f64| {
+            let next = anchored(1.0, 0.5).apply(scale, 0.3, 0.0, &state);
+            [next[0] - state[0], next[1] - state[1]]
+        };
+        let (half, whole) = (step(0.5), step(1.0));
+        for i in 0..2 {
+            assert!(whole[i] != 0.0);
+            assert!((half[i] - 0.5 * whole[i]).abs() <= 1e-15 * whole[i].abs(), "{i}");
+        }
     }
+
 
     /// A clearing wage absorbs a price move of the province's only enterprise: its output does
     /// not answer its price, and the map is the market's demand alone, root 1 - kappa1 E.

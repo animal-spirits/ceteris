@@ -169,9 +169,8 @@ pub struct Stocked {
 /// The money-anchored rule's price step in the block (ADR 0575): each cell's step is
 /// own_i (e_i - l_g) + good_gain_g (l_g - lbar) - nominal nu, with l_g and lbar the means of e
 /// over the block's cells at their world weights and nu the block's places' share of the index.
-/// A gain scale multiplies own_i alone: the block limit of a_o is read at the good gains and
-/// the anchor gain as run (ADR 0591). A stored cell's expectation moves by g_s toward this whole
-/// step, as a run's does (RFC 0495).
+/// A gain scale multiplies the whole step, own_i, good_gain_g and nominal together (ADR 0840).
+/// A stored cell's expectation moves by g_s toward this whole step, as a run's does (RFC 0495).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Anchored {
     /// a_o of each cell at its cap (ADR 0562).
@@ -581,8 +580,8 @@ impl Block {
                 let nu: f64 = a.index.iter().map(|&(r, iota)| iota * w.now[r]).sum();
                 for i in 0..n {
                     let (g, lg) = (a.good[i], w.level[a.good[i]]);
-                    w.flow[i] = scale * a.own[i] * (w.e[i] - lg) + a.good_gain[g] * (lg - lbar)
-                        - a.nominal * nu;
+                    w.flow[i] = scale
+                        * (a.own[i] * (w.e[i] - lg) + a.good_gain[g] * (lg - lbar) - a.nominal * nu);
                     nx[i] = x[i] + w.flow[i];
                 }
             }
@@ -995,8 +994,8 @@ fn anchored(map: &Map, n_p: usize, own: Vec<f64>, good_gain: &[f64], a: &PriceAn
 
 /// The block of each of `maps` under the money-anchored rule `anchor` (ADR 0575) at kappa2 0:
 /// a_o at the share m (P03d) of its J2 limit, kappa_b of each good at `good_gain` (its cap, ADR
-/// 0563) and kappa_m of `anchor`.
-fn anchored_blocks(
+/// 0563) and kappa_m of `anchor`, the run's gains that [`anchored_limits`] scans.
+pub fn anchored_blocks(
     maps: &[Map],
     terms: &Terms,
     params: &EconParams,
@@ -1039,13 +1038,26 @@ fn check_scale(
     Ok(())
 }
 
-/// The block limit gain of a_o of every cell (P, G) province-major under the money-anchored rule
-/// `anchor`, `params` and `trade` (ADR 0591): the map of each block under that rule's own step
-/// (ADR 0575) at kappa2 0, a_o at the share m (P03d) of its J2 limit, kappa_b of each good at
-/// `good_gain` (its cap, ADR 0563) and kappa_m of `anchor`, the run's ([`nominal_gain`]); for a
-/// cell of a block whose scale b of a_o ([`Block::scale`]) is below 1, b a_o / m, else infinite,
-/// as [`limits`] reads kappa_cell. Infinite for a cell in no block. A block with no stable scale
-/// on the grid, or unstable at its scaled gains (the scale 1 included, #1052), is an error.
+/// The anchored block limits of every cell (P, G) province-major from the joint scan of the
+/// money-anchored rule's gains (ADRs 0591, 0840; [`anchored_limits`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnchoredLimits {
+    /// L^a_cell, the block limit of a_o: b a_o / m where the block's joint scale b is below 1,
+    /// else infinite.
+    pub own: Vec<f64>,
+    /// K^b_cell, the block limit of kappa_b of the cell's good: b kappa_b,g / m where b is below
+    /// 1, else infinite.
+    pub good: Vec<f64>,
+}
+
+/// The block limits of a_o and kappa_b of every cell (P, G) province-major under the
+/// money-anchored rule `anchor`, `params` and `trade` (ADRs 0591, 0840): the map of each block
+/// under that rule's own step (ADR 0575) at kappa2 0, a_o at the share m (P03d) of its J2 limit,
+/// kappa_b of each good at `good_gain` (its cap min(P178, 2 m / J_g), ADR 0563) and kappa_m of
+/// `anchor` (P177), the three scaled together by the block's scale b ([`Block::scale`]); for a
+/// cell of a block whose b is below 1, b a_o / m and b kappa_b,g / m, else infinite, as
+/// [`limits`] reads kappa_cell. Infinite for a cell in no block. A block with no stable scale on
+/// the grid, or unstable at its scaled gains (the scale 1 included, #1052), is an error.
 pub fn anchored_limits(
     maps: &[Map],
     terms: &Terms,
@@ -1053,14 +1065,18 @@ pub fn anchored_limits(
     trade: &TradeParams,
     anchor: &PriceAnchor,
     good_gain: &[f64],
-) -> Result<Vec<f64>, String> {
+) -> Result<AnchoredLimits, String> {
     let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
     let scales: Vec<(f64, bool)> = blocks
         .par_iter()
         .map(|block| block.checked_scale(params.eta, trade.gain_share))
         .collect();
-    let eta = params.eta;
-    let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
+    let (eta, share) = (params.eta, trade.gain_share);
+    let n = terms.n_p * terms.n_g();
+    let mut out = AnchoredLimits {
+        own: vec![f64::INFINITY; n],
+        good: vec![f64::INFINITY; n],
+    };
     for ((map, block), &(b, checked)) in maps.iter().zip(&blocks).zip(&scales) {
         check_scale(
             "anchored",
@@ -1072,21 +1088,39 @@ pub fn anchored_limits(
         if b < 1.0 {
             let own = &block.anchored.as_ref().expect("anchored").own;
             for (&j, &a_o) in map.cells.iter().zip(own) {
-                out[terms.at(j)] = b * a_o / trade.gain_share;
+                out.own[terms.at(j)] = b * a_o / share;
+                out.good[terms.at(j)] = b * good_gain[j / terms.n_p] / share;
             }
         }
     }
     Ok(out)
 }
 
+/// kappa_b of each good in a run under the money-anchored rule (ADR 0841): `good_gain`, its cap
+/// min(P178, 2 m / J_g) ([`anchored_good_gains`]), capped again at the share `share` (P03d) of
+/// the smallest block limit K^b_cell of the good's cells in `limit` ([`anchored_limits`], (P, G)
+/// province-major).
+pub fn run_good_gains(good_gain: &[f64], limit: &[f64], share: f64) -> Vec<f64> {
+    let n_g = good_gain.len();
+    let mut out = good_gain.to_vec();
+    for (i, &l) in limit.iter().enumerate() {
+        out[i % n_g] = out[i % n_g].min(share * l);
+    }
+    out
+}
+
 /// The block limit of kappa_m (P177) of every cell (P, G) province-major under the money-anchored
-/// rule `anchor`, `params` and `trade` (#1052): the map of each block as [`anchored_limits`]
-/// builds it, a_o at the share m of its J2 limit, with kappa_m scaled; for a cell of a block
-/// whose scale c of kappa_m ([`segment_scale`], read as [`Block::scale`] reads a_o's) is below 1,
-/// c kappa_m / m, else infinite. Infinite for a cell in no block, and for every cell at kappa_m 0,
-/// which leaves no gain to cap (#1181). A block with no stable scale of kappa_m on the grid, or
-/// unstable at its scale, is an error; with no stable scale the error adds the block's radius at
-/// kappa_m 0, with g_s 0 and with kappa_b 0 (#1375).
+/// rule `anchor`, `params` and `trade` (ADRs 0613, 0841): the map of each block as
+/// [`anchored_limits`] builds it, a_o capped at the share m of its anchored block limit in
+/// `own_limit` and kappa_b of each good at `good_gain`, the run's ([`run_good_gains`]), with
+/// kappa_m scaled from b P177, b the block's joint scale (1 where `own_limit` is infinite); for a
+/// cell of a block whose scale c of kappa_m ([`segment_scale`], read as [`Block::scale`] reads
+/// a_o's) has c b below 1, c b kappa_m / m, else infinite. Infinite for a cell in no block, and
+/// for every cell at kappa_m 0, which leaves no gain to cap (#1181). Every block is then checked
+/// at the run's gains, kappa_m at [`nominal_gain`] of these limits (ADR 0841). A block with no
+/// stable scale of kappa_m on the grid, unstable at its scale or unstable at the run's gains is
+/// an error; with no stable scale the error adds the block's radius at kappa_m 0, with g_s 0 and
+/// with kappa_b 0 (#1375).
 pub fn nominal_limits(
     maps: &[Map],
     terms: &Terms,
@@ -1094,37 +1128,65 @@ pub fn nominal_limits(
     trade: &TradeParams,
     anchor: &PriceAnchor,
     good_gain: &[f64],
+    own_limit: &[f64],
 ) -> Result<Vec<f64>, String> {
     let mut out = vec![f64::INFINITY; terms.n_p * terms.n_g()];
-    let (eta, k) = (params.eta, anchor.kappa_m);
-    if k == 0.0 {
-        return Ok(out);
-    }
-    let blocks = anchored_blocks(maps, terms, params, trade, anchor, good_gain);
-    let stable = |block: &Block, c: f64| block.with_nominal(c * k).stable_at(1.0, eta);
-    let scales: Vec<(f64, bool)> = blocks
+    let (eta, k, share) = (params.eta, anchor.kappa_m, trade.gain_share);
+    // each block with a_o at its run cap, and its joint scale b read back from that cap
+    let (blocks, joint): (Vec<Block>, Vec<f64>) = maps
         .par_iter()
-        .map(|block| segment_scale(|c| stable(block, c), trade.gain_share))
-        .collect();
-    for ((map, block), &(c, checked)) in maps.iter().zip(&blocks).zip(&scales) {
-        check_scale(
-            "anchored nominal",
-            map.cells[0],
-            (c, checked),
-            || stable(block, c),
-            || block.with_nominal(c * k).spectral_radius(1.0, eta),
-        )
-        .map_err(|e| {
-            if c == 0.0 {
-                format!("{e}; {}", block.anchored_modes(eta))
-            } else {
-                e
+        .map(|m| {
+            let block = m.at(terms, params, trade);
+            let full = own_gains(m, &block, terms, trade, anchor, None);
+            let own = own_gains(m, &block, terms, trade, anchor, Some(own_limit));
+            let b = full
+                .iter()
+                .zip(&own)
+                .filter(|&(&f, _)| f > 0.0)
+                .fold(1.0f64, |b, (&f, &o)| b.min(o / f));
+            let anchored = Some(anchored(m, terms.n_p, own, good_gain, anchor));
+            (Block { anchored, ..block }, b)
+        })
+        .unzip();
+    if k > 0.0 {
+        let stable = |block: &Block, c: f64| block.with_nominal(c * k).stable_at(1.0, eta);
+        let scales: Vec<(f64, bool)> = blocks
+            .par_iter()
+            .zip(&joint)
+            .map(|(block, &b)| segment_scale(|c| stable(block, c * b), share))
+            .collect();
+        for (((map, block), &(c, checked)), &b) in maps.iter().zip(&blocks).zip(&scales).zip(&joint)
+        {
+            check_scale(
+                "anchored nominal",
+                map.cells[0],
+                (c, checked),
+                || stable(block, c * b),
+                || block.with_nominal(c * b * k).spectral_radius(1.0, eta),
+            )
+            .map_err(|e| {
+                if c == 0.0 {
+                    format!("{e}; {}", block.anchored_modes(eta))
+                } else {
+                    e
+                }
+            })?;
+            if c * b < 1.0 {
+                for &j in &map.cells {
+                    out[terms.at(j)] = c * b * k / share;
+                }
             }
-        })?;
-        if c < 1.0 {
-            for &j in &map.cells {
-                out[terms.at(j)] = c * k / trade.gain_share;
-            }
+        }
+    }
+    let run = nominal_gain(&out, share, k);
+    for (map, block) in maps.iter().zip(&blocks) {
+        let at_run = block.with_nominal(run);
+        if !at_run.stable_at(1.0, eta) {
+            return Err(format!(
+                "the anchored block of cell {} has radius {} at the run's gains (kappa_m {run})",
+                map.cells[0],
+                at_run.spectral_radius(1.0, eta)
+            ));
         }
     }
     Ok(out)
@@ -1220,10 +1282,11 @@ pub fn stock_limits(
 pub enum Limit {
     /// The block limit of kappa_cell ([`limits`]).
     Price,
-    /// The block limit of kappa_m under the money-anchored rule ([`nominal_limits`]).
+    /// The block limit of kappa_m under the money-anchored rule ([`nominal_limits`]), at the
+    /// caps of [`Limit::Anchored`].
     Nominal,
-    /// The block limit of a_o under the money-anchored rule ([`anchored_limits`]), at kappa_m as
-    /// run ([`nominal_gain`]).
+    /// The block limits of a_o and kappa_b under the money-anchored rule from its joint scan
+    /// ([`anchored_limits`]), L^a_cell then K^b_cell in one vector.
     Anchored,
     /// The block stock limit of the stock-flow rule (`false`) or the money-anchored rule
     /// (`true`) ([`stock_limits`]).

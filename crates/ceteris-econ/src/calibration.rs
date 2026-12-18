@@ -33,7 +33,8 @@ use crate::world::{active_cells, static_digest};
 /// price rules (ADRs 0574, 0575). 12: the anchored rule's block limit of a_o (ADR 0591). 13:
 /// the block map, from which a run off the calibration's parameters measures its limits (ADRs
 /// 0596, 0597; [`crate::block_tables`]). 14: the anchored rule's block limit of kappa_m (#1052).
-pub const FORMAT: &str = "14";
+/// 15: the anchored rule's block limit of kappa_b, from the joint scan (ADRs 0840, 0841).
+pub const FORMAT: &str = "15";
 
 /// The state at the start of a tick of the calibrated steady state (stage 5), in economy
 /// indices.
@@ -431,6 +432,10 @@ fn market_elasticity(cells: &RecordBatch) -> Result<MarketElasticity, PackError>
             f64s(cells, "anchored_block_limit_default")?,
             f64s(cells, "anchored_block_limit_frictionless")?,
         ],
+        good_limit: [
+            f64s(cells, "good_block_limit_default")?,
+            f64s(cells, "good_block_limit_frictionless")?,
+        ],
         nominal_limit: [
             f64s(cells, "nominal_block_limit_default")?,
             f64s(cells, "nominal_block_limit_frictionless")?,
@@ -459,6 +464,7 @@ fn market_elasticity(cells: &RecordBatch) -> Result<MarketElasticity, PackError>
         .limit
         .iter()
         .chain(&m.anchored_limit)
+        .chain(&m.good_limit)
         .chain(&m.nominal_limit)
     {
         if let Some(c) = v.iter().position(|&x| x.is_nan() || x <= 0.0) {
