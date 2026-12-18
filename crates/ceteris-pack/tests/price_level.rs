@@ -124,13 +124,13 @@ fn wdi_level_is_gdp_over_gdp_at_ppp() {
 #[test]
 fn levels_are_relative_to_the_united_states_in_the_same_year() {
     // PWT's levels are not based on the US (0.66 for it in 2000): each value is over the US's of
-    // the same year, the year nearest 2000 within five.
+    // the same year, the latest year at or before 2000 within five (ADR 0812); later years never fill.
     let got = relative(
         &by_year(&[
-            ("USA", &[(2000, 122.0), (2003, 100.0)]),
+            ("USA", &[(1997, 100.0), (2000, 122.0), (2003, 90.0)]),
             ("AAA", &[(2000, 61.0)]),
-            ("BBB", &[(2003, 150.0), (2010, 1.0)]),
-            ("CCC", &[(2010, 50.0)]),
+            ("BBB", &[(1997, 150.0), (2003, 1.0)]),
+            ("CCC", &[(2003, 50.0)]),
         ]),
         "WDI",
         ORIGIN,

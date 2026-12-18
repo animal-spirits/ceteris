@@ -23,12 +23,12 @@ fn regions(pairs: &[(&str, f64)]) -> BTreeMap<String, f64> {
 }
 
 #[test]
-fn read_dose_takes_manufacturing_gva_of_the_nearest_year_and_its_coverage() {
+fn read_dose_takes_manufacturing_gva_of_the_latest_year_and_its_coverage() {
     let rows = [
         "A,R1,AAA,AAA.1_1,2000,1,10,1,,2,",
         "A,R2,AAA,AAA.2_1,2000,1,10,1,,3,",
         "A,R3,AAA,AAA.3_1,2000,1,10,1,,,", // no manufacturing value: not a DOSE region of 2000
-        "A,R1,AAA,AAA.1_1,2002,1,10,1,,4,",
+        "A,R1,AAA,AAA.1_1,2002,1,10,1,,4,", // after the origin: never fills (ADR 0812)
         "A,R2,AAA,AAA.2_1,2002,1,20,1,,5,",
         "A,R3,AAA,AAA.3_1,2002,1,5,1,,6,",
         "B,Q1,BBB,BBB.1_1,2010,1,10,1,,2,", // outside the five-year window

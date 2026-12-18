@@ -29,14 +29,15 @@ use std::path::Path;
 use csv::StringRecord;
 use zip::ZipArchive;
 
-/// A value from another year is used when it lies within this many years of the pack's origin
-/// year.
+/// A value from another year is used when it lies within this many years before the pack's
+/// origin year (ADR 0812).
 pub const WINDOW: i64 = 5;
 
 /// Values by year.
 pub type ByYear = BTreeMap<i64, f64>;
 
-/// Value of the year nearest `year` within `window` years (the earlier year on a tie).
+/// Value of the year nearest `year` within `window` years (the earlier year on a tie). For
+/// validation data only: a pack input reads back from its origin (`latest_year`).
 pub fn nearest_year(series: &ByYear, year: i64, window: i64) -> Option<f64> {
     series
         .iter()
@@ -45,11 +46,25 @@ pub fn nearest_year(series: &ByYear, year: i64, window: i64) -> Option<f64> {
         .map(|(_, v)| *v)
 }
 
-/// The value of every series that has one, of the year nearest `year` within `WINDOW`.
-pub fn nearest(series: &BTreeMap<String, ByYear>, year: i64) -> BTreeMap<String, f64> {
+/// The latest year of `series` from `year - window` to `year`, with its value: an origin reads no
+/// data dated after it (ADR 0812, ADR 0462 applied to data years).
+pub fn latest_entry(series: &ByYear, year: i64, window: i64) -> Option<(i64, f64)> {
+    series
+        .range(year - window..=year)
+        .next_back()
+        .map(|(y, v)| (*y, *v))
+}
+
+/// Value of the latest year from `year - window` to `year` (`latest_entry`).
+pub fn latest_year(series: &ByYear, year: i64, window: i64) -> Option<f64> {
+    latest_entry(series, year, window).map(|(_, v)| v)
+}
+
+/// The value of every series that has one, of the latest year within `WINDOW` before `year`.
+pub fn latest(series: &BTreeMap<String, ByYear>, year: i64) -> BTreeMap<String, f64> {
     series
         .iter()
-        .filter_map(|(k, v)| Some((k.clone(), nearest_year(v, year, WINDOW)?)))
+        .filter_map(|(k, v)| Some((k.clone(), latest_year(v, year, WINDOW)?)))
         .collect()
 }
 
@@ -387,6 +402,17 @@ mod tests {
         assert_eq!(nearest_year(&s, 2000, 5), Some(2.0));
         let s: ByYear = [(2010, 3.0)].into();
         assert_eq!(nearest_year(&s, 2000, 5), None);
+    }
+
+    #[test]
+    fn latest_year_reads_back_from_the_origin_only() {
+        let s: ByYear = [(1994, 0.0), (1996, 1.0), (1999, 2.0), (2001, 3.0)].into();
+        assert_eq!(latest_entry(&s, 2000, 5), Some((1999, 2.0)));
+        assert_eq!(latest_year(&s, 2001, 5), Some(3.0));
+        let s: ByYear = [(1994, 0.0), (2001, 3.0)].into();
+        assert_eq!(latest_year(&s, 2000, 5), None);
+        let s: ByYear = [(1995, 1.0)].into();
+        assert_eq!(latest_year(&s, 2000, 5), Some(1.0));
     }
 
     #[test]

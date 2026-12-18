@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
+
+- `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances, ICIO's industry accounts, DOSE's manufacturing GVA and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged. The 2000 pack reads differently wherever a country's 2000 value was missing and a later year filled it, so its rebuild and golden move are owner-side; no golden moves in this PR.
+
 ### Added: `pack build --year` and config files dated by the origin (RFC 0518, ADR 0811, #226)
 
 - `ceteris pack build --year Y` builds for origin Y in place of `pack.toml`'s `year`; the manifest records the configuration with Y and the default output is `data/packs/Y`. The build reads `borders_Y.toml`, `disputed_Y.toml` and `policy_rules_Y.toml` and stops naming any that is missing, with no fallback to 2000. Only the 2000 files exist, so other origins stop at the first missing file until their configs are written. `policy_rules.toml` is now `policy_rules_2000.toml` and the disputed field `in_2000` is `at_origin`. The 2000 build reads the same configuration, so no table or golden moves.
