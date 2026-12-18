@@ -7,6 +7,9 @@
 - An ensemble member's systems draw from its own seed (`EconWorld::try_sim_seeded`, `ensemble::member_sim`) in place of `systems::SEED`; a run that names no seed keeps `SEED`. With the regime hazards on, two members now draw different switches. The P2 tick draws nothing otherwise, so no state hash or golden moves.
 - The app's workbench builds a branch as the CLI's member of the scenario's first seed: the register-prior draws, the replay events on every branch, and each tick's edits through `edit::apply_due` (`Workbench::with_replay`, `edit::workbench_apply`). `Workbench::new` takes a per-tick apply. `EconInputs::scenario_log` and `with_replay` build every log, and the app's effects, why and comparison jobs add replay's events as the CLI does. The branch view therefore shows that member's parameters, not the defaults.
 - `SystemId::OFF_TICK` (id 0) names the fixed-seed draws made outside a run; `Schedule::new` refuses it. Draws are unchanged.
+### Changed: the GP emulator's kernel is Matern 5/2 (RFC 0516, ADRs 0805, 0806, #1511)
+
+- `ceteris_calibrate::inference::gp` uses a Matern 5/2 kernel in place of the squared exponential; box, starts and nugget unchanged. After the data state's start moved (#1506), the squared-exponential emulator covered 5 of 10 held-out toy-world runs within 2 sd, failing `emulator_variance_covers_held_out_toy_world_outputs` on main; with Matern 5/2, 10 of 10. The check's criterion is unchanged. The unit test `predicts_a_smooth_function_off_the_design` bounds each error by 0.04 (was 0.02); its coverage criterion is unchanged.
 
 ### Added: neural surrogates for history matching (RFC 0515, ADRs 0802 to 0804, #764)
 

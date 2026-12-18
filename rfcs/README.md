@@ -500,6 +500,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0513 | [The data state's input stocks at the order-up-to level](0513-data-state-input-stocks-at-the-order-up-to-level.md) | accepted | ADR 0799 |
 | 0514 | [Register moments for P40 and P41](0514-register-moments-for-p40-and-p41.md) | accepted | ADR 0800, ADR 0801 |
 | 0515 | [Neural surrogates for history matching: a deep ensemble behind one emulator interface](0515-neural-surrogates-for-history-matching.md) | accepted | ADRs 0802 to 0804 |
+| 0516 | [The Gaussian-process emulator takes a Matern 5/2 kernel](0516-gp-emulator-matern-kernel.md) | accepted | ADRs 0805, 0806 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
