@@ -73,12 +73,18 @@ conditional.
 
 | Target | Metric | Benchmarks | Pass rule (S) |
 |---|---|---|---|
-| GDP growth, CPI inflation, unemployment by country, horizons 1 to 3 years | CRPS, log score, PIT, coverage of the 90% band; relative CRPS with Diebold-Mariano and Giacomini-White tests | Random walk, AR(1), small VAR, IMF WEO (real-time vintage), their equal-weight combination | Per series: pooled 90% coverage in [0.80, 0.97]; median relative CRPS against AR(1) below 1 at the 1-year horizon |
+| GDP growth, CPI inflation, unemployment by country, horizons 1 to 3 years | CRPS, log score, PIT, coverage of the 90% band; relative CRPS with the cross-section test per origin and the time-block t-test across origins (RFC 0526) | Random walk, AR(1), small VAR, IMF WEO (real-time vintage), their equal-weight combination | Per series: pooled 90% coverage in [0.80, 0.97]; median relative CRPS against AR(1) below 1 at the 1-year horizon |
 | Bilateral trade by sector | PPML gravity coefficients, share RMSE | Gravity-only fit | The free-moment bands of spec 15.7 (ADRs 0364, 0365), not restated here |
 | Subnational output and population | Log RMSE, Spearman | Country average | Spearman at least 0.7 |
 | Commodity prices | Volatility and co-movement | Random walk | Reported |
 | Migration, spreads and crises, emissions | Flow RMSE, distribution match, path match | AR(1) where defined | Reported |
 | Regimes, coups, conflict | Hazards and frequencies by region, banded counts per decade | ViEWS | Reported; never specific events |
+
+The comparison tests of the macro row (RFC 0526) run per variable and benchmark across
+countries with both scores: the cross-section test once per origin and horizon, its p-values
+read with Bonferroni across those origins and horizons (six on S), and the time-block t-test per
+horizon with one block per origin. Neither is a pass rule; the time-block test is reported as
+low-power.
 
 Z uses the same metrics and rules; its result is recorded, and a Z miss is reported to Antonio,
 never used to change structure.

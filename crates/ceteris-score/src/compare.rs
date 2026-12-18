@@ -1,8 +1,11 @@
 //! Tests of equal predictive accuracy between a model and a benchmark (spec 15.4;
-//! PREREGISTRATION.md section 4): the Diebold-Mariano test with the Harvey, Leybourne and Newbold
-//! correction (ADR 0817) and the Giacomini-White conditional test (ADR 0818). Each takes the two
-//! loss series in time order, oldest first, so its differential `d_t = model_t - benchmark_t` is
-//! negative where the model scores better. Sums run in time order.
+//! PREREGISTRATION.md section 4). On one long loss series: the Diebold-Mariano test with the
+//! Harvey, Leybourne and Newbold correction (ADR 0817) and the Giacomini-White conditional test
+//! (ADR 0818), each taking the losses in time order, oldest first. On a panel of countries over a
+//! few origins, the scorecard's tests (RFC 0526): the cross-section test of Qu, Timmermann and Zhu
+//! (2023) per origin and the time-block t-test of Qu, Timmermann and Zhu (2024) across origins,
+//! each taking the losses in the caller's country order. Every differential is
+//! `d = model - benchmark`, negative where the model scores better, and sums run in input order.
 
 /// A Diebold-Mariano test of one loss series against another (ADR 0817).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,5 +161,104 @@ pub fn giacomini_white(
         n,
         statistic,
         p_value: libm::exp(-statistic / 2.0),
+    })
+}
+
+/// The cross-section test of one origin's country losses against a benchmark's (RFC 0526 D1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CrossSection {
+    /// Countries scored.
+    pub n: usize,
+    /// Mean loss differential across countries, model minus benchmark.
+    pub mean: f64,
+    /// The statistic, referred to the standard normal.
+    pub statistic: f64,
+    /// Two-sided p-value.
+    pub p_value: f64,
+}
+
+/// The time-block t-test of a panel's losses across origins (RFC 0526 D2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimeBlock {
+    /// Origins, one block each.
+    pub k: usize,
+    /// Mean of the blocks' scaled means `R_j`.
+    pub mean: f64,
+    /// The statistic, referred to Student's t with `df` degrees of freedom.
+    pub statistic: f64,
+    /// Degrees of freedom, `K - 1`.
+    pub df: f64,
+    /// Two-sided p-value.
+    pub p_value: f64,
+}
+
+/// Fewest countries the cross-section test scores, the smallest cross-section in the Monte Carlo
+/// of Qu, Timmermann and Zhu (2023).
+pub const MIN_COUNTRIES: usize = 10;
+
+/// Cross-section test of equal expected loss across countries given the origin's realized common
+/// shocks (Qu, Timmermann and Zhu 2023, eq. 10, `Q^e`), RFC 0526 D1. With `n` differentials `d_i`,
+/// one per country, and mean `dbar`, the statistic is
+/// `sqrt(n) dbar / sqrt(sum_i (d_i - dbar)^2 / n)`, referred to the standard normal. Refused
+/// below [`MIN_COUNTRIES`] countries and where the differentials do not vary.
+pub fn cross_section(model: &[f64], benchmark: &[f64]) -> Result<CrossSection, String> {
+    let d = differentials(model, benchmark)?;
+    let n = d.len();
+    if n < MIN_COUNTRIES {
+        return Err(format!(
+            "{n} countries, fewer than the {MIN_COUNTRIES} the test needs"
+        ));
+    }
+    let nf = n as f64;
+    let mean = d.iter().sum::<f64>() / nf;
+    let v = d.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / nf;
+    if !(v > 0.0 && v.is_finite()) {
+        return Err(format!("cross-section variance {v} is not positive"));
+    }
+    let statistic = nf.sqrt() * mean / v.sqrt();
+    Ok(CrossSection {
+        n,
+        mean,
+        statistic,
+        p_value: libm::erfc(statistic.abs() / std::f64::consts::SQRT_2),
+    })
+}
+
+/// Time-block t-test of equal expected loss across origins (Qu, Timmermann and Zhu 2024, eq. 9),
+/// RFC 0526 D2, each origin one block. Block `j` gives `R_j = sqrt(n_j) dbar_j` from its
+/// `(model, benchmark)` country losses; with `K` blocks, `Rbar` their mean and
+/// `s^2 = sum_j (R_j - Rbar)^2 / (K - 1)`, the statistic `sqrt(K) Rbar / s` is referred to
+/// Student's t with `K - 1` degrees of freedom. Refused with fewer than two blocks, an empty
+/// block, or blocks that do not vary.
+pub fn time_block(blocks: &[(&[f64], &[f64])]) -> Result<TimeBlock, String> {
+    let k = blocks.len();
+    if k < 2 {
+        return Err(format!("{k} origins, fewer than the 2 the test needs"));
+    }
+    let mut r = Vec::with_capacity(k);
+    for (j, (model, benchmark)) in blocks.iter().enumerate() {
+        let d = differentials(model, benchmark)?;
+        if d.is_empty() {
+            return Err(format!("origin {j} has no countries"));
+        }
+        let nf = d.len() as f64;
+        r.push(nf.sqrt() * d.iter().sum::<f64>() / nf);
+    }
+    let kf = k as f64;
+    let mean = r.iter().sum::<f64>() / kf;
+    let s2 = r.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / (kf - 1.0);
+    if !(s2 > 0.0 && s2.is_finite()) {
+        return Err(format!("block variance {s2} is not positive"));
+    }
+    let statistic = kf.sqrt() * mean / s2.sqrt();
+    let df = kf - 1.0;
+    let p_value =
+        statrs::function::beta::beta_reg(df / 2.0, 0.5, df / (df + statistic * statistic));
+    Ok(TimeBlock {
+        k,
+        mean,
+        statistic,
+        df,
+        p_value,
     })
 }
