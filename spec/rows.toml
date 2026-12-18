@@ -3995,3 +3995,13 @@ sections = "15.4"
 rows = "0820"
 topic = "[The variogram score of a joint Gaussian forecast takes E|X_i - X_j|^p in closed form, the Gaussian absolute moment by Kummer's series, or by its expansion in sd / mean where mean^2 / (2 sd^2) exceeds 700 (#1504)](../rfcs/0522-joint-gaussian-benchmark-scores.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0821"
+topic = "[S09 and S11 are tick-0 module-switch edits, `econ.technology` (0 putty-clay, 1 fixed Leontief) and `econ.rationing` (0 priority, 1 proportional, 2 mixed), the value the variant's position in its 17.2 row; another value or a later tick is refused, and both are ruled instruments in the switch register (#1139)](../rfcs/0523-section-17-2-alternatives-as-switch-edits.md)"
+sections = "14.2, 17.2"
+
+[[entry]]
+rows = "0822"
+topic = "[S22's observed transfer path is reached through replay (ADR 0241), from the P9 hindcast with replay on (#225), and gets no switch edit (#1139)](../rfcs/0523-section-17-2-alternatives-as-switch-edits.md)"
+sections = "17.2"

@@ -1031,3 +1031,78 @@ fn a_scenario_starting_off_its_packs_year_is_refused() {
         .0
     );
 }
+
+/// ADR 0821: a branch that switches S11 to proportional rationing at tick 0 runs to another
+/// state than main, one that picks the default runs to main's, and a value outside S11's row
+/// is refused.
+#[test]
+fn a_tick_zero_switch_edit_picks_a_section_17_2_alternative() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let f = file.to_str().unwrap();
+    let o = dir.path().join("out");
+    let o = o.to_str().unwrap();
+    let edit = |branch, value| {
+        vec![
+            "edit",
+            f,
+            "--branch",
+            branch,
+            "--at",
+            "0",
+            "--kind",
+            "switch",
+            "--target",
+            "econ.rationing",
+            "--value",
+            value,
+        ]
+    };
+    for args in [
+        vec![
+            "new",
+            f,
+            "--pack-hash",
+            ceteris_run::FIXTURE_PACK,
+            "--engine",
+            &ENGINE,
+            "--seeds",
+            "1",
+        ],
+        vec!["fork", f, "--from", "main", "--at", "0", "--id", "prop"],
+        edit("prop", "1"),
+        vec!["fork", f, "--from", "main", "--at", "0", "--id", "same"],
+        edit("same", "0"),
+        vec!["fork", f, "--from", "main", "--at", "0", "--id", "bad"],
+        edit("bad", "3"),
+    ] {
+        assert!(ceteris(&args).0, "{args:?}");
+    }
+    let run = |branch| {
+        ceteris(&[
+            "run",
+            f,
+            "--branch",
+            branch,
+            "--seed",
+            "1",
+            "--ticks",
+            "36",
+            "--fixture",
+            "--out",
+            o,
+        ])
+    };
+    let state = |l: &str| l.split(" state ").nth(1).unwrap().trim().to_string();
+    let (ok, main) = run("main");
+    assert!(ok, "{main}");
+    let (ok, prop) = run("prop");
+    assert!(ok, "{prop}");
+    assert_ne!(state(&main), state(&prop));
+    assert_eq!(
+        state(&main),
+        state(&run("same").1),
+        "0 is the default, priority"
+    );
+    assert!(!run("bad").0);
+}
