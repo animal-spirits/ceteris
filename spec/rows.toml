@@ -4055,3 +4055,23 @@ sections = "15.4"
 rows = "0832"
 topic = "[The ensemble variogram score is the fair U-statistic estimator, per ordered pair `a^2 - 2 a mean_k u_k + sum_{k != l} u_k u_l / (m (m - 1))`, unbiased at any member count, amending ADR 0648 (#1543)](../rfcs/0527-fair-variogram-score.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0833"
+topic = "[P142's shipping density is scored against the commercial layer of the World Bank and IMF Global Shipping Traffic Density, aggregated to sea zones by the zone holding each cell's centre; stationary ships count, a marked shortcut (#1275)](../rfcs/0528-shipping-density-held-out-score.md)"
+sections = "15.4, 17.1"
+
+[[entry]]
+rows = "0834"
+topic = "[P142's shipping score is held out by blocked five-fold cross-validation over sea zones, each block a zone's H3 resolution-0 parent, fold = base cell mod 5; the operator is fitted on four folds and predicts the fifth, and the one runs use is fitted on all zones (#1275)](../rfcs/0528-shipping-density-held-out-score.md)"
+sections = "15.4, 17.1"
+
+[[entry]]
+rows = "0835"
+topic = "[The shipping fit and S score use the model's mean annual tonne-km over 2015 to 2018 against the full AIS raster (2015 to February 2021), a marked shortcut; Z scores the whole window once per gate under the sealed-gate flag (#1275)](../rfcs/0528-shipping-density-held-out-score.md)"
+sections = "15.4, 17.1"
+
+[[entry]]
+rows = "0836"
+topic = "[Shipping density passes when the Spearman correlation over sea zones of the ensemble-mean tonne-km with the commercial AIS counts is at least 0.7 and above that of each zone's sea and canal edge length; log RMSE over the held-out folds is reported beside the benchmark's (#1275)](../rfcs/0528-shipping-density-held-out-score.md)"
+sections = "15.4"
