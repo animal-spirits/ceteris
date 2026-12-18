@@ -2062,7 +2062,10 @@ pub struct PackData {
 
 /// The model's country-pair distance (pop-weighted distw of the pack's provinces), the data's
 /// BACI flows and the CEPII distw and contiguity of the pack's countries at the pack's origin
-/// year, from the pack in `pack` and the source files in `cache`.
+/// year, from the pack in `pack` and the source files in `cache`. None of it depends on the legs:
+/// the graph gives the provinces' places, people and countries and the goods' tariff groups, so a
+/// fit on least-iceberg legs takes them from the inputs it fits (`calibrate --iceberg-paths`,
+/// ADR 0839).
 pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
     let year = ceteris_pack::manifest::year(pack)?;
     let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;

@@ -83,7 +83,7 @@
 //! `--iceberg-paths` exports and calibrates on least-iceberg legs per good (ADR 0279,
 //! `PathChoice::Iceberg`) in place of the freight legs: the static digest records the legs, a
 //! run of a pack holding such tables is built on them and needs `--switch iceberg_paths`, which a
-//! pack calibrated on freight legs refuses. It does not take the epsilon fit.
+//! pack calibrated on freight legs refuses. With `--fit-epsilon` the fit is made on those legs.
 //! `--inputs DIR` calibrates an export directory at its own u* and border friction, its
 //! provinces serving as their own pack provinces, and needs `--out` (not `--no-border-fit`).
 //!
@@ -1419,10 +1419,6 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             "--refit-border needs --epsilon-from, with the border fit and the distance cost on"
                 .into(),
         );
-    }
-    // the epsilon fit reads the pack on its freight legs (`epsilon::fit`), not the export
-    if iceberg_paths && fit_epsilon {
-        return Err("--iceberg-paths does not take --fit-epsilon or --fit-at-epsilon yet".into());
     }
     // the refit reads the pack's own ICIO targets: --inputs has none
     if refit_border && pack.is_none() {
