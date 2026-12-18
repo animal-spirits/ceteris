@@ -59,7 +59,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch C: `p9/scorer` (ADRs 0052, 0107; #246)
 
-- [ ] **C1** The scorer crate: the only reader of sources registered `use = "validation"` (the register and the check-sources guard exist, RFC 0314); real-time vintages (ALFRED, OECD Economic Outlook, IMF WEO) for each rolling origin; benchmarks (random walk, AR(1), small VAR, IMF WEO, a combination, Wiese et al. forecasts where they overlap, BeforeIT.jl for Austria and Italy run separately and never embedded because it is AGPL, ViEWS for conflict); metrics CRPS, log score, interval coverage, mean interval score, PIT.
+- [ ] **C1** The scorer crate: the only reader of sources registered `use = "validation"` (the register and the check-sources guard exist, RFC 0314); real-time vintages (ALFRED, OECD Economic Outlook, IMF WEO) for each rolling origin; benchmarks (random walk, AR(1), small VAR, IMF WEO, a combination, BeforeIT.jl for Austria and Italy run separately and never embedded because it is AGPL, with Wiese et al. cited until their forecasts are published (RFC 0525), ViEWS for conflict); metrics CRPS, log score, interval coverage, mean interval score, PIT.
 - [ ] **C2** Failing tests: `scorer_reproduces_published_views_benchmark_scores_on_the_challenge_data`; `a_2010_origin_forecast_reads_only_data_released_by_then`; `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`; `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`.
 
 ## Branch D: `p9/origin-packs` (#226)
