@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the CI pack is cut again at pack format 4 (#1555, #1529)
+
+- `tests/fixtures/pack-ci` is re-cut with `pack subset` from a full format 4 build of the look-back branch (27 tables, 32 countries, 1,373 provinces, 9.7 MB of the 25 MB cap), and `tests/golden/pack-ci.txt` takes its digests (owner decision). Against the format 3 fixture of #1396 it adds `econ_headship` and `econ_monetary` and moves values in `econ_countries` (131 of 161 columns, up to 27% relative), `econ_provinces`, `econ_tariffs`, `row_members`, `econ_io`, `econ_progression` and smaller ones, from the five-year look-back (ADR 0812) and the main changes since #1396. `pack-ci-state.txt` is unchanged.
+- The manifest now carries a per-table `lineage`, so the export notice lists the lineage's fetch-only sources: BoC-BoE, FAOSTAT, Holston-Laubach-Williams and PRIMAP-hist as well as geoBoundaries. `an_export_carries_the_notice_of_its_pack` asserts the list against `sources::restricted` instead of the first line. The lineage is the econ build's whole source union, not per table.
+
 ### BEHAVIOUR: the P2 pack golden moves for the five-year look-back (RFC 0518, ADR 0812, #1529)
 
 - `tests/golden/p2-pack.txt` re-blesses nine econ tables from a full `pack build` on the look-back branch: `econ_countries` (226 of 371 columns differ, `gdp` by up to 75%), `econ_provinces` (19 of 33), `econ_progression` (6 of 9), `econ_mortality` (4 of 10), `econ_pops` (3 of 6), `econ_fertility` (2 of 6), `econ_io` (2 of 5), `econ_tariffs` (2 of 6) and `econ_cohorts` (1 of 5). A 2000 value that was missing and filled from 2001 to 2005 is now filled from 1995 to 2000 only, or stays missing. Geography tables and the other econ tables are unchanged. Owner decision, second of two events. Detail: `ceteris pack compare` of the two builds, ~/ceteris-logs/pack-1529/compare-base.log on the Mac.
