@@ -7,7 +7,7 @@
 //! ceteris pack credits [--pack DIR]
 //! ceteris pack fetch [--record]
 //! ceteris pack record-counties
-//! ceteris pack build [--out DIR]
+//! ceteris pack build [--year Y] [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
 //! ceteris pack archive-stage DIR [--source ID]...
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
@@ -143,7 +143,7 @@ const USAGE: &str = "usage:
   ceteris setup [--from DIR]
   ceteris pack fetch [--record]
   ceteris pack record-counties
-  ceteris pack build [--out DIR]
+  ceteris pack build [--year Y] [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
   ceteris pack archive-stage DIR [--source ID]...
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
@@ -830,8 +830,9 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `pack build [--out DIR]`: the whole pack from the fetch cache into DIR (default
-/// `data/packs/<year>`), on the owner-side `geos` feature; prints the build stats.
+/// `pack build [--year Y] [--out DIR]`: the whole pack from the fetch cache into DIR (default
+/// `data/packs/<year>`), on the owner-side `geos` feature; prints the build stats. `--year`
+/// replaces `pack.toml`'s origin year for this build (ADR 0811).
 ///
 /// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
 /// the fetch cache once its files match their pins. Built in place (no `--out`), the pack's
@@ -839,7 +840,7 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 /// holds another pack's manifest is refused. Prints the summaries to stderr, then each table's
 /// SHA-256 and the build stats as JSON.
 fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
-    let (mut econ_only, mut pack, mut out) = (false, None, None);
+    let (mut econ_only, mut pack, mut out, mut year) = (false, None, None, None);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--econ-only" => econ_only = true,
@@ -849,6 +850,13 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 ))
             }
             "--out" => out = Some(PathBuf::from(args.next().ok_or("--out needs a directory")?)),
+            "--year" => {
+                let y = args.next().ok_or("--year needs a year")?;
+                year = Some(
+                    y.parse::<i64>()
+                        .map_err(|_| format!("--year: not a year: {y}"))?,
+                );
+            }
             other => return Err(format!("unknown argument '{other}'")),
         }
     }
@@ -856,7 +864,10 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         if pack.is_some() {
             return Err("--pack needs --econ-only".into());
         }
-        return build_pack(out);
+        return build_pack(out, year);
+    }
+    if year.is_some() {
+        return Err("--year builds a whole pack; --econ-only takes the pack's year".into());
     }
     let pack = match pack {
         Some(pack) => pack,
@@ -905,18 +916,20 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 }
 
 #[cfg(feature = "geos")]
-fn build_pack(out: Option<PathBuf>) -> Result<ExitCode, String> {
-    let out = match out {
-        Some(out) => out,
-        None => ceteris_pack::build::default_out(&sources::workspace_root())?,
+fn build_pack(out: Option<PathBuf>, year: Option<i64>) -> Result<ExitCode, String> {
+    let root = sources::workspace_root();
+    let out = match (out, year) {
+        (Some(out), _) => out,
+        (None, Some(y)) => ceteris_pack::build::out_for(&root, y),
+        (None, None) => ceteris_pack::build::default_out(&root)?,
     };
-    let built = ceteris_pack::build::build(&out)?;
+    let built = ceteris_pack::build::build(&out, year)?;
     println!("{}", built.stats.pretty());
     Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(not(feature = "geos"))]
-fn build_pack(_: Option<PathBuf>) -> Result<ExitCode, String> {
+fn build_pack(_: Option<PathBuf>, _: Option<i64>) -> Result<ExitCode, String> {
     Err("pack build needs the owner-side `geos` feature, or --econ-only".into())
 }
 

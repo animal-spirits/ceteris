@@ -206,7 +206,7 @@ fn goias_is_repaired_as_shapely_on_geos_3_15_repairs_it() {
     ) else {
         return;
     };
-    let repaired = provinces::load(&admin1, &admin0).unwrap();
+    let repaired = provinces::load(&admin1, &admin0, 2000).unwrap();
     let goias = repaired.iter().find(|p| p.id == "BRA-1294").unwrap();
     let mut h = Sha256::new();
     feed(&mut h, Some(&goias.geom));

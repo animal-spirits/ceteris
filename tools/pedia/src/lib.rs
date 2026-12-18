@@ -204,7 +204,7 @@ fn disputed_pages(text: &str, out: &mut Vec<Page>) -> Result<(), String> {
                  political map hatches this area and dashes its edge (ADR 0222).",
                 field("held_by")?,
                 field("kind")?,
-                field("in_2000")?,
+                field("at_origin")?,
             ),
             section: None,
             links: vec![],
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn a_disputed_area_page_names_holder_claimants_and_rule() {
-        let text = "[area.B01]\nname = \"Aksai Chin\"\nkind = \"claim\"\nheld_by = \"China\"\nclaimed_by = [\"India\"]\nin_2000 = \"Held by China.\"\n";
+        let text = "[area.B01]\nname = \"Aksai Chin\"\nkind = \"claim\"\nheld_by = \"China\"\nclaimed_by = [\"India\"]\nat_origin = \"Held by China.\"\n";
         let mut out = vec![];
         disputed_pages(text, &mut out).unwrap();
         let p = &out[0];

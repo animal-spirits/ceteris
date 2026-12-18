@@ -218,8 +218,8 @@ pub fn lock_text(
 }
 
 /// Admin-1 regions per current country, excluded countries left out.
-pub fn regions_per_country(admin1: &Path) -> Result<BTreeMap<String, u64>, String> {
-    let exclude = super::provinces::borders()?.exclude;
+pub fn regions_per_country(admin1: &Path, year: i64) -> Result<BTreeMap<String, u64>, String> {
+    let exclude = super::provinces::borders(year)?.exclude;
     let mut out = BTreeMap::new();
     for [code] in Dbf::from_zip(admin1)?.select(["adm0_a3"])? {
         let code = code.unwrap_or_default();
@@ -262,7 +262,9 @@ pub fn record(root: &Path) -> Result<(), String> {
     }
     let cache = root.join(fetch::CACHE_DIR);
     let admin1 = cache.join(crate::read::natural_earth::ADMIN1);
-    let text = lock_text(&meta, &regions_per_country(&admin1)?, |e| {
+    let config = read_table(&root.join(CONFIG_DIR).join("pack.toml"))?;
+    let year = crate::build::origin_year(&config)?;
+    let text = lock_text(&meta, &regions_per_country(&admin1, year)?, |e| {
         fetch::fetch(e, &cache).map_err(|e| e.to_string())
     })?;
     let lock = root.join(CONFIG_DIR).join(LOCK);

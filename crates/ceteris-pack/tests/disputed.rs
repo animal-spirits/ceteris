@@ -13,7 +13,7 @@ fn every_natural_earth_disputed_feature_is_an_area_or_excluded() {
     let (Some(shp), Some(_)) = (cached(SHP), cached(DBF)) else {
         return;
     };
-    let table = disputed::table().unwrap();
+    let table = disputed::table(2000).unwrap();
     let n = table.areas.len();
     let areas = disputed::areas(shp.parent().unwrap(), table).unwrap();
     assert_eq!(areas.len(), n);

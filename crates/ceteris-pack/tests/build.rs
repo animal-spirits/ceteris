@@ -13,9 +13,11 @@ use arrow_array::{ArrowPrimitiveType, RecordBatch};
 use arrow_ipc::reader::FileReader;
 use ceteris_pack::build::country_names;
 use ceteris_pack::econ::build::TABLES;
-use ceteris_pack::geo::provinces::borders;
+use ceteris_pack::econ::monetary;
+use ceteris_pack::geo::disputed;
+use ceteris_pack::geo::provinces::{BORDERS, borders};
 use ceteris_pack::read::natural_earth::ADMIN0;
-use ceteris_pack::sources::workspace_root;
+use ceteris_pack::sources::{dated_config, workspace_root};
 use common::{cached, pack_table, strings};
 
 const GOLDEN_P1: &str = "tests/golden/p1-pack.txt";
@@ -37,12 +39,30 @@ fn column<T: ArrowPrimitiveType>(path: &Path, name: &str) -> Vec<T::Native> {
 
 #[test]
 fn the_2000_borders_remap_successor_states() {
-    let b = borders().unwrap();
+    let b = borders(2000).unwrap();
     assert_eq!(b.country["SDS"], "SDN");
     assert_eq!(b.country["MNE"], "YUG");
     assert_eq!(b.province["RUS-283"], "UKR");
     assert_eq!(b.names["YUG"], "Yugoslavia");
     assert_eq!(b.names["SWZ"], "Swaziland");
+}
+
+/// An origin with no dated config stops the build naming the file, never falling back to 2000
+/// (ADR 0811).
+#[test]
+fn an_origin_without_its_dated_configs_fails_naming_each_file() {
+    let root = workspace_root();
+    for stem in [BORDERS, disputed::STEM, monetary::RULES] {
+        let err = dated_config(&root, stem, 1999).unwrap_err();
+        assert!(err.contains(&format!("{stem}_1999.toml")), "{err}");
+        assert!(dated_config(&root, stem, 2000).is_ok(), "{stem}");
+    }
+    assert!(borders(1999).unwrap_err().contains("borders_1999.toml"));
+    assert!(
+        disputed::table(1999)
+            .unwrap_err()
+            .contains("disputed_1999.toml")
+    );
 }
 
 /// Names that states took after 1 January 2000, which a 2000 pack must not show (ADR 0143).
@@ -93,7 +113,7 @@ fn countries_are_named_from_admin_0_and_the_borders() {
     let Some(admin0) = cached(ADMIN0) else {
         return;
     };
-    let names = country_names(&admin0, &borders().unwrap().names).unwrap();
+    let names = country_names(&admin0, &borders(2000).unwrap().names).unwrap();
     assert_eq!(names["FRA"].as_deref(), Some("France"));
     assert_eq!(names["YUG"].as_deref(), Some("Yugoslavia"));
     assert_eq!(names["CZE"].as_deref(), Some("Czech Republic"));

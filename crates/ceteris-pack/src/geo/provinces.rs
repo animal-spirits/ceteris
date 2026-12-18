@@ -7,7 +7,7 @@ use geo::{Geometry, MultiPolygon};
 use toml::Value;
 
 use crate::read::natural_earth::{Dbf, shapes_from_zip};
-use crate::sources::{CONFIG_DIR, read_table, workspace_root};
+use crate::sources::{dated_config, dated_name, workspace_root};
 
 #[derive(Clone, Debug)]
 pub struct Province {
@@ -35,7 +35,11 @@ pub fn parts(g: &Geometry) -> MultiPolygon {
     }
 }
 
-/// `borders_2000.toml`: successor states and transferred regions mapped to their 2000 country.
+/// The stem of the borders config, dated by the origin year: `borders_Y.toml` (ADR 0811).
+pub const BORDERS: &str = "borders";
+
+/// `borders_Y.toml`: successor states and transferred regions mapped to their country at the
+/// origin.
 #[derive(Debug, Default)]
 pub struct Borders {
     pub exclude: BTreeSet<String>,
@@ -46,9 +50,11 @@ pub struct Borders {
     pub names: BTreeMap<String, String>,
 }
 
-pub fn borders() -> Result<Borders, String> {
-    let path = workspace_root().join(CONFIG_DIR).join("borders_2000.toml");
-    let t = read_table(&path)?;
+/// The borders config for origin `year`.
+pub fn borders(year: i64) -> Result<Borders, String> {
+    let t: toml::Table = dated_config(&workspace_root(), BORDERS, year)?
+        .parse()
+        .map_err(|e| format!("{}: {e}", dated_name(BORDERS, year)))?;
     let map = |key: &str| -> BTreeMap<String, String> {
         t.get(key)
             .and_then(Value::as_table)
@@ -110,8 +116,8 @@ fn sovereign_codes(admin0: &Path) -> Result<BTreeMap<Option<String>, Option<Stri
 
 /// The admin-1 regions at 2000 borders, ordered by (country, id), their geometry as read (the
 /// geo build repairs it).
-pub fn regions(admin1: &Path, admin0: &Path) -> Result<Vec<Province>, String> {
-    let b = borders()?;
+pub fn regions(admin1: &Path, admin0: &Path, year: i64) -> Result<Vec<Province>, String> {
+    let b = borders(year)?;
     let sov = sovereign_codes(admin0)?;
     let dbf = Dbf::from_zip(admin1)?;
     let rows = dbf.select(["adm1_code", "name", "adm0_a3", "sov_a3"])?;
@@ -175,8 +181,9 @@ mod repaired {
     pub fn load(
         admin1: &std::path::Path,
         admin0: &std::path::Path,
+        year: i64,
     ) -> Result<Vec<Province>, String> {
-        let mut out = super::regions(admin1, admin0)?;
+        let mut out = super::regions(admin1, admin0, year)?;
         for p in &mut out {
             let g = from_geo(&p.geom)?;
             if !overlay::is_valid(&g)? {
@@ -190,8 +197,9 @@ mod repaired {
     pub fn build(
         admin1: &std::path::Path,
         admin0: &std::path::Path,
+        year: i64,
     ) -> Result<Vec<Province>, String> {
-        let mut out = load(admin1, admin0)?;
+        let mut out = load(admin1, admin0, year)?;
         for p in &mut out {
             let shape = parts(&p.geom);
             p.area_km2 = area_km2(&shape);
@@ -207,7 +215,7 @@ mod tests {
 
     #[test]
     fn the_2000_borders_remap_successor_states() {
-        let b = borders().unwrap();
+        let b = borders(2000).unwrap();
         assert_eq!(b.country["SDS"], "SDN");
         assert_eq!(b.country["MNE"], "YUG");
         assert_eq!(b.province["RUS-283"], "UKR");

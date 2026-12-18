@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: `pack build --year` and config files dated by the origin (RFC 0518, ADR 0811, #226)
+
+- `ceteris pack build --year Y` builds for origin Y in place of `pack.toml`'s `year`; the manifest records the configuration with Y and the default output is `data/packs/Y`. The build reads `borders_Y.toml`, `disputed_Y.toml` and `policy_rules_Y.toml` and stops naming any that is missing, with no fallback to 2000. Only the 2000 files exist, so other origins stop at the first missing file until their configs are written. `policy_rules.toml` is now `policy_rules_2000.toml` and the disputed field `in_2000` is `at_origin`. The 2000 build reads the same configuration, so no table or golden moves.
+
 ### Fixed: a branch forked earlier than its parent inherits the parent's state at its fork (#1518)
 
 - `Scenario::edits_of` cuts each ancestor's edits at the earliest fork tick below it, not only at its own child's. A grandchild forked before its parent's fork no longer gets the root's edits between the two forks in the CLI while the workbench drops them; both now run the same log. `Workbench::with_replay` drops the snapshots taken under the previous replay.

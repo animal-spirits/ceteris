@@ -218,6 +218,25 @@ fn source_problems(source: &Table, ids: &BTreeSet<&str>) -> Vec<String> {
     found
 }
 
+/// The file name of the config file `stem` dated by the origin `year`: `{stem}_{year}.toml`
+/// (ADR 0811).
+pub fn dated_name(stem: &str, year: i64) -> String {
+    format!("{stem}_{year}.toml")
+}
+
+/// The text of the config file `stem` dated by the origin `year` under `root`; a missing one
+/// stops the build naming it, never falling back to another year (ADR 0811).
+pub fn dated_config(root: &Path, stem: &str, year: i64) -> Result<String, String> {
+    let path = root.join(CONFIG_DIR).join(dated_name(stem, year));
+    fs::read_to_string(&path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            format!("{}: no {stem} config for origin {year}", path.display())
+        } else {
+            format!("{}: {e}", path.display())
+        }
+    })
+}
+
 pub(crate) fn read_table(path: &Path) -> Result<Table, String> {
     let body = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     body.parse().map_err(|e| format!("{}: {e}", path.display()))
