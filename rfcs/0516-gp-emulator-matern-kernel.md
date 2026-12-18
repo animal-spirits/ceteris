@@ -1,4 +1,4 @@
-# RFC RFCNUM. The Gaussian-process emulator takes a Matern 5/2 kernel
+# RFC 0516. The Gaussian-process emulator takes a Matern 5/2 kernel
 
 Status: accepted
 Date: 2026-12-18
@@ -40,7 +40,7 @@ DiceKriging and RobustGaSP for computer experiments. B's better log score comes 
 mean, which history matching does not reward at the price of false exclusions.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-18.
-Row: ADR ADRK
+Row: ADR 0805
 
 ### D2. The off-design unit test's accuracy bound
 
@@ -56,13 +56,13 @@ Recommendation: A, because the bound measured the kernel's accuracy, which D1 kn
 and the test's calibration criterion stays as fixed.
 
 Decision: A, recorded under Antonio's standing rule (law 9, ADR 0528), 2026-12-18.
-Row: ADR ADRB
+Row: ADR 0806
 
 ## Spec changes
 
-- specs/inference/SPEC.md, Emulator: the Matern 5/2 kernel (ADR ADRK).
+- specs/inference/SPEC.md, Emulator: the Matern 5/2 kernel (ADR 0805).
 - specs/inference/SPEC.md, test plan: the toy-world coverage record after #1506 and the unit
-  test's bound (ADR ADRB).
+  test's bound (ADR 0806).
 
 RFC 0515's spike compared the ensemble with the squared-exponential GP; its GP column is not
 rerun here.

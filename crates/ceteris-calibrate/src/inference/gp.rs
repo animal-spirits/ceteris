@@ -235,7 +235,7 @@ mod tests {
         let gp = Gp::fit(&b, &x, &y).unwrap();
         // Recorded on the first run: one edge point missed at 4.2 sd (error 1.3e-3, sd 3.1e-4);
         // the squared-exponential kernel is known to be overconfident near the box edges. Under
-        // the Matern 5/2 kernel (RFC RFCNUM) the largest error is 0.026 at an edge point, so the
+        // the Matern 5/2 kernel (RFC 0516) the largest error is 0.026 at an edge point, so the
         // bound moved from 0.02, set for the squared-exponential kernel, to 0.04.
         let mut inside = 0;
         for p in latin_hypercube(&b, 20, 8, 0) {
