@@ -3,9 +3,9 @@
 //! indices and [`abc`] ABC-SMC posteriors; the diagnostics of ADR 0053: [`sbc`]
 //! simulation-based calibration, [`stacking`] of predictive densities, the [`causal`]
 //! validation runner, path [`signature`] summaries, [`predictive`] moments and [`regime`] scans;
-//! [`npe`] neural posterior estimation on the in-tree [`nn`] network (ADR 0427) with its [`mmd`]
-//! misspecification check; and the
-//! [`loro`] leave-one-region-out runner of spec 15.7. All are offline: they call a
+//! [`npe`] neural posterior estimation and [`surrogate`] deep-ensemble emulators on the in-tree
+//! [`nn`] network (ADR 0427), with the [`mmd`] misspecification check; and the [`loro`]
+//! leave-one-region-out runner of spec 15.7. All are offline: they call a
 //! simulator closure and never touch the run. Every draw is a Philox stream keyed by (seed,
 //! tool, stage, index), every parallel map writes fixed slots, and every result has a
 //! [`digest`] that reproduces across runs and thread counts.
@@ -28,6 +28,7 @@ pub mod signature;
 pub mod simplex;
 pub mod sobol;
 pub mod stacking;
+pub mod surrogate;
 
 /// A box in parameter space, one closed interval per dimension.
 #[derive(Clone, Debug, PartialEq)]
