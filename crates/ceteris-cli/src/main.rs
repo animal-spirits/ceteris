@@ -13,13 +13,13 @@
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
 //! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR [--from DIR]
-//! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
+//! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
 //! ceteris calibrate stability [--storage] [FIXTURE_DIR]
 //! ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
 //!     [--base Y] [--shock Y]
 //! ceteris gravity [--pack DIR] [--write] [--out FILE]
 //! ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
-//! ceteris export --fixture|--pack DIR [--storage|--re-storage] --out DIR
+//! ceteris export --fixture|--pack DIR [--storage|--re-storage] [--iceberg-paths] --out DIR
 //! ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
 //!     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
 //!     [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] [--switch SECTION]... --out DIR
@@ -80,6 +80,10 @@
 //! holding them needs `--switch re_storage`, which a pack calibrated without it refuses.
 //! `export --pack DIR --storage` writes the
 //! export such a calibration is solved from, the V1 reference's inputs.
+//! `--iceberg-paths` exports and calibrates on least-iceberg legs per good (ADR 0279,
+//! `PathChoice::Iceberg`) in place of the freight legs: the static digest records the legs, a
+//! run of a pack holding such tables is built on them and needs `--switch iceberg_paths`, which a
+//! pack calibrated on freight legs refuses. It does not take the epsilon fit.
 //! `--inputs DIR` calibrates an export directory at its own u* and border friction, its
 //! provinces serving as their own pack provinces, and needs `--out` (not `--no-border-fit`).
 //!
@@ -122,10 +126,10 @@ use ceteris_econ::equilibrium::Equilibrium;
 use ceteris_econ::export::{write_inputs, write_run};
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::history::{Format, run_recorded};
-use ceteris_econ::sections::RE_STORAGE;
+use ceteris_econ::sections::{ICEBERG_PATHS, RE_STORAGE};
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
-use ceteris_geo::graph::TransportParams;
+use ceteris_geo::graph::{PathChoice, TransportParams};
 use ceteris_geo::pack::Pack;
 use ceteris_pack::compare::{self, Tolerance};
 use ceteris_pack::econ;
@@ -149,13 +153,13 @@ const USAGE: &str = "usage:
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
   ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR [--from DIR]
-  ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
+  ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
   ceteris calibrate stability [--storage] [FIXTURE_DIR]
   ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
     [--base YEAR] [--shock YEAR]
   ceteris gravity [--pack DIR] [--write] [--out FILE]
   ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
-  ceteris export --fixture|--pack DIR [--storage|--re-storage] --out DIR
+  ceteris export --fixture|--pack DIR [--storage|--re-storage] [--iceberg-paths] --out DIR
   ceteris ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
   ceteris effects FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
   ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR
@@ -211,6 +215,9 @@ struct Args {
     inject_halt: Option<u32>,
     anchor: Option<PriceAnchor>,
     storage: StorageMode,
+    /// Least-iceberg legs (ADR 0279), which an export is made on and a run takes from its
+    /// calibration.
+    iceberg_paths: bool,
     /// Sections switched on at tick 0 (`section.<name>`, ADR 0417).
     switches: Vec<String>,
     /// The arguments without `--out`, as a bundle records them.
@@ -237,6 +244,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut timing = false;
     let mut anchor = None;
     let mut storage = StorageMode::Off;
+    let mut iceberg_paths = false;
     let mut switches = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -262,6 +270,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--storage" => storage = StorageMode::On,
             "--re-storage" => storage = StorageMode::Re,
+            "--iceberg-paths" => iceberg_paths = true,
             "--switch" => switches.push(args.next().ok_or("--switch needs a section name")?),
             "--history" => history = true,
             "--timing" => timing = true,
@@ -307,6 +316,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
         inject_halt,
         anchor,
         storage,
+        iceberg_paths,
         switches,
         argv,
     })
@@ -334,11 +344,11 @@ fn export(args: &Args) -> Result<(), String> {
         );
     }
     if let Source::Pack(dir) = &args.source {
-        ceteris_calibrate::export_pack(dir, &args.out, args.storage)?;
+        ceteris_calibrate::export_pack(dir, &args.out, args.storage, paths(args.iceberg_paths))?;
         return notice(&args.source, &args.out);
     }
-    if args.storage != StorageMode::Off {
-        return Err("--storage and --re-storage need --pack".into());
+    if args.storage != StorageMode::Off || args.iceberg_paths {
+        return Err("--storage, --re-storage and --iceberg-paths need --pack".into());
     }
     let inputs = args.source.load(false)?;
     let (params, trade) = (EconParams::default(), TradeParams::default());
@@ -348,6 +358,15 @@ fn export(args: &Args) -> Result<(), String> {
 
 /// Writes the export notice (ADR 0213) into `out` when the verb read a pack; the fixture is
 /// synthetic and credits no source.
+/// The legs an export is made on: least-iceberg with `--iceberg-paths` (ADR 0279), else freight.
+fn paths(iceberg: bool) -> PathChoice {
+    if iceberg {
+        PathChoice::Iceberg
+    } else {
+        PathChoice::Freight
+    }
+}
+
 fn notice(source: &Source, out: &Path) -> Result<(), String> {
     match source {
         Source::Pack(dir) => ceteris_pack::notice::write(dir, out),
@@ -477,6 +496,13 @@ fn run_core(args: &Args) -> Result<(), RunFailure> {
                 .into(),
         );
     }
+    if args.iceberg_paths {
+        return Err(
+            "--iceberg-paths belongs to export and calibrate: a run takes its legs from the \
+             pack's calibration, with --switch iceberg_paths"
+                .into(),
+        );
+    }
     if args.history_every.is_some() && !args.history {
         return Err("--history-every needs --history".into());
     }
@@ -521,6 +547,28 @@ fn run_core(args: &Args) -> Result<(), RunFailure> {
             return Err(
                 "the pack is calibrated under the storage switch: run it with --switch \
                  re_storage, or recalibrate without --re-storage"
+                    .into(),
+            );
+        }
+        _ => {}
+    }
+    // least-iceberg legs are part of the calibrated state as well (ADR 0279), so the switch pairs
+    // with a calibration on them, both ways
+    match (
+        args.switches.iter().any(|s| s == ICEBERG_PATHS),
+        inputs.network.good_legs.is_some(),
+    ) {
+        (true, false) => {
+            return Err(
+                "--switch iceberg_paths needs a pack calibrated on least-iceberg legs \
+                 (`calibrate --iceberg-paths`)"
+                    .into(),
+            );
+        }
+        (false, true) => {
+            return Err(
+                "the pack is calibrated on least-iceberg legs: run it with --switch \
+                 iceberg_paths, or recalibrate without --iceberg-paths"
                     .into(),
             );
         }
@@ -1315,6 +1363,7 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut epsilon_from: Option<PathBuf> = None;
     let mut refit_border = false;
     let mut fit_at: Option<f64> = None;
+    let mut iceberg_paths = false;
     let mut limits = Limits::default();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -1348,6 +1397,7 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             "--no-border-fit" => fit_border = false,
             "--storage" => storage = StorageMode::On,
             "--re-storage" => storage = StorageMode::Re,
+            "--iceberg-paths" => iceberg_paths = true,
             "--pack" => {
                 pack = Some(PathBuf::from(
                     args.next().ok_or("--pack needs a directory")?,
@@ -1369,6 +1419,10 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             "--refit-border needs --epsilon-from, with the border fit and the distance cost on"
                 .into(),
         );
+    }
+    // the epsilon fit reads the pack on its freight legs (`epsilon::fit`), not the export
+    if iceberg_paths && fit_epsilon {
+        return Err("--iceberg-paths does not take --fit-epsilon or --fit-at-epsilon yet".into());
     }
     // the refit reads the pack's own ICIO targets: --inputs has none
     if refit_border && pack.is_none() {
@@ -1395,15 +1449,15 @@ fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 );
             }
             let tmp = tempfile::tempdir().map_err(|e| format!("temporary directory: {e}"))?;
-            ceteris_calibrate::export_pack(&pack, tmp.path(), storage)?;
+            ceteris_calibrate::export_pack(&pack, tmp.path(), storage, paths(iceberg_paths))?;
             let pack_province = calibration::read_pack_provinces(tmp.path())?;
             let u_star = calibration::read_u_star(&pack)?;
             let dir = export.insert(tmp).path().to_owned();
             (dir, Some(u_star), Some(pack_province), out, Some(pack))
         }
         (None, Some(_)) if !fit_border => return Err("--no-border-fit needs --pack".into()),
-        (None, Some(_)) if storage != StorageMode::Off => {
-            return Err("--storage and --re-storage need --pack".into());
+        (None, Some(_)) if storage != StorageMode::Off || iceberg_paths => {
+            return Err("--storage, --re-storage and --iceberg-paths need --pack".into());
         }
         (None, Some(inputs)) => (inputs, None, None, out.ok_or("--inputs needs --out")?, None),
         _ => return Err("choose one input with --pack or --inputs".into()),

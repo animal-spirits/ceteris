@@ -68,7 +68,7 @@ patterns of non-negative `f64`, ties pop the lower node first). Hours accumulate
 chosen least-cost path. A closed chokepoint prices its edges at infinity.
 
 Per-good trees (ADR 0279, accepted 2026-11-01; built, off by default: `TransportParams::path_choice`
-is `PathChoice::Freight`). Under `PathChoice::Iceberg`, for traded good g the edge weight is
+is `PathChoice::Freight`; a run takes the choice from its calibration, RFC 0530 D1, ADR 0839). Under `PathChoice::Iceberg`, for traded good g the edge weight is
 `w_g c_e + lambda_g h_e / 24`, so a leg's least-weight path is its least iceberg factor. The
 minimiser depends only on `kappa_g = lambda_g / (24 w_g)`, so `paths::shortest_by(g, source,
 kappa)` runs Dijkstra on `c_e + kappa h_e` (heap keys and ties as for freight trees) and returns

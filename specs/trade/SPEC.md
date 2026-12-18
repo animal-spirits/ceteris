@@ -90,9 +90,14 @@ them too (below, parked):
   `bulk_legs_follow_the_bulk_paths`, `bulk_rate_can_switch_the_path` (econ pack),
   `routing_matches_rust` (reference CLI).
 - Least-iceberg legs (ADR 0279, accepted 2026-11-01; built, off until its ablation test passes,
-  an off-by-default mode with no run-level setting yet, #1483 (ADR 0779):
-  `TransportParams::path_choice = Iceberg`, read from the graph's parameters by
-  `EconInputs::network_from_graph`): per traded good, the leg's path minimises
+  an off-by-default mode, #1483 (ADR 0779): `TransportParams::path_choice = Iceberg`, read from
+  the graph's parameters by `EconInputs::network_from_graph`, or chosen by
+  `EconInputs::network_on`; a run reaches it with its calibration (RFC 0530 D1, ADR 0839):
+  `ceteris export` and `ceteris calibrate --pack` take `--iceberg-paths`, the loader builds the
+  inputs on the legs the calibration's digest names, and `--switch iceberg_paths`
+  (`section.iceberg_paths`) pairs with such a calibration both ways; switch-on test
+  `section_switches::iceberg_paths_switch_on` on the CI pack calibrated on the legs,
+  `scripts/pack-ci-iceberg.sh`): per traded good, the leg's path minimises
   `sum_e (w_g c_e + lambda_g h_e / 24)`, so `tau_leg,g = 1 + that minimum`; the hours come from
   the same path. Domestic, access and crossing legs all use it. Goods with equal
   `lambda_g / w_g` and the same bulk freight rate share one leg set (`Network.good_legs`:

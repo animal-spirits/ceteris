@@ -4085,3 +4085,8 @@ sections = "21.1"
 rows = "0838"
 topic = "[The welfare / ACR quantiles and correlation need at least 10 graded ICIO countries and are NaN below, so D3 does not validate them and every band misses; the wrong-sign count is kept at any number (#1457)](../rfcs/0529-d3-ranking-ties-and-country-count.md)"
 sections = "21.1"
+
+[[entry]]
+rows = "0839"
+topic = "[Least-iceberg legs (ADR 0279) reach a run with its calibration: `export` and `calibrate --pack` take `--iceberg-paths`, the loader builds the inputs on the legs the calibration's static digest names, and `section.iceberg_paths` pairs with such a calibration both ways, as `section.re_storage` does (ADR 0541) (#1483)](../rfcs/0530-least-iceberg-paths-from-a-run.md)"
+sections = "14.2"

@@ -146,6 +146,51 @@ fn re_storage_switches_on() {
     }
 }
 
+/// Least-iceberg legs per good (ADR 0279) are part of the calibrated state: the static digest
+/// encodes them, so the switch needs the CI pack calibrated with `--iceberg-paths`,
+/// `CETERIS_PACK_ICEBERG` (`scripts/pack-ci-iceberg.sh`), whose world is built on them. Its
+/// behaviour: some traded good's legs are not the freight legs (a good with a time cost leaves
+/// the least-freight path where a quicker one costs less in full). A pack calibrated on freight
+/// legs has none and refuses the switch.
+#[test]
+fn iceberg_paths_switch_on() {
+    let Some(pack) = std::env::var_os("CETERIS_PACK_ICEBERG").map(PathBuf::from) else {
+        eprintln!("skipping: CETERIS_PACK_ICEBERG unset (the CI pack calibrated on iceberg legs)");
+        return;
+    };
+    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    apply_edit(&mut world, &switch("section.iceberg_paths")).unwrap();
+    let net = &world.inputs().network;
+    let legs = net
+        .good_legs
+        .as_ref()
+        .expect("a world on least-iceberg legs");
+    let freight = (&net.domestic, &net.access, &net.crossings);
+    let moved: Vec<usize> = (0..legs.set.len())
+        .filter(|&g| {
+            let s = &legs.sets[usize::from(legs.set[g])];
+            (&s.domestic, &s.access, &s.crossings) != freight
+        })
+        .collect();
+    eprintln!(
+        "{} leg sets for {} traded goods; goods off the freight legs: {moved:?}",
+        legs.sets.len(),
+        legs.set.len()
+    );
+    assert!(!moved.is_empty(), "every good on the freight legs");
+
+    if let Some(off) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) {
+        let mut world = benchmark::world(&off, &[], None).unwrap();
+        assert!(world.inputs().network.good_legs.is_none());
+        assert_eq!(
+            apply_edit(&mut world, &switch("section.iceberg_paths")),
+            Err(EditError::NotCalibratedUnder(
+                "section.iceberg_paths".into()
+            ))
+        );
+    }
+}
+
 macro_rules! section_test {
     ($name:ident, $issue:literal, [$($t:literal),+]) => {
         #[test]

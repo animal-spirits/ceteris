@@ -317,9 +317,24 @@ impl EconInputs {
     /// [`EconInputs::from_pack_data`], calibrated by the tables of ADR 0089 when the pack
     /// holds them ([`EconInputs::calibrate`]): a world from these inputs starts from the
     /// calibrated steady state.
+    ///
+    /// A calibration solved on the other path choice than the graph's
+    /// (`calibrate --iceberg-paths`) is recognised by its static digest, which encodes the
+    /// legs: the inputs are then built on that choice's legs, as the calibration was.
     pub fn from_pack(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError> {
         let mut inputs = EconInputs::from_pack_data(pack, dir)?;
         if EconInputs::has_calibration(dir) {
+            let found = crate::calibration::calibration_digest(dir)?;
+            if inputs.calibration_variant(&found).is_none() {
+                let other = match pack.graph.params().path_choice {
+                    PathChoice::Freight => PathChoice::Iceberg,
+                    PathChoice::Iceberg => PathChoice::Freight,
+                };
+                let on_other = EconInputs::from_pack_data_on(pack, dir, other)?;
+                if on_other.calibration_variant(&found).is_some() {
+                    inputs = on_other;
+                }
+            }
             inputs.calibrate(dir)?;
             inputs.network.pair_distance =
                 crate::distance::read_pair_distance(dir, inputs.n_countries())?;
@@ -334,6 +349,16 @@ impl EconInputs {
     /// education efficiencies (`EconParams::default().edu_eff`) at the natural rate u*, base
     /// prices under the default trade parameters, coefficients with one vintage.
     pub fn from_pack_data(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError> {
+        EconInputs::from_pack_data_on(pack, dir, pack.graph.params().path_choice)
+    }
+
+    /// [`EconInputs::from_pack_data`] with legs chosen by `paths` whatever the graph's
+    /// parameters choose ([`EconInputs::network_on`]).
+    pub fn from_pack_data_on(
+        pack: &Pack,
+        dir: &Path,
+        paths: PathChoice,
+    ) -> Result<EconInputs, PackError> {
         let table = |name: &str| read_table(&dir.join(name));
         let c = table("econ_countries.arrow")?;
         let codes = strings(&c, "code")?;
@@ -558,7 +583,7 @@ impl EconInputs {
             market_elasticity: None,
         };
         inputs.network =
-            inputs.network_from_graph(pack, &Gateways::read(dir)?, &TradeParams::default());
+            inputs.network_on(pack, &Gateways::read(dir)?, &TradeParams::default(), paths);
         let levels = inputs.countries.price_level.clone();
         inputs.set_price_levels(levels, &TradeParams::default());
         inputs.set_base_point(&EconParams::default().edu_eff);
@@ -588,6 +613,19 @@ impl EconInputs {
         gateways: &Gateways,
         trade: &TradeParams,
     ) -> Network {
+        self.network_on(pack, gateways, trade, pack.graph.params().path_choice)
+    }
+
+    /// [`EconInputs::network_from_graph`] with legs chosen by `paths` in place of the graph's
+    /// `path_choice`. Edge prices do not depend on the path choice, so the graph needs no
+    /// repricing.
+    pub fn network_on(
+        &self,
+        pack: &Pack,
+        gateways: &Gateways,
+        trade: &TradeParams,
+        paths: PathChoice,
+    ) -> Network {
         let transport = pack.graph.params();
         let ([domestic, access, crossings], base_zones) =
             self.legs_and_zones(&pack.graph, gateways, 0.0, true);
@@ -596,7 +634,7 @@ impl EconInputs {
             graph.reprice(&transport.bulk(sea, port));
             (classes, sea, port, graph)
         });
-        let good_legs = (transport.path_choice == PathChoice::Iceberg).then(|| {
+        let good_legs = (paths == PathChoice::Iceberg).then(|| {
             let on_bulk = |g: usize| {
                 bulk_graph
                     .as_ref()
@@ -1224,6 +1262,28 @@ mod tests {
         for x in [&net, &freight] {
             Kernel::build(x, &inputs.weight, &Wedges::none(2), &trade);
         }
+    }
+
+    /// `network_on` chooses the legs whatever the graph's parameters say: freight legs on an
+    /// iceberg graph are the freight graph's, and iceberg legs on a freight graph its own.
+    #[test]
+    fn network_on_overrides_the_graphs_path_choice() {
+        let (pack, inputs, gateways) = air_world();
+        let trade = TradeParams::default();
+        let mut freight_pack = air_world().0;
+        freight_pack.graph.reprice(&TransportParams::default());
+        let on = |p: &Pack, c| inputs.network_on(p, &gateways, &trade, c);
+        let freight = inputs.network_from_graph(&freight_pack, &gateways, &trade);
+        let iceberg = inputs.network_from_graph(&pack, &gateways, &trade);
+        assert_eq!(
+            format!("{:?}", on(&pack, PathChoice::Freight)),
+            format!("{freight:?}")
+        );
+        assert_eq!(
+            format!("{:?}", on(&freight_pack, PathChoice::Iceberg)),
+            format!("{iceberg:?}")
+        );
+        assert!(iceberg.good_legs.is_some());
     }
 
     /// ADR 0279: at zero time costs the iceberg legs are the freight legs bit for bit, the bulk
