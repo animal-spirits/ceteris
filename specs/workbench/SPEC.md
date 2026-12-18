@@ -184,11 +184,11 @@ operator at P3. Its table is keyed by sea zone (the pack's H3 resolution-1 zones
 province: tonne-km over the 12 months ending at the tick on the sea and canal edges of the
 international crossings' and the domestic legs' least-cost paths, an edge across two zones split
 equally and a port's connector given wholly to its sea end's zone (ADR 0654); a domestic leg's
-tonnes are its value at the origin's price times the good's tonnes per unit (ADR NNNN), and access
-legs are left out as a marked shortcut (ADR NNNN, #1546). A leg's edges are the predecessor edges of
+tonnes are its value at the origin's price times the good's tonnes per unit (ADR 0823), and access
+legs are left out as a marked shortcut (ADR 0825, #1546). A leg's edges are the predecessor edges of
 the least-cost tree, base or bulk by the good's class, kept per leg as (zone, km) and rebuilt with
 the network, each zone summing its crossings and then its domestic legs in order (ADR 0655, ADR
-NNNN); a good on its own iceberg legs is attributed on that path, a marked shortcut (ADR 0655,
+0824); a good on its own iceberg legs is attributed on that path, a marked shortcut (ADR 0655,
 #1273). Verbs: `ceteris new | fork | edit | run | ensemble | diff | effects | explain |
 blame | bisect | rebase | cherry-pick | share | fetch`, names and arguments from one command
 registry (0188) shared with the app. Read-only `ceteris serve` (0197) belongs to the lab-UI track

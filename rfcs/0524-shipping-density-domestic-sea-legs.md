@@ -33,7 +33,7 @@ Recommendation: A, because it is the same quantity on the same basis as the cros
 where the flow window derives it, with no new state.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-18.
-Row: ADR NNNN
+Row: ADR 0823
 
 ### D2. A domestic leg's path
 
@@ -49,7 +49,7 @@ Recommendation: A, because one path per leg is computed once and shared with the
 sum stays in one order whatever the thread count.
 
 Decision: A, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-18.
-Row: ADR NNNN
+Row: ADR 0824
 
 ### D3. Access legs
 
@@ -67,7 +67,7 @@ Recommendation: B, because the size of the gap is unmeasured and A's cost is a n
 field; the measurement decides.
 
 Decision: B, recommended, taken under Antonio's standing rule (ADR 0528), 2026-12-18.
-Row: ADR NNNN
+Row: ADR 0825
 
 ## Spec changes
 
