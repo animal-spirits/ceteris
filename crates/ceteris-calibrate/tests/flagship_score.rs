@@ -1,7 +1,7 @@
 //! `scripts/flagship_score.sh` on fixed logs (`tests/data/flagship-score`, lines from a CI-pack
-//! dry run of the post-fit steps, 2026-12-02): the six RFC 0350 moments are read from the lines
-//! the tests print for them, whatever order the parallel tests print in, and the RFC 0372 D1
-//! class follows its fixed rule.
+//! dry run of the post-fit steps, 2026-12-02): the hard gates of spec 15.7 are read from the
+//! lines the tests print for them, whatever order the parallel tests print in, and the RFC 0372
+//! D1 class follows its fixed rule.
 
 use std::path::Path;
 use std::process::Command;
@@ -42,8 +42,19 @@ fn each_band_is_scored_from_its_own_line() {
     );
     assert!(row(&t, "G1").contains("-0.8412 | pass"), "{t}");
     assert!(row(&t, "F1").contains("-1.114% | miss"), "{t}");
+    // the dry run's x10 panicked: a run that does not survive misses, it is not void
     assert!(
-        t.contains("Verdict: MISS (3 of 6 outside their bands)"),
+        row(&t, "x10").contains("did not survive: the run panicked (above) | miss"),
+        "{t}"
+    );
+    assert!(
+        row(&t, "USC").contains("pass-through 0.920, US welfare 0.0035% | miss"),
+        "{t}"
+    );
+    assert!(row(&t, "PPML").contains("5.811 | pass"), "{t}");
+    assert!(row(&t, "SR").ends_with("| not scored |"), "{t}");
+    assert!(
+        t.contains("Verdict: MISS (5 of 9 outside their bands)"),
         "{t}"
     );
     assert!(t.contains("- US-China 2018 USA terms (RFC 0372):"), "{t}");
