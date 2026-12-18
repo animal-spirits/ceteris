@@ -1,0 +1,58 @@
+# Reconstruction of 1 January 2005 borders from Natural Earth admin-1 (ADR 0005, ADR 0006,
+# ADR 0811, ADR 0816).
+#
+# country   the economy a province belongs to (NE adm0_a3 unless remapped here)
+# sovereign the de jure sovereign: NE sov_a3 resolved to a country code, or the 2005 country
+#           for remapped provinces, unless listed under [sovereign]
+# Everything not listed keeps Natural Earth's default (de facto) assignment. A country merged
+# from Natural Earth units keeps the code it has at every origin where it exists (ADR 0816).
+
+# Countries that did not exist on 1 January 2005, by Natural Earth adm0_a3.
+[country]
+SDS = "SDN"  # South Sudan, independent 2011; autonomous from the 2005 peace agreement
+SRB = "YUG"  # Serbia and Montenegro (the Federal Republic of Yugoslavia renamed 2003) until 2006
+MNE = "YUG"
+CUW = "ANT"  # Netherlands Antilles, dissolved 2010
+SXM = "ANT"
+KAB = "KAZ"  # Baikonur lease
+USG = "CUB"  # Guantanamo Bay lease
+ESB = "GBR"  # Sovereign Base Areas in Cyprus
+WSB = "GBR"
+KAS = "IND"  # Siachen Glacier
+
+# Provinces whose assignment differs from their Natural Earth country, by adm1_code.
+[province]
+"RUS-283" = "UKR"   # Crimea
+"RUS-5482" = "UKR"  # Sevastopol
+"NLD-5147" = "ANT"  # Saba
+"NLD-5148" = "ANT"  # Sint Eustatius
+"NLD-5149" = "ANT"  # Bonaire
+
+[sovereign]
+KOS = "YUG"  # UNMIK under UNSC resolution 1244
+ANT = "NLD"
+
+# Excluded from the province set: no permanent population or economy.
+[exclude]
+countries = ["ATA"]
+
+# English short names of the 2005 states (ADR 0143): codes Natural Earth does not carry, and
+# states whose Natural Earth name is a later rename or a long form. The forms are Unicode CLDR's
+# English territory names before each rename (CZ before CLDR 35, SZ before 34, MK before 35, TR
+# before 43) and its short forms otherwise; Serbia and Montenegro is the state's name from the
+# Constitutional Charter of 4 February 2003, Timor-Leste the ISO 3166 English short name from 2002.
+[names]
+YUG = "Serbia and Montenegro"
+CZE = "Czech Republic"  # Czechia from 2016
+SWZ = "Swaziland"       # Eswatini from 2018
+MKD = "Macedonia"       # North Macedonia from 2019
+TUR = "Turkey"          # Türkiye from 2022
+CPV = "Cape Verde"      # Cabo Verde from 2013
+TLS = "Timor-Leste"
+USA = "United States"
+TZA = "Tanzania"
+BHS = "Bahamas"
+FSM = "Micronesia"
+HKG = "Hong Kong"
+MAC = "Macao"
+ANT = "Netherlands Antilles"

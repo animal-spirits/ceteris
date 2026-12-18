@@ -24,8 +24,9 @@ fn table() -> (Vec<String>, Vec<Vec<CurrencyPeriod>>) {
     (codes, periods)
 }
 
-/// The table splits into 14 entries and 25 relabels and refuses nothing; an exit from a shared
-/// currency into a new code is refused, naming its row.
+/// The table splits into 14 entries and 27 relabels (two of them Serbia's, listed for the 2010
+/// origin by ADR 0816) and refuses nothing; an exit from a shared currency into a new code is
+/// refused, naming its row.
 #[test]
 fn currency_table_splits_entries_from_relabels() {
     let (codes, periods) = table();
@@ -66,7 +67,7 @@ fn currency_table_splits_entries_from_relabels() {
         .iter()
         .filter(|c| matches!(c, CurrencyChange::Relabel { .. }))
         .count();
-    assert_eq!(relabels, 25);
+    assert_eq!(relabels, 27);
 
     // Greece leaving the euro for a new drachma in 2030, the euro's other users staying
     let grc = codes.iter().position(|c| c == "GRC").expect("GRC");

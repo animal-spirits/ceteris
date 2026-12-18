@@ -10,7 +10,7 @@ The CI small pack keeps every country the benchmark and shock files name, aggreg
 
 ### 5.2 Provinces
 
-Provinces are first-level administrative regions from Natural Earth (public domain; 4,594 units at mixed levels), remapped to 1 January 2000: South Sudan in Sudan, Serbia and Montenegro in Yugoslavia, Crimea in Ukraine. Regions are kept whole, whatever their area (ADR 0251; ADRs 0006 and 0009 split those over 250,000 km²). A county layer from geoBoundaries of 53,084 units is drawn on the map and carries raster statistics; it is not simulated. The post-2000 sovereignty changes (Timor-Leste, Montenegro, Kosovo, South Sudan) remain validation events, not scripted ones.
+Provinces are first-level administrative regions from Natural Earth (public domain; 4,594 units at mixed levels), remapped to 1 January of the origin year by `borders_Y.toml` (ADR 0811): at 2000, South Sudan in Sudan, Serbia and Montenegro in Yugoslavia, Crimea in Ukraine. A country merged from Natural Earth units keeps one code at every origin where it exists, named for the origin (YUG is Yugoslavia at 2000 and Serbia and Montenegro at 2005); other countries and sovereigns follow Natural Earth where its record matches the origin, so Serbia, Montenegro and Kosovo stand separately at 2010 (ADR 0816). Regions are kept whole, whatever their area (ADR 0251; ADRs 0006 and 0009 split those over 250,000 km²). A county layer from geoBoundaries of 53,084 units is drawn on the map and carries raster statistics; it is not simulated. The post-2000 sovereignty changes (Timor-Leste, Montenegro, Kosovo, South Sudan) remain validation events, not scripted ones.
 
 | Attribute | Source | Dynamic? |
 | --- | --- | --- |
