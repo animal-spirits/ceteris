@@ -1,7 +1,8 @@
 # Country to currency (RFC 0413, ADRs 0525 to 0527): the ISO 4217 alphabetic codes each pack
 # country has used from 2000 on, with the dates they entered and left use. The pack build writes
 # `econ_currencies.arrow` from this file for the pack's countries and refuses a pack country
-# missing here; the currency layer reads the row in use on 2000-01-01 (ADR 0526).
+# missing here; the currency layer reads the row in use on 1 January of the origin year
+# (ADR 0526).
 #
 # Sources: the ISO 4217 lists of current and historic codes (List One and List Three, SIX, the
 # maintenance agency, read 2026-12-10), which give each withdrawn code's withdrawal month; the
@@ -10,10 +11,11 @@
 # XAF; ECCB for XCD; the national central bank for each redenomination). See `iso-4217` in
 # sources.toml.
 #
-# Keys are the pack's country codes after `borders_2000.toml`: ISO 3166-1 alpha-3, and Natural
-# Earth's own adm0_a3 codes where it has no ISO code (ALD, ATC, BJN, BRI, CLP, CNM, CSI, CYN,
-# IOA, KOS, PGA, PSX, SAH, SER, SOL) or a merged 2000 entity (ANT, YUG). Codes the 2000 borders
-# merge away (SRB, MNE, SDS, CUW, SXM and the leases) are not listed.
+# Keys are the pack's country codes after `borders_Y.toml` at every origin: ISO 3166-1 alpha-3,
+# and Natural Earth's own adm0_a3 codes where it has no ISO code (ALD, ATC, BJN, BRI, CLP, CNM,
+# CSI, CYN, IOA, KOS, PGA, PSX, SAH, SER, SOL) or a merged entity (ANT, YUG; ADR 0816). Codes
+# every origin's borders merge away (SDS, CUW, SXM and the leases) are not listed; SRB and MNE,
+# countries from the 2010 origin, list the currencies their territories used from 2000.
 #
 # Each country lists its codes in use from 2000 on:
 #   code         ISO 4217 alphabetic code (fund and precious-metal codes are not currencies)
@@ -300,6 +302,10 @@ MLT = [
   { code = "EUR", from = "2008-01-01" },
 ]
 MMR = [{ code = "MMK" }]
+MNE = [
+  { code = "DEM", from = "1999-11-02", to = "2002-03", replaced_by = "EUR", note = "Montenegro made the DEM its official currency beside the dinar on 2 November 1999 and its only one from January 2001; DEM was a euro denomination from 1999-01-01" },
+  { code = "EUR", from = "1999-11-02", note = "used unilaterally; Montenegro is not in the euro area. Listed for the 2010 origin; inside YUG before (ADR 0816)" },
+]
 MNG = [{ code = "MNT" }]
 MNP = [{ code = "USD" }]
 MOZ = [
@@ -401,6 +407,11 @@ SOM = [{ code = "SOS" }]
 SPM = [
   { code = "FRF", to = "2002-03", replaced_by = "EUR" },
   { code = "EUR", from = "1999-01-01" },
+]
+SRB = [
+  { code = "YUM", to = "2003-07", replaced_by = "CSD", note = "Serbia, inside YUG until 2006; listed for the 2010 origin (ADR 0816)" },
+  { code = "CSD", from = "2003-07-03", to = "2006-10", replaced_by = "RSD" },
+  { code = "RSD", from = "2006-10-25" },
 ]
 STP = [
   { code = "STD", to = "2017-12", replaced_by = "STN" },

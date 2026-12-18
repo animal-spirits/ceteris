@@ -47,6 +47,33 @@ fn the_2000_borders_remap_successor_states() {
     assert_eq!(b.names["SWZ"], "Swaziland");
 }
 
+/// Serbia and Montenegro keeps Yugoslavia's code at 2005 under its 2003 name; at 2010 Serbia,
+/// Montenegro and Kosovo take Natural Earth's codes and sovereigns; South Sudan stays in Sudan and
+/// the Netherlands Antilles stand at both origins (ADR 0816).
+#[test]
+fn the_2005_and_2010_borders_follow_the_states_of_their_origin() {
+    let b = borders(2005).unwrap();
+    assert_eq!(b.country["SRB"], "YUG");
+    assert_eq!(b.country["MNE"], "YUG");
+    assert_eq!(b.names["YUG"], "Serbia and Montenegro");
+    assert_eq!(b.sovereign["KOS"], "YUG");
+    assert!(!b.sovereign.contains_key("TLS"));
+    assert_eq!(b.names["TLS"], "Timor-Leste");
+    let b = borders(2010).unwrap();
+    for code in ["SRB", "MNE", "YUG"] {
+        assert!(!b.country.contains_key(code), "{code}");
+        assert!(!b.names.contains_key(code), "{code}");
+    }
+    assert!(!b.sovereign.contains_key("KOS"));
+    for b in [borders(2005).unwrap(), b] {
+        assert_eq!(b.country["SDS"], "SDN");
+        assert_eq!(b.country["CUW"], "ANT");
+        assert_eq!(b.province["RUS-283"], "UKR");
+        assert_eq!(b.sovereign["ANT"], "NLD");
+        assert_eq!(b.names["SWZ"], "Swaziland");
+    }
+}
+
 /// An origin with no dated config stops the build naming the file, never falling back to 2000
 /// (ADR 0811).
 #[test]

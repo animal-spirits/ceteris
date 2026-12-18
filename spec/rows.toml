@@ -3970,3 +3970,8 @@ sections = "16.1"
 rows = "0815"
 topic = "[One county lock serves every origin: record-counties applies no origin's border exclusions, and a build drops a county that has no province at its origin (#1527)](../rfcs/0519-pack-format-and-county-lock-across-origins.md)"
 sections = "16.1"
+
+[[entry]]
+rows = "0816"
+topic = "[Country codes at the 2005 and 2010 origins: a merged entity keeps its code at every origin, named for the origin (YUG is Serbia and Montenegro at 2005); 2010 takes Natural Earth's countries and sovereigns where they match the origin (Serbia, Montenegro, Kosovo); currencies.toml stays one map, with SRB and MNE listed from 2000 (#226)](../rfcs/0520-country-codes-at-the-2005-and-2010-origins.md)"
+sections = "5.2, 16.1"
