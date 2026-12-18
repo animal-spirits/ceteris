@@ -8,7 +8,7 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, StringArray};
 
 use crate::numeric::pairwise_sum;
-use crate::read::{ByYear, WINDOW, YEAR};
+use crate::read::{ByYear, WINDOW};
 
 /// WDI GDP at market rates, GDP per person at PPP and population, whose ratio is the WDI price
 /// level (`wdi_implied`).
@@ -50,10 +50,11 @@ pub struct Level {
     pub source: Source,
 }
 
-/// Each economy's value of the year nearest 2000 within `WINDOW` over the US's of that year.
+/// Each economy's value of the year nearest `year` within `WINDOW` over the US's of that year.
 pub fn relative(
     series: &BTreeMap<String, ByYear>,
     name: &str,
+    year: i64,
 ) -> Result<BTreeMap<String, f64>, String> {
     let base = series
         .get(BASE)
@@ -61,11 +62,11 @@ pub fn relative(
     Ok(series
         .iter()
         .filter_map(|(k, by_year)| {
-            let (year, v) = by_year
+            let (found, v) = by_year
                 .iter()
-                .filter(|(y, _)| (**y - YEAR).abs() <= WINDOW)
-                .min_by_key(|(y, _)| ((**y - YEAR).abs(), **y))?;
-            Some((k.clone(), v / base.get(year).filter(|b| **b > 0.0)?))
+                .filter(|(y, _)| (**y - year).abs() <= WINDOW)
+                .min_by_key(|(y, _)| ((**y - year).abs(), **y))?;
+            Some((k.clone(), v / base.get(found).filter(|b| **b > 0.0)?))
         })
         .collect())
 }
@@ -246,9 +247,9 @@ fn remoteness(flag: &str) -> u8 {
     }
 }
 
-/// The basis of each PWT level (RFC 0380): PWT's `i_cig` of 2000 (`basis`) for the country's
-/// economies with a PWT level, the one furthest from a benchmark where they differ; `None` for a
-/// WDI or donor level.
+/// The basis of each PWT level (RFC 0380): PWT's `i_cig` of the origin year (`basis`) for the
+/// country's economies with a PWT level, the one furthest from a benchmark where they differ;
+/// `None` for a WDI or donor level.
 pub fn bases(
     codes: &[String],
     parts: &dyn Fn(&str) -> Vec<String>,

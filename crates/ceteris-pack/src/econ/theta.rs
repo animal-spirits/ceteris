@@ -230,14 +230,15 @@ fn dot(terms: impl Iterator<Item = f64>) -> f64 {
 }
 
 /// `caliendo_parro_by_good` and the trade value behind each good's theta: theta per good (0 for
-/// the local goods 7 to 9) through the OECD HS to CPA key and BACI 2000 values.
+/// the local goods 7 to 9) through the OECD HS to CPA key and BACI values of `year`.
 pub fn caliendo_parro_with_value(
-    baci_2000: &Path,
+    baci: &Path,
     hs_key: &Path,
+    year: i64,
 ) -> Result<([f64; N_GOODS], [f64; N_GOODS]), String> {
     let hs_cpa = read_hs_cpa(hs_key)?;
     let lines = hs_goods(&hs_cpa);
-    let (mut theta, mut value) = by_good(&hs_cpa, &lines, &baci_values(baci_2000)?);
+    let (mut theta, mut value) = by_good(&hs_cpa, &lines, &baci_values(baci, year)?);
     for g in TRADED..N_GOODS {
         (theta[g], value[g]) = (0.0, 0.0);
     }
@@ -289,11 +290,11 @@ pub fn model_class_means(
 /// and harmonic means of each class.
 pub type ClassTable = (Vec<u8>, Vec<f64>, Vec<f64>);
 
-/// [`ClassTable`] from BACI 2000 values through the OECD HS to CPA key.
-pub fn class_table(baci_2000: &Path, hs_key: &Path) -> Result<ClassTable, String> {
+/// [`ClassTable`] from BACI values of `year` through the OECD HS to CPA key.
+pub fn class_table(baci: &Path, hs_key: &Path, year: i64) -> Result<ClassTable, String> {
     let hs_cpa = read_hs_cpa(hs_key)?;
     let lines = hs_goods(&hs_cpa);
-    let value = baci_values(baci_2000)?;
+    let value = baci_values(baci, year)?;
     let (theta, v) = by_good(&hs_cpa, &lines, &value);
     model_class_means(
         &sector_values(&hs_cpa, &lines, &value)[..TRADED],
@@ -302,9 +303,13 @@ pub fn class_table(baci_2000: &Path, hs_key: &Path) -> Result<ClassTable, String
     )
 }
 
-/// Theta per good (0 for the local goods 7 to 9).
-pub fn caliendo_parro_by_good(baci_2000: &Path, hs_key: &Path) -> Result<[f64; N_GOODS], String> {
-    Ok(caliendo_parro_with_value(baci_2000, hs_key)?.0)
+/// Theta per good (0 for the local goods 7 to 9), from BACI values of `year`.
+pub fn caliendo_parro_by_good(
+    baci: &Path,
+    hs_key: &Path,
+    year: i64,
+) -> Result<[f64; N_GOODS], String> {
+    Ok(caliendo_parro_with_value(baci, hs_key, year)?.0)
 }
 
 /// Sort the thetas by value and split them into the fewest classes (3 to 5) of consecutive

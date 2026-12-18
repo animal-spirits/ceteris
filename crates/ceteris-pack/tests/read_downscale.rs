@@ -13,6 +13,9 @@ use ceteris_pack::read::natural_earth::{province_names, us_states};
 use ceteris_pack::read::wdi::read_wdi;
 use common::{Row, V, cached, write_rows};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 const DOSE_HEADER: &str = "country,region,GID_0,GID_1,year,grp_lcu,pop,grp_pc_lcu,ag_grp_pc_lcu,man_grp_pc_lcu,serv_grp_pc_lcu\n";
 
 fn regions(pairs: &[(&str, f64)]) -> BTreeMap<String, f64> {
@@ -144,7 +147,7 @@ fn gem_coal_keeps_mines_open_in_2000_weighted_by_output() {
             ("Closed mines", closed),
         ],
     );
-    let got = read_gem_coal(&path).unwrap();
+    let got = read_gem_coal(&path, ORIGIN).unwrap();
     let last = got.last().unwrap();
     assert_eq!((last.lat, last.lon), (-38.0, 144.0));
     let mut aland: Vec<f64> = got
@@ -230,7 +233,7 @@ fn gem_oil_and_gas_keeps_producing_fields_weighted_by_boe() {
             ("Field-level production data", production),
         ],
     );
-    let got = read_gem_oil_gas(&path).unwrap();
+    let got = read_gem_oil_gas(&path, ORIGIN).unwrap();
     let gas = 1642.0 / M3_PER_BOE;
     // A: 10 bbl + gas; B: 3; C: 5; G: no data while Aland has figures, 0; H: 0.
     let round = |x: f64| (x * 1e6).round() / 1e6;
@@ -302,8 +305,8 @@ fn real_gem_trackers_have_the_main_producers() {
         return;
     };
     let (coal, oil) = (
-        read_gem_coal(&coal).unwrap(),
-        read_gem_oil_gas(&oil).unwrap(),
+        read_gem_coal(&coal, ORIGIN).unwrap(),
+        read_gem_oil_gas(&oil, ORIGIN).unwrap(),
     );
     assert!(coal.len() > 2000 && oil.len() > 4000);
     assert!(

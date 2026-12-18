@@ -1,5 +1,5 @@
 //! WIOD Socio-Economic Accounts, 2016 release (Timmer et al. 2015; CC BY 4.0): labour
-//! compensation (LAB, the self-employed included) and value added (VA) by industry in 2000,
+//! compensation (LAB, the self-employed included) and value added (VA) by industry in one year,
 //! summed onto the 10 goods (ADR 0307).
 
 use std::collections::BTreeMap;
@@ -34,13 +34,15 @@ pub fn goods_of(code: &str) -> Vec<usize> {
     }
 }
 
-/// LAB and VA of 2000 by good (millions of national currency), per ISO3 economy.
+/// LAB and VA of one year by good (millions of national currency), per ISO3 economy.
 pub type Sea = BTreeMap<String, ([f64; N_GOODS], [f64; N_GOODS])>;
 
-/// The DATA sheet's 2000 LAB and VA, summed by good; industries without a good, the WIOD
+/// The DATA sheet's LAB and VA of `year`, summed by good; industries without a good, the WIOD
 /// totals and other variables left out.
-pub fn read_sea(path: &Path) -> Result<Sea, String> {
+pub fn read_sea(path: &Path, year: i64) -> Result<Sea, String> {
     let origin = path.display().to_string();
+    // the sheet's year headers read as integers or as floats
+    let (column, float_column) = (year.to_string(), format!("{year}.0"));
     let mut out = Sea::new();
     for r in xlsx::sheet(path, "DATA")? {
         let text = |name: &str| r.get(name).map(Cell::to_text).unwrap_or_default();
@@ -48,12 +50,12 @@ pub fn read_sea(path: &Path) -> Result<Sea, String> {
         if variable != "LAB" && variable != "VA" {
             continue;
         }
-        let Some(value) = r.get("2000").or_else(|| r.get("2000.0")) else {
+        let Some(value) = r.get(&column).or_else(|| r.get(&float_column)) else {
             continue;
         };
         let value = value
             .to_number()
-            .ok_or_else(|| format!("{origin}: 2000 '{}' is not a number", value.to_text()))?;
+            .ok_or_else(|| format!("{origin}: {year} '{}' is not a number", value.to_text()))?;
         let entry = out
             .entry(text("country"))
             .or_insert(([0.0; N_GOODS], [0.0; N_GOODS]));

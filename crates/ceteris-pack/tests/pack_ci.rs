@@ -11,6 +11,9 @@ use ceteris_pack::econ::currencies;
 use ceteris_pack::subset::{Col, Table, read};
 use sha2::{Digest, Sha256};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 const CAP_BYTES: u64 = 25 * 1_000_000;
 
 fn root() -> PathBuf {
@@ -66,7 +69,7 @@ fn strings(t: &Table, name: &str) -> Vec<Option<String>> {
 /// The CI pack's currency table, from `currencies.toml` and `config/subset_ci.toml`.
 fn ci_currencies() -> [(&'static str, Vec<Option<String>>); 4] {
     let countries = read(&fixture().join("econ_countries.arrow")).unwrap();
-    let map = currencies::parse(currencies::CONFIG).unwrap();
+    let map = currencies::parse(currencies::CONFIG, ORIGIN).unwrap();
     let mut cols: [(&str, Vec<Option<String>>); 4] = [
         ("country", Vec::new()),
         ("currency", Vec::new()),

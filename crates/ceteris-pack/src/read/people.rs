@@ -9,7 +9,7 @@ use csv::StringRecord;
 use super::natural_earth::{iso_by_name, read_codes};
 use super::wdi::{Names, read_wdi, read_wdi_regions};
 use super::xlsx::{self, Cell};
-use super::{ByYear, Csv, YEAR, cell, float, int, nearest, open_csv, with_member};
+use super::{ByYear, Csv, cell, float, int, nearest, open_csv, with_member};
 use crate::numeric::{fsum, pairwise_sum};
 
 /// UN World Population Prospects 2024 total population by sex and year (gzip CSV).
@@ -94,7 +94,8 @@ fn ilostat_rows(
     Ok(())
 }
 
-/// ILOSTAT indicator CSV (modelled estimates, 2000): rate as a fraction for both sexes and one age class.
+/// ILOSTAT indicator CSV (modelled estimates of one year): rate as a fraction for both sexes and
+/// one age class.
 pub fn read_ilostat(path: &Path, age: &str) -> Result<BTreeMap<String, f64>, String> {
     let mut out = BTreeMap::new();
     ilostat_rows(path, age, |area, _, v| {
@@ -126,9 +127,13 @@ pub fn read_ilostat_mean(
         .collect())
 }
 
-/// WIC reconstruction CSV: shares of the 2000 population aged 15 to 64 in the three education
-/// levels, by ISO code (`m49_to_iso` places the WIC regions).
-pub fn read_wic(path: &Path, m49_to_iso: &BTreeMap<i64, String>) -> Result<EduShares, String> {
+/// WIC reconstruction CSV: shares of the population of `year` aged 15 to 64 in the three
+/// education levels, by ISO code (`m49_to_iso` places the WIC regions).
+pub fn read_wic(
+    path: &Path,
+    m49_to_iso: &BTreeMap<i64, String>,
+    year: i64,
+) -> Result<EduShares, String> {
     let mut csv = open_csv(path)?;
     let (time, age, region, edu, pop) = (
         csv.col("Time")?,
@@ -138,7 +143,7 @@ pub fn read_wic(path: &Path, m49_to_iso: &BTreeMap<i64, String>) -> Result<EduSh
         csv.col("pop")?,
     );
     let origin = path.display().to_string();
-    let year = YEAR.to_string();
+    let year = year.to_string();
     let mut counts: BTreeMap<i64, [f64; N_EDU]> = BTreeMap::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
@@ -160,9 +165,9 @@ pub fn read_wic(path: &Path, m49_to_iso: &BTreeMap<i64, String>) -> Result<EduSh
         .collect())
 }
 
-/// Barro-Lee v3 (both sexes, aged 15 to 64, year 2000): shares with at most primary, secondary
-/// and tertiary schooling.
-pub fn read_barro_lee(path: &Path) -> Result<EduShares, String> {
+/// Barro-Lee v3 (both sexes, aged 15 to 64, year `at_year`): shares with at most primary,
+/// secondary and tertiary schooling.
+pub fn read_barro_lee(path: &Path, at_year: i64) -> Result<EduShares, String> {
     let mut csv = open_csv(path)?;
     let (year, sex, code) = (csv.col("year")?, csv.col("sex")?, csv.col("WBcode")?);
     let levels = [
@@ -172,7 +177,7 @@ pub fn read_barro_lee(path: &Path) -> Result<EduShares, String> {
         csv.col("lh")?,
     ];
     let origin = path.display().to_string();
-    let y = YEAR.to_string();
+    let y = at_year.to_string();
     let mut out = BTreeMap::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
@@ -302,9 +307,9 @@ pub fn read_wic_cohorts(
     Ok(out)
 }
 
-/// UN WPP total population (gzip CSV): persons in `YEAR`, medium variant, by ISO code (rows
+/// UN WPP total population (gzip CSV): persons in `year`, medium variant, by ISO code (rows
 /// without one are aggregates). Rejects oversized CSV records and more than 256 MiB expanded.
-pub fn read_wpp(path: &Path) -> Result<BTreeMap<String, f64>, String> {
+pub fn read_wpp(path: &Path, year: i64) -> Result<BTreeMap<String, f64>, String> {
     let file = std::fs::File::open(path).map_err(|e| super::err(path, e))?;
     // The file is several gzip members back to back.
     let mut csv = Csv::new_bounded(
@@ -319,7 +324,7 @@ pub fn read_wpp(path: &Path) -> Result<BTreeMap<String, f64>, String> {
         csv.col("PopTotal")?,
     );
     let origin = path.display().to_string();
-    let year = YEAR.to_string();
+    let year = year.to_string();
     let mut out = BTreeMap::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
@@ -344,8 +349,8 @@ pub struct Pwt {
     /// Price level of domestic absorption, C + I + G (pl_da, PPP over the market rate; not 1 for
     /// the US; RFC 0282 D7).
     pub price_level: BTreeMap<String, ByYear>,
-    /// How the price level of `YEAR` was made (i_cig: Benchmark, Interpolated, Extrapolated or an
-    /// ICP time-series flag; RFC 0282 D8).
+    /// How the price level of the origin year was made (i_cig: Benchmark, Interpolated,
+    /// Extrapolated or an ICP time-series flag; RFC 0282 D8).
     pub price_basis: BTreeMap<String, String>,
     /// The series of the initial drift (ADR 0103), by [`DRIFT_SERIES`] name.
     pub drift: BTreeMap<&'static str, BTreeMap<String, ByYear>>,
@@ -356,8 +361,8 @@ pub struct Pwt {
 pub const DRIFT_SERIES: [&str; 5] = ["rtfpna", "rnna", "rgdpna", "csh_i", "delta"];
 
 /// PWT 11 Data sheet: labour share, GDP per person, population and the price level of domestic
-/// absorption by year, and the price level's basis in `YEAR`.
-pub fn read_pwt(path: &Path) -> Result<Pwt, String> {
+/// absorption by year, and the price level's basis in `at_year`.
+pub fn read_pwt(path: &Path, at_year: i64) -> Result<Pwt, String> {
     let origin = path.display().to_string();
     let number = |c: &Cell, name: &str| {
         c.to_number()
@@ -393,7 +398,9 @@ pub fn read_pwt(path: &Path) -> Result<Pwt, String> {
                     .insert(year, number(c, name)?);
             }
         }
-        if let (Some(c), YEAR) = (r.get("i_cig"), year) {
+        if year == at_year
+            && let Some(c) = r.get("i_cig")
+        {
             out.price_basis.insert(code.clone(), c.to_text());
         }
         if let Some(c) = r.get("pop") {
@@ -417,7 +424,7 @@ pub fn read_pwt(path: &Path) -> Result<Pwt, String> {
     Ok(out)
 }
 
-/// Series from the sources, keyed by ISO 3166-1 alpha-3; scalars are the year nearest 2000.
+/// Series from the sources, keyed by ISO 3166-1 alpha-3; scalars are the year nearest the origin.
 #[derive(Debug, Default)]
 pub struct Observed {
     pub participation: BTreeMap<String, f64>,
@@ -433,11 +440,11 @@ pub struct Observed {
     pub gdp_per_capita: BTreeMap<String, f64>,
     /// PWT price level of domestic absorption (pl_da) by year, not relative to the US.
     pub price_level_pwt: BTreeMap<String, ByYear>,
-    /// PWT `i_cig` of `YEAR`, how that price level was made (RFC 0380).
+    /// PWT `i_cig` of the origin year, how that price level was made (RFC 0380).
     pub price_basis_pwt: BTreeMap<String, String>,
-    /// WDI population in `YEAR`.
+    /// WDI population in the origin year.
     pub population: BTreeMap<String, f64>,
-    /// UN WPP population in `YEAR`, for economies WDI does not list.
+    /// UN WPP population in the origin year, for economies WDI does not list.
     pub population_wpp: BTreeMap<String, f64>,
     pub region: BTreeMap<String, String>,
     /// PWT [`DRIFT_SERIES`] and population (`pop`) by year, the drift's inputs (ADR 0103).
@@ -448,23 +455,23 @@ fn scaled(m: BTreeMap<String, f64>, by: f64) -> BTreeMap<String, f64> {
     m.into_iter().map(|(k, v)| (k, v / by)).collect()
 }
 
-/// Every people source from the fetch cache (`fetch.toml` names).
-pub fn load_observed(cache: &Path, admin0: &Path) -> Result<Observed, String> {
+/// Every people source from the fetch cache (`fetch.toml` names), at the origin `year`.
+pub fn load_observed(cache: &Path, admin0: &Path, year: i64) -> Result<Observed, String> {
     let (_, m49) = read_codes(admin0)?;
     let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
     let gini_zip = cache.join("wdi_SI.POV.GINI.zip");
     let (region, table_names) = read_wdi_regions(&gini_zip)?;
     let mut names = iso_by_name(admin0)?;
     names.extend(table_names);
-    let mut pwt = read_pwt(&cache.join("pwt110.xlsx"))?;
+    let mut pwt = read_pwt(&cache.join("pwt110.xlsx"), year)?;
     let pop = read_wdi(&cache.join("wdi_SP.POP.TOTL.zip"))?;
     Ok(Observed {
         participation: read_ilostat(
-            &cache.join("ilostat_EAP_2WAP_SEX_AGE_RT_A_2000.csv"),
+            &cache.join(format!("ilostat_EAP_2WAP_SEX_AGE_RT_A_{year}.csv")),
             "AGE_YTHADULT_Y15-64",
         )?,
         unemployment: read_ilostat(
-            &cache.join("ilostat_UNE_2EAP_SEX_AGE_RT_A_2000.csv"),
+            &cache.join(format!("ilostat_UNE_2EAP_SEX_AGE_RT_A_{year}.csv")),
             "AGE_YTHADULT_YGE15",
         )?,
         natural_unemployment: read_ilostat_mean(
@@ -474,15 +481,15 @@ pub fn load_observed(cache: &Path, admin0: &Path) -> Result<Observed, String> {
             U_STAR_YEARS.1,
         )?,
         working_age: scaled(
-            nearest(&read_wdi(&cache.join("wdi_SP.POP.1564.TO.ZS.zip"))?),
+            nearest(&read_wdi(&cache.join("wdi_SP.POP.1564.TO.ZS.zip"))?, year),
             100.0,
         ),
-        edu_wic: read_wic(&cache.join(WIC), &m49_to_iso)?,
-        edu_barro_lee: read_barro_lee(&cache.join("BL_v3_MF1564.csv"))?,
-        labour_share: nearest(&pwt.labour_share),
-        gini_wdi: scaled(nearest(&read_wdi(&gini_zip)?), 100.0),
-        gini_swiid: nearest(&read_swiid(&cache.join("swiid9_92.zip"), &names)?),
-        gdp_per_capita: nearest(&pwt.income),
+        edu_wic: read_wic(&cache.join(WIC), &m49_to_iso, year)?,
+        edu_barro_lee: read_barro_lee(&cache.join("BL_v3_MF1564.csv"), year)?,
+        labour_share: nearest(&pwt.labour_share, year),
+        gini_wdi: scaled(nearest(&read_wdi(&gini_zip)?, year), 100.0),
+        gini_swiid: nearest(&read_swiid(&cache.join("swiid9_92.zip"), &names)?, year),
+        gdp_per_capita: nearest(&pwt.income, year),
         price_level_pwt: std::mem::take(&mut pwt.price_level),
         price_basis_pwt: std::mem::take(&mut pwt.price_basis),
         drift_pwt: {
@@ -492,9 +499,9 @@ pub fn load_observed(cache: &Path, admin0: &Path) -> Result<Observed, String> {
         },
         population: pop
             .into_iter()
-            .filter_map(|(k, v)| Some((k, *v.get(&YEAR)?)))
+            .filter_map(|(k, v)| Some((k, *v.get(&year)?)))
             .collect(),
-        population_wpp: read_wpp(&cache.join(WPP))?,
+        population_wpp: read_wpp(&cache.join(WPP), year)?,
         region,
     })
 }

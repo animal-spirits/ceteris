@@ -11,7 +11,11 @@ use std::path::Path;
 use csv::StringRecord;
 use zip::ZipArchive;
 
-use super::{ByYear, Csv, WINDOW, YEAR, cell, err, float, nearest_year};
+use super::{ByYear, Csv, WINDOW, cell, err, float, nearest_year};
+
+/// The year of the shares: the C6 gate report compares them with the 2000 pack's proxy (ADR 0312).
+/// WID is not a pack input, so the pack's origin year does not reach this reader.
+const YEAR: i64 = 2000;
 
 /// Net personal wealth.
 pub const WEALTH: &str = "shweal992j";

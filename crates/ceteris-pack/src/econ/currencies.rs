@@ -1,7 +1,7 @@
 //! `econ_currencies.arrow` (RFC 0413, ADR 0525): each pack country's currency periods from the
 //! curated `config/currencies.toml`, dated ISO 4217 codes. One row per (country, currency
 //! period): country code, currency code, from (inclusive) and to (exclusive) as ISO 8601
-//! calendar dates, null where open. A country's periods are contiguous, cover [`START`] and end
+//! calendar dates, null where open. A country's periods are contiguous, cover [`start`] and end
 //! open; the build refuses a pack country the file does not list.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,8 +11,10 @@ use arrow_array::{ArrayRef, StringArray};
 
 /// The curated map, compiled in so the build and its tests read the same text.
 pub const CONFIG: &str = include_str!("../../config/currencies.toml");
-/// The date the currency layer reads (ADR 0526): the run's start.
-pub const START: &str = "2000-01-01";
+/// The date the currency layer reads (ADR 0526): the run's start, 1 January of the origin `year`.
+pub fn start(year: i64) -> String {
+    format!("{year}-01-01")
+}
 /// The `sources.toml` id of the map's facts.
 pub const SOURCE: &str = "iso-4217";
 /// The table's file name.
@@ -29,8 +31,10 @@ pub struct Period {
     pub to: Option<String>,
 }
 
-/// Every country's periods in time order, from `text` (the format of `currencies.toml`).
-pub fn parse(text: &str) -> Result<BTreeMap<String, Vec<Period>>, String> {
+/// Every country's periods in time order, from `text` (the format of `currencies.toml`), each
+/// covering the [`start`] of the origin `year`.
+pub fn parse(text: &str, year: i64) -> Result<BTreeMap<String, Vec<Period>>, String> {
+    let start = start(year);
     let table: toml::Table = text.parse().map_err(|e| format!("currencies.toml: {e}"))?;
     let countries = table
         .get("country")
@@ -49,7 +53,7 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, Vec<Period>>, String> {
             .iter()
             .map(|r| Row::read(r).map_err(fail))
             .collect::<Result<Vec<_>, _>>()?;
-        out.insert(country.clone(), periods(&rows).map_err(fail)?);
+        out.insert(country.clone(), periods(&rows, &start).map_err(fail)?);
     }
     Ok(out)
 }
@@ -147,8 +151,8 @@ impl Row {
 
 /// The periods of one country's rows: each row runs from its start to the earlier of its own
 /// end and its successor's start; empty periods (a code that was a denomination from its first
-/// day) are dropped. The rest must be contiguous, cover [`START`] and end open.
-fn periods(rows: &[Row]) -> Result<Vec<Period>, String> {
+/// day) are dropped. The rest must be contiguous, cover `start` and end open.
+fn periods(rows: &[Row], start: &str) -> Result<Vec<Period>, String> {
     let mut seen = BTreeSet::new();
     if let Some(r) = rows.iter().find(|r| !seen.insert(r.code.as_str())) {
         return Err(format!("{} listed twice", r.code));
@@ -194,8 +198,8 @@ fn periods(rows: &[Row]) -> Result<Vec<Period>, String> {
     if out.last().is_some_and(|p| p.to.is_some()) {
         return Err("the last currency ends: name its successor".into());
     }
-    if out[0].from.as_deref().is_some_and(|f| f > START) {
-        return Err(format!("no currency on {START}"));
+    if out[0].from.as_deref().is_some_and(|f| f > start) {
+        return Err(format!("no currency on {start}"));
     }
     Ok(out)
 }
@@ -259,6 +263,8 @@ fn day_after(d: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    const ORIGIN: i64 = 2000;
+
     fn period(currency: &str, from: Option<&str>, to: Option<&str>) -> Period {
         Period {
             currency: currency.into(),
@@ -305,6 +311,7 @@ ROU = [
   { code = "RON", from = "2005-07-01" },
 ]
 "#,
+            ORIGIN,
         )
         .unwrap();
         assert_eq!(
@@ -315,14 +322,15 @@ ROU = [
             ]
         );
         assert_eq!(map["KOS"], [period("EUR", Some("1999-09-01"), None)]);
-        assert_eq!(in_use(&map["ROU"], START), Some("ROL"));
+        assert_eq!(in_use(&map["ROU"], &start(ORIGIN)), Some("ROL"));
         assert_eq!(in_use(&map["ROU"], "2005-07-01"), Some("RON"));
-        assert_eq!(in_use(&map["FRA"], START), Some("EUR"));
+        assert_eq!(in_use(&map["FRA"], &start(ORIGIN)), Some("EUR"));
     }
 
     #[test]
     fn gaps_overlaps_and_open_ends_are_refused() {
-        let refused = |body: &str| parse(&format!("[country]\nXXX = [{body}]\n")).unwrap_err();
+        let refused =
+            |body: &str| parse(&format!("[country]\nXXX = [{body}]\n"), ORIGIN).unwrap_err();
         assert!(refused(r#"{ code = "AAA", to = "2001-01" }"#).contains("last currency ends"));
         assert!(
             refused(r#"{ code = "AAA", to = "2001-01" }, { code = "BBB", from = "2001-03-01" }"#)
@@ -342,12 +350,12 @@ ROU = [
     /// The curated file parses, and each listed country has one currency on the start date.
     #[test]
     fn the_curated_map_holds_one_currency_per_country_on_the_start_date() {
-        let map = parse(CONFIG).unwrap();
+        let map = parse(CONFIG, ORIGIN).unwrap();
         assert!(map.len() > 240);
         for (country, periods) in &map {
-            assert!(in_use(periods, START).is_some(), "{country}");
+            assert!(in_use(periods, &start(ORIGIN)).is_some(), "{country}");
         }
-        let at = |c: &str| in_use(&map[c], START).unwrap();
+        let at = |c: &str| in_use(&map[c], &start(ORIGIN)).unwrap();
         // the euro area of 1999, before Greece; the CFA zones; the redenominations of 2000
         for c in [
             "AUT", "BEL", "DEU", "ESP", "FIN", "FRA", "IRL", "ITA", "LUX", "NLD", "PRT",
@@ -370,7 +378,7 @@ ROU = [
 
     #[test]
     fn columns_refuse_an_unlisted_country() {
-        let map = parse(CONFIG).unwrap();
+        let map = parse(CONFIG, ORIGIN).unwrap();
         let err = columns(&["USA".into(), "ZZZ".into()], &map).unwrap_err();
         assert!(err.contains("ZZZ"), "{err}");
         let cols = columns(&["USA".into(), "FRA".into()], &map).unwrap();

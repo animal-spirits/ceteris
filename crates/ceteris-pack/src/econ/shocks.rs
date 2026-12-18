@@ -1,7 +1,8 @@
 //! `econ_supply_shocks.arrow`: the supply-shock size sigma_g (P189) of each competitively stored
 //! good under the rational-expectations storage switch (RFC 0419 D2, ADR 0536; RFCs 0421, 0424):
 //! sqrt(12) times the standard deviation of log world production about its least-squares line in
-//! levels, annual, from the source's first year (1961 at the earliest) to 1999, one row per good
+//! levels, annual, from the source's first year (1961 at the earliest) to the year before the
+//! origin (1999 for 2000), one row per good
 //! with the series it measures.
 
 use std::path::Path;
@@ -10,10 +11,12 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 
 use crate::read::eia::{self, Fuel};
-use crate::read::{ByYear, YEAR, ds140, faostat};
+use crate::read::{ByYear, ds140, faostat};
 
-/// The window's last year, the year before the start (no look-ahead).
-pub const LAST: i64 = 1999;
+/// The window's last year for the origin `year`: the year before it (no look-ahead).
+pub fn last(year: i64) -> i64 {
+    year - 1
+}
 /// The first year of goods 0 and 5: FAOSTAT's first, Gouel and Legrand's sample start.
 pub const FROM_1961: i64 = 1961;
 /// The first year of goods 1 and 2: EIA International Energy Statistics' first.
@@ -161,24 +164,25 @@ fn weighted(parts: &[(f64, Vec<f64>)]) -> Vec<f64> {
         .collect()
 }
 
-/// Good 5's world metal production at the unit values of `YEAR` (a Laspeyres quantity index in
-/// dollars): each metal's tons times its unit value that year.
-fn metals(cache: &Path) -> Result<Vec<f64>, String> {
+/// Good 5's world metal production at the unit values of the origin `year` (a Laspeyres quantity
+/// index in dollars): each metal's tons times its unit value that year.
+fn metals(cache: &Path, year: i64) -> Result<Vec<f64>, String> {
     let mut parts = Vec::new();
     for (metal, file, sheet) in DS140 {
         let c = ds140::read(&cache.join(file), sheet)?;
         let price = *c
             .unit_value
-            .get(&YEAR)
+            .get(&year)
             .filter(|p| **p > 0.0)
-            .ok_or_else(|| format!("{file}: no {YEAR} unit value of {metal}"))?;
-        parts.push((price, window(&c.production, metal, FROM_1961, LAST)?));
+            .ok_or_else(|| format!("{file}: no {year} unit value of {metal}"))?;
+        parts.push((price, window(&c.production, metal, FROM_1961, last(year))?));
     }
     Ok(weighted(&parts))
 }
 
-/// Good 0's world production in kcal, on the window and on the literature check's sample.
-fn calories(cache: &Path) -> Result<(Vec<f64>, Vec<f64>), String> {
+/// Good 0's world production in kcal, on the window ending in `last` and on the literature
+/// check's sample.
+fn calories(cache: &Path, last: i64) -> Result<(Vec<f64>, Vec<f64>), String> {
     let items: Vec<&str> = CROPS.iter().map(|(_, item, _)| *item).collect();
     let crops = faostat::series(
         &cache.join(faostat::QCL),
@@ -199,20 +203,22 @@ fn calories(cache: &Path) -> Result<(Vec<f64>, Vec<f64>), String> {
             .collect::<Result<Vec<_>, String>>()?;
         Ok(weighted(&parts))
     };
-    Ok((on(FROM_1961, LAST)?, on(CHECK.0, CHECK.1)?))
+    Ok((on(FROM_1961, last)?, on(CHECK.0, CHECK.1)?))
 }
 
-/// The shocks of goods 0, 1, 2 and 5 from the sources in `cache`, and agriculture's check.
-pub fn shocks(cache: &Path) -> Result<Measured, String> {
-    let (food, food_check) = calories(cache)?;
+/// The shocks of goods 0, 1, 2 and 5 from the sources in `cache` for the origin `year`, and
+/// agriculture's check.
+pub fn shocks(cache: &Path, year: i64) -> Result<Measured, String> {
+    let last = last(year);
+    let (food, food_check) = calories(cache, last)?;
     let fuels = eia::world_production(&cache.join(INTL))?;
     let fuel = |f: Fuel| -> Result<Vec<f64>, String> {
         let s = fuels
             .get(&f)
             .ok_or_else(|| format!("{INTL}: no world {f:?} production in MTOE"))?;
-        window(s, &format!("world {f:?} production"), FROM_EIA, LAST)
+        window(s, &format!("world {f:?} production"), FROM_EIA, last)
     };
-    let (fao, eia) = ((FROM_1961, LAST), (FROM_EIA, LAST));
+    let (fao, eia) = ((FROM_1961, last), (FROM_EIA, last));
     let span = |(a, b): (i64, i64)| format!("{a} to {b}");
     let crops: Vec<String> = CROPS
         .iter()
@@ -253,11 +259,11 @@ pub fn shocks(cache: &Path) -> Result<Measured, String> {
             )?,
             shock(
                 5,
-                &metals(cache)?,
+                &metals(cache, year)?,
                 fao,
                 "usgs-ds140",
                 format!(
-                    "USGS DS140 world production of {}, tons at {YEAR} unit values summed, {}",
+                    "USGS DS140 world production of {}, tons at {year} unit values summed, {}",
                     metals_named.join(", "),
                     span(fao)
                 ),
@@ -333,6 +339,8 @@ pub fn report(m: &Measured) -> String {
 mod tests {
     use super::*;
 
+    const ORIGIN: i64 = 2000;
+
     fn alternating(t: usize, d: f64) -> f64 {
         if t.is_multiple_of(2) { d } else { -d }
     }
@@ -399,11 +407,11 @@ mod tests {
 
     #[test]
     fn a_missing_year_in_the_window_is_an_error() {
-        let mut s: ByYear = (FROM_1961..=LAST).map(|y| (y, 1.0)).collect();
-        assert_eq!(window(&s, "x", FROM_1961, LAST).unwrap().len(), 39);
+        let mut s: ByYear = (FROM_1961..=last(ORIGIN)).map(|y| (y, 1.0)).collect();
+        assert_eq!(window(&s, "x", FROM_1961, last(ORIGIN)).unwrap().len(), 39);
         s.remove(&1990);
         s.insert(1991, 0.0);
-        let e = window(&s, "x", FROM_1961, LAST).unwrap_err();
+        let e = window(&s, "x", FROM_1961, last(ORIGIN)).unwrap_err();
         assert!(e.contains("[1990, 1991]"), "{e}");
     }
 }

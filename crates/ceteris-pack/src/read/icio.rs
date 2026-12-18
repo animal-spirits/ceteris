@@ -10,9 +10,7 @@ use csv::StringRecord;
 
 use super::wdi::read_wdi;
 use super::xlsx::{self, Cell};
-use super::{
-    ByYear, Csv, WINDOW, YEAR, cell, err, float, int, nearest_year, open_csv, with_member,
-};
+use super::{ByYear, Csv, WINDOW, cell, err, float, int, nearest_year, open_csv, with_member};
 use crate::econ::goods::{Industry, icio_industry};
 use crate::numeric::pairwise_sum;
 
@@ -73,7 +71,7 @@ pub const ADB_INCOME: &str = "adb_kidb_NY_GDP_PCAP_CD_COO.csv";
 pub const MADDISON: &str = "mpd2023_web.xlsx";
 /// ADB economy codes that differ from ISO 3166-1 alpha-3.
 pub const ADB_ISO: [(&str, &str); 1] = [("COO", "COK")];
-/// GDP per person is taken from the year nearest 2000 within these years.
+/// GDP per person is taken from the year nearest the pack's origin year within these years.
 pub const INCOME_YEARS: (i64, i64) = (1995, 2010);
 
 /// Good of an ICIO industry (`goods::icio_industry`), refusing the combined coal, oil and gas
@@ -573,12 +571,12 @@ pub fn use_by_origin(
     Ok((out, by_origin))
 }
 
-/// Value of the year nearest 2000 within `INCOME_YEARS` (the earlier year on a tie).
-pub fn nearest_income(series: &ByYear) -> Option<f64> {
+/// Value of the year nearest `year` within `INCOME_YEARS` (the earlier year on a tie).
+pub fn nearest_income(series: &ByYear, year: i64) -> Option<f64> {
     series
         .iter()
         .filter(|(y, _)| (INCOME_YEARS.0..=INCOME_YEARS.1).contains(*y))
-        .min_by_key(|(y, _)| ((**y - YEAR).abs(), **y))
+        .min_by_key(|(y, _)| ((**y - year).abs(), **y))
         .map(|(_, v)| *v)
 }
 
@@ -626,10 +624,12 @@ pub fn read_maddison(path: &Path) -> Result<BTreeMap<String, ByYear>, String> {
     Ok(out)
 }
 
-/// GDP per person (current USD) of the year nearest 2000 within `INCOME_YEARS`, for each economy that has one.
+/// GDP per person (current USD) of the year nearest `year` within `INCOME_YEARS`, for each
+/// economy that has one.
 pub fn income_by_year(
     gdp: &BTreeMap<String, ByYear>,
     population: &BTreeMap<String, ByYear>,
+    year: i64,
 ) -> BTreeMap<String, f64> {
     let empty = ByYear::new();
     gdp.iter()
@@ -639,12 +639,13 @@ pub fn income_by_year(
                 .iter()
                 .filter_map(|(y, v)| Some((*y, v / pop.get(y)?)))
                 .collect();
-            Some((code.clone(), nearest_income(&per_person)?))
+            Some((code.clone(), nearest_income(&per_person, year)?))
         })
         .collect()
 }
 
-/// WDI series by ISO code, year nearest 2000: GDP in current USD, sector value added as fractions of GDP.
+/// WDI series by ISO code, year nearest the origin: GDP in current USD, sector value added as
+/// fractions of GDP.
 #[derive(Debug, Default)]
 pub struct Wdi {
     pub gdp: BTreeMap<String, f64>,
@@ -663,21 +664,22 @@ pub struct Wdi {
     pub gas_rents: BTreeMap<String, f64>,
 }
 
-/// The WDI series the imputation needs, with ADB and Maddison Project income where WDI has none.
-pub fn load_wdi(cache: &Path) -> Result<Wdi, String> {
+/// The WDI series the imputation needs at the origin `year`, with ADB and Maddison Project income
+/// where WDI has none.
+pub fn load_wdi(cache: &Path, year: i64) -> Result<Wdi, String> {
     let wdi = |indicator: &str| read_wdi(&cache.join(format!("wdi_{indicator}.zip")));
     let series = |indicator: &str, scale: f64| -> Result<BTreeMap<String, f64>, String> {
         Ok(wdi(indicator)?
             .iter()
-            .filter_map(|(k, v)| Some((k.clone(), nearest_year(v, YEAR, WINDOW)? / scale)))
+            .filter_map(|(k, v)| Some((k.clone(), nearest_year(v, year, WINDOW)? / scale)))
             .collect())
     };
-    let mut income = income_by_year(&wdi("NY.GDP.MKTP.CD")?, &wdi("SP.POP.TOTL")?);
+    let mut income = income_by_year(&wdi("NY.GDP.MKTP.CD")?, &wdi("SP.POP.TOTL")?, year);
     let mut source: BTreeMap<String, String> =
         income.keys().map(|k| (k.clone(), "wdi".into())).collect();
     for (code, v) in read_adb_income(&cache.join(ADB_INCOME))? {
         if !income.contains_key(&code)
-            && let Some(found) = nearest_income(&v)
+            && let Some(found) = nearest_income(&v, year)
         {
             income.insert(code.clone(), found);
             source.insert(code, "adb".into());
@@ -685,7 +687,7 @@ pub fn load_wdi(cache: &Path) -> Result<Wdi, String> {
     }
     let maddison = read_maddison(&cache.join(MADDISON))?
         .iter()
-        .filter_map(|(k, v)| Some((k.clone(), nearest_income(v)?)))
+        .filter_map(|(k, v)| Some((k.clone(), nearest_income(v, year)?)))
         .collect();
     Ok(Wdi {
         gdp: series("NY.GDP.MKTP.CD", 1.0)?,

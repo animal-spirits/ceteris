@@ -17,6 +17,9 @@ use ceteris_pack::read::baci::trade_by_country;
 use ceteris_pack::read::natural_earth::read_codes;
 use common::{Uniform, cached, pack_table, strings};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 /// Provinces first (one per country code given), then extra nodes; kind 0 province, 2 port,
 /// 3 airport. Returns the graph and the country of each province.
 fn graph(points: &[(&str, f64, f64, u8)], links: &[(u32, u32, u8)]) -> (Nodes, Edges, Vec<String>) {
@@ -335,7 +338,7 @@ fn select_reproduces_the_pack_gateways() {
         mode: column::<UInt8Type>(&e, "mode"),
     };
     let (iso, _) = read_codes(&admin0).unwrap();
-    let trade = trade_by_country(&baci, &iso, &strings(&c, "code")).unwrap();
+    let trade = trade_by_country(&baci, &iso, &strings(&c, "code"), ORIGIN).unwrap();
     let rows = select(&nodes, &edges, &strings(&p, "country"), &trade, TOTAL).unwrap();
     assert_eq!(rows, read_gateways(&g));
 }

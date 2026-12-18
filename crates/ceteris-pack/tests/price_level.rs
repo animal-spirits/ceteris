@@ -15,6 +15,9 @@ use ceteris_pack::read::ByYear;
 use ceteris_pack::read::people::read_pwt;
 use common::{V, approx, write_rows};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 fn map(v: &[(&str, f64)]) -> BTreeMap<String, f64> {
     v.iter().map(|(k, x)| ((*k).to_owned(), *x)).collect()
 }
@@ -48,7 +51,7 @@ fn pwt_reader_keeps_the_domestic_absorption_price_level() {
             ],
         )],
     );
-    let pwt = read_pwt(&path).unwrap();
+    let pwt = read_pwt(&path, ORIGIN).unwrap();
     assert_eq!(pwt.price_level["USA"][&2000], 0.66);
     assert_eq!(pwt.price_level["AAA"], [(1999, 0.3), (2000, 0.33)].into());
 }
@@ -76,7 +79,7 @@ fn pwt_reader_keeps_the_price_basis_of_2000() {
             ],
         )],
     );
-    let pwt = read_pwt(&path).unwrap();
+    let pwt = read_pwt(&path, ORIGIN).unwrap();
     assert_eq!(
         pwt.price_basis,
         [
@@ -130,10 +133,11 @@ fn levels_are_relative_to_the_united_states_in_the_same_year() {
             ("CCC", &[(2010, 50.0)]),
         ]),
         "WDI",
+        ORIGIN,
     )
     .unwrap();
     assert_eq!(got, map(&[("USA", 1.0), ("AAA", 0.5), ("BBB", 1.5)]));
-    let err = relative(&by_year(&[("AAA", &[(2000, 0.3)])]), "PWT").unwrap_err();
+    let err = relative(&by_year(&[("AAA", &[(2000, 0.3)])]), "PWT", ORIGIN).unwrap_err();
     assert!(err.contains("PWT"), "{err}");
 }
 

@@ -20,14 +20,20 @@ use crate::sources::{CONFIG_DIR, read_table};
 /// Map colours: neighbouring countries differ where a country has fewer neighbours than this.
 pub const PALETTE_SIZE: usize = 8;
 
+/// The origin year of a `pack.toml`, its `year` (specs 16.1, ADR 0811).
+pub fn origin_year(config: &toml::Table) -> Result<i64, String> {
+    config
+        .get("year")
+        .and_then(toml::Value::as_integer)
+        .ok_or_else(|| "pack.toml: no year".to_owned())
+}
+
 /// Where a build writes by default: `data/packs/<year of pack.toml>` under `root`.
 pub fn default_out(root: &Path) -> Result<PathBuf, String> {
     let config = read_table(&root.join(CONFIG_DIR).join("pack.toml"))?;
-    let year = config
-        .get("year")
-        .and_then(toml::Value::as_integer)
-        .ok_or("pack.toml: no year")?;
-    Ok(root.join("data/packs").join(year.to_string()))
+    Ok(root
+        .join("data/packs")
+        .join(origin_year(&config)?.to_string()))
 }
 
 /// An H3 resolution of `pack.toml`.
@@ -220,8 +226,8 @@ mod full {
     use sha2::{Digest, Sha256};
 
     use super::{
-        Sampled, cell_columns, colour_countries, country_names, resolution, round_int, sample,
-        sample_counties, terrain_class,
+        Sampled, cell_columns, colour_countries, country_names, origin_year, resolution, round_int,
+        sample, sample_counties, terrain_class,
     };
     use crate::econ::build::BuildReport;
     use crate::geo::counties::Clipped;
@@ -751,7 +757,8 @@ mod full {
         pack.tables.extend(written.tables.clone());
         write_attributes(&mut pack, &w)?;
 
-        let report = econ::build::build(out, out, &cache)?;
+        // manifest.json is written last, so the year comes from pack.toml, as it will record it
+        let report = econ::build::build_at(out, out, &cache, origin_year(&config)?)?;
         for line in &report.summary {
             eprintln!("{line}");
         }

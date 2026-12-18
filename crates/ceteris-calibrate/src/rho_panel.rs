@@ -12,7 +12,7 @@ use std::path::Path;
 
 use ceteris_pack::econ::goods::{TRADED, hs_goods};
 use ceteris_pack::econ::theta::class_table;
-use ceteris_pack::read::baci::{country_codes, for_each_flow_in, read_hs_cpa};
+use ceteris_pack::read::baci::{country_codes, for_each_flow_in, member, read_hs_cpa};
 
 use crate::rho::{Design, Row};
 
@@ -21,10 +21,14 @@ pub fn class_label(c: u8) -> String {
     format!("c{c}")
 }
 
+/// The year of the BACI flows the ADR 0023 classes come from. The panel is read without a pack,
+/// so no pack's origin year reaches it.
+const CLASS_YEAR: i64 = 2000;
+
 /// Class label of each HS 6-digit line (BACI's integer code) that belongs to a traded good, by
 /// the ADR 0023 classes of the 2000 BACI flows.
 pub fn hs_classes(baci: &Path, hs_key: &Path) -> Result<BTreeMap<i64, String>, String> {
-    let (of, _, _) = class_table(baci, hs_key)?;
+    let (of, _, _) = class_table(baci, hs_key, CLASS_YEAR)?;
     let hs_cpa = read_hs_cpa(hs_key)?;
     Ok(hs_goods(&hs_cpa)
         .into_iter()
@@ -210,7 +214,7 @@ pub fn extract(
     let iso = country_codes(baci)?;
     let mut sums: BTreeMap<(String, String, i32), f64> = BTreeMap::new();
     for &year in years {
-        for_each_flow_in(baci, &format!("Y{year}_V202601.csv"), |flow| {
+        for_each_flow_in(baci, &member(i64::from(year)), |flow| {
             let Some(fl) = flow else { return };
             let (Some(class), Some(e), Some(m)) =
                 (classes.get(&fl.k), iso.get(&fl.i), iso.get(&fl.j))

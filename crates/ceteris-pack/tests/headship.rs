@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use arrow_array::{Array, BooleanArray, Float64Array, UInt8Array, UInt32Array};
 use ceteris_pack::econ::headship::{
     self, AllAges, Built, CONFIG, CountryHeadship, FIRST_BAND, Heads, Names, Series, Span,
-    WORLD_LEVEL, YEARS,
+    WORLD_LEVEL,
 };
 use ceteris_pack::fetch::{self, Entry};
 use ceteris_pack::read::dyb::{self, COLUMNS, Group, Row, Sex, TABLE50};
@@ -19,6 +19,9 @@ use ceteris_pack::read::people::parts;
 use ceteris_pack::read::wpp::{BANDS, POPULATION, PopulationYears, read_population_years};
 use common::{cached, pack_table, strings};
 use proptest::prelude::*;
+
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
 
 const DE_JURE: &str = "Census - de jure - complete tabulation";
 const DE_FACTO: &str = "Census - de facto - complete tabulation";
@@ -29,7 +32,7 @@ fn fixture() -> PathBuf {
 }
 
 fn fixture_rows() -> Vec<Row> {
-    dyb::read_table50(&fixture(), YEARS).unwrap()
+    dyb::read_table50(&fixture(), headship::years(ORIGIN)).unwrap()
 }
 
 /// 1,000 persons per sex and band in every country and year, Betaland 3,000 in 2000. Alphaland,
@@ -48,7 +51,7 @@ fn wpp() -> PopulationYears {
     ] {
         out.names.insert(name.into(), code.into());
         out.ancestors.insert(code.into(), chain.to_vec());
-        for year in YEARS {
+        for year in headship::years(ORIGIN) {
             let n = if code == "BET" && year == 2000 {
                 3000.0
             } else {
@@ -65,7 +68,7 @@ fn names() -> Names {
 }
 
 fn built() -> Built {
-    headship::sources(&fixture_rows(), &names(), &wpp()).unwrap()
+    headship::sources(&fixture_rows(), &names(), &wpp(), ORIGIN).unwrap()
 }
 
 fn close(a: f64, b: f64) -> bool {
@@ -133,7 +136,10 @@ fn the_reader_keeps_total_area_rows_of_the_window() {
     let rows = fixture_rows();
     // 57 rows: one urban row and two of 2011 are left out
     assert_eq!(rows.len(), 54);
-    assert!(rows.iter().all(|r| YEARS.contains(&r.year)));
+    assert!(
+        rows.iter()
+            .all(|r| headship::years(ORIGIN).contains(&r.year))
+    );
     let first = &rows[0];
     assert_eq!(
         (first.country.as_str(), first.year, first.age, first.sex),
@@ -163,7 +169,8 @@ fn the_reader_names_a_missing_column_unknown_labels_and_bad_values() {
         )
     };
     let short = header.replace(",\"Reliability\"", "");
-    let err = dyb::read_table50(&write_csv(dir.path(), &short, &[]), YEARS).unwrap_err();
+    let err = dyb::read_table50(&write_csv(dir.path(), &short, &[]), headship::years(ORIGIN))
+        .unwrap_err();
     assert!(err.contains("no column Reliability"), "{err}");
 
     let lines = [
@@ -172,19 +179,31 @@ fn the_reader_names_a_missing_column_unknown_labels_and_bad_values() {
         row("15 - 19", "Other", "2 rooms", "5"),
     ];
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-    let err = dyb::read_table50(&write_csv(dir.path(), &header, &lines), YEARS).unwrap_err();
+    let err = dyb::read_table50(
+        &write_csv(dir.path(), &header, &lines),
+        headship::years(ORIGIN),
+    )
+    .unwrap_err();
     for part in ["age 'young'", "sex 'Other'", "household size '2 rooms'"] {
         assert!(err.contains(part), "{err}");
     }
 
     for value in ["-3", "many", ""] {
         let line = row("15 - 19", "Male", "All households", value);
-        let err = dyb::read_table50(&write_csv(dir.path(), &header, &[&line]), YEARS).unwrap_err();
+        let err = dyb::read_table50(
+            &write_csv(dir.path(), &header, &[&line]),
+            headship::years(ORIGIN),
+        )
+        .unwrap_err();
         assert!(err.contains("row 2") || err.contains("float"), "{err}");
     }
     // a label outside the window is not read, so it cannot stop the build
     let old = row("young", "Male", "All households", "5").replace("\"2000\"", "\"2015\"");
-    let rows = dyb::read_table50(&write_csv(dir.path(), &header, &[&old]), YEARS).unwrap();
+    let rows = dyb::read_table50(
+        &write_csv(dir.path(), &header, &[&old]),
+        headship::years(ORIGIN),
+    )
+    .unwrap();
     assert!(rows.is_empty());
 }
 
@@ -414,7 +433,7 @@ fn a_name_with_only_unusable_records_is_still_placed() {
             r.country = "Nowhere".into();
         }
     }
-    let err = headship::sources(&rows, &names(), &wpp()).unwrap_err();
+    let err = headship::sources(&rows, &names(), &wpp(), ORIGIN).unwrap_err();
     assert!(err.contains("'Nowhere'"), "{err}");
 }
 
@@ -491,7 +510,7 @@ fn a_final_census_comes_before_a_provisional_one_and_a_survey() {
     ];
     for pair in order.windows(2) {
         assert!(
-            headship::rank(&pair[0]) < headship::rank(&pair[1]),
+            headship::rank(&pair[0], ORIGIN) < headship::rank(&pair[1], ORIGIN),
             "{pair:?}"
         );
     }
@@ -610,7 +629,7 @@ fn a_record_of_all_ages_takes_its_groups_pattern_scaled_to_its_households() {
             records: by_name, ..
         } = headship::series(&rows).unwrap();
         assert_eq!(by_name["Epsilon"][0].heads, Heads::AllAges(want));
-        let b = headship::sources(&rows, &names(), &wpp()).unwrap();
+        let b = headship::sources(&rows, &names(), &wpp(), ORIGIN).unwrap();
         let (eps, gbr) = (&b.sources["EPS"], &b.sources["GBR"]);
         // subregion 40 has no record by sex; region 2 has the United Kingdom's alone
         assert_eq!((eps.year, eps.scaled, eps.split), (2000, Some(2), None));
@@ -648,7 +667,7 @@ fn a_record_by_age_comes_before_one_of_all_ages() {
     let mut rows = fixture_rows();
     rows.extend(epsilon(2000, &[(Group::Total, Sex::Both, 4000.0)]));
     rows.extend(epsilon(2004, &[(Group::Span(15, None), Sex::Both, 4000.0)]));
-    let b = headship::sources(&rows, &names(), &wpp()).unwrap();
+    let b = headship::sources(&rows, &names(), &wpp(), ORIGIN).unwrap();
     assert_eq!(
         (
             b.sources["EPS"].year,
@@ -770,7 +789,7 @@ fn a_name_placed_nowhere_stops_the_build_by_name() {
             r.country = "Nowhere".into();
         }
     }
-    let err = headship::sources(&rows, &names(), &wpp()).unwrap_err();
+    let err = headship::sources(&rows, &names(), &wpp(), ORIGIN).unwrap_err();
     assert!(
         err.contains("'Nowhere'") && err.contains("dyb_names.toml"),
         "{err}"
@@ -782,7 +801,7 @@ fn a_name_placed_nowhere_stops_the_build_by_name() {
         }
     }
     assert!(
-        headship::sources(&rows, &names(), &wpp())
+        headship::sources(&rows, &names(), &wpp(), ORIGIN)
             .unwrap()
             .sources
             .contains_key("GAM")
@@ -790,7 +809,7 @@ fn a_name_placed_nowhere_stops_the_build_by_name() {
     // a census year WPP has no persons for is an error
     let mut thin = wpp();
     thin.persons.remove(&("GAM".to_owned(), 2002));
-    let err = headship::sources(&fixture_rows(), &names(), &thin).unwrap_err();
+    let err = headship::sources(&fixture_rows(), &names(), &thin, ORIGIN).unwrap_err();
     assert!(err.contains("no WPP 2002 population for GAM"), "{err}");
 }
 
@@ -819,7 +838,7 @@ fn pack_rows() -> (Vec<CountryHeadship>, Built) {
         own(&["DEL", "GAM"]),
         own(&["ALP", "BET"]),
     ];
-    (headship::rows(&parts, &b, &wpp()), b)
+    (headship::rows(&parts, &b, &wpp(), ORIGIN), b)
 }
 
 #[test]
@@ -918,7 +937,7 @@ fn population_of_several_years_comes_with_names_and_the_tree() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut gz, lines.join("\n").as_bytes()).unwrap();
     fs::write(&path, gz.finish().unwrap()).unwrap();
-    let got = read_population_years(&path, YEARS).unwrap();
+    let got = read_population_years(&path, headship::years(ORIGIN)).unwrap();
     let keys: Vec<(&str, i64)> = got.persons.keys().map(|(c, y)| (c.as_str(), *y)).collect();
     assert_eq!(keys, [("BRA", 1996), ("BRA", 2000)]);
     assert_eq!(got.persons[&("BRA".to_owned(), 1996)][1][20], 2500.0);
@@ -929,7 +948,7 @@ fn population_of_several_years_comes_with_names_and_the_tree() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut gz, short.as_bytes()).unwrap();
     fs::write(&path, gz.finish().unwrap()).unwrap();
-    let err = read_population_years(&path, YEARS).unwrap_err();
+    let err = read_population_years(&path, headship::years(ORIGIN)).unwrap_err();
     assert!(err.contains("no column ParentID"), "{err}");
 }
 
@@ -1002,14 +1021,14 @@ fn the_real_table_gives_every_pack_country_rates() {
     let cache = table.parent().unwrap();
     let entries = fetch::entries(&ceteris_pack::sources::workspace_root()).unwrap();
     dyb::verified(&entries, cache).unwrap();
-    let wpp = read_population_years(&population, YEARS).unwrap();
-    let rows = dyb::read_table50(&table, YEARS).unwrap();
-    let built = headship::sources(&rows, &names(), &wpp).unwrap();
+    let wpp = read_population_years(&population, headship::years(ORIGIN)).unwrap();
+    let rows = dyb::read_table50(&table, headship::years(ORIGIN)).unwrap();
+    let built = headship::sources(&rows, &names(), &wpp, ORIGIN).unwrap();
     assert!(built.sources.len() >= 50, "{}", built.sources.len());
     let (iso, _) = read_codes(&admin0).unwrap();
     let codes = strings(&countries, "code");
     let own: Vec<Vec<String>> = codes.iter().map(|c| parts(c, &iso)).collect();
-    let got = headship::rows(&own, &built, &wpp);
+    let got = headship::rows(&own, &built, &wpp, ORIGIN);
     eprintln!("{}", headship::report(&got, &built));
     assert_eq!(got.len(), codes.len());
     let by_code: BTreeMap<&String, &CountryHeadship> = codes.iter().zip(&got).collect();

@@ -16,6 +16,9 @@ use ceteris_pack::read::icio::{
 };
 use common::{Uniform, approx, cached, write_zip};
 
+/// The origin year of the fixtures and of the 2000 pack.
+const ORIGIN: i64 = 2000;
+
 #[test]
 fn aggregate_limits_zip_member_header() {
     let dir = tempfile::tempdir().unwrap();
@@ -521,7 +524,7 @@ fn income_is_gdp_per_person_of_the_year_nearest_2000_within_1995_to_2010() {
     ]);
     // AAA: 2000 (10 per person); BBB: 1994 and 2012 are outside the window, 2008 is inside (10); CCC: only 2012, none.
     assert_eq!(
-        income_by_year(&gdp, &pop),
+        income_by_year(&gdp, &pop, ORIGIN),
         [("AAA".to_owned(), 10.0), ("BBB".to_owned(), 10.0)].into()
     );
 }

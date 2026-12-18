@@ -132,11 +132,11 @@ pub fn hs_goods(hs_cpa: &Names) -> BTreeMap<&str, usize> {
         .collect()
 }
 
-/// Tonnes per USD for each good (0 for the local goods 7 to 9), from the BACI 2000 flows.
-pub fn weights_from_baci(baci_2000: &Path, hs_key: &Path) -> Result<[f64; N_GOODS], String> {
+/// Tonnes per USD for each good (0 for the local goods 7 to 9), from the BACI flows of `year`.
+pub fn weights_from_baci(baci: &Path, hs_key: &Path, year: i64) -> Result<[f64; N_GOODS], String> {
     let hs_cpa = read_hs_cpa(hs_key)?;
     let lines = hs_goods(&hs_cpa);
-    let (tonnes, value) = baci_by_product(baci_2000)?;
+    let (tonnes, value) = baci_by_product(baci, year)?;
     let (mut t, mut v) = ([0.0; N_GOODS], [0.0; N_GOODS]);
     for (hs, good) in lines {
         t[good] += tonnes.get(hs).copied().unwrap_or(0.0);

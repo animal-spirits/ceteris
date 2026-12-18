@@ -7,7 +7,7 @@ use std::path::Path;
 use csv::StringRecord;
 
 use super::xlsx::{self, Cell, Row};
-use super::{ByYear, YEAR, cell, float, int, nearest_year, open_csv};
+use super::{ByYear, cell, float, int, nearest_year, open_csv};
 use crate::numeric::median;
 
 /// Cubic metres of natural gas per barrel of oil equivalent (5,800 cubic feet).
@@ -18,12 +18,13 @@ pub const DOSE: &str = "DOSE_V2.14.csv";
 pub const SEDS: &str = "Complete_SEDS.csv";
 /// SEDS series: crude oil production and marketed natural gas production, billion Btu.
 pub const SEDS_SERIES: [&str; 2] = ["PAPRB", "NGMPB"];
-/// Statuses of coal mines that may have produced in 2000 (closed mines are judged by their closing year).
+/// Statuses of coal mines that may have produced in the origin year (closed mines are judged by
+/// their closing year).
 pub const COAL_OPEN: [&str; 2] = ["Operating", "Mothballed"];
-/// Statuses of oil and gas fields that may have produced in 2000.
+/// Statuses of oil and gas fields that may have produced in the origin year.
 pub const FIELD_PRODUCED: [&str; 4] = ["operating", "mothballed", "abandoned", "decommissioning"];
 
-/// One country's DOSE regions in the year nearest 2000.
+/// One country's DOSE regions in the year nearest the origin.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dose {
     /// Manufacturing GVA (local currency) by region name, in the order of the regions' first rows.
@@ -33,7 +34,7 @@ pub struct Dose {
 }
 
 /// DOSE manufacturing GVA by region for each ISO country, of the year nearest `year` within
-/// `window` years. `coverage` is the regions' people over the national `population` (2000),
+/// `window` years. `coverage` is the regions' people over the national `population` (of `year`),
 /// 1 where that is unknown.
 pub fn read_dose(
     path: &Path,
@@ -211,11 +212,11 @@ fn located(rows: Vec<Located>) -> Vec<Asset> {
     out
 }
 
-/// GEM coal mines open in 2000 (Mt per year): non-closed mines operating or mothballed and
-/// opened by 2000 (or of unknown opening), and closed mines that closed in 2000 or later. Weight
-/// is reported production as given (0 stays 0), capacity only where production is missing.
-pub fn read_gem_coal(path: &Path) -> Result<Vec<Asset>, String> {
-    let year = YEAR as f64;
+/// GEM coal mines open in `year` (Mt per year): non-closed mines operating or mothballed and
+/// opened by `year` (or of unknown opening), and closed mines that closed in `year` or later.
+/// Weight is reported production as given (0 stays 0), capacity only where production is missing.
+pub fn read_gem_coal(path: &Path, year: i64) -> Result<Vec<Asset>, String> {
+    let year = year as f64;
     let mut rows = Vec::new();
     for sheet in ["Non-closed mines", "Closed mines"] {
         let closed = sheet == "Closed mines";
@@ -257,13 +258,13 @@ fn key(c: &Cell) -> Key {
     }
 }
 
-/// GEM oil and gas fields that may have produced in 2000 (million boe per year).
+/// GEM oil and gas fields that may have produced in `origin_year` (million boe per year).
 ///
 /// A field counts when its status shows it has produced and its production start (else
-/// discovery) year is 2000 or earlier, or unknown (`dated` false). Weight is its latest
+/// discovery) year is `origin_year` or earlier, or unknown (`dated` false). Weight is its latest
 /// reported production, 0 included: the largest liquids and the largest gas figure of that
 /// year, gas at `M3_PER_BOE`, or a boe figure.
-pub fn read_gem_oil_gas(path: &Path) -> Result<Vec<Asset>, String> {
+pub fn read_gem_oil_gas(path: &Path, origin_year: i64) -> Result<Vec<Asset>, String> {
     let origin = path.display().to_string();
     let mut latest: BTreeMap<Key, f64> = BTreeMap::new();
     let mut by_unit: BTreeMap<Key, BTreeMap<String, f64>> = BTreeMap::new();
@@ -291,7 +292,7 @@ pub fn read_gem_oil_gas(path: &Path) -> Result<Vec<Asset>, String> {
             }
         }
     }
-    let year = YEAR as f64;
+    let year = origin_year as f64;
     let mut rows = Vec::new();
     for r in xlsx::sheet(path, "Field-level main data")? {
         if !is_text(&r, "Status", &FIELD_PRODUCED) {

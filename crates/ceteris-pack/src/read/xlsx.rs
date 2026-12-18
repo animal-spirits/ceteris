@@ -9,6 +9,18 @@ use crate::numeric::repr_f64;
 
 use super::err;
 
+/// The Excel serial number of a calendar date from 1 March 1900 on: days since 30 December 1899.
+pub fn serial(year: i64, month: u32, day: u32) -> f64 {
+    // Days since 1 January 1970 (Hinnant's days_from_civil), then 25569, that day's serial.
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    (era * 146_097 + doe - 719_468 + 25_569) as f64
+}
+
 /// A cell with a value. Numbers stay `f64` whatever their format: a date is its serial number
 /// (1 January 2000 is 36526) and a boolean is 1 or 0.
 #[derive(Debug, Clone, PartialEq)]
@@ -209,4 +221,18 @@ fn rows_of<R: std::io::Read + std::io::Seek>(
         f(cells)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::serial;
+
+    #[test]
+    fn serials_count_days_from_30_december_1899() {
+        assert_eq!(serial(1900, 3, 1), 61.0);
+        assert_eq!(serial(1999, 10, 1), 36434.0);
+        assert_eq!(serial(2000, 1, 1), 36526.0);
+        assert_eq!(serial(2000, 3, 1), 36586.0);
+        assert_eq!(serial(2005, 1, 1), 38353.0);
+    }
 }
