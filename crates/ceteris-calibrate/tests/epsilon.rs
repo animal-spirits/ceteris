@@ -1064,6 +1064,41 @@ fn pack_tariffs_read_a_pack_without_tariff_group_columns() {
     assert!(tariff.iter().any(|&t| t > 0.0));
 }
 
+/// The epsilon fit takes its legs from the inputs it fits, which `calibrate --iceberg-paths`
+/// exports on least-iceberg legs (ADR 0839, #1560): what it reads from the pack beside them, the
+/// country-pair distance and the tariffs (`epsilon::pack_data`), is the same on either legs.
+#[test]
+fn the_epsilon_fit_reads_its_legs_from_the_inputs_alone() {
+    use ceteris_geo::graph::{PathChoice, TransportParams};
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
+    let params = |paths| TransportParams {
+        path_choice: paths,
+        ..TransportParams::default()
+    };
+    let pack_side = |paths| {
+        let graph = ceteris_geo::pack::Pack::load(&pack, &params(paths)).unwrap();
+        let econ = ceteris_econ::EconInputs::from_pack_data(&graph, &pack).unwrap();
+        let tariffs = epsilon::pack_tariffs(&pack, &econ).unwrap();
+        format!("{:?}{tariffs:?}", econ.country_distw(&graph))
+    };
+    assert_eq!(
+        pack_side(PathChoice::Freight),
+        pack_side(PathChoice::Iceberg)
+    );
+    let inputs = |paths| {
+        let tmp = tempfile::tempdir().unwrap();
+        ceteris_calibrate::export_pack(
+            &pack,
+            tmp.path(),
+            ceteris_calibrate::StorageMode::Off,
+            paths,
+        )
+        .unwrap();
+        format!("{:?}", io::load(tmp.path()).unwrap())
+    };
+    assert_ne!(inputs(PathChoice::Freight), inputs(PathChoice::Iceberg));
+}
+
 /// #973: targets made at epsilon 0.4 with class 0 at s_c 0 and group 4 at nu 9.9. Group 4's share
 /// is on its floor from about nu 4 on (flat to 1e-14 of the target), so its target is met there
 /// and nu is not identified. At the trial's first state (epsilon 0.8, unit scales) the border fit
