@@ -3,7 +3,8 @@
 # scripts/pack_validation_compare.py (#1456).
 #
 # Each table is one moment: `min` and `max` bound it inclusively, `below` strictly from above. A
-# moment with no table here is not a gate. Bounds are floats (1500.0, not 1500).
+# moment with no table here is not a gate. A table holds a `name` and at least one bound, and no
+# other key; bounds are finite floats (1500.0, not 1500). Every reader refuses any other table (#1534).
 
 # Dhingra et al. (2017), 0.5x to 1.5x of the headline, UK welfare as a share of income
 [F1]

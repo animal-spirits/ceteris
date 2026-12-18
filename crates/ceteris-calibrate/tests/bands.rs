@@ -60,6 +60,13 @@ fn a_band_prints_as_its_bounds() {
     assert!(!bands::band("theta_spread").contains(f64::NAN));
     assert!(bands::parse("[a]\nname = \"a\"\n", "a").is_err());
     assert!(bands::parse("[a]\nmin = 1\n", "a").is_err());
+    assert!(bands::parse("[a]\nmin = inf\n", "a").is_err());
+    assert!(bands::parse("[a]\nmin = 1.0\nmax_ = 2.0\n", "a").is_err());
+    assert!(bands::parse("[a]\nname = 1.0\nmin = 1.0\n", "a").is_err());
+    assert_eq!(
+        bands::parse("[a]\nmin=2_000.0\n", "a").unwrap().min,
+        Some(2000.0)
+    );
 }
 
 #[test]
@@ -89,20 +96,79 @@ fn a_band_change_reaches_every_consumer() {
         .env_remove("CETERIS_BANDS"));
 }
 
-#[test]
-fn a_missing_band_stops_the_flagship_score() {
-    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bands-no-x10-index.toml");
-    std::fs::write(
-        &file,
-        bands::TOML.replacen("[x10_index]", "[x10_index_gone]", 1),
-    )
-    .unwrap();
+/// The flagship score's exit code, stdout and stderr with `text` as the bands file.
+fn score_with(name: &str, text: &str) -> (Option<i32>, String, String) {
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::write(&file, text).unwrap();
     let out = Command::new("bash")
         .arg(root().join("scripts/flagship_score.sh"))
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/flagship-pass"))
         .env("CETERIS_BANDS", &file)
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("no band x10_index"));
+    let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
+    (out.status.code(), text(out.stdout), text(out.stderr))
+}
+
+#[test]
+fn a_missing_band_stops_the_flagship_score() {
+    let (code, _, err) = score_with(
+        "bands-no-x10-index.toml",
+        &bands::TOML.replacen("[x10_index]", "[x10_index_gone]", 1),
+    );
+    assert_eq!(code, Some(2));
+    assert!(err.contains("no band x10_index"), "{err}");
+}
+
+/// The shell reader takes what `bands::parse` takes, at the same value, and refuses what it
+/// refuses (#1534).
+#[test]
+fn the_flagship_score_reads_the_bands_file_as_rust_does() {
+    let x10 = "min = 1500.0";
+    assert!(bands::TOML.contains(x10));
+    let pass = "| 1500 ticks, index 1.0300, welfare / ACR 0.950 | pass |";
+    let miss = "| 1500 ticks, index 1.0300, welfare / ACR 0.950 | miss |";
+    for (i, (edit, id, out)) in [
+        ("min=1500.0", "x10_ticks", Ok(pass)),
+        ("min = 1_500.0 # same", "x10_ticks", Ok(pass)),
+        ("min = 1_501.0", "x10_ticks", Ok(miss)),
+        (
+            "min = 1500",
+            "x10_ticks",
+            Err("x10_ticks.min is not a finite float"),
+        ),
+        (
+            "min = inf",
+            "x10_ticks",
+            Err("x10_ticks.min is not a finite float"),
+        ),
+        (
+            "mni = 1500.0",
+            "x10_ticks",
+            Err("x10_ticks.mni is not a band key"),
+        ),
+        (
+            "min = 1500.0\n[z]\nname = \"z\"",
+            "z",
+            Err("z has no bound"),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = bands::TOML.replacen(x10, edit, 1);
+        let (code, stdout, err) = score_with(&format!("bands-reader-{i}.toml"), &text);
+        match out {
+            Ok(row) => {
+                bands::parse(&text, id).unwrap();
+                assert_eq!(code, Some(0), "{edit}: {err}");
+                assert!(stdout.contains(row), "{edit}: {stdout}");
+            }
+            Err(why) => {
+                assert!(bands::parse(&text, id).is_err(), "{edit}");
+                assert_eq!(code, Some(2), "{edit}");
+                assert!(err.contains(why), "{edit}: {err}");
+            }
+        }
+    }
 }

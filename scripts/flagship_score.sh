@@ -9,12 +9,36 @@ bands=${CETERIS_BANDS:-$(dirname "$0")/../crates/ceteris-calibrate/bands.toml}
 [ -f "$bands" ] || { echo "no bands file $bands" >&2; exit 2; }
 # a missing log voids its moments rather than failing the score
 { cat "$run/h2.log" "$run/benchmark.log" "$run/radius.log" 2>/dev/null || true; } | awk -v bf="$bands" '
-# the bands file: one table per moment, `min` and `max` inclusive, `below` strict
+# the bands file: one table per moment, `min` and `max` inclusive, `below` strict. The rule of
+# ceteris_calibrate::bands (#1534): a table holds a string `name` and finite float bounds, at
+# least one, and no other key; any line this reader cannot parse stops the score.
+function bands_error(msg) { print "bands file " bf ": " msg > "/dev/stderr"; bands_bad = 1; exit 2 }
 FILENAME == bf {
-  if (match($0, /^\[[A-Za-z0-9_]+\]/)) id = substr($0, 2, RLENGTH - 2)
-  else if ($1 == "min" && $2 == "=") lo[id] = $3 + 0
-  else if ($1 == "max" && $2 == "=") hi[id] = $3 + 0
-  else if ($1 == "below" && $2 == "=") lt[id] = $3 + 0
+  line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+  if (line == "" || line ~ /^#/) next
+  if (match(line, /^\[[A-Za-z0-9_-]+\]/)) {
+    if (substr(line, RLENGTH + 1) !~ /^[ \t]*(#.*)?$/) bands_error("unparsed line: " $0)
+    id = substr(line, 2, RLENGTH - 2)
+    if (id in ids) bands_error("table " id " twice")
+    ids[id] = 1; next
+  }
+  if (!match(line, /^[A-Za-z0-9_-]+[ \t]*=[ \t]*/)) bands_error("unparsed line: " $0)
+  val = substr(line, RLENGTH + 1); key = line; sub(/[ \t]*=.*/, "", key)
+  if (id == "") bands_error("key " key " outside a table")
+  if ((id, key) in seen) bands_error("key " id "." key " twice")
+  seen[id, key] = 1
+  if (key == "name") {
+    if (val !~ /^"([^"]|\\")*"[ \t]*(#.*)?$/) bands_error(id ".name is not a basic string")
+    next
+  }
+  if (key != "min" && key != "max" && key != "below") bands_error(id "." key " is not a band key")
+  sub(/[ \t]*#.*$/, "", val)
+  if (val !~ /^[-+]?(0|[1-9](_?[0-9])*)(\.[0-9](_?[0-9])*([eE][-+]?[0-9](_?[0-9])*)?|[eE][-+]?[0-9](_?[0-9])*)$/)
+    bands_error(id "." key " is not a finite float")
+  gsub(/_/, "", val)
+  if (key == "min") lo[id] = val + 0
+  else if (key == "max") hi[id] = val + 0
+  else lt[id] = val + 0
   next
 }
 function in_band(id, v) {
@@ -71,7 +95,11 @@ function void(id, name, bnd, why) {
 /^stability radius:/       { radius = $0 }
 /^  tick length:/           { tick = substr($0, 3) }
 END {
-  split("F1 F2 F3 G1 G2 G3_wrong_sign G3_median G3_correlation x10_ticks x10_index x10_welfare_acr us_china_pass_through us_china_welfare theta_spread", need, " ")
+  if (bands_bad) exit 2
+  for (i in ids) if (!((i in lo) || (i in hi) || (i in lt))) {
+    print "bands file " bf ": " i " has no bound" > "/dev/stderr"; exit 2
+  }
+  split("F1 F2 F3 G1 G2 G3_wrong_sign G3_median G3_correlation x10_ticks x10_index x10_welfare_acr us_china_pass_through us_china_welfare theta_spread short_run_elasticity long_over_short", need, " ")
   for (k in need) if (!((need[k] in lo) || (need[k] in hi) || (need[k] in lt))) {
     print "bands file " bf ": no band " need[k] > "/dev/stderr"; exit 2
   }

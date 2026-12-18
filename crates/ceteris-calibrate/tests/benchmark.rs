@@ -895,7 +895,7 @@ fn ppml_theta_spread_meets_the_rfc_0350_band() {
         .collect();
     let traded: Vec<usize> = (0..N_GOODS).filter(|&g| TRADED[g]).collect();
     let s = benchmark::theta_spread(&theta, &class, &traded);
-    eprintln!("PPML theta spread {s:.3} (band {})", band("theta_spread"));
+    eprintln!("PPML theta spread {s:e} (band {})", band("theta_spread"));
     assert!(band("theta_spread").contains(s), "spread {s}");
 }
 
@@ -1035,7 +1035,7 @@ fn openness_within_1_5_of_icio() {
     let mut misses = Vec::new();
     for (name, model, icio) in &rows {
         let r = model / icio;
-        eprintln!("openness {name}: model {model:.4}, ICIO {icio:.4}, ratio {r:.3}");
+        eprintln!("openness {name}: model {model:e}, ICIO {icio:e}, ratio {r:e}");
         if !band("G2").contains(r) {
             misses.push(name.clone());
         }
@@ -1066,8 +1066,8 @@ fn acr_formula_holds_under_costlier_borders() {
     );
     let (wrong, [p10, median, p90], corr) = acr_stats(&pairs);
     eprintln!(
-        "ACR x1.1 province: {} countries, {wrong} of the wrong sign, median {median:.3} \
-         (p10 {p10:.3}, p90 {p90:.3}), correlation {corr:.3}",
+        "ACR x1.1 province: {} countries, {wrong} of the wrong sign, median {median:e} \
+         (p10 {p10:e}, p90 {p90:e}), correlation {corr:e}",
         pairs.len()
     );
     assert!(
@@ -1105,7 +1105,7 @@ fn benchmark_cases_are_reported() {
         let c = class[goods[0]];
         let model = benchmark::foreign_share(base, goods);
         eprintln!(
-            "openness class {c}: model {model:.4}, ICIO {t:.4}, ratio {:.3}",
+            "openness class {c}: model {model:e}, ICIO {t:e}, ratio {:e}",
             model / t
         );
     }
@@ -1331,7 +1331,7 @@ fn us_china_2018_is_reported() {
     );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
-         CHN {d_chn:e}; border pass-through {:.3} (band {}), proxy {:.3}; max |dlnp| {:e}",
+         CHN {d_chn:e}; border pass-through {:e} (band {}), proxy {:e}; max |dlnp| {:e}",
         w[usa],
         w[chn],
         benchmark::border_pass_through(base, &shocked, chn, usa),

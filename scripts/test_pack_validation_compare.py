@@ -84,6 +84,16 @@ class Compare(unittest.TestCase):
         self.assertIn("| F1 hard Brexit, GBR | no: off, e1, e3, nu, st, eps0 |", out)
         self.assertIn("Validated: 12 of 13 moments.", out)
 
+    def test_a_malformed_band_is_refused(self):
+        load_bands = load().load_bands
+        bands = self.tmp / "bands.toml"
+        for text in ('[a]\nname = "a"\n', "[a]\nmin = 1\n", "[a]\nmin = inf\n", "[a]\nmin = 1.0\nmax_ = 2.0\n"):
+            bands.write_text(text)
+            with self.assertRaises(ValueError, msg=text):
+                load_bands(bands)
+        bands.write_text("[a]\nmin=2_000.0\n")
+        self.assertEqual(load_bands(bands)["a"]["min"], 2000.0)
+
 
 if __name__ == "__main__":
     unittest.main()

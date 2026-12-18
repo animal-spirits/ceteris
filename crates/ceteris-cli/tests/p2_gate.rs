@@ -724,7 +724,7 @@ fn h2_distance_elasticity() {
     let h2 = ceteris_calibrate::bands::band("G1");
     let (lo, hi) = (h2.min.unwrap(), h2.max.unwrap());
     println!(
-        "H2 distance (diagnostic, ADR 0264): {:.4} (s.e. {:.4}) against the data's {lo} to {hi}: \
+        "H2 distance (diagnostic, ADR 0264): {:e} (s.e. {:e}) against the data's {lo} to {hi}: \
          {}; iceberg leg costs give a cost-distance slope near 0.09 per class, a log-distance \
          leg-cost component is the scheduled fix",
         e.elasticity,
