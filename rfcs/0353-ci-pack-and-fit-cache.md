@@ -120,6 +120,7 @@ merges on noise while the hosted minutes are scarce.
 
 Decision: B, Antonio, 2026-11-14 (question card; "Pick these options").
 Row: ADR 0372
+Amended by ADR 0837 (ties within a relative 1e-3) and ADR 0838 (10 graded countries), RFC 0529.
 
 ### D4. Per-class or quick fit for the development loop
 

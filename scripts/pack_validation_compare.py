@@ -2,8 +2,9 @@
 
 Reads OUT/{full,small}-SETTING/{h2.log,benchmark.log} written by scripts/pack_validation.sh and
 prints the D3 table. A moment validates when, over the six settings, (1) its own RFC 0350 band
-verdict agrees in every setting, (2) the small pack ranks the settings exactly as the full pack
-does (Spearman 1.0), and (3) no sign differs. For each validated moment it prints the largest
+verdict agrees in every setting, (2) the small pack ranks the settings as the full pack does
+(Spearman 1.0), settings within a relative RANK_RTOL of each other ranking as tied (ADR 0837), and
+(3) no sign differs. For each validated moment it prints the largest
 small-minus-full gap, the widening ADR 0372 records (not tuned). A moment not printed, or not
 finite, in any run does not validate and stays in the table. A benchmark moment of a run whose base
 was not stationary is void (reports/flagship-plan-2026-11-17.md section 2): it does not validate,
@@ -27,6 +28,8 @@ SETTINGS = ["off", "e1", "e3", "nu", "st", "eps0"]
 DISCRETE = {"G3 ACR wrong sign", "x10 ticks"}
 # a signed infinity before the plain number, so "-inf" is read whole
 NUM = r"(-?inf|NaN|nan|[-+0-9.eE]+)"
+# ADR 0837: one unit in the fourth significant figure the D3 table prints
+RANK_RTOL = 1e-3
 
 # RFC 0350 bands per moment, read from the one bands file that every gate scorer reads (#1456);
 # the openness band covers every per-class row
@@ -166,14 +169,19 @@ def band(name: str) -> Band:
     return openness_band if name.startswith("G2 openness") else BANDS[name]
 
 
-def ranks(xs: list[float]) -> list[float]:
-    """Average ranks, ties shared."""
+def tied(a: float, b: float, rtol: float) -> bool:
+    return abs(b - a) <= rtol * max(abs(a), abs(b))
+
+
+def ranks(xs: list[float], rtol: float = RANK_RTOL) -> list[float]:
+    """Average ranks, ties shared. In ascending order each group starts at its smallest value and
+    takes every later value tied to that one, so a chain of small steps does not merge."""
     order = sorted(range(len(xs)), key=lambda i: xs[i])
     r = [0.0] * len(xs)
     i = 0
     while i < len(order):
         j = i
-        while j + 1 < len(order) and xs[order[j + 1]] == xs[order[i]]:
+        while j + 1 < len(order) and tied(xs[order[i]], xs[order[j + 1]], rtol):
             j += 1
         for k in range(i, j + 1):
             r[order[k]] = (i + j) / 2
