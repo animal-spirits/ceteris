@@ -49,9 +49,9 @@ Row: ADR 0839
 
 - A pack calibrated on least-iceberg legs costs one extra data-state build at load, the build on
   the graph's freight choice whose digest fails. Freight-calibrated packs build once, as before.
-- The epsilon fit (`calibrate --fit-epsilon`) reads the pack on freight legs, so it refuses
-  `--iceberg-paths` until it takes the choice; the ablation fits on the freight pack's epsilon or
-  refits it in a follow-up.
+- The epsilon fit (`calibrate --fit-epsilon --iceberg-paths`) fits on least-iceberg legs: it takes
+  the legs from the export it fits, and what it reads from the pack beside it (distances, tariffs,
+  ICIO shares) does not depend on them (#1560).
 - The CI job `scripts/pack-ci-iceberg.sh` calibrates the CI pack on the legs and runs the
   switch-on test; wiring it into the workflow is a `.github/` change for the owner.
 
