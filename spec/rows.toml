@@ -3960,3 +3960,13 @@ sections = "16.1"
 rows = "0813"
 topic = "[A scenario's start_year must equal its pack's recorded year; a run, the CLI and the Workbench refuse a mismatch naming both (#226)](../rfcs/0518-origin-pack-build.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0814"
+topic = "[The pack format is 4 for every pack, so binaries built before the origin year refuse a pack of another origin; the bump lands with ADR 0812's owner-side 2000 rebuild and golden move (#1527)](../rfcs/0519-pack-format-and-county-lock-across-origins.md)"
+sections = "16.1"
+
+[[entry]]
+rows = "0815"
+topic = "[One county lock serves every origin: record-counties applies no origin's border exclusions, and a build drops a county that has no province at its origin (#1527)](../rfcs/0519-pack-format-and-county-lock-across-origins.md)"
+sections = "16.1"

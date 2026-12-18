@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use ceteris_calibrate::bands::band;
 use ceteris_calibrate::benchmark::{self, Outcome};
 use ceteris_calibrate::border;
 use ceteris_calibrate::shock::{self, Shock};
@@ -44,22 +45,14 @@ const EU27: [&str; 27] = [
     "SWE",
 ];
 
-/// RFC 0350 bands for GBR welfare, 0.5x to 1.5x of Dhingra et al. 2017's headline, as (low, high).
-const HARD_BREXIT_BAND: (f64, f64) = (-0.04, -0.0133);
-const SOFT_BREXIT_BAND: (f64, f64) = (-0.02, -0.0067);
-
-fn in_band(x: f64, (lo, hi): (f64, f64)) -> bool {
-    (lo..=hi).contains(&x)
-}
-
 /// RFC 0370: the bands include Dhingra et al.'s future-integration term, which the shock files
 /// omit. The source's own like-for-like soft value (NTB only, C7) lies outside the soft band and
 /// the hard one (NTB plus tariff) inside, so the soft miss is a mapping miss by construction.
 #[test]
 fn brexit_bands_are_not_like_for_like() {
     let (soft_like, hard_like) = (-0.0053, -0.0131 - 0.0013);
-    assert!(!in_band(soft_like, SOFT_BREXIT_BAND));
-    assert!(in_band(hard_like, HARD_BREXIT_BAND));
+    assert!(!band("F2").contains(soft_like));
+    assert!(band("F1").contains(hard_like));
 }
 
 /// RFC 0370 D1 A: each Brexit shock file carries Dhingra et al.'s "No Future EU Integration"
@@ -873,7 +866,7 @@ fn theta_spread_is_max_over_min_of_class_thetas() {
     let theta = [2.9, 2.9, 9.0, 16.9];
     let s = benchmark::theta_spread(&theta, &class, &[0, 1, 2, 3]);
     assert!((s - 16.9 / 2.9).abs() < 1e-15);
-    assert!(s >= benchmark::THETA_SPREAD_MIN);
+    assert!(band("theta_spread").contains(s));
     assert!(benchmark::theta_spread(&theta, &class, &[0, 1]).is_nan());
     assert!(benchmark::theta_spread(&[0.0, 5.0], &[0, 1], &[0, 1]).is_nan());
 }
@@ -902,11 +895,8 @@ fn ppml_theta_spread_meets_the_rfc_0350_band() {
         .collect();
     let traded: Vec<usize> = (0..N_GOODS).filter(|&g| TRADED[g]).collect();
     let s = benchmark::theta_spread(&theta, &class, &traded);
-    eprintln!(
-        "PPML theta spread {s:.3} (band >= {})",
-        benchmark::THETA_SPREAD_MIN
-    );
-    assert!(s >= benchmark::THETA_SPREAD_MIN, "spread {s}");
+    eprintln!("PPML theta spread {s:.3} (band {})", band("theta_spread"));
+    assert!(band("theta_spread").contains(s), "spread {s}");
 }
 
 /// Scores the base of the chosen price rule: its bands are scored only on a stationary base.
@@ -954,8 +944,9 @@ fn eu_loses_from_soft_brexit() {
     assert!(eu <= 0.0, "EU27 welfare {eu}");
     // RFC 0350 band, like for like with its source since RFC 0370 D1 (#560)
     assert!(
-        in_band(gbr, SOFT_BREXIT_BAND),
-        "GBR soft {gbr} outside {SOFT_BREXIT_BAND:?}"
+        band("F2").contains(gbr),
+        "GBR soft {gbr} outside {}",
+        band("F2")
     );
 }
 
@@ -1045,7 +1036,7 @@ fn openness_within_1_5_of_icio() {
     for (name, model, icio) in &rows {
         let r = model / icio;
         eprintln!("openness {name}: model {model:.4}, ICIO {icio:.4}, ratio {r:.3}");
-        if !(1.0 / 1.5..=1.5).contains(&r) {
+        if !band("G2").contains(r) {
             misses.push(name.clone());
         }
     }
@@ -1079,9 +1070,12 @@ fn acr_formula_holds_under_costlier_borders() {
          (p10 {p10:.3}, p90 {p90:.3}), correlation {corr:.3}",
         pairs.len()
     );
-    assert_eq!(wrong, 0, "countries of the wrong sign");
-    assert!((0.8..=1.25).contains(&median), "median {median}");
-    assert!(corr >= 0.9, "correlation {corr}");
+    assert!(
+        band("G3_wrong_sign").contains(wrong as f64),
+        "{wrong} countries of the wrong sign"
+    );
+    assert!(band("G3_median").contains(median), "median {median}");
+    assert!(band("G3_correlation").contains(corr), "correlation {corr}");
 }
 
 /// ADR 0207's three criteria and the hard Brexit case on the pack, printed for the record (C7
@@ -1148,9 +1142,9 @@ fn benchmark_cases_are_reported() {
             eprintln!(
                 "ACR x1.1 criterion (ADR 0268): signs {}, median in [0.8, 1.25] {}, \
                  correlation >= 0.9 {}",
-                wrong == 0,
-                (0.8..=1.25).contains(&median),
-                corr >= 0.9
+                band("G3_wrong_sign").contains(wrong as f64),
+                band("G3_median").contains(median),
+                band("G3_correlation").contains(corr)
             );
         }
         eprintln!(
@@ -1188,8 +1182,9 @@ fn benchmark_cases_are_reported() {
     let gbr = w[country(&pack, "GBR")];
     // RFC 0350 band, like for like since RFC 0370 D1 (#560)
     assert!(
-        in_band(gbr, HARD_BREXIT_BAND),
-        "GBR hard {gbr} outside {HARD_BREXIT_BAND:?}"
+        band("F1").contains(gbr),
+        "GBR hard {gbr} outside {}",
+        band("F1")
     );
 }
 
@@ -1336,12 +1331,11 @@ fn us_china_2018_is_reported() {
     );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
-         CHN {d_chn:e}; border pass-through {:.3} (band [{}, {}]), proxy {:.3}; max |dlnp| {:e}",
+         CHN {d_chn:e}; border pass-through {:.3} (band {}), proxy {:.3}; max |dlnp| {:e}",
         w[usa],
         w[chn],
         benchmark::border_pass_through(base, &shocked, chn, usa),
-        US_CHINA_PASS_THROUGH_BAND[0],
-        US_CHINA_PASS_THROUGH_BAND[1],
+        band("us_china_pass_through"),
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
     );
@@ -1353,16 +1347,10 @@ fn us_china_2018_is_reported() {
     );
 }
 
-/// RFC 0350 US-China 2018 pass-through band, into the US border price of Chinese goods (RFC 0411).
-const US_CHINA_PASS_THROUGH_BAND: [f64; 2] = [0.8, 1.2];
-
-/// RFC 0350 US-China 2018 welfare band, share of GDP.
-const US_CHINA_WELFARE_BAND: [f64; 2] = [-1e-3, -2e-4];
-
 fn verdict(w: f64) -> &'static str {
     if w > 0.0 {
         "wrong sign"
-    } else if w < US_CHINA_WELFARE_BAND[0] || w > US_CHINA_WELFARE_BAND[1] {
+    } else if !band("us_china_welfare").contains(w) {
         "miss"
     } else {
         "pass"

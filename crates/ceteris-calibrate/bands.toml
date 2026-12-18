@@ -1,0 +1,86 @@
+# Pass bands of the flagship gates (spec 15.7; RFC 0350, ADRs 0364 and 0365). A band moves only by
+# RFC. Read by `ceteris_calibrate::bands`, scripts/flagship_score.sh and
+# scripts/pack_validation_compare.py (#1456).
+#
+# Each table is one moment: `min` and `max` bound it inclusively, `below` strictly from above. A
+# moment with no table here is not a gate. Bounds are floats (1500.0, not 1500).
+
+# Dhingra et al. (2017), 0.5x to 1.5x of the headline, UK welfare as a share of income
+[F1]
+name = "Hard Brexit, UK welfare"
+min = -0.04
+max = -0.0133
+
+[F2]
+name = "Soft Brexit, UK welfare"
+min = -0.02
+max = -0.0067
+
+# Japan and EU27 welfare under border costs x1.1: negative, each
+[F3]
+name = "EU27 and Japan welfare, border x1.1"
+below = 0.0
+
+# PPML distance coefficient with exporter and importer fixed effects (Yotov et al. 2016: -0.84)
+[G1]
+name = "H2 distance elasticity"
+min = -1.1
+max = -0.7
+
+# openness per theta class over ICIO's, within 1.5x either way (the lower edge is 1 / 1.5)
+[G2]
+name = "Openness per class vs ICIO"
+min = 0.6666666666666666
+max = 1.5
+
+[G3_wrong_sign]
+name = "ACR-IO, border x1.1, countries of the wrong sign"
+max = 0.0
+
+[G3_median]
+name = "ACR-IO, border x1.1, median model / ACR"
+min = 0.8
+max = 1.25
+
+[G3_correlation]
+name = "ACR-IO, border x1.1, correlation"
+min = 0.9
+
+# border x10 over RFC 0350's horizon (ADRs 0765, 0766)
+[x10_ticks]
+name = "Border x10, ticks survived"
+min = 1500.0
+
+[x10_index]
+name = "Border x10, world price index max over tick 0"
+max = 1.07
+
+[x10_welfare_acr]
+name = "Border x10, median welfare / ACR"
+min = 0.5
+max = 2.0
+
+# into the US tariff-inclusive border price of Chinese goods (Amiti, Redding and Weinstein 2019)
+[us_china_pass_through]
+name = "US-China 2018, border pass-through"
+min = 0.8
+max = 1.2
+
+[us_china_welfare]
+name = "US-China 2018, US welfare"
+min = -0.001
+max = -0.0002
+
+[theta_spread]
+name = "PPML theta class spread (max / min)"
+min = 3.0
+
+# one year after the tariff change (Boehm, Levchenko and Pandalai-Nayar 2023: 0.76)
+[short_run_elasticity]
+name = "Short-run trade elasticity"
+min = 0.5
+max = 1.5
+
+[long_over_short]
+name = "Long-run over short-run trade elasticity"
+min = 1.5

@@ -50,8 +50,6 @@ const V1_TOL: f64 = 0.01;
 const FLOW_FLOOR: f64 = 1e-6;
 /// The reference solver's tolerance on scaled residuals.
 const REFERENCE_TOL: f64 = 1e-10;
-/// The data's band for the distance elasticity, reported, not gated (ADR 0264).
-const H2_DISTANCE: (f64, f64) = (-1.1, -0.7);
 /// Theta classes; each must recover its own theta_c within max(2 pair-clustered standard errors,
 /// [`H2_THETA_TOL`] of theta_c) of its PPML estimate with the model's country-pair kernel as the
 /// cost control (ADRs 0092, 0264).
@@ -722,14 +720,16 @@ fn h2_distance_elasticity() {
     )
     .unwrap();
     println!("H2 distance: {e:?}");
-    let (lo, hi) = H2_DISTANCE;
+    // the data's band for the distance elasticity, reported, not gated (ADR 0264)
+    let h2 = ceteris_calibrate::bands::band("G1");
+    let (lo, hi) = (h2.min.unwrap(), h2.max.unwrap());
     println!(
         "H2 distance (diagnostic, ADR 0264): {:.4} (s.e. {:.4}) against the data's {lo} to {hi}: \
          {}; iceberg leg costs give a cost-distance slope near 0.09 per class, a log-distance \
          leg-cost component is the scheduled fix",
         e.elasticity,
         e.se_elasticity,
-        if lo <= e.elasticity && e.elasticity <= hi {
+        if h2.contains(e.elasticity) {
             "inside"
         } else {
             "outside"

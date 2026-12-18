@@ -75,7 +75,10 @@ fn recording_the_cached_files_reproduces_the_lock() {
             .unwrap();
         meta.entry(level).or_default().insert(text("iso"), record);
     }
-    let per_country = counties::regions_per_country(&admin1, 2000).unwrap();
+    let per_country = counties::regions_per_country(&admin1).unwrap();
+    // One lock serves every origin (ADR 0815): no origin's excluded country is left out.
+    let excluded = ceteris_pack::geo::provinces::borders(2000).unwrap().exclude;
+    assert!(excluded.iter().all(|c| per_country.contains_key(c)));
     let mut missing = false;
     let text = counties::lock_text(&meta, &per_country, |e| {
         let path = ceteris_pack::fetch::path_of(&e.name);

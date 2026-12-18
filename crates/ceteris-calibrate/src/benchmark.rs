@@ -515,9 +515,6 @@ fn leontief_weights(omega: &[f64], a: &[f64]) -> Vec<f64> {
 /// default rule's base sits at 1.6e-7, so any band scored on a base above this is not a score.
 pub const STATIONARY_TOL: f64 = 1e-6;
 
-/// RFC 0350: the model's class thetas must spread at least this far (max / min).
-pub const THETA_SPREAD_MIN: f64 = 3.0;
-
 /// Whether bands can be scored on a base run that ended with `max_dlnp_last`.
 pub fn base_scorable(max_dlnp_last: f64) -> Result<(), String> {
     if max_dlnp_last <= STATIONARY_TOL {
