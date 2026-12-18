@@ -1907,8 +1907,9 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
             })
             .collect();
+        let price: Vec<&[T]> = sc.columns.iter().map(|c| &c.price[..]).collect();
         sc.flows
-            .record_sea(paths, &on_bulk, &inp.weight, &sc.sourced);
+            .record_sea(kernel, paths, &on_bulk, &inp.weight, &price, &sc.sourced);
     }
     let moves_span = timing::span("t2b.apply", NONE);
     {

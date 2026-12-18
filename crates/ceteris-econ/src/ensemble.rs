@@ -522,27 +522,49 @@ mod tests {
         assert_ne!(members[0].state_hash, members[1].state_hash);
     }
 
+    /// Sea paths need the crossings and the domestic legs in origin order, as the pack gives
+    /// them (ADR 0655).
+    fn legs_in_origin_order(net: &mut ceteris_trade::Network) {
+        net.crossings.sort_by_key(|l| l.from);
+        net.domestic.sort_by_key(|l| l.from);
+        if let Some(b) = &mut net.bulk {
+            b.crossings.sort_by_key(|l| l.from);
+            b.domestic.sort_by_key(|l| l.from);
+        }
+        if let Some(gl) = &mut net.good_legs {
+            gl.sets.iter_mut().for_each(|s| {
+                s.crossings.sort_by_key(|l| l.from);
+                s.domestic.sort_by_key(|l| l.from);
+            });
+        }
+    }
+
+    /// Sea legs giving leg i of each list `(i % zones, 1 + i)` km.
+    fn sea_legs(net: &ceteris_trade::Network, zones: u32) -> ceteris_trade::SeaLegs {
+        let by_zone = |n: usize| {
+            let per_leg: Vec<Vec<(u32, f64)>> = (0..n)
+                .map(|i| vec![((i as u32) % zones, 1.0 + i as f64)])
+                .collect();
+            Arc::new(ceteris_trade::ZoneKm::from_legs(&per_leg, zones))
+        };
+        ceteris_trade::SeaLegs {
+            crossings: by_zone(net.crossings.len()),
+            domestic: by_zone(net.domestic.len()),
+        }
+    }
+
     /// Folding the bulk legs into route taus drops the sea paths with them, so the folded
     /// network still builds a kernel (ADR 0655).
     #[test]
     fn folding_bulk_legs_drops_the_sea_paths() {
         let mut inputs = small_world();
         let net = &mut inputs.network;
-        net.crossings.sort_by_key(|l| l.from);
-        let bulk = net.bulk.as_mut().expect("small_world has bulk legs");
-        bulk.crossings.sort_by_key(|l| l.from);
-        if let Some(gl) = &mut net.good_legs {
-            gl.sets
-                .iter_mut()
-                .for_each(|s| s.crossings.sort_by_key(|l| l.from));
-        }
-        let per_crossing: Vec<Vec<(u32, f64)>> = (0..net.crossings.len())
-            .map(|i| vec![(0, 1.0 + i as f64)])
-            .collect();
-        let paths = Arc::new(ceteris_trade::ZoneKm::from_crossings(&per_crossing, 1));
+        assert!(net.bulk.is_some(), "small_world has bulk legs");
+        legs_in_origin_order(net);
+        let legs = sea_legs(net, 1);
         net.sea_paths = Some(ceteris_trade::SeaPaths {
-            bulk: Some(Arc::clone(&paths)),
-            base: paths,
+            bulk: Some(legs.clone()),
+            base: legs,
         });
         let trade = base().1;
         let build = |i: &EconInputs, t: &TradeParams| {
@@ -555,34 +577,21 @@ mod tests {
         build(&inputs, &trade.bulk_off());
     }
 
-    /// ADR 0654: the window's tonne-km per sea zone are each tick's crossing units times the
-    /// good's tonnes per unit times the crossing's kilometres in the zone, summed over goods and
-    /// the recorded ticks, and the state is that of a run without sea paths.
+    /// ADR 0654, RFC 0524: the window's tonne-km per sea zone are each tick's leg units times
+    /// the good's tonnes per unit times the leg's kilometres in the zone, summed over goods,
+    /// the crossings, the domestic legs and the recorded ticks; a domestic leg's units are its
+    /// value at the origin's price. The state is that of a run without sea paths.
     #[test]
-    fn sea_tonne_km_sums_crossing_tonnes_over_their_zone_kilometres() {
+    fn sea_tonne_km_sums_leg_tonnes_over_their_zone_kilometres() {
         let mut inputs = small_world();
-        let net = &mut inputs.network;
-        // sea paths need the crossings in origin order, as the pack gives them
-        net.crossings.sort_by_key(|l| l.from);
-        if let Some(b) = &mut net.bulk {
-            b.crossings.sort_by_key(|l| l.from);
-        }
-        if let Some(gl) = &mut net.good_legs {
-            gl.sets
-                .iter_mut()
-                .for_each(|s| s.crossings.sort_by_key(|l| l.from));
-        }
+        legs_in_origin_order(&mut inputs.network);
         let plain = Arc::new(inputs.clone());
         let net = &mut inputs.network;
-        let per_crossing: Vec<Vec<(u32, f64)>> = (0..net.crossings.len())
-            .map(|i| vec![((i % 3) as u32, 1.0 + i as f64)])
-            .collect();
-        let paths = ceteris_trade::ZoneKm::from_crossings(&per_crossing, 3);
         // the bulk legs' paths, where there are any, are given the same kilometres
-        let shared = Arc::new(paths.clone());
+        let legs = sea_legs(net, 3);
         net.sea_paths = Some(ceteris_trade::SeaPaths {
-            bulk: net.bulk.as_ref().map(|_| Arc::clone(&shared)),
-            base: shared,
+            bulk: net.bulk.as_ref().map(|_| legs.clone()),
+            base: legs.clone(),
         });
         let inputs = Arc::new(inputs);
         let (p, t) = base();
@@ -590,31 +599,56 @@ mod tests {
         let mut lone = EconWorld::sim(plain, p, t);
         assert_eq!(sea_tonne_km(sim.world()), vec![0.0; 3]);
         assert!(sea_tonne_km(lone.world()).is_empty());
+        let origin: Vec<usize> = inputs
+            .network
+            .domestic
+            .iter()
+            .map(|l| l.from as usize)
+            .collect();
         let mut want = vec![0.0; 3];
+        let mut domestic_seen = false;
         for _ in 0..3 {
             sim.step().unwrap();
             lone.step().unwrap();
-            let sourced = &sim.world().scratch.sourced;
+            let w = sim.world();
+            let (sourced, columns) = (&w.scratch.sourced, &w.scratch.columns);
             let mut tick = [0.0; 3];
-            // the base legs' goods, then the bulk legs' (ADR 0247), each crossing summed over
-            // goods first
+            // the base legs' goods, then the bulk legs' (ADR 0247), each leg summed over goods
+            // first, each zone over its crossings then its domestic legs
             for list in [false, true] {
                 let on = |g: usize| {
                     let bulk = inputs.network.bulk.as_ref();
                     bulk.is_some_and(|b| b.classes[usize::from(base().1.theta_class[g])]) == list
                 };
-                let tonnes: Vec<f64> = (0..per_crossing.len())
+                let goods: Vec<usize> = (0..sourced.len()).filter(|&g| on(g)).collect();
+                let crossing: Vec<f64> = (0..legs.crossings.legs as usize)
                     .map(|i| {
                         let mut t = 0.0;
-                        for (g, r) in sourced.iter().enumerate().filter(|(g, _)| on(*g)) {
-                            t += r.crossing_units[i] * inputs.weight[g];
+                        for &g in &goods {
+                            t += sourced[g].crossing_units[i] * inputs.weight[g];
                         }
                         t
                     })
                     .collect();
+                let domestic: Vec<f64> = (0..legs.domestic.legs as usize)
+                    .map(|j| {
+                        let mut t = 0.0;
+                        for &g in &goods {
+                            let v = sourced[g].domestic_value[j];
+                            if v != 0.0 {
+                                t += v / columns[g].price[origin[j]] * inputs.weight[g];
+                            }
+                        }
+                        t
+                    })
+                    .collect();
+                domestic_seen |= domestic.iter().any(|&t| t > 0.0);
                 for (z, s) in tick.iter_mut().enumerate() {
-                    for (i, km) in paths.of(z) {
-                        *s += tonnes[i as usize] * km;
+                    for (i, km) in legs.crossings.of(z) {
+                        *s += crossing[i as usize] * km;
+                    }
+                    for (j, km) in legs.domestic.of(z) {
+                        *s += domestic[j as usize] * km;
                     }
                 }
             }
@@ -622,6 +656,7 @@ mod tests {
                 *s += y;
             }
         }
+        assert!(domestic_seen, "no domestic leg carried anything");
         let got = sea_tonne_km(sim.world());
         assert!(got.iter().all(|&x| x > 0.0), "{got:?}");
         assert_eq!(got, want);

@@ -10,8 +10,9 @@
 //! purchases, domestic pairs and imports, its payment net of tariff.
 //!
 //! Where the network has sea paths, the window also sums the tonne-km on each sea zone (ADR
-//! 0654): a crossing's units times the good's tonnes per unit, times the kilometres of the
-//! crossing's sea and canal edges in that zone.
+//! 0654, RFC 0524): a leg's units times the good's tonnes per unit, times the kilometres of the
+//! leg's sea and canal edges in that zone, over the crossings and the domestic legs. A domestic
+//! leg's units are its value at the origin's price, as for its pair above.
 
 use ceteris_core::real::Real;
 use ceteris_trade::{Kernel, SeaPaths, Sourced};
@@ -122,8 +123,9 @@ pub struct FlowWindow {
     slots: Vec<Vec<GoodFlows>>,
     /// Per tick, the tonne-km per sea zone; empty while nothing is recorded on sea paths.
     sea: Vec<Vec<f64>>,
-    /// Each crossing's tonnes in the tick, summed over goods: room for [`Self::record_sea`].
-    tonnes: Vec<f64>,
+    /// Each crossing's and each domestic leg's tonnes in the tick, summed over goods: room for
+    /// [`Self::record_sea`].
+    tonnes: [Vec<f64>; 2],
     /// Slot of the current tick.
     head: usize,
     ticks: usize,
@@ -139,7 +141,7 @@ impl FlowWindow {
             n_goods,
             slots: vec![slot; WINDOW],
             sea: vec![Vec::new(); WINDOW],
-            tonnes: Vec::new(),
+            tonnes: [Vec::new(), Vec::new()],
             head: WINDOW - 1,
             ticks: 0,
         }
@@ -177,16 +179,19 @@ impl FlowWindow {
         self.current()[g].record(kernel, province_country, gateway_country, g, price, r);
     }
 
-    /// Records this tick's tonne-km per sea zone (ADR 0654) from every traded good's dispatch:
-    /// `on_bulk[g]` says whether traded good g's legs are the bulk ones, whose zones are
-    /// `paths.bulk`, and `weight[g]` is its tonnes per unit. A crossing's tonnes are summed over
-    /// goods in order, then each zone's over its crossings in order, one task per crossing and
-    /// per zone. The crossings are the kernel's entries in order, which the kernel checks.
+    /// Records this tick's tonne-km per sea zone (ADR 0654, RFC 0524) from every traded good's
+    /// dispatch: `on_bulk[g]` says whether traded good g's legs are the bulk ones, whose zones
+    /// are `paths.bulk`, `weight[g]` is its tonnes per unit and `price[g]` the province prices
+    /// it was dispatched at. A leg's tonnes are summed over goods in order, then each zone's over
+    /// its crossings and then its domestic legs in order, one task per leg and per zone. The
+    /// legs are the kernel's entries in order, which the kernel checks.
     pub fn record_sea<T: Real + Sync>(
         &mut self,
+        kernel: &Kernel,
         paths: &SeaPaths,
         on_bulk: &[bool],
         weight: &[f64],
+        price: &[&[T]],
         sourced: &[Sourced<T>],
     ) {
         if self.n_countries == 0 {
@@ -195,30 +200,53 @@ impl FlowWindow {
         let sea = &mut self.sea[self.head];
         sea.clear();
         sea.resize(paths.base.zones(), 0.0);
-        for (bulk, zones) in [(false, Some(&paths.base)), (true, paths.bulk.as_ref())] {
-            let Some(zones) = zones else { continue };
+        for (bulk, legs) in [(false, Some(&paths.base)), (true, paths.bulk.as_ref())] {
+            let Some(legs) = legs else { continue };
             let goods: Vec<usize> = (0..sourced.len()).filter(|&g| on_bulk[g] == bulk).collect();
-            if goods.is_empty() {
+            let Some(&first) = goods.first() else {
                 continue;
-            }
+            };
             for &g in &goods {
                 assert_eq!(
                     sourced[g].crossing_units.len(),
-                    zones.crossings as usize,
+                    legs.crossings.legs as usize,
                     "good {g}: sea paths"
                 );
+                assert_eq!(
+                    sourced[g].domestic_value.len(),
+                    legs.domestic.legs as usize,
+                    "good {g}: domestic sea paths"
+                );
             }
-            self.tonnes.clear();
-            self.tonnes.resize(zones.crossings as usize, 0.0);
-            self.tonnes.par_iter_mut().enumerate().for_each(|(i, t)| {
+            let [crossing_t, domestic_t] = &mut self.tonnes;
+            crossing_t.clear();
+            crossing_t.resize(legs.crossings.legs as usize, 0.0);
+            crossing_t.par_iter_mut().enumerate().for_each(|(i, t)| {
                 for &g in &goods {
                     *t += sourced[g].crossing_units[i].value() * weight[g];
                 }
             });
-            let tonnes = &self.tonnes;
+            // the goods of one leg set share its domestic legs, so one good's rows give each
+            // leg's origin
+            let offsets = &kernel.good(first).domestic.offsets;
+            domestic_t.clear();
+            domestic_t.resize(legs.domestic.legs as usize, 0.0);
+            domestic_t.par_iter_mut().enumerate().for_each(|(j, t)| {
+                let o = offsets.partition_point(|&at| at as usize <= j) - 1;
+                for &g in &goods {
+                    let value = sourced[g].domestic_value[j].value();
+                    if value != 0.0 {
+                        *t += value / price[g][o].value() * weight[g];
+                    }
+                }
+            });
+            let (crossing_t, domestic_t) = (&*crossing_t, &*domestic_t);
             sea.par_iter_mut().enumerate().for_each(|(z, s)| {
-                for (i, km) in zones.of(z) {
-                    *s += tonnes[i as usize] * km;
+                for (i, km) in legs.crossings.of(z) {
+                    *s += crossing_t[i as usize] * km;
+                }
+                for (j, km) in legs.domestic.of(z) {
+                    *s += domestic_t[j as usize] * km;
                 }
             });
         }

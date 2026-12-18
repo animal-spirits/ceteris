@@ -42,8 +42,8 @@ pub struct Leg {
 /// `good_legs`, when present, gives each traded good its least-iceberg legs (ADR 0279), which
 /// the kernel prices it on in place of the base or bulk lists.
 ///
-/// `sea_paths`, when present, gives the sea part of each crossing's path for the shipping
-/// density observable (ADR 0654, 0655). No system reads it and the network digest leaves it out:
+/// `sea_paths`, when present, gives the sea part of each crossing's and domestic leg's path for
+/// the shipping density observable (ADR 0654, 0655). No system reads it and the network digest leaves it out:
 /// it follows from the graph that gave the legs.
 #[derive(Clone, Debug, Default)]
 pub struct Network {
@@ -60,42 +60,59 @@ pub struct Network {
     pub sea_paths: Option<SeaPaths>,
 }
 
-/// The sea zones of each crossing's least-cost path (ADR 0655): `base` is aligned with
-/// `Network::crossings`, `bulk` with `BulkLegs::crossings`. A good on its own iceberg legs (ADR
-/// 0279) is attributed on its class's base or bulk path, a marked shortcut (#1273).
+/// The sea zones of each leg's least-cost path (ADR 0655, RFC 0524): `base` is aligned with
+/// `Network::crossings` and `Network::domestic`, `bulk` with `BulkLegs::crossings` and
+/// `BulkLegs::domestic`. A good on its own iceberg legs (ADR 0279) is attributed on its class's
+/// base or bulk path, a marked shortcut (#1273).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SeaPaths {
-    pub base: Arc<ZoneKm>,
-    pub bulk: Option<Arc<ZoneKm>>,
+    pub base: SeaLegs,
+    pub bulk: Option<SeaLegs>,
 }
 
-/// The kilometres of the crossings' sea and canal edges by sea zone, zone by zone: zone z's
-/// entries are `offsets[z]..offsets[z + 1]` of `crossing` and `km`, in crossing order, so a
-/// zone's sum runs in one order whatever the thread count. `crossings` is the number of legs.
+/// The sea zones of one leg set's crossings and domestic legs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeaLegs {
+    /// Aligned with the set's crossings.
+    pub crossings: Arc<ZoneKm>,
+    /// Aligned with the set's domestic legs.
+    pub domestic: Arc<ZoneKm>,
+}
+
+impl SeaLegs {
+    /// The number of sea zones.
+    pub fn zones(&self) -> usize {
+        self.crossings.zones()
+    }
+}
+
+/// The kilometres of the legs' sea and canal edges by sea zone, zone by zone: zone z's entries
+/// are `offsets[z]..offsets[z + 1]` of `leg` and `km`, in leg order, so a zone's sum runs in
+/// one order whatever the thread count. `legs` is the number of legs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ZoneKm {
-    pub crossings: u32,
+    pub legs: u32,
     pub offsets: Vec<u32>,
-    pub crossing: Vec<u32>,
+    pub leg: Vec<u32>,
     pub km: Vec<f64>,
 }
 
 impl Default for ZoneKm {
     fn default() -> Self {
         Self {
-            crossings: 0,
+            legs: 0,
             offsets: vec![0],
-            crossing: Vec::new(),
+            leg: Vec::new(),
             km: Vec::new(),
         }
     }
 }
 
 impl ZoneKm {
-    /// From each crossing's (zone, km) entries, in crossing order, over `zones` zones.
-    pub fn from_crossings(per_crossing: &[Vec<(u32, f64)>], zones: u32) -> Self {
+    /// From each leg's (zone, km) entries, in leg order, over `zones` zones.
+    pub fn from_legs(per_leg: &[Vec<(u32, f64)>], zones: u32) -> Self {
         let mut offsets = vec![0u32; zones as usize + 1];
-        for &(z, _) in per_crossing.iter().flatten() {
+        for &(z, _) in per_leg.iter().flatten() {
             assert!(z < zones, "zone {z} of {zones}");
             offsets[z as usize + 1] += 1;
         }
@@ -103,20 +120,20 @@ impl ZoneKm {
             offsets[z + 1] += offsets[z];
         }
         let n = offsets[zones as usize] as usize;
-        let (mut crossing, mut km) = (vec![0u32; n], vec![0.0; n]);
+        let (mut leg, mut km) = (vec![0u32; n], vec![0.0; n]);
         let mut fill = offsets.clone();
-        for (i, entries) in per_crossing.iter().enumerate() {
+        for (i, entries) in per_leg.iter().enumerate() {
             for &(z, k) in entries {
                 let at = fill[z as usize] as usize;
-                crossing[at] = i as u32;
+                leg[at] = i as u32;
                 km[at] = k;
                 fill[z as usize] += 1;
             }
         }
         Self {
-            crossings: u32::try_from(per_crossing.len()).expect("fewer than 2^32 crossings"),
+            legs: u32::try_from(per_leg.len()).expect("fewer than 2^32 legs"),
             offsets,
-            crossing,
+            leg,
             km,
         }
     }
@@ -125,10 +142,10 @@ impl ZoneKm {
         self.offsets.len() - 1
     }
 
-    /// The (crossing, km) entries of zone `z`.
+    /// The (leg, km) entries of zone `z`.
     pub fn of(&self, z: usize) -> impl Iterator<Item = (u32, f64)> + '_ {
         let r = self.offsets[z] as usize..self.offsets[z + 1] as usize;
-        self.crossing[r.clone()]
+        self.leg[r.clone()]
             .iter()
             .copied()
             .zip(self.km[r].iter().copied())
