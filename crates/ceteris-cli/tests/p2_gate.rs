@@ -151,7 +151,13 @@ fn five_class_fit_on_the_pack() {
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
-    ceteris_calibrate::export_pack(&dir, tmp.path(), ceteris_calibrate::StorageMode::Off).unwrap();
+    ceteris_calibrate::export_pack(
+        &dir,
+        tmp.path(),
+        ceteris_calibrate::StorageMode::Off,
+        ceteris_geo::graph::PathChoice::Freight,
+    )
+    .unwrap();
     let inp = io::load(tmp.path()).unwrap();
     assert_eq!(inp.theta_class[..N_TRADED], [2, 4, 3, 0, 2, 0, 1]);
     assert_eq!(inp.theta[2], ceteris_trade::params::GOOD2_THETA_FITTED);

@@ -358,6 +358,12 @@ storage values and the rational-expectations storage switch, sigma_g from the pa
 `econ_supply_shocks` (`EconInputs::supply_shock_sigma`) and P190 (`ceteris calibrate --pack DIR
 --re-storage`): the inputs then also record `re_storage`, `trade_params` carries the switch, and a
 run without it is refused, as a run with it on inputs calibrated without it (ADR 0541; #962).
+The digest encodes the legs as well, so a calibration solved on least-iceberg legs (ADR 0279;
+`ceteris calibrate --pack DIR --iceberg-paths`) is accepted on the inputs built on them:
+`EconInputs::from_pack` builds the inputs on the graph's path choice and, where the digest
+matches no variant of those, on the other choice, which it keeps when that one matches
+(`EconInputs::calibration_variant`). A run of such inputs needs `--switch iceberg_paths`, which
+inputs on freight legs refuse (RFC 0530 D1, ADR 0839).
 
 ## State components
 

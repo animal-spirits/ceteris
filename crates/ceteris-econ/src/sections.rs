@@ -4,6 +4,9 @@
 //! not landed are unknown. `section.re_storage`, the rational-expectations storage switch, is
 //! built with the world, whose block limits are calibrated under it (RFC 0419 D7): a world
 //! from inputs calibrated under it has it on, and on any other world it is refused.
+//! `section.iceberg_paths`, least-iceberg legs per good (ADR 0279), is the same kind: a world
+//! from inputs calibrated on those legs (`calibrate --iceberg-paths`) has them, and on any other
+//! world it is refused.
 //!
 //! `section.monetary` builds one central bank per country from the pack's `econ_monetary` and
 //! `econ_currencies` tables ([`central_banks`]); without them it is refused by name.
@@ -183,6 +186,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
             _ => Ok(()),
         },
+        ICEBERG_PATHS => match (on, w.inputs().network.good_legs.is_some()) {
+            (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
+            _ => Ok(()),
+        },
         _ => Err(unknown()),
     }
 }
@@ -217,6 +224,9 @@ pub const EQUIPMENT: Schedule = Schedule {
 
 /// The name of the storage switch's section (RFC 0419).
 pub const RE_STORAGE: &str = "re_storage";
+
+/// The name of the least-iceberg legs' section (ADR 0279).
+pub const ICEBERG_PATHS: &str = "iceberg_paths";
 
 #[cfg(test)]
 mod tests {

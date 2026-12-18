@@ -45,6 +45,7 @@ fn pack_ci() -> Inputs {
         &root().join("tests/fixtures/pack-ci"),
         out.path(),
         ceteris_calibrate::StorageMode::Off,
+        ceteris_geo::graph::PathChoice::Freight,
     )
     .unwrap();
     io::load(out.path()).unwrap()
