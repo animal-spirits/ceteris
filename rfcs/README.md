@@ -506,6 +506,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0519 | [Before a second origin: the pack format and the county lock](0519-pack-format-and-county-lock-across-origins.md) | accepted | ADR 0814, ADR 0815 |
 | 0520 | [Country codes and borders at the 2005 and 2010 origins](0520-country-codes-at-the-2005-and-2010-origins.md) | accepted | ADR 0816 |
 | 0521 | [Forecast comparison tests: Diebold-Mariano and Giacomini-White](0521-forecast-comparison-tests.md) | accepted | ADR 0817, ADR 0818 |
+| 0522 | [Scoring the VAR benchmark's joint forecast by the energy and variogram scores](0522-joint-gaussian-benchmark-scores.md) | accepted | ADR 0819, ADR 0820 |
 | 0523 | [Section 17.2 alternatives S09 and S11 as tick-0 switch edits](0523-section-17-2-alternatives-as-switch-edits.md) | accepted | ADR 0821, ADR 0822 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
