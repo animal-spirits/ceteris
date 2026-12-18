@@ -510,6 +510,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0523 | [Section 17.2 alternatives S09 and S11 as tick-0 switch edits](0523-section-17-2-alternatives-as-switch-edits.md) | accepted | ADR 0821, ADR 0822 |
 | 0524 | [Shipping density: domestic legs by sea](0524-shipping-density-domestic-sea-legs.md) | accepted | ADR 0823, ADR 0824, ADR 0825 |
 | 0525 | [External model benchmarks: Wiese et al. and BeforeIT.jl](0525-external-model-benchmarks.md) | accepted | ADR 0826, ADR 0827, ADR 0828 |
+| 0526 | [Scorecard comparison tests across countries](0526-panel-forecast-comparison-tests.md) | accepted | ADR 0829, ADR 0830, ADR 0831 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |
