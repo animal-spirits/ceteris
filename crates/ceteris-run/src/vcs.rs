@@ -201,9 +201,11 @@ mod tests {
         }
     }
 
-    fn apply(w: &mut Toy, e: &Edit) -> Result<(), String> {
-        let p: usize = e.target.trim_start_matches("price.").parse().unwrap();
-        w.price[p] = e.value;
+    fn apply(w: &mut Toy, log: &[Edit], tick: u32) -> Result<(), String> {
+        for e in crate::due(log, tick) {
+            let p: usize = e.target.trim_start_matches("price.").parse().unwrap();
+            w.price[p] = e.value;
+        }
         Ok(())
     }
 

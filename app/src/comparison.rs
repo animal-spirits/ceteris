@@ -51,7 +51,8 @@ pub fn available(p: &Pairing) -> bool {
 pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Comparison, String> {
     let base = (EconParams::default(), inputs.trade_params());
     let p = &r.pairing;
-    let logs = (p.baseline_log.as_slice(), p.branch_log.as_slice());
+    let (baseline_log, branch_log) = p.logs(inputs)?;
+    let logs = (baseline_log.as_slice(), branch_log.as_slice());
     let pack = r.pack.as_deref().filter(|_| inputs.steady.is_some());
     let edit = compare::edit_month(logs.0, logs.1, None);
     let pair = compare::check(inputs, logs, edit, pack)?;
@@ -235,6 +236,7 @@ mod tests {
             branch_log: vec![tariff.clone()],
             baseline_log: vec![],
             seeds: vec![1],
+            replay: Default::default(),
         };
         assert!(available(&p));
         p.baseline_log = vec![tariff];

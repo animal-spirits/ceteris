@@ -6,10 +6,13 @@ use crate::rng::{Seed, Stream};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SystemId(pub u16);
 
-/// Stream ids for draws made outside the tick systems, from `RESERVED` up. They live here, in
-/// one place, so none collides with another or with a system: `Schedule::new` refuses a system
-/// id in this range.
+/// Stream ids for draws made outside the tick systems: `OFF_TICK`, and those from `RESERVED` up.
+/// They live here, in one place, so none collides with a system: `Schedule::new` refuses
+/// `OFF_TICK` and every id in the reserved range.
 impl SystemId {
+    /// Fixed-seed draws made before a run or beside it, at tick 0: the perturbation of a world's
+    /// start, test data and calibration draws (RFC 0517).
+    pub const OFF_TICK: SystemId = SystemId(0);
     pub const RESERVED: u16 = 0xFFF0;
     /// Hazard draws by thinning (ADR 0241).
     pub const HAZARD: SystemId = SystemId(0xFFF0);
@@ -72,7 +75,8 @@ impl<W> Schedule<W> {
         ids.sort();
         assert!(ids.windows(2).all(|w| w[0] != w[1]), "duplicate system IDs");
         assert!(
-            ids.iter().all(|id| id.0 < SystemId::RESERVED),
+            ids.iter()
+                .all(|&id| id != SystemId::OFF_TICK && id.0 < SystemId::RESERVED),
             "a system ID is in the reserved stream range"
         );
         Self { systems }
@@ -108,6 +112,18 @@ mod tests {
         fn noop(_: &mut (), _: &Ctx) {}
         Schedule::new(vec![SystemDef {
             id: SystemId::HAZARD,
+            name: "x",
+            cadence: Cadence::Monthly,
+            run: noop,
+        }]);
+    }
+
+    #[test]
+    #[should_panic(expected = "reserved stream range")]
+    fn a_system_cannot_take_the_off_tick_stream_id() {
+        fn noop(_: &mut (), _: &Ctx) {}
+        Schedule::new(vec![SystemDef {
+            id: SystemId::OFF_TICK,
             name: "x",
             cadence: Cadence::Monthly,
             run: noop,

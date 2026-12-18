@@ -15,6 +15,7 @@ use ceteris_core::ledger::{
 };
 use ceteris_core::real::{BalanceTangents, GoodsTangents, Real, Seeds};
 use ceteris_core::reduce::fixed_sum;
+use ceteris_core::rng::Seed;
 use ceteris_core::rows::Rows;
 use ceteris_core::sim::{Sim, State};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder, Hash, state_hash};
@@ -2842,9 +2843,8 @@ impl EconWorld {
     pub fn perturb(&mut self, seed: u64, size: f64) -> Vec<f64> {
         let ng = self.inputs.n_goods();
         use ceteris_core::entity::{EntityId, Kind};
-        use ceteris_core::rng::Seed;
         use ceteris_core::schedule::SystemId;
-        let mut stream = Seed(seed).stream(0, SystemId(0), Kind(0), EntityId(0));
+        let mut stream = Seed(seed).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(0));
         let mut factors = Vec::new();
         let mut draw = || {
             let f = 1.0 + size * (2.0 * stream.uniform() - 1.0);
@@ -3182,10 +3182,25 @@ impl EconWorld {
         params: EconParams,
         trade: TradeParams,
     ) -> Result<Sim<EconWorld>, BlockError> {
+        Self::try_sim_seeded(inputs, params, trade, crate::systems::SEED)
+    }
+
+    /// [`EconWorld::try_sim`] whose systems draw from `seed`'s streams: an ensemble member's or
+    /// a workbench branch's (RFC 0517).
+    ///
+    /// # Errors
+    ///
+    /// A block with no stable gain scale at the run's parameters ([`BlockError`]).
+    pub fn try_sim_seeded(
+        inputs: Arc<EconInputs>,
+        params: EconParams,
+        trade: TradeParams,
+        seed: Seed,
+    ) -> Result<Sim<EconWorld>, BlockError> {
         Ok(Sim::new(
             EconWorld::try_new(inputs, params, trade)?,
             crate::systems::schedule(),
-            crate::systems::SEED,
+            seed,
         ))
     }
 
@@ -5725,9 +5740,17 @@ mod tests {
     }
 
     fn hazard_sim(scale: f64) -> Sim<EconWorld> {
+        Sim::new(
+            world().with_monetary(hazard_policy(scale)),
+            crate::systems::schedule(),
+            crate::systems::SEED,
+        )
+    }
+
+    /// Floating policy with every bank but the first pegged to it, regime hazards on at `scale`.
+    fn hazard_policy(scale: f64) -> crate::monetary::Policy {
         use crate::monetary::{Policy, Regime, RegimeHazards, Rule};
         use crate::regime_hazard::TransitionHazards;
-        let w = world();
         let rule = Rule {
             r_star: 0.02,
             a_pi: 0.5,
@@ -5735,7 +5758,7 @@ mod tests {
             pi_star: 0.02,
             lower_bound: 0.0,
         };
-        let nc = w.inputs().n_countries();
+        let nc = world().inputs().n_countries();
         let mut policy = Policy::floating(nc, rule);
         for b in policy.banks.iter_mut().skip(1) {
             b.regime = Regime::HardPeg {
@@ -5747,16 +5770,34 @@ mod tests {
         // Only the move to a free float has a large intercept: every peg breaks within a few months.
         let mut beta = [[-20.0, 0.0, 0.0, 0.0, 0.0, 0.0]; 4];
         beta[3][0] = 2.0;
-        let policy = policy.with_hazards(RegimeHazards {
+        policy.with_hazards(RegimeHazards {
             model: TransitionHazards { scale, beta },
             anchor: 0,
             defence_premium: 0.0,
-        });
-        Sim::new(
-            w.with_monetary(policy),
-            crate::systems::schedule(),
-            crate::systems::SEED,
-        )
+        })
+    }
+
+    /// With the regime hazards on, an ensemble member's seed picks the switches: two members
+    /// break the pegs in different months, and one member twice gives the same state, bit for
+    /// bit (RFC 0517).
+    #[test]
+    fn a_member_seed_picks_the_regime_switches() {
+        let inputs = Arc::new(small_world());
+        let base = (EconParams::default(), TradeParams::default());
+        let run = |seed| {
+            let mut s = crate::ensemble::member_sim(&inputs, &base, &[], seed).unwrap();
+            let w = s.world().clone().with_monetary(hazard_policy(0.05));
+            *s.world_mut() = w;
+            s.run_until(14).unwrap_or_else(|v| panic!("{v}"));
+            let breaks = s.world().monetary.as_ref().unwrap().peg_break_month.clone();
+            (breaks, s.state_hash())
+        };
+        let (a, ha) = run(7);
+        let (again, h_again) = run(7);
+        let (b, hb) = run(8);
+        assert_eq!((&a, ha), (&again, h_again));
+        assert_ne!(a, b);
+        assert_ne!(ha, hb);
     }
 
     /// Hazards at zero keep every peg; switched on, pegs break to floats, the break is recorded,

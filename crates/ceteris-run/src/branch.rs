@@ -133,11 +133,17 @@ pub struct Thinning {
     pub fits: bool,
 }
 
+/// Applies the edits of a log due at a tick, as the CLI's runs do (`ceteris_econ::edit::apply_due`).
+pub type ApplyDue<W> = fn(&mut W, &[Edit], u32) -> Result<(), String>;
+
 pub struct Workbench<W> {
     scenario: Scenario,
     seed: Seed,
     build: Box<dyn Fn(Seed) -> Sim<W>>,
-    apply: fn(&mut W, &Edit) -> Result<(), String>,
+    apply: ApplyDue<W>,
+    /// Replay's events, run on every branch at their ticks before the branch's own edits of the
+    /// tick (RFC 0517).
+    replay: Vec<Edit>,
     store: ChunkStore,
     manifests: BTreeMap<(String, u32), Manifest>,
     live: Option<String>,
@@ -146,12 +152,13 @@ pub struct Workbench<W> {
 }
 
 impl<W: State> Workbench<W> {
-    /// `build` makes the root branch's world at tick 0; `apply` applies one edit to a world.
+    /// `build` makes the root branch's world at tick 0 from the run's seed; `apply` applies the
+    /// edits of a log due at a tick to a world.
     pub fn new(
         scenario: Scenario,
         seed: Seed,
         build: impl Fn(Seed) -> Sim<W> + 'static,
-        apply: fn(&mut W, &Edit) -> Result<(), String>,
+        apply: ApplyDue<W>,
         store: ChunkStore,
     ) -> Self {
         Self {
@@ -159,11 +166,19 @@ impl<W: State> Workbench<W> {
             seed,
             build: Box::new(build),
             apply,
+            replay: Vec::new(),
             store,
             manifests: BTreeMap::new(),
             live: None,
             widened: BTreeMap::new(),
         }
+    }
+
+    /// Runs `replay`, the events the scenario's replay choice emits, on every branch: the run
+    /// of a branch is then the CLI's for the same scenario and seed (RFC 0517).
+    pub fn with_replay(mut self, replay: Vec<Edit>) -> Self {
+        self.replay = replay;
+        self
     }
 
     pub fn store(&self) -> &ChunkStore {
@@ -345,6 +360,7 @@ impl<W: State> Workbench<W> {
             },
         };
         let retention = self.retention(branch);
+        let log: Vec<Edit> = self.replay.iter().chain(&b.edits).cloned().collect();
         while sim.tick() < tick {
             let t = sim.tick();
             if retention.keeps_snapshot(t) {
@@ -358,9 +374,7 @@ impl<W: State> Workbench<W> {
                 });
             }
             *stepped += 1;
-            for e in due(&b.edits, t) {
-                (self.apply)(sim.world_mut(), e).map_err(RunError::Edit)?;
-            }
+            (self.apply)(sim.world_mut(), &log, t).map_err(RunError::Edit)?;
             sim.step().map_err(|v| RunError::Sim(v.into()))?;
         }
         Ok(sim)
@@ -429,9 +443,11 @@ mod tests {
         }
     }
 
-    fn apply(w: &mut Toy, e: &Edit) -> Result<(), String> {
-        let p: usize = e.target.trim_start_matches("price.").parse().unwrap();
-        w.price[p] = e.value;
+    fn apply(w: &mut Toy, log: &[Edit], tick: u32) -> Result<(), String> {
+        for e in due(log, tick) {
+            let p: usize = e.target.trim_start_matches("price.").parse().unwrap();
+            w.price[p] = e.value;
+        }
         Ok(())
     }
 

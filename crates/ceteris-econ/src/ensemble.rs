@@ -54,7 +54,7 @@ pub fn run_member<T>(
     outcome: impl FnOnce(&EconWorld) -> T,
 ) -> Result<Member<T>, MemberError> {
     let edits = member_edits(Seed(seed), priors);
-    let sim = run_world(inputs, base, &edits, log, ticks, |_| ())?;
+    let sim = run_world(inputs, base, (seed, &edits), log, ticks, |_| ())?;
     Ok(Member {
         seed,
         edits,
@@ -63,31 +63,52 @@ pub fn run_member<T>(
     })
 }
 
-/// A world with the member's `draws` applied, `setup` run on it at tick 0, and `log` applied at
-/// its ticks, stepped to `ticks`.
+/// Member `seed` at tick 0: a world over `base` with the member's draws from `priors` applied,
+/// its systems drawing from the member's seed (RFC 0517). The world an ensemble member and a
+/// workbench branch of seed `seed` start from.
+pub fn member_sim(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    priors: &[ParamPrior],
+    seed: u64,
+) -> Result<Sim<EconWorld>, MemberError> {
+    world_sim(inputs, base, seed, &member_edits(Seed(seed), priors))
+}
+
+fn world_sim(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    seed: u64,
+    draws: &[Edit],
+) -> Result<Sim<EconWorld>, MemberError> {
+    let (p, t) = member_params(base, draws).map_err(MemberError::Edit)?;
+    EconWorld::try_sim_seeded(Arc::clone(inputs), p, t, Seed(seed)).map_err(MemberError::Limits)
+}
+
+/// A world of member `seed` with its `draws` applied, `setup` run on it at tick 0, and `log`
+/// applied at its ticks, stepped to `ticks`.
 fn run_world(
     inputs: &Arc<EconInputs>,
     base: &(EconParams, TradeParams),
-    draws: &[Edit],
+    (seed, draws): (u64, &[Edit]),
     log: &[Edit],
     ticks: u32,
     setup: impl FnOnce(&mut EconWorld),
 ) -> Result<Sim<EconWorld>, MemberError> {
-    run_world_observed(inputs, base, draws, log, ticks, setup, |_| ())
+    run_world_observed(inputs, base, (seed, draws), log, ticks, setup, |_| ())
 }
 
 /// [`run_world`], with `observe` called on the sim at tick 0 and after every step.
 fn run_world_observed(
     inputs: &Arc<EconInputs>,
     base: &(EconParams, TradeParams),
-    draws: &[Edit],
+    (seed, draws): (u64, &[Edit]),
     log: &[Edit],
     ticks: u32,
     setup: impl FnOnce(&mut EconWorld),
     mut observe: impl FnMut(&Sim<EconWorld>),
 ) -> Result<Sim<EconWorld>, MemberError> {
-    let (p, t) = member_params(base, draws).map_err(MemberError::Edit)?;
-    let mut sim = EconWorld::try_sim(Arc::clone(inputs), p, t).map_err(MemberError::Limits)?;
+    let mut sim = world_sim(inputs, base, seed, draws)?;
     setup(sim.world_mut());
     observe(&sim);
     while sim.tick() < ticks {
@@ -255,7 +276,7 @@ fn run_pair_reading<T>(
                 let sim = run_world_observed(
                     inputs,
                     base,
-                    &edits,
+                    (seed, &edits),
                     log,
                     ticks,
                     |_| (),
@@ -303,7 +324,7 @@ pub fn channel_shares(
     outcomes: impl Fn(&EconWorld) -> Vec<f64>,
 ) -> Result<Vec<ChannelShares>, MemberError> {
     let draws = member_edits(Seed(seed), priors);
-    let mut baseline = run_world(inputs, base, &draws, baseline_log, ticks, |w| {
+    let mut baseline = run_world(inputs, base, (seed, &draws), baseline_log, ticks, |w| {
         w.scratch.channels.record_from(0);
     })?;
     let reference = outcomes(baseline.world());
@@ -323,7 +344,7 @@ pub fn channel_shares(
                 .filter(|(i, _)| open >> i & 1 == 0)
                 .map(|(_, &c)| c)
                 .collect();
-            let sim = run_world(inputs, base, &draws, branch_log, ticks, |w| {
+            let sim = run_world(inputs, base, (seed, &draws), branch_log, ticks, |w| {
                 w.scratch.channels.shut(Arc::clone(&path), &shut);
             })?;
             let v = outcomes(sim.world());
@@ -356,7 +377,7 @@ pub fn edit_effects(
 ) -> Result<Vec<Vec<f64>>, MemberError> {
     let draws = member_edits(Seed(seed), priors);
     let run = |log: &[Edit]| -> Result<Vec<f64>, MemberError> {
-        let sim = run_world(inputs, base, &draws, log, ticks, |_| ())?;
+        let sim = run_world(inputs, base, (seed, &draws), log, ticks, |_| ())?;
         Ok(outcomes(sim.world()))
     };
     let full = run(log)?;
@@ -751,7 +772,7 @@ mod tests {
         let inputs = Arc::new(small_world());
         let go = |log: &[Edit], shut: Option<Arc<crate::channels::Path>>| {
             let draws = member_edits(Seed(1), &priors());
-            run_world(&inputs, &base(), &draws, log, 8, |w| match &shut {
+            run_world(&inputs, &base(), (1, &draws), log, 8, |w| match &shut {
                 Some(p) => w.scratch.channels.shut(Arc::clone(p), &CHANNELS),
                 None => w.scratch.channels.record_from(0),
             })
@@ -770,12 +791,12 @@ mod tests {
     fn null_branch_with_channels_shut_equals_baseline() {
         let inputs = Arc::new(small_world());
         let draws = member_edits(Seed(1), &priors());
-        let mut baseline = run_world(&inputs, &base(), &draws, &[], 8, |w| {
+        let mut baseline = run_world(&inputs, &base(), (1, &draws), &[], 8, |w| {
             w.scratch.channels.record_from(0);
         })
         .unwrap();
         let path = Arc::new(baseline.world_mut().scratch.channels.take_record().unwrap());
-        let replay = run_world(&inputs, &base(), &draws, &[], 8, |w| {
+        let replay = run_world(&inputs, &base(), (1, &draws), &[], 8, |w| {
             w.scratch.channels.shut(Arc::clone(&path), &CHANNELS);
         })
         .unwrap();
@@ -856,12 +877,12 @@ mod tests {
         let draws = member_edits(Seed(1), &priors());
         let go = |shut: &[Channel]| {
             let path = Arc::new(crate::channels::Path::default());
-            run_world(&inputs, &base(), &draws, &tariff_log(), 8, |w| {
+            run_world(&inputs, &base(), (1, &draws), &tariff_log(), 8, |w| {
                 w.scratch.channels.shut(Arc::clone(&path), shut);
             })
             .unwrap()
         };
-        let baseline = run_world(&inputs, &base(), &draws, &[], 8, |_| ()).unwrap();
+        let baseline = run_world(&inputs, &base(), (1, &draws), &[], 8, |_| ()).unwrap();
         let held = go(&[Channel::TradeShares]);
         let open = go(&[]);
         assert_eq!(

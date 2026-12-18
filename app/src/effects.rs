@@ -9,9 +9,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use ceteris_core::rng::Seed;
 use ceteris_econ::ensemble::{Member, MemberError, run_pair_path};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
-use ceteris_run::Edit;
 use ceteris_run::effects::{BOOTSTRAP_LEVEL, Effect, effect, mean, quantile};
 use ceteris_run::ensemble::register_priors;
+use ceteris_run::{Edit, ReplaySel};
 
 use crate::econ::{Layout, View};
 use crate::fan::Band;
@@ -27,6 +27,21 @@ pub struct Pairing {
     pub branch_log: Vec<Edit>,
     pub baseline_log: Vec<Edit>,
     pub seeds: Vec<u64>,
+    /// The scenario's replay choice, whose events both runs apply.
+    pub replay: ReplaySel,
+}
+
+impl Pairing {
+    /// The baseline's and the branch's logs with replay's events, as the CLI runs them
+    /// (RFC 0517).
+    pub fn logs(&self, inputs: &EconInputs) -> Result<(Vec<Edit>, Vec<Edit>), String> {
+        let log = |l: &[Edit]| {
+            inputs
+                .with_replay(self.replay, l.iter().cloned())
+                .map_err(|e| e.to_string())
+        };
+        Ok((log(&self.baseline_log)?, log(&self.branch_log)?))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -134,6 +149,7 @@ pub fn member_error(e: MemberError) -> String {
 pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
     let base = (EconParams::default(), inputs.trade_params());
     let p = &r.pairing;
+    let (baseline_log, branch_log) = p.logs(inputs)?;
     let mut title = None;
     let values = |w: &EconWorld| {
         let view = View::of(w, r.ticks, &Arc::new(Layout::new(w)));
@@ -143,7 +159,7 @@ pub fn run(inputs: &Arc<EconInputs>, r: &Request) -> Result<Diff, String> {
         inputs,
         &base,
         &register_priors(),
-        (&p.baseline_log, &p.branch_log),
+        (&baseline_log, &branch_log),
         &p.seeds,
         (r.ticks, r.ticks.div_ceil(SAMPLES)),
         values,
@@ -305,6 +321,7 @@ mod tests {
                     branch_log: vec![],
                     baseline_log: vec![],
                     seeds: vec![1, 2, 3, 4],
+                    replay: Default::default(),
                 },
                 mode: Mode::Wage,
                 ticks: 12,

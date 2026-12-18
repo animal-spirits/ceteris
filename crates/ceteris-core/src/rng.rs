@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn uniform_and_normal_moments() {
-        let mut s = Seed(1).stream(0, SystemId(0), Kind(0), EntityId(0));
+        let mut s = Seed(1).stream(0, SystemId::OFF_TICK, Kind(0), EntityId(0));
         let n = 200_000;
         let (mut su, mut sz, mut szz) = (0.0, 0.0, 0.0);
         for _ in 0..n {

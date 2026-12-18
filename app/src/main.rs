@@ -38,8 +38,10 @@ use ceteris_app::workbench::{self, Host, Open, Snapshot};
 use ceteris_app::zone;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
+use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::branch::Thinning;
+use ceteris_run::ensemble::register_priors;
 use ceteris_run::store::ChunkStore;
 use ceteris_run::{Scenario, Workbench};
 use slint::platform::Key;
@@ -156,17 +158,29 @@ fn branch_session(
     let root = workbench::cache_root(engine);
     // Opened once here so a store that cannot open is reported; the closure reopens it per fork.
     ChunkStore::open(&root, engine).map_err(|e| e.to_string())?;
+    // A branch runs as the CLI's member of its seed (RFC 0517): the draws and replay's events
+    // are checked here, so a failure is reported, and are the same in every rebuild.
+    let base = (EconParams::default(), inputs.trade_params());
+    let priors = register_priors();
+    member_sim(&inputs, &base, &priors, seed.0).map_err(effects::member_error)?;
+    inputs
+        .union_entry_edits(scenario.replay)
+        .map_err(|e| e.to_string())?;
     let engine = engine.clone();
     Ok(Session::new(scenario, move |s| {
         let store = ChunkStore::open(&root, &engine).expect("opened above");
-        let inputs = inputs.clone();
+        let replay = inputs
+            .union_entry_edits(s.replay)
+            .expect("checked above: the app keeps the scenario's replay choice");
+        let (inputs, base, priors) = (inputs.clone(), base.clone(), priors.clone());
         Workbench::new(
             s,
             seed,
-            move |_| world(inputs.clone()),
-            |w, e| ceteris_econ::edit::apply_edit(w, e).map_err(|e| e.to_string()),
+            move |seed| member_sim(&inputs, &base, &priors, seed.0).expect("checked above"),
+            ceteris_econ::edit::workbench_apply,
             store,
         )
+        .with_replay(replay)
     }))
 }
 

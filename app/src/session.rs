@@ -160,6 +160,7 @@ impl Session {
             baseline_log: self.scenario.edits_of(&baseline).ok()?,
             baseline,
             seeds: self.scenario.seeds.clone(),
+            replay: self.scenario.replay,
         })
     }
 
@@ -240,17 +241,12 @@ mod tests {
 
     use ceteris_core::rng::Seed;
     use ceteris_econ::EconParams;
-    use ceteris_econ::edit::apply_edit;
+    use ceteris_econ::edit::workbench_apply;
     use ceteris_econ::fixture::small_world;
-    use ceteris_run::Edit;
     use ceteris_run::store::ChunkStore;
     use ceteris_trade::TradeParams;
 
     use super::*;
-
-    fn apply(w: &mut EconWorld, e: &Edit) -> Result<(), String> {
-        apply_edit(w, e).map_err(|e| e.to_string())
-    }
 
     fn scenario() -> Scenario {
         Scenario {
@@ -286,7 +282,7 @@ mod tests {
                     TradeParams::default(),
                 )
             },
-            apply,
+            workbench_apply,
             store,
         )
     }

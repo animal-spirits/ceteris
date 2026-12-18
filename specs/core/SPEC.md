@@ -131,7 +131,9 @@ use `SystemId::PARAM_DRAW` keyed by parameter id (ADR 0322). Specified in `specs
 Draws made outside the tick systems use stream ids from `SystemId::RESERVED` (0xFFF0) up, all
 defined beside `SystemId`: `HAZARD`, `BOOTSTRAP` (effect intervals), `PERMUTATIONS` (Shapley
 coalition orders) and `PARAM_DRAW`. `Schedule::new` refuses a system id in that range, so no
-system shares a stream with them (RFC 0468).
+system shares a stream with them (RFC 0468). Fixed-seed draws made before or beside a run at
+tick 0 (a world's start perturbation, test data, calibration draws) use `SystemId::OFF_TICK`
+(id 0), which `Schedule::new` refuses too (ADR 0808).
 
 ## Chunk store (P3; Sections 14.3, 19.4)
 
