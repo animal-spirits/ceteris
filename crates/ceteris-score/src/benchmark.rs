@@ -179,9 +179,8 @@ impl JointNormal {
 
     /// Variogram score of order `p` of the forecast at `y` (ADR 0820):
     /// `sum_ij w_ij (|y_i - y_j|^p - E|X_i - X_j|^p)^2` over every ordered pair, the expectation
-    /// in closed form, since `X_i - X_j` is Gaussian ([`abs_moment`]). The same score as
-    /// [`crate::metrics::variogram_score`], with the forecast's expectation in place of the
-    /// members' mean.
+    /// in closed form, since `X_i - X_j` is Gaussian ([`abs_moment`]). The score that
+    /// [`crate::metrics::variogram_score`] estimates without bias from members.
     pub fn variogram_score(&self, y: &[f64], p: f64, weight: impl Fn(usize, usize) -> f64) -> f64 {
         let d = self.mean.len();
         assert_eq!(y.len(), d, "the outcome has the forecast's {d} variables");

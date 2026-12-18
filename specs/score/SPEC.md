@@ -39,6 +39,11 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
 - **CRPS** (`metrics::crps`), fair ensemble form (Ferro 2014), `m >= 2` members `x`, value `y`:
   `mean_i |x_i - y| - sum_ij |x_i - x_j| / (2 m (m - 1))`, the pair sum taken over sorted
   members as `2 sum_i (2i - m + 1) x_(i)`.
+- **Variogram score** (`metrics::variogram_score`, ADRs 0648, 0832), fair ensemble form, order
+  `p`, `m >= 2` members: per ordered pair `(i, j)`, `w_ij (a^2 - 2 a mean_k u_k + (S1^2 - S2) /
+  (m (m - 1)))`, `a = |y_i - y_j|^p`, `u_k = |x_ki - x_kj|^p`, `S1 = sum_k u_k`,
+  `S2 = sum_k u_k^2`, members sorted first. Unbiased for `sum w_ij (a - E U)^2` at any `m`; may
+  be negative.
 - **Quantile**: linear between order statistics (Hyndman and Fan 1996, type 7). The central
   `level` band is the `(1 - level) / 2` and `(1 + level) / 2` quantiles.
 - **Interval score** (Gneiting and Raftery 2007): `(u - l) + (2 / alpha) (l - y)^+ +
@@ -67,9 +72,9 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
 - **Joint Gaussian benchmark** (`benchmark::JointNormal`, RFC 0522). Energy score (ADR 0819):
   `mean_k ||mu + L z_k - y|| - (sqrt 2 / 2) mean_k ||L z_k||` over `m = 2^14` standard normal
   draws `z_k` from Philox at one fixed seed, `L` the covariance's Cholesky factor; a covariance
-  that is not positive definite is refused. Variogram score (ADR 0820): `metrics`' form with
-  `E|X_i - X_j|^p` in closed form, `abs_moment(mu, s, p) = s^p 2^(p/2) Gamma((p + 1)/2) /
-  sqrt(pi) e^-x M((1 + p)/2, 1/2, x)`, `x = mu^2 / (2 s^2)`, and above `x = 700`
+  that is not positive definite is refused. Variogram score (ADR 0820):
+  `sum w_ij (|y_i - y_j|^p - E|X_i - X_j|^p)^2`, the expectation in closed form,
+  `abs_moment(mu, s, p) = s^p 2^(p/2) Gamma((p + 1)/2) / sqrt(pi) e^-x M((1 + p)/2, 1/2, x)`, `x = mu^2 / (2 s^2)`, and above `x = 700`
   `|mu|^p sum_{k <= 8} C(p, 2k) (2k - 1)!! (s / mu)^(2k)`.
 - **T0 checks** (RFC 0314 D3): per-country ratio model/data in `[1/1.5, 1.5]` for at least 70%
   of countries, with median, p10 and p90; Spearman on mid-ranks at least 0.7; log RMSE reported.
@@ -151,7 +156,5 @@ Pass numbers fixed before the first run.
   first owner-side fetch.
 - Which benchmarks (random walk, AR(1), small VAR, IMF WEO, ViEWS) land in this crate and which
   run outside it (BeforeIT.jl is AGPL and never embedded).
-- The model's ensemble variogram score is the plug-in, biased upward by its member count,
-  while the VAR's is exact (#1543).
 - How the scorecard forms the loss series for the comparison tests: one country has two or three
   losses per horizon over the rolling origins, too few for either test (#1541).

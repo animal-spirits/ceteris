@@ -4035,3 +4035,8 @@ sections = "15.4"
 rows = "0828"
 topic = "[The BeforeIT ensemble is scored by the model's own ensemble estimators with their Monte Carlo error, beside the benchmarks of ADRs 0793 to 0795 and against the model by the tests of ADRs 0817 and 0818 where defined; it is a reference, never a pass criterion (#1502)](../rfcs/0525-external-model-benchmarks.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0832"
+topic = "[The ensemble variogram score is the fair U-statistic estimator, per ordered pair `a^2 - 2 a mean_k u_k + sum_{k != l} u_k u_l / (m (m - 1))`, unbiased at any member count, amending ADR 0648 (#1543)](../rfcs/0527-fair-variogram-score.md)"
+sections = "15.4"
