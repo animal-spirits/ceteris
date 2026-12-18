@@ -1,8 +1,9 @@
-//! The Diebold-Mariano and Giacomini-White tests against hand values and their size under the
-//! null (spec 15.4; RFC 0521; ADRs 0817, 0818). Hand values from an independent numpy and scipy
-//! computation of the same formulas; pass numbers fixed before the first run.
+//! The Diebold-Mariano and Giacomini-White tests (spec 15.4; RFC 0521; ADRs 0817, 0818) and the
+//! panel tests of the scorecard (RFC 0526) against hand values and their size under the null.
+//! Hand values from an independent numpy and scipy computation of the same formulas; pass numbers
+//! fixed before the first run.
 
-use ceteris_score::compare::{diebold_mariano, giacomini_white};
+use ceteris_score::compare::{cross_section, diebold_mariano, giacomini_white, time_block};
 
 fn close(a: f64, b: f64, tol: f64) -> bool {
     (a - b).abs() <= tol
@@ -114,4 +115,86 @@ fn both_tests_hold_their_size_under_the_null() {
     assert!((0.035..=0.065).contains(&dm), "Diebold-Mariano size {dm}");
     let gw = rejections(4000, 100, |m, b| giacomini_white(m, b, 1).unwrap().p_value);
     assert!((0.03..=0.08).contains(&gw), "Giacomini-White size {gw}");
+}
+
+#[test]
+fn cross_section_matches_hand_values() {
+    let r = cross_section(&MODEL, &BENCH).unwrap();
+    assert_eq!(r.n, 10);
+    assert!(close(r.mean, -0.05, 1e-12), "{r:?}");
+    assert!(close(r.statistic, -0.378_505_582_052_232_1, 1e-12), "{r:?}");
+    assert!(close(r.p_value, 0.705_055_047_814_732_6, 1e-10), "{r:?}");
+    let r = cross_section(&TRENDING, &[1.0; 12]).unwrap();
+    assert!(close(r.statistic, 2.467_040_646_073_103_4, 1e-12), "{r:?}");
+    assert!(close(r.p_value, 0.013_623_489_224_215_213, 1e-10), "{r:?}");
+}
+
+#[test]
+fn cross_section_refuses_few_countries_and_no_spread() {
+    let err = cross_section(&MODEL[..9], &BENCH[..9]).unwrap_err();
+    assert!(err.contains("fewer than"), "{err}");
+    let err = cross_section(&[1.0; 12], &[0.5; 12]).unwrap_err();
+    assert!(err.contains("not positive"), "{err}");
+    assert!(cross_section(&MODEL[..9], &BENCH).is_err());
+    let mut nan = MODEL;
+    nan[3] = f64::NAN;
+    assert!(cross_section(&nan, &BENCH).is_err());
+}
+
+#[test]
+fn time_block_matches_hand_values() {
+    let r = time_block(&[(&MODEL[..5], &BENCH[..5]), (&MODEL[5..], &BENCH[5..])]).unwrap();
+    assert_eq!((r.k, r.df), (2, 1.0));
+    assert!(close(r.mean, -0.111_803_398_874_989_43, 1e-12), "{r:?}");
+    assert!(close(r.statistic, -0.714_285_714_285_713_3, 1e-12), "{r:?}");
+    assert!(close(r.p_value, 0.605_136_913_422_507_3, 1e-10), "{r:?}");
+    let ones = [1.0; 5];
+    let r = time_block(&[
+        (&TRENDING[..3], &ones[..3]),
+        (&TRENDING[3..7], &ones[..4]),
+        (&TRENDING[7..], &ones[..5]),
+    ])
+    .unwrap();
+    assert!(close(r.mean, 0.394_918_426_025_834_93, 1e-12), "{r:?}");
+    assert!(close(r.statistic, 1.918_956_116_029_196_8, 1e-12), "{r:?}");
+    assert!(close(r.p_value, 0.194_993_427_837_629_3, 1e-10), "{r:?}");
+}
+
+#[test]
+fn time_block_refuses_one_origin_an_empty_origin_and_no_spread() {
+    assert!(time_block(&[(&MODEL, &BENCH)]).is_err());
+    assert!(time_block(&[(&MODEL, &BENCH), (&[], &[])]).is_err());
+    let err = time_block(&[(&[1.0; 4], &[0.0; 4]), (&[2.0; 4], &[1.0; 4])]).unwrap_err();
+    assert!(err.contains("not positive"), "{err}");
+}
+
+#[test]
+fn panel_tests_hold_their_size_under_the_null() {
+    // 50 countries, iid normal differentials.
+    let cs = rejections(4000, 50, |m, b| cross_section(m, b).unwrap().p_value);
+    assert!((0.035..=0.065).contains(&cs), "cross-section size {cs}");
+    // Two and three origins of 50 countries, each origin's differentials shifted by a common
+    // shock as large as a country's own noise, which the unconditional null averages over.
+    let mut draws = Draws(11);
+    for k in [2, 3] {
+        let zero = vec![0.0; 50];
+        let hits = (0..4000)
+            .filter(|_| {
+                let ds: Vec<Vec<f64>> = (0..k)
+                    .map(|_| {
+                        let f = draws.normal();
+                        (0..50).map(|_| f + draws.normal()).collect()
+                    })
+                    .collect();
+                let blocks: Vec<(&[f64], &[f64])> =
+                    ds.iter().map(|d| (d.as_slice(), zero.as_slice())).collect();
+                time_block(&blocks).unwrap().p_value < 0.05
+            })
+            .count();
+        let size = hits as f64 / 4000.0;
+        assert!(
+            (0.035..=0.065).contains(&size),
+            "time-block size {size} at K = {k}"
+        );
+    }
 }

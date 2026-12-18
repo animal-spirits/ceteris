@@ -64,6 +64,13 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   `G_j = sum_{s > j} z_s z_{s-j}' / n`; statistic `n zbar' Omega^-1 zbar`, p-value
   `exp(-W / 2)` (chi-square, 2 degrees of freedom). Each refuses a variance that is not
   positive (definite), a horizon of 0 or past the series, unequal lengths and a non-finite loss.
+  Across countries (RFC 0526), `d_i = model_i - benchmark_i` in the caller's country order.
+  Cross-section (ADR 0829; Qu, Timmermann and Zhu 2023, `Q^e`): `sqrt(n) dbar / sqrt(sum_i
+  (d_i - dbar)^2 / n)`, two-sided p-value from the standard normal, `erfc(|s| / sqrt 2)`; refused
+  below 10 countries. Time-block (ADR 0830; Qu, Timmermann and Zhu 2024): block `j` gives
+  `R_j = sqrt(n_j) dbar_j`; statistic `sqrt(K) Rbar / s`, `s^2 = sum_j (R_j - Rbar)^2 / (K - 1)`,
+  two-sided p-value from Student's t with `K - 1` degrees of freedom; refused below two blocks
+  and for an empty block. Each refuses a variance that is not positive.
 - **Joint Gaussian benchmark** (`benchmark::JointNormal`, RFC 0522). Energy score (ADR 0819):
   `mean_k ||mu + L z_k - y|| - (sqrt 2 / 2) mean_k ||L z_k||` over `m = 2^14` standard normal
   draws `z_k` from Philox at one fixed seed, `L` the covariance's Cholesky factor; a covariance
@@ -135,7 +142,13 @@ Pass numbers fixed before the first run.
   `tau` 1 to 3 (at `tau = 1` it equals `n R^2` of the uncentred regression of ones on `z`); a
   negative truncated variance and a singular moment variance refused; size at 5% under iid
   normal losses, 4000 replications, Diebold-Mariano at `T = 40` in [0.035, 0.065] and
-  Giacomini-White at `T = 100` in [0.03, 0.08]. First run: 0.0473 and 0.0443.
+  Giacomini-White at `T = 100` in [0.03, 0.08]. First run: 0.0473 and 0.0443. The panel tests
+  (RFC 0526) within the same tolerances of the same computation, the cross-section test on 10 and
+  12 countries and the time-block test on two and three blocks of unequal size; fewer than 10
+  countries, one block, an empty block and a variance that is not positive refused; size at 5%,
+  4000 replications, cross-section on 50 iid normal differentials and time-block at `K` 2 and 3
+  of 50 countries each with a common shock per block as large as a country's noise, each in
+  [0.035, 0.065]. First run: 0.0535, 0.0495 and 0.049.
 - `tests/joint_benchmark.rs`: `abs_moment` within 1e-12 of mpmath on both branches, orders 0.5
   and 1.5; the variogram score of a correlated three-variable Gaussian within 1e-12 of mpmath;
   the energy score within 0.02 of the CRPS at one variable (sd 2), within 5e-3 of the closed
@@ -153,5 +166,3 @@ Pass numbers fixed before the first run.
   run outside it (BeforeIT.jl is AGPL and never embedded).
 - The model's ensemble variogram score is the plug-in, biased upward by its member count,
   while the VAR's is exact (#1543).
-- How the scorecard forms the loss series for the comparison tests: one country has two or three
-  losses per horizon over the rolling origins, too few for either test (#1541).

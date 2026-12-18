@@ -4035,3 +4035,18 @@ sections = "15.4"
 rows = "0828"
 topic = "[The BeforeIT ensemble is scored by the model's own ensemble estimators with their Monte Carlo error, beside the benchmarks of ADRs 0793 to 0795 and against the model by the tests of ADRs 0817 and 0818 where defined; it is a reference, never a pass criterion (#1502)](../rfcs/0525-external-model-benchmarks.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0829"
+topic = "[The scorecard compares the model's losses with each benchmark's per origin, variable and horizon across countries by the cross-section test of Qu, Timmermann and Zhu (2023), `sqrt(n) dbar` over the cross-sectional standard deviation against the standard normal, its null equal expected loss given that year's common shocks; refused below 10 countries or at zero variance, Bonferroni across a variable's origins and horizons (`ceteris_score::compare`, #1541)](../rfcs/0526-panel-forecast-comparison-tests.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0830"
+topic = "[Across origins the scorecard reports the time-block t-test of Qu, Timmermann and Zhu (2024), each origin one block, `sqrt(K)` times the mean of `sqrt(n_j) dbar_j` over their standard deviation against Student's t with `K - 1` degrees of freedom; marked low power and never a pass rule (#1541)](../rfcs/0526-panel-forecast-comparison-tests.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0831"
+topic = "[The scorecard reports no Diebold-Mariano or Giacomini-White test for the macro targets, whose countries hold two or three losses each; both stay in `ceteris_score::compare` for one long loss series (#1541)](../rfcs/0526-panel-forecast-comparison-tests.md)"
+sections = "15.4"
