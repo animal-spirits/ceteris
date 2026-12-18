@@ -28,7 +28,7 @@ pub const KINDS: [&str; 6] = [
     "unclaimed",
 ];
 
-/// One area's situation on 1 January 2000.
+/// One area's situation on 1 January of the origin year.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     /// Natural Earth BRK_A3.
@@ -41,7 +41,7 @@ pub struct Entry {
     pub held_by: String,
     /// Every other party with a claim.
     pub claimed_by: Vec<String>,
-    /// The situation on 1 January 2000, in a sentence or two.
+    /// The situation on 1 January of the origin year, in a sentence or two.
     pub at_origin: String,
 }
 
@@ -155,7 +155,7 @@ pub fn table(year: i64) -> Result<Table, String> {
 
 /// An area with its shape.
 pub struct Area {
-    /// Its situation in 2000.
+    /// Its situation at the origin.
     pub entry: Entry,
     /// Its Natural Earth outline.
     pub geom: MultiPolygon,
@@ -231,6 +231,36 @@ mod tests {
         for a in &t.areas {
             assert!(a.at_origin.ends_with('.'), "{}", a.id);
         }
+    }
+
+    /// Each origin lists every feature of the 2000 table once (#226): Kosovo is under UN
+    /// administration at 2005 and governs itself at 2010, Serbia claiming it.
+    #[test]
+    fn the_2005_and_2010_tables_list_the_same_features_as_2000() {
+        let ids = |t: &Table| -> BTreeSet<String> {
+            t.areas
+                .iter()
+                .map(|a| a.id.clone())
+                .chain(t.excluded.keys().cloned())
+                .collect()
+        };
+        let base = table(2000).unwrap();
+        let kosovo = |t: &Table| t.areas.iter().find(|a| a.id == "B57").unwrap().clone();
+        for year in [2005, 2010] {
+            let t = table(year).unwrap();
+            assert_eq!(ids(&t), ids(&base), "{year}");
+            assert!(t.areas.iter().all(|a| a.at_origin.ends_with('.')), "{year}");
+        }
+        let k = kosovo(&table(2005).unwrap());
+        assert_eq!(
+            (k.kind.as_str(), k.claimed_by),
+            ("claim", vec!["Serbia and Montenegro".into()])
+        );
+        let k = kosovo(&table(2010).unwrap());
+        assert_eq!(
+            (k.kind.as_str(), k.held_by.as_str(), k.claimed_by),
+            ("self-administered", "Kosovo", vec!["Serbia".into()])
+        );
     }
 
     #[test]
