@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the P2 pack golden moves for the five-year look-back (RFC 0518, ADR 0812, #1529)
+
+- `tests/golden/p2-pack.txt` re-blesses nine econ tables from a full `pack build` on the look-back branch: `econ_countries` (226 of 371 columns differ, `gdp` by up to 75%), `econ_provinces` (19 of 33), `econ_progression` (6 of 9), `econ_mortality` (4 of 10), `econ_pops` (3 of 6), `econ_fertility` (2 of 6), `econ_io` (2 of 5), `econ_tariffs` (2 of 6) and `econ_cohorts` (1 of 5). A 2000 value that was missing and filled from 2001 to 2005 is now filled from 1995 to 2000 only, or stays missing. Geography tables and the other econ tables are unchanged. Owner decision, second of two events. Detail: `ceteris pack compare` of the two builds, ~/ceteris-logs/pack-1529/compare-base.log on the Mac.
+
 ### BEHAVIOUR: the P1 and P2 pack goldens move for pack format 4 (#1529)
 
 - `tests/golden/p1-pack.txt` and `p2-pack.txt` take the digests of a full `pack build` with only the format 3 to 4 bump (ADR 0814) at the branch's main base 3f89d155. Every table's digest moves through its `pack_format` metadata; no value moves (`ceteris pack compare` against the format 3 build shows no value difference). Owner decision, first of two events; the look-back (ADR 0812) follows. The six `econ_calib*` lines keep their format 3 digests until `calibrate` rewrites those tables.
