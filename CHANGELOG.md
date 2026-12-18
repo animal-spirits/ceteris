@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the P1 and P2 pack goldens move for pack format 4 (#1529)
+
+- `tests/golden/p1-pack.txt` and `p2-pack.txt` take the digests of a full `pack build` with only the format 3 to 4 bump (ADR 0814) at the branch's main base 3f89d155. Every table's digest moves through its `pack_format` metadata; no value moves (`ceteris pack compare` against the format 3 build shows no value difference). Owner decision, first of two events; the look-back (ADR 0812) follows. The six `econ_calib*` lines keep their format 3 digests until `calibrate` rewrites those tables.
+
 ### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
 
 - `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances, ICIO's industry accounts, DOSE's manufacturing GVA and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged. The 2000 pack reads differently wherever a country's 2000 value was missing and a later year filled it, so its rebuild and golden move are owner-side; no golden moves in this PR.
