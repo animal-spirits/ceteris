@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the GP emulator's kernel is Matern 5/2 (RFC 0516, ADRs 0805, 0806, #1511)
+
+- `ceteris_calibrate::inference::gp` uses a Matern 5/2 kernel in place of the squared exponential; box, starts and nugget unchanged. After the data state's start moved (#1506), the squared-exponential emulator covered 5 of 10 held-out toy-world runs within 2 sd, failing `emulator_variance_covers_held_out_toy_world_outputs` on main; with Matern 5/2, 10 of 10. The check's criterion is unchanged. The unit test `predicts_a_smooth_function_off_the_design` bounds each error by 0.04 (was 0.02); its coverage criterion is unchanged.
+
 ### Added: neural surrogates for history matching (RFC 0515, ADRs 0802 to 0804, #764)
 
 - `ceteris_calibrate::inference::surrogate`: a deep ensemble of five Gaussian-head networks on the in-tree network, trained on the negative log likelihood; it predicts the mixture's mean and run variance, bit-identical on any thread count. `history::implausibility` and `history::wave` take any `Emulator`, the GP or the ensemble. New tool stream `SURROGATE` (0xC1DB). The GP stays the emulator within n <= 2000; the ensemble runs past it.

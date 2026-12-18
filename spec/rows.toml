@@ -3915,3 +3915,13 @@ sections = "15.2"
 rows = "0804"
 topic = "[The GP emulates within its bound of 2000 design points and the ensemble past it or by the caller's choice; the planned equal-cost switch found no switch point, the ensemble being faster at every size (#764)](../rfcs/0515-neural-surrogates-for-history-matching.md)"
 sections = "15.2"
+
+[[entry]]
+rows = "0805"
+topic = "[The GP emulator takes a Matern 5/2 kernel in place of the squared exponential: after the data state's start moved, the squared exponential covered 5 of 10 held-out toy-world runs within 2 sd against the pre-registered 8, the Matern 5/2 10 of 10 (Stein 1999; #1511)](../rfcs/0516-gp-emulator-matern-kernel.md)"
+sections = "15.2"
+
+[[entry]]
+rows = "0806"
+topic = "[The GP's off-design unit test bounds each prediction error by 0.04, moved from 0.02 with the kernel; its 3-sd coverage criterion is unchanged (#1511)](../rfcs/0516-gp-emulator-matern-kernel.md)"
+sections = "15.2"
