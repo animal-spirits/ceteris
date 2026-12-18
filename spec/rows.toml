@@ -3985,3 +3985,13 @@ sections = "15.4"
 rows = "0818"
 topic = "[The Giacomini-White test takes the test function (1, the last known loss differential), the uncentred moment variance with Newey-West weights to lag tau - 1, and chi-square with 2 degrees of freedom; a variance that is not positive definite is refused (#1503)](../rfcs/0521-forecast-comparison-tests.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0819"
+topic = "[The energy score of a joint Gaussian forecast, the VAR benchmark's, is the mean over 2^14 fixed standard normal draws (Philox, one fixed seed, common to every forecast) of ||mean + L z - y|| less sqrt(2)/2 times the mean of ||L z||, L the covariance's Cholesky factor; a covariance that is not positive definite is refused (#1504)](../rfcs/0522-joint-gaussian-benchmark-scores.md)"
+sections = "15.4"
+
+[[entry]]
+rows = "0820"
+topic = "[The variogram score of a joint Gaussian forecast takes E|X_i - X_j|^p in closed form, the Gaussian absolute moment by Kummer's series, or by its expansion in sd / mean where mean^2 / (2 sd^2) exceeds 700 (#1504)](../rfcs/0522-joint-gaussian-benchmark-scores.md)"
+sections = "15.4"

@@ -1,9 +1,14 @@
 //! The macro benchmarks of the scorecard (spec 15.4; PREREGISTRATION.md section 4): random walk,
 //! AR(1) and a small VAR(1) with Gaussian predictive distributions that carry their parameter
 //! uncertainty (ADR 0793), the IMF WEO point as a Gaussian scaled by its past real-time errors
-//! (ADR 0794), and their equal-weight mixture (ADR 0795). Each is fitted to the series a run
+//! (ADR 0794), and their equal-weight mixture (ADR 0795); the VAR's joint forecast is scored by
+//! the energy score (ADR 0819) and the variogram score (ADR 0820). Each is fitted to the series a run
 //! from the origin may read ([`crate::vintage::Vintages::as_of`]), oldest year first, and
 //! forecasts `h` years past the last one. Sums run in time and index order.
+
+use ceteris_core::entity::{EntityId, Kind};
+use ceteris_core::rng::Seed;
+use ceteris_core::schedule::SystemId;
 
 use crate::predictive::{Mixture, Normal};
 
@@ -119,11 +124,118 @@ pub struct JointNormal {
     pub cov: Vec<Vec<f64>>,
 }
 
+/// Number of standard normal draws behind [`JointNormal::energy_score`] (ADR 0819).
+pub const ENERGY_DRAWS: usize = 1 << 14;
+
+/// Seed of those draws: the same draws for every forecast, so differences between forecasts
+/// carry no Monte Carlo noise of their own (common random numbers, ADR 0819).
+const ENERGY_SEED: u64 = 20_261_218;
+
+/// Below this `mean^2 / (2 sd^2)`, [`abs_moment`] sums Kummer's series; above it, the chance of
+/// a sign change is below `e^-700` and the moment is its expansion in `sd / mean`.
+const KUMMER_LIMIT: f64 = 700.0;
+
 impl JointNormal {
     /// The Gaussian of variable `i` alone.
     pub fn marginal(&self, i: usize) -> Normal {
         Normal::new(self.mean[i], self.cov[i][i].sqrt())
     }
+
+    /// Energy score (exponent 1, Euclidean norm) of the forecast at `y` (ADR 0819):
+    /// `E||X - y|| - E||X - X'|| / 2` for `X, X'` independent draws of the forecast. Neither
+    /// term has a closed form for more than one variable, so both are means over
+    /// [`ENERGY_DRAWS`] fixed draws `z_k` of a standard normal: `X = mean + L z` with `L` the
+    /// Cholesky factor of the covariance, and `X - X' = sqrt(2) L z`. Each term is unbiased, so
+    /// the score estimates the forecast's own, as the fair [`crate::metrics::energy_score`] of
+    /// the model's members does; at one variable it is the CRPS within Monte Carlo error. An
+    /// error where the covariance is not positive definite.
+    pub fn energy_score(&self, y: &[f64]) -> Result<f64, String> {
+        let d = self.mean.len();
+        assert_eq!(y.len(), d, "the outcome has the forecast's {d} variables");
+        let l = cholesky(&self.cov).ok_or("the forecast covariance is not positive definite")?;
+        let mut draws = Seed(ENERGY_SEED).stream(0, SystemId(0), Kind(0), EntityId(0));
+        let (mut to_y, mut spread) = (0.0, 0.0);
+        let mut z = vec![0.0; d];
+        let mut lz = vec![0.0; d];
+        for _ in 0..ENERGY_DRAWS {
+            for zi in z.iter_mut() {
+                *zi = draws.normal();
+            }
+            for (i, v) in lz.iter_mut().enumerate() {
+                *v = dot(&l[i][..=i], &z[..=i]);
+            }
+            to_y += (0..d)
+                .map(|i| {
+                    let e = self.mean[i] + lz[i] - y[i];
+                    e * e
+                })
+                .sum::<f64>()
+                .sqrt();
+            spread += dot(&lz, &lz).sqrt();
+        }
+        let m = ENERGY_DRAWS as f64;
+        Ok(to_y / m - core::f64::consts::FRAC_1_SQRT_2 * spread / m)
+    }
+
+    /// Variogram score of order `p` of the forecast at `y` (ADR 0820):
+    /// `sum_ij w_ij (|y_i - y_j|^p - E|X_i - X_j|^p)^2` over every ordered pair, the expectation
+    /// in closed form, since `X_i - X_j` is Gaussian ([`abs_moment`]). The same score as
+    /// [`crate::metrics::variogram_score`], with the forecast's expectation in place of the
+    /// members' mean.
+    pub fn variogram_score(&self, y: &[f64], p: f64, weight: impl Fn(usize, usize) -> f64) -> f64 {
+        let d = self.mean.len();
+        assert_eq!(y.len(), d, "the outcome has the forecast's {d} variables");
+        assert!(p > 0.0, "variogram order {p}");
+        let mut score = 0.0;
+        for i in 0..d {
+            for j in 0..d {
+                if i == j {
+                    continue;
+                }
+                let var = self.cov[i][i] + self.cov[j][j] - 2.0 * self.cov[i][j];
+                let forecast = abs_moment(self.mean[i] - self.mean[j], var.max(0.0).sqrt(), p);
+                let gap = libm::pow((y[i] - y[j]).abs(), p) - forecast;
+                score += weight(i, j) * gap * gap;
+            }
+        }
+        score
+    }
+}
+
+/// `E|D|^p` for `D ~ N(mean, sd^2)`, `p > 0` (Winkelbauer 2012, eq. 18):
+/// `sd^p 2^(p/2) Gamma((p + 1) / 2) / sqrt(pi) M(-p/2, 1/2, -x)`, `x = mean^2 / (2 sd^2)`, with
+/// Kummer's transformation `M(-p/2, 1/2, -x) = e^-x M((1 + p)/2, 1/2, x)`, a series of positive
+/// terms. Above [`KUMMER_LIMIT`], `|mean|^p sum_k C(p, 2k) (2k - 1)!! (sd / mean)^(2k)`, the
+/// moments of `mean + sd Z` with the sign change neglected. `|mean|^p` where `sd` is 0.
+pub fn abs_moment(mean: f64, sd: f64, p: f64) -> f64 {
+    assert!(p > 0.0 && sd >= 0.0, "order {p}, sd {sd}");
+    if sd == 0.0 {
+        return libm::pow(mean.abs(), p);
+    }
+    let r = mean / sd;
+    let x = 0.5 * r * r;
+    if x > KUMMER_LIMIT {
+        let q = 1.0 / (r * r);
+        // term k: C(p, 2k) (2k - 1)!! q^k
+        let (mut term, mut sum) = (1.0, 1.0);
+        for k in 1..=8 {
+            let k2 = 2.0 * k as f64;
+            term *= (p - k2 + 2.0) * (p - k2 + 1.0) / (k2 * (k2 - 1.0)) * (k2 - 1.0) * q;
+            sum += term;
+        }
+        return libm::pow(mean.abs(), p) * sum;
+    }
+    let (a, b) = (0.5 * (1.0 + p), 0.5);
+    let (mut term, mut sum) = (libm::exp(-x), libm::exp(-x));
+    let mut n = 0.0;
+    while n < x || term > 1e-17 * sum {
+        term *= (a + n) / (b + n) * x / (n + 1.0);
+        sum += term;
+        n += 1.0;
+    }
+    libm::pow(sd, p) * libm::pow(2.0, 0.5 * p) * statrs::function::gamma::gamma(a)
+        / core::f64::consts::PI.sqrt()
+        * sum
 }
 
 /// A VAR(1) with intercepts, `z_t = c + A z_{t-1} + e_t`, fitted by OLS equation by equation
@@ -158,11 +270,10 @@ fn symmetric(d: usize, f: impl Fn(usize, usize) -> f64) -> Vec<Vec<f64>> {
         .collect()
 }
 
-/// Inverse of a symmetric positive definite matrix by Cholesky; `None` when a pivot is not
-/// positive relative to its diagonal (collinear regressors).
-fn spd_inverse(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+/// Rows of the lower Cholesky factor `L`, `A = L L'`, each of length `k`; `None` when a pivot
+/// is not positive relative to its diagonal.
+fn cholesky(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     let k = a.len();
-    // rows of the Cholesky factor L, each of length k
     let mut l: Vec<Vec<f64>> = Vec::with_capacity(k);
     for (i, ai) in a.iter().enumerate() {
         let mut row = vec![0.0; k];
@@ -176,6 +287,14 @@ fn spd_inverse(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
         row[i] = pivot.sqrt();
         l.push(row);
     }
+    Some(l)
+}
+
+/// Inverse of a symmetric positive definite matrix by Cholesky; `None` when a pivot is not
+/// positive relative to its diagonal (collinear regressors).
+fn spd_inverse(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+    let k = a.len();
+    let l = cholesky(a)?;
     // rows of L^-1 by forward substitution, then A^-1 = L^-T L^-1
     let mut linv: Vec<Vec<f64>> = Vec::with_capacity(k);
     for (i, li) in l.iter().enumerate() {

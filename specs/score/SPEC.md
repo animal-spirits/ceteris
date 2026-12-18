@@ -64,6 +64,13 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   `G_j = sum_{s > j} z_s z_{s-j}' / n`; statistic `n zbar' Omega^-1 zbar`, p-value
   `exp(-W / 2)` (chi-square, 2 degrees of freedom). Each refuses a variance that is not
   positive (definite), a horizon of 0 or past the series, unequal lengths and a non-finite loss.
+- **Joint Gaussian benchmark** (`benchmark::JointNormal`, RFC 0522). Energy score (ADR 0819):
+  `mean_k ||mu + L z_k - y|| - (sqrt 2 / 2) mean_k ||L z_k||` over `m = 2^14` standard normal
+  draws `z_k` from Philox at one fixed seed, `L` the covariance's Cholesky factor; a covariance
+  that is not positive definite is refused. Variogram score (ADR 0820): `metrics`' form with
+  `E|X_i - X_j|^p` in closed form, `abs_moment(mu, s, p) = s^p 2^(p/2) Gamma((p + 1)/2) /
+  sqrt(pi) e^-x M((1 + p)/2, 1/2, x)`, `x = mu^2 / (2 s^2)`, and above `x = 700`
+  `|mu|^p sum_{k <= 8} C(p, 2k) (2k - 1)!! (s / mu)^(2k)`.
 - **T0 checks** (RFC 0314 D3): per-country ratio model/data in `[1/1.5, 1.5]` for at least 70%
   of countries, with median, p10 and p90; Spearman on mid-ranks at least 0.7; log RMSE reported.
 - **IO check** (`t0::io_check`, #500): per economy named by both, the foreign share of the use
@@ -129,6 +136,11 @@ Pass numbers fixed before the first run.
   negative truncated variance and a singular moment variance refused; size at 5% under iid
   normal losses, 4000 replications, Diebold-Mariano at `T = 40` in [0.035, 0.065] and
   Giacomini-White at `T = 100` in [0.03, 0.08]. First run: 0.0473 and 0.0443.
+- `tests/joint_benchmark.rs`: `abs_moment` within 1e-12 of mpmath on both branches, orders 0.5
+  and 1.5; the variogram score of a correlated three-variable Gaussian within 1e-12 of mpmath;
+  the energy score within 0.02 of the CRPS at one variable (sd 2), within 5e-3 of the closed
+  form for `N(0, I_3)` at the origin, within 1% of a 4e7-draw simulation for the correlated
+  Gaussian, bit-identical on repeated calls, and refused for a singular covariance.
 - `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`: p = 0.3, K = 32, 20 000
   replications; mean reported SE within 10% of the empirical sd, binomial and batch means.
 
@@ -139,5 +151,7 @@ Pass numbers fixed before the first run.
   first owner-side fetch.
 - Which benchmarks (random walk, AR(1), small VAR, IMF WEO, ViEWS) land in this crate and which
   run outside it (BeforeIT.jl is AGPL and never embedded).
+- The model's ensemble variogram score is the plug-in, biased upward by its member count,
+  while the VAR's is exact (#1543).
 - How the scorecard forms the loss series for the comparison tests: one country has two or three
   losses per horizon over the rolling origins, too few for either test (#1541).
