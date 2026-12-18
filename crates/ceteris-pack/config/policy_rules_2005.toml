@@ -1,0 +1,279 @@
+# Central-bank policy rules on 2005-01-01 (RFC 0473, ADRs 0679, 0680, 0811): per currency, the
+# inflation target in force and one published estimate of the bank's rule. The pack build writes
+# `econ_monetary.arrow` from this file with the derived regimes and the HLW start (ADRs 0677,
+# 0678, 0682); a currency not listed takes Taylor (1993) and pi* 2%.
+#
+# Keys are ISO 4217 codes of currencies a pack country uses on 2005-01-01 (`currencies.toml`):
+# TRY, not TRL, for Turkey (TRY from 2005-01-01); ROL, not RON, for Romania (RON from 2005-07-01).
+#   pi_star          target in force on 2005-01-01, percent a year (the midpoint of a range)
+#   measure          the index the target is set on (CPI, HICP, core CPI); the model reads CPI
+#   target_source    the bank's own publication, or an official document, that states it
+#   phi_pi, phi_y    long-run responses to inflation and the output gap of the estimate chosen:
+#                    the specification closest to the model's rule (current inflation and gap),
+#                    then the sample ending nearest 2005; a_pi = phi_pi - 1, a_y = phi_y
+#   smoothing        the estimate's interest-rate smoothing, where it has one
+#   estimate_source  author, year, paper, table and page the values were read at
+#   note             why the row reads as it does, where a reader could doubt it
+#
+# An estimate with phi_pi at or below 1, phi_y at or below 0 or smoothing at or above 0.95 is
+# outside P35's range: the build gives the bank Taylor (1993) and records the estimate as the
+# reason.
+#
+# A ceiling (EUR, CHF) gives the ceiling as pi*; a target published or taking effect after
+# 2005-01-01 (ROL) is not in force (ADR 0685). A target set for the end of 2005 (HUF, SKK, COP,
+# IDR, GTQ, TRY, BRL, PHP) is the target in force on 2005-01-01; a band that moves through the
+# year (CZK) gives its midpoint in January 2005. Paez-Farrell (2007) reports short-run
+# coefficients with smoothing; the long-run values here are short run / (1 - rho), rho the sum
+# of the lagged-rate coefficients, computed for this file. Mohanty and Klau (2004) also fit real
+# exchange-rate change terms, which the model's rule does not have; their long-run inflation and
+# gap responses are read as they stand. Estimates of the 2000 file are reused only where no
+# estimate with a sample ending nearer 2005 was found; each such row says so. Values were read
+# from web-fetch extractions of the pages and papers, not checked by eye against the printed
+# pages.
+
+[bank.USD]
+phi_pi = 1.99
+phi_y = 0.36
+smoothing = 0.88
+estimate_source = "Nikolsko-Rzhevskyy (2008), Monetary policy evaluation in real time, University of Houston WP 2008-01, Table 6, Panel A, column h = 1 (page not shown in the copy read)"
+note = "reused from the 2000 file, not re-read: current-quarter real-time inflation nowcast and lagged gap, 1982:1-2007:1; no current-inflation estimate with a sample ending nearer 2005 was found; the Fed has no numeric target"
+
+[bank.GBP]
+pi_star = 2.0
+measure = "CPI"
+target_source = "HM Treasury, Chancellor's remit letter to the Bank of England, 10 December 2003, annex The new inflation target: 2 per cent for the 12-month increase in the CPI"
+phi_pi = 1.30
+phi_y = 0.40
+smoothing = 0.89
+estimate_source = "Nikolsko-Rzhevskyy (2008), University of Houston WP 2008-01, Table 6, Panel D, column h = 1"
+note = "the target moved from RPIX 2.5% to CPI 2% in December 2003; estimate reused from the 2000 file, not re-read (sample to 2007:1, none nearer 2005 found)"
+
+[bank.CAD]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Government of Canada and Bank of Canada, Joint statement on the renewal of the inflation-control target, 17 May 2001: 1 to 3 per cent until 31 December 2006"
+phi_pi = 0.54
+phi_y = 0.77
+smoothing = 0.96
+estimate_source = "Nikolsko-Rzhevskyy (2008), University of Houston WP 2008-01, Table 6, Panel B, column h = 1"
+note = "estimate reused from the 2000 file, not re-read (sample to 2007:1, none nearer 2005 found); outside P35's range (phi_pi at or below 1, smoothing at or above 0.95): Taylor (1993)"
+
+[bank.EUR]
+pi_star = 2.0
+measure = "HICP"
+target_source = "ECB, press release 8 May 2003, The ECB's monetary policy strategy: HICP year-on-year increase below 2%, inflation close to 2% over the medium term; the ceiling is taken"
+phi_pi = 0.03
+phi_y = 0.76
+smoothing = 0.84
+estimate_source = "Sauer and Sturm (2003), Using Taylor rules to understand ECB monetary policy, CESifo WP 1110, Table 2, p. 12, column 3"
+note = "reused from the 2000 file, not re-read; the later euro-area rules found (Sturm and Wollmershaeuser 2008, CESifo WP 2251, 1999-2006; Sturm and de Haan 2009, CESifo WP 2760, 1999-2007) respond to expected inflation and expected output growth, not current inflation and a gap; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.JPY]
+phi_pi = 1.457
+phi_y = 0.0746
+smoothing = 0.820
+estimate_source = "Leigh (2004), Monetary policy and the dangers of deflation: lessons from Japan, NBER conference draft, Table 1, p. 13, CPI column"
+note = "reused from the 2000 file, not re-read: four-quarter-ahead inflation, 1979:4-1995:4; the call rate was near zero from 1999, and no estimate with a sample nearer 2005 was found; the Bank of Japan had no numeric target"
+
+[bank.CHF]
+pi_star = 2.0
+measure = "CPI"
+target_source = "SNB, monetary policy strategy, in place since 2000: price stability is a rise in the Swiss CPI of less than 2% per annum; the ceiling is taken"
+phi_pi = 1.484
+phi_y = -0.165
+smoothing = 0.936
+estimate_source = "Perruchoud (2009), Swiss Journal of Economics and Statistics 145(2), Table 5, p. 206"
+note = "estimate reused from the 2000 file, not re-read; no estimate with a sample ending nearer 2005 was found; outside P35's range (phi_y at or below 0): Taylor (1993)"
+
+[bank.NZD]
+pi_star = 2.0
+measure = "CPI"
+target_source = "RBNZ, Policy Targets Agreement, 17 September 2002 (New Zealand Gazette, 7 November 2002): CPI inflation between 1 and 3 per cent on average over the medium term"
+note = "no verified estimate found (the 2000 file's Dong (2008) has no stated interest-rate scale): Taylor (1993)"
+
+[bank.AUD]
+pi_star = 2.5
+measure = "CPI"
+target_source = "RBA, Second Statement on the Conduct of Monetary Policy, July 2003: consumer price inflation between 2 and 3 per cent, on average, over the cycle"
+note = "Leu and Sheen (2005), University of Sydney WP ECON2005-2, report only a threshold rule on expected inflation and gap, 1984:1-2002:3, not a linear one: no verified estimate, Taylor (1993)"
+
+[bank.SEK]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Sveriges Riksbank, The Riksbank's inflation target: clarification and appraisal, 1999: 2 per cent, tolerance 1 percentage point"
+note = "target source reused from the 2000 file, not re-read; no estimate on current inflation and a gap found: Taylor (1993)"
+
+[bank.NOK]
+pi_star = 2.5
+measure = "CPI"
+target_source = "Norges Bank, press release 29 March 2001, and the Regulation on Monetary Policy of 29 March 2001 (regjeringen.no): annual consumer price inflation close to 2.5 per cent over time"
+note = "no estimate searched for or found: Taylor (1993)"
+
+[bank.ISK]
+pi_star = 2.5
+measure = "CPI"
+target_source = "Central Bank of Iceland and Government, Declaration on the inflation target, 27 March 2001: about 2.5 per cent a year, 12-month CPI, wider tolerance only to the end of 2003"
+note = "no estimate searched for or found: Taylor (1993)"
+
+[bank.ILS]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Bank of Israel, Inflation Report 2004 July-December (January 2005) and Annual Report 2005, ch. 3: price-stability target of 1 to 3 percent set by the government for 2003 onward"
+note = "no estimate searched for or found: Taylor (1993)"
+
+[bank.CZK]
+pi_star = 3.2
+measure = "CPI"
+target_source = "CNB, The setting of the inflation target for 2002-2005 (announced April 2001, Government Resolution 325/01 of 9 April 2001): headline CPI band descending evenly from 3-5% in January 2002 to 2-4% in December 2005"
+phi_pi = 1.08
+phi_y = -0.50
+smoothing = 0.88
+estimate_source = "Paez-Farrell (2007), Understanding monetary policy in Central European countries using Taylor-type rules: the case of the Visegrad four, Economics Bulletin 5(3), pp. 1-11, Table I, Basic TR column (page not shown in the copy read)"
+note = "pi* is the band's midpoint in January 2005, 4 - 36/47 = 3.23, computed for this file; the estimate is monthly, 2001:05-2006:07, HICP excluding energy and an HP-filtered industrial-production gap; short run 0.13 and -0.06 over 1 - 0.88; outside P35's range (phi_y at or below 0): Taylor (1993)"
+
+[bank.PLN]
+pi_star = 2.5
+measure = "CPI"
+target_source = "NBP, Strategia polityki pienieznej po 2003 roku (Monetary policy strategy beyond 2003), February 2003: a continuous target of 2.5% with a band of plus or minus 1 percentage point from the end of 2003"
+phi_pi = 1.50
+phi_y = 0.63
+smoothing = 0.92
+estimate_source = "Paez-Farrell (2007), Economics Bulletin 5(3), pp. 1-11, Table II, Basic TR column (page not shown in the copy read)"
+note = "monthly, 1998:06-2006:08, nearer 2005 than the 2000 file's Mohanty and Klau (2004); short run 0.12 and 0.05 over 1 - (1.27 - 0.35)"
+
+[bank.HUF]
+pi_star = 4.0
+measure = "CPI"
+target_source = "MNB, Quarterly Report on Inflation, February 2004, p. 28: December 2005 target of 4.0 plus or minus 1 percent"
+phi_pi = 1.36
+phi_y = 0.93
+smoothing = 0.86
+estimate_source = "Paez-Farrell (2007), Economics Bulletin 5(3), pp. 1-11, Table III, Basic TR column (page not shown in the copy read)"
+note = "the target is for December 2005, set before February 2004 (setting date not read); estimate monthly, 2002:07-2006:07, nearer 2005 than Mohanty and Klau (2004); short run 0.19 and 0.13 over 1 - 0.86"
+
+[bank.SKK]
+pi_star = 3.5
+measure = "HICP"
+target_source = "NBS, Monetary Programme of the NBS until 2008, published December 2004 (NBS history page, Inflation targeting under ERM II; Annual Report 2005, ch. 2): 3.5% plus or minus 0.5 percentage points for December 2005"
+note = "the index is HICP per the NBS history page; the annual report does not name it for this target. Paez-Farrell (2007), Table IV, Basic TR has a lagged-rate coefficient of 1.03, so no long-run response exists: no estimate, Taylor (1993)"
+
+[bank.ROL]
+note = "the NBR adopted inflation targeting in August 2005 (Ziarul Financiar, 8 August 2005; OeNB report on the NBR regime going public in August 2005), after 2005-01-01: no target; no estimate found"
+
+[bank.TRY]
+pi_star = 8.0
+measure = "CPI"
+target_source = "CBRT and Government end-2005 target of 8 percent, CBRT press release 2004-43, Monetary and Exchange Rate Policy for 2005, 20 December 2004"
+note = "the release's title and date were read from the CBRT press-release list, not its text; the 8 percent was read in IMF Country Report 05/412, p. 10, and IMF press release 05/104; implicit inflation targeting, formal from January 2006; no estimate found"
+
+[bank.CLP]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Banco Central de Chile, Informe de Politica Monetaria, January 2005 (Boletin Mensual 923): a range of 2% to 4%, centred on 3% a year"
+phi_pi = 1.43
+phi_y = 0.47
+smoothing = 0.32
+estimate_source = "Mohanty and Klau (2004), Monetary policy rules in emerging market economies, BIS WP 149, Table B, p. 11"
+note = "estimate reused from the 2000 file, not re-read; Moura and de Carvalho (2010) could not be read (the publisher and repository refused fetching)"
+
+[bank.BRL]
+pi_star = 4.5
+measure = "IPCA"
+target_source = "Conselho Monetario Nacional, Resolucao 3108, 24-25 June 2003: 4.5% for 2005, tolerance 2.5 points (Agencia Brasil, 25 June 2003); BCB, 10 anos de metas para a inflacao, 2011, p. 9: meta de 4,5% desde 2005"
+phi_pi = 0.29
+phi_y = 3.50
+smoothing = 0.72
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "the CMN target is taken; the Copom pursued an adjusted objective of 5.1% for 2005 (BCB Inflation Report, December 2004); estimate reused from the 2000 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.COP]
+pi_star = 5.0
+measure = "CPI"
+target_source = "Banco de la Republica, Junta Directiva, 5 November 2004: 2005 target between 4.5% and 5.5%, point target 5% for legal purposes"
+note = "the page read does not name the index; the bank's target is on consumer prices. No estimate: the 2000 file has none, and Moura and de Carvalho (2010) could not be read"
+
+[bank.MXN]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Banco de Mexico annual inflation target of 3.0 per cent with a variability interval of plus or minus 1 point, held since 2003 (CEFP, Camara de Diputados, Comentarios al Programa Monetario para 2004 and para 2005)"
+phi_pi = 1.10
+phi_y = 1.48
+smoothing = 0.50
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "no Banco de Mexico document was read for the target; estimate reused from the 2000 file, not re-read"
+
+[bank.PEN]
+pi_star = 2.5
+measure = "CPI"
+target_source = "BCRP, Informative Note on the Monetary Program, 6 January 2005: 2.5 percent, tolerance 1 percentage point, Lima CPI"
+phi_pi = 1.36
+phi_y = 1.07
+smoothing = 0.86
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "the 2.5% target dates from 2002; estimate reused from the 2000 file, not re-read"
+
+[bank.KRW]
+pi_star = 3.0
+measure = "core CPI"
+target_source = "Bank of Korea medium-term target of 2.5 to 3.5 per cent, raised from 2.5 per cent in early 2003 (Eichengreen, paper for the Bank of Korea symposium, August 2004, citing the BOK 2004 Monetary Policy Report; IMF PIN 06/111)"
+phi_pi = 1.53
+phi_y = 0.67
+smoothing = 0.57
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "no Bank of Korea document was read for the target; the core measure is from the 2000 file's source, the BOK moved to headline CPI only from 2007; estimate reused from the 2000 file, not re-read"
+
+[bank.THB]
+pi_star = 1.75
+measure = "core CPI"
+target_source = "Bank of Thailand, flexible inflation targeting since May 2000 (bot.or.th, About monetary policy); target range of 0 to 3.5 percent for quarterly average core inflation (IMF PIN 05/150, 7 September 2005)"
+phi_pi = 1.33
+phi_y = 0.88
+smoothing = 0.58
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "the 0 to 3.5 range was read in the IMF notice, not a BOT page (the BOT working paper stating it could not be fetched); estimate reused from the 2000 file, not re-read"
+
+[bank.PHP]
+pi_star = 4.5
+measure = "CPI"
+target_source = "DBCC target of 4 to 5 percent for 2005, kept in July 2004 (Philippine Star, 31 July 2004); IMF PIN 05/35, 7 March 2005, gives the BSP's 4-5 percent range for 2004"
+phi_pi = 0.71
+phi_y = 0.49
+smoothing = 0.28
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "the DBCC raised the 2005 target to 5 to 6 percent with the 2000-based CPI, reported 5 February 2005, after the start; the BSP site refuses automated fetching, so no BSP document was read; estimate reused from the 2000 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.IDR]
+pi_star = 6.0
+measure = "CPI"
+target_source = "Minister of Finance, Keputusan 399/KMK.011/2004, 6 September 2004: CPI inflation targets of 6.0% for 2005, 5.5% for 2006, 5.0% for 2007, deviation 1 percentage point"
+note = "set by the government under the Bank Indonesia Act; Bank Indonesia launched its full inflation-targeting framework in July 2005 (Bank Indonesia, Inflation Targeting in Indonesia, 2008); no estimate found"
+
+[bank.TWD]
+phi_pi = 1.35
+phi_y = 0.76
+smoothing = 0.83
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "reused from the 2000 file, not re-read; no numeric target"
+
+[bank.INR]
+phi_pi = 0.43
+phi_y = 0.43
+smoothing = 0.70
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "reused from the 2000 file, not re-read: WPI inflation and industrial production; no numeric target; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.ZAR]
+pi_star = 4.5
+measure = "CPIX"
+target_source = "SARB, Statement of the Monetary Policy Committee, 9 December 2004: the CPIX inflation target range of between 3 and 6 per cent"
+phi_pi = 4.00
+phi_y = 2.00
+smoothing = 0.98
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "estimate reused from the 2000 file, not re-read; outside P35's range (smoothing at or above 0.95): Taylor (1993)"
+
+[bank.GTQ]
+pi_star = 5.0
+measure = "CPI"
+target_source = "Banco de Guatemala, Junta Monetaria resolution JM-160-2004, 29 December 2004, in force from 1 January 2005: a target range of 4% to 6% for December 2005"
+note = "the summary read does not name the index; the Junta described the move to full explicit inflation targeting as still under way; no estimate found"
