@@ -433,10 +433,11 @@ fn write_bundle(dir: &Path, source: &Source, argv: &[String], v: &Violation) -> 
         env!("CARGO_PKG_VERSION"),
         ceteris_run::engine_id()
     );
+    // The halt is the record: a pack whose manifest cannot be read gives `unknown`, as the app's
+    // bundle does, and the bundle is still written.
     if let Source::Pack(pack) = source {
-        let manifest = pack.join("manifest.json");
-        let (hash, _) =
-            fetch::digest(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        let hash = fetch::digest(&pack.join("manifest.json"))
+            .map_or_else(|_| "unknown".into(), |(h, _)| h);
         text.push_str(&format!("pack-hash={hash}\n"));
     }
     for a in argv {
@@ -2944,6 +2945,17 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pack_without_a_readable_manifest_still_gets_its_bundle() {
+        let pack = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let halt = Violation::new(3, "injected", "--inject-halt".into());
+        let source = Source::Pack(pack.path().to_owned());
+        write_bundle(out.path(), &source, &["run".into()], &halt).unwrap();
+        let text = std::fs::read_to_string(out.path().join(BUNDLE_FILE)).unwrap();
+        assert!(text.contains("pack-hash=unknown\n") && text.contains("halt-tick=3\n"));
+    }
 
     #[test]
     fn a_panic_is_a_halt_of_kind_panic_at_the_tick_the_run_last_started() {
