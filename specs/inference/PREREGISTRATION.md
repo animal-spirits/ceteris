@@ -68,7 +68,8 @@ Reported, not pass rules:
 ## 4. Out-of-sample scorecard (spec 15.4, ADR 0052)
 
 Scored on S at every phase gate from P9, and on Z once per gate. Rolling origins 2005 and 2010
-(Branch D), replay off and on (ADR 0241), runs on the observed current-account path labelled
+(Branch D), and 2019 and 2022 for Z, built under the sealed-gate flag (RFC 0533, set 2026-12-19
+before any Z score), replay off and on (ADR 0241), runs on the observed current-account path labelled
 conditional.
 
 | Target | Metric | Benchmarks | Pass rule (S) |
