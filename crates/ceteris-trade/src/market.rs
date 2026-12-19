@@ -478,7 +478,7 @@ impl<T: Real> Markets<T> {
                 idle[i] = true;
                 zero
             };
-            let e = rate.get(i / ng).copied().unwrap_or(1.0);
+            let e = if rate.is_empty() { 1.0 } else { rate[i / ng] };
             let v = self.price[i] * T::cst(0.5 * e) * (q + d);
             num[g] += v * *l;
             den[g] += v;
@@ -492,7 +492,16 @@ impl<T: Real> Markets<T> {
                 }
             })
             .collect();
-        let lbar = num.iter().copied().sum::<T>() / den.iter().copied().sum::<T>();
+        // As lbar_g: a pool with no valued volume, only stocks, has no information (ADR 0564).
+        let (sum_num, sum_den) = (
+            num.iter().copied().sum::<T>(),
+            den.iter().copied().sum::<T>(),
+        );
+        let lbar = if sum_den.value() > 0.0 {
+            sum_num / sum_den
+        } else {
+            zero
+        };
         for (i, &l) in l.iter().enumerate() {
             let g = i % ng;
             if !self.active[i] || floor[g] <= 0.0 || idle[i] {

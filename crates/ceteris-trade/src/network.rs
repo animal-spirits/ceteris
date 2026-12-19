@@ -284,16 +284,33 @@ impl Wedges {
         n
     }
 
+    /// The NTB factor of a country pair and tariff group: 1 when the table is empty, and an
+    /// index outside a non-empty table panics, as `rate` does (#1449).
     pub fn ntb_factor(&self, importer: usize, exporter: usize, group: usize) -> f32 {
+        if self.ntb.is_empty() {
+            return 1.0;
+        }
         let n = self.n_countries();
-        self.ntb
-            .get((importer * n + exporter) * 2 + group)
-            .copied()
-            .unwrap_or(1.0)
+        self.ntb[(importer * n + exporter) * 2 + group]
     }
 
     pub fn rate(&self, importer: usize, exporter: usize, group: usize) -> f32 {
         let n = self.n_countries();
         self.tariff[(importer * n + exporter) * 2 + group]
+    }
+}
+
+#[cfg(test)]
+mod wedge_tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_ntb_table_is_one_and_a_missing_cell_of_a_full_one_panics() {
+        let mut w = Wedges::none(2);
+        assert_eq!(w.ntb_factor(1, 0, 1), 1.0);
+        w.ntb = vec![1.5; w.tariff.len()];
+        assert_eq!(w.ntb_factor(1, 0, 1), 1.5);
+        let out = std::panic::catch_unwind(|| w.ntb_factor(2, 0, 0));
+        assert!(out.is_err());
     }
 }
