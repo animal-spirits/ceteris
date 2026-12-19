@@ -118,6 +118,11 @@ impl Graph {
     /// their order, as Python's stable sort of the tuples does (so not `total_cmp`, which puts
     /// -0.0 before 0.0). A NaN has no place in that order and fails loudly.
     pub fn sort_edges(&mut self) {
+        // A single edge is never compared, so the check does not rest on the sort.
+        assert!(
+            (self.edges.iter()).all(|e| !e.length_km.is_nan() && !e.tri_m.is_nan()),
+            "edge length or ruggedness is NaN"
+        );
         let float = |x: f64, y: f64| x.partial_cmp(&y).expect("edge length or ruggedness is NaN");
         self.edges.sort_by(|x, y| {
             (x.a, x.b, x.mode)
@@ -982,8 +987,11 @@ mod graph {
         let everyone: Vec<usize> = (0..m).collect();
         let mut links_air = BTreeSet::new();
         for a in 0..m {
+            // With few airports the nearest include `a` itself, at infinite distance: no link.
             for b in closest(a, &everyone, AIR_NEAREST) {
-                links_air.insert((a.min(b), a.max(b)));
+                if b != a {
+                    links_air.insert((a.min(b), a.max(b)));
+                }
             }
             let own = rows[air[a].0].3.as_str();
             for (_, other) in by_continent.iter().filter(|(c, _)| **c != own) {
@@ -1027,6 +1035,14 @@ mod graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[should_panic(expected = "is NaN")]
+    fn a_single_edge_with_a_nan_ruggedness_fails_the_sort() {
+        let mut g = Graph::default();
+        g.edge(0, 1, Mode::Road, 1.0, f64::NAN, 0);
+        g.sort_edges();
+    }
 
     #[test]
     #[should_panic(expected = "is NaN")]
