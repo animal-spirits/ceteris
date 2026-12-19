@@ -832,4 +832,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0846 | [Z's origins are 2019 and 2022, each reading what was released by 1 January of its year under the sealed-gate flag, so every Z year is reached once per horizon band](../rfcs/0533-sealed-window-origins.md) | 15.4 |
 | 0847 | [At the 2019 and 2022 origins Crimea and Sevastopol are in Russia, which administered them, with Ukraine's claim a disputed area, and Donetsk and Luhansk oblasts are whole in Ukraine (#1573)](../rfcs/0534-country-codes-at-the-2019-and-2022-origins.md) | 5.2 |
 | 0848 | [South Sudan, Curacao and Sint Maarten carry Natural Earth's codes SDS, CUW and SXM and list the currencies their territories used from 2000; the readers fold them into SDN and ANT only where the pack has no such country (#1573)](../rfcs/0534-country-codes-at-the-2019-and-2022-origins.md) | 5.2 |
+| 0849 | [The S scorecard scores the pre-registered rolling origins, 2005 and 2010, from packs built by the code of the 2000 calibration pack; 2000 is not scored as a forecast and 2015 is not a P9 origin (#1250)](../rfcs/0535-scored-rolling-origins.md) | 15.4 |
 <!-- rows:end -->
