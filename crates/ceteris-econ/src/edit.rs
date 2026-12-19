@@ -284,7 +284,8 @@ fn set_param_in(
                 "drift_half_life" => &mut p.drift_half_life,
                 _ => return Err(unknown()),
             };
-            *slot = combine(op, *slot, v);
+            *slot = in_domain(name, combine(op, *slot, v))
+                .ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
         }
         ("trade", name) if name.starts_with("border_nu.") => {
             let [g] = indices::<1>(name, "border_nu")?;
@@ -310,11 +311,31 @@ fn set_param_in(
                 "gain_share" => &mut t.gain_share,
                 _ => return Err(unknown()),
             };
-            *slot = combine(op, *slot, v);
+            *slot = in_domain(name, combine(op, *slot, v))
+                .ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
         }
         _ => return Err(unknown()),
     }
     Ok(())
+}
+
+/// `v` where the rule that reads the parameter `name` is defined at it (#1449): NaN never; an
+/// elasticity positive, and `sigma_demand` not 1, where the category price index divides by
+/// 1 - sigma; a speed or gain non-negative and finite; the rigidity `delta_w` in [0, 1]; the
+/// gain share in (0, 1], which divides the block limits; the write-off threshold and the drift
+/// half-life non-negative and positive, each infinite to turn its rule off.
+fn in_domain(name: &str, v: f64) -> Option<f64> {
+    let ok = match name {
+        "sigma_demand" => v.is_finite() && v > 0.0 && v != 1.0,
+        "sigma_fl" => v.is_finite() && v > 0.0,
+        "kappa_w" | "eta" | "kappa1" | "kappa2" => v.is_finite() && v >= 0.0,
+        "delta_w" => (0.0..=1.0).contains(&v),
+        "gain_share" => v > 0.0 && v <= 1.0,
+        "write_off_months" => v >= 0.0,
+        "drift_half_life" => v > 0.0,
+        _ => false,
+    };
+    ok.then_some(v)
 }
 
 /// `econ.consume.<a1|lambda|g|wstar>`, P37 of the consumption rule (RFC 0480); refused unless
@@ -1285,6 +1306,45 @@ mod tests {
             tariff_inputs(world().inputs(), &log),
             Err(EditError::MulNotSupported(_))
         ));
+    }
+
+    #[test]
+    fn a_parameter_edit_outside_its_rule_s_domain_is_refused() {
+        let param = |target: &str, v: f64| edit(0, EditSource::User, EditKind::Param, target, v);
+        let bad = [
+            (
+                "econ.sigma_demand",
+                vec![f64::NAN, -0.5, 0.0, 1.0, f64::INFINITY],
+            ),
+            ("econ.sigma_fl", vec![f64::NAN, -0.5, 0.0, f64::INFINITY]),
+            ("econ.kappa_w", vec![f64::NAN, -0.1, f64::INFINITY]),
+            ("econ.delta_w", vec![f64::NAN, -0.1, 1.5]),
+            ("econ.eta", vec![f64::NAN, -0.1, f64::INFINITY]),
+            ("econ.write_off_months", vec![f64::NAN, -1.0]),
+            ("econ.drift_half_life", vec![f64::NAN, -1.0, 0.0]),
+            ("trade.kappa1", vec![f64::NAN, -0.01, f64::INFINITY]),
+            ("trade.kappa2", vec![f64::NAN, -0.01, f64::INFINITY]),
+            ("trade.gain_share", vec![f64::NAN, 0.0, -0.5, 1.5]),
+        ];
+        for (target, values) in bad {
+            for v in values {
+                let r = apply_edit(&mut world(), &param(target, v));
+                assert_eq!(
+                    r,
+                    Err(EditError::OutOfRange(target.into())),
+                    "{target} = {v}"
+                );
+            }
+        }
+        let good = [
+            ("econ.sigma_demand", 0.7),
+            ("econ.delta_w", 1.0),
+            ("econ.write_off_months", f64::INFINITY),
+            ("trade.gain_share", 1.0),
+        ];
+        for (target, v) in good {
+            apply_edit(&mut world(), &param(target, v)).unwrap();
+        }
     }
 
     #[test]
