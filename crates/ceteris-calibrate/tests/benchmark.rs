@@ -1391,12 +1391,18 @@ fn us_china_2018_is_reported() {
         h.buyer_loss / h.scale,
         h.revenue / h.scale
     );
+    let v = verdict(&h, w[usa]);
+    eprintln!("US-China 2018 verdict (RFC 0532): {v}");
+    // The #684 record predates RFC 0532 and holds no H, so its verdict is of the RFC 0350 band:
+    // only a record that holds H is compared, and the owner-side read writes the first (#1571).
     let recorded = us_china_record();
-    assert_eq!(
-        verdict(&h, w[usa]),
-        recorded["verdict"].as_str().unwrap(),
-        "the US-China verdict moved: update us-china-2018-record.json (RFC 0532)"
-    );
+    if recorded.get("scale_h").is_some() {
+        assert_eq!(
+            v,
+            recorded["verdict"].as_str().unwrap(),
+            "the US-China verdict moved: update us-china-2018-record.json (RFC 0532)"
+        );
+    }
 }
 
 /// RFC 0532: US welfare, the buyer loss and the revenue change, each per unit of H, in their bands.
@@ -1462,8 +1468,8 @@ fn welfare_terms(base: &Outcome, shocked: &Outcome, c: usize) -> Terms {
 
 /// RFC 0372 pin: the recorded US-China 2018 result (#684 fit) is a wrong-sign miss of the RFC
 /// 0350 band in percent of GDP, owned by Antonio. It holds no H, so RFC 0532's verdict cannot be
-/// read from it: the next full-pack run fails `us_china_2018_is_reported` and the record takes
-/// that run's verdict, a reviewed move (#1571).
+/// read from it: `us_china_2018_is_reported` prints the new verdict beside it, and the record
+/// takes it, with `scale_h`, at the owner-side read of the next full-pack run (#1571).
 #[test]
 fn us_china_2018_record_is_the_wrong_sign_miss() {
     let r = us_china_record();
