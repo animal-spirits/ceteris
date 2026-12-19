@@ -1,0 +1,405 @@
+//! Policy systems: monetary, fiscal, investment and energy policy, and what they observe.
+
+use super::*;
+
+/// Each country's consumer price level: the consumption-weighted mean of its provinces' buyer
+/// price indices, over the cells with a finite price. The level monetary policy reads (system
+/// 230) and the P5a gate scores (ADR 0620).
+pub fn price_levels(w: &EconWorld) -> Vec<f64> {
+    let nc = w.inputs.n_countries();
+    let ng = w.inputs.n_goods();
+    let (mut num, mut den) = (vec![0.0; nc], vec![0.0; nc]);
+    for (c, (&a, &p)) in w
+        .layout
+        .index_weights
+        .iter()
+        .zip(&w.price_index)
+        .enumerate()
+    {
+        if p.is_finite() {
+            let country = w.inputs.country_of(c / ng);
+            num[country] += a * p;
+            den[country] += a;
+        }
+    }
+    num.iter().zip(&den).map(|(n, d)| n / d).collect()
+}
+
+/// Each country's real value added at this tick's employment and its potential, value added
+/// at every enterprise's natural-rate employment L0 (ADR 0686), both under this tick's
+/// productivity and capital. At L = L0 the production function gives A VA0 exactly.
+pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
+    let inp = &*w.inputs;
+    let nc = inp.n_countries();
+    let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let (mut output, mut potential) = (vec![0.0; nc], vec![0.0; nc]);
+    for (e, &l) in w.employment.iter().enumerate() {
+        let c = inp.country_of(inp.enterprises.province[e] as usize);
+        let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+        let va0 = inp.enterprises.va0[e];
+        output[c] += value_added(a, va0, l0, inp.ent_s_l(e), r, l);
+        potential[c] += a * va0;
+    }
+    (output, potential)
+}
+
+/// System 230 (`specs/money/SPEC.md`, P5 B1): monthly policy rate of each country's bank from
+/// its price level and output gap. Reads the world, changes only the policy state and, with the
+/// regime hazards on, appends each regime switch to the event log in country order (RFC 0509).
+/// A no-op when monetary policy is off.
+pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
+    let Some(policy) = &w.monetary else {
+        return;
+    };
+    let nc = policy.banks.len();
+    let level = price_levels(w);
+    let (output, potential) = output_and_potential(w);
+    let reserves: Vec<f64> = (0..nc)
+        .map(|c| {
+            w.currencies
+                .as_ref()
+                .map_or(0.0, |cur| cur.reserves(&w.ledger, c))
+        })
+        .collect();
+    if let Some(policy) = &mut w.monetary {
+        policy.step(&level, &output, &potential);
+        if policy.hazards.is_some() {
+            let u: Vec<f64> = (0..nc)
+                .map(|c| {
+                    ctx.stream(crate::regime_hazard::KIND, EntityId(c as u32))
+                        .uniform()
+                })
+                .collect();
+            for (c, class) in policy.switch_regimes(&u, &reserves) {
+                w.events.push(Event {
+                    tick: ctx.tick,
+                    system: ctx.system,
+                    kind: crate::events::REGIME_SWITCH,
+                    subject: EntityId(c as u32),
+                    value: class.index() as f64,
+                });
+            }
+        }
+    }
+}
+
+/// System 232 (`specs/money/SPEC.md`, P5 C1; ADRs 0359 to 0363): monthly collection and
+/// spending through each country's government account. The income and payroll base is the pops'
+/// wage income (their province's wage bill by effective labour, as the E-step splits it), the
+/// VAT base their spending; corporate tax was collected from the profit pool at E4
+/// ([`distribute`]). Each of these taxes is taken from the pops of its base by
+/// [`largest_remainder`] over their minor-unit amounts; any other instrument from pops by
+/// population (#546). Spending is paid to pops by population and interest by dividend share
+/// ([`split`], as the E4 payouts). The deficit leaves the account negative. A country without
+/// pops has no base and no budget. A no-op when the fiscal system is off.
+pub fn fiscal(w: &mut EconWorld) {
+    use crate::fiscal::{CORPORATE, N_REVENUE, PAYROLL, PERSONAL_INCOME, VAT};
+    let Some(government) = &mut w.fiscal else {
+        return;
+    };
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let (ng, n_pops) = (inp.n_goods(), inp.n_pops());
+    let mut province_bill = vec![0.0; inp.n_provinces()];
+    for (e, &p) in inp.enterprises.province.iter().enumerate() {
+        province_bill[p as usize] += w.wage[p as usize] * w.employment[e];
+    }
+    let effective: Vec<f64> = (0..n_pops)
+        .map(|k| w.params.edu_eff[usize::from(inp.pops.edu[k])] * w.employed[k])
+        .collect();
+    let mut province_effective = vec![0.0; inp.n_provinces()];
+    for (k, &x) in effective.iter().enumerate() {
+        province_effective[inp.pops.province[k] as usize] += x;
+    }
+    let wage_income: Vec<i64> = (0..n_pops)
+        .map(|k| {
+            let i = inp.pops.province[k] as usize;
+            if province_effective[i] > 0.0 {
+                to_minor(province_bill[i] * effective[k] / province_effective[i])
+            } else {
+                0
+            }
+        })
+        .collect();
+    let spending: Vec<i64> = w
+        .scratch
+        .pop_spend
+        .chunks(ng)
+        .map(|x| to_minor(x.iter().sum::<f64>()))
+        .collect();
+    let base = |amounts: &[i64], pops: &[u32]| -> i128 {
+        pops.iter().map(|&k| i128::from(amounts[k as usize])).sum()
+    };
+    let bases: Vec<[Option<i128>; N_REVENUE]> = lay
+        .country_pops
+        .iter()
+        .map(|pops| {
+            if pops.is_empty() {
+                return [Some(0); N_REVENUE];
+            }
+            let mut b = [None; N_REVENUE];
+            b[PERSONAL_INCOME] = Some(base(&wage_income, pops));
+            b[PAYROLL] = b[PERSONAL_INCOME];
+            b[VAT] = Some(base(&spending, pops));
+            b
+        })
+        .collect();
+    let debt: Vec<i128> = (lay.accounts.government.iter())
+        .map(|&a| -w.ledger.money_wide(a))
+        .collect();
+    let budgets = government.step(&bases, &debt);
+
+    let acc = &lay.accounts;
+    let (mut weights, mut parts) = (Vec::new(), Vec::new());
+    for (c, (b, pops)) in budgets.iter().zip(&lay.country_pops).enumerate() {
+        let gov = acc.government[c];
+        for (tax, amounts) in [
+            (b.revenue[PERSONAL_INCOME], &wage_income),
+            (b.revenue[PAYROLL], &wage_income),
+            (b.revenue[VAT], &spending),
+        ] {
+            weights.clear();
+            weights.extend(pops.iter().map(|&k| amounts[k as usize]));
+            largest_remainder(tax, &weights, &mut parts);
+            for (&k, &part) in pops.iter().zip(&parts) {
+                pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
+            }
+        }
+        let other: i128 = (0..N_REVENUE)
+            .filter(|&r| ![PERSONAL_INCOME, PAYROLL, VAT, CORPORATE].contains(&r))
+            .map(|r| b.revenue[r])
+            .sum();
+        let population = pops.iter().map(|&k| inp.pops.population[k as usize]);
+        let wealth = pops.iter().map(|&k| {
+            let k = k as usize;
+            if inp.pops.dividend.is_empty() {
+                inp.pops.population[k]
+            } else {
+                inp.pops.dividend[k]
+            }
+        });
+        split(other, population.clone(), &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
+        }
+        split(b.spending, population, &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
+        }
+        split(b.interest, wealth, &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            pay(&mut w.ledger, GOV_INTEREST, gov, acc.pop[k as usize], part);
+        }
+    }
+}
+
+/// Pays the one-off transfers due ([`crate::fiscal::Government::one_off`], RFC 0481) from each
+/// government account to its pops, split by population as the fiscal transfers are, and returns
+/// each pop's part, which expected income leaves out (ADR 0711); `None` when none is due.
+pub(super) fn pay_one_offs<T: Real>(w: &mut EconWorld<T>) -> Option<Vec<i64>> {
+    let g = w.fiscal.as_mut()?;
+    if g.one_off.iter().all(|&x| x == 0) {
+        return None;
+    }
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let acc = &lay.accounts;
+    let (mut got, mut parts) = (vec![0; inp.n_pops()], Vec::new());
+    for (c, pops) in lay.country_pops.iter().enumerate() {
+        let total = std::mem::take(&mut g.one_off[c]);
+        let population = pops.iter().map(|&k| inp.pops.population[k as usize]);
+        split(total, population, &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            pay(
+                &mut w.ledger,
+                ONE_OFF,
+                acc.government[c],
+                acc.pop[k as usize],
+                part,
+            );
+            got[k as usize] = part;
+        }
+    }
+    Some(got)
+}
+
+/// System 234 (P5 D1, ADR 0204, #534): each enterprise places its order and its pipeline
+/// draws the goods it needs this tick from the enterprise's stocks, bought with its input
+/// orders at E3 ([`demand`]); the work moves on by the covered share ([`crate::investment::fill`]) and
+/// the goods drawn are destroyed as capital put in place. With the 7.4 order rule on, the rule
+/// then adds the tick ([`investment_observation`]) to the quarter's sums (RFC 0477); system 243
+/// ([`investment_order`]) refreshes the orders at the quarter's end. A no-op when capital is off.
+pub fn investment(w: &mut EconWorld) {
+    let Some(c) = &w.capital else {
+        return;
+    };
+    let obs = c.rule.is_some().then(|| investment_observation(w));
+    let c = w.capital.as_mut().expect("checked");
+    let ng = w.inputs.n_goods();
+    let (ledger, acc) = (std::cell::RefCell::new(&mut w.ledger), &w.layout.accounts);
+    let work = c.invest(
+        ng,
+        |e, g| ledger.borrow().goods(acc.enterprise[e], g),
+        |e, g, q| ledger.borrow_mut().destroy(acc.enterprise[e], g, q),
+    );
+    if let Some(obs) = obs {
+        let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
+        let rule = c.rule.as_mut().expect("checked");
+        rule.step(&obs, &work, &capital);
+    }
+}
+
+/// System 243 (`specs/money/SPEC.md`, RFC 0510): at a calendar quarter's end, after system 234,
+/// the 7.4 order rule writes the next quarter's per-tick orders from the quarter's sums and each
+/// country's area expected inflation over a year ([`OrderRule::refresh`], RFC 0477). A no-op
+/// when the rule is off.
+///
+/// [`OrderRule::refresh`]: crate::investment_rule::OrderRule::refresh
+pub fn investment_order(w: &mut EconWorld) {
+    if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
+        return;
+    }
+    let inp = &*w.inputs;
+    let mut inflation = vec![0.0; inp.n_countries()];
+    for i in 0..inp.n_provinces() {
+        inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
+    }
+    let c = w.capital.as_mut().expect("checked");
+    let rule = c.rule.as_mut().expect("checked");
+    rule.refresh(&inflation, &mut c.order);
+}
+
+/// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
+/// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
+/// its mix (goods without a finite price left out), each country's real value added
+/// ([`output_and_potential`]), its cost of capital at its policy rate and corporate tax rate
+/// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
+pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
+    let inp = &*w.inputs;
+    let (nc, ng) = (inp.n_countries(), inp.n_goods());
+    let c = w.capital.as_ref().expect("capital on");
+    let unit_price = c
+        .mix
+        .iter()
+        .enumerate()
+        .map(|(j, mix)| {
+            let i = inp.enterprises.province[j / c.classes] as usize;
+            let price = &w.price_index[i * ng..(i + 1) * ng];
+            mix.iter()
+                .zip(price)
+                .filter(|(_, p)| p.is_finite())
+                .map(|(m, p)| m * p)
+                .sum()
+        })
+        .collect();
+    let cost = (0..nc)
+        .map(|k| {
+            let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
+            let tau = w.fiscal.as_ref().map_or(0.0, |g| {
+                g.fiscal[k].instruments[crate::fiscal::CORPORATE].rate
+            });
+            crate::investment_rule::cost_of_capital(i, tau)
+        })
+        .collect();
+    crate::investment_rule::Observation {
+        profit: w.profit.clone(),
+        unit_price,
+        output: output_and_potential(w).0,
+        cost,
+    }
+}
+
+/// System 233 (`specs/money/SPEC.md`, P5 C3; ADRs 0278, 0640 to 0642): the energy wedges held at
+/// their t0 rates, on one destination basis. Every buyer in a country, household or enterprise,
+/// chose at the buyer price, market price plus the wedge ([`demand`], [`labour`]), and pays the
+/// wedge on the units it bought this tick: of a local good the units an enterprise drew at E2
+/// ([`produce`]) and the units each buyer took at clearing ([`clear`]), of a traded good the
+/// delivered units of its order, home and pipeline ([`dispatch`]). So an import pays it and an
+/// export does not. For each country and energy good the amount is the wedge times those units,
+/// summed in province then buyer order and rounded half to even once, and [`split`] shares it over
+/// the buyers by their units, the parts adding up to it exactly; an excise is paid to the country's
+/// government account under TAX, a subsidy from it under GOV_TRANSFER (ADR 0360). A pop's part
+/// settles its purchases, so it moves the consumption rule's carried balance `A`, not its next
+/// receipts (RFC 0480). A no-op when the energy policy is off.
+pub fn energy_policy(w: &mut EconWorld) {
+    let Some(policy) = &w.energy else {
+        return;
+    };
+    let (inp, lay, sc) = (&*w.inputs, &*w.layout, &w.scratch);
+    let (nt, acc) = (inp.goods.traded, &lay.accounts);
+    let (mut buyers, mut parts) = (Vec::new(), Vec::new());
+    for (c, wedges) in policy.countries.iter().enumerate() {
+        let gov = acc.government[c];
+        for (&g, &wedge) in policy.goods.iter().zip(&wedges.wedge) {
+            if wedge == 0 {
+                continue;
+            }
+            buyers.clear();
+            for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c) {
+                if g < nt {
+                    let p = &sc.payments[g];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        p.order_ends[i - 1] as usize
+                    };
+                    for o in &p.orders[lo..p.order_ends[i] as usize] {
+                        buyers.push((o.account, o.home + o.slots.iter().sum::<f64>()));
+                    }
+                } else {
+                    let (d, ends) = (&sc.energy_drawn, &sc.energy_drawn_ends);
+                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                    for &(account, k, units) in &d[lo..ends[i] as usize] {
+                        if k == g {
+                            buyers.push((account, units));
+                        }
+                    }
+                    let l = &sc.local[g - nt];
+                    let lo = if i == 0 {
+                        0
+                    } else {
+                        l.bought_ends[i - 1] as usize
+                    };
+                    buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
+                }
+            }
+            let units: f64 = buyers.iter().map(|b| b.1).sum();
+            if units <= 0.0 {
+                continue;
+            }
+            let amount = wedge_amount(wedge, units);
+            split(amount, buyers.iter().map(|b| b.1), &mut parts);
+            for (&(account, _), &part) in buyers.iter().zip(&parts) {
+                let paid = if wedge > 0 {
+                    pay(&mut w.ledger, TAX, account, gov, part);
+                    -part
+                } else {
+                    pay(&mut w.ledger, GOV_TRANSFER, gov, account, part);
+                    part
+                };
+                // the wedge settles a pop's purchases at the buyer price, so the consumption
+                // rule's carried balance moves with it rather than next month's receipts
+                if let Some(c) = &mut w.consumption
+                    && let Some(k) = pop_of(acc, account)
+                {
+                    c.after[k] += paid;
+                }
+            }
+        }
+    }
+}
+
+/// The pop whose account is `a`, if any.
+fn pop_of(acc: &Accounts, a: AccountId) -> Option<usize> {
+    let k = a.0.checked_sub(acc.pop.first()?.0)? as usize;
+    (acc.pop.get(k) == Some(&a)).then_some(k)
+}
+
+/// `|wedge| units` in minor units, the product rounded half to even (IEEE 754
+/// roundTiesToEven); `wedge` is minor units per physical unit.
+pub(crate) fn wedge_amount(wedge: i128, units: f64) -> i128 {
+    let amount = (wedge.unsigned_abs() as f64 * units).round_ties_even();
+    assert!(
+        amount < i128::MAX as f64,
+        "energy wedge amount {amount} does not fit the ledger"
+    );
+    amount as i128
+}

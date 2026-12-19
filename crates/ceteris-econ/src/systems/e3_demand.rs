@@ -1,0 +1,172 @@
+//! E3 demand: buyer prices and the spending of pops and enterprises.
+
+use super::*;
+
+/// The buyer price of every province and good: the price index plus, on each energy good, the
+/// wedge of the province's country (system 233, ADRs 0278, 0640); `None` while the energy
+/// policy is off, when the buyer price is the price index.
+pub(crate) fn buyer_index<T: Real>(w: &EconWorld<T>) -> Option<Vec<T>> {
+    let p = w.energy.as_ref()?;
+    let (inp, ng) = (&*w.inputs, w.inputs.n_goods());
+    let mut v = w.price_index.clone();
+    for i in 0..inp.n_provinces() {
+        let wedges = &p.countries[inp.country_of(i)];
+        for (&g, &wedge) in p.goods.iter().zip(&wedges.wedge) {
+            v[i * ng + g] += T::cst(to_numeraire_wide(wedge));
+        }
+    }
+    Some(v)
+}
+
+/// E3: refreshes the buyer prices at the current prices, then posts demand on top of the
+/// local goods drawn at E2, which count as demand at their province markets. Households
+/// spend their whole money balance with PIGL across categories and CES within them
+/// (`Layout::pop_demand`, ADR 0021) at the buyer price q_d of traded goods (ADR 0200) and the
+/// posted price of local goods. Enterprises order up to an inventory
+/// position (stock plus goods on order) of `(1 + COVER + L) coef_k Y_plan,k` of each input k:
+/// orders `(target - stock_k - on_order_k)`, at least zero, where L is the expected months in
+/// transit of the input to the province (0 for local goods), so where L = 0 this is a fixed
+/// two-month rule. Y_plan,k is VA(L_notional) / a_VA, the output E1's employment without the
+/// input cap would give, for a traded input whose cap cut the enterprise's labour at E1
+/// (`Scratch::short`), and VA(L) / a_VA at this tick's employment for every other input
+/// (effective demand, Benassy 1975; owner decision 2026-10-30T22:43Z, ADR 0266). Owner
+/// decisions, 2026-10-24: planning on realized output Y, which a short input caps, let one
+/// shortage cut the next order and the next output; a fixed target that counts goods on order
+/// cannot hold a month in transit. Traded orders are spending, units times q_d, so the units
+/// ordered are the units that arrive; local orders are units at the province market. With
+/// capital on, each enterprise's target adds its pipeline's goods need n_k at full progress
+/// ([`crate::investment::Capital::need`]): `(1 + COVER + L)(coef_k Y_plan,k + n_k)`, which system 234
+/// draws from the stock; pops then keep their fixed investment share unspent (`Layout::pop_demand_at`).
+pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
+    let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+    let one_off = pay_one_offs(w);
+    w.refresh_price_index();
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let acc = &lay.accounts;
+    let n_pops = inp.n_pops();
+    let zero = T::cst(0.0);
+    let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
+    // with capital on, enterprises buy the investment goods (system 234), not pops
+    let firms_invest = w.capital.is_some();
+    // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
+    let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
+        let b = (0..n_pops)
+            .map(|k| {
+                let o = one_off.as_ref().map_or(0, |o| o[k]);
+                let spend = c.step(k, w.ledger.money(acc.pop[k]), o);
+                lay.spend_in_full(inp, k, spend, firms_invest)
+            })
+            .collect();
+        c.started = true;
+        b
+    });
+    // households choose at the buyer price, market price plus the energy wedge (system 233)
+    let buyer_index = buyer_index(w);
+    let sc = &mut w.scratch;
+    let (ledger, params, index) = (&w.ledger, &w.params, &w.price_index);
+    let (balance_t, goods_t) = (w.balance_t.as_ref(), w.goods_t.as_ref());
+    let money_of = |a| BalanceTangents::held(balance_t, a, to_numeraire(ledger.money(a)));
+    let row = |i: usize| &index[i * ng..(i + 1) * ng];
+    let buyer = buyer_index.as_deref().unwrap_or(index);
+    let buyer_row = |i: usize| &buyer[i * ng..(i + 1) * ng];
+    // the price-only part of PIGL once per province, for all its pops
+    let at: Vec<PiglAt<T>> = (0..inp.n_provinces())
+        .into_par_iter()
+        .map(|i| lay.pigl_at(inp, params, i, buyer_row(i)))
+        .collect();
+    sc.pop_demand
+        .par_chunks_mut(ng)
+        .zip(sc.pop_spend.par_chunks_mut(ng))
+        .enumerate()
+        .for_each(|(k, (x, spend))| {
+            let i = inp.pops.province[k] as usize;
+            let prices = row(i);
+            lay.pop_demand_at(
+                inp,
+                k,
+                &at[i],
+                buyer_row(i),
+                match &budget {
+                    Some(b) => T::cst(b[k]),
+                    None => money_of(acc.pop[k]),
+                },
+                firms_invest,
+                x,
+            );
+            for g in 0..ng {
+                spend[g] = if g < nt && x[g].value() > 0.0 {
+                    x[g] * prices[g]
+                } else {
+                    zero
+                };
+            }
+        });
+    let (pipeline, lead) = (&w.pipeline, &sc.lead);
+    let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
+    let employment = &w.employment;
+    let capital = w.capital.as_ref();
+    sc.ent_order
+        .par_chunks_mut(ng)
+        .zip(sc.ent_spend.par_chunks_mut(ng))
+        .enumerate()
+        .for_each(|(e, (orders, spend))| {
+            let ent = &inp.enterprises;
+            let i = ent.province[e] as usize;
+            let (prices, s_l, (a, l0)) = (row(i), inp.ent_s_l(e), tech(inp, drift, kfac, e));
+            let (a, va0, l0, s_l) = (T::cst(a), T::cst(ent.va0[e]), T::cst(l0), T::cst(s_l));
+            let output = |l: T| value_added(a, va0, l0, s_l, r, l) / lay.a_va[e];
+            let capacity = output(employment[e]);
+            let free = if short[e] != 0 {
+                output(notional[e])
+            } else {
+                capacity
+            };
+            let mut need = Vec::new();
+            if let Some(c) = capital {
+                need.resize(ng, 0.0);
+                c.need(e, &mut need);
+            }
+            for k in 0..ng {
+                let a = lay.coef[e][k];
+                let n = need.get(k).copied().unwrap_or(0.0);
+                let order = if a > 0.0 || n > 0.0 {
+                    let account = acc.enterprise[e];
+                    let held = GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
+                    let on_order = pipeline.on_order(n_pops + e, k);
+                    let target = T::cst(1.0 + COVER) + lead[i * ng + k];
+                    let plan = if short[e] & 1 << k != 0 {
+                        free
+                    } else {
+                        capacity
+                    };
+                    let wanted = if n > 0.0 {
+                        target * (plan * a + T::cst(n))
+                    } else {
+                        target * a * plan
+                    };
+                    (wanted - held - on_order).max(zero)
+                } else {
+                    zero
+                };
+                orders[k] = order;
+                spend[k] = if k < nt && order.value() > 0.0 && prices[k].is_finite() {
+                    order * prices[k]
+                } else {
+                    zero
+                };
+            }
+        });
+    // local goods: demand at the province market, in pop then enterprise order
+    w.markets.demand.copy_from_slice(&sc.drawn);
+    for i in 0..inp.n_provinces() {
+        for g in nt..ng {
+            let cell = i * ng + g;
+            for k in lay.pops(i) {
+                w.markets.demand[cell] += sc.pop_demand[k * ng + g];
+            }
+            for e in lay.enterprises(i) {
+                w.markets.demand[cell] += sc.ent_order[e * ng + g];
+            }
+        }
+    }
+}

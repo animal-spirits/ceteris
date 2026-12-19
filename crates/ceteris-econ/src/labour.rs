@@ -80,14 +80,15 @@ pub fn clearing_wage_at<T: Real>(w_guess: f64, l_supply: T, demand: impl Fn(T) -
     }
     let x = libm::log(w);
     let at = |x: f64| demand(T::cst(libm::exp(x))).value();
-    let slope = (at(x + SLOPE_STEP) - at(x - SLOPE_STEP)) / (2.0 * SLOPE_STEP);
+    let slope =
+        (at(x + CLEARING_SLOPE_STEP) - at(x - CLEARING_SLOPE_STEP)) / (2.0 * CLEARING_SLOPE_STEP);
     let f = demand(T::cst(w)) - l_supply;
     // `f - f.value()` has value exactly zero, so the value stays the f64 root
     T::cst(w) + (f - T::cst(f.value())) * T::cst(-w / slope)
 }
 
-/// Step in ln w of the central-difference slope.
-const SLOPE_STEP: f64 = 1e-7;
+/// Step in ln w of the clearing-wage solver's central-difference slope (Newton and tangents).
+const CLEARING_SLOPE_STEP: f64 = 1e-7;
 
 /// The clearing wage and whether it is a root (not a search limit).
 fn solve(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -> (f64, bool) {
@@ -142,7 +143,7 @@ fn solve(w_guess: f64, l_supply: f64, demand: impl Fn(f64) -> f64) -> (f64, bool
         } else {
             hi = x;
         }
-        let h = SLOPE_STEP;
+        let h = CLEARING_SLOPE_STEP;
         let slope = (f(x + h) - f(x - h)) / (2.0 * h);
         let mut next = x - fx / slope;
         if !next.is_finite() || next <= lo || next >= hi {
