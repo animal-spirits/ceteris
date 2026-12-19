@@ -34,7 +34,30 @@ fn the_flag_is_refused_outside_the_window_and_alone() {
         "--date",
         "2026-12-19",
     ]);
-    assert!(err.contains("for a --year from 2019 to 2024 only"), "{err}");
+    assert!(
+        err.contains("for an origin from 2019 to 2024 only"),
+        "{err}"
+    );
     let err = build(&["--year", "2019", "--sealed-gate", "P9"]);
     assert!(err.contains("go together"), "{err}");
+}
+
+#[test]
+fn a_build_that_cannot_run_opens_no_gate() {
+    // with `geos` the build runs, and would open the gate
+    if cfg!(feature = "geos") {
+        return;
+    }
+    let changelog = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../CHANGELOG.md");
+    let before = std::fs::read_to_string(&changelog).unwrap();
+    let err = build(&[
+        "--year",
+        "2019",
+        "--sealed-gate",
+        "P9",
+        "--date",
+        "2026-12-19",
+    ]);
+    assert!(err.contains("geos"), "{err}");
+    assert_eq!(std::fs::read_to_string(&changelog).unwrap(), before);
 }

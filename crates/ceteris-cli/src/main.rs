@@ -921,10 +921,19 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         if pack.is_some() {
             return Err("--pack needs --econ-only".into());
         }
-        let sealed = year
-            .and_then(|y| i32::try_from(y).ok())
-            .filter(|y| SEALED.contains(y));
+        // the origin the build will use: `--year`, or `pack.toml`'s
+        let origin = match year {
+            Some(y) => y,
+            None => ceteris_pack::build::configured_year(&sources::workspace_root())?,
+        };
+        let sealed = i32::try_from(origin).ok().filter(|y| SEALED.contains(y));
         let gate = match (gate, date, sealed) {
+            // a build that cannot run opens no gate
+            (Some(_), Some(_), Some(_)) if !cfg!(feature = "geos") => {
+                return Err(
+                    "pack build needs the owner-side `geos` feature, or --econ-only".into(),
+                );
+            }
             (Some(g), Some(d), Some(_)) => Some(SealedGate::open(
                 &sources::workspace_root().join("CHANGELOG.md"),
                 &g,
@@ -932,7 +941,7 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             )?),
             (Some(_), Some(_), None) => {
                 return Err(format!(
-                    "--sealed-gate opens the sealed window for a --year from {} to {} only",
+                    "--sealed-gate opens the sealed window for an origin from {} to {} only",
                     SEALED.start(),
                     SEALED.end()
                 ));
