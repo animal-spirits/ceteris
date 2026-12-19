@@ -521,6 +521,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0535 | [The scored rolling origins are the pre-registered ones](0535-scored-rolling-origins.md) | accepted | ADR 0849 |
 | 0536 | [Decision status in the registry, and a sweep of the proposed decisions code cites](0536-decision-status-in-the-registry.md) | accepted | ADRs 0850, 0851, 0852 |
 | 0537 | [Spec text brought to the built code: estimation, data pipeline, trade policy, anchor sums, benchmark gate](0537-spec-text-to-the-built-code.md) | accepted | ADRs 0853 to 0857 |
+| 0538 | [Gradient-based variational inference moves to after 1.0](0538-variational-inference-after-1-0.md) | accepted | ADR 0858 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
