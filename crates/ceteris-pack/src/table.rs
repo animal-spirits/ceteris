@@ -17,6 +17,25 @@ use sha2::{Digest, Sha256};
 
 pub use ceteris_geo::pack::PACK_FORMAT;
 
+/// The geography tables `pack build` writes.
+pub const GEO_TABLES: [&str; 8] = [
+    "provinces.arrow",
+    "countries.arrow",
+    "cells.arrow",
+    "counties.arrow",
+    "nodes.arrow",
+    "edges.arrow",
+    "sea_zones.arrow",
+    "chokepoints.arrow",
+];
+
+/// Every table of a built pack: the geography tables, then the economy's
+/// (`econ::build::TABLES`). The build checks it wrote these and no other; `subset` reads them
+/// (#1466).
+pub fn pack_tables() -> impl Iterator<Item = &'static str> {
+    GEO_TABLES.into_iter().chain(crate::econ::build::TABLES)
+}
+
 /// Lowercase hex of a digest, as `hexdigest()` writes it.
 pub fn hex(digest: impl AsRef<[u8]>) -> String {
     digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
@@ -141,6 +160,18 @@ pub fn batch(columns: Vec<(String, ArrayRef)>) -> Result<RecordBatch, String> {
 mod tests {
     use super::*;
     use arrow_array::{Float64Array, Int64Array};
+
+    #[test]
+    fn the_pack_lists_each_table_once() {
+        let names: Vec<&str> = pack_tables().collect();
+        let distinct: std::collections::BTreeSet<&str> = names.iter().copied().collect();
+        assert_eq!(names.len(), distinct.len(), "{names:?}");
+        assert_eq!(
+            names.len(),
+            GEO_TABLES.len() + crate::econ::build::TABLES.len()
+        );
+        assert!(names.iter().all(|n| n.ends_with(".arrow")));
+    }
 
     fn batch() -> RecordBatch {
         let cols: Vec<(&str, ArrayRef)> = vec![
