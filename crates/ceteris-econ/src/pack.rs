@@ -11,7 +11,9 @@ use std::sync::Arc;
 
 use ceteris_core::rows::Rows;
 use ceteris_geo::graph::{PathChoice, TransportGraph};
-use ceteris_geo::pack::{Pack, PackError, bools, f64s, read_table, strings, u8s, u32s};
+use ceteris_geo::pack::{
+    Pack, PackError, bools, f64s, read_table, strings, strings_opt, u8s, u32s,
+};
 use ceteris_geo::paths::{Tree, shortest_by};
 use ceteris_trade::goods::p2;
 use ceteris_trade::{
@@ -192,7 +194,14 @@ fn read_currencies(dir: &Path, codes: &[String]) -> Result<Option<CurrencyMap>, 
     }
     let t = read_table(&path)?;
     let (country, currency) = (strings(&t, "country")?, strings(&t, "currency")?);
-    let (from, to) = (strings(&t, "from")?, strings(&t, "to")?);
+    // null is an open end, as an empty date is
+    let open = |c: &str| -> Result<Vec<String>, PackError> {
+        Ok(strings_opt(&t, c)?
+            .into_iter()
+            .map(Option::unwrap_or_default)
+            .collect())
+    };
+    let (from, to) = (open("from")?, open("to")?);
     let mut map = CurrencyMap::default();
     for code in codes {
         let mut in_use = (0..country.len()).filter(|&r| {
@@ -242,7 +251,11 @@ fn read_monetary(
     let t = read_table(&path)?;
     let (currency, anchor, class) = (
         strings(&t, "currency")?,
-        strings(&t, "anchor")?,
+        // null for a currency that pegs to none
+        strings_opt(&t, "anchor")?
+            .into_iter()
+            .map(Option::unwrap_or_default)
+            .collect::<Vec<_>>(),
         u8s(&t, "irr_class")?,
     );
     let [r_star, g, pi_star, a_pi, a_y] =

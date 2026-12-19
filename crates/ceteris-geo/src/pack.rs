@@ -11,8 +11,13 @@ use arrow_ipc::reader::FileReader;
 
 use crate::graph::{EdgeList, Mode, NodeKind, NodeList, TransportGraph, TransportParams};
 
-/// Bumped with `PACK_FORMAT` in `ceteris_pack::table`.
+/// The pack format, written by `ceteris_pack::table` and checked here: the one definition
+/// (#1466).
 pub const PACK_FORMAT: &str = "3";
+
+/// Schema metadata key under which [`read_table`] records the table's file stem, so a column
+/// error can name its table.
+const TABLE_KEY: &str = "ceteris.table";
 
 #[derive(Debug)]
 pub struct PackError(pub String);
@@ -36,7 +41,16 @@ pub fn read_table(path: &Path) -> Result<RecordBatch, PackError> {
         .collect::<Result<_, _>>()
         .map_err(err)?;
     match batches.len() {
-        1 => Ok(batches.pop().unwrap()),
+        1 => {
+            let batch = batches.pop().unwrap();
+            let stem = path
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into());
+            let mut meta = batch.schema().metadata().clone();
+            meta.insert(TABLE_KEY.to_owned(), stem);
+            let schema = batch.schema().as_ref().clone().with_metadata(meta);
+            batch.with_schema(std::sync::Arc::new(schema)).map_err(err)
+        }
         n => Err(err(format!(
             "{}: expected one record batch, found {n}",
             path.display()
@@ -62,7 +76,25 @@ fn column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a dyn Array, PackE
     batch
         .column_by_name(name)
         .map(|c| c.as_ref())
-        .ok_or_else(|| err(format!("missing column '{name}'")))
+        .ok_or_else(|| err(format!("{}missing column '{name}'", table(batch))))
+}
+
+/// `"TABLE: "` for a batch [`read_table`] read, empty otherwise.
+fn table(batch: &RecordBatch) -> String {
+    batch
+        .schema()
+        .metadata()
+        .get(TABLE_KEY)
+        .map_or_else(String::new, |t| format!("{t}: "))
+}
+
+/// Refuses a null in a column the schema does not let be null: a reader that defaulted it would
+/// read a broken pack as a valid one (#1466).
+fn no_null(batch: &RecordBatch, name: &str, a: &dyn Array) -> Result<(), PackError> {
+    match (0..a.len()).find(|&r| a.is_null(r)) {
+        Some(r) => Err(err(format!("{}'{name}' is null in row {r}", table(batch)))),
+        None => Ok(()),
+    }
 }
 
 pub fn f64s(batch: &RecordBatch, name: &str) -> Result<Vec<f64>, PackError> {
@@ -90,23 +122,34 @@ pub fn u8s(batch: &RecordBatch, name: &str) -> Result<Vec<u8>, PackError> {
 }
 
 pub fn bools(batch: &RecordBatch, name: &str) -> Result<Vec<bool>, PackError> {
-    Ok(column(batch, name)?
-        .as_boolean_opt()
-        .ok_or_else(|| err(format!("'{name}' is not bool")))?
+    let a = column(batch, name)?;
+    no_null(batch, name, a)?;
+    Ok(a.as_boolean_opt()
+        .ok_or_else(|| err(format!("{}'{name}' is not bool", table(batch))))?
+        .values()
         .iter()
-        .map(|v| v.unwrap_or(false))
         .collect())
 }
 
+/// A string column that may not hold a null.
 pub fn strings(batch: &RecordBatch, name: &str) -> Result<Vec<String>, PackError> {
+    no_null(batch, name, column(batch, name)?)?;
+    Ok(strings_opt(batch, name)?
+        .into_iter()
+        .map(Option::unwrap_or_default)
+        .collect())
+}
+
+/// A string column whose schema lets a row be null, as a currency period's open end is.
+pub fn strings_opt(batch: &RecordBatch, name: &str) -> Result<Vec<Option<String>>, PackError> {
     let a = column(batch, name)?;
     if let Some(s) = a.as_string_opt::<i32>() {
-        return Ok(s.iter().map(|v| v.unwrap_or_default().to_owned()).collect());
+        return Ok(s.iter().map(|v| v.map(str::to_owned)).collect());
     }
     let s = a
         .as_string_opt::<i64>()
-        .ok_or_else(|| err(format!("'{name}' is not a string")))?;
-    Ok(s.iter().map(|v| v.unwrap_or_default().to_owned()).collect())
+        .ok_or_else(|| err(format!("{}'{name}' is not a string", table(batch))))?;
+    Ok(s.iter().map(|v| v.map(str::to_owned)).collect())
 }
 
 /// Province attributes the core needs; the map reads the full table from `web/`.
@@ -210,4 +253,57 @@ pub fn default_dir() -> PathBuf {
     std::env::var_os("CETERIS_PACK")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/packs/2000"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use arrow_array::{BooleanArray, RecordBatch, StringArray};
+    use arrow_schema::{DataType, Field, Schema};
+
+    use super::*;
+
+    fn batch() -> RecordBatch {
+        let schema = Schema::new(vec![
+            Field::new("name", DataType::Utf8, true),
+            Field::new("open", DataType::Utf8, true),
+            Field::new("flag", DataType::Boolean, true),
+        ]);
+        let mut meta = schema.metadata().clone();
+        meta.insert(TABLE_KEY.to_owned(), "t".to_owned());
+        let schema = schema.with_metadata(meta);
+        RecordBatch::try_new(
+            Arc::new(schema),
+            vec![
+                Arc::new(StringArray::from(vec![Some("a"), None])),
+                Arc::new(StringArray::from(vec![Some("x"), None])),
+                Arc::new(BooleanArray::from(vec![Some(true), None])),
+            ],
+        )
+        .unwrap()
+    }
+
+    /// A null where the schema allows none is refused with its table and column, not read as
+    /// "" or false; a nullable column reads it as `None` (#1466).
+    #[test]
+    fn a_null_is_refused_unless_the_column_may_hold_one() {
+        let b = batch();
+        assert_eq!(
+            strings(&b, "name").unwrap_err().to_string(),
+            "pack: t: 'name' is null in row 1"
+        );
+        assert_eq!(
+            bools(&b, "flag").unwrap_err().to_string(),
+            "pack: t: 'flag' is null in row 1"
+        );
+        assert_eq!(
+            strings_opt(&b, "open").unwrap(),
+            vec![Some("x".to_owned()), None]
+        );
+        assert_eq!(
+            strings(&b, "missing").unwrap_err().to_string(),
+            "pack: t: missing column 'missing'"
+        );
+    }
 }
