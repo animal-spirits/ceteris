@@ -4,6 +4,8 @@
 # page or repository record on the `checked` date; research, not legal advice.
 #
 #   use     primary | complement | fallback | validation | rejected
+#           validation: read outside every pack (validation.toml), never by a pack build; with no
+#           holdout class it is not held out, and calibration may read it (ADR 0798)
 #   policy  what a public release may do: bundle | bundle-aggregates | fetch | exclude
 #   closed_source_only = true marks sources usable only while nothing is distributed
 #   (non-commercial, no licence stated, or permission needed). They must be replaced or
