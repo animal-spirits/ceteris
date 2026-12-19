@@ -33,7 +33,8 @@
 //! at that tick) writes a repro bundle, `OUT/bundle/bundle.txt` (ADR 0214): the engine version,
 //! the build, the hash of the pack's `manifest.json` (as the app's bundle records it), the
 //! arguments of the run and the halt record. A panic is a halt of kind `panic` at the tick the
-//! run last started. `replay` runs it again and exits 0 when the same halt recurs.
+//! run last started. A halt of `run FILE` also copies the scenario file into the bundle.
+//! `replay` runs it again and exits 0 when the same halt recurs.
 //!
 //! What `export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write from a pack
 //! carries `NOTICE.txt`, the credits of the pack's lineage and the sources whose derived tick-0
@@ -440,7 +441,7 @@ fn run(args: &Args) -> Result<(), String> {
         Err(RunFailure::Other(e)) => Err(e),
         Err(RunFailure::Halt(v)) => {
             let dir = args.out.join("bundle");
-            write_bundle(&dir, pack_hash.as_deref(), &args.argv, &v)?;
+            write_bundle(&dir, pack_hash.as_deref(), &args.argv, None, &v)?;
             Err(format!("halted, bundle in {}: {v}", dir.display()))
         }
     }
@@ -448,7 +449,7 @@ fn run(args: &Args) -> Result<(), String> {
 
 /// `f`'s outcome, with a panic turned into a halt of kind `panic` at the tick the run last
 /// started (ADR 0214).
-fn caught(f: impl FnOnce() -> Result<(), RunFailure>) -> Result<(), RunFailure> {
+fn caught<T>(f: impl FnOnce() -> Result<T, RunFailure>) -> Result<T, RunFailure> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
         let detail = p
             .downcast_ref::<&str>()
@@ -478,15 +479,24 @@ fn pack_hash(source: &Source) -> Option<String> {
     }
 }
 
-/// Writes `bundle.txt`. A `ceteris run` reads no scenario file and keeps no log, so its bundle
-/// has neither; its arguments are its whole input (ADR 0214).
+/// The copy of a scenario file in a bundle, which the bundle's first argument names.
+const SCENARIO_FILE: &str = "scenario.toml";
+
+/// Writes `bundle.txt`, and with `scenario` its copy beside it. The CLI keeps no log, so a bundle
+/// has no log tail; a `ceteris run`'s arguments are its whole input and a `ceteris run FILE`'s
+/// are its arguments and the scenario file (ADR 0214).
 fn write_bundle(
     dir: &Path,
     pack_hash: Option<&str>,
     argv: &[String],
+    scenario: Option<&Path>,
     v: &Violation,
 ) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if let Some(file) = scenario {
+        let to = dir.join(SCENARIO_FILE);
+        std::fs::copy(file, &to).map_err(|e| format!("{}: {e}", file.display()))?;
+    }
     let mut text = format!(
         "ceteris-bundle 1\nengine={}\nbuild={}\n",
         env!("CARGO_PKG_VERSION"),
@@ -494,6 +504,9 @@ fn write_bundle(
     );
     if let Some(hash) = pack_hash {
         text.push_str(&format!("pack-hash={hash}\n"));
+    }
+    if scenario.is_some() {
+        text.push_str(&format!("scenario={SCENARIO_FILE}\n"));
     }
     for a in argv {
         text.push_str(&format!("arg={}\n", a.replace('\n', " ")));
@@ -530,10 +543,11 @@ fn replay(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     if lines.next() != Some("ceteris-bundle 1") {
         return Err(format!("{}: not a version 1 bundle", file.display()));
     }
-    let (mut argv, mut halt) = (Vec::new(), [None, None, None]);
+    let (mut argv, mut halt, mut scenario) = (Vec::new(), [None, None, None], None);
     for line in lines {
         match line.split_once('=') {
             Some(("arg", v)) => argv.push(v.to_string()),
+            Some(("scenario", v)) => scenario = Some(v.to_string()),
             Some(("halt-tick", v)) => halt[0] = Some(v.to_string()),
             Some(("halt-invariant", v)) => halt[1] = Some(v.to_string()),
             Some(("halt-detail", v)) => halt[2] = Some(v.to_string()),
@@ -552,8 +566,27 @@ fn replay(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         }
     };
     argv.extend(["--out".into(), out.display().to_string()]);
-    let args = parse(argv.into_iter())?;
-    match caught(|| run_core(&args)) {
+    let outcome = match scenario {
+        // The bundle's first argument names its copy of the scenario file.
+        Some(name) => {
+            let dir = file.parent().unwrap_or(Path::new("."));
+            match argv.first_mut() {
+                Some(first) if *first == name => *first = dir.join(&name).display().to_string(),
+                _ => {
+                    return Err(format!(
+                        "{}: scenario={name} is not the first argument",
+                        file.display()
+                    ));
+                }
+            }
+            caught(|| scenario_run_core(&argv).map(drop))
+        }
+        None => {
+            let args = parse(argv.into_iter())?;
+            caught(|| run_core(&args))
+        }
+    };
+    match outcome {
         Err(RunFailure::Halt(v))
             if v.tick.to_string() == tick
                 && v.invariant == invariant
@@ -2187,8 +2220,8 @@ fn scenario_member(
     seed: u64,
     ticks: u32,
     source: &Source,
-) -> Result<ceteris_econ::ensemble::Member<Vec<(&'static str, f64)>>, String> {
-    use ceteris_econ::ensemble::{outcomes, run_member};
+) -> Result<ceteris_econ::ensemble::Member<Vec<(&'static str, f64)>>, RunFailure> {
+    use ceteris_econ::ensemble::{MemberError, outcomes, run_member};
     use ceteris_run::ensemble::register_priors;
 
     let inputs = source.load(true)?;
@@ -2203,7 +2236,10 @@ fn scenario_member(
         ticks,
         outcomes,
     )
-    .map_err(|e| format!("{e:?}"))
+    .map_err(|e| match e {
+        MemberError::Invariant(v) => RunFailure::Halt(v),
+        e => RunFailure::Other(format!("{e:?}")),
+    })
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -2289,7 +2325,10 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
         .find_run(hash)
         .map_err(|e| e.to_string())?
         .ok_or("no branch and seed of the scenario has that run hash")?;
-    let m = scenario_member(&scenario, branch, seed, ticks, &source)?;
+    let m = scenario_member(&scenario, branch, seed, ticks, &source).map_err(|e| match e {
+        RunFailure::Halt(v) => v.to_string(),
+        RunFailure::Other(e) => e,
+    })?;
     println!(
         "{branch} seed {seed} tick {ticks} state {}",
         hex(&m.state_hash)
@@ -2297,12 +2336,41 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR`: runs member S of a
-/// scenario branch, writes its declared outcomes at tick N to `outcomes.arrow` (member is S's
-/// position in the scenario's seeds) and prints the run and state hashes.
+/// `run FILE --branch B --seed S --ticks N --fixture|--pack DIR [--inject-halt TICK] --out DIR`:
+/// runs member S of a scenario branch, writes its declared outcomes at tick N to `outcomes.arrow`
+/// (member is S's position in the scenario's seeds) and prints the run and state hashes. A halt
+/// writes `OUT/bundle/` with a copy of the scenario file, which `replay` runs again (ADR 0214).
 fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
+    let pack_hash = source_flag(&args).ok().as_ref().and_then(pack_hash);
+    match caught(|| scenario_run_core(&args)) {
+        Ok(line) => {
+            println!("{line}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(RunFailure::Other(e)) => Err(e),
+        Err(RunFailure::Halt(v)) => {
+            let at = args.iter().position(|a| a == "--out");
+            let out = at.and_then(|i| args.get(i + 1)).ok_or("missing --out")?;
+            let dir = Path::new(out).join("bundle");
+            let file = PathBuf::from(&args[0]);
+            let argv: Vec<String> = std::iter::once(SCENARIO_FILE.to_string())
+                .chain(
+                    (args.iter().enumerate().skip(1))
+                        .filter(|(i, _)| at.is_none_or(|o| *i != o && *i != o + 1))
+                        .map(|(_, a)| a.clone()),
+                )
+                .collect();
+            write_bundle(&dir, pack_hash.as_deref(), &argv, Some(&file), &v)?;
+            Err(format!("halted, bundle in {}: {v}", dir.display()))
+        }
+    }
+}
+
+/// [`scenario_run_verb`] up to the line it prints; a halt, `--inject-halt TICK` included, is
+/// [`RunFailure::Halt`].
+fn scenario_run_core(args: &[String]) -> Result<String, RunFailure> {
     strict(
-        &args,
+        args,
         1,
         &[
             ("--branch", true),
@@ -2311,6 +2379,7 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
             ("--out", true),
             ("--pack", true),
             ("--fixture", false),
+            ("--inject-halt", true),
         ],
     )?;
     use ceteris_run::outputs::{Column, batch, ipc};
@@ -2321,7 +2390,7 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
         args.get(at + 1).map(String::as_str)
     };
     let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
-    let source = source_flag(&args)?;
+    let source = source_flag(args)?;
     let scenario = open_scenario(file, &source)?;
     let branch = need("--branch")?;
     let seed: u64 = need("--seed")?
@@ -2336,9 +2405,21 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
         .parse()
         .map_err(|_| "--ticks wants a count".to_string())?;
     let out = PathBuf::from(need("--out")?);
+    let inject: Option<u32> = flag("--inject-halt")
+        .map(|n| n.parse().map_err(|_| format!("bad tick '{n}'")))
+        .transpose()?;
     let run_hash =
         ceteris_run::commands::share(&scenario, branch, seed).map_err(|e| e.to_string())?;
-    let m = scenario_member(&scenario, branch, seed, ticks, &source)?;
+    // An injected halt stops the healthy member at its tick, as in `ceteris run`.
+    let stop = inject.map_or(ticks, |h| h.min(ticks));
+    let m = scenario_member(&scenario, branch, seed, stop, &source)?;
+    if inject == Some(stop) {
+        return Err(RunFailure::Halt(Violation::new(
+            stop,
+            "injected",
+            "--inject-halt".into(),
+        )));
+    }
 
     let rows = m.outcome.len();
     let table = batch(
@@ -2357,11 +2438,10 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
     let path = out.join("outcomes.arrow");
     std::fs::write(&path, ipc(&table).map_err(|e| e.to_string())?)
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    println!(
+    Ok(format!(
         "{branch} seed {seed} tick {ticks} run {run_hash} state {}",
         hex(&m.state_hash)
-    );
-    Ok(ExitCode::SUCCESS)
+    ))
 }
 
 /// `bisect FILE --good A --bad B --ticks N --fixture|--pack DIR [--seed S] [--tol T]`: finds the
@@ -3218,7 +3298,7 @@ mod tests {
         let halt = Violation::new(3, "injected", "--inject-halt".into());
         let source = Source::Pack(pack.path().to_owned());
         let hash = pack_hash(&source);
-        write_bundle(out.path(), hash.as_deref(), &["run".into()], &halt).unwrap();
+        write_bundle(out.path(), hash.as_deref(), &["run".into()], None, &halt).unwrap();
         let text = std::fs::read_to_string(out.path().join(BUNDLE_FILE)).unwrap();
         assert!(text.contains("pack-hash=unknown\n") && text.contains("halt-tick=3\n"));
     }
@@ -3234,7 +3314,7 @@ mod tests {
         // the folder changes while the run is under way
         std::fs::write(&manifest, b"{\"tables\": 2}").unwrap();
         let halt = Violation::new(3, "injected", "--inject-halt".into());
-        write_bundle(out.path(), Some(&before), &["run".into()], &halt).unwrap();
+        write_bundle(out.path(), Some(&before), &["run".into()], None, &halt).unwrap();
         let text = std::fs::read_to_string(out.path().join(BUNDLE_FILE)).unwrap();
         assert!(text.contains(&format!("pack-hash={before}\n")));
         assert_ne!(pack_hash(&source).unwrap(), before);
@@ -3242,7 +3322,7 @@ mod tests {
 
     #[test]
     fn a_panic_is_a_halt_of_kind_panic_at_the_tick_the_run_last_started() {
-        let outcome = caught(|| {
+        let outcome: Result<(), RunFailure> = caught(|| {
             timing::set_tick(5);
             panic!("payment does not fit the ledger")
         });
