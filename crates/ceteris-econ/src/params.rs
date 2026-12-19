@@ -48,7 +48,8 @@ pub enum Technology {
 pub enum Transfers {
     /// No transfers: balanced trade, each pop spends its income.
     Off,
-    /// Each country's 2000 share of world income, `Countries::transfer` (default).
+    /// Each country's 2000 current-account deficit over its own GDP times its national income,
+    /// less its income share of the world discrepancy (ADR 0315), `Countries::transfer` (default).
     FixedShares,
     /// The share of the tick's year, 2000 to 2024, `Countries::transfer_path`, fading with a
     /// 10-year half-life after it (lab profile; holdout scores are conditional forecasts).
