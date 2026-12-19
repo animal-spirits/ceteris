@@ -29,10 +29,11 @@
 //! ceteris v5 blind --model FILE --observed FILE --seed N [--per-series N] --out DIR
 //! ```
 //!
-//! A halt (an invariant violation, or `--inject-halt TICK`, which halts a healthy run at that
-//! tick) writes a repro bundle, `OUT/bundle/bundle.txt` (ADR 0214): the engine version, the
-//! arguments of the run and the halt record. `replay` runs it again and exits 0 when the same
-//! halt recurs.
+//! A halt (an invariant violation, a panic, or `--inject-halt TICK`, which halts a healthy run
+//! at that tick) writes a repro bundle, `OUT/bundle/bundle.txt` (ADR 0214): the engine version,
+//! the build, the hash of the pack's `manifest.json` (as the app's bundle records it), the
+//! arguments of the run and the halt record. A panic is a halt of kind `panic` at the tick the
+//! run last started. `replay` runs it again and exits 0 when the same halt recurs.
 //!
 //! What `export`, `run`, `run FILE`, `ensemble`, `effects` and `explain` write from a pack
 //! carries `NOTICE.txt`, the credits of the pack's lineage and the sources whose derived tick-0
@@ -395,22 +396,49 @@ impl From<&str> for RunFailure {
 
 /// Runs, and on a halt writes the repro bundle beside the run's output.
 fn run(args: &Args) -> Result<(), String> {
-    match run_core(args) {
+    match caught(|| run_core(args)) {
         Ok(()) => Ok(()),
         Err(RunFailure::Other(e)) => Err(e),
         Err(RunFailure::Halt(v)) => {
             let dir = args.out.join("bundle");
-            write_bundle(&dir, &args.argv, &v)?;
+            write_bundle(&dir, &args.source, &args.argv, &v)?;
             Err(format!("halted, bundle in {}: {v}", dir.display()))
         }
     }
 }
 
+/// `f`'s outcome, with a panic turned into a halt of kind `panic` at the tick the run last
+/// started (ADR 0214).
+fn caught(f: impl FnOnce() -> Result<(), RunFailure>) -> Result<(), RunFailure> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let detail = p
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| p.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "non-string panic payload".into());
+        Err(RunFailure::Halt(Violation::new(
+            timing::tick(),
+            "panic",
+            detail,
+        )))
+    })
+}
+
 const BUNDLE_FILE: &str = "bundle.txt";
 
-fn write_bundle(dir: &Path, argv: &[String], v: &Violation) -> Result<(), String> {
+fn write_bundle(dir: &Path, source: &Source, argv: &[String], v: &Violation) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let mut text = format!("ceteris-bundle 1\nengine={}\n", env!("CARGO_PKG_VERSION"));
+    let mut text = format!(
+        "ceteris-bundle 1\nengine={}\nbuild={}\n",
+        env!("CARGO_PKG_VERSION"),
+        ceteris_run::engine_id()
+    );
+    if let Source::Pack(pack) = source {
+        let manifest = pack.join("manifest.json");
+        let (hash, _) =
+            fetch::digest(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        text.push_str(&format!("pack-hash={hash}\n"));
+    }
     for a in argv {
         text.push_str(&format!("arg={}\n", a.replace('\n', " ")));
     }
@@ -468,7 +496,8 @@ fn replay(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         }
     };
     argv.extend(["--out".into(), out.display().to_string()]);
-    match run_core(&parse(argv.into_iter())?) {
+    let args = parse(argv.into_iter())?;
+    match caught(|| run_core(&args)) {
         Err(RunFailure::Halt(v))
             if v.tick.to_string() == tick
                 && v.invariant == invariant
@@ -2909,5 +2938,25 @@ fn main() -> ExitCode {
             eprintln!("ceteris: {e}\n{USAGE}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_is_a_halt_of_kind_panic_at_the_tick_the_run_last_started() {
+        let outcome = caught(|| {
+            timing::set_tick(5);
+            panic!("payment does not fit the ledger")
+        });
+        let Err(RunFailure::Halt(v)) = outcome else {
+            panic!("a panic must halt the run");
+        };
+        assert_eq!(
+            (v.tick, v.invariant, v.detail.as_str()),
+            (5, "panic", "payment does not fit the ledger")
+        );
     }
 }

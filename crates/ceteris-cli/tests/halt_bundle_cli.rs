@@ -34,6 +34,7 @@ fn injected_halt_writes_a_bundle_that_replays() {
     let bundle = out.join("bundle");
     let text = fs::read_to_string(bundle.join("bundle.txt")).unwrap();
     assert!(text.contains("halt-tick=7\n") && text.contains("halt-invariant=injected\n"));
+    assert!(text.contains("\nbuild=") && !text.contains("pack-hash="));
     assert!(!text.contains("--out"));
 
     let r = ceteris(&["replay", bundle.to_str().unwrap()]);
