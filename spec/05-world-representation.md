@@ -19,7 +19,7 @@ Provinces are first-level administrative regions from Natural Earth (public doma
 | Output by broad sector | Subnational output datasets (DOSE), gridded GDP, night lights; reconciled to national ICIO totals | Yes |
 | Arable land and yields | GAEZ v4, land cover | Yields yes; area by land conversion |
 | Energy and mineral resources | Open energy-asset trackers, geological deposit data | Discovery, depletion |
-| Infrastructure (roads, rail, ports, airports, pipelines, power) | OpenStreetMap (ODbL) and open infrastructure datasets | Built by investment |
+| Infrastructure (roads, rail, ports, airports, pipelines, power) | Natural Earth and OurAirports for the transport graph (ADR 0007); OpenStreetMap (ODbL) fetched with no reader yet (#1470, ADR 0854) | Built by investment |
 | Ethnic settlement areas | GeoEPR | Shares evolve |
 | Owner, controller, claims | Borders as of 2000 | Yes |
 | Local institutions (autonomy, property security) | National institutions plus subnational indicators where available | Slowly |
@@ -67,5 +67,5 @@ States and enterprises propose projects (highways, rail lines, ports, pipelines)
 
 ### 5.6 Licensing note
 
-OpenStreetMap is licensed under ODbL, whose share-alike terms attach to derived databases. OSM-derived tables are built by each user's pipeline or, where shipped, ship as a separate artifact under ODbL, attributed. Every source's licence is recorded in the pack manifest (Section 16).
+OpenStreetMap is licensed under ODbL, whose share-alike terms attach to derived databases. OSM-derived tables, once a reader exists (#1470), are built by each user's pipeline or, where shipped, ship as a separate artifact under ODbL, attributed. Every source's licence is recorded in the source manifest and reaches exports through each table's lineage (Section 16, ADRs 0499 and 0854).
 

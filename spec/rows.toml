@@ -4140,3 +4140,33 @@ sections = "5.2"
 rows = "0849"
 topic = "[The S scorecard scores the pre-registered rolling origins, 2005 and 2010, from packs built by the code of the 2000 calibration pack; 2000 is not scored as a forecast and 2015 is not a P9 origin (#1250)](../rfcs/0535-scored-rolling-origins.md)"
 sections = "15.4"
+
+[[entry]]
+rows = "0853"
+topic = "[Spec 15.2 as built: simulated moments are the E2 band search under common random numbers with coordinate bisection; variational inference is not built (#1610); multi-fidelity is #1112](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "15.2"
+status = "accepted"
+
+[[entry]]
+rows = "0854"
+topic = "[Spec 5 and 16 as built: Arrow IPC tables, a transport graph from Natural Earth and OurAirports with OpenStreetMap unread (#1470), a manifest of hashes and lineage with licences reaching exports through lineage; versions and imputation flags are #1467](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "5.2, 5.6, 16, 16.1"
+status = "accepted"
+
+[[entry]]
+rows = "0855"
+topic = "[Spec 8.5 for 1.0: tariffs and NTB equivalents; quotas, export controls and bans leave with ADR 0045, sanctions are P7; the 2005 quota end enters the China-shock tape as an NTB change](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "8.5"
+status = "accepted"
+
+[[entry]]
+rows = "0856"
+topic = "[The money-anchored rule sums each good serially in cell order and the per-good totals in good order (#1611)](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "0857"
+topic = "[The 20 percent benchmark gate blocks merges once a dedicated runner exists (ADR 0004); until then it is run by hand on the quiet host (#202)](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "19.4"
+status = "accepted"
