@@ -1,0 +1,421 @@
+# Central-bank policy rules on 2022-01-01 (RFC 0473, ADRs 0679, 0680, 0811): per currency, the
+# inflation target in force and one published estimate of the bank's rule. The pack build writes
+# `econ_monetary.arrow` from this file with the derived regimes and the HLW start (ADRs 0677,
+# 0678, 0682); a currency not listed takes Taylor (1993) and pi* 2%.
+#
+# Keys are ISO 4217 codes of currencies a pack country uses on 2022-01-01 (`currencies.toml`):
+# HRK, not EUR, for Croatia (EUR from 2023-01-01).
+#   pi_star          target in force on 2022-01-01, percent a year (the midpoint of a range)
+#   measure          the index the target is set on (CPI, core CPI, headline CPI, CPIF, CCPI,
+#                    HICP, IPCA, PCE price index); the model reads CPI
+#   target_source    the bank's own publication, or an official document, that states it
+#   phi_pi, phi_y    long-run responses to inflation and the output gap of the estimate chosen:
+#                    the specification closest to the model's rule (current inflation and gap),
+#                    then the sample ending nearest 2022; a_pi = phi_pi - 1, a_y = phi_y
+#   smoothing        the estimate's interest-rate smoothing, where it has one
+#   estimate_source  author, year, paper, table and page the values were read at
+#   note             why the row reads as it does, where a reader could doubt it
+#
+# An estimate with phi_pi at or below 1, phi_y at or below 0 or smoothing at or above 0.95 is
+# outside P35's range: the build gives the bank Taylor (1993) and records the estimate as the
+# reason.
+#
+# A ceiling (CHF) gives the ceiling as pi*; a target announced or taking effect after 2022-01-01
+# is not in force (ADR 0685). A target set for the end of 2022 or for the year 2022 and
+# published before 2022-01-01 is taken as in force. Only banks with an inflation-targeting
+# framework or a numeric definition of price stability in force on the date are listed. The
+# inflation targeters are those of the IMF's Annual Report on Exchange Arrangements and Exchange
+# Restrictions 2021, Table 4 (classification as of 30 April 2021, 45 countries under
+# "inflation-targeting framework"), each target then read from the bank's or the government's own
+# document: the 41 of the AREAER 2018 (see the 2019 file), with Kenya and Uzbekistan moved in
+# from "other", and Seychelles and Sri Lanka. The ECB and the SNB, which the AREAER files under
+# "other", are listed with their numeric definitions, and the Federal Reserve, also "other", with
+# its 2 percent longer-run goal. Framework changes since the 2019 file: the FOMC's statement of
+# 27 August 2020 (inflation that averages 2 percent over time), the ECB's strategy of 8 July 2021
+# (a symmetric 2% target, no longer a ceiling), the RBNZ's Remit for the Monetary Policy
+# Committee (effective 1 March 2021), the Bank of Canada's renewal of 13 December 2021 (2%, to
+# 2026), Thailand's 1-3% headline range (from 2020), Indonesia's 3% (from 2020), Brazil's 3.5%
+# for 2022, Serbia's memorandum for 2020-2022 and India's retained 4% (31 March 2021). Uzbekistan
+# is not listed: the CBU's 5% target is to be reached later than the origin and no target for 2022
+# was read. Seychelles is not listed: no numeric target of the Central Bank of Seychelles was
+# found. Argentina, Mongolia, Mozambique and Tunisia stay "other" and are not listed; Taiwan has
+# no inflation target and keeps the 2010 file's estimate-only row.
+#
+# Estimates are those of the 2010 file, reused: a time-boxed search for current-inflation,
+# output-gap rules on samples ending nearer 2022 for the Fed, the ECB, the Bank of England, the
+# Bank of Canada, the RBA and the Riksbank found none read at source that fits the model's rule
+# (Gustafsson and Nessen (2026, Sveriges Riksbank Economic Review 2026:1, Table 1, p. 59) use
+# projected inflation, a lagged real-time gap and a long-term rate term, so they are not used).
+# The notes on the 2010 file's estimates (Mehrotra and Sanchez-Fung (2009) long-run values
+# computed as short run / (1 - phi); Frommel, Garabedyan and Schobert (2009) long-run
+# cointegrating coefficients with no smoothing term; exchange-rate terms not carried) apply
+# unchanged. New targeters since 2010 have no verified estimate and take Taylor (1993). Values
+# were read from web-fetch extractions of the papers and bank documents, not checked by eye
+# against the printed pages.
+
+[bank.USD]
+pi_star = 2.0
+measure = "PCE price index"
+target_source = "FOMC, revised Statement on Longer-Run Goals and Monetary Policy Strategy, press release 27 August 2020: inflation that averages 2 percent over time; the PCE index from the statement adopted 24 January 2012"
+phi_pi = 1.99
+phi_y = 0.36
+smoothing = 0.88
+estimate_source = "Nikolsko-Rzhevskyy (2008), Monetary policy evaluation in real time, University of Houston WP 2008-01, Table 6, Panel A, column h = 1 (page not shown in the copy read)"
+note = "the press release read does not name the index; an average-inflation goal, read as a 2% target; a numeric definition outside the AREAER's inflation-targeting class (the US is 'other'); estimate reused from the 2010 file, not re-read (1982:1-2007:1), no current-inflation estimate with a sample ending nearer 2022 was verified"
+
+[bank.GBP]
+pi_star = 2.0
+measure = "CPI"
+target_source = "HM Treasury, Chancellor's remit for the Monetary Policy Committee, 27 October 2021 (Autumn Budget and Spending Review 2021): 2 per cent as measured by the 12-month increase in the CPI"
+phi_pi = 1.30
+phi_y = 0.40
+smoothing = 0.89
+estimate_source = "Nikolsko-Rzhevskyy (2008), University of Houston WP 2008-01, Table 6, Panel D, column h = 1"
+note = "estimate reused from the 2010 file, not re-read: no nearer current-inflation estimate was verified"
+
+[bank.CAD]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Joint statement of the Government of Canada and the Bank of Canada on the renewal of the monetary policy framework, 13 December 2021: the 2 percent mid-point of the 1 to 3 percent inflation-control range, total CPI, to 31 December 2026"
+phi_pi = 0.54
+phi_y = 0.77
+smoothing = 0.96
+estimate_source = "Nikolsko-Rzhevskyy (2008), University of Houston WP 2008-01, Table 6, Panel B, column h = 1"
+note = "the 2016 agreement ran to 31 December 2021 and the renewal was published before 2022-01-01; both give 2%; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1, smoothing at or above 0.95): Taylor (1993)"
+
+[bank.EUR]
+pi_star = 2.0
+measure = "HICP"
+target_source = "ECB, press release 8 July 2021, ECB's Governing Council approves its new monetary policy strategy: a 2% inflation target over the medium term, symmetric, HICP"
+phi_pi = 0.03
+phi_y = 0.76
+smoothing = 0.84
+estimate_source = "Sauer and Sturm (2003), Using Taylor rules to understand ECB monetary policy, CESifo WP 1110, Table 2, p. 12, column 3"
+note = "a symmetric point target, no longer the 2003 ceiling; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.JPY]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Bank of Japan, Price Stability Target of 2 Percent (set January 2013, joint statement of the Government and the Bank of Japan, 22 January 2013): year-on-year rate of change in the consumer price index"
+phi_pi = 1.457
+phi_y = 0.0746
+smoothing = 0.820
+estimate_source = "Leigh (2004), Monetary policy and the dangers of deflation: lessons from Japan, NBER conference draft, Table 1, p. 13, CPI column"
+note = "the target was read on the BOJ's current page, which dates it January 2013, not in the joint statement itself; estimate reused from the 2010 file, not re-read: four-quarter-ahead inflation, 1979:4-1995:4, as policy sat near zero from 1999"
+
+[bank.CHF]
+pi_star = 2.0
+measure = "CPI"
+target_source = "SNB, monetary policy strategy (in place since 2000): price stability is a rise in the Swiss CPI of less than 2% per annum; the ceiling is taken"
+phi_pi = 1.484
+phi_y = -0.165
+smoothing = 0.936
+estimate_source = "Perruchoud (2009), Swiss Journal of Economics and Statistics 145(2), Table 5, p. 206"
+note = "the definition was read on the SNB's current strategy page, which dates the strategy from 2000; estimate reused from the 2010 file, not re-read; outside P35's range (phi_y at or below 0): Taylor (1993)"
+
+[bank.NZD]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Remit for the Monetary Policy Committee, 22 February 2021, effective 1 March 2021: future annual All Groups CPI inflation between 1 and 3 percent over the medium term, with a focus on keeping it near the 2 percent mid-point"
+note = "no verified estimate: Taylor (1993)"
+
+[bank.AUD]
+pi_star = 2.5
+measure = "CPI"
+target_source = "RBA, Statement on the Conduct of Monetary Policy, 19 September 2016: consumer price inflation between 2 and 3 per cent, on average, over time; left unchanged by the Treasurer and the RBA, 5 November 2019"
+note = "no verified estimate: Taylor (1993)"
+
+[bank.SEK]
+pi_star = 2.0
+measure = "CPIF"
+target_source = "Sveriges Riksbank, press release 7 September 2017 (decision with the monetary policy decision of 6 September 2017): annual change in the CPIF of 2 per cent, with a variation band of 1 to 3 per cent that is not a target range"
+note = "no Riksbank document dated nearer 2022 was read; no verified estimate: Taylor (1993)"
+
+[bank.NOK]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Government of Norway, Ministry of Finance, press release New regulation on monetary policy, 2 March 2018: the inflation target is set at 2 percent (down from 2.5 percent)"
+note = "the press release read does not name the index; consumer prices as in the 2001 regulation are assumed; no verified estimate: Taylor (1993)"
+
+[bank.ISK]
+pi_star = 2.5
+measure = "CPI"
+target_source = "Central Bank of Iceland, Inflation target (joint declaration of the Bank and the Government, formal target adopted 27 March 2001): twelve-month CPI increase as close as possible to 2.5% on average"
+note = "read on the bank's current page; no verified estimate: Taylor (1993)"
+
+[bank.ILS]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Bank of Israel, Objectives and functions: price stability is annual inflation within the range the Government sets in consultation with the Governor (Bank of Israel Law 2010, section 3(b)), currently 1-3 percent"
+phi_pi = 1.143
+phi_y = 0.429
+smoothing = 0.86
+estimate_source = "Mehrotra and Sanchez-Fung (2009), Assessing McCallum and Taylor rules in a cross-section of emerging market economies, BOFIT Discussion Paper 23/2009, Table 3 (OLS), Israel (page not shown in the copy read)"
+note = "the range was read on the bank's current page (updated 2025), not in a document dated before 2022-01-01; the index is not named there; estimate reused from the 2010 file, not re-read: 1996Q1-2008Q4, long run = short run / (1 - 0.86)"
+
+[bank.CZK]
+pi_star = 2.0
+measure = "CPI"
+target_source = "CNB, History of the CNB's inflation targets: the point target of 2% in force from 2010 until the Czech Republic adopts the euro (press release 8 March 2007, effective January 2010)"
+phi_pi = 1.021
+phi_y = -0.331
+estimate_source = "Frommel, Garabedyan and Schobert (2009), Monetary policy rules in Central and Eastern European countries: does the exchange rate matter?, Ghent University WP 2009/611, Table 3, p. 25, Czech Republic, period 2"
+note = "the history page read does not restate the index or band (headline CPI, plus or minus 1 point, from the 2010 file); estimate reused from the 2010 file, not re-read; outside P35's range (phi_y at or below 0): Taylor (1993)"
+
+[bank.PLN]
+pi_star = 2.5
+measure = "CPI"
+target_source = "NBP, Monetary Policy Guidelines for 2019 (Warsaw, 2018): inflation, the annual change in the CPI, at 2.5% with a symmetric tolerance band of plus or minus 1 percentage point"
+phi_pi = 1.134
+phi_y = 0.060
+estimate_source = "Frommel, Garabedyan and Schobert (2009), Ghent University WP 2009/611, Table 3, p. 25, Poland, period 2"
+note = "the Monetary Policy Guidelines for 2022 were not read; the 2.5% target is the permanent one since 2004; estimate reused from the 2010 file, not re-read"
+
+[bank.HUF]
+pi_star = 3.0
+measure = "CPI"
+target_source = "MNB, Press release by the Monetary Council on the review of the inflation target (2015): a 3 per cent rate of increase in the CPI, with a tolerance band of plus or minus 1 percentage point"
+phi_pi = 0.903
+phi_y = -0.108
+estimate_source = "Frommel, Garabedyan and Schobert (2009), Ghent University WP 2009/611, Table 3, p. 25, Hungary, period 2"
+note = "the release's day was not shown in the copy read (filed under 2015); a later review of the target before 2022 was not read; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1, phi_y at or below 0): Taylor (1993)"
+
+[bank.RON]
+pi_star = 2.5
+measure = "CPI"
+target_source = "NBR flat multi-annual target of 2.5% plus or minus 1 percentage point, as stated in IMF Country Report 18/148 (Romania, 2018): NBR inflation target 2.5 plus or minus 1 percent"
+phi_pi = 1.120
+phi_y = -0.006
+estimate_source = "Frommel, Garabedyan and Schobert (2009), Ghent University WP 2009/611, Table 3, p. 25, Romania, period 2"
+note = "the NBR's own statement of the target was not read (its pages returned navigation only), nor any document dated nearer 2022; estimate reused from the 2010 file, not re-read; outside P35's range (phi_y at or below 0): Taylor (1993)"
+
+[bank.CLP]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Banco Central de Chile, Informe de Politica Monetaria, December 2018, Prefacio: annual CPI inflation around 3%, tolerance range of plus or minus one point, policy horizon around two years"
+phi_pi = 1.222
+phi_y = 0.639
+smoothing = 0.64
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Chile (page not shown in the copy read)"
+note = "no Banco Central document dated nearer 2022 was read; estimate reused from the 2010 file, not re-read: 1999Q2-2007Q3, long run = short run / (1 - 0.64)"
+
+[bank.BRL]
+pi_star = 3.5
+measure = "IPCA"
+target_source = "BCB, open letter on the 2022 target (carta aberta 2022): IPCA target of 3.50% a year with a tolerance of 1.50 percentage points, set by CMN Resolution 4,724 of 27 June 2019"
+phi_pi = 0.29
+phi_y = 3.50
+smoothing = 0.72
+estimate_source = "Mohanty and Klau (2004), Monetary policy rules in emerging market economies, BIS WP 149, Table B, p. 11"
+note = "the letter read is dated after 2022-01-01 and cites a resolution of 2019; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.COP]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Banco de la Republica, Board communique on the inflation target for 2019, 30 November 2018: the inflation target is 3%, in a range between 2% and 4%"
+phi_pi = -0.72
+phi_y = 0.36
+smoothing = 0.75
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Colombia (page not shown in the copy read)"
+note = "the Board's statement for 2022 was not read; the 3% long-run target is the one in force since 2010; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.MXN]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Banco de Mexico, monetary policy announcement, 7 February 2019: the permanent 3% target"
+phi_pi = -1.043
+phi_y = 1.826
+smoothing = 0.77
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Mexico (page not shown in the copy read)"
+note = "no Banxico document dated nearer 2022 was read; the announcement does not state the plus or minus 1 point variability interval or the index (INPC, from the 2010 file); estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.PEN]
+pi_star = 2.0
+measure = "CPI"
+target_source = "BCRP, institutional brochure (folleto institucional): target range of 1 to 3 per cent, in force to date; 2 per cent target set in February 2007"
+phi_pi = -0.364
+phi_y = 0.318
+smoothing = 0.12
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Peru (page not shown in the copy read)"
+note = "the brochure is undated; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.GTQ]
+pi_star = 4.0
+measure = "CPI"
+target_source = "Banco de Guatemala, Informe al Congreso, January 2022: medium-term target of 4.0% plus or minus 1 percentage point set by Junta Monetaria resolution JM-171-2011 (22 December 2011) and later modifications"
+note = "the report read is dated January 2022; resolution JM-119-2021 (15 December 2021, effective 1 January 2022) modified the policy, and whether it changed the target was not read; no estimate was found in this pass: Taylor (1993)"
+
+[bank.UYU]
+pi_star = 5.0
+measure = "CPI"
+target_source = "Presidencia de la Republica, Uruguay modificara rango meta de inflacion en el segundo semestre de 2022, 27 August 2020: the current target range of 3% to 7%, to become 3% to 6% from September 2022"
+note = "the BCU's own statement was not read (its page did not return); the 3%-6% range takes effect after 2022-01-01 and is not in force (ADR 0685); no estimate was found in this pass: Taylor (1993)"
+
+[bank.KRW]
+pi_star = 2.0
+measure = "CPI"
+target_source = "Bank of Korea, Inflation targeting: a 2 percent target for 2019 onward, year-on-year change in the CPI, set in consultation with the government (Bank of Korea Act, Article 6(1))"
+phi_pi = -1.235
+phi_y = 0.235
+smoothing = 0.83
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), South Korea (page not shown in the copy read)"
+note = "read on the BOK's current page; estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.THB]
+pi_star = 2.0
+measure = "headline CPI"
+target_source = "Monetary policy target for 2022 approved by the cabinet: headline inflation within a 1-3% band (Bangkok Post, Cabinet unveils 'flexible' inflation target for 2022, December 2021)"
+phi_pi = 1.471
+phi_y = 0.588
+smoothing = 0.83
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Thailand (page not shown in the copy read)"
+note = "the BOT's own announcement was not read (its target page links PDFs whose text did not return); the article's date was not shown in the copy read; estimate (on the 2002-2008 core-inflation regime) reused from the 2010 file, not re-read"
+
+[bank.PHP]
+pi_star = 3.0
+measure = "CPI"
+target_source = "BSP, The Inflation Target: 3.0% plus or minus 1.0 percentage point for 2021 and 2022, average year-on-year CPI change, set by the DBCC (kept for 2021-2022 at its meeting of 3 December 2020)"
+phi_pi = 0.438
+phi_y = -0.063
+smoothing = 0.68
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Philippines (page not shown in the copy read)"
+note = "estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1, phi_y at or below 0): Taylor (1993)"
+
+[bank.IDR]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Bank Indonesia, Monetary Policy Report Quarter IV 2021: the 2022 inflation target of 3.0% plus or minus 1% (2% to 4%), the same as 2021"
+note = "the report read is dated after 2022-01-01; the Finance Minister's regulation setting the 2022 target was not read; no verified estimate: Taylor (1993)"
+
+[bank.TRY]
+pi_star = 5.0
+measure = "CPI"
+target_source = "CBRT, Annual Report 2020, Governor's foreword: policy stays tight until permanent price stability and the 5% inflation target is attained"
+phi_pi = 1.389
+phi_y = 0.333
+smoothing = 0.82
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), Turkey (page not shown in the copy read)"
+note = "the report read was published in 2021; no CBRT document dated nearer 2022 was read; the AREAER 2021 still classifies Turkey as an inflation targeter; estimate reused from the 2010 file, not re-read"
+
+[bank.ZAR]
+pi_star = 4.5
+measure = "CPI"
+target_source = "SARB, Monetary Policy Review, October 2021, Preface: the target is a range of 3-6%, which has been in place since 2000"
+phi_pi = 0.071
+phi_y = 7.143
+smoothing = 0.93
+estimate_source = "Mehrotra and Sanchez-Fung (2009), BOFIT Discussion Paper 23/2009, Table 3 (OLS), South Africa (page not shown in the copy read)"
+note = "the midpoint is taken (the review's QPM uses 4.5% as the target); estimate reused from the 2010 file, not re-read; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.RSD]
+pi_star = 3.0
+measure = "CPI"
+target_source = "NBS, Memorandum on inflation targets until 2022: 3% with a tolerance band of plus or minus 1.5 percentage points, January 2020 to December 2022"
+note = "the memorandum's adoption date was not shown in the copy read; no estimate was found in this pass: Taylor (1993)"
+
+[bank.AMD]
+pi_star = 4.0
+measure = "CPI"
+target_source = "CBA, Monetary Policy Communications Framework (29 March 2024): annual inflation target of 4% over the medium term; inflation targeting since 1 January 2006"
+note = "no CBA document dated before 2022-01-01 stating 4% was read; no estimate was found in this pass: Taylor (1993)"
+
+[bank.GEL]
+pi_star = 3.0
+measure = "CPI"
+target_source = "National Bank of Georgia, Inflation target: the long-term inflation target of 3%; set from 2018 (news, 23 December 2017)"
+note = "read on the bank's current page; no estimate was found in this pass: Taylor (1993)"
+
+[bank.ALL]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Bank of Albania, Objective and strategy: consumer price inflation of 3.0% in the medium term, annual change in the CPI published by INSTAT"
+note = "read on the bank's current page, which gives no date or band; no estimate was found in this pass: Taylor (1993)"
+
+[bank.GHS]
+pi_star = 8.0
+measure = "CPI"
+target_source = "Bank of Ghana, Our monetary policy framework: the inflation target is 8% with a symmetric band of 2%, set jointly by the Government and the Bank; inflation targeting adopted in 2007"
+note = "read on the bank's current page, which does not date the 8% plus or minus 2 target; that it was in force on 2022-01-01 was not read at source; no estimate was found in this pass: Taylor (1993)"
+
+[bank.TWD]
+phi_pi = 1.35
+phi_y = 0.76
+smoothing = 0.83
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "no target; estimate reused from the 2010 file, as there, no nearer one was sought"
+
+[bank.INR]
+pi_star = 4.0
+measure = "CPI"
+target_source = "RBI Bulletin (2021): the Government, by Gazette notification of 31 March 2021, retained the inflation target of 4 per cent (tolerance band plus or minus 2 per cent) for a further five years, up to March 2026"
+phi_pi = 0.43
+phi_y = 0.43
+smoothing = 0.70
+estimate_source = "Mohanty and Klau (2004), BIS WP 149, Table B, p. 11"
+note = "the Gazette notification itself was not read; estimate reused from the 2010 file, not re-read: WPI inflation and industrial production, before the CPI target; outside P35's range (phi_pi at or below 1): Taylor (1993)"
+
+[bank.RUB]
+pi_star = 4.0
+measure = "CPI"
+target_source = "Bank of Russia, Monetary policy objective and principles: keep annual consumer price inflation close to 4% on a continuous basis (as in the Monetary Policy Guidelines for 2019-2021, 26 October 2018)"
+note = "the Guidelines for 2022-2024 were not read; no verified estimate: Taylor (1993)"
+
+[bank.UAH]
+pi_star = 5.0
+measure = "CPI"
+target_source = "NBU, Monetary Policy Strategy (Council decision 13 July 2018): from December 2019 a constant target of 5 percent plus or minus 1 pp, annual CPI change"
+note = "the NBU's Strategy was read, not a document dated nearer 2022; no verified estimate: Taylor (1993)"
+
+[bank.KZT]
+pi_star = 5.0
+measure = "CPI"
+target_source = "National Bank of Kazakhstan, press release of 6 December 2021: inflation within the target range of 4-6%, the range for December 2021 and 2022"
+note = "the document setting the 2022 range was not read; the Monetary Policy Strategy 2030 (5 March 2021, as later amended) gives a point target of close to 5% only from 2023; no verified estimate: Taylor (1993)"
+
+[bank.MDL]
+pi_star = 5.0
+measure = "CPI"
+target_source = "National Bank of Moldova, Monetary policy target (page dated 2 November 2014): 5.0 percent annually, calculated on the CPI, with a possible deviation of plus or minus 1.5 percentage points"
+note = "the medium-term strategy that sets the target, and any document dated nearer 2022, were not read; no verified estimate: Taylor (1993)"
+
+[bank.PYG]
+pi_star = 4.0
+measure = "CPI"
+target_source = "Banco Central del Paraguay, Politica monetaria en Paraguay: resolution No. 2, Acta No. 12, 24 February 2017, target of 4.0% for 2017-2018 with a tolerance of plus or minus 2 percentage points; no further change listed before resolution No. 48 of 16 December 2024"
+note = "the 2017 resolution names 2017-2018; that it carried into 2022 is read from the absence of a later resolution on the bank's list, not from a statement for 2022; no verified estimate: Taylor (1993)"
+
+[bank.DOP]
+pi_star = 4.0
+measure = "CPI"
+target_source = "Banco Central de la Republica Dominicana, Informe de Politica Monetaria, June 2020: 4.0% year-on-year CPI with a tolerance of plus or minus 1.0%, in place since 2015; inflation targeting adopted in 2012"
+note = "no BCRD document dated nearer 2022 was read; no verified estimate: Taylor (1993)"
+
+[bank.CRC]
+pi_star = 3.0
+measure = "CPI"
+target_source = "Banco Central de Costa Rica, Monetary policy: an inflation rate of 3% plus or minus 1 percentage point over the medium term; inflation targeting formally adopted in January 2018"
+note = "read on the bank's current page; no verified estimate: Taylor (1993)"
+
+[bank.JMD]
+pi_star = 5.0
+measure = "CPI"
+target_source = "Bank of Jamaica, The Inflation Target: 4.0 per cent to 6.0 per cent per annum over the medium term, annual change in the CPI published by STATIN; the target for FY 2021/22 to 2023/24 was proposed in April 2021"
+note = "read on the bank's current page; the April 2021 proposal itself was not read; no verified estimate: Taylor (1993)"
+
+[bank.UGX]
+pi_star = 5.0
+measure = "core CPI"
+target_source = "Bank of Uganda, Monetary Policy Statement, 3 October 2017: annual core inflation within the target of 5 percent over the short to medium term"
+note = "no BoU document dated nearer 2022 was read; no verified estimate: Taylor (1993)"
+
+[bank.KES]
+pi_star = 5.0
+measure = "CPI"
+target_source = "Central Bank of Kenya, 49th Monetary Policy Statement, December 2021: inflation target of 5 plus or minus 2.5 percent (2.5 to 7.5 percent), prescribed by the National Treasury at the beginning of the financial year"
+note = "moved to inflation targeting in the AREAER 2021 (from 'other'); the statement read is dated December 2021 without a day; no verified estimate: Taylor (1993)"
+
+[bank.LKR]
+pi_star = 5.0
+measure = "CCPI"
+target_source = "Central Bank of Sri Lanka, Monetary Policy Review No. 1 of 2021, 19 January 2021: inflation in the targeted 4-6 per cent range under its flexible inflation targeting framework, Colombo Consumer Price Index"
+note = "an inflation targeter in the AREAER 2021; the amended Monetary Law that formalises the framework came later and was not read; no verified estimate: Taylor (1993)"
