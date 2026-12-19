@@ -182,6 +182,7 @@ impl Pack {
             tri_m: f64s(&e, "tri_m")?,
             chokepoint: u8s(&e, "chokepoint")?,
         };
+        edges.check().map_err(err)?;
         let chokepoints = strings(&read_table(&dir.join("chokepoints.arrow"))?, "name")?;
         let mut graph = TransportGraph::new(provinces.len(), nodes, edges, params);
         graph.sea_zone = u32s(&n, "sea_zone")?;

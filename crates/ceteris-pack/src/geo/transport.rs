@@ -115,9 +115,10 @@ impl Graph {
     }
 
     /// Edges in tuple order (a, b, mode, length, ruggedness, chokepoint); equal floats keep
-    /// their order, as Python's stable sort of the tuples does.
+    /// their order, as Python's stable sort of the tuples does (so not `total_cmp`, which puts
+    /// -0.0 before 0.0). A NaN has no place in that order and fails loudly.
     pub fn sort_edges(&mut self) {
-        let float = |x: f64, y: f64| x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
+        let float = |x: f64, y: f64| x.partial_cmp(&y).expect("edge length or ruggedness is NaN");
         self.edges.sort_by(|x, y| {
             (x.a, x.b, x.mode)
                 .cmp(&(y.a, y.b, y.mode))
@@ -768,8 +769,9 @@ mod graph {
                 s => Err(format!("{}: not a point: {s:?}", ports_zip.display())),
             })
             .collect::<Result<_, _>>()?;
-        // Equal floats keep their order, as numpy's stable sorts and Python's sort leave them.
-        let by = |x: f64, y: f64| x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
+        // Equal floats keep their order, as numpy's stable sorts and Python's sort leave them
+        // (so not `total_cmp`, which puts -0.0 before 0.0); a NaN fails loudly.
+        let by = |x: f64, y: f64| x.partial_cmp(&y).expect("port coordinate is NaN");
         found.sort_by(|(p, _), (q, _)| by(p.x, q.x).then(by(p.y, q.y)));
         let port_pts: Vec<Coord> = found.iter().map(|(c, _)| *c).collect();
         let owner = locate(&port_pts, &geoms, &index, 0.25)?;
@@ -1025,6 +1027,15 @@ mod graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[should_panic(expected = "is NaN")]
+    fn an_edge_with_a_nan_ruggedness_fails_the_sort() {
+        let mut g = Graph::default();
+        g.edge(0, 1, Mode::Road, 1.0, f64::NAN, 0);
+        g.edge(0, 1, Mode::Road, 1.0, 2.0, 0);
+        g.sort_edges();
+    }
 
     #[test]
     fn every_link_endpoint_is_named_and_ordered() {
