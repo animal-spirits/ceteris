@@ -113,10 +113,11 @@ pub(crate) fn hamilton(exact: &[f64], cap: &[u64]) -> Vec<u64> {
     let mut out: Vec<u64> = exact
         .iter()
         .zip(cap)
-        .map(|(&x, &c)| (x as u64).min(c))
+        .map(|(&x, &c)| crate::pop::persons(x).min(c))
         .collect();
     let floors: u64 = out.iter().sum();
-    let mut left = (libm::round(exact.iter().sum::<f64>()) as u64).saturating_sub(floors);
+    let mut left =
+        crate::pop::persons(libm::round(exact.iter().sum::<f64>())).saturating_sub(floors);
     let frac = |k: usize| exact[k] - libm::floor(exact[k]);
     let mut order: Vec<usize> = (0..exact.len()).collect();
     order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));

@@ -147,6 +147,16 @@ impl Cohorts {
     }
 }
 
+/// The whole persons in `x`, rounded down: a NaN, a negative or a count beyond `u64` is a
+/// broken invariant, never 0 or the bound a cast would give.
+pub(crate) fn persons(x: f64) -> u64 {
+    assert!(
+        x >= 0.0 && x < 2f64.powi(64),
+        "a person count of {x} is not a whole number of persons"
+    );
+    x as u64
+}
+
 /// Largest-remainder (Hamilton) rounding of `exact` to integers summing to `round(sum)`; ties
 /// go to the lowest index, no cell exceeds its cap. Order-independent of threads: sequential.
 fn hamilton<const K: usize>(exact: &[f64; K], cap: &[u64; K]) -> [u64; K] {
@@ -154,11 +164,11 @@ fn hamilton<const K: usize>(exact: &[f64; K], cap: &[u64; K]) -> [u64; K] {
     let mut floors = 0;
     let mut sum = 0.0;
     for k in 0..K {
-        out[k] = (exact[k] as u64).min(cap[k]);
+        out[k] = persons(exact[k]).min(cap[k]);
         floors += out[k];
         sum += exact[k];
     }
-    let mut left = (libm::round(sum) as u64).saturating_sub(floors);
+    let mut left = persons(libm::round(sum)).saturating_sub(floors);
     let mut order: [usize; K] = core::array::from_fn(|k| k);
     let frac = |k: usize| exact[k] - libm::floor(exact[k]);
     order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));
@@ -180,7 +190,7 @@ fn apportion<const K: usize>(total: u64, weights: &[f64; K]) -> [u64; K] {
     let sum: f64 = weights.iter().sum();
     assert!(sum > 0.0, "apportion: weights sum to {sum}");
     let exact = weights.map(|w| total as f64 * (w / sum));
-    let mut out = exact.map(|x| (x as u64).min(total));
+    let mut out = exact.map(|x| persons(x).min(total));
     let given: u64 = out.iter().sum();
     let mut left = total.saturating_sub(given);
     let mut order: [usize; K] = core::array::from_fn(|k| k);
@@ -410,7 +420,7 @@ impl Cohorts {
                     exact += rates[i] / 12.0 * n[cell(a, 1, e)] as f64;
                 }
             }
-            let total = libm::round(exact) as u64;
+            let total = persons(libm::round(exact));
             let ratio: f64 = SEX_RATIO.iter().sum();
             let split = hamilton(
                 &SEX_RATIO.map(|r| total as f64 * r / ratio),
@@ -757,6 +767,17 @@ pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_person_count_that_is_nan_or_negative_is_refused() {
+        assert_eq!(super::persons(3.7), 3);
+        for x in [f64::NAN, -1.0, f64::INFINITY] {
+            assert!(
+                std::panic::catch_unwind(|| super::persons(x)).is_err(),
+                "{x}"
+            );
+        }
+    }
+
     use super::*;
     use proptest::prelude::*;
 
