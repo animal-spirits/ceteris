@@ -7,7 +7,9 @@ fail-fast = false
 status-level = "retry"
 final-status-level = "flaky"
 
-# Golden and acceptance results are deterministic; a retry would only hide a real drift.
+# Golden and acceptance results are deterministic; a retry would only hide a real drift. So are
+# the binaries that compare hashes or a run at several thread counts: a pass on retry there is
+# nondeterminism, never a flake (#1454).
 [[profile.ci.overrides]]
-filter = "binary(golden) | binary(p0_acceptance) | binary(p2_acceptance)"
+filter = "binary(golden) | binary(p0_acceptance) | binary(p2_acceptance) | binary(p2_properties) | binary(p3_gate_ci) | binary(p3_workbench) | binary(p7_soak) | binary(p5_bop) | binary(p5_price_anchor) | binary(scenario_cli) | binary(toy_world) | binary(parallel_sweeps) | binary(pack_properties) | binary(diagnostics) | binary(epsilon) | binary(inference) | binary(newton) | binary(npe) | binary(surrogate)"
 retries = 0

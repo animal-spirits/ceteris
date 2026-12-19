@@ -7,7 +7,8 @@ with `cargo test --workspace --doc`). Config in `.config/nextest.toml`:
 
 - Default profile: no retries, so a flaky test fails locally.
 - `--profile ci`: two retries; a pass on retry is reported FLAKY and is a bug to file. Golden
-  and acceptance binaries never retry, since a retry would hide drift.
+  and acceptance binaries, and every binary that compares hashes or runs at several thread
+  counts, never retry, since a retry would hide drift or nondeterminism.
 
 ## Builds: sccache
 
