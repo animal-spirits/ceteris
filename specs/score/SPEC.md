@@ -11,8 +11,7 @@ Design sections: [15.3, 15.4, 15.6, 15.7](../../spec/15-calibration-estimation-a
 It owns no simulation state, is never called by a run and adds no kernel (ADR 0353 does not
 apply). No crate but `ceteris-cli` depends on it, so the pack
 build and calibration cannot link a held-out reader (RFC 0314 D2, option C as the end state).
-No crate depends on it yet: its first dependent is the P9 scorecard command, specified here
-before it is built (#1486; ADR 0782).
+Its one dependent is `ceteris scorecard` (**Scorecard** below; #1486, ADR 0782).
 Scores are report-only until P9 (RFC 0314 D3): a miss is a row in the report, never an error.
 
 Real-time vintages (ADR 0052 as amended by ADRs 0460 to 0462, RFC 0390), the sealed
@@ -97,6 +96,27 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   Output of a sector is its row sum over the intermediate and final columns. ADB economy codes
   that are not ISO map through `mrio::ADB_ISO`.
 
+- **Scorecard** (`scorecard`, `ceteris scorecard`; spec 15.4, PREREGISTRATION.md sections 1, 2 and
+  4; #1486). `ceteris scorecard --ensembles FILE --source ID [--cache DIR] [--sealed-gate NAME
+  --date YYYY-MM-DD] [--out FILE]` scores the model's ensemble forecasts of the three headline
+  variables and writes the report of **Report** (Markdown, to `--out` or standard output); it exits
+  0 on a miss (RFC 0314 D3). `--ensembles` is a long CSV in the format of `external`
+  (`origin,country,variable,year,member,value`), K members each. The outcome of a country and
+  variable is the held-out file `<ISO3>_<variable>.csv` of source `--source` (`variable` as written
+  in `--ensembles`), a vintage CSV, opened through **Open** from `--cache` (default the pack cache);
+  a target that does not open is one miss row naming the refusal, and its forecasts are not scored
+  (rule 3 of section 2). A forecast has horizon `h = year - origin + 1` and is scored when `h` is 1
+  to 3 and its year is in S (2011 to 2018), or in Z (2019 to 2024) under `--sealed-gate`, which
+  opens **Sealed window** for the gate named on `--date`. No origin of 1.0 (2015 at the latest)
+  reaches Z at horizons 1 to 3, so Z is empty as registered (#1567). Per window and variable:
+  coverage of the central 90% band, pooled over countries, origins and horizons, against the first
+  release, with its binomial standard error and count, pass in [0.80, 0.97]; the median over
+  forecasts at `h = 1` of the CRPS against the first release over the CRPS of the AR(1) benchmark
+  fitted on the origin's vintage (`benchmark::ar1` on `as_of(origin)`, periods in order), pass below
+  1; and, reported with no pass rule, the mean CRPS against the first and against the latest release
+  and the mean PIT. A forecast whose year has no release is a miss row, and so is a forecast whose
+  AR(1) cannot be fitted, for the relative CRPS only.
+
 ## System order
 
 n/a: no systems.
@@ -159,6 +179,10 @@ Pass numbers fixed before the first run.
   the energy score within 0.02 of the CRPS at one variable (sd 2), within 5e-3 of the closed
   form for `N(0, I_3)` at the origin, within 1% of a 4e7-draw simulation for the correlated
   Gaussian, bit-identical on repeated calls, and refused for a singular covariance.
+- `tests/scorecard.rs`: on a register and cache built in the test, two countries and three
+  variables, a hand computation of every row of one variable (coverage, relative CRPS, both
+  mean CRPS, mean PIT) to the four decimals the report prints; a forecast with no release and a target outside the register
+  each a miss row; a forecast outside horizons 1 to 3 or outside S not scored.
 - `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`: p = 0.3, K = 32, 20 000
   replications; mean reported SE within 10% of the empirical sd, binomial and batch means.
 

@@ -399,6 +399,7 @@ dependencies = [
  "ceteris-pack",
  "ceteris-reference",
  "ceteris-run",
+ "ceteris-score",
  "ceteris-trade",
  "mimalloc",
  "serde_json",

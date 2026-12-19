@@ -22,6 +22,18 @@ pub enum Variable {
 }
 
 impl Variable {
+    /// Every variable, in key order.
+    pub const ALL: [Self; 3] = [Self::GdpGrowth, Self::Inflation, Self::Unemployment];
+
+    /// The name a file writes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GdpGrowth => "gdp_growth",
+            Self::Inflation => "inflation",
+            Self::Unemployment => "unemployment",
+        }
+    }
+
     fn parse(s: &str) -> Option<Self> {
         match s {
             "gdp_growth" => Some(Self::GdpGrowth),

@@ -19,6 +19,7 @@
 //!     [--base Y] [--shock Y]
 //! ceteris gravity [--pack DIR] [--write] [--out FILE]
 //! ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
+//! ceteris scorecard --ensembles FILE --source ID [--cache DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out FILE]
 //! ceteris export --fixture|--pack DIR [--storage|--re-storage] [--iceberg-paths] --out DIR
 //! ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
 //!     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
@@ -159,6 +160,7 @@ const USAGE: &str = "usage:
     [--base YEAR] [--shock YEAR]
   ceteris gravity [--pack DIR] [--write] [--out FILE]
   ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
+  ceteris scorecard --ensembles FILE --source ID [--cache DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out FILE]
   ceteris export --fixture|--pack DIR [--storage|--re-storage] [--iceberg-paths] --out DIR
   ceteris ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
   ceteris effects FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
@@ -1275,6 +1277,52 @@ fn gravity(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 
 /// `air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]`: the path-consistent
 /// estimate of P04d / P04a (ADR 0277), or with `--profile` the grid it starts from.
+/// `ceteris scorecard` (score SPEC, Scorecard; #1486): the model's ensemble forecasts against the
+/// held-out outcomes of `--source`, opened through the register from the pack cache. Report-only:
+/// a miss is a row, and the command exits 0 once the report is written.
+fn scorecard(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    use ceteris_score::heldout::Register;
+    use ceteris_score::sealed::SealedGate;
+    use ceteris_score::vintage::Date;
+    let root = sources::workspace_root();
+    let mut cache = root.join(fetch::CACHE_DIR);
+    let (mut ensembles, mut source, mut gate, mut date, mut out) = (None, None, None, None, None);
+    while let Some(a) = args.next() {
+        let mut value = |what: &str| args.next().ok_or(format!("{a} needs {what}"));
+        match a.as_str() {
+            "--ensembles" => ensembles = Some(PathBuf::from(value("a file")?)),
+            "--source" => source = Some(value("a source id")?),
+            "--cache" => cache = PathBuf::from(value("a directory")?),
+            "--sealed-gate" => gate = Some(value("a gate name")?),
+            "--date" => date = Some(Date::parse(&value("a date")?)?),
+            "--out" => out = Some(PathBuf::from(value("a file")?)),
+            other => return Err(format!("unknown argument '{other}'")),
+        }
+    }
+    let ensembles = ensembles.ok_or("--ensembles is required")?;
+    let source = source.ok_or("--source is required")?;
+    let text =
+        std::fs::read_to_string(&ensembles).map_err(|e| format!("{}: {e}", ensembles.display()))?;
+    let ens = ceteris_score::external::parse(&text)
+        .map_err(|e| format!("{}: {e}", ensembles.display()))?;
+    let register = Register::load(&root).map_err(|e| e.to_string())?;
+    let gate = match (gate, date) {
+        (Some(g), Some(d)) => Some(SealedGate::open(&root.join("CHANGELOG.md"), &g, d)?),
+        (None, None) => None,
+        _ => return Err("--sealed-gate and --date go together".into()),
+    };
+    let report =
+        ceteris_score::scorecard::scorecard(&ens, &register, &cache, &source, gate.as_ref());
+    let md = report.markdown();
+    match out {
+        Some(path) => {
+            std::fs::write(&path, md).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        None => print!("{md}"),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn air_share(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     use ceteris_calibrate::air_share::{
         HS_1996, HS_2002, US_2000, US_2002, estimate, eu_hindcast, pack_countries, profile, trend,
@@ -2723,6 +2771,12 @@ fn main() -> ExitCode {
     if command == "serve" || command == "api" {
         return serve_verb(&command, argv.collect()).unwrap_or_else(|e| {
             eprintln!("ceteris: {e}");
+            ExitCode::FAILURE
+        });
+    }
+    if command == "scorecard" {
+        return scorecard(argv).unwrap_or_else(|e| {
+            eprintln!("ceteris: {e}\n{USAGE}");
             ExitCode::FAILURE
         });
     }
