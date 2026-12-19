@@ -106,12 +106,16 @@ pub const PLATEAU_TOL: f64 = 1e-11;
 /// plain sweep contracts good 2's slowest mode by 0.99908 a sweep (a factor 0.01 a window), a
 /// plateau of rounding noise does not move.
 pub const PLATEAU_SWEEPS: usize = 5_000;
+/// The fraction of the previous window's smallest residual a window must fall under to not be
+/// a plateau.
 pub const PLATEAU_FALL: f64 = 0.5;
 /// The scaling stops at this fraction of the last pass's change, within [`SINKHORN_TOL`] and
 /// [`INNER_TOL_MAX`].
 pub const INNER_PER_OUTER: f64 = 1e-2;
+/// The loosest stop tolerance of the scaling.
 pub const INNER_TOL_MAX: f64 = 1e-6;
 
+/// Columns kept in an Anderson history.
 pub const ANDERSON_MEMORY: usize = 8;
 /// Sweeps without a new smallest residual before the mixing restarts.
 pub const ANDERSON_STALL: usize = 20;
@@ -127,6 +131,7 @@ pub const PASS_TOL: f64 = 1e-13;
 pub const MAX_PASSES: usize = 3_000;
 /// Largest relative change of any local output that ends the income fixed point.
 pub const LOCAL_TOL: f64 = 1e-14;
+/// Iterations before the income fixed point gives up, an iteration cap.
 pub const MAX_LOCAL: usize = 1_000;
 /// The `calibration_format` of the tables (`ceteris_econ::calibration::FORMAT`).
 /// 9: the block limit gains (ADR 0267), and origins of competitively stored goods sell
@@ -151,9 +156,13 @@ pub enum Accel {
 /// Iteration caps of the passes, the scaling and the income fixed point.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
+    /// Passes before the calibration gives up.
     pub max_passes: usize,
+    /// Sweeps before the scaling gives up.
     pub max_sweeps: usize,
+    /// Iterations before the income fixed point gives up.
     pub max_local: usize,
+    /// How the scaling's sweeps are mixed.
     pub accel: Accel,
     /// Restart the outer Anderson history when a pass's change exceeds this multiple of the
     /// smallest change so far: the mixing has overshot and its secants are stale (a cycle at
@@ -177,11 +186,14 @@ impl Default for Limits {
     }
 }
 
+/// Why a calibration stopped without a settled state.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CalibrationError {
     /// The passes ran out with the fixed point still moving: how many ran and the last change.
     NotSettled {
+        /// Passes run.
         passes: usize,
+        /// The last pass's change.
         change: f64,
     },
     /// The target's share is above the model's at the largest friction: too little cost, which a
@@ -189,6 +201,7 @@ pub enum CalibrationError {
     TooLittleCost(String),
     /// The target is above the model's share at zero friction: no epsilon can fix it.
     Infeasible(String),
+    /// Any other failure, with its message.
     Failed(String),
     /// Sinkhorn found no balanced scaling at these inputs: the residual is flat, not falling.
     Unbalanced(String),

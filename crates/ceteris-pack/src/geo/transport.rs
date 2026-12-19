@@ -21,7 +21,9 @@ use crate::table;
 pub const MAX_PORT_SNAP_KM: f64 = 150.0;
 /// Shared borders shorter than this are corner contacts, not adjacency.
 pub const MIN_BORDER_KM: f64 = 1.0;
+/// Each airport links to this many nearest airports.
 pub const AIR_NEAREST: usize = 12;
+/// Each airport also links to this many nearest airports on every other continent.
 pub const AIR_PER_CONTINENT: usize = 3;
 /// Sea components smaller than this without a port are fjord and lagoon fragments.
 pub const MIN_SEA_COMPONENT: usize = 20;
@@ -29,54 +31,84 @@ pub const MIN_SEA_COMPONENT: usize = 20;
 /// Written for a node or province field that has none.
 const NONE: u32 = u32::MAX;
 
+/// What a graph node stands for; the discriminant is the `kind` column of the nodes table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum NodeKind {
+    /// A province anchor; province nodes come first, in province order.
     Province = 0,
+    /// The rail node of a province with a rail border crossing, at its anchor.
     Rail = 1,
+    /// A listed or minor port, joined to its province and to a sea cell.
     Port = 2,
+    /// A large airport with scheduled service.
     Airport = 3,
+    /// A cell of the sea grid.
     Sea = 4,
 }
 
+/// The mode of an edge; the discriminant is the `mode` column of the edges table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Mode {
+    /// A land border between two provinces.
     Road = 0,
+    /// A land border that a railway crosses, between the provinces' rail nodes.
     Rail = 1,
+    /// Between sea cells, chokepoint links included, or from a port to its sea cell.
     Sea = 2,
+    /// Between two airports.
     Air = 3,
+    /// From a province to its rail node.
     RailAccess = 4,
+    /// From a province to a listed port.
     PortAccess = 5,
+    /// From a coastal province to the minor port added where it has no listed port.
     MinorPortAccess = 6,
+    /// From a province to an airport in it.
     AirAccess = 7,
+    /// A chokepoint link marked as a canal.
     Canal = 8,
 }
 
+/// An undirected edge of the graph.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edge {
     /// The lower node index.
     pub a: usize,
+    /// The higher node index.
     pub b: usize,
+    /// How the edge is travelled.
     pub mode: Mode,
+    /// Great-circle length in km (zero for rail access).
     pub length_km: f64,
+    /// Mean terrain ruggedness of the two provinces for road and rail edges, else zero.
     pub tri_m: f64,
     /// 1-based index into the chokepoints, or 0.
     pub chokepoint: u8,
 }
 
+/// The transport graph: node columns indexed by node, and the edge list.
 #[derive(Debug, Default)]
 pub struct Graph {
+    /// What each node stands for.
     pub kind: Vec<NodeKind>,
+    /// The province a node belongs to; None for sea nodes.
     pub province: Vec<Option<usize>>,
+    /// Node longitude in degrees.
     pub lon: Vec<f64>,
+    /// Node latitude in degrees.
     pub lat: Vec<f64>,
+    /// Province id, rail label, port name, sea cell id or airport ident.
     pub label: Vec<String>,
+    /// Index into the sea zones for sea nodes; None for every other node.
     pub zone: Vec<Option<usize>>,
+    /// The undirected edges.
     pub edges: Vec<Edge>,
 }
 
 impl Graph {
+    /// Appends a node and returns its index.
     pub fn node(
         &mut self,
         kind: NodeKind,
@@ -95,6 +127,7 @@ impl Graph {
         self.kind.len() - 1
     }
 
+    /// Appends an edge between `a` and `b`, stored with the lower index first.
     pub fn edge(
         &mut self,
         a: usize,
@@ -138,11 +171,17 @@ impl Graph {
 /// its tag; a `link` adds a sea edge along the polyline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chokepoint {
+    /// Chokepoint name.
     pub name: String,
+    /// Longitude of the centre in degrees.
     pub lon: f64,
+    /// Latitude of the centre in degrees.
     pub lat: f64,
+    /// Sea cells within this distance of the centre carry the tag.
     pub radius_km: f64,
+    /// The link's edge is a canal edge rather than a sea edge.
     pub canal: bool,
+    /// The link polyline as `[lon, lat]` points, at least two.
     pub link: Option<Vec<[f64; 2]>>,
 }
 
@@ -150,6 +189,7 @@ fn number(v: &Value) -> Option<f64> {
     v.as_float().or_else(|| v.as_integer().map(|i| i as f64))
 }
 
+/// The chokepoints of the workspace's `chokepoints.toml`.
 pub fn chokepoints() -> Result<Vec<Chokepoint>, String> {
     let path = workspace_root().join(CONFIG_DIR).join("chokepoints.toml");
     parse_chokepoints(&read_table(&path)?).map_err(|e| format!("{}: {e}", path.display()))
@@ -274,13 +314,21 @@ pub fn all_cells(res: Resolution) -> Vec<CellIndex> {
 /// What `build` counts, as the pack manifest's stats name them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
+    /// Province pairs sharing a land border.
     pub land_borders: usize,
+    /// Land borders that a railway crosses.
     pub rail_borders: usize,
+    /// Natural Earth ports with no province or too far from a large sea component.
     pub ports_dropped: usize,
+    /// Listed ports kept.
     pub ports: usize,
+    /// Minor ports added for coastal provinces without a listed port.
     pub minor_ports: usize,
+    /// Large airports with scheduled service inside a province.
     pub airports: usize,
+    /// Airport pairs linked by an air edge.
     pub air_links: usize,
+    /// Provinces that touch the coast.
     pub coastal: usize,
 }
 
@@ -304,9 +352,13 @@ impl Stats {
 /// the coast.
 #[derive(Debug)]
 pub struct Transport {
+    /// The graph.
     pub graph: Graph,
+    /// H3 ids of the sea zones, in the order `Graph::zone` indexes.
     pub zones: Vec<String>,
+    /// The build counts.
     pub stats: Stats,
+    /// Per province, whether it touches the coast.
     pub coastal: Vec<bool>,
 }
 
