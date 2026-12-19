@@ -1,6 +1,6 @@
 # Development laws and plans, 8 November 2026
 
-Status: draft for Antonio. A law change is an RFC. Plans are tied to state as of 8 Nov (P3 about 40%, 1.0 range 74 to 118 owner-weeks per RFC 0313).
+Status: in force (ADR 0852), as amended by later RFCs (0345, 0414). A law change is an RFC. Plans are tied to state as of 8 Nov (P3 about 40%, 1.0 range 74 to 118 owner-weeks per RFC 0313) and stay dated estimates.
 
 ## Part A. Laws
 

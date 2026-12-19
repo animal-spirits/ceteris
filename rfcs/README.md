@@ -66,7 +66,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0046 | [Political economy channels: populism, information, polarization and institutions](0046-political-economy-channels.md) | proposed | ADR 0046 |
 | 0047 | [Trade agreements and international organizations](0047-trade-agreements-and-international-organizations.md) | proposed | ADR 0047 |
 | 0048 | [Grounding the war module in modern evidence](0048-military-realism-grounding.md) | proposed | ADR 0048 |
-| 0049 | [Explainability panels and event chronicle](0049-explainability-panels-and-event-chronicle.md) | proposed | ADR 0049 |
+| 0049 | [Explainability panels and event chronicle](0049-explainability-panels-and-event-chronicle.md) | accepted (RFC 0536) | ADR 0049 |
 | 0050 | [Research and release pack profiles, and sources to audit](0050-research-and-release-pack-profiles.md) | accepted | ADR 0050 |
 | 0051 | [A fat-tailed hazard library for rare events](0051-fat-tailed-hazard-library.md) | proposed | ADR 0051 |
 | 0052 | [Forecast scorecard: real-time vintages, hard benchmarks and proper tests](0052-forecast-scorecard-vintages-and-benchmarks.md) | accepted (RFC 0375) | ADR 0052 |
@@ -104,11 +104,11 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0084 | [Price controls, subsidies, parallel markets and currency substitution](0084-price-controls-parallel-markets-and-currency-substitution.md) | proposed | ADR 0084 |
 | 0085 | [Strategic reserves and stockpiles](0085-strategic-reserves-and-stockpiles.md) | proposed | ADR 0085 |
 | 0086 | [Reconstruction and recovery](0086-reconstruction-and-recovery.md) | proposed | ADR 0086 |
-| 0087 | [Synthetic observables for validation](0087-synthetic-observables.md) | proposed | ADR 0087 |
+| 0087 | [Synthetic observables for validation](0087-synthetic-observables.md) | accepted (RFC 0536) | ADR 0087 |
 | 0088 | [Fully native app with Slint panels](0088-native-app-slint.md) | accepted | ADR 0088 |
 | 0089 | [Data-state steady-state calibration and natural-rate unemployment](0089-data-state-steady-state-calibration.md) | accepted | ADR 0089 |
 | 0090 | [Split price rule and inventory gain](0090-split-price-rule-and-inventory-gain.md) | accepted (RFC 0337) | ADR 0090 |
-| 0091 | [Competitive storage in P2 with per-market price expectations](0091-competitive-storage-in-p2.md) | proposed | ADR 0091 |
+| 0091 | [Competitive storage in P2 with per-market price expectations](0091-competitive-storage-in-p2.md) | accepted (RFC 0536) | ADR 0091 |
 | 0092 | [Trade frictions consistent with theta](0092-trade-frictions-consistent-with-theta.md) | accepted (RFC 0312) | ADR 0092 |
 | 0093 | [Numerical robustness of the P2 core](0093-numerical-robustness-of-the-p2-core.md) | accepted (RFC 0312) | ADR 0093 |
 | 0094 | [PIGL aggregation across pops](0094-pigl-aggregation-across-pops.md) | accepted (RFC 0312) | ADR 0094 |
@@ -116,12 +116,12 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0096 | [Forward-mode derivatives in the Rust core](0096-forward-mode-derivatives.md) | accepted (RFC 0375) | ADR 0096 |
 | 0097 | [Determinism lints and the post-gate dispatch speed plan](0097-determinism-lints-and-dispatch-speed-plan.md) | accepted | ADR 0097 |
 | 0098 | [Price levels and source corrections at calibration](0098-calibration-price-levels-and-source-corrections.md) | accepted (RFC 0312) | ADR 0098 |
-| 0099 | [Split final demand and a fixed saving rate in P2](0099-final-demand-split-and-saving-rate.md) | proposed | ADR 0099 |
+| 0099 | [Split final demand and a fixed saving rate in P2](0099-final-demand-split-and-saving-rate.md) | accepted (RFC 0301) | ADR 0099 |
 | 0100 | [Trade imbalances as exogenous transfers until finance](0100-trade-imbalances-as-transfers.md) | accepted (RFC 0312) | ADR 0100 |
 | 0101 | [Harmonic aggregation of trade elasticities](0101-harmonic-aggregation-of-trade-elasticities.md) | accepted (RFC 0312) | ADR 0101 |
 | 0102 | [Bilateral, transit and internal trade frictions](0102-bilateral-and-internal-trade-frictions.md) | proposed | ADR 0102 |
 | 0103 | [Initial drift: 2000 is not a rest point](0103-initial-drift-off-steady-state.md) | accepted (RFC 0312) | ADR 0103 |
-| 0104 | [Sector labour shares and the distribution of capital income](0104-sector-factor-shares-and-capital-income.md) | proposed | ADR 0104 |
+| 0104 | [Sector labour shares and the distribution of capital income](0104-sector-factor-shares-and-capital-income.md) | accepted (RFC 0302) | ADR 0104 |
 | 0105 | [Skill groups and sector switching costs](0105-skill-groups-and-sector-switching-costs.md) | accepted (RFC 0335) | ADR 0105 |
 | 0106 | [Price clip on the gap only, and money width](0106-price-clip-and-money-width.md) | accepted (RFC 0312) | ADR 0106 |
 | 0107 | [Holdout protocol, Monte Carlo error and parameter lanes](0107-holdout-protocol-and-monte-carlo-error.md) | accepted (RFC 0375) | ADR 0107 |
@@ -137,7 +137,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0117 | [Goal-seek interventions and leverage maps](0117-goal-seek-and-leverage-maps.md) | proposed | ADR 0117 |
 | 0118 | [Contrastive explanations and history's percentile](0118-contrastive-explanations-and-historys-percentile.md) | proposed | ADR 0118 |
 | 0119 | [Multiverse results and built-in preregistration](0119-multiverse-results-and-preregistration.md) | proposed | ADR 0119 |
-| 0120 | [Fuzzing the model against stylized facts](0120-model-fuzzing-and-llm-auditor.md) | proposed | ADR 0120 |
+| 0120 | [Fuzzing the model against stylized facts](0120-model-fuzzing-and-llm-auditor.md) | accepted (RFC 0536, fuzzer and fact library) | ADR 0120 |
 | 0121 | [Friction dial and debate packs](0121-friction-dial-and-debate-packs.md) | proposed | ADR 0121 |
 | 0122 | [Element and embodied-energy ledgers](0122-element-and-energy-ledgers.md) | proposed | ADR 0122 |
 | 0123 | [Reflexive forecasters and alternative monetary regimes](0123-reflexive-forecasters-and-alternative-monetary-regimes.md) | proposed | ADR 0123 |
@@ -160,7 +160,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0140 | [Seat chrome by country and regime](0140-seat-chrome-by-country-and-regime.md) | accepted | ADR 0140 |
 | 0141 | [Place and regime flavour from data](0141-place-and-regime-flavour-from-data.md) | proposed | ADR 0141 |
 | 0142 | [Flags: real first, then AI-assisted and editable](0142-flags-real-first-ai-assisted-and-editable.md) | proposed | ADR 0142 |
-| 0143 | [State names: localized, dynamic and editable](0143-state-names-localized-dynamic-editable.md) | proposed | ADR 0143 |
+| 0143 | [State names: localized, dynamic and editable](0143-state-names-localized-dynamic-editable.md) | accepted (RFC 0536) | ADR 0143 |
 | 0144 | [Replay hooks](0144-replay-hooks.md) | proposed | ADR 0144 |
 | 0145 | [War architecture: clocks, grains and profiles](0145-war-architecture-clocks-and-profiles.md) | proposed | ADR 0145 |
 | 0146 | [Forces, order of battle and the forces of 2000](0146-forces-order-of-battle-and-initial-forces.md) | proposed | ADR 0146 |
@@ -172,7 +172,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0152 | [Strategic strike, nuclear forces and escalation](0152-strategic-strike-nuclear-forces-and-escalation.md) | proposed | ADR 0152 |
 | 0153 | [Intelligence and fog of war as belief states](0153-intelligence-and-fog-of-war-as-belief-states.md) | proposed | ADR 0153 |
 | 0154 | [Irregular war, occupation, civilian harm and atrocities](0154-irregular-war-occupation-and-atrocities.md) | proposed | ADR 0154 |
-| 0155 | [Economic lenses](0155-economic-lenses.md) | proposed | ADR 0155 |
+| 0155 | [Economic lenses](0155-economic-lenses.md) | accepted (RFC 0536) | ADR 0155 |
 | 0156 | [Influence web from derivatives](0156-influence-web-from-derivatives.md) | proposed | ADR 0156 |
 | 0157 | [Static and dynamic scoring of policy packages](0157-static-and-dynamic-scoring-of-policy-packages.md) | proposed | ADR 0157 |
 | 0158 | [Onboarding: lessons and in-app pedia](0158-onboarding-lessons-and-in-app-pedia.md) | accepted | ADR 0158 |
@@ -200,12 +200,12 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0180 | [Endogenous shipping costs and water-limited waterways](0180-endogenous-transport-costs.md) | proposed | ADR 0180 |
 | 0181 | [Small endogenizations: invoicing, piracy, housing regulation, pandemic spillover](0181-small-endogenizations.md) | proposed | ADR 0181 |
 | 0182 | [Data sources to add from the gap audit](0182-data-sources-from-the-gap-audit.md) | proposed | ADR 0182 |
-| 0183 | [Characters and the real 2000 roster](0183-characters-and-the-real-2000-roster.md) | proposed | ADR 0183 |
+| 0183 | [Characters and the real 2000 roster](0183-characters-and-the-real-2000-roster.md) | accepted (RFC 0536) | ADR 0183 |
 | 0184 | [Character traits from data, and the ablation gate](0184-character-traits-from-data.md) | proposed | ADR 0184 |
 | 0185 | [Character memory and relations](0185-character-memory-and-relations.md) | proposed | ADR 0185 |
 | 0186 | [Careers, pools and generated successors](0186-careers-pools-and-generated-successors.md) | proposed | ADR 0186 |
 | 0187 | [Leadership dossiers instead of portraits](0187-leadership-dossiers-instead-of-portraits.md) | accepted | ADR 0187 |
-| 0188 | [Keyboard-first input: command registry, two keymaps, palette and query language](0188-keyboard-first-input.md) | proposed | ADR 0188 |
+| 0188 | [Keyboard-first input: command registry, two keymaps, palette and query language](0188-keyboard-first-input.md) | accepted (RFC 0536) | ADR 0188 |
 | 0189 | [Emergent organizations](0189-emergent-organizations.md) | proposed | ADR 0189 |
 | 0190 | [Administrative divisions as an open partition registry](0190-administrative-divisions-as-an-open-partition-registry.md) | proposed | ADR 0190 |
 | 0191 | [Wellbeing: material welfare and life evaluation](0191-wellbeing-material-welfare-and-life-evaluation.md) | proposed | ADR 0191 |
@@ -218,7 +218,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0198 | [Regime balance by seat-relative play](0198-regime-balance-by-seat-relative-play.md) | proposed | ADR 0198 |
 | 0199 | [Loyalty belief state and coup-proofing](0199-loyalty-belief-state-and-coup-proofing.md) | proposed | ADR 0199 |
 | 0200 | [Selection on trade links](0200-selection-on-trade-links.md) | accepted | ADR 0200 |
-| 0201 | [Ownership cells from OECD Analytical AMNE](0201-ownership-cells-from-oecd-amne.md) | proposed | ADR 0201 |
+| 0201 | [Ownership cells from OECD Analytical AMNE](0201-ownership-cells-from-oecd-amne.md) | accepted (RFC 0536) | ADR 0201 |
 | 0202 | [Firm entry, exit and the zombie band](0202-firm-entry-exit-and-zombie-band.md) | accepted (RFC 0337) | ADR 0202 |
 | 0203 | [Named firms: view, granular opt-in, political actors](0203-named-firms-view-granular-and-political.md) | proposed | ADR 0203 |
 | 0204 | [Capital formation by asset class and time to build](0204-capital-formation-and-time-to-build.md) | accepted (RFC 0337) | ADR 0204 |
@@ -230,15 +230,15 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0210 | [Policy in 1.0: estimated rules per lever and the policy tape](0210-policy-rules-and-the-policy-tape-in-1.0.md) | proposed | ADR 0210 |
 | 0211 | [Run files and compatibility across versions](0211-run-files-and-compatibility-across-versions.md) | accepted in part (RFC 0318) | ADR 0211 |
 | 0212 | [History retention and the disk budget](0212-history-retention-and-disk-budget.md) | accepted (RFC 0318) | ADR 0212 |
-| 0213 | [Data licences in shared runs and exports](0213-data-licences-in-shared-runs-and-exports.md) | proposed | ADR 0213 |
-| 0214 | [Failure handling, repro bundles and opt-in usage statistics](0214-failure-handling-repro-bundles-and-usage-stats.md) | proposed (usage statistics superseded by RFC 0340) | ADR 0214 |
-| 0215 | [First-run data fetch and the source archive](0215-first-run-data-fetch-and-source-archive.md) | proposed | ADR 0215 |
+| 0213 | [Data licences in shared runs and exports](0213-data-licences-in-shared-runs-and-exports.md) | accepted (RFC 0536) | ADR 0213 |
+| 0214 | [Failure handling, repro bundles and opt-in usage statistics](0214-failure-handling-repro-bundles-and-usage-stats.md) | accepted (RFC 0536; usage statistics superseded by RFC 0340) | ADR 0214 |
+| 0215 | [First-run data fetch and the source archive](0215-first-run-data-fetch-and-source-archive.md) | accepted (RFC 0536) | ADR 0215 |
 | 0216 | [Platforms, signing, updates and minimum hardware](0216-platforms-signing-updates-and-minimum-hardware.md) | proposed | ADR 0216 |
 | 0217 | [Pack profiles as prebuilt and user-built, and the credits screen](0217-pack-profiles-as-prebuilt-and-user-built-and-credits.md) | proposed | ADR 0217 |
 | 0218 | [Repository opening and contributions](0218-repository-opening-and-contributions.md) | proposed | ADR 0218 |
-| 0219 | [Documentation set](0219-documentation-set.md) | proposed | ADR 0219 |
-| 0220 | [Localization pipeline and 1.0 languages](0220-localization-pipeline-and-1.0-languages.md) | proposed | ADR 0220 |
-| 0221 | [Colour-vision-safe map modes and UI scale](0221-colour-vision-safe-map-modes-and-ui-scale.md) | proposed | ADR 0221 |
+| 0219 | [Documentation set](0219-documentation-set.md) | accepted (RFC 0394, guide half) | ADR 0219 |
+| 0220 | [Localization pipeline and 1.0 languages](0220-localization-pipeline-and-1.0-languages.md) | accepted (RFC 0536) | ADR 0220 |
+| 0221 | [Colour-vision-safe map modes and UI scale](0221-colour-vision-safe-map-modes-and-ui-scale.md) | accepted (RFC 0536) | ADR 0221 |
 | 0222 | [Disputed borders and neutral presentation](0222-disputed-borders-and-neutral-presentation.md) | proposed | ADR 0222 |
 | 0223 | [Language repertoires and shift](0223-language-repertoires-and-shift.md) | proposed | ADR 0223 |
 | 0224 | [Religious change: affiliation and religiosity](0224-religious-change-affiliation-and-religiosity.md) | proposed | ADR 0224 |
@@ -248,12 +248,12 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0228 | [Gabaix-Maggiori exchange rates in P5a](0228-gabaix-maggiori-exchange-rates-in-p5a.md) | accepted (RFC 0365) | ADR 0228 |
 | 0229 | [Crisis levers as state-triggered rules in 1.0](0229-crisis-levers-as-state-triggered-rules.md) | proposed | ADR 0229 |
 | 0230 | [Latent demand dynamics in the demand system](0230-latent-demand-dynamics.md) | proposed | ADR 0230 |
-| 0231 | [Cost of capital for investment](0231-cost-of-capital-for-investment.md) | proposed | ADR 0231 |
-| 0232 | [Daily calendar over monthly ticks](0232-daily-calendar-over-monthly-ticks.md) | proposed | ADR 0232 |
+| 0231 | [Cost of capital for investment](0231-cost-of-capital-for-investment.md) | accepted (RFC 0536) | ADR 0231 |
+| 0232 | [Daily calendar over monthly ticks](0232-daily-calendar-over-monthly-ticks.md) | accepted (RFC 0536) | ADR 0232 |
 | 0233 | [Margin-constrained leverage and LDI spirals](0233-margin-constrained-leverage-and-ldi-spirals.md) | proposed | ADR 0233 |
-| 0234 | [Late-game flatness gate](0234-late-game-flatness-gate.md) | proposed | ADR 0234 |
-| 0235 | [Budget lines from measured per-good cost](0235-budget-lines-from-measured-per-good-cost.md) | proposed | ADR 0235 |
-| 0236 | [Bounded state tables](0236-bounded-state-tables.md) | proposed | ADR 0236 |
+| 0234 | [Late-game flatness gate](0234-late-game-flatness-gate.md) | accepted (RFC 0311 D1) | ADR 0234 |
+| 0235 | [Budget lines from measured per-good cost](0235-budget-lines-from-measured-per-good-cost.md) | accepted (RFC 0311 D2) | ADR 0235 |
+| 0236 | [Bounded state tables](0236-bounded-state-tables.md) | accepted (RFC 0311 D3) | ADR 0236 |
 | 0237 | [Seat registry: office, firm and planned-economy seats](0237-seat-registry-office-firm-and-planned-economy-seats.md) | proposed | ADR 0237 |
 | 0238 | [Data revisions and real-time vintages](0238-data-revisions-and-real-time-vintages.md) | proposed | ADR 0238 |
 | 0239 | [No player seats in 1.x: game mechanics start at 2.0](0239-no-player-seats-in-1x.md) | accepted | ADR 0239 |
@@ -281,8 +281,8 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0261 | [Glass loupe and glass edges on floating overlays](0261-glass-loupe-and-overlay-edges.md) | accepted | ADR 0261 |
 | 0262 | [UI and UX polish touches](0262-ui-polish-touches.md) | accepted | ADR 0262 |
 | 0263 | [Price gain capped at a share of each market's stability limit](0263-price-gain-capped-per-market.md) | accepted | ADR 0263 |
-| 0264 | [H2 distance a reported diagnostic, theta per class gated with the model's kernel](0264-h2-distance-diagnostic-kernel-controlled-theta.md) | proposed | ADR 0264 |
-| 0265 | [The ACR criterion with input-output linkages](0265-acr-criterion-with-input-output-linkages.md) | proposed | ADR 0265 |
+| 0264 | [H2 distance a reported diagnostic, theta per class gated with the model's kernel](0264-h2-distance-diagnostic-kernel-controlled-theta.md) | accepted (RFC 0536) | ADR 0264 |
+| 0265 | [The ACR criterion with input-output linkages](0265-acr-criterion-with-input-output-linkages.md) | accepted (RFC 0536) | ADR 0265 |
 | 0266 | [Labour capped at what inputs allow](0266-labour-capped-at-what-inputs-allow.md) | accepted (RFC 0312) | ADR 0266 |
 | 0267 | [Price gain capped per coupled block of commodity markets](0267-price-gain-capped-per-coupled-block.md) | accepted (RFC 0312) | ADR 0267 |
 | 0268 | [The ACR criterion graded per province](0268-acr-graded-per-province.md) | accepted | ADR 0268 |
@@ -299,7 +299,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0279 | [Leg paths minimise the full iceberg cost per good](0279-least-iceberg-paths-per-good.md) | accepted | ADR 0279 |
 | 0280 | [Storage order by partial adjustment toward a target stock](0280-storage-order-by-partial-adjustment.md) | accepted (RFC 0312) | ADR 0280 |
 | 0281 | [Rents-to-VA factor from extraction value added](0281-rents-to-value-added-from-extraction.md) | accepted (RFC 0312) | ADR 0281 |
-| 0282 | [Price level source, market rates and donor table targets (amends ADR 0098)](0282-price-level-source-market-rates-and-donor-table-targets.md) | proposed | ADR 0282 to 0286, 0289, 0290, 0294 |
+| 0282 | [Price level source, market rates and donor table targets (amends ADR 0098)](0282-price-level-source-market-rates-and-donor-table-targets.md) | accepted (RFC 0536) | ADR 0282 to 0286, 0289, 0290, 0294 |
 | 0283 | [Manufacturing census seeds: nearest year for Eurostat gaps, Statistics Finland for Finland](0283-manufacturing-seeds-nearest-year-and-finland.md) | accepted | ADR 0287 |
 | 0284 | [Ensemble lanes move from pre-P3 into P3 (amends ADR 0207)](0284-ensemble-lanes-in-p3.md) | accepted | ADR 0288 |
 | 0285 | [Interventions replay on seek, and parameters are snapshot state](0285-interventions-and-parameters-as-snapshot-state.md) | accepted | ADR 0291 to 0293 |
@@ -519,6 +519,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0533 | [Origins 2019 and 2022 give the sealed window its macro scores](0533-sealed-window-origins.md) | accepted | ADRs 0845, 0846 |
 | 0534 | [Country codes and borders at the 2019 and 2022 origins](0534-country-codes-at-the-2019-and-2022-origins.md) | accepted | ADRs 0847, 0848 |
 | 0535 | [The scored rolling origins are the pre-registered ones](0535-scored-rolling-origins.md) | accepted | ADR 0849 |
+| 0536 | [Decision status in the registry, and a sweep of the proposed decisions code cites](0536-decision-status-in-the-registry.md) | accepted | ADRs 0850, 0851, 0852 |
 | 0537 | [Spec text brought to the built code: estimation, data pipeline, trade policy, anchor sums, benchmark gate](0537-spec-text-to-the-built-code.md) | accepted | ADRs 0853 to 0857 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
