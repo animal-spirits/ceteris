@@ -433,31 +433,11 @@ impl<T: Real> Markets<T> {
         }
     }
 
-    /// Money-anchored price step (ADR 0338, trade SPEC Money-anchored rule), after clearing:
-    /// dlnp_o = clip(a_o (l_o - lbar_g) + kappa_b (lbar_g - lbar) - nominal - kappa2 stock term),
-    /// l_o = 2 (D [+ b] - Q) / (D [+ b] + Q), 0 where both are 0 (ADR 0340), a_o = kappa_r /
-    /// (theta_g + 1) traded and kappa_r local,
-    /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
-    /// all markets, in cell order, p valued in the numeraire at `rate`, each province's
-    /// currency's rate, all 1 when empty (#1363). `nominal` is kappa_m (ln(I / I0) - ln(M / M0))
-    /// of each province's currency, per province. No pi^e.
-    /// `cap` caps a_o per cell and `good_cap` kappa_b per good at their stability limits (ADRs
-    /// 0562, 0563), infinite where there is none. `stock_gain` is kappa2_cell of each market,
-    /// at its a_o (ADR 0573) and its block's stock limit (ADR 0574). A market with no volume
-    /// (D + b + Q = 0) keeps its price (ADR 0564): no term has information about it.
-    #[allow(clippy::too_many_arguments)]
-    pub fn reprice_anchored(
-        &mut self,
-        p: &TradeParams,
-        a: &PriceAnchor,
-        nominal: &[T],
-        rate: &[f64],
-        cap: &[f64],
-        good_cap: &[f64],
-        stock_gain: &[f64],
-    ) {
-        assert_eq!(stock_gain.len(), self.price.len());
-        let floor = self.floors();
+    /// l_o and the idle markets of the money-anchored rule, and the means lbar_g and lbar
+    /// (trade SPEC Money-anchored rule): each good's p (Q + D) / 2 weighted terms summed serially
+    /// in cell order, then the goods' sums serially in good order, so the means are the same
+    /// bits at every thread count.
+    fn anchor_means(&self, p: &TradeParams, rate: &[f64], floor: &[f64]) -> AnchorMeans<T> {
         let ng = self.n_goods;
         let n = self.price.len();
         let zero = T::cst(0.0);
@@ -502,6 +482,36 @@ impl<T: Real> Markets<T> {
         } else {
             zero
         };
+        AnchorMeans { l, idle, lg, lbar }
+    }
+
+    /// Money-anchored price step (ADR 0338, trade SPEC Money-anchored rule), after clearing:
+    /// dlnp_o = clip(a_o (l_o - lbar_g) + kappa_b (lbar_g - lbar) - nominal - kappa2 stock term),
+    /// l_o = 2 (D [+ b] - Q) / (D [+ b] + Q), 0 where both are 0 (ADR 0340), a_o = kappa_r /
+    /// (theta_g + 1) traded and kappa_r local,
+    /// lbar_g and lbar the p (Q + D) / 2 weighted means over the good's active origins and over
+    /// all markets, in cell order, p valued in the numeraire at `rate`, each province's
+    /// currency's rate, all 1 when empty (#1363). `nominal` is kappa_m (ln(I / I0) - ln(M / M0))
+    /// of each province's currency, per province. No pi^e.
+    /// `cap` caps a_o per cell and `good_cap` kappa_b per good at their stability limits (ADRs
+    /// 0562, 0563), infinite where there is none. `stock_gain` is kappa2_cell of each market,
+    /// at its a_o (ADR 0573) and its block's stock limit (ADR 0574). A market with no volume
+    /// (D + b + Q = 0) keeps its price (ADR 0564): no term has information about it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn reprice_anchored(
+        &mut self,
+        p: &TradeParams,
+        a: &PriceAnchor,
+        nominal: &[T],
+        rate: &[f64],
+        cap: &[f64],
+        good_cap: &[f64],
+        stock_gain: &[f64],
+    ) {
+        assert_eq!(stock_gain.len(), self.price.len());
+        let floor = self.floors();
+        let ng = self.n_goods;
+        let AnchorMeans { l, idle, lg, lbar } = self.anchor_means(p, rate, &floor);
         for (i, &l) in l.iter().enumerate() {
             let g = i % ng;
             if !self.active[i] || floor[g] <= 0.0 || idle[i] {
@@ -535,6 +545,15 @@ impl<T: Real> Markets<T> {
             }
         }
     }
+}
+
+/// What [`Markets::reprice_anchored`] reads of the cleared markets: l_o and whether the market
+/// has no volume, per cell, and the means lbar_g per good and lbar.
+struct AnchorMeans<T> {
+    l: Vec<T>,
+    idle: Vec<bool>,
+    lg: Vec<T>,
+    lbar: T,
 }
 
 /// The policies of the stored markets under the storage switch (RFC 0419), cells `p * G + g` as
@@ -1222,6 +1241,60 @@ mod tests {
         for i in [G, L, N_GOODS + G] {
             assert_ne!(after[i], before.price[i], "cell {i}");
         }
+    }
+
+    /// Terms p (Q + D) / 2 l_o of +2e16, 0.5, -2e16, 0.5 and 0, at weights 2e16, 0.5, 2e16, 0.5
+    /// and 1. Summed in this order the first 0.5 is lost against 2e16 and the second kept; summed
+    /// in reverse or as a pairwise tree both are lost.
+    const ORDER_PRICES: [f64; 5] = [1e16, 0.25, 1e16, 0.25, 1.0];
+    const ORDER_SUPPLY: [(f64, f64); 5] =
+        [(1.0, 3.0), (1.0, 3.0), (3.0, 1.0), (1.0, 3.0), (1.0, 1.0)];
+    const ORDER_TERMS: [f64; 5] = [2e16, 0.5, -2e16, 0.5, 0.0];
+
+    /// The sums the rule must not take: in reverse order and as a pairwise tree.
+    fn other_orders(t: [f64; 5]) -> [f64; 2] {
+        let reverse = t.iter().rev().fold(0.0, |a, &x| a + x);
+        let tree = (t[0] + t[1]) + ((t[2] + t[3]) + t[4]);
+        [reverse, tree]
+    }
+
+    /// Trade SPEC Money-anchored rule: lbar_g sums each good's terms serially in cell order. The
+    /// other orders give 0, and any of them fails this test.
+    #[test]
+    fn anchor_good_means_sum_serially_in_cell_order() {
+        let mut m = Markets::new(5, &Goods::p2());
+        for (o, (&price, &(q, d))) in ORDER_PRICES.iter().zip(&ORDER_SUPPLY).enumerate() {
+            let i = o * N_GOODS + G;
+            set(&mut m, i, 0.0, q, d);
+            m.price[i] = price;
+        }
+        let means = m.anchor_means(&rule(), &[], &m.floors());
+        let serial = ORDER_TERMS.iter().fold(0.0, |a, &x| a + x);
+        assert_eq!(serial, 0.5);
+        for other in other_orders(ORDER_TERMS) {
+            assert_ne!(other, serial);
+        }
+        assert_eq!(means.lg[G].to_bits(), (serial / 4e16).to_bits());
+        assert_eq!(means.lbar.to_bits(), means.lg[G].to_bits());
+    }
+
+    /// Trade SPEC Money-anchored rule: lbar sums the goods' sums serially in good order, here
+    /// one province's goods 0 to 4 with the same terms.
+    #[test]
+    fn anchor_world_mean_sums_serially_in_good_order() {
+        let mut m = Markets::new(1, &Goods::p2());
+        for (g, (&price, &(q, d))) in ORDER_PRICES.iter().zip(&ORDER_SUPPLY).enumerate() {
+            set(&mut m, g, 0.0, q, d);
+            m.price[g] = price;
+        }
+        let p = rule();
+        assert!((0..5).all(|g| !p.stores(g)));
+        let means = m.anchor_means(&p, &[], &m.floors());
+        let serial = ORDER_TERMS.iter().fold(0.0, |a, &x| a + x);
+        for other in other_orders(ORDER_TERMS) {
+            assert_ne!(other, serial);
+        }
+        assert_eq!(means.lbar.to_bits(), (serial / 4e16).to_bits());
     }
 
     /// The storable goods, by index.
