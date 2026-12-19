@@ -1,0 +1,40 @@
+# Reconstruction of 1 January 2019 borders from Natural Earth admin-1 (ADR 0005, ADR 0006,
+# ADR 0811, ADR 0816, ADR 0847).
+#
+# country   the economy a province belongs to (NE adm0_a3 unless remapped here)
+# sovereign the de jure sovereign: NE sov_a3 resolved to a country code, or the 2019 country
+#           for remapped provinces, unless listed under [sovereign]
+# Everything not listed keeps Natural Earth's default (de facto) assignment: South Sudan
+# (independent 9 July 2011), Curacao and Sint Maarten (countries of the Kingdom of the
+# Netherlands from 10 October 2010) take their own codes; Bonaire, Sint Eustatius and Saba stay
+# in the Netherlands; Crimea and Sevastopol, administered by Russia since March 2014, stay in
+# Russia, and Ukraine's claim is a disputed area; Donetsk and Luhansk are kept whole in Ukraine
+# (ADR 0251, ADR 0847).
+
+# Territories that were no country on 1 January 2019, by Natural Earth adm0_a3.
+[country]
+KAB = "KAZ"  # Baikonur lease
+USG = "CUB"  # Guantanamo Bay lease
+ESB = "GBR"  # Sovereign Base Areas in Cyprus
+WSB = "GBR"
+KAS = "IND"  # Siachen Glacier
+
+# Excluded from the province set: no permanent population or economy.
+[exclude]
+countries = ["ATA"]
+
+# English short names of the 2019 states (ADR 0143): codes Natural Earth does not carry, and
+# states whose Natural Earth name is a later rename or a long form. The forms are Unicode CLDR's
+# English territory names before each rename (MK before CLDR 35, TR before 43) and its short
+# forms otherwise; Timor-Leste is the ISO 3166 English short name from 2002.
+[names]
+SWZ = "Eswatini"        # Swaziland until April 2018
+MKD = "Macedonia"       # North Macedonia from 12 February 2019
+TUR = "Turkey"          # Türkiye from 2022
+TLS = "Timor-Leste"
+USA = "United States"
+TZA = "Tanzania"
+BHS = "Bahamas"
+FSM = "Micronesia"
+HKG = "Hong Kong"
+MAC = "Macao"

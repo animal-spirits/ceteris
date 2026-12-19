@@ -25,9 +25,10 @@ Options:
 - A. Origin packs inside Z, at the registered horizons and rules: Z is scored as S is, which is
   what section 4 says Z is for. Costs two more origin packs (their configs, fetches and owner-side
   builds, as #226 does for 2005 and 2010).
-- B. Score Z at the horizons the 2010 and 2015 origins reach (4 to 9 and 9 to 14 years) with new
-  pass rules: the rules would be invented now without evidence for those horizons, where the AR(1)
-  benchmark has decayed to its mean and a relative CRPS below 1 says little.
+- B. Score Z at the horizons the 2010 and 2015 origins reach (10 to 15 and 5 to 10 years,
+  `scorecard::horizon`) with new pass rules: the rules would be invented now without evidence for
+  those horizons, where the AR(1) benchmark has decayed to its mean and a relative CRPS below 1
+  says little.
 - C. Report Z for the macro row only: the row loses its sealed test, the one check of the
   structure that selection on S cannot have tuned.
 
@@ -43,16 +44,15 @@ Options:
 
 - A. 2019 alone: horizons 1 to 3 reach 2019 to 2021; 2022 to 2024 stay unscored.
 - B. 2019 and 2022: horizons 1 to 3 reach 2019 to 2021 and 2022 to 2024, each Z year once per
-  horizon band, as S's years are reached by the 2010 and 2015 origins.
+  horizon band.
 - C. Every year from 2019 to 2024: six packs, and overlapping horizons that score the same year
   up to three times.
 
-Recommendation: B, because it covers every Z year at horizons 1 to 3 with the fewest packs and
-the same spacing pattern as the S origins. Each origin's vintage is `Vintages::as_of` its 1
-January, so the 2022 origin reads 2019 to 2021 releases, which are Z values: they are read under
-the sealed-gate flag only, by the scorer and the pack build of that origin, never for selection.
-The 2020 pandemic falls at horizon 2 of the 2019 origin; the benchmarks face it too, so the
-relative CRPS stays a like-for-like comparison.
+Recommendation: B, because it covers every Z year at horizons 1 to 3 with the fewest packs.
+Each origin's vintage is `Vintages::as_of` its 1 January, so the 2022 origin reads 2019 to 2021
+releases, which are Z values: they are read under the sealed-gate flag only, by the scorer and
+the pack build of that origin, never for selection. The 2020 pandemic falls at horizon 2 of the
+2019 origin; the benchmarks face it too, so the relative CRPS stays a like-for-like comparison.
 
 Decision: B, recommended, under the same rule, 2026-12-19.
 Row: ADR 0846

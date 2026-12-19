@@ -74,6 +74,25 @@ fn the_2005_and_2010_borders_follow_the_states_of_their_origin() {
     }
 }
 
+/// At 2019 and 2022 South Sudan, Curacao and Sint Maarten stand as Natural Earth has them, and
+/// Crimea stays in Russia, which administered it; North Macedonia keeps its old name at 2019 only
+/// (ADR 0847).
+#[test]
+fn the_2019_and_2022_borders_follow_the_states_of_their_origin() {
+    for year in [2019, 2022] {
+        let b = borders(year).unwrap();
+        for code in ["SDS", "CUW", "SXM"] {
+            assert!(!b.country.contains_key(code), "{code} {year}");
+        }
+        assert!(!b.province.contains_key("RUS-283"), "{year}");
+        assert!(!b.sovereign.contains_key("ANT"), "{year}");
+        assert_eq!(b.names["SWZ"], "Eswatini");
+        assert_eq!(b.country["KAB"], "KAZ");
+    }
+    assert_eq!(borders(2019).unwrap().names["MKD"], "Macedonia");
+    assert!(!borders(2022).unwrap().names.contains_key("MKD"));
+}
+
 /// An origin with no dated config stops the build naming the file, never falling back to 2000
 /// (ADR 0811).
 #[test]
