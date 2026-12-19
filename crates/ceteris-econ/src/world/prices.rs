@@ -1,0 +1,367 @@
+//! The background price refresh, sourcing smoothing, price indices and inflation expectations.
+
+use super::*;
+
+// Share the tick's exact arithmetic with snapshot validation. The state is
+// `ln p~^-(theta + 1)`, the origin's quantity weight per unit (ADR 0633), blended in levels.
+pub(super) fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Option<T>) -> T {
+    let now = T::cst(-(theta + 1.0)) * p.ln();
+    let Some(held) = held else {
+        return now;
+    };
+    if rho >= 1.0 {
+        return now;
+    }
+    let (a, b) = (
+        T::cst(libm::log(1.0 - rho)) + held,
+        T::cst(libm::log(rho)) + now,
+    );
+    let top = a.max(b);
+    let blended = top + ((a - top).exp() + (b - top).exp()).ln();
+    if (blended.value() - now.value()).abs() < 1e-12 {
+        now
+    } else {
+        blended
+    }
+}
+
+// The price whose `-theta` power is the held quantity weight times the posted price, so the
+// spending weight follows the price at once (ADR 0633).
+pub(super) fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
+    if smooth.value() == -(theta + 1.0) * libm::log(p.value()) {
+        p
+    } else {
+        (-(smooth + p.ln()) / T::cst(theta)).exp()
+    }
+}
+
+impl<T: Real + Send + Sync> EconWorld<T> {
+    /// Begins E3's price refresh on the thread pool, from the posted prices and active markets,
+    /// which nothing changes between T1 and E3 (T4 reprices), so it overlaps T1 to E2;
+    /// [`EconWorld::refresh_price_index`] then takes its result, the same as computing it
+    /// there. It writes a new index and lead: E1 still reads last tick's index.
+    pub fn start_refresh(&mut self)
+    where
+        T: 'static,
+    {
+        let sc = &mut self.scratch;
+        // one begun and never taken (systems run singly) is dropped: prices may have moved
+        if let Some(stale) = sc.refresh.0.take() {
+            let parts = Refresh::wait(&stale).expect("background price refresh failed");
+            (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
+        }
+        let slot = Arc::new(Mutex::new(None));
+        sc.refresh = Refresh(Some(Arc::clone(&slot)));
+        let mut parts = RefreshParts {
+            sourced: std::mem::take(&mut sc.sourced),
+            columns: std::mem::take(&mut sc.columns),
+            index: self.price_index.clone(),
+            lead: sc.lead.clone(),
+        };
+        let (kernel, layout) = (Arc::clone(&self.kernel), Arc::clone(&self.layout));
+        let target = Arc::clone(&self.target);
+        let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
+        let weight_price = self.weight_price.clone();
+        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
+        rayon::spawn(move || {
+            // A detached Rayon panic would abort the process. Publish the failure so
+            // the caller can unwind as it would for a synchronous refresh.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _span = timing::span("e3.refresh_early", timing::NONE);
+                delivered_prices(
+                    false,
+                    &kernel,
+                    &target,
+                    &price,
+                    &weight_price,
+                    &active,
+                    &layout.gamma,
+                    &rate,
+                    &mut parts.sourced,
+                    &mut parts.columns,
+                    &mut parts.index,
+                    &mut parts.lead,
+                );
+                parts
+            }))
+            .map_err(|panic| {
+                panic
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| panic.downcast_ref::<&str>().copied())
+                    .unwrap_or("non-string panic")
+                    .to_owned()
+            });
+            *slot.lock().expect("refresh lock") = Some(result);
+        });
+    }
+
+    /// Blends the posted prices into the smoothed origin quantity weights (P53, ADR 0633) and
+    /// refreshes the prices the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
+    /// of its smoothed value read the posted price.
+    pub(super) fn advance_smoothing(&mut self) {
+        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        let cells = self.markets.price.len();
+        let fresh = self.smooth.len() != cells;
+        if fresh {
+            self.smooth = vec![T::cst(0.0); cells];
+        }
+        for cell in 0..cells {
+            let g = cell % ng;
+            let p = self.markets.price[cell];
+            if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
+                continue;
+            }
+            let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
+            let held = (!fresh).then_some(self.smooth[cell]);
+            self.smooth[cell] = next_smoothed_price(p, theta, rho, held);
+        }
+        self.refresh_weight_prices();
+    }
+
+    /// `p~` of every cell from [`EconWorld::smooth`]; the posted price where it equals the
+    /// current one in logs, for local goods and for inactive markets.
+    pub(crate) fn refresh_weight_prices(&mut self) {
+        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        self.weight_price.clear();
+        self.weight_price.extend((0..self.smooth.len()).map(|cell| {
+            let g = cell % ng;
+            let p = self.markets.price[cell];
+            if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
+                return p;
+            }
+            sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell])
+        }));
+    }
+
+    /// E0: under partial adjustment (S12), moves the lagged crossings toward the target
+    /// kernel by their classes' rates (P53, `Kernel::adjust_toward`). Instant adjustment
+    /// has nothing to do.
+    pub fn advance_kernel(&mut self) {
+        if !self.trade.partial_adjustment() {
+            self.smooth.clear();
+            self.weight_price.clear();
+            return;
+        }
+        self.advance_smoothing();
+        let trade = &self.trade;
+        Arc::make_mut(&mut self.kernel).adjust_toward(&self.target, |g| trade.rho_of(g));
+    }
+
+    /// Recomputes [`EconWorld::price_index`] and `Scratch::lead` at the current prices. For a
+    /// traded good, every destination spends one unit, sourced over the origin weights
+    /// (`ceteris_trade::source`) and dispatched in full: q_d = Gamma_d P_d (ADR 0200), and the
+    /// lead is the mean arrival slot of the units arriving.
+    pub fn refresh_price_index(&mut self) {
+        let _span = timing::span("e3.price_refresh", timing::NONE);
+        let sc = &mut self.scratch;
+        if let Some(slot) = sc.refresh.0.take() {
+            let parts = Refresh::wait(&slot).expect("background price refresh failed");
+            (sc.sourced, sc.columns) = (parts.sourced, parts.columns);
+            (self.price_index, sc.lead) = (parts.index, parts.lead);
+            return;
+        }
+        delivered_prices(
+            false,
+            &self.kernel,
+            &self.target,
+            &self.markets.price,
+            &self.weight_price,
+            &self.markets.active,
+            &self.layout.gamma,
+            &crate::systems::province_rates(&self.currencies, &self.inputs),
+            &mut sc.sourced,
+            &mut sc.columns,
+            &mut self.price_index,
+            &mut sc.lead,
+        );
+    }
+}
+
+impl<T: Real> EconWorld<T> {
+    /// The holding of `good` at `a`: the ledger's value, with its tangents in a gradient run
+    /// (ADR 0479).
+    pub fn held(&self, a: AccountId, good: usize) -> T {
+        GoodsTangents::held(self.goods_t.as_ref(), a, good, self.ledger.goods(a, good))
+    }
+
+    /// The money balance of `a` in numeraire, read through the money shadow.
+    pub fn money(&self, a: AccountId) -> T {
+        BalanceTangents::held(
+            self.balance_t.as_ref(),
+            a,
+            to_numeraire(self.ledger.money(a)),
+        )
+    }
+
+    /// This tick's income paid to pop `k` in numeraire, with its tangents.
+    pub fn income_paid(&self, k: usize) -> T {
+        let v = to_numeraire(self.scratch.income_paid[k]);
+        match self.scratch.income_t.get(k) {
+            Some(&t) => T::cst(v) + t,
+            None => T::cst(v),
+        }
+    }
+
+    /// Zeroes this tick's income paid to each pop, and its tangents.
+    pub fn clear_income(&mut self) {
+        self.scratch.income_paid.fill(0);
+        self.scratch.income_t.fill(T::cst(0.0));
+    }
+
+    /// The world price index I over buyer prices ([`EconWorld::price_index`]) with the base
+    /// consumption weights of [`price_index_weights`]. Cells whose buyer price is infinite (no
+    /// reachable origin) are left out.
+    pub fn world_price_index(&self) -> T {
+        let (mut num, mut den) = (T::cst(0.0), 0.0);
+        let ng = self.inputs.n_goods();
+        for (c, (&a, &p)) in self
+            .layout
+            .index_weights
+            .iter()
+            .zip(&self.price_index)
+            .enumerate()
+        {
+            if p.is_finite() {
+                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
+                let e = self.currencies.as_ref().map_or(1.0, |cur| {
+                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
+                });
+                num += T::cst(a) * p * T::cst(e);
+                den += a;
+            }
+        }
+        num / T::cst(den)
+    }
+
+    /// Per currency area, the 12.2 index over its countries' cells (RFC 0398, ADR 0484): buyer
+    /// prices in the area's own currency with the base consumption weights of
+    /// [`price_index_weights`], cells whose buyer price is infinite left out; NaN for an area
+    /// with no such cell, which has no observation this tick.
+    pub fn area_price_index(&self) -> Vec<f64> {
+        let cur = self.currencies.as_ref().expect("areas need currencies");
+        let ng = self.inputs.n_goods();
+        let n = cur.e.len();
+        let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
+        for (c, (&a, &p)) in self
+            .layout
+            .index_weights
+            .iter()
+            .zip(&self.price_index)
+            .enumerate()
+        {
+            if p.is_finite() {
+                let k = cur.of_country[self.inputs.country_of(c / ng)] as usize;
+                num[k] += a * p.value();
+                den[k] += a;
+            }
+        }
+        num.iter().zip(&den).map(|(n, d)| n / d).collect()
+    }
+
+    /// Per currency area, the area whose expected inflation it takes (ADR 0485): its own when
+    /// its bank floats, the anchor's when its bank pegs to or follows a country of another area,
+    /// followed through chains of pegs. A peg on its own area or a cycle of pegs has no anchor in
+    /// the model and floats.
+    fn area_anchors(&self) -> Vec<usize> {
+        let cur = self.currencies.as_ref().expect("areas need currencies");
+        let n = cur.e.len();
+        let bank = cur.bank_country();
+        let direct: Vec<usize> = (0..n)
+            .map(|a| {
+                if cur.retired[a] {
+                    return a;
+                }
+                match self.monetary.as_ref().map(|p| p.banks[bank[a]].regime) {
+                    Some(
+                        crate::monetary::Regime::HardPeg { anchor, .. }
+                        | crate::monetary::Regime::Follower { anchor },
+                    ) => cur.of_country[anchor] as usize,
+                    _ => a,
+                }
+            })
+            .collect();
+        (0..n)
+            .map(|a| {
+                let mut r = a;
+                for _ in 0..n {
+                    if direct[r] == r {
+                        return r;
+                    }
+                    r = direct[r];
+                }
+                a
+            })
+            .collect()
+    }
+
+    /// Expected inflation of the price and wage rules in province `i`: its currency area's with
+    /// the currencies layer on (ADR 0484), the world's otherwise.
+    pub fn expected_inflation_at(&self, i: usize) -> T {
+        match &self.currencies {
+            Some(cur) => {
+                T::cst(cur.expected_inflation[cur.of_country[self.inputs.country_of(i)] as usize])
+            }
+            None => self.expected_inflation,
+        }
+    }
+
+    /// The adaptive expectation of ADR 0019, after T4: pi^e <- pi^e + g (ln(I_t / I_{t-1}) -
+    /// pi^e), I_t the world price index at this tick's buyer prices (refreshed at E3, so the
+    /// inflation observed is that of the last repricing). With the currencies layer on, each
+    /// area updates its own on its own index ([`EconWorld::area_price_index`]): a floating area
+    /// at the gain g (P45), a pegged or following area to its anchor's pi^e after the anchor's
+    /// update (RFC 0398, ADRs 0484, 0485). Every area's I is kept, so a regime change keeps
+    /// pi^e and switches only the rule.
+    pub fn update_expectation(&mut self) {
+        let level = self.world_price_index();
+        let inflation = (level / self.price_level).ln();
+        self.expected_inflation +=
+            T::cst(self.trade.expectation_gain) * (inflation - self.expected_inflation);
+        self.price_level = level;
+        if self.currencies.is_none() {
+            return;
+        }
+        let (index, anchor, g) = (
+            self.area_price_index(),
+            self.area_anchors(),
+            self.trade.expectation_gain,
+        );
+        let cur = self.currencies.as_mut().expect("checked");
+        let pi = &mut cur.expected_inflation;
+        // an area with no observation keeps its pi^e and its last index (#1300 review); a
+        // retired currency has no area (ADR 0674)
+        for a in (0..index.len()).filter(|&a| anchor[a] == a && !cur.retired[a]) {
+            if index[a].is_finite() {
+                let inflation = libm::log(index[a] / cur.price_level[a]);
+                pi[a] += g * (inflation - pi[a]);
+            }
+        }
+        let floats = pi.clone();
+        for (a, (p, &r)) in pi.iter_mut().zip(&anchor).enumerate() {
+            if !cur.retired[a] {
+                *p = floats[r];
+            }
+        }
+        keep_observed(&mut cur.price_level, &index);
+    }
+
+    /// Sets the last index of every expectation to the index at the current prices: the
+    /// world's and, with the currencies layer on, each observed area's.
+    pub fn rebase_price_level(&mut self) {
+        self.price_level = self.world_price_index();
+        let index = self.currencies.as_ref().map(|_| self.area_price_index());
+        if let (Some(cur), Some(index)) = (self.currencies.as_mut(), index) {
+            keep_observed(&mut cur.price_level, &index);
+        }
+    }
+}
+
+/// Each area's last index set to `index` where the area was observed (a finite index).
+pub(super) fn keep_observed(level: &mut [f64], index: &[f64]) {
+    for (l, &i) in level.iter_mut().zip(index) {
+        if i.is_finite() {
+            *l = i;
+        }
+    }
+}
