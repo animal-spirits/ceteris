@@ -783,6 +783,15 @@ mod full {
         let written = write_web(&web, &w)?;
         pack.tables.extend(written.tables.clone());
         write_attributes(&mut pack, &w)?;
+        let geo_tables: BTreeSet<&str> = pack
+            .tables
+            .keys()
+            .map(String::as_str)
+            .filter(|n| n.ends_with(".arrow"))
+            .collect();
+        if geo_tables != crate::table::GEO_TABLES.into_iter().collect() {
+            return Err(format!("the geography build wrote {geo_tables:?}"));
+        }
 
         let report = econ::build::build_at(out, out, &cache, year)?;
         for line in &report.summary {

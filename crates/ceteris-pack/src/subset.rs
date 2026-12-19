@@ -32,38 +32,6 @@ const COPIED: [&str; 5] = [
     crate::econ::mortality::TABLE,
 ];
 
-/// Every table a subset of an uncalibrated pack holds.
-const TABLES: [&str; 14] = [
-    "provinces.arrow",
-    "countries.arrow",
-    "cells.arrow",
-    "counties.arrow",
-    "nodes.arrow",
-    "edges.arrow",
-    "sea_zones.arrow",
-    "chokepoints.arrow",
-    "econ_goods.arrow",
-    "econ_countries.arrow",
-    "econ_io.arrow",
-    "econ_provinces.arrow",
-    "econ_pops.arrow",
-    "econ_tariffs.arrow",
-];
-const OTHER_TABLES: [&str; 12] = [
-    "gateways.arrow",
-    HOME_SHARES,
-    USE_BY_ORIGIN,
-    "econ_supply_shocks.arrow",
-    crate::econ::currencies::TABLE,
-    crate::econ::mortality::TABLE,
-    crate::econ::cohorts::TABLE,
-    crate::econ::mortality::COUNTRY_TABLE,
-    crate::econ::fertility::TABLE,
-    crate::econ::progression::TABLE,
-    crate::econ::headship::TABLE,
-    crate::econ::monetary::TABLE,
-];
-
 const HOME_SHARES: &str = "econ_home_shares.arrow";
 
 /// How a column of an aggregated group (the dropped countries) is combined.
@@ -624,7 +592,7 @@ pub struct Report {
 }
 
 fn table_names() -> impl Iterator<Item = &'static str> {
-    TABLES.into_iter().chain(OTHER_TABLES)
+    crate::table::pack_tables()
 }
 
 /// Every table and column of a pack with its type, one `table.column type` line each, and the
