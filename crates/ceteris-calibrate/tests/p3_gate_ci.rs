@@ -8,6 +8,9 @@
 //! Needs `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`) or the calibrated
 //! full pack; skips without it. Run with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -38,11 +41,7 @@ const MANUFACTURED: usize = 1;
 const RISE: f64 = 0.25;
 
 fn pack() -> Option<PathBuf> {
-    let dir = std::env::var_os("CETERIS_PACK").map(PathBuf::from);
-    if dir.is_none() {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
-    }
-    dir
+    data::dir("CETERIS_PACK", "the calibrated CI pack")
 }
 
 struct Ci {

@@ -5,7 +5,9 @@
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. `SFC_TICKS` sets the months
 //! per run ([`TICKS`] by default). Run with `--release`.
 
-use std::path::PathBuf;
+#[path = "common/data.rs"]
+mod data;
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -46,8 +48,7 @@ fn check(label: &str, w: EconWorld, ticks: u32) {
 
 #[test]
 fn pack_matrices_close_every_tick() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset");
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();

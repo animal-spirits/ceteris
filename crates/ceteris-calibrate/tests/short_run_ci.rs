@@ -7,7 +7,9 @@
 //! members per arm (8 by default); `SHORT_RUN_HALF_LIFE` measures at that half-life only.
 //! Run with `--release`.
 
-use std::path::PathBuf;
+#[path = "common/data.rs"]
+mod data;
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -37,8 +39,7 @@ fn print(label: &str, r: &Response) {
 
 #[test]
 fn short_run_elasticity_fit() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset");
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();

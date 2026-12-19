@@ -6,6 +6,9 @@
 //! gains. The CI-pack test needs `CETERIS_PACK` set to the calibrated CI pack
 //! (`scripts/pack-ci.sh`); it skips otherwise. Run with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
@@ -84,8 +87,7 @@ fn at_the_calibration_point_the_run_reads_and_reproduces_the_stored_limits() {
 /// limits at the run's theta (#1051).
 #[test]
 fn at_the_calibration_point_the_run_reproduces_the_stored_limits_on_the_ci_pack() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(dir) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
@@ -353,8 +355,7 @@ fn the_calibration_point() {
 /// measurement's tolerance (P157) at its run's gains.
 #[test]
 fn member_3_blocks_are_stable_at_its_draws_on_the_ci_pack() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(dir) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();

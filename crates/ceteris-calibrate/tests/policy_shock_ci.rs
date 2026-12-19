@@ -6,7 +6,9 @@
 //! members per arm ([`MEMBERS`] by default); `POLICY_SHOCK_SEEDS=5,27` runs those members
 //! instead, which scores fewer than 32 and so cannot meet the item. Run with `--release --ignored --nocapture`.
 
-use std::path::PathBuf;
+#[path = "common/data.rs"]
+mod data;
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -37,8 +39,7 @@ fn print(r: &Responses) {
 #[test]
 #[ignore = "gate measurement: run by hand with --release --nocapture on a calibrated pack (#1188)"]
 fn policy_rate_shock_has_plausible_signs_and_lags() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset");
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();

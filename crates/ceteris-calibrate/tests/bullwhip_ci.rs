@@ -31,7 +31,9 @@
 //!
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. Run with `--release`.
 
-use std::path::PathBuf;
+#[path = "common/data.rs"]
+mod data;
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -96,8 +98,7 @@ fn spearman(a: &[f64], b: &[f64]) -> f64 {
 
 #[test]
 fn bullwhip_on_the_packs_input_links() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset");
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
         return;
     };
     let ticks: u32 = std::env::var("BULLWHIP_TICKS")
