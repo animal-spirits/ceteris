@@ -954,12 +954,12 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             out.display()
         ));
     }
-    // the econ tables are built at the pack's origin
-    let gate = sealed_gate(ceteris_pack::manifest::config_year(&pack)?, gate, date)?;
     let root = sources::workspace_root();
     let cache = fetch::workspace_cache(&root)?;
     let entries = fetch::entries(&root)?;
     fetch::verify_cached(&entries, &cache)?;
+    // the econ tables are built at the pack's origin
+    let gate = sealed_gate(ceteris_pack::manifest::config_year(&pack)?, gate, date)?;
     // checked before a table is rewritten, written after
     let manifest = in_place
         .then(|| ceteris_pack::manifest::EconRefresh::read(&pack, &entries))
