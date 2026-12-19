@@ -28,4 +28,6 @@ step() {
 step calibrate-iceberg cargo run --release --bin ceteris -- calibrate "${calib_args[@]}"
 cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK_ICEBERG="$work/pack"
+# a test that finds no pack fails here instead of skipping (#1454)
+export CETERIS_REQUIRE_DATA=1
 step iceberg-paths cargo test --release -p ceteris-calibrate --test section_switches iceberg_paths -- --nocapture

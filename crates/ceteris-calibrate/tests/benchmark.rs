@@ -4,6 +4,9 @@
 //! ADR 0200's benchmark cases (Japan under costlier borders, the EU under Brexit) have the
 //! literature's sign. Run the pack cases with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -798,11 +801,7 @@ fn outcome_aggregates_the_flow_window() {
 }
 
 fn pack() -> Option<PathBuf> {
-    let p = std::env::var_os("CETERIS_PACK").map(PathBuf::from);
-    if p.is_none() {
-        eprintln!("skipping: CETERIS_PACK unset (a calibrated pack)");
-    }
-    p
+    data::dir("CETERIS_PACK", "a calibrated pack")
 }
 
 /// The price rule of every pack run ([`benchmark::ANCHOR_VAR`]).

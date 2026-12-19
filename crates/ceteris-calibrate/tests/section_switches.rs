@@ -6,6 +6,9 @@
 //! one where the section does not feed back into the real economy. Needs
 //! `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`); run with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::path::PathBuf;
 
 use ceteris_calibrate::{benchmark, shock};
@@ -44,8 +47,7 @@ fn markets_after(world: EconWorld) -> (Vec<f64>, Vec<f64>) {
 /// Switches `targets` on in order (a section's prerequisites first) and requires prices or
 /// quantities after `TICKS` ticks to differ from the run with every section off.
 fn switch_on_moves_the_economy(targets: &[&str]) {
-    let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let off = markets_after(benchmark::world(&pack, &[], None).unwrap());
@@ -65,8 +67,7 @@ fn switch_on_moves_the_economy(targets: &[&str]) {
 /// and the employment gap.
 #[test]
 fn monetary_switches_on() {
-    let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let mut world = benchmark::world(&pack, &[], None).unwrap();
@@ -98,8 +99,7 @@ fn monetary_switches_on() {
 /// with the switch, supply 1.090 and 1.094 (#962). A pack calibrated without the switch refuses it.
 #[test]
 fn re_storage_switches_on() {
-    let Some(pack) = std::env::var_os("CETERIS_PACK_RE").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK_RE unset (the CI pack calibrated under the switch)");
+    let Some(pack) = data::dir("CETERIS_PACK_RE", "the CI pack calibrated under the switch") else {
         return;
     };
     let codes = benchmark::codes(&pack).unwrap();
@@ -154,8 +154,10 @@ fn re_storage_switches_on() {
 /// legs has none and refuses the switch.
 #[test]
 fn iceberg_paths_switch_on() {
-    let Some(pack) = std::env::var_os("CETERIS_PACK_ICEBERG").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK_ICEBERG unset (the CI pack calibrated on iceberg legs)");
+    let Some(pack) = data::dir(
+        "CETERIS_PACK_ICEBERG",
+        "the CI pack calibrated on iceberg legs",
+    ) else {
         return;
     };
     let mut world = benchmark::world(&pack, &[], None).unwrap();
@@ -221,8 +223,7 @@ fn capital_switches_on() {
 #[test]
 #[ignore = "measurement: run by hand with --nocapture on the calibrated CI pack (#534)"]
 fn capital_drift_is_measured() {
-    let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let mut off = Sim::new(
