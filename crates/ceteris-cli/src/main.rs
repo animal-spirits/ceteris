@@ -181,20 +181,28 @@ fn usage() -> String {
     text
 }
 
-/// Refuses an argument a verb does not take: a flag outside `flags` (name, whether it takes a
-/// value) or more than `operands` operands, where a lookup by position would ignore it (#1460).
+/// Refuses an argument a verb does not take (#1460). The first `operands` arguments are its
+/// operands, read by position as the verb reads them, and the first of them may not be a flag;
+/// the rest are flags of `flags` (name, whether it takes a value), and a value may not be one of
+/// those flags.
 fn strict(args: &[String], operands: usize, flags: &[(&str, bool)]) -> Result<(), String> {
-    let (mut i, mut seen) = (0, 0);
+    let known = |a: &str| flags.iter().find(|(name, _)| *name == a);
+    if args.len() < operands
+        || args
+            .first()
+            .is_some_and(|a| operands > 0 && a.starts_with("--"))
+    {
+        return Err(format!("expected {operands} operand(s) before the flags"));
+    }
+    let mut i = operands;
     while i < args.len() {
         let a = args[i].as_str();
-        match flags.iter().find(|(name, _)| *name == a) {
-            Some((_, true)) if i + 1 < args.len() => i += 2,
-            Some((_, true)) => return Err(format!("{a} needs a value")),
+        match known(a) {
+            Some((_, true)) => match args.get(i + 1) {
+                Some(v) if known(v).is_none() => i += 2,
+                _ => return Err(format!("{a} needs a value")),
+            },
             Some((_, false)) => i += 1,
-            None if !a.starts_with("--") && seen < operands => {
-                seen += 1;
-                i += 1;
-            }
             None => return Err(format!("unknown argument '{a}'")),
         }
     }
@@ -2439,20 +2447,22 @@ fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
 /// with an observed file of the same format, withholds the countries and writes the reviewers'
 /// file and its key.
 fn face_verb(args: Vec<String>) -> Result<ExitCode, String> {
-    strict(
-        &args,
-        1,
-        &[
+    let flags: &[(&str, bool)] = match args.first().map(String::as_str) {
+        Some("blind") => &[
             ("--model", true),
             ("--observed", true),
-            ("--out", true),
-            ("--per-series", true),
             ("--seed", true),
+            ("--per-series", true),
+            ("--out", true),
+        ],
+        _ => &[
             ("--ticks", true),
+            ("--out", true),
             ("--pack", true),
             ("--fixture", false),
         ],
-    )?;
+    };
+    strict(&args, 1, flags)?;
     use ceteris_calibrate::face::{self, YEARS};
     use ceteris_calibrate::speed_series::Month;
 
@@ -2533,19 +2543,20 @@ type Outcomes = (
 /// the register priors drawn per member, and write the `outcomes` and `effects` tables, and
 /// `shipping_density` where the network has sea paths (ADR 0654).
 fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
-    strict(
-        &args,
-        1,
-        &[
-            ("--branch", true),
-            ("--baseline", true),
-            ("--ticks", true),
-            ("--out", true),
-            ("--reference", false),
-            ("--pack", true),
-            ("--fixture", false),
-        ],
-    )?;
+    let mut flags = vec![
+        ("--branch", true),
+        ("--baseline", true),
+        ("--ticks", true),
+        ("--pack", true),
+        ("--fixture", false),
+    ];
+    if verb != "blame" {
+        flags.push(("--out", true));
+    }
+    if verb == "explain" {
+        flags.push(("--reference", false));
+    }
+    strict(&args, 1, &flags)?;
     use ceteris_econ::ensemble::{Member, outcomes, province_outcomes, run_pair, sea_tonne_km};
     use ceteris_run::effects::effect;
     use ceteris_run::ensemble::register_priors;
@@ -3140,6 +3151,30 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    /// A verb's own flag on a verb that does not read it, a missing FILE and a flag in a value's
+    /// place are refused; a signed number and an operand that looks like a flag are not (#1460).
+    #[test]
+    fn operands_and_values_are_read_as_the_verb_reads_them() {
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let refused = [
+            scenario_verb("new", v(&["--pack-hash", "h", "--engine", "e"])),
+            face_verb(v(&["series", "--fixture", "--seed", "7"])),
+            face_verb(v(&["blind", "--ticks", "3"])),
+            ensemble_verb("ensemble", v(&["f.toml", "--reference"])),
+            ensemble_verb("blame", v(&["f.toml", "--out", "d"])),
+        ];
+        for (k, got) in refused.into_iter().enumerate() {
+            assert!(got.is_err(), "case {k}");
+        }
+        let flags = [("--out", true), ("--fixture", false), ("--value", true)];
+        assert_eq!(
+            strict(&v(&["f", "--out", "--fixture"]), 1, &flags).unwrap_err(),
+            "--out needs a value"
+        );
+        assert!(strict(&v(&["f", "--value", "-0.1"]), 1, &flags).is_ok());
+        assert!(strict(&v(&["f", "--a", "b"]), 3, &[]).is_ok());
     }
 
     /// The usage lists every verb of the workbench registry, by its registry usage line (#1460).
