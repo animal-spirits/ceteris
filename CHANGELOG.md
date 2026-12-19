@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the scorecard takes ensembles from the 2019 and 2022 origins (RFC 0533, #1573)
+
+- `ceteris_score::external::ORIGINS` is 2000, 2005, 2010, 2015, 2019 and 2022, so `ceteris scorecard` reads forecasts from the sealed window's origins; a file with any other origin is still refused.
+
 ### Added: disputed areas at the 2019 and 2022 origins (RFC 0533, RFC 0534, #1573)
 
 - `disputed_2019.toml` and `disputed_2022.toml` list every Natural Earth disputed feature with its situation on 1 January of the origin. Crimea (held by Russia), the Donetsk and Luhansk entities and Abyei become areas Ukraine or Sudan and South Sudan claim; Scarborough Shoal is held by China; South Sudan takes up Sudan's Ilemi claim; Nicaragua drops out of the Bajo Nuevo and Serranilla claims after the 2012 ICJ judgment; Tiran and Sanafir (agreed Saudi in 2016) and the Dragonja strip (2017 award) leave the list. The 2000 to 2010 tables and their packs do not change.
