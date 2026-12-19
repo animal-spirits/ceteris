@@ -132,24 +132,33 @@ fn reproduces_the_stored_limits(econ: &EconInputs) {
             .into_iter()
             .map(|cap| a.kappa_b.min(cap))
             .collect();
-        let nominal = measure::nominal_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
+        // the joint scan at P177, then kappa_m's limit at its caps (ADR 0841)
+        let joint = measure::anchored_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
+        same(
+            &joint.own,
+            &m.anchored_limit[mode],
+            &format!("anchored, mode {mode}"),
+        );
+        same(
+            &joint.good,
+            &m.good_limit[mode],
+            &format!("good, mode {mode}"),
+        );
+        let good_gain = measure::run_good_gains(&good_gain, &joint.good, base.gain_share);
+        let nominal =
+            measure::nominal_limits(maps, &terms, params, &base, &a, &good_gain, &joint.own)
+                .unwrap();
         same(
             &nominal,
             &m.nominal_limit[mode],
             &format!("nominal, mode {mode}"),
         );
-        // the anchored rule's other limits at kappa_m as run (#1052)
+        // the anchored stock limits at kappa_m as run (#1052)
         let a = PriceAnchor {
             kappa_m: measure::nominal_gain(&nominal, base.gain_share, a.kappa_m),
             ..a
         };
-        let anchored =
-            measure::anchored_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
-        same(
-            &anchored,
-            &m.anchored_limit[mode],
-            &format!("anchored, mode {mode}"),
-        );
+        let anchored = joint.own;
         let stock = measure::stock_limits(maps, &terms, params, &base, &price, None);
         same(&stock, &m.stock[0][mode], &format!("stock, mode {mode}"));
         let stock = measure::stock_limits(

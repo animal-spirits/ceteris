@@ -1956,11 +1956,13 @@ fn anchored_block_expectation_follows_the_whole_step() {
     assert!(stored > 0, "no stored cell");
 }
 
-/// #1375: with good 0's psi at 120 the fixture's default mode has a block with no stable
-/// kappa_m, and the error names what holds it out (`block::nominal_limits`): its radius at
-/// kappa_m 0, with the expectation gain 0 and with kappa_b 0.
+/// #1375, RFC 0531: with good 0's psi at 120 the fixture's default mode had a block with no
+/// stable kappa_m while a_o alone took the scale (radius outside the region at kappa_m 0, with
+/// the expectation gain 0 and with kappa_b 0). Scaled jointly, the anchored map stays inside
+/// (radius 1.0002 to 1.0015 below scale 0.1, the study of 2026-12-18), so the fixture calibrates
+/// at psi 120, and the joint scan caps a_o and kappa_b in the blocks that need it.
 #[test]
-fn psi_120_stops_the_fixture_and_names_the_mode() {
+fn psi_120_calibrates_under_the_joint_scale() {
     let on = TradeParams::default().with_storage();
     let mut inp = io::load(fixture()).unwrap();
     inp.storage_loss = on.storage_loss.to_vec();
@@ -1973,28 +1975,15 @@ fn psi_120_stops_the_fixture_and_names_the_mode() {
         gain: on.storage_gain,
         re: None,
     };
-    let err = steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        err.contains("the anchored nominal block of cell 0 is unstable at every gain scale"),
-        "{err}"
+    let s = steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet()).unwrap();
+    let finite = |m: &Mat| m.data.iter().filter(|x| x.is_finite()).count();
+    let (own, good, nominal) = (
+        finite(&s.anchored_block_limit[0]),
+        finite(&s.good_block_limit[0]),
+        finite(&s.nominal_block_limit[0]),
     );
-    let radius = |label: &str| -> f64 {
-        let rest = err.split(label).nth(1).expect(label);
-        rest.split(',').next().unwrap().trim().parse().expect(label)
-    };
-    let (base, still, flat) = (
-        radius("radius at kappa_m 0 "),
-        radius("with g_s 0 "),
-        radius("with kappa_b 0 "),
-    );
-    eprintln!("kappa_m 0: {base}, g_s 0: {still}, kappa_b 0: {flat}");
-    let limit = 1.0 + ceteris_econ::block::TOLERANCE;
-    // outside with no anchor gain, and no nearer with the good-level gain off too: the storage
-    // loop's own momentum holds it out, which every expectation rule keeps (RFC 0495)
-    assert!(base > limit && flat > limit, "{err}");
-    assert!(still < base, "{err}");
+    eprintln!("finite limits, default mode: a_o {own}, kappa_b {good}, kappa_m {nominal}");
+    assert!(own > 0 && good > 0, "a_o {own}, kappa_b {good}");
 }
 
 /// ADR 0267: the measured radius against the Gelfand limit of the map's matrix, ||M^k||^(1/k)

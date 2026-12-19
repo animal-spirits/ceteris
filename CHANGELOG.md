@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the anchored block scale moves a_o, kappa_b and kappa_m together (RFC 0531, ADRs 0840, 0841, #1561)
+
+- Under the money-anchored rule a block's gain scale multiplies the whole anchored step, not a_o alone. The calibration stores the block limit of kappa_b beside that of a_o (`good_block_limit_default`, `good_block_limit_frictionless`, calibration format 15, `MarketElasticity::good_limit`); a run caps kappa_b,g at m times the smallest of its good's cells, and kappa_m's scan starts from the joint scale times P177 at those caps, then checks every block at the run's gains. Packs need recalibrating at format 15. No fixture or CI-pack block has an anchored scale below 1, so no calibrated number or hash moves; the factor-shares test world, which has such blocks, now runs at kappa_m 0.0024 (default mode) where it ran at 0.076. The fixture with good 0's psi at 120, which stopped with no stable kappa_m, now calibrates.
+
 ### Added: `pack build --year` and config files dated by the origin (RFC 0518, ADR 0811, #226)
 
 - `ceteris pack build --year Y` builds for origin Y in place of `pack.toml`'s `year`; the manifest records the configuration with Y and the default output is `data/packs/Y`. The build reads `borders_Y.toml`, `disputed_Y.toml` and `policy_rules_Y.toml` and stops naming any that is missing, with no fallback to 2000. Only the 2000 files exist, so other origins stop at the first missing file until their configs are written. `policy_rules.toml` is now `policy_rules_2000.toml` and the disputed field `in_2000` is `at_origin`. The 2000 build reads the same configuration, so no table or golden moves.

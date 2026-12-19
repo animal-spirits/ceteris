@@ -365,6 +365,10 @@ pub struct Steady {
     /// 0591, [`crate::block::anchored_limits`]) at the default anchor parameters, in the default
     /// mode and frictionless; infinite for a block within its margin and outside every block.
     pub anchored_block_limit: [Mat; 2],
+    /// (P, G) the block limit K^b_cell of kappa_b of each market's good under the money-anchored
+    /// rule (ADRs 0840, 0841, [`crate::block::CalibratedLimits`]), from the joint scan of
+    /// `anchored_block_limit`, in the default mode and frictionless; infinite as it is.
+    pub good_block_limit: [Mat; 2],
     /// (P, G) the block limit of kappa_m (P177) of each market under the money-anchored rule
     /// (#1052, [`crate::block::CalibratedLimits`]) at the default anchor parameters, in the
     /// default mode and frictionless; infinite for a block within its margin and outside every
@@ -2520,6 +2524,10 @@ pub fn calibrate_from(
             Mat::filled(n_p, n_g, f64::INFINITY),
             Mat::filled(n_p, n_g, f64::INFINITY),
         ],
+        good_block_limit: [
+            Mat::filled(n_p, n_g, f64::INFINITY),
+            Mat::filled(n_p, n_g, f64::INFINITY),
+        ],
         nominal_block_limit: [
             Mat::filled(n_p, n_g, f64::INFINITY),
             Mat::filled(n_p, n_g, f64::INFINITY),
@@ -2562,6 +2570,7 @@ pub fn calibrate_from(
     let limits = block::CalibratedLimits::measure(&m, &steady, &steady.blocks, &trade)?;
     steady.block_limit = limits.block;
     steady.anchored_block_limit = limits.anchored;
+    steady.good_block_limit = limits.good;
     steady.nominal_block_limit = limits.nominal;
     steady.stock_limit = limits.stock;
     Ok(steady)

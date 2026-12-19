@@ -34,6 +34,11 @@ pub struct MarketElasticity {
     /// block map of that rule's own step (ADR 0575) at kappa2 0, computed at the default anchor
     /// parameters, P03d and wage parameters; infinite as `limit` is.
     pub anchored_limit: [Vec<f64>; 2],
+    /// The limit K^b_cell of kappa_b of the market's good in its coupled block under the
+    /// money-anchored rule (ADRs 0840, 0841; trade SPEC, Block gain), default mode and
+    /// frictionless: b kappa_b,g / m from the same joint scan as `anchored_limit`; infinite as
+    /// `limit` is. A run caps kappa_b,g at the share P03d of its smallest over the good's cells.
+    pub good_limit: [Vec<f64>; 2],
     /// The limit of kappa_m (P177) of the market's coupled block under the money-anchored rule
     /// (#1052; trade SPEC, Block gain), default mode and frictionless: that rule's block map as
     /// `anchored_limit` measures it, a_o at the share P03d of its J2 limit, with kappa_m scaled,
@@ -1252,6 +1257,12 @@ impl EconInputs {
             }
             for v in m.anchored_limit.iter().chain(&m.nominal_limit) {
                 e.f64s(v);
+            }
+            // appended only where some block caps kappa_b, so calibrations from before it keep
+            // their digest
+            if m.good_limit.iter().flatten().any(|x| x.is_finite()) {
+                b"good-limit".iter().for_each(|&b| e.u8(b));
+                m.good_limit.iter().for_each(|v| e.f64s(v));
             }
         }
         // appended only when present, so generated worlds keep their digest
