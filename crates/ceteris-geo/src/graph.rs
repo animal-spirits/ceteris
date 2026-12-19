@@ -200,6 +200,21 @@ pub struct EdgeList {
     pub chokepoint: Vec<u8>,
 }
 
+impl EdgeList {
+    /// The first edge whose length or ruggedness is not finite and non-negative; path search
+    /// orders costs by bit pattern, which is right only for non-negative costs.
+    pub fn check(&self) -> Result<(), String> {
+        for (e, (&km, &tri)) in self.length_km.iter().zip(&self.tri_m).enumerate() {
+            if !(km.is_finite() && km >= 0.0 && tri.is_finite() && tri >= 0.0) {
+                return Err(format!(
+                    "edge {e}: length_km {km} and tri_m {tri} must be finite and non-negative"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 pub struct NodeList {
     pub kind: Vec<NodeKind>,
     pub province: Vec<u32>,
@@ -215,6 +230,9 @@ impl TransportGraph {
         params: &TransportParams,
     ) -> Self {
         let n = nodes.kind.len();
+        if let Err(e) = edges.check() {
+            panic!("{e}");
+        }
         assert!(
             provinces <= n
                 && nodes.kind[..provinces]
@@ -309,6 +327,10 @@ impl TransportGraph {
             } else {
                 price(self.mode[e], self.length_km[e], self.tri_m[e], params)
             };
+            assert!(
+                c >= 0.0 && h >= 0.0,
+                "edge {e}: cost {c} and hours {h} must be non-negative"
+            );
             self.cost[e] = c;
             self.hours[e] = h;
         }
@@ -330,6 +352,45 @@ impl TransportGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn one_edge(length_km: f64, tri_m: f64) -> EdgeList {
+        EdgeList {
+            a: vec![0],
+            b: vec![1],
+            mode: vec![Mode::Road],
+            length_km: vec![length_km],
+            tri_m: vec![tri_m],
+            chokepoint: vec![0],
+        }
+    }
+
+    #[test]
+    fn an_edge_cost_that_is_not_finite_and_non_negative_is_refused() {
+        assert!(one_edge(10.0, 0.0).check().is_ok());
+        for (km, tri) in [
+            (f64::NAN, 0.0),
+            (-1.0, 0.0),
+            (f64::INFINITY, 0.0),
+            (10.0, f64::NAN),
+            (10.0, -1.0),
+        ] {
+            assert!(one_edge(km, tri).check().is_err(), "{km} {tri}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "must be non-negative")]
+    fn a_negative_priced_edge_fails_loudly() {
+        let nodes = NodeList {
+            kind: vec![NodeKind::Province; 2],
+            province: vec![0, 1],
+            lon: vec![0.0; 2],
+            lat: vec![0.0; 2],
+        };
+        let mut p = TransportParams::default();
+        p.per_tkm[ROAD] = -1.0;
+        TransportGraph::new(2, nodes, one_edge(10.0, 0.0), &p);
+    }
 
     #[test]
     fn default_mode_costs_keep_the_imposed_ordering() {

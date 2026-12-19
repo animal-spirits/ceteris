@@ -115,9 +115,15 @@ impl Graph {
     }
 
     /// Edges in tuple order (a, b, mode, length, ruggedness, chokepoint); equal floats keep
-    /// their order, as Python's stable sort of the tuples does.
+    /// their order, as Python's stable sort of the tuples does (so not `total_cmp`, which puts
+    /// -0.0 before 0.0). A NaN has no place in that order and fails loudly.
     pub fn sort_edges(&mut self) {
-        let float = |x: f64, y: f64| x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
+        // A single edge is never compared, so the check does not rest on the sort.
+        assert!(
+            (self.edges.iter()).all(|e| !e.length_km.is_nan() && !e.tri_m.is_nan()),
+            "edge length or ruggedness is NaN"
+        );
+        let float = |x: f64, y: f64| x.partial_cmp(&y).expect("edge length or ruggedness is NaN");
         self.edges.sort_by(|x, y| {
             (x.a, x.b, x.mode)
                 .cmp(&(y.a, y.b, y.mode))
@@ -768,8 +774,9 @@ mod graph {
                 s => Err(format!("{}: not a point: {s:?}", ports_zip.display())),
             })
             .collect::<Result<_, _>>()?;
-        // Equal floats keep their order, as numpy's stable sorts and Python's sort leave them.
-        let by = |x: f64, y: f64| x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
+        // Equal floats keep their order, as numpy's stable sorts and Python's sort leave them
+        // (so not `total_cmp`, which puts -0.0 before 0.0); a NaN fails loudly.
+        let by = |x: f64, y: f64| x.partial_cmp(&y).expect("port coordinate is NaN");
         found.sort_by(|(p, _), (q, _)| by(p.x, q.x).then(by(p.y, q.y)));
         let port_pts: Vec<Coord> = found.iter().map(|(c, _)| *c).collect();
         let owner = locate(&port_pts, &geoms, &index, 0.25)?;
@@ -980,8 +987,11 @@ mod graph {
         let everyone: Vec<usize> = (0..m).collect();
         let mut links_air = BTreeSet::new();
         for a in 0..m {
+            // With few airports the nearest include `a` itself, at infinite distance: no link.
             for b in closest(a, &everyone, AIR_NEAREST) {
-                links_air.insert((a.min(b), a.max(b)));
+                if b != a {
+                    links_air.insert((a.min(b), a.max(b)));
+                }
             }
             let own = rows[air[a].0].3.as_str();
             for (_, other) in by_continent.iter().filter(|(c, _)| **c != own) {
@@ -1025,6 +1035,23 @@ mod graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[should_panic(expected = "is NaN")]
+    fn a_single_edge_with_a_nan_ruggedness_fails_the_sort() {
+        let mut g = Graph::default();
+        g.edge(0, 1, Mode::Road, 1.0, f64::NAN, 0);
+        g.sort_edges();
+    }
+
+    #[test]
+    #[should_panic(expected = "is NaN")]
+    fn an_edge_with_a_nan_ruggedness_fails_the_sort() {
+        let mut g = Graph::default();
+        g.edge(0, 1, Mode::Road, 1.0, f64::NAN, 0);
+        g.edge(0, 1, Mode::Road, 1.0, 2.0, 0);
+        g.sort_edges();
+    }
 
     #[test]
     fn every_link_endpoint_is_named_and_ordered() {
