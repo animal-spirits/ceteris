@@ -112,7 +112,9 @@ const REQUIRED: [(&str, Kind); 15] = [
 const POLICIES: [&str; 4] = ["bundle", "bundle-aggregates", "fetch", "exclude"];
 const DISTRIBUTIONS: [&str; 2] = ["closed", "open"];
 // primary: feeds the pack; complement: fills gaps; fallback: used where no open source is
-// adequate; validation: scoring only; rejected: audited and not used.
+// adequate; validation: read outside every pack (`validation.toml`), by the scorer or, with no
+// `holdout` class, by tests and by calibration where a licence keeps an input out of the pack
+// (ADR 0798); rejected: audited and not used.
 const USES: [&str; 5] = [
     "primary",
     "complement",
