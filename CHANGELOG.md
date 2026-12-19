@@ -6,6 +6,10 @@
 
 - `ceteris pack build --year Y` with Y from 2019 to 2024 is refused unless it is given `--sealed-gate NAME --date YYYY-MM-DD`, which writes the gate's changelog entry before the build, as `ceteris scorecard` does. The flag is refused for any other origin and with `--econ-only`.
 
+### Added: central-bank policy rules at the 2019 and 2022 origins (RFC 0533, #1573)
+
+- `policy_rules_2019.toml` (45 banks) and `policy_rules_2022.toml` (47) give each currency's inflation target in force on 1 January of the origin and its rule estimate. The inflation targeters are the IMF AREAER's (2018 and 2021 editions), each target read from the bank's or government's own document; the ECB and the SNB keep their numeric definitions and the Fed has its 2 percent goal (2012, revised 2020), the Bank of Japan its 2 percent target (2013). New targeters since 2010 (Russia, Ukraine, Kazakhstan, Moldova, Paraguay, the Dominican Republic, Costa Rica, Jamaica, Uganda; Kenya and Sri Lanka at 2022) take Taylor (1993); the 2010 file's estimates are reused, as no nearer current-inflation rule was read at source. The 2000 to 2010 files and their packs do not change.
+
 ### Added: disputed areas at the 2019 and 2022 origins (RFC 0533, RFC 0534, #1573)
 
 - `disputed_2019.toml` and `disputed_2022.toml` list every Natural Earth disputed feature with its situation on 1 January of the origin. Crimea (held by Russia), the Donetsk and Luhansk entities and Abyei become areas Ukraine or Sudan and South Sudan claim; Scarborough Shoal is held by China; South Sudan takes up Sudan's Ilemi claim; Nicaragua drops out of the Bajo Nuevo and Serranilla claims after the 2012 ICJ judgment; Tiran and Sanafir (agreed Saudi in 2016) and the Dragonja strip (2017 award) leave the list. The 2000 to 2010 tables and their packs do not change.
