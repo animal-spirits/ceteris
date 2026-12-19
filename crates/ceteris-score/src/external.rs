@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 /// The header every file starts with.
 pub const HEADER: &str = "origin,country,variable,year,member,value";
-/// The scorecard's origin years (spec 15.4).
-pub const ORIGINS: [u16; 4] = [2000, 2005, 2010, 2015];
+/// The scorecard's origin years (spec 15.4): the rolling origins, then the sealed window's
+/// (RFC 0533, ADRs 0845, 0846).
+pub const ORIGINS: [u16; 6] = [2000, 2005, 2010, 2015, 2019, 2022];
 
 /// A headline variable, in percent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -203,6 +204,19 @@ mod tests {
         assert_eq!(e.members(&key(2010)), Some(&[2.5, 1.5][..]));
         assert_eq!(e.members(&key(2011)), Some(&[0.5, -0.5][..]));
         assert_eq!(e.keys().count(), 3);
+    }
+
+    #[test]
+    fn the_sealed_window_origins_are_scorecard_origins() {
+        let rows = |o: u16| {
+            file(&[
+                &format!("{o},AUT,gdp_growth,{o},1,1.0"),
+                &format!("{o},AUT,gdp_growth,{o},2,2.0"),
+            ])
+        };
+        assert!(parse(&rows(2019)).is_ok());
+        assert!(parse(&rows(2022)).is_ok());
+        assert!(parse(&rows(2020)).is_err());
     }
 
     #[test]
