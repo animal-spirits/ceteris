@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn each_origins_config_parses_and_lists_currencies_in_use_at_its_start() {
-        for origin in [2000, 2005, 2010] {
+        for origin in [2000, 2005, 2010, 2019, 2022] {
             let map = currencies::parse(currencies::CONFIG, origin).unwrap();
             let in_use: Vec<&str> = map
                 .values()
