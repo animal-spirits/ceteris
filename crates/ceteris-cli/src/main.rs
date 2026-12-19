@@ -163,15 +163,43 @@ const USAGE: &str = "usage:
   ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
   ceteris scorecard --ensembles FILE --source ID [--cache DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out FILE]
   ceteris export --fixture|--pack DIR [--storage|--re-storage] [--iceberg-paths] --out DIR
-  ceteris ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
-  ceteris effects FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
-  ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR
   ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
     [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
     [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] [--switch SECTION]... --out DIR
   ceteris replay BUNDLE [--out DIR]
   ceteris v5 series --fixture|--pack DIR [--ticks N] --out FILE
-  ceteris v5 blind --model FILE --observed FILE --seed N [--per-series N] --out DIR";
+  ceteris v5 blind --model FILE --observed FILE --seed N [--per-series N] --out DIR
+  ceteris api schema";
+
+/// [`USAGE`] followed by the scenario-file verbs of the workbench registry, so the two cannot
+/// disagree (#1460).
+fn usage() -> String {
+    let mut text = USAGE.to_string();
+    for c in ceteris_run::commands::REGISTRY {
+        text.push_str(&format!("\n  ceteris {}", c.usage));
+    }
+    text
+}
+
+/// Refuses an argument a verb does not take: a flag outside `flags` (name, whether it takes a
+/// value) or more than `operands` operands, where a lookup by position would ignore it (#1460).
+fn strict(args: &[String], operands: usize, flags: &[(&str, bool)]) -> Result<(), String> {
+    let (mut i, mut seen) = (0, 0);
+    while i < args.len() {
+        let a = args[i].as_str();
+        match flags.iter().find(|(name, _)| *name == a) {
+            Some((_, true)) if i + 1 < args.len() => i += 2,
+            Some((_, true)) => return Err(format!("{a} needs a value")),
+            Some((_, false)) => i += 1,
+            None if !a.starts_with("--") && seen < operands => {
+                seen += 1;
+                i += 1;
+            }
+            None => return Err(format!("unknown argument '{a}'")),
+        }
+    }
+    Ok(())
+}
 
 /// Size of the `--perturb` draw: the 10% of ADR 0089's V1 test.
 const PERTURBATION: f64 = 0.1;
@@ -1894,6 +1922,26 @@ fn fit_epsilon_driver(
 /// The scenario-file verbs of the workbench registry (`ceteris_run::commands::REGISTRY`).
 fn scenario_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
     use ceteris_run::commands as c;
+    let (operands, flags): (usize, &[&str]) = match verb {
+        "new" => (1, &["--pack-hash", "--engine", "--start-year", "--seeds"]),
+        "fork" => (1, &["--from", "--at", "--id"]),
+        "edit" => (
+            1,
+            &[
+                "--branch", "--at", "--kind", "--target", "--value", "--query",
+            ],
+        ),
+        "rebase" => (1, &["--branch", "--onto", "--at"]),
+        "cherry-pick" => (1, &["--from", "--onto", "--edits"]),
+        "resimulate" => (1, &["--out", "--pack"]),
+        "share" => (1, &["--branch", "--seed"]),
+        _ => (3, &[]),
+    };
+    let mut takes: Vec<(&str, bool)> = flags.iter().map(|f| (*f, true)).collect();
+    if verb == "resimulate" {
+        takes.push(("--fixture", false));
+    }
+    strict(&args, operands, &takes)?;
     let file = args.first().ok_or("expected a scenario FILE")?;
     let flag = |name: &str| -> Option<&str> {
         let at = args.iter().position(|a| a == name)?;
@@ -2024,6 +2072,7 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
     use std::io::Read;
 
     if command == "api" {
+        strict(&args, 1, &[])?;
         if args.first().map(String::as_str) != Some("schema") {
             return Err("expected api schema".into());
         }
@@ -2038,6 +2087,16 @@ fn serve_verb(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
         args.get(at + 1).map(String::as_str)
     };
     let need = |name: &str| flag(name).ok_or(format!("missing {name}"));
+    strict(
+        &args,
+        0,
+        &[
+            ("--scenario", true),
+            ("--tables", true),
+            ("--token-file", true),
+            ("--port", true),
+        ],
+    )?;
     let file = need("--scenario")?;
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let scenario = ceteris_run::Scenario::parse(&text).map_err(|e| e.to_string())?;
@@ -2177,6 +2236,16 @@ fn source_flag(args: &[String]) -> Result<Source, String> {
 /// scenario file whose run hash is HASH, recomputes that member to `ticks` and prints its state
 /// hash. Pulling chunks from a mirror is not built.
 fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
+    strict(
+        &args,
+        1,
+        &[
+            ("--scenario", true),
+            ("--ticks", true),
+            ("--pack", true),
+            ("--fixture", false),
+        ],
+    )?;
     let hash = args.first().ok_or("expected a run HASH")?;
     let flag = |name: &str| -> Option<&str> {
         let at = args.iter().position(|a| a == name)?;
@@ -2205,6 +2274,18 @@ fn fetch_verb(args: Vec<String>) -> Result<ExitCode, String> {
 /// scenario branch, writes its declared outcomes at tick N to `outcomes.arrow` (member is S's
 /// position in the scenario's seeds) and prints the run and state hashes.
 fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
+    strict(
+        &args,
+        1,
+        &[
+            ("--branch", true),
+            ("--seed", true),
+            ("--ticks", true),
+            ("--out", true),
+            ("--pack", true),
+            ("--fixture", false),
+        ],
+    )?;
     use ceteris_run::outputs::{Column, batch, ipc};
 
     let file = args.first().ok_or("expected a scenario FILE")?;
@@ -2261,6 +2342,19 @@ fn scenario_run_verb(args: Vec<String>) -> Result<ExitCode, String> {
 /// by default) differs from A's by more than the relative tolerance T (default 1e-9). A must be
 /// B's parent: the branch with none of its own edits is then A itself.
 fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
+    strict(
+        &args,
+        1,
+        &[
+            ("--good", true),
+            ("--bad", true),
+            ("--ticks", true),
+            ("--seed", true),
+            ("--tol", true),
+            ("--pack", true),
+            ("--fixture", false),
+        ],
+    )?;
     use ceteris_econ::ensemble::{outcomes, run_member};
     use ceteris_run::ensemble::register_priors;
 
@@ -2345,6 +2439,20 @@ fn bisect_verb(args: Vec<String>) -> Result<ExitCode, String> {
 /// with an observed file of the same format, withholds the countries and writes the reviewers'
 /// file and its key.
 fn face_verb(args: Vec<String>) -> Result<ExitCode, String> {
+    strict(
+        &args,
+        1,
+        &[
+            ("--model", true),
+            ("--observed", true),
+            ("--out", true),
+            ("--per-series", true),
+            ("--seed", true),
+            ("--ticks", true),
+            ("--pack", true),
+            ("--fixture", false),
+        ],
+    )?;
     use ceteris_calibrate::face::{self, YEARS};
     use ceteris_calibrate::speed_series::Month;
 
@@ -2425,6 +2533,19 @@ type Outcomes = (
 /// the register priors drawn per member, and write the `outcomes` and `effects` tables, and
 /// `shipping_density` where the network has sea paths (ADR 0654).
 fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, String> {
+    strict(
+        &args,
+        1,
+        &[
+            ("--branch", true),
+            ("--baseline", true),
+            ("--ticks", true),
+            ("--out", true),
+            ("--reference", false),
+            ("--pack", true),
+            ("--fixture", false),
+        ],
+    )?;
     use ceteris_econ::ensemble::{Member, outcomes, province_outcomes, run_pair, sea_tonne_km};
     use ceteris_run::effects::effect;
     use ceteris_run::ensemble::register_priors;
@@ -2860,7 +2981,7 @@ fn main() -> ExitCode {
     }
     if command == "scorecard" {
         return scorecard(argv).unwrap_or_else(|e| {
-            eprintln!("ceteris: {e}\n{USAGE}");
+            eprintln!("ceteris: {e}\n{}", usage());
             ExitCode::FAILURE
         });
     }
@@ -2909,7 +3030,7 @@ fn main() -> ExitCode {
             _ => calibrate(argv),
         };
         return result.unwrap_or_else(|e| {
-            eprintln!("ceteris: {e}\n{USAGE}");
+            eprintln!("ceteris: {e}\n{}", usage());
             ExitCode::FAILURE
         });
     }
@@ -2936,7 +3057,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("ceteris: {e}\n{USAGE}");
+            eprintln!("ceteris: {e}\n{}", usage());
             ExitCode::FAILURE
         }
     }
@@ -2945,6 +3066,96 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each verb that looks its flags up by position refuses one it does not take (#1460).
+    #[test]
+    fn a_misspelt_flag_is_refused_by_every_verb() {
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let cases: Vec<(&str, Result<ExitCode, String>)> = vec![
+            (
+                "new",
+                scenario_verb("new", v(&["f.toml", "--pack-hsh", "h"])),
+            ),
+            (
+                "fork",
+                scenario_verb("fork", v(&["f.toml", "--frm", "main"])),
+            ),
+            (
+                "edit",
+                scenario_verb("edit", v(&["f.toml", "--brnch", "b"])),
+            ),
+            (
+                "diff",
+                scenario_verb("diff", v(&["f.toml", "a", "b", "--x"])),
+            ),
+            (
+                "rebase",
+                scenario_verb("rebase", v(&["f.toml", "--ontoo", "o"])),
+            ),
+            (
+                "cherry-pick",
+                scenario_verb("cherry-pick", v(&["f.toml", "--edit", "0"])),
+            ),
+            (
+                "resimulate",
+                scenario_verb("resimulate", v(&["f.toml", "--fixtur"])),
+            ),
+            (
+                "share",
+                scenario_verb("share", v(&["f.toml", "--sed", "1"])),
+            ),
+            ("serve", serve_verb("serve", v(&["--scenari", "f.toml"]))),
+            ("api", serve_verb("api", v(&["schema", "--x"]))),
+            ("fetch", fetch_verb(v(&["hash", "--tick", "3"]))),
+            (
+                "run FILE",
+                scenario_run_verb(v(&["f.toml", "--seeds", "1"])),
+            ),
+            ("bisect", bisect_verb(v(&["f.toml", "--goood", "a"]))),
+            ("v5", face_verb(v(&["series", "--fixtures"]))),
+            (
+                "ensemble",
+                ensemble_verb("ensemble", v(&["f.toml", "--baselin", "a"])),
+            ),
+            (
+                "explain",
+                ensemble_verb("explain", v(&["f.toml", "--referenc"])),
+            ),
+        ];
+        for (verb, got) in cases {
+            let e = got.expect_err(verb);
+            assert!(e.starts_with("unknown argument"), "{verb}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_flag_without_its_value_is_refused() {
+        let e = strict(&["f".into(), "--ticks".into()], 1, &[("--ticks", true)]).unwrap_err();
+        assert_eq!(e, "--ticks needs a value");
+        assert!(
+            strict(
+                &["f".into(), "--fixture".into()],
+                1,
+                &[("--fixture", false)]
+            )
+            .is_ok()
+        );
+    }
+
+    /// The usage lists every verb of the workbench registry, by its registry usage line (#1460).
+    #[test]
+    fn usage_lists_every_registry_verb() {
+        let text = usage();
+        for c in ceteris_run::commands::REGISTRY {
+            assert!(text.contains(&format!("ceteris {}", c.usage)), "{}", c.name);
+        }
+        for line in text.lines().skip(1) {
+            assert!(
+                line.starts_with("  ceteris ") || line.starts_with("    "),
+                "{line}"
+            );
+        }
+    }
 
     #[test]
     fn a_pack_without_a_readable_manifest_still_gets_its_bundle() {
