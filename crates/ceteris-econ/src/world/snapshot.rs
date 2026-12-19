@@ -1,0 +1,522 @@
+//! The snapshot codec: hashes, parameters, trade, sourcing validation and `Encode`.
+
+use super::*;
+
+fn encode_hash(e: &mut Encoder, h: &Hash) {
+    h.iter().for_each(|&b| e.u8(b));
+}
+
+pub(super) fn decode_hash(d: &mut Decoder) -> Result<Hash, DecodeError> {
+    let mut h = [0u8; 32];
+    for b in &mut h {
+        *b = d.u8()?;
+    }
+    Ok(h)
+}
+
+/// `params` as snapshots carry them; S09 only where the inputs have more than one vintage, S22
+/// only where they have transfer shares, S23 and P153 only where they have drifts and S24 only
+/// where they have binding weights, as in [`static_digest`], since without them every setting
+/// runs identically.
+fn encode_params(
+    e: &mut Encoder,
+    params: &EconParams,
+    one_vintage: bool,
+    transfers_on: bool,
+    has_drift: bool,
+    has_phi: bool,
+) {
+    // destructured so a new parameter cannot be left out of snapshots
+    let EconParams {
+        sigma_demand,
+        pigl,
+        sigma_fl,
+        kappa_w,
+        delta_w,
+        eta,
+        edu_eff,
+        frictionless,
+        rationing,
+        technology,
+        write_off_months,
+        transfers,
+        drift,
+        drift_half_life,
+        critical_inputs,
+    } = params;
+    let Pigl {
+        sigma_b,
+        phi,
+        gamma,
+        theta,
+        eps,
+    } = pigl;
+    e.f64s(&[*sigma_demand, *sigma_fl, *kappa_w, *delta_w, *eta]);
+    e.f64s(&[*sigma_b, *phi, *gamma, *eps]);
+    e.f64s(theta);
+    e.f64s(edu_eff);
+    e.bools(&[*frictionless]);
+    e.u8(*rationing as u8);
+    if !one_vintage {
+        e.u8(*technology as u8);
+    }
+    e.f64(*write_off_months);
+    if transfers_on {
+        e.u8(*transfers as u8);
+    }
+    if has_drift {
+        e.bools(&[*drift]);
+        e.f64(*drift_half_life);
+    }
+    if has_phi {
+        e.bools(&[*critical_inputs]);
+    }
+}
+
+fn decode_array<const N: usize>(d: &mut Decoder, what: &str) -> Result<[f64; N], DecodeError> {
+    let v = d.f64s()?;
+    let n = v.len();
+    v.try_into()
+        .map_err(|_| DecodeError(format!("{what}: {n} entries, want {N}")))
+}
+
+/// Decodes [`encode_params`]; with one vintage S09 is `technology`, without transfer shares S22
+/// is `transfers`, without drifts S23 and P153 are `drift` and without binding weights S24 is
+/// `critical`, the restoring world's.
+pub(super) fn decode_params(
+    d: &mut Decoder,
+    (one_vintage, technology): (bool, Technology),
+    (transfers_on, transfers): (bool, Transfers),
+    (has_drift, drift): (bool, (bool, f64)),
+    (has_phi, critical): (bool, bool),
+) -> Result<EconParams, DecodeError> {
+    let [sigma_demand, sigma_fl, kappa_w, delta_w, eta] = decode_array(d, "econ parameters")?;
+    let [sigma_b, phi, gamma, eps] = decode_array(d, "PIGL parameters")?;
+    let theta = decode_array(d, "PIGL theta")?;
+    let edu_eff = decode_array(d, "education efficiencies")?;
+    let [frictionless] = decode_array_bool(d)?;
+    let rationing = match d.u8()? {
+        0 => Rationing::Priority,
+        1 => Rationing::Proportional,
+        2 => Rationing::Mixed,
+        b => return Err(DecodeError(format!("rationing {b}"))),
+    };
+    let technology = if one_vintage {
+        technology
+    } else {
+        match d.u8()? {
+            0 => Technology::PuttyClay,
+            1 => Technology::FixedLeontief,
+            b => return Err(DecodeError(format!("technology {b}"))),
+        }
+    };
+    Ok(EconParams {
+        sigma_demand,
+        pigl: Pigl {
+            sigma_b,
+            phi,
+            gamma,
+            theta,
+            eps,
+        },
+        sigma_fl,
+        kappa_w,
+        delta_w,
+        eta,
+        edu_eff,
+        frictionless,
+        rationing,
+        technology,
+        write_off_months: d.f64()?,
+        transfers: if transfers_on {
+            match d.u8()? {
+                0 => Transfers::Off,
+                1 => Transfers::FixedShares,
+                2 => Transfers::ObservedPath,
+                b => return Err(DecodeError(format!("transfers {b}"))),
+            }
+        } else {
+            transfers
+        },
+        drift: if has_drift {
+            let [on] = decode_array_bool(d)?;
+            on
+        } else {
+            drift.0
+        },
+        drift_half_life: if has_drift { d.f64()? } else { drift.1 },
+        critical_inputs: if has_phi {
+            let [on] = decode_array_bool(d)?;
+            on
+        } else {
+            critical
+        },
+    })
+}
+
+fn decode_array_bool(d: &mut Decoder) -> Result<[bool; 1], DecodeError> {
+    let v = d.bools()?;
+    let n = v.len();
+    v.try_into()
+        .map_err(|_| DecodeError(format!("switch: {n} entries, want 1")))
+}
+
+fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
+    // destructured so a new parameter cannot be left out of snapshots
+    let TradeParams {
+        // the inputs' goods
+        goods: _,
+        theta,
+        theta_class,
+        theta_scale,
+        coverage,
+        kappa1,
+        gain_share,
+        kappa2,
+        c_max,
+        c_max_wage,
+        expectation_gain,
+        border_nu,
+        time_cost,
+        theta_r,
+        bulk_sea,
+        bulk_port,
+        rho,
+        storage_loss,
+        storage_cost,
+        speculation,
+        convenience,
+        storage_gain,
+        anchor,
+        re_storage,
+    } = trade;
+    e.f64s(theta);
+    e.count(theta_class.len());
+    theta_class.iter().for_each(|&c| e.u8(c));
+    e.f64s(&[
+        *theta_scale,
+        *kappa1,
+        *gain_share,
+        *kappa2,
+        // RFC 0371: the wage clip in the slot of the one clip of prices and wages, the price
+        // clip of every good in the storable clip's, so a world at the defaults keeps its bytes
+        *c_max_wage,
+        *c_max,
+        *expectation_gain,
+        *theta_r,
+        *storage_gain,
+    ]);
+    for column in [
+        coverage,
+        border_nu,
+        time_cost,
+        storage_loss,
+        storage_cost,
+        speculation,
+        convenience,
+    ] {
+        e.f64s(column);
+    }
+    e.f64s(bulk_sea);
+    e.f64s(bulk_port);
+    e.f64s(rho);
+    // the snapshot is restored into a world with the same setting, so off writes nothing
+    if let Some(a) = anchor {
+        let gains = [a.kappa_r_traded, a.kappa_r_local, a.kappa_b, a.kappa_m];
+        // a fifth entry marks the E3 package, so worlds without it keep their bytes
+        if a.e3 {
+            e.f64s(&[gains[0], gains[1], gains[2], gains[3], 1.0]);
+        } else {
+            e.f64s(&gains);
+        }
+    }
+    // likewise the storage switch (ADR 0542)
+    if let Some(re) = re_storage {
+        encode_re_storage(e, re);
+    }
+}
+
+pub(super) fn encode_re_storage(e: &mut Encoder, re: &ReStorage) {
+    let ReStorage { sigma, normal_gain } = re;
+    e.f64s(sigma);
+    e.f64(*normal_gain);
+}
+
+/// `anchored` and `re_storage` are the restoring world's settings, which the snapshot has.
+pub(super) fn decode_trade(
+    d: &mut Decoder,
+    goods: &Goods,
+    anchored: bool,
+    re_storage: bool,
+) -> Result<TradeParams, DecodeError> {
+    let theta = d.f64s()?;
+    let theta_class = (0..d.count()?).map(|_| d.u8()).collect::<Result<_, _>>()?;
+    let [
+        theta_scale,
+        kappa1,
+        gain_share,
+        kappa2,
+        c_max_wage,
+        c_max,
+        expectation_gain,
+        theta_r,
+        storage_gain,
+    ] = decode_array(d, "trade parameters")?;
+    let mut columns = Vec::with_capacity(7);
+    for _ in 0..7 {
+        columns.push(d.f64s()?);
+    }
+    let [
+        coverage,
+        border_nu,
+        time_cost,
+        storage_loss,
+        storage_cost,
+        speculation,
+        convenience,
+    ]: [Vec<f64>; 7] = columns.try_into().expect("seven columns");
+    let trade = TradeParams {
+        goods: goods.clone(),
+        theta,
+        theta_class,
+        theta_scale,
+        coverage,
+        kappa1,
+        gain_share,
+        kappa2,
+        c_max,
+        c_max_wage,
+        expectation_gain,
+        border_nu,
+        time_cost,
+        theta_r,
+        bulk_sea: decode_array(d, "bulk sea rates")?,
+        bulk_port: decode_array(d, "bulk port rates")?,
+        rho: decode_array(d, "short-run adjustment rates")?,
+        storage_loss,
+        storage_cost,
+        speculation,
+        convenience,
+        storage_gain,
+        anchor: if anchored {
+            let (gains, e3) = match *d.f64s()?.as_slice() {
+                [a, b, c, m] => ([a, b, c, m], false),
+                [a, b, c, m, _] => ([a, b, c, m], true),
+                _ => return Err(DecodeError("price anchor".into())),
+            };
+            let [kappa_r_traded, kappa_r_local, kappa_b, kappa_m] = gains;
+            Some(PriceAnchor {
+                kappa_r_traded,
+                kappa_r_local,
+                kappa_b,
+                kappa_m,
+                e3,
+            })
+        } else {
+            None
+        },
+        re_storage: if re_storage {
+            Some(ReStorage {
+                sigma: d.f64s()?,
+                normal_gain: d.f64()?,
+            })
+        } else {
+            None
+        },
+    };
+    trade.check_goods().map_err(DecodeError)?;
+    if let Some(class) = trade.rho.iter().position(|&r| !(r > 0.0 && r <= 1.0)) {
+        return Err(DecodeError(format!(
+            "invalid short-run adjustment rate for class {class}"
+        )));
+    }
+    if let Some(g) = trade.theta_class[..goods.traded]
+        .iter()
+        .position(|&class| usize::from(class) >= trade.rho.len())
+    {
+        return Err(DecodeError(format!(
+            "invalid trade elasticity class for good {g}"
+        )));
+    }
+    Ok(trade)
+}
+
+pub(super) fn validate_sourcing_state(
+    markets: &Markets,
+    trade: &TradeParams,
+    smooth: &[f64],
+) -> Result<(), DecodeError> {
+    let ng = trade.goods.n();
+    let partial = trade.partial_adjustment();
+    if !partial || !smooth.is_empty() {
+        let len = if partial { markets.price.len() } else { 0 };
+        expect_len("smoothed prices", smooth.len(), len)?;
+    }
+    if smooth.iter().any(|p| !p.is_finite()) {
+        return Err(DecodeError("nonfinite smoothed price".into()));
+    }
+    for (cell, (&price, &active)) in markets.price.iter().zip(&markets.active).enumerate() {
+        let g = cell % ng;
+        if !active || !trade.goods.is_traded(g) {
+            continue;
+        }
+        if !(price.is_finite() && price > 0.0) {
+            return Err(DecodeError(format!(
+                "invalid active traded market price at cell {cell}"
+            )));
+        }
+        if partial {
+            let theta = trade.theta[g] * trade.theta_scale;
+            if !(theta.is_finite() && theta > 0.0) {
+                return Err(DecodeError(format!(
+                    "invalid trade elasticity for good {g}"
+                )));
+            }
+            let next =
+                next_smoothed_price(price, theta, trade.rho_of(g), smooth.get(cell).copied());
+            let weight = sourcing_weight_price(price, theta, next);
+            if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
+                return Err(DecodeError(format!(
+                    "invalid smoothed price at cell {cell}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Encode for EconWorld {
+    /// The inputs' digest without the network, the network's digest, the applied tariffs
+    /// (edits change them mid-run) and both parameter sets, then the dynamic state.
+    fn encode(&self, e: &mut Encoder) {
+        encode_hash(e, &self.base_digest);
+        encode_hash(e, &self.network_digest);
+        let tariff: Vec<u32> = self
+            .inputs
+            .wedges
+            .tariff
+            .iter()
+            .chain(&self.inputs.wedges.ntb)
+            .map(|t| t.to_bits())
+            .collect();
+        e.u32s(&tariff);
+        encode_params(
+            e,
+            &self.params,
+            self.inputs.one_vintage(),
+            self.inputs.has_transfers(),
+            self.inputs.has_drift(),
+            self.inputs.has_phi(),
+        );
+        encode_trade(e, &self.trade);
+        self.ledger.encode(e);
+        self.markets.encode(e);
+        // Q_bar, written only under the storage switch (ADR 0538)
+        if let Some(re) = &self.markets.re {
+            e.f64s(&re.normal);
+        }
+        self.pipeline.encode(e);
+        for column in [
+            &self.wage,
+            &self.employment,
+            &self.employed,
+            &self.income,
+            &self.output,
+            &self.sales,
+            &self.profit,
+            &self.price_index,
+        ] {
+            e.f64s(column);
+        }
+        e.f64s(&[self.expected_inflation, self.price_level]);
+        if self.trade.anchor.is_some() {
+            match self.anchor_base {
+                Some((i0, m0)) => e.f64s(&[i0, m0]),
+                None => e.f64s(&[]),
+            }
+        }
+        if self.trade.anchor.is_some_and(|a| a.e3) {
+            e.f64s(&self.consigned);
+            match &self.anchor_chain {
+                Some(c) => {
+                    e.f64s(&c.price);
+                    e.bools(&c.bought);
+                    e.f64s(&[c.level]);
+                }
+                None => {
+                    e.f64s(&[]);
+                    e.bools(&[]);
+                    e.f64s(&[]);
+                }
+            }
+        }
+        e.u32s(&self.wage_clip_ticks);
+        // the lagged crossings are state; under instant adjustment there are none
+        if self.trade.partial_adjustment() {
+            e.f64s(&self.kernel.crossing_k());
+        } else {
+            e.f64s(&[]);
+        }
+        e.f64s(&self.smooth);
+        if let Some((demography, cohorts)) = &self.pop {
+            demography.encode(cohorts, e);
+            if let Some((dis, cov)) = &self.disease {
+                dis.encode(cov, e);
+            }
+            if let Some(m) = &self.migration {
+                m.encode(e);
+                if let Some(s) = &self.settlement {
+                    s.encode(e);
+                }
+            }
+        }
+        if let Some(g) = &self.wage_grid {
+            g.encode(e);
+        }
+        if let Some(m) = &self.monetary {
+            m.encode(e);
+        }
+        if let Some(g) = &self.fiscal {
+            g.encode(e);
+        }
+        if let Some(p) = &self.energy {
+            p.encode(e);
+        }
+        if let Some(c) = &self.state_cells {
+            c.encode(e);
+        }
+        if let Some(c) = &self.capital {
+            c.encode(e);
+        }
+        if let Some(c) = &self.currencies {
+            c.encode(e);
+        }
+        if let Some(c) = &self.consumption {
+            c.encode(e);
+        }
+        if self.demand_base.is_some() {
+            e.u32(DEMAND_TAG);
+            for w in &self.layout.pigl {
+                e.f64s(&w.within);
+            }
+        }
+        // last, and only with a logging section on or an event logged, so the bytes of a run
+        // with every logging section off are those it had before the log (RFC 0509)
+        if self.logging() || !self.events.events().is_empty() {
+            crate::events::encode(&self.events, e);
+        }
+    }
+}
+
+/// Tag of the household-weights section a snapshot carries after a demand-shift edit (ADR 0422).
+pub(super) const DEMAND_TAG: u32 = 0x3A6E_6F06;
+
+pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
+    if got == want {
+        Ok(())
+    } else {
+        Err(DecodeError(format!(
+            "{what}: {got} entries, world has {want}"
+        )))
+    }
+}

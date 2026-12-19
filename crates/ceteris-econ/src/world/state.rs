@@ -1,0 +1,726 @@
+//! The `State` impl: tick hooks, the E5 invariants and restore, with the tags of its optional sections.
+
+use super::*;
+
+/// Relative rounding of market holdings that the transit accounts carry (`EconWorld::end_tick`).
+const TRANSIT_ROUNDING: f64 = 1e-12;
+
+fn demand_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(DEMAND_TAG as usize)
+}
+
+fn monetary_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::monetary::SNAPSHOT_TAG as usize)
+}
+
+/// Whether one of the tagged sections that close the snapshot comes next.
+fn tagged_next(d: &Decoder) -> bool {
+    wage_grid_next(d)
+        || monetary_next(d)
+        || fiscal_next(d)
+        || energy_next(d)
+        || state_cells_next(d)
+        || capital_next(d)
+        || currencies_next(d)
+        || consumption_next(d)
+        || demand_next(d)
+        || crate::events::next(d)
+}
+
+fn consumption_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::consumption::SNAPSHOT_TAG as usize)
+}
+
+fn currencies_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::currency::SNAPSHOT_TAG as usize)
+}
+
+fn fiscal_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::fiscal::SNAPSHOT_TAG as usize)
+}
+
+fn energy_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::energy_policy::SNAPSHOT_TAG as usize)
+}
+
+fn state_cells_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::state_cells::SNAPSHOT_TAG as usize)
+}
+
+fn capital_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::investment::SNAPSHOT_TAG as usize)
+}
+
+fn wage_grid_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::wagegrid::SNAPSHOT_TAG as usize)
+}
+
+impl State for EconWorld {
+    fn begin_tick(&mut self) {
+        self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
+        self.ledger.begin_tick();
+        self.clear_income();
+        self.scratch.flows.advance();
+    }
+
+    /// Invariants that hold on any world, in order: ledger (money, goods sign, goods
+    /// identity), money per currency with the currency layer on (RFC 0366, exact), population, labour bounds, price bounds (every price and wage), inventory
+    /// (S >= 0, and held by the market account to 1e-9 of the turnover S + Q + D), transit
+    /// (pipeline and transit accounts agree to 1e-9, plus 1e-12 of the good's market turnover),
+    /// selection (what T2b created less what it destroyed is its selection term less its melt,
+    /// 1e-9 of its shipped and delivered units plus the transit rounding; ADR 0200), gateway
+    /// clearing (money exact, goods 1e-9), and over this tick's evidence in
+    /// [`Scratch`]: Leontief (inputs used = coef_k Y, 1e-12 relative to the larger of
+    /// coef_k Y and what was available: the stock, and this tick's draws of a local good; a
+    /// local good also [`CHAIN_STOP_TOLERANCE`] of the same and [`MARKET_DRAIN_TOLERANCE`] of
+    /// its province's draws),
+    /// dispatch mass (units dispatched = origin sales, 1e-12 of the larger plus the rounding below
+    /// the normal range the kernel carries, [`dispatch_tolerance`])
+    /// and income (wages, dividends and rebates credited to each pop in the journal equal
+    /// its recorded income, exact in minor units); the world transfer account at zero
+    /// (ADR 0100, exact); and with the fiscal system on, each government account and its bonds
+    /// at minus the debt and the balance sheet's rows closed (#630, exact).
+    fn end_tick(&self, tick: u32) -> Result<(), Violation> {
+        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        let span = timing::span("end.ledger", timing::NONE);
+        self.ledger.check(tick)?;
+        if let Some(c) = &self.currencies
+            && let Some((k, sum)) = c
+                .balances(&self.ledger)
+                .into_iter()
+                .enumerate()
+                .find(|&(_, sum)| sum != 0)
+        {
+            let detail = format!("currency {k}: balances sum to {sum}");
+            return Err(Violation::new(tick, "currency money", detail));
+        }
+        drop(span);
+        let span = timing::span("end.columns", timing::NONE);
+        let (inp, lay) = (&*self.inputs, &*self.layout);
+        let fail = |invariant, detail| Err(Violation::new(tick, invariant, detail));
+
+        if let Some((p, excess)) = self.pop_drift {
+            let detail = format!(
+                "province {p}: {excess} persons beyond births less deaths and net migration"
+            );
+            return fail("cohort conservation", detail);
+        }
+
+        // pops and enterprises are fixed tables; their populations live in the immutable
+        // inputs, so only the dynamic columns can drift
+        let pops = [self.employed.len(), self.income.len()];
+        let ents = [
+            self.employment.len(),
+            self.output.len(),
+            self.sales.len(),
+            self.profit.len(),
+        ];
+        if pops.iter().any(|&n| n != inp.n_pops()) || ents.iter().any(|&n| n != inp.n_enterprises())
+        {
+            return fail(
+                "population",
+                format!("pop columns {pops:?}, enterprise columns {ents:?}"),
+            );
+        }
+
+        for k in 0..inp.n_pops() {
+            let (e, lf) = (self.employed[k], inp.pops.labour_force[k]);
+            if !(e >= 0.0 && e <= lf * (1.0 + LABOUR_TOLERANCE)) {
+                return fail(
+                    "labour",
+                    format!("pop {k} employs {e} of labour force {lf}"),
+                );
+            }
+        }
+        for i in 0..inp.n_provinces() {
+            let l = &self.employment[lay.enterprises(i)];
+            if let Some(x) = l.iter().find(|x| !(x.is_finite() && **x >= 0.0)) {
+                return fail("labour", format!("province {i}: enterprise employment {x}"));
+            }
+            let (total, supply) = (fixed_sum(l), lay.labour_supply[i]);
+            if total > supply * (1.0 + LABOUR_TOLERANCE) {
+                return fail(
+                    "labour",
+                    format!("province {i}: employment {total} of supply {supply}"),
+                );
+            }
+        }
+
+        drop(span);
+        let span = timing::span("end.bounds", timing::NONE);
+        let bad = |x: &f64| !(x.is_finite() && *x > 0.0);
+        if let Some(cell) = self.markets.price.iter().position(bad) {
+            let detail = format!("cell {cell} price {}", self.markets.price[cell]);
+            return fail("price bounds", detail);
+        }
+        if let Some(i) = self.wage.iter().position(bad) {
+            return fail(
+                "price bounds",
+                format!("province {i} wage {}", self.wage[i]),
+            );
+        }
+
+        drop(span);
+        let span = timing::span("end.inventory", timing::NONE);
+        for (i, &account) in lay.accounts.market.iter().enumerate() {
+            for g in 0..ng {
+                let cell = i * ng + g;
+                let s = self.markets.inventory[cell];
+                let held = self.ledger.goods(account, g);
+                // both sides are sums of the order of the turnover, so their rounding is too
+                let turnover = s + self.markets.supply[cell] + self.markets.demand[cell];
+                if s.is_nan()
+                    || s < 0.0
+                    || (held - s).abs() > GOODS_TOLERANCE * turnover.max(held).max(1.0)
+                {
+                    let detail = format!("province {i} good {g}: stock {s}, market holds {held}");
+                    return fail("inventory", detail);
+                }
+            }
+        }
+        drop(span);
+        let span = timing::span("end.transit", timing::NONE);
+        let in_flight = self.pipeline.in_flight_cached();
+        for (g, &account) in lay.accounts.transit.iter().enumerate() {
+            let (flight, held) = (in_flight[g], self.ledger.goods(account, g));
+            // the account is filled with differences of market holdings, so it carries their
+            // rounding, a few ulps of each market's turnover: shipments far below a market's
+            // stock can vanish from it
+            let turnover: f64 = (0..lay.accounts.market.len())
+                .map(|i| i * ng + g)
+                .map(|c| {
+                    self.markets.inventory[c] + self.markets.supply[c] + self.markets.demand[c]
+                })
+                .sum();
+            let rounding = TRANSIT_ROUNDING * turnover;
+            if (held - flight).abs() > GOODS_TOLERANCE * flight.max(held).max(1.0) + rounding {
+                return fail(
+                    "transit",
+                    format!("good {g}: pipeline {flight}, account {held}"),
+                );
+            }
+            // ADR 0200: what T2b created less what it destroyed is its selection less its melt
+            let sc = &self.scratch;
+            let (made, due) = (sc.dispatch_made[g], sc.dispatch_due[g]);
+            let gap = (made - due).abs();
+            if gap.is_nan() || gap > GOODS_TOLERANCE * sc.dispatch_scale[g].max(1.0) + rounding {
+                return fail(
+                    "selection",
+                    format!("good {g}: dispatch made {made}, selection less melt {due}"),
+                );
+            }
+        }
+        drop(span);
+        let span = timing::span("end.gateway", timing::NONE);
+        if let Some(a) = lay
+            .accounts
+            .gateway
+            .iter()
+            .find(|&&a| self.ledger.money_wide(a) != 0)
+        {
+            let detail = format!("gateway account {a:?} holds {}", self.ledger.money_wide(*a));
+            return fail("gateway clearing", detail);
+        }
+        for &a in &lay.accounts.gateway {
+            if let Some(g) = (0..ng).find(|&g| self.ledger.goods(a, g).abs() > GOODS_TOLERANCE) {
+                let detail = format!(
+                    "gateway account {a:?} holds {} of good {g}",
+                    self.ledger.goods(a, g)
+                );
+                return fail("gateway clearing", detail);
+            }
+        }
+        if let Some(a) = lay.accounts.transfer
+            && self.ledger.money_wide(a) != 0
+        {
+            let detail = format!("world transfer account holds {}", self.ledger.money_wide(a));
+            return fail("transfers", detail);
+        }
+        if let Some(a) = lay.accounts.foreign
+            && self.ledger.money_wide(a) != 0
+        {
+            let detail = format!("world dividend account holds {}", self.ledger.money_wide(a));
+            return fail("foreign dividends", detail);
+        }
+        // the debt is minus the government account (RFC 0454): only fiscal flows move it
+        let mut government = vec![false; self.ledger.n_accounts()];
+        for a in &lay.accounts.government {
+            government[a.0 as usize] = true;
+        }
+        let fiscal = [TAX, GOV_TRANSFER, GOV_INTEREST, ONE_OFF, DIVIDEND, MINT];
+        let touches = |a: AccountId| government[a.0 as usize];
+        if let Some(x) = self
+            .ledger
+            .journal()
+            .iter()
+            .find(|x| (touches(x.from) || touches(x.to)) && !fiscal.contains(&x.flow))
+        {
+            let detail = format!(
+                "flow {} moves a government account by {}",
+                x.flow.0, x.amount
+            );
+            return fail("budget", detail);
+        }
+
+        drop(span);
+        let span = timing::span("end.leontief", timing::NONE);
+        let sc = &self.scratch;
+        // the first failing enterprise in index order, as the serial scan reports it
+        let leontief = (0..inp.n_enterprises())
+            .into_par_iter()
+            .find_map_first(|e| {
+                let province = inp.enterprises.province[e] as usize;
+                for k in 0..ng {
+                    let traded = k < nt;
+                    let (used, before) = (sc.input_used[e * ng + k], sc.input_before[e * ng + k]);
+                    // under S24 an input with phi < 1 may run out: used = min(coef_k Y, M_k),
+                    // traded (ADR 0578) or local (ADR 0579, #1024)
+                    let want = lay.coef[e][k] * sc.produced[e];
+                    let want = if self.params.critical_inputs {
+                        want.min(before)
+                    } else {
+                        want
+                    };
+                    let gap = (used - want).abs();
+                    let tolerance = if traded {
+                        LEONTIEF_TOLERANCE * want.max(before)
+                    } else {
+                        (LEONTIEF_TOLERANCE + CHAIN_STOP_TOLERANCE) * want.max(before)
+                            + market_drain_tolerance(ng) * sc.drawn[province * ng + k]
+                    };
+                    if gap.is_nan() || gap > tolerance {
+                        return Some(format!(
+                            "enterprise {e} used {used} of good {k}, a Y = {want}"
+                        ));
+                    }
+                }
+                None
+            });
+        if let Some(detail) = leontief {
+            return fail("leontief", detail);
+        }
+
+        drop(span);
+        let span = timing::span("end.dispatch", timing::NONE);
+        let traded: Vec<usize> = (0..nt).collect();
+        let m = &self.markets;
+        for (cell, (&sent, &sold)) in sc.dispatched.iter().zip(&m.sales).enumerate() {
+            let (o, g) = (cell / ng, cell % ng);
+            let Ok(t) = traded.binary_search(&g) else {
+                continue;
+            };
+            // products below the normal range round absolutely: what the kernel carries for
+            // them, and a subnormal fill's own rounding of avail / D
+            let r = &sc.sourced[t];
+            let f = sc.fill[cell];
+            let below = |x: f64| {
+                if x < f64::MIN_POSITIVE {
+                    f64::from_bits(1)
+                } else {
+                    0.0
+                }
+            };
+            // nothing was dispatched before a world's first T2b, so nothing was rounded
+            let rounding = r.shipped_rounding.get(o).copied().unwrap_or(0.0)
+                + f[0] * r.orders_rounding[o][0]
+                + f[1] * r.orders_rounding[o][1]
+                + below(f[0]) * m.demand_int[cell]
+                + below(f[1]) * m.demand_hh[cell];
+            let gap = (sent - sold).abs();
+            if gap.is_nan() || gap > dispatch_tolerance(sent, sold, rounding) {
+                let detail = format!("cell {cell}: dispatched {sent} of sales {sold}");
+                return fail("dispatch mass", detail);
+            }
+        }
+
+        // pops hold the first account IDs; the ledger tallies the income flows per account
+        // as it posts them, the sum the journal gives, in i128 on every account (#1446)
+        drop(span);
+        let _span = timing::span("end.income", timing::NONE);
+        let credited = |k: usize| self.ledger.tally(AccountId(k as u32));
+        if let Some(k) = (0..inp.n_pops()).find(|&k| credited(k) != i128::from(sc.income_paid[k])) {
+            let detail = format!(
+                "pop {k}: journal credits {}, income paid {}",
+                credited(k),
+                sc.income_paid[k]
+            );
+            return fail("income", detail);
+        }
+        Ok(())
+    }
+
+    /// Restores a snapshot of a world built from the same inputs. The snapshot opens with the
+    /// inputs' digest without the network, which must be this live world's (else a
+    /// `DecodeError`), the digest of its network, which must be one this run has had, and
+    /// its parameters. The restored world shares this world's inputs, kernel and layout where
+    /// the network and parameters are this world's, and rebuilds them where not; only the
+    /// dynamic state is decoded.
+    fn restore(&self, d: &mut Decoder) -> Result<Self, DecodeError> {
+        let ng = self.inputs.n_goods();
+        if decode_hash(d)? != self.base_digest {
+            return Err(DecodeError("snapshot belongs to other inputs".into()));
+        }
+        let network = decode_hash(d)?;
+        let mut tariff: Vec<f32> = d.u32s()?.into_iter().map(f32::from_bits).collect();
+        let n_tariff = self.inputs.wedges.tariff.len();
+        if tariff.len() != n_tariff {
+            expect_len("ntb", tariff.len(), 2 * n_tariff)?;
+        }
+        let ntb = tariff.split_off(n_tariff);
+        let params = decode_params(
+            d,
+            (self.inputs.one_vintage(), self.params.technology),
+            (self.inputs.has_transfers(), self.params.transfers),
+            (
+                self.inputs.has_drift(),
+                (self.params.drift, self.params.drift_half_life),
+            ),
+            (self.inputs.has_phi(), self.params.critical_inputs),
+        )?;
+        let trade = decode_trade(
+            d,
+            &self.inputs.goods,
+            self.trade.anchor.is_some(),
+            self.trade.re_storage.is_some(),
+        )?;
+        let ledger = Ledger::decode_with_goods(d, ng)?;
+        let mut markets = Markets::decode(d, &self.inputs.goods)?;
+        // the policies are the restoring world's, built from the same parameters (ADR 0539)
+        if let Some(re) = &self.markets.re {
+            let normal = d.f64s()?;
+            expect_len("normal supplies", normal.len(), re.cells.len())?;
+            markets.re = Some(ReMarkets {
+                normal,
+                cells: re.cells.clone(),
+            });
+        }
+        let pipeline = Pipeline::decode(d, ng)?;
+        let mut columns = Vec::with_capacity(8);
+        for _ in 0..8 {
+            columns.push(d.f64s()?);
+        }
+        let [
+            wage,
+            employment,
+            employed,
+            income,
+            output,
+            sales,
+            profit,
+            price_index,
+        ]: [Vec<f64>; 8] = columns.try_into().expect("eight columns");
+        let expectation = d.f64s()?;
+        let anchor_base = if trade.anchor.is_some() {
+            match d.f64s()?.as_slice() {
+                [] => None,
+                &[i0, m0] => Some((i0, m0)),
+                _ => return Err(DecodeError("anchor base".into())),
+            }
+        } else {
+            None
+        };
+        let (consigned, anchor_chain) = if trade.anchor.is_some_and(|a| a.e3) {
+            let consigned = d.f64s()?;
+            let (price, bought, level) = (d.f64s()?, d.bools()?, d.f64s()?);
+            let chain = match level.as_slice() {
+                [] => None,
+                &[level] => Some(AnchorChain {
+                    price,
+                    bought,
+                    level,
+                }),
+                _ => return Err(DecodeError("anchor chain".into())),
+            };
+            (consigned, chain)
+        } else {
+            (vec![0.0; sales.len()], None)
+        };
+        let wage_clip_ticks = d.u32s()?;
+        let lagged = d.f64s()?;
+        let smooth_state = d.f64s()?;
+        let pop = if d.at_end() || tagged_next(d) {
+            None
+        } else {
+            Some(Demography::decode(d)?)
+        };
+        let disease = if pop.is_some()
+            && !d.at_end()
+            && d.peek_count()? == crate::disease::SNAPSHOT_TAG as usize
+        {
+            Some(Disease::decode(d)?)
+        } else {
+            None
+        };
+        let migration = if pop.is_some() && !d.at_end() && !tagged_next(d) {
+            Some(Migration::decode(d)?)
+        } else {
+            None
+        };
+        let settlement = if migration.is_some() && !d.at_end() && !tagged_next(d) {
+            Some(Settlement::decode(d)?)
+        } else {
+            None
+        };
+        let wage_grid = if wage_grid_next(d) {
+            Some(WageGrid::decode(d)?)
+        } else {
+            None
+        };
+        let monetary = if monetary_next(d) {
+            Some(crate::monetary::Policy::decode(d)?)
+        } else {
+            None
+        };
+        let fiscal = if !fiscal_next(d) {
+            None
+        } else {
+            let g = crate::fiscal::Government::decode(d)?;
+            expect_len(
+                "fiscal countries",
+                g.fiscal.len(),
+                self.inputs.n_countries(),
+            )?;
+            Some(g)
+        };
+        let energy = if energy_next(d) {
+            let p = crate::energy_policy::EnergyPolicy::decode(d)?;
+            expect_len(
+                "energy countries",
+                p.countries.len(),
+                self.inputs.n_countries(),
+            )?;
+            Some(p)
+        } else {
+            None
+        };
+        let state_cells = if state_cells_next(d) {
+            let c = crate::state_cells::StateCells::decode(d)?;
+            expect_len("state cells", c.share.len(), self.inputs.n_enterprises())?;
+            Some(c)
+        } else {
+            None
+        };
+        let capital = if capital_next(d) {
+            let c = crate::investment::Capital::decode(d)?;
+            expect_len(
+                "capital",
+                c.pipelines.len() / c.classes,
+                self.inputs.n_enterprises(),
+            )?;
+            Some(c)
+        } else {
+            None
+        };
+
+        let currencies = if currencies_next(d) {
+            let c = crate::currency::Currencies::decode(d)?;
+            expect_len(
+                "currency countries",
+                c.of_country.len(),
+                self.inputs.n_countries(),
+            )?;
+            Some(c)
+        } else {
+            None
+        };
+        let consumption = if consumption_next(d) {
+            let c = crate::consumption::Consumption::decode(d)?;
+            expect_len("consumption pops", c.after.len(), self.inputs.n_pops())?;
+            Some(c)
+        } else {
+            None
+        };
+        let within = if demand_next(d) {
+            d.u32()?;
+            let within = (0..self.inputs.n_countries())
+                .map(|_| d.f64s())
+                .collect::<Result<Vec<_>, _>>()?;
+            for w in &within {
+                expect_len("household weights", w.len(), ng)?;
+            }
+            Some(within)
+        } else {
+            None
+        };
+        let events = if crate::events::next(d) {
+            Some(crate::events::decode(d)?)
+        } else {
+            None
+        };
+        let has_log = events.is_some();
+
+        let inp = &*self.inputs;
+        let (nc, np) = (inp.n_countries(), inp.n_provinces());
+        let (n_pops, n_ent) = (inp.n_pops(), inp.n_enterprises());
+        expect_len(
+            "ledger accounts",
+            ledger.n_accounts(),
+            self.ledger.n_accounts(),
+        )?;
+        if let Some(c) = &currencies {
+            for (k, &fin) in c.financier.iter().enumerate() {
+                if fin.0 as usize >= ledger.n_accounts() {
+                    return Err(DecodeError(format!(
+                        "currency {k}: financier account {} beyond the ledger",
+                        fin.0
+                    )));
+                }
+                // a peg's defence moves the financier's balance to the mint in i64 steps
+                if !crate::fx::absorbable(ledger.money_wide(fin)) {
+                    return Err(DecodeError(format!(
+                        "currency {k}: financier balance beyond {} transfers",
+                        crate::fx::MAX_ABSORB_STEPS
+                    )));
+                }
+            }
+            for (k, &reserve) in c.reserve.iter().enumerate() {
+                if reserve.0 as usize >= ledger.n_accounts() {
+                    return Err(DecodeError(format!(
+                        "currency {k}: reserve account {} beyond the ledger",
+                        reserve.0
+                    )));
+                }
+            }
+        }
+        expect_len("market provinces", markets.n_provinces(), np)?;
+        validate_sourcing_state(&markets, &trade, &smooth_state)?;
+        expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
+        expect_len("wages", wage.len(), np)?;
+        expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
+        if let Some((_, c)) = &pop {
+            expect_len("cohort provinces", c.n_provinces(), np)?;
+        }
+        if let Some(s) = &settlement {
+            expect_len("settlement provinces", s.n_provinces(), np)?;
+            expect_len("settlement countries", s.income.len(), nc)?;
+        }
+        expect_len("expectation", expectation.len(), 2)?;
+        expect_len("price index", price_index.len(), np * ng)?;
+        for (what, column) in [("employed", &employed), ("income", &income)] {
+            expect_len(what, column.len(), n_pops)?;
+        }
+        for (what, column) in [
+            ("employment", &employment),
+            ("output", &output),
+            ("sales", &sales),
+            ("profit", &profit),
+        ] {
+            expect_len(what, column.len(), n_ent)?;
+        }
+
+        let mut restored = EconWorld {
+            inputs: Arc::clone(&self.inputs),
+            kernel: Arc::clone(&self.kernel),
+            target: Arc::clone(&self.target),
+            smooth: smooth_state,
+            weight_price: Vec::new(),
+            params: self.params.clone(),
+            trade: self.trade.clone(),
+            layout: Arc::clone(&self.layout),
+            digest: self.digest,
+            base_digest: self.base_digest,
+            network_digest: self.network_digest,
+            networks: Arc::clone(&self.networks),
+            ledger,
+            balance_t: None,
+            goods_t: None,
+            seeds: Seeds::default(),
+            markets,
+            pipeline,
+            price_index,
+            wage,
+            wage_clip_ticks,
+            expected_inflation: expectation[0],
+            price_level: expectation[1],
+            anchor_base,
+            employment,
+            employed,
+            income,
+            output,
+            consigned,
+            anchor_chain,
+            sales,
+            profit,
+            pop,
+            migration,
+            settlement,
+            wage_grid,
+            monetary,
+            fiscal,
+            energy,
+            state_cells,
+            capital,
+            currencies,
+            consumption,
+            disease,
+            demand_base: None,
+            events: events.unwrap_or_default(),
+            pop_drift: None,
+            scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
+        };
+        if restored.logging() && !has_log {
+            return Err(DecodeError(
+                "a logging section is on but the snapshot has no event log".into(),
+            ));
+        }
+        let same_tariff = tariff
+            .iter()
+            .zip(&self.inputs.wedges.tariff)
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+            && ntb.len() == self.inputs.wedges.ntb.len()
+            && ntb
+                .iter()
+                .zip(&self.inputs.wedges.ntb)
+                .all(|(a, b)| a.to_bits() == b.to_bits());
+        if network != self.network_digest
+            || !same_tariff
+            || params != self.params
+            || trade != self.trade
+        {
+            let mut inputs = (*self.inputs).clone();
+            if network != self.network_digest {
+                let (_, net) = self
+                    .networks
+                    .iter()
+                    .find(|(d, _)| *d == network)
+                    .ok_or_else(|| {
+                        DecodeError("snapshot names a network this run has not had".into())
+                    })?;
+                inputs.network = (**net).clone();
+            }
+            inputs.wedges.tariff = tariff;
+            inputs.wedges.ntb = ntb;
+            let inputs = Arc::new(inputs);
+            restored.configure(inputs, network, params, trade);
+        }
+        match (within, &self.demand_base) {
+            (Some(within), _) => {
+                let mut weights = restored.layout.pigl.clone();
+                for (w, v) in weights.iter_mut().zip(within) {
+                    w.within = v;
+                }
+                restored.demand_base = self
+                    .demand_base
+                    .clone()
+                    .or_else(|| Some(self.inputs.countries.pigl.clone()));
+                restored.put_household_weights(Some(weights));
+            }
+            (None, Some(base)) => restored.put_household_weights(base.clone()),
+            (None, None) => {}
+        }
+        if restored.trade.partial_adjustment() {
+            let mut kernel = (*restored.target).clone();
+            if !kernel.set_crossing_k(&lagged) {
+                return Err(DecodeError(
+                    "lagged crossings do not fit the kernel of the snapshot".into(),
+                ));
+            }
+            restored.kernel = Arc::new(kernel);
+        } else {
+            expect_len("lagged crossings", lagged.len(), 0)?;
+            restored.kernel = Arc::clone(&restored.target);
+        }
+        // the shares' prices are rebuilt from the smoothed state at the next tick's start
+        Ok(restored)
+    }
+}
