@@ -258,11 +258,21 @@ fn split(
     let sum: f64 = weights.clone().sum();
     let (mut cum, mut paid) = (0.0, 0i128);
     for (j, w) in weights.enumerate() {
+        // Cumulative rounding: each `upto` is monotone in `cum`, so with weights >= 0 every part
+        // is >= 0 and the parts sum to `total` exactly, at any size (#1451).
+        assert!(w >= 0.0, "split: weight {w} is not a non-negative number");
         cum += w;
         let upto = if j + 1 == n {
             total
         } else if sum > 0.0 {
-            (total as f64 * (cum / sum)).round_ties_even() as i128
+            // Above 2^53 `total as f64` can round past `total`; the clamp keeps each part's
+            // sign that of `total` and changes nothing below 2^53.
+            let upto = (total as f64 * (cum / sum)).round_ties_even() as i128;
+            if total >= 0 {
+                upto.min(total)
+            } else {
+                upto.max(total)
+            }
         } else {
             0
         };
@@ -446,6 +456,10 @@ pub fn input_output<T: Real>(w: &EconWorld<T>, e: usize) -> T {
 /// there (phi = 1 under S24).
 pub fn scarcest_inputs<T: Real>(w: &EconWorld<T>, e: usize) -> u64 {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+    assert!(
+        nt <= 64,
+        "the binding-input set holds at most 64 traded goods"
+    );
     let (lay, account) = (&*w.layout, w.layout.accounts.enterprise[e]);
     let y = input_output(w, e).value();
     (0..ng)
@@ -954,7 +968,8 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             );
             for (j, (k, &part)) in t.pops.clone().zip(parts.iter()).enumerate() {
                 pay_in(&mut t.ledger, WAGE, account, acc.pop[k], part);
-                t.income_paid[k - lk] += part;
+                t.income_paid[k - lk] = (t.income_paid[k - lk].checked_add(part))
+                    .unwrap_or_else(|| overflow("ledger overflow: income paid beyond i64".into()));
                 if T::TANGENTS && effective_sum.value() > 0.0 {
                     let share = bill * effective[j] / effective_sum;
                     t.post(Post::Money(account, acc.pop[k], share));
@@ -2659,7 +2674,9 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             }
             for (j, (&k, &part)) in pops.iter().zip(parts.iter()).enumerate() {
                 pay(&mut w.ledger, flow, payer, acc.pop[k as usize], part);
-                w.scratch.income_paid[k as usize] += part;
+                let paid = &mut w.scratch.income_paid[k as usize];
+                *paid = (paid.checked_add(part))
+                    .unwrap_or_else(|| overflow("ledger overflow: income paid beyond i64".into()));
                 if T::TANGENTS {
                     post_t(bt, payer, acc.pop[k as usize], parts_t[j]);
                     w.scratch.income_t[k as usize] += parts_t[j].tangent();
@@ -3805,6 +3822,28 @@ mod tests {
         };
         w.scratch.cap[home[0]] = 2.0;
         assert!(gap(&w) < base, "{} not below {base}", gap(&w));
+    }
+
+    #[test]
+    fn a_split_is_exact_and_non_negative_beyond_two_to_the_53() {
+        let mut out = Vec::new();
+        for total in [(1i128 << 53) + 1, i128::from(i64::MAX) - 3, 1 << 60] {
+            for weights in [
+                vec![1.0, 0.0, 2.5, 1e-300, 0.0],
+                vec![0.1, 0.2, 0.3, 0.4],
+                vec![3.0, 0.0],
+            ] {
+                split(total, weights.iter().copied(), &mut out);
+                assert_eq!(out.iter().map(|&p| i128::from(p)).sum::<i128>(), total);
+                assert!(out.iter().all(|&p| p >= 0), "{total} {weights:?} {out:?}");
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "not a non-negative number")]
+    fn a_split_refuses_a_nan_weight() {
+        split(10, [1.0, f64::NAN].into_iter(), &mut Vec::new());
     }
 
     #[test]

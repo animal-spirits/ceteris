@@ -4,6 +4,7 @@
 //! runs in the tick as system 232 through [`Government`], off by default. The debt is minus the
 //! government ledger account (ADR 0363), held nowhere else (RFC 0454).
 
+use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The second version
@@ -38,11 +39,23 @@ pub struct Fiscal {
     pub build_rate: f64,
 }
 
+/// Minor units nearest `x`, halting (ADR 0214) where `x` is NaN or beyond `i128`, which a
+/// cast would turn silently into 0 or the bound.
+fn minor(x: f64) -> i128 {
+    let r = x.round();
+    if r.is_nan() || r.abs() >= 2f64.powi(127) {
+        overflow(format!(
+            "fiscal amount {x} is not a finite amount of minor units"
+        ));
+    }
+    r as i128
+}
+
 impl Fiscal {
     pub fn revenue(&self, i: usize) -> i128 {
         let x = &self.instruments[i];
         let r = x.rate * (x.base as f64) * (1.0 - x.informality) * x.capacity * self.compliance;
-        r.round() as i128
+        minor(r)
     }
 
     pub fn total_revenue(&self) -> i128 {
@@ -131,8 +144,8 @@ impl Government {
             }
             let revenue: [i128; N_REVENUE] = std::array::from_fn(|i| f.revenue(i));
             let total = revenue.iter().sum::<i128>() as f64;
-            let spending = self.spending_share.map(|s| (s * total).round() as i128);
-            let interest = ((debt as f64) * self.interest_rate).round() as i128;
+            let spending = self.spending_share.map(|s| minor(s * total));
+            let interest = minor((debt as f64) * self.interest_rate);
             f.update_capacity(&self.capacity_spend);
             budgets.push(Budget {
                 revenue,
@@ -241,6 +254,15 @@ pub fn r_minus_g(interest_rate: f64, growth: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_fiscal_amount_that_is_nan_or_beyond_i128_halts() {
+        assert_eq!(super::minor(2.5), 3);
+        for x in [f64::NAN, f64::INFINITY, 1e40] {
+            let got = std::panic::catch_unwind(|| super::minor(x)).expect_err("halts");
+            assert!(got.is::<ceteris_core::invariant::Overflow>(), "{x}");
+        }
+    }
+
     use super::*;
 
     fn fiscal() -> Fiscal {
