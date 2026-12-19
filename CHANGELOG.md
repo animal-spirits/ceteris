@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: `ceteris scorecard`, the out-of-sample scorecard (#1486)
+
+- `ceteris scorecard --ensembles FILE --source ID` scores the model's ensemble forecasts of GDP growth, inflation and unemployment (the long format of `ceteris_score::external`) against each country's and variable's held-out vintage file, opened through the register, and writes the report: per window and variable the pooled coverage of the 90% band (pass in [0.80, 0.97]), the median CRPS over the AR(1) benchmark's at horizon 1 (pass below 1), and the mean CRPS against first and latest release and the mean PIT, reported (PREREGISTRATION.md section 4). Report-only: a target that does not open, a year with no release and an AR(1) that cannot be fitted are miss rows. `ceteris-cli` is the first crate to depend on `ceteris-score`. No 1.0 origin reaches the sealed window at horizons 1 to 3 (#1567).
+
 ### Changed: the anchored block scale moves a_o, kappa_b and kappa_m together (RFC 0531, ADRs 0840, 0841, #1561)
 
 - Under the money-anchored rule a block's gain scale multiplies the whole anchored step, not a_o alone. The calibration stores the block limit of kappa_b beside that of a_o (`good_block_limit_default`, `good_block_limit_frictionless`, calibration format 15, `MarketElasticity::good_limit`); a run caps kappa_b,g at m times the smallest of its good's cells, and kappa_m's scan starts from the joint scale times P177 at those caps, then checks every block at the run's gains. Packs need recalibrating at format 15. No fixture or CI-pack block has an anchored scale below 1, so no calibrated number or hash moves; the factor-shares test world, which has such blocks, now runs at kappa_m 0.0024 (default mode) where it ran at 0.076. The fixture with good 0's psi at 120, which stopped with no stable kappa_m, now calibrates.
