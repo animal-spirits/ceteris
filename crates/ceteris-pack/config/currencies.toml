@@ -13,9 +13,11 @@
 #
 # Keys are the pack's country codes after `borders_Y.toml` at every origin: ISO 3166-1 alpha-3,
 # and Natural Earth's own adm0_a3 codes where it has no ISO code (ALD, ATC, BJN, BRI, CLP, CNM,
-# CSI, CYN, IOA, KOS, PGA, PSX, SAH, SER, SOL) or a merged entity (ANT, YUG; ADR 0816). Codes
-# every origin's borders merge away (SDS, CUW, SXM and the leases) are not listed; SRB and MNE,
-# countries from the 2010 origin, list the currencies their territories used from 2000.
+# CSI, CYN, IOA, KOS, PGA, PSX, SAH, SER, SOL) or one of its own for an ISO country (SDS for
+# South Sudan's SSD), or a merged entity (ANT, YUG; ADR 0816).
+# Codes every origin's borders merge away (the leases) are not listed; SRB and MNE, countries
+# from the 2010 origin, and SDS, CUW and SXM, countries from the 2019 origin, list the currencies
+# their territories used from 2000 (ADRs 0816, 0848).
 #
 # Each country lists its codes in use from 2000 on:
 #   code         ISO 4217 alphabetic code (fund and precious-metal codes are not currencies)
@@ -137,6 +139,10 @@ CPV = [{ code = "CVE" }]
 CRI = [{ code = "CRC" }]
 CSI = [{ code = "AUD", note = "Coral Sea Islands, an Australian territory" }]
 CUB = [{ code = "CUP", note = "the convertible peso CUC (1994 to 2021) and USD also circulated; national accounts are in CUP" }]
+CUW = [
+  { code = "ANG", to = "2025-03", replaced_by = "XCG", note = "the Netherlands Antilles' guilder; Curacao a country of the Kingdom from 10 October 2010" },
+  { code = "XCG", from = "2025-03-31" },
+]
 CXR = [{ code = "AUD" }]
 CYM = [{ code = "KYD" }]
 CYN = [
@@ -383,6 +389,11 @@ SDN = [
   { code = "SDD", to = "2007-07", replaced_by = "SDG" },
   { code = "SDG", from = "2007-01-10" },
 ]
+SDS = [
+  { code = "SDD", to = "2007-07", replaced_by = "SDG", note = "the territory of South Sudan, in Sudan until 9 July 2011" },
+  { code = "SDG", from = "2007-01-10", to = "2011-07", replaced_by = "SSP", note = "the exchange after the South Sudanese pound entered is not recorded" },
+  { code = "SSP", from = "2011-07-18" },
+]
 SEN = [{ code = "XOF" }]
 SER = [{ code = "COP", note = "Serranilla Bank, administered by Colombia" }]
 SGP = [{ code = "SGD" }]
@@ -431,6 +442,10 @@ SVN = [
 ]
 SWE = [{ code = "SEK" }]
 SWZ = [{ code = "SZL", note = "ZAR, legal tender alongside at par, is a peg" }]
+SXM = [
+  { code = "ANG", to = "2025-03", replaced_by = "XCG", note = "the Netherlands Antilles' guilder; Sint Maarten a country of the Kingdom from 10 October 2010" },
+  { code = "XCG", from = "2025-03-31" },
+]
 SYC = [{ code = "SCR" }]
 SYR = [{ code = "SYP" }]
 TCA = [{ code = "USD" }]

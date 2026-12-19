@@ -24,12 +24,21 @@ fn table() -> (Vec<String>, Vec<Vec<CurrencyPeriod>>) {
     (codes, periods)
 }
 
-/// The table splits into 14 entries and 27 relabels (two of them Serbia's, listed for the 2010
-/// origin by ADR 0816) and refuses nothing; an exit from a shared currency into a new code is
-/// refused, naming its row.
+/// The table splits into 14 entries and 29 relabels (two of them Serbia's, listed for the 2010
+/// origin by ADR 0816, and Curacao's and Sint Maarten's Caribbean guilder, listed for the 2019
+/// origin by ADR 0848) and refuses nothing but South Sudan's exit from the Sudanese pound in
+/// 2011, an exit from a shared currency into a new code, refused naming its row. No origin holds
+/// South Sudan before that exit: it stands from the 2019 origin on (ADR 0847).
 #[test]
 fn currency_table_splits_entries_from_relabels() {
-    let (codes, periods) = table();
+    let (mut codes, mut periods) = table();
+    let sds = codes.iter().position(|c| c == "SDS").expect("SDS");
+    assert!(matches!(
+        currency_changes(&periods, &start(ORIGIN)),
+        Err(ReplayError::Currency { country, ref date, .. }) if country == sds && date == "2011-07-18"
+    ));
+    codes.remove(sds);
+    periods.remove(sds);
     let changes = currency_changes(&periods, &start(ORIGIN)).expect("no refused row");
     let mut entries: Vec<(&str, &str, &str)> = changes
         .iter()
@@ -67,7 +76,7 @@ fn currency_table_splits_entries_from_relabels() {
         .iter()
         .filter(|c| matches!(c, CurrencyChange::Relabel { .. }))
         .count();
-    assert_eq!(relabels, 27);
+    assert_eq!(relabels, 29);
 
     // Greece leaving the euro for a new drachma in 2030, the euro's other users staying
     let grc = codes.iter().position(|c| c == "GRC").expect("GRC");
