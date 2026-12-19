@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: disputed areas at the 2019 and 2022 origins (RFC 0533, RFC 0534, #1573)
+
+- `disputed_2019.toml` and `disputed_2022.toml` list every Natural Earth disputed feature with its situation on 1 January of the origin. Crimea (held by Russia), the Donetsk and Luhansk entities and Abyei become areas Ukraine or Sudan and South Sudan claim; Scarborough Shoal is held by China; South Sudan takes up Sudan's Ilemi claim; Nicaragua drops out of the Bajo Nuevo and Serranilla claims after the 2012 ICJ judgment; Tiran and Sanafir (agreed Saudi in 2016) and the Dragonja strip (2017 award) leave the list. The 2000 to 2010 tables and their packs do not change.
+
 ### Changed: the US-China 2018 case is scored per unit of its Harberger scale (RFC 0532, ADRs 0842 to 0844, #1571)
 
 - `us_china_2018_is_reported` prints the case's Harberger scale H (US imports from China over US income times the tariff change, `benchmark::harberger`) and, per unit of H, US welfare, the buyer loss on goods from China and the change in tariff revenue on them. `bands.toml` scores them in [-0.17, 0.30], [0.60, 2.40] and [0.41, 1.62]; `scripts/flagship_score.sh` reads the new line and voids the case on a log without it. The #684 record keeps its RFC 0350 verdict until the next full-pack run is read.
