@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: a halt of `ceteris run FILE` writes a repro bundle with the scenario file (ADR 0214, #1448)
+
+- A member run of a scenario that halts (an invariant violation, a panic or the new `--inject-halt TICK`) writes `OUT/bundle/` with `bundle.txt` and a copy of the scenario as `scenario.toml`, and `ceteris replay` runs that copy again. The CLI keeps no log, so its bundles have no log tail.
+
 ### Changed: an origin pack in the sealed window builds only under the sealed-gate flag (ADRs 0107, 0846, #1573)
 
 - `ceteris pack build --year Y` with Y from 2019 to 2024 is refused unless it is given `--sealed-gate NAME --date YYYY-MM-DD`, which writes the gate's changelog entry before the build, as `ceteris scorecard` does. The flag is refused for any other origin. `ceteris pack build --econ-only` on a pack whose origin is in the window needs the same flag, opened once the fetch cache and the pack's manifest check out.

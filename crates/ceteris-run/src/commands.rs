@@ -58,7 +58,7 @@ pub const REGISTRY: &[Command] = &[
     ),
     cmd(
         "run",
-        "run FILE --branch B --seed S --ticks N --fixture|--pack DIR --out DIR",
+        "run FILE --branch B --seed S --ticks N --fixture|--pack DIR [--inject-halt TICK] --out DIR",
         "run one member of a branch and write its outcomes",
         true,
     ),
