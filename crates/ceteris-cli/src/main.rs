@@ -430,14 +430,17 @@ impl From<&str> for RunFailure {
     }
 }
 
-/// Runs, and on a halt writes the repro bundle beside the run's output.
+/// Runs, and on a halt writes the repro bundle beside the run's output. The pack's hash is taken
+/// before the run loads it, so the bundle names the pack the run read even if the folder changes
+/// while it runs (#1448).
 fn run(args: &Args) -> Result<(), String> {
+    let pack_hash = pack_hash(&args.source);
     match caught(|| run_core(args)) {
         Ok(()) => Ok(()),
         Err(RunFailure::Other(e)) => Err(e),
         Err(RunFailure::Halt(v)) => {
             let dir = args.out.join("bundle");
-            write_bundle(&dir, &args.source, &args.argv, &v)?;
+            write_bundle(&dir, pack_hash.as_deref(), &args.argv, &v)?;
             Err(format!("halted, bundle in {}: {v}", dir.display()))
         }
     }
@@ -462,18 +465,34 @@ fn caught(f: impl FnOnce() -> Result<(), RunFailure>) -> Result<(), RunFailure> 
 
 const BUNDLE_FILE: &str = "bundle.txt";
 
-fn write_bundle(dir: &Path, source: &Source, argv: &[String], v: &Violation) -> Result<(), String> {
+/// The hash of the pack `source` runs on, `None` for the fixture. The halt is the record: a pack
+/// whose manifest cannot be read gives `unknown`, as the app's bundle does, and the bundle is
+/// still written.
+fn pack_hash(source: &Source) -> Option<String> {
+    match source {
+        Source::Pack(pack) => Some(
+            fetch::digest(&pack.join("manifest.json"))
+                .map_or_else(|_| "unknown".into(), |(h, _)| h),
+        ),
+        Source::Fixture => None,
+    }
+}
+
+/// Writes `bundle.txt`. A `ceteris run` reads no scenario file and keeps no log, so its bundle
+/// has neither; its arguments are its whole input (ADR 0214).
+fn write_bundle(
+    dir: &Path,
+    pack_hash: Option<&str>,
+    argv: &[String],
+    v: &Violation,
+) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut text = format!(
         "ceteris-bundle 1\nengine={}\nbuild={}\n",
         env!("CARGO_PKG_VERSION"),
         ceteris_run::engine_id()
     );
-    // The halt is the record: a pack whose manifest cannot be read gives `unknown`, as the app's
-    // bundle does, and the bundle is still written.
-    if let Source::Pack(pack) = source {
-        let hash = fetch::digest(&pack.join("manifest.json"))
-            .map_or_else(|_| "unknown".into(), |(h, _)| h);
+    if let Some(hash) = pack_hash {
         text.push_str(&format!("pack-hash={hash}\n"));
     }
     for a in argv {
@@ -3198,9 +3217,27 @@ mod tests {
         let out = tempfile::tempdir().unwrap();
         let halt = Violation::new(3, "injected", "--inject-halt".into());
         let source = Source::Pack(pack.path().to_owned());
-        write_bundle(out.path(), &source, &["run".into()], &halt).unwrap();
+        let hash = pack_hash(&source);
+        write_bundle(out.path(), hash.as_deref(), &["run".into()], &halt).unwrap();
         let text = std::fs::read_to_string(out.path().join(BUNDLE_FILE)).unwrap();
         assert!(text.contains("pack-hash=unknown\n") && text.contains("halt-tick=3\n"));
+    }
+
+    #[test]
+    fn the_bundle_names_the_pack_as_the_run_found_it() {
+        let pack = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let manifest = pack.path().join("manifest.json");
+        std::fs::write(&manifest, b"{\"tables\": 1}").unwrap();
+        let source = Source::Pack(pack.path().to_owned());
+        let before = pack_hash(&source).unwrap();
+        // the folder changes while the run is under way
+        std::fs::write(&manifest, b"{\"tables\": 2}").unwrap();
+        let halt = Violation::new(3, "injected", "--inject-halt".into());
+        write_bundle(out.path(), Some(&before), &["run".into()], &halt).unwrap();
+        let text = std::fs::read_to_string(out.path().join(BUNDLE_FILE)).unwrap();
+        assert!(text.contains(&format!("pack-hash={before}\n")));
+        assert_ne!(pack_hash(&source).unwrap(), before);
     }
 
     #[test]
