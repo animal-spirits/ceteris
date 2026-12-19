@@ -15,7 +15,7 @@ use arrow_ipc::writer::FileWriter;
 use arrow_schema::{ArrowError, Field, Schema};
 use sha2::{Digest, Sha256};
 
-pub const PACK_FORMAT: &str = "3";
+pub use ceteris_geo::pack::PACK_FORMAT;
 
 /// Lowercase hex of a digest, as `hexdigest()` writes it.
 pub fn hex(digest: impl AsRef<[u8]>) -> String {
