@@ -1,0 +1,307 @@
+//! The P2 tick pipeline (`specs/econ/SPEC.md`, System order; `specs/trade/SPEC.md`, System
+//! order): T1 deliver, E1 labour, E2 produce, E3 demand, T2 source, T3 clear, T2b dispatch,
+//! T4 reprice, E4 distribute, E5 assert.
+//!
+//! Per-entity computations that are heavy (labour targets, the clearing wage, production)
+//! run with rayon into fixed slots. Ledger operations run in parallel only on disjoint parts
+//! of the ledger, each part in the order a serial pass would take: one province's run of
+//! accounts per task at E2 (`ProvinceLedger`), one good's column per task at T1, T3 (local
+//! goods) and T2b (goods moves). Every other ledger operation, and every tangent posting, is
+//! applied serially in province, enterprise, pop or good ID order, so results do not depend on
+//! the thread count.
+//!
+//! The ledger is the authority on quantities held. Where an account is emptied by computed
+//! amounts (transit at T1, markets at T3 and T2b), the largest recipient takes the exact
+//! remaining balance less what must stay, so floating-point residue never leaves a negative
+//! holding.
+//!
+//! Buyers of traded goods are pops and enterprises, numbered in the pipeline as pops
+//! `0..n_pops`, then enterprises. Within a destination province and buyer class, each buyer
+//! receives and pays its share of the class's spending on the good: every buyer of a class
+//! faces the same delivered prices, so its orders split over origins like the class total.
+
+use std::cell::RefCell;
+
+use rayon::prelude::*;
+
+use crate::world::Post;
+use ceteris_core::entity::EntityId;
+use ceteris_core::event::Event;
+use ceteris_core::invariant::overflow;
+use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
+use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
+use ceteris_core::reduce::fixed_sum;
+use ceteris_core::rng::Seed;
+use ceteris_core::schedule::{Cadence, Ctx, Schedule, SystemDef, SystemId};
+use ceteris_core::sim::State;
+use ceteris_core::timing::{self, NONE};
+use ceteris_run::{ReplayError, check_table_read};
+use ceteris_trade::pipeline::Push;
+use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
+use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted};
+
+use crate::demand::PiglAt;
+use crate::inputs::{EconInputs, TRANSFER_YEARS};
+use crate::labour::{allocate, clearing_wage_at, wage_step_at};
+use crate::local;
+use crate::params::{EconParams, Transfers};
+use crate::production::{
+    labour_for_value_added, labour_target, labour_target_uncapped, marginal_value_added, rho,
+    value_added,
+};
+use crate::world::{
+    Accounts, Buyer, DIVIDEND, EconWorld, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER, Layout,
+    LocalClear, ONE_OFF, Order, PURCHASE, Payments, REBATE, SALE, SPEND_BLOCK, TARIFF, TAX, TRADE,
+    TRANSFER, WAGE, WRITE_OFF, adjust_stock, to_minor, to_numeraire, to_numeraire_wide,
+};
+
+mod e1_labour;
+mod e2_produce;
+mod e3_demand;
+mod e4_distribute;
+mod policy;
+mod population;
+mod reprice;
+mod trade;
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests;
+
+pub use e1_labour::*;
+pub use e2_produce::*;
+pub use e3_demand::*;
+pub use e4_distribute::*;
+pub use policy::*;
+pub use population::*;
+pub use reprice::*;
+pub use trade::*;
+
+/// P149 months of use an enterprise keeps in stock beyond replacement and transit (owner
+/// decision, 2026-10-24; a constant, outside the static digest: calibration stage 5 uses it).
+pub const COVER: f64 = 1.0;
+
+/// P192 the value of non-employment as a share of the base wage, the frictionless wage's floor
+/// at base consumer prices (ADR 0567, RFC 0428 D4; a constant, outside the static digest, as in
+/// `ceteris_reference::io::NON_EMPLOYMENT_VALUE`).
+pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
+
+/// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
+/// workbench branch run on their own seed (RFC 0517). The schedule's only draw is the monetary
+/// system's (230): with regime hazards on, one uniform per country and tick on the regime stream
+/// (`regime_hazard::KIND`), so the seed changes a state only through the regime hazards.
+pub const SEED: Seed = Seed(42);
+
+pub fn schedule() -> Schedule<EconWorld> {
+    let def = |id, name, run| SystemDef {
+        id: SystemId(id),
+        name,
+        cadence: Cadence::Monthly,
+        run,
+    };
+    let at = |id, name, cadence, run| SystemDef {
+        id: SystemId(id),
+        name,
+        cadence,
+        run,
+    };
+    Schedule::new(vec![
+        def(201, "deliver", |w, ctx| {
+            w.advance_kernel();
+            drift(w, ctx.tick);
+            deliver(w)
+        }),
+        def(202, "labour", |w, ctx| {
+            labour(w);
+            crate::channels::after_labour(w, ctx.tick)
+        }),
+        def(203, "produce", |w, _| produce(w)),
+        def(204, "demand", |w, _| demand(w)),
+        def(205, "source", |w, _| source(w)),
+        def(206, "clear", |w, _| clear(w)),
+        def(207, "dispatch", |w, _| {
+            dispatch(w);
+            pay_sales(w)
+        }),
+        def(208, "reprice", |w, ctx| {
+            reprice(w);
+            crate::channels::after_reprice(w, ctx.tick)
+        }),
+        def(209, "distribute", |w, ctx| distribute(w, ctx.tick)),
+        at(223, "ageing", Cadence::Annual { month: 0 }, |w, _| {
+            ageing(w)
+        }),
+        def(220, "demography", |w, _| demography(w)),
+        def(225, "wage_grid", |w, _| wage_grid(w)),
+        def(227, "migration", |w, ctx| migration(w, ctx.tick)),
+        def(229, "settlement", |w, _| settlement(w)),
+        def(230, "monetary", monetary),
+        def(231, "fx", |w, _| crate::fx::step(w)),
+        def(232, "fiscal", |w, _| fiscal(w)),
+        def(233, "energy_policy", |w, _| energy_policy(w)),
+        def(234, "investment", |w, _| investment(w)),
+        at(243, "investment_order", Cadence::Quarterly, |w, _| {
+            investment_order(w)
+        }),
+        def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
+    ])
+}
+
+/// Systems 201 to 209 of tick `tick` in a gradient run (ADR 0475): the release schedule's E0 to
+/// E4 in its order, T4 by [`reprice_rule`] (the price anchor is off in a lifted world). The
+/// mechanisms [`EconWorld::lift`] refuses are off, so their systems do nothing, and system 210
+/// only checks; a release world run through this equals the schedule bit for bit.
+pub fn gradient_tick<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>, tick: u32) {
+    // the f64 world's `State::begin_tick`
+    w.ledger.track(&[
+        crate::world::WAGE,
+        crate::world::DIVIDEND,
+        crate::world::REBATE,
+    ]);
+    w.ledger.begin_tick();
+    w.clear_income();
+    w.scratch.flows.advance();
+    w.advance_kernel();
+    drift(w, tick);
+    deliver(w);
+    labour(w);
+    crate::channels::after_labour(w, tick);
+    produce(w);
+    demand(w);
+    source(w);
+    clear(w);
+    dispatch(w);
+    pay_sales(w);
+    reprice_rule(w);
+    crate::channels::after_reprice(w, tick);
+    distribute(w, tick);
+}
+
+/// Each country's multipliers of A and L0 at `tick` from the initial drift (ADR 0103, S23 and
+/// P153): with fade(t) = 1 - 2^(-t / h), t = tick / 12 years, ln alpha = g_A h / ln 2 fade(t)
+/// (TFP growing at g_A 2^(-t / h)) and ln phi = f fade(t) (the fixed factor F closing its log gap
+/// f at half-life h). F enters VA as F / F0 = phi, and by homogeneity VA(A, F, L) =
+/// VA(A phi, F0, L / phi): the multipliers are [alpha phi, phi]. Ones at tick 0, under S23 off
+/// and for inputs without drifts.
+pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f64; 2]> {
+    let c = &inp.countries;
+    let n = inp.n_countries();
+    if !params.drift || !inp.has_drift() {
+        return vec![[1.0; 2]; n];
+    }
+    let h = params.drift_half_life;
+    let fade = 1.0 - libm::exp2(-f64::from(tick) / 12.0 / h);
+    (0..n)
+        .map(|k| {
+            let ln_phi = c.drift_f[k] * fade;
+            let ln_alpha = c.drift_a[k] * h / std::f64::consts::LN_2 * fade;
+            [libm::exp(ln_alpha + ln_phi), libm::exp(ln_phi)]
+        })
+        .collect()
+}
+
+/// E0: this tick's drift multipliers into `Scratch::drift`.
+pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
+    w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
+    w.scratch.cap = match &w.capital {
+        Some(c) => (0..w.inputs.n_enterprises())
+            .map(|e| c.factor(e, w.inputs.ent_s_l(e)))
+            .collect(),
+        None => Vec::new(),
+    };
+}
+
+/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its capital factor
+/// (empty with capital off, ADR 0204 link).
+fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
+    let [a, l0] = drift[inp.country_of(inp.enterprises.province[e] as usize)];
+    let k = cap.get(e).copied().unwrap_or(1.0);
+    (inp.enterprises.a[e] * a * k, inp.enterprises.l0[e] * l0)
+}
+
+fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
+    if amount != 0 {
+        ledger.transfer(flow, from, to, amount);
+    }
+}
+
+/// [`pay`] through the financiers where the accounts' currencies differ (RFC 0366); returns
+/// what `to` received.
+fn pay_across(
+    ledger: &mut Ledger,
+    cur: Option<&crate::currency::Currencies>,
+    flow: Flow,
+    from: AccountId,
+    to: AccountId,
+    amount: i64,
+) -> i64 {
+    match cur {
+        Some(c) => c.cross(ledger, flow, from, to, amount),
+        None => {
+            pay(ledger, flow, from, to, amount);
+            amount
+        }
+    }
+}
+
+/// Splits `total` minor units in proportion to `weights`, rounding the cumulative shares
+/// half to even, so the parts add up to `total` exactly. Without a positive weight the last
+/// part takes everything. The total may be a wide (`i128`) balance; each part is one payment
+/// and must fit `i64`.
+fn split(
+    total: impl Into<i128>,
+    weights: impl ExactSizeIterator<Item = f64> + Clone,
+    out: &mut Vec<i64>,
+) {
+    let total: i128 = total.into();
+    out.clear();
+    let n = weights.len();
+    let sum: f64 = weights.clone().sum();
+    let (mut cum, mut paid) = (0.0, 0i128);
+    for (j, w) in weights.enumerate() {
+        // Cumulative rounding: each `upto` is monotone in `cum`, so with weights >= 0 every part
+        // is >= 0 and the parts sum to `total` exactly, at any size (#1451).
+        assert!(w >= 0.0, "split: weight {w} is not a non-negative number");
+        cum += w;
+        let upto = if j + 1 == n {
+            total
+        } else if sum > 0.0 {
+            // Above 2^53 `total as f64` can round past `total`; the clamp keeps each part's
+            // sign that of `total` and changes nothing below 2^53.
+            let upto = (total as f64 * (cum / sum)).round_ties_even() as i128;
+            if total >= 0 {
+                upto.min(total)
+            } else {
+                upto.max(total)
+            }
+        } else {
+            0
+        };
+        out.push(
+            i64::try_from(upto - paid)
+                .unwrap_or_else(|_| overflow("ledger overflow: a payment beyond i64".into())),
+        );
+        paid = upto;
+    }
+}
+
+/// Index of the first largest positive value, if any.
+fn largest(values: impl Iterator<Item = f64>) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (j, v) in values.enumerate() {
+        if v > 0.0 && best.is_none_or(|(_, b)| v > b) {
+            best = Some((j, v));
+        }
+    }
+    best.map(|(j, _)| j)
+}
+
+/// E5: the invariants are checked by `State::end_tick` after the schedule; debug builds also
+/// check them here, so a violation stops the run inside the tick that caused it.
+pub fn assert_invariants(w: &mut EconWorld, tick: u32) {
+    if cfg!(debug_assertions)
+        && let Err(v) = w.end_tick(tick)
+    {
+        panic!("{v}");
+    }
+}

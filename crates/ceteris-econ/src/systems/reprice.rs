@@ -1,0 +1,175 @@
+//! T4 reprice: currency groups, the chained price index and the money anchor.
+
+use super::*;
+
+/// The currency of each province, 0 for all without the currency layer, and how many there are.
+fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
+    match &w.currencies {
+        None => (vec![0; w.inputs.n_provinces()], 1),
+        Some(c) => (
+            (0..w.inputs.n_provinces())
+                .map(|i| c.of_country[w.inputs.country_of(i)] as usize)
+                .collect(),
+            c.e.len(),
+        ),
+    }
+}
+
+/// The local-price index of each currency's cells: the world price index's weighted mean over
+/// the cells of its provinces, in cell order.
+fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
+    let ng = w.inputs.n_goods();
+    let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
+    for (c, (&a, &p)) in w
+        .layout
+        .index_weights
+        .iter()
+        .zip(&w.price_index)
+        .enumerate()
+    {
+        if p.is_finite() {
+            num[group[c / ng]] += a * p;
+            den[group[c / ng]] += a;
+        }
+    }
+    num.iter().zip(&den).map(|(n, d)| n / d).collect()
+}
+
+/// The anchor's index under the E3 package (trade SPEC, Money-anchored rule), one per currency:
+/// the level of the last repricing moved by the base-weight-by-last-price weighted mean log
+/// change over cells bought at both repricings. Traded cells with a finite buyer price are
+/// bought, local cells when they sold; a price nobody pays does not move the index.
+fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
+    let ng = w.inputs.n_goods();
+    let traded = w.inputs.goods.traded;
+    let bought: Vec<bool> = (0..w.price_index.len())
+        .map(|c| w.price_index[c].is_finite() && (c % ng < traded || w.markets.sales[c] > 0.0))
+        .collect();
+    let levels = match &w.anchor_chain {
+        None => local_indices(w, group, n),
+        Some(prev) => {
+            let before = match &w.currencies {
+                Some(c) => c.chain_level.clone(),
+                None => vec![prev.level],
+            };
+            let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
+            for (c, &now) in bought.iter().enumerate() {
+                if now && prev.bought[c] {
+                    let share = w.layout.index_weights[c] * prev.price[c];
+                    num[group[c / ng]] += share * libm::log(w.price_index[c] / prev.price[c]);
+                    den[group[c / ng]] += share;
+                }
+            }
+            (0..n)
+                .map(|g| before[g] * libm::exp(if den[g] > 0.0 { num[g] / den[g] } else { 0.0 }))
+                .collect()
+        }
+    };
+    w.anchor_chain = Some(crate::world::AnchorChain {
+        price: w.price_index.clone(),
+        bought,
+        level: levels[0],
+    });
+    if let Some(c) = &mut w.currencies {
+        c.chain_level = levels.clone();
+    }
+    levels
+}
+
+/// Re-takes the money anchor's I0 and M0 of the currencies `which` at the current index and
+/// money, as at a money edit (trade SPEC, Money-anchored rule; ADR 0675 at a union entry);
+/// nothing before the anchor's first repricing, which takes them.
+pub(crate) fn retake_money_anchor(w: &mut EconWorld, which: &[usize]) {
+    let Some(a) = w.trade.anchor else {
+        return;
+    };
+    if w.currencies
+        .as_ref()
+        .is_none_or(|c| c.base_index.is_empty())
+    {
+        return;
+    }
+    let (group, n) = currency_groups(w);
+    let index = if a.e3 {
+        w.currencies.as_ref().expect("checked").chain_level.clone()
+    } else {
+        local_indices(w, &group, n)
+    };
+    let c = w.currencies.as_mut().expect("checked");
+    for &g in which {
+        c.base_index[g] = index[g];
+        c.base_money[g] = -crate::world::to_numeraire_wide(w.ledger.money_wide(c.mint[g]));
+    }
+}
+
+/// kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency (ADR 0338; ADR 0404: each
+/// currency anchors on its own money stock and local index), kappa_m as run (#1052).
+fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64> {
+    let (group, n) = currency_groups(w);
+    let index = if a.e3 {
+        chained_index(w, &group, n)
+    } else {
+        local_indices(w, &group, n)
+    };
+    let money: Vec<f64> = match &w.currencies {
+        Some(c) => c
+            .mint
+            .iter()
+            .map(|&m| -crate::world::to_numeraire_wide(w.ledger.money_wide(m)))
+            .collect(),
+        None => vec![w.money_issued()],
+    };
+    let base: Vec<(f64, f64)> = match &mut w.currencies {
+        Some(c) => {
+            if c.base_index.is_empty() {
+                (c.base_index, c.base_money) = (index.clone(), money.clone());
+            }
+            c.base_index
+                .iter()
+                .copied()
+                .zip(c.base_money.iter().copied())
+                .collect()
+        }
+        None => vec![*w.anchor_base.get_or_insert((index[0], money[0]))],
+    };
+    let kappa_m = w.layout.nominal_gain;
+    let per_currency: Vec<f64> = (0..n)
+        .map(|g| kappa_m * (libm::log(index[g] / base[g].0) - libm::log(money[g] / base[g].1)))
+        .collect();
+    group.iter().map(|&g| per_currency[g]).collect()
+}
+
+/// T4: the stock-flow price rule with expected inflation on every active market (cells
+/// without a market keep their price, which nothing reads), then the update of expected
+/// inflation from the world price index (ADR 0019).
+pub fn reprice(w: &mut EconWorld) {
+    if let Some(a) = w.trade.anchor {
+        let nominal = anchor_nominal(w, &a);
+        let rate = province_rates(&w.currencies, &w.inputs);
+        let lay = &w.layout;
+        w.markets.reprice_anchored(
+            &w.trade,
+            &a,
+            &nominal,
+            &rate,
+            &lay.anchor_gain_cap,
+            &lay.good_gain_cap,
+            &lay.inventory_gain,
+        );
+        w.update_expectation();
+        return;
+    }
+    reprice_rule(w);
+}
+
+/// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]).
+pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
+    let gain = T::csts(&w.layout.price_gain);
+    let stock_gain = T::csts(&w.layout.inventory_gain);
+    let pi: Vec<T> = (0..w.inputs.n_provinces())
+        .map(|i| w.expected_inflation_at(i))
+        .collect();
+    w.markets
+        .reprice_with(&w.trade, &gain, &stock_gain, |i| pi[i]);
+    w.update_expectation();
+}

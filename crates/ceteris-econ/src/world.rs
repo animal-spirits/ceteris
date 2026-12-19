@@ -40,10 +40,10 @@ use crate::pop::{Cohorts, Demography};
 use crate::settlement::Settlement;
 use crate::wagegrid::WageGrid;
 
-/// Minor units per numeraire unit: 1 minor unit = 1e-4 numeraire.
 /// Buyers per block of the good-major spending arrays (`Scratch::pop_spend_t`).
 pub(crate) const SPEND_BLOCK: usize = 512;
 
+/// Minor units per numeraire unit: 1 minor unit = 1e-4 numeraire.
 pub const MINOR_PER_UNIT: f64 = 1e4;
 
 /// Relative slack of the labour bounds (spec Invariants, Labour).
