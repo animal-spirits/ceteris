@@ -23,6 +23,7 @@ use rayon::prelude::*;
 use crate::world::Post;
 use ceteris_core::entity::EntityId;
 use ceteris_core::event::Event;
+use ceteris_core::invariant::overflow;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
 use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
@@ -265,7 +266,10 @@ fn split(
         } else {
             0
         };
-        out.push(i64::try_from(upto - paid).expect("ledger overflow: a payment beyond i64"));
+        out.push(
+            i64::try_from(upto - paid)
+                .unwrap_or_else(|_| overflow("ledger overflow: a payment beyond i64".into())),
+        );
         paid = upto;
     }
 }
@@ -2589,8 +2593,9 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         }
         let market = acc.market[i];
         let wide = w.ledger.money_wide(market);
-        let cash =
-            i64::try_from(wide).expect("ledger overflow: a market's cash beyond one payment");
+        let cash = i64::try_from(wide).unwrap_or_else(|_| {
+            overflow("ledger overflow: a market's cash beyond one payment".into())
+        });
         pay(&mut w.ledger, DIVIDEND, market, pool, cash);
         let cash_t = held_t(bt, market, wide);
         post_t(bt, market, pool, cash_t);
@@ -2630,7 +2635,8 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 w.ledger.money_wide(pool).max(0)
             };
             let tax = government.corporate_tax(c, base);
-            let tax = i64::try_from(tax).expect("ledger overflow: corporate tax beyond i64");
+            let tax = i64::try_from(tax)
+                .unwrap_or_else(|_| overflow("ledger overflow: corporate tax beyond i64".into()));
             pay(&mut w.ledger, TAX, pool, gov, tax);
         }
     }

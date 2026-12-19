@@ -711,8 +711,9 @@ fn mint_survives_scale_1000() {
 }
 
 /// Pops and single payments stay i64: scaled until the richest pop's money sits just below
-/// i64::MAX, the run (not the scaling) stops loudly. On the fixture the largest payment of the
-/// tick exceeds the richest pop's money, so the payment's entry, not a balance, fails first.
+/// i64::MAX, the run (not the scaling) halts with an `overflow` violation (ADR 0214). On the
+/// fixture the largest payment of the tick exceeds the richest pop's money, so the payment's
+/// entry, not a balance, fails first.
 #[test]
 fn nominal_scale_beyond_the_ledger_fails_loudly() {
     let w = world(EconParams::default());
@@ -722,14 +723,9 @@ fn nominal_scale_beyond_the_ledger_fails_loudly() {
     let w = scaled(w, i64::MAX / largest);
     assert!(richest(&w) > i64::MAX - largest);
     let mut sim = sim_of(w);
-    let err = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sim.run_until(1)))
-        .expect_err("the run overflows");
-    let message = err
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| err.downcast_ref::<&str>().copied())
-        .unwrap_or_default();
-    assert!(message.contains("does not fit the ledger"), "{message}");
+    let v = sim.run_until(1).expect_err("the run overflows");
+    assert_eq!(v.invariant, "overflow", "{v}");
+    assert!(v.detail.contains("does not fit the ledger"), "{v}");
 }
 
 /// Runs T1 to T3 of a tick: everything up to the dispatch of the filled orders.

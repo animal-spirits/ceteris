@@ -6,7 +6,7 @@
 
 use rayon::prelude::*;
 
-use crate::invariant::Violation;
+use crate::invariant::{Violation, overflow};
 use crate::snapshot::{Decode, DecodeError, Decoder, Encode, Encoder};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -179,21 +179,22 @@ fn tracks(mask: u64, flow: Flow) -> bool {
 fn credit(tally: i128, amount: i64) -> i128 {
     tally
         .checked_add(i128::from(amount))
-        .expect("tally overflow")
+        .unwrap_or_else(|| overflow("tally overflow".into()))
 }
 
 /// A tally less a tracked amount, checked as [`credit`] is.
 fn debit(tally: i128, amount: i64) -> i128 {
     tally
         .checked_sub(i128::from(amount))
-        .expect("tally overflow")
+        .unwrap_or_else(|| overflow("tally overflow".into()))
 }
 
-/// `balance + delta` for an account of the given kind, panicking past its range.
+/// `balance + delta` for an account of the given kind, an [`overflow`] past its range.
 fn moved(balance: i128, wide: bool, delta: i128) -> i128 {
-    let next = balance.checked_add(delta).expect("ledger overflow");
-    assert!(wide || i64::try_from(next).is_ok(), "ledger overflow");
-    next
+    match balance.checked_add(delta) {
+        Some(next) if wide || i64::try_from(next).is_ok() => next,
+        _ => overflow("ledger overflow".into()),
+    }
 }
 
 /// Working space of [`Ledger::post`], kept by the caller between calls: one sum per account
@@ -1204,17 +1205,24 @@ mod tests {
         assert!(caught.is_err());
     }
 
+    /// The detail of the [`crate::invariant::Overflow`] `f` raises.
+    fn overflow_of(f: impl FnOnce()) -> String {
+        let p = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_err();
+        p.downcast::<crate::invariant::Overflow>()
+            .expect("an overflow")
+            .0
+    }
+
     #[test]
-    #[should_panic(expected = "ledger overflow")]
     fn narrow_side_of_a_transfer_overflows_loudly() {
         let mut l = Ledger::new(0);
         let (mint, a) = (l.open_wide(), l.open());
         l.transfer(Flow(0), mint, a, i64::MAX);
-        l.transfer(Flow(0), mint, a, 1);
+        let detail = overflow_of(|| l.transfer(Flow(0), mint, a, 1));
+        assert_eq!(detail, "ledger overflow");
     }
 
     #[test]
-    #[should_panic(expected = "ledger overflow")]
     fn narrow_side_of_a_post_overflows_loudly() {
         let mut l = Ledger::new(0);
         let (mint, a) = (l.open_wide(), l.open());
@@ -1224,7 +1232,9 @@ mod tests {
             to: a,
             amount,
         };
-        l.post(&[entry(i64::MAX), entry(1)], &mut PostScratch::default());
+        let detail =
+            overflow_of(|| l.post(&[entry(i64::MAX), entry(1)], &mut PostScratch::default()));
+        assert_eq!(detail, "ledger overflow");
     }
 
     #[test]
