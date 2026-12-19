@@ -155,6 +155,6 @@ These are binding rules for the coding agent: the speed comes from layout and al
 
 **Tooling**
 
-- criterion benchmark per system in CI; regressions over 20% block merges, against the baseline of ADRs 0601 to 0605.
+- criterion benchmark per system; regressions over 20% against the baseline of ADRs 0601 to 0605 block a merge once a dedicated benchmark runner exists (ADR 0004). Until then CI compiles the benchmarks and the gate is run by hand on the quiet host (#202, ADR 0857).
 - Profile with samply and Instruments; release builds with `lto = "fat"` and `codegen-units = 1`.
 

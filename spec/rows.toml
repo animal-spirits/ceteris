@@ -5065,3 +5065,33 @@ rows = "0852"
 topic = "[The development laws are in force as amended by later RFCs and change only by RFC; their plans stay dated estimates](../rfcs/0536-decision-status-in-the-registry.md)"
 sections = "21.2"
 status = "accepted"
+
+[[entry]]
+rows = "0853"
+topic = "[Spec 15.2 as built: simulated moments are the E2 band search under common random numbers with coordinate bisection; variational inference is not built (#1610); multi-fidelity is #1112](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "15.2"
+status = "accepted"
+
+[[entry]]
+rows = "0854"
+topic = "[Spec 5 and 16 as built: Arrow IPC tables, a transport graph from Natural Earth and OurAirports with OpenStreetMap unread (#1470), a manifest of hashes and lineage with licences reaching exports through lineage; versions and imputation flags are #1467](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "5.2, 5.6, 16, 16.1"
+status = "accepted"
+
+[[entry]]
+rows = "0855"
+topic = "[Spec 8.5 for 1.0: tariffs and NTB equivalents; quotas, export controls and bans leave with ADR 0045, sanctions are P7; the 2005 quota end enters the China-shock tape as an NTB change](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "8.5"
+status = "accepted"
+
+[[entry]]
+rows = "0856"
+topic = "[The money-anchored rule sums each good serially in cell order and the per-good totals in good order (#1611)](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "0857"
+topic = "[The 20 percent benchmark gate blocks merges once a dedicated runner exists (ADR 0004); until then it is run by hand on the quiet host (#202)](../rfcs/0537-spec-text-to-the-built-code.md)"
+sections = "19.4"
+status = "accepted"

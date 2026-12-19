@@ -48,7 +48,7 @@ Shipments arrive after the expected transit time over routes (5.4), so prices re
 
 ### 8.5 Trade policy
 
-Policy wedges enter c(o,d,g): MFN and preferential tariffs (free trade agreements, customs unions such as the EU), anti-dumping and safeguard duties, quotas, export controls, export bans (as on food in 2008 and 2022), and sanctions (embargoes, secondary-sanction compliance costs). Tariff revenue accrues to the importing state. Optimal-tariff and retaliation logic, as quantified by Ossa (2014), is available to state AI.
+Policy wedges enter c(o,d,g): MFN and preferential tariffs (free trade agreements, customs unions such as the EU), anti-dumping and safeguard duties, quotas, export controls, export bans (as on food in 2008 and 2022), and sanctions (embargoes, secondary-sanction compliance costs). Tariff revenue accrues to the importing state. Optimal-tariff and retaliation logic, as quantified by Ossa (2014), is available to state AI. As built for 1.0, the wedges are tariffs and non-tariff barriers (ad valorem equivalents); quotas, export controls and export bans move out of 1.0 with ADR 0045 (ADR 0207), and sanctions are P7 (RFC 0385 D1). The 2005 end of the textile quotas in the China-shock tape enters as a change in that NTB equivalent (ADR 0855).
 
 ### 8.6 Demand system
 
