@@ -5095,3 +5095,9 @@ rows = "0857"
 topic = "[The 20 percent benchmark gate blocks merges once a dedicated runner exists (ADR 0004); until then it is run by hand on the quiet host (#202)](../rfcs/0537-spec-text-to-the-built-code.md)"
 sections = "19.4"
 status = "accepted"
+
+[[entry]]
+rows = "0858"
+topic = "[Gradient-based variational inference moves to after 1.0: the forward-mode derivatives reach only fixtures with 14 mechanisms off; revisited when they reach the full schedule, or NPE fails SBC or its budget binds](../rfcs/0538-variational-inference-after-1-0.md)"
+sections = "15.2"
+status = "accepted"

@@ -13,7 +13,7 @@
 
 **Spec:** new `specs/inference/SPEC.md` (derivatives, SBI, emulators, Sobol, scorer, hindcast protocol, bounds, test plan); spec/14, 15, 16, 17, 19, 21; ADRs 0052, 0053, 0065, 0096, 0107, 0108, 0111, 0113, 0241, 0242; RFC 0314 (held-out register and guard, merged).
 
-**Out of P9:** the 2.0 politics-dependent scores; Steward mode; ADR 0207's 1.x and 2.0 items.
+**Out of P9:** the 2.0 politics-dependent scores; Steward mode; ADR 0207's 1.x and 2.0 items; gradient-based variational inference (ADR 0858, after 1.0).
 
 ## Open points for the owner
 

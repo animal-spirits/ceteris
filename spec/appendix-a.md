@@ -841,4 +841,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0855 | [Spec 8.5 for 1.0: tariffs and NTB equivalents; quotas, export controls and bans leave with ADR 0045, sanctions are P7; the 2005 quota end enters the China-shock tape as an NTB change](../rfcs/0537-spec-text-to-the-built-code.md) | 8.5 | accepted |
 | 0856 | [The money-anchored rule sums each good serially in cell order and the per-good totals in good order (#1611)](../rfcs/0537-spec-text-to-the-built-code.md) | 8.2 | accepted |
 | 0857 | [The 20 percent benchmark gate blocks merges once a dedicated runner exists (ADR 0004); until then it is run by hand on the quiet host (#202)](../rfcs/0537-spec-text-to-the-built-code.md) | 19.4 | accepted |
+| 0858 | [Gradient-based variational inference moves to after 1.0: the forward-mode derivatives reach only fixtures with 14 mechanisms off; revisited when they reach the full schedule, or NPE fails SBC or its budget binds](../rfcs/0538-variational-inference-after-1-0.md) | 15.2 | accepted |
 <!-- rows:end -->
