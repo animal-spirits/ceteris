@@ -10,7 +10,7 @@
 //! ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
 //! ceteris pack archive-stage DIR [--source ID]...
-//! ceteris pack build --econ-only [--pack DIR] [--out DIR]
+//! ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR]
 //! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR [--from DIR]
 //! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
@@ -151,7 +151,7 @@ const USAGE: &str = "usage:
   ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
   ceteris pack archive-stage DIR [--source ID]...
-  ceteris pack build --econ-only [--pack DIR] [--out DIR]
+  ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR]
   ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR [--from DIR]
   ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
@@ -887,12 +887,13 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 /// which writes its changelog entry first (ADRs 0107, 0846).
 ///
 /// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
-/// the fetch cache once its files match their pins. Built in place (no `--out`), the pack's
+/// the fetch cache once its files match their pins, at the pack's origin; a sealed-window origin
+/// needs the sealed-gate flag here too, opened once the cache and manifest check out. Built in place (no `--out`), the pack's
 /// `manifest.json` takes the new econ tables, sources, lineage and econ stats; an `--out` that
 /// holds another pack's manifest is refused. Prints the summaries to stderr, then each table's
 /// SHA-256 and the build stats as JSON.
 fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
-    use ceteris_score::sealed::{SEALED, SealedGate};
+    use ceteris_score::sealed::SealedGate;
     use ceteris_score::vintage::Date;
     let (mut econ_only, mut pack, mut out, mut year) = (false, None, None, None);
     let (mut gate, mut date) = (None, None);
@@ -926,41 +927,16 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             Some(y) => y,
             None => ceteris_pack::build::configured_year(&sources::workspace_root())?,
         };
-        let sealed = i32::try_from(origin).ok().filter(|y| SEALED.contains(y));
-        let gate = match (gate, date, sealed) {
+        if let Some((g, d)) = sealed_gate(origin, gate, date)? {
             // a build that cannot run opens no gate
-            (Some(_), Some(_), Some(_)) if !cfg!(feature = "geos") => {
+            if !cfg!(feature = "geos") {
                 return Err(
                     "pack build needs the owner-side `geos` feature, or --econ-only".into(),
                 );
             }
-            (Some(g), Some(d), Some(_)) => Some(SealedGate::open(
-                &sources::workspace_root().join("CHANGELOG.md"),
-                &g,
-                d,
-            )?),
-            (Some(_), Some(_), None) => {
-                return Err(format!(
-                    "--sealed-gate opens the sealed window for an origin from {} to {} only",
-                    SEALED.start(),
-                    SEALED.end()
-                ));
-            }
-            (None, None, _) => None,
-            _ => return Err("--sealed-gate and --date go together".into()),
-        };
-        if let (Some(y), None) = (sealed, &gate) {
-            return Err(format!(
-                "origin {y} is in the sealed window {}-{}: build it only under \
-                 --sealed-gate NAME --date YYYY-MM-DD (ADR 0107)",
-                SEALED.start(),
-                SEALED.end()
-            ));
+            SealedGate::open(&sources::workspace_root().join("CHANGELOG.md"), &g, d)?;
         }
         return build_pack(out, year);
-    }
-    if gate.is_some() || date.is_some() {
-        return Err("--sealed-gate builds a whole pack; --econ-only takes the pack's year".into());
     }
     if year.is_some() {
         return Err("--year builds a whole pack; --econ-only takes the pack's year".into());
@@ -978,6 +954,8 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             out.display()
         ));
     }
+    // the econ tables are built at the pack's origin
+    let gate = sealed_gate(ceteris_pack::manifest::config_year(&pack)?, gate, date)?;
     let root = sources::workspace_root();
     let cache = fetch::workspace_cache(&root)?;
     let entries = fetch::entries(&root)?;
@@ -986,6 +964,9 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let manifest = in_place
         .then(|| ceteris_pack::manifest::EconRefresh::read(&pack, &entries))
         .transpose()?;
+    if let Some((g, d)) = gate {
+        SealedGate::open(&root.join("CHANGELOG.md"), &g, d)?;
+    }
     let report = econ::build::build(&pack, &out, &cache)?;
     if let Some(manifest) = manifest {
         let econ = report
@@ -1009,6 +990,33 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         Json::object([("tables", tables), ("stats", report.stats.json())]).text()
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// The sealed gate a build at `origin` opens: none outside the sealed window, and inside it the
+/// name and date `--sealed-gate` and `--date` give, which it needs (ADRs 0107, 0846).
+fn sealed_gate(
+    origin: i64,
+    gate: Option<String>,
+    date: Option<ceteris_score::vintage::Date>,
+) -> Result<Option<(String, ceteris_score::vintage::Date)>, String> {
+    use ceteris_score::sealed::SEALED;
+    let sealed = i32::try_from(origin).ok().filter(|y| SEALED.contains(y));
+    match (gate, date, sealed) {
+        (Some(g), Some(d), Some(_)) => Ok(Some((g, d))),
+        (Some(_), Some(_), None) => Err(format!(
+            "--sealed-gate opens the sealed window for an origin from {} to {} only",
+            SEALED.start(),
+            SEALED.end()
+        )),
+        (None, None, Some(y)) => Err(format!(
+            "origin {y} is in the sealed window {}-{}: build it only under \
+             --sealed-gate NAME --date YYYY-MM-DD (ADR 0107)",
+            SEALED.start(),
+            SEALED.end()
+        )),
+        (None, None, None) => Ok(None),
+        _ => Err("--sealed-gate and --date go together".into()),
+    }
 }
 
 #[cfg(feature = "geos")]
