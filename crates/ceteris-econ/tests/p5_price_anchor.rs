@@ -229,6 +229,28 @@ fn e3_snapshot_replays() {
     assert_eq!(sim.state_hash(), h);
 }
 
+/// Trade SPEC Money-anchored rule: the anchored means are serial sums, so a run under the border
+/// shock, where every anchored term moves, is the same bits at one and at eight threads.
+#[test]
+fn anchored_run_is_identical_at_one_and_eight_threads() {
+    let run = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let mut w = settled_with(EconParams::frictionless(), PriceAnchor::default());
+            let mut wedges = ceteris_trade::network::Wedges::none(w.inputs().n_countries());
+            wedges.ntb = vec![10.0; wedges.tariff.len()];
+            w.set_wedges(wedges);
+            let mut sim = Sim::new(w, schedule(), SEED);
+            sim.run_until(40).unwrap();
+            (sim.snapshot_hashes(), sim.state_hash())
+        })
+    };
+    assert_eq!(run(1), run(8));
+}
+
 /// ADRs 0562, 0563, 0591: without a calibration neither anchored gain is capped; on the
 /// calibrated fixture a_o's cap is the share P03d of the tighter of each market's J2 limit 2 / J
 /// and its block's limit gain under the anchored rule, and kappa_b's cap of each good lies between the share P03d of 2 / J at
