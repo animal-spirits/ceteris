@@ -107,9 +107,9 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   a target that does not open is one miss row naming the refusal, and its forecasts are not scored
   (rule 3 of section 2). A forecast has horizon `h = year - origin + 1` and is scored when `h` is 1
   to 3 and its year is in S (2011 to 2018), or in Z (2019 to 2024) under `--sealed-gate`, which
-  opens **Sealed window** for the gate named on `--date`. No origin of 1.0 (2015 at the latest)
-  reaches Z at horizons 1 to 3, so Z is empty as registered (#1567). Per window and variable:
-  coverage of the central 90% band, pooled over countries, origins and horizons, against the first
+  opens **Sealed window** for the gate named on `--date`. Z's forecasts at horizons 1 to 3 come
+  from the 2019 and 2022 origins (RFC 0533, ADRs 0845, 0846); until their packs exist Z is empty.
+  Per window and variable: coverage of the central 90% band, pooled over countries, origins and horizons, against the first
   release, with its binomial standard error and count, pass in [0.80, 0.97]; the median over
   forecasts at `h = 1` of the CRPS against the first release over the CRPS of the AR(1) benchmark
   fitted on the origin's vintage (`benchmark::ar1` on the run of consecutive periods of
