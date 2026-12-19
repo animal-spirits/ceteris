@@ -34,6 +34,8 @@ step() {
 step calibrate cargo run --release --bin ceteris -- calibrate "${calib_args[@]}"
 cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK="$work/pack"
+# a test that finds no pack fails here instead of skipping (#1454)
+export CETERIS_REQUIRE_DATA=1
 runs() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 if runs gate; then
   # one test at a time: the three items share one load, so a draw's block limits measured by
@@ -75,4 +77,9 @@ if runs reference; then
     --include-ignored --nocapture
   # Z14's bullwhip measure, report-only until C4 is graded on it (#1169), about 3 minutes
   step bullwhip cargo test --release -p ceteris-calibrate --test bullwhip_ci -- --nocapture
+  # RFC 0373's switch-on tests, which law 9a relies on (#1454); the RE and iceberg ones need
+  # packs calibrated under their switches (scripts/pack-ci-re.sh, scripts/pack-ci-iceberg.sh),
+  # and monetary needs econ_monetary, which this fixture predates (cut again with #949)
+  step section-switches cargo test --release -p ceteris-calibrate --test section_switches -- \
+    --skip re_storage --skip iceberg_paths --skip monetary_switches_on --nocapture
 fi

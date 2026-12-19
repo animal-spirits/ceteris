@@ -10,6 +10,11 @@ with `cargo test --workspace --doc`). Config in `.config/nextest.toml`:
   and acceptance binaries, and every binary that compares hashes or runs at several thread
   counts, never retry, since a retry would hide drift or nondeterminism.
 
+Tests that need a pack read it from an environment variable (`CETERIS_PACK` and its variants)
+and skip with a note when it is unset. `CETERIS_REQUIRE_DATA=1` turns that skip into a failure
+naming the variable; the pack jobs (`scripts/pack-ci*.sh`) set it, so a job meant to supply the
+pack cannot pass by skipping.
+
 ## Builds: sccache
 
 `cargo install sccache --locked`, then `export RUSTC_WRAPPER=sccache` in your shell profile
