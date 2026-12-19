@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: an origin pack in the sealed window builds only under the sealed-gate flag (ADRs 0107, 0846, #1573)
+
+- `ceteris pack build --year Y` with Y from 2019 to 2024 is refused unless it is given `--sealed-gate NAME --date YYYY-MM-DD`, which writes the gate's changelog entry before the build, as `ceteris scorecard` does. The flag is refused for any other origin and with `--econ-only`.
+
 ### Added: disputed areas at the 2019 and 2022 origins (RFC 0533, RFC 0534, #1573)
 
 - `disputed_2019.toml` and `disputed_2022.toml` list every Natural Earth disputed feature with its situation on 1 January of the origin. Crimea (held by Russia), the Donetsk and Luhansk entities and Abyei become areas Ukraine or Sudan and South Sudan claim; Scarborough Shoal is held by China; South Sudan takes up Sudan's Ilemi claim; Nicaragua drops out of the Bajo Nuevo and Serranilla claims after the 2012 ICJ judgment; Tiran and Sanafir (agreed Saudi in 2016) and the Dragonja strip (2017 award) leave the list. The 2000 to 2010 tables and their packs do not change.

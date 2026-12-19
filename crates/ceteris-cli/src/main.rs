@@ -7,7 +7,7 @@
 //! ceteris pack credits [--pack DIR]
 //! ceteris pack fetch [--record]
 //! ceteris pack record-counties
-//! ceteris pack build [--year Y] [--out DIR]
+//! ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
 //! ceteris pack archive-stage DIR [--source ID]...
 //! ceteris pack build --econ-only [--pack DIR] [--out DIR]
@@ -148,7 +148,7 @@ const USAGE: &str = "usage:
   ceteris setup [--from DIR]
   ceteris pack fetch [--record]
   ceteris pack record-counties
-  ceteris pack build [--year Y] [--out DIR]
+  ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
   ceteris pack archive-stage DIR [--source ID]...
   ceteris pack build --econ-only [--pack DIR] [--out DIR]
@@ -882,7 +882,9 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 
 /// `pack build [--year Y] [--out DIR]`: the whole pack from the fetch cache into DIR (default
 /// `data/packs/<year>`), on the owner-side `geos` feature; prints the build stats. `--year`
-/// replaces `pack.toml`'s origin year for this build (ADR 0811).
+/// replaces `pack.toml`'s origin year for this build (ADR 0811). An origin in the sealed window
+/// (2019 to 2024) reads releases from inside it, so it builds only under the sealed-gate flag,
+/// which writes its changelog entry first (ADRs 0107, 0846).
 ///
 /// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
 /// the fetch cache once its files match their pins. Built in place (no `--out`), the pack's
@@ -890,10 +892,15 @@ fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
 /// holds another pack's manifest is refused. Prints the summaries to stderr, then each table's
 /// SHA-256 and the build stats as JSON.
 fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    use ceteris_score::sealed::{SEALED, SealedGate};
+    use ceteris_score::vintage::Date;
     let (mut econ_only, mut pack, mut out, mut year) = (false, None, None, None);
+    let (mut gate, mut date) = (None, None);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--econ-only" => econ_only = true,
+            "--sealed-gate" => gate = Some(args.next().ok_or("--sealed-gate needs a gate name")?),
+            "--date" => date = Some(Date::parse(&args.next().ok_or("--date needs a date")?)?),
             "--pack" => {
                 pack = Some(PathBuf::from(
                     args.next().ok_or("--pack needs a directory")?,
@@ -914,7 +921,37 @@ fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
         if pack.is_some() {
             return Err("--pack needs --econ-only".into());
         }
+        let sealed = year
+            .and_then(|y| i32::try_from(y).ok())
+            .filter(|y| SEALED.contains(y));
+        let gate = match (gate, date, sealed) {
+            (Some(g), Some(d), Some(_)) => Some(SealedGate::open(
+                &sources::workspace_root().join("CHANGELOG.md"),
+                &g,
+                d,
+            )?),
+            (Some(_), Some(_), None) => {
+                return Err(format!(
+                    "--sealed-gate opens the sealed window for a --year from {} to {} only",
+                    SEALED.start(),
+                    SEALED.end()
+                ));
+            }
+            (None, None, _) => None,
+            _ => return Err("--sealed-gate and --date go together".into()),
+        };
+        if let (Some(y), None) = (sealed, &gate) {
+            return Err(format!(
+                "origin {y} is in the sealed window {}-{}: build it only under \
+                 --sealed-gate NAME --date YYYY-MM-DD (ADR 0107)",
+                SEALED.start(),
+                SEALED.end()
+            ));
+        }
         return build_pack(out, year);
+    }
+    if gate.is_some() || date.is_some() {
+        return Err("--sealed-gate builds a whole pack; --econ-only takes the pack's year".into());
     }
     if year.is_some() {
         return Err("--year builds a whole pack; --econ-only takes the pack's year".into());
