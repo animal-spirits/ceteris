@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: an origin pack in the sealed window builds only under the sealed-gate flag (ADRs 0107, 0846, #1573)
+
+- `ceteris pack build --year Y` with Y from 2019 to 2024 is refused unless it is given `--sealed-gate NAME --date YYYY-MM-DD`, which writes the gate's changelog entry before the build, as `ceteris scorecard` does. The flag is refused for any other origin and with `--econ-only`.
+
 ### Changed: the scorecard takes ensembles from the 2019 and 2022 origins (RFC 0533, #1573)
 
 - `ceteris_score::external::ORIGINS` is 2000, 2005, 2010, 2015, 2019 and 2022, so `ceteris scorecard` reads forecasts from the sealed window's origins; a file with any other origin is still refused.

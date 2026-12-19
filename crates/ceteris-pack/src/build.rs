@@ -33,10 +33,14 @@ pub fn out_for(root: &Path, year: i64) -> PathBuf {
     root.join("data/packs").join(year.to_string())
 }
 
+/// The origin year of `pack.toml` under `root`, which a build without `--year` uses.
+pub fn configured_year(root: &Path) -> Result<i64, String> {
+    origin_year(&read_table(&root.join(CONFIG_DIR).join("pack.toml"))?)
+}
+
 /// Where a build writes by default: [`out_for`] the year of `pack.toml`.
 pub fn default_out(root: &Path) -> Result<PathBuf, String> {
-    let config = read_table(&root.join(CONFIG_DIR).join("pack.toml"))?;
-    Ok(out_for(root, origin_year(&config)?))
+    Ok(out_for(root, configured_year(root)?))
 }
 
 /// An H3 resolution of `pack.toml`.
