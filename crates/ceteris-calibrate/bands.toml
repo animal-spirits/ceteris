@@ -67,10 +67,25 @@ name = "US-China 2018, border pass-through"
 min = 0.8
 max = 1.2
 
+# per unit of the case's Harberger scale H, US imports from China over US income times the tariff
+# change (RFC 0532, ADRs 0842 to 0844): the hull of Fajgelbaum et al. (2020), -$7.2bn over
+# $42.4bn, and Ju et al.'s (2023) wave 1 with retaliation, +0.018% over about 0.061% of GDP
 [us_china_welfare]
-name = "US-China 2018, US welfare"
-min = -0.001
-max = -0.0002
+name = "US-China 2018, US welfare per unit of H"
+min = -0.17
+max = 0.30
+
+# 0.5x to 2x of Fajgelbaum et al.'s $51bn over $42.4bn
+[us_china_buyer_loss]
+name = "US-China 2018, US buyer loss on goods from China per unit of H"
+min = 0.60
+max = 2.40
+
+# 0.5x to 2x of Fajgelbaum et al.'s $34.4bn over $42.4bn
+[us_china_revenue]
+name = "US-China 2018, US tariff revenue change on goods from China per unit of H"
+min = 0.41
+max = 1.62
 
 [theta_spread]
 name = "PPML theta class spread (max / min)"

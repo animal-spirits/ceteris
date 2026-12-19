@@ -48,14 +48,15 @@ fn each_band_is_scored_from_its_own_line() {
         row(&t, "x10").contains("did not survive: the run panicked (above) | miss"),
         "{t}"
     );
+    // the dry run predates RFC 0532's per-H line: the case is void, not scored in percent of GDP
     assert!(
-        row(&t, "USC").contains("pass-through 0.920, US welfare 0.0035% | miss"),
+        row(&t, "USC").contains("pass-through 0.920; per H not printed | void"),
         "{t}"
     );
     assert!(row(&t, "PPML").contains("5.811 | pass"), "{t}");
     assert!(row(&t, "SR").ends_with("| not scored |"), "{t}");
     assert!(
-        t.contains("Verdict: MISS (5 of 9 outside their bands)"),
+        t.contains("Verdict: VOID (1 of 9 moment(s) not scorable; see the logs)"),
         "{t}"
     );
     assert!(t.contains("- US-China 2018 USA terms (RFC 0372):"), "{t}");
