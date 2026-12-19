@@ -88,6 +88,9 @@ function void(id, name, bnd, why) {
 /^base scorable x10:/      { x10_base = $4 ~ /^Ok/ }
 /^US-China 2018: USA/      { nonfinite = 0; w_usa = num($5); t = after($0, "border pass-through")
                              pass = t == "" ? "" : num(t); bad["USC"] = nonfinite; bad["usa"] = nonfinite; has_usa = 1 }
+# RFC 0532: welfare and its two components per unit of the case Harberger scale H
+/^US-China 2018 per H/     { nonfinite = 0; per_w = num(after($0, "welfare")); per_loss = num(after($0, "buyer loss"))
+                             per_rev = num(after($0, "revenue")); bad["per_h"] = nonfinite; has_per_h = 1 }
 /^US-China 2018 USA terms/ { terms = $0; nonfinite = 0; tot = num($NF); bad["tot"] = nonfinite; has_tot = 1 }
 /^PPML theta spread/       { nonfinite = 0; spread = num($4); bad["PPML"] = nonfinite; has_ppml = 1 }
 /^base scorable:/          { base = $0 }
@@ -99,7 +102,7 @@ END {
   for (i in ids) if (!((i in lo) || (i in hi) || (i in lt))) {
     print "bands file " bf ": " i " has no bound" > "/dev/stderr"; exit 2
   }
-  split("F1 F2 F3 G1 G2 G3_wrong_sign G3_median G3_correlation x10_ticks x10_index x10_welfare_acr us_china_pass_through us_china_welfare theta_spread short_run_elasticity long_over_short", need, " ")
+  split("F1 F2 F3 G1 G2 G3_wrong_sign G3_median G3_correlation x10_ticks x10_index x10_welfare_acr us_china_pass_through us_china_welfare us_china_buyer_loss us_china_revenue theta_spread short_run_elasticity long_over_short", need, " ")
   for (k in need) if (!((need[k] in lo) || (need[k] in hi) || (need[k] in lt))) {
     print "bands file " bf ": no band " need[k] > "/dev/stderr"; exit 2
   }
@@ -132,10 +135,13 @@ END {
   else if (!x10_base) void("x10", "Border x10", b, sprintf("%d ticks; base not stationary or not printed", x10_ticks))
   else row("x10", "Border x10", b, sprintf("%d ticks, index %.4f, welfare / ACR %.3f", x10_ticks, x10_index, x10_w),
            in_band("x10_ticks", x10_ticks) && in_band("x10_index", x10_index) && in_band("x10_welfare_acr", x10_w))
-  b = "pass-through " band("us_china_pass_through", 1, "") ", US welfare " band("us_china_welfare", 100, "%")
+  b = "pass-through " band("us_china_pass_through", 1, "") "; per H: US welfare " band("us_china_welfare", 1, "") \
+      ", buyer loss " band("us_china_buyer_loss", 1, "") ", revenue " band("us_china_revenue", 1, "")
   if (!has_usa || pass == "") void("USC", "US-China 2018", b)
-  else row("USC", "US-China 2018", b, sprintf("pass-through %.3f, US welfare %.4f%%", pass, 100 * w_usa),
-           in_band("us_china_pass_through", pass) && in_band("us_china_welfare", w_usa))
+  else if (!has_per_h) void("USC", "US-China 2018", b, sprintf("pass-through %.3f; per H not printed", pass))
+  else { bad["USC"] = bad["USC"] || bad["per_h"]
+         row("USC", "US-China 2018", b, sprintf("pass-through %.3f; per H: US welfare %.3f, buyer loss %.3f, revenue %.3f", pass, per_w, per_loss, per_rev),
+             in_band("us_china_pass_through", pass) && in_band("us_china_welfare", per_w) && in_band("us_china_buyer_loss", per_loss) && in_band("us_china_revenue", per_rev)) }
   b = band("theta_spread", 1, "")
   if (has_ppml) row("PPML", "PPML theta class spread", b, sprintf("%.3f", spread), in_band("theta_spread", spread))
   else void("PPML", "PPML theta class spread", b)

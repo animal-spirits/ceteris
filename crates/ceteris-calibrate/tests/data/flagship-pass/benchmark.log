@@ -10,5 +10,6 @@ base scorable x10: Ok(())
 border x10: 1500 ticks, max |dlnp| over the last 50 3.2e-8, index max 1.03e0, welfare / ACR median 9.5e-1 (40 countries, 0 of the wrong sign, p10 0.800, p90 1.200)
 US-China 2018 USA terms (RFC 0372): d ln I -1e-4, traded price term -2e-4, local price term 1e-5, rest-of-world d ln I 1e-5, import share of income 1.5e-1, third-country terms of trade (d ln I - d ln I_row) x imports -1.65e-5
 US-China 2018: USA welfare -4e-4, CHN welfare -1e-3; traded buyer price d ln q USA 1e-3, CHN -2e-4; border pass-through 0.995 (band [0.8, 1.2]), proxy 0.900; max |dlnp| 1e-8
+US-China 2018 per H (RFC 0532): scale H 2.5e-3, welfare -1.6e-1, buyer loss 1.2e0, revenue 8.1e-1
 test ppml_theta_spread_meets_the_rfc_0350_band ... PPML theta spread 4.200 (band >= 3)
 test result: ok. 9 passed; 0 failed

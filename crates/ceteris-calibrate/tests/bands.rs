@@ -110,6 +110,23 @@ fn score_with(name: &str, text: &str) -> (Option<i32>, String, String) {
     (out.status.code(), text(out.stdout), text(out.stderr))
 }
 
+/// RFC 0532: each per-H term of the US-China case is scored, here the revenue change.
+#[test]
+fn a_us_china_component_out_of_band_misses_the_case() {
+    let moved = bands::TOML.replacen("min = 0.41\nmax = 1.62", "min = 0.9\nmax = 1.62", 1);
+    assert_ne!(moved, bands::TOML);
+    let (code, t, err) = score_with("bands-moved-revenue.toml", &moved);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        t.contains("per H: US welfare -0.160, buyer loss 1.200, revenue 0.810 | miss |"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Verdict: MISS (1 of 9 outside their bands)"),
+        "{t}"
+    );
+}
+
 #[test]
 fn a_missing_band_stops_the_flagship_score() {
     let (code, _, err) = score_with(

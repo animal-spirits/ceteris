@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the US-China 2018 case is scored per unit of its Harberger scale (RFC 0532, ADRs 0842 to 0844, #1571)
+
+- `us_china_2018_is_reported` prints the case's Harberger scale H (US imports from China over US income times the tariff change, `benchmark::harberger`) and, per unit of H, US welfare, the buyer loss on goods from China and the change in tariff revenue on them. `bands.toml` scores them in [-0.17, 0.30], [0.60, 2.40] and [0.41, 1.62]; `scripts/flagship_score.sh` reads the new line and voids the case on a log without it. The #684 record keeps its RFC 0350 verdict until the next full-pack run is read.
+
 ### Added: `ceteris scorecard`, the out-of-sample scorecard (#1486)
 
 - `ceteris scorecard --ensembles FILE --source ID` scores the model's ensemble forecasts of GDP growth, inflation and unemployment (the long format of `ceteris_score::external`) against each country's and variable's held-out vintage file, opened through the register, and writes the report: per window and variable the pooled coverage of the 90% band (pass in [0.80, 0.97]), the median CRPS over the AR(1) benchmark's at horizon 1 (pass below 1), and the mean CRPS against first and latest release and the mean PIT, reported (PREREGISTRATION.md section 4). Report-only: a target that does not open, a year with no release and an AR(1) that cannot be fitted are miss rows. `ceteris-cli` is the first crate to depend on `ceteris-score`. No 1.0 origin reaches the sealed window at horizons 1 to 3 (#1567).

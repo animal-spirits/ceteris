@@ -1305,13 +1305,40 @@ fn border_pass_through_reads_the_exporter_price_of_the_goods_whose_tariff_moved(
     assert!(benchmark::border_pass_through(&base, &part, 1, 0).is_nan());
 }
 
+#[test]
+fn harberger_terms_read_the_moved_tariff_on_base_and_shocked_flows() {
+    let base = pair_outcome([2.0, 2.0], [0.05, 0.05]);
+    // complete pass-through on good 0, units unchanged: revenue is H, the buyer loss its log
+    // form; good 1, whose tariff did not move, counts in none of them
+    let full = pair_outcome([2.0, 2.6], [0.15, 0.05]);
+    let h = benchmark::harberger(&base, &full, 0, 1);
+    assert!((h.scale - 6.0 * 0.10).abs() < 1e-15, "{h:?}");
+    assert!((h.revenue - 6.0 * 0.10).abs() < 1e-15, "{h:?}");
+    let loss = 6.0 * 1.05 * (1.15f64 / 1.05).ln();
+    assert!((h.buyer_loss - loss).abs() < 1e-15, "{h:?}");
+    // a third fewer units of good 0 at the same price: revenue on what still ships
+    let mut fewer = full.clone();
+    fewer.pair_units[2] = 2.0;
+    fewer.pair_value[2] = 4.0;
+    let h = benchmark::harberger(&base, &fewer, 0, 1);
+    assert!((h.scale - 0.6).abs() < 1e-15, "{h:?}");
+    assert!(
+        (h.revenue - (0.15 * 4.0 - 0.05 * 6.0)).abs() < 1e-15,
+        "{h:?}"
+    );
+    assert!((h.buyer_loss - loss).abs() < 1e-15, "{h:?}");
+    // no tariff moved the other way
+    assert_eq!(benchmark::harberger(&base, &full, 1, 0).scale, 0.0);
+}
+
 /// The US-China 2018 tariff case (`us-china-2018.shocks`) on the pack, printed for the record:
 /// the literature reads near-complete pass-through of the tariffs to US buyer prices (Amiti,
-/// Redding and Weinstein 2019; Fajgelbaum et al. 2020) and a US welfare loss of about 0.04% of
-/// GDP. Pass-through is scored on the US border price of Chinese goods
-/// ([`benchmark::border_pass_through`], RFC 0411); the earlier proxy, 1 + d ln q_CHN / d ln
-/// (1 + t) with q_CHN China's population-weighted buyer price of traded goods, is printed beside
-/// it for comparison with the records made before.
+/// Redding and Weinstein 2019; Fajgelbaum et al. 2020). Pass-through is scored on the US border
+/// price of Chinese goods ([`benchmark::border_pass_through`], RFC 0411); the earlier proxy, 1 +
+/// d ln q_CHN / d ln (1 + t) with q_CHN China's population-weighted buyer price of traded goods,
+/// is printed beside it for comparison with the records made before. US welfare, the buyer loss
+/// and the tariff revenue change are scored per unit of the case's Harberger scale H
+/// ([`benchmark::harberger`], RFC 0532).
 #[test]
 #[ignore = "report only; about 2 minutes on the pack in release"]
 fn us_china_2018_is_reported() {
@@ -1356,21 +1383,33 @@ fn us_china_2018_is_reported() {
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
     );
+    let h = benchmark::harberger(base, &shocked, chn, usa);
+    eprintln!(
+        "US-China 2018 per H (RFC 0532): scale H {:e}, welfare {:e}, buyer loss {:e}, revenue {:e}",
+        h.scale,
+        w[usa] / h.scale,
+        h.buyer_loss / h.scale,
+        h.revenue / h.scale
+    );
     let recorded = us_china_record();
     assert_eq!(
-        verdict(w[usa]),
+        verdict(&h, w[usa]),
         recorded["verdict"].as_str().unwrap(),
-        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
+        "the US-China verdict moved: update us-china-2018-record.json (RFC 0532)"
     );
 }
 
-fn verdict(w: f64) -> &'static str {
-    if w > 0.0 {
-        "wrong sign"
-    } else if !band("us_china_welfare").contains(w) {
-        "miss"
-    } else {
+/// RFC 0532: US welfare, the buyer loss and the revenue change, each per unit of H, in their bands.
+fn verdict(h: &benchmark::Harberger, w: f64) -> &'static str {
+    let per_h = [
+        ("us_china_welfare", w),
+        ("us_china_buyer_loss", h.buyer_loss),
+        ("us_china_revenue", h.revenue),
+    ];
+    if per_h.iter().all(|&(id, v)| band(id).contains(v / h.scale)) {
         "pass"
+    } else {
+        "miss"
     }
 }
 
@@ -1422,14 +1461,14 @@ fn welfare_terms(base: &Outcome, shocked: &Outcome, c: usize) -> Terms {
 }
 
 /// RFC 0372 pin: the recorded US-China 2018 result (#684 fit) is a wrong-sign miss of the RFC
-/// 0350 band, owned by Antonio. A pack rescore whose verdict differs fails
-/// `us_china_2018_is_reported` and updates the record and the RFC.
+/// 0350 band in percent of GDP, owned by Antonio. It holds no H, so RFC 0532's verdict cannot be
+/// read from it: the next full-pack run fails `us_china_2018_is_reported` and the record takes
+/// that run's verdict, a reviewed move (#1571).
 #[test]
 fn us_china_2018_record_is_the_wrong_sign_miss() {
     let r = us_china_record();
-    let w = r["usa_welfare"].as_f64().unwrap();
-    assert_eq!(verdict(w), "wrong sign");
-    assert_eq!(r["verdict"].as_str().unwrap(), verdict(w));
+    assert!(r["usa_welfare"].as_f64().unwrap() > 0.0);
+    assert_eq!(r["verdict"].as_str().unwrap(), "wrong sign");
     assert_eq!(r["owner"].as_str().unwrap(), "Antonio");
     assert!(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

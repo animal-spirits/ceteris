@@ -323,6 +323,48 @@ pub fn border_pass_through(
     if den == 0.0 { f64::NAN } else { num / den }
 }
 
+/// A tariff change of `importer` on `exporter`'s traded goods, each term over the importer's base
+/// income and summed over the goods whose tariff moved, as [`border_pass_through`] reads them (RFC
+/// 0532, ADRs 0842 and 0844).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Harberger {
+    /// The Harberger scale H: base imports times the tariff change, sum over goods of base value
+    /// times d tariff.
+    pub scale: f64,
+    /// The buyer loss: base tariff-inclusive imports times d ln of their tariff-inclusive border
+    /// price, over the goods that ship in both runs.
+    pub buyer_loss: f64,
+    /// The change in tariff revenue, shocked tariff times shocked value less the base's.
+    pub revenue: f64,
+}
+
+/// The [`Harberger`] terms of `importer`'s tariffs on `exporter` from `base` to `shocked`.
+pub fn harberger(base: &Outcome, shocked: &Outcome, exporter: usize, importer: usize) -> Harberger {
+    let (nc, ng) = (base.income.len(), base.omega.width());
+    let (mut scale, mut buyer_loss, mut revenue) = (0.0, 0.0, 0.0);
+    for g in 0..base.traded {
+        let k = (exporter * nc + importer) * ng + g;
+        let (v0, v1) = (base.pair_value[k], shocked.pair_value[k]);
+        let (t0, t1) = (base.pair_tariff[k], shocked.pair_tariff[k]);
+        if t1 == t0 {
+            continue;
+        }
+        scale += v0 * (t1 - t0);
+        revenue += t1 * v1 - t0 * v0;
+        let (u0, u1) = (base.pair_units[k], shocked.pair_units[k]);
+        if u0 > 0.0 && u1 > 0.0 {
+            let dlnp = libm::log((v1 / u1) / (v0 / u0)) + libm::log((1.0 + t1) / (1.0 + t0));
+            buyer_loss += v0 * (1.0 + t0) * dlnp;
+        }
+    }
+    let income = base.income[importer];
+    Harberger {
+        scale: scale / income,
+        buyer_loss: buyer_loss / income,
+        revenue: revenue / income,
+    }
+}
+
 /// `num / den` per entry where `den > 0`, else NaN.
 fn ratio(num: &Rows<f64>, den: &Rows<f64>) -> Rows<f64> {
     let flat = num
