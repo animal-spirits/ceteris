@@ -238,10 +238,14 @@ pub struct ProvinceData {
 /// Pops, one per (province, education level), sorted by province.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PopData {
+    /// Province index of each pop.
     pub province: Vec<u32>,
     /// Education level, `0..N_EDU`.
     pub edu: Vec<u8>,
+    /// Labour force, at most the pop's population; effective labour is this times the education
+    /// level's efficiency.
     pub labour_force: Vec<f64>,
+    /// Head count of the pop, on the same scale as `labour_force`.
     pub population: Vec<f64>,
     /// Share of its country's profit pool (ADR 0308), by wealth; empty where
     /// every pop's share is its population share N_k / N_c. See
@@ -252,6 +256,7 @@ pub struct PopData {
 /// Enterprises, one per (province, sector), sorted by province and then sector.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EntData {
+    /// Province index of each enterprise.
     pub province: Vec<u32>,
     /// Sector, the good produced.
     pub good: Vec<u8>,

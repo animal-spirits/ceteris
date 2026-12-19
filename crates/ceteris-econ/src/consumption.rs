@@ -16,9 +16,13 @@ pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F07;
 /// income per month and the target balance in months of expected income.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rule {
+    /// The impact propensity `a1`.
     pub a1: f64,
+    /// The wealth correction `lambda`, per month.
     pub lambda: f64,
+    /// The speed `g` at which expected income adapts, per month.
     pub g: f64,
+    /// The target balance `w*`, in months of expected income.
     pub wstar: f64,
 }
 
@@ -53,6 +57,7 @@ impl Rule {
         (b - short).clamp(0.0, b.max(0.0))
     }
 
+    /// Whether `a1`, `lambda` and `g` lie in [0, 1] and `w*` is finite and not negative.
     pub fn is_valid(&self) -> bool {
         let unit = |x: f64| (0.0..=1.0).contains(&x);
         unit(self.a1)
@@ -66,6 +71,7 @@ impl Rule {
 /// The rule and each pop's state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Consumption {
+    /// The rule every pop follows.
     pub rule: Rule,
     /// Each pop's balance after its last spending, minor units; 0 before the first tick, so the
     /// first month's receipts are the opening balance.
@@ -77,6 +83,7 @@ pub struct Consumption {
 }
 
 impl Consumption {
+    /// The rule with `n_pops` pops, none started.
     pub fn new(rule: Rule, n_pops: usize) -> Self {
         Consumption {
             rule,
@@ -102,6 +109,7 @@ impl Consumption {
         self.rule.spend(b, y, to_numeraire(self.after[k]), ye)
     }
 
+    /// Writes the snapshot section: tag, rule, carried balances, expected incomes, started flag.
     pub fn encode(&self, e: &mut Encoder) {
         e.u32(SNAPSHOT_TAG);
         let Rule {
@@ -116,6 +124,7 @@ impl Consumption {
         e.bools(&[self.started]);
     }
 
+    /// Reads the section `encode` writes.
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
         if d.u32()? != SNAPSHOT_TAG {
             return Err(DecodeError("consumption section tag".into()));

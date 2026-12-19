@@ -11,9 +11,13 @@ use crate::params::N_CLASSES;
 /// reference price level, `hours` the travel time along the same path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Leg {
+    /// The origin node, a province or gateway index as the leg list says.
     pub from: u32,
+    /// The destination node, a province or gateway index as the leg list says.
     pub to: u32,
+    /// Cost along the path, USD per tonne at the reference price level.
     pub cost_per_t: f64,
+    /// Travel time along the same path, in hours.
     pub hours: f64,
 }
 
