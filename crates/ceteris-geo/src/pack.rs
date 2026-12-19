@@ -98,25 +98,28 @@ fn no_null(batch: &RecordBatch, name: &str, a: &dyn Array) -> Result<(), PackErr
 }
 
 pub fn f64s(batch: &RecordBatch, name: &str) -> Result<Vec<f64>, PackError> {
-    Ok(column(batch, name)?
-        .as_primitive_opt::<Float64Type>()
-        .ok_or_else(|| err(format!("'{name}' is not f64")))?
+    let a = column(batch, name)?;
+    no_null(batch, name, a)?;
+    Ok(a.as_primitive_opt::<Float64Type>()
+        .ok_or_else(|| err(format!("{}'{name}' is not f64", table(batch))))?
         .values()
         .to_vec())
 }
 
 pub fn u32s(batch: &RecordBatch, name: &str) -> Result<Vec<u32>, PackError> {
-    Ok(column(batch, name)?
-        .as_primitive_opt::<UInt32Type>()
-        .ok_or_else(|| err(format!("'{name}' is not u32")))?
+    let a = column(batch, name)?;
+    no_null(batch, name, a)?;
+    Ok(a.as_primitive_opt::<UInt32Type>()
+        .ok_or_else(|| err(format!("{}'{name}' is not u32", table(batch))))?
         .values()
         .to_vec())
 }
 
 pub fn u8s(batch: &RecordBatch, name: &str) -> Result<Vec<u8>, PackError> {
-    Ok(column(batch, name)?
-        .as_primitive_opt::<UInt8Type>()
-        .ok_or_else(|| err(format!("'{name}' is not u8")))?
+    let a = column(batch, name)?;
+    no_null(batch, name, a)?;
+    Ok(a.as_primitive_opt::<UInt8Type>()
+        .ok_or_else(|| err(format!("{}'{name}' is not u8", table(batch))))?
         .values()
         .to_vec())
 }
@@ -259,7 +262,9 @@ pub fn default_dir() -> PathBuf {
 mod tests {
     use std::sync::Arc;
 
-    use arrow_array::{BooleanArray, RecordBatch, StringArray};
+    use arrow_array::{
+        BooleanArray, Float64Array, RecordBatch, StringArray, UInt8Array, UInt32Array,
+    };
     use arrow_schema::{DataType, Field, Schema};
 
     use super::*;
@@ -269,6 +274,9 @@ mod tests {
             Field::new("name", DataType::Utf8, true),
             Field::new("open", DataType::Utf8, true),
             Field::new("flag", DataType::Boolean, true),
+            Field::new("x", DataType::Float64, true),
+            Field::new("n", DataType::UInt32, true),
+            Field::new("k", DataType::UInt8, true),
         ]);
         let mut meta = schema.metadata().clone();
         meta.insert(TABLE_KEY.to_owned(), "t".to_owned());
@@ -279,6 +287,9 @@ mod tests {
                 Arc::new(StringArray::from(vec![Some("a"), None])),
                 Arc::new(StringArray::from(vec![Some("x"), None])),
                 Arc::new(BooleanArray::from(vec![Some(true), None])),
+                Arc::new(Float64Array::from(vec![Some(1.5), None])),
+                Arc::new(UInt32Array::from(vec![None, Some(2)])),
+                Arc::new(UInt8Array::from(vec![Some(1), Some(2)])),
             ],
         )
         .unwrap()
@@ -304,6 +315,20 @@ mod tests {
         assert_eq!(
             strings(&b, "missing").unwrap_err().to_string(),
             "pack: t: missing column 'missing'"
+        );
+        // A numeric column read as `values()` would turn a null into 0.
+        assert_eq!(
+            f64s(&b, "x").unwrap_err().to_string(),
+            "pack: t: 'x' is null in row 1"
+        );
+        assert_eq!(
+            u32s(&b, "n").unwrap_err().to_string(),
+            "pack: t: 'n' is null in row 0"
+        );
+        assert_eq!(u8s(&b, "k").unwrap(), vec![1, 2]);
+        assert_eq!(
+            f64s(&b, "k").unwrap_err().to_string(),
+            "pack: t: 'k' is not f64"
         );
     }
 }
