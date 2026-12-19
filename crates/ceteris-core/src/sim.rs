@@ -1,7 +1,7 @@
 //! Run driver: tick loop, invariant checks, periodic snapshots, seek by restore and
 //! replay (Sections 4.4, 14.3).
 
-use crate::invariant::Violation;
+use crate::invariant::{Overflow, Violation};
 use crate::rng::Seed;
 use crate::schedule::Schedule;
 use crate::snapshot::{self, DecodeError, Decoder, Encode, Hash, SnapshotStore};
@@ -135,7 +135,16 @@ impl<W: State> Sim<W> {
             let _span = timing::span("begin_tick", timing::NONE);
             self.world.begin_tick();
         }
-        self.schedule.run_tick(&mut self.world, self.seed, t);
+        let (schedule, world, seed) = (&self.schedule, &mut self.world, self.seed);
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            schedule.run_tick(world, seed, t)
+        }));
+        if let Err(payload) = ran {
+            match payload.downcast::<Overflow>() {
+                Ok(o) => return Err(Violation::new(t, "overflow", o.0)),
+                Err(other) => std::panic::resume_unwind(other),
+            }
+        }
         {
             let _span = timing::span("end_tick", timing::NONE);
             self.world.end_tick(t)?;

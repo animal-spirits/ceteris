@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use rayon::prelude::*;
 
 use ceteris_core::event::EventLog;
-use ceteris_core::invariant::Violation;
+use ceteris_core::invariant::{Violation, overflow};
 use ceteris_core::ledger::{
     AccountId, Entry, Flow, GOODS_TOLERANCE, GoodColumn, Ledger, PostScratch,
 };
@@ -99,13 +99,13 @@ pub const RESERVES: Flow = Flow(15);
 /// edit (RFC 0481); expected income leaves it out (ADR 0711).
 pub const ONE_OFF: Flow = Flow(16);
 
-/// A numeraire amount as ledger minor units, rounded half to even.
+/// A numeraire amount as ledger minor units, rounded half to even. A non-finite amount or one
+/// beyond `i64` halts the tick ([`overflow`], ADR 0214).
 pub fn to_minor(value: f64) -> i64 {
     let minor = (value * MINOR_PER_UNIT).round_ties_even();
-    assert!(
-        minor.abs() < i64::MAX as f64,
-        "payment {value} does not fit the ledger"
-    );
+    if minor.is_nan() || minor.abs() >= i64::MAX as f64 {
+        overflow(format!("payment {value} does not fit the ledger"));
+    }
     minor as i64
 }
 
@@ -5279,6 +5279,26 @@ mod tests {
         assert_eq!(to_minor(-2.5 / MINOR_PER_UNIT), -2);
         assert_eq!(to_minor(1.2345), 12345);
         assert_eq!(to_numeraire(12345), 1.2345);
+    }
+
+    #[test]
+    fn a_payment_beyond_the_ledger_or_not_finite_is_an_overflow() {
+        for value in [f64::NAN, f64::INFINITY, 1e300] {
+            let p = std::panic::catch_unwind(|| to_minor(value)).unwrap_err();
+            assert!(
+                p.downcast_ref::<ceteris_core::invariant::Overflow>()
+                    .is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_finite_wage_halts_the_tick_with_an_overflow() {
+        let mut w = world();
+        w.wage[0] = f64::NAN;
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        let v = sim.step().unwrap_err();
+        assert_eq!((v.tick, v.invariant), (0, "overflow"));
     }
 
     #[test]
