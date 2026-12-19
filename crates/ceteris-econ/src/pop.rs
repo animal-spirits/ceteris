@@ -1,6 +1,7 @@
 //! Cohort cells, ageing, Brass mortality and tempo fertility (P4 Branch A, `specs/pop/SPEC.md`). Counts are exact integers;
 //! every flow is a pair of transfers, so population changes only by births, deaths and moves.
 
+use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Five-year age bands 0-4 .. 95-99 plus 100 and over (ADR 0722).
@@ -148,31 +149,52 @@ impl Cohorts {
 }
 
 /// The whole persons in `x`, rounded down: a NaN, a negative or a count beyond `u64` is a
-/// broken invariant, never 0 or the bound a cast would give.
+/// broken invariant (ADR 0214), never 0 or the bound a cast would give.
 pub(crate) fn persons(x: f64) -> u64 {
-    assert!(
-        x >= 0.0 && x < 2f64.powi(64),
-        "a person count of {x} is not a whole number of persons"
-    );
+    if x.is_nan() || x < 0.0 || x >= 2f64.powi(64) {
+        overflow(format!(
+            "a person count of {x} is not a whole number of persons"
+        ));
+    }
     x as u64
+}
+
+/// `persons(x)` held to `cap`, compared before converting so that a valid count rounded up to
+/// the next float at the `u64` boundary takes the cap rather than halting.
+fn capped(x: f64, cap: u64) -> u64 {
+    if x >= cap as f64 { cap } else { persons(x) }
 }
 
 /// Largest-remainder (Hamilton) rounding of `exact` to integers summing to `round(sum)`; ties
 /// go to the lowest index, no cell exceeds its cap. Order-independent of threads: sequential.
 fn hamilton<const K: usize>(exact: &[f64; K], cap: &[u64; K]) -> [u64; K] {
     let mut out = [0u64; K];
-    let mut floors = 0;
-    let mut sum = 0.0;
-    for k in 0..K {
-        out[k] = persons(exact[k]).min(cap[k]);
-        floors += out[k];
-        sum += exact[k];
-    }
-    let mut left = persons(libm::round(sum)).saturating_sub(floors);
     let mut order: [usize; K] = core::array::from_fn(|k| k);
+    hamilton_into(exact, cap, &mut out, &mut order);
+    out
+}
+
+/// [`hamilton`] on slices: the one rounding routine behind both. `order` is scratch of the
+/// same length.
+pub(crate) fn hamilton_into(exact: &[f64], cap: &[u64], out: &mut [u64], order: &mut [usize]) {
+    let mut floors = 0u128;
+    let mut sum = 0.0;
+    let mut caps = 0u128;
+    for k in 0..exact.len() {
+        out[k] = capped(exact[k], cap[k]);
+        floors += u128::from(out[k]);
+        sum += exact[k];
+        caps += u128::from(cap[k]);
+        order[k] = k;
+    }
+    let total = match u64::try_from(caps) {
+        Ok(c) => capped(libm::round(sum), c),
+        Err(_) => persons(libm::round(sum)),
+    };
+    let mut left = u128::from(total).saturating_sub(floors);
     let frac = |k: usize| exact[k] - libm::floor(exact[k]);
     order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));
-    for &k in &order {
+    for &k in order.iter() {
         if left == 0 {
             break;
         }
@@ -181,7 +203,6 @@ fn hamilton<const K: usize>(exact: &[f64; K], cap: &[u64; K]) -> [u64; K] {
             left -= 1;
         }
     }
-    out
 }
 
 /// Largest-remainder split of exactly `total` persons in proportion to `weights` (not all
@@ -190,7 +211,7 @@ fn apportion<const K: usize>(total: u64, weights: &[f64; K]) -> [u64; K] {
     let sum: f64 = weights.iter().sum();
     assert!(sum > 0.0, "apportion: weights sum to {sum}");
     let exact = weights.map(|w| total as f64 * (w / sum));
-    let mut out = exact.map(|x| persons(x).min(total));
+    let mut out = exact.map(|x| capped(x, total));
     let given: u64 = out.iter().sum();
     let mut left = total.saturating_sub(given);
     let mut order: [usize; K] = core::array::from_fn(|k| k);
@@ -767,6 +788,17 @@ pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_valid_count_rounded_up_at_the_u64_boundary_takes_its_cap() {
+        assert_eq!(super::capped(2f64.powi(64), u64::MAX - 1), u64::MAX - 1);
+        let cap = [1u64 << 63, (1u64 << 63) - 2048, 1024];
+        assert_eq!(
+            crate::admission::hamilton(&cap.map(|c| c as f64), &cap),
+            cap
+        );
+        assert!(std::panic::catch_unwind(|| super::capped(f64::NAN, 5)).is_err());
+    }
+
     #[test]
     fn a_person_count_that_is_nan_or_negative_is_refused() {
         assert_eq!(super::persons(3.7), 3);

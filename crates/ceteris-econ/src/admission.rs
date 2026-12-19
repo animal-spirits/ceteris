@@ -110,26 +110,9 @@ fn proportional(applications: &[u64], w: &[f64], room: u64) -> Vec<u64> {
 /// Largest-remainder rounding of `exact` to integers summing to `round(sum)`; ties to the
 /// lowest index, no entry above its cap.
 pub(crate) fn hamilton(exact: &[f64], cap: &[u64]) -> Vec<u64> {
-    let mut out: Vec<u64> = exact
-        .iter()
-        .zip(cap)
-        .map(|(&x, &c)| crate::pop::persons(x).min(c))
-        .collect();
-    let floors: u64 = out.iter().sum();
-    let mut left =
-        crate::pop::persons(libm::round(exact.iter().sum::<f64>())).saturating_sub(floors);
-    let frac = |k: usize| exact[k] - libm::floor(exact[k]);
-    let mut order: Vec<usize> = (0..exact.len()).collect();
-    order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));
-    for k in order {
-        if left == 0 {
-            break;
-        }
-        if out[k] < cap[k] {
-            out[k] += 1;
-            left -= 1;
-        }
-    }
+    let mut out = vec![0; exact.len()];
+    let mut order = vec![0; exact.len()];
+    crate::pop::hamilton_into(exact, cap, &mut out, &mut order);
     out
 }
 

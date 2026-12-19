@@ -43,7 +43,7 @@ pub struct Fiscal {
 /// cast would turn silently into 0 or the bound.
 fn minor(x: f64) -> i128 {
     let r = x.round();
-    if r.is_nan() || r.abs() >= 2f64.powi(127) {
+    if r.is_nan() || r < -2f64.powi(127) || r >= 2f64.powi(127) {
         overflow(format!(
             "fiscal amount {x} is not a finite amount of minor units"
         ));
@@ -257,6 +257,7 @@ mod tests {
     #[test]
     fn a_fiscal_amount_that_is_nan_or_beyond_i128_halts() {
         assert_eq!(super::minor(2.5), 3);
+        assert_eq!(super::minor(-2f64.powi(127)), i128::MIN);
         for x in [f64::NAN, f64::INFINITY, 1e40] {
             let got = std::panic::catch_unwind(|| super::minor(x)).expect_err("halts");
             assert!(got.is::<ceteris_core::invariant::Overflow>(), "{x}");
