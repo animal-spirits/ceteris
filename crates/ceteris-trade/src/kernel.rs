@@ -268,6 +268,10 @@ impl Kernel {
             panic!("{e}");
         }
         assert_eq!(weight.len(), p.goods.n(), "weight per good");
+        assert!(
+            weight.iter().all(|w| w.is_finite() && *w >= 0.0),
+            "weight per good must be finite and non-negative"
+        );
         let (np, ng) = (net.n_provinces(), net.n_gateways());
         validate(net, np, ng, &p.goods);
         let (want, built) = (

@@ -174,7 +174,9 @@ impl TradeParams {
         }
     }
 
-    /// Refuses a per-good field without one entry per good of `goods`.
+    /// Refuses a per-good field without one entry per good of `goods`, a traded good's theta
+    /// that is not finite and positive, and a border friction or transit cost that is not
+    /// finite and non-negative (#1449): a negative one makes tau < 1, which creates goods.
     pub fn check_goods(&self) -> Result<(), String> {
         let n = self.goods.n();
         let lens = [
@@ -188,10 +190,32 @@ impl TradeParams {
             ("speculation", self.speculation.len()),
             ("convenience", self.convenience.len()),
         ];
-        match lens.iter().find(|(_, l)| *l != n) {
-            Some((field, l)) => Err(format!("trade parameter {field} has {l} goods, not {n}")),
-            None => Ok(()),
+        if let Some((field, l)) = lens.iter().find(|(_, l)| *l != n) {
+            return Err(format!("trade parameter {field} has {l} goods, not {n}"));
         }
+        if let Some(g) = (self.goods.traded_goods())
+            .find(|&g| !(self.theta[g].is_finite() && self.theta[g] > 0.0))
+        {
+            return Err(format!(
+                "trade parameter theta of good {g} is {}, not finite and positive",
+                self.theta[g]
+            ));
+        }
+        for (field, v) in [
+            ("border_nu", &self.border_nu),
+            ("time_cost", &self.time_cost),
+        ] {
+            if let Some((g, x)) = v
+                .iter()
+                .enumerate()
+                .find(|(_, x)| !(x.is_finite() && **x >= 0.0))
+            {
+                return Err(format!(
+                    "trade parameter {field} of good {g} is {x}, not finite and non-negative"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The border friction of good `g`.
@@ -553,6 +577,24 @@ impl Default for PriceAnchor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_goods_refuses_a_value_that_creates_goods_or_divides_by_zero() {
+        assert!(TradeParams::default().check_goods().is_ok());
+        let bad: [fn(&mut TradeParams); 6] = [
+            |p| p.theta[0] = f64::NAN,
+            |p| p.theta[0] = 0.0,
+            |p| p.border_nu[3] = -0.1,
+            |p| p.border_nu[3] = f64::INFINITY,
+            |p| p.time_cost[4] = -0.001,
+            |p| p.time_cost[4] = f64::NAN,
+        ];
+        for (k, change) in bad.iter().enumerate() {
+            let mut p = TradeParams::default();
+            change(&mut p);
+            assert!(p.check_goods().is_err(), "change {k}");
+        }
+    }
 
     /// P154 and P155 default to the sourced bulk freight rate for class 3 only (ADR 0247,
     /// owner ruling 2026-10-30).

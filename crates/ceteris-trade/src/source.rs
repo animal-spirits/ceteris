@@ -315,6 +315,10 @@ fn prepare<T: Real + Send + Sync>(
         gamma.iter().all(|g| g.is_finite() && *g > 0.0),
         "gamma must be finite and positive"
     );
+    assert!(
+        (spend.iter().flatten()).all(|e| e.value().is_finite() && e.value() >= 0.0),
+        "spend must be finite and non-negative"
+    );
     let s = &mut out.scratch;
     s.good = Some(g);
     let same = |held: &[f64], now: &[T]| {
