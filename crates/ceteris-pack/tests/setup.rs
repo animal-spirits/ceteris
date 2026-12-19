@@ -126,19 +126,17 @@ fn both_hosts_failing_names_both() {
     assert!(!cache.path().join("f.bin.part").exists());
 }
 
+/// An interrupted transfer is tried again in the same run, resuming from the bytes it kept
+/// (ADR 0864).
 #[test]
 fn interrupted_download_resumes_with_a_range_request() {
     let server = serve();
     let cache = tempfile::tempdir().unwrap();
     let e = entry(format!("{}/flaky", server.base), None);
-    assert!(fetch::fetch(&e, cache.path()).is_err());
-    assert_eq!(
-        fetch::status(&e, cache.path()).unwrap(),
-        Status::Partial(10)
-    );
     let path = fetch::fetch(&e, cache.path()).unwrap();
     assert_eq!(fs::read(path).unwrap(), BODY);
     assert_eq!(*server.ranges.lock().unwrap(), [None, Some("10".into())]);
+    assert_eq!(fetch::status(&e, cache.path()).unwrap(), Status::Verified);
 }
 
 #[test]

@@ -9,6 +9,7 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use toml::{Table, Value};
@@ -20,6 +21,13 @@ pub const CACHE_DIR: &str = "data/cache";
 
 const USER_AGENT: &str = "ceteris-packs";
 const CHUNK: usize = 1 << 20;
+/// Longest wait for a connection (ADR 0864).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Longest wait for the response or for each read of its body; a transfer has no total limit,
+/// so a large file takes as long as it takes (ADR 0864).
+const READ_TIMEOUT: Duration = Duration::from_secs(120);
+/// The waits before the second and third attempts at a URL (ADR 0864).
+const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(30)];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -272,45 +280,83 @@ pub fn digest(path: &Path) -> std::io::Result<(String, u64)> {
     }
 }
 
+/// Why an attempt at a URL failed: worth another attempt (a timeout, a dropped connection, a
+/// server error) or not (any other status, a local file error).
+enum Failure {
+    Transient(FetchError),
+    Final(FetchError),
+}
+
 /// Appends the response for `url` to `part`, resuming from its current size when the server
-/// honours a range request; nothing is created for an error status.
+/// honours a range request; nothing is created for an error status. A transient failure is
+/// tried again after each of `RETRY_WAITS`, resuming from what the earlier attempt kept.
 fn download(url: &str, part: &Path) -> Result<(), FetchError> {
+    let mut waits = RETRY_WAITS.iter();
+    loop {
+        match attempt(url, part) {
+            Ok(()) => return Ok(()),
+            Err(Failure::Final(e)) => return Err(e),
+            Err(Failure::Transient(e)) => match waits.next() {
+                Some(wait) => {
+                    eprintln!("{e}; trying again in {} s", wait.as_secs());
+                    std::thread::sleep(*wait);
+                }
+                None => return Err(e),
+            },
+        }
+    }
+}
+
+fn attempt(url: &str, part: &Path) -> Result<(), Failure> {
+    let net = |e: reqwest::Error| {
+        let transient = e.is_timeout()
+            || e.is_connect()
+            || e.is_body()
+            || e.is_request()
+            || e.status().is_some_and(|s| s.is_server_error());
+        let e = FetchError::Other(format!("{url}: {e}"));
+        if transient {
+            Failure::Transient(e)
+        } else {
+            Failure::Final(e)
+        }
+    };
+    let local = |e: std::io::Error| Failure::Final(io(part, e));
     let client = reqwest::blocking::Client::builder()
         .user_agent(USER_AGENT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(READ_TIMEOUT)
         .build()
-        .map_err(|e| FetchError::Other(e.to_string()))?;
+        .map_err(|e| Failure::Final(FetchError::Other(e.to_string())))?;
     let have = fs::metadata(part).map_or(0, |m| m.len());
     let mut request = client.get(url);
     if have > 0 {
         request = request.header("Range", format!("bytes={have}-"));
     }
-    let response = request
-        .send()
-        .map_err(|e| FetchError::Other(format!("{url}: {e}")))?;
+    let response = request.send().map_err(net)?;
     if have > 0 && response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
         // The partial file is already as long as the resource or longer: start again.
-        fs::remove_file(part).map_err(|e| io(part, e))?;
-        return download(url, part);
+        fs::remove_file(part).map_err(local)?;
+        return attempt(url, part);
     }
-    let mut response = response
-        .error_for_status()
-        .map_err(|e| FetchError::Other(format!("{url}: {e}")))?;
+    let mut response = response.error_for_status().map_err(net)?;
     let resumed = have > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
     let mut out = if resumed {
         fs::OpenOptions::new().append(true).open(part)
     } else {
         File::create(part)
     }
-    .map_err(|e| io(part, e))?;
+    .map_err(local)?;
     let mut buffer = vec![0; CHUNK];
     loop {
+        // A body read that fails or times out keeps what was written for the next attempt.
         let n = response
             .read(&mut buffer)
-            .map_err(|e| FetchError::Other(format!("{url}: {e}")))?;
+            .map_err(|e| Failure::Transient(FetchError::Other(format!("{url}: {e}"))))?;
         if n == 0 {
-            return out.flush().map_err(|e| io(part, e));
+            return out.flush().map_err(local);
         }
-        out.write_all(&buffer[..n]).map_err(|e| io(part, e))?;
+        out.write_all(&buffer[..n]).map_err(local)?;
     }
 }
 
