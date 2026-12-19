@@ -233,10 +233,11 @@ mod tests {
         }
     }
 
-    /// Each origin lists every feature of the 2000 table once (#226): Kosovo is under UN
-    /// administration at 2005 and governs itself at 2010, Serbia claiming it.
+    /// Each origin lists every feature of the 2000 table once (#226, #1573): Kosovo is under UN
+    /// administration at 2005 and governs itself at 2010, Serbia claiming it; Russia holds
+    /// Crimea at 2019 and 2022, Ukraine claiming it (RFC 0534).
     #[test]
-    fn the_2005_and_2010_tables_list_the_same_features_as_2000() {
+    fn every_later_table_lists_the_same_features_as_2000() {
         let ids = |t: &Table| -> BTreeSet<String> {
             t.areas
                 .iter()
@@ -246,7 +247,7 @@ mod tests {
         };
         let base = table(2000).unwrap();
         let kosovo = |t: &Table| t.areas.iter().find(|a| a.id == "B57").unwrap().clone();
-        for year in [2005, 2010] {
+        for year in [2005, 2010, 2019, 2022] {
             let t = table(year).unwrap();
             assert_eq!(ids(&t), ids(&base), "{year}");
             assert!(t.areas.iter().all(|a| a.at_origin.ends_with('.')), "{year}");
@@ -261,6 +262,16 @@ mod tests {
             (k.kind.as_str(), k.held_by.as_str(), k.claimed_by),
             ("self-administered", "Kosovo", vec!["Serbia".into()])
         );
+        for year in [2019, 2022] {
+            let t = table(year).unwrap();
+            let crimea = t.areas.iter().find(|a| a.id == "B89").unwrap();
+            assert_eq!(
+                (crimea.held_by.as_str(), crimea.claimed_by.clone()),
+                ("Russia", vec!["Ukraine".into()]),
+                "{year}"
+            );
+            assert!(!t.excluded.contains_key("B89"), "{year}");
+        }
     }
 
     #[test]
