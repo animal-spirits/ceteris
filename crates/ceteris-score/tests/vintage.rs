@@ -216,3 +216,19 @@ fn many_releases_latest_first_are_read_without_a_shift_per_line() {
     let latest = v.as_of(date(N - 1), None).unwrap();
     assert_eq!(latest[&2009].value, (N - 1) as f64);
 }
+
+#[test]
+fn dates_parse_only_when_the_day_exists_in_that_month() {
+    assert_eq!(Date::parse("2024-02-29").unwrap(), Date::new(2024, 2, 29));
+    assert_eq!(Date::parse("2000-02-29").unwrap(), Date::new(2000, 2, 29));
+    for bad in [
+        "2023-02-29",
+        "1900-02-29",
+        "2024-04-31",
+        "2024-13-01",
+        "2024-00-10",
+        "2024-1-01",
+    ] {
+        assert!(Date::parse(bad).is_err(), "{bad}");
+    }
+}

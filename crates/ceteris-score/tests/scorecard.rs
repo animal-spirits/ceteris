@@ -140,7 +140,8 @@ fn scorecard_rows_match_a_hand_computation_and_misses_are_rows() {
             None => history(p),
         })
         .collect();
-    let ar1 = benchmark::ar1(&hist, 1).unwrap();
+    // the last period read is 2013, so 2015 is two years ahead of it
+    let ar1 = benchmark::ar1(&hist, 2).unwrap();
     let relative = crps(&members(centre(2015, 2015)), first(2015)) / ar1.crps(first(2015));
 
     let row = |metric: &str| {

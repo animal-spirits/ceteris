@@ -13,7 +13,7 @@ use crate::heldout::{Class, Register, open};
 use crate::metrics;
 use crate::report::{Report, Row};
 use crate::sealed::{SEALED, SealedGate};
-use crate::vintage::{Date, Vintages};
+use crate::vintage::{Date, Release, Vintages};
 
 /// The selection window S, on which every pass rule of section 4 is judged.
 pub const SELECTION: RangeInclusive<i32> = 2011..=2018;
@@ -131,8 +131,15 @@ pub fn scorecard(
                 let fit = vintages
                     .as_of(Date::origin(i32::from(key.origin)), gate)
                     .and_then(|known| {
-                        let history: Vec<f64> = known.values().map(|r| r.value).collect();
-                        benchmark::ar1(&history, 1)
+                        let (last, history) = annual_history(&known)?;
+                        // from the last period the origin may read to the outcome year
+                        let h = usize::try_from(year - last)
+                            .ok()
+                            .filter(|&h| h >= 1)
+                            .ok_or_else(|| {
+                                format!("the vintage of origin {} reads period {last}", key.origin)
+                            })?;
+                        benchmark::ar1(&history, h)
                     });
                 match fit {
                     Ok(ar1) => Some(crps_first / ar1.crps(y)),
@@ -161,6 +168,23 @@ pub fn scorecard(
     }
     rows.extend(misses);
     Report { rows }
+}
+
+/// The run of consecutive periods that ends at the last period of `known`, with that period: an
+/// AR(1) steps one year at a time, so a gap ends the history it is fitted on.
+fn annual_history(known: &BTreeMap<i32, Release>) -> Result<(i32, Vec<f64>), String> {
+    let (&last, _) = known
+        .last_key_value()
+        .ok_or("no period released by the origin")?;
+    let mut history: Vec<f64> = known
+        .range(..=last)
+        .rev()
+        .zip(0..)
+        .take_while(|((p, _), k)| **p == last - k)
+        .map(|((_, r), _)| r.value)
+        .collect();
+    history.reverse();
+    Ok((last, history))
 }
 
 fn mean(xs: impl Iterator<Item = f64>) -> (f64, usize) {
@@ -222,4 +246,27 @@ fn summary(source: &str, window: &str, variable: Variable, cell: &Cell) -> Vec<R
         rows.push(row(metric, "reported", format!("{v:.4} (n {k})"), true));
     }
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(value: f64) -> Release {
+        Release {
+            released: Date::new(2020, 1, 1),
+            value,
+        }
+    }
+
+    /// A gap ends the history: only the consecutive periods before the last one are fitted on.
+    #[test]
+    fn annual_history_starts_after_the_last_gap() {
+        let known: BTreeMap<i32, Release> = [(2005, 1.0), (2006, 2.0), (2008, 3.0), (2009, 4.0)]
+            .into_iter()
+            .map(|(p, v)| (p, release(v)))
+            .collect();
+        assert_eq!(annual_history(&known).unwrap(), (2009, vec![3.0, 4.0]));
+        assert!(annual_history(&BTreeMap::new()).is_err());
+    }
 }

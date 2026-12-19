@@ -112,8 +112,9 @@ None. A `Register` is read from `crates/ceteris-pack/config` (`sources.toml`,
   coverage of the central 90% band, pooled over countries, origins and horizons, against the first
   release, with its binomial standard error and count, pass in [0.80, 0.97]; the median over
   forecasts at `h = 1` of the CRPS against the first release over the CRPS of the AR(1) benchmark
-  fitted on the origin's vintage (`benchmark::ar1` on `as_of(origin)`, periods in order), pass below
-  1; and, reported with no pass rule, the mean CRPS against the first and against the latest release
+  fitted on the origin's vintage (`benchmark::ar1` on the run of consecutive periods of
+  `as_of(origin)` that ends at its last period, forecasting the outcome year from that period),
+  pass below 1; and, reported with no pass rule, the mean CRPS against the first and against the latest release
   and the mean PIT. A forecast whose year has no release is a miss row, and so is a forecast whose
   AR(1) cannot be fitted, for the relative CRPS only.
 
