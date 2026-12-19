@@ -628,6 +628,9 @@ pub struct CalibratedLimits {
     pub stock: [[Mat; 2]; 2],
 }
 
+/// A measurement and, for the anchored scan, its block limit of kappa_b beside it.
+type Pair = (Vec<f64>, Vec<f64>);
+
 impl CalibratedLimits {
     /// Measures every stored limit from the blocks of `maps` at the steady state `s` of `m`.
     pub fn measure(
@@ -647,7 +650,7 @@ impl CalibratedLimits {
         // the four first measurements are independent: measured in parallel, their errors read
         // in the order block, anchored of each mode; the anchored is the joint scan at P177
         // (ADR 0841)
-        let measured: Vec<Result<(Vec<f64>, Vec<f64>), String>> = (0..4)
+        let measured: Vec<Result<Pair, String>> = (0..4)
             .into_par_iter()
             .map(|i| {
                 let mode = i / 2;
@@ -1051,10 +1054,12 @@ mod tests {
         let (half, whole) = (step(0.5), step(1.0));
         for i in 0..2 {
             assert!(whole[i] != 0.0);
-            assert!((half[i] - 0.5 * whole[i]).abs() <= 1e-15 * whole[i].abs(), "{i}");
+            assert!(
+                (half[i] - 0.5 * whole[i]).abs() <= 1e-15 * whole[i].abs(),
+                "{i}"
+            );
         }
     }
-
 
     /// A clearing wage absorbs a price move of the province's only enterprise: its output does
     /// not answer its price, and the map is the market's demand alone, root 1 - kappa1 E.

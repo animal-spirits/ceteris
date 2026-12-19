@@ -577,6 +577,26 @@ mod tests {
         stock: f64,
         nominal: f64,
     ) -> RecordBatch {
+        good_cells(
+            demand,
+            supply,
+            limit,
+            anchored,
+            stock,
+            nominal,
+            f64::INFINITY,
+        )
+    }
+
+    fn good_cells(
+        demand: f64,
+        supply: f64,
+        limit: f64,
+        anchored: f64,
+        stock: f64,
+        nominal: f64,
+        good: f64,
+    ) -> RecordBatch {
         let schema = Arc::new(Schema::new(vec![
             Field::new("demand_elasticity", DataType::Float64, false),
             Field::new("supply_elasticity", DataType::Float64, false),
@@ -598,6 +618,8 @@ mod tests {
             ),
             Field::new("nominal_block_limit_default", DataType::Float64, false),
             Field::new("nominal_block_limit_frictionless", DataType::Float64, false),
+            Field::new("good_block_limit_default", DataType::Float64, false),
+            Field::new("good_block_limit_frictionless", DataType::Float64, false),
         ]));
         let column = |x: f64| Arc::new(Float64Array::from(vec![1.0, x])) as _;
         let columns = vec![
@@ -613,6 +635,8 @@ mod tests {
             column(stock),
             column(f64::INFINITY),
             column(nominal),
+            column(f64::INFINITY),
+            column(good),
         ];
         RecordBatch::try_new(schema, columns).unwrap()
     }
@@ -681,6 +705,23 @@ mod tests {
         assert_eq!(m.anchored_limit[1], vec![1.0, 0.04]);
         for b in [0.0, -0.1, f64::NAN] {
             let message = market_elasticity(&cells(1.0, 1.0, 0.025, 0.04, f64::INFINITY, b))
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains("cell 1 has block limit gain"), "{message}");
+        }
+    }
+
+    /// ADR 0841: the anchored rule's block limit of kappa_b is positive, infinite where no block
+    /// caps, and read beside the others.
+    #[test]
+    fn good_block_limits_must_be_positive() {
+        let inf = f64::INFINITY;
+        let m = market_elasticity(&good_cells(1.0, 1.0, 0.025, 0.04, inf, 0.15, 0.003)).unwrap();
+        assert_eq!(m.good_limit[1], vec![1.0, 0.003]);
+        assert_eq!(m.good_limit[0], vec![1.0, inf]);
+        assert_eq!(m.nominal_limit[1], vec![1.0, 0.15]);
+        for b in [0.0, -0.1, f64::NAN] {
+            let message = market_elasticity(&good_cells(1.0, 1.0, 0.025, 0.04, inf, 0.15, b))
                 .unwrap_err()
                 .to_string();
             assert!(message.contains("cell 1 has block limit gain"), "{message}");

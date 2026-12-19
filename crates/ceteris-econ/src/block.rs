@@ -581,7 +581,8 @@ impl Block {
                 for i in 0..n {
                     let (g, lg) = (a.good[i], w.level[a.good[i]]);
                     w.flow[i] = scale
-                        * (a.own[i] * (w.e[i] - lg) + a.good_gain[g] * (lg - lbar) - a.nominal * nu);
+                        * (a.own[i] * (w.e[i] - lg) + a.good_gain[g] * (lg - lbar)
+                            - a.nominal * nu);
                     nx[i] = x[i] + w.flow[i];
                 }
             }

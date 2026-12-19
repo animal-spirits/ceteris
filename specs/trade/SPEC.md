@@ -985,9 +985,11 @@ where b < 1 and infinite otherwise, and K^b_cell = b kappa_b,g / m likewise; a r
 m min K^b_cell over the good's cells, and the kappa_m scan below measures each block at those caps
 from b P177 (ADR 0841). The order is: this joint scan (b, L^a_cell, K^b_cell), then the kappa_m scan
 at its caps (K^m_cell), then the anchored stock limits and the check of every block at the run's
-gains (ADR 0841; #1564; the joint scale and K^b_cell are not implemented yet, #1561). Both are computed at the default anchor parameters, default mode and frictionless, and written
-beside the others (`anchored_block_limit_default`, `anchored_block_limit_frictionless`;
-calibration format 12; `block::anchored_limits`, `MarketElasticity::anchored_limit`). The
+gains (ADR 0841; #1564). Both are computed at the default anchor parameters, default mode and
+frictionless, and written beside the others (`anchored_block_limit_default`,
+`anchored_block_limit_frictionless`, calibration format 12; K^b_cell as `good_block_limit_default`,
+`good_block_limit_frictionless`, format 15; `block::anchored_limits`,
+`MarketElasticity::anchored_limit`, `MarketElasticity::good_limit`). The
 stock-flow rule keeps L_cell. On the CI pack (main a1bd6c5, 2026-12-06) no block's anchored scale
 is below 1 in either mode, so L^a_cell is infinite everywhere, where the stock-flow L_cell bound
 a_o in 153 cells (default) and 1,456 (frictionless); the E3 stability radius is 0.9996 x/ 1.0008
@@ -1274,8 +1276,11 @@ parameters (`calibrated_start_rejects_other_storage_parameters`,
   `market.rs`); on the fixture with storage on the anchored block map's expectation row is
   (1 - g_s) pi + g_s (x_t+1 - x_t) at every stored cell
   (`anchored_block_expectation_follows_the_whole_step`, calibrate); with good 0's psi at 120 the
-  calibration stops and the error gives the block's radius at kappa_m 0, with g_s 0 and with
-  kappa_b 0 (`psi_120_stops_the_fixture_and_names_the_mode`, calibrate).
+  fixture calibrates under the joint scale and its joint scan caps a_o and kappa_b in the
+  default mode (`psi_120_calibrates_under_the_joint_scale`, calibrate; ADR 0840, where a_o
+  scaled alone left a block with no stable kappa_m); on the fixture a_o scaled alone to 0.1 of
+  its run gain leaves the region while the joint scale holds every block inside
+  (`the_joint_scale_holds_where_a_o_alone_leaves_the_region`, calibrate).
 - Rational-expectations storage (RFC 0419, ADRs 0540 and 0542), `re_storage`: the Gauss-Hermite
   rule integrates the normal moments (`hermite_integrates_the_normal_moments`); price falls and
   carry-out rises with availability at a slope in [0, 1) (`policy_is_monotone_with_slope_below_one`);
