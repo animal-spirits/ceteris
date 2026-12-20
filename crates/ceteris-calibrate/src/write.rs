@@ -1,5 +1,5 @@
 //! The calibration tables (`specs/econ/SPEC.md`, Calibration table), keyed by pack province, as
-//! `ceteris_econ::calibration` reads them; the reference inputs read back from them; the
+//! `ceteris_econ_io::calibration` reads them; the reference inputs read back from them; the
 //! summary as JSON.
 //!
 //! | file | columns |
