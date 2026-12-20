@@ -121,6 +121,12 @@ pub fn train(bounds: &Bounds, x: &[Vec<f64>], y: &[f64], cfg: &Config) -> Result
             y.len()
         ));
     }
+    if cfg.max_epochs == 0 || !(cfg.rate.is_finite() && cfg.rate > 0.0) {
+        return Err(format!(
+            "max_epochs {} and rate {}: need an epoch and a finite positive learning rate",
+            cfg.max_epochs, cfg.rate
+        ));
+    }
     if let Some(i) = (0..n).find(|&i| x[i].len() != bounds.dim() || !y[i].is_finite()) {
         return Err(format!(
             "point {i}: not {} inputs and a finite output",
@@ -270,6 +276,37 @@ mod tests {
                 let fd = (gaussian_nll(&a, y, None) - gaussian_nll(&b, y, None)) / (2.0 * h);
                 assert!((g[j] - fd).abs() < 1e-7, "o {o:?} y {y} coordinate {j}");
             }
+        }
+    }
+
+    /// No epoch, or a learning rate that is not finite and positive, would return the initial
+    /// weights as trained (#1514).
+    #[test]
+    fn training_refuses_no_epoch_and_a_bad_learning_rate() {
+        let b = Bounds::new(vec![0.0], vec![1.0]).unwrap();
+        let x: Vec<Vec<f64>> = (0..20).map(|i| vec![i as f64 / 19.0]).collect();
+        let y: Vec<f64> = x.iter().map(|v| v[0]).collect();
+        let bad = [
+            Config {
+                max_epochs: 0,
+                ..Config::default()
+            },
+            Config {
+                rate: 0.0,
+                ..Config::default()
+            },
+            Config {
+                rate: -1e-3,
+                ..Config::default()
+            },
+            Config {
+                rate: f64::NAN,
+                ..Config::default()
+            },
+        ];
+        for cfg in &bad {
+            let e = train(&b, &x, &y, cfg).unwrap_err();
+            assert!(e.contains("learning rate"), "{e}");
         }
     }
 

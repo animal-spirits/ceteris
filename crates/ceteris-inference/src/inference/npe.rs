@@ -133,6 +133,12 @@ where
     if held == 0 || held >= n || cfg.batch == 0 || cfg.components == 0 || cfg.max_epochs == 0 {
         return Err("need a held-out and a training simulation, a batch and a component".into());
     }
+    if !(cfg.rate.is_finite() && cfg.rate > 0.0) {
+        return Err(format!(
+            "rate {}: need a finite positive learning rate",
+            cfg.rate
+        ));
+    }
     let d = prior.dim();
     let sims: Vec<(Vec<f64>, Vec<f64>)> = (0..n)
         .into_par_iter()
