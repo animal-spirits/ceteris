@@ -18,6 +18,7 @@ arrow-schema = "60.0.0"
 ceteris-core = { path = "../ceteris-core" }
 ceteris-econ = { path = "../ceteris-econ" }
 ceteris-geo = { path = "../ceteris-geo" }
+ceteris-numerics = { path = "../ceteris-numerics" }
 ceteris-pack = { path = "../ceteris-pack" }
 ceteris-reference = { path = "../ceteris-reference" }
 ceteris-run = { path = "../ceteris-run" }

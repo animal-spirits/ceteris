@@ -194,11 +194,8 @@ fn split_once(name: &str) -> (&str, Option<&str>) {
 
 /// `np.bincount(good, weights, N_GOODS)`.
 fn bincount(good: &[usize], weights: impl Iterator<Item = f64>) -> [f64; N_GOODS] {
-    let mut out = [0.0; N_GOODS];
-    for (&g, w) in good.iter().zip(weights) {
-        out[g] += w;
-    }
-    out
+    let out = ceteris_numerics::bincount(good, weights, N_GOODS);
+    out.try_into().expect("N_GOODS entries")
 }
 
 /// Economy code to `CountryIo`, from an ICIO CSV (rows: industries, TLS, VA, OUT) or a package

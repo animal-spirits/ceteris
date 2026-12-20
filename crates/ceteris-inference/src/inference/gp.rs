@@ -60,25 +60,11 @@ fn kernel(a: &[f64], b: &[f64], theta: &[f64]) -> f64 {
     libm::exp(theta[d]) * (1.0 + r + r * r / 3.0) * libm::exp(-r)
 }
 
-/// In-place lower Cholesky factor of the `n` by `n` row-major `a`; `None` if not positive.
+/// In-place lower Cholesky factor of the `n` by `n` row-major `a`, its upper triangle zeroed;
+/// `None` if not positive.
 fn cholesky(a: &mut [f64], n: usize) -> Option<()> {
+    ceteris_numerics::cholesky(a, n)?;
     for j in 0..n {
-        let mut s = a[j * n + j];
-        for k in 0..j {
-            s -= a[j * n + k] * a[j * n + k];
-        }
-        if s.is_nan() || s <= 0.0 {
-            return None;
-        }
-        let ljj = libm::sqrt(s);
-        a[j * n + j] = ljj;
-        for i in j + 1..n {
-            let mut s = a[i * n + j];
-            for k in 0..j {
-                s -= a[i * n + k] * a[j * n + k];
-            }
-            a[i * n + j] = s / ljj;
-        }
         for k in j + 1..n {
             a[j * n + k] = 0.0;
         }

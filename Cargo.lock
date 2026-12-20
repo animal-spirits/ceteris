@@ -369,6 +369,7 @@ dependencies = [
  "ceteris-core",
  "ceteris-econ",
  "ceteris-geo",
+ "ceteris-numerics",
  "ceteris-pack",
  "ceteris-reference",
  "ceteris-run",
@@ -495,6 +496,7 @@ dependencies = [
  "ceteris-core",
  "ceteris-econ",
  "ceteris-geo",
+ "ceteris-numerics",
  "ceteris-pack",
  "ceteris-run",
  "ceteris-trade",
@@ -515,6 +517,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ceteris-numerics"
+version = "0.0.1"
+
+[[package]]
 name = "ceteris-pack"
 version = "0.0.1"
 dependencies = [
@@ -527,6 +533,7 @@ dependencies = [
  "ceteris-core",
  "ceteris-geo",
  "ceteris-geos-coverage",
+ "ceteris-numerics",
  "ceteris-run",
  "csv",
  "directories",
@@ -570,6 +577,7 @@ dependencies = [
  "arrow-cast",
  "arrow-ipc",
  "arrow-schema",
+ "ceteris-numerics",
  "proptest",
  "rayon",
  "serde_json",

@@ -63,6 +63,7 @@ ceteris/
     ceteris-pack/         data pipeline (any start year 1995-2022); config/ holds the licence manifest
     ceteris-geos-coverage/  GEOS coverage simplification, owner-side map build only
     ceteris-reference/    GE hat-algebra reference model
+    ceteris-numerics/     numerical kernels written once (bincount, Cholesky), shared with the reference model
     ceteris-calibrate/    steady-state calibration, epsilon and border fits, benchmarks
     ceteris-inference/    SBI, MSM, emulators, the V5 review, rho and speed estimates
     ceteris-compare/      the tariff experiment against the reference model, the app's only calibration dependency
