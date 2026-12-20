@@ -105,7 +105,54 @@ pub fn schedule() -> Schedule<EconWorld> {
         cadence,
         run,
     };
-    Schedule::new(vec![
+    let mut systems: Vec<SystemDef<EconWorld>> = econ_systems()
+        .into_iter()
+        .map(|s| {
+            if s.id != REPRICE {
+                return s;
+            }
+            def(REPRICE.0, s.name, |w, ctx| {
+                reprice(w);
+                crate::channels::after_reprice(w, ctx.tick)
+            })
+        })
+        .collect();
+    systems.extend([
+        at(223, "ageing", Cadence::Annual { month: 0 }, |w, _| {
+            ageing(w)
+        }),
+        def(220, "demography", |w, _| demography(w)),
+        def(225, "wage_grid", |w, _| wage_grid(w)),
+        def(227, "migration", |w, ctx| migration(w, ctx.tick)),
+        def(229, "settlement", |w, _| settlement(w)),
+        def(230, "monetary", monetary),
+        def(231, "fx", |w, _| crate::fx::step(w)),
+        def(232, "fiscal", |w, _| fiscal(w)),
+        def(233, "energy_policy", |w, _| energy_policy(w)),
+        def(234, "investment", |w, _| investment(w)),
+        at(243, "investment_order", Cadence::Quarterly, |w, _| {
+            investment_order(w)
+        }),
+        def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
+    ]);
+    Schedule::new(systems)
+}
+
+/// T4's system id: the release schedule runs [`reprice`] there, which adds the money anchor to
+/// [`reprice_rule`].
+const REPRICE: SystemId = SystemId(208);
+
+/// Systems 201 to 209 (E0 to E4) in their order, on any number type, with T4 by
+/// [`reprice_rule`]. [`schedule`] runs them with T4 by [`reprice`], and [`gradient_tick`] as
+/// they are.
+pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorld<T>>> {
+    let def = |id, name, run| SystemDef {
+        id: SystemId(id),
+        name,
+        cadence: Cadence::Monthly,
+        run,
+    };
+    vec![
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
             drift(w, ctx.tick);
@@ -123,58 +170,21 @@ pub fn schedule() -> Schedule<EconWorld> {
             dispatch(w);
             pay_sales(w)
         }),
-        def(208, "reprice", |w, ctx| {
-            reprice(w);
+        def(REPRICE.0, "reprice", |w, ctx| {
+            reprice_rule(w);
             crate::channels::after_reprice(w, ctx.tick)
         }),
         def(209, "distribute", |w, ctx| distribute(w, ctx.tick)),
-        at(223, "ageing", Cadence::Annual { month: 0 }, |w, _| {
-            ageing(w)
-        }),
-        def(220, "demography", |w, _| demography(w)),
-        def(225, "wage_grid", |w, _| wage_grid(w)),
-        def(227, "migration", |w, ctx| migration(w, ctx.tick)),
-        def(229, "settlement", |w, _| settlement(w)),
-        def(230, "monetary", monetary),
-        def(231, "fx", |w, _| crate::fx::step(w)),
-        def(232, "fiscal", |w, _| fiscal(w)),
-        def(233, "energy_policy", |w, _| energy_policy(w)),
-        def(234, "investment", |w, _| investment(w)),
-        at(243, "investment_order", Cadence::Quarterly, |w, _| {
-            investment_order(w)
-        }),
-        def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
-    ])
+    ]
 }
 
-/// Systems 201 to 209 of tick `tick` in a gradient run (ADR 0475): the release schedule's E0 to
-/// E4 in its order, T4 by [`reprice_rule`] (the price anchor is off in a lifted world). The
+/// Systems 201 to 209 of tick `tick` in a gradient run (ADR 0475): [`econ_systems`] after the
+/// start of the tick, so T4 is [`reprice_rule`] (the price anchor is off in a lifted world). The
 /// mechanisms [`EconWorld::lift`] refuses are off, so their systems do nothing, and system 210
 /// only checks; a release world run through this equals the schedule bit for bit.
 pub fn gradient_tick<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>, tick: u32) {
-    // the f64 world's `State::begin_tick`
-    w.ledger.track(&[
-        crate::world::WAGE,
-        crate::world::DIVIDEND,
-        crate::world::REBATE,
-    ]);
-    w.ledger.begin_tick();
-    w.clear_income();
-    w.scratch.flows.advance();
-    w.advance_kernel();
-    drift(w, tick);
-    deliver(w);
-    labour(w);
-    crate::channels::after_labour(w, tick);
-    produce(w);
-    demand(w);
-    source(w);
-    clear(w);
-    dispatch(w);
-    pay_sales(w);
-    reprice_rule(w);
-    crate::channels::after_reprice(w, tick);
-    distribute(w, tick);
+    w.open_tick();
+    Schedule::new(econ_systems()).run_tick(w, SEED, tick);
 }
 
 /// Each country's multipliers of A and L0 at `tick` from the initial drift (ADR 0103, S23 and

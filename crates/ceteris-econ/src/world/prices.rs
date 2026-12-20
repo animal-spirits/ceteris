@@ -209,6 +209,16 @@ impl<T: Real> EconWorld<T> {
         self.scratch.income_t.fill(T::cst(0.0));
     }
 
+    /// The start of a tick, before system 201: the flows the ledger tracks (wages, dividends,
+    /// rebates), the ledger's tick, this tick's income and the flow record. The release world's
+    /// `State::begin_tick` and [`crate::systems::gradient_tick`] both run it.
+    pub fn open_tick(&mut self) {
+        self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
+        self.ledger.begin_tick();
+        self.clear_income();
+        self.scratch.flows.advance();
+    }
+
     /// The world price index I over buyer prices ([`EconWorld::price_index`]) with the base
     /// consumption weights of [`price_index_weights`]. Cells whose buyer price is infinite (no
     /// reachable origin) are left out.
