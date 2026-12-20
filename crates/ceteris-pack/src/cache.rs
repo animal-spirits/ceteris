@@ -95,6 +95,28 @@ impl Cache {
         self.open_if(name.as_ref(), true)
     }
 
+    /// As [`Cache::open_optional`] for files the build uses only together, such as a pair of
+    /// workbooks: their paths when every one is in the cache, else `None` and nothing recorded.
+    pub fn open_together(&self, names: &[&str]) -> Result<Option<Vec<PathBuf>>, String> {
+        for &name in names {
+            let present = match &self.pins {
+                None => self.dir.join(name).exists(),
+                Some(_) => fetch::checked_file(&self.dir, name)
+                    .map_err(|e| format!("{name}: {e}"))?
+                    .1
+                    .is_some(),
+            };
+            if !present {
+                return Ok(None);
+            }
+        }
+        names
+            .iter()
+            .map(|n| self.open(n))
+            .collect::<Result<_, _>>()
+            .map(Some)
+    }
+
     fn open_if(&self, name: &str, optional: bool) -> Result<Option<PathBuf>, String> {
         let Some(pins) = &self.pins else {
             let path = self.dir.join(name);
@@ -192,6 +214,9 @@ mod tests {
         let names: Vec<String> = cache.opened().into_iter().map(|e| e.name).collect();
         assert_eq!(names, ["a.csv"]);
         assert_eq!(cache.sources_opened(), BTreeSet::from(["src".to_owned()]));
+        // a pair with one file absent records neither
+        assert_eq!(cache.open_together(&["a.csv", "b.csv"]).unwrap(), None);
+        assert_eq!(cache.opened().len(), 1);
     }
 
     #[test]

@@ -105,9 +105,18 @@ pub fn manifest(
     sources: &[Entry],
     tables: &BTreeMap<String, String>,
     lineage: &BTreeMap<String, Vec<String>>,
+    extra: Extra,
     stats: Json,
 ) -> Result<Json, String> {
-    assemble(toml_json(config)?, sources, tables, lineage, stats)
+    assemble(toml_json(config)?, sources, tables, lineage, extra, stats)
+}
+
+/// The manifest's `tools` and `imputation` objects ([`tools`], [`imputation`]).
+pub struct Extra {
+    /// The `tools` object.
+    pub tools: Json,
+    /// The `imputation` object.
+    pub imputation: Json,
 }
 
 /// The field `key` of a JSON object.
@@ -149,6 +158,66 @@ pub fn year(pack: &Path) -> Result<i64, String> {
     year_of(&m).ok_or_else(|| format!("{}: no year", path.display()))
 }
 
+/// The tools that shaped the pack's bytes (ADR 0861): `tippecanoe --version`'s line, the GEOS
+/// version the build linked (`null` without the `geos` feature or when no tool ran), and the
+/// Ceteris and rustc versions of this binary.
+pub fn tools(tippecanoe: Option<&str>, geos: Option<&str>) -> Json {
+    let text = |t: Option<&str>| t.map_or(Json::Null, Json::from);
+    Json::Fields(vec![
+        ("ceteris".to_owned(), Json::from(env!("CARGO_PKG_VERSION"))),
+        ("geos".to_owned(), text(geos)),
+        (
+            "rustc".to_owned(),
+            Json::from(env!("CETERIS_RUSTC_VERSION")),
+        ),
+        ("tippecanoe".to_owned(), text(tippecanoe)),
+    ])
+}
+
+/// The GEOS version this binary links, `None` without the `geos` feature.
+pub fn linked_geos() -> Option<String> {
+    #[cfg(feature = "geos")]
+    {
+        geos::version().ok()
+    }
+    #[cfg(not(feature = "geos"))]
+    {
+        None
+    }
+}
+
+/// Each written Arrow table among `tables` (paths in `dir`) with an imputation flag column: its
+/// rows and the rows each flag marks, in schema order (ADR 0862). Computed from the written
+/// files, so it cannot drift from them.
+pub fn imputation<'a>(
+    dir: &Path,
+    tables: impl IntoIterator<Item = &'a String>,
+) -> Result<Json, String> {
+    let int = |n: u64| i64::try_from(n).map(Json::Int).map_err(|e| e.to_string());
+    let mut out = Vec::new();
+    for t in tables {
+        if !t.ends_with(".arrow") {
+            continue;
+        }
+        let (rows, flags) = crate::table::flag_counts(&dir.join(t))?;
+        if flags.is_empty() {
+            continue;
+        }
+        let flags = flags
+            .into_iter()
+            .map(|(c, n)| Ok((c, int(n)?)))
+            .collect::<Result<_, String>>()?;
+        out.push((
+            t.clone(),
+            Json::Fields(vec![
+                ("rows".to_owned(), int(rows)?),
+                ("flags".to_owned(), Json::Fields(flags)),
+            ]),
+        ));
+    }
+    Ok(Json::Fields(out))
+}
+
 /// The sources the econ tables derive from: every opened file's and the currency table's.
 pub fn econ_sources(opened: &[Entry]) -> BTreeSet<String> {
     let mut used: BTreeSet<String> = opened.iter().map(|e| e.source.clone()).collect();
@@ -169,6 +238,8 @@ pub struct EconRefresh {
     stats: Vec<(String, Json)>,
     world: BTreeSet<String>,
     kept: Vec<Entry>,
+    /// The `tippecanoe` and GEOS versions that built the world tables it keeps.
+    world_tools: (Option<String>, Option<String>),
 }
 
 impl EconRefresh {
@@ -233,6 +304,18 @@ impl EconRefresh {
                 world_sources.insert(s.clone());
             }
         }
+        let unlined = tables.keys().find(|t| {
+            !crate::econ::build::TABLES.contains(&t.as_str())
+                && !lineage.iter().any(|(k, _)| k == *t)
+        });
+        if let Some(t) = unlined {
+            return Err(fail(&format!(
+                "lineage: no entry for {t}; rebuild the whole pack"
+            )));
+        }
+        if world_sources.is_empty() {
+            return Err(fail("lineage: no world sources; rebuild the whole pack"));
+        }
         let world = |source: &str| world_sources.contains(source);
         let recorded = recorded
             .iter()
@@ -274,6 +357,14 @@ impl EconRefresh {
             .filter(|e| before.iter().any(|(_, name, _)| name == &e.name))
             .cloned()
             .collect();
+        let tool = |name: &str| match field("tools") {
+            Some(Json::Fields(t)) => t.iter().find_map(|(k, v)| match v {
+                Json::Str(s) if k == name => Some(s.clone()),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let world_tools = (tool("tippecanoe"), tool("geos"));
         Ok(Self {
             path,
             config,
@@ -281,12 +372,14 @@ impl EconRefresh {
             stats: stats.clone(),
             world: world_sources,
             kept,
+            world_tools,
         })
     }
 
     /// Writes the manifest with the rebuilt econ tables' digests (`econ`, by path), the files the
-    /// world tables were read from and the files the econ build opened (`opened`), the lineage
-    /// and the econ stats; the configuration, the other tables and the other stats stay as the
+    /// world tables were read from and the files the econ build opened (`opened`), the lineage,
+    /// the tools (the world's `tippecanoe` and GEOS, this binary's Ceteris and rustc), the
+    /// imputation counts of the pack's tables as they now are on disk, and the econ stats; the configuration, the other tables and the other stats stay as the
     /// full build wrote them. The new text goes to a fresh `manifest.json.part` first, never
     /// through a file already there.
     pub fn write(
@@ -311,8 +404,21 @@ impl EconRefresh {
         if let Some((_, v)) = stats.iter_mut().find(|(k, _)| k == "econ") {
             *v = econ_stats;
         }
-        let text =
-            assemble(self.config, entries, &tables, &lineage, Json::Fields(stats))?.pretty() + "\n";
+        let dir = self.path.parent().ok_or("manifest without a directory")?;
+        let extra = Extra {
+            tools: tools(self.world_tools.0.as_deref(), self.world_tools.1.as_deref()),
+            imputation: imputation(dir, tables.keys())?,
+        };
+        let text = assemble(
+            self.config,
+            entries,
+            &tables,
+            &lineage,
+            extra,
+            Json::Fields(stats),
+        )?
+        .pretty()
+            + "\n";
         let part = staging(&self.path);
         let at = |e: std::io::Error| format!("{}: {e}", part.display());
         let mut file = std::fs::OpenOptions::new()
@@ -344,6 +450,7 @@ fn assemble(
     sources: &[Entry],
     tables: &BTreeMap<String, String>,
     lineage: &BTreeMap<String, Vec<String>>,
+    extra: Extra,
     stats: Json,
 ) -> Result<Json, String> {
     let year = field(&config, "year")
@@ -381,6 +488,8 @@ fn assemble(
                     .collect(),
             ),
         ),
+        ("tools".to_owned(), extra.tools),
+        ("imputation".to_owned(), extra.imputation),
         ("stats".to_owned(), stats),
     ]))
 }
@@ -486,22 +595,37 @@ mod tests {
         .map(|(k, v)| (k.to_owned(), v.into_iter().map(str::to_owned).collect()))
         .into();
         let config = "year = 2000\nland_res = 4\n";
+        let extra = || Extra {
+            tools: Json::Fields(vec![("tippecanoe".to_owned(), Json::from("t 2"))]),
+            imputation: Json::Fields(vec![(
+                "cells.arrow".to_owned(),
+                Json::Fields(vec![
+                    ("rows".to_owned(), Json::Int(2)),
+                    (
+                        "flags".to_owned(),
+                        Json::Fields(vec![("imputed".to_owned(), Json::Int(1))]),
+                    ),
+                ]),
+            )]),
+        };
         // json.dumps(manifest, indent=2) + "\n".
         let want = "{\n  \"pack_format\": 3,\n  \"year\": 2000,\n  \"config\": {\n    \"year\": 2000,\n    \
                     \"land_res\": 4\n  },\n  \"sources\": [\n    {\n      \"source\": \"natural-earth\",\n      \
                     \"name\": \"b.zip\",\n      \"sha256\": \"ab\"\n    },\n    {\n      \"source\": \"x\",\n      \
                     \"name\": \"geoboundaries/A-ADM2.geojson\",\n      \"sha256\": \"cd\"\n    }\n  ],\n  \
                     \"tables\": {\n    \"cells.arrow\": \"01\",\n    \"web/map.pmtiles:countries\": \"02\",\n    \
-                    \"web/provinces.json\": \"03\"\n  },\n  \"lineage\": {\n    \"cells.arrow\": [\n      \"natural-earth\"\n    ],\n    \"econ_io.arrow\": [\n      \"natural-earth\",\n      \"x\"\n    ]\n  },\n  \"stats\": {\n    \"ports\": 3,\n    \"fills\": {\n      \
+                    \"web/provinces.json\": \"03\"\n  },\n  \"lineage\": {\n    \"cells.arrow\": [\n      \"natural-earth\"\n    ],\n    \"econ_io.arrow\": [\n      \"natural-earth\",\n      \"x\"\n    ]\n  },\n  \"tools\": {\n    \"tippecanoe\": \"t 2\"\n  },\n  \
+                    \"imputation\": {\n    \"cells.arrow\": {\n      \"rows\": 2,\n      \"flags\": {\n        \
+                    \"imputed\": 1\n      }\n    }\n  },\n  \"stats\": {\n    \"ports\": 3,\n    \"fills\": {\n      \
                     \"provinces\": {\n        \"vertices\": 5,\n        \"triangles\": 4\n      }\n    },\n    \
                     \"share\": 0.0302\n  }\n}\n";
-        let got = manifest(config, &sources, &tables, &lineage, stats.clone())
+        let got = manifest(config, &sources, &tables, &lineage, extra(), stats.clone())
             .unwrap()
             .pretty()
             + "\n";
         assert_eq!(got, want);
         let unpinned = [entry("x", "y", None)];
-        assert!(manifest(config, &unpinned, &tables, &lineage, stats).is_err());
+        assert!(manifest(config, &unpinned, &tables, &lineage, extra(), stats).is_err());
     }
 
     /// The sources a fixture world opened.
@@ -576,6 +700,34 @@ mod tests {
         }
     }
 
+    /// A table of one boolean column.
+    fn flagged(dir: &Path, table: &str, column: &str, values: &[bool]) {
+        let a: arrow_array::ArrayRef =
+            std::sync::Arc::new(arrow_array::BooleanArray::from(values.to_vec()));
+        let batch = crate::table::batch(vec![(column.to_owned(), a)]).unwrap();
+        crate::table::write(&dir.join(table), &batch, &Default::default()).unwrap();
+    }
+
+    #[test]
+    fn imputation_counts_each_flag_column_from_the_written_table() {
+        let dir = tempfile::tempdir().unwrap();
+        flagged(dir.path(), "a.arrow", "gdp_imputed", &[true, true, false]);
+        flagged(dir.path(), "b.arrow", "gdp", &[true]);
+        let tables = ["a.arrow", "b.arrow", "web/x.json"].map(str::to_owned);
+        let got = imputation(dir.path(), &tables).unwrap().text();
+        assert_eq!(got, r#"{"a.arrow":{"rows":3,"flags":{"gdp_imputed":2}}}"#);
+        assert!(imputation(dir.path(), &["c.arrow".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn tools_name_this_binary_and_the_tools_given() {
+        let t = tools(Some("tippecanoe v2.0"), None).text();
+        assert!(t.contains(r#""geos":null"#), "{t}");
+        assert!(t.contains(r#""tippecanoe":"tippecanoe v2.0""#), "{t}");
+        assert!(t.contains(env!("CARGO_PKG_VERSION")), "{t}");
+        assert!(t.contains("rustc "), "{t}");
+    }
+
     /// A manifest as the full build writes it, with `entries` and the econ table's digest `econ`.
     fn full_build(dir: &Path, entries: &[Entry], econ: &str) -> String {
         let tables: BTreeMap<String, String> = [
@@ -599,7 +751,13 @@ mod tests {
         ]);
         let lineage = lineage(tables.keys(), &world_sources(), &econ_sources(entries)).unwrap();
         let config = "year = 2000\nzeta = 1.5\nland_res = 4\n";
-        let text = manifest(config, entries, &tables, &lineage, stats)
+        flagged(dir, "cells.arrow", "imputed", &[true, false, true]);
+        flagged(dir, "econ_io.arrow", "share_estimated", &[false]);
+        let extra = Extra {
+            tools: tools(Some("tippecanoe v2.0"), None),
+            imputation: imputation(dir, tables.keys()).unwrap(),
+        };
+        let text = manifest(config, entries, &tables, &lineage, extra, stats)
             .unwrap()
             .pretty()
             + "\n";
@@ -723,6 +881,18 @@ mod tests {
         let err = EconRefresh::read(dir.path(), &world()).err().unwrap();
         assert!(err.contains("manifest.json.part"), "{err}");
         assert_eq!(std::fs::read_to_string(&part).unwrap(), "half");
+    }
+
+    #[test]
+    fn an_econ_rebuild_refuses_a_manifest_without_world_lineage() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = full_build(dir.path(), &world(), "aa");
+        let start = text.find("\"lineage\": {").unwrap();
+        let end = start + text[start..].find("\n  },\n").unwrap() + 4;
+        let other = format!("{}\"lineage\": {{}}{}", &text[..start], &text[end..]);
+        std::fs::write(dir.path().join("manifest.json"), &other).unwrap();
+        let err = EconRefresh::read(dir.path(), &world()).err().unwrap();
+        assert!(err.contains("rebuild the whole pack"), "{err}");
     }
 
     #[test]

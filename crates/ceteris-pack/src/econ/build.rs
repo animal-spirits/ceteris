@@ -403,14 +403,9 @@ pub fn build_at(
                 .ok_or_else(|| format!("no labour inputs for {c}"))
         })
         .collect::<Result<Vec<f64>, String>>()?;
-    let gem = match GEM.map(|n| cache.open_optional(n)) {
-        [Ok(Some(a)), Ok(Some(b))] => Some((a, b)),
-        [a, b] => {
-            a?;
-            b?;
-            None
-        }
-    };
+    let gem = cache
+        .open_together(&GEM)?
+        .map(|p| (p[0].clone(), p[1].clone()));
     let (proxies, matched) = downscale::load_proxies(
         cache,
         &geo,
@@ -505,18 +500,15 @@ pub fn build_at(
         countries_columns.extend(factors::columns(&f));
     }
     // foreign-owned shares and their owners (ADR 0309) where AAMNE is cached
-    let aamne = (
-        cache.open_optional(aamne::VA)?,
-        cache.open_optional(aamne::OUTPUT)?,
-    );
-    let foreign = if let (Some(aamne_va), Some(aamne_output)) = aamne {
+    let foreign = if let Some(files) = cache.open_together(&[aamne::VA, aamne::OUTPUT])? {
+        let (aamne_va, aamne_output) = (&files[0], &files[1]);
         let f = foreign::foreign(
             &codes,
             &|c| parts(c, &iso),
             &|c| world.get(c).and_then(|e| e.donor.clone()),
             &pack_gdp,
-            &aamne::read_owned(&aamne_va, year)?,
-            &aamne::read_parents(&aamne_output, year)?,
+            &aamne::read_owned(aamne_va, year)?,
+            &aamne::read_parents(aamne_output, year)?,
         )?;
         countries_columns.extend(foreign::columns(&f));
         Some(f)
