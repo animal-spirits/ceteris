@@ -2,7 +2,7 @@
 //! an emulator of the world price index, its Sobol indices, a history-matching wave against a
 //! run at a hidden truth, and an ABC-SMC posterior on the emulator. Prints each result's digest.
 //!
-//! cargo run --release -p ceteris-calibrate --example inference_toy
+//! cargo run --release -p ceteris-inference --example inference_toy
 
 use std::sync::Arc;
 use std::time::Instant;

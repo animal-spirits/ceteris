@@ -2,7 +2,7 @@
 //! jitter, `sin(3 x1) + x2^2 - 0.5 x3 + 0.05 e` on the unit cube. Prints fit times by design size,
 //! the held-out checks of the gates fixed in the issue before this ran, and the digests.
 //!
-//! cargo run --release -p ceteris-calibrate --example surrogate_spike
+//! cargo run --release -p ceteris-inference --example surrogate_spike
 
 use std::time::Instant;
 
