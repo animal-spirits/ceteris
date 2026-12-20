@@ -39,20 +39,6 @@ sha256 = "e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc"
 bytes = 3269070
 url = "https://naciscdn.org/naturalearth/10m/physical/ne_10m_land.zip"
 
-[[file]]
-source = "natural-earth"
-name = "ne_10m_geography_marine_polys.zip"
-sha256 = "a2d3395904c41e718e02c3ec5bc988712164c524c236fad32d95d282ca303b2a"
-bytes = 940563
-url = "https://naciscdn.org/naturalearth/10m/physical/ne_10m_geography_marine_polys.zip"
-
-[[file]]
-source = "natural-earth"
-name = "ne_10m_rivers_lake_centerlines.zip"
-sha256 = "ded71b01870855ccfe19b51f2ec14c9bb48fae23c0e9f3c11974d426433b5c38"
-bytes = 2079507
-url = "https://naciscdn.org/naturalearth/10m/physical/ne_10m_rivers_lake_centerlines.zip"
-
 # The disputed-areas layer (ADR 0222) from Natural Earth's repository at tag v5.1.2: the
 # shapefile members, as the release zip is not reachable from every build host.
 [[file]]
