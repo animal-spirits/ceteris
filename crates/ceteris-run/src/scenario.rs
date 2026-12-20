@@ -46,10 +46,34 @@ pub enum ScenarioError {
         fork_tick: u32,
     },
     UnknownBranch(String),
+    /// A `params` entry names a parameter with no scalar edit target ([`PARAM_TARGETS`]).
+    UnknownParam(String),
     /// The branch tree is empty: a scenario has at least one branch.
     NoBranch,
     TooManyBranches,
     TooManyEdits(String),
+}
+
+/// The parameters `params` may set, by register id (Section 17), with the `param` edit target
+/// each becomes: the scalar targets of the edit vocabulary that have an id of their own.
+pub const PARAM_TARGETS: [(&str, &str); 10] = [
+    ("P03a", "trade.kappa1"),
+    ("P03b", "trade.kappa2"),
+    ("P03d", "trade.gain_share"),
+    ("P06", "econ.sigma_demand"),
+    ("P08", "econ.sigma_fl"),
+    ("P39", "econ.kappa_w"),
+    ("P40", "econ.delta_w"),
+    ("P41", "econ.eta"),
+    ("P148", "econ.write_off_months"),
+    ("P150", "trade.theta_scale"),
+];
+
+fn param_target(id: &str) -> Option<&'static str> {
+    PARAM_TARGETS
+        .iter()
+        .find(|(p, _)| *p == id)
+        .map(|(_, t)| *t)
 }
 
 /// Bounds of the workbench SPEC, Bounds at 2150 (ADR 0236): a cap that errors, never truncates.
@@ -95,6 +119,11 @@ impl fmt::Display for ScenarioError {
                  {fork_tick}"
             ),
             Self::UnknownBranch(b) => write!(f, "scenario: no branch `{b}`"),
+            Self::UnknownParam(id) => write!(
+                f,
+                "scenario: `params` sets `{id}`, which has no scalar edit target; set it with a \
+                 tick-0 `param` edit on a branch"
+            ),
             Self::NoBranch => write!(f, "scenario: no branch; a scenario has at least one"),
             Self::TooManyBranches => {
                 write!(f, "scenario: more than {MAX_BRANCHES} branches")
@@ -273,6 +302,9 @@ impl Scenario {
         if self.branches.len() > MAX_BRANCHES {
             return Err(ScenarioError::TooManyBranches);
         }
+        if let Some(id) = self.params.keys().find(|id| param_target(id).is_none()) {
+            return Err(ScenarioError::UnknownParam(id.clone()));
+        }
         let mut index = BTreeMap::new();
         for (i, b) in self.branches.iter().enumerate() {
             if b.edits.len() > MAX_EDITS_PER_BRANCH {
@@ -394,20 +426,42 @@ impl Scenario {
         Ok(chain)
     }
 
-    /// The edit log a run of `branch` applies: each ancestor's edits before the earliest fork
-    /// tick below it, then the branch's own, in lineage order. A child forks from its parent's
-    /// state at its fork tick, so a grandchild that forks earlier than its parent did inherits
-    /// none of the root's edits between the two forks (#1518).
+    /// `params` as the root's first edits: tick-0 user edits in id order, so a branch's own edit
+    /// of the same target, later in the log, overrides it (#1516).
+    pub fn param_edits(&self) -> impl Iterator<Item = Edit> + '_ {
+        self.params.iter().map(|(id, &value)| Edit {
+            tick: 0,
+            source: EditSource::User,
+            god: false,
+            kind: EditKind::Param,
+            target: param_target(id)
+                .expect("validated: every id has a target")
+                .to_owned(),
+            value,
+            op: EditOp::Set,
+            query: None,
+        })
+    }
+
+    /// The edit log a run of `branch` applies: the scenario's `params`
+    /// ([`Scenario::param_edits`]), then each ancestor's edits before the earliest fork tick
+    /// below it, then the branch's own, in lineage order. A child forks from its parent's state
+    /// at its fork tick, so a grandchild that forks earlier than its parent did inherits none of
+    /// the root's edits between the two forks (#1518).
     pub fn edits_of(&self, branch: &str) -> Result<Vec<Edit>, ScenarioError> {
         let lineage = self.lineage(branch)?;
         let mut until = vec![u32::MAX; lineage.len()];
         for i in (0..lineage.len().saturating_sub(1)).rev() {
             until[i] = until[i + 1].min(lineage[i + 1].fork_tick.unwrap_or(0));
         }
-        Ok(lineage
-            .iter()
-            .zip(until)
-            .flat_map(|(b, t)| b.edits.iter().filter(move |e| e.tick < t).cloned())
+        Ok(self
+            .param_edits()
+            .chain(
+                lineage
+                    .iter()
+                    .zip(until)
+                    .flat_map(|(b, t)| b.edits.iter().filter(move |e| e.tick < t).cloned()),
+            )
             .collect())
     }
 
@@ -606,8 +660,8 @@ seeds = [1, 2]
 replay = "policy"
 
 [params]
-P01 = 4.5
-P02 = 0.25
+P41 = 4.5
+P39 = 0.25
 
 [[branch]]
 id = "base"
@@ -632,6 +686,7 @@ value = 0.25
     #[test]
     fn edits_of_stops_ancestors_at_the_fork_tick() {
         let mut s = scenario();
+        s.params.clear();
         let mut early = s.branches[1].edits[0].clone();
         early.tick = 10;
         let mut late = early.clone();
@@ -642,6 +697,36 @@ value = 0.25
         assert_eq!(log[0], early);
         assert_eq!(log[1].tick, 24);
         assert_eq!(s.edits_of("base").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn params_are_tick_0_user_edits_before_the_branch_edits() {
+        let s = scenario();
+        let log = s.edits_of("tariff").unwrap();
+        let first: Vec<(&str, f64)> = log[..2]
+            .iter()
+            .map(|e| {
+                assert_eq!(
+                    (e.tick, e.source, e.kind),
+                    (0, EditSource::User, EditKind::Param)
+                );
+                (e.target.as_str(), e.value)
+            })
+            .collect();
+        // in id order: P39 before P41
+        assert_eq!(first, [("econ.kappa_w", 0.25), ("econ.eta", 4.5)]);
+        let mut bare = s.clone();
+        bare.params.clear();
+        assert_eq!(log[2..], bare.edits_of("tariff").unwrap()[..]);
+    }
+
+    #[test]
+    fn a_param_without_an_edit_target_is_refused_by_name() {
+        let text = TEXT.replace("P41 = 4.5", "P01 = 4.5");
+        assert_eq!(
+            Scenario::parse(&text).unwrap_err(),
+            ScenarioError::UnknownParam("P01".into())
+        );
     }
 
     fn hash(s: &Scenario) -> Hash {
@@ -664,9 +749,9 @@ value = 0.25
             |s| s.pack_hash.push('x'),
             |s| s.engine.push('x'),
             |s| s.replay = ReplaySel::All,
-            |s| *s.params.get_mut("P01").unwrap() = 4.6,
+            |s| *s.params.get_mut("P41").unwrap() = 4.6,
             |s| {
-                s.params.insert("P03".into(), 1.0);
+                s.params.insert("P03a".into(), 1.0);
             },
             |s| s.branches[1].fork_tick = Some(25),
             |s| s.branches[1].edits[0].tick = 25,
@@ -697,8 +782,8 @@ format = 1
 pack_hash = "abc"
 replay = "policy"
 [params]
-P02 = 0.25
-P01 = 4.5
+P39 = 0.25
+P41 = 4.5
 [[branch]]
 id = "base"
 [[branch]]

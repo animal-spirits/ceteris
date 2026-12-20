@@ -362,7 +362,15 @@ impl<W: State> Workbench<W> {
             },
         };
         let retention = self.retention(branch);
-        let log: Vec<Edit> = self.replay.iter().chain(&b.edits).cloned().collect();
+        // A root runs the scenario's `params` before its own edits, as `Scenario::edits_of` does.
+        let params = b.parent.is_none().then(|| self.scenario.param_edits());
+        let log: Vec<Edit> = self
+            .replay
+            .iter()
+            .cloned()
+            .chain(params.into_iter().flatten())
+            .chain(b.edits.iter().cloned())
+            .collect();
         while sim.tick() < tick {
             let t = sim.tick();
             if retention.keeps_snapshot(t) {

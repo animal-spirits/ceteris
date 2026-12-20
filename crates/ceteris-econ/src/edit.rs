@@ -1516,6 +1516,65 @@ mod tests {
         assert_ne!(state(3), state(4));
     }
 
+    /// A scenario's `params` run as tick-0 edits (#1516): the CLI's member and the workbench
+    /// branch reach the state a root-branch tick-0 edit of the same targets gives, and not the
+    /// state of the scenario without them.
+    #[test]
+    fn scenario_params_run_as_tick_0_edits_in_the_cli_and_the_workbench() {
+        use crate::ensemble::{member_sim, run_member};
+        use ceteris_run::ensemble::register_priors;
+        let inputs = Arc::new(union_world());
+        let base = (EconParams::default(), TradeParams::default());
+        let priors = register_priors();
+        let scenario = |params: &[(&str, f64)], edits| Scenario {
+            format: ceteris_run::scenario::FORMAT,
+            pack_hash: "fixture".into(),
+            engine: "test+1".into(),
+            start_year: 2000,
+            replay: ReplaySel::Off,
+            seeds: vec![3],
+            params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
+            branches: vec![Branch {
+                id: "main".into(),
+                parent: None,
+                fork_tick: None,
+                edits,
+            }],
+        };
+        let ticks = 6;
+        let cli = |s: &Scenario| {
+            let log = inputs.scenario_log(s, "main").unwrap();
+            run_member(&inputs, &base, &priors, &log, 3, ticks, |_| ())
+                .unwrap()
+                .state_hash
+        };
+        let with = scenario(&[("P40", 0.2), ("P08", 2.0)], vec![]);
+        let explicit = scenario(
+            &[],
+            vec![
+                edit(0, EditSource::User, EditKind::Param, "econ.sigma_fl", 2.0),
+                edit(0, EditSource::User, EditKind::Param, "econ.delta_w", 0.2),
+            ],
+        );
+        let state = cli(&with);
+        assert_eq!(state, cli(&explicit));
+        assert_ne!(state, cli(&scenario(&[], vec![])));
+        let bench = |s: &Scenario| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = ChunkStore::open(dir.path().join("cache"), "test+1").unwrap();
+            let (i, b, p) = (Arc::clone(&inputs), base.clone(), priors.clone());
+            let mut wb = Workbench::new(
+                s.clone(),
+                Seed(3),
+                move |s| member_sim(&i, &b, &p, s.0).unwrap(),
+                workbench_apply,
+                store,
+            );
+            wb.at("main", ticks).unwrap().state_hash()
+        };
+        assert_eq!(bench(&with), state);
+    }
+
     /// Replay emits a table's union entry only with its policy family on (ADR 0670): off, the
     /// run holds the 2000 map; on, the entry lands at its month counted from the map's date.
     #[test]
