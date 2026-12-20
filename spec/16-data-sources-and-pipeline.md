@@ -5,7 +5,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Dataset | Content | Role | Licence | Bundle or fetch |
 | --- | --- | --- | --- | --- |
 | geoBoundaries | Admin boundaries | County layer, county-border splits | Per file; 28% of units share-alike | Fetch |
-| Natural Earth | Coastlines, rivers | Map | Public domain | Bundle |
+| Natural Earth | Coastlines, ports, railroads; rivers wait for inland waterways (ADR 0007) | Map, transport graph | Public domain | Bundle |
 | Natural Earth admin-1 | First-level regions | Provinces | Public domain | Bundle |
 | ETOPO 2022 | Elevation | Terrain, ruggedness | CC0 1.0 | Bundle aggregates |
 | OpenStreetMap | Roads, rail, ports, pipelines | Fetched, no reader yet (#1470); the transport graph is built from Natural Earth and OurAirports (ADR 0007, ADR 0854) | ODbL (share-alike) | Bundle under ODbL |
