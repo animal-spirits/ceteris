@@ -8,6 +8,7 @@ use std::time::Instant;
 use crate::io::Mat;
 use crate::linalg::{dot, lstsq_small, norm};
 use crate::model::{self, Model, max_abs};
+use ceteris_numerics::Anderson;
 
 /// Max-norm residual of the reference solve.
 pub const TOL: f64 = 1e-10;
@@ -365,7 +366,7 @@ pub fn tatonnement(
         let shift = model::evaluate(&y, m, &m.inp.ent_a).index.ln();
         y.iter().map(|y| y - shift).collect()
     };
-    let (mut xs, mut rs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
+    let mut anderson = Anderson::new(ANDERSON_MEMORY);
     let (mut x, mut best, mut best_x) = (x0.to_vec(), f64::INFINITY, x0.to_vec());
     // after an accelerated iterate: the norm of the step it replaced, and that plain step
     let mut plain: Option<(f64, Vec<f64>)> = None;
@@ -386,8 +387,7 @@ pub fn tatonnement(
             continue;
         }
         if norm.is_nan() || norm >= 10.0 * best {
-            xs.clear();
-            rs.clear();
+            anderson.clear();
             x.clone_from(&best_x);
             let s = step(&x);
             x = x.iter().zip(&s).map(|(x, s)| x + s - x).collect();
@@ -397,32 +397,14 @@ pub fn tatonnement(
             best = norm;
             best_x.clone_from(&x);
         }
-        if xs.len() > ANDERSON_MEMORY {
-            xs.remove(0);
-            rs.remove(0);
-        }
-        xs.push(x.clone());
-        rs.push(r.clone());
-        if rs.len() > 1 {
-            let diff = |a: &[Vec<f64>]| -> Vec<Vec<f64>> {
-                a.windows(2)
-                    .map(|w| w[1].iter().zip(&w[0]).map(|(b, a)| b - a).collect())
-                    .collect()
-            };
-            let (dx, dr) = (diff(&xs), diff(&rs));
-            let gamma = lstsq_small(&dr, &r).map_err(no_convergence)?;
-            plain = Some((norm, x.iter().zip(&r).map(|(x, r)| x + r).collect()));
-            for (k, xk) in x.iter_mut().enumerate() {
-                let mut mix = 0.0;
-                for (j, g) in gamma.iter().enumerate() {
-                    mix += (dx[j][k] + dr[j][k]) * g;
-                }
-                *xk = *xk + r[k] - mix;
+        let f: Vec<f64> = x.iter().zip(&r).map(|(x, r)| x + r).collect();
+        let lstsq = |c: &[Vec<f64>], b: &[f64]| lstsq_small(c, b).map_err(no_convergence);
+        match anderson.step(x.clone(), r, &f, lstsq)? {
+            Some(mixed) => {
+                plain = Some((norm, f));
+                x = mixed;
             }
-        } else {
-            for (xk, rk) in x.iter_mut().zip(&r) {
-                *xk += rk;
-            }
+            None => x = f,
         }
     }
     progress(&format!(

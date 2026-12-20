@@ -69,6 +69,7 @@ mod scaling;
 #[cfg(test)]
 mod tests;
 
+use ceteris_numerics::Anderson;
 pub use data_state::{DataState, data_state_spending, data_state_spending_from};
 pub use driver::{calibrate, calibrate_from, calibrate_with};
 use passes::{Setup, State, block_unit, relative, worst_cell};
@@ -78,7 +79,7 @@ pub use scaling::{
     Stop, sinkhorn, sinkhorn_limited, sinkhorn_plateau, sinkhorn_to, sinkhorn_traced,
     sinkhorn_with, summation_depth, summation_depths,
 };
-use scaling::{bincount, diffs, divide_where, inner_tol, mix, np_max, np_min, py_max};
+use scaling::{bincount, divide_where, inner_tol, np_max, np_min, py_max};
 
 /// P149, the order rule's cover (`systems::COVER`): stage 5's stocks and the block gain's
 /// order-up-to position hold the months of use the run's order rule holds.

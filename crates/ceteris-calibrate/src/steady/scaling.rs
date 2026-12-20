@@ -38,30 +38,6 @@ pub(super) fn divide_where(num: f64, den: f64, on: bool, otherwise: f64) -> f64 
     if on { num / den } else { otherwise }
 }
 
-/// An Anderson history: iterates and their residuals.
-type History = (Vec<Vec<f64>>, Vec<Vec<f64>>);
-
-/// Successive differences of the history of Anderson mixing, as columns.
-pub(super) fn diffs(history: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    history
-        .windows(2)
-        .map(|w| w[1].iter().zip(&w[0]).map(|(b, a)| b - a).collect())
-        .collect()
-}
-
-/// `f - (dx + dg) @ gamma`.
-pub(super) fn mix(f: &[f64], dx: &[Vec<f64>], dg: &[Vec<f64>], gamma: &[f64]) -> Vec<f64> {
-    (0..f.len())
-        .map(|i| {
-            let mut s = 0.0;
-            for (j, g) in gamma.iter().enumerate() {
-                s += (dx[j][i] + dg[j][i]) * g;
-            }
-            f[i] - s
-        })
-        .collect()
-}
-
 /// One good at a point: the sums of the sweep and the gap F of the stop rule.
 struct GoodEval {
     w: Vec<f64>,
@@ -499,13 +475,13 @@ fn sinkhorn_run(
         )
     };
 
-    let (mut xs, mut gs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
+    let mut joint = Anderson::new(ANDERSON_MEMORY);
     let (mut best, mut since) = (f64::INFINITY, 0);
     // per-good mixing: the origin cells of each good, and each good's own history and restart rule
     let cells: Vec<Vec<usize>> = (0..n_g)
         .map(|g| (0..n).filter(|&i| origin[i] && good[i] == g).collect())
         .collect();
-    let mut hist: Vec<History> = vec![(Vec::new(), Vec::new()); n_g];
+    let mut hist = vec![Anderson::new(ANDERSON_MEMORY); n_g];
     let mut gbest = vec![f64::INFINITY; n_g];
     let mut gsince = vec![0usize; n_g];
     let mut err = f64::NAN;
@@ -551,13 +527,9 @@ fn sinkhorn_run(
             let Some(p) = plain.take() else {
                 return Err(format!("Sinkhorn residual not finite after {sweep} sweeps").into());
             };
-            xs.clear();
-            gs.clear();
+            joint.clear();
             (best, since) = (f64::INFINITY, 0);
-            hist.iter_mut().for_each(|h| {
-                h.0.clear();
-                h.1.clear();
-            });
+            hist.iter_mut().for_each(Anderson::clear);
             (gbest, gsince) = (vec![f64::INFINITY; n_g], vec![0; n_g]);
             lw = p;
             continue;
@@ -623,25 +595,14 @@ fn sinkhorn_run(
                 } else {
                     gsince[g] += 1;
                 }
-                let (hx, hg) = &mut hist[g];
                 if gsince[g] > ANDERSON_STALL {
-                    hx.clear();
-                    hg.clear();
+                    hist[g].clear();
                     (gbest[g], gsince[g]) = (f64::INFINITY, 0);
                 }
                 let x: Vec<f64> = cells[g].iter().map(|&i| lw[i]).collect();
                 let gg: Vec<f64> = cells[g].iter().map(|&i| fx[i] - lw[i]).collect();
-                if hx.len() > ANDERSON_MEMORY {
-                    hx.remove(0);
-                    hg.remove(0);
-                }
-                hx.push(x.clone());
-                hg.push(gg.clone());
-                if hg.len() > 1 {
-                    let (dx, dg) = (diffs(hx), diffs(hg));
-                    let gamma = lstsq(&dg, &gg)?;
-                    let stepped: Vec<f64> = x.iter().zip(&gg).map(|(x, g)| x + g).collect();
-                    let out = mix(&stepped, &dx, &dg, &gamma);
+                let stepped: Vec<f64> = x.iter().zip(&gg).map(|(x, g)| x + g).collect();
+                if let Some(out) = hist[g].step(x, gg, &stepped, lstsq)? {
                     for (k, &i) in cells[g].iter().enumerate() {
                         mixed[i] = out[k];
                     }
@@ -658,22 +619,13 @@ fn sinkhorn_run(
         }
         if since > ANDERSON_STALL {
             // Anderson mixing has stalled: restart it from a plain sweep.
-            xs.clear();
-            gs.clear();
+            joint.clear();
             (best, since) = (f64::INFINITY, 0);
         }
         let g: Vec<f64> = fx.iter().zip(&lw).map(|(f, x)| f - x).collect();
-        if xs.len() > ANDERSON_MEMORY {
-            xs.remove(0);
-            gs.remove(0);
-        }
-        xs.push(lw.clone());
-        gs.push(g.clone());
-        if gs.len() > 1 {
-            let (dx, dg) = (diffs(&xs), diffs(&gs));
-            let gamma = lstsq(&dg, &g)?;
-            let stepped: Vec<f64> = lw.iter().zip(&g).map(|(x, g)| x + g).collect();
-            lw = mix(&stepped, &dx, &dg, &gamma);
+        let stepped: Vec<f64> = lw.iter().zip(&g).map(|(x, g)| x + g).collect();
+        if let Some(mixed) = joint.step(lw.clone(), g, &stepped, lstsq)? {
+            lw = mixed;
             plain = Some(stepped);
         } else {
             lw = fx;
