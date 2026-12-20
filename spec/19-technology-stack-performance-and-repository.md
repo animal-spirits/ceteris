@@ -51,7 +51,8 @@ ceteris/
   crates/
     ceteris-core/         entity storage, scheduler, RNG, ledger, snapshots, events
     ceteris-geo/          provinces, transport graph, trade costs
-    ceteris-econ/         production, enterprises, labour, demand, productivity
+    ceteris-econ/         production, enterprises, labour, demand, productivity; model code only
+    ceteris-econ-io/      pack reading, calibration files, run output and block tables for the economy (ADR 0865)
     ceteris-trade/        province markets, two-level entropic OT, shipments
     ceteris-finance/      money, central banks, banks, sovereign debt, FX, fiscal
     ceteris-demo/         demography, education, identity, migration

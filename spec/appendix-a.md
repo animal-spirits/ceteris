@@ -848,4 +848,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0862 | [The pack manifest records, per written table, the count of rows each imputation flag column marks, beside the row count (#1467)](../rfcs/0539-pack-manifest-provenance.md) | 16 | accepted |
 | 0863 | [Every read of the fetch cache checks a pinned file's digest and size the first time a process opens it, skipping files verify_cached already checked (#1467)](../rfcs/0539-pack-manifest-provenance.md) | 16 | accepted |
 | 0864 | [A source download states its timeouts (30 s connect, 120 s per read, no total) and makes up to three attempts per URL, resuming from the partial file, before the mirror (#1467)](../rfcs/0539-pack-manifest-provenance.md) | 16 | accepted |
+| 0865 | [Pack reading, calibration file reads, run output, the run record and block-table encoding move from ceteris-econ into ceteris-econ-io; ceteris-econ keeps the model types and depends on no Arrow crate and no std::fs (#1462)](../rfcs/0540-econ-io-crate.md) | 19.3 | accepted |
+| 0866 | [Methods the I/O adds to model types (EconInputs::from_pack and its kin, the calibration file methods, Equilibrium::read) become extension traits in ceteris-econ-io with the same names (#1462)](../rfcs/0540-econ-io-crate.md) | 19.3 | accepted |
+| 0867 | [Pack-reading tests and benches stay in ceteris-econ with ceteris-econ-io as a dev-dependency, so CI and the gate commands keep their names (#1462)](../rfcs/0540-econ-io-crate.md) | 19.3 | accepted |
 <!-- rows:end -->
