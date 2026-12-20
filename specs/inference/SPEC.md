@@ -207,7 +207,7 @@ with a SHA-256 digest of their floats.
 ## Networks (RFC 0379)
 
 NPE, summary networks and neural surrogates (ADR 0053) use an in-tree network in
-`ceteris_calibrate::inference::nn` (ADR 0427): dense layers, activations, losses and Adam with
+`ceteris_inference::inference::nn` (ADR 0427): dense layers, activations, losses and Adam with
 hand-written backward passes, `libm` only. Each layer's backward pass is tested against central
 differences of its forward pass. Sums run in a fixed serial order; parallelism is only over
 independent units (members, simulations, folds), combined in index order. Initial weights and

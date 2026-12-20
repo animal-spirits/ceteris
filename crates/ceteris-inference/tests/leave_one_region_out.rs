@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use ceteris_calibrate::benchmark;
-use ceteris_calibrate::inference::Bounds;
-use ceteris_calibrate::inference::loro::{self, Fit, REGIONS, Score, Verdict};
+use ceteris_inference::inference::Bounds;
+use ceteris_inference::inference::loro::{self, Fit, REGIONS, Score, Verdict};
 
 const PER_REGION: usize = 3;
 

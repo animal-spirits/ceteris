@@ -30,8 +30,8 @@ pub(crate) fn stability(args: impl Iterator<Item = String>) -> Result<ExitCode, 
 /// panel (ADR 0027), read from a file or extracted from BACI and an exporter, importer, year,
 /// class, tariff file.
 pub(crate) fn rho(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
-    use ceteris_calibrate::rho::{Design, estimate, parse_panel, report};
-    use ceteris_calibrate::rho_panel::{Tariffs, extract, hs_classes, years};
+    use ceteris_inference::rho::{Design, estimate, parse_panel, report};
+    use ceteris_inference::rho_panel::{Tariffs, extract, hs_classes, years};
     let (mut panel, mut baci, mut hs_key, mut tariffs, mut write_panel) =
         (None, None, None, None, None);
     let (mut gtd_war, mut lines) = (None, None::<String>);

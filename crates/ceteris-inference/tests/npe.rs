@@ -8,12 +8,12 @@
 
 use std::sync::OnceLock;
 
-use ceteris_calibrate::inference::Bounds;
-use ceteris_calibrate::inference::design::stream;
-use ceteris_calibrate::inference::mmd::{self, Null};
-use ceteris_calibrate::inference::npe::{self, Config, Npe};
-use ceteris_calibrate::inference::sbc;
 use ceteris_core::rng::Stream;
+use ceteris_inference::inference::Bounds;
+use ceteris_inference::inference::design::stream;
+use ceteris_inference::inference::mmd::{self, Null};
+use ceteris_inference::inference::npe::{self, Config, Npe};
+use ceteris_inference::inference::sbc;
 
 /// Test-local stream namespace for posterior draws.
 const DRAWS: u16 = 0xC1F1;

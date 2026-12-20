@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use ceteris_calibrate::speed_shocks::{Window, inventory_half_life, price_half_life};
 use ceteris_core::sim::Sim;
 use ceteris_econ::EconWorld;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::params::EconParams;
+use ceteris_inference::speed_shocks::{Window, inventory_half_life, price_half_life};
 use ceteris_trade::TradeParams;
 
 fn build(trade: TradeParams) -> impl Fn() -> Sim<EconWorld> {

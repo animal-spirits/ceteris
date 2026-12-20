@@ -397,6 +397,7 @@ dependencies = [
  "ceteris-core",
  "ceteris-econ",
  "ceteris-geo",
+ "ceteris-inference",
  "ceteris-pack",
  "ceteris-reference",
  "ceteris-run",
@@ -484,6 +485,25 @@ name = "ceteris-geos-coverage"
 version = "0.0.1"
 dependencies = [
  "geos-sys",
+]
+
+[[package]]
+name = "ceteris-inference"
+version = "0.0.1"
+dependencies = [
+ "ceteris-calibrate",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-geo",
+ "ceteris-pack",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
+ "rayon",
+ "sha2",
+ "statrs",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]

@@ -6,11 +6,11 @@
 
 use std::time::Instant;
 
-use ceteris_calibrate::inference::Bounds;
-use ceteris_calibrate::inference::design::{SURROGATE, latin_hypercube, stream};
-use ceteris_calibrate::inference::gp::Gp;
-use ceteris_calibrate::inference::history::{self, Target};
-use ceteris_calibrate::inference::surrogate::{self, Config, Emulator};
+use ceteris_inference::inference::Bounds;
+use ceteris_inference::inference::design::{SURROGATE, latin_hypercube, stream};
+use ceteris_inference::inference::gp::Gp;
+use ceteris_inference::inference::history::{self, Target};
+use ceteris_inference::inference::surrogate::{self, Config, Emulator};
 
 const NOISE: f64 = 0.05;
 
