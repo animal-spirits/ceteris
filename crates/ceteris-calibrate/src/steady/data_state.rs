@@ -70,7 +70,7 @@ pub fn data_state_spending_from(
         level: q.clone(),
         split: weights.gov.rows > 0,
     };
-    let (mut zs, mut fs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
+    let mut anderson = Anderson::new(ANDERSON_MEMORY);
     for _ in 0..limits.max_passes {
         let (hh, spend_int, spend) =
             setup.pass_spending(&rebate, &q, &weights, &mut y_local, limits.max_local)?;
@@ -138,17 +138,9 @@ pub fn data_state_spending_from(
             .zip(&z)
             .map(|(f, z)| f - z)
             .collect();
-        if zs.len() > ANDERSON_MEMORY {
-            zs.remove(0);
-            fs.remove(0);
-        }
-        zs.push(z);
-        fs.push(fz.clone());
-        if fs.len() > 1 {
-            let (dz, df) = (diffs(&zs), diffs(&fs));
-            let gamma = lstsq(&df, &fz)?;
-            let f = state.pack(&q, &rebate_new, &weights_new);
-            (_, rebate, weights) = state.unpack(&mix(&f, &dz, &df, &gamma));
+        let f = state.pack(&q, &rebate_new, &weights_new);
+        if let Some(mixed) = anderson.step(z, fz, &f, lstsq)? {
+            (_, rebate, weights) = state.unpack(&mixed);
         } else {
             (rebate, weights) = (rebate_new, weights_new);
         }

@@ -130,7 +130,7 @@ pub fn calibrate_from(
     };
     let mut lw: Option<Mat> = None;
     let mut history: Vec<Pass> = Vec::new();
-    let (mut zs, mut fs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
+    let mut anderson = Anderson::new(ANDERSON_MEMORY);
     let mut best_change = f64::INFINITY;
     let ones = Mat::filled(n_p, n_g, 1.0);
     let mut settled = None;
@@ -282,20 +282,11 @@ pub fn calibrate_from(
             .outer_restart
             .is_some_and(|k| change > k * best_change)
         {
-            zs.clear();
-            fs.clear();
+            anderson.clear();
         }
         best_change = best_change.min(change);
-        if zs.len() > ANDERSON_MEMORY {
-            zs.remove(0);
-            fs.remove(0);
-        }
-        zs.push(z);
-        fs.push(fz.clone());
-        if fs.len() > 1 {
-            let (dz, df) = (diffs(&zs), diffs(&fs));
-            let gamma = lstsq(&df, &fz)?;
-            (q, rebate, weights) = state.unpack(&mix(&f, &dz, &df, &gamma));
+        if let Some(mixed) = anderson.step(z, fz, &f, lstsq)? {
+            (q, rebate, weights) = state.unpack(&mixed);
         } else {
             (rebate, q, weights) = (rebate_new, q_new, weights_new);
         }
