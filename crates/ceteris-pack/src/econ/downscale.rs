@@ -788,7 +788,7 @@ pub fn gridded_gdp(path: &Path, owner: &mut CellOwner) -> Result<Vec<f64>, Strin
 /// Gridded GDP is used when its file is in the cache (it is a manual, optional download).
 #[allow(clippy::too_many_arguments)]
 pub fn load_proxies(
-    cache: &Path,
+    cache: &crate::cache::Cache,
     geo: &Geography,
     owner: &mut CellOwner,
     population: &[f64],
@@ -798,23 +798,21 @@ pub fn load_proxies(
     year: i64,
 ) -> Result<(Proxies, DoseMatch), String> {
     let n = geo.id.len();
-    let crops = cropland(&cache.join(SPAM), owner)?;
-    let kummu = cache.join(kummu(year));
-    let gdp = if kummu.exists() {
-        Some(gridded_gdp(&kummu, owner)?)
-    } else {
-        None
-    };
+    let crops = cropland(&cache.open(SPAM)?, owner)?;
+    let gdp = cache
+        .open_optional(kummu(year))?
+        .map(|k| gridded_gdp(&k, owner))
+        .transpose()?;
     let oil = gem
         .as_ref()
         .map(|(_, oil)| read_gem_oil_gas(oil, year))
         .transpose()?;
     let split = gdp.as_deref().unwrap_or(population);
     let (dose, dose_rest, matched) = match_dose(
-        &read_dose(&cache.join(DOSE), national, year, WINDOW)?,
+        &read_dose(&cache.open(DOSE)?, national, year, WINDOW)?,
         &geo.id,
         &geo.country,
-        &province_names(&cache.join(ADMIN1))?,
+        &province_names(&cache.open(ADMIN1)?)?,
         split,
         iso,
     );
@@ -826,9 +824,9 @@ pub fn load_proxies(
         None => (None, None),
     };
     let eia = eia_oil_gas(
-        &read_seds(&cache.join(SEDS), year)?,
+        &read_seds(&cache.open(SEDS)?, year)?,
         geo,
-        &us_states(&cache.join(ADMIN1))?,
+        &us_states(&cache.open(ADMIN1)?)?,
         owner,
         population,
         oil.as_deref(),

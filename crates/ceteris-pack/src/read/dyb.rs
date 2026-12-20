@@ -234,7 +234,7 @@ pub fn read_table50(path: &Path, years: std::ops::RangeInclusive<i64>) -> Result
 
 /// The cached table, checked against its pin in `entries` (`fetch.toml`): an error that says how
 /// to get the file when it is absent, and one that gives both digests when it is another file.
-pub fn verified(entries: &[fetch::Entry], cache: &Path) -> Result<PathBuf, String> {
+pub fn verified(entries: &[fetch::Entry], cache: &crate::cache::Cache) -> Result<PathBuf, String> {
     let entry = entries
         .iter()
         .find(|e| e.name == TABLE50)
@@ -242,7 +242,7 @@ pub fn verified(entries: &[fetch::Entry], cache: &Path) -> Result<PathBuf, Strin
     let (Some(sha256), Some(bytes)) = (&entry.sha256, entry.bytes) else {
         return Err(format!("{TABLE50}: the fetch.toml entry has no pin"));
     };
-    let path = cache.join(TABLE50);
+    let path = cache.open(TABLE50)?;
     if !path.exists() {
         return Err(format!(
             "{}: the headship table (econ_headship) needs UN Demographic Yearbook table 50 and \

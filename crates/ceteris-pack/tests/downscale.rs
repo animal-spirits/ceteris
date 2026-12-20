@@ -698,8 +698,10 @@ fn real() -> Option<&'static Real> {
         let countries = pack_table("countries.arrow")?;
         let admin0 = cached(ADMIN0)?;
         let cache = admin0.parent()?.to_owned();
+        let opener =
+            ceteris_pack::cache::Cache::workspace(&ceteris_pack::sources::workspace_root()).ok()?;
         let (iso, _) = read_codes(&admin0).unwrap();
-        let obs = load_observed(&cache, &admin0, ORIGIN).unwrap();
+        let obs = load_observed(&opener, &admin0, ORIGIN).unwrap();
         let codes = strings(&countries, "code");
         let pairs: Vec<(String, String)> = codes
             .iter()
@@ -729,7 +731,7 @@ fn real() -> Option<&'static Real> {
         let world = impute_pack(
             &pairs,
             &aggregate(&cache.join(NAMES[0]), ORIGIN).unwrap(),
-            &load_wdi(&cache, ORIGIN).unwrap(),
+            &load_wdi(&opener, ORIGIN).unwrap(),
             &obs,
             &iso,
             &worldpop,
@@ -742,7 +744,7 @@ fn real() -> Option<&'static Real> {
             .all(|p| p.exists())
             .then(|| (gem[0].clone(), gem[1].clone()));
         let (proxies, matched) = load_proxies(
-            &cache,
+            &opener,
             &geo,
             &mut owner,
             &population,

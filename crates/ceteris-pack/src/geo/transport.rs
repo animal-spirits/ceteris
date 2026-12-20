@@ -701,7 +701,7 @@ mod graph {
     pub fn build(
         provinces: &[Province],
         tri_m: &[f64],
-        cache: &Path,
+        cache: &crate::cache::Cache,
         sea_res: Resolution,
         zone_res: Resolution,
         centres: &Centres,
@@ -729,7 +729,7 @@ mod graph {
         let span = |a: usize, b: usize| haversine_km(plon[a], plat[a], plon[b], plat[b]);
 
         // Land borders: road everywhere, rail where a line crosses the border.
-        let rail = geos_shapes(&cache.join("ne_10m_railroads.zip"))?;
+        let rail = geos_shapes(&cache.open("ne_10m_railroads.zip")?)?;
         let pairs = adjacency(&geoms, &index, &rail, &Index::new(&rail)?)?;
         let mut rail_node: BTreeMap<usize, usize> = BTreeMap::new();
         for &(a, b, crossed) in &pairs {
@@ -754,7 +754,7 @@ mod graph {
         stats.rail_borders = pairs.iter().filter(|p| p.2).count();
 
         // Sea grid, chokepoint links, and components.
-        let land_geoms = geos_shapes(&cache.join("ne_10m_land.zip"))?;
+        let land_geoms = geos_shapes(&cache.open("ne_10m_land.zip")?)?;
         let land = union_all(
             land_geoms
                 .iter()
@@ -803,7 +803,7 @@ mod graph {
 
         // Ports: listed (Natural Earth) and minor ones for coastal provinces without a listed
         // port.
-        let ports_zip = cache.join("ne_10m_ports.zip");
+        let ports_zip = cache.open("ne_10m_ports.zip")?;
         let names: Vec<Option<String>> = Dbf::from_zip(&ports_zip)?
             .select(["name"])?
             .into_iter()
@@ -956,7 +956,7 @@ mod graph {
 
         // Airports: large airports with scheduled service, linked to near neighbours and
         // across continents.
-        let path = cache.join("airports.csv");
+        let path = cache.open("airports.csv")?;
         let origin = path.display().to_string();
         let mut csv = open_csv(&path)?;
         let [kind, service, ident, lon, lat, continent] = [

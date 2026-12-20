@@ -236,6 +236,7 @@ mod full {
         Sampled, cell_columns, colour_countries, country_names, origin_year, resolution, round_int,
         sample, sample_counties, terrain_class,
     };
+    use crate::cache::Cache;
     use crate::econ::build::BuildReport;
     use crate::geo::counties::Clipped;
     use crate::geo::overlay::{to_geo, to_multipolygon};
@@ -361,7 +362,7 @@ mod full {
 
     fn world(
         root: &Path,
-        cache: &Path,
+        cache: &crate::cache::Cache,
         config: &toml::Table,
         centres: &Centres,
     ) -> Result<World, String> {
@@ -374,8 +375,8 @@ mod full {
             .collect();
 
         let year = origin_year(config)?;
-        let units = counties::load(root)?;
-        let provs = provinces::build(&cache.join(ADMIN1), &cache.join(ADMIN0), year)?;
+        let units = counties::load(root, cache)?;
+        let provs = provinces::build(&cache.open(ADMIN1)?, &cache.open(ADMIN0)?, year)?;
         let n = provs.len();
         // Counties: each in the province it overlaps most, clipped to it (ADR 0009).
         let clipped = counties::clip(&units, &provs)?;
@@ -386,7 +387,7 @@ mod full {
             .collect::<Result<Vec<_>, _>>()?;
         let canchor: Vec<(f64, f64)> = cty.iter().map(|c| (c.lon, c.lat)).collect();
         let cty_area: Vec<f64> = cgeoms.iter().map(sphere::area_km2).collect();
-        let z = Elevation::open(&cache.join(ETOPO))?;
+        let z = Elevation::open(&cache.open(ETOPO)?)?;
         let cs = sample_counties(&cgeoms, &canchor, resolution(config, "county_res")?, &z)?;
         let pgeoms: Vec<MultiPolygon> = provs.iter().map(|p| provinces::parts(&p.geom)).collect();
         let panchor: Vec<(f64, f64)> = provs.iter().map(|p| (p.lon, p.lat)).collect();
@@ -398,7 +399,7 @@ mod full {
             SAMPLE_DEPTH,
         )?;
         drop(z);
-        let res = resources::counts(&cache.join(resources::MRDS), &pgeoms)?;
+        let res = resources::counts(&cache.open(resources::MRDS)?, &pgeoms)?;
         let t = transport::build(
             &provs,
             &ps.means.tri_m,
@@ -439,7 +440,7 @@ mod full {
             }
         }
         let colour = colour_countries(&codes, &borders)?;
-        let names = country_names(&cache.join(ADMIN0), &provinces::borders(year)?.names)?;
+        let names = country_names(&cache.open(ADMIN0)?, &provinces::borders(year)?.names)?;
         let name_or_code = |c: &str| name_of(&names, c).map(str::to_owned);
         let mut sovereign: BTreeMap<&str, &str> = BTreeMap::new();
         for p in &provs {
@@ -746,6 +747,7 @@ mod full {
             fetch::fetch(e, &cache).map_err(|e| e.to_string())?;
         }
         fetch::verify_cached(&entries, &cache)?;
+        let cache = Cache::new(cache, &entries);
         // a missing or different headship file stops the build before it writes anything
         crate::read::dyb::verified(&entries, &cache)?;
         // pack.toml is read once: the build and the manifest it publishes use the same text, and
@@ -769,6 +771,7 @@ mod full {
         // existing pack as it was (ADR 0811)
         econ::monetary::parse(&dated_config(&root, econ::monetary::RULES, year)?)?;
         let w = world(&root, &cache, &config, &Centres::H3o)?;
+        let world_sources = cache.sources_opened();
 
         std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
         let web = out.join("web");
@@ -805,16 +808,10 @@ mod full {
             .extend(report.tables.iter().map(|(name, d)| (name.clone(), hex(d))));
 
         let stats = stats(&w, &written, &report)?;
-        let lineage = lineage(pack.tables.keys(), &econ_sources(&entries))?;
-        let text = manifest(
-            &config_text,
-            &entries,
-            &pack.tables,
-            &lineage,
-            stats.clone(),
-        )?
-        .pretty()
-            + "\n";
+        let opened = cache.opened();
+        let lineage = lineage(pack.tables.keys(), &world_sources, &econ_sources(&opened))?;
+        let text =
+            manifest(&config_text, &opened, &pack.tables, &lineage, stats.clone())?.pretty() + "\n";
         let path = out.join("manifest.json");
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Built {

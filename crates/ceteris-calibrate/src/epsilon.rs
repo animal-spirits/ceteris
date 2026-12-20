@@ -1982,7 +1982,7 @@ fn row_data(
     codes: &[String],
     iso3: &[String],
     iso: &IsoCodes,
-    cache: &Path,
+    cache: &ceteris_pack::cache::Cache,
     cepii: &BTreeMap<(String, String), (f64, f64)>,
     members: &[String],
     gdp: &[f64],
@@ -2066,19 +2066,20 @@ pub struct PackData {
 /// the graph gives the provinces' places, people and countries and the goods' tariff groups, so a
 /// fit on least-iceberg legs takes them from the inputs it fits (`calibrate --iceberg-paths`,
 /// ADR 0839).
-pub fn pack_data(pack: &Path, cache: &Path) -> Result<PackData, String> {
+pub fn pack_data(pack: &Path, cache: &ceteris_pack::cache::Cache) -> Result<PackData, String> {
     let year = ceteris_pack::manifest::year(pack)?;
     let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;
     let n = codes.len();
-    let (iso, _) = read_codes(&cache.join(ADMIN0))?;
+    let (iso, _) = read_codes(&cache.open(ADMIN0)?)?;
     let iso3: Vec<String> = codes
         .iter()
         .map(|c| iso.get(c).cloned().unwrap_or_else(|| c.clone()))
         .collect();
-    let cepii: BTreeMap<(String, String), (f64, f64)> = read_distances(&cache.join(GRAVITY), year)?
-        .into_iter()
-        .map(|r| ((r.iso3_o, r.iso3_d), (r.distw, r.contig)))
-        .collect();
+    let cepii: BTreeMap<(String, String), (f64, f64)> =
+        read_distances(&cache.open(GRAVITY)?, year)?
+            .into_iter()
+            .map(|r| ((r.iso3_o, r.iso3_d), (r.distw, r.contig)))
+            .collect();
     // A small pack's last country is the rest of world, with the countries it absorbed in
     // `row_members` (RFC 0357); a pack without that table is read as before.
     let members = read_members(pack)?;

@@ -6,6 +6,7 @@
 
 mod common;
 
+use ceteris_pack::cache::Cache;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -108,7 +109,7 @@ fn full() -> Option<&'static Full> {
     DATA.get_or_init(|| {
         let (pack, cache) = inputs()?;
         let out = TempDir::new().unwrap();
-        let report = build(&pack, out.path(), &cache).unwrap();
+        let report = build(&pack, out.path(), &Cache::fixture(&cache)).unwrap();
         Some(Full {
             pack,
             cache,
@@ -193,7 +194,7 @@ fn econ_goods_records_both_class_means() {
 fn econ_build_is_reproducible() {
     let Some(f) = full() else { return };
     let again = TempDir::new().unwrap();
-    let second = build(&f.pack, again.path(), &f.cache).unwrap();
+    let second = build(&f.pack, again.path(), &Cache::fixture(&f.cache)).unwrap();
     assert_eq!(second.tables, f.report.tables);
 }
 
@@ -214,7 +215,7 @@ fn missing_optional_source_falls_back() {
     for (missing, gone) in cases {
         let cache = cache_without(&f.cache, missing);
         let out = TempDir::new().unwrap();
-        let report = build(&f.pack, out.path(), cache.path()).unwrap();
+        let report = build(&f.pack, out.path(), &Cache::fixture(cache.path())).unwrap();
         assert!(
             !cache.path().join(missing).exists(),
             "{missing} was fetched"
@@ -241,7 +242,7 @@ fn missing_manual_icio_stops_the_build() {
     let Some(f) = full() else { return };
     let cache = cache_without(&f.cache, ICIO);
     let out = TempDir::new().unwrap();
-    let err = build(&f.pack, out.path(), cache.path()).unwrap_err();
+    let err = build(&f.pack, out.path(), &Cache::fixture(cache.path())).unwrap_err();
     assert!(err.contains(ICIO), "{err}");
     assert!(!cache.path().join(ICIO).exists());
 }

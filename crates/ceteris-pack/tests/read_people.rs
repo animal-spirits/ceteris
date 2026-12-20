@@ -370,7 +370,9 @@ fn wic_and_barro_lee_agree_on_education() {
         return;
     }
     let admin0 = cached("ne_10m_admin_0_countries.zip").unwrap();
-    let obs = load_observed(admin0.parent().unwrap(), &admin0, ORIGIN).unwrap();
+    let cache =
+        ceteris_pack::cache::Cache::workspace(&ceteris_pack::sources::workspace_root()).unwrap();
+    let obs = load_observed(&cache, &admin0, ORIGIN).unwrap();
     let both: Vec<&String> = obs
         .edu_wic
         .keys()

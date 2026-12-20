@@ -145,7 +145,11 @@ fn the_geo_build_gives_the_provinces_counties_and_cells_of_the_pack() {
         .unwrap();
     let res = Resolution::try_from(u8::try_from(config["land_res"].as_integer().unwrap()).unwrap())
         .unwrap();
-    let units = counties::load(&root).unwrap();
+    let units = counties::load(
+        &root,
+        &ceteris_pack::cache::Cache::workspace(&root).unwrap(),
+    )
+    .unwrap();
     let provs = provinces::build(&admin1, &admin0, 2000).unwrap();
     let ids: Vec<&str> = provs.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, strings(&pack, "id"));

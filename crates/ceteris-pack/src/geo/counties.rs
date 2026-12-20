@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::cache::Cache;
 use crate::fetch::{self, Entry, digest};
 use crate::read::natural_earth::Dbf;
 use crate::sources::{CONFIG_DIR, read_table};
@@ -104,15 +105,14 @@ pub fn entries(root: &Path) -> Result<Vec<LockEntry>, String> {
         .collect()
 }
 
-/// The lock's files in the cache, each reached without a link: a cache folder or file that is a
-/// link (the `geoboundaries` folder, say) is refused as fetching refuses it, not followed.
-pub fn cached(root: &Path) -> Result<Vec<(LockEntry, PathBuf)>, String> {
-    let cache = root.join(fetch::CACHE_DIR);
+/// The lock's files in `cache`, each opened through it and so reached without a link: a cache
+/// folder or file that is a link (the `geoboundaries` folder, say) is refused as fetching
+/// refuses it, not followed.
+pub fn cached(root: &Path, cache: &Cache) -> Result<Vec<(LockEntry, PathBuf)>, String> {
     entries(root)?
         .into_iter()
         .map(|e| {
-            let (path, _) =
-                fetch::checked_file(&cache, &e.name).map_err(|err| format!("{}: {err}", e.name))?;
+            let path = cache.open(&e.name)?;
             Ok((e, path))
         })
         .collect()
@@ -258,7 +258,7 @@ pub fn record(root: &Path) -> Result<(), String> {
         meta.insert(level, by_iso);
     }
     let cache = root.join(fetch::CACHE_DIR);
-    let admin1 = cache.join(crate::read::natural_earth::ADMIN1);
+    let admin1 = Cache::workspace(root)?.open(crate::read::natural_earth::ADMIN1)?;
     let text = lock_text(&meta, &regions_per_country(&admin1)?, |e| {
         fetch::fetch(e, &cache).map_err(|e| e.to_string())
     })?;
@@ -275,7 +275,7 @@ mod clip {
     use geos::{Geom, Geometry as Geos};
     use rstar::{AABB, RTree, RTreeObject};
 
-    use super::cached;
+    use super::{Cache, cached};
     use crate::geo::overlay::{
         area, from_geo, intersection, is_empty, make_valid, polygonal, to_multipolygon,
     };
@@ -294,9 +294,9 @@ mod clip {
 
     /// Every county of the lock's cached files, repaired, its lines and points dropped; empty
     /// ones left out.
-    pub fn load(root: &std::path::Path) -> Result<Vec<County>, String> {
+    pub fn load(root: &std::path::Path, cache: &Cache) -> Result<Vec<County>, String> {
         let mut out = Vec::new();
-        for (e, path) in cached(root)? {
+        for (e, path) in cached(root, cache)? {
             for (name, g) in geojson::features(&path, "shapeName")? {
                 let Some(g) = g else {
                     continue;
@@ -587,21 +587,34 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         std::fs::write(outside.path().join("AAA-ADM2.geojson"), "{}").unwrap();
         std::fs::create_dir_all(&cache).unwrap();
+        let opener = Cache::new(
+            &cache,
+            &[fetch::Entry {
+                source: "geoboundaries".into(),
+                name: "geoboundaries/AAA-ADM2.geojson".into(),
+                sha256: None,
+                bytes: None,
+                url: String::new(),
+                mirror: None,
+                optional: false,
+                manual: false,
+            }],
+        );
         // the folder is a link
         symlink(outside.path(), cache.join("geoboundaries")).unwrap();
-        let err = cached(root.path()).unwrap_err();
+        let err = cached(root.path(), &opener).unwrap_err();
         assert!(err.contains("without links"), "{err}");
         // a real folder whose file is a link
         std::fs::remove_file(cache.join("geoboundaries")).unwrap();
         std::fs::create_dir(cache.join("geoboundaries")).unwrap();
         let file = cache.join("geoboundaries/AAA-ADM2.geojson");
         symlink(outside.path().join("AAA-ADM2.geojson"), &file).unwrap();
-        let err = cached(root.path()).unwrap_err();
+        let err = cached(root.path(), &opener).unwrap_err();
         assert!(err.contains("without links"), "{err}");
         // a real file in a real folder is read where it is
         std::fs::remove_file(&file).unwrap();
         std::fs::write(&file, "{}").unwrap();
-        let found = cached(root.path()).unwrap();
+        let found = cached(root.path(), &opener).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1, file);
     }

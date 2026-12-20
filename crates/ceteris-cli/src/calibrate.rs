@@ -1,6 +1,7 @@
 //! `ceteris calibrate`, `gravity`, `scorecard` and `air-share`: calibration, its stability check and the fits it runs.
 
 use super::*;
+use ceteris_pack::cache::Cache;
 
 /// `calibrate stability [--storage] [FIXTURE_DIR]`.
 pub(crate) fn stability(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
@@ -110,7 +111,7 @@ pub(crate) fn gravity(mut args: impl Iterator<Item = String>) -> Result<ExitCode
         }
     }
     let out = out.unwrap_or_else(|| root.join(sources::CONFIG_DIR).join("gravity_2000.toml"));
-    let est = gravity::estimate(&pack, &root.join(fetch::CACHE_DIR))?;
+    let est = gravity::estimate(&pack, &Cache::workspace(&root)?)?;
     println!("{}", gravity::report(&est));
     println!("{}", est.notes.json().pretty());
     let fired = gravity::stop_rules(&est);
@@ -198,7 +199,7 @@ pub(crate) fn air_share(mut args: impl Iterator<Item = String>) -> Result<ExitCo
             other => return Err(format!("unknown argument '{other}'")),
         }
     }
-    let cache = root.join(fetch::CACHE_DIR);
+    let cache = Cache::workspace(&root)?;
     let codes = pack_countries(&pack)?;
     let (us, us_notes) = us_imports(&data, US_2000, HS_1996, &cache, &codes)?;
     println!("us 2000 {us_notes:?}");
@@ -406,7 +407,7 @@ pub(crate) fn calibrate(args: impl Iterator<Item = String>) -> Result<ExitCode, 
                     } = file_fit.insert(fit).clone();
                     let data = ceteris_calibrate::epsilon::pack_data(
                         pack,
-                        &sources::workspace_root().join(fetch::CACHE_DIR),
+                        &Cache::workspace(&sources::workspace_root())?,
                     )?;
                     println!(
                         "distance cost: epsilon {epsilon} read from {}",
@@ -564,7 +565,7 @@ pub(crate) fn run_epsilon_fit(
     let theta_class = &inp.theta_class[..n_traded];
     let groups = border::friction_groups(theta_class);
     let (nu_target, icio) = border::target_shares(pack, &groups)?;
-    let data = pack_data(pack, &sources::workspace_root().join(fetch::CACHE_DIR))?;
+    let data = pack_data(pack, &Cache::workspace(&sources::workspace_root())?)?;
     let t = Targets {
         theta_fit: true,
         nu_target: &nu_target,
