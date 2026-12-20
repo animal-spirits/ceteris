@@ -748,8 +748,10 @@ mod full {
         }
         fetch::verify_cached(&entries, &cache)?;
         let cache = Cache::new(cache, &entries);
-        // a missing or different headship file stops the build before it writes anything
-        crate::read::dyb::verified(&entries, &cache)?;
+        // a missing or different headship file stops the build before it writes anything; the
+        // check opens it apart from the build's record, so the world's lineage leaves it out and
+        // the econ stage records it when it reads it
+        crate::read::dyb::verified(&entries, &Cache::new(cache.dir(), &entries))?;
         // pack.toml is read once: the build and the manifest it publishes use the same text, and
         // a bad year stops the build before it writes anything
         let config_path = root.join(CONFIG_DIR).join("pack.toml");
@@ -810,8 +812,23 @@ mod full {
         let stats = stats(&w, &written, &report)?;
         let opened = cache.opened();
         let lineage = lineage(pack.tables.keys(), &world_sources, &econ_sources(&opened))?;
-        let text =
-            manifest(&config_text, &opened, &pack.tables, &lineage, stats.clone())?.pretty() + "\n";
+        let extra = crate::manifest::Extra {
+            tools: crate::manifest::tools(
+                Some(&web::tiles::version()?),
+                crate::manifest::linked_geos().as_deref(),
+            ),
+            imputation: crate::manifest::imputation(out, pack.tables.keys())?,
+        };
+        let text = manifest(
+            &config_text,
+            &opened,
+            &pack.tables,
+            &lineage,
+            extra,
+            stats.clone(),
+        )?
+        .pretty()
+            + "\n";
         let path = out.join("manifest.json");
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Built {

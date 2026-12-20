@@ -74,6 +74,28 @@ pub fn write(path: &Path, layers: &[Layer]) -> Result<BTreeMap<String, String>, 
     Ok(digests)
 }
 
+/// The first line `tippecanoe --version` prints (on stderr, by its custom), for the manifest's
+/// `tools` (ADR 0861).
+pub fn version() -> Result<String, String> {
+    let out = Command::new("tippecanoe")
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("tippecanoe: {e}"))?;
+    let text = [&out.stdout, &out.stderr]
+        .into_iter()
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .find_map(|t| {
+            t.lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .map(str::to_owned)
+        });
+    match text {
+        Some(line) if out.status.success() => Ok(line),
+        _ => Err(format!("tippecanoe --version: {}", out.status)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -66,6 +66,46 @@ pub fn arrays<A: Array + Clone + 'static>(path: &Path, name: &str) -> Result<Vec
     Ok(out)
 }
 
+/// Whether `column` is an imputation flag by its name (ADR 0862): `imputed`, or a name ending in
+/// `_imputed` or `_estimated`.
+pub fn is_flag(column: &str) -> bool {
+    column == "imputed" || column.ends_with("_imputed") || column.ends_with("_estimated")
+}
+
+/// The rows of the table at `path` and, for each boolean imputation flag column ([`is_flag`]) in
+/// schema order, the rows it marks true.
+pub fn flag_counts(path: &Path) -> Result<(u64, Vec<(String, u64)>), String> {
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let reader =
+        FileReader::try_new(File::open(path).map_err(|e| fail(&e))?, None).map_err(|e| fail(&e))?;
+    let schema = reader.schema();
+    let flags: Vec<usize> = (schema.fields().iter().enumerate())
+        .filter(|(_, f)| is_flag(f.name()) && *f.data_type() == arrow_schema::DataType::Boolean)
+        .map(|(i, _)| i)
+        .collect();
+    let mut counts = vec![0_u64; flags.len()];
+    let mut rows = 0_u64;
+    for batch in reader {
+        let batch = batch.map_err(|e| fail(&e))?;
+        rows += batch.num_rows() as u64;
+        for (count, &i) in counts.iter_mut().zip(&flags) {
+            let column = batch.column(i);
+            let a = (column.as_any())
+                .downcast_ref::<arrow_array::BooleanArray>()
+                .ok_or_else(|| fail(&"a flag column is not boolean"))?;
+            *count += a.true_count() as u64;
+        }
+    }
+    Ok((
+        rows,
+        flags
+            .iter()
+            .map(|&i| schema.field(i).name().clone())
+            .zip(counts)
+            .collect(),
+    ))
+}
+
 /// One primitive column of a table, every batch in order.
 pub fn values<T: ArrowPrimitiveType>(path: &Path, name: &str) -> Result<Vec<T::Native>, String> {
     Ok(arrays::<PrimitiveArray<T>>(path, name)?

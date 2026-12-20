@@ -1395,8 +1395,9 @@ fn monetary(input: &Table, currencies: &Table, year: i64) -> Result<Table, Strin
 }
 
 /// `manifest.json`: the sources of the input pack less the excluded ones (ADR 0374), the
-/// subset's own configuration, the table digests, and, when the input pack records it, each
-/// table's lineage less the excluded sources (ADR 0213).
+/// subset's own configuration, the table digests, and, when the input pack records them, each
+/// table's lineage less the excluded sources (ADR 0213) and the tools that built it (ADR 0861);
+/// the imputation counts are the subset's own tables' (ADR 0862).
 fn write_manifest(
     pack: &Path,
     config: &Config,
@@ -1455,6 +1456,11 @@ fn write_manifest(
             .collect();
         out_manifest["lineage"] = serde_json::json!(pruned);
     }
+    if !m["tools"].is_null() {
+        out_manifest["tools"] = m["tools"].clone();
+    }
+    let imputation = crate::manifest::imputation(out, digests.keys())?.text();
+    out_manifest["imputation"] = serde_json::from_str(&imputation).map_err(|e| e.to_string())?;
     let body = serde_json::to_string_pretty(&out_manifest).map_err(|e| e.to_string())? + "\n";
     std::fs::write(out.join("manifest.json"), body).map_err(|e| e.to_string())
 }
