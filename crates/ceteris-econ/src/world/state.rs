@@ -57,10 +57,7 @@ fn wage_grid_next(d: &Decoder) -> bool {
 
 impl State for EconWorld {
     fn begin_tick(&mut self) {
-        self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
-        self.ledger.begin_tick();
-        self.clear_income();
-        self.scratch.flows.advance();
+        self.open_tick();
     }
 
     /// Invariants that hold on any world, in order: ledger (money, goods sign, goods
