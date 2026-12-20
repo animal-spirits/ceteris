@@ -8,8 +8,8 @@
 //! 0679); pi* from the target in force, 2% without one (ADR 0680). The curated slopes and targets
 //! are `config/policy_rules_Y.toml` for the origin Y (ADR 0811). A currency the rates do not cover floats.
 
+use crate::cache::Cache;
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array};
@@ -505,7 +505,7 @@ pub fn columns(
 /// regimes: each currency the countries hold on 1 January of the origin `year`, in order of its
 /// first country.
 pub fn build(
-    cache: &Path,
+    cache: &Cache,
     codes: &[String],
     map: &BTreeMap<String, Vec<Period>>,
     year: i64,
@@ -526,18 +526,18 @@ pub fn build(
             .or_default()
             .push(code.clone());
     }
-    let wdi = cache.join(WDI_GDP);
+    let wdi = cache.open(WDI_GDP)?;
     let (_, code_of) = read_wdi_regions(&wdi)?;
     let gdp: BTreeMap<String, f64> = read_wdi(&wdi)?
         .into_iter()
         .filter_map(|(code, by_year)| Some((code, *by_year.get(&(year - 1))?)))
         .collect();
-    let path = cache.join(GEM);
+    let path = cache.open(GEM)?;
     let per_usd = by_code(gem::read_monthly(&path, gem::EXCHANGE_RATE)?, &code_of);
     let cpi = by_code(gem::read_monthly(&path, gem::CPI)?, &code_of);
     let data = monthly(&members, &per_usd, &cpi, &gdp, year);
     let derived = regimes(&data, year)?;
-    let (hlw, vintage) = read_hlw(&cache.join(HLW), q4_before(year))?;
+    let (hlw, vintage) = read_hlw(&cache.open(HLW)?, q4_before(year))?;
     let columns = columns(
         &order,
         &derived,

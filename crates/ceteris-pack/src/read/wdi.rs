@@ -84,12 +84,15 @@ pub fn read_wdi_regions(path: &Path) -> Result<(Names, Names), String> {
 
 /// The tariff rate per group as a fraction, the year nearest `year` within five years, by source
 /// code.
-pub fn read_rates(cache: &Path, year: i64) -> Result<Vec<BTreeMap<String, f64>>, String> {
+pub fn read_rates(
+    cache: &crate::cache::Cache,
+    year: i64,
+) -> Result<Vec<BTreeMap<String, f64>>, String> {
     TARIFF_SERIES
         .iter()
         .map(|s| {
             Ok(plausible_rates(
-                &read_wdi(&cache.join(format!("wdi_{s}.zip")))?,
+                &read_wdi(&cache.open(format!("wdi_{s}.zip"))?)?,
                 year,
             ))
         })

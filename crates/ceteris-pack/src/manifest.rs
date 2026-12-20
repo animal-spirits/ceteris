@@ -71,30 +71,21 @@ fn value_json(value: &toml::Value, order: &DeValue) -> Result<Json, String> {
     })
 }
 
-/// The sources the P1 world reads (`build::full::world`): its provinces, counties, terrain,
-/// mineral sites, transport graph and disputed areas.
-pub const WORLD_SOURCES: [&str; 6] = [
-    "etopo-2022",
-    "geoboundaries",
-    "natural-earth",
-    "natural-earth-admin1",
-    "ourairports",
-    "usgs-mrds",
-];
-
-/// Each written file's lineage (ADR 0213), by build stage: the econ tables, built on the world,
-/// derive from every source in `sources`; every other file from the world's sources. An upper
-/// bound on each table's sources, never a lower one.
+/// Each written file's lineage (ADRs 0213, 0860), by build stage over the files the build opened:
+/// the econ tables, built on the world, derive from every source in `sources`; every other file
+/// from `world`, the sources the world stage opened. An upper bound on each table's sources,
+/// never a lower one.
 pub fn lineage<'a>(
     tables: impl IntoIterator<Item = &'a String>,
+    world: &BTreeSet<String>,
     sources: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<String>>, String> {
-    let world: Vec<String> = WORLD_SOURCES.iter().map(|&s| s.to_owned()).collect();
     if let Some(missing) = world.iter().find(|s| !sources.contains(*s)) {
         return Err(format!(
-            "the world reads {missing}, which the pack does not fetch"
+            "the world reads {missing}, which the pack does not record"
         ));
     }
+    let world: Vec<String> = world.iter().cloned().collect();
     let all: Vec<String> = sources.iter().cloned().collect();
     Ok(tables
         .into_iter()
@@ -106,8 +97,8 @@ pub fn lineage<'a>(
 }
 
 /// `manifest.json` (before `json.dumps(indent=2)`): the pack format,
-/// year and configuration of `pack.toml` (its text), each fetched file's source, name and
-/// SHA-256, each written file's SHA-256 by path, each written file's lineage, and the build
+/// year and configuration of `pack.toml` (its text), each opened file's source, name and
+/// SHA-256 by name (ADR 0859), each written file's SHA-256 by path, each written file's lineage, and the build
 /// stats.
 pub fn manifest(
     config: &str,
@@ -158,23 +149,26 @@ pub fn year(pack: &Path) -> Result<i64, String> {
     year_of(&m).ok_or_else(|| format!("{}: no year", path.display()))
 }
 
-/// The sources the econ tables derive from: every fetched file's and the currency table's.
-pub fn econ_sources(entries: &[Entry]) -> BTreeSet<String> {
-    let mut used: BTreeSet<String> = entries.iter().map(|e| e.source.clone()).collect();
+/// The sources the econ tables derive from: every opened file's and the currency table's.
+pub fn econ_sources(opened: &[Entry]) -> BTreeSet<String> {
+    let mut used: BTreeSet<String> = opened.iter().map(|e| e.source.clone()).collect();
     used.insert(crate::econ::currencies::SOURCE.to_owned());
     used
 }
 
 /// The manifest of a pack whose econ tables are about to be rebuilt in place (`pack build
 /// --econ-only`), read and checked before the build touches a table: its format is this build's,
-/// and its world sources (`WORLD_SOURCES`) are recorded with the same files and digests as
-/// `entries`, since the world tables it keeps were read from them. Its configuration has a year,
-/// every source record names its source, file and digest, and no staged manifest is left over.
+/// and each recorded file of its world sources (the lineage of its other tables) is pinned in
+/// `entries` with the same digest, since the world tables it keeps were read from those files.
+/// Its configuration has a year, every source record names its source, file and digest, and no
+/// staged manifest is left over.
 pub struct EconRefresh {
     path: std::path::PathBuf,
     config: Json,
     tables: BTreeMap<String, String>,
     stats: Vec<(String, Json)>,
+    world: BTreeSet<String>,
+    kept: Vec<Entry>,
 }
 
 impl EconRefresh {
@@ -221,7 +215,25 @@ impl EconRefresh {
             }),
             _ => None,
         };
-        let world = |source: &str| WORLD_SOURCES.contains(&source);
+        let Some(Json::Fields(lineage)) = field("lineage") else {
+            return Err(fail("no lineage"));
+        };
+        let mut world_sources = BTreeSet::new();
+        for (table, sources) in lineage {
+            if crate::econ::build::TABLES.contains(&table.as_str()) {
+                continue;
+            }
+            let Json::List(sources) = sources else {
+                return Err(fail(&format!("lineage of {table}: not a list")));
+            };
+            for s in sources {
+                let Json::Str(s) = s else {
+                    return Err(fail(&format!("lineage of {table}: not a source name")));
+                };
+                world_sources.insert(s.clone());
+            }
+        }
+        let world = |source: &str| world_sources.contains(source);
         let recorded = recorded
             .iter()
             .enumerate()
@@ -234,22 +246,14 @@ impl EconRefresh {
             .collect::<Result<Vec<_>, String>>()?;
         let before: BTreeSet<(String, String, String)> =
             recorded.into_iter().filter(|(s, _, _)| world(s)).collect();
-        let now: BTreeSet<(String, String, String)> = entries
-            .iter()
-            .filter(|e| world(&e.source))
-            .map(|e| {
-                let sha = e
-                    .sha256
-                    .clone()
-                    .ok_or_else(|| format!("{}: no sha256", e.name))?;
-                Ok((e.source.clone(), e.name.clone(), sha))
-            })
-            .collect::<Result<_, String>>()?;
         let changed: Vec<&str> = before
-            .symmetric_difference(&now)
+            .iter()
+            .filter(|(source, name, sha)| {
+                !entries.iter().any(|e| {
+                    &e.source == source && &e.name == name && e.sha256.as_ref() == Some(sha)
+                })
+            })
             .map(|(_, name, _)| name.as_str())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
             .collect();
         if !changed.is_empty() {
             return Err(fail(&format!(
@@ -265,27 +269,44 @@ impl EconRefresh {
                 part.display()
             ));
         }
+        let kept = entries
+            .iter()
+            .filter(|e| before.iter().any(|(_, name, _)| name == &e.name))
+            .cloned()
+            .collect();
         Ok(Self {
             path,
             config,
             tables,
             stats: stats.clone(),
+            world: world_sources,
+            kept,
         })
     }
 
-    /// Writes the manifest with the rebuilt econ tables' digests (`econ`, by path), the fetched
-    /// files (`entries`), the lineage and the econ stats; the configuration, the other tables and
-    /// the other stats stay as the full build wrote them. The new text goes to a fresh
-    /// `manifest.json.part` first, never through a file already there.
+    /// Writes the manifest with the rebuilt econ tables' digests (`econ`, by path), the files the
+    /// world tables were read from and the files the econ build opened (`opened`), the lineage
+    /// and the econ stats; the configuration, the other tables and the other stats stay as the
+    /// full build wrote them. The new text goes to a fresh `manifest.json.part` first, never
+    /// through a file already there.
     pub fn write(
         self,
-        entries: &[Entry],
+        opened: &[Entry],
         econ: &BTreeMap<String, String>,
         econ_stats: Json,
     ) -> Result<(), String> {
         let mut tables = self.tables;
         tables.extend(econ.iter().map(|(t, d)| (t.clone(), d.clone())));
-        let lineage = lineage(tables.keys(), &econ_sources(entries))?;
+        let entries: Vec<Entry> = self
+            .kept
+            .iter()
+            .chain(opened)
+            .map(|e| (e.name.clone(), e.clone()))
+            .collect::<BTreeMap<_, _>>()
+            .into_values()
+            .collect();
+        let entries = &entries[..];
+        let lineage = lineage(tables.keys(), &self.world, &econ_sources(entries))?;
         let mut stats = self.stats;
         if let Some((_, v)) = stats.iter_mut().find(|(k, _)| k == "econ") {
             *v = econ_stats;
@@ -329,8 +350,10 @@ fn assemble(
         .cloned()
         .ok_or("pack.toml: no year")?;
     let format: i64 = PACK_FORMAT.parse().map_err(|_| "pack format")?;
+    let mut sources: Vec<&Entry> = sources.iter().collect();
+    sources.sort_by(|a, b| a.name.cmp(&b.name));
     let sources = sources
-        .iter()
+        .into_iter()
         .map(|e| {
             let sha256 = e
                 .sha256
@@ -481,9 +504,23 @@ mod tests {
         assert!(manifest(config, &unpinned, &tables, &lineage, stats).is_err());
     }
 
+    /// The sources a fixture world opened.
+    const WORLD: [&str; 6] = [
+        "etopo-2022",
+        "geoboundaries",
+        "natural-earth",
+        "natural-earth-admin1",
+        "ourairports",
+        "usgs-mrds",
+    ];
+
+    fn world_sources() -> BTreeSet<String> {
+        WORLD.iter().map(|&s| s.to_owned()).collect()
+    }
+
     #[test]
     fn econ_tables_derive_from_every_source_and_the_rest_from_the_world_s() {
-        let mut sources: BTreeSet<String> = WORLD_SOURCES.iter().map(|&s| s.to_owned()).collect();
+        let mut sources = world_sources();
         sources.insert("baci".to_owned());
         let tables = [
             "provinces.arrow",
@@ -491,25 +528,17 @@ mod tests {
             "econ_io.arrow",
         ]
         .map(str::to_owned);
-        let l = lineage(&tables, &sources).unwrap();
-        assert_eq!(l["provinces.arrow"], WORLD_SOURCES);
-        assert_eq!(l["web/map.pmtiles:countries"], WORLD_SOURCES);
+        let l = lineage(&tables, &world_sources(), &sources).unwrap();
+        assert_eq!(l["provinces.arrow"], WORLD);
+        assert_eq!(l["web/map.pmtiles:countries"], WORLD);
         assert!(l["econ_io.arrow"].contains(&"baci".to_owned()));
-        assert_eq!(l["econ_io.arrow"].len(), WORLD_SOURCES.len() + 1);
+        assert_eq!(l["econ_io.arrow"].len(), WORLD.len() + 1);
         sources.remove("usgs-mrds");
         assert!(
-            lineage(&tables, &sources)
+            lineage(&tables, &world_sources(), &sources)
                 .unwrap_err()
                 .contains("usgs-mrds")
         );
-    }
-
-    #[test]
-    fn the_world_s_sources_are_pack_sources() {
-        let used = crate::sources::pack_sources(&crate::sources::workspace_root()).unwrap();
-        for s in WORLD_SOURCES {
-            assert!(used.contains(s), "{s}");
-        }
     }
 
     #[test]
@@ -568,7 +597,7 @@ mod tests {
             ),
             ("after".to_owned(), Json::Int(1)),
         ]);
-        let lineage = lineage(tables.keys(), &econ_sources(entries)).unwrap();
+        let lineage = lineage(tables.keys(), &world_sources(), &econ_sources(entries)).unwrap();
         let config = "year = 2000\nzeta = 1.5\nland_res = 4\n";
         let text = manifest(config, entries, &tables, &lineage, stats)
             .unwrap()
@@ -579,7 +608,7 @@ mod tests {
     }
 
     fn world() -> Vec<Entry> {
-        WORLD_SOURCES.iter().map(|s| pinned(s)).collect()
+        WORLD.iter().map(|s| pinned(s)).collect()
     }
 
     #[test]
@@ -637,7 +666,7 @@ mod tests {
     }
 
     #[test]
-    fn an_econ_rebuild_refuses_a_pack_whose_world_sources_changed() {
+    fn an_econ_rebuild_refuses_a_pack_whose_world_files_changed() {
         let dir = tempfile::tempdir().unwrap();
         full_build(dir.path(), &world(), "aa");
         let mut entries = world();
@@ -649,12 +678,16 @@ mod tests {
         );
         assert!(err.contains(&entries[1].name), "{err}");
         let mut entries = world();
+        let gone = entries.remove(2);
+        let err = EconRefresh::read(dir.path(), &entries).err().unwrap();
+        assert!(err.contains(&gone.name), "{err}");
+        // a pinned world file the world never opened changes nothing it read
+        let mut entries = world();
         entries.push(Entry {
             name: "geoboundaries/X-ADM1.geojson".to_owned(),
             ..pinned("geoboundaries")
         });
-        let err = EconRefresh::read(dir.path(), &entries).err().unwrap();
-        assert!(err.contains("geoboundaries/X-ADM1.geojson"), "{err}");
+        assert!(EconRefresh::read(dir.path(), &entries).is_ok());
     }
 
     #[cfg(unix)]

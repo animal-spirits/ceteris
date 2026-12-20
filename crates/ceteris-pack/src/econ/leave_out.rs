@@ -258,16 +258,22 @@ pub fn terciles(rows: &[HeldOut]) -> Vec<Option<usize>> {
 /// `leave_one_out` on the sources in `cache` at the origin year of `pack` (its manifest's
 /// `config.year`) for its countries, with the pack's rules and BACI trade, as the pack build
 /// reads them.
-pub fn from_cache(pack: &Path, cache: &Path) -> Result<Vec<HeldOut>, String> {
+pub fn from_cache(pack: &Path, cache: &crate::cache::Cache) -> Result<Vec<HeldOut>, String> {
     let year = crate::manifest::config_year(pack)?;
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
-    let admin0 = cache.join(ADMIN0);
+    let admin0 = cache.open(ADMIN0)?;
     let (iso, _) = read_codes(&admin0)?;
     let obs = load_observed(cache, &admin0, year)?;
     let wdi = load_wdi(cache, year)?;
-    let hs = read_hs_cpa(&cache.join(HS_KEY))?;
-    let trade = trade_by_good(&cache.join(BACI), &goods::hs_goods(&hs), &iso, &codes, year)?;
-    let real = aggregate(&cache.join(ICIO), year)?;
+    let hs = read_hs_cpa(&cache.open(HS_KEY)?)?;
+    let trade = trade_by_good(
+        &cache.open(BACI)?,
+        &goods::hs_goods(&hs),
+        &iso,
+        &codes,
+        year,
+    )?;
+    let real = aggregate(&cache.open(ICIO)?, year)?;
     let countries: Vec<(String, String)> = codes.into_iter().zip(sovereign).collect();
     let parts_of = |c: &str| parts(c, &iso);
     let rules = Rules {

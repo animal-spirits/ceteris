@@ -464,7 +464,8 @@ pub fn verify_cached(entries: &[Entry], cache: &Path) -> Result<(), String> {
     let mut bad = Vec::new();
     for entry in entries {
         match status(entry, cache).map_err(|e| format!("{}: {e}", entry.name))? {
-            Status::Verified | Status::Missing | Status::Partial(_) => {}
+            Status::Verified => crate::cache::mark_verified(cache, entry),
+            Status::Missing | Status::Partial(_) => {}
             Status::Unpinned => bad.push(format!("{}: no pinned sha256", entry.name)),
             Status::Wrong { sha256, bytes } => bad.push(format!(
                 "{}: {sha256} ({bytes} bytes), pinned {} ({} bytes)",

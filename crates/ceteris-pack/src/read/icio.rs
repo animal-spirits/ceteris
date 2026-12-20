@@ -666,8 +666,8 @@ pub struct Wdi {
 
 /// The WDI series the imputation needs at the origin `year`, with ADB and Maddison Project income
 /// where WDI has none.
-pub fn load_wdi(cache: &Path, year: i64) -> Result<Wdi, String> {
-    let wdi = |indicator: &str| read_wdi(&cache.join(format!("wdi_{indicator}.zip")));
+pub fn load_wdi(cache: &crate::cache::Cache, year: i64) -> Result<Wdi, String> {
+    let wdi = |indicator: &str| read_wdi(&cache.open(format!("wdi_{indicator}.zip"))?);
     let series = |indicator: &str, scale: f64| -> Result<BTreeMap<String, f64>, String> {
         Ok(wdi(indicator)?
             .iter()
@@ -677,7 +677,7 @@ pub fn load_wdi(cache: &Path, year: i64) -> Result<Wdi, String> {
     let mut income = income_by_year(&wdi("NY.GDP.MKTP.CD")?, &wdi("SP.POP.TOTL")?, year);
     let mut source: BTreeMap<String, String> =
         income.keys().map(|k| (k.clone(), "wdi".into())).collect();
-    for (code, v) in read_adb_income(&cache.join(ADB_INCOME))? {
+    for (code, v) in read_adb_income(&cache.open(ADB_INCOME)?)? {
         if !income.contains_key(&code)
             && let Some(found) = nearest_income(&v, year)
         {
@@ -685,7 +685,7 @@ pub fn load_wdi(cache: &Path, year: i64) -> Result<Wdi, String> {
             source.insert(code, "adb".into());
         }
     }
-    let maddison = read_maddison(&cache.join(MADDISON))?
+    let maddison = read_maddison(&cache.open(MADDISON)?)?
         .iter()
         .filter_map(|(k, v)| Some((k.clone(), nearest_income(v, year)?)))
         .collect();

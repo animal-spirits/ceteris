@@ -456,39 +456,43 @@ fn scaled(m: BTreeMap<String, f64>, by: f64) -> BTreeMap<String, f64> {
 }
 
 /// Every people source from the fetch cache (`fetch.toml` names), at the origin `year`.
-pub fn load_observed(cache: &Path, admin0: &Path, year: i64) -> Result<Observed, String> {
+pub fn load_observed(
+    cache: &crate::cache::Cache,
+    admin0: &Path,
+    year: i64,
+) -> Result<Observed, String> {
     let (_, m49) = read_codes(admin0)?;
     let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
-    let gini_zip = cache.join("wdi_SI.POV.GINI.zip");
+    let gini_zip = cache.open("wdi_SI.POV.GINI.zip")?;
     let (region, table_names) = read_wdi_regions(&gini_zip)?;
     let mut names = iso_by_name(admin0)?;
     names.extend(table_names);
-    let mut pwt = read_pwt(&cache.join("pwt110.xlsx"), year)?;
-    let pop = read_wdi(&cache.join("wdi_SP.POP.TOTL.zip"))?;
+    let mut pwt = read_pwt(&cache.open("pwt110.xlsx")?, year)?;
+    let pop = read_wdi(&cache.open("wdi_SP.POP.TOTL.zip")?)?;
     Ok(Observed {
         participation: read_ilostat(
-            &cache.join(format!("ilostat_EAP_2WAP_SEX_AGE_RT_A_{year}.csv")),
+            &cache.open(format!("ilostat_EAP_2WAP_SEX_AGE_RT_A_{year}.csv"))?,
             "AGE_YTHADULT_Y15-64",
         )?,
         unemployment: read_ilostat(
-            &cache.join(format!("ilostat_UNE_2EAP_SEX_AGE_RT_A_{year}.csv")),
+            &cache.open(format!("ilostat_UNE_2EAP_SEX_AGE_RT_A_{year}.csv"))?,
             "AGE_YTHADULT_YGE15",
         )?,
         natural_unemployment: read_ilostat_mean(
-            &cache.join("ilostat_UNE_2EAP_SEX_AGE_RT_A_1995-2005.csv"),
+            &cache.open("ilostat_UNE_2EAP_SEX_AGE_RT_A_1995-2005.csv")?,
             "AGE_YTHADULT_YGE15",
             U_STAR_YEARS.0,
             U_STAR_YEARS.1,
         )?,
         working_age: scaled(
-            nearest(&read_wdi(&cache.join("wdi_SP.POP.1564.TO.ZS.zip"))?, year),
+            nearest(&read_wdi(&cache.open("wdi_SP.POP.1564.TO.ZS.zip")?)?, year),
             100.0,
         ),
-        edu_wic: read_wic(&cache.join(WIC), &m49_to_iso, year)?,
-        edu_barro_lee: read_barro_lee(&cache.join("BL_v3_MF1564.csv"), year)?,
+        edu_wic: read_wic(&cache.open(WIC)?, &m49_to_iso, year)?,
+        edu_barro_lee: read_barro_lee(&cache.open("BL_v3_MF1564.csv")?, year)?,
         labour_share: nearest(&pwt.labour_share, year),
         gini_wdi: scaled(nearest(&read_wdi(&gini_zip)?, year), 100.0),
-        gini_swiid: nearest(&read_swiid(&cache.join("swiid9_92.zip"), &names)?, year),
+        gini_swiid: nearest(&read_swiid(&cache.open("swiid9_92.zip")?, &names)?, year),
         gdp_per_capita: nearest(&pwt.income, year),
         price_level_pwt: std::mem::take(&mut pwt.price_level),
         price_basis_pwt: std::mem::take(&mut pwt.price_basis),
@@ -501,7 +505,7 @@ pub fn load_observed(cache: &Path, admin0: &Path, year: i64) -> Result<Observed,
             .into_iter()
             .filter_map(|(k, v)| Some((k, *v.get(&year)?)))
             .collect(),
-        population_wpp: read_wpp(&cache.join(WPP), year)?,
+        population_wpp: read_wpp(&cache.open(WPP)?, year)?,
         region,
     })
 }

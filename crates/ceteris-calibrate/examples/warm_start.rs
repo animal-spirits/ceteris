@@ -31,7 +31,10 @@ fn main() {
     let theta = &inp.theta_class[..n_traded];
     let groups = border::friction_groups(theta);
     let (target, icio) = border::target_shares(&pack, &groups).unwrap();
-    let data = pack_data(&pack, &cache).unwrap();
+    let root = ceteris_pack::sources::workspace_root();
+    let mut entries = ceteris_pack::fetch::entries(&root).unwrap();
+    entries.extend(ceteris_pack::fetch::validation_entries(&root).unwrap());
+    let data = pack_data(&pack, &ceteris_pack::cache::Cache::new(cache, &entries)).unwrap();
     let ln_d0 = class_offsets(&inp, theta, &data.ln_d);
     let scale = vec![1.0; border::N_CLASSES];
     let limits = Limits::default();

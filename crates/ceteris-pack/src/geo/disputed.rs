@@ -2,8 +2,8 @@
 //! `disputed_Y.toml` for origin year Y (ADR 0811), which gives each feature its holder and
 //! claimants at the origin or excludes it.
 
+use crate::cache::Cache;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use geo::{Geometry, MultiPolygon};
 use toml::{Table as Toml, Value};
@@ -163,9 +163,9 @@ pub struct Area {
 
 /// The areas of `table` with their Natural Earth shapes from the cache, largest first, so a
 /// smaller area drawn inside a larger one stays on top.
-pub fn areas(cache: &Path, table: Table) -> Result<Vec<Area>, String> {
+pub fn areas(cache: &Cache, table: Table) -> Result<Vec<Area>, String> {
     let read = |name: &str| {
-        let path = cache.join(name);
+        let path = cache.open(name)?;
         std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
     };
     let dbf = Dbf::parse(&read(DBF)?).map_err(|e| format!("{DBF}: {e}"))?;

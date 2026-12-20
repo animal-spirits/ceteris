@@ -205,8 +205,11 @@ fn census_iso2(text: &str) -> BTreeMap<String, String> {
 }
 
 /// Pack country by ISO alpha-2, through Natural Earth's alpha-2 to alpha-3 codes.
-fn pack_by_iso2(cache: &Path, codes: &[String]) -> Result<BTreeMap<String, usize>, String> {
-    let admin0 = cache.join(ADMIN0);
+fn pack_by_iso2(
+    cache: &ceteris_pack::cache::Cache,
+    codes: &[String],
+) -> Result<BTreeMap<String, usize>, String> {
+    let admin0 = cache.open(ADMIN0)?;
     let (iso, _) = read_codes(&admin0)?;
     let index = pack_index(codes, &iso);
     Ok(Dbf::from_zip(&admin0)?
@@ -221,8 +224,11 @@ fn pack_by_iso2(cache: &Path, codes: &[String]) -> Result<BTreeMap<String, usize
 }
 
 /// Traded or local good of each HS 6-digit line of the key's `version`.
-fn goods_of(cache: &Path, version: u8) -> Result<BTreeMap<i64, usize>, String> {
-    let key = read_hs_cpa_version(&cache.join(HS_KEY), version)?;
+fn goods_of(
+    cache: &ceteris_pack::cache::Cache,
+    version: u8,
+) -> Result<BTreeMap<i64, usize>, String> {
+    let key = read_hs_cpa_version(&cache.open(HS_KEY)?, version)?;
     Ok(hs_goods(&key)
         .into_iter()
         .filter(|(k, _)| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()))
@@ -242,7 +248,7 @@ pub fn us_imports(
     data: &Path,
     file: &str,
     hs_version: u8,
-    cache: &Path,
+    cache: &ceteris_pack::cache::Cache,
     codes: &[String],
 ) -> Result<(Vec<Obs>, Notes), String> {
     let path = data.join(file);
@@ -363,7 +369,7 @@ fn csv_rows(path: &Path, mut f: impl FnMut(&[&str])) -> Result<(), String> {
 /// USD at [`USD_PER_EUR_2000`].
 pub fn eu_hindcast(
     data: &Path,
-    cache: &Path,
+    cache: &ceteris_pack::cache::Cache,
     codes: &[String],
     shift: &[f64; N_TRADED],
 ) -> Result<(Vec<Obs>, Notes), String> {

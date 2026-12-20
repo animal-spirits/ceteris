@@ -261,6 +261,7 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
     let cache = fetch::workspace_cache(&root)?;
     let entries = fetch::entries(&root)?;
     fetch::verify_cached(&entries, &cache)?;
+    let cache = ceteris_pack::cache::Cache::new(cache, &entries);
     // the econ tables are built at the pack's origin
     let gate = sealed_gate(ceteris_pack::manifest::config_year(&pack)?, gate, date)?;
     // checked before a table is rewritten, written after
@@ -277,7 +278,7 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
             .iter()
             .map(|(name, d)| (name.clone(), ceteris_pack::table::hex(d)))
             .collect();
-        manifest.write(&entries, &econ, report.stats.json())?;
+        manifest.write(&cache.opened(), &econ, report.stats.json())?;
     }
     let tables = Json::object(
         report
@@ -360,7 +361,10 @@ pub(crate) fn impute_check(mut args: impl Iterator<Item = String>) -> Result<Exi
         Some(pack) => pack,
         None => ceteris_pack::build::default_out(&sources::workspace_root())?,
     };
-    let rows = from_cache(&pack, &sources::workspace_root().join(fetch::CACHE_DIR))?;
+    let rows = from_cache(
+        &pack,
+        &ceteris_pack::cache::Cache::workspace(&sources::workspace_root())?,
+    )?;
     let groups = terciles(&rows);
     let names = METRICS.join(",");
     println!(
