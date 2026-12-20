@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ceteris_app::comparison::{self, Request};
 use ceteris_app::effects::{Job, Pairing};
-use ceteris_calibrate::comparison::PAIR_OUTCOMES;
+use ceteris_compare::comparison::PAIR_OUTCOMES;
 use ceteris_econ::fixture::small_world;
 use ceteris_run::EditKind;
 use ceteris_run::commands::user_edit;

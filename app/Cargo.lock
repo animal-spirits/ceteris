@@ -861,7 +861,7 @@ dependencies = [
 name = "ceteris-app"
 version = "0.0.1"
 dependencies = [
- "ceteris-calibrate",
+ "ceteris-compare",
  "ceteris-core",
  "ceteris-econ",
  "ceteris-geo",
@@ -914,6 +914,21 @@ dependencies = [
  "serde_json",
  "sha2",
  "statrs",
+ "toml",
+]
+
+[[package]]
+name = "ceteris-compare"
+version = "0.0.1"
+dependencies = [
+ "ceteris-calibrate",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-geo",
+ "ceteris-reference",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
 ]
 
 [[package]]
@@ -966,6 +981,7 @@ dependencies = [
  "arrow-schema",
  "arrow-select",
  "calamine",
+ "ceteris-geo",
  "ceteris-geos-coverage",
  "csv",
  "directories",

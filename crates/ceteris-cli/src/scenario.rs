@@ -642,7 +642,7 @@ pub(crate) fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, S
     if verb == "explain" {
         // ADR 0606: horizons count from the branch's last edit beyond its baseline, or its fork
         let reference = args.iter().any(|a| a == "--reference").then(|| {
-            ceteris_calibrate::compare::edit_month(
+            ceteris_compare::compare::edit_month(
                 &baseline_log,
                 &branch_log,
                 scenario.branch(branch).ok().and_then(|b| b.fork_tick),
@@ -846,18 +846,18 @@ pub(crate) fn blame(
     Ok(ExitCode::SUCCESS)
 }
 
-/// `explain --reference` (14.7): [`ceteris_calibrate::compare::run`], printed as it reads, and
+/// `explain --reference` (14.7): [`ceteris_compare::compare::run`], printed as it reads, and
 /// the report written as `reference_comparison.arrow` (ADR 0609). The reference exports go under
 /// `out/reference/MONTH`.
 pub(crate) fn reference_comparison(
-    request: &ceteris_calibrate::compare::Request,
+    request: &ceteris_compare::compare::Request,
     (branch, baseline): (&str, &str),
     out: &Path,
 ) -> Result<(), String> {
-    use ceteris_calibrate::comparison::Row;
+    use ceteris_compare::comparison::Row;
     use ceteris_run::outputs::{Column, batch, ipc};
 
-    let rows = ceteris_calibrate::compare::run(request, out, &mut |line| println!("{line}"))?;
+    let rows = ceteris_compare::compare::run(request, out, &mut |line| println!("{line}"))?;
     // ADR 0609: the report as the workbench table, horizon by horizon
     let n = rows.len();
     let real = |f: fn(&Row) -> f64| Column::Real(rows.iter().map(f).collect());
@@ -909,7 +909,7 @@ pub(crate) fn explain(
     // a bad --reference is refused before any member runs (#1144)
     let reference = reference
         .map(|edit| {
-            ceteris_calibrate::compare::check(inputs, logs, edit, pack).map(|pair| (edit, pair))
+            ceteris_compare::compare::check(inputs, logs, edit, pack).map(|pair| (edit, pair))
         })
         .transpose()?;
     let all = |w: &ceteris_econ::world::EconWorld| -> Vec<f64> {
@@ -973,7 +973,7 @@ pub(crate) fn explain(
     notice(source, out)?;
     // after the channel shares are written, which stand without the reference
     if let Some((edit, pair)) = reference {
-        let request = ceteris_calibrate::compare::Request {
+        let request = ceteris_compare::compare::Request {
             inputs,
             base,
             priors,

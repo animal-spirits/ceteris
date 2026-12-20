@@ -393,6 +393,7 @@ dependencies = [
  "arrow-schema",
  "arrow-select",
  "ceteris-calibrate",
+ "ceteris-compare",
  "ceteris-core",
  "ceteris-econ",
  "ceteris-geo",
@@ -404,6 +405,21 @@ dependencies = [
  "mimalloc",
  "serde_json",
  "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "ceteris-compare"
+version = "0.0.1"
+dependencies = [
+ "ceteris-calibrate",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-geo",
+ "ceteris-reference",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
  "tempfile",
 ]
 

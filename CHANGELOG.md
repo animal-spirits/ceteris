@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the tariff comparison is its own crate, `ceteris-compare` (#1463)
+
+- `ceteris_calibrate::compare` and `ceteris_calibrate::comparison` move to `ceteris_compare::compare` and `ceteris_compare::comparison`, with `p3_reference_ci` (`cargo test -p ceteris-compare --test p3_reference_ci`). The app depends on `ceteris-compare` and no longer names `ceteris-calibrate`. Three logarithms in the comparison now use the pure-Rust `libm` (ADR 0097), as the rest of that module did; readings can move in the last bits.
+
 ### Added: a halt of `ceteris run FILE` writes a repro bundle with the scenario file (ADR 0214, #1448)
 
 - A member run of a scenario that halts (an invariant violation, a panic or the new `--inject-halt TICK`) writes `OUT/bundle/` with `bundle.txt` and a copy of the scenario as `scenario.toml`, and `ceteris replay` runs that copy again. The CLI keeps no log, so its bundles have no log tail.

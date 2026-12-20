@@ -69,7 +69,7 @@ fi
 # about 7 minutes and RFC 0435's short-run fit about 5; it runs nightly and locally
 if runs reference; then
   step run-limits cargo test --release -p ceteris-calibrate --test run_limits -- --nocapture
-  step p3-reference cargo test --release -p ceteris-calibrate --test p3_reference_ci -- --nocapture
+  step p3-reference cargo test --release -p ceteris-compare --test p3_reference_ci -- --nocapture
   step short-run cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
   # RFC 0490 D1: the pack's own border fit at the full pack's distance cost (--refit-border),
   # about 2 minutes; reads the fixture, not the calibrated pack

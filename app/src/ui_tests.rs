@@ -237,8 +237,8 @@ fn every_panel(locale: &str) -> AppWindow {
 /// The comparison's rows from planted readings (#1147): exporter output is flagged at the
 /// graded horizon, the flow agrees there and is still adjusting at the ten-year mark, the rest
 /// agree throughout.
-fn planted_comparison() -> Vec<ceteris_calibrate::comparison::Row> {
-    use ceteris_calibrate::comparison::{Graded, Reading, rows};
+fn planted_comparison() -> Vec<ceteris_compare::comparison::Row> {
+    use ceteris_compare::comparison::{Graded, Reading, rows};
     use ceteris_run::effects::Interval;
     let reading = |mean: f64, reference: f64| Reading {
         simulated: Interval {
