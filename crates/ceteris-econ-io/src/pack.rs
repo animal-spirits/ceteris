@@ -22,11 +22,12 @@ use ceteris_trade::{
 };
 use rayon::prelude::*;
 
-use crate::inputs::{
+use crate::calibration::CalibrationFiles;
+use ceteris_econ::inputs::{
     BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
     TRANSFER_FIRST_YEAR, TRANSFER_YEARS,
 };
-use crate::params::EconParams;
+use ceteris_econ::params::EconParams;
 
 /// Each leg's sea zone kilometres as (zone, km), in leg order (ADR 0655).
 type Zoned = Vec<Vec<(u32, f64)>>;
@@ -69,9 +70,13 @@ fn check_owners(
 /// throughput (ADR 0092; the pack builder's source is in the econ SPEC, Gateways).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gateways {
+    /// Graph node of each gateway.
     pub node: Vec<u32>,
+    /// Country of each gateway.
     pub country: Vec<u16>,
+    /// 0 port, 1 airport, 2 land crossing.
     pub kind: Vec<u8>,
+    /// Share of its country's trade throughput.
     pub mass: Vec<f64>,
 }
 
@@ -100,6 +105,7 @@ fn check_masses(country: &[u16], mass: &[f64]) -> Result<(), PackError> {
 }
 
 impl Gateways {
+    /// Reads `gateways.arrow` from the pack in `dir`, checking the masses (ADR 0092).
     pub fn read(dir: &Path) -> Result<Self, PackError> {
         let t = read_table(&dir.join("gateways.arrow"))?;
         let country: Vec<u16> = u32s(&t, "country")?
@@ -123,10 +129,12 @@ impl Gateways {
         })
     }
 
+    /// The number of gateways.
     pub fn len(&self) -> usize {
         self.node.len()
     }
 
+    /// Whether the pack has no gateways.
     pub fn is_empty(&self) -> bool {
         self.node.is_empty()
     }
@@ -180,8 +188,7 @@ fn read_supply_shocks(dir: &Path, ng: usize) -> Result<Option<Vec<f64>>, PackErr
     Ok(Some(sigma))
 }
 
-/// The date each country's currency is read at (ADR 0526): the run's start, held for the run.
-pub const CURRENCY_DATE: &str = "2000-01-01";
+pub use ceteris_econ::currency::CURRENCY_DATE;
 
 /// Each country's currency on [`CURRENCY_DATE`] from `econ_currencies` (ADRs 0525 to 0527), the
 /// currencies dense in order of first appearance over `codes`; `None` for a pack without the
@@ -325,7 +332,9 @@ fn read_goods(goods: &arrow_array::RecordBatch) -> Result<Goods, PackError> {
     Ok(p2)
 }
 
-impl EconInputs {
+/// Building [`EconInputs`] from a pack and its transport graph (ADR 0866): the methods
+/// keep the names they had on `EconInputs`, so a caller adds `use ceteris_econ_io::PackInputs`.
+pub trait PackInputs: Sized {
     /// Loads the P2 world from the econ tables of a pack in `dir` and its transport graph,
     /// [`EconInputs::from_pack_data`], calibrated by the tables of ADR 0089 when the pack
     /// holds them ([`EconInputs::calibrate`]): a world from these inputs starts from the
@@ -334,7 +343,71 @@ impl EconInputs {
     /// A calibration solved on the other path choice than the graph's
     /// (`calibrate --iceberg-paths`) is recognised by its static digest, which encodes the
     /// legs: the inputs are then built on that choice's legs, as the calibration was.
-    pub fn from_pack(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError> {
+    fn from_pack(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError>;
+
+    /// The uncalibrated P2 world of a pack, the data state, which the calibration starts from
+    /// and `ceteris export` writes. Leg costs are least-cost paths
+    /// ([`EconInputs::network_from_graph`]); A is 1 / p_o, 1 but for the local goods of a
+    /// country with a price level (ADR 0098, [`EconInputs::set_price_levels`]). The base point is filled with the default
+    /// education efficiencies (`EconParams::default().edu_eff`) at the natural rate u*, base
+    /// prices under the default trade parameters, coefficients with one vintage.
+    fn from_pack_data(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError>;
+
+    /// [`EconInputs::from_pack_data`] with legs chosen by `paths` whatever the graph's
+    /// parameters choose ([`EconInputs::network_on`]).
+    fn from_pack_data_on(
+        pack: &Pack,
+        dir: &Path,
+        paths: PathChoice,
+    ) -> Result<EconInputs, PackError>;
+
+    /// Least-cost leg costs (S05) on the pack's transport graph as it stands, for this
+    /// world's provinces and `gateways`: shortest paths from every province and every
+    /// gateway, run in parallel, of which each keeps only the entries it needs (provinces
+    /// of its country and its country's gateways from a province, gateways of other
+    /// countries from a gateway), so no full tree outlives its source. Unreachable pairs get
+    /// no leg. `route_taus` stays `None`: route choice is deferred past P2 (ADR 0017).
+    ///
+    /// Where `trade` gives theta classes a bulk freight rate (P154, P155, ADR 0247), the same
+    /// runs on a copy of the graph repriced at the graph's parameters with that rate
+    /// (`TransportParams::bulk`) give `Network::bulk`. The rate changes no edge's reachability,
+    /// so the bulk legs have the base legs' endpoints in the same order.
+    ///
+    /// Where the graph's parameters choose paths by the iceberg cost (`PathChoice::Iceberg`,
+    /// ADR 0279), each traded good also gets the same runs by `shortest_by` at its kappa, on the
+    /// bulk graph for a bulk class's goods: `Network::good_legs`, one set per distinct (kappa,
+    /// bulk rate) in the order of the goods.
+    fn network_from_graph(&self, pack: &Pack, gateways: &Gateways, trade: &TradeParams) -> Network;
+
+    /// [`EconInputs::network_from_graph`] with legs chosen by `paths` in place of the graph's
+    /// `path_choice`. Edge prices do not depend on the path choice, so the graph needs no
+    /// repricing.
+    fn network_on(
+        &self,
+        pack: &Pack,
+        gateways: &Gateways,
+        trade: &TradeParams,
+        paths: PathChoice,
+    ) -> Network;
+
+    /// [`country_distw`](ceteris_econ::distance::country_distw) of the world's provinces at the pack's centroids.
+    fn country_distw(&self, pack: &Pack) -> Vec<f64>;
+}
+
+impl PackInputs for EconInputs {
+    fn country_distw(&self, pack: &Pack) -> Vec<f64> {
+        let p = &self.provinces;
+        let at = |v: &[f64]| -> Vec<f64> { p.pack.iter().map(|&i| v[i as usize]).collect() };
+        ceteris_econ::distance::country_distw(
+            &at(&pack.provinces.lon),
+            &at(&pack.provinces.lat),
+            &p.population,
+            &p.country,
+            self.n_countries(),
+        )
+    }
+
+    fn from_pack(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError> {
         let mut inputs = EconInputs::from_pack_data(pack, dir)?;
         if EconInputs::has_calibration(dir) {
             let found = crate::calibration::calibration_digest(dir)?;
@@ -355,19 +428,11 @@ impl EconInputs {
         Ok(inputs)
     }
 
-    /// The uncalibrated P2 world of a pack, the data state, which the calibration starts from
-    /// and `ceteris export` writes. Leg costs are least-cost paths
-    /// ([`EconInputs::network_from_graph`]); A is 1 / p_o, 1 but for the local goods of a
-    /// country with a price level (ADR 0098, [`EconInputs::set_price_levels`]). The base point is filled with the default
-    /// education efficiencies (`EconParams::default().edu_eff`) at the natural rate u*, base
-    /// prices under the default trade parameters, coefficients with one vintage.
-    pub fn from_pack_data(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError> {
+    fn from_pack_data(pack: &Pack, dir: &Path) -> Result<EconInputs, PackError> {
         EconInputs::from_pack_data_on(pack, dir, pack.graph.params().path_choice)
     }
 
-    /// [`EconInputs::from_pack_data`] with legs chosen by `paths` whatever the graph's
-    /// parameters choose ([`EconInputs::network_on`]).
-    pub fn from_pack_data_on(
+    fn from_pack_data_on(
         pack: &Pack,
         dir: &Path,
         paths: PathChoice,
@@ -604,35 +669,11 @@ impl EconInputs {
         Ok(inputs)
     }
 
-    /// Least-cost leg costs (S05) on the pack's transport graph as it stands, for this
-    /// world's provinces and `gateways`: shortest paths from every province and every
-    /// gateway, run in parallel, of which each keeps only the entries it needs (provinces
-    /// of its country and its country's gateways from a province, gateways of other
-    /// countries from a gateway), so no full tree outlives its source. Unreachable pairs get
-    /// no leg. `route_taus` stays `None`: route choice is deferred past P2 (ADR 0017).
-    ///
-    /// Where `trade` gives theta classes a bulk freight rate (P154, P155, ADR 0247), the same
-    /// runs on a copy of the graph repriced at the graph's parameters with that rate
-    /// (`TransportParams::bulk`) give `Network::bulk`. The rate changes no edge's reachability,
-    /// so the bulk legs have the base legs' endpoints in the same order.
-    ///
-    /// Where the graph's parameters choose paths by the iceberg cost (`PathChoice::Iceberg`,
-    /// ADR 0279), each traded good also gets the same runs by `shortest_by` at its kappa, on the
-    /// bulk graph for a bulk class's goods: `Network::good_legs`, one set per distinct (kappa,
-    /// bulk rate) in the order of the goods.
-    pub fn network_from_graph(
-        &self,
-        pack: &Pack,
-        gateways: &Gateways,
-        trade: &TradeParams,
-    ) -> Network {
+    fn network_from_graph(&self, pack: &Pack, gateways: &Gateways, trade: &TradeParams) -> Network {
         self.network_on(pack, gateways, trade, pack.graph.params().path_choice)
     }
 
-    /// [`EconInputs::network_from_graph`] with legs chosen by `paths` in place of the graph's
-    /// `path_choice`. Edge prices do not depend on the path choice, so the graph needs no
-    /// repricing.
-    pub fn network_on(
+    fn network_on(
         &self,
         pack: &Pack,
         gateways: &Gateways,
@@ -641,7 +682,7 @@ impl EconInputs {
     ) -> Network {
         let transport = pack.graph.params();
         let ([domestic, access, crossings], base_zones) =
-            self.legs_and_zones(&pack.graph, gateways, 0.0, true);
+            legs_and_zones(self, &pack.graph, gateways, 0.0, true);
         let bulk_graph = trade.bulk_rate().map(|(classes, sea, port)| {
             let mut graph = pack.graph.clone();
             graph.reprice(&transport.bulk(sea, port));
@@ -683,7 +724,7 @@ impl EconInputs {
                         _ => &pack.graph,
                     };
                     let [domestic, access, crossings] =
-                        self.legs_on(graph, gateways, f64::from_bits(k));
+                        legs_on(self, graph, gateways, f64::from_bits(k));
                     LegSet {
                         domestic,
                         access,
@@ -696,7 +737,7 @@ impl EconInputs {
         let mut bulk_zones = None;
         let bulk = bulk_graph.map(|(classes, sea, port, graph)| {
             let ([domestic, access, crossings], zones) =
-                self.legs_and_zones(&graph, gateways, 0.0, true);
+                legs_and_zones(self, &graph, gateways, 0.0, true);
             bulk_zones = zones;
             BulkLegs {
                 classes,
@@ -730,109 +771,114 @@ impl EconInputs {
             sea_paths,
         }
     }
+}
 
-    /// Domestic, access and crossing legs on `graph` ([`Self::network_from_graph`]), on the
-    /// least `c + kappa h` paths (`shortest_by`; kappa 0 is the least-cost path).
-    fn legs_on(&self, graph: &TransportGraph, gateways: &Gateways, kappa: f64) -> [Vec<Leg>; 3] {
-        self.legs_and_zones(graph, gateways, kappa, false).0
+/// Domestic, access and crossing legs on `graph` ([`PackInputs::network_from_graph`]), on the
+/// least `c + kappa h` paths (`shortest_by`; kappa 0 is the least-cost path).
+fn legs_on(
+    inp: &EconInputs,
+    graph: &TransportGraph,
+    gateways: &Gateways,
+    kappa: f64,
+) -> [Vec<Leg>; 3] {
+    legs_and_zones(inp, graph, gateways, kappa, false).0
+}
+
+/// [`legs_on`] and, with `zones` on a graph that has sea zones, the sea zone
+/// kilometres (ADR 0655) of each crossing and of each domestic leg (RFC 0524), each in leg
+/// order.
+fn legs_and_zones(
+    inp: &EconInputs,
+    graph: &TransportGraph,
+    gateways: &Gateways,
+    kappa: f64,
+    zones: bool,
+) -> ([Vec<Leg>; 3], Option<[Zoned; 2]>) {
+    let zones = zones && !graph.sea_zone.is_empty();
+    let nodes = &inp.provinces.pack;
+    assert!(
+        !nodes.is_empty(),
+        "a network from the graph needs a world loaded from the pack"
+    );
+    let country = &inp.provinces.country;
+    let nc = inp.n_countries();
+    let (np, ng) = (nodes.len(), gateways.len());
+    let mut provinces_of = vec![Vec::new(); nc];
+    for (i, &c) in country.iter().enumerate() {
+        provinces_of[usize::from(c)].push(i);
     }
-
-    /// [`Self::legs_on`] and, with `zones` on a graph that has sea zones, the sea zone
-    /// kilometres (ADR 0655) of each crossing and of each domestic leg (RFC 0524), each in leg
-    /// order.
-    fn legs_and_zones(
-        &self,
-        graph: &TransportGraph,
-        gateways: &Gateways,
-        kappa: f64,
-        zones: bool,
-    ) -> ([Vec<Leg>; 3], Option<[Zoned; 2]>) {
-        let zones = zones && !graph.sea_zone.is_empty();
-        let nodes = &self.provinces.pack;
-        assert!(
-            !nodes.is_empty(),
-            "a network from the graph needs a world loaded from the pack"
-        );
-        let country = &self.provinces.country;
-        let nc = self.n_countries();
-        let (np, ng) = (nodes.len(), gateways.len());
-        let mut provinces_of = vec![Vec::new(); nc];
-        for (i, &c) in country.iter().enumerate() {
-            provinces_of[usize::from(c)].push(i);
+    let mut gateways_of = vec![Vec::new(); nc];
+    for (a, &c) in gateways.country.iter().enumerate() {
+        assert!(usize::from(c) < nc, "gateway {a}: country {c} of {nc}");
+        gateways_of[usize::from(c)].push(a);
+    }
+    let leg = |t: &Tree, from: usize, to: usize, node: u32| {
+        let cost = t.cost[node as usize];
+        cost.is_finite().then(|| Leg {
+            from: from as u32,
+            to: to as u32,
+            cost_per_t: cost,
+            hours: t.hours[node as usize],
+        })
+    };
+    let zoned = |t: &Tree, legs: &[Leg], node: &dyn Fn(u32) -> u32| -> Zoned {
+        if !zones {
+            return Vec::new();
         }
-        let mut gateways_of = vec![Vec::new(); nc];
-        for (a, &c) in gateways.country.iter().enumerate() {
-            assert!(usize::from(c) < nc, "gateway {a}: country {c} of {nc}");
-            gateways_of[usize::from(c)].push(a);
-        }
-        let leg = |t: &Tree, from: usize, to: usize, node: u32| {
-            let cost = t.cost[node as usize];
-            cost.is_finite().then(|| Leg {
-                from: from as u32,
-                to: to as u32,
-                cost_per_t: cost,
-                hours: t.hours[node as usize],
+        legs.iter()
+            .map(|l| {
+                let mut out = Vec::new();
+                t.sea_zone_km(graph, node(l.to), &mut out);
+                out
             })
-        };
-        let zoned = |t: &Tree, legs: &[Leg], node: &dyn Fn(u32) -> u32| -> Zoned {
-            if !zones {
-                return Vec::new();
-            }
-            legs.iter()
-                .map(|l| {
-                    let mut out = Vec::new();
-                    t.sea_zone_km(graph, node(l.to), &mut out);
-                    out
-                })
-                .collect()
-        };
-        let legs: Vec<(Vec<Leg>, Vec<Leg>, Zoned)> = (0..np + ng)
-            .into_par_iter()
-            .map(|s| {
-                if s < np {
-                    let t = shortest_by(graph, nodes[s], kappa);
-                    let c = usize::from(country[s]);
-                    let domestic: Vec<Leg> = provinces_of[c]
-                        .iter()
-                        .filter(|&&d| d != s)
-                        .filter_map(|&d| leg(&t, s, d, nodes[d]))
-                        .collect();
-                    let access = gateways_of[c]
-                        .iter()
-                        .filter_map(|&a| leg(&t, s, a, gateways.node[a]))
-                        .collect();
-                    let z = zoned(&t, &domestic, &|d| nodes[d as usize]);
-                    (domestic, access, z)
-                } else {
-                    let a = s - np;
-                    let t = shortest_by(graph, gateways.node[a], kappa);
-                    let crossings: Vec<Leg> = (0..ng)
-                        .filter(|&b| gateways.country[b] != gateways.country[a])
-                        .filter_map(|b| leg(&t, a, b, gateways.node[b]))
-                        .collect();
-                    let z = zoned(&t, &crossings, &|b| gateways.node[b as usize]);
-                    (crossings, Vec::new(), z)
-                }
-            })
-            .collect();
-        let [mut domestic, mut access, mut crossings] = [Vec::new(), Vec::new(), Vec::new()];
-        let mut zone_km = zones.then(|| [Vec::new(), Vec::new()]);
-        for (s, (first, second, zoned)) in legs.into_iter().enumerate() {
+            .collect()
+    };
+    let legs: Vec<(Vec<Leg>, Vec<Leg>, Zoned)> = (0..np + ng)
+        .into_par_iter()
+        .map(|s| {
             if s < np {
-                domestic.extend(first);
-                access.extend(second);
-                if let Some([_, z]) = &mut zone_km {
-                    z.extend(zoned);
-                }
+                let t = shortest_by(graph, nodes[s], kappa);
+                let c = usize::from(country[s]);
+                let domestic: Vec<Leg> = provinces_of[c]
+                    .iter()
+                    .filter(|&&d| d != s)
+                    .filter_map(|&d| leg(&t, s, d, nodes[d]))
+                    .collect();
+                let access = gateways_of[c]
+                    .iter()
+                    .filter_map(|&a| leg(&t, s, a, gateways.node[a]))
+                    .collect();
+                let z = zoned(&t, &domestic, &|d| nodes[d as usize]);
+                (domestic, access, z)
             } else {
-                crossings.extend(first);
-                if let Some([z, _]) = &mut zone_km {
-                    z.extend(zoned);
-                }
+                let a = s - np;
+                let t = shortest_by(graph, gateways.node[a], kappa);
+                let crossings: Vec<Leg> = (0..ng)
+                    .filter(|&b| gateways.country[b] != gateways.country[a])
+                    .filter_map(|b| leg(&t, a, b, gateways.node[b]))
+                    .collect();
+                let z = zoned(&t, &crossings, &|b| gateways.node[b as usize]);
+                (crossings, Vec::new(), z)
+            }
+        })
+        .collect();
+    let [mut domestic, mut access, mut crossings] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut zone_km = zones.then(|| [Vec::new(), Vec::new()]);
+    for (s, (first, second, zoned)) in legs.into_iter().enumerate() {
+        if s < np {
+            domestic.extend(first);
+            access.extend(second);
+            if let Some([_, z]) = &mut zone_km {
+                z.extend(zoned);
+            }
+        } else {
+            crossings.extend(first);
+            if let Some([z, _]) = &mut zone_km {
+                z.extend(zoned);
             }
         }
-        ([domestic, access, crossings], zone_km)
     }
+    ([domestic, access, crossings], zone_km)
 }
 
 #[cfg(test)]

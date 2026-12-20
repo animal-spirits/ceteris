@@ -53,11 +53,11 @@ use ceteris_core::entity::{EntityId, Kind};
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
 
-use crate::demand::pigl;
-use crate::flows::WINDOW;
-use crate::inputs::EconInputs;
-use crate::params::{EconParams, Technology, Transfers};
-use crate::world::{
+use ceteris_econ::demand::pigl;
+use ceteris_econ::flows::WINDOW;
+use ceteris_econ::inputs::EconInputs;
+use ceteris_econ::params::{EconParams, Technology, Transfers};
+use ceteris_econ::world::{
     EconWorld, MINOR_PER_UNIT, active_cells, base_spend, household_preferences, static_digest,
     transfers_on,
 };
@@ -90,6 +90,7 @@ pub const EXPORT_FORMAT: &str = "15";
 /// Rows of the `pigl_check` table.
 pub const PIGL_CHECK_DRAWS: usize = 100;
 
+/// A failure to read or write run output, with its message.
 #[derive(Debug)]
 pub struct ExportError(pub String);
 
@@ -798,8 +799,8 @@ mod tests {
     use ceteris_geo::pack::{f64s, read_table, strings, u8s, u32s};
     use ceteris_trade::goods::p2::NAME;
 
-    use crate::fixture::small_world;
-    use crate::world::MINOR_PER_UNIT;
+    use ceteris_econ::fixture::small_world;
+    use ceteris_econ::world::MINOR_PER_UNIT;
 
     fn scratch_dir(name: &str) -> PathBuf {
         let dir =

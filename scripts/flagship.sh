@@ -46,7 +46,7 @@ if [ "${1:-}" != --detached ]; then
     # before the rotation below, which would otherwise leave a VOID result.md in place of the
     # report (#1191). The format is the `"format"` of econ_calib.arrow's calibration metadata.
     if [ "$mode" = rescore ]; then
-      want=$(sed -n 's/^pub const FORMAT: &str = "\([0-9]*\)";$/\1/p' crates/ceteris-econ/src/calibration.rs)
+      want=$(sed -n 's/^pub const FORMAT: &str = "\([0-9]*\)";$/\1/p' crates/ceteris-econ-io/src/calibration.rs)
       have=$(LC_ALL=C grep -aoE '"format": "[0-9]+"' "$src/econ_calib.arrow" 2>/dev/null \
         | sed 's/.*"\([0-9]*\)"$/\1/' | sort -u || true)
       [ -n "$want" ] || { echo "cannot read this checkout's calibration format" >&2; exit 2; }

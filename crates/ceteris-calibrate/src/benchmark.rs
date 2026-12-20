@@ -30,6 +30,7 @@ use ceteris_trade::{PriceAnchor, TradeParams};
 
 use crate::shock::{self, Shock};
 use crate::write::Table;
+use ceteris_econ_io::PackInputs;
 
 /// Ticks over which [`Outcome::max_dlnp_last`] is measured.
 pub const LAST: u32 = 50;

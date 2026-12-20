@@ -368,6 +368,7 @@ dependencies = [
  "arrow-schema",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-pack",
  "ceteris-reference",
@@ -396,6 +397,7 @@ dependencies = [
  "ceteris-compare",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-inference",
  "ceteris-pack",
@@ -416,6 +418,7 @@ dependencies = [
  "ceteris-calibrate",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-reference",
  "ceteris-run",
@@ -441,10 +444,8 @@ dependencies = [
 name = "ceteris-econ"
 version = "0.0.1"
 dependencies = [
- "arrow-array",
- "arrow-ipc",
- "arrow-schema",
  "ceteris-core",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-run",
  "ceteris-trade",
@@ -452,6 +453,23 @@ dependencies = [
  "libm",
  "mimalloc",
  "proptest",
+ "rayon",
+ "tempfile",
+]
+
+[[package]]
+name = "ceteris-econ-io"
+version = "0.0.1"
+dependencies = [
+ "arrow-array",
+ "arrow-ipc",
+ "arrow-schema",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-geo",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
  "rayon",
  "tempfile",
 ]
@@ -494,6 +512,7 @@ dependencies = [
  "ceteris-calibrate",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-pack",
  "ceteris-run",

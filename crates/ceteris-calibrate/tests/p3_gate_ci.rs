@@ -19,6 +19,7 @@ use ceteris_core::rng::Seed;
 use ceteris_core::snapshot::{Hash, hex};
 use ceteris_econ::ensemble::{Member, run};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::effects::effect;

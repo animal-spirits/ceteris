@@ -16,6 +16,7 @@ ceteris-compare = { path = "../ceteris-compare" }
 ceteris-inference = { path = "../ceteris-inference" }
 ceteris-core = { path = "../ceteris-core" }
 ceteris-econ = { path = "../ceteris-econ" }
+ceteris-econ-io = { path = "../ceteris-econ-io" }
 ceteris-geo = { path = "../ceteris-geo" }
 ceteris-pack = { path = "../ceteris-pack" }
 ceteris-reference = { path = "../ceteris-reference" }
@@ -39,5 +40,6 @@ arrow-cast = "60.0.0"
 arrow-ipc = "60.0.0"
 arrow-schema = "60.0.0"
 arrow-select = "60.0.0"
+ceteris-econ-io = { path = "../ceteris-econ-io" }
 serde_json = "1.0.157"
 sha2 = "0.10.9"

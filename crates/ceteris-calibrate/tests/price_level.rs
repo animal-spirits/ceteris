@@ -6,9 +6,10 @@ use std::sync::{Arc, OnceLock};
 
 use ceteris_calibrate::{steady, write};
 use ceteris_core::sim::Sim;
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::export::write_inputs;
 use ceteris_reference::io::{self, Inputs};
 use ceteris_reference::model::Model;
 use ceteris_reference::solve::{self, TOL};

@@ -27,6 +27,7 @@ use crate::write::Table;
 
 use crate::border::{self, Brent, Fit};
 use crate::steady::{CalibrationError, ClassMismatch, Limits};
+use ceteris_econ_io::PackInputs;
 
 /// The bracket of epsilon searched; ADR 0272 expects about 0.35.
 pub const EPSILON_MAX: f64 = 2.0;

@@ -133,13 +133,13 @@ pub const MAX_PASSES: usize = 3_000;
 pub const LOCAL_TOL: f64 = 1e-14;
 /// Iterations before the income fixed point gives up, an iteration cap.
 pub const MAX_LOCAL: usize = 1_000;
-/// The `calibration_format` of the tables (`ceteris_econ::calibration::FORMAT`).
+/// The `calibration_format` of the tables (`ceteris_econ_io::calibration::FORMAT`).
 /// 9: the block limit gains (ADR 0267), and origins of competitively stored goods sell
 /// Q / (1 + delta s) and hold coverage times sales, with the storage response in E_cell and the
 /// block map (ADR 0091). Each branch numbered its own tables 8 before the merge. 10: the
 /// metadata's `border_nu` is one value per good (ADR 0276). The tables' reader's constant, so
 /// writer and reader cannot drift apart.
-pub const FORMAT: &str = ceteris_econ::calibration::FORMAT;
+pub const FORMAT: &str = ceteris_econ_io::calibration::FORMAT;
 
 /// How the scaling's sweeps are mixed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

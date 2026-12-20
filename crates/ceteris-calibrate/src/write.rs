@@ -10,7 +10,7 @@
 //! | `econ_calib_pops` | province u32, edu u8, money, income, wage f64 |
 //! | `econ_calib_pipeline` | buyer u8 (0 pops, 1 enterprises), province u32, key u8 (edu or good), good u8, ahead u8, units f64 |
 //! | `econ_calib_countries` | country u32, u_star, rebate, pigl_scale, pigl_sigma (the within-pop dispersion, ADR 0094), pigl_omega_0 to pigl_omega_2, pigl_within_0 to pigl_within_9, and where demand is split (ADR 0099) gov_0 to gov_9, inv_0 to inv_9 f64 |
-//! | `econ_calib_block_*` | the block map (ADR 0597), [`ceteris_econ::block_tables`] |
+//! | `econ_calib_block_*` | the block map (ADR 0597), [`ceteris_econ_io::block_tables`] |
 //!
 //! Every table carries `calibration_format` [`FORMAT`] in its schema metadata.
 
@@ -29,7 +29,7 @@ use arrow_cast::cast;
 use arrow_ipc::reader::FileReader;
 use arrow_ipc::writer::FileWriter;
 use arrow_schema::{DataType, Field, Schema};
-use ceteris_econ::block_tables;
+use ceteris_econ_io::block_tables;
 use ceteris_reference::demand::{N_CATEGORIES, Weights};
 use ceteris_reference::io::{Inputs, Mat};
 

@@ -10,10 +10,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ceteris_core::sim::{SNAPSHOT_EVERY, Sim};
-use ceteris_econ::export::{write_inputs, write_run};
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::world::{DIVIDEND, WRITE_OFF, to_numeraire};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::EquilibriumFile;
+use ceteris_econ_io::PackInputs;
+use ceteris_econ_io::export::{write_inputs, write_run};
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::{f64s, read_table, u8s, u32s};
 use ceteris_trade::goods::p2::{N as N_GOODS, TRADED as N_TRADED};
@@ -606,7 +609,7 @@ fn kernel_rebuilds_after_chokepoint_closure() {
     let Some((mut pack, dir)) = built_pack() else {
         return;
     };
-    let gateways = ceteris_econ::pack::Gateways::read(&dir).unwrap();
+    let gateways = ceteris_econ_io::pack::Gateways::read(&dir).unwrap();
     let inputs = Arc::new(ceteris_econ::EconInputs::from_pack(&pack, &dir).unwrap());
     let sim = |inputs: &Arc<ceteris_econ::EconInputs>| {
         EconWorld::sim(

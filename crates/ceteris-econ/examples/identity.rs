@@ -14,6 +14,7 @@ use ceteris_core::snapshot::{Encoder, hex, state_hash};
 use ceteris_core::timing;
 use ceteris_econ::synthetic::with_goods;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::{Pack, default_dir};
 
