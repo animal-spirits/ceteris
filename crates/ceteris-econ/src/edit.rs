@@ -319,23 +319,8 @@ fn set_param_in(
     Ok(())
 }
 
-/// `v` where the rule that reads the parameter `name` is defined at it (#1449): NaN never; an
-/// elasticity positive, and `sigma_demand` not 1, where the category price index divides by
-/// 1 - sigma; a speed or gain non-negative and finite; the rigidity `delta_w` in [0, 1]; the
-/// gain share in (0, 1], which divides the block limits; the write-off threshold and the drift
-/// half-life non-negative and positive, each infinite to turn its rule off.
 fn in_domain(name: &str, v: f64) -> Option<f64> {
-    let ok = match name {
-        "sigma_demand" => v.is_finite() && v > 0.0 && v != 1.0,
-        "sigma_fl" => v.is_finite() && v > 0.0,
-        "kappa_w" | "eta" | "kappa1" | "kappa2" => v.is_finite() && v >= 0.0,
-        "delta_w" => (0.0..=1.0).contains(&v),
-        "gain_share" => v > 0.0 && v <= 1.0,
-        "write_off_months" => v >= 0.0,
-        "drift_half_life" => v > 0.0,
-        _ => false,
-    };
-    ok.then_some(v)
+    crate::params::in_domain(name, v).then_some(v)
 }
 
 /// `econ.consume.<a1|lambda|g|wstar>`, P37 of the consumption rule (RFC 0480); refused unless

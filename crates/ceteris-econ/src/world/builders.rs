@@ -18,7 +18,8 @@ impl EconWorld {
     /// ([`TradeParams::check_storage`]), and on a calibrated start under structural
     /// parameters other than the defaults with the calibrated border friction
     /// ([`structural_digest`], [`EconInputs::trade_params`]).
-    /// Block limits that fail at `params` and `trade` panic here; [`EconWorld::try_new`] returns
+    /// Parameters outside their domains ([`EconParams::validate`]) panic too. Block limits that
+    /// fail at `params` and `trade` panic here; [`EconWorld::try_new`] returns
     /// them.
     pub fn new(inputs: Arc<EconInputs>, params: EconParams, trade: TradeParams) -> EconWorld {
         let kernel = Arc::new(Kernel::build(
@@ -28,6 +29,7 @@ impl EconWorld {
             &trade,
         ));
         inputs.validate();
+        params.validate().unwrap_or_else(|e| panic!("{e}"));
         trade.check_storage().unwrap_or_else(|e| panic!("{e}"));
         assert!(
             !params.critical_inputs || inputs.has_phi(),

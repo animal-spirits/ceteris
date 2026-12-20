@@ -132,7 +132,63 @@ impl Default for EconParams {
     }
 }
 
+/// Whether the rule that reads the parameter `name` is defined at `v` (#1449): NaN never; an
+/// elasticity positive, and `sigma_demand` not 1, where the category price index divides by
+/// 1 - sigma; a speed or gain non-negative and finite; the rigidity `delta_w` in [0, 1]; the
+/// gain share in (0, 1], which divides the block limits; the write-off threshold and the drift
+/// half-life non-negative and positive, each infinite to turn its rule off. An edit
+/// ([`crate::edit`]) and [`EconParams::validate`] both hold a value to it.
+pub(crate) fn in_domain(name: &str, v: f64) -> bool {
+    match name {
+        "sigma_demand" => v.is_finite() && v > 0.0 && v != 1.0,
+        "sigma_fl" => v.is_finite() && v > 0.0,
+        "kappa_w" | "eta" | "kappa1" | "kappa2" => v.is_finite() && v >= 0.0,
+        "delta_w" => (0.0..=1.0).contains(&v),
+        "gain_share" => v > 0.0 && v <= 1.0,
+        "write_off_months" => v >= 0.0,
+        "drift_half_life" => v > 0.0,
+        _ => false,
+    }
+}
+
 impl EconParams {
+    /// Every parameter in its rule's domain ([`in_domain`]), each education efficiency finite
+    /// and positive and every PIGL parameter finite (#1449). [`crate::world::EconWorld::new`]
+    /// and a restored snapshot refuse parameters that fail.
+    ///
+    /// # Errors
+    ///
+    /// The first parameter out of its domain, by name and value.
+    pub fn validate(&self) -> Result<(), String> {
+        let scalars = [
+            ("sigma_demand", self.sigma_demand),
+            ("sigma_fl", self.sigma_fl),
+            ("kappa_w", self.kappa_w),
+            ("delta_w", self.delta_w),
+            ("eta", self.eta),
+            ("write_off_months", self.write_off_months),
+            ("drift_half_life", self.drift_half_life),
+        ];
+        if let Some((name, v)) = scalars.into_iter().find(|&(n, v)| !in_domain(n, v)) {
+            return Err(format!(
+                "econ parameter {name} = {v} is outside its rule's domain"
+            ));
+        }
+        if let Some(v) = self.edu_eff.iter().find(|v| !(v.is_finite() && **v > 0.0)) {
+            return Err(format!(
+                "education efficiency {v} is not finite and positive"
+            ));
+        }
+        let p = &self.pigl;
+        let pigl = [p.sigma_b, p.phi, p.gamma, p.eps]
+            .into_iter()
+            .chain(p.theta);
+        if let Some(v) = pigl.into_iter().find(|v| !v.is_finite()) {
+            return Err(format!("PIGL parameter {v} is not finite"));
+        }
+        Ok(())
+    }
+
     pub fn frictionless() -> Self {
         Self {
             frictionless: true,
@@ -140,5 +196,37 @@ impl EconParams {
             delta_w: 0.0,
             ..Self::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_refuses_a_nan_a_negative_and_an_out_of_range_parameter() {
+        assert_eq!(EconParams::default().validate(), Ok(()));
+        assert_eq!(EconParams::frictionless().validate(), Ok(()));
+        let bad: [fn(&mut EconParams); 9] = [
+            |p| p.sigma_demand = f64::NAN,
+            |p| p.sigma_demand = 1.0,
+            |p| p.kappa_w = -0.1,
+            |p| p.delta_w = 1.5,
+            |p| p.eta = f64::INFINITY,
+            |p| p.drift_half_life = 0.0,
+            |p| p.edu_eff[1] = -1.0,
+            |p| p.edu_eff[2] = f64::NAN,
+            |p| p.pigl.gamma = f64::NAN,
+        ];
+        for (i, edit) in bad.into_iter().enumerate() {
+            let mut p = EconParams::default();
+            edit(&mut p);
+            assert!(p.validate().is_err(), "case {i}");
+        }
+        let p = EconParams {
+            write_off_months: f64::INFINITY,
+            ..EconParams::default()
+        };
+        assert_eq!(p.validate(), Ok(()));
     }
 }

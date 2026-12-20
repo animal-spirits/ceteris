@@ -3772,3 +3772,14 @@ fn a_refresh_begun_at_t1_equals_computing_it_at_e3() {
         assert_eq!(overlapped.state_hash(), computed.state_hash(), "tick {t}");
     }
 }
+
+/// A world is not built under parameters outside their rules' domains (#1449).
+#[test]
+#[should_panic(expected = "outside its rule's domain")]
+fn a_world_refuses_parameters_outside_their_domains() {
+    let params = EconParams {
+        sigma_demand: f64::NAN,
+        ..EconParams::default()
+    };
+    EconWorld::new(Arc::new(small_world()), params, TradeParams::default());
+}
