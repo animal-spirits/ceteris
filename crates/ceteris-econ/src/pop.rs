@@ -1,6 +1,7 @@
 //! Cohort cells, ageing, Brass mortality and tempo fertility (P4 Branch A, `specs/pop/SPEC.md`). Counts are exact integers;
 //! every flow is a pair of transfers, so population changes only by births, deaths and moves.
 
+use ceteris_core::apportion::largest_remainder;
 use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
@@ -206,41 +207,10 @@ pub(crate) fn hamilton_into(exact: &[f64], cap: &[u64], out: &mut [u64], order: 
 }
 
 /// Largest-remainder split of exactly `total` persons in proportion to `weights` (not all
-/// zero, none negative); ties go to the lowest index.
+/// zero, none negative); ties go to the lowest index ([`largest_remainder`]).
 fn apportion<const K: usize>(total: u64, weights: &[f64; K]) -> [u64; K] {
-    let sum: f64 = weights.iter().sum();
-    assert!(sum > 0.0, "apportion: weights sum to {sum}");
-    let exact = weights.map(|w| total as f64 * (w / sum));
-    let mut out = exact.map(|x| capped(x, total));
-    let given: u64 = out.iter().sum();
-    let mut left = total.saturating_sub(given);
-    let mut order: [usize; K] = core::array::from_fn(|k| k);
-    let frac = |k: usize| exact[k] - libm::floor(exact[k]);
-    order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));
-    // Above 2^53 persons the products round, so the floors can overshoot `total`: the
-    // smallest remainders give back the surplus, in the reverse of the order that hands out.
-    let mut over = given.saturating_sub(total);
-    while over > 0 {
-        for &k in order.iter().rev() {
-            if over == 0 {
-                break;
-            }
-            if out[k] > 0 {
-                out[k] -= 1;
-                over -= 1;
-            }
-        }
-    }
-    while left > 0 {
-        for &k in &order {
-            if left == 0 {
-                break;
-            }
-            out[k] += 1;
-            left -= 1;
-        }
-    }
-    debug_assert_eq!(out.iter().sum::<u64>(), total);
+    let mut out = [0u64; K];
+    largest_remainder(total, weights, &mut out);
     out
 }
 
