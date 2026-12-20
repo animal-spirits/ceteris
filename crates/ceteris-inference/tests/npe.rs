@@ -324,3 +324,14 @@ fn mmd_null_reproduces_across_runs_and_thread_counts() {
     assert_eq!(one, run(1));
     assert_eq!(one, run(4));
 }
+
+/// A learning rate that is not finite and positive would return the initial weights as trained
+/// (#1514); the check comes before any simulation.
+#[test]
+fn npe_refuses_a_bad_learning_rate() {
+    for rate in [0.0, -1e-3, f64::NAN] {
+        let cfg = Config { rate, ..config() };
+        let e = npe::train(simulate, &prior(), &cfg).unwrap_err();
+        assert!(e.contains("learning rate"), "{e}");
+    }
+}
