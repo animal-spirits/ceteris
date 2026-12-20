@@ -9,17 +9,17 @@
 //! Needs `CETERIS_PACK` set to the calibrated CI pack (`scripts/pack-ci.sh`) or the calibrated
 //! full pack (with `P3_GATE_K=32`); skips without it. Run with `--release`.
 
-#[path = "common/data.rs"]
+#[path = "../../ceteris-calibrate/tests/common/data.rs"]
 mod data;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
-use ceteris_calibrate::comparison::{
+use ceteris_calibrate::shock;
+use ceteris_compare::comparison::{
     self, BAND, NESTING_TOL, OUTCOMES, Pair, Reading, SHORT_RUN, checkpoints, grade, nests,
 };
-use ceteris_calibrate::shock;
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::tariff_inputs;

@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 ceteris-calibrate = { path = "../ceteris-calibrate" }
+ceteris-compare = { path = "../ceteris-compare" }
 ceteris-core = { path = "../ceteris-core" }
 ceteris-econ = { path = "../ceteris-econ" }
 ceteris-geo = { path = "../ceteris-geo" }

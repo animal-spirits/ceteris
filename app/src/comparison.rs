@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ceteris_calibrate::compare;
-use ceteris_calibrate::comparison::{PAIR_OUTCOMES, Row, horizon, verdict};
+use ceteris_compare::compare;
+use ceteris_compare::comparison::{PAIR_OUTCOMES, Row, horizon, verdict};
 use ceteris_econ::{EconInputs, EconParams};
 use ceteris_run::Edit;
 use ceteris_run::ensemble::register_priors;
@@ -155,7 +155,7 @@ pub fn panel(rows: &[Row], members: usize) -> (String, Vec<Line>) {
 
 #[cfg(test)]
 mod tests {
-    use ceteris_calibrate::comparison::{Graded, Reading, rows};
+    use ceteris_compare::comparison::{Graded, Reading, rows};
     use ceteris_run::effects::Interval;
 
     use super::*;

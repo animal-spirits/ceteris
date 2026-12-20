@@ -15,7 +15,7 @@ use ceteris_reference::solve::{self, Equilibrium, Limits, TOL};
 use ceteris_run::effects::Interval;
 use ceteris_trade::{Kernel, TradeParams};
 
-use crate::{StorageMode, write};
+use ceteris_calibrate::{StorageMode, write};
 
 /// Months after the edit of the short-run effect, reported (ADRs 0582, 0608).
 pub const SHORT_RUN: u32 = 24;
@@ -57,8 +57,11 @@ pub const PAIR_OUTCOMES: [&str; 5] = [
 /// The importer, the exporter and the tariff group of the experiment, by index.
 #[derive(Clone, Copy, Debug)]
 pub struct Pair {
+    /// The country that raises the tariff.
     pub importer: usize,
+    /// The country whose goods it falls on.
     pub exporter: usize,
+    /// The tariff group of those goods.
     pub group: usize,
 }
 
@@ -186,7 +189,9 @@ pub fn reference(eq: &Equilibrium, inp: &EconInputs, pair: Pair, base: &Base) ->
 
 /// A reference equilibrium and the number of provinces whose wage is at its floor (ADR 0585).
 pub struct Solved {
+    /// The equilibrium.
     pub eq: Equilibrium,
+    /// The provinces whose wage is at its floor.
     pub at_floor: usize,
 }
 
@@ -205,7 +210,7 @@ fn export(
 pub fn floor_count(m: &Model, eq: &Equilibrium) -> usize {
     let s = model::evaluate(&eq.x, m, &m.inp.ent_a);
     (0..m.inp.n_provinces())
-        .filter(|&p| s.wage[p].ln() - m.ln_floor[p] - s.consumer_index[p].ln() <= 1e-9)
+        .filter(|&p| libm::log(s.wage[p]) - m.ln_floor[p] - libm::log(s.consumer_index[p]) <= 1e-9)
         .count()
 }
 
@@ -238,7 +243,7 @@ pub fn solve_pair(
     }
     let mut shocked = data.clone();
     shocked.wedges.tariff = tariff.to_vec();
-    let trade = crate::pack_trade(&data, storage)?;
+    let trade = ceteris_calibrate::pack_trade(&data, storage)?;
     let params = EconParams::default();
     let (b, s) = (dir.join("baseline"), dir.join("branch"));
     let (base_io, branch_io) = (
@@ -277,7 +282,7 @@ pub fn solve_pair(
         }
     }
     let m0 = Model::new(&calibrated)?;
-    let shift = model::evaluate(&x, &m0, &m0.inp.ent_a).index.ln();
+    let shift = libm::log(model::evaluate(&x, &m0, &m0.inp.ent_a).index);
     let x: Vec<f64> = x.iter().map(|v| v - shift).collect();
     // the solves' progress goes to stderr, so a failed solve shows where it stopped (#1037)
     let solve = |m: &Model, x0: &[f64], arm: &str| {
