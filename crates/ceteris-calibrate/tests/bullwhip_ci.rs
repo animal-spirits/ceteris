@@ -40,6 +40,7 @@ use std::time::Instant;
 use ceteris_core::sim::Sim;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_trade::goods::p2::TRADED;

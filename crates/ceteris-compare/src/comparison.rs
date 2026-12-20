@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::export::write_inputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_reference::io;
@@ -16,6 +16,7 @@ use ceteris_run::effects::Interval;
 use ceteris_trade::{Kernel, TradeParams};
 
 use ceteris_calibrate::{StorageMode, write};
+use ceteris_econ_io::PackInputs;
 
 /// Months after the edit of the short-run effect, reported (ADRs 0582, 0608).
 pub const SHORT_RUN: u32 = 24;

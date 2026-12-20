@@ -5,6 +5,9 @@
 //! (`EconWorld::with_currencies`). Without the rate rule every e_c stays at 1, and the layer moves
 //! the real economy only through each area's expected inflation (ADR 0484).
 
+/// The date each country's currency is read at (ADR 0526): the run's start, held for the run.
+pub const CURRENCY_DATE: &str = "2000-01-01";
+
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 

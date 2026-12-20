@@ -28,12 +28,14 @@ use ceteris_core::invariant::Violation;
 use ceteris_core::sim::Sim;
 
 use crate::export::{Column, ExportError, write_table_zstd};
-use crate::world::{EconWorld, to_numeraire_wide};
+use ceteris_econ::world::{EconWorld, to_numeraire_wide};
 
 /// File format of [`History::write`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
+    /// Arrow IPC files, zstd-compressed.
     Arrow,
+    /// CSV files.
     Csv,
 }
 
@@ -98,6 +100,7 @@ impl Default for History {
 }
 
 impl History {
+    /// An empty history.
     pub fn new() -> Self {
         Self {
             sampled: Vec::new(),
@@ -348,8 +351,8 @@ mod tests {
     use ceteris_trade::TradeParams;
 
     use crate::export::write_run;
-    use crate::fixture::small_world;
-    use crate::params::EconParams;
+    use ceteris_econ::fixture::small_world;
+    use ceteris_econ::params::EconParams;
 
     const NP: usize = 25;
 

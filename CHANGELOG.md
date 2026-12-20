@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: pack reading and run output are their own crate, `ceteris-econ-io` (ADRs 0865 to 0867, #1462)
+
+- `ceteris_econ::{pack, export, history, block_tables}` move to `ceteris_econ_io::`, with the calibration file reads (`ceteris_econ_io::calibration`, its `FORMAT` included), the reader of `econ_calib_distance*.arrow` (`ceteris_econ_io::distance::read_pair_distance`) and `Equilibrium::read`. `ceteris-econ` keeps the model and no longer depends on the Arrow crates; `Steady`, `Equilibrium` and `CURRENCY_DATE` (now `ceteris_econ::currency::CURRENCY_DATE`) stay there.
+- The methods the I/O adds to model types keep their names as extension traits: `EconInputs::from_pack` and its kin need `use ceteris_econ_io::PackInputs`, `has_calibration`, `calibration_variant` and `calibrate` need `CalibrationFiles`, and `Equilibrium::read` needs `EquilibriumFile`. The pack-reading tests stay in `ceteris-econ` (`cargo test -p ceteris-econ --test golden`), which takes the new crate as a dev-dependency. Formats, hashes and run output are unchanged.
+
 ### Changed: inference and the speed estimates are their own crate, `ceteris-inference` (#1463)
 
 - `ceteris_calibrate::{inference, face, rho, rho_panel, speeds, speed_series, speed_shocks, speed_search}` move to `ceteris_inference::`, with their tests and examples (`cargo test -p ceteris-inference`). `ceteris-calibrate` keeps the steady-state calibration, the epsilon and border fits, the benchmarks and the validation runs.

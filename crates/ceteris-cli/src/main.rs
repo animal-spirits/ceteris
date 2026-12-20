@@ -50,7 +50,7 @@
 //! steady state. `--perturb SEED` moves the start by `EconWorld::perturb` (10%, ADR 0089) and
 //! prints the factors' range. `--no-drift` turns the initial drift off (S23, ADR 0103), as the
 //! P2 gate runs. `--history` also writes the per-tick series of
-//! `ceteris_econ::history`, every N ticks (default 1), as Arrow with zstd compression or, with
+//! `ceteris_econ_io::history`, every N ticks (default 1), as Arrow with zstd compression or, with
 //! `--history-format csv`, as CSV. `--timing` records wall-time spans (`ceteris_core::timing`:
 //! the tick, each system, the T2b phases and each good's T2b task) into `timing.csv` and prints
 //! each span's median per tick; the run's state is the same as without it (ADR 0294).
@@ -126,12 +126,13 @@ use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_core::timing;
 use ceteris_econ::equilibrium::Equilibrium;
-use ceteris_econ::export::{write_inputs, write_run};
 use ceteris_econ::fixture::small_world;
-use ceteris_econ::history::{Format, run_recorded};
 use ceteris_econ::sections::{ICEBERG_PATHS, RE_STORAGE};
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
+use ceteris_econ_io::export::{write_inputs, write_run};
+use ceteris_econ_io::history::{Format, run_recorded};
 use ceteris_geo::graph::{PathChoice, TransportParams};
 use ceteris_geo::pack::Pack;
 use ceteris_pack::compare::{self, Tolerance};

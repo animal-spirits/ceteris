@@ -374,7 +374,7 @@ impl EconInputs {
     ) -> Result<Vec<ceteris_run::Edit>, ceteris_run::ReplayError> {
         match &self.currencies {
             Some(map) => {
-                ceteris_run::union_entry_edits(sel, crate::pack::CURRENCY_DATE, &map.periods)
+                ceteris_run::union_entry_edits(sel, crate::currency::CURRENCY_DATE, &map.periods)
             }
             None => Ok(Vec::new()),
         }

@@ -17,6 +17,7 @@ slint = { version = "=1.18.1", default-features = false, features = ["std", "com
 ceteris-compare = { path = "../crates/ceteris-compare" }
 ceteris-core = { path = "../crates/ceteris-core" }
 ceteris-econ = { path = "../crates/ceteris-econ" }
+ceteris-econ-io = { path = "../crates/ceteris-econ-io" }
 ceteris-geo = { path = "../crates/ceteris-geo" }
 ceteris-pack = { path = "../crates/ceteris-pack" }
 ceteris-run = { path = "../crates/ceteris-run" }

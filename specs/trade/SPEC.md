@@ -928,7 +928,7 @@ eta (P41), wage gains (P39, P40; not frictionless, where wages clear), mode or a
 from the calibration's measures its blocks' scales and limits at its own parameters, by the same
 rule, margin m and tolerance (P157), and so the stock and anchored limits below (ADR 0596): the
 calibration stores each block's coefficients that do not depend on those parameters, the block map
-(`econ_calib_block_*.arrow`, `ceteris_econ::block_tables`, calibration format 13, ADR 0597), and
+(`econ_calib_block_*.arrow`, `ceteris_econ_io::block_tables`, calibration format 13, ADR 0597), and
 `world::run_elasticity` builds each block at the run's J, gains and wage regime, once per parameter
 set in a process (`block::BlockMap::measured`): the price limit always, the anchored one under the
 money-anchored rule, the stock limit of the run's rule where kappa2 > 0. At the calibration's

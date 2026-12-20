@@ -33,13 +33,14 @@ pub mod yotov;
 
 use std::path::Path;
 
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::{EconInputs, EconParams};
+use ceteris_econ_io::export::write_inputs;
 use ceteris_geo::graph::{PathChoice, TransportParams};
 use ceteris_geo::pack::Pack;
 use ceteris_reference::io::Inputs;
 use ceteris_trade::{Kernel, TradeParams};
 
+use ceteris_econ_io::PackInputs;
 use steady::{CalibrationError, Limits, Steady};
 
 /// The storage an export is made under, which a calibration of the export then carries in its

@@ -8,6 +8,7 @@ use ceteris_calibrate::benchmark;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_inference::speed_search::{Design, Ensemble, Evaluate, TARGETS, search};

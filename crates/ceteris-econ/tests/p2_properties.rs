@@ -20,6 +20,7 @@ use ceteris_econ::world::{
     active_cells, base_income, pop_base_income, static_digest, to_minor, to_numeraire,
 };
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
 use ceteris_trade::goods::p2::{N as N_GOODS, STORABLE, TRADED as N_TRADED};
 use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
 use ceteris_trade::{Network, Rationing, Sourced, TradeParams, dispatch, source};

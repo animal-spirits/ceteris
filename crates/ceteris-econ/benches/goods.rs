@@ -19,6 +19,8 @@ use ceteris_econ::fixture::small_world;
 use ceteris_econ::synthetic::with_goods;
 use ceteris_econ::systems;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_trade::params::TradeParams;

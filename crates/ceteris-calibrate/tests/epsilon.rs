@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use ceteris_calibrate::border;
 use ceteris_calibrate::epsilon::{self, Gravity, Targets};
 use ceteris_calibrate::steady::{self, CalibrationError, Limits};
+use ceteris_econ_io::PackInputs;
 use ceteris_reference::io::{self, Inputs};
 
 fn fixture() -> PathBuf {
@@ -168,9 +169,9 @@ fn data_at_epsilon_zero_keeps_zero() {
 fn run_and_calibration_apply_the_same_distance_cost() {
     use ceteris_calibrate::write::{self, Distance};
     use ceteris_econ::EconParams;
-    use ceteris_econ::distance::read_pair_distance;
-    use ceteris_econ::export::write_inputs;
     use ceteris_econ::fixture::small_world;
+    use ceteris_econ_io::distance::read_pair_distance;
+    use ceteris_econ_io::export::write_inputs;
     use ceteris_trade::{Kernel, PairDistance, TradeParams};
 
     let mut econ = small_world();
