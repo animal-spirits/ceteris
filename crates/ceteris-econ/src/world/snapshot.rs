@@ -82,7 +82,8 @@ fn decode_array<const N: usize>(d: &mut Decoder, what: &str) -> Result<[f64; N],
 
 /// Decodes [`encode_params`]; with one vintage S09 is `technology`, without transfer shares S22
 /// is `transfers`, without drifts S23 and P153 are `drift` and without binding weights S24 is
-/// `critical`, the restoring world's.
+/// `critical`, the restoring world's. Parameters outside their domains
+/// ([`EconParams::validate`]) are refused.
 pub(super) fn decode_params(
     d: &mut Decoder,
     (one_vintage, technology): (bool, Technology),
@@ -110,7 +111,7 @@ pub(super) fn decode_params(
             b => return Err(DecodeError(format!("technology {b}"))),
         }
     };
-    Ok(EconParams {
+    let params = EconParams {
         sigma_demand,
         pigl: Pigl {
             sigma_b,
@@ -151,7 +152,9 @@ pub(super) fn decode_params(
         } else {
             critical
         },
-    })
+    };
+    params.validate().map_err(DecodeError)?;
+    Ok(params)
 }
 
 fn decode_array_bool(d: &mut Decoder) -> Result<[bool; 1], DecodeError> {

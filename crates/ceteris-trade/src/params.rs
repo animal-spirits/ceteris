@@ -254,6 +254,14 @@ impl TradeParams {
             return self;
         }
         let (td, nl) = (self.goods.traded, self.goods.n_local());
+        assert!(
+            goods.traded == 0 || td > 0,
+            "no traded good in the current table to take a traded good's parameters from"
+        );
+        assert!(
+            goods.n_local() == 0 || nl > 0,
+            "no local good in the current table to take a local good's parameters from"
+        );
         let src: Vec<usize> = (0..goods.n())
             .map(|g| {
                 if goods.is_traded(g) {
