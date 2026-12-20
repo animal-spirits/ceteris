@@ -524,6 +524,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0538 | [Gradient-based variational inference moves to after 1.0](0538-variational-inference-after-1-0.md) | accepted | ADR 0858 |
 | 0539 | [The pack manifest records what the build opened](0539-pack-manifest-provenance.md) | accepted | ADRs 0859 to 0864 |
 | 0540 | [Pack reading and run output move into ceteris-econ-io](0540-econ-io-crate.md) | accepted | ADRs 0865 to 0867 |
+| 0541 | [Z13 (T1): the wage rule and the criterion stand; the test moves to a Marshall-Lerner world at the fitted wage speeds](0541-z13-wage-speed-and-world.md) | accepted | none |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
