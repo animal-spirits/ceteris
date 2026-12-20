@@ -19,6 +19,7 @@ ceteris-core = { path = "../ceteris-core" }
 ceteris-econ = { path = "../ceteris-econ" }
 ceteris-econ-io = { path = "../ceteris-econ-io" }
 ceteris-geo = { path = "../ceteris-geo" }
+ceteris-numerics = { path = "../ceteris-numerics" }
 ceteris-pack = { path = "../ceteris-pack" }
 ceteris-reference = { path = "../ceteris-reference" }
 ceteris-run = { path = "../ceteris-run" }

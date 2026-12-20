@@ -21,6 +21,7 @@ calamine = "0.39.0"
 ceteris-core = { path = "../ceteris-core" }
 ceteris-geo = { path = "../ceteris-geo" }
 ceteris-geos-coverage = { path = "../ceteris-geos-coverage" }
+ceteris-numerics = { path = "../ceteris-numerics" }
 csv = "1.4.0"
 directories = "6.0.0"
 earcut = "0.4.11"

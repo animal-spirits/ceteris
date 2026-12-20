@@ -6,6 +6,7 @@
 //!
 //! Least squares and the pseudo-inverse follow numpy's `lstsq` and `pinv` ([`crate::linalg`]).
 
+use ceteris_numerics::bincount;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -161,14 +162,6 @@ fn np_max(a: f64, b: f64) -> f64 {
 
 fn mean(a: &[f64]) -> f64 {
     pairwise_sum(a) / a.len() as f64
-}
-
-fn bincount(index: &[usize], weights: impl IntoIterator<Item = f64>, n: usize) -> Vec<f64> {
-    let mut out = vec![0.0; n];
-    for (&i, w) in index.iter().zip(weights) {
-        out[i] += w;
-    }
-    out
 }
 
 /// `bincount` over the rows of `keep`.

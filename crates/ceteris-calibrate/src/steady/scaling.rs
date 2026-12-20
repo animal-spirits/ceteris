@@ -7,17 +7,7 @@ pub(super) fn inner_tol(change: f64) -> f64 {
     (INNER_PER_OUTER * change).clamp(SINKHORN_TOL, INNER_TOL_MAX)
 }
 
-pub(super) fn bincount(
-    index: &[usize],
-    weights: impl IntoIterator<Item = f64>,
-    n: usize,
-) -> Vec<f64> {
-    let mut out = vec![0.0; n];
-    for (&i, w) in index.iter().zip(weights) {
-        out[i] += w;
-    }
-    out
-}
+pub(super) use ceteris_numerics::bincount;
 
 /// numpy's `maximum`: NaN wins.
 pub(super) fn np_max(a: f64, b: f64) -> f64 {

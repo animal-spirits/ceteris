@@ -337,12 +337,9 @@ pub struct Storage {
     pub re: Option<(Vec<f64>, f64)>,
 }
 
+/// [`ceteris_numerics::bincount`] of a slice of weights.
 fn bincount(index: &[usize], weights: &[f64], n: usize) -> Vec<f64> {
-    let mut out = vec![0.0; n];
-    for (&i, &w) in index.iter().zip(weights) {
-        out[i] += w;
-    }
-    out
+    ceteris_numerics::bincount(index, weights.iter().copied(), n)
 }
 
 impl Inputs {

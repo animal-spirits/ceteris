@@ -245,7 +245,7 @@ pub fn pinv(a: &Mat) -> Result<Mat, String> {
 fn cholesky_inverse(a: &Mat) -> Option<Mat> {
     let k = a.rows;
     let mut l = a.data.clone();
-    cholesky(&mut l, k)?;
+    ceteris_numerics::cholesky(&mut l, k)?;
     // L^-1, lower triangular, row by row of its columns.
     let mut li = Mat::zeros(k, k);
     for j in 0..k {
@@ -272,34 +272,10 @@ fn cholesky_inverse(a: &Mat) -> Option<Mat> {
     inv.data.iter().all(|v| v.is_finite()).then_some(inv)
 }
 
-/// Cholesky factor of the symmetric `a` (row-major, n x n) in its lower triangle, in place;
-/// `None` if a pivot is not positive.
-fn cholesky(a: &mut [f64], n: usize) -> Option<()> {
-    for j in 0..n {
-        let mut d = a[j * n + j];
-        for k in 0..j {
-            d -= a[j * n + k] * a[j * n + k];
-        }
-        if d.is_nan() || d <= 0.0 {
-            return None;
-        }
-        let d = d.sqrt();
-        a[j * n + j] = d;
-        for i in j + 1..n {
-            let mut s = a[i * n + j];
-            for k in 0..j {
-                s -= a[i * n + k] * a[j * n + k];
-            }
-            a[i * n + j] = s / d;
-        }
-    }
-    Some(())
-}
-
 /// Cholesky solve of the symmetric positive definite `a` (row-major, n x n) for the columns of
 /// `b`, in place; `None` if a pivot is not positive.
 pub fn cholesky_solve(a: &mut [f64], n: usize, b: &mut [Vec<f64>]) -> Option<()> {
-    cholesky(a, n)?;
+    ceteris_numerics::cholesky(a, n)?;
     for col in b {
         for i in 0..n {
             let mut s = col[i];

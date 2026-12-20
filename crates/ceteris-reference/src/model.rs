@@ -41,6 +41,7 @@
 //! `g * P + i` for provinces and `g * N + a` for gateways; country pairs are flat (C, C, G),
 //! index `(exporter * C + importer) * G + g`.
 
+use ceteris_numerics::bincount;
 use std::ops::Range;
 
 use rayon::prelude::*;
@@ -256,14 +257,6 @@ pub struct Evaluation {
     pub index: f64,
     /// (P,) each province's consumer price index, its row of the world index.
     pub consumer_index: Vec<f64>,
-}
-
-fn bincount(index: &[usize], weights: impl IntoIterator<Item = f64>, n: usize) -> Vec<f64> {
-    let mut out = vec![0.0; n];
-    for (&i, w) in index.iter().zip(weights) {
-        out[i] += w;
-    }
-    out
 }
 
 /// (P, G) to flat good-major.
