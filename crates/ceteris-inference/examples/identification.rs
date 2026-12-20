@@ -5,7 +5,7 @@
 //! member, as in the E2 ensemble. On a pack the design is the E2 one (`Design::default`), the US
 //! and the 20 Okun economies; on the fixture 48 months and its two countries.
 //!
-//! cargo run --release -p ceteris-calibrate --example identification -- [screen|local|sobol|growth N|probe X1..X8]
+//! cargo run --release -p ceteris-inference --example identification -- [screen|local|sobol|growth N|probe X1..X8]
 
 use std::path::PathBuf;
 use std::sync::Arc;
