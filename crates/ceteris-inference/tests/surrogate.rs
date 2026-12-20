@@ -4,10 +4,10 @@
 
 use std::sync::OnceLock;
 
-use ceteris_calibrate::inference::Bounds;
-use ceteris_calibrate::inference::design::{latin_hypercube, stream};
-use ceteris_calibrate::inference::history::{self, Target};
-use ceteris_calibrate::inference::surrogate::{self, Config, Ensemble};
+use ceteris_inference::inference::Bounds;
+use ceteris_inference::inference::design::{latin_hypercube, stream};
+use ceteris_inference::inference::history::{self, Target};
+use ceteris_inference::inference::surrogate::{self, Config, Ensemble};
 
 /// Test-local stream namespace for the toy's jitter.
 const JITTER: u16 = 0xC1F2;

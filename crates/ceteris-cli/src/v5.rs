@@ -23,8 +23,8 @@ pub(crate) fn face_verb(args: Vec<String>) -> Result<ExitCode, String> {
         ],
     };
     strict(&args, 1, flags)?;
-    use ceteris_calibrate::face::{self, YEARS};
-    use ceteris_calibrate::speed_series::Month;
+    use ceteris_inference::face::{self, YEARS};
+    use ceteris_inference::speed_series::Month;
 
     let flag = |name: &str| -> Option<&str> {
         let at = args.iter().position(|a| a == name)?;

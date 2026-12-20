@@ -3,16 +3,16 @@
 //! scans, on toy models whose answer is known. Pass numbers were fixed in
 //! `specs/inference/SPEC.md` before the first run.
 
-use ceteris_calibrate::inference::Bounds;
-use ceteris_calibrate::inference::causal::{self, Estimator, Panel, ShiftShare};
-use ceteris_calibrate::inference::design::stream;
-use ceteris_calibrate::inference::history::Target;
-use ceteris_calibrate::inference::predictive::prior_predictive;
-use ceteris_calibrate::inference::regime::{self, Regime};
-use ceteris_calibrate::inference::sbc::{self, Ranks};
-use ceteris_calibrate::inference::signature::signature;
-use ceteris_calibrate::inference::stacking::{self, Stacking};
 use ceteris_core::rng::Stream;
+use ceteris_inference::inference::Bounds;
+use ceteris_inference::inference::causal::{self, Estimator, Panel, ShiftShare};
+use ceteris_inference::inference::design::stream;
+use ceteris_inference::inference::history::Target;
+use ceteris_inference::inference::predictive::prior_predictive;
+use ceteris_inference::inference::regime::{self, Regime};
+use ceteris_inference::inference::sbc::{self, Ranks};
+use ceteris_inference::inference::signature::signature;
+use ceteris_inference::inference::stacking::{self, Stacking};
 
 /// Test-local stream namespace for simulated data.
 const DATA: u16 = 0xC1F0;

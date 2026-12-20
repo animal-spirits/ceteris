@@ -12,17 +12,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ceteris_calibrate::benchmark;
-use ceteris_calibrate::inference::design::latin_hypercube;
-use ceteris_calibrate::inference::{Bounds, sobol};
-use ceteris_calibrate::speed_search::{Design, Ensemble, Evaluate, Moments};
-use ceteris_calibrate::speed_series::Month;
-use ceteris_calibrate::speed_shocks::Window;
 use ceteris_econ::EconWorld;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
+use ceteris_inference::inference::design::latin_hypercube;
+use ceteris_inference::inference::{Bounds, sobol};
+use ceteris_inference::speed_search::{Design, Ensemble, Evaluate, Moments};
+use ceteris_inference::speed_series::Month;
+use ceteris_inference::speed_shocks::Window;
 use ceteris_trade::TradeParams;
 use rayon::prelude::*;
 

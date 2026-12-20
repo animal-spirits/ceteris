@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use ceteris_calibrate::inference::abc::{self, Config};
-use ceteris_calibrate::inference::design::latin_hypercube;
-use ceteris_calibrate::inference::gp::Gp;
-use ceteris_calibrate::inference::history::{self, Target};
-use ceteris_calibrate::inference::{Bounds, sobol};
 use ceteris_core::rng::Stream;
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_inference::inference::abc::{self, Config};
+use ceteris_inference::inference::design::latin_hypercube;
+use ceteris_inference::inference::gp::Gp;
+use ceteris_inference::inference::history::{self, Target};
+use ceteris_inference::inference::{Bounds, sobol};
 
 const PI: f64 = core::f64::consts::PI;
 

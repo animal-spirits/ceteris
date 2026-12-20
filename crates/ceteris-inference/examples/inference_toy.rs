@@ -7,13 +7,13 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ceteris_calibrate::inference::abc::{self, Config};
-use ceteris_calibrate::inference::design::latin_hypercube;
-use ceteris_calibrate::inference::gp::Gp;
-use ceteris_calibrate::inference::history::{self, Target};
-use ceteris_calibrate::inference::{Bounds, sobol};
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_inference::inference::abc::{self, Config};
+use ceteris_inference::inference::design::latin_hypercube;
+use ceteris_inference::inference::gp::Gp;
+use ceteris_inference::inference::history::{self, Target};
+use ceteris_inference::inference::{Bounds, sobol};
 use rayon::prelude::*;
 
 fn price_index(p: &[f64]) -> f64 {

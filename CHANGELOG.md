@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: inference and the speed estimates are their own crate, `ceteris-inference` (#1463)
+
+- `ceteris_calibrate::{inference, face, rho, rho_panel, speeds, speed_series, speed_shocks, speed_search}` move to `ceteris_inference::`, with their tests and examples (`cargo test -p ceteris-inference`). `ceteris-calibrate` keeps the steady-state calibration, the epsilon and border fits, the benchmarks and the validation runs.
+
 ### Changed: the tariff comparison is its own crate, `ceteris-compare` (#1463)
 
 - `ceteris_calibrate::compare` and `ceteris_calibrate::comparison` move to `ceteris_compare::compare` and `ceteris_compare::comparison`, with `p3_reference_ci` (`cargo test -p ceteris-compare --test p3_reference_ci`). The app depends on `ceteris-compare` and no longer names `ceteris-calibrate`. Three logarithms in the comparison now use the pure-Rust `libm` (ADR 0097), as the rest of that module did; readings can move in the last bits.

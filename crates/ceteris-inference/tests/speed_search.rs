@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
-use ceteris_calibrate::speed_search::{Design, Ensemble, Evaluate, TARGETS, search};
-use ceteris_calibrate::speed_shocks::Window;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
+use ceteris_inference::speed_search::{Design, Ensemble, Evaluate, TARGETS, search};
+use ceteris_inference::speed_shocks::Window;
 use ceteris_trade::TradeParams;
 
 /// The 20 economies of Ball, Leigh and Loungani (2017, Table 5), ADR 0435.

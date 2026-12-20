@@ -5,7 +5,7 @@
 //! score are closures: this module never runs the simulator itself.
 
 use super::Bounds;
-use crate::json::Json;
+use ceteris_calibrate::json::Json;
 
 /// Regions the protocol counts over (the World Bank's seven).
 pub const REGIONS: usize = 7;
