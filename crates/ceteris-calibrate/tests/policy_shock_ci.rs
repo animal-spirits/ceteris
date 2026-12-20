@@ -16,6 +16,7 @@ use ceteris_calibrate::policy_shock::{self, HORIZON, MEMBERS, Responses};
 use ceteris_core::rng::Seed;
 use ceteris_econ::edit::apply_edit;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;

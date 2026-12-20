@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn export_format_matches_the_reference_reader() {
     assert_eq!(
-        ceteris_econ::export::EXPORT_FORMAT,
+        ceteris_econ_io::export::EXPORT_FORMAT,
         ceteris_reference::io::EXPORT_FORMAT
     );
 }

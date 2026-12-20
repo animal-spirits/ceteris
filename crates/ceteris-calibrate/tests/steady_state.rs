@@ -21,6 +21,7 @@ use ceteris_calibrate::{block, border, elasticity};
 use ceteris_core::entity::{EntityId, Kind};
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
+use ceteris_econ_io::PackInputs;
 use ceteris_pack::compare::{self, Tolerance};
 use ceteris_reference::demand;
 use ceteris_reference::io::{self, Inputs, Mat, Trends};
@@ -1124,7 +1125,7 @@ fn calibration_tables_have_the_documented_layout() {
     .into_iter()
     .map(str::to_owned)
     .chain(
-        ceteris_econ::block_tables::TABLES
+        ceteris_econ_io::block_tables::TABLES
             .iter()
             .map(|t| format!("{t}.arrow")),
     ) {
@@ -1172,7 +1173,7 @@ fn block_map_round_trips_through_the_tables() {
     let tmp = tempfile::tempdir().unwrap();
     let provinces: Vec<usize> = (0..w.inp.n_provinces()).collect();
     write::write(tmp.path(), &w.inp, &w.s, &provinces).unwrap();
-    let maps = ceteris_econ::block_tables::decode(|name| {
+    let maps = ceteris_econ_io::block_tables::decode(|name| {
         ceteris_geo::pack::read_table(&tmp.path().join(format!("{name}.arrow")))
     })
     .unwrap();

@@ -1,6 +1,7 @@
 //! `ceteris export`, `ceteris run` and `ceteris replay`: the run arguments, the run, its halt bundle and its replay (ADR 0214).
 
 use super::*;
+use ceteris_econ_io::EquilibriumFile;
 
 pub(crate) struct Args {
     pub(crate) source: Source,

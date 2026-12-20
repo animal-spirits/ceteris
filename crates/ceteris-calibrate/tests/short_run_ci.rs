@@ -15,6 +15,7 @@ use std::time::Instant;
 
 use ceteris_calibrate::short_run::{self, BLPN, HORIZONS, P198, Response};
 use ceteris_econ::{EconInputs, EconParams};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;

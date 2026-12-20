@@ -6,10 +6,10 @@
 use std::sync::Arc;
 
 use ceteris_core::real::{Dual, Real, Seeds};
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::systems::gradient_tick;
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_econ_io::export::write_inputs;
 use ceteris_reference::io::{self, Inputs};
 use ceteris_reference::model::Model;
 use ceteris_reference::solve::{self, TOL};

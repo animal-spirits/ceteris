@@ -17,6 +17,7 @@ arrow-ipc = { version = "60.0.0", features = ["zstd"] }
 arrow-schema = "60.0.0"
 ceteris-core = { path = "../ceteris-core" }
 ceteris-econ = { path = "../ceteris-econ" }
+ceteris-econ-io = { path = "../ceteris-econ-io" }
 ceteris-geo = { path = "../ceteris-geo" }
 ceteris-numerics = { path = "../ceteris-numerics" }
 ceteris-pack = { path = "../ceteris-pack" }

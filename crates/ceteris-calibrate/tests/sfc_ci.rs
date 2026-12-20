@@ -17,6 +17,7 @@ use ceteris_econ::edit::apply_edit;
 use ceteris_econ::sfc::{BalanceSheets, CURRENCY, LedgerView};
 use ceteris_econ::systems::{self, SEED};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 

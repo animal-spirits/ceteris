@@ -40,6 +40,7 @@ use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_run::branch::Thinning;
 use ceteris_run::ensemble::register_priors;
 use ceteris_run::store::ChunkStore;

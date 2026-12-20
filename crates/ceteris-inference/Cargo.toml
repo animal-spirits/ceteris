@@ -24,6 +24,7 @@ sha2 = "0.10.9"
 statrs = { version = "0.19.1", default-features = false }
 
 [dev-dependencies]
+ceteris-econ-io = { path = "../ceteris-econ-io" }
 ceteris-geo = { path = "../ceteris-geo" }
 tempfile = "3.27.0"
 zip = { version = "9.1.3", default-features = false }

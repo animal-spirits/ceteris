@@ -1,0 +1,27 @@
+[package]
+name = "ceteris-econ-io"
+description = "Pack reading, calibration files, run output and block tables for the Ceteris Paribus economy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+arrow-array = "60.0.0"
+arrow-ipc = { version = "60.0.0", features = ["zstd"] }
+arrow-schema = "60.0.0"
+ceteris-core = { path = "../ceteris-core" }
+ceteris-econ = { path = "../ceteris-econ" }
+ceteris-geo = { path = "../ceteris-geo" }
+ceteris-run = { path = "../ceteris-run" }
+ceteris-trade = { path = "../ceteris-trade" }
+libm = "0.2.16"
+rayon = "1.12.0"
+
+[dev-dependencies]
+ceteris-core = { path = "../ceteris-core", features = ["test-support"] }
+tempfile = "3.27.0"

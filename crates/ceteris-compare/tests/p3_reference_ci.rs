@@ -26,6 +26,7 @@ use ceteris_econ::edit::tariff_inputs;
 use ceteris_econ::ensemble::{Member, run_pair_at};
 use ceteris_econ::systems::{SEED, drift_factors, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::effects::effect;

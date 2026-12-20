@@ -864,6 +864,7 @@ dependencies = [
  "ceteris-compare",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-pack",
  "ceteris-pedia",
@@ -904,6 +905,7 @@ dependencies = [
  "arrow-schema",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-numerics",
  "ceteris-pack",
@@ -925,6 +927,7 @@ dependencies = [
  "ceteris-calibrate",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
  "ceteris-reference",
  "ceteris-run",
@@ -946,10 +949,23 @@ dependencies = [
 name = "ceteris-econ"
 version = "0.0.1"
 dependencies = [
+ "ceteris-core",
+ "ceteris-geo",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
+ "rayon",
+]
+
+[[package]]
+name = "ceteris-econ-io"
+version = "0.0.1"
+dependencies = [
  "arrow-array",
  "arrow-ipc",
  "arrow-schema",
  "ceteris-core",
+ "ceteris-econ",
  "ceteris-geo",
  "ceteris-run",
  "ceteris-trade",

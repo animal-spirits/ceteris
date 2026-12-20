@@ -26,7 +26,9 @@ use arrow_array::{ArrayRef, BooleanArray, Float64Array, RecordBatch, UInt32Array
 use ceteris_geo::pack::{PackError, bools, f64s, u32s};
 use ceteris_trade::ReLoop;
 
-use crate::block::{Block, Enterprise, Household, Input, Map, Province, Route, Stored, Wage};
+use ceteris_econ::block::{
+    Block, Enterprise, Household, Input, Map, Province, Route, Stored, Wage,
+};
 
 /// The tables' file names, without `.arrow`.
 pub const TABLES: [&str; 12] = [
