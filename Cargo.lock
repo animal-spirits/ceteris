@@ -488,6 +488,7 @@ dependencies = [
  "arrow-schema",
  "arrow-select",
  "calamine",
+ "ceteris-core",
  "ceteris-geo",
  "ceteris-geos-coverage",
  "ceteris-run",

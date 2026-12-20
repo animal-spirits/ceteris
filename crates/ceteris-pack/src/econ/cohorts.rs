@@ -21,7 +21,8 @@ const POPS_LEVEL: [usize; COHORT_EDU] = [0, 0, 1, 2];
 pub type Counts = [[[u64; COHORT_EDU]; BANDS]; 2];
 
 /// Largest remainder: `total` split in proportion to `weights` (finite, non-negative, a positive
-/// sum unless `total` is zero), the larger remainder first and the earlier index on a tie.
+/// sum unless `total` is zero), the larger remainder first and the earlier index on a tie
+/// ([`ceteris_core::apportion::largest_remainder`]).
 pub fn apportion(total: u64, weights: &[f64]) -> Result<Vec<u64>, String> {
     let sum: f64 = weights.iter().sum();
     let bad = || format!("apportion {total} over weights {weights:?}");
@@ -34,22 +35,8 @@ pub fn apportion(total: u64, weights: &[f64]) -> Result<Vec<u64>, String> {
     if sum <= 0.0 {
         return Err(bad());
     }
-    let exact: Vec<f64> = weights.iter().map(|w| total as f64 * w / sum).collect();
-    let mut out: Vec<u64> = exact.iter().map(|x| libm::floor(*x) as u64).collect();
-    let mut order: Vec<usize> = (0..weights.len()).collect();
-    order.sort_by(|&i, &j| {
-        (exact[j] - libm::floor(exact[j]))
-            .total_cmp(&(exact[i] - libm::floor(exact[i])))
-            .then(i.cmp(&j))
-    });
-    let given: u64 = out.iter().sum();
-    let left = total
-        .checked_sub(given)
-        .ok_or_else(|| format!("apportion {total}: floors sum to {given}"))?
-        as usize;
-    for &i in order.iter().cycle().take(left) {
-        out[i] += 1;
-    }
+    let mut out = vec![0; weights.len()];
+    ceteris_core::apportion::largest_remainder(total, weights, &mut out);
     Ok(out)
 }
 
