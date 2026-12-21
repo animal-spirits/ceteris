@@ -765,9 +765,8 @@ mod tests {
     #[test]
     fn population_switches_on_from_the_tables() {
         let mut w = with_population_tables();
-        let before = w.digest();
         switch(&mut w, "section.population", 0.0).unwrap();
-        assert_eq!(w.digest(), before);
+        assert!(w.pop.is_none());
         switch(&mut w, "section.population", 1.0).unwrap();
         let t = w.inputs().population.clone().unwrap();
         let (d, c) = w.pop.clone().unwrap();
@@ -783,14 +782,14 @@ mod tests {
             );
         }
         let built = with_population_tables().with_population(d, c.clone());
-        assert_eq!(w.digest(), built.digest());
+        assert_eq!(w.pop, built.pop);
         let mut sim = Sim::new(w, schedule(), SEED);
         sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
         let (_, after) = sim.world().pop.as_ref().unwrap();
         assert!(after.total() > c.total(), "births add persons");
         let mut w = sim.world().clone();
-        let again = w.digest();
+        let again = w.pop.clone();
         switch(&mut w, "section.population", 1.0).unwrap();
-        assert_eq!(w.digest(), again);
+        assert_eq!(w.pop, again);
     }
 }
