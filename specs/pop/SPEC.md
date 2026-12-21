@@ -30,6 +30,7 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Brass slope beta | country | `f64` | | `econ_mortality` (ADR 0718): least squares on the country's WPP 2000 tables, both sexes, ages 5 to 85; a country without its own tables takes those of the WPP rows its cohorts use, its sovereign's or host's (ADRs 0728, 0734, 0742) |
 | Fertility quantum TFR | (province, education) | `f64` | births per woman | `econ_fertility` (ADR 0719): WPP 2000 TFR times education ratios, scaled to WPP over women 15 to 49; the country's value; a merged country's parts weighted by their women 15 to 49 (ADR 0738); a country without such women takes the row of the country whose WPP rows it uses, else the World row (ADR 0739) |
 | Fertility tempo mean age mu | (province, education) | `f64` | years | `econ_fertility` (ADR 0719): WPP 2000 mean age at childbearing with education offsets, recentred; the country's value; a merged country's parts weighted by their births (ADR 0738); fallback as TFR (ADR 0739) |
+| Education drivers (A3) | country | `f64` | real income and person-months, real education spending (minor units) and student-months, references, ratios | sums zero, references unset, ratios 1; system 223 sets each reference from the first year measured (#1647) |
 | Progression rate m_e | (country, sex, start band 10-14..30-34) | `f64` | yearly share | `econ_progression` (ADRs 0720, 0730, 0731): yearly rates fitted so the kernel reproduces the WIC reconstruction's 1995 to 2000 cohort change, survival by education removed; band 10-14 the entry split into 15-19; a country outside the reconstruction takes its cohort donor's |
 | Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 households by age and sex of the reference person, the census nearest 2000 within 1995 to 2005, over WPP population of that year; each age group's rate at every band inside it, zero below 15; a group's households are its All households row, else its size rows only where they cover every size from one person to an open group, a sex whose groups all leave out sizes reads as one with no rows, and one mixing such age groups with complete ones is unusable (ADR 0775); a record with only both-sex rows, used after any record by sex, is split by sex in the pattern of its nearest WPP group with records by sex, each band keeping its households (ADRs 0767, 0768); a record with only all-ages households, used after any record by age, takes that group's age and sex pattern scaled to its households, by sex where it has rows by sex (ADRs 0771, 0773); a country without a record takes the population-weighted rates of its WPP subregion, then region, then every record (RFC 0497); one value across education (marked shortcut, #1405) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
@@ -108,7 +109,26 @@ a postponement and checks period TFR falls while cohort completed fertility does
 **Education progression (A3).** `econ_progression` gives, by country and sex, yearly rates
 `m_{b,k}` into level k for bands b = 3..6 (15-19 to 30-34) and an entry split `r_k` for band 2,
 and `f` is the response of P164 to education spending per student and household income
-(ADR 0032), `clamp(.., 0, 2)`.
+(ADR 0032): per country c,
+`f_c = clamp((spend_c / spend_ref_c)^eps_spend (income_c / income_ref_c)^eps_income, 0, 2)`,
+and every province takes its country's `f` (#1647).
+
+- Income: each tick system 220 adds, per country, its pops' household income of the tick (E4's
+  record, `EconWorld::income`) over the country's consumer price level (the consumption-weighted
+  buyer price index monetary policy reads), and the pops' persons. `income_c` is the sum over
+  the sum of person-months since the last ageing tick: real household income per person over
+  the year.
+- Spending: with the fiscal system on, each tick system 232 adds, per country, the tick's
+  education spending (the education share of `spending_share` applied to the tick's revenue)
+  over the same price level, and the cohort persons in bands 2 to 6 (10-14 to 30-34, the bands
+  `f` acts on), the students. `spend_c` is spending per student-month over the year. With the
+  fiscal system off nothing is added and `spend_c / spend_ref_c` stays 1.
+- On the ageing tick system 223 measures both before progression and clears the sums. A
+  measure becomes its reference the first time it is positive and stays fixed: a run starts in
+  January 2000, so the reference is the first year's, the 2000 value, held in the state and the
+  snapshot. A ratio is `max(measure, 0) / reference`; it is 1 until a reference exists, and a
+  country with no persons (income) or no students (spending) in the year keeps its ratio. A
+  month in which a country's price level is not observed (no finite buyer price) adds nothing.
 
 - Entry (ADR 0731): the yearly outflow of band 2 (all at education 0) enters band 3 at levels
   0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` taken as
@@ -207,8 +227,8 @@ table, not ID order.
 
 | System ID | Name | Reads | Writes | Steps, in order |
 |---|---|---|---|---|
-| 223 | ageing (annual, month 0) | N, age residue, the progression rates and entry split (ADRs 0730, 0731) and the response f's spending and income ratios against 2000 (not yet updated from E4, #1293) | N, residue | education progression in bands 15-19 to 30-34, from the top level down, then ageing with band 10-14's outflow split across levels on entry to 15-19 (ADRs 0730, 0731); persons only change cells within their province |
-| 220 | demography | N, alpha, TFR, tempo, disease prevalence | N, prevalence, births and deaths per province | mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
+| 223 | ageing (annual, month 0) | N, age residue, the progression rates and entry split (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, residue, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down, then ageing with band 10-14's outflow split across levels on entry to 15-19 (ADRs 0730, 0731); persons only change cells within their province |
+| 220 | demography | N, alpha, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3), mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
 | 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
 | 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | every origin cell's moves to domestic and foreign destinations drawn together from the pre-tick counts; domestic moves made, foreign applications rationed by each destination's cap, admitted and irregular moved; checks each province's change against its arrivals less departures |
 | 229 | settlement | cohort totals per province, wages | settlement-class counts | class counts follow the province totals, then classes trade persons among themselves |

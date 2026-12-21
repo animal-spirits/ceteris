@@ -75,6 +75,14 @@ impl Cohorts {
         self.n.iter().sum()
     }
 
+    /// Persons of province `p` in the age bands `bands`, every sex and level.
+    pub fn in_bands(&self, p: usize, bands: core::ops::Range<usize>) -> u64 {
+        const BAND: usize = N_SEX * N_EDU;
+        self.n[p * CELLS + bands.start * BAND..p * CELLS + bands.end * BAND]
+            .iter()
+            .sum()
+    }
+
     /// Persons per province.
     pub fn province_totals(&self) -> Vec<u64> {
         self.n
@@ -98,18 +106,27 @@ impl Cohorts {
     }
 
     /// [`Cohorts::age`], with band 10-14's outflow at education 0 entering 15-19 split across
-    /// levels by `entry[s]` (ADR 0731), largest remainder, so the counts sum to the outflow.
-    /// Persons of 10-14 above education 0, whom no pack table or flow puts there, keep their
-    /// level. `None` is plain ageing.
-    pub fn age_entering(&mut self, entry: Option<&[[f64; N_EDU]; N_SEX]>) {
+    /// levels by `entry[p][s]` in province p (ADR 0731), largest remainder, so the counts sum
+    /// to the outflow. Persons of 10-14 above education 0, whom no pack table or flow puts
+    /// there, keep their level. `None` is plain ageing.
+    pub fn age_entering(&mut self, entry: Option<&[[[f64; N_EDU]; N_SEX]]>) {
         const STRIDE: usize = N_SEX * N_EDU;
-        for (n, res) in self
+        if let Some(entry) = entry {
+            assert_eq!(
+                entry.len(),
+                self.n_provinces(),
+                "one entry split per province"
+            );
+        }
+        for (p, (n, res)) in self
             .n
             .as_chunks_mut::<CELLS>()
             .0
             .iter_mut()
             .zip(self.residue.as_chunks_mut::<CELLS>().0.iter_mut())
+            .enumerate()
         {
+            let entry = entry.map(|x| &x[p]);
             let out = &mut self.scratch;
             for a in 0..N_AGE - 1 {
                 for k in 0..N_SEX * N_EDU {
@@ -430,6 +447,9 @@ impl Cohorts {
 pub const PROGRESS_BANDS: core::ops::Range<usize> = 3..7;
 /// Band 10-14, whose outflow enters 15-19 split across levels (ADR 0731).
 pub const ENTRY_BAND: usize = 2;
+/// The bands the response f acts on, 10-14 .. 30-34: whose persons count as students when
+/// system 232 adds education spending per student (#1647).
+pub const STUDENT_BANDS: core::ops::Range<usize> = ENTRY_BAND..PROGRESS_BANDS.end;
 /// Rows of the progression table per sex: start band 10-14 (the entry split), then 15-19 ..
 /// 30-34, as `econ_progression`'s start bands 2..6.
 pub const PROGRESSION_ROWS: usize = PROGRESS_BANDS.end - ENTRY_BAND;
@@ -439,38 +459,39 @@ const RESPONSE_MAX: f64 = 2.0;
 /// Education progression (A3, ADRs 0730, 0731, P164). `rate` is `econ_progression`'s
 /// `rate_1..3` by sex and start band: for 10-14 the entry split `r_k`, for 15-19 .. 30-34 the
 /// yearly rates `m_{b,k}` of moving `k - 1 -> k`, both fitted so the ageing tick reproduces the
-/// reconstruction's 1995 to 2000 change. The response
-/// `f = clamp((spend / spend_ref)^eps_spend * (income / income_ref)^eps_income, 0, 2)` scales
-/// each, capped at 1.
+/// reconstruction's 1995 to 2000 change. The response of country c
+/// `f_c = clamp((spend_c / spend_ref_c)^eps_spend * (income_c / income_ref_c)^eps_income, 0, 2)`
+/// scales each, capped at 1; the ratios are [`Drivers`]'s.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Progression {
     /// By sex, start band 10-14 .. 30-34 and transition into education 1, 2, 3.
     pub rate: [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX],
     pub eps_spend: f64,
     pub eps_income: f64,
-    /// Education spending per student and household income relative to their 2000 references.
-    pub spend_ratio: f64,
-    pub income_ratio: f64,
+    /// Per country, education spending per student and household income per person against
+    /// their references, and the sums that measure them (system 223, #1647).
+    pub drivers: Drivers,
 }
 
 impl Progression {
-    pub fn response(&self) -> f64 {
-        let f = libm::pow(self.spend_ratio, self.eps_spend)
-            * libm::pow(self.income_ratio, self.eps_income);
+    /// The response f of country `c`.
+    pub fn response(&self, c: usize) -> f64 {
+        let f = libm::pow(self.drivers.spend_ratio(c), self.eps_spend)
+            * libm::pow(self.drivers.income_ratio(c), self.eps_income);
         f.clamp(0.0, RESPONSE_MAX)
     }
 
-    /// `min(rate f, 1)` for every row.
-    pub fn shares(&self) -> [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX] {
-        let f = self.response();
+    /// `min(rate f, 1)` for every row, at country `c`'s f.
+    pub fn shares(&self, c: usize) -> [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX] {
+        let f = self.response(c);
         self.rate
             .map(|rows| rows.map(|r| r.map(|x| (x * f).min(1.0))))
     }
 
-    /// Entrants' shares by education into 15-19 (ADR 0731), by sex: `1 - r1`, `r1 (1 - r2)`,
-    /// `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` scaled by f and capped at 1.
-    pub fn entry(&self) -> [[f64; N_EDU]; N_SEX] {
-        self.shares().map(|rows| {
+    /// Entrants' shares by education into 15-19 (ADR 0731), by sex, in country `c`: `1 - r1`,
+    /// `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` scaled by f and capped at 1.
+    pub fn entry(&self, c: usize) -> [[f64; N_EDU]; N_SEX] {
+        self.shares(c).map(|rows| {
             let r = rows[0];
             let mut out = [0.0; N_EDU];
             let mut reach = 1.0;
@@ -482,6 +503,183 @@ impl Progression {
             out
         })
     }
+}
+
+/// What the response f reads (A3, #1647), per country. Every vector is empty, before system
+/// 220 first adds a month, and every country is then at its reference (both ratios 1), or has
+/// one entry per country. System 220 adds each month's household income of the country's pops
+/// deflated by its consumer price level, and their persons; system 232, with fiscal on, adds
+/// the month's education spending deflated the same way, and the persons in bands 10-14 ..
+/// 30-34, the bands f acts on. On the ageing tick system 223 measures the year,
+/// [`Drivers::measure`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Drivers {
+    /// Spending per student against its reference, which f reads; 1 until measured.
+    pub spend_ratio: Vec<f64>,
+    /// Income per person against its reference, which f reads; 1 until measured.
+    pub income_ratio: Vec<f64>,
+    /// Spending per student of the first year measured with a positive value; 0 until then.
+    pub spend_ref: Vec<f64>,
+    /// Income per person of the first year measured with a positive value; 0 until then.
+    pub income_ref: Vec<f64>,
+    /// Real household income since the last ageing tick (system 220).
+    pub income: Vec<f64>,
+    /// Person-months of the pops that income is paid to since the last ageing tick (system 220).
+    pub persons: Vec<f64>,
+    /// Real education spending, minor units, since the last ageing tick (system 232).
+    pub spend: Vec<f64>,
+    /// Student-months, persons in [`STUDENT_BANDS`], since the last ageing tick (system 232).
+    pub students: Vec<f64>,
+}
+
+impl Drivers {
+    /// One country at the given ratios with nothing measured, for the kernel outside a world.
+    pub fn at(spend_ratio: f64, income_ratio: f64) -> Self {
+        Self {
+            spend_ratio: vec![spend_ratio],
+            income_ratio: vec![income_ratio],
+            spend_ref: vec![0.0],
+            income_ref: vec![0.0],
+            income: vec![0.0],
+            persons: vec![0.0],
+            spend: vec![0.0],
+            students: vec![0.0],
+        }
+    }
+
+    /// Country `c`'s spending ratio.
+    pub fn spend_ratio(&self, c: usize) -> f64 {
+        entry_or_reference(&self.spend_ratio, c)
+    }
+
+    /// Country `c`'s income ratio.
+    pub fn income_ratio(&self, c: usize) -> f64 {
+        entry_or_reference(&self.income_ratio, c)
+    }
+
+    fn columns(&self) -> [&Vec<f64>; 8] {
+        [
+            &self.spend_ratio,
+            &self.income_ratio,
+            &self.spend_ref,
+            &self.income_ref,
+            &self.income,
+            &self.persons,
+            &self.spend,
+            &self.students,
+        ]
+    }
+
+    /// One entry per country from the first month on.
+    fn sized(&mut self, n: usize) {
+        if self.spend_ratio.is_empty() {
+            *self = Self {
+                spend_ratio: vec![1.0; n],
+                income_ratio: vec![1.0; n],
+                spend_ref: vec![0.0; n],
+                income_ref: vec![0.0; n],
+                income: vec![0.0; n],
+                persons: vec![0.0; n],
+                spend: vec![0.0; n],
+                students: vec![0.0; n],
+            };
+        }
+        assert!(
+            self.columns().iter().all(|v| v.len() == n),
+            "education drivers: one entry per country, {n} countries"
+        );
+    }
+
+    /// Adds a month of each country's real household income and its persons (system 220).
+    pub fn add_income(&mut self, income: &[f64], persons: &[f64]) {
+        assert_eq!(income.len(), persons.len());
+        self.sized(income.len());
+        for c in 0..income.len() {
+            self.income[c] += income[c];
+            self.persons[c] += persons[c];
+        }
+    }
+
+    /// Adds a month of each country's real education spending and its students (system 232).
+    pub fn add_spending(&mut self, spend: &[f64], students: &[f64]) {
+        assert_eq!(spend.len(), students.len());
+        self.sized(spend.len());
+        for c in 0..spend.len() {
+            self.spend[c] += spend[c];
+            self.students[c] += students[c];
+        }
+    }
+
+    /// The year's measure (system 223, before progression): per country, income per person
+    /// and spending per student over the months added since the last ageing tick. Each
+    /// becomes its reference the first time it is positive (in a run from 2000, the first
+    /// year's, the 2000 value) and is then divided by it; a country with no persons or no
+    /// students this year keeps its ratio, as does one with no reference yet. The sums are
+    /// cleared.
+    pub fn measure(&mut self) {
+        for c in 0..self.spend_ratio.len() {
+            measure(
+                &mut self.income[c],
+                &mut self.persons[c],
+                &mut self.income_ref[c],
+                &mut self.income_ratio[c],
+            );
+            measure(
+                &mut self.spend[c],
+                &mut self.students[c],
+                &mut self.spend_ref[c],
+                &mut self.spend_ratio[c],
+            );
+        }
+    }
+
+    fn encode(&self, e: &mut Encoder) {
+        for v in self.columns() {
+            e.f64s(v);
+        }
+    }
+
+    fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
+        let mut v: Vec<Vec<f64>> = (0..8).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        if v.iter().any(|x| x.len() != v[0].len()) {
+            return Err(DecodeError(
+                "education drivers: columns of different lengths".into(),
+            ));
+        }
+        let mut next = || v.remove(0);
+        Ok(Self {
+            spend_ratio: next(),
+            income_ratio: next(),
+            spend_ref: next(),
+            income_ref: next(),
+            income: next(),
+            persons: next(),
+            spend: next(),
+            students: next(),
+        })
+    }
+}
+
+/// `v[c]`, or 1 (at the reference) while nothing has been measured and `v` is empty.
+fn entry_or_reference(v: &[f64], c: usize) -> f64 {
+    if v.is_empty() { 1.0 } else { v[c] }
+}
+
+/// One measure of [`Drivers::measure`]: `sum / count` where `count > 0`, the reference set to
+/// it the first time it is positive, the ratio `max(value, 0) / reference` once a reference
+/// exists; then both sums cleared.
+fn measure(sum: &mut f64, count: &mut f64, reference: &mut f64, ratio: &mut f64) {
+    if *count > 0.0 {
+        let value = *sum / *count;
+        if *reference <= 0.0 && value > 0.0 {
+            *reference = value;
+        }
+        if *reference > 0.0 {
+            *ratio = value.max(0.0) / *reference;
+        }
+    }
+    *sum = 0.0;
+    *count = 0.0;
 }
 
 /// Headship rates `h[a][s][e]`, households per person (A3).
@@ -508,10 +706,16 @@ impl Cohorts {
     /// One yearly education step (ADR 0730): in bands 15-19 .. 30-34 the share `min(m f, 1)`
     /// of each level `k - 1` moves to `k`, from the top level down, so nobody moves two levels:
     /// every outflow is taken from the pre-step count. Per band and sex the three moves are
-    /// rounded together by largest remainder, none above its cell's count.
-    pub fn progress(&mut self, prog: &Progression) {
-        let shares = prog.shares();
-        for n in self.n.as_chunks_mut::<CELLS>().0.iter_mut() {
+    /// rounded together by largest remainder, none above its cell's count. Province p takes
+    /// the f of its country `country[p]`.
+    pub fn progress(&mut self, prog: &Progression, country: &[usize]) {
+        assert_eq!(
+            country.len(),
+            self.n_provinces(),
+            "one country per province"
+        );
+        for (n, &c) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().zip(country) {
+            let shares = prog.shares(c);
             for a in PROGRESS_BANDS {
                 for (s, rows) in shares.iter().enumerate() {
                     let m = rows[a - ENTRY_BAND];
@@ -555,15 +759,22 @@ impl Demography {
         self.month_with(cohorts, extra)
     }
 
+    /// [`Demography::year_in`] with every province in country 0: the kernel outside a world.
+    pub fn year(&self, cohorts: &mut Cohorts) {
+        self.year_in(cohorts, &vec![0; cohorts.n_provinces()]);
+    }
+
     /// The yearly components, system 223 on the ageing tick (`Cadence::Annual { month: 0 }`):
     /// education progression, then ageing with band 10-14's outflow split across levels on
-    /// entry to 15-19 (ADRs 0730, 0731); without education, ageing alone. Both only move
-    /// persons between cells of a province, so each province's total is unchanged.
-    pub fn year(&self, cohorts: &mut Cohorts) {
+    /// entry to 15-19 (ADRs 0730, 0731), province p at the response of its country
+    /// `country[p]`; without education, ageing alone. Both only move persons between cells of
+    /// a province, so each province's total is unchanged.
+    pub fn year_in(&self, cohorts: &mut Cohorts, country: &[usize]) {
         match &self.education {
             Some(p) => {
-                cohorts.progress(p);
-                cohorts.age_entering(Some(&p.entry()));
+                cohorts.progress(p, country);
+                let entry: Vec<_> = country.iter().map(|&c| p.entry(c)).collect();
+                cohorts.age_entering(Some(&entry));
             }
             None => cohorts.age(),
         }
@@ -618,7 +829,8 @@ impl Demography {
         e.u8(u8::from(self.education.is_some()));
         if let Some(p) = &self.education {
             e.f64s(p.rate.as_flattened().as_flattened());
-            e.f64s(&[p.eps_spend, p.eps_income, p.spend_ratio, p.income_ratio]);
+            e.f64s(&[p.eps_spend, p.eps_income]);
+            p.drivers.encode(e);
         }
     }
 
@@ -672,7 +884,8 @@ impl Demography {
         }
         if take_flag(d)? {
             let rate = take(d, N_SEX * PROGRESSION_ROWS * (N_EDU - 1))?;
-            let k = take(d, 4)?;
+            let k = take(d, 2)?;
+            let drivers = Drivers::decode(d)?;
             let at =
                 |s: usize, b: usize, e: usize| rate[(s * PROGRESSION_ROWS + b) * (N_EDU - 1) + e];
             demography.education = Some(Progression {
@@ -681,8 +894,7 @@ impl Demography {
                 }),
                 eps_spend: k[0],
                 eps_income: k[1],
-                spend_ratio: k[2],
-                income_ratio: k[3],
+                drivers,
             });
         }
         Ok((demography, cohorts))
@@ -749,8 +961,7 @@ pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
             rate: [TOY_RATES; N_SEX],
             eps_spend: 1.0,
             eps_income: 0.0,
-            spend_ratio: 1.0,
-            income_ratio: 1.0,
+            drivers: Drivers::default(),
         }),
     };
     (demography, cohorts)
@@ -800,8 +1011,7 @@ mod tests {
             rate: [TOY_RATES; N_SEX],
             eps_spend: 1.0,
             eps_income: 0.0,
-            spend_ratio: f,
-            income_ratio: 1.0,
+            drivers: Drivers::at(f, 1.0),
         }
     }
 
@@ -840,7 +1050,7 @@ mod tests {
     fn education_progression_conserves_and_leaves_other_bands_fixed() {
         let mut c = filled(11, 3);
         let before = c.clone();
-        c.progress(&prog(1.0));
+        c.progress(&prog(1.0), &[0; 3]);
         assert_eq!(c.total(), before.total());
         for p in 0..3 {
             for a in (0..N_AGE).filter(|a| !PROGRESS_BANDS.contains(a)) {
@@ -862,18 +1072,131 @@ mod tests {
 
     #[test]
     fn progression_responds_to_spending_and_income() {
-        let hi = prog(1.5).shares();
-        let lo = prog(0.5).shares();
+        let hi = prog(1.5).shares(0);
+        let lo = prog(0.5).shares(0);
         assert!(hi[0][1][0] > lo[0][1][0]);
         assert!(hi[1][0][1] > lo[1][0][1]);
         assert_eq!(
-            prog(1.0).shares()[0],
+            prog(1.0).shares(0)[0],
             TOY_RATES,
             "f = 1 keeps the fitted rates"
         );
-        assert_eq!(prog(1e9).shares()[0][1][2], 0.2, "f is clamped at 2");
-        assert_eq!(prog(1e9).shares()[0][0][0], 1.0, "m f is capped at 1");
-        assert_eq!(prog(0.0).shares()[0], [[0.0; N_EDU - 1]; PROGRESSION_ROWS]);
+        assert_eq!(prog(1e9).shares(0)[0][1][2], 0.2, "f is clamped at 2");
+        assert_eq!(prog(1e9).shares(0)[0][0][0], 1.0, "m f is capped at 1");
+        assert_eq!(prog(0.0).shares(0)[0], [[0.0; N_EDU - 1]; PROGRESSION_ROWS]);
+    }
+
+    /// #1647: the first year measured with a positive income per person is the reference, set
+    /// once; income above it raises f (eps_income > 0), below it lowers f, and a country with
+    /// no persons in the year keeps its ratio. Before anything is measured every country is at
+    /// its reference.
+    #[test]
+    fn income_above_the_first_year_reference_raises_the_response() {
+        let mut p = Progression {
+            eps_income: 0.5,
+            drivers: Drivers::default(),
+            ..prog(1.0)
+        };
+        assert_eq!(p.response(0), 1.0, "nothing measured: at the reference");
+        p.drivers.add_income(&[400.0, 0.0], &[5.0, 0.0]);
+        p.drivers.add_income(&[600.0, 0.0], &[5.0, 0.0]);
+        p.drivers.measure();
+        assert_eq!(
+            p.drivers.income_ref,
+            [100.0, 0.0],
+            "income per person-month"
+        );
+        assert_eq!(p.drivers.income_ratio, [1.0, 1.0]);
+        assert_eq!(p.response(0), 1.0);
+        assert_eq!(
+            (p.drivers.income[0], p.drivers.persons[0]),
+            (0.0, 0.0),
+            "cleared"
+        );
+
+        p.drivers.add_income(&[1500.0, 0.0], &[10.0, 0.0]);
+        p.drivers.measure();
+        assert_eq!(
+            p.drivers.income_ref,
+            [100.0, 0.0],
+            "the reference is set once"
+        );
+        assert_eq!(p.drivers.income_ratio, [1.5, 1.0]);
+        assert_eq!(p.response(0), libm::pow(1.5, 0.5));
+        assert!(p.response(0) > 1.0);
+        assert!(p.shares(0)[0][1][0] > TOY_RATES[1][0]);
+        assert_eq!(
+            p.response(1),
+            1.0,
+            "a country without persons keeps its ratio"
+        );
+
+        p.drivers.add_income(&[500.0, 0.0], &[10.0, 0.0]);
+        p.drivers.measure();
+        assert_eq!(p.drivers.income_ref[0], 100.0);
+        assert!(p.response(0) < 1.0);
+        p.drivers.add_income(&[-50.0, 0.0], &[10.0, 0.0]);
+        p.drivers.measure();
+        assert_eq!(
+            p.response(0),
+            0.0,
+            "negative income is a ratio of 0, never NaN"
+        );
+    }
+
+    /// #1647: with only income added (system 232 is off without fiscal), the spending ratio
+    /// stays 1 and no spending reference is set; spending per student-month is measured like
+    /// income when it is added.
+    #[test]
+    fn without_spending_added_the_spend_ratio_stays_one() {
+        let mut d = Drivers::default();
+        for _ in 0..3 {
+            d.add_income(&[120.0], &[10.0]);
+            d.measure();
+        }
+        assert_eq!((d.spend_ratio[0], d.spend_ref[0]), (1.0, 0.0));
+        d.add_spending(&[300.0], &[3.0]);
+        d.measure();
+        d.add_spending(&[600.0], &[4.0]);
+        d.measure();
+        assert_eq!((d.spend_ref[0], d.spend_ratio[0]), (100.0, 1.5));
+    }
+
+    /// #1647: each province progresses at its own country's response.
+    #[test]
+    fn each_province_takes_its_countrys_response() {
+        let mut d = Drivers::default();
+        d.add_income(&[0.0, 0.0], &[0.0, 0.0]);
+        d.spend_ratio = vec![1.5, 0.0];
+        let p = Progression {
+            drivers: d,
+            ..prog(1.0)
+        };
+        let mut c = Cohorts::new(2);
+        for q in 0..2 {
+            c.set(q, 3, 0, 0, 1000);
+        }
+        c.progress(&p, &[0, 1]);
+        assert_eq!(c.get(0, 3, 0, 1), 450, "0.3 f, f = 1.5");
+        assert_eq!(c.get(1, 3, 0, 1), 0, "f = 0");
+        let mut a = Cohorts::new(2);
+        let mut b = Cohorts::new(2);
+        for q in 0..2 {
+            a.set(q, ENTRY_BAND, 0, 0, 1000);
+            b.set(q, ENTRY_BAND, 0, 0, 1000);
+        }
+        Demography {
+            education: Some(p.clone()),
+            ..Default::default()
+        }
+        .year_in(&mut a, &[1, 1]);
+        assert_eq!(a.get(0, 3, 0, 0), 200, "f = 0: every entrant at none");
+        Demography {
+            education: Some(p),
+            ..Default::default()
+        }
+        .year_in(&mut b, &[0, 0]);
+        assert!(b.get(0, 3, 0, 0) < 200);
     }
 
     /// A progression whose rows are all `row` at f = 1.
@@ -1010,8 +1333,8 @@ mod tests {
             }
         }
         d.year(&mut c);
-        let shares = p.shares();
-        let entry = p.entry();
+        let shares = p.shares(0);
+        let entry = p.entry(0);
         for a in PROGRESS_BANDS {
             for s in 0..N_SEX {
                 let m = shares[s][a - ENTRY_BAND];
@@ -1150,7 +1473,7 @@ mod tests {
 
             let n0 = c.counts().to_vec();
             if Cohorts::is_ageing_tick(t) {
-                c.progress(d.education.as_ref().unwrap());
+                c.progress(d.education.as_ref().unwrap(), &[0; P]);
             }
             let n1 = c.counts().to_vec();
             for p in 0..P {
@@ -1170,7 +1493,7 @@ mod tests {
             let mut plain = c.clone();
             plain.age_at(t);
             if Cohorts::is_ageing_tick(t) {
-                c.age_entering(Some(&d.education.as_ref().unwrap().entry()));
+                c.age_entering(Some(&[d.education.as_ref().unwrap().entry(0); P]));
             }
             let n2 = c.counts().to_vec();
             let flat = plain.counts();

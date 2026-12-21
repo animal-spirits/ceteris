@@ -20,6 +20,8 @@ pub const VAT: usize = 2;
 pub const CORPORATE: usize = 3;
 /// Pensions, health, education, social transfers, defence, infrastructure, energy subsidies.
 pub const N_SPENDING: usize = 7;
+/// The education category of `spending_share`.
+pub const EDUCATION: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Instrument {
@@ -101,6 +103,8 @@ pub struct Government {
 pub struct Budget {
     pub revenue: [i128; N_REVENUE],
     pub spending: i128,
+    /// The part of `spending` on education, which system 223's response reads (#1647).
+    pub education: i128,
     pub interest: i128,
 }
 
@@ -150,6 +154,7 @@ impl Government {
             budgets.push(Budget {
                 revenue,
                 spending: spending.iter().sum(),
+                education: spending[EDUCATION],
                 interest,
             });
         }
@@ -329,6 +334,7 @@ mod tests {
         let spending =
             [0.3, 0.2, 0.2, 0.2, 0.1, 0.1, 0.0].map(|s| (s * revenue as f64).round() as i128);
         assert_eq!(budgets[1].spending, spending.iter().sum::<i128>());
+        assert_eq!(budgets[1].education, spending[EDUCATION]);
         assert_eq!(
             budgets[1].spending + budgets[1].interest - revenue,
             f.deficit(&spending, budgets[1].interest)

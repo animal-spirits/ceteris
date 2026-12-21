@@ -91,7 +91,9 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
 /// [`largest_remainder`] over their minor-unit amounts; any other instrument from pops by
 /// population (#546). Spending is paid to pops by population and interest by dividend share
 /// ([`split`], as the E4 payouts). The deficit leaves the account negative. A country without
-/// pops has no base and no budget. A no-op when the fiscal system is off.
+/// pops has no base and no budget. Then each country's education spending of the tick goes to
+/// the education drivers ([`super::population::education_spending`], #1647). A no-op when the
+/// fiscal system is off.
 pub fn fiscal(w: &mut EconWorld) {
     use crate::fiscal::{CORPORATE, N_REVENUE, PAYROLL, PERSONAL_INCOME, VAT};
     let Some(government) = &mut w.fiscal else {
@@ -147,6 +149,7 @@ pub fn fiscal(w: &mut EconWorld) {
         .map(|&a| -w.ledger.money_wide(a))
         .collect();
     let budgets = government.step(&bases, &debt);
+    let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
     let acc = &lay.accounts;
     let (mut weights, mut parts) = (Vec::new(), Vec::new());
@@ -190,6 +193,7 @@ pub fn fiscal(w: &mut EconWorld) {
             pay(&mut w.ledger, GOV_INTEREST, gov, acc.pop[k as usize], part);
         }
     }
+    super::population::education_spending(w, &education);
 }
 
 /// Pays the one-off transfers due ([`crate::fiscal::Government::one_off`], RFC 0481) from each

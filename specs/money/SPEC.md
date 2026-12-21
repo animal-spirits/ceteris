@@ -256,7 +256,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 |---|---|---|---|---|---|
 | 230 | policy and regimes | monthly | pi, y, reserves, r* | policy rate, regime | after 228 |
 | 231 | exchange-rate rule (`fx`, ADRs 0228, 0669, RFC 0496; the r* filter (B3) runs inside 230) | monthly | policy rates and regimes of 230, financier balances, reserves, anchoring expectation | e_c, m_c, a peg's reserve transfers | after 230 |
-| 232 | fiscal collection and spending | monthly | Base (wages, employment, pop spending), kappa, rules, the government account's balance (debt) | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account) | after 230 |
+| 232 | fiscal collection and spending | monthly | Base (wages, employment, pop spending), kappa, rules, the government account's balance (debt) | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account); with population's education progression on, the tick's education spending and students added to its drivers (`specs/pop/SPEC.md` A3, #1647) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | units bought (T2b orders, E2 draws, T3 local purchases), wedges | government account, pop and enterprise accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
 | 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | right after 234 |
