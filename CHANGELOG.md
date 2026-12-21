@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: education progression responds to income and education spending per country (#1647)
+
+- System 223 now updates each country's progression response from the year just ended: real household income per person (E4 income deflated by the country's consumer price level) and, with fiscal on, real education spending per person in bands 10-14 to 30-34, each against the country's first-year value as its 2000 reference. Without fiscal the spending ratio stays 1. Each province's progression and entry split take its own country's response. The population snapshot section gains the drivers (sums, references and ratios). Population is not yet wired into runs (#729), so no run output or golden moves.
+
 ### Changed: good 2's fitted theta_2 is 8.9075 from flagship run-20261219T150318Z
 
 - `GOOD2_THETA_FITTED` goes from 8.925084926004098 to 8.907480159099475, the theta_2 of the epsilon fit of run-20261219T150318Z (epsilon 0.39019, 9 evaluations, main 993bcdd8), saved as `crates/ceteris-calibrate/fits/epsilon-993bcdd.json`; `calibrate` refuses a saved fit whose theta_2 is not this constant. The default `GOOD2_THETA` and the fixture are untouched. The committed-fit test reads the new file. No golden in the workspace test run moves (the failures there are the same on main); runs on the pack take the new value through `TradeParams::fitted`. The earlier fit file stays for the refit-border test. Owner decision.

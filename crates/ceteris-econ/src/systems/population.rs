@@ -2,19 +2,94 @@
 
 use super::*;
 
-/// System 223 (`specs/pop/SPEC.md`, RFC 0510): ageing, then education progression, on the
-/// ageing tick (`Cadence::Annual { month: 0 }`), right before system 220. Persons only change
-/// cells within their province. A no-op when population is off.
+/// System 223 (`specs/pop/SPEC.md`, RFC 0510): on the ageing tick (`Cadence::Annual { month:
+/// 0 }`), right before system 220, the year's measure of the education drivers
+/// ([`crate::pop::Drivers::measure`], #1647), then education progression at each province's
+/// country's response, then ageing. Persons only change cells within their province. A no-op
+/// when population is off.
 pub fn ageing(w: &mut EconWorld) {
+    let inp = &*w.inputs;
     if let Some((d, cohorts)) = &mut w.pop {
-        d.year(cohorts);
+        if let Some(p) = &mut d.education {
+            p.drivers.measure();
+        }
+        let country: Vec<usize> = (0..inp.n_provinces()).map(|p| inp.country_of(p)).collect();
+        d.year_in(cohorts, &country);
     }
 }
 
-/// System 220 (`specs/pop/SPEC.md`): mortality with disease's excess hazard, fertility and the
-/// disease step, every tick; system 223 ages the cohorts before it on the ageing tick. Checks
-/// each province's change against its births less deaths. A no-op when population is off.
+/// Whether population is on with education progression, whose drivers systems 220 and 232
+/// add to.
+fn education_on(w: &EconWorld) -> bool {
+    w.pop.as_ref().is_some_and(|(d, _)| d.education.is_some())
+}
+
+/// The education drivers' month of household income (#1647): per country, its pops' income of
+/// this tick (E4) over its consumer price level ([`price_levels`]), and their persons. A
+/// country whose level is not observed (no finite buyer price) adds nothing this month.
+fn education_income(w: &mut EconWorld) {
+    if !education_on(w) {
+        return;
+    }
+    let level = price_levels(w);
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let (mut income, mut persons) = (vec![0.0; inp.n_countries()], vec![0.0; inp.n_countries()]);
+    for (c, pops) in lay.country_pops.iter().enumerate() {
+        if !(level[c] > 0.0 && level[c].is_finite()) {
+            continue;
+        }
+        let paid: Vec<f64> = pops.iter().map(|&k| w.income[k as usize]).collect();
+        let heads: Vec<f64> = pops
+            .iter()
+            .map(|&k| inp.pops.population[k as usize])
+            .collect();
+        income[c] = fixed_sum(&paid) / level[c];
+        persons[c] = fixed_sum(&heads);
+    }
+    if let Some((d, _)) = &mut w.pop
+        && let Some(p) = &mut d.education
+    {
+        p.drivers.add_income(&income, &persons);
+    }
+}
+
+/// The education drivers' month of education spending (#1647), called by system 232 with each
+/// country's `education` of the tick's budget, minor units: over the country's consumer price
+/// level, and the persons in [`crate::pop::STUDENT_BANDS`] of its provinces. A country whose
+/// level is not observed adds nothing this month. A no-op without education progression.
+pub(super) fn education_spending(w: &mut EconWorld, education: &[i128]) {
+    if !education_on(w) {
+        return;
+    }
+    let level = price_levels(w);
+    let inp = &*w.inputs;
+    let nc = inp.n_countries();
+    assert_eq!(education.len(), nc, "one education budget per country");
+    let Some((d, cohorts)) = &mut w.pop else {
+        return;
+    };
+    let mut students = vec![0u64; nc];
+    for p in 0..inp.n_provinces() {
+        students[inp.country_of(p)] += cohorts.in_bands(p, crate::pop::STUDENT_BANDS);
+    }
+    let (mut spend, mut heads) = (vec![0.0; nc], vec![0.0; nc]);
+    for c in 0..nc {
+        if level[c] > 0.0 && level[c].is_finite() {
+            spend[c] = education[c] as f64 / level[c];
+            heads[c] = students[c] as f64;
+        }
+    }
+    if let Some(p) = &mut d.education {
+        p.drivers.add_spending(&spend, &heads);
+    }
+}
+
+/// System 220 (`specs/pop/SPEC.md`): the education drivers' month of household income
+/// (#1647), then mortality with disease's excess hazard, fertility and the disease step, every
+/// tick; system 223 ages the cohorts before it on the ageing tick. Checks each province's
+/// change against its births less deaths. A no-op when population is off.
 pub fn demography(w: &mut EconWorld) {
+    education_income(w);
     let Some((d, cohorts)) = &mut w.pop else {
         return;
     };

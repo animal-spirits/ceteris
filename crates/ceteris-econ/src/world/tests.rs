@@ -384,6 +384,86 @@ fn population_sim() -> Sim<EconWorld> {
     )
 }
 
+fn education_drivers(s: &Sim<EconWorld>) -> crate::pop::Drivers {
+    let (d, _) = s.world().pop.as_ref().unwrap();
+    d.education.as_ref().unwrap().drivers.clone()
+}
+
+/// #1647: system 220 adds each month's household income to the education drivers and system
+/// 223 measures the year on the ageing tick. Tick 0's measure finds nothing; tick 12's, over
+/// ticks 0 to 11 (the run's first year), is each country's reference, so its ratio is 1, and
+/// tick 24's leaves the reference as it is. Without the fiscal system no education spending
+/// is added and the spending ratio stays 1. The drivers survive a snapshot.
+#[test]
+fn education_drivers_take_the_first_year_as_reference_and_spending_needs_fiscal() {
+    let nc = world().inputs().n_countries();
+    let mut sim = population_sim();
+    sim.run_until(12).unwrap_or_else(|v| panic!("{v}"));
+    let year = education_drivers(&sim);
+    assert_eq!(
+        year.income_ref,
+        vec![0.0; nc],
+        "no year measured before tick 12"
+    );
+    assert!(year.persons.iter().all(|&x| x > 0.0));
+    sim.run_until(13).unwrap_or_else(|v| panic!("{v}"));
+    let first = education_drivers(&sim);
+    assert!(first.income_ref.iter().all(|&r| r > 0.0), "{first:?}");
+    assert_eq!(first.income_ratio, vec![1.0; nc]);
+    sim.run_until(25).unwrap_or_else(|v| panic!("{v}"));
+    let second = education_drivers(&sim);
+    assert_eq!(
+        second.income_ref, first.income_ref,
+        "the reference is set once"
+    );
+    assert!(
+        second
+            .income_ratio
+            .iter()
+            .all(|r| r.is_finite() && *r > 0.0)
+    );
+    assert_eq!(second.spend_ratio, vec![1.0; nc]);
+    assert_eq!(second.spend_ref, vec![0.0; nc]);
+    assert_eq!(second.students, vec![0.0; nc]);
+    let (_, back) = round_trip(sim.world());
+    assert_eq!(
+        back.pop.as_ref().unwrap().0,
+        sim.world().pop.as_ref().unwrap().0
+    );
+}
+
+/// #1647: with the fiscal system on, system 232 adds each month's education spending (the
+/// education share of revenue) and the persons in bands 10-14 to 30-34, and system 223
+/// measures spending per student against the first year's.
+#[test]
+fn education_drivers_measure_spending_per_student_with_fiscal_on() {
+    let w = world();
+    let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
+    let (d, c) = crate::pop::toy(np);
+    let mut sim = Sim::new(
+        w.with_population(d, c).with_fiscal(government(nc)),
+        crate::systems::schedule(),
+        crate::systems::SEED,
+    );
+    sim.run_until(12).unwrap_or_else(|v| panic!("{v}"));
+    let year = education_drivers(&sim);
+    assert!(year.spend.iter().any(|&x| x > 0.0), "{year:?}");
+    assert!(year.students.iter().all(|&x| x > 0.0));
+    sim.run_until(25).unwrap_or_else(|v| panic!("{v}"));
+    let second = education_drivers(&sim);
+    assert!(second.spend_ref.iter().any(|&r| r > 0.0), "{second:?}");
+    assert!(
+        second
+            .spend_ratio
+            .iter()
+            .all(|r| r.is_finite() && *r >= 0.0)
+    );
+    assert!(
+        (0..nc).any(|c| second.spend_ref[c] > 0.0 && second.spend_ratio[c] != 1.0),
+        "a second year measured against the first: {second:?}"
+    );
+}
+
 #[test]
 fn population_runs_conserved_and_changes_the_hash() {
     let mut on = population_sim();
