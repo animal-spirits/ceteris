@@ -263,7 +263,34 @@ fn capital_drift_is_measured() {
         }
     }
 }
-section_test!(population_switches_on, "#729", ["section.population"]);
+/// Population (systems 223 and 220) from the pack's tables (#729) feeds nothing back into the
+/// economy yet (E1 reads labour supply from the pack inputs, #1293), so its behaviour is the
+/// cohorts': they start at the pack's counts, and births add persons, conserved per province
+/// at every tick (the run's own check). Mortality and education stay off until their kernels
+/// are per country (#1653).
+#[test]
+fn population_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    apply_edit(&mut world, &switch("section.population")).unwrap();
+    let tables = world
+        .inputs()
+        .population
+        .clone()
+        .expect("the pack's tables");
+    let (_, start) = world.pop.clone().expect("section.population is on");
+    assert_eq!(start.counts(), &tables.cohorts[..]);
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..TICKS {
+        sim.step().expect("invariants hold");
+    }
+    let (_, end) = sim.world().pop.as_ref().unwrap();
+    let (before, after) = (start.total(), end.total());
+    eprintln!("persons after {TICKS} ticks: {after} from {before}");
+    assert!(after > before, "no births in {TICKS} ticks");
+}
 section_test!(
     migration_switches_on,
     "#730",

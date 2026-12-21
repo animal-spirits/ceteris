@@ -58,6 +58,20 @@ fixture carries the same tables. A missing column in a source fails the build.
 Derived, not stored: working-age population, labour force (age-band participation), households,
 effective labour supply per province and skill (feeds econ's L^s).
 
+**Run switch (RFC 0373, ADRs 0417, 0418; #729).** The tick-0 module-switch edit
+`section.population` builds the section from these tables (`ceteris_econ_io::population`); a
+pack without `econ_cohorts` refuses it by name, and one with it needs every table above but
+`econ_headship`, which is read where the pack has it (the CI pack has not, #1604). A run's
+provinces are the economy's (pack provinces with value added, `specs/econ/SPEC.md`): each
+takes its pack province's `econ_cohorts` counts, and the persons of pack provinces outside the
+economy are not carried, as their econ pops are not. Age residues start at zero. Fertility is
+on: each province takes its country's `econ_fertility` TFR and mu by education, with tempo
+drift `mu_rate` zero (P165 is not built). Mortality and education progression stay off, a
+marked shortcut (#1653): the kernels hold one Brass level, slope and e100 and one progression
+table for the whole run, where `econ_mortality` and `econ_progression` are per country; the
+reader reads and checks both, so per-country kernels change only the kernels. Nothing reads
+households yet, and E1 reads labour supply from the pack inputs (#1293).
+
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 21 x 2 x 4 = 771,792 cells, 6.2 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
 fixed, only counts change. Migration works on cell-by-destination flows over a sparse choice set

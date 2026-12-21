@@ -23,10 +23,10 @@ PR until its row is ruled. The other columns are the review:
 - **instrument**: a nesting or attribution tool that a CI run exercises and that is never meant
   to be the default (the P3 review, #1095); Notes names the run.
 
-Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 11
-against the cap of three at 2026-12-17 (ADR 0783): the sections whose tests in
-`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (population, migration, disease,
-settlement, wage grid, fiscal, energy policy, state cells; #729 to #733, #629) and the parked
+Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 10
+against the cap of three at 2026-12-21 (ADR 0783; population wired by #729): the sections whose
+tests in `crates/ceteris-calibrate/tests/section_switches.rs` are ignored (migration, disease,
+settlement, wage grid, fiscal, energy policy, state cells; #730 to #733, #629) and the parked
 kernels (entry and exit #535, structural change #536, route choice #235). A section gets its row
 here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
@@ -49,6 +49,7 @@ switches (#1095).
 | `section.iceberg_paths` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0279, 0779 and 0839 | dated | #1483 | P9 2026-12-30 | The run surface of `transport.path_choice`: refused unless the calibration was solved on least-iceberg legs (RFC 0530); ablation, then the default with P04d or deletion |
 | `section.investment_rule` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0694 and 0696 | dated | #214 | P5a 2026-12-22 | Needs `section.capital`; its shortcuts wait on #1328 and #1329 (ADR 0696) |
 | `section.monetary` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0176, 0417 and 0418 | dated | #947 | P5a 2026-12-22 | One bank per country from the pack; the HLW update stays off (#1314) |
+| `section.population` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418 and 0716 to 0721 | dated | #1653 | P4 2026-12-19 | Cohorts and fertility from the pack (#729); mortality and education progression stay off until their kernels are per country (#1653); labour supply still from the pack inputs (#1293) |
 | `section.re_storage` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0541 and 0542 | dated | #1138 | P9 2026-12-30 | The run surface of `trade.re_storage`: refused unless the calibration was solved under it (RFC 0419) |
 | `trade.anchor` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0338, 0343 and 0571 | dated | #561 | P5a 2026-12-22 | The E1 rule and the E3 package, `run --price-anchor e1` or `e3` |
 | `trade.re_storage` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0111, 0541 and 0542 | dated | #1138 | P9 2026-12-30 | Set from a calibration solved under `calibrate.storage` `Re`; the report-only pack-ci re-storage job runs it |

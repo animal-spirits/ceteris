@@ -49,6 +49,21 @@ impl Cohorts {
         }
     }
 
+    /// Cohorts with the counts `n`, [`CELLS`] per province in [`cell`] order, province-major,
+    /// and every age residue zero: the start of a run (`specs/pop/SPEC.md`, State components).
+    pub fn from_counts(n: Vec<u64>) -> Self {
+        assert!(
+            !n.is_empty() && n.len().is_multiple_of(CELLS),
+            "{} counts are not whole provinces of {CELLS} cells",
+            n.len()
+        );
+        Self {
+            residue: vec![0; n.len()],
+            n,
+            scratch: vec![0; CELLS],
+        }
+    }
+
     pub fn n_provinces(&self) -> usize {
         self.n.len() / CELLS
     }
@@ -737,6 +752,46 @@ impl Cohorts {
             }
         }
     }
+}
+
+/// A country's Brass mortality from `econ_mortality` (ADRs 0718, 0723): the slope, the level by
+/// education and life expectancy at 100 by sex, which closes the open band.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CountryMortality {
+    /// Brass slope beta, both sexes.
+    pub beta: f64,
+    /// Brass level alpha by education.
+    pub alpha: [f64; N_EDU],
+    /// Life expectancy at 100, years, male then female.
+    pub e100: [f64; N_SEX],
+}
+
+/// The pack's population tables (RFC 0483, ADRs 0716 to 0721) as a run reads them, which
+/// `section.population` builds the section from (`specs/pop/SPEC.md`, Run switch). Country rows
+/// are in pack country order; provinces are the run's (the economy's), not the pack's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PackTables {
+    /// `econ_cohorts`: persons by run province, band, sex and education, [`CELLS`] per province
+    /// in [`cell`] order, the layout of [`Cohorts::from_counts`].
+    pub cohorts: Vec<u64>,
+    /// Persons of `econ_cohorts` in pack provinces outside the economy, which a run does not
+    /// carry, as it carries none of their econ pops.
+    pub outside: u64,
+    /// `econ_mortality_standard`: survivorship `l_x` by sex at `x = 0, 5, ..., 100`, the
+    /// `std_l` of [`Brass`].
+    pub std_l: [[f64; N_AGE]; N_SEX],
+    /// `econ_mortality`, per country.
+    pub mortality: Vec<CountryMortality>,
+    /// `econ_fertility`: TFR by country and education, births per woman.
+    pub tfr: Vec<[f64; N_EDU]>,
+    /// `econ_fertility`: mean age at childbearing by country and education, years.
+    pub mu: Vec<[f64; N_EDU]>,
+    /// `econ_progression`'s `rate_1..3` per country, the `rate` of [`Progression`]: by sex,
+    /// start band 10-14 (the entry split) to 30-34 and transition into education 1, 2, 3.
+    pub progression: Vec<[[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]>,
+    /// `econ_headship`'s `h` per country, band and sex, households per person; `None` for a
+    /// pack without the table (the CI pack until #1604).
+    pub headship: Option<Vec<[[f64; N_SEX]; N_AGE]>>,
 }
 
 /// Demography on the monthly clock: education and age (yearly, system 223), then mortality and

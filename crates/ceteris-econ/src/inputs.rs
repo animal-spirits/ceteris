@@ -356,6 +356,10 @@ pub struct EconInputs {
     /// the order of `currencies`' codes, which `section.monetary` builds policy from; `None`
     /// where the pack has no table.
     pub monetary: Option<Vec<BankStart>>,
+    /// The pack's population tables (ADRs 0716 to 0721), which `section.population` builds the
+    /// population section from; `None` where the pack has no `econ_cohorts` (the fixture, packs
+    /// before #949).
+    pub population: Option<Arc<crate::pop::PackTables>>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -1071,6 +1075,9 @@ impl EconInputs {
             currencies: _,
             // read by section.monetary only; the policy it builds is in the world's state
             monetary: _,
+            // read by section.population only; the cohorts and demography it builds are in the
+            // world's state
+            population: _,
             fitted: _,
             border_nu,
             market_elasticity,
