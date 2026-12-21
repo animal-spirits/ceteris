@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: a snapshot whose education drivers do not have one entry per country is refused on restore (#1652 review)
+
+- `EconWorld::restore` now requires every non-empty column of the education drivers (`pop::Drivers`) to have one entry per country of the world and returns a `DecodeError` naming the column otherwise; empty columns, a world before system 220 first adds a month, stay valid. A one-entry column in a world of two countries used to pass restore and panic at the next population step.
+
 ### Changed: education progression responds to income and education spending per country (#1647)
 
 - System 223 now updates each country's progression response from the year just ended: real household income per person (E4 income deflated by the country's consumer price level) and, with fiscal on, real education spending per person in bands 10-14 to 30-34, each against the country's first-year value as its 2000 reference. Without fiscal the spending ratio stays 1. Each province's progression and entry split take its own country's response. The population snapshot section gains the drivers (sums, references and ratios). Population is not yet wired into runs (#729), so no run output or golden moves.

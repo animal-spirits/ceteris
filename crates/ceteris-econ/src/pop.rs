@@ -558,15 +558,21 @@ impl Drivers {
     }
 
     fn columns(&self) -> [&Vec<f64>; 8] {
+        self.named_columns().map(|(_, v)| v)
+    }
+
+    /// Every column with its name, in snapshot order: what a restore checks against the
+    /// world's countries.
+    pub(crate) fn named_columns(&self) -> [(&'static str, &Vec<f64>); 8] {
         [
-            &self.spend_ratio,
-            &self.income_ratio,
-            &self.spend_ref,
-            &self.income_ref,
-            &self.income,
-            &self.persons,
-            &self.spend,
-            &self.students,
+            ("education drivers spend_ratio", &self.spend_ratio),
+            ("education drivers income_ratio", &self.income_ratio),
+            ("education drivers spend_ref", &self.spend_ref),
+            ("education drivers income_ref", &self.income_ref),
+            ("education drivers income", &self.income),
+            ("education drivers persons", &self.persons),
+            ("education drivers spend", &self.spend),
+            ("education drivers students", &self.students),
         ]
     }
 
