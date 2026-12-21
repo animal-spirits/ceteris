@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: good 2's fitted theta_2 is 8.9075 from flagship run-20261219T150318Z
+
+- `GOOD2_THETA_FITTED` goes from 8.925084926004098 to 8.907480159099475, the theta_2 of the epsilon fit of run-20261219T150318Z (epsilon 0.39019, 9 evaluations, main 993bcdd8), saved as `crates/ceteris-calibrate/fits/epsilon-993bcdd.json`; `calibrate` refuses a saved fit whose theta_2 is not this constant. The default `GOOD2_THETA` and the fixture are untouched. The committed-fit test reads the new file. No golden in the workspace test run moves (the failures there are the same on main); runs on the pack take the new value through `TradeParams::fitted`. The earlier fit file stays for the refit-border test. Owner decision.
+
 ### Changed: pack reading and run output are their own crate, `ceteris-econ-io` (ADRs 0865 to 0867, #1462)
 
 - `ceteris_econ::{pack, export, history, block_tables}` move to `ceteris_econ_io::`, with the calibration file reads (`ceteris_econ_io::calibration`, its `FORMAT` included), the reader of `econ_calib_distance*.arrow` (`ceteris_econ_io::distance::read_pair_distance`) and `Equilibrium::read`. `ceteris-econ` keeps the model and no longer depends on the Arrow crates; `Steady`, `Equilibrium` and `CURRENCY_DATE` (now `ceteris_econ::currency::CURRENCY_DATE`) stay there.

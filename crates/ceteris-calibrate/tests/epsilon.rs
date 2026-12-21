@@ -877,14 +877,14 @@ fn live_progress_is_emitted_per_line_with_stamp_and_epsilon_and_keeps_the_result
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The committed 71832ee fit (flagship run-20261211T202605Z) is what a pack calibration applies
+/// The committed 993bcdd fit (flagship run-20261219T150318Z) is what a pack calibration applies
 /// (#667, #940): its theta_2 is
 /// `GOOD2_THETA_FITTED`, which `TradeParams::fitted` carries while the default keeps the fixture's
 /// 9.27, and its epsilon switches the distance cost on, moving the crossings of the fixture off
 /// the frictionless ones.
 #[test]
 fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-71832ee.json");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-993bcdd.json");
     let fit = epsilon::read_fit(&file).unwrap();
     assert_eq!(fit.theta2, Some(ceteris_trade::params::GOOD2_THETA_FITTED));
     assert_eq!(
@@ -895,7 +895,7 @@ fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
         ceteris_trade::TradeParams::default().theta[epsilon::THETA_GOOD],
         ceteris_trade::params::GOOD2_THETA
     );
-    assert_eq!((fit.epsilon * 1e5).round(), 39_017.0);
+    assert_eq!((fit.epsilon * 1e5).round(), 39_019.0);
     assert_eq!(fit.ln_d0.len(), border::N_CLASSES);
     let w = world();
     let at = |epsilon: f64| {
