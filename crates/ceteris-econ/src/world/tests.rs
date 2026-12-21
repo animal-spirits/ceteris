@@ -432,6 +432,43 @@ fn education_drivers_take_the_first_year_as_reference_and_spending_needs_fiscal(
     );
 }
 
+/// A restore takes education drivers that are empty (nothing added yet) or have one entry per
+/// country, and refuses any other length: in a world of more than one country, one-entry
+/// columns would index past their end at the next population step (PR #1652 review).
+#[test]
+fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
+    let w = world();
+    let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
+    assert!(nc > 1, "the check needs more than one country");
+    let (d, c) = crate::pop::toy(np);
+    let w = w.with_population(d, c);
+    let with = |drivers: crate::pop::Drivers| {
+        let mut w = w.clone();
+        let (d, _) = w.pop.as_mut().unwrap();
+        d.education.as_mut().unwrap().drivers = drivers;
+        w
+    };
+    round_trip(&with(crate::pop::Drivers::default()));
+    let mut sized = crate::pop::Drivers::default();
+    sized.add_income(&vec![1.0; nc], &vec![2.0; nc]);
+    let (_, back) = round_trip(&with(sized.clone()));
+    assert_eq!(
+        back.pop
+            .as_ref()
+            .unwrap()
+            .0
+            .education
+            .as_ref()
+            .unwrap()
+            .drivers,
+        sized
+    );
+    let one = with(crate::pop::Drivers::at(1.0, 1.0));
+    let bytes = canonical(12, &one);
+    let err = decode_canonical_with(&bytes, |d| one.restore(d)).unwrap_err();
+    assert!(err.to_string().contains("education drivers"), "{err}");
+}
+
 /// #1647: with the fiscal system on, system 232 adds each month's education spending (the
 /// education share of revenue) and the persons in bands 10-14 to 30-34, and system 223
 /// measures spending per student against the first year's.

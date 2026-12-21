@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added: `section.population` builds the population section from the pack (#729)
+
+- The tick-0 switch edit `section.population` turns systems 223 and 220 on with each run province's `econ_cohorts` counts (age residues zero) and fertility at its country's `econ_fertility` TFR and mean age by education, tempo drift zero; a pack without `econ_cohorts` refuses it by name. Mortality and education progression stay off, a marked shortcut (#1653): their kernels hold one Brass level and one progression table for the whole run, where the pack's tables are per country. Labour supply still comes from the pack inputs (#1293). Off, every golden is unchanged: the tables are not in the inputs digest.
+- `ceteris_econ_io::population::read` reads `econ_cohorts`, `econ_mortality_standard`, `econ_mortality`, `econ_fertility`, `econ_progression` and, where the pack has it, `econ_headship` into `EconInputs::population` (`pop::PackTables`), each at its key in order with its values range-checked. A run's provinces are the economy's: on the CI pack the 28,954 persons of pack provinces outside the economy are not carried, as their econ pops are not. `ceteris_geo::pack::u64s` reads a `u64` column.
+- `specs/SWITCHES.md` rules the switch dated under #1653; wire-or-park counts 10 against the cap of three.
+
+### Fixed: a snapshot whose education drivers do not have one entry per country is refused on restore (#1652 review)
+
+- `EconWorld::restore` now requires every non-empty column of the education drivers (`pop::Drivers`) to have one entry per country of the world and returns a `DecodeError` naming the column otherwise; empty columns, a world before system 220 first adds a month, stay valid. A one-entry column in a world of two countries used to pass restore and panic at the next population step.
+
 ### Changed: education progression responds to income and education spending per country (#1647)
 
 - System 223 now updates each country's progression response from the year just ended: real household income per person (E4 income deflated by the country's consumer price level) and, with fiscal on, real education spending per person in bands 10-14 to 30-34, each against the country's first-year value as its 2000 reference. Without fiscal the spending ratio stays 1. Each province's progression and entry split take its own country's response. The population snapshot section gains the drivers (sums, references and ratios). Population is not yet wired into runs (#729), so no run output or golden moves.

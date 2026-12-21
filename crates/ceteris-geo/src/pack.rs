@@ -5,7 +5,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use arrow_array::cast::AsArray;
-use arrow_array::types::{Float64Type, UInt8Type, UInt32Type};
+use arrow_array::types::{Float64Type, UInt8Type, UInt32Type, UInt64Type};
 use arrow_array::{Array, RecordBatch};
 use arrow_ipc::reader::FileReader;
 
@@ -111,6 +111,16 @@ pub fn u32s(batch: &RecordBatch, name: &str) -> Result<Vec<u32>, PackError> {
     no_null(batch, name, a)?;
     Ok(a.as_primitive_opt::<UInt32Type>()
         .ok_or_else(|| err(format!("{}'{name}' is not u32", table(batch))))?
+        .values()
+        .to_vec())
+}
+
+/// A `u64` column that may not hold a null.
+pub fn u64s(batch: &RecordBatch, name: &str) -> Result<Vec<u64>, PackError> {
+    let a = column(batch, name)?;
+    no_null(batch, name, a)?;
+    Ok(a.as_primitive_opt::<UInt64Type>()
+        .ok_or_else(|| err(format!("{}'{name}' is not u64", table(batch))))?
         .values()
         .to_vec())
 }

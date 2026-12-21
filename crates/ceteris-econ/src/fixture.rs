@@ -340,6 +340,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         supply_shock_sigma: None,
         currencies: None,
         monetary: None,
+        population: None,
         fitted: false,
         market_elasticity: None,
     };

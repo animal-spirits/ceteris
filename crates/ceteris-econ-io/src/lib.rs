@@ -11,6 +11,7 @@ pub mod equilibrium;
 pub mod export;
 pub mod history;
 pub mod pack;
+pub mod population;
 
 pub use calibration::CalibrationFiles;
 pub use equilibrium::EquilibriumFile;

@@ -584,8 +584,15 @@ impl State for EconWorld {
         expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
         expect_len("wages", wage.len(), np)?;
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
-        if let Some((_, c)) = &pop {
+        if let Some((d, c)) = &pop {
             expect_len("cohort provinces", c.n_provinces(), np)?;
+            // empty until system 220 first adds a month, then one entry per country
+            let drivers = d.education.as_ref().map(|p| p.drivers.named_columns());
+            for (what, column) in drivers.into_iter().flatten() {
+                if !column.is_empty() {
+                    expect_len(what, column.len(), nc)?;
+                }
+            }
         }
         if let Some(s) = &settlement {
             expect_len("settlement provinces", s.n_provinces(), np)?;
