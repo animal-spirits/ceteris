@@ -469,6 +469,12 @@ enum Ageing {
     Monthly,
     /// Not at all.
     Never,
+    /// Every month, each cell at the rate a band's stationary population leaves it under the
+    /// cell's constant hazard h: `h / (e^(5h) - 1)` a year (a fifth as h goes to 0).
+    Hazard,
+    /// Every month, each band at the density of persons at its upper edge, the geometric mean
+    /// of its and the next band's persons per year of age (by sex), over its persons.
+    Boundary,
 }
 
 /// The 2000 CDR of country `c` of `brass` on `counts` (persons by cell, summed over provinces)
@@ -496,17 +502,36 @@ fn float_cdr(
     let total = |n: &[f64], born: &[f64; N_SEX]| n.iter().sum::<f64>() + born.iter().sum::<f64>();
     let (mut died, mut years) = (0.0, total(&n, &born) / 2.0);
     for month in 0..12 {
-        let share = match ageing {
-            Ageing::January if month == 0 => 0.2,
-            Ageing::Monthly => 1.0 / 60.0,
-            _ => 0.0,
-        };
-        if share > 0.0 {
-            for k in (0..CELLS - STRIDE).rev() {
-                let out = n[k] * share;
-                n[k] -= out;
-                n[k + STRIDE] += out;
-            }
+        let band =
+            |n: &[f64], a: usize, s: usize| -> f64 { (0..N_EDU).map(|e| n[cell(a, s, e)]).sum() };
+        let shares: Vec<f64> = (0..CELLS - STRIDE)
+            .map(|k| match ageing {
+                Ageing::January if month == 0 => 0.2,
+                Ageing::Monthly => 1.0 / 60.0,
+                Ageing::Hazard => {
+                    let h = -12.0 * libm::log1p(-q[k]);
+                    if h > 1e-12 {
+                        h / libm::expm1(5.0 * h) / 12.0
+                    } else {
+                        1.0 / 60.0
+                    }
+                }
+                Ageing::Boundary => {
+                    let (a, s) = (k / STRIDE, k % STRIDE / N_EDU);
+                    let (here, next) = (band(&n, a, s), band(&n, a + 1, s));
+                    if here > 0.0 && next > 0.0 {
+                        libm::sqrt(here * next) / 5.0 / here / 12.0
+                    } else {
+                        1.0 / 60.0
+                    }
+                }
+                _ => 0.0,
+            })
+            .collect();
+        for k in (0..CELLS - STRIDE).rev() {
+            let out = n[k] * shares[k];
+            n[k] -= out;
+            n[k + STRIDE] += out;
         }
         for (x, qk) in n.iter_mut().zip(&q) {
             died += *x * qk;
@@ -573,7 +598,7 @@ fn kernel_effects() {
         };
         println!(
             "{}: code persons wpp run run_deaths exact_jan exact_never exact_monthly \
-             monthly_infant",
+             monthly_infant exact_hazard exact_boundary",
             dir.display()
         );
         for (c, code) in codes.iter().enumerate() {
@@ -593,7 +618,7 @@ fn kernel_effects() {
                 None => imr.get(code).copied(),
             };
             println!(
-                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {}",
+                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {} {:.2} {:.2}",
                 1000.0 * deaths as f64 / mean,
                 f(Ageing::January, None),
                 f(Ageing::Never, None),
@@ -602,6 +627,8 @@ fn kernel_effects() {
                     "{:.2}",
                     f(Ageing::Monthly, Some(i))
                 )),
+                f(Ageing::Hazard, None),
+                f(Ageing::Boundary, None),
             );
         }
     }
