@@ -64,13 +64,16 @@ pack without `econ_cohorts` refuses it by name, and one with it needs every tabl
 `econ_headship`, which is read where the pack has it (the CI pack has not, #1604). A run's
 provinces are the economy's (pack provinces with value added, `specs/econ/SPEC.md`): each
 takes its pack province's `econ_cohorts` counts, and the persons of pack provinces outside the
-economy are not carried, as their econ pops are not. Age residues start at zero. Fertility is
-on: each province takes its country's `econ_fertility` TFR and mu by education, with tempo
-drift `mu_rate` zero (P165 is not built). Mortality and education progression stay off, a
-marked shortcut (#1653): the kernels hold one Brass level, slope and e100 and one progression
-table for the whole run, where `econ_mortality` and `econ_progression` are per country; the
-reader reads and checks both, so per-country kernels change only the kernels. Nothing reads
-households yet, and E1 reads labour supply from the pack inputs (#1293).
+economy are not carried, as their econ pops are not. Age residues start at zero. Mortality,
+fertility and education progression are on, each province at its country's rows (#1653):
+mortality at the `econ_mortality_standard` survivorship and its country's `econ_mortality`
+slope, national level (bands 0 to 2), level by education (from band 3) and e100 by sex;
+fertility at its country's `econ_fertility` TFR and mu by education, with tempo drift
+`mu_rate` zero (P165 is not built); progression at its country's `econ_progression` rates and
+entry split, with P164's elasticities at zero, the register's prior (the fitted rates at
+f = 1), until Branch A calibrates the response (marked shortcut, #209). alpha holds its 2000
+level, as nothing yet ties it to income or health spending (#1293). Nothing reads households
+yet, and E1 reads labour supply from the pack inputs (#1293).
 
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 21 x 2 x 4 = 771,792 cells, 6.2 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
@@ -241,8 +244,8 @@ table, not ID order.
 
 | System ID | Name | Reads | Writes | Steps, in order |
 |---|---|---|---|---|
-| 223 | ageing (annual, month 0) | N, age residue, the progression rates and entry split (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, residue, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down, then ageing with band 10-14's outflow split across levels on entry to 15-19 (ADRs 0730, 0731); persons only change cells within their province |
-| 220 | demography | N, alpha, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3), mortality with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
+| 223 | ageing (annual, month 0) | N, age residue, the progression rates and entry split per country (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, residue, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down, then ageing with band 10-14's outflow split across levels on entry to 15-19 (ADRs 0730, 0731); persons only change cells within their province |
+| 220 | demography | N, alpha, beta and e100 per country, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3), mortality at each province's country's Brass table with disease's excess hazard, fertility, disease step; checks each province's change against its births less deaths |
 | 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
 | 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | every origin cell's moves to domestic and foreign destinations drawn together from the pre-tick counts; domestic moves made, foreign applications rationed by each destination's cap, admitted and irregular moved; checks each province's change against its arrivals less departures |
 | 229 | settlement | cohort totals per province, wages | settlement-class counts | class counts follow the province totals, then classes trade persons among themselves |

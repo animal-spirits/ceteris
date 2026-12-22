@@ -376,9 +376,10 @@ fn round_trip(w: &EconWorld) -> (Vec<u8>, EconWorld) {
 }
 
 fn population_sim() -> Sim<EconWorld> {
-    let (d, c) = crate::pop::toy(world().inputs().n_provinces());
+    let w = world();
+    let (d, c) = crate::pop::toy(w.inputs().n_provinces(), w.inputs().n_countries());
     Sim::new(
-        world().with_population(d, c),
+        w.with_population(d, c),
         crate::systems::schedule(),
         crate::systems::SEED,
     )
@@ -440,7 +441,7 @@ fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
     let w = world();
     let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
     assert!(nc > 1, "the check needs more than one country");
-    let (d, c) = crate::pop::toy(np);
+    let (d, c) = crate::pop::toy(np, nc);
     let w = w.with_population(d, c);
     let with = |drivers: crate::pop::Drivers| {
         let mut w = w.clone();
@@ -469,6 +470,30 @@ fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
     assert!(err.to_string().contains("education drivers"), "{err}");
 }
 
+/// #1653: a restore refuses mortality or progression rows that are not one per country of the
+/// world, naming them; system 220 or 223 would index past their end or read another country's.
+#[test]
+fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
+    let w = world();
+    let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
+    assert!(nc > 1, "the check needs more than one country");
+    let (d, c) = crate::pop::toy(np, nc);
+    let w = w.with_population(d, c);
+    round_trip(&w);
+    let mut short = w.clone();
+    let (d, _) = short.pop.as_mut().unwrap();
+    d.mortality.as_mut().unwrap().country.pop();
+    let bytes = canonical(12, &short);
+    let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
+    assert!(err.to_string().contains("mortality countries"), "{err}");
+    let mut short = w;
+    let (d, _) = short.pop.as_mut().unwrap();
+    d.education.as_mut().unwrap().rate.pop();
+    let bytes = canonical(12, &short);
+    let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
+    assert!(err.to_string().contains("progression countries"), "{err}");
+}
+
 /// #1647: with the fiscal system on, system 232 adds each month's education spending (the
 /// education share of revenue) and the persons in bands 10-14 to 30-34, and system 223
 /// measures spending per student against the first year's.
@@ -476,7 +501,7 @@ fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
 fn education_drivers_measure_spending_per_student_with_fiscal_on() {
     let w = world();
     let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
-    let (d, c) = crate::pop::toy(np);
+    let (d, c) = crate::pop::toy(np, nc);
     let mut sim = Sim::new(
         w.with_population(d, c).with_fiscal(government(nc)),
         crate::systems::schedule(),
@@ -581,7 +606,7 @@ fn disease_off_equals_status_quo_and_on_adds_deaths() {
 fn migration_sim(cap: u64) -> Sim<EconWorld> {
     let w = world();
     let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
-    let (d, c) = crate::pop::toy(np);
+    let (d, c) = crate::pop::toy(np, nc);
     let cost: Vec<f64> = (0..np * np)
         .map(|k| if k / np == k % np { 0.0 } else { 0.5 })
         .collect();

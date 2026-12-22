@@ -265,9 +265,10 @@ fn capital_drift_is_measured() {
 }
 /// Population (systems 223 and 220) from the pack's tables (#729) feeds nothing back into the
 /// economy yet (E1 reads labour supply from the pack inputs, #1293), so its behaviour is the
-/// cohorts': they start at the pack's counts, and births add persons, conserved per province
-/// at every tick (the run's own check). Mortality and education stay off until their kernels
-/// are per country (#1653).
+/// cohorts': they start at the pack's counts; mortality and education progression run at each
+/// country's rows (#1653) and fertility at its country's; persons are conserved per province at
+/// every tick (the run's own check), and births outnumber deaths (2000's world: WPP's crude
+/// birth rate is over twice its death rate).
 #[test]
 fn population_switches_on() {
     let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
@@ -289,7 +290,7 @@ fn population_switches_on() {
     let (_, end) = sim.world().pop.as_ref().unwrap();
     let (before, after) = (start.total(), end.total());
     eprintln!("persons after {TICKS} ticks: {after} from {before}");
-    assert!(after > before, "no births in {TICKS} ticks");
+    assert!(after > before, "deaths at least births in {TICKS} ticks");
 }
 section_test!(
     migration_switches_on,

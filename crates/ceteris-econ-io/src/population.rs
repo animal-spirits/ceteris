@@ -20,7 +20,8 @@ use ceteris_geo::pack::{PackError, f64s, read_table, u8s, u32s, u64s};
 pub const COHORTS: &str = "econ_cohorts.arrow";
 /// The Brass standard, survivorship by sex at ages 0, 5, ..., 100 (ADR 0718).
 pub const MORTALITY_STANDARD: &str = "econ_mortality_standard.arrow";
-/// Brass slope, levels by education and e100 by sex, per country (ADRs 0718, 0723).
+/// Brass slope, national level, levels by education and e100 by sex, per country (ADRs 0718,
+/// 0723).
 pub const MORTALITY: &str = "econ_mortality.arrow";
 /// TFR and mean age at childbearing by country and education (ADR 0719).
 pub const FERTILITY: &str = "econ_fertility.arrow";
@@ -210,6 +211,7 @@ pub fn read(
     check_keys(&t, "econ_mortality", &[k("country", nc)])?;
     let finite = |name: &str| bounded(&t, "econ_mortality", name, f64::MIN, f64::MAX);
     let beta = finite("beta")?;
+    let national = finite("alpha")?;
     let alpha: Vec<Vec<f64>> = (0..N_EDU)
         .map(|e| finite(&format!("alpha_edu{e}")))
         .collect::<Result<_, _>>()?;
@@ -232,6 +234,7 @@ pub fn read(
     let mortality = (0..nc)
         .map(|c| CountryMortality {
             beta: beta[c],
+            national: national[c],
             alpha: std::array::from_fn(|e| alpha[e][c]),
             e100: std::array::from_fn(|s| e100[s][c]),
         })
@@ -437,6 +440,7 @@ mod tests {
         );
         assert_eq!(t.outside, (0..CELLS as u64).sum::<u64>());
         assert_eq!(t.std_l[1][5], 0.8);
+        assert_eq!((t.mortality[0].beta, t.mortality[0].national), (1.1, 0.1));
         assert_eq!(t.mortality[0].alpha, [0.3, 0.2, 0.1, 0.0]);
         assert_eq!(t.mortality[0].e100, [2.0, 2.5]);
         assert_eq!((t.tfr[0][1], t.mu[0][3]), (2.5, 30.0));

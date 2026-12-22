@@ -212,7 +212,7 @@ pub(crate) mod tests {
 
     #[test]
     fn zero_prevalence_equals_the_cause_group_path() {
-        let (d, cohorts) = toy(2);
+        let (d, cohorts) = toy(2, 1);
         let brass: Brass = d.mortality.unwrap();
         let mut plain = cohorts.clone();
         let mut with = cohorts;
@@ -221,7 +221,7 @@ pub(crate) mod tests {
         let extra = dis.excess_q(&cov);
         for _ in 0..24 {
             let a = plain.die(&brass);
-            let b = with.die_with(&brass, Some(&extra));
+            let b = with.die_with(&brass, &[0, 0], Some(&extra));
             assert_eq!(a, b);
         }
         assert_eq!(plain, with);
@@ -229,13 +229,15 @@ pub(crate) mod tests {
 
     #[test]
     fn prevalence_adds_deaths_and_treatment_removes_them() {
-        let (d, cohorts) = toy(1);
+        let (d, cohorts) = toy(1, 1);
         let brass = d.mortality.unwrap();
         let mut dis = Disease::zero(1, params());
         dis.prevalence.iter_mut().for_each(|x| *x = 0.1);
         let deaths = |cov: f64| {
             let c = vec![[cov; N_DISEASE]];
-            let d = cohorts.clone().die_with(&brass, Some(&dis.excess_q(&c)));
+            let d = cohorts
+                .clone()
+                .die_with(&brass, &[0], Some(&dis.excess_q(&c)));
             d.iter().sum::<u64>()
         };
         let base: u64 = cohorts.clone().die(&brass).iter().sum();
@@ -245,7 +247,7 @@ pub(crate) mod tests {
 
     #[test]
     fn art_scale_up_raises_labour_supply_in_a_toy_province() {
-        let (_, cohorts) = toy(1);
+        let (_, cohorts) = toy(1, 1);
         let mut dis = Disease::zero(1, params());
         for a in 0..N_AGE {
             dis.prevalence[a * N_DISEASE + HIV] = 0.2;

@@ -45,7 +45,7 @@ fn bench(c: &mut Criterion) {
     let (inputs, what) = inputs();
     let inputs = Arc::new(inputs);
     let off = EconWorld::new(inputs.clone(), EconParams::default(), inputs.trade_params());
-    let (d, cohorts) = toy(inputs.n_provinces());
+    let (d, cohorts) = toy(inputs.n_provinces(), inputs.n_countries());
     let on = off.clone().with_population(d, cohorts);
     let mut g = c.benchmark_group(format!("pop_{what}"));
     g.sample_size(10);
