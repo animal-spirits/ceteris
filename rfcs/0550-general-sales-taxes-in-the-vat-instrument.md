@@ -36,8 +36,11 @@ Options:
   `unrated_revenue` holding 5112 plus 5113 for instrument 2 (0 for every other instrument, and on
   WDI-split and donor rows, which carry no code detail); the WDI step's donor proportion for the
   instrument is the donor's 5110 share of 5100; `rate_published` holds only where the country's
-  own 5111 is above zero. Combined rows take `unrated_revenue` by GDP-weighted `mean`, a share of
-  GDP (ADR 0891).
+  own 5111 is above zero. A combined row's `unrated_revenue` is, over the combined GDP, the
+  members' own `unrated_revenue` plus the whole instrument revenue of each member without a
+  published rate (a new `pack subset` rule `unrated_unless:rate_published`), so the combined
+  statutory rate (ADR 0893, the mean over members that publish one) prices only those members'
+  VAT receipts; with no member publishing, the row has no published rate and the column is unused.
 - B. 5111 only (ADR 0886 as it stands): the instrument 9.6 names excludes half of itself, and the
   US, India and Malaysia hold their consumption tax where no rate moves it.
 - C. A ninth instrument for 5112 and 5113: the same base (pop spending) and the same pricing as
@@ -56,9 +59,11 @@ Row: ADR 0904
 Options:
 
 - A. kappa from the VAT part, the rest as effective tau: with `U*` the table's `unrated_revenue`
-  times GDP per tick and a published VAT rate, `kappa = (R* - U*) / (tau (1 - informality) B)`,
-  clamped to 1 as ADR 0884 does, and the instrument's tau is `R* / (kappa (1 - informality) B)`,
-  the statutory rate plus the sales and turnover taxes as an effective rate on the same base;
+  times GDP per tick and a published VAT rate `t`, `kappa = (R* - U*) / (t (1 - informality) B)`,
+  clamped to 1 as ADR 0884 does, and the instrument's tau is `R* / (kappa (1 - informality) B)`:
+  `t` plus the sales and turnover taxes' effective rate `U* / (kappa (1 - informality) B)` on the
+  same base where kappa is not clamped, and also the VAT receipts above `t` on the formal base
+  where it is (the effective tau ADR 0884's clamp already gives);
   `kappa_adm` is this kappa. With `R* - U* <= 0` the published rate is logged unused and the
   instrument takes the effective path (`kappa_adm`, ADR 0894's rule). Without a published rate the
   instrument is on ADR 0884's effective path and `U*` changes nothing.
@@ -80,7 +85,7 @@ Row: ADR 0905
 - ADR 0886: instrument 2 reads 5110 with `unrated_revenue`, and the WDI split uses 5110 (D1).
 - ADR 0884: the VAT kappa is inverted on the rated part, tau holds the rest (D2).
 - ADR 0894: kept; a published rate with no VAT receipts is one more case of its effective path.
-- ADR 0891 and ADR 0893: kept; `unrated_revenue` is a share of GDP, combined by GDP-weighted mean,
+- ADR 0891 and ADR 0893: kept; `unrated_revenue` is a share of GDP, combined over members as D1 says,
   and so is `informality` (ADR 0902).
 
 ## Shortcuts that stay

@@ -72,7 +72,7 @@ Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`
 The CI pack fixture carries the same tables for its countries and rest of world (shares of GDP by
 GDP-weighted `mean`; `interest_rate` by `mean_by:debt`, the debt-weighted mean, GDP-weighted where
 the combined debt is zero; `statutory_rate` by `mean_if:rate_published`, the GDP-weighted mean over
-members with a published rate; `unrated_revenue` by GDP-weighted `mean`; flags `any`; ADRs 0891, 0893, 0904), and the same rules combine any pack
+members with a published rate; `unrated_revenue` by `unrated_unless:rate_published`, the members' own plus the instrument revenue of members without a published rate, over the combined GDP; flags `any`; ADRs 0891, 0893, 0904), and the same rules combine any pack
 country built from several source economies. A missing column in a source fails the build.
 Amounts are shares of the country's GDP, rates annual. Every series is read for 2000, else for the
 latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
@@ -204,8 +204,8 @@ reported per state.
 tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
 pool for corporate tax, section B sales for royalties), with `R* = revenue x GDP / 12` per tick and
 compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
-`kappa = R* / (tau (1 - informality) B)`, the VAT's on its rated part, `kappa = (R* - U*) / (tau
-(1 - informality) B)` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -
+`kappa = R* / (tau (1 - informality) B)`, the VAT's on its rated part, `kappa = (R* - U*) / (t
+(1 - informality) B)` at the statutory rate `t` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -
 informality) B)` and `R* - U* <= 0` taking the effective path with the rate logged (ADR 0905); the country's `kappa_adm` is its own VAT kappa so
 inverted with `R* > 0`, else its own corporate kappa on the same terms, else its donor's among
 countries with their own (P2's rule), never a donated value; every other instrument takes
