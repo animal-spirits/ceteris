@@ -24,7 +24,10 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | National financial accounts; IMF and BIS series | Balance sheets, rates, debt | Finance | Varies | Fetch |
 | Exchange-rate regime classification (Ilzetzki-Reinhart-Rogoff) | De facto regimes | Monetary module | Free for research | Fetch |
 | ISO 4217 current and historic code lists; currency-union records (ECB, BCEAO, BEAC, ECCB) | Currency per country, dated | Currency layer (ADR 0525) | Public facts, curated in `config/currencies.toml` | Bundle |
-| Government revenue and spending datasets | Taxes, spending | Fiscal | Varies | Fetch |
+| OECD Global Revenue Statistics; Corporate Tax Statistics; Consumption Tax Trends | Revenue by instrument (135 economies), statutory corporate and VAT standard rates, 2000 | Fiscal: `econ_revenue` (ADRs 0883, 0884, 0886) | CC BY 4.0 (OECD default) | Bundle extracts |
+| COFOG: Eurostat gov_10a_exp, OECD general government expenditure by function | Primary spending by function, 2000 (groups from 2001) | Fiscal: `econ_spending` (ADRs 0887, 0888) | Reuse with attribution (Eurostat, EU and EFTA rows); CC BY 4.0 (OECD) | Bundle extracts |
+| World Bank fiscal space database; WDI government finance, health (WHO GHED), education (UIS) and military (SIPRI) series | Gross debt end of 1999, primary balance, interest, revenue groups and spending where COFOG is absent | Fiscal: `econ_fiscal`, fallbacks (ADRs 0886, 0888, 0889) | CC BY 4.0 (catalog; WDI series metadata) | Bundle extracts |
+| UNU-WIDER GRD; IMF GFS, WEO, HPDD | Revenue, finance and debt | Not read by a pack: non-commercial share-alike (GRD); commercial reuse needs the IMF's permission (ADR 0886) | Restricted | Never bundled |
 | V-Dem, V-Party | Institutions, parties | Politics | CC BY-SA 4.0 | Bundle extracts |
 | ParlGov | Parties, elections, cabinets | Parties | Open (share-alike) | Fetch |
 | Ethnic Power Relations / GeoEPR | Ethnic groups, status, areas | Identity, conflict | Open with attribution | Fetch |
