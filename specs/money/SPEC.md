@@ -180,7 +180,7 @@ and `state_cells_without_fiscal_are_refused`, #630). A wedge's amount per countr
 the wedge times the units bought there, rounded half to even once and split over the buyers by
 their units, paid under TAX or, for a subsidy, GOV_TRANSFER (ADRs 0640 to 0642; test
 `energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). The government account is a ledger account per country
-(ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360), and ONE_OFF for a one-off
+(ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); FINAL_DEMAND for a government purchase, the Policy edit `final_demand.<country>.<good>`: `round_half_even(v x MINOR_PER_UNIT)` minor units a month in the country's unit, refused when not finite, below 0 or beyond the ledger's minor-unit range, standing until set again, split over the country's provinces by population by largest remainder and spent at E3 at each province's buyer price through the sourcing of the ADR 0099 government share, the account paying the destination market for what is filled and keeping the rest, refused while fiscal is off (ADR 0910); MONEY_SCALE for the god-mode edit `money_scale.<country>`, which multiplies every money balance of the country's currency by lambda, each rounded half to even, the mint taking the difference, with `Consumption::after` and a pending one-off scaled alike (ADR 0909); and ONE_OFF for a one-off
 transfer, the Policy edit `one_off.<country>`: `round_half_even(v x population x MINOR_PER_UNIT)`
 minor units paid at the start of the edit's tick's E3 and split over the pops by population as spending is,
 refused while fiscal is off (ADR 0710); spending is paid to pops as
@@ -197,8 +197,8 @@ the country's debt holders' account under `GOV_DEBT` (Flow 17, no transactions-f
 inert wide account opened in every world after the government accounts and read as households
 (ADR 0869). Payers by instrument (ADR 0870): income and payroll from pops by wage income, VAT and
 non-fuel excises from pops by spending, corporate tax from the pool at E4; with fiscal on, E4 moves
-the rebate account's TARIFF receipts to the government account under TAX before the rebate pays
-out, and those receipts are the tariff instrument's revenue; royalties
+the rebate account's TARIFF and EXPORT_TAX receipts to the government account under TAX before the rebate pays
+out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
 `tau x sales` of each ISIC section B enterprise at E4 before its payout, under TAX; state-enterprise
 profits only by the state cells' DIVIDEND; seigniorage zero, a nonzero rate refused by
 `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance less the tick's
@@ -380,10 +380,10 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
-| Government account | only fiscal flows (with `GOV_DEBT`) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
-| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST and ONE_OFF payments, and its TAX at E4 and 232 equals the kernel's revenue (ADR 0873) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
+| Government account | only fiscal flows (with `GOV_DEBT`, and `MONEY_SCALE` at a `money_scale` edit, ADR 0909) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
+| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments, plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
-| Debt holders' account | only `GOV_DEBT` moves it; with fiscal on it holds the opening debt every tick of P5a (ADR 0873) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
+| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
