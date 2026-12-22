@@ -5203,7 +5203,7 @@ status = "accepted"
 
 [[entry]]
 rows = "0875"
-topic = "[The annual r* update runs HLW's quarterly stage-3 model verbatim on quarterly aggregates of the bank's monthly series, the year's four quarterly steps at each annual update and the intercept from the fourth; no annual form, since the gap and Phillips-curve aggregates have none exact (best feasible mapping 0.29 pp RMSE off HLW's filter) (#1649)](../rfcs/0543-hlw-annual-mapping.md)"
+topic = "[The annual r* update runs HLW's quarterly stage-3 model verbatim on quarterly aggregates of the bank's monthly series, the year's four quarterly steps at each annual update and the intercept from the fourth; no annual form, since the gap and Phillips-curve aggregates have none exact (the analytic annual mapping sits 0.295 pp RMSE off HLW's filter on the same data, an oracle fit with the truth known, a benchmark not a bound, 0.180 pp) (#1649)](../rfcs/0543-hlw-annual-mapping.md)"
 sections = "9.3"
 status = "accepted"
 
@@ -5234,5 +5234,17 @@ status = "accepted"
 [[entry]]
 rows = "0880"
 topic = "[The implementing PR passes, for the US, Canada and the euro area on the pinned workbook: exact replication of the one-sided r*, g and gap to 2019Q4 within 0.01 pp; year-end r* from a run's 1999Q4 start within one sample-average S.E. (1.140, 1.603, 2.739 pp) through 2019; intercept moves only at the annual update; ADR 0176's UK case dropped (#1649)](../rfcs/0543-hlw-annual-mapping.md)"
+sections = "9.3, 15.4"
+status = "accepted"
+
+[[entry]]
+rows = "0881"
+topic = "[A broken peg's quarterly r* filter restarts at the next annual update, keeping the fallback rule's r* as the intercept that year and running no step: from that r* with the trend growth it held, z = r* - c g and HLW's start covariance, that year's four quarterly observations as its lags (output and real rate from the fourth and third quarters, inflation from all four, trend output at a zero gap); it learns from the year after (#1660)](../rfcs/0544-hlw-restart-and-pre-origin-values.md)"
+sections = "9.3"
+status = "accepted"
+
+[[entry]]
+rows = "0882"
+topic = "[Before the origin a run's 1999Q4 mean price level is January 2000's times exp(-pi*/6), so a steady path at pi* gives 2000Q1 inflation pi*, and 1999's inflation is pi* in the lags and the four-quarter averages; the band test takes every pre-origin value from the workbook's input series and only state and covariance from a run's start; the replication test reads the workbook's full input series (#1660)](../rfcs/0544-hlw-restart-and-pre-origin-values.md)"
 sections = "9.3, 15.4"
 status = "accepted"

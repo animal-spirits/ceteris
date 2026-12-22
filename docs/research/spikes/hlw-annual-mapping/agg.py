@@ -1,7 +1,9 @@
 """Quarterly HLW model observed annually: exact aggregation facts and filter comparison.
 Units: percent (gap 100*log, rates and inflation annualized percent, g annualized percent).
 Study: docs/research/hlw-annual-mapping-2026-12-22.md (#1649). Run: python3 agg.py 300 (numpy only).
-Seeds: oracle fits 99 (point) and 99 (avg), replications 1000 to 1000+reps-1."""
+Seeds: aggregation checks 7, oracle fits 99 (point) and 99 (avg), replications 1000 to 1000+reps-1.
+Every filter starts from the true state of the period before its first observation, with the true
+lags (2026-12-22, #1660); annual means start from the annual means of y*, g and z."""
 import numpy as np, sys
 
 # US, HLW 2023 Table 1; a_y split and b_pi: HLW R-file values in Buncic (2021) Table 3 (HLW 2017
@@ -24,6 +26,20 @@ def exact_facts(p):
     out.update(trend_E_sd=np.sqrt(vE), trend_G_sd=np.sqrt(vG), trend_corr=cEG/np.sqrt(vE*vG))
     return out
 
+def simulated_facts(p, years=1_000_000, seed=7):
+    """Monte Carlo check of exact_facts: a unit random walk and the (y*, g) trend block, simulated
+    quarterly and aggregated to years by the fourth quarter and by the annual mean."""
+    rng = np.random.default_rng(seed)
+    x = np.cumsum(rng.standard_normal(4*years))
+    dp = np.diff(x[3::4]); da = np.diff(x.reshape(years, 4).mean(1))
+    ac = np.corrcoef(da[1:], da[:-1])[0, 1]
+    g = np.cumsum(p['s_g']*rng.standard_normal(4*years))
+    ys = np.cumsum(np.concatenate([[0.0], g[:-1]])/4 + p['s_ys']*rng.standard_normal(4*years))
+    yA, gA = ys[3::4], g[3::4]
+    E = yA[1:] - yA[:-1] - gA[:-1]; EG = np.diff(gA)
+    return dict(rw_point_var_factor=dp.var(), rw_avg_var_factor=da.var(), rw_avg_ma1_autocorr=ac,
+                trend_E_sd=E.std(), trend_G_sd=EG.std(), trend_corr=np.corrcoef(E, EG)[0, 1])
+
 def simulate(p, years, seed, rbank=2.0, s_i=0.5):
     rng = np.random.default_rng(seed)
     T = 4*years + 8
@@ -45,7 +61,7 @@ def simulate(p, years, seed, rbank=2.0, s_i=0.5):
         r[t] = i[t] - pe
     y = ys + gap
     return dict(y=y[8:], pi=pi[8:], r=r[8:], rs=rs[8:], ys=ys[8:], g=g[8:], z=z[8:], gap=gap[8:],
-                i=i[8:], pi_all=pi, y_all=y, r_all=r)
+                i=i[8:], pi_all=pi, y_all=y, r_all=r, ys_all=ys, g_all=g, z_all=z)
 
 def filt(ylist, pil, rl, ylag, p, Fdt, Q, x0, P0, pc):
     """State [ys, ys1, ys2, g, g1, g2, z, z1, z2]; dt = 1/4 (quarterly) or 1 (annual).
@@ -71,7 +87,9 @@ def filt(ylist, pil, rl, ylag, p, Fdt, Q, x0, P0, pc):
 def q_filter(d, p, P0scale=1.0):
     y, pi, r = d['y'], d['pi'], d['r']
     Q = np.zeros((9, 9)); Q[0, 0] = p['s_ys']**2; Q[3, 3] = p['s_g']**2; Q[6, 6] = p['s_z']**2
-    x0 = np.array([d['ys'][0]]*3 + [d['g'][0]]*3 + [d['z'][0]]*3)
+    # the state of quarter 7 (the one before the first observation, quarter 8) and its two lags
+    ts, tg, tz = d['ys_all'], d['g_all'], d['z_all']
+    x0 = np.array([ts[7], ts[6], ts[5], tg[7], tg[6], tg[5], tz[7], tz[6], tz[5]])
     P0 = np.diag([1, 1, 1, .25, .25, .25, .25, .25, .25])*P0scale
     pa = d['pi_all']; ya = d['y_all']; ra = d['r_all']
     pc = lambda t: p['bpi']*pa[t+7] + (1-p['bpi'])*pa[t+4:t+7].mean()
@@ -91,6 +109,11 @@ def annual_data(d, mode):
     else:
         Y = y.mean(1); R = i.mean(1) - Pi
     return Y, Pi, R, d['rs'][3::4][:k]
+
+def annual_of(x_all, mode, k):
+    """Year k's annual value of a full-length quarterly series (year 0 is quarters 8 to 11)."""
+    q = 8 + 4*k
+    return x_all[q+3] if mode == 'point' else x_all[q:q+4].mean()
 
 def annual_filter(Y, Pi, R, pa, x0, P0, Qa):
     k = len(Y)
@@ -121,7 +144,8 @@ def analytic_annual(p, corr=True):
 
 def oracle_annual(p, years=20000, seed=99, mode='point'):
     """Pseudo-true annual-form parameters by least squares on a long simulation with the true
-    gaps and r* known: the best any annual mapping could do."""
+    gaps and r* known. A benchmark: it minimises the equations' residuals, not the filter's r*
+    error, so it is not a bound on what an annual mapping can reach."""
     d = simulate(p, years, seed)
     Y, Pi, R, rs = annual_data(d, mode)
     k = len(Y)
@@ -145,6 +169,7 @@ def oracle_annual(p, years=20000, seed=99, mode='point'):
 def run(reps=200, years=80, burn=20):
     f = exact_facts(P)
     print('exact facts:', {k: (np.round(v, 4) if not isinstance(v, np.ndarray) else np.round(v, 4)) for k, v in f.items()})
+    print('simulated  :', {k: round(float(v), 4) for k, v in simulated_facts(P).items()})
     pa_an, Qa_an = analytic_annual(P)
     pa_or, Qa_or = oracle_annual(P)
     print('analytic annual:', {k: round(float(v), 4) for k, v in pa_an.items()},
@@ -163,10 +188,9 @@ def run(reps=200, years=80, burn=20):
                                      'annual_oracle': (pa_or, Qa_or, 'point'),
                                      'annual_oracle_avg': (pa_ora, Qa_ora, 'avg')}.items():
             Y, Pi, R, rsA = annual_data(d, mode)
-            x0 = np.array([Y[1] - 0, Y[1], Y[0], d['g'][7], d['g'][7], d['g'][7], d['z'][7], d['z'][7], d['z'][7]])
-            # start the annual state at the truth as well
-            k = len(Y); ysA = d['ys'][3::4][:k] if mode == 'point' else d['ys'][:4*k].reshape(k, 4).mean(1)
-            x0[:3] = [ysA[1] + d['g'][7], ysA[1], ysA[0]]
+            # the first observation is year 2: start at year 1's true state, lags years 0 and -1
+            x0 = np.array([annual_of(d[n], mode, k) for n in ('ys_all', 'g_all', 'z_all')
+                           for k in (1, 0, -1)])
             P0 = np.diag([1, 1, 1, .25, .25, .25, .25, .25, .25])
             ea = annual_filter(Y, Pi, R, pa, x0, P0, Qa)
             res[name].append((ea - truth[2:2+len(ea)])[burn-2:])
