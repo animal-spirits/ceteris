@@ -1,7 +1,15 @@
-//! The mortality tables of the 2000 population (RFC 0483, ADRs 0718, 0723): the standard, WPP
-//! 2024's World abridged life table for 2000 by sex at x = 0, 5, ..., 100, and per country the
-//! Brass relational model logit(1 - l_x) = alpha + beta logit(1 - l_x^std),
-//! logit(p) = ln(p / (1 - p)), with a level per education and life expectancy at 100 by sex.
+//! The mortality tables of the 2000 population (RFC 0547, ADRs 0895 to 0898; RFC 0483's ADR
+//! 0723; RFC 0489's and RFC 0493's fallbacks): per country and sex a standard survivorship on
+//! the edges x = 0, 5, ..., 100 under the Brass relational model
+//! logit(1 - l_x) = alpha + beta logit(1 - l_x^std), logit(p) = ln(p / (1 - p)).
+//!
+//! The standard is the country's own WPP 2024 abridged table for 2000 to age 15 and, above, a
+//! reference table solved together with the levels by education (ADR 0896): education 0 at
+//! alpha 0, education 1 to 3 at the levels whose e15 (sexes weighted by the 2000 persons aged 15
+//! and over) is 1, 3 and 5 years above it, and the reference's edges from 20 to 100 such that the
+//! 2000 cohorts' education mix dies at the national table's monthly risk in every band from
+//! 15-19 to 95-99, iterated to a fixed point. beta is 1 and the national alpha 0, which bands
+//! below 15 die at (ADR 0895). The build stops unless the identities hold (ADR 0898).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,129 +19,163 @@ use arrow_array::{ArrayRef, Float64Array, UInt8Array, UInt32Array};
 use super::cohorts::Country;
 use crate::read::wpp::{BySexBand, EDGES, LifeTables, Table};
 
+/// Each country's standard by sex and age (ADR 0897).
 pub const TABLE: &str = "econ_mortality_standard.arrow";
+/// Each country's slope, levels, e100 and rate gap (ADR 0897).
 pub const COUNTRY_TABLE: &str = "econ_mortality.arrow";
-/// Edges of the fit, ages 5 to 85.
-const FIT: std::ops::RangeInclusive<usize> = 1..=17;
-/// The edge of age 15, where the education differentials start.
+/// The edge of age 15, where the education differentials start; the bands below it die at the
+/// national level.
 pub const AGE_15: usize = 3;
 /// Years of life expectancy at 15 above education 0, for education 0 to 3 (KC et al. 2010;
 /// Lutz et al. 2007).
 pub const E15_GAP: [f64; 4] = [0.0, 1.0, 3.0, 5.0];
+/// ADR 0898: each band's 2000 monthly risk by sex, education mix on the cohorts, equals the
+/// national table's within this relative gap.
+pub const RISK_TOLERANCE: f64 = 1e-9;
+/// ADR 0898: the e15 gaps hold within this many years.
+pub const E15_TOLERANCE: f64 = 1e-9;
+/// ADR 0896: the fixed point stops once no level moves by more than this, in logit units.
+pub const LEVEL_TOLERANCE: f64 = 1e-10;
+/// Rounds of the fixed point before the build stops.
+const ROUNDS: usize = 200;
+/// Halvings of a bisection at most; each stops earlier once its bracket is one float wide.
+const BISECTIONS: usize = 2000;
+/// Months of a five-year band.
+const MONTHS: f64 = 60.0;
+/// A level's bracket, either side of 0, in logit units.
+const LEVEL_BRACKET: f64 = 20.0;
+/// How far above the band's start edge, in logit units, a reference edge is searched.
+const EDGE_REACH: f64 = 1000.0;
 
-/// The World's tables, by sex.
-pub fn standard(tables: &LifeTables) -> Result<&[Table; 2], String> {
+/// A life table the model can use: l starts at 1, falls and stays positive, e is finite and
+/// positive and m finite and not negative.
+pub fn valid(name: &str, tables: &[Table; 2]) -> Result<(), String> {
+    for (s, t) in tables.iter().enumerate() {
+        let ok = t.l[0] == 1.0
+            && t.l.windows(2).all(|p| p[1] <= p[0])
+            && t.l.iter().all(|&l| l > 0.0)
+            && t.e.iter().all(|&e| e.is_finite() && e > 0.0)
+            && t.m.iter().all(|&m| m.is_finite() && m >= 0.0);
+        if !ok {
+            return Err(format!("WPP 2000 life table of {name}, sex {s}: {t:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// The World's tables by sex: the line of a country with neither rows of its own nor a country
+/// to take them from (ADR 0735).
+pub fn world(tables: &LifeTables) -> Result<&[Table; 2], String> {
     let world = tables
         .world
         .as_ref()
         .ok_or("WPP life tables: no World table")?;
-    for (s, t) in world.iter().enumerate() {
-        let ok = t.l[0] == 1.0
-            && t.l.windows(2).all(|p| p[1] <= p[0])
-            && t.l.iter().all(|&l| l > 0.0)
-            && t.e.iter().all(|&e| e.is_finite() && e > 0.0);
-        if !ok {
-            return Err(format!("WPP World life table, sex {s}: {t:?}"));
-        }
-    }
+    valid("World", world)?;
     Ok(world)
 }
 
-/// `econ_mortality_standard.arrow`: sex (0 male, 1 female), age x, l at x and e at x.
-pub fn columns(standard: &[Table; 2]) -> Vec<(String, ArrayRef)> {
-    let rows = || (0..2).flat_map(|s| (0..EDGES).map(move |i| (s, i)));
-    vec![
-        (
-            "sex".into(),
-            Arc::new(UInt8Array::from_iter_values(rows().map(|(s, _)| s as u8))),
-        ),
-        (
-            "age".into(),
-            Arc::new(UInt8Array::from_iter_values(
-                rows().map(|(_, i)| 5 * i as u8),
-            )),
-        ),
-        (
-            "l".into(),
-            Arc::new(
-                rows()
-                    .map(|(s, i)| standard[s].l[i])
-                    .collect::<Float64Array>(),
-            ),
-        ),
-        (
-            "e".into(),
-            Arc::new(
-                rows()
-                    .map(|(s, i)| standard[s].e[i])
-                    .collect::<Float64Array>(),
-            ),
-        ),
-    ]
-}
-
-/// One line: e0 and e15 of the standard by sex.
-pub fn report(standard: &[Table; 2]) -> String {
+/// One line: e0 and e15 of the World table by sex, the fallback line.
+pub fn report(world: &[Table; 2]) -> String {
     format!(
-        "mortality standard (WPP World 2000): e0 {:.2} / {:.2}, e15 {:.2} / {:.2} (male / female)",
-        standard[0].e[0], standard[1].e[0], standard[0].e[3], standard[1].e[3]
+        "mortality fallback line (WPP World 2000, ADR 0735): e0 {:.2} / {:.2}, e15 {:.2} / {:.2} \
+         (male / female)",
+        world[0].e[0], world[1].e[0], world[0].e[3], world[1].e[3]
     )
 }
 
-/// A country's level and slope, with the root mean square of the logit residuals.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Fit {
-    pub alpha: f64,
-    pub beta: f64,
-    pub residual: f64,
-}
-
-/// A country's row of `econ_mortality`.
+/// A country's rows of `econ_mortality_standard` and `econ_mortality` (ADR 0897).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CountryMortality {
-    pub fit: Fit,
-    /// alpha by education 0 to 3.
+    /// l of the standard by sex at the edges, radix 1: the national table to 15, the reference
+    /// table above.
+    pub standard: [[f64; EDGES]; 2],
+    /// WPP's national life expectancy at each edge by sex (reference only: the open band
+    /// closes on `e100`).
+    pub e: [[f64; EDGES]; 2],
+    /// Brass slope, 1 (ADR 0895).
+    pub beta: f64,
+    /// National level, which bands below 15 die at: 0 (ADR 0895).
+    pub alpha: f64,
+    /// Level by education 0 to 3, from 15 (ADR 0896).
     pub alpha_edu: [f64; 4],
-    /// Life expectancy at 100, male and female.
+    /// Life expectancy at 100, male and female (ADR 0723).
     pub e100: [f64; 2],
+    /// The largest relative gap of the 2000 band rates against WPP's (ADR 0897; [`rate_gap`]).
+    pub rate_gap: f64,
 }
 
-fn y(l: f64) -> f64 {
+fn logit_death(l: f64) -> f64 {
     libm::log((1.0 - l) / l)
 }
 
-/// Ordinary least squares of logit(1 - l_x) on logit(1 - l_x^std) at ages 5 to 85, both sexes
-/// pooled, each `tables[s]` against `standard[s]`.
-pub fn fit(tables: &[Table; 2], standard: &[Table; 2]) -> Fit {
-    let points: Vec<(f64, f64)> = (0..2)
-        .flat_map(|s| FIT.map(move |i| (y(standard[s].l[i]), y(tables[s].l[i]))))
-        .collect();
-    let n = points.len() as f64;
-    let mx = points.iter().map(|p| p.0).sum::<f64>() / n;
-    let my = points.iter().map(|p| p.1).sum::<f64>() / n;
-    let sxy: f64 = points.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
-    let sxx: f64 = points.iter().map(|p| (p.0 - mx) * (p.0 - mx)).sum();
-    let beta = sxy / sxx;
-    let alpha = my - beta * mx;
-    let sse: f64 = points
-        .iter()
-        .map(|p| {
-            let r = p.1 - alpha - beta * p.0;
-            r * r
-        })
-        .sum();
-    Fit {
-        alpha,
-        beta,
-        residual: libm::sqrt(sse / n),
+/// Survivorship at Brass level `alpha` and slope `beta` over `standard` at edge `i`, with the
+/// kernel's arithmetic (`ceteris_econ::pop::Brass`); edge 0 is 1.
+fn transformed(standard: &[f64; EDGES], alpha: f64, beta: f64, i: usize) -> f64 {
+    if i == 0 {
+        return 1.0;
+    }
+    let y = alpha + beta * logit_death(standard[i]);
+    1.0 / (1.0 + libm::exp(y))
+}
+
+/// The open band's monthly risk at the life-table rate `1 / e100` (ADR 0723).
+fn open_risk(e100: f64) -> f64 {
+    1.0 - libm::exp(-1.0 / (12.0 * e100))
+}
+
+/// Monthly risk of band `a` at level `alpha` and slope `beta` over `standard`, the kernel's
+/// `monthly_q` at one level: the band's survival spread over 60 months; the open band at
+/// `1 - exp(-1 / (12 e100))` whatever the level.
+pub fn risk(standard: &[f64; EDGES], alpha: f64, beta: f64, e100: f64, a: usize) -> f64 {
+    if a == EDGES - 1 {
+        return open_risk(e100);
+    }
+    let ratio = transformed(standard, alpha, beta, a + 1) / transformed(standard, alpha, beta, a);
+    1.0 - libm::pow(ratio.clamp(0.0, 1.0), 1.0 / MONTHS)
+}
+
+/// The monthly risk of band `a` of the life table `l`: its survival over the band spread over
+/// 60 months; the open band at `1 - exp(-1 / (12 e100))`.
+pub fn national_risk(l: &[f64; EDGES], e100: f64, a: usize) -> f64 {
+    if a == EDGES - 1 {
+        return open_risk(e100);
+    }
+    1.0 - libm::pow((l[a + 1] / l[a]).clamp(0.0, 1.0), 1.0 / MONTHS)
+}
+
+/// The level that education `e` dies at in band `a` of `row`: the national level below 15.
+fn level(row: &CountryMortality, a: usize, e: usize) -> f64 {
+    if a < AGE_15 {
+        row.alpha
+    } else {
+        row.alpha_edu[e]
     }
 }
 
+/// The monthly risk of band `a` and sex `s` of `row`, education mix of `cohorts` in that band,
+/// as the kernel applies it (persons-weighted mean of each level's risk); `None` for a band
+/// without persons.
+pub fn mix_risk(row: &CountryMortality, cohorts: &Country, s: usize, a: usize) -> Option<f64> {
+    let n = &cohorts.counts[s][a];
+    let total: u64 = n.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let deaths: f64 = n
+        .iter()
+        .enumerate()
+        .map(|(e, &k)| {
+            k as f64 * risk(&row.standard[s], level(row, a, e), row.beta, row.e100[s], a)
+        })
+        .sum();
+    Some(deaths / total as f64)
+}
+
 /// Survivors of the Brass table at `alpha`, `beta` over `standard`; l_0 stays 1.
-pub fn survivors(alpha: f64, beta: f64, standard: &Table) -> [f64; EDGES] {
+pub fn survivors(alpha: f64, beta: f64, standard: &[f64; EDGES]) -> [f64; EDGES] {
     let mut l = [1.0; EDGES];
-    for (v, &s) in l.iter_mut().zip(&standard.l).skip(1) {
-        *v = 1.0 / (1.0 + libm::exp(alpha + beta * y(s)));
+    for (v, &s) in l.iter_mut().zip(standard).skip(1) {
+        *v = 1.0 / (1.0 + libm::exp(alpha + beta * logit_death(s)));
     }
     l
 }
@@ -148,36 +190,126 @@ pub fn e15(l: &[f64; EDGES], e100: f64) -> f64 {
     years / l[AGE_15]
 }
 
-/// e15 of the Brass table at `alpha`, `beta`, averaged over sexes by `sex_weights` (summing to
-/// 1); the open band takes `e100` by sex.
-fn mean_e15(alpha: f64, beta: f64, standard: &[Table; 2], e100: [f64; 2], w: [f64; 2]) -> f64 {
+/// e15 at level `alpha` and slope 1 over `standard` by sex, averaged over sexes by `w`.
+fn mean_e15(standard: &[[f64; EDGES]; 2], alpha: f64, e100: [f64; 2], w: [f64; 2]) -> f64 {
     (0..2)
-        .map(|s| w[s] * e15(&survivors(alpha, beta, &standard[s]), e100[s]))
+        .map(|s| w[s] * e15(&survivors(alpha, 1.0, &standard[s]), e100[s]))
         .sum()
 }
 
-/// The level per education 0 to 3 at `fit`'s slope: e15 of education e is E0 + [`E15_GAP`][e],
-/// E0 so that the mean over `education` (persons aged 15 and over, summing to 1) is `national`;
-/// each level by bisection, e15 falling in alpha.
-pub fn education_levels(
-    fit: Fit,
-    standard: &[Table; 2],
-    e100: [f64; 2],
-    sex_weights: [f64; 2],
-    education: [f64; 4],
-    national: f64,
-) -> Result<[f64; 4], String> {
-    let e0 = national
-        - education
+/// The share of each sex among `cohorts`' persons aged 15 and over.
+pub fn adult_weights(cohorts: &Country) -> Result<[f64; 2], String> {
+    let by_sex = cohorts.counts.map(|bands| {
+        bands[AGE_15..]
             .iter()
-            .zip(E15_GAP)
-            .map(|(w, g)| w * g)
-            .sum::<f64>();
-    let at = |a: f64| mean_e15(a, fit.beta, standard, e100, sex_weights);
+            .flatten()
+            .map(|&n| n as f64)
+            .sum::<f64>()
+    });
+    let adults = by_sex[0] + by_sex[1];
+    if adults <= 0.0 {
+        return Err("no persons aged 15 and over".into());
+    }
+    Ok(by_sex.map(|n| n / adults))
+}
+
+/// Whether `cohorts` has anyone aged 15 and over, so [`country`] can weigh its levels.
+pub fn has_adults(cohorts: &Country) -> bool {
+    adult_weights(cohorts).is_ok()
+}
+
+/// The education shares of each band from 15 by sex. A band without persons of that sex takes
+/// the shares of the nearest band below it with some, else education 0 alone: such a band has
+/// no deaths in 2000, so its shares only place the reference there.
+pub fn shares(cohorts: &Country) -> [[[f64; 4]; EDGES]; 2] {
+    let mut out = [[[1.0, 0.0, 0.0, 0.0]; EDGES]; 2];
+    for (s, bands) in cohorts.counts.iter().enumerate() {
+        let mut last = [1.0, 0.0, 0.0, 0.0];
+        for a in AGE_15..EDGES {
+            let total: u64 = bands[a].iter().sum();
+            if total > 0 {
+                last = bands[a].map(|n| n as f64 / total as f64);
+            }
+            out[s][a] = last;
+        }
+    }
+    out
+}
+
+/// Bisection of `f`, increasing, for `target` on `[lo, hi]` (`f(lo) <= target <= f(hi)`) until
+/// the bracket is one float wide; the end nearer the target.
+fn bisect(f: impl Fn(f64) -> f64, target: f64, mut lo: f64, mut hi: f64) -> f64 {
+    for _ in 0..BISECTIONS {
+        let mid = 0.5 * (lo + hi);
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if f(mid) < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    if (f(lo) - target).abs() <= (f(hi) - target).abs() {
+        lo
+    } else {
+        hi
+    }
+}
+
+/// The reference table of one sex (ADR 0896): `national` to 15; above, edge a + 1 such that the
+/// education mix `shares[a]` at the levels `alpha_edu` dies at the national table's monthly risk
+/// in band a, band by band from 15-19 to 95-99, each edge by bisection on its logit.
+pub fn reference(
+    national: &[f64; EDGES],
+    alpha_edu: &[f64; 4],
+    shares: &[[f64; 4]; EDGES],
+) -> Result<[f64; EDGES], String> {
+    let mut r = *national;
+    for a in AGE_15..EDGES - 1 {
+        let target = national_risk(national, 1.0, a);
+        let start = logit_death(r[a]);
+        let mix = |z: f64| -> f64 {
+            let mut t = r;
+            t[a + 1] = 1.0 / (1.0 + libm::exp(z));
+            shares[a]
+                .iter()
+                .zip(alpha_edu)
+                .map(|(w, &alpha)| w * risk(&t, alpha, 1.0, 1.0, a))
+                .sum()
+        };
+        let mut hi = start + 1.0;
+        while mix(hi) < target {
+            hi = start + 2.0 * (hi - start);
+            if hi - start > EDGE_REACH {
+                return Err(format!(
+                    "band {a}: no reference edge gives the national monthly risk {target}"
+                ));
+            }
+        }
+        let z = bisect(mix, target, start, hi);
+        r[a + 1] = (1.0 / (1.0 + libm::exp(z))).min(r[a]);
+        if r[a + 1] <= 0.0 {
+            return Err(format!("band {a}: the reference edge underflows"));
+        }
+    }
+    Ok(r)
+}
+
+/// The levels by education on `reference` (ADR 0896): education 0 at 0, education e at the
+/// level whose e15 (sexes weighted by `w`) is [`E15_GAP`][e] years above education 0's, by
+/// bisection, e15 falling in alpha.
+pub fn levels(
+    reference: &[[f64; EDGES]; 2],
+    e100: [f64; 2],
+    w: [f64; 2],
+) -> Result<[f64; 4], String> {
+    let at = |alpha: f64| mean_e15(reference, alpha, e100, w);
+    let base = at(0.0);
     let mut out = [0.0; 4];
-    for (e, alpha) in out.iter_mut().enumerate() {
-        let target = e0 + E15_GAP[e];
-        let (mut lo, mut hi) = (fit.alpha - 20.0, fit.alpha + 20.0);
+    for (e, alpha) in out.iter_mut().enumerate().skip(1) {
+        let target = base + E15_GAP[e];
+        let (lo, hi) = (-LEVEL_BRACKET, LEVEL_BRACKET);
         if !(at(lo) >= target && target >= at(hi)) {
             return Err(format!(
                 "education {e}: e15 {target} outside the Brass range [{}, {}]",
@@ -185,24 +317,214 @@ pub fn education_levels(
                 at(lo)
             ));
         }
-        for _ in 0..200 {
-            let mid = 0.5 * (lo + hi);
-            if mid <= lo || mid >= hi {
-                break;
-            }
-            if at(mid) > target {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        *alpha = 0.5 * (lo + hi);
+        // e15 falls in alpha: bisect its negative, which rises
+        *alpha = bisect(|x| -at(x), -target, lo, hi);
     }
     Ok(out)
 }
 
-/// The life tables of a pack country's source economies `parts`, l and e averaged by sex over
-/// the parts with a table, weighted by each part's WPP 2000 population of that sex.
+/// The reference table by sex and the levels of one country, with the rounds the fixed point
+/// took (ADR 0896).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Solved {
+    /// l of the reference table by sex: the national table to 15, solved above.
+    pub reference: [[f64; EDGES]; 2],
+    /// The levels of education 0 to 3, education 0 at 0.
+    pub alpha_edu: [f64; 4],
+    /// Rounds of the fixed point.
+    pub rounds: usize,
+}
+
+/// ADR 0896's fixed point on the national survivorship `national` by sex with life expectancy
+/// at 100 `e100` and the 2000 `cohorts`: the levels on the national table first, then the
+/// reference for the levels and the levels on the reference in turn, until no level moves by
+/// more than [`LEVEL_TOLERANCE`]; the reference is solved once more for the last levels.
+pub fn solve(
+    national: &[[f64; EDGES]; 2],
+    e100: [f64; 2],
+    cohorts: &Country,
+) -> Result<Solved, String> {
+    let w = adult_weights(cohorts)?;
+    let shares = shares(cohorts);
+    let refs = |alpha: &[f64; 4]| -> Result<[[f64; EDGES]; 2], String> {
+        Ok([
+            reference(&national[0], alpha, &shares[0]).map_err(|e| format!("sex 0, {e}"))?,
+            reference(&national[1], alpha, &shares[1]).map_err(|e| format!("sex 1, {e}"))?,
+        ])
+    };
+    let mut alpha = levels(national, e100, w)?;
+    for rounds in 1..=ROUNDS {
+        let next = levels(&refs(&alpha)?, e100, w)?;
+        let moved = (0..4)
+            .map(|e| (next[e] - alpha[e]).abs())
+            .fold(0.0, f64::max);
+        alpha = next;
+        if moved <= LEVEL_TOLERANCE {
+            return Ok(Solved {
+                reference: refs(&alpha)?,
+                alpha_edu: alpha,
+                rounds,
+            });
+        }
+    }
+    Err(format!(
+        "the levels by education reach no fixed point within {LEVEL_TOLERANCE} in {ROUNDS} rounds"
+    ))
+}
+
+/// What ADR 0898's checks measured on one country: the largest relative gap of a band's
+/// monthly risk against the national table's, the largest e15 gap error in years, and the
+/// rounds of the fixed point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Checked {
+    /// The largest relative gap of a band's monthly risk against the national table's.
+    pub risk: f64,
+    /// The largest error of an e15 gap, years.
+    pub e15: f64,
+    /// Rounds of the fixed point.
+    pub rounds: usize,
+}
+
+/// ADR 0898's identities of `row` against the national survivorship `national` by sex on
+/// `cohorts`: every band and sex with persons dies at the national table's monthly risk within
+/// [`RISK_TOLERANCE`] relative, and the e15 gaps hold within [`E15_TOLERANCE`] years.
+pub fn check(
+    row: &CountryMortality,
+    national: &[[f64; EDGES]; 2],
+    cohorts: &Country,
+) -> Result<Checked, String> {
+    let mut worst = (0.0, 0, 0, 0.0, 0.0);
+    for (s, l) in national.iter().enumerate() {
+        for a in 0..EDGES {
+            let Some(q) = mix_risk(row, cohorts, s, a) else {
+                continue;
+            };
+            let want = national_risk(l, row.e100[s], a);
+            let gap = if want > 0.0 {
+                (q / want - 1.0).abs()
+            } else if q == 0.0 {
+                0.0
+            } else {
+                f64::INFINITY
+            };
+            if gap.is_nan() || gap > worst.0 {
+                worst = (gap, s, a, q, want);
+            }
+        }
+    }
+    let (risk_gap, s, a, q, want) = worst;
+    if risk_gap.is_nan() || risk_gap > RISK_TOLERANCE {
+        return Err(format!(
+            "band {a}, sex {s}: monthly risk {q:e} on the cohorts against the national {want:e}, \
+             relative gap {risk_gap:e} above {RISK_TOLERANCE:e} (ADR 0898)"
+        ));
+    }
+    let w = adult_weights(cohorts)?;
+    let at = |alpha: f64| mean_e15(&row.standard, alpha, row.e100, w);
+    let base = at(row.alpha_edu[0]);
+    let mut e15_gap = 0.0;
+    for (e, (&alpha, gap_years)) in row.alpha_edu.iter().zip(E15_GAP).enumerate().skip(1) {
+        let gap = (at(alpha) - base - gap_years).abs();
+        if gap.is_nan() || gap > E15_TOLERANCE {
+            return Err(format!(
+                "education {e}: e15 gap off by {gap:e} years, above {E15_TOLERANCE:e} (ADR 0898)"
+            ));
+        }
+        e15_gap = f64::max(e15_gap, gap);
+    }
+    Ok(Checked {
+        risk: risk_gap,
+        e15: e15_gap,
+        rounds: 0,
+    })
+}
+
+/// The 2000 band rate of a monthly risk: twelve months of it, deaths per person-year.
+pub fn band_rate(monthly_risk: f64) -> f64 {
+    12.0 * monthly_risk
+}
+
+/// ADR 0897's `rate_gap`: the largest relative gap of the 2000 band rates ([`band_rate`] of
+/// each band's monthly risk on the cohorts' education mix) against WPP's band death rates `m`
+/// by sex, over the bands and sexes with persons; 0 where there is none.
+pub fn rate_gap(row: &CountryMortality, m: [&[f64; EDGES]; 2], cohorts: &Country) -> f64 {
+    let mut gap: f64 = 0.0;
+    for (s, rates) in m.iter().enumerate() {
+        for (a, &rate) in rates.iter().enumerate() {
+            if let Some(q) = mix_risk(row, cohorts, s, a) {
+                gap = gap.max(relative_gap(band_rate(q), rate));
+            }
+        }
+    }
+    gap
+}
+
+fn relative_gap(model: f64, wpp: f64) -> f64 {
+    if wpp > 0.0 {
+        (model / wpp - 1.0).abs()
+    } else if model == 0.0 {
+        0.0
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// One country's rows from its national tables by sex and its 2000 cohorts (ADRs 0895 to
+/// 0898): beta 1, national alpha 0, the reference and levels of [`solve`], WPP's e100 by sex,
+/// the [`rate_gap`] against the tables' m, and what the checks measured; an error if a check
+/// fails.
+pub fn country(
+    national: &[Table; 2],
+    cohorts: &Country,
+) -> Result<(CountryMortality, Checked), String> {
+    valid("the country", national)?;
+    let l = [national[0].l, national[1].l];
+    let e100 = [national[0].e[EDGES - 1], national[1].e[EDGES - 1]];
+    let solved = solve(&l, e100, cohorts)?;
+    let mut row = CountryMortality {
+        standard: solved.reference,
+        e: [national[0].e, national[1].e],
+        beta: 1.0,
+        alpha: 0.0,
+        alpha_edu: solved.alpha_edu,
+        e100,
+        rate_gap: 0.0,
+    };
+    let checked = Checked {
+        rounds: solved.rounds,
+        ..check(&row, &l, cohorts)?
+    };
+    row.rate_gap = rate_gap(&row, [&national[0].m, &national[1].m], cohorts);
+    Ok((row, checked))
+}
+
+/// The World line (ADR 0735): the World table as the standard at slope 1 and level 0 at every
+/// education, its e100; its rate gap is the World table's own band rates against its m.
+pub fn world_row(world: &[Table; 2]) -> CountryMortality {
+    let e100 = [world[0].e[EDGES - 1], world[1].e[EDGES - 1]];
+    let gap = (0..2)
+        .flat_map(|s| (0..EDGES).map(move |a| (s, a)))
+        .map(|(s, a)| {
+            relative_gap(
+                band_rate(national_risk(&world[s].l, e100[s], a)),
+                world[s].m[a],
+            )
+        })
+        .fold(0.0, f64::max);
+    CountryMortality {
+        standard: [world[0].l, world[1].l],
+        e: [world[0].e, world[1].e],
+        beta: 1.0,
+        alpha: 0.0,
+        alpha_edu: [0.0; 4],
+        e100,
+        rate_gap: gap,
+    }
+}
+
+/// The life tables of a pack country's source economies `parts`, by sex over the parts with a
+/// table: l and e averaged by each part's WPP 2000 population of that sex (l_0 kept at 1), m
+/// by its population of that sex and band.
 pub fn country_tables(
     parts: &[String],
     tables: &LifeTables,
@@ -220,6 +542,7 @@ pub fn country_tables(
     let mut out = [0, 1].map(|_| Table {
         l: [0.0; EDGES],
         e: [0.0; EDGES],
+        m: [0.0; EDGES],
     });
     for (s, o) in out.iter_mut().enumerate() {
         let total: f64 = found.iter().map(|(_, p)| p[s].iter().sum::<f64>()).sum();
@@ -233,90 +556,84 @@ pub fn country_tables(
                 o.e[i] += w * t[s].e[i];
             }
         }
+        o.l[0] = 1.0;
+        for i in 0..EDGES {
+            let band: f64 = found.iter().map(|(_, p)| p[s][i]).sum();
+            o.m[i] = if band > 0.0 {
+                found.iter().map(|(t, p)| p[s][i] * t[s].m[i]).sum::<f64>() / band
+            } else {
+                found
+                    .iter()
+                    .map(|(t, p)| p[s].iter().sum::<f64>() / total * t[s].m[i])
+                    .sum()
+            };
+        }
     }
     Ok(out)
 }
 
-/// Whether `cohorts` has anyone aged 15 and over, so [`country`] can weigh its levels.
-pub fn has_adults(cohorts: &Country) -> bool {
-    cohorts
-        .counts
-        .iter()
-        .any(|bands| bands[AGE_15..].iter().flatten().any(|&n| n > 0))
-}
-
-/// The World standard's own line (ADR 0735): slope 1, level 0 at every education, the
-/// standard's e100; the row of a country without adults whose WPP rows have none either.
-pub fn standard_row(standard: &[Table; 2]) -> CountryMortality {
-    CountryMortality {
-        fit: Fit {
-            alpha: 0.0,
-            beta: 1.0,
-            residual: 0.0,
-        },
-        alpha_edu: [0.0; 4],
-        e100: [standard[0].e[EDGES - 1], standard[1].e[EDGES - 1]],
-    }
-}
-
-/// One row per country of `codes` (ADR 0735): its own fitted row, else that of the country whose
-/// WPP rows it uses (`rows_of`), else [`standard_row`].
+/// One row per country of `codes` (ADRs 0734, 0735, 0742): its own, else that of the country
+/// whose WPP rows it uses (`rows_of`), else the [`world_row`].
 pub fn rows(
     codes: &[String],
     rows_of: impl Fn(&str) -> String,
-    fitted: &BTreeMap<String, CountryMortality>,
-    standard: &[Table; 2],
+    built: &BTreeMap<String, CountryMortality>,
+    world: &[Table; 2],
 ) -> Vec<CountryMortality> {
     codes
         .iter()
         .map(|code| {
-            fitted
+            built
                 .get(code)
-                .or_else(|| fitted.get(&rows_of(code)))
+                .or_else(|| built.get(&rows_of(code)))
                 .cloned()
-                .unwrap_or_else(|| standard_row(standard))
+                .unwrap_or_else(|| world_row(world))
         })
         .collect()
 }
 
-/// The Brass row of one country: the pooled fit on `tables`, levels by education from its
-/// cohorts aged 15 and over, and its WPP e100 by sex.
-pub fn country(
-    tables: &[Table; 2],
-    standard: &[Table; 2],
-    cohorts: &Country,
-) -> Result<CountryMortality, String> {
-    let f = fit(tables, standard);
-    let mut by_sex = [0.0; 2];
-    let mut education = [0.0; 4];
-    for (s, bands) in cohorts.counts.iter().enumerate() {
-        for levels in &bands[AGE_15..] {
-            for (e, &n) in levels.iter().enumerate() {
-                by_sex[s] += n as f64;
-                education[e] += n as f64;
-            }
-        }
-    }
-    let adults = by_sex[0] + by_sex[1];
-    if adults <= 0.0 {
-        return Err("no persons aged 15 and over".into());
-    }
-    let w = by_sex.map(|n| n / adults);
-    let e100 = [tables[0].e[EDGES - 1], tables[1].e[EDGES - 1]];
-    let national = w[0] * tables[0].e[AGE_15] + w[1] * tables[1].e[AGE_15];
-    let alpha_edu = education_levels(
-        f,
-        standard,
-        e100,
-        w,
-        education.map(|n| n / adults),
-        national,
-    )?;
-    Ok(CountryMortality {
-        fit: f,
-        alpha_edu,
-        e100,
-    })
+/// `econ_mortality_standard.arrow`: country (in `econ_countries` order), sex (0 male, 1
+/// female), age x, l of the standard at x and WPP's national e at x.
+pub fn columns(rows: &[CountryMortality]) -> Vec<(String, ArrayRef)> {
+    let keys = || {
+        (0..rows.len()).flat_map(|c| (0..2).flat_map(move |s| (0..EDGES).map(move |i| (c, s, i))))
+    };
+    vec![
+        (
+            "country".into(),
+            Arc::new(UInt32Array::from_iter_values(
+                keys().map(|(c, ..)| c as u32),
+            )),
+        ),
+        (
+            "sex".into(),
+            Arc::new(UInt8Array::from_iter_values(
+                keys().map(|(_, s, _)| s as u8),
+            )),
+        ),
+        (
+            "age".into(),
+            Arc::new(UInt8Array::from_iter_values(
+                keys().map(|(.., i)| 5 * i as u8),
+            )),
+        ),
+        (
+            "l".into(),
+            Arc::new(
+                keys()
+                    .map(|(c, s, i)| rows[c].standard[s][i])
+                    .collect::<Float64Array>(),
+            ),
+        ),
+        (
+            "e".into(),
+            Arc::new(
+                keys()
+                    .map(|(c, s, i)| rows[c].e[s][i])
+                    .collect::<Float64Array>(),
+            ),
+        ),
+    ]
 }
 
 /// `econ_mortality.arrow`: one row per pack country in `econ_countries` order.
@@ -329,38 +646,53 @@ pub fn country_columns(rows: &[CountryMortality]) -> Vec<(String, ArrayRef)> {
             "country".into(),
             Arc::new(UInt32Array::from_iter_values(0..rows.len() as u32)),
         ),
-        ("beta".into(), f(&|r| r.fit.beta)),
-        ("alpha".into(), f(&|r| r.fit.alpha)),
+        ("beta".into(), f(&|r| r.beta)),
+        ("alpha".into(), f(&|r| r.alpha)),
         ("alpha_edu0".into(), f(&|r| r.alpha_edu[0])),
         ("alpha_edu1".into(), f(&|r| r.alpha_edu[1])),
         ("alpha_edu2".into(), f(&|r| r.alpha_edu[2])),
         ("alpha_edu3".into(), f(&|r| r.alpha_edu[3])),
         ("e100_male".into(), f(&|r| r.e100[0])),
         ("e100_female".into(), f(&|r| r.e100[1])),
-        ("residual".into(), f(&|r| r.fit.residual)),
+        ("rate_gap".into(), f(&|r| r.rate_gap)),
     ]
 }
 
-/// One line: the range of the slope and the worst fit residual.
-pub fn country_report(codes: &[String], rows: &[CountryMortality]) -> String {
-    let min = rows
-        .iter()
-        .map(|r| r.fit.beta)
-        .fold(f64::INFINITY, f64::min);
-    let max = rows
-        .iter()
-        .map(|r| r.fit.beta)
-        .fold(f64::NEG_INFINITY, f64::max);
+/// One line: how many countries are on their own tables, on another's WPP rows, on another
+/// country's row and on the World line; the largest gaps the checks measured and the rounds the
+/// fixed point took; and the largest `rate_gap` with its country (ADR 0898's log).
+pub fn country_report(
+    codes: &[String],
+    rows_of: impl Fn(&str) -> String,
+    rows: &[CountryMortality],
+    checked: &BTreeMap<String, Checked>,
+) -> String {
+    let (mut own, mut via, mut taken, mut world) = (0, 0, 0, 0);
+    for code in codes {
+        let of = rows_of(code);
+        match (checked.contains_key(code), of == *code) {
+            (true, true) => own += 1,
+            (true, false) => via += 1,
+            (false, _) if checked.contains_key(&of) => taken += 1,
+            (false, _) => world += 1,
+        }
+    }
+    let risk = checked.values().map(|c| c.risk).fold(0.0, f64::max);
+    let e15 = checked.values().map(|c| c.e15).fold(0.0, f64::max);
+    let rounds = checked.values().map(|c| c.rounds).max().unwrap_or(0);
     let worst = rows
         .iter()
         .zip(codes)
-        .max_by(|a, b| a.0.fit.residual.total_cmp(&b.0.fit.residual));
-    match worst {
-        Some((r, c)) => format!(
-            "mortality (Brass on WPP 2000): {} countries, beta {min:.3} to {max:.3}, largest residual {:.4} ({c})",
-            rows.len(),
-            r.fit.residual
-        ),
-        None => "mortality (Brass on WPP 2000): no countries".into(),
-    }
+        .max_by(|a, b| a.0.rate_gap.total_cmp(&b.0.rate_gap));
+    let gap = match worst {
+        Some((r, c)) => format!("largest rate_gap {:.4} ({c})", r.rate_gap),
+        None => "no countries".into(),
+    };
+    format!(
+        "mortality (own WPP 2000 tables, RFC 0547): {} countries, {own} on their own WPP rows, \
+         {via} on another's (ADRs 0734, 0742), {taken} on another country's row and {world} on \
+         the World line (ADR 0735); band risk within {risk:.1e}, e15 gaps within {e15:.1e} years, \
+         fixed point in at most {rounds} rounds; {gap}",
+        rows.len()
+    )
 }

@@ -470,8 +470,8 @@ fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
     assert!(err.to_string().contains("education drivers"), "{err}");
 }
 
-/// #1653: a restore refuses mortality or progression rows that are not one per country of the
-/// world, naming them; system 220 or 223 would index past their end or read another country's.
+/// #1653, RFC 0547: a restore refuses mortality rows and standards or progression rows that are
+/// not one per country of the world, naming them; system 220 or 223 would index past their end or read another country's.
 #[test]
 fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
     let w = world();
@@ -482,7 +482,9 @@ fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
     round_trip(&w);
     let mut short = w.clone();
     let (d, _) = short.pop.as_mut().unwrap();
-    d.mortality.as_mut().unwrap().country.pop();
+    let b = d.mortality.as_mut().unwrap();
+    b.country.pop();
+    b.std_l.pop();
     let bytes = canonical(12, &short);
     let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
     assert!(err.to_string().contains("mortality countries"), "{err}");

@@ -588,6 +588,7 @@ impl State for EconWorld {
             expect_len("cohort provinces", c.n_provinces(), np)?;
             if let Some(b) = &d.mortality {
                 expect_len("mortality countries", b.n_countries(), nc)?;
+                expect_len("mortality standards", b.std_l.len(), nc)?;
             }
             if let Some(p) = &d.education {
                 expect_len("progression countries", p.rate.len(), nc)?;

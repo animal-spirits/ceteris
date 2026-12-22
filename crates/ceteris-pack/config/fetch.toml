@@ -362,8 +362,9 @@ sha256 = "66b84489fd7875b62de9b40d960b803b8c8439367c98deab89c2f770970925b9"
 bytes = 16980593
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_TotalPopulationBySex.csv.gz"
 
-# Abridged life tables by sex: the mortality standard and the national tables of 2000 (RFC 0483,
-# ADR 0718). Pinned from `ceteris pack fetch --record` on the owner host, 2026-12-13.
+# Abridged life tables by sex: each country's own 2000 table as its mortality standard, its mx
+# for `rate_gap`, and the World table as the fallback line (RFC 0547, ADRs 0895, 0897; RFC 0483).
+# Pinned from `ceteris pack fetch --record` on the owner host, 2026-12-13.
 [[file]]
 source = "un-wpp"
 name = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz"
@@ -378,8 +379,8 @@ sha256 = "a04d7d1486a5eb2832cc812d599448f0a71e8ac9e1e7e6fa4066673d6a2487cd"
 bytes = 29948947
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_PopulationByAge5GroupSex_Medium.csv.gz"
 
-# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719). Pinned from
-# `ceteris pack fetch --record` on the owner host, 2026-12-14.
+# TFR and mean age at childbearing of 2000 (RFC 0483, ADR 0719), and the CDR the mortality tables
+# are held to (ADR 0898). Pinned from `ceteris pack fetch --record` on the owner host, 2026-12-14.
 [[file]]
 source = "un-wpp"
 name = "WPP2024_Demographic_Indicators_Medium.csv.gz"

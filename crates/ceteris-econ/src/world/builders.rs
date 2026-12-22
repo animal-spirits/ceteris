@@ -198,6 +198,7 @@ impl EconWorld {
         let nc = self.inputs.n_countries();
         if let Some(b) = &demography.mortality {
             assert_eq!(b.n_countries(), nc, "one mortality row per country");
+            assert_eq!(b.std_l.len(), nc, "one mortality standard per country");
         }
         if let Some(p) = &demography.education {
             assert_eq!(p.rate.len(), nc, "one progression row per country");

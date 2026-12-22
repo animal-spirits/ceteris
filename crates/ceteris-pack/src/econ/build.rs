@@ -539,7 +539,7 @@ pub fn build_at(
     let (home_use, origin_use) = use_by_origin(&cache.open(icio::ICIO)?, year)?;
     let supply_shocks = shocks::shocks(cache, year)?;
     let life_tables = read_life_tables(&cache.open(LIFE_TABLE)?, year)?;
-    let standard = mortality::standard(&life_tables)?;
+    let world_table = mortality::world(&life_tables)?;
     let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
     let wic_cohorts = read_wic_cohorts(&cache.open(WIC)?, year, &m49_to_iso)?;
     let wpp_population = read_population(&cache.open(POPULATION)?, year)?;
@@ -571,19 +571,22 @@ pub fn build_at(
     if !missing.is_empty() {
         return Err(format!("cohorts: {}", missing.join("; ")));
     }
-    // ADRs 0734, 0735: the life tables of the WPP rows the cohorts use; a country without
-    // adults takes that rows' country's row, else the standard's line.
+    // RFC 0547 (ADRs 0895 to 0898): each country on the life tables of the WPP rows its cohorts
+    // use (ADRs 0734, 0742), its reference table and levels solved on its 2000 cohorts and
+    // checked; a country without adults takes that rows' country's row, else the World line
+    // (ADR 0735).
     let rows_of = |code: &str| wpp_totals[code].via.as_deref().unwrap_or(code).to_owned();
-    let mut fitted = BTreeMap::new();
+    let (mut solved, mut checked) = (BTreeMap::new(), BTreeMap::new());
     for (code, _) in &countries {
         if !mortality::has_adults(&by_country[code]) {
             continue;
         }
         match mortality::country_tables(&parts(&rows_of(code), &iso), &life_tables, &wpp_population)
-            .and_then(|t| mortality::country(&t, standard, &by_country[code]))
+            .and_then(|t| mortality::country(&t, &by_country[code]))
         {
-            Ok(m) => {
-                fitted.insert(code.clone(), m);
+            Ok((m, c)) => {
+                solved.insert(code.clone(), m);
+                checked.insert(code.clone(), c);
             }
             Err(e) => missing.push(format!("{code}: {e}")),
         }
@@ -591,7 +594,7 @@ pub fn build_at(
     if !missing.is_empty() {
         return Err(format!("mortality: {}", missing.join("; ")));
     }
-    let country_mortality = mortality::rows(&codes, rows_of, &fitted, standard);
+    let country_mortality = mortality::rows(&codes, rows_of, &solved, world_table);
     // ADR 0719 on the WPP rows the cohorts use (ADR 0728); a country without women aged 15 to
     // 49 takes that rows' country's row, else the World's over every pack country's women.
     let indicators = read_indicators(&cache.open(INDICATORS)?, year)?;
@@ -642,8 +645,7 @@ pub fn build_at(
         match rows(&wic_before).and_then(|before| Ok((before, rows(&wic_cohorts)?))) {
             Ok((before, at)) => {
                 let of = donor.and_then(|d| owner.get(d)).copied().unwrap_or(i);
-                let survival =
-                    [0, 1].map(|s| progression::survival(&country_mortality[of], &standard[s]));
+                let survival = [0, 1].map(|s| progression::survival(&country_mortality[of], s));
                 country_progression.push(progression::country(&before, &at, &survival));
             }
             Err(e) => missing.push(format!("{code}: {e}")),
@@ -709,7 +711,7 @@ pub fn build_at(
             currencies_t,
             currencies::columns(&codes, &currency_map)?,
         )?,
-        write(out, mortality_t, mortality::columns(standard))?,
+        write(out, mortality_t, mortality::columns(&country_mortality))?,
         write(out, cohorts_t, cohorts::columns(&province_cohorts)?)?,
         write(
             out,
@@ -737,9 +739,9 @@ pub fn build_at(
             transfers::report(&imbalances, &codes, &pack_gdp, year),
             drift::report(&drifts, &codes),
             shocks::report(&supply_shocks),
-            mortality::report(standard),
+            mortality::report(world_table),
             cohorts::report(&by_country, &wpp_totals),
-            mortality::country_report(&codes, &country_mortality),
+            mortality::country_report(&codes, rows_of, &country_mortality, &checked),
             fertility::report(&codes, &country_fertility, &built),
             progression::report(&country_progression),
             headship::report(&country_headship, &headship_sources, year),

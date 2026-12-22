@@ -89,8 +89,8 @@ const PROGRESSION_ELASTICITY: f64 = 0.0;
 
 /// The population section from the pack's tables (`specs/pop/SPEC.md`, Run switch), `None`
 /// without them: each run province's `econ_cohorts` counts with every age residue zero;
-/// mortality at the `econ_mortality_standard` survivorship and each country's `econ_mortality`
-/// row (slope, national level below 15, level by education, e100); fertility at its country's
+/// mortality at each country's `econ_mortality_standard` survivorship and `econ_mortality` row
+/// (slope, national level below 15, level by education, e100); fertility at its country's
 /// `econ_fertility` TFR and mean age by education with tempo drift zero (P165 is not built);
 /// education progression at each country's `econ_progression` rows, with P164's elasticities
 /// at their prior, zero.
@@ -107,7 +107,7 @@ pub fn population(inputs: &EconInputs) -> Option<(Demography, Cohorts)> {
     };
     let demography = Demography {
         mortality: Some(Brass {
-            std_l: t.std_l,
+            std_l: t.std_l.clone(),
             country: t.mortality.clone(),
         }),
         fertility: Some(fertility),
@@ -743,7 +743,11 @@ mod tests {
                 .map(|k| (100 + k / CELLS + k % CELLS) as u64)
                 .collect(),
             outside: 0,
-            std_l: [core::array::from_fn(|a| 1.0 - 0.04 * a as f64); N_SEX],
+            std_l: (0..nc)
+                .map(|c| {
+                    [core::array::from_fn(|a| 1.0 - (0.04 + 0.001 * c as f64) * a as f64); N_SEX]
+                })
+                .collect(),
             mortality: (0..nc)
                 .map(|c| CountryMortality {
                     beta: 1.0,
@@ -791,7 +795,7 @@ mod tests {
         assert_eq!(c.counts(), &t.cohorts[..]);
         assert_eq!(c, Cohorts::from_counts(t.cohorts.clone()));
         let b = d.mortality.as_ref().unwrap();
-        assert_eq!((b.std_l, &b.country), (t.std_l, &t.mortality));
+        assert_eq!((&b.std_l, &b.country), (&t.std_l, &t.mortality));
         let e = d.education.as_ref().unwrap();
         assert_eq!(e.rate, t.progression);
         assert_eq!((e.eps_spend, e.eps_income), (0.0, 0.0));

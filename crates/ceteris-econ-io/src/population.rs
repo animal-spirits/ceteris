@@ -1,5 +1,6 @@
-//! The pack's population tables (RFC 0483, ADRs 0716 to 0721; `specs/pop/SPEC.md`, Pack
-//! tables and Run switch), which `section.population` builds the population section from.
+//! The pack's population tables (RFC 0483, ADRs 0716 to 0721; RFC 0547, ADRs 0895 to 0897;
+//! `specs/pop/SPEC.md`, Pack tables and Run switch), which `section.population` builds the
+//! population section from.
 //!
 //! A pack without `econ_cohorts` has no tables (the fixture, packs before #949); one with it needs
 //! the mortality standard, mortality, fertility and progression tables too. `econ_headship` is
@@ -18,10 +19,10 @@ use ceteris_geo::pack::{PackError, f64s, read_table, u8s, u32s, u64s};
 
 /// Persons by pack province, band, sex and education (ADR 0717).
 pub const COHORTS: &str = "econ_cohorts.arrow";
-/// The Brass standard, survivorship by sex at ages 0, 5, ..., 100 (ADR 0718).
+/// The Brass standard of each country, survivorship by sex at ages 0, 5, ..., 100 (ADR 0897).
 pub const MORTALITY_STANDARD: &str = "econ_mortality_standard.arrow";
-/// Brass slope, national level, levels by education and e100 by sex, per country (ADRs 0718,
-/// 0723).
+/// Brass slope, national level, levels by education and e100 by sex, per country (ADRs 0895 to
+/// 0897, 0723).
 pub const MORTALITY: &str = "econ_mortality.arrow";
 /// TFR and mean age at childbearing by country and education (ADR 0719).
 pub const FERTILITY: &str = "econ_fertility.arrow";
@@ -183,29 +184,46 @@ pub fn read(
         .ok_or_else(|| err("econ_cohorts: persons beyond u64"))?;
 
     let t = table(MORTALITY_STANDARD)?;
-    check_keys(
-        &t,
-        "econ_mortality_standard",
-        &[
-            k("sex", N_SEX),
-            Key {
-                name: "age",
-                len: N_AGE,
-                first: 0,
-                step: 5,
-            },
-        ],
-    )?;
+    let age = || Key {
+        name: "age",
+        len: N_AGE,
+        first: 0,
+        step: 5,
+    };
+    // ADR 0897: one standard per country. A table keyed by sex and age alone (ADR 0718's World
+    // standard) is what the committed CI pack holds until the owner-side build cuts it with
+    // RFC 0547's builder; every country then reads it (marked shortcut, #1673).
+    let per_country = t.column_by_name("country").is_some();
+    let standards = if per_country {
+        check_keys(
+            &t,
+            "econ_mortality_standard",
+            &[k("country", nc), k("sex", N_SEX), age()],
+        )?;
+        nc
+    } else {
+        check_keys(&t, "econ_mortality_standard", &[k("sex", N_SEX), age()])?;
+        1
+    };
     let l = bounded(&t, "econ_mortality_standard", "l", f64::MIN_POSITIVE, 1.0)?;
-    let std_l: [[f64; N_AGE]; N_SEX] =
-        std::array::from_fn(|s| std::array::from_fn(|a| l[s * N_AGE + a]));
-    for (s, row) in std_l.iter().enumerate() {
-        if row[0] != 1.0 || row.windows(2).any(|w| w[1] > w[0]) {
-            return Err(err(format!(
-                "econ_mortality_standard: sex {s}'s l does not start at 1 and fall"
-            )));
+    let tables: Vec<[[f64; N_AGE]; N_SEX]> = (0..standards)
+        .map(|c| std::array::from_fn(|s| std::array::from_fn(|a| l[(c * N_SEX + s) * N_AGE + a])))
+        .collect();
+    for (c, table) in tables.iter().enumerate() {
+        for (s, row) in table.iter().enumerate() {
+            if row[0] != 1.0 || row.windows(2).any(|w| w[1] > w[0]) {
+                return Err(err(format!(
+                    "econ_mortality_standard: country {c}, sex {s}'s l does not start at 1 and \
+                     fall"
+                )));
+            }
         }
     }
+    let std_l = if per_country {
+        tables
+    } else {
+        vec![tables[0]; nc]
+    };
 
     let t = table(MORTALITY)?;
     check_keys(&t, "econ_mortality", &[k("country", nc)])?;
@@ -371,51 +389,72 @@ mod tests {
     /// Two pack provinces and one country, every table but headship, with `rate` as every
     /// progression rate.
     fn tables(dir: &Path, rate: f64) {
+        tables_for(dir, rate, 1);
+    }
+
+    /// Two pack provinces and `nc` countries, every table but headship, with `rate` as every
+    /// progression rate; country c's standard falls by `(1 + c) / 25` an edge.
+    fn tables_for(dir: &Path, rate: f64, nc: usize) {
         cohorts(dir, |p, c| (1000 * p + c) as u64);
-        let edges = || (0..N_SEX * N_AGE).map(|r| (r / N_AGE, r % N_AGE));
+        let edges =
+            || (0..nc * N_SEX * N_AGE).map(|r| (r / (N_SEX * N_AGE), r / N_AGE % N_SEX, r % N_AGE));
         write(
             dir,
             MORTALITY_STANDARD,
             vec![
-                ("sex", u8c(edges().map(|(s, _)| s))),
-                ("age", u8c(edges().map(|(_, a)| 5 * a))),
-                ("l", f64c(edges().map(|(_, a)| 1.0 - a as f64 / 25.0))),
+                ("country", u32c(edges().map(|(c, ..)| c))),
+                ("sex", u8c(edges().map(|(_, s, _)| s))),
+                ("age", u8c(edges().map(|(.., a)| 5 * a))),
+                (
+                    "l",
+                    f64c(
+                        edges().map(|(c, _, a)| 1.0 - (1 + c) as f64 * a as f64 / 25.0 / nc as f64),
+                    ),
+                ),
                 ("e", f64c(edges().map(|_| 10.0))),
             ],
         );
-        let one = |x: f64| f64c([x]);
+        let per = |x: f64| f64c((0..nc).map(|c| x + c as f64));
         write(
             dir,
             MORTALITY,
             vec![
-                ("country", u32c([0])),
-                ("beta", one(1.1)),
-                ("alpha", one(0.1)),
-                ("alpha_edu0", one(0.3)),
-                ("alpha_edu1", one(0.2)),
-                ("alpha_edu2", one(0.1)),
-                ("alpha_edu3", one(0.0)),
-                ("e100_male", one(2.0)),
-                ("e100_female", one(2.5)),
-                ("residual", one(0.01)),
+                ("country", u32c(0..nc)),
+                ("beta", per(1.1)),
+                ("alpha", per(0.1)),
+                ("alpha_edu0", per(0.3)),
+                ("alpha_edu1", per(0.2)),
+                ("alpha_edu2", per(0.1)),
+                ("alpha_edu3", per(0.0)),
+                ("e100_male", per(2.0)),
+                ("e100_female", per(2.5)),
+                ("rate_gap", per(0.01)),
             ],
         );
+        let cells = || (0..nc * N_EDU).map(|r| (r / N_EDU, r % N_EDU));
         write(
             dir,
             FERTILITY,
             vec![
-                ("country", u32c([0; N_EDU])),
-                ("edu", u8c(0..N_EDU)),
-                ("tfr", f64c((0..N_EDU).map(|e| 3.0 - e as f64 / 2.0))),
-                ("mu", f64c((0..N_EDU).map(|e| 27.0 + e as f64))),
+                ("country", u32c(cells().map(|(c, _)| c))),
+                ("edu", u8c(cells().map(|(_, e)| e))),
+                ("tfr", f64c(cells().map(|(_, e)| 3.0 - e as f64 / 2.0))),
+                ("mu", f64c(cells().map(|(_, e)| 27.0 + e as f64))),
             ],
         );
-        let rows =
-            || (0..N_SEX * PROGRESSION_ROWS).map(|r| (r / PROGRESSION_ROWS, r % PROGRESSION_ROWS));
+        let rows = || {
+            (0..nc * N_SEX * PROGRESSION_ROWS).map(|r| {
+                (
+                    r / (N_SEX * PROGRESSION_ROWS),
+                    r / PROGRESSION_ROWS % N_SEX,
+                    r % PROGRESSION_ROWS,
+                )
+            })
+        };
         let mut prog = vec![
-            ("country", u32c(rows().map(|_| 0))),
-            ("sex", u8c(rows().map(|(s, _)| s))),
-            ("band", u8c(rows().map(|(_, b)| ENTRY_BAND + b))),
+            ("country", u32c(rows().map(|(c, ..)| c))),
+            ("sex", u8c(rows().map(|(_, s, _)| s))),
+            ("band", u8c(rows().map(|(.., b)| ENTRY_BAND + b))),
         ];
         for name in ["rate_1", "rate_2", "rate_3"] {
             prog.push((name, f64c(rows().map(|_| rate))));
@@ -439,7 +478,7 @@ mod tests {
             (0..CELLS).map(|c| 1000 + c as u64).collect::<Vec<_>>()
         );
         assert_eq!(t.outside, (0..CELLS as u64).sum::<u64>());
-        assert_eq!(t.std_l[1][5], 0.8);
+        assert_eq!(t.std_l[0][1][5], 0.8);
         assert_eq!((t.mortality[0].beta, t.mortality[0].national), (1.1, 0.1));
         assert_eq!(t.mortality[0].alpha, [0.3, 0.2, 0.1, 0.0]);
         assert_eq!(t.mortality[0].e100, [2.0, 2.5]);
@@ -498,5 +537,70 @@ mod tests {
         assert!(read(d, 2, &[1], 1).unwrap_err().0.contains("rate_1"));
         std::fs::remove_file(d.join(MORTALITY)).unwrap();
         assert!(read(d, 2, &[1], 1).unwrap_err().0.contains(MORTALITY));
+    }
+
+    /// ADR 0897: each country reads its own standard. A standard keyed by sex and age alone,
+    /// what the committed CI pack holds until it is cut with RFC 0547's builder (marked
+    /// shortcut, #1673), is every country's; a standard out of key order, or whose l does not
+    /// start at 1 and fall, is refused naming the country.
+    #[test]
+    fn the_mortality_standard_is_read_per_country() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        tables_for(d, 0.25, 2);
+        let t = read(d, 2, &[1], 2).unwrap().unwrap();
+        assert_eq!(t.std_l.len(), 2);
+        assert_eq!((t.std_l[0][1][5], t.std_l[1][1][5]), (0.9, 0.8));
+        assert_eq!(t.std_l[1][0][0], 1.0);
+        assert_eq!(t.mortality[1].e100, [3.0, 3.5]);
+
+        let edges = || (0..N_SEX * N_AGE).map(|r| (r / N_AGE, r % N_AGE));
+        let legacy = |d: &Path, rise: bool| {
+            write(
+                d,
+                MORTALITY_STANDARD,
+                vec![
+                    ("sex", u8c(edges().map(|(s, _)| s))),
+                    ("age", u8c(edges().map(|(_, a)| 5 * a))),
+                    (
+                        "l",
+                        f64c(edges().map(|(s, a)| {
+                            if rise && s == 1 && a == 7 {
+                                0.99
+                            } else {
+                                1.0 - a as f64 / 30.0
+                            }
+                        })),
+                    ),
+                    ("e", f64c(edges().map(|_| 10.0))),
+                ],
+            );
+        };
+        legacy(d, false);
+        let t = read(d, 2, &[1], 2).unwrap().unwrap();
+        assert_eq!(t.std_l, vec![t.std_l[0]; 2]);
+        assert!((t.std_l[1][0][3] - 0.9).abs() < 1e-15);
+        legacy(d, true);
+        let e = read(d, 2, &[1], 2).unwrap_err().0;
+        assert!(e.contains("country 0, sex 1"), "{e}");
+
+        tables_for(d, 0.25, 2);
+        let rows = read_table(&d.join(MORTALITY_STANDARD)).unwrap();
+        let mut country = u32s(&rows, "country").unwrap();
+        country.swap(0, N_SEX * N_AGE);
+        let mut cols: Vec<(&str, ArrayRef)> =
+            vec![("country", u32c(country.iter().map(|&c| c as usize)))];
+        for name in ["sex", "age"] {
+            cols.push((
+                name,
+                u8c(u8s(&rows, name).unwrap().iter().map(|&x| x as usize)),
+            ));
+        }
+        for name in ["l", "e"] {
+            cols.push((name, f64c(f64s(&rows, name).unwrap())));
+        }
+        write(d, MORTALITY_STANDARD, cols);
+        assert!(read(d, 2, &[1], 2).unwrap_err().0.contains("key order"));
+        assert!(read(d, 2, &[1], 3).unwrap_err().0.contains("rows"));
     }
 }

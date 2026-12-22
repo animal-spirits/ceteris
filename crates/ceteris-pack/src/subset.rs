@@ -23,13 +23,14 @@ use crate::table::{self, hex};
 
 const NONE: u32 = u32::MAX;
 
+mod mortality;
+
 /// Tables copied unchanged.
-const COPIED: [&str; 5] = [
+const COPIED: [&str; 4] = [
     "econ_goods.arrow",
     "sea_zones.arrow",
     "chokepoints.arrow",
     "econ_supply_shocks.arrow",
-    crate::econ::mortality::TABLE,
 ];
 
 const HOME_SHARES: &str = "econ_home_shares.arrow";
@@ -1009,14 +1010,27 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         subset_home_shares(config, &home_shares, &origin_use, &map, row_index, &gdp)?,
     ));
     tables.push((USE_BY_ORIGIN, origin_use));
-    tables.push((
-        crate::econ::mortality::COUNTRY_TABLE,
-        agg(
-            crate::econ::mortality::COUNTRY_TABLE,
-            &t(crate::econ::mortality::COUNTRY_TABLE)?,
-            &["country"],
-        )?,
-    ));
+    // ADR 0897: the rest of world's mortality from its members' cohorts and national risks
+    let index: BTreeMap<&str, usize> = codes
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.as_str(), i))
+        .collect();
+    let province_country: Vec<Option<usize>> = provinces
+        .strings("country")?
+        .iter()
+        .map(|c| index.get(c.as_str()).copied())
+        .collect();
+    let (standard, country_mortality) = mortality::subset(
+        &t(crate::econ::mortality::TABLE)?,
+        &t(crate::econ::mortality::COUNTRY_TABLE)?,
+        &cohorts,
+        &province_country,
+        &map,
+        row_index,
+    )?;
+    tables.push((crate::econ::mortality::TABLE, standard));
+    tables.push((crate::econ::mortality::COUNTRY_TABLE, country_mortality));
     tables.push((
         crate::econ::fertility::TABLE,
         agg(

@@ -19,6 +19,12 @@ rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
   total use (its `absorption`): the rest of world as one country on the ICIO grid, trade among
   its members counted as home. The subset refuses a pack whose two tables disagree. A full pack
   built before `econ_use_by_origin` existed cannot be subset; rebuild it with `pack build`.
+- `econ_mortality_standard` and `econ_mortality` (RFC 0547 D3, ADR 0897) take no rules: kept
+  countries keep their rows, and the rest of world's are built by the pack builder's functions
+  from its members' summed cohorts and, per band and sex, their national monthly risks weighted
+  by their persons, so its 2000 deaths are its members'. Its `rate_gap` is the largest of its
+  members'. A full pack whose standard is not keyed by country predates RFC 0547 and cannot be
+  subset; rebuild it with `pack build`.
 - `econ_currencies` (ADR 0525) keeps each kept country's currency periods as they are and gives
   the rest of world one currency of its own, `ROW`, with open dates: the dropped countries hold
   many currencies, and none of them is the aggregate's. Its rules must be `country = "key"`,
