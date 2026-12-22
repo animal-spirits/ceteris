@@ -16,7 +16,7 @@ Religion is a share vector within each pop rather than a key, initialized from a
 
 ### 6.2 Fertility and mortality
 
-Mortality uses the Brass relational logit life table: a standard schedule shifted by a level parameter and tilted by a shape parameter.
+Mortality uses the Brass relational logit life table: a standard schedule shifted by a level parameter and tilted by a shape parameter. Each country's standard is its own 2000 life table, so the level and slope start at 0 and 1 and move it from there (ADR 0895).
 
 ```latex
 \operatorname{logit}\left(1 - l_x\right) = \alpha_{p,t} + \beta \, \operatorname{logit}\left(1 - l_x^{std}\right)
