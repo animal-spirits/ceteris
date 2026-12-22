@@ -26,6 +26,8 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 |---|---|---|---|---|
 | Cohort count N | cell (p, a, s, e) | `u64` | persons | `econ_cohorts` (ADR 0717): WIC reconstruction (`wic-reconstruction`) 2000 by country, sex, band and level, where it has no country, the shares of the donor that P2's rule (same World Bank region, closest log GDP per person; every candidate where none is in the region) picks among the reconstruction's countries (ADRs 0724, 0727); scaled to UN WPP 2000 by country, sex and band, a country without WPP rows sharing its sovereign's, else its host's (CYN in CYP, SOL in SOM), by pack persons (ADRs 0728, 0742), then to provinces by the econ pops' education shares, evenly where they have no persons (ADR 0729), largest remainder so totals match WPP exactly |
 | Age residue | cell | `u8` | persons (0..4) carried | zero; the remainder of `(N_c + r_c) / 5` at the last yearly ageing step (see Equations, ageing) |
+| Death carry | cell | `f64` | persons, at most 0.5 | zero; the difference between the cell's expected deaths plus its carry and the deaths it took at the last month (see Equations, mortality; ADRs 0914, 0916) |
+| Birth carry | (province, sex) | `f64` | persons | zero; the difference between the province's expected births of the sex plus its carry and the births it took at the last month (see Equations, fertility; ADRs 0915, 0916) |
 | Brass level alpha | (country, education) | `f64` | logit units | `econ_mortality` (ADRs 0895, 0896): national level 0 on the country's own standard, which bands 0 to 2 use; education 0 at 0 and education 1 to 3 at the levels giving e15 gaps of 1, 3, 5 years over it, on a reference standard from 15 solved so the 2000 cohorts' education mix reproduces each band's national rate by sex; per province offset zero; a band and sex without persons takes the education shares of the nearest band below it with some, else education 0 alone (it has no deaths in 2000, so the shares only place the reference there); a country without adults takes the row and standard of the country whose WPP rows it uses, else the World table's line (ADR 0735); built by `ceteris_pack::econ::mortality` (#1673) |
 | Brass slope beta | country | `f64` | | `econ_mortality` (ADR 0895): 1, the standard being the country's own WPP 2000 table by sex; a country without its own tables takes those of the WPP rows its cohorts use, its sovereign's or host's (ADRs 0728, 0734, 0742) |
 | Fertility quantum TFR | (province, education) | `f64` | births per woman | `econ_fertility` (ADR 0719): WPP 2000 TFR times education ratios, scaled to WPP over women 15 to 49; the country's value; a merged country's parts weighted by their women 15 to 49 (ADR 0738); a country without such women takes the row of the country whose WPP rows it uses, else the World row (ADR 0739) |
@@ -105,9 +107,11 @@ biased downward by repeated floors.
 `l_x^std` is country c's `econ_mortality_standard`, its own WPP 2024 2000 table by sex to 15 and its reference table above (ADRs 0895, 0896). alpha responds to real income (Preston curve, ADR 0033
 option 2), health spending and, in Branch B, cause-group components that sum:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
-until P7 and P8. Deaths are `D_c = round(N_c * q_a)` by Hamilton apportionment over the cell's
-province-age row so that integer rounding does not accumulate bias; every death removes one from
-`N_c` and adds nothing elsewhere, so conservation is `births - deaths + net migration`.
+until P7 and P8. Deaths are `D_c = min(N_c, round(N_c * q_a + k_c))` per cell, and the cell's
+death carry becomes `k_c + N_c * q_a - D_c`, at most one half and zero once `N_c` is empty, so
+every cell's cumulative deaths stay within one half of their expectation (ADR 0914); every death
+removes one from `N_c` and adds nothing elsewhere, so conservation is `births - deaths + net
+migration`.
 
 The standard is read at the 21 edges `x = 0, 5, ..., 100`; bands 0 to 19 use the survival ratio
 `l_{a+1} / l_a` spread over 60 months. The open band 20 dies at the life-table rate
@@ -120,9 +124,10 @@ same at every education, and not responding to alpha: a marked shortcut (ADR 072
     TFR = TFR^min + (TFR^max - TFR^min) * sigma(gamma_0 - gamma_e e^f - gamma_y ln y - gamma_u urban + gamma_m child mortality)
 
 (spec 6.2). Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
-`mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period
-`= round(sum_a ASFR_a(mu) N_{p,a,female,e})` by apportionment; newborns enter band 0, education
-none, sex by the biological ratio 1.05 male per female (data constant, not free). The test fixes
+`mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
+sex s are `round(B_p * r_s + k_{p,s})`, `B_p = sum_a ASFR_a(mu) N_{p,a,female,e}` and `r_s` the
+sex's share of the biological ratio 1.05 male per female (data constant, not free), the birth
+carry `k_{p,s}` keeping the difference (ADR 0915); newborns enter band 0, education none. The test fixes
 a postponement and checks period TFR falls while cohort completed fertility does not
 (Bongaarts and Feeney 1998).
 
@@ -256,8 +261,9 @@ table, not ID order.
 Households are a function of the cohorts (`Headship::households`), with no system of their own.
 A conservation breach found at 220 or 227 fails the tick at `end_tick` (econ system 210 runs last).
 
-RNG: no draws. Every rounding is by deterministic Hamilton apportionment, tie by cell index, so
-results are bit-identical at any thread count. A system that later needs randomness takes its
+RNG: no draws. Monthly deaths and births round with a carry per cell and per (province, sex)
+(ADRs 0914, 0915), every other rounding by deterministic Hamilton apportionment, tie by cell
+index, so results are bit-identical at any thread count. A system that later needs randomness takes its
 stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 ## Invariants
@@ -319,9 +325,9 @@ prevalence, mortality equals the cause-group path; with added hazards at zero, t
 
 ## Open questions
 
-1. Integer rounding: Hamilton apportionment per row versus a stochastic rounding stream.
-   Default here: Hamilton (no RNG, trivially thread-independent). Open until the A1 spike shows
-   whether the bias in small cells (a rural province with under 100 women in a band) matters.
+1. Integer rounding: closed by ADRs 0914 to 0916 (RFC 0555). Monthly deaths and births round
+   with a carry per cell and per (province, sex); no RNG. The yearly progression and the moves
+   still round by Hamilton apportionment, their bias not yet measured.
 2. Whether `ceteris-pop` becomes its own crate or a module of `ceteris-econ`. Default: module until
    Branch A, then split if the econ compile graph or the cell-count boundary justifies it.
 3. Cells for provinces of under 1,000 inhabitants: pool with the parent country's smallest
