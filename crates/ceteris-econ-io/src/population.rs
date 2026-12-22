@@ -11,7 +11,8 @@ use std::path::Path;
 use arrow_array::RecordBatch;
 use arrow_schema::DataType;
 use ceteris_econ::pop::{
-    CELLS, CountryMortality, ENTRY_BAND, N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS, PackTables,
+    CELLS, CountryMortality, ENTRY_BAND, FERT_BANDS, N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS,
+    PackTables,
 };
 use ceteris_geo::pack::{PackError, f64s, read_table, u8s, u32s, u64s};
 
@@ -60,6 +61,9 @@ const fn k(name: &'static str, len: usize) -> Key {
 
 /// Whether `t` has one row per combination of `keys`, the last key fastest, in that order.
 fn check_keys(t: &RecordBatch, table: &str, keys: &[Key]) -> Result<(), PackError> {
+    if let Some(empty) = keys.iter().find(|k| k.len == 0) {
+        return Err(err(format!("{table}: no {} to read", empty.name)));
+    }
     let rows: usize = keys.iter().map(|k| k.len).product();
     if t.num_rows() != rows {
         return Err(err(format!(
@@ -161,7 +165,15 @@ pub fn read(
             )));
         }
         inside[i] = true;
-        cohorts.extend_from_slice(&persons[i * CELLS..(i + 1) * CELLS]);
+        let cells = &persons[i * CELLS..(i + 1) * CELLS];
+        if let Some(&n) = cells.iter().find(|&&n| i64::try_from(n).is_err()) {
+            return Err(err(format!(
+                "econ_cohorts: {n} persons in a cell of pack province {i}, beyond what a \
+                 snapshot holds ({})",
+                i64::MAX
+            )));
+        }
+        cohorts.extend_from_slice(cells);
     }
     let outside = (0..n_pack)
         .filter(|&i| !inside[i])
@@ -228,7 +240,15 @@ pub fn read(
     let t = table(FERTILITY)?;
     check_keys(&t, "econ_fertility", &[k("country", nc), k("edu", N_EDU)])?;
     let tfr = bounded(&t, "econ_fertility", "tfr", 0.0, f64::MAX)?;
-    let mu = bounded(&t, "econ_fertility", "mu", f64::MIN, f64::MAX)?;
+    // The age-at-birth schedule spans the childbearing bands; a mean outside them has no
+    // finite schedule.
+    let mu = bounded(
+        &t,
+        "econ_fertility",
+        "mu",
+        (5 * FERT_BANDS.start) as f64,
+        (5 * FERT_BANDS.end) as f64,
+    )?;
     let by_edu = |v: &[f64]| -> Vec<[f64; N_EDU]> {
         (0..nc)
             .map(|c| std::array::from_fn(|e| v[c * N_EDU + e]))
@@ -324,9 +344,8 @@ mod tests {
         Arc::new(Float64Array::from_iter_values(v))
     }
 
-    /// Two pack provinces and one country, every table but headship, with `rate` as every
-    /// progression rate.
-    fn tables(dir: &Path, rate: f64) {
+    /// The cohort table of two pack provinces, `persons(province, cell)` in each cell.
+    fn cohorts(dir: &Path, persons: impl Fn(usize, usize) -> u64) {
         let cells = || (0..2 * CELLS).map(|r| (r / CELLS, r % CELLS));
         write(
             dir,
@@ -339,11 +358,17 @@ mod tests {
                 (
                     "persons",
                     Arc::new(UInt64Array::from_iter_values(
-                        cells().map(|(p, c)| (1000 * p + c) as u64),
+                        cells().map(|(p, c)| persons(p, c)),
                     )),
                 ),
             ],
         );
+    }
+
+    /// Two pack provinces and one country, every table but headship, with `rate` as every
+    /// progression rate.
+    fn tables(dir: &Path, rate: f64) {
+        cohorts(dir, |p, c| (1000 * p + c) as u64);
         let edges = || (0..N_SEX * N_AGE).map(|r| (r / N_AGE, r % N_AGE));
         write(
             dir,
@@ -396,8 +421,9 @@ mod tests {
     }
 
     /// The tables are read at their keys for the economy's provinces, the rest counted as
-    /// outside; headship is optional; a missing table, rows out of order and a rate above 1
-    /// are refused.
+    /// outside; headship is optional; a missing table, rows out of order, a key with no values,
+    /// a mean age at childbearing outside the childbearing bands, a cell count a snapshot
+    /// cannot hold and a rate above 1 are refused.
     #[test]
     fn the_tables_are_read_for_the_economy_and_checked() {
         let dir = tempfile::tempdir().unwrap();
@@ -445,6 +471,25 @@ mod tests {
             ],
         );
         assert!(read(d, 2, &[1], 1).unwrap_err().0.contains("key order"));
+        write(
+            d,
+            FERTILITY,
+            vec![
+                ("country", u32c([0; N_EDU])),
+                ("edu", u8c(0..N_EDU)),
+                ("tfr", f64c([2.0; N_EDU])),
+                ("mu", f64c([28.0, 28.0, 1e200, 28.0])),
+            ],
+        );
+        assert!(read(d, 2, &[1], 1).unwrap_err().0.contains("row 2 has mu"));
+        tables(d, 0.25);
+        cohorts(d, |p, c| if p == 1 && c == 3 { 1 << 63 } else { 1 });
+        assert!(read(d, 2, &[1], 1).unwrap_err().0.contains("snapshot"));
+        assert_eq!(
+            read(d, 2, &[0], 1).unwrap().unwrap().outside,
+            (1 << 63) + CELLS as u64 - 1
+        );
+        assert!(read(d, 0, &[], 1).unwrap_err().0.contains("no province"));
         tables(d, 1.5);
         assert!(read(d, 2, &[1], 1).unwrap_err().0.contains("rate_1"));
         std::fs::remove_file(d.join(MORTALITY)).unwrap();

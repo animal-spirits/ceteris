@@ -332,7 +332,7 @@ impl CauseGroups {
 }
 
 /// First and one-past-last band of childbearing: 15-19 .. 45-49.
-const FERT_BANDS: core::ops::Range<usize> = 3..10;
+pub const FERT_BANDS: core::ops::Range<usize> = 3..10;
 /// Standard deviation of age at childbearing, years (spread held fixed; only the mean shifts).
 const TEMPO_SD: f64 = 5.5;
 /// Male births per 100 female births (data constant).
