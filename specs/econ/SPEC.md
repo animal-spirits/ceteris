@@ -1729,6 +1729,18 @@ on generated small worlds in CI and on the full pack locally. The 1% comparison 
 equilibrium: before V1 the uniqueness check below runs at the tested parameters, and V1 uses
 these tolerances only where it holds (tolerance mode; P2 gate).
 
+Fixed prices (ADR 0911): the tick-0 switch `econ.fixed_prices` (`EconParams::fixed_prices`, off by
+default, an instrument in `specs/SWITCHES.md`) is the fixprice nesting. No market reprices and no
+wage moves, pi^e held at 0; E1 sets each enterprise's labour target to the labour its production
+needs, at its current capital and input coefficients, for its base-output share (`A VA0 / a_VA`)
+of `Q* = max(0, D (1 - kappa2_cell (S - S*) / S*_eff))` on its origin market, D last tick's
+demand and S* = coverage D (D alone on a local market), capped at the province's labour supply
+and by the input caps (ADRs 0266, 0578), employment moving at eta. Refused with `trade.anchor`,
+`frictionless` or `section.re_storage` on, either order. With `econ.technology` 1 and a
+`final_demand` edit (ADR 0910), the settled gross output moves by `(I - A)^-1 df`, df all
+measured final demand: Z19, within 0.02 of the largest predicted move at a 1% shock and 0.10 at
+10% (`zoo_statics.rs`, with the code).
+
 ### Uniqueness check (ADR 0022)
 
 Source: Allen, Arkolakis and Li (2024), "On the Equilibrium Properties of Spatial Models",
