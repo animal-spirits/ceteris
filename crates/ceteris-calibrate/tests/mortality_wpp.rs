@@ -481,9 +481,13 @@ enum Ageing {
 /// under a float copy of the kernel's monthly step, so no cell is rounded (#1696): ageing as
 /// `ageing` says (no education entry split), then each cell's monthly risk, then births at the
 /// country's TFR and mean age by education (tempo drift zero) split 105 to 100 as the kernel
-/// splits them; with `infant` (WPP's IMR, deaths per 1000 births) the year's newborns die at
-/// the infant hazard `-ln(1 - IMR / 1000)` instead of band 0's. Deaths per 1000 of the year's
-/// mean persons, as [`year_cdr`].
+/// splits them. With `infant` (WPP's IMR, deaths per 1000 births) band 0 is split into age 0
+/// and ages 1 to 4 with its five-year survival kept: age 0 dies at the hazard
+/// `h_i = -ln(1 - IMR / 1000)`, ages 1 to 4 at `(5 h_0 - h_i) / 4` (h_0 band 0's hazard), the
+/// January infants are the year's births at the first month's rate less half the IMR, newborns
+/// join age 0, age 0 moves to ages 1 to 4 at a twelfth a month, and ages 1 to 4 leave as
+/// `ageing` says for a four-year band. Deaths per 1000 of the year's mean persons, as
+/// [`year_cdr`].
 fn float_cdr(
     brass: &Brass,
     c: usize,
@@ -494,55 +498,10 @@ fn float_cdr(
 ) -> f64 {
     const STRIDE: usize = N_SEX * N_EDU;
     let mut n: Vec<f64> = counts.iter().map(|&x| x as f64).collect();
-    let mut born = [0.0; N_SEX];
-    let q: Vec<f64> = (0..CELLS)
+    let mut q: Vec<f64> = (0..CELLS)
         .map(|k| brass.monthly_q(c, k / STRIDE, k % STRIDE / N_EDU, k % N_EDU))
         .collect();
-    let q_inf = infant.map(|imr| 1.0 - libm::exp(libm::log1p(-imr / 1000.0) / 12.0));
-    let total = |n: &[f64], born: &[f64; N_SEX]| n.iter().sum::<f64>() + born.iter().sum::<f64>();
-    let (mut died, mut years) = (0.0, total(&n, &born) / 2.0);
-    for month in 0..12 {
-        let band =
-            |n: &[f64], a: usize, s: usize| -> f64 { (0..N_EDU).map(|e| n[cell(a, s, e)]).sum() };
-        let shares: Vec<f64> = (0..CELLS - STRIDE)
-            .map(|k| match ageing {
-                Ageing::January if month == 0 => 0.2,
-                Ageing::Monthly => 1.0 / 60.0,
-                Ageing::Hazard => {
-                    let h = -12.0 * libm::log1p(-q[k]);
-                    if h > 1e-12 {
-                        h / libm::expm1(5.0 * h) / 12.0
-                    } else {
-                        1.0 / 60.0
-                    }
-                }
-                Ageing::Boundary => {
-                    let (a, s) = (k / STRIDE, k % STRIDE / N_EDU);
-                    let (here, next) = (band(&n, a, s), band(&n, a + 1, s));
-                    if here > 0.0 && next > 0.0 {
-                        libm::sqrt(here * next) / 5.0 / here / 12.0
-                    } else {
-                        1.0 / 60.0
-                    }
-                }
-                _ => 0.0,
-            })
-            .collect();
-        for k in (0..CELLS - STRIDE).rev() {
-            let out = n[k] * shares[k];
-            n[k] -= out;
-            n[k + STRIDE] += out;
-        }
-        for (x, qk) in n.iter_mut().zip(&q) {
-            died += *x * qk;
-            *x -= *x * qk;
-        }
-        if let Some(qi) = q_inf {
-            for b in &mut born {
-                died += *b * qi;
-                *b -= *b * qi;
-            }
-        }
+    let births_of = |n: &[f64]| -> f64 {
         let mut births = 0.0;
         for e in 0..N_EDU {
             let rates = Fertility::asfr(fertility.0[e], fertility.1[e], 0.0);
@@ -550,25 +509,101 @@ fn float_cdr(
                 births += rates[i] / 12.0 * n[cell(a, 1, e)];
             }
         }
-        for (s, r) in [105.0, 100.0].into_iter().enumerate() {
-            let b = births * r / 205.0;
-            if q_inf.is_some() {
-                born[s] += b;
+        births
+    };
+    let ratio = [105.0 / 205.0, 100.0 / 205.0];
+    let hazard = |q: f64| -12.0 * libm::log1p(-q);
+    let mut babies = [0.0; N_SEX];
+    let mut q_baby = 0.0;
+    if let Some(imr) = infant {
+        let q0 = imr / 1000.0;
+        let h_i = -libm::log1p(-q0);
+        q_baby = -libm::expm1(-h_i / 12.0);
+        let year = 12.0 * births_of(&n);
+        for s in 0..N_SEX {
+            let h_0 = hazard(q[cell(0, s, 0)]);
+            let h_14 = ((5.0 * h_0 - h_i) / 4.0).max(0.0);
+            for e in 0..N_EDU {
+                q[cell(0, s, e)] = -libm::expm1(-h_14 / 12.0);
+            }
+            let k = cell(0, s, 0);
+            babies[s] = (year * ratio[s] * (1.0 - q0 / 2.0)).min(n[k]);
+            n[k] -= babies[s];
+        }
+    }
+    let width = |a: usize| if a == 0 && infant.is_some() { 4.0 } else { 5.0 };
+    let total = |n: &[f64], b: &[f64; N_SEX]| n.iter().sum::<f64>() + b.iter().sum::<f64>();
+    let (mut died, mut years) = (0.0, total(&n, &babies) / 2.0);
+    for month in 0..12 {
+        let band =
+            |n: &[f64], a: usize, s: usize| -> f64 { (0..N_EDU).map(|e| n[cell(a, s, e)]).sum() };
+        let shares: Vec<f64> = (0..CELLS - STRIDE)
+            .map(|k| {
+                let w = width(k / STRIDE);
+                match ageing {
+                    Ageing::January if month == 0 => 1.0 / w,
+                    Ageing::Monthly => 1.0 / (12.0 * w),
+                    Ageing::Hazard => {
+                        let h = hazard(q[k]);
+                        if h > 1e-12 {
+                            h / libm::expm1(w * h) / 12.0
+                        } else {
+                            1.0 / (12.0 * w)
+                        }
+                    }
+                    Ageing::Boundary => {
+                        let (a, s) = (k / STRIDE, k % STRIDE / N_EDU);
+                        let (here, next) = (band(&n, a, s), band(&n, a + 1, s));
+                        if here > 0.0 && next > 0.0 {
+                            libm::sqrt(here / w * next / 5.0) / here / 12.0
+                        } else {
+                            1.0 / (12.0 * w)
+                        }
+                    }
+                    _ => 0.0,
+                }
+            })
+            .collect();
+        for k in (0..CELLS - STRIDE).rev() {
+            let out = n[k] * shares[k];
+            n[k] -= out;
+            n[k + STRIDE] += out;
+        }
+        if infant.is_some() && !matches!(ageing, Ageing::Never) {
+            for (s, b) in babies.iter_mut().enumerate() {
+                let out = *b / 12.0;
+                *b -= out;
+                n[cell(0, s, 0)] += out;
+            }
+        }
+        for (x, qk) in n.iter_mut().zip(&q) {
+            died += *x * qk;
+            *x -= *x * qk;
+        }
+        for b in &mut babies {
+            died += *b * q_baby;
+            *b -= *b * q_baby;
+        }
+        let births = births_of(&n);
+        for (s, r) in ratio.into_iter().enumerate() {
+            if infant.is_some() {
+                babies[s] += births * r;
             } else {
-                n[cell(0, s, 0)] += b;
+                n[cell(0, s, 0)] += births * r;
             }
         }
         let weight = if month == 11 { 0.5 } else { 1.0 };
-        years += weight * total(&n, &born);
+        years += weight * total(&n, &babies);
     }
     1000.0 * died / (years / 12.0)
 }
 
 /// The kernel's 2000 CDR on each pack, owner-side and on request (#1695): for every country
 /// held, WPP's; the kernel as a run steps it ([`year`], with its deaths); and the float kernel
-/// of [`float_cdr`] with January ageing, no ageing, monthly ageing, and monthly ageing with
-/// the newborns at WPP's infant hazard. The differences measure the per-cell rounding (#1696),
-/// the January ageing (#1671) and band 0's single risk.
+/// of [`float_cdr`] with January ageing, no ageing, and monthly ageing at a fixed fifth, at the
+/// hazard rate and at the edge density, then with band 0 split at WPP's IMR under no ageing,
+/// the hazard rate and the edge density. The differences measure the per-cell rounding (#1696),
+/// the January ageing (#1671), the within-band ageing rate and band 0's single risk.
 #[test]
 #[ignore = "a diagnostic: prints the kernel's CDR under variants, asserts nothing"]
 fn kernel_effects() {
@@ -598,7 +633,7 @@ fn kernel_effects() {
         };
         println!(
             "{}: code persons wpp run run_deaths exact_jan exact_never exact_monthly \
-             monthly_infant exact_hazard exact_boundary",
+             exact_hazard exact_boundary split_never split_hazard split_boundary",
             dir.display()
         );
         for (c, code) in codes.iter().enumerate() {
@@ -617,18 +652,19 @@ fn kernel_effects() {
                 Some(_) => None,
                 None => imr.get(code).copied(),
             };
+            let split =
+                |ageing| infant.map_or("-".to_owned(), |i| format!("{:.2}", f(ageing, Some(i))));
             println!(
-                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {} {:.2} {:.2}",
+                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {}",
                 1000.0 * deaths as f64 / mean,
                 f(Ageing::January, None),
                 f(Ageing::Never, None),
                 f(Ageing::Monthly, None),
-                infant.map_or("-".to_owned(), |i| format!(
-                    "{:.2}",
-                    f(Ageing::Monthly, Some(i))
-                )),
                 f(Ageing::Hazard, None),
                 f(Ageing::Boundary, None),
+                split(Ageing::Never),
+                split(Ageing::Hazard),
+                split(Ageing::Boundary),
             );
         }
     }
@@ -932,6 +968,14 @@ fn the_kernel_year_counts_the_newborns_deaths() {
     let run = year_cdr(&six, 0, &cells);
     eprintln!("CDR {run:.4} as run, {float:.4} in floats");
     assert!((float - run).abs() < 0.01, "{float} against {run}");
+    // band 0 split at an infant hazard equal to band 0's own (males') is band 0 unsplit, but for
+    // the females' band 0 hazard, which differs from the one IMR for both sexes
+    let h0 = -12.0 * libm::log1p(-brass.monthly_q(0, 0, 0, 0));
+    let imr = -1000.0 * libm::expm1(-h0);
+    let fert = (six.tfr[0], six.mu[0]);
+    let plain = float_cdr(&brass, 0, &cells, fert, Ageing::Never, None);
+    let split = float_cdr(&brass, 0, &cells, fert, Ageing::Never, Some(imr));
+    assert!((plain - split).abs() < 0.01, "{split} against {plain}");
 }
 
 /// A country of 1 January 2000 that WPP splits is held to its parts combined: the builder's
