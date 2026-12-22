@@ -201,7 +201,8 @@ fallback, floored at zero.
 
 `tests/fixtures/pack-ci` keeps 31 countries (EU 27, GBR, USA, CHN, JPN) and one rest-of-world
 economy built by `subset_ci.toml` rules (key, sum, GDP-weighted mean, any). Columns stated as
-shares of GDP and rates combine correctly by the GDP-weighted `mean`; flags by `any`. The kept
+shares of GDP combine correctly by the GDP-weighted `mean`, flags by `any`; a rate does so only
+when weighted by what it prices (the interest rate by debt; corrected 2026-12-22, RFC 0546). The kept
 countries exercise both paths: the EU members, GBR, USA and JPN have Revenue Statistics and
 COFOG rows, and CHN has Revenue Statistics (Asia-Pacific edition) but no open COFOG, so it takes
 the function-series path. A table in money units would need `sum` and a currency for the rest of
@@ -234,3 +235,9 @@ world, which shares avoid.
   starting in 2000, and the size of general services in EU spending are from knowledge.
 - No open 2000 source for royalties outside the regional Revenue Statistics editions was found;
   the search was short.
+
+## Corrections
+
+2026-12-22 (#1666). Finding 8 said rates combine correctly by the GDP-weighted mean; the interest
+rate needs debt weights and the statutory rate a mean over the members that publish one (RFC
+0546, ADR 0893). Gap years follow ADR 0812's window, not the nearest year either side (ADR 0892).

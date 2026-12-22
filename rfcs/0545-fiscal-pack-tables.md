@@ -52,8 +52,8 @@ Options:
   the CI fixture's rest of world, where shares combine by the GDP-weighted mean.
 
 Recommendation: A, because a table of published ratios is data a reader can check against its
-source, the inversion against the run's own bases (D2) reproduces 2000 revenue exactly whatever
-the run's GDP, and shares aggregate correctly in the CI fixture (D9).
+source, the inversion against the run's own bases (D2) reproduces each inverted instrument's
+2000 revenue exactly whatever the run's GDP, and shares aggregate correctly in the CI fixture (D9).
 
 Decision: A, under Antonio's standing rule (law 9, ADR 0528), 2026-12-22.
 Row: ADR 0883
@@ -88,8 +88,9 @@ Options:
 
 Recommendation: A, because a statutory rate times C-efficiency is how a rate change is costed
 (Keen 2013), kappa below 1 gives P22 room to work, the effective rates where no statutory rate
-exists are the only scalar the data hold, and the inversion reproduces each instrument's 2000
-revenue exactly on the run's own bases.
+exists are the only scalar the data hold, and the inversion reproduces the 2000 revenue of each
+instrument it is inverted for exactly on the run's own bases (tariffs, seigniorage and the
+excise floor excepted; Corrections).
 
 Decision: A, under Antonio's standing rule (law 9, ADR 0528), 2026-12-22.
 Row: ADR 0884
@@ -291,3 +292,19 @@ Row: ADR 0891
 - 17.1: P22's start values (ADR 0890); new P216, compliance (ADR 0890).
 - `specs/money/SPEC.md`: State components (kappa's initialisation), Fiscal state, a Pack tables
   section, Parameters (ADRs 0883 to 0891).
+
+## Corrections
+
+2026-12-22 (#1666, from CodeRabbit's review of #1664). The recommendations of D1 and D2, 9.6 and
+ADR 0884's topic said the inversion meets every instrument's 2000 revenue exactly; it meets it for
+the instruments it inverts (personal income, payroll, VAT, corporate, excises, royalties). Tariffs
+collect the run's TARIFF receipts, which the table's column checks with the gap logged;
+seigniorage is zero (ADR 0870); and where the energy wedges' tick-0 excise exceeds the table's
+excise revenue, the excise instrument floors at zero and the total exceeds the table. The money
+SPEC's Invariants gain D6's closure, the eight categories summing to total revenue less the
+primary balance, with its tolerance and tests. Three choices the review found are decided in RFC
+0546: D4's nearest year in 1998 to 2002 and D6's groups from 2001 give way to ADR 0812's window
+(ADR 0892, amending ADRs 0886 and 0888); D9's GDP-weighted mean for every rate gives way to the
+debt-weighted interest rate and a statutory rate over the members that publish one (ADR 0893,
+amending ADR 0891); and D2's inversion and D7's rate gain defined zero cases and a donor pool of
+measured values only (ADR 0894, amending ADRs 0884 and 0889). Their text above stands as decided.
