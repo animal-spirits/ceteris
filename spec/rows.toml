@@ -5408,6 +5408,6 @@ status = "accepted"
 
 [[entry]]
 rows = "0907"
-topic = "[The fiscal tables put fiscal-year reporters on calendar years: fiscal_years.toml records per source and country the fiscal year's first month and the source's label rule (begin, end or majority of months) with its note; calendar Y combines the fiscal years overlapping Y weighted by their months in Y, as levels over calendar-Y GDP where the source has levels, else as ratios, one overlapping year alone flagged fiscal_year_single; ADR 0892's window counts calendar years, no fiscal year beginning after Y; an unlisted fiscal year stops the build (#1685)](../rfcs/0552-fiscal-year-reporters.md)"
+topic = "[The fiscal tables put fiscal-year reporters on calendar years: fiscal_years.toml records per source and country the fiscal year's first month and the source's label rule (begin, end or majority of months) with its note; calendar Y combines the fiscal years overlapping Y weighted by their months in Y, as levels over calendar-Y GDP where the source has levels, else as ratios (a COFOG group's share formed within each fiscal year first); the end-1999 debt, a dated stock, is interpolated in time between the fiscal-year-end stocks either side; one year or side alone flagged fiscal_year_single; ADR 0892's window counts calendar years, no fiscal year beginning after Y; an unlisted fiscal year stops the build (#1685)](../rfcs/0552-fiscal-year-reporters.md)"
 sections = "9.6"
 status = "accepted"

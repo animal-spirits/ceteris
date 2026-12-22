@@ -77,8 +77,9 @@ country built from several source economies. A missing column in a source fails 
 Amounts are shares of the country's GDP, rates annual. A fiscal-year reporter's values are first put
 on calendar years: `fiscal_years.toml` gives each source's fiscal year and label rule per country,
 and calendar Y combines the fiscal years overlapping it by their months in Y, as levels over
-calendar-Y GDP where the source has levels, else as ratios; one overlapping year alone is flagged
-`fiscal_year_single`; a source note naming a fiscal year the table lacks stops the build (ADR
+calendar-Y GDP where the source has levels, else as ratios, a COFOG group's share formed within each
+fiscal year before weighting; `debt`, a stock at the end of 1999, is interpolated in time between the
+fiscal-year-end stocks either side; one overlapping year or side alone is flagged `fiscal_year_single`; a source note naming a fiscal year the table lacks stops the build (ADR
 0907). Every series is read for 2000, else for the
 latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 

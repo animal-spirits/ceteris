@@ -31,7 +31,12 @@ Options:
   its months), each line with the source note it rests on; a value for calendar Y combines the
   fiscal years overlapping Y weighted by their months in Y, as levels in national currency over
   calendar-Y GDP where the source publishes levels, else as the weighted mean of the ratios; one
-  overlapping fiscal year only takes it alone, flagged `fiscal_year_single`. ADR 0892's window
+  overlapping fiscal year only takes it alone, flagged `fiscal_year_single`. A ratio of two
+  series (a COFOG group's share of its division) is formed within each fiscal year that reports
+  both, then weighted, so it stays a share. A stock dated in the calendar (the gross debt at the
+  end of 1999, ADR 0889) is not averaged: it is interpolated linearly in time between the
+  published fiscal-year-end stocks either side of the date, one side alone taken as it is and
+  flagged `fiscal_year_single`. ADR 0892's window
   counts calendar years: a fiscal year is read when it overlaps the window, and none that begins
   after calendar Y. A source note naming a fiscal year the table lacks stops the build.
 - B. The majority-of-months label for every source (the IMF and World Bank rule): one rule, but
@@ -53,12 +58,17 @@ Row: ADR 0907
 ## Earlier decisions this touches
 
 - ADR 0892: its window counts calendar years, and fiscal years enter through D1.
-- ADR 0886, ADR 0888, ADR 0889, ADR 0903, ADR 0904: kept; each series they read passes through D1.
+- ADR 0886, ADR 0888, ADR 0903, ADR 0904: kept; each flow they read passes through D1.
+- ADR 0889: kept; the end-1999 debt is a dated stock, interpolated to 31 December 1999 (D1), and
+  the interest rate's gross interest a flow.
 
 ## Shortcuts that stay
 
 - Where a source gives only ratios, calendarisation weights the ratios, not the levels; the error
   is second order.
+- A reporter whose fiscal year starts after January contributes months of Y+1 to its calendar-Y
+  value, as a calendar reporter's Y value spans all of Y; ADR 0812's label rule (never a later
+  year) is unchanged, and no fiscal year that begins after Y is read.
 
 ## Follow-ups
 
