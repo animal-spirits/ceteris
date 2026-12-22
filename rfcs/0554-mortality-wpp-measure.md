@@ -86,3 +86,12 @@ pack under D1 and D2; the rerun's result, whatever it is, is reported against th
 
 - #1696: the kernel's monthly deaths and births round each cell with no residue, which biases
   small cells; a country can miss under D1 for that reason, and a fix moves the goldens.
+
+## Correction
+
+2026-12-22, after the full pack's rerun under D1 and D2: the newborns' deaths do not explain the
+high-fertility gaps (the study's finding 2); 113 of 224 countries stayed outside the CDR limit.
+D1 and D2 stand: they measure what WPP measures and compare the same entity. The study's
+correction section gives the measured causes so far: the January ageing step (#1671), the
+monthly rounding (#1696, RFC 0555), and an open gap in Afghanistan and 20 high-fertility
+countries in Africa (#1695).

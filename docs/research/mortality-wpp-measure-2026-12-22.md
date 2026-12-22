@@ -102,3 +102,28 @@ does. Measure the CDR as a run steps the kernel through 2000 (ageing, births, de
 year's mean persons), and hold a country that WPP splits to its parts combined. The limits stay.
 Whatever misses after that is the kernel's (band 0's constant hazard, #1696), and a fix there
 moves the goldens.
+
+## Correction (2026-12-22, after the rerun)
+
+Finding 2 is wrong as an explanation. Under RFC 0554's measure, which counts the newborns'
+deaths, the full pack's rerun put 113 of 224 countries outside the CDR limit, and the
+high-fertility countries stayed below WPP. The 0.88 correlation reflects
+that both the gap and the newborns' term grow with fertility and child mortality; it did not
+show that the term closes the gap. Owner-side diagnostics on branch `claude/1695-kernel-effects`
+(`kernel_effects`, commits 6e5e53f7, 479335b8, 7c73efd8) measured the kernel's year against
+float copies of it:
+
+- The January ageing step (#1671) moves the CDR most, in both directions: without rounding and
+  with no ageing at all only 2 countries are outside, with ageing on the January tick 115, with
+  a fifth of each band ageing every month 26.
+- The monthly rounding (finding 5, #1696) moves 40 countries by more than 0.5 per 1000 on its
+  own; RFC 0555 carries the remainders.
+- Ageing every month at each band's stationary hazard rate, or at the density at its upper
+  edge, clears the old countries (Germany, Italy, Bulgaria, Croatia, Monaco) and leaves 22
+  outside, 21 of them low: Afghanistan and 20 high-fertility countries in Africa.
+- Splitting band 0 into age 0 at WPP's infant mortality and ages 1 to 4, five-year survival
+  kept, clears only Côte d'Ivoire and Zambia and adds Burundi.
+
+The cause of the remaining low countries is open under #1695; a diagnostic of deaths by age
+and sex against WPP's (`deaths_by_age`) places it by band. Finding 4 (Montserrat) also stands
+unconfirmed: under no ageing and no rounding Montserrat is one of the two still outside.
