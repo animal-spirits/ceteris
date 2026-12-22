@@ -5271,14 +5271,15 @@ status_by = "RFC 0546 D3"
 rows = "0885"
 topic = "[Informality of the income, payroll, VAT, corporate and excise bases is the ILO modelled share of own-account and contributing family workers in 2000 employment (ilostat), a donor's where missing; zero for tariffs, royalties and seigniorage (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6, 16"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0549 D1"
 
 [[entry]]
 rows = "0886"
 topic = "[Revenue by instrument from OECD Global Revenue Statistics (nearest year 1998 to 2002), else WDI's CC BY GFS group totals split by P2's donor, else the donor's ratios; royalties from the regional editions' non-tax tables, else the donor's ratio to section B value added; statutory rates from OECD Corporate Tax Statistics and Consumption Tax Trends; UNU-WIDER GRD and IMF data not read (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6, 16"
 status = "accepted"
-status_by = "RFC 0546 D1"
+status_by = "RFC 0546 D1, RFC 0549 D2"
 
 [[entry]]
 rows = "0887"
@@ -5371,4 +5372,16 @@ status = "accepted"
 rows = "0901"
 topic = "[Each origin's HLW row passes an exact replication of its own run to Y-1 Q3 within 0.01 pp for the US, Canada and the euro area; ADR 0880's band test starts from the 2000 origin's row with its bands unchanged; each origin's r*0 is reported beside the real-time workbook's estimate where one exists; a cut sample the programs cannot estimate stops that origin's build, with no full-sample fallback (#1659)](../rfcs/0548-hlw-estimates-per-origin.md)"
 sections = "9.3, 15.4"
+status = "accepted"
+
+[[entry]]
+rows = "0902"
+topic = "[Informality of the income, payroll, VAT, corporate and excise bases is the 2000 shadow economy over official GDP of Schneider, Buehn and Montenegro (2010, World Bank WPS 5356, CC BY 3.0 IGO), 1999 where 2000 is missing, applied to the run's base as it stands, a donor's among countries with one where missing; zero for tariffs, royalties and seigniorage; replaces ADR 0885's self-employment share (#1665)](../rfcs/0549-fiscal-informality-and-royalty-sources.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0903"
+topic = "[Royalties outside the regional Revenue Statistics editions take general government rent revenue (SNA D.45) over GDP from Eurostat gov_10a_main (EU, EFTA) and OECD National Accounts Table 12 (other areas) under ADR 0892's window before the donor's ratio to section B value added; per-instrument capacity keeps ADR 0884, no 2000 source existing (#1665)](../rfcs/0549-fiscal-informality-and-royalty-sources.md)"
+sections = "9.6, 16"
 status = "accepted"
