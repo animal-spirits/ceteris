@@ -15,8 +15,9 @@ keeps the update off until then. The study finds that HLW's quarterly model has 
 form for z (variance times four under December sampling) and, with a covariance term, for the
 trend, but none for the gap and Phillips-curve equations that identify r*: their aggregates carry
 MA terms and in-year rate gaps that `hlw.rs`'s shape cannot hold. Measured on the simulated US
-model, the best feasible annual mapping departs from HLW's own filter on the same data by 0.29 pp
-RMSE (0.18 pp for an infeasible oracle fit), so it cannot reproduce HLW's published path. The
+model, the analytic annual mapping departs from HLW's own filter on the same data by 0.295 pp
+RMSE (0.180 pp for an infeasible oracle fit, a benchmark that minimises the annual equations'
+residuals rather than r* error), so it cannot reproduce HLW's published path. The
 bank's inputs are monthly, so quarterly aggregates are exact and HLW's model can run verbatim:
 the mapping becomes a change of units, ADR 0176's "once a year" holds with four quarterly steps
 at each annual update, and ADR 0176's band test becomes an exact replication of the pinned
@@ -37,11 +38,11 @@ Options:
 - B. The annual form of `hlw.rs` with an analytic mapping: z and trend exact under December
   sampling (`σ_z,A = 2σ_z`, trend shocks with their covariance), gap AR roots to the fourth power,
   a_r by long-run multiplier, b_π by mean lag (β 1.59 for the US), b_y and σ_π approximate:
-  0.294 pp RMSE from HLW's filter on the same data, r* tracking RMSE 1.257 against 1.229.
-- C. The annual form with a simulation-fitted (pseudo-true) mapping: 0.178 pp from HLW's filter
-  even with the truth known, coefficients far from the published ones (annual B_y twice b_y), and
+  0.295 pp RMSE from HLW's filter on the same data, r* tracking RMSE 1.257 against 1.231.
+- C. The annual form with a simulation-fitted (pseudo-true) mapping, a benchmark fitted to the
+  equations' residuals with the truth known: 0.180 pp from HLW's filter, coefficients far from the published ones (annual B_y twice b_y), and
   a fit, not a published value, which ADR 0176 rules out.
-- D. The annual form on annual means: 0.369 pp from HLW's filter; z and trend not exact either.
+- D. The annual form on annual means: 0.361 pp from HLW's filter; z and trend not exact either.
 
 Recommendation: A, because it is the only option in which the filter is HLW's filter with HLW's
 parameters, as ADRs 0176 and 0681 require, it needs no approximation and so no error to carry,
@@ -180,7 +181,8 @@ Row: ADR 0880
   update on quarterly aggregates (ADRs 0875, 0876), parameters from the pinned run and its start
   covariance (ADRs 0877, 0878), COVID terms off (ADR 0879); the update stays off until the
   implementing PR lands (ADR 0681).
-- Money SPEC, Invariants: the replication and band tests (ADR 0880).
+- Money SPEC, Invariants: the replication, band and cadence tests (ADR 0880); the update stays off
+  until all three pass.
 
 ## Notes
 
@@ -189,3 +191,14 @@ Row: ADR 0880
   its own issue (sealed window, ADRs 0845 to 0849).
 - Not verified here: whether the pinned workbook carries a parameter sheet, and the exact window
   of HLW's expectations proxy; the implementing PR checks both against the workbook.
+
+## Corrections
+
+2026-12-22 (#1660, from review of #1658). The study's spike started its filters one trend step
+ahead of the true state; rerun with the same seeds, the figures move from 0.294 to 0.295 pp
+(analytic mapping), 0.178 to 0.180 pp (oracle) and 0.369 to 0.361 pp (annual means) off HLW's
+filter, and the quarterly filter's tracking RMSE from 1.229 to 1.231; no decision changes. The
+oracle fit is a benchmark, not the best feasible mapping or a bound, and the summary no longer
+calls the analytic mapping the best feasible one. The spec-changes list now names D6's third
+(cadence) test. The peg-break restart of the quarterly filter and the values the first
+observations read before the origin are decided in RFC 0544 (ADRs 0881, 0882).

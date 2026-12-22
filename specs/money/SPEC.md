@@ -80,7 +80,12 @@ with coefficients P35 per central bank and `r*_t` the one-sided HLW Kalman filte
 year's four quarters, the intercept taking the fourth quarter's r* (ADR 0875); P35's intercept is
 the 2000 initial value of `r*`. The quarter's observations are the log of its mean monthly real
 value added over the base, the annualized log change of its mean price level, and its mean policy
-rate less the four-quarter moving average of that inflation (ADR 0876). All eleven parameters come
+rate less the four-quarter moving average of that inflation (ADR 0876). Before the origin a run
+has no series: 1999Q4's mean price level is January 2000's level times `exp(-pi*/6)` (two months
+at pi*, so a steady path at pi* gives 2000Q1 inflation pi*), 1999's quarterly inflation is pi* in
+the 2000Q1 lags and in the four-quarter averages of 2000Q1 to 2000Q3, the 1999Q3 and 1999Q4 real
+rates are r*0, and output there sits at the base with trend output at a zero gap (ADRs 0878,
+0882). All eleven parameters come
 from the run behind the pinned HLW workbook, one curated row per covered economy with a source per
 value, the United States' for every other bank (ADRs 0681, 0877); the filter starts from that
 run's covariance at the quarter before the origin with z0 = r*0 - c g0 (ADR 0878) and HLW's COVID
@@ -99,9 +104,14 @@ bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) wh
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
 0685). The annual
 update stays off from a run until the implementing PR lands those parameters and passes the
-replication tests below (ADRs 0681, 0880, #1314). A peg's filter is held at its fallback rule (a float that pegs freezes its own);
-when the peg breaks the filter restarts there at the next annual update, with that year's
-observation as both lags, and learns from the year after (#1308). Asset purchases at the
+replication, band and cadence tests below (ADRs 0681, 0880, #1314). A peg's filter is held at its
+fallback rule (a float that pegs freezes its own); when the peg breaks the filter restarts there
+at the next annual update and learns from the year after (#1308): the intercept stays at the
+fallback rule's r* that year and the filter runs no quarterly step, restarting from that r* with
+the trend growth it held, z = r* - c g and the start covariance of ADR 0878, with that year's four
+quarterly observations as its lags (output and real rate from the fourth and third quarters, the
+four inflation lags from the fourth, third, second and first, trend output at the fourth, third
+and second at a zero gap) (ADR 0881). Asset purchases at the
 bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
 and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
 members take the anchor's rate, whatever the anchor's regime, so a chain of pegs and followers
@@ -324,8 +334,9 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Replay off holds the 2000 map | with S07 off no entry is applied and the goldens hold | bit | `tests/golden.rs`; `replay_off_applies_no_union_entry` (ADR 0670) |
 | Entry snapshots replay | a snapshot taken after an entry restores and replays the later hashes | exact | `union_entry_snapshot_replays` (ADR 0674) |
 | Table split | the loader reads 14 entries and 25 relabels from today's table and refuses an exit or split row | exact | `currency_table_splits_entries_from_relabels` (ADR 0671) |
-| HLW replication | fed the pinned workbook's input series with the pinned parameters and HLW's initial state and covariance, the filter's one-sided r*, g and output gap equal the workbook's at every quarter from each sample's start to 2019Q4, US, Canada and euro area | 0.01 percentage point, fixed in advance | `hlw_replicates_the_pinned_workbook` (ADR 0880, #1314) |
-| HLW band | started as a run starts at 1999Q4 and fed 2000Q1 to 2019Q4 at the annual cadence, each year-end r* within one sample-average S.E. of the workbook's one-sided r* | 1.140, 1.603 and 2.739 pp (HLW 2023 Table 1), fixed in advance | `hlw_annual_update_stays_within_the_bands` (ADRs 0176, 0880) |
+| HLW replication | fed the pinned workbook's full input series, from the first quarter HLW's programs read (which gives each sample's first observation its lags), with the pinned parameters and HLW's initial state and covariance, the filter's one-sided r*, g and output gap equal the workbook's at every quarter from each sample's start to 2019Q4, US, Canada and euro area | 0.01 percentage point, fixed in advance | `hlw_replicates_the_pinned_workbook` (ADRs 0880, 0882, #1314) |
+| HLW band | started from a run's 1999Q4 state and covariance (ADR 0878) and fed the workbook's input series for 2000Q1 to 2019Q4 at the annual cadence, every pre-origin value (1999's output, real rates and inflation in the lags, and the 1999 inflation in the four-quarter averages of 2000Q1 to 2000Q3) from the same series, each year-end r* within one sample-average S.E. of the workbook's one-sided r* | 1.140, 1.603 and 2.739 pp (HLW 2023 Table 1), fixed in advance | `hlw_annual_update_stays_within_the_bands` (ADRs 0176, 0880, 0882) |
+| HLW cadence | the rule's intercept r* changes only at the annual update, at no other tick; with the filter frozen the state and journal hashes equal the goldens | bit-exact | `hlw_intercept_moves_only_at_the_annual_update`, `frozen_filter_leaves_hashes_unchanged`, `tests/golden.rs` (ADRs 0176, 0880) |
 | Regime switches logged | with the hazards on, one event per regime change, at its tick, country and class; the log survives a snapshot and replays | exact | `regime_switches_are_logged_one_event_each` (ADR 0787) |
 | No hazards, no events | hazards at zero log nothing and restore refuses the snapshot without its log; hazards off, or every section off, write no log section and keep the goldens | bit | `no_hazards_log_no_events`, `tests/golden.rs` (ADR 0788) |
 

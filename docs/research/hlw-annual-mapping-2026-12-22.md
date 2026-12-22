@@ -73,18 +73,19 @@ files, and no local copy exists.
 The bank sees a monthly economy and HLW's model is quarterly, so the annual form is a temporal
 aggregate of the quarterly model. The standard results (Working 1960; Amemiya and Wu 1972; Harvey
 1989, section 6.3; Marcellino 1999, all cited from memory), each checked numerically in
-`spikes/hlw-annual-mapping/agg.py` with US Table 1 values:
+`spikes/hlw-annual-mapping/agg.py` with US Table 1 values (`simulated_facts`: one million
+simulated years, seed 7):
 
 1. A random walk sampled once every m = 4 quarters (point-in-time, as `hlw.rs` samples December)
-   stays a random walk with variance `4 σ²`, exactly (simulated 3.9996 for σ = 1). Averaged over
+   stays a random walk with variance `4 σ²`, exactly (simulated 3.9965 for σ = 1). Averaged over
    the year it becomes ARIMA(0,1,1): the variance of the annual change is `(2m² + 1)/(3m) σ² =
-   2.75 σ²` and its first autocorrelation `(m² - 1)/(2(2m² + 1)) = 0.227` (simulated 2.7512 and
-   0.2282). So z maps exactly under point sampling (`σ_z,A = 2 σ_z`) and only approximately under
+   2.75 σ²` and its first autocorrelation `(m² - 1)/(2(2m² + 1)) = 0.227` (simulated 2.7525 and
+   0.2271). So z maps exactly under point sampling (`σ_z,A = 2 σ_z`) and only approximately under
    averaging, where an annual random walk drops the MA term.
 2. The trend block (y*, g) point-sampled stays a local linear trend, with annual growth `G = g`
    (annualized), annual shocks `var E_y* = 4 σ_y*² + (14/16) σ_g²`, `var E_G = 4 σ_g²` and
    covariance `(6/4) σ_g²`, because growth shocks inside the year move the level by 3/4, 2/4 and
-   1/4 of themselves. For the US the correlation is 0.108 (simulated 0.106). `hlw.rs` has no
+   1/4 of themselves. For the US the correlation is 0.108 (simulated 0.109). `hlw.rs` has no
    covariance term, so its trend block is exact only with one added.
 3. The gap's AR(2) sampled every fourth quarter is ARMA(2,1): the AR part has roots `λ_i⁴`, so
    `A1 = λ1⁴ + λ2⁴`, `A2 = -(λ1 λ2)⁴` (US with the stand-in split: quarterly roots 0.767 ± 0.099i,
@@ -107,25 +108,27 @@ the gap and inflation equations that carry r*'s identification (`λ_z` works thr
 HLW-R-file column, a_y1 moved by -0.005 so the sum is Table 1's 0.936; labelled stand-ins), a bank
 with a fixed intercept of 2% on a rule `i = r_bank + π^e + 0.5(π^e - 2) + 0.5 ỹ + e_i`
 (σ_i 0.5), 300 replications of 80 years, the first 20 dropped, seeds 1000 to 1299. Four filters,
-each started at the true state, read r* at each fourth quarter:
+each started at the true state of the period before its first observation with its true lags (the
+annual-means filter at the annual means of y*, g and z), read r* at each fourth quarter:
 
 | Filter | RMSE against true r* (pp) | RMSE against the quarterly filter (pp) |
 | --- | --- | --- |
-| Quarterly, HLW's model and parameters, quarterly data | 1.229 | 0 |
-| Annual form, December sampling, analytic mapping (items 1 to 4, β by mean lag) | 1.257 | 0.294 |
-| Annual form, December sampling, oracle mapping (least squares on 20,000 simulated years with the true gaps and r* known) | 1.236 | 0.178 |
-| Annual form, annual means, oracle mapping | 1.268 | 0.369 |
+| Quarterly, HLW's model and parameters, quarterly data | 1.231 | 0 |
+| Annual form, December sampling, analytic mapping (items 1 to 4, β by mean lag) | 1.257 | 0.295 |
+| Annual form, December sampling, oracle benchmark (least squares on 20,000 simulated years with the true gaps and r* known) | 1.236 | 0.180 |
+| Annual form, annual means, oracle benchmark | 1.265 | 0.361 |
 
-Biases are under 0.04 pp in every row. The oracle mapping is infeasible in a run (it reads the
-truth); it bounds what any annual mapping can reach. Its fitted annual Phillips curve has β 1.09
-and B_y 0.154, twice b_y, which shows how far the annual coefficients drift from the published
-ones.
+Biases are under 0.04 pp in every row. The oracle fit is infeasible in a run (it reads the
+truth) and is a benchmark, not a bound: it minimises the annual equations' residuals, not the
+filter's r* error, so another annual parameter vector could sit closer to HLW's filter. Its fitted
+annual Phillips curve has β 1.09 and B_y 0.154, twice b_y, which shows how far the annual
+coefficients drift from the published ones.
 
-Two readings. Tracking: the quarterly filter is best, and the annual form costs 0.6 to 3 percent
+Two readings. Tracking: the quarterly filter is best, and the annual form costs 0.4 to 3 percent
 of RMSE, small against r*'s own uncertainty (HLW's sample-average S.E. is 1.14 pp for the US).
-Fidelity: on identical data the annual form departs from HLW's own estimate by 0.18 to 0.37 pp
-RMSE, so it cannot pass a replication of HLW's published path at any tolerance tighter than
-that, and its gap and inflation coefficients are no longer the published ones ADR 0176 asks for.
+Fidelity: on identical data the measured annual forms depart from HLW's own estimate by 0.18 to
+0.36 pp RMSE, so none of them could pass a replication of HLW's published path at a tolerance
+tighter than that, and their gap and inflation coefficients are no longer the published ones ADR 0176 asks for.
 
 ## The exact alternative
 
@@ -191,3 +194,14 @@ From memory, not reread: Laubach and Williams (2003), REStat 85(4); Working (196
 28(4); Amemiya and Wu (1972), JASA 67; Harvey (1989), Forecasting, Structural Time Series Models
 and the Kalman Filter, section 6.3; Marcellino (1999), JBES 17(1). The formulas taken from them
 are checked numerically above.
+
+## Corrections
+
+2026-12-22 (#1660, from review of #1658): `agg.py` printed only the analytic aggregation factors,
+so it now simulates them (`simulated_facts`) and the simulated figures in items 1 and 2 are its
+output. Its quarterly and annual filters started one trend step ahead of the period before their
+first observation; they now start at that period's true state and lags, and `out300.txt` was
+rerun with the same seeds. Before the fix: quarterly 1.229, analytic 1.257 (0.294 off the
+quarterly filter), oracle 1.236 (0.178), annual means 1.268 (0.369). The oracle fit is now called
+a benchmark, not a bound. The peg-break restart and the values before the origin, which the
+quarterly filter needs, are decided in RFC 0544.
