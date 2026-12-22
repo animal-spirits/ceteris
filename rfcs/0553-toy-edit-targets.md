@@ -90,7 +90,8 @@ Options:
   `Consumption::after` and a pending one-off transfer of the country's currency. Prices, wages,
   incomes, expectations, the anchor chain, policy price levels and fiscal bases do not scale, nor
   do static nominal references (ADR 0713); the anchor's I0 and M0 are not re-taken, so the
-  anchored rule targets `lambda I0`; if the anchor has not yet taken its base (a tick-0 edit
+  anchored rule targets `I0 M / M0` at the money after the scale (`lambda I0` for a first scale,
+  the product of the factors after several, up to rounding); if the anchor has not yet taken its base (a tick-0 edit
   before the first repricing), it takes it at the current index and the money before the scale.
   Applies at its tick boundary, any tick, like other State edits; `set` only, the value being
   the factor. Refused, before anything changes: a country out of range, lambda not finite or not
@@ -140,7 +141,8 @@ Options:
   spending stays in the account, which borrows when short (ADR 0363). The government's ADR 0099
   share of pop spending is unchanged, so ADR 0361 holds except for the edited amount. `set` only;
   refused, before anything changes: no fiscal system (`NeedsSection`, as `one_off`), a country or
-  good out of range, v not finite or below 0 (`OutOfRange`), `op = mul` (`MulNotSupported`), a
+  good out of range, v not finite, below 0, or with `v x MINOR_PER_UNIT` beyond the ledger's
+  minor-unit range (`OutOfRange`), `op = mul` (`MulNotSupported`), a
   query (`QueryNeedsState`). The standing amounts enter the fiscal snapshot only when one is
   nonzero, so goldens do not move; ADR 0873's budget identity adds FINAL_DEMAND to the
   account's payments.
@@ -168,9 +170,10 @@ Options:
   default off). On, no market reprices and no wage moves: every posted price (traded and local)
   and every province and wage-grid wage keeps its value, and pi^e stays 0 and is not updated.
   Output is demand-led: each enterprise's labour target is the labour its production needs, at
-  its current capital and input coefficients, for its share of `Q* = max(0, D (1 - kappa2_cell
-  (S - S*) / S*_eff))` on its origin market, D last tick's demand, S* = coverage D (`D` alone on
-  a local market), shared over the market's enterprises by base output `A VA0 / a_VA`, capped at
+  its current capital and input coefficients, for its share of `Q*` on its origin market: on a
+  traded market `Q* = max(0, D (1 - kappa2_cell (S - S*) / S*_eff))`, D last tick's demand and
+  S* = coverage D; on a local market, which keeps no stock (unsold output perishes), `Q* = D`
+  with no stock term, whatever its kappa2_cell; shared over the market's enterprises by base output `A VA0 / a_VA`, capped at
   the province's labour supply and by the input caps of ADR 0266 and 0578, employment moving at
   eta (P41) as always. Markets still clear, ration and record as now. No new parameter. Refused
   with `trade.anchor` on, `frictionless` on or `section.re_storage` on (each moves prices or

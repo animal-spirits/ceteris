@@ -5430,12 +5430,12 @@ status = "accepted"
 
 [[entry]]
 rows = "0910"
-topic = "[An exogenous final demand is the Policy edit final_demand.<country>.<good>, model money per month in the country's unit, finite and at least 0, set only, standing until set again: the government buys the good at E3, split over the country's provinces by population and sourced as its ADR 0099 share, paying from its account under FINAL_DEMAND (government consumption), unfilled spending kept; needs the fiscal system (#1650)](../rfcs/0553-toy-edit-targets.md)"
+topic = "[An exogenous final demand is the Policy edit final_demand.<country>.<good>, model money per month in the country's unit, finite, at least 0 and within the ledger's minor-unit range, set only, standing until set again: the government buys the good at E3, split over the country's provinces by population and sourced as its ADR 0099 share, paying from its account under FINAL_DEMAND (government consumption), unfilled spending kept; needs the fiscal system (#1650)](../rfcs/0553-toy-edit-targets.md)"
 sections = "9.6, 14.2"
 status = "accepted"
 
 [[entry]]
 rows = "0911"
-topic = "[The tick-0 switch edit econ.fixed_prices holds every posted price, wage and pi^e and makes output demand-led: each enterprise's labour target produces its base-output share of D (1 - kappa2_cell (S - S*) / S*_eff) on its market, capped by labour supply and input caps; refused with trade.anchor, frictionless or section.re_storage; an instrument in the switch register; Z19 graded dx against (I - A)^-1 df, df all measured final demand, within SMALL 0.02 at 1% and LARGE 0.10 at 10% (#1650)](../rfcs/0553-toy-edit-targets.md)"
+topic = "[The tick-0 switch edit econ.fixed_prices holds every posted price, wage and pi^e and makes output demand-led: each enterprise's labour target produces its base-output share of D (1 - kappa2_cell (S - S*) / S*_eff) on a traded market and of D on a local one, which keeps no stock, capped by labour supply and input caps; refused with trade.anchor, frictionless or section.re_storage; an instrument in the switch register; Z19 graded dx against (I - A)^-1 df, df all measured final demand, within SMALL 0.02 at 1% and LARGE 0.10 at 10% (#1650)](../rfcs/0553-toy-edit-targets.md)"
 sections = "8.2, 14.2"
 status = "accepted"
