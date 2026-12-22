@@ -5452,3 +5452,21 @@ rows = "0913"
 topic = "[A country of 1 January 2000 that WPP splits (PARTS) is held to ADR 0898's criterion against its parts combined as the builder combines them: tables weighted by each part's WPP 2000 persons of that sex, CDR as the parts' deaths over their 1 July persons (#1695)](../rfcs/0554-mortality-wpp-measure.md)"
 sections = "6.2"
 status = "accepted"
+
+[[entry]]
+rows = "0914"
+topic = "[The population kernel's monthly deaths are rounded per cell with a carry: each (province, band, sex, education) cell dies round(N q + carry) held to its count and keeps carry + N q - deaths, at most one half and zero once the cell is empty, so every cell's cumulative deaths stay within one half of their expectation (#1696)](../rfcs/0555-pop-rounding-carry.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0915"
+topic = "[The population kernel's monthly births are rounded per (province, sex) with a carry: round(B s_s + carry_s), B the province's exact births and s_s the sex's share of 105 to 100, the carry keeping the difference; newborns enter band 0, education 0 (#1696)](../rfcs/0555-pop-rounding-carry.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0916"
+topic = "[The death and birth carries of ADRs 0914 and 0915 are f64 state per cell and per (province, sex), zero at the start of a run, encoded in the snapshot after the age residues (#1696)](../rfcs/0555-pop-rounding-carry.md)"
+sections = "6.2"
+status = "accepted"
