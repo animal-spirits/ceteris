@@ -3,7 +3,10 @@
 //! Criterion, fixed before the comparison (study 2026-12-22): for every country with its own
 //! WPP rows, on the 2000 cohorts of the pack, the crude death rate within 0.5 per 1000 of WPP's
 //! 2000 CDR, e0 by sex within 0.5 years of WPP's, and the band rates of 45-49 and 85-89 by sex
-//! within 15 percent of WPP's mx. It runs on the committed CI pack and on the pack at
+//! within 15 percent of WPP's mx. The CDR is the population kernel's over 2000 as a run steps
+//! it, births included, over the year's mean persons; a country of 1 January 2000 that WPP
+//! splits (`PARTS`) is held to its parts combined as the builder combines them (ADRs 0912, 0913). It
+//! runs on the committed CI pack and on the pack at
 //! `CETERIS_PACK` (else `data/packs/2000`), each once it is built with RFC 0547's builder (its
 //! standard keyed by country), and needs the pinned WPP files in the fetch cache; it skips
 //! otherwise, as the other pack tests do. The committed CI pack predates the builder until the
@@ -19,15 +22,17 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 
 use ceteris_econ::pop::{
-    Brass, CELLS, CountryMortality as Kernel, ENTRY_BAND, N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS,
-    cell,
+    Brass, CELLS, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND, Fertility,
+    N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS, PackTables, Progression, cell,
 };
 use ceteris_econ_io::population::{self, MORTALITY_STANDARD};
 use ceteris_geo::pack::{read_table, strings};
 use ceteris_pack::econ::cohorts::Country;
 use ceteris_pack::econ::mortality::{self, CountryMortality};
+use ceteris_pack::read::people::PARTS;
 use ceteris_pack::read::wpp::{
-    BANDS, EDGES, INDICATORS, LIFE_TABLE, Table, read_crude_death_rates, read_life_tables,
+    BANDS, BySexBand, EDGES, INDICATORS, LIFE_TABLE, LifeTables, POPULATION, Table,
+    read_crude_death_rates, read_life_tables, read_population,
 };
 
 /// The origin year of the packs.
@@ -128,22 +133,19 @@ fn the_kernel_reproduces_the_built_national_risks() {
     }
 }
 
-/// One country's 2000 figures under the kernel on its cohorts.
+/// One country's 2000 life-table figures under the kernel on its cohorts.
 struct Figures {
-    cdr: f64,
     e0: [f64; 2],
     /// Twelve times the monthly risk, bands 45-49 and 85-89, by sex.
     rates: [[f64; 2]; 2],
 }
 
-/// The kernel's 2000 figures of country `c` of `brass` on `counts` (persons by band, sex and
-/// education, the kernel's cell order): deaths over a year of monthly risk without ageing, over
-/// persons; e0 by sex of the life table whose band survival is the education mix's monthly risk
+/// The kernel's 2000 life-table figures of country `c` of `brass` on `counts` (persons by band,
+/// sex and education, the kernel's cell order): e0 by sex of the life table whose band survival is the education mix's monthly risk
 /// compounded over 60 months (constant hazard within a band, the open band at its rate). A band
 /// without persons takes the builder's education shares for it ([`mortality::shares`]: the
 /// nearest lower band's with persons, else education 0), so e0 is the builder's table's.
 fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
-    let (mut died, mut persons) = (0.0, 0.0);
     let mut q_mix = [[0.0; N_AGE]; N_SEX];
     let shares = mortality::shares(&Country {
         counts: std::array::from_fn(|s| {
@@ -157,8 +159,6 @@ fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
             for e in 0..N_EDU {
                 let n = counts[cell(a, s, e)] as f64;
                 let q = brass.monthly_q(c, a, s, e);
-                died += n * (1.0 - libm::pow(1.0 - q, 12.0));
-                persons += n;
                 n_band += n;
                 d_band += n * q;
             }
@@ -190,10 +190,82 @@ fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
         years
     });
     Figures {
-        cdr: 1000.0 * died / persons,
         e0,
         rates: CHECKED_BANDS.map(|a| [0, 1].map(|s| mortality::band_rate(q_mix[s][a]))),
     }
+}
+
+/// The kernel's 2000 crude death rate of country `c` of `t` on `cells`, the country's provinces'
+/// cohort blocks in province order: the population kernel stepped through ticks 0 to 11 as a
+/// run's sections step it (education and ageing on the ageing tick, then mortality and fertility
+/// each month, province by province at the country's tables, tempo drift and the progression
+/// elasticities zero), the year's deaths per 1000 of the year's mean persons (the trapezoid of
+/// the thirteen month-boundary stocks), as WPP's CDR is the year's deaths over the 1 July
+/// population. The newborns' deaths are in it, as in a run and in WPP's.
+fn year_cdr(t: &PackTables, c: usize, cells: &[u64]) -> f64 {
+    let (died, persons) = year(t, c, cells);
+    1000.0 * died as f64 / persons
+}
+
+/// [`year_cdr`]'s deaths and mean persons.
+fn year(t: &PackTables, c: usize, cells: &[u64]) -> (u64, f64) {
+    let np = cells.len() / CELLS;
+    let demography = Demography {
+        mortality: Some(Brass {
+            std_l: t.std_l.clone(),
+            country: t.mortality.clone(),
+        }),
+        fertility: Some(Fertility {
+            tfr: vec![t.tfr[c]; np],
+            mu: vec![t.mu[c]; np],
+            mu_rate: vec![[0.0; N_EDU]; np],
+        }),
+        education: Some(Progression {
+            rate: t.progression.clone(),
+            eps_spend: 0.0,
+            eps_income: 0.0,
+            drivers: Drivers::default(),
+        }),
+    };
+    let country = vec![c; np];
+    let mut cohorts = Cohorts::from_counts(cells.to_vec());
+    let (mut died, mut years) = (0, cohorts.total() as f64 / 2.0);
+    for tick in 0..12 {
+        died += demography
+            .step_in(&mut cohorts, tick, &country, None)
+            .total_deaths();
+        let weight = if tick == 11 { 0.5 } else { 1.0 };
+        years += weight * cohorts.total() as f64;
+    }
+    (died, years / 12.0)
+}
+
+/// WPP's 2000 tables and CDR for pack country `code`: its own rows, or for a country of
+/// `PARTS` its parts' tables combined as the builder combines them
+/// ([`mortality::country_tables`]) and their CDRs weighted by each part's 1 July persons; `None`
+/// where WPP has neither.
+fn wpp_of(
+    code: &str,
+    tables: &LifeTables,
+    cdr: &BTreeMap<String, f64>,
+    population: &BTreeMap<String, BySexBand>,
+) -> Option<([Table; 2], f64)> {
+    let Some((_, parts)) = PARTS.iter().find(|(c, _)| *c == code) else {
+        return Some((tables.countries.get(code)?.clone(), *cdr.get(code)?));
+    };
+    let parts: Vec<String> = parts.iter().map(|p| (*p).to_owned()).collect();
+    let table = mortality::country_tables(&parts, tables, population).ok()?;
+    let (mut deaths, mut persons) = (0.0, 0.0);
+    for p in &parts {
+        if let (Some(_), Some(&rate), Some(pop)) =
+            (tables.countries.get(p), cdr.get(p), population.get(p))
+        {
+            let n: f64 = pop.iter().flatten().sum();
+            deaths += rate * n;
+            persons += n;
+        }
+    }
+    (persons > 0.0).then(|| (table, deaths / persons))
 }
 
 /// The packs to hold to WPP: the committed CI pack and the one at `CETERIS_PACK` (else
@@ -215,13 +287,32 @@ fn built_per_country(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// ADR 0898's criterion on the pack at `dir` against WPP's tables by ISO code (`wpp`) and crude
-/// death rates (`cdr`): the countries held (those with their own WPP rows and persons) and one
-/// line per country outside it.
+/// Country `code`'s persons in `t` by cell, summed over its provinces, and its provinces' cohort
+/// blocks in province order.
+fn cohorts_of(t: &PackTables, province_country: &[String], code: &str) -> (Vec<u64>, Vec<u64>) {
+    let mut counts = vec![0u64; CELLS];
+    let mut cells = Vec::new();
+    for (p, country) in province_country.iter().enumerate() {
+        if country == code {
+            let block = &t.cohorts[p * CELLS..(p + 1) * CELLS];
+            for (k, n) in block.iter().enumerate() {
+                counts[k] += n;
+            }
+            cells.extend_from_slice(block);
+        }
+    }
+    (counts, cells)
+}
+
+/// ADR 0898's criterion on the pack at `dir` against WPP's tables by ISO code (`tables`), crude
+/// death rates (`cdr`) and 1 July persons (`population`, for the parts of a `PARTS` country):
+/// the countries held (those with their own WPP rows and persons) and one line per country
+/// outside it.
 fn criterion(
     dir: &Path,
-    wpp: &BTreeMap<String, [Table; 2]>,
+    tables: &LifeTables,
     cdr: &BTreeMap<String, f64>,
+    population: &BTreeMap<String, BySexBand>,
 ) -> (usize, Vec<String>) {
     let codes = strings(
         &read_table(&dir.join("econ_countries.arrow")).unwrap(),
@@ -245,25 +336,19 @@ fn criterion(
     let mut failures = Vec::new();
     let mut held = 0;
     for (c, code) in codes.iter().enumerate() {
-        let (Some(table), Some(&wpp_cdr)) = (wpp.get(code), cdr.get(code)) else {
+        let Some((table, wpp_cdr)) = wpp_of(code, tables, cdr, population) else {
             continue;
         };
-        let mut counts = vec![0u64; CELLS];
-        for (p, country) in province_country.iter().enumerate() {
-            if country == code {
-                for (k, n) in t.cohorts[p * CELLS..(p + 1) * CELLS].iter().enumerate() {
-                    counts[k] += n;
-                }
-            }
-        }
+        let (counts, cells) = cohorts_of(&t, &province_country, code);
         if counts.iter().sum::<u64>() == 0 {
             continue;
         }
         held += 1;
         let f = figures(&brass, c, &counts);
+        let rate = year_cdr(&t, c, &cells);
         let mut fail = Vec::new();
-        if (f.cdr - wpp_cdr).abs() > CDR_TOLERANCE {
-            fail.push(format!("CDR {:.2} against {wpp_cdr:.2}", f.cdr));
+        if (rate - wpp_cdr).abs() > CDR_TOLERANCE {
+            fail.push(format!("CDR {rate:.2} against {wpp_cdr:.2}"));
         }
         for (s, wpp_sex) in table.iter().enumerate() {
             if (f.e0[s] - wpp_sex.e[0]).abs() > E0_TOLERANCE {
@@ -286,21 +371,100 @@ fn criterion(
     (held, failures)
 }
 
+/// WPP's 2000 life tables, crude death rates and 1 July persons.
+type Wpp2000 = (
+    LifeTables,
+    BTreeMap<String, f64>,
+    BTreeMap<String, BySexBand>,
+);
+
+/// [`Wpp2000`] from the fetch cache; `None`, saying so, where a pinned file is not there.
+fn wpp_2000() -> Option<Wpp2000> {
+    let files = [LIFE_TABLE, INDICATORS, POPULATION].map(ceteris_pack::fetch::path_of);
+    if !files.iter().all(|f| f.exists()) {
+        eprintln!(
+            "skipping: {LIFE_TABLE}, {INDICATORS} and {POPULATION} are not all in the fetch \
+             cache; fetch them with `ceteris pack fetch`"
+        );
+        return None;
+    }
+    let [lt, ind, pop] = files;
+    Some((
+        read_life_tables(&lt, ORIGIN).unwrap(),
+        read_crude_death_rates(&ind, ORIGIN).unwrap(),
+        read_population(&pop, ORIGIN).unwrap(),
+    ))
+}
+
+/// The CDR measured three ways for every country held on each pack, owner-side and on request
+/// (#1695): the year of monthly risk on the 1 January stock without ageing or births over that
+/// stock (the measure before ADR 0912), the same deaths over the year's mean persons, and the
+/// kernel's year as a run steps it ([`year_cdr`]), each beside WPP's.
+#[test]
+#[ignore = "a diagnostic: prints the CDR decomposition, asserts nothing"]
+fn cdr_decomposition() {
+    let Some((tables, cdr, population)) = wpp_2000() else {
+        return;
+    };
+    for dir in packs().into_iter().filter(|d| built_per_country(d)) {
+        let codes = strings(
+            &read_table(&dir.join("econ_countries.arrow")).unwrap(),
+            "code",
+        )
+        .unwrap();
+        let province_country = strings(
+            &read_table(&dir.join("provinces.arrow")).unwrap(),
+            "country",
+        )
+        .unwrap();
+        let n_pack = province_country.len();
+        let economy: Vec<u32> = (0..n_pack as u32).collect();
+        let t = population::read(&dir, n_pack, &economy, codes.len())
+            .unwrap()
+            .unwrap();
+        let brass = Brass {
+            std_l: t.std_l.clone(),
+            country: t.mortality.clone(),
+        };
+        println!("{}: code stock_jan stock_mean run wpp", dir.display());
+        for (c, code) in codes.iter().enumerate() {
+            let Some((_, wpp_cdr)) = wpp_of(code, &tables, &cdr, &population) else {
+                continue;
+            };
+            let (counts, cells) = cohorts_of(&t, &province_country, code);
+            let persons: u64 = counts.iter().sum();
+            if persons == 0 {
+                continue;
+            }
+            let (mut died, mut mean) = (0.0, 0.0);
+            for (k, &n) in counts.iter().enumerate() {
+                let (a, rest) = (k / (N_SEX * N_EDU), k % (N_SEX * N_EDU));
+                let q = brass.monthly_q(c, a, rest / N_EDU, rest % N_EDU);
+                let n = n as f64;
+                died += n * (1.0 - libm::pow(1.0 - q, 12.0));
+                mean += (0..=12)
+                    .map(|m| {
+                        let w = if m == 0 || m == 12 { 0.5 } else { 1.0 };
+                        w * n * libm::pow(1.0 - q, m as f64)
+                    })
+                    .sum::<f64>()
+                    / 12.0;
+            }
+            println!(
+                "{code} {:.2} {:.2} {:.2} {wpp_cdr:.2}",
+                1000.0 * died / persons as f64,
+                1000.0 * died / mean,
+                year_cdr(&t, c, &cells)
+            );
+        }
+    }
+}
+
 #[test]
 fn every_country_with_its_own_wpp_rows_meets_the_criterion() {
-    let (lt, ind) = (
-        ceteris_pack::fetch::path_of(LIFE_TABLE),
-        ceteris_pack::fetch::path_of(INDICATORS),
-    );
-    if !(lt.exists() && ind.exists()) {
-        eprintln!(
-            "skipping: {LIFE_TABLE} and {INDICATORS} are not in the fetch cache; fetch them with \
-             `ceteris pack fetch`"
-        );
+    let Some((tables, cdr, population)) = wpp_2000() else {
         return;
-    }
-    let tables = read_life_tables(&lt, ORIGIN).unwrap();
-    let cdr = read_crude_death_rates(&ind, ORIGIN).unwrap();
+    };
     let mut checked_any = false;
     for dir in packs() {
         if !built_per_country(&dir) {
@@ -312,7 +476,7 @@ fn every_country_with_its_own_wpp_rows_meets_the_criterion() {
             continue;
         }
         checked_any = true;
-        let (held, failures) = criterion(&dir, &tables.countries, &cdr);
+        let (held, failures) = criterion(&dir, &tables, &cdr, &population);
         eprintln!(
             "{}: {held} countries with their own WPP rows held to WPP 2000, {} outside the \
              criterion",
@@ -361,9 +525,9 @@ fn as_wpp(l: &[f64; EDGES], e100: f64) -> Table {
 }
 
 /// The criterion on a pack of two countries built with the builder: each meets it against the
-/// WPP figures of its own national table (e0 and CDR computed from the table, not the kernel),
-/// so the reading, the cohort sums by country and the kernel's figures agree; a country whose
-/// levels are off fails, named.
+/// WPP figures of its own national table (e0 from the table, not the kernel) and the kernel's
+/// year on the built rows, so the reading, the cohort sums by country and the kernel's figures
+/// agree; a country whose levels are off fails, named.
 #[test]
 fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
     let codes = ["AAA", "BBB"];
@@ -475,21 +639,20 @@ fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
             )
         })
         .collect();
-    // WPP's CDR: a year of each band's constant hazard on the cohorts
+    // WPP's CDR: the kernel's year on the built rows, so the spoilt levels below depart from it
+    let t = population::read(d, 2, &[0, 1], 2).unwrap().unwrap();
     let cdr: BTreeMap<String, f64> = (0..2)
         .map(|c| {
-            let (mut died, mut persons) = (0.0, 0.0);
-            for (by_band, table) in cohorts[c].counts.iter().zip(&wpp[codes[c]]) {
-                for (band, m) in by_band.iter().zip(table.m) {
-                    let n = band.iter().sum::<u64>() as f64;
-                    died += n * (1.0 - libm::exp(-m));
-                    persons += n;
-                }
-            }
-            (codes[c].to_owned(), 1000.0 * died / persons)
+            let cells = &t.cohorts[c * CELLS..(c + 1) * CELLS];
+            (codes[c].to_owned(), year_cdr(&t, c, cells))
         })
         .collect();
-    let (held, failures) = criterion(d, &wpp, &cdr);
+    let tables = LifeTables {
+        world: None,
+        countries: wpp,
+    };
+    let none = BTreeMap::new();
+    let (held, failures) = criterion(d, &tables, &cdr, &none);
     assert_eq!(held, 2);
     assert!(failures.is_empty(), "{failures:?}");
 
@@ -497,8 +660,115 @@ fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
     spoilt[1].alpha_edu = spoilt[1].alpha_edu.map(|a| a + 1.0);
     spoilt[1].alpha += 1.0;
     write_pack(&spoilt);
-    let (held, failures) = criterion(d, &wpp, &cdr);
+    let (held, failures) = criterion(d, &tables, &cdr, &none);
     assert_eq!(held, 2);
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].starts_with("BBB: CDR"), "{failures:?}");
+}
+
+/// The kernel's year counts the deaths of the year's newborns, which the year of monthly risk on
+/// the 1 January stock leaves out: on one synthetic country with a high child mortality, a TFR
+/// of 6 adds the births times band 0's monthly risk over the months they live in 2000 (5.5 on
+/// average, born after the month's deaths) to the deaths of the same cohorts without births.
+#[test]
+fn the_kernel_year_counts_the_newborns_deaths() {
+    let child = |mut t: Table| {
+        for l in &mut t.l[1..] {
+            *l *= libm::exp(-0.18);
+        }
+        t.m[0] += 0.18 / 5.0;
+        t
+    };
+    let national = [
+        child(gompertz(1.0, 0.0005, 2.0)),
+        child(gompertz(0.8, 0.0004, 2.2)),
+    ];
+    let mut counts = [[[0u64; 4]; BANDS]; 2];
+    for (s, sex) in counts.iter_mut().enumerate() {
+        for (a, band) in sex.iter_mut().enumerate() {
+            let n = 400_000u64.saturating_sub(18_000 * a as u64) + 70 * s as u64;
+            *band = if a < mortality::AGE_15 {
+                [n, 0, 0, 0]
+            } else {
+                [n / 2, n / 4, n / 8, n / 8]
+            };
+        }
+    }
+    let (row, _) = mortality::country(
+        &national,
+        &Country {
+            counts,
+            donor: None,
+        },
+    )
+    .unwrap();
+    let cells: Vec<u64> = (0..CELLS)
+        .map(|k| {
+            let (a, rest) = (k / (N_SEX * N_EDU), k % (N_SEX * N_EDU));
+            counts[rest / N_EDU][a][rest % N_EDU]
+        })
+        .collect();
+    let tables = |tfr: f64| PackTables {
+        cohorts: cells.clone(),
+        outside: 0,
+        std_l: vec![row.standard],
+        mortality: vec![Kernel {
+            beta: row.beta,
+            national: row.alpha,
+            alpha: row.alpha_edu,
+            e100: row.e100,
+        }],
+        tfr: vec![[tfr; N_EDU]],
+        mu: vec![[28.0; N_EDU]],
+        progression: vec![[[[0.0; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]],
+        headship: None,
+    };
+    let (without, _) = year(&tables(0.0), 0, &cells);
+    let (with, _) = year(&tables(6.0), 0, &cells);
+    let mut born = Cohorts::from_counts(cells.clone());
+    let fertile = Demography {
+        fertility: Some(Fertility::uniform(1, 6.0, 28.0)),
+        ..Demography::default()
+    };
+    let births: u64 = (0..12)
+        .map(|m| fertile.step(&mut born, m).total_births())
+        .sum();
+    let q0 = kernel(&row).monthly_q(0, 0, 0, 0);
+    let expected = births as f64 * q0 * 5.5;
+    let added = (with - without) as f64;
+    eprintln!("{births} births, {added} newborn deaths against {expected:.0}");
+    assert!(
+        (added / expected - 1.0).abs() < 0.05,
+        "{added} against {expected}"
+    );
+}
+
+/// A country of 1 January 2000 that WPP splits is held to its parts combined: the builder's
+/// population-weighted table and the CDR of the parts' deaths over their persons.
+#[test]
+fn a_split_country_is_held_to_its_parts_combined() {
+    let (sdn, ssd) = (
+        [gompertz(1.1, 0.002, 1.7), gompertz(0.9, 0.0015, 2.0)],
+        [gompertz(2.0, 0.006, 1.5), gompertz(1.7, 0.005, 1.8)],
+    );
+    let tables = LifeTables {
+        world: None,
+        countries: [("SDN".to_owned(), sdn.clone()), ("SSD".to_owned(), ssd)].into(),
+    };
+    let pop = |scale: f64| -> BySexBand { [[scale; BANDS], [scale * 1.02; BANDS]] };
+    let population: BTreeMap<String, BySexBand> =
+        [("SDN".to_owned(), pop(4.0)), ("SSD".to_owned(), pop(1.0))].into();
+    let cdr: BTreeMap<String, f64> = [("SDN".to_owned(), 10.0), ("SSD".to_owned(), 17.0)].into();
+    let (table, rate) = wpp_of("SDN", &tables, &cdr, &population).unwrap();
+    assert!((rate - (4.0 * 10.0 + 17.0) / 5.0).abs() < 1e-12, "{rate}");
+    let built =
+        mortality::country_tables(&["SDN".to_owned(), "SSD".to_owned()], &tables, &population)
+            .unwrap();
+    for s in 0..2 {
+        assert_eq!(table[s], built[s]);
+        assert!(
+            table[s].l[13] < sdn[s].l[13],
+            "sex {s}: South Sudan lowers survival to 65"
+        );
+    }
 }
