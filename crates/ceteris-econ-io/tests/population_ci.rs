@@ -92,7 +92,7 @@ fn population_switches_on_from_the_ci_pack() {
     let (d, mut c) = w.pop.clone().expect("section.population is on");
     assert_eq!(c.counts(), &t.cohorts[..]);
     let b = d.mortality.as_ref().expect("mortality is on");
-    assert_eq!((b.std_l, &b.country), (t.std_l, &t.mortality));
+    assert_eq!((&b.std_l, &b.country), (&t.std_l, &t.mortality));
     let e = d.education.as_ref().expect("education progression is on");
     assert_eq!(e.rate, t.progression);
     let f = d.fertility.as_ref().unwrap();

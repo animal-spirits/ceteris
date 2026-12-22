@@ -32,6 +32,90 @@ fn put(dir: &Path, name: &str, cols: Vec<(&str, ArrayRef)>) {
     table::write(&dir.join(name), &batch, &Default::default()).unwrap();
 }
 
+/// The pack provinces with cohort rows: A0, B0, C0 and D0 (A1 has none).
+const COHORT_PROVINCES: [u32; 4] = [0, 2, 3, 4];
+/// Each country's rate_gap.
+const RATE_GAP: [f64; 4] = [0.01, 0.02, 0.04, 0.03];
+
+/// Persons of a cohort cell (province, band, sex, education); bands below 15 at education 0.
+fn persons((p, a, s, e): (u32, u8, u8, u8)) -> u64 {
+    if a < 3 && e > 0 {
+        0
+    } else {
+        u64::from(10 * (p + 1)) + u64::from(a) + u64::from(s) + 2 * u64::from(e)
+    }
+}
+
+/// Country c's survivorship of sex s on the 21 edges, Gompertz-like.
+fn survivorship(c: usize, s: usize) -> [f64; 21] {
+    std::array::from_fn(|i| {
+        let x = 5.0 * i as f64;
+        let k = 2e-4 * (1.0 + 0.3 * c as f64) * (1.0 + 0.2 * s as f64);
+        libm::exp(-k * (libm::exp(0.085 * x) - 1.0) / 0.085)
+    })
+}
+
+/// Country c's level by education.
+fn levels(c: usize) -> [f64; 4] {
+    [0.0, -0.1, -0.3 - 0.05 * c as f64, -0.5]
+}
+
+/// `econ_mortality_standard` and `econ_mortality` of countries A to D (RFC 0547).
+fn mortality_tables(dir: &Path) {
+    let keys: Vec<(usize, usize, usize)> = (0..4)
+        .flat_map(|c| (0..2).flat_map(move |s| (0..21).map(move |i| (c, s, i))))
+        .collect();
+    put(
+        dir,
+        "econ_mortality_standard.arrow",
+        vec![
+            (
+                "country",
+                u(&keys.iter().map(|k| k.0 as u32).collect::<Vec<_>>()),
+            ),
+            (
+                "sex",
+                b(&keys.iter().map(|k| k.1 as u8).collect::<Vec<_>>()),
+            ),
+            (
+                "age",
+                b(&keys.iter().map(|k| 5 * k.2 as u8).collect::<Vec<_>>()),
+            ),
+            (
+                "l",
+                f(&keys
+                    .iter()
+                    .map(|&(c, s, i)| survivorship(c, s)[i])
+                    .collect::<Vec<_>>()),
+            ),
+            (
+                "e",
+                f(&keys
+                    .iter()
+                    .map(|&(_, _, i)| 72.0 - 3.5 * i as f64)
+                    .collect::<Vec<_>>()),
+            ),
+        ],
+    );
+    let per = |g: &dyn Fn(usize) -> f64| f(&(0..4).map(g).collect::<Vec<_>>());
+    put(
+        dir,
+        "econ_mortality.arrow",
+        vec![
+            ("country", u(&[0, 1, 2, 3])),
+            ("beta", per(&|_| 1.0)),
+            ("alpha", per(&|_| 0.0)),
+            ("alpha_edu0", per(&|c| levels(c)[0])),
+            ("alpha_edu1", per(&|c| levels(c)[1])),
+            ("alpha_edu2", per(&|c| levels(c)[2])),
+            ("alpha_edu3", per(&|c| levels(c)[3])),
+            ("e100_male", per(&|c| 1.8 + 0.1 * c as f64)),
+            ("e100_female", per(&|c| 2.2 + 0.1 * c as f64)),
+            ("rate_gap", per(&|c| RATE_GAP[c])),
+        ],
+    );
+}
+
 /// Countries A B C D (indices 0..4); provinces A0 A1 B0 C0 D0; nodes: one per province, then a
 /// sea node; edges chain them.
 fn pack(dir: &Path) {
@@ -90,7 +174,7 @@ fn pack(dir: &Path) {
     put(dir, "chokepoints.arrow", vec![("name", s(&["c"]))]);
     put(dir, "econ_goods.arrow", vec![("name", s(&["g"]))]);
     put(dir, "econ_supply_shocks.arrow", vec![("good", b(&[0]))]);
-    put(dir, "econ_mortality_standard.arrow", vec![("sex", b(&[0]))]);
+    mortality_tables(dir);
     put(
         dir,
         "econ_countries.arrow",
@@ -133,15 +217,30 @@ fn pack(dir: &Path) {
             ("population", f(&[1.0, 3.0, 4.0, 5.0])),
         ],
     );
+    let cells: Vec<(u32, u8, u8, u8)> = COHORT_PROVINCES
+        .iter()
+        .flat_map(|&p| {
+            (0..21u8)
+                .flat_map(move |a| (0..2u8).flat_map(move |s| (0..4u8).map(move |e| (p, a, s, e))))
+        })
+        .collect();
     put(
         dir,
         "econ_cohorts.arrow",
         vec![
-            ("province", u(&[0, 2, 3, 4])),
-            ("band", b(&[0; 4])),
-            ("sex", b(&[0; 4])),
-            ("edu", b(&[0; 4])),
-            ("persons", Arc::new(UInt64Array::from(vec![1u64, 3, 4, 5]))),
+            (
+                "province",
+                u(&cells.iter().map(|c| c.0).collect::<Vec<_>>()),
+            ),
+            ("band", b(&cells.iter().map(|c| c.1).collect::<Vec<_>>())),
+            ("sex", b(&cells.iter().map(|c| c.2).collect::<Vec<_>>())),
+            ("edu", b(&cells.iter().map(|c| c.3).collect::<Vec<_>>())),
+            (
+                "persons",
+                Arc::new(UInt64Array::from(
+                    cells.iter().map(|&c| persons(c)).collect::<Vec<_>>(),
+                )),
+            ),
         ],
     );
     let (mut imp, mut exp, mut grp, mut rate, mut agr, mut imputed) =
@@ -200,14 +299,6 @@ fn pack(dir: &Path) {
             ("origin", u(&origin)),
             ("good", b(&[0; 9])),
             ("use", f(&[0.9, 0.06, 0.04, 0.1, 1.6, 0.3, 0.6, 0.3, 1.5])),
-        ],
-    );
-    put(
-        dir,
-        "econ_mortality.arrow",
-        vec![
-            ("country", u(&[0, 1, 2, 3])),
-            ("beta", f(&[1.0, 1.1, 1.2, 0.8])),
         ],
     );
     put(
@@ -352,9 +443,6 @@ country = "key"
 origin = "key"
 good = "key"
 use = "sum"
-[rules.econ_mortality]
-country = "key"
-beta = "mean"
 [rules.econ_fertility]
 country = "key"
 edu = "key"
@@ -416,11 +504,20 @@ fn geography_is_filtered_and_renumbered() {
     assert_eq!(t("edges.arrow").rows(), 5);
     assert_eq!(t("econ_provinces.arrow").rows(), 4);
     assert_eq!(t("econ_pops.arrow").rows(), 3);
+    // the cells of A0 and B0, then the rest of world's, one per (band, sex, education)
     let cohorts = t("econ_cohorts.arrow");
-    assert_eq!(cohorts.rows(), 3);
-    let persons = cohorts.names.iter().position(|n| n == "persons").unwrap();
-    match &cohorts.cols[persons] {
-        ceteris_pack::subset::Col::U64(v) => assert_eq!(v.iter().sum::<u64>(), 13),
+    assert_eq!(cohorts.rows(), 3 * 21 * 2 * 4);
+    let total: u64 = COHORT_PROVINCES
+        .iter()
+        .flat_map(|&p| {
+            (0..21u8)
+                .flat_map(move |a| (0..2u8).flat_map(move |s| (0..4u8).map(move |e| (p, a, s, e))))
+        })
+        .map(persons)
+        .sum();
+    let at = cohorts.names.iter().position(|n| n == "persons").unwrap();
+    match &cohorts.cols[at] {
+        ceteris_pack::subset::Col::U64(v) => assert_eq!(v.iter().sum::<u64>(), total),
         _ => panic!("persons"),
     }
     // gateway of country A at node 1, and the rest of world's at its port
@@ -446,10 +543,6 @@ fn dropped_countries_aggregate_by_rule() {
     let hs = read(&out.join("econ_home_shares.arrow")).unwrap();
     assert_eq!(col_f(&hs, "absorption")[2], 3.0); // NaN skipped
     assert_eq!(col_f(&hs, "home_share")[2], 0.5);
-    let m = read(&out.join("econ_mortality.arrow")).unwrap();
-    let beta = col_f(&m, "beta");
-    assert_eq!(&beta[..2], &[1.0, 1.1]);
-    assert!((beta[2] - (1.2 * 30.0 + 0.8 * 10.0) / 40.0).abs() < 1e-12); // gdp-weighted
     // fertility keeps its education key: the rest of world has one row per level
     let fert = read(&out.join("econ_fertility.arrow")).unwrap();
     assert_eq!(fert.rows(), 6);
@@ -887,4 +980,129 @@ fn repeated_country_codes_are_refused() {
     )
     .unwrap_err();
     assert_eq!(err, "country C appears twice in econ_countries");
+}
+
+/// The country rows of the subset's `econ_mortality_standard` and `econ_mortality`.
+fn mortality_rows(out: &Path) -> Vec<ceteris_pack::econ::mortality::CountryMortality> {
+    let st = read(&out.join("econ_mortality_standard.arrow")).unwrap();
+    let m = read(&out.join("econ_mortality.arrow")).unwrap();
+    let (l, e) = (col_f(&st, "l"), col_f(&st, "e"));
+    (0..m.rows())
+        .map(|c| {
+            let at = |v: &[f64], s: usize| -> [f64; 21] {
+                std::array::from_fn(|i| v[(c * 2 + s) * 21 + i])
+            };
+            ceteris_pack::econ::mortality::CountryMortality {
+                standard: [at(&l, 0), at(&l, 1)],
+                e: [at(&e, 0), at(&e, 1)],
+                beta: col_f(&m, "beta")[c],
+                alpha: col_f(&m, "alpha")[c],
+                alpha_edu: std::array::from_fn(|k| col_f(&m, &format!("alpha_edu{k}"))[c]),
+                e100: [col_f(&m, "e100_male")[c], col_f(&m, "e100_female")[c]],
+                rate_gap: col_f(&m, "rate_gap")[c],
+            }
+        })
+        .collect()
+}
+
+/// RFC 0547 D3 (ADR 0897): kept countries keep their mortality rows; the rest of world's are
+/// built by the builder's functions from its members' summed cohorts and person-weighted
+/// national risks, so in every band and sex its monthly deaths on its cohorts are C's and D's
+/// on theirs. Its rate gap is the largest of its members' (a bound), its slope 1 and national
+/// level 0, and its own identities hold (ADR 0898).
+#[test]
+fn rest_of_world_mortality_keeps_its_members_deaths() {
+    use ceteris_pack::econ::cohorts::Country;
+    use ceteris_pack::econ::mortality::{self, CountryMortality};
+    let dir = tempfile::tempdir().unwrap();
+    let (_, out, _) = run(dir.path(), CONFIG);
+    let st = read(&out.join("econ_mortality_standard.arrow")).unwrap();
+    assert_eq!(st.rows(), 3 * 2 * 21);
+    assert_eq!(col_u(&st, "country")[2 * 21 * 2], 2);
+    let rows = mortality_rows(&out);
+    assert_eq!(rows.len(), 3);
+    let input = |c: usize| CountryMortality {
+        standard: [survivorship(c, 0), survivorship(c, 1)],
+        e: [std::array::from_fn(|i| 72.0 - 3.5 * i as f64); 2],
+        beta: 1.0,
+        alpha: 0.0,
+        alpha_edu: levels(c),
+        e100: [1.8 + 0.1 * c as f64, 2.2 + 0.1 * c as f64],
+        rate_gap: RATE_GAP[c],
+    };
+    assert_eq!(rows[0], input(0));
+    assert_eq!(rows[1], input(1));
+    let row = &rows[2];
+    assert_eq!((row.beta, row.alpha, row.alpha_edu[0]), (1.0, 0.0, 0.0));
+    assert_eq!(row.rate_gap, 0.04);
+    let cohorts = |provinces: &[u32]| {
+        let mut c = Country {
+            counts: [[[0; 4]; 21]; 2],
+            donor: None,
+        };
+        for &p in provinces {
+            for a in 0..21u8 {
+                for s in 0..2u8 {
+                    for e in 0..4u8 {
+                        c.counts[s as usize][a as usize][e as usize] += persons((p, a, s, e));
+                    }
+                }
+            }
+        }
+        c
+    };
+    let (members, row_cohorts) = ([(2, cohorts(&[3])), (3, cohorts(&[4]))], cohorts(&[3, 4]));
+    let deaths = |m: &CountryMortality, c: &Country, s: usize, a: usize| -> f64 {
+        let n: u64 = c.counts[s][a].iter().sum();
+        n as f64 * mortality::mix_risk(m, c, s, a).unwrap()
+    };
+    for s in 0..2 {
+        for a in 0..21 {
+            let want: f64 = members
+                .iter()
+                .map(|(k, c)| deaths(&input(*k), c, s, a))
+                .sum();
+            let got = deaths(row, &row_cohorts, s, a);
+            assert!(
+                (got / want - 1.0).abs() < 1e-9,
+                "sex {s} band {a}: {got} against {want}"
+            );
+        }
+    }
+    let national = std::array::from_fn(|s| {
+        let mut l = [1.0; 21];
+        for a in 0..20 {
+            let n: u64 = row_cohorts.counts[s][a].iter().sum();
+            let q = members
+                .iter()
+                .map(|(k, c)| deaths(&input(*k), c, s, a))
+                .sum::<f64>()
+                / n as f64;
+            l[a + 1] = l[a] * libm::pow(1.0 - q, 60.0);
+        }
+        l
+    });
+    mortality::check(row, &national, &row_cohorts).unwrap();
+}
+
+/// A pack whose `econ_mortality_standard` predates RFC 0547 (keyed by sex and age only) is
+/// refused by name: the rest of world cannot be built from it.
+#[test]
+fn a_standard_without_the_country_key_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    put(
+        &input,
+        "econ_mortality_standard.arrow",
+        vec![("sex", b(&[0])), ("age", b(&[0])), ("l", f(&[1.0]))],
+    );
+    let err = subset(
+        &input,
+        &Config::parse(CONFIG).unwrap(),
+        &dir.path().join("o"),
+    )
+    .unwrap_err();
+    assert!(err.contains("predates RFC 0547"), "{err}");
 }

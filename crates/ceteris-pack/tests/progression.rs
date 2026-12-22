@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use arrow_array::{Float64Array, UInt8Array, UInt32Array};
 use ceteris_pack::econ::cohorts;
-use ceteris_pack::econ::mortality::{CountryMortality, Fit};
+use ceteris_pack::econ::mortality::CountryMortality;
 use ceteris_pack::econ::progression::{
     self, FIRST, Levels, PROGRESS, Rates, STEPS, Stock, Survival, at_or_above, entry_shares,
     fit_entry, fit_rates, five_years_on, progress, ratios, step, targets,
 };
 use ceteris_pack::read::people::{COHORT_EDU, CohortCells};
-use ceteris_pack::read::wpp::{BANDS, EDGES, Table};
+use ceteris_pack::read::wpp::{BANDS, EDGES};
 use proptest::prelude::*;
 
 const TOLERANCE: f64 = 1e-9;
@@ -34,32 +34,29 @@ const RHO: [Rates; PROGRESS] = [
 /// The 2000 15-19 stock.
 const ENTRANTS: Levels = [35.0, 40.0, 20.0, 5.0];
 
-fn standard() -> Table {
+fn standard() -> [f64; EDGES] {
     let mut l = [1.0; EDGES];
     for (i, v) in l.iter_mut().enumerate().skip(1) {
         let x = 5.0 * i as f64;
         *v = libm::exp(-0.0003 * (libm::exp(0.085 * x) - 1.0) - 0.02);
     }
-    Table {
-        l,
-        e: [50.0; EDGES],
-    }
+    l
 }
 
 /// Survival that rises with education, by sex.
 fn survival() -> [Survival; 2] {
     let row = |shift: f64| CountryMortality {
-        fit: Fit {
-            alpha: shift,
-            beta: 1.1,
-            residual: 0.0,
-        },
+        standard: [standard(); 2],
+        e: [[50.0; EDGES]; 2],
+        beta: 1.1,
+        alpha: shift,
         alpha_edu: [shift + 1.5, shift + 1.0, shift, shift - 1.0],
         e100: [2.0; 2],
+        rate_gap: 0.0,
     };
     [
-        progression::survival(&row(0.5), &standard()),
-        progression::survival(&row(0.0), &standard()),
+        progression::survival(&row(0.5), 0),
+        progression::survival(&row(0.0), 1),
     ]
 }
 
