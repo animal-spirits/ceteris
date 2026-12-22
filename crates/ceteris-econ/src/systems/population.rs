@@ -85,17 +85,20 @@ pub(super) fn education_spending(w: &mut EconWorld, education: &[i128]) {
 }
 
 /// System 220 (`specs/pop/SPEC.md`): the education drivers' month of household income
-/// (#1647), then mortality with disease's excess hazard, fertility and the disease step, every
-/// tick; system 223 ages the cohorts before it on the ageing tick. Checks each province's
-/// change against its births less deaths. A no-op when population is off.
+/// (#1647), then mortality, each province at its country's Brass table, with disease's excess
+/// hazard, fertility and the disease step, every tick; system 223 ages the cohorts before it on
+/// the ageing tick. Checks each province's change against its births less deaths. A no-op
+/// when population is off.
 pub fn demography(w: &mut EconWorld) {
     education_income(w);
+    let inp = &*w.inputs;
     let Some((d, cohorts)) = &mut w.pop else {
         return;
     };
     let before = cohorts.province_totals();
+    let country: Vec<usize> = (0..inp.n_provinces()).map(|p| inp.country_of(p)).collect();
     let extra = w.disease.as_ref().map(|(dis, cov)| dis.excess_q(cov));
-    let flows = d.month_with(cohorts, extra.as_deref());
+    let flows = d.month_with(cohorts, &country, extra.as_deref());
     if let Some((dis, cov)) = &mut w.disease {
         dis.step(cov);
     }

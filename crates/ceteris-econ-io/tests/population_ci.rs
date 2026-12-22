@@ -1,6 +1,6 @@
 //! The population tables of the committed CI pack (`tests/fixtures/pack-ci`, RFC 0353) and the
-//! section `section.population` builds from them (#729): the reader runs on the pack in the
-//! repository, so it needs no calibration and no environment variable.
+//! section `section.population` builds from them (#729, #1653): the reader runs on the pack in
+//! the repository, so it needs no calibration and no environment variable.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use ceteris_econ::edit::EditError;
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
-use ceteris_econ::pop::{CELLS, N_EDU};
+use ceteris_econ::pop::{CELLS, FERT_BANDS, Fertility, N_EDU};
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
 use ceteris_econ_io::PackInputs;
@@ -74,9 +74,11 @@ fn the_ci_pack_has_population_tables_for_every_run_province() {
 }
 
 /// The switch builds the section from the CI pack's tables: the cohorts are the table's,
-/// fertility takes each province's country row, and a year of demography adds births and
-/// nothing else, every province conserved (#729). A world from inputs without the tables
-/// refuses the switch by name.
+/// mortality and progression take every country's rows (#1653), fertility takes each
+/// province's country row, and a year of demography conserves every province (its change is its
+/// births less its deaths). The year's births are within 2% of what the pack's fertility gives
+/// the 2000 women (#1653, Right stage). A world from inputs without the tables refuses the
+/// switch by name.
 #[test]
 fn population_switches_on_from_the_ci_pack() {
     let inputs = Arc::new(inputs());
@@ -89,34 +91,56 @@ fn population_switches_on_from_the_ci_pack() {
     switch(&mut w, "section.population", 1.0).unwrap();
     let (d, mut c) = w.pop.clone().expect("section.population is on");
     assert_eq!(c.counts(), &t.cohorts[..]);
+    let b = d.mortality.as_ref().expect("mortality is on");
+    assert_eq!((b.std_l, &b.country), (t.std_l, &t.mortality));
+    let e = d.education.as_ref().expect("education progression is on");
+    assert_eq!(e.rate, t.progression);
     let f = d.fertility.as_ref().unwrap();
-    for p in 0..inputs.n_provinces() {
-        let k = inputs.country_of(p);
+    let country: Vec<usize> = (0..inputs.n_provinces())
+        .map(|p| inputs.country_of(p))
+        .collect();
+    let mut expected = 0.0;
+    for (p, &k) in country.iter().enumerate() {
         assert_eq!((f.tfr[p], f.mu[p]), (t.tfr[k], t.mu[k]));
         assert_eq!(f.mu_rate[p], [0.0; N_EDU]);
+        for e in 0..N_EDU {
+            let rates = Fertility::asfr(f.tfr[p][e], f.mu[p][e], 0.0);
+            for (i, a) in FERT_BANDS.enumerate() {
+                expected += rates[i] * c.get(p, a, 1, e) as f64;
+            }
+        }
     }
-    assert!(d.mortality.is_none() && d.education.is_none());
     let before = c.province_totals();
-    let mut births = vec![0u64; before.len()];
+    let (mut births, mut deaths) = (vec![0u64; before.len()], vec![0u64; before.len()]);
     for tick in 0..12 {
-        let flows = d.step(&mut c, tick);
-        assert!(flows.deaths.is_empty());
-        for (b, n) in births.iter_mut().zip(&flows.births) {
-            *b += n;
+        let flows = d.step_in(&mut c, tick, &country, None);
+        for p in 0..before.len() {
+            births[p] += flows.births[p];
+            deaths[p] += flows.deaths[p];
         }
     }
     let after = c.province_totals();
     for p in 0..before.len() {
-        assert_eq!(after[p], before[p] + births[p], "province {p}");
+        assert_eq!(after[p] + deaths[p], before[p] + births[p], "province {p}");
     }
-    let year: u64 = births.iter().sum();
+    let (born, died): (u64, u64) = (births.iter().sum(), deaths.iter().sum());
     let total: u64 = before.iter().sum();
+    let per_1000 = |x: f64| 1e3 * x / total as f64;
     eprintln!(
-        "a year's births: {year} of {total} persons ({:.2} per 1000)",
-        1e3 * year as f64 / total as f64
+        "the first year: {born} births ({:.2} per 1000; the pack's fertility on the 2000 \
+         women gives {:.2}) and {died} deaths ({:.2} per 1000) of {total} persons",
+        per_1000(born as f64),
+        per_1000(expected),
+        per_1000(died as f64)
     );
-    // a crude birth rate between 5 and 60 per 1000 bounds every country since 1950 (WPP)
-    assert!((5e-3..6e-2).contains(&(year as f64 / total as f64)));
+    assert!(
+        (born as f64 / expected - 1.0).abs() < 0.02,
+        "{born} births against {expected:.0}"
+    );
+    // crude birth rates between 5 and 60 per 1000 and death rates between 1 and 40 bound every
+    // country since 1950 (WPP)
+    assert!((5e-3..6e-2).contains(&(born as f64 / total as f64)));
+    assert!((1e-3..4e-2).contains(&(died as f64 / total as f64)));
 
     let mut bare = (*inputs).clone();
     bare.population = None;

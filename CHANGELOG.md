@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed: `section.population` turns mortality and education progression on, per country (#1653)
+
+- Brass mortality is per country: `pop::Brass` holds the standard survivorship and one `CountryMortality` per country (slope, national level, level by education, e100 by sex), and bands 0-4 to 10-14 die at the national level whatever their education (ADR 0718), which `econ_mortality`'s `alpha` column now fills. `Cohorts::die_with`, `Demography::month_with` and the new `Demography::step_in` take each province's country; `Cohorts::die` and `Demography::step` keep every province in country 0 for the kernel outside a world. `CauseGroups::mortality` replaces `CauseGroups::brass`.
+- `Progression.rate` is one table per country (`pop::ProgressionRates`) and `shares(c)` and `entry(c)` read country c's. `pop::toy` takes the number of countries.
+- `section.population` builds mortality from `econ_mortality_standard` and `econ_mortality`, and progression from `econ_progression` with P164's elasticities at zero, the register's prior (marked shortcut, #209). In the CI pack's first year the switched-on crude birth rate is 17.36 per 1000 (17.84 before; the pack's fertility on the 2000 women gives 17.21) and the crude death rate 7.27 per 1000.
+- The population snapshot section stores mortality and progression as one row per country; a restore refuses rows not one per country of the world. The section exists only with population on, so no golden moves. `specs/SWITCHES.md` rules the switch dated under #1293.
+
 ### Fixed: `scripts/flagship_score.sh` runs under macOS awk
 
 - The two `printf` lines that ended in a bare `? :` (the pass and miss lines and the not-printed line) are parenthesised: the macOS awk (20200816) refused the program ("syntax error ... why == \"\" ? ..."), so a flagship run's scoring failed after all its steps had passed. Scores are unchanged.

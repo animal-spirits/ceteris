@@ -34,7 +34,7 @@ use crate::edit::EditError;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, Rule};
-use crate::pop::{Cohorts, Demography, Fertility, N_EDU};
+use crate::pop::{Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
 /// One bank per country from the pack's `econ_monetary` (RFC 0473, ADRs 0677 to 0682), `None`
@@ -82,12 +82,18 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
     Some(Policy::new(banks))
 }
 
+/// Elasticity of the education response f to spending per student and to household income
+/// (P164): zero, the register's prior (the fitted rates at f = 1), until Branch A calibrates
+/// the response (marked shortcut, #209).
+const PROGRESSION_ELASTICITY: f64 = 0.0;
+
 /// The population section from the pack's tables (`specs/pop/SPEC.md`, Run switch), `None`
-/// without them: each run province's `econ_cohorts` counts with every age residue zero, and
-/// fertility at its country's `econ_fertility` TFR and mean age by education with tempo drift
-/// zero (P165 is not built). Mortality and education progression stay off, a marked shortcut
-/// (#1653): their kernels hold one Brass level and one progression table for the whole run,
-/// where `econ_mortality` and `econ_progression` are per country.
+/// without them: each run province's `econ_cohorts` counts with every age residue zero;
+/// mortality at the `econ_mortality_standard` survivorship and each country's `econ_mortality`
+/// row (slope, national level below 15, level by education, e100); fertility at its country's
+/// `econ_fertility` TFR and mean age by education with tempo drift zero (P165 is not built);
+/// education progression at each country's `econ_progression` rows, with P164's elasticities
+/// at their prior, zero.
 pub fn population(inputs: &EconInputs) -> Option<(Demography, Cohorts)> {
     let t = inputs.population.as_ref()?;
     let cohorts = Cohorts::from_counts(t.cohorts.clone());
@@ -100,9 +106,17 @@ pub fn population(inputs: &EconInputs) -> Option<(Demography, Cohorts)> {
         mu_rate: vec![[0.0; N_EDU]; np],
     };
     let demography = Demography {
-        mortality: None,
+        mortality: Some(Brass {
+            std_l: t.std_l,
+            country: t.mortality.clone(),
+        }),
         fertility: Some(fertility),
-        education: None,
+        education: Some(Progression {
+            rate: t.progression.clone(),
+            eps_spend: PROGRESSION_ELASTICITY,
+            eps_income: PROGRESSION_ELASTICITY,
+            drivers: Drivers::default(),
+        }),
     };
     Some((demography, cohorts))
 }
@@ -717,9 +731,11 @@ mod tests {
     }
 
     /// Pack tables for the fixture: every cell of province p holds `100 + p` persons more than
-    /// its cell index, and country c's TFR and mean age are `2 + c` and `27 + c` at every level.
+    /// its cell index; country c's Brass level is `0.1 c` (national and every education), its
+    /// TFR and mean age are `2 + c` and `27 + c` at every level, and its progression rates
+    /// `0.1 (c + 1)`.
     fn with_population_tables() -> EconWorld {
-        use crate::pop::{CELLS, CountryMortality, N_AGE, N_SEX, PROGRESSION_ROWS, PackTables};
+        use crate::pop::{CELLS, CountryMortality, N_SEX, PROGRESSION_ROWS, PackTables};
         let mut inputs = small_world();
         let (np, nc) = (inputs.n_provinces(), inputs.n_countries());
         inputs.population = Some(Arc::new(PackTables {
@@ -727,18 +743,20 @@ mod tests {
                 .map(|k| (100 + k / CELLS + k % CELLS) as u64)
                 .collect(),
             outside: 0,
-            std_l: [[1.0; N_AGE]; N_SEX],
-            mortality: vec![
-                CountryMortality {
+            std_l: [core::array::from_fn(|a| 1.0 - 0.04 * a as f64); N_SEX],
+            mortality: (0..nc)
+                .map(|c| CountryMortality {
                     beta: 1.0,
-                    alpha: [0.0; N_EDU],
+                    national: 0.1 * c as f64,
+                    alpha: [0.1 * c as f64; N_EDU],
                     e100: [2.0; N_SEX],
-                };
-                nc
-            ],
+                })
+                .collect(),
             tfr: (0..nc).map(|c| [2.0 + c as f64; N_EDU]).collect(),
             mu: (0..nc).map(|c| [27.0 + c as f64; N_EDU]).collect(),
-            progression: vec![[[[0.1; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]; nc],
+            progression: (0..nc)
+                .map(|c| [[[0.1 * (c + 1) as f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX])
+                .collect(),
             headship: None,
         }));
         banked(inputs)
@@ -759,9 +777,9 @@ mod tests {
     }
 
     /// `section.population` builds what `with_population` builds from the tables: the pack
-    /// counts with zero residues, and each province's fertility at its country's row; mortality
-    /// and education stay off (#1653). Births then add persons, conserved per province, and a
-    /// second switch changes nothing.
+    /// counts with zero residues, mortality and progression at every country's rows (#1653),
+    /// and each province's fertility at its country's row. Births add persons and deaths remove
+    /// them, conserved per province (the run's own check), and a second switch changes nothing.
     #[test]
     fn population_switches_on_from_the_tables() {
         let mut w = with_population_tables();
@@ -772,7 +790,11 @@ mod tests {
         let (d, c) = w.pop.clone().unwrap();
         assert_eq!(c.counts(), &t.cohorts[..]);
         assert_eq!(c, Cohorts::from_counts(t.cohorts.clone()));
-        assert!(d.mortality.is_none() && d.education.is_none());
+        let b = d.mortality.as_ref().unwrap();
+        assert_eq!((b.std_l, &b.country), (t.std_l, &t.mortality));
+        let e = d.education.as_ref().unwrap();
+        assert_eq!(e.rate, t.progression);
+        assert_eq!((e.eps_spend, e.eps_income), (0.0, 0.0));
         let f = d.fertility.as_ref().unwrap();
         for p in 0..w.inputs().n_provinces() {
             let k = w.inputs().country_of(p);
@@ -786,7 +808,11 @@ mod tests {
         let mut sim = Sim::new(w, schedule(), SEED);
         sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
         let (_, after) = sim.world().pop.as_ref().unwrap();
-        assert!(after.total() > c.total(), "births add persons");
+        assert_ne!(
+            after.counts(),
+            c.counts(),
+            "births and deaths move the cohorts"
+        );
         let mut w = sim.world().clone();
         let again = w.pop.clone();
         switch(&mut w, "section.population", 1.0).unwrap();

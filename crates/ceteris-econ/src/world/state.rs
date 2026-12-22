@@ -586,6 +586,12 @@ impl State for EconWorld {
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
         if let Some((d, c)) = &pop {
             expect_len("cohort provinces", c.n_provinces(), np)?;
+            if let Some(b) = &d.mortality {
+                expect_len("mortality countries", b.n_countries(), nc)?;
+            }
+            if let Some(p) = &d.education {
+                expect_len("progression countries", p.rate.len(), nc)?;
+            }
             // empty until system 220 first adds a month, then one entry per country
             let drivers = d.education.as_ref().map(|p| p.drivers.named_columns());
             for (what, column) in drivers.into_iter().flatten() {

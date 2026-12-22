@@ -22,7 +22,7 @@
 //! until the gap is explained (within-band age mixing of the ageing rule is the first suspect);
 //! run it with `--ignored`.
 
-use ceteris_econ::pop::{Brass, Cohorts, Demography, Fertility, N_AGE, N_EDU};
+use ceteris_econ::pop::{Brass, Cohorts, CountryMortality, Demography, Fertility, N_AGE, N_EDU};
 
 const DAUGHTERS: f64 = 100.0 / 205.0;
 const MU: f64 = 28.0;
@@ -57,12 +57,15 @@ fn demography(tfr: f64) -> Demography {
         }
     }
     Demography {
-        mortality: Some(Brass {
+        mortality: Some(Brass::one(
             std_l,
-            e100: [e100(); 2],
-            alpha: [0.0; N_EDU],
-            beta: 1.0,
-        }),
+            CountryMortality {
+                beta: 1.0,
+                national: 0.0,
+                alpha: [0.0; N_EDU],
+                e100: [e100(); 2],
+            },
+        )),
         fertility: Some(Fertility::uniform(1, tfr, MU)),
         education: None,
     }

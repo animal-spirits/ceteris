@@ -246,46 +246,71 @@ fn apportion<const K: usize>(total: u64, weights: &[f64; K]) -> [u64; K] {
     out
 }
 
-/// Brass relational life table: `logit(1 - l_x) = alpha_e + beta * logit(1 - l_x^std)`
-/// (`specs/pop/SPEC.md`, Mortality). `std_l[s][a]` is survivorship to the start of band `a`
-/// (`std_l[s][0] = 1`, every entry positive); the open band dies at the rate `1 / e100[s]` a
-/// year (ADR 0723).
+/// Bands 0-4 .. 10-14, below 15, which die at the national Brass level, whatever their
+/// education (ADR 0718).
+pub const CHILD_BANDS: core::ops::Range<usize> = 0..3;
+
+/// Brass relational life tables per country: `logit(1 - l_x) = alpha + beta * logit(1 -
+/// l_x^std)` (`specs/pop/SPEC.md`, Mortality), alpha country c's level by education from age 15
+/// and its national level below (ADR 0718). `std_l[s][a]` is survivorship to the start of band
+/// `a` (`std_l[s][0] = 1`, every entry positive); the open band dies at the rate `1 / e100[s]` a
+/// year of the country (ADR 0723).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Brass {
     pub std_l: [[f64; N_AGE]; N_SEX],
-    /// Life expectancy at 100, years, by sex: closes the open band.
-    pub e100: [f64; N_SEX],
-    /// Level by education.
-    pub alpha: [f64; N_EDU],
-    pub beta: f64,
+    /// Per country, in the world's country order: slope, levels and e100.
+    pub country: Vec<CountryMortality>,
 }
 
 impl Brass {
-    fn transformed(&self, s: usize, e: usize, a: usize) -> f64 {
+    /// Every province in one country of mortality `m`: the kernel outside a world.
+    pub fn one(std_l: [[f64; N_AGE]; N_SEX], m: CountryMortality) -> Self {
+        Self {
+            std_l,
+            country: vec![m],
+        }
+    }
+
+    pub fn n_countries(&self) -> usize {
+        self.country.len()
+    }
+
+    /// Survivorship to the start of band `a` of sex `s` at Brass level `alpha` and slope `beta`.
+    fn transformed(&self, s: usize, alpha: f64, beta: f64, a: usize) -> f64 {
         let l = self.std_l[s][a];
         if a == 0 {
             return 1.0;
         }
-        let y = self.alpha[e] + self.beta * libm::log((1.0 - l) / l);
+        let y = alpha + beta * libm::log((1.0 - l) / l);
         1.0 / (1.0 + libm::exp(y))
     }
 
-    /// Probability of dying in one month for a person in band `a`: from band survival
-    /// `l_{a+1} / l_a` spread over 60 months, in the open band `1 - exp(-1 / (12 e100))`.
-    pub fn monthly_q(&self, a: usize, s: usize, e: usize) -> f64 {
+    /// Probability of dying in one month for a person of country `c` in band `a`: from band
+    /// survival `l_{a+1} / l_a` spread over 60 months, at the national level in
+    /// [`CHILD_BANDS`] and at education `e`'s from 15; in the open band `1 - exp(-1 / (12
+    /// e100))`.
+    pub fn monthly_q(&self, c: usize, a: usize, s: usize, e: usize) -> f64 {
+        let m = &self.country[c];
         if a == N_AGE - 1 {
-            return 1.0 - libm::exp(-1.0 / (12.0 * self.e100[s]));
+            return 1.0 - libm::exp(-1.0 / (12.0 * m.e100[s]));
         }
-        let ratio = self.transformed(s, e, a + 1) / self.transformed(s, e, a);
+        let alpha = if CHILD_BANDS.contains(&a) {
+            m.national
+        } else {
+            m.alpha[e]
+        };
+        let ratio =
+            self.transformed(s, alpha, m.beta, a + 1) / self.transformed(s, alpha, m.beta, a);
         1.0 - libm::pow(ratio.clamp(0.0, 1.0), 1.0 / 60.0)
     }
 
-    fn table(&self) -> [f64; CELLS] {
+    /// Country `c`'s monthly risk of every cell, in [`cell`] order.
+    fn table(&self, c: usize) -> [f64; CELLS] {
         let mut q = [0.0; CELLS];
         for a in 0..N_AGE {
             for s in 0..N_SEX {
                 for e in 0..N_EDU {
-                    q[cell(a, s, e)] = self.monthly_q(a, s, e);
+                    q[cell(a, s, e)] = self.monthly_q(c, a, s, e);
                 }
             }
         }
@@ -321,12 +346,13 @@ impl CauseGroups {
         })
     }
 
-    pub fn brass(&self, std_l: [[f64; N_AGE]; N_SEX], e100: [f64; N_SEX], beta: f64) -> Brass {
-        Brass {
-            std_l,
-            e100,
+    /// Country mortality `base` with its level by education the sum of these components; the
+    /// slope, the national level of [`CHILD_BANDS`] and e100 are `base`'s (cause groups are
+    /// research pack only and unfitted, ADR 0050).
+    pub fn mortality(&self, base: CountryMortality) -> CountryMortality {
+        CountryMortality {
             alpha: self.alpha(),
-            beta,
+            ..base
         }
     }
 }
@@ -403,18 +429,34 @@ impl Flows {
 }
 
 impl Cohorts {
-    /// One month of mortality: deaths per (province, band) apportioned over sex and education;
-    /// returns the deaths per province.
+    /// One month of mortality, every province in country 0 of `brass`: the kernel outside a
+    /// world. Deaths per (province, band) are apportioned over sex and education; returns the
+    /// deaths per province.
     pub fn die(&mut self, brass: &Brass) -> Vec<u64> {
-        self.die_with(brass, None)
+        let country = vec![0; self.n_provinces()];
+        self.die_with(brass, &country, None)
     }
 
-    /// As [`Cohorts::die`] plus an additive monthly death probability per (province, band),
-    /// `extra[p * N_AGE + a]`, on every sex and education cell (disease excess, B2).
-    pub fn die_with(&mut self, brass: &Brass, extra: Option<&[f64]>) -> Vec<u64> {
-        let q = brass.table();
+    /// One month of mortality, province p at the Brass table of its country `country[p]`
+    /// (`specs/pop/SPEC.md`, Mortality), plus an additive monthly death probability per
+    /// (province, band), `extra[p * N_AGE + a]`, on every sex and education cell (disease
+    /// excess, B2). Deaths per (province, band) are apportioned over sex and education; returns
+    /// the deaths per province.
+    pub fn die_with(
+        &mut self,
+        brass: &Brass,
+        country: &[usize],
+        extra: Option<&[f64]>,
+    ) -> Vec<u64> {
+        assert_eq!(
+            country.len(),
+            self.n_provinces(),
+            "one country per province"
+        );
+        let q: Vec<[f64; CELLS]> = (0..brass.n_countries()).map(|c| brass.table(c)).collect();
         let mut deaths = vec![0; self.n_provinces()];
         for (p, n) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().enumerate() {
+            let q = &q[country[p]];
             for a in 0..N_AGE {
                 let base = a * N_SEX * N_EDU;
                 let add = extra.map_or(0.0, |x| x[p * N_AGE + a]);
@@ -471,16 +513,21 @@ pub const PROGRESSION_ROWS: usize = PROGRESS_BANDS.end - ENTRY_BAND;
 /// Upper clamp of the response factor f.
 const RESPONSE_MAX: f64 = 2.0;
 
-/// Education progression (A3, ADRs 0730, 0731, P164). `rate` is `econ_progression`'s
-/// `rate_1..3` by sex and start band: for 10-14 the entry split `r_k`, for 15-19 .. 30-34 the
-/// yearly rates `m_{b,k}` of moving `k - 1 -> k`, both fitted so the ageing tick reproduces the
-/// reconstruction's 1995 to 2000 change. The response of country c
+/// One country's progression rows: by sex, start band 10-14 .. 30-34 and transition into
+/// education 1, 2, 3, as `econ_progression`'s `rate_1..3`.
+pub type ProgressionRates = [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
+
+/// Education progression (A3, ADRs 0730, 0731, P164). `rate[c]` is `econ_progression`'s
+/// `rate_1..3` of country c by sex and start band: for 10-14 the entry split `r_k`, for 15-19 ..
+/// 30-34 the yearly rates `m_{b,k}` of moving `k - 1 -> k`, both fitted so the ageing tick
+/// reproduces the reconstruction's 1995 to 2000 change. The response of country c
 /// `f_c = clamp((spend_c / spend_ref_c)^eps_spend * (income_c / income_ref_c)^eps_income, 0, 2)`
 /// scales each, capped at 1; the ratios are [`Drivers`]'s.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Progression {
-    /// By sex, start band 10-14 .. 30-34 and transition into education 1, 2, 3.
-    pub rate: [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX],
+    /// Per country, in the world's country order: by sex, start band 10-14 .. 30-34 and
+    /// transition into education 1, 2, 3.
+    pub rate: Vec<ProgressionRates>,
     pub eps_spend: f64,
     pub eps_income: f64,
     /// Per country, education spending per student and household income per person against
@@ -496,11 +543,10 @@ impl Progression {
         f.clamp(0.0, RESPONSE_MAX)
     }
 
-    /// `min(rate f, 1)` for every row, at country `c`'s f.
-    pub fn shares(&self, c: usize) -> [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX] {
+    /// `min(rate f, 1)` for every row of country `c`, at its f.
+    pub fn shares(&self, c: usize) -> ProgressionRates {
         let f = self.response(c);
-        self.rate
-            .map(|rows| rows.map(|r| r.map(|x| (x * f).min(1.0))))
+        self.rate[c].map(|rows| rows.map(|r| r.map(|x| (x * f).min(1.0))))
     }
 
     /// Entrants' shares by education into 15-19 (ADR 0731), by sex, in country `c`: `1 - r1`,
@@ -754,13 +800,15 @@ impl Cohorts {
     }
 }
 
-/// A country's Brass mortality from `econ_mortality` (ADRs 0718, 0723): the slope, the level by
-/// education and life expectancy at 100 by sex, which closes the open band.
+/// A country's Brass mortality from `econ_mortality` (ADRs 0718, 0723): the slope, the national
+/// level, the level by education and life expectancy at 100 by sex, which closes the open band.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CountryMortality {
     /// Brass slope beta, both sexes.
     pub beta: f64,
-    /// Brass level alpha by education.
+    /// National Brass level alpha, both sexes, which [`CHILD_BANDS`] die at (ADR 0718).
+    pub national: f64,
+    /// Brass level alpha by education, from age 15.
     pub alpha: [f64; N_EDU],
     /// Life expectancy at 100, years, male then female.
     pub e100: [f64; N_SEX],
@@ -788,7 +836,7 @@ pub struct PackTables {
     pub mu: Vec<[f64; N_EDU]>,
     /// `econ_progression`'s `rate_1..3` per country, the `rate` of [`Progression`]: by sex,
     /// start band 10-14 (the entry split) to 30-34 and transition into education 1, 2, 3.
-    pub progression: Vec<[[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]>,
+    pub progression: Vec<ProgressionRates>,
     /// `econ_headship`'s `h` per country, band and sex, households per person; `None` for a
     /// pack without the table (the CI pack until #1604).
     pub headship: Option<Vec<[[f64; N_SEX]; N_AGE]>>,
@@ -806,18 +854,27 @@ pub struct Demography {
 }
 
 impl Demography {
+    /// [`Demography::step_in`] with every province in country 0 and no added hazard: the
+    /// kernel outside a world.
     pub fn step(&self, cohorts: &mut Cohorts, tick: u32) -> Flows {
-        self.step_with(cohorts, tick, None)
+        let country = vec![0; cohorts.n_provinces()];
+        self.step_in(cohorts, tick, &country, None)
     }
 
-    /// As [`Demography::step`] with an additive monthly death probability per (province, band),
-    /// `extra[p * N_AGE + a]` (disease excess, B2): [`Demography::year`] on an ageing tick, then
-    /// [`Demography::month_with`].
-    pub fn step_with(&self, cohorts: &mut Cohorts, tick: u32, extra: Option<&[f64]>) -> Flows {
+    /// One tick, province p in country `country[p]`, with an additive monthly death
+    /// probability per (province, band), `extra[p * N_AGE + a]` (disease excess, B2):
+    /// [`Demography::year_in`] on an ageing tick, then [`Demography::month_with`].
+    pub fn step_in(
+        &self,
+        cohorts: &mut Cohorts,
+        tick: u32,
+        country: &[usize],
+        extra: Option<&[f64]>,
+    ) -> Flows {
         if Cohorts::is_ageing_tick(tick) {
-            self.year(cohorts);
+            self.year_in(cohorts, country);
         }
-        self.month_with(cohorts, extra)
+        self.month_with(cohorts, country, extra)
     }
 
     /// [`Demography::year_in`] with every province in country 0: the kernel outside a world.
@@ -841,13 +898,18 @@ impl Demography {
         }
     }
 
-    /// The monthly components of system 220: mortality with the additive death probability
-    /// `extra`, then fertility.
-    pub fn month_with(&self, cohorts: &mut Cohorts, extra: Option<&[f64]>) -> Flows {
+    /// The monthly components of system 220: mortality, province p at its country
+    /// `country[p]`'s Brass table, with the additive death probability `extra`, then fertility.
+    pub fn month_with(
+        &self,
+        cohorts: &mut Cohorts,
+        country: &[usize],
+        extra: Option<&[f64]>,
+    ) -> Flows {
         let deaths = self
             .mortality
             .as_ref()
-            .map_or_else(Vec::new, |b| cohorts.die_with(b, extra));
+            .map_or_else(Vec::new, |b| cohorts.die_with(b, country, extra));
         let births = self
             .fertility
             .as_ref()
@@ -857,7 +919,8 @@ impl Demography {
 }
 
 /// Snapshot encoding of the demography state: cohorts, then the mechanisms in field order,
-/// each behind a presence byte. Absent entirely when population is off.
+/// each behind a presence byte; mortality's and progression's rows are one per country, in
+/// country order. Absent entirely when population is off.
 impl Demography {
     pub fn encode(&self, cohorts: &Cohorts, e: &mut Encoder) {
         e.i64s(
@@ -877,9 +940,11 @@ impl Demography {
         e.u8(u8::from(self.mortality.is_some()));
         if let Some(b) = &self.mortality {
             e.f64s(&b.std_l.concat());
-            e.f64s(&b.e100);
-            e.f64s(&b.alpha);
-            e.f64(b.beta);
+            let rows = &b.country;
+            e.f64s(&rows.iter().map(|m| m.beta).collect::<Vec<_>>());
+            e.f64s(&rows.iter().map(|m| m.national).collect::<Vec<_>>());
+            e.f64s(&rows.iter().flat_map(|m| m.alpha).collect::<Vec<_>>());
+            e.f64s(&rows.iter().flat_map(|m| m.e100).collect::<Vec<_>>());
         }
         e.u8(u8::from(self.fertility.is_some()));
         if let Some(f) = &self.fertility {
@@ -889,7 +954,13 @@ impl Demography {
         }
         e.u8(u8::from(self.education.is_some()));
         if let Some(p) = &self.education {
-            e.f64s(p.rate.as_flattened().as_flattened());
+            e.f64s(
+                &p.rate
+                    .iter()
+                    .flat_map(|r| r.as_flattened().as_flattened())
+                    .copied()
+                    .collect::<Vec<_>>(),
+            );
             e.f64s(&[p.eps_spend, p.eps_income]);
             p.drivers.encode(e);
         }
@@ -918,14 +989,24 @@ impl Demography {
         let mut demography = Demography::default();
         if take_flag(d)? {
             let std_l = take(d, N_SEX * N_AGE)?;
-            let e100 = take(d, N_SEX)?;
-            let alpha = take(d, N_EDU)?;
-            let beta = d.f64()?;
+            let beta = d.f64s()?;
+            let nc = beta.len();
+            if nc == 0 {
+                return Err(DecodeError("mortality: no country rows".into()));
+            }
+            let national = take(d, nc)?;
+            let alpha = take(d, nc * N_EDU)?;
+            let e100 = take(d, nc * N_SEX)?;
             demography.mortality = Some(Brass {
                 std_l: std::array::from_fn(|s| std::array::from_fn(|a| std_l[s * N_AGE + a])),
-                e100: std::array::from_fn(|s| e100[s]),
-                alpha: std::array::from_fn(|e| alpha[e]),
-                beta,
+                country: (0..nc)
+                    .map(|c| CountryMortality {
+                        beta: beta[c],
+                        national: national[c],
+                        alpha: std::array::from_fn(|e| alpha[c * N_EDU + e]),
+                        e100: std::array::from_fn(|s| e100[c * N_SEX + s]),
+                    })
+                    .collect(),
             });
         }
         if take_flag(d)? {
@@ -944,15 +1025,27 @@ impl Demography {
             demography.fertility = Some(Fertility { tfr, mu, mu_rate });
         }
         if take_flag(d)? {
-            let rate = take(d, N_SEX * PROGRESSION_ROWS * (N_EDU - 1))?;
+            const ROW: usize = N_SEX * PROGRESSION_ROWS * (N_EDU - 1);
+            let rate = d.f64s()?;
+            if rate.is_empty() || !rate.len().is_multiple_of(ROW) {
+                return Err(DecodeError(format!(
+                    "progression: {} rates are not whole countries of {ROW}",
+                    rate.len()
+                )));
+            }
             let k = take(d, 2)?;
             let drivers = Drivers::decode(d)?;
-            let at =
-                |s: usize, b: usize, e: usize| rate[(s * PROGRESSION_ROWS + b) * (N_EDU - 1) + e];
+            let at = |c: usize, s: usize, b: usize, e: usize| {
+                rate[c * ROW + (s * PROGRESSION_ROWS + b) * (N_EDU - 1) + e]
+            };
             demography.education = Some(Progression {
-                rate: std::array::from_fn(|s| {
-                    std::array::from_fn(|b| std::array::from_fn(|e| at(s, b, e)))
-                }),
+                rate: (0..rate.len() / ROW)
+                    .map(|c| {
+                        std::array::from_fn(|s| {
+                            std::array::from_fn(|b| std::array::from_fn(|e| at(c, s, b, e)))
+                        })
+                    })
+                    .collect(),
                 eps_spend: k[0],
                 eps_income: k[1],
                 drivers,
@@ -991,9 +1084,10 @@ const TOY_RATES: [[f64; N_EDU - 1]; PROGRESSION_ROWS] = [
     [0.1, 0.05, 0.05],
 ];
 
-/// A populated toy demography with all three mechanisms on, for tests of the wiring and the
+/// A populated toy demography with all three mechanisms on, every one of `n_countries`
+/// countries at the same mortality and progression rows, for tests of the wiring and the
 /// tick-cost bench (`benches/pop.rs`); never a calibration input.
-pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
+pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
     let mut std_l = [[1.0; N_AGE]; N_SEX];
     for row in &mut std_l {
         for (a, v) in row.iter_mut().enumerate() {
@@ -1013,13 +1107,19 @@ pub fn toy(n_provinces: usize) -> (Demography, Cohorts) {
     let demography = Demography {
         mortality: Some(Brass {
             std_l,
-            e100: [2.0; N_SEX],
-            alpha: [0.0; N_EDU],
-            beta: 1.0,
+            country: vec![
+                CountryMortality {
+                    beta: 1.0,
+                    national: 0.0,
+                    alpha: [0.0; N_EDU],
+                    e100: [2.0; N_SEX],
+                };
+                n_countries
+            ],
         }),
         fertility: Some(Fertility::uniform(n_provinces, 2.1, 28.0)),
         education: Some(Progression {
-            rate: [TOY_RATES; N_SEX],
+            rate: vec![[TOY_RATES; N_SEX]; n_countries],
             eps_spend: 1.0,
             eps_income: 0.0,
             drivers: Drivers::default(),
@@ -1069,7 +1169,7 @@ mod tests {
 
     fn prog(f: f64) -> Progression {
         Progression {
-            rate: [TOY_RATES; N_SEX],
+            rate: vec![[TOY_RATES; N_SEX]; 2],
             eps_spend: 1.0,
             eps_income: 0.0,
             drivers: Drivers::at(f, 1.0),
@@ -1078,32 +1178,34 @@ mod tests {
 
     #[test]
     fn added_hazards_at_zero_equal_the_brass_level() {
-        let (d, _) = toy(1);
+        let (d, _) = toy(1, 1);
         let base = d.mortality.unwrap();
         let alpha = [0.3, 0.1, -0.1, -0.4];
-        let level = Brass {
-            alpha,
-            ..base.clone()
-        };
+        let level = Brass::one(
+            base.std_l,
+            CountryMortality {
+                alpha,
+                ..base.country[0]
+            },
+        );
         let mut g = CauseGroups::from_level([0.0; N_EDU]);
         g.communicable = alpha.map(|x| x * 0.5);
         g.non_communicable = alpha.map(|x| x * 0.25);
         g.injuries = alpha.map(|x| x * 0.25);
-        let split = g.brass(base.std_l, base.e100, base.beta);
+        let split = Brass::one(base.std_l, g.mortality(base.country[0]));
         for e in 0..N_EDU {
-            assert!((split.alpha[e] - level.alpha[e]).abs() < 1e-15);
+            assert!((split.country[0].alpha[e] - level.country[0].alpha[e]).abs() < 1e-15);
             for a in 0..N_AGE {
                 assert_eq!(
-                    split.monthly_q(a, 0, e).to_bits(),
-                    level.monthly_q(a, 0, e).to_bits()
+                    split.monthly_q(0, a, 0, e).to_bits(),
+                    level.monthly_q(0, a, 0, e).to_bits()
                 );
             }
         }
         g.hazards = [0.2; N_EDU];
         assert!(
-            g.brass(base.std_l, base.e100, base.beta)
-                .monthly_q(10, 0, 0)
-                > split.monthly_q(10, 0, 0)
+            Brass::one(base.std_l, g.mortality(base.country[0])).monthly_q(0, 10, 0, 0)
+                > split.monthly_q(0, 10, 0, 0)
         );
     }
 
@@ -1264,7 +1366,7 @@ mod tests {
     fn flat(rows: [[f64; N_EDU - 1]; PROGRESSION_ROWS]) -> Demography {
         Demography {
             education: Some(Progression {
-                rate: [rows; N_SEX],
+                rate: vec![[rows; N_SEX]],
                 ..prog(1.0)
             }),
             ..Default::default()
@@ -1516,13 +1618,13 @@ mod tests {
     /// #1290: `N_{t+1} = N_t + births - deaths + inflow - outflow` per cohort cell, each flow
     /// measured from the counts around its own kernel: ageing and education move persons one
     /// step up their chain, deaths only remove, births only enter band 0 at education 0, and
-    /// migration only changes province. Kernels run in [`Demography::step_with`]'s order, then
+    /// migration only changes province. Kernels run in [`Demography::step_in`]'s order, then
     /// the migration step, over three years of a two-country run with every mechanism on.
     #[test]
     fn every_flow_is_conserved_by_cohort_cell() {
         use crate::migration::{ChoiceSet, Migration};
         const P: usize = 3;
-        let (d, mut c) = toy(P);
+        let (d, mut c) = toy(P, 1);
         let cost = [0.0, 0.5, 2.0, 0.5, 0.0, 2.0, 2.0, 2.0, 0.0];
         let mut m = Migration::new(ChoiceSet::dense(&cost, P), 2, 0.95, 0.7, 0.05);
         let (wage, country) = ([1.0, 1.5, 3.0], [0, 0, 1]);
@@ -1698,13 +1800,17 @@ mod tests {
         l
     }
 
-    fn brass(alpha: f64) -> Brass {
-        Brass {
-            std_l: std_l(),
-            e100: [1.8, 2.2],
-            alpha: [alpha; N_EDU],
+    fn row(alpha: f64) -> CountryMortality {
+        CountryMortality {
             beta: 1.0,
+            national: alpha,
+            alpha: [alpha; N_EDU],
+            e100: [1.8, 2.2],
         }
+    }
+
+    fn brass(alpha: f64) -> Brass {
+        Brass::one(std_l(), row(alpha))
     }
 
     #[test]
@@ -1712,10 +1818,115 @@ mod tests {
         let b = brass(0.0);
         for a in 0..N_AGE - 1 {
             let want = 1.0 - libm::pow(b.std_l[0][a + 1] / b.std_l[0][a], 1.0 / 60.0);
-            assert!((b.monthly_q(a, 0, 0) - want).abs() < 1e-12, "band {a}");
+            assert!((b.monthly_q(0, a, 0, 0) - want).abs() < 1e-12, "band {a}");
         }
-        assert!(brass(0.5).monthly_q(10, 0, 0) > b.monthly_q(10, 0, 0));
-        assert!(brass(-0.5).monthly_q(10, 0, 0) < b.monthly_q(10, 0, 0));
+        assert!(brass(0.5).monthly_q(0, 10, 0, 0) > b.monthly_q(0, 10, 0, 0));
+        assert!(brass(-0.5).monthly_q(0, 10, 0, 0) < b.monthly_q(0, 10, 0, 0));
+    }
+
+    /// ADR 0718: bands below 15 die at the national level whatever their education, and from
+    /// 15 each level dies at its own alpha.
+    #[test]
+    fn bands_below_15_take_the_national_level() {
+        let b = Brass::one(
+            std_l(),
+            CountryMortality {
+                national: 0.4,
+                alpha: [0.6, 0.2, 0.0, -0.3],
+                ..row(0.0)
+            },
+        );
+        let national = brass(0.4);
+        for a in CHILD_BANDS {
+            for e in 0..N_EDU {
+                assert_eq!(
+                    b.monthly_q(0, a, 1, e).to_bits(),
+                    national.monthly_q(0, a, 1, 0).to_bits(),
+                    "band {a}, education {e}"
+                );
+            }
+        }
+        let adult = CHILD_BANDS.end;
+        for e in 0..N_EDU {
+            let own = brass(b.country[0].alpha[e]);
+            assert_eq!(
+                b.monthly_q(0, adult, 1, e).to_bits(),
+                own.monthly_q(0, adult, 1, e).to_bits()
+            );
+        }
+        assert!(b.monthly_q(0, adult, 1, 0) > b.monthly_q(0, adult, 1, 3));
+    }
+
+    /// #1653: each province dies at its own country's Brass table; a country's row does not
+    /// reach the provinces of another.
+    #[test]
+    fn each_province_dies_at_its_countrys_table() {
+        let b = Brass {
+            std_l: std_l(),
+            country: vec![row(-0.5), row(0.8)],
+        };
+        let mut c = filled(3, 2);
+        c.n.copy_within(..CELLS, CELLS);
+        let low = c.clone().die(&Brass::one(std_l(), row(-0.5)));
+        let high = c.clone().die(&Brass::one(std_l(), row(0.8)));
+        let mut mixed = c.clone();
+        let d = mixed.die_with(&b, &[0, 1], None);
+        assert_eq!(d, [low[0], high[1]]);
+        assert!(d[1] > d[0]);
+        let mut swapped = c;
+        assert_eq!(swapped.die_with(&b, &[1, 0], None), [high[0], low[1]]);
+    }
+
+    /// #1653: the snapshot keeps every country's mortality and progression rows, in order,
+    /// and refuses mortality columns of different lengths.
+    #[test]
+    fn per_country_rows_survive_a_snapshot() {
+        let (mut d, c) = toy(2, 3);
+        let b = d.mortality.as_mut().unwrap();
+        for (k, m) in b.country.iter_mut().enumerate() {
+            m.beta += 0.1 * k as f64;
+            m.national = -0.2 * k as f64;
+            m.alpha = [0.3, 0.1, -0.1, -0.4].map(|x| x + k as f64);
+            m.e100 = [1.5 + k as f64, 2.5];
+        }
+        d.education.as_mut().unwrap().rate[2] = [[[0.05; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
+        let mut e = Encoder::default();
+        d.encode(&c, &mut e);
+        let bytes = e.into_bytes();
+        let mut dec = Decoder::new(&bytes);
+        let (back, cohorts) = Demography::decode(&mut dec).unwrap();
+        assert!(dec.at_end());
+        assert_eq!((back, cohorts), (d.clone(), c.clone()));
+
+        d.mortality.as_mut().unwrap().country.clear();
+        let mut e = Encoder::default();
+        d.encode(&c, &mut e);
+        let bytes = e.into_bytes();
+        let err = Demography::decode(&mut Decoder::new(&bytes)).unwrap_err();
+        assert!(err.0.contains("no country rows"), "{}", err.0);
+    }
+
+    /// #1653: each province progresses at its own country's rates; a country of zero rates
+    /// leaves its provinces' attainment fixed.
+    #[test]
+    fn each_province_progresses_at_its_countrys_rates() {
+        let p = Progression {
+            rate: vec![
+                [TOY_RATES; N_SEX],
+                [[[0.0; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX],
+            ],
+            drivers: Drivers::default(),
+            ..prog(1.0)
+        };
+        let mut c = Cohorts::new(2);
+        for q in 0..2 {
+            c.set(q, 3, 0, 0, 1000);
+        }
+        c.progress(&p, &[0, 1]);
+        assert_eq!(c.get(0, 3, 0, 1), 300, "country 0's rate 0.3");
+        assert_eq!(c.get(1, 3, 0, 1), 0, "country 1's rate 0");
+        assert_eq!(p.entry(1), [[1.0, 0.0, 0.0, 0.0]; N_SEX]);
+        assert_ne!(p.entry(0), p.entry(1));
     }
 
     /// The open band dies at 1 / e100 a year whatever alpha (ADR 0723): over a year its monthly
@@ -1726,8 +1937,8 @@ mod tests {
         for alpha in [-0.5, 0.0, 0.5] {
             let b = brass(alpha);
             for s in 0..N_SEX {
-                let year = 1.0 - libm::pow(1.0 - b.monthly_q(open, s, 0), 12.0);
-                let want = 1.0 - libm::exp(-1.0 / b.e100[s]);
+                let year = 1.0 - libm::pow(1.0 - b.monthly_q(0, open, s, 0), 12.0);
+                let want = 1.0 - libm::exp(-1.0 / b.country[0].e100[s]);
                 assert!(
                     (year - want).abs() < 1e-12,
                     "sex {s}: {year} against {want}"

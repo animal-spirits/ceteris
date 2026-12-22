@@ -188,13 +188,20 @@ impl EconWorld {
     }
 
     /// Switches population on: `cohorts` in province order, evolving under `demography` at
-    /// system 220.
+    /// system 220, whose mortality and progression rows are one per country.
     pub fn with_population(mut self, demography: Demography, cohorts: Cohorts) -> EconWorld {
         assert_eq!(
             cohorts.n_provinces(),
             self.inputs.n_provinces(),
             "one cohort block per province"
         );
+        let nc = self.inputs.n_countries();
+        if let Some(b) = &demography.mortality {
+            assert_eq!(b.n_countries(), nc, "one mortality row per country");
+        }
+        if let Some(p) = &demography.education {
+            assert_eq!(p.rate.len(), nc, "one progression row per country");
+        }
         self.pop = Some((demography, cohorts));
         self
     }

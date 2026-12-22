@@ -54,7 +54,7 @@ fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     }
 
     let inputs = std::sync::Arc::new(crate::fixture::small_world());
-    let (d, c) = crate::pop::toy(inputs.n_provinces());
+    let (d, c) = crate::pop::toy(inputs.n_provinces(), inputs.n_countries());
     let mut kernel = c.clone();
     d.step(&mut kernel, 0);
     let w = crate::EconWorld::new(
