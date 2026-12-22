@@ -66,8 +66,9 @@ with a `DecodeError`, never moved step by step
 ## Pack tables (ADRs 0883 to 0891)
 
 Built owner-side (#949 tables 11 and 12) from `oecd-stats` (Global Revenue Statistics, Corporate
-Tax Statistics, Consumption Tax Trends, general government expenditure by function), Eurostat
-`gov_10a_exp`, `wb-fiscal-space`, `wdi` and `ilostat`; never from `unu-wider-grd` or `imf-data`.
+Tax Statistics, Consumption Tax Trends, general government expenditure by function, National
+Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`, `wdi` and
+`wb-shadow-2010`; never from `unu-wider-grd` or `imf-data`.
 The CI pack fixture carries the same tables for its countries and rest of world (shares of GDP by
 GDP-weighted `mean`; `interest_rate` by `mean_by:debt`, the debt-weighted mean, GDP-weighted where
 the combined debt is zero; `statutory_rate` by `mean_if:rate_published`, the GDP-weighted mean over
@@ -78,12 +79,13 @@ latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 
 | Table | Key | Content |
 |---|---|---|
-| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published`, `informality` (ILO modelled own-account and contributing family share of employment for 0, 1, 2, 3, 5; 0 for 4, 6, 7), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
+| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published`, `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
 | `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894)), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
 
 Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5111, 1200, 5123, 5121; royalties from
-the regional editions' non-tax tables), the latest year from 1995 to 1999 where 2000 is missing
+the regional editions' non-tax tables, else general government rent revenue D.45 from Eurostat
+`gov_10a_main` for EU and EFTA rows and OECD National Accounts Table 12 elsewhere, ADR 0903), the latest year from 1995 to 1999 where 2000 is missing
 (ADR 0892); else WDI's GFS group totals
 split by the donor (same World Bank region, closest log GDP per person, `econ::people::donor`);
 else the donor's ratios (ADR 0886). Spending: pensions (COFOG 10.2, 10.3), health (07),
