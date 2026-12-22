@@ -5360,6 +5360,7 @@ rows = "0898"
 topic = "[The build stops unless each band's 2000 monthly risk by sex, education mix on the cohorts, equals the national table's within 1e-9 relative and the e15 gaps hold within 1e-9 years; tests hold every country with its own WPP rows to WPP 2000: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx (#1669)](../rfcs/0547-national-mortality-standard.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0554 D1"
 
 [[entry]]
 rows = "0899"
@@ -5438,4 +5439,16 @@ status = "accepted"
 rows = "0911"
 topic = "[The tick-0 switch edit econ.fixed_prices holds every posted price, wage and pi^e and makes output demand-led: each enterprise's labour target produces its base-output share of D (1 - kappa2_cell (S - S*) / S*_eff) on a traded market with a stock term and of D where the price rule reads none (a local market, coverage 0, or an origin that stores), capped by labour supply and input caps; refused with trade.anchor, frictionless or section.re_storage; an instrument in the switch register; Z19 graded dx against (I - A)^-1 df, df all measured final demand, within SMALL 0.02 at 1% and LARGE 0.10 at 10% (#1650)](../rfcs/0553-toy-edit-targets.md)"
 sections = "8.2, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0912"
+topic = "[ADR 0898's 2000 CDR is the kernel's year as a run steps it: ticks 0 to 11, education and ageing on the ageing tick, then mortality and fertility each month, province by province at the country's tables, the year's deaths per 1000 of the year's mean persons (trapezoid of the month-boundary stocks), as WPP's is deaths over the 1 July population; limits unchanged (#1695)](../rfcs/0554-mortality-wpp-measure.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0913"
+topic = "[A country of 1 January 2000 that WPP splits (PARTS) is held to ADR 0898's criterion against its parts combined as the builder combines them: tables weighted by each part's WPP 2000 persons of that sex, CDR as the parts' deaths over their 1 July persons (#1695)](../rfcs/0554-mortality-wpp-measure.md)"
+sections = "6.2"
 status = "accepted"
