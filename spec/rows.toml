@@ -5257,9 +5257,10 @@ status = "accepted"
 
 [[entry]]
 rows = "0884"
-topic = "[tau is the statutory rate where one is published (VAT standard, corporate) and kappa the collection efficiency inverted at section load against the run's tick-0 base so each instrument's 2000 revenue is met exactly; other instruments take the country's VAT efficiency, else corporate, else its donor's, and an effective tau; tariffs and royalties kappa 1 and no informality; seigniorage 0; excises net of system 233's tick-0 wedges (Keen 2013) (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
+topic = "[tau is the statutory rate where one is published (VAT standard, corporate) and kappa the collection efficiency inverted at section load against the run's tick-0 base so each inverted instrument's 2000 revenue is met exactly (tariffs keep the run's receipts with the gap logged, seigniorage is 0, and excises exceed the table where the energy wedges do); other instruments take the country's VAT efficiency, else corporate, else its donor's, and an effective tau; tariffs and royalties kappa 1 and no informality; seigniorage 0; excises net of system 233's tick-0 wedges (Keen 2013) (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6"
 status = "accepted"
+status_by = "RFC 0546 D3"
 
 [[entry]]
 rows = "0885"
@@ -5272,6 +5273,7 @@ rows = "0886"
 topic = "[Revenue by instrument from OECD Global Revenue Statistics (nearest year 1998 to 2002), else WDI's CC BY GFS group totals split by P2's donor, else the donor's ratios; royalties from the regional editions' non-tax tables, else the donor's ratio to section B value added; statutory rates from OECD Corporate Tax Statistics and Consumption Tax Trends; UNU-WIDER GRD and IMF data not read (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6, 16"
 status = "accepted"
+status_by = "RFC 0546 D1"
 
 [[entry]]
 rows = "0887"
@@ -5284,12 +5286,14 @@ rows = "0888"
 topic = "[Primary spending is total revenue less the wb-fiscal-space primary balance, split by COFOG (Eurostat, OECD), else by WDI health, education and defence with the rest by a donor's COFOG proportions; each country's spending share is the category over total revenue (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6, 16"
 status = "accepted"
+status_by = "RFC 0546 D1"
 
 [[entry]]
 rows = "0889"
 topic = "[The 2000 debt is wb-fiscal-space general government gross debt at the end of 1999, zero and flagged where missing; each country holds its own interest rate, gross interest (WDI) over that debt, else net interest floored at zero, else the donor's, compounded to the tick (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6, 16"
 status = "accepted"
+status_by = "RFC 0546 D3"
 
 [[entry]]
 rows = "0890"
@@ -5301,4 +5305,23 @@ status = "accepted"
 rows = "0891"
 topic = "[The builder adds manifest entries for the OECD rate and COFOG tables, Eurostat COFOG and the WDI series; the CI pack fixture carries the three fiscal tables for its 31 countries and the rest of world, shares and rates by GDP-weighted mean, flags by any (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "16"
+status = "accepted"
+status_by = "RFC 0546 D2"
+
+[[entry]]
+rows = "0892"
+topic = "[The fiscal tables fill a gap only from ADR 0812's window: the origin year, else the latest of the five years before it, then the next fallback; COFOG groups take the country's own group share of its division from that window, else a donor's among countries reporting the group, never 2001 or later (#1666)](../rfcs/0546-fiscal-tables-gap-years-combined-rates-zero-denominators.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0893"
+topic = "[Where rows are combined (the CI fixture's rest of world, a country of several source economies), the interest rate is the debt-weighted mean, so combined interest over combined debt is kept (GDP-weighted where combined debt is zero), and the statutory rate the GDP-weighted mean over members that publish one; shares of GDP stay GDP-weighted (#1666)](../rfcs/0546-fiscal-tables-gap-years-combined-rates-zero-denominators.md)"
+sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "0894"
+topic = "[Zero denominators at the fiscal start: zero receipts give tau 0 and kappa_adm (royalties 1), a published zero rate with receipts takes the effective path, receipts with a zero formal base refuse the section naming the term; kappa_adm comes from the country's own VAT or corporate kappa, else a donor's own, never a donated one; a zero or missing end-1999 debt takes the donor's interest rate (#1666)](../rfcs/0546-fiscal-tables-gap-years-combined-rates-zero-denominators.md)"
+sections = "9.6"
 status = "accepted"

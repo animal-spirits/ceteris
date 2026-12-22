@@ -68,24 +68,32 @@ with a `DecodeError`, never moved step by step
 Built owner-side (#949 tables 11 and 12) from `oecd-stats` (Global Revenue Statistics, Corporate
 Tax Statistics, Consumption Tax Trends, general government expenditure by function), Eurostat
 `gov_10a_exp`, `wb-fiscal-space`, `wdi` and `ilostat`; never from `unu-wider-grd` or `imf-data`.
-The CI pack fixture carries the same tables for its countries and rest of world (shares and rates
-GDP-weighted `mean`, flags `any`). A missing column in a source fails the build. Amounts are
-shares of the country's GDP, rates annual.
+The CI pack fixture carries the same tables for its countries and rest of world (shares of GDP by
+GDP-weighted `mean`; `interest_rate` by `mean_by:debt`, the debt-weighted mean, GDP-weighted where
+the combined debt is zero; `statutory_rate` by `mean_if:rate_published`, the GDP-weighted mean over
+members with a published rate; flags `any`; ADRs 0891, 0893), and the same rules combine any pack
+country built from several source economies. A missing column in a source fails the build.
+Amounts are shares of the country's GDP, rates annual. Every series is read for 2000, else for the
+latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 
 | Table | Key | Content |
 |---|---|---|
 | `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published`, `informality` (ILO modelled own-account and contributing family share of employment for 0, 1, 2, 3, 5; 0 for 4, 6, 7), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
-| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
+| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894)), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
 
 Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5111, 1200, 5123, 5121; royalties from
-the regional editions' non-tax tables), nearest year 1998 to 2002; else WDI's GFS group totals
+the regional editions' non-tax tables), the latest year from 1995 to 1999 where 2000 is missing
+(ADR 0892); else WDI's GFS group totals
 split by the donor (same World Bank region, closest log GDP per person, `econ::people::donor`);
 else the donor's ratios (ADR 0886). Spending: pensions (COFOG 10.2, 10.3), health (07),
 education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
 less 04.3), energy subsidies (0: system 233's wedges), general services (01 less 01.7, 03, 08);
 from COFOG where published, else WDI health (GHED), education (UIS) and defence (SIPRI) with the
-rest in the donor's COFOG proportions (ADRs 0887, 0888).
+rest in the donor's COFOG proportions (ADRs 0887, 0888). A COFOG group (10.2, 10.3, 01.7, 04.3) is
+the country's share of the group in its division in the latest year from 1995 to 2000 that reports
+it, applied to the 2000 division, else the donor's share among countries reporting the group in
+that window; with none the build stops naming the group (ADR 0892).
 
 ## Equations
 
@@ -192,13 +200,21 @@ reported per state.
 tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
 pool for corporate tax, section B sales for royalties), with `R* = revenue x GDP / 12` per tick and
 compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
-`kappa = R* / (tau (1 - informality) B)`; the country's `kappa_adm` is VAT's kappa, else corporate
-tax's, else its donor's; every other instrument takes `kappa_adm` and
-`tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1, informality 0, the tariff
-revenue being the TARIFF receipts; seigniorage tau 0. Excise `R*` is net of the tick-0 energy
-wedges when `section.energy_policy` is on. A kappa above 1 is set to 1 with an effective tau, and a
-tau above 1 refuses the section naming country and instrument; both counted in the section log
-(ADR 0884). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
+`kappa = R* / (tau (1 - informality) B)`; the country's `kappa_adm` is its own VAT kappa so
+inverted with `R* > 0`, else its own corporate kappa on the same terms, else its donor's among
+countries with their own (P2's rule), never a donated value; every other instrument takes
+`kappa_adm` and `tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1,
+informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. Excise `R*` is net
+of the tick-0 energy wedges when `section.energy_policy` is on, floored at 0. A kappa above 1 is
+set to 1 with an effective tau, and a tau above 1 refuses the section naming country and
+instrument; both counted in the section log (ADR 0884). Zero denominators (ADR 0894): an inverted
+instrument with `R* = 0` (royalties with `R* = B = 0` included) takes tau 0 and kappa `kappa_adm`
+(royalties 1; 1 where no country can donate), logging a published rate left unused; with `R* > 0`
+a published rate of 0 takes the effective path; with `R* > 0` and `(1 - informality) B = 0` the
+section refuses, naming country, instrument and term; a `kappa_adm` needed elsewhere with no donor
+refuses it. Each inverted instrument then meets its 2000 revenue exactly; tariffs collect the
+run's receipts, which the table's `revenue` checks with the gap logged, seigniorage is 0 (ADR
+0870), and excises exceed the table where the tick-0 wedges do (the floor). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
 `spending` over total revenue (the eight instruments plus `other_revenue`), eight categories
 (ADRs 0887, 0888), and its interest rate per tick `(1 + r)^(1/12) - 1` (ADR 0889); both are per
 country. P22 starts at zero with zero capacity spending (ADR 0890).
@@ -353,6 +369,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
 | Government account | only fiscal flows (with `GOV_DEBT`) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST and ONE_OFF payments, and its TAX at E4 and 232 equals the kernel's revenue (ADR 0873) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
+| Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
 | Debt holders' account | only `GOV_DEBT` moves it; with fiscal on it holds the opening debt every tick of P5a (ADR 0873) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
