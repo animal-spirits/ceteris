@@ -1,0 +1,10 @@
+exact facts: {'quarterly_roots': array([0.7673+0.0992j, 0.7673-0.0992j]), 'A1_point': np.float64(0.6238), 'A2_point': np.float64(-0.1284), 'rw_point_var_factor': np.int64(4), 'rw_avg_var_factor': np.float64(2.75), 'rw_avg_ma1_autocorr': np.float64(0.2273), 'trend_E_sd': np.float64(1.0092), 'trend_G_sd': np.float64(0.29), 'trend_corr': np.float64(0.1078)}
+analytic annual: {'a1': 0.6238, 'a2': -0.1284, 'ar': -0.6228, 'bpi': 1.5854, 'by': 0.073, 'c': 1.128, 's_gap': 1.6645, 's_pi': 0.3935} Q sd [1.0092 0.29   0.236 ]
+oracle annual  : {'a1': 0.6888, 'a2': -0.1304, 'ar': -0.5026, 'bpi': 1.0902, 'by': 0.1543, 'c': 1.128, 's_gap': 1.4347, 's_pi': 0.8537} Q sd [1.0054 0.2932 0.2345] corr 0.107
+quarterly            rmse 1.229  bias -0.032  n 18000
+annual_analytic      rmse 1.257  bias -0.032  n 18000
+annual_oracle        rmse 1.236  bias -0.031  n 18000
+annual_oracle_avg    rmse 1.268  bias -0.028  n 18000
+annual_analytic_vs_q rmse 0.294  bias -0.000  n 18000
+annual_oracle_vs_q   rmse 0.178  bias +0.001  n 18000
+annual_oracle_avg_vs_q rmse 0.369  bias +0.004  n 18000

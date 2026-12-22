@@ -75,8 +75,16 @@ integers (Caverzasi and Godin 2015). Every asset is someone's liability: the who
 sums to zero (V0, 9.8).
 
 **Policy rule (9.2, 9.3; ADR 0176).** `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
-with coefficients P35 per central bank and `r*_t` the one-sided annual HLW Kalman filter state
-(published variances); P35's intercept is the 2000 initial value of `r*`. `y_t` is the log of
+with coefficients P35 per central bank and `r*_t` the one-sided HLW Kalman filter state
+(published variances), updated once a year by HLW's quarterly stage-3 model run verbatim over the
+year's four quarters, the intercept taking the fourth quarter's r* (ADR 0875); P35's intercept is
+the 2000 initial value of `r*`. The quarter's observations are the log of its mean monthly real
+value added over the base, the annualized log change of its mean price level, and its mean policy
+rate less the four-quarter moving average of that inflation (ADR 0876). All eleven parameters come
+from the run behind the pinned HLW workbook, one curated row per covered economy with a source per
+value, the United States' for every other bank (ADRs 0681, 0877); the filter starts from that
+run's covariance at the quarter before the origin with z0 = r*0 - c g0 (ADR 0878) and HLW's COVID
+terms off (ADR 0879). `y_t` is the log of
 the country's real value added over its potential, value added at every enterprise's
 natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and HLW's annual
 observation is log real value added against the first step (ADR 0686). Each bank's 2000 values
@@ -90,8 +98,8 @@ vintage for the United States, Canada and the euro area, the mean of the three f
 bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
 0685). The annual
-update stays off from a run until HLW's quarterly parameters are mapped to the annual form
-(ADR 0681, #1314). A peg's filter is held at its fallback rule (a float that pegs freezes its own);
+update stays off from a run until the implementing PR lands those parameters and passes the
+replication tests below (ADRs 0681, 0880, #1314). A peg's filter is held at its fallback rule (a float that pegs freezes its own);
 when the peg breaks the filter restarts there at the next annual update, with that year's
 observation as both lags, and learns from the year after (#1308). Asset purchases at the
 bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
@@ -316,6 +324,8 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Replay off holds the 2000 map | with S07 off no entry is applied and the goldens hold | bit | `tests/golden.rs`; `replay_off_applies_no_union_entry` (ADR 0670) |
 | Entry snapshots replay | a snapshot taken after an entry restores and replays the later hashes | exact | `union_entry_snapshot_replays` (ADR 0674) |
 | Table split | the loader reads 14 entries and 25 relabels from today's table and refuses an exit or split row | exact | `currency_table_splits_entries_from_relabels` (ADR 0671) |
+| HLW replication | fed the pinned workbook's input series with the pinned parameters and HLW's initial state and covariance, the filter's one-sided r*, g and output gap equal the workbook's at every quarter from each sample's start to 2019Q4, US, Canada and euro area | 0.01 percentage point, fixed in advance | `hlw_replicates_the_pinned_workbook` (ADR 0880, #1314) |
+| HLW band | started as a run starts at 1999Q4 and fed 2000Q1 to 2019Q4 at the annual cadence, each year-end r* within one sample-average S.E. of the workbook's one-sided r* | 1.140, 1.603 and 2.739 pp (HLW 2023 Table 1), fixed in advance | `hlw_annual_update_stays_within_the_bands` (ADRs 0176, 0880) |
 | Regime switches logged | with the hazards on, one event per regime change, at its tick, country and class; the log survives a snapshot and replays | exact | `regime_switches_are_logged_one_event_each` (ADR 0787) |
 | No hazards, no events | hazards at zero log nothing and restore refuses the snapshot without its log; hazards off, or every section off, write no log section and keep the goldens | bit | `no_hazards_log_no_events`, `tests/golden.rs` (ADR 0788) |
 
