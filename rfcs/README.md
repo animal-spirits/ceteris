@@ -531,6 +531,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0545 | [Fiscal pack tables: columns, sources and the values no table holds](0545-fiscal-pack-tables.md) | accepted | ADRs 0883 to 0891 |
 | 0546 | [Fiscal tables: gap years, combined rates and zero denominators](0546-fiscal-tables-gap-years-combined-rates-zero-denominators.md) | accepted | ADRs 0892 to 0894 |
 | 0547 | [Mortality on each country's own 2000 life table, education levels that keep its deaths](0547-national-mortality-standard.md) | accepted | ADRs 0895 to 0898 |
+| 0548 | [Each origin re-estimates HLW on the data released by its 1 January](0548-hlw-estimates-per-origin.md) | accepted | ADRs 0899 to 0901 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |

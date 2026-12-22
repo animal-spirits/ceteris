@@ -118,10 +118,12 @@ at pi*, so a steady path at pi* gives 2000Q1 inflation pi*), 1999's quarterly in
 the 2000Q1 lags and in the four-quarter averages of 2000Q1 to 2000Q3, the 1999Q3 and 1999Q4 real
 rates are r*0, and output there sits at the base with trend output at a zero gap (ADRs 0878,
 0882). All eleven parameters come
-from the run behind the pinned HLW workbook, one curated row per covered economy with a source per
-value, the United States' for every other bank (ADRs 0681, 0877); the filter starts from that
-run's covariance at the quarter before the origin with z0 = r*0 - c g0 (ADR 0878) and HLW's COVID
-terms off (ADR 0879). `y_t` is the log of
+from one owner-side run per origin Y of HLW's pinned 2023 programs on the pinned workbook's input
+series cut at Y-1 Q3, the last quarter released by 1 January Y, curated in `hlw_Y.toml` with one
+row per covered economy and a source per value, the United States' for every other bank (ADRs
+0681, 0877, 0899); the filter starts from that run's one-step prediction to Y-1 Q4, r*0 and g0
+as filtered at Y-1 Q3 with z0 = r*0 - c g0 and the predicted covariance `F P F' + Q` (ADRs 0878,
+0900), and HLW's COVID terms off (ADR 0879). `y_t` is the log of
 the country's real value added over its potential, value added at every enterprise's
 natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and HLW's annual
 observation is log real value added against the first step (ADR 0686). Each bank's 2000 values
@@ -130,9 +132,9 @@ derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band
 currency already decided as unpegged, taken in descending order of 1999 GDP, freely falling
 above 40% inflation (ADR 0677, #1316), from the extended new-LCU rate and CPI, a shared currency
 from its first covered member and its members' summed GDP, a currency wb-gem lacks floating (ADRs
-0683, 0684); r*0 and g0 from HLW's one-sided 1999Q4 estimates of one pinned
-vintage for the United States, Canada and the euro area, the mean of the three for every other
-bank (ADR 0678); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
+0683, 0684); r*0 and g0 from that origin run's estimates (1999Q3 carried to 1999Q4 for 2000)
+for the United States, Canada and the euro area, the mean of the three for every other
+bank (ADRs 0678, 0899, 0900); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
 0685). The annual
 update stays off from a run until the implementing PR lands those parameters and passes the
@@ -390,8 +392,9 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Replay off holds the 2000 map | with S07 off no entry is applied and the goldens hold | bit | `tests/golden.rs`; `replay_off_applies_no_union_entry` (ADR 0670) |
 | Entry snapshots replay | a snapshot taken after an entry restores and replays the later hashes | exact | `union_entry_snapshot_replays` (ADR 0674) |
 | Table split | the loader reads 14 entries and 25 relabels from today's table and refuses an exit or split row | exact | `currency_table_splits_entries_from_relabels` (ADR 0671) |
-| HLW replication | fed the pinned workbook's full input series, from the first quarter HLW's programs read (which gives each sample's first observation its lags), with the pinned parameters and HLW's initial state and covariance, the filter's one-sided r*, g and output gap equal the workbook's at every quarter from each sample's start to 2019Q4, US, Canada and euro area | 0.01 percentage point, fixed in advance | `hlw_replicates_the_pinned_workbook` (ADRs 0880, 0882, #1314) |
-| HLW band | started from a run's 1999Q4 state and covariance (ADR 0878) and fed the workbook's input series for 2000Q1 to 2019Q4 at the annual cadence, every pre-origin value (1999's output, real rates and inflation in the lags, and the 1999 inflation in the four-quarter averages of 2000Q1 to 2000Q3) from the same series, each year-end r* within one sample-average S.E. of the workbook's one-sided r* | 1.140, 1.603 and 2.739 pp (HLW 2023 Table 1), fixed in advance | `hlw_annual_update_stays_within_the_bands` (ADRs 0176, 0880, 0882) |
+| HLW replication | fed the pinned workbook's full input series, from the first quarter HLW's programs read (which gives each sample's first observation its lags), with the full-sample run's parameters and HLW's initial state and covariance, the filter's one-sided r*, g and output gap equal the workbook's at every quarter from each sample's start to 2019Q4, US, Canada and euro area | 0.01 percentage point, fixed in advance | `hlw_replicates_the_pinned_workbook` (ADRs 0880, 0882, #1314) |
+| HLW origin replication | fed each origin's cut input series with its `hlw_Y.toml` parameters and HLW's initial state and covariance, the filter's one-sided r*, g and output gap equal that origin run's at every quarter from each sample's start to Y-1 Q3, US, Canada and euro area; each origin's r*0 is reported beside the real-time workbook's estimate of the same quarter where one exists, report-only; a cut sample the programs cannot estimate stops that origin's build, with no fallback to the full sample | 0.01 percentage point, fixed in advance | `hlw_replicates_each_origin_run` (ADR 0901, #1659) |
+| HLW band | started from a run's 1999Q4 state and covariance (ADRs 0878, 0900) with the 2000 origin's parameters (ADR 0901) and fed the workbook's input series for 2000Q1 to 2019Q4 at the annual cadence, every pre-origin value (1999's output, real rates and inflation in the lags, and the 1999 inflation in the four-quarter averages of 2000Q1 to 2000Q3) from the same series, each year-end r* within one sample-average S.E. of the workbook's one-sided r* | 1.140, 1.603 and 2.739 pp (HLW 2023 Table 1), fixed in advance | `hlw_annual_update_stays_within_the_bands` (ADRs 0176, 0880, 0882) |
 | HLW cadence | the rule's intercept r* changes only at the annual update, at no other tick; with the filter frozen the state and journal hashes equal the goldens | bit-exact | `hlw_intercept_moves_only_at_the_annual_update`, `frozen_filter_leaves_hashes_unchanged`, `tests/golden.rs` (ADRs 0176, 0880) |
 | Regime switches logged | with the hazards on, one event per regime change, at its tick, country and class; the log survives a snapshot and replays | exact | `regime_switches_are_logged_one_event_each` (ADR 0787) |
 | No hazards, no events | hazards at zero log nothing and restore refuses the snapshot without its log; hazards off, or every section off, write no log section and keep the goldens | bit | `no_hazards_log_no_events`, `tests/golden.rs` (ADR 0788) |
