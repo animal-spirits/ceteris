@@ -33,7 +33,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Expected inflation pi^e_a, last index I_a | currency area | `f64` | per month, index | 0 and the area's base index at t0 (ADR 0484) |
 | Policy rate, neutral-rate filter state | central bank | `f64`, small struct | per year | Policy-rate series; initial r* from published HLW estimates (ADRs 0176, 0182) |
 | Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
-| Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Government revenue statistics (9.6) |
+| Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Collection efficiency inverted at section load from `econ_revenue` against the run's tick-0 bases (ADR 0884) |
 | Public capital K_g | (country, core / other) | `f64` | constant 2000 US dollars | IMF Investment and Capital Stock Dataset (ADR 0042) |
 | Bank archetype book | (country or region, archetype) | `i128` accounts, `f64` ratios | minor units | Financial accounts, BIS banking statistics (9.11) |
 | Latent demand eta | (investor class, asset) | `f64` | logit units | Backed out so 2000 holdings reproduce exactly (9.9); data-determined |
@@ -62,6 +62,30 @@ numeraire units per balance (`crates/ceteris-econ/src/fx.rs`, #1174). A checkpoi
 balance lies beyond that, or whose financier account lies beyond the ledger, is refused at decode
 with a `DecodeError`, never moved step by step
 (`restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps`).
+
+## Pack tables (ADRs 0883 to 0891)
+
+Built owner-side (#949 tables 11 and 12) from `oecd-stats` (Global Revenue Statistics, Corporate
+Tax Statistics, Consumption Tax Trends, general government expenditure by function), Eurostat
+`gov_10a_exp`, `wb-fiscal-space`, `wdi` and `ilostat`; never from `unu-wider-grd` or `imf-data`.
+The CI pack fixture carries the same tables for its countries and rest of world (shares and rates
+GDP-weighted `mean`, flags `any`). A missing column in a source fails the build. Amounts are
+shares of the country's GDP, rates annual.
+
+| Table | Key | Content |
+|---|---|---|
+| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published`, `informality` (ILO modelled own-account and contributing family share of employment for 0, 1, 2, 3, 5; 0 for 4, 6, 7), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
+| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
+| `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
+
+Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5111, 1200, 5123, 5121; royalties from
+the regional editions' non-tax tables), nearest year 1998 to 2002; else WDI's GFS group totals
+split by the donor (same World Bank region, closest log GDP per person, `econ::people::donor`);
+else the donor's ratios (ADR 0886). Spending: pensions (COFOG 10.2, 10.3), health (07),
+education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
+less 04.3), energy subsidies (0: system 233's wedges), general services (01 less 01.7, 03, 08);
+from COFOG where published, else WDI health (GHED), education (UIS) and defence (SIPRI) with the
+rest in the donor's COFOG proportions (ADRs 0887, 0888).
 
 ## Equations
 
@@ -163,6 +187,21 @@ tallied fiscal postings; the spending share reads the revenue of E4 and 232 (ADR
 on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.
+
+**Fiscal start (ADRs 0883 to 0891).** `section.fiscal` reads the three tables below and the run's
+tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
+pool for corporate tax, section B sales for royalties), with `R* = revenue x GDP / 12` per tick and
+compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
+`kappa = R* / (tau (1 - informality) B)`; the country's `kappa_adm` is VAT's kappa, else corporate
+tax's, else its donor's; every other instrument takes `kappa_adm` and
+`tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1, informality 0, the tariff
+revenue being the TARIFF receipts; seigniorage tau 0. Excise `R*` is net of the tick-0 energy
+wedges when `section.energy_policy` is on. A kappa above 1 is set to 1 with an effective tau, and a
+tau above 1 refuses the section naming country and instrument; both counted in the section log
+(ADR 0884). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
+`spending` over total revenue (the eight instruments plus `other_revenue`), eight categories
+(ADRs 0887, 0888), and its interest rate per tick `(1 + r)^(1/12) - 1` (ADR 0889); both are per
+country. P22 starts at zero with zero capacity spending (ADR 0890).
 
 **Asset-price clearing (9.9).** `w_{i,a} = exp(delta_{i,a}) / (1 + sum_b exp(delta_{i,b}))`,
 `delta_{i,a} = gamma_i E_i[r_a] + beta_i' x_a + eta_{i,a}`; prices solve
@@ -355,6 +394,8 @@ none changes after seeing results without an RFC (development laws).
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
 | P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
 | P173, P174 | Public capital elasticity (centred 0.08); efficiency | ADR 0042 | literature, data |
+| P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
+| P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |
 | delta, eta_e | Firm death rate; entry response (ADR 0202) | BDS, DynEmp; 2008-10 start-up response | data, calibrated |
 | Services kernel, 2 | Services elasticity, border friction (ADR 0168) | PPML on BaTiS | estimated |
