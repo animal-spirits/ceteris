@@ -107,9 +107,10 @@ biased downward by repeated floors.
 `l_x^std` is country c's `econ_mortality_standard`, its own WPP 2024 2000 table by sex to 15 and its reference table above (ADRs 0895, 0896). alpha responds to real income (Preston curve, ADR 0033
 option 2), health spending and, in Branch B, cause-group components that sum:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
-until P7 and P8. Deaths are `D_c = min(N_c, round(N_c * q_a + k_c))` per cell, and the cell's
-death carry becomes `k_c + N_c * q_a - D_c`, at most one half and zero once `N_c` is empty, so
-every cell's cumulative deaths stay within one half of their expectation (ADR 0914); every death
+until P7 and P8. Deaths are `D_c = min(N_c, max(0, round(N_c * q_a + k_c)))` per cell, `round` half
+away from zero, and the cell's death carry becomes `clamp(k_c + N_c * q_a - D_c, -0.5, 0.5)`, so
+every cell's cumulative deaths stay within one half of their expectation over any months where
+neither the cap nor the zero floor binds (ADR 0914); every death
 removes one from `N_c` and adds nothing elsewhere, so conservation is `births - deaths + net
 migration`.
 
@@ -125,9 +126,9 @@ same at every education, and not responding to alpha: a marked shortcut (ADR 072
 
 (spec 6.2). Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
-sex s are `round(B_p * r_s + k_{p,s})`, `B_p = sum_a ASFR_a(mu) N_{p,a,female,e}` and `r_s` the
+sex s are `max(0, round(B_p * r_s + k_{p,s}))`, `B_p = sum_a ASFR_a(mu) N_{p,a,female,e}` and `r_s` the
 sex's share of the biological ratio 1.05 male per female (data constant, not free), the birth
-carry `k_{p,s}` keeping the difference (ADR 0915); newborns enter band 0, education none. The test fixes
+carry `k_{p,s}` keeping the difference, clamped to [-0.5, 0.5] (ADR 0915); newborns enter band 0, education none. The test fixes
 a postponement and checks period TFR falls while cohort completed fertility does not
 (Bongaarts and Feeney 1998).
 
@@ -272,6 +273,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 |---|---|---|---|
 | Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell for every flow (births, deaths, ageing, education, migration) by test `every_flow_is_conserved_by_cohort_cell`; `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
 | No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests; test `every_flow_is_conserved_by_cohort_cell` checks each flow takes at most what its cell held |
+| Carried rounding | each cell's cumulative deaths, and each (province, sex)'s cumulative births, within one half of their cumulative expectation over every stretch of months where neither the cell's count (deaths) nor the zero floor binds; every carry in [-0.5, 0.5] (ADRs 0914, 0915) | 0.5 persons | planned with the kernel change for #1696: `a_cell_expecting_under_half_a_death_a_month_records_its_expectation`, `a_small_province_has_its_expected_births_of_each_sex`, `a_refilled_cell_keeps_the_half_person_bound` |
 | Ageing once a year | each person changes band at most once per year | exact | `ageing_shifts_bands_once_per_year` |
 | Progression reproduces the reconstruction | the kernel step run five years without deaths on each 1995 band stock gives the 2000 attainment the ratios imply; the stationary 15-19 stock under the entry split has the 2000 15-19 attainment (ADRs 0730, 0731), except targets out of reach, which are counted | 1e-9 | builder tests `fitted_rates_reproduce_the_five_year_change`, `the_entry_split_reproduces_15_19`; the kernel's integer step is within 3 persons a cell of the builder's real-valued step on cells of a million, `the_integer_step_follows_the_real_valued_step` |
 | Mortality reproduces WPP 2000 | on the 2000 cohorts, each band's monthly risk by sex, education mix, equals the national table's, and the e15 gaps are 1, 3, 5 years (ADR 0898); against WPP: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx, every country with its own rows; the CDR is the kernel's 2000 year as a run steps it (ageing, births, deaths over the year's mean persons) and a country WPP splits is held to its parts combined as the builder combines them (ADRs 0912, 0913) | 1e-9 relative, 1e-9 years; the WPP tolerances as stated | builder check `mortality::check` (the build stops naming the country); `a_country_on_its_own_table_reproduces_its_band_risks_and_gaps`, `the_kernel_reproduces_the_built_national_risks`, `rest_of_world_mortality_keeps_its_members_deaths`; `the_kernel_year_counts_the_newborns_deaths`, `a_split_country_is_held_to_its_parts_combined`; against WPP `every_country_with_its_own_wpp_rows_meets_the_criterion` on each pack built with the builder (owner-side until the CI pack is cut again, #1673) |

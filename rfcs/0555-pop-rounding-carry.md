@@ -27,8 +27,8 @@ Options:
 - A. As now: per (province, band), `round(sum of exact)` split over sex and education by largest
   remainder, nothing carried. Biased in small cells (study, findings 1 to 3).
 - B. Per cell, with a carry: each (province, band, sex, education) cell dies
-  `round(N q + carry)` held to its count N, and keeps `carry + N q - deaths` as its carry,
-  clamped to at most one half and set to zero once the cell is empty.
+  `min(N, max(0, round(N q + carry)))`, `round` half away from zero, and keeps
+  `carry + N q - deaths` as its carry, clamped to [-0.5, 0.5].
 - C. Stochastic rounding from a seeded stream per cell: unbiased in expectation, adds variance,
   a random stream and draw-order sensitivity (finding 5).
 
@@ -44,7 +44,7 @@ Row: ADR 0914
 Options:
 
 - A. As now: per province `round(exact)`, split 105 to 100 by largest remainder, nothing carried.
-- B. Per (province, sex), with a carry: births of sex s are `round(B s_s + carry_s)`, B the
+- B. Per (province, sex), with a carry: births of sex s are `max(0, round(B s_s + carry_s))`, B the
   province's exact births and s_s the sex's share of 105 to 100, the carry keeping the
   difference; newborns enter band 0, education 0, as now.
 - C. Stochastic rounding, as D1 C.
@@ -84,8 +84,9 @@ Row: ADR 0916
   its cumulative deaths stay within one half of the exact expectation every month.
 - A province expecting 0.4 births a month has 4 or 5 births in a year, about as many of each sex
   as 105 to 100 gives, within one per sex.
-- A cell that empties stops carrying: no death is taken from persons who arrive later because of
-  an earlier carry.
+- Where the cap or the zero floor binds the carry stays within [-0.5, 0.5], and a cell refilled
+  after it empties keeps its cumulative deaths within one half of their expectation over the
+  months where neither binds.
 - The carries round-trip through the snapshot and are equal across thread counts; state and
   journal hashes bit-identical across runs and thread counts.
 - Goldens: the population goldens move, reported with the values that change; the bless is

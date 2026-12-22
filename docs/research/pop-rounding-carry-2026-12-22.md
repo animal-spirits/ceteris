@@ -50,15 +50,20 @@ year, and which rounding removes the bias deterministically?
    per cell. A fixed-point integer carry would be smaller but quantises the carry, which brings
    back a bias of up to one quantum per month; the kernel computes the exact expectation in
    `f64`, so the carry is kept in `f64`.
-7. **Where a cap binds the carry stops.** A cell that loses all its persons cannot take the
-   deaths its carry asks for later; carrying them would kill persons not yet there. The carry
-   is clamped to at most one half, and to zero when the cell is empty after the month.
+7. **Where a cap or the zero floor binds the carry is clamped.** A cell that loses all its
+   persons cannot take the deaths its carry asks for; carrying more than one half would kill
+   persons not yet there. Resetting the carry to zero when a cell empties breaks the bound for a
+   cell that refills (one person at q = 0.375, refilled after each death: three deaths against
+   2.25 in six months), so the carry is clamped to [-0.5, 0.5] every month instead, and each
+   count is floored at zero (`round` half away from zero can otherwise turn a carry of exactly
+   -0.5 into -1). The half-person bound then holds over every stretch of months where neither
+   the cap nor the floor binds.
 
 ## Recommendation
 
 Carry each cell's remainder: deaths per (province, band, sex, education) cell as
-`round(exact + carry)` held to the cell's count, births per (province, sex) as
-`round(exact_s + carry_s)` with `exact_s` the province's births times the sex's share, each
-carry the difference in `f64`, zero at the start of a run, in the snapshot. Other integer flows
+`round(exact + carry)` held to the cell's count and floored at zero, births per (province, sex)
+as `max(0, round(exact_s + carry_s))` with `exact_s` the province's births times the sex's share, each
+carry the difference clamped to [-0.5, 0.5] in `f64`, zero at the start of a run, in the snapshot. Other integer flows
 (education progression yearly, migration and settlement moves) round by largest remainder too;
 their bias is measured before they change.
