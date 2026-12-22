@@ -5436,6 +5436,6 @@ status = "accepted"
 
 [[entry]]
 rows = "0911"
-topic = "[The tick-0 switch edit econ.fixed_prices holds every posted price, wage and pi^e and makes output demand-led: each enterprise's labour target produces its base-output share of D (1 - kappa2_cell (S - S*) / S*_eff) on a traded market and of D on a local one, which keeps no stock, capped by labour supply and input caps; refused with trade.anchor, frictionless or section.re_storage; an instrument in the switch register; Z19 graded dx against (I - A)^-1 df, df all measured final demand, within SMALL 0.02 at 1% and LARGE 0.10 at 10% (#1650)](../rfcs/0553-toy-edit-targets.md)"
+topic = "[The tick-0 switch edit econ.fixed_prices holds every posted price, wage and pi^e and makes output demand-led: each enterprise's labour target produces its base-output share of D (1 - kappa2_cell (S - S*) / S*_eff) on a traded market with a stock term and of D where the price rule reads none (a local market, coverage 0, or an origin that stores), capped by labour supply and input caps; refused with trade.anchor, frictionless or section.re_storage; an instrument in the switch register; Z19 graded dx against (I - A)^-1 df, df all measured final demand, within SMALL 0.02 at 1% and LARGE 0.10 at 10% (#1650)](../rfcs/0553-toy-edit-targets.md)"
 sections = "8.2, 14.2"
 status = "accepted"

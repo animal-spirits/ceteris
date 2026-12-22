@@ -171,9 +171,10 @@ Options:
   and every province and wage-grid wage keeps its value, and pi^e stays 0 and is not updated.
   Output is demand-led: each enterprise's labour target is the labour its production needs, at
   its current capital and input coefficients, for its share of `Q*` on its origin market: on a
-  traded market `Q* = max(0, D (1 - kappa2_cell (S - S*) / S*_eff))`, D last tick's demand and
-  S* = coverage D; on a local market, which keeps no stock (unsold output perishes), `Q* = D`
-  with no stock term, whatever its kappa2_cell; shared over the market's enterprises by base output `A VA0 / a_VA`, capped at
+  traded market whose price rule has a stock term `Q* = max(0, D (1 - kappa2_cell (S - S*) /
+  S*_eff))`, D last tick's demand and S* = coverage D; `Q* = D` with no stock term wherever the
+  price rule reads none, whatever its kappa2_cell: a local market, which keeps no stock (unsold
+  output perishes), and a traded good with coverage 0 or whose origin stores (ADR 0091); shared over the market's enterprises by base output `A VA0 / a_VA`, capped at
   the province's labour supply and by the input caps of ADR 0266 and 0578, employment moving at
   eta (P41) as always. Markets still clear, ration and record as now. No new parameter. Refused
   with `trade.anchor` on, `frictionless` on or `section.re_storage` on (each moves prices or

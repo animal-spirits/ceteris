@@ -1734,8 +1734,9 @@ default, an instrument in `specs/SWITCHES.md`) is the fixprice nesting. No marke
 wage moves, pi^e held at 0; E1 sets each enterprise's labour target to the labour its production
 needs, at its current capital and input coefficients, for its base-output share (`A VA0 / a_VA`)
 of `Q*` on its origin market: `Q* = max(0, D (1 - kappa2_cell (S - S*) / S*_eff))` on a traded
-market, D last tick's demand and S* = coverage D, and `Q* = D` on a local market, which keeps no
-stock, capped at the province's labour supply
+market whose price rule has a stock term, D last tick's demand and S* = coverage D, and `Q* = D`
+wherever the price rule reads none (a local market, which keeps no stock, and a traded good with
+coverage 0 or whose origin stores, ADR 0091), capped at the province's labour supply
 and by the input caps (ADRs 0266, 0578), employment moving at eta. Refused with `trade.anchor`,
 `frictionless` or `section.re_storage` on, either order. With `econ.technology` 1 and a
 `final_demand` edit (ADR 0910), the settled gross output moves by `(I - A)^-1 df`, df all
