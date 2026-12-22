@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: `scripts/flagship_score.sh` runs under macOS awk
+
+- The two `printf` lines that ended in a bare `? :` (the pass and miss lines and the not-printed line) are parenthesised: the macOS awk (20200816) refused the program ("syntax error ... why == \"\" ? ..."), so a flagship run's scoring failed after all its steps had passed. Scores are unchanged.
+
 ### Added: `section.population` builds the population section from the pack (#729)
 
 - The tick-0 switch edit `section.population` turns systems 223 and 220 on with each run province's `econ_cohorts` counts (age residues zero) and fertility at its country's `econ_fertility` TFR and mean age by education, tempo drift zero; a pack without `econ_cohorts` refuses it by name. Mortality and education progression stay off, a marked shortcut (#1653): their kernels hold one Brass level and one progression table for the whole run, where the pack's tables are per country. Labour supply still comes from the pack inputs (#1293). Off, every golden is unchanged: the tables are not in the inputs digest.

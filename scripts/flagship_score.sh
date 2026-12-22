@@ -62,12 +62,12 @@ function after(s, label,   t, i) {
 }
 function row(id, name, bnd, value, ok) {
   if (bad[id]) ok = 0
-  printf "| %s | %s | %s | %s | %s |\n", id, name, bnd, value, ok ? "pass" : "miss"
+  printf "| %s | %s | %s | %s | %s |\n", id, name, bnd, value, (ok ? "pass" : "miss")
   if (!ok) miss++
   scored++
 }
 function void(id, name, bnd, why) {
-  printf "| %s | %s | %s | %s | void |\n", id, name, bnd, why == "" ? "not printed" : why; voids++
+  printf "| %s | %s | %s | %s | void |\n", id, name, bnd, (why == "" ? "not printed" : why); voids++
   scored++
 }
 # libtest on one thread prints the first output of a test after "test NAME ... " on its line
