@@ -1007,3 +1007,119 @@ fn a_split_country_is_held_to_its_parts_combined() {
         );
     }
 }
+
+/// The countries [`deaths_by_age`] prints by band: `CETERIS_DEATHS_BY_AGE` (comma-separated
+/// codes), else the 20 outside under every split variant of run 3 and four for reference.
+fn deaths_by_age_codes() -> Vec<String> {
+    match std::env::var("CETERIS_DEATHS_BY_AGE") {
+        Ok(v) => v.split(',').map(|c| c.trim().to_owned()).collect(),
+        Err(_) => "AFG AGO BDI BFA CAF COD GIN GNB LBR MLI MOZ MWI NER NGA RWA SLE SOM TCD UGA \
+                   VAT DEU JPN USA IND"
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
+/// Deaths by age and sex against WPP's, owner-side and on request (#1695). For every country
+/// held, one line: WPP's CDR, then 1000 times deaths over persons of four products, WPP's band
+/// rate m or the model's (the annual hazard `-12 ln(1 - q)` of each cell's monthly risk,
+/// weighted by the band's education mix) on WPP's 1 July persons or the pack's cohorts. For
+/// the countries of [`deaths_by_age_codes`], one line per sex and band with both persons, both
+/// rates and both products. WPP's m on WPP's persons against WPP's CDR checks the data; the
+/// model's rate on WPP's persons against WPP's m there places a gap by band.
+#[test]
+#[ignore = "a diagnostic: prints deaths by age and sex against WPP's, asserts nothing"]
+fn deaths_by_age() {
+    let Some((tables, cdr, population)) = wpp_2000() else {
+        return;
+    };
+    let wanted = deaths_by_age_codes();
+    for dir in packs().into_iter().filter(|d| built_per_country(d)) {
+        let codes = strings(
+            &read_table(&dir.join("econ_countries.arrow")).unwrap(),
+            "code",
+        )
+        .unwrap();
+        let province_country = strings(
+            &read_table(&dir.join("provinces.arrow")).unwrap(),
+            "country",
+        )
+        .unwrap();
+        let n_pack = province_country.len();
+        let economy: Vec<u32> = (0..n_pack as u32).collect();
+        let t = population::read(&dir, n_pack, &economy, codes.len())
+            .unwrap()
+            .unwrap();
+        let brass = Brass {
+            std_l: t.std_l.clone(),
+            country: t.mortality.clone(),
+        };
+        println!(
+            "{}: country code wpp_cdr m_on_wpp h_on_wpp m_on_pack h_on_pack wpp_persons \
+             pack_persons",
+            dir.display()
+        );
+        let mut bands = Vec::new();
+        for (c, code) in codes.iter().enumerate() {
+            let (Some((table, wpp_cdr)), Some(wpp_pop)) = (
+                wpp_of(code, &tables, &cdr, &population),
+                population.get(code.as_str()),
+            ) else {
+                continue;
+            };
+            let (counts, _) = cohorts_of(&t, &province_country, code);
+            if counts.iter().sum::<u64>() == 0 {
+                continue;
+            }
+            let mut sums = [0.0; 6];
+            for s in 0..N_SEX {
+                for a in 0..N_AGE.min(BANDS) {
+                    let pack: f64 = (0..N_EDU).map(|e| counts[cell(a, s, e)] as f64).sum();
+                    let h = |e: usize| -12.0 * libm::log1p(-brass.monthly_q(c, a, s, e));
+                    let model = if pack > 0.0 {
+                        (0..N_EDU)
+                            .map(|e| counts[cell(a, s, e)] as f64 * h(e))
+                            .sum::<f64>()
+                            / pack
+                    } else {
+                        h(0)
+                    };
+                    let (m, wpp) = (table[s].m[a], wpp_pop[s][a]);
+                    for (i, v) in [m * wpp, model * wpp, m * pack, model * pack, wpp, pack]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        sums[i] += v;
+                    }
+                    if wanted.iter().any(|w| w == code) {
+                        bands.push(format!(
+                            "{code} {s} {a} {wpp:.0} {pack:.0} {m:.6} {model:.6} {:.1} {:.1} \
+                             {:.1}",
+                            m * wpp,
+                            model * wpp,
+                            model * pack
+                        ));
+                    }
+                }
+            }
+            println!(
+                "country {code} {wpp_cdr:.2} {:.2} {:.2} {:.2} {:.2} {:.0} {:.0}",
+                1000.0 * sums[0] / sums[4],
+                1000.0 * sums[1] / sums[4],
+                1000.0 * sums[2] / sums[5],
+                1000.0 * sums[3] / sums[5],
+                sums[4],
+                sums[5],
+            );
+        }
+        println!(
+            "{}: band code sex band wpp_persons pack_persons wpp_m model_h m_x_wpp h_x_wpp \
+             h_x_pack",
+            dir.display()
+        );
+        for line in bands {
+            println!("band {line}");
+        }
+    }
+}
