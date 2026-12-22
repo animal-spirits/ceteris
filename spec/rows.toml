@@ -5373,6 +5373,7 @@ rows = "0901"
 topic = "[Each origin's HLW row passes an exact replication of its own run to Y-1 Q3 within 0.01 pp for the US, Canada and the euro area; ADR 0880's band test starts from the 2000 origin's row with its bands unchanged; each origin's r*0 is reported beside the real-time workbook's estimate where one exists; a cut sample the programs cannot estimate stops that origin's build, with no full-sample fallback (#1659)](../rfcs/0548-hlw-estimates-per-origin.md)"
 sections = "9.3, 15.4"
 status = "accepted"
+status_by = "RFC 0551 D1"
 
 [[entry]]
 rows = "0902"
@@ -5396,4 +5397,10 @@ status = "accepted"
 rows = "0905"
 topic = "[With a published VAT rate the instrument's kappa is inverted on its rated part, (R* - U*) / (t (1 - informality) B) at the statutory rate t, clamped to 1, and is the country's kappa_adm; its tau is R* / (kappa (1 - informality) B), t plus the sales and turnover taxes' effective rate on pop spending where kappa is not clamped; R* - U* <= 0 takes the effective path with the rate logged (Keen 2013) (#1668)](../rfcs/0550-general-sales-taxes-in-the-vat-instrument.md)"
 sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0906"
+topic = "[HLW's per-origin runs keep latest-vintage inputs before the cut (ADRs 0461, 0899): no open source holds real GDP and HLW's core inflation vintages for the US, Canada and the euro area from 1999; each origin's report puts Cho and Williams' (2025) synthetic real-time US r* for Y-1 Q3 beside the US r*0, report-only; reopened when such a source exists (#1678)](../rfcs/0551-hlw-real-time-inputs.md)"
+sections = "9.3, 15.4"
 status = "accepted"

@@ -534,6 +534,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0548 | [Each origin re-estimates HLW on the data released by its 1 January](0548-hlw-estimates-per-origin.md) | accepted | ADRs 0899 to 0901 |
 | 0549 | [Fiscal start values: an informal output share and national-accounts royalties](0549-fiscal-informality-and-royalty-sources.md) | accepted | ADRs 0902, 0903 |
 | 0550 | [General sales taxes in the VAT instrument](0550-general-sales-taxes-in-the-vat-instrument.md) | accepted | ADRs 0904, 0905 |
+| 0551 | [HLW's per-origin runs keep latest-vintage inputs, with the US revision effect reported](0551-hlw-real-time-inputs.md) | accepted | ADR 0906 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
