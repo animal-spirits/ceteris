@@ -5319,6 +5319,7 @@ rows = "0892"
 topic = "[The fiscal tables fill a gap only from ADR 0812's window: the origin year, else the latest of the five years before it, then the next fallback; COFOG groups take the country's own group share of its division from that window, else a donor's among countries reporting the group, never 2001 or later (#1666)](../rfcs/0546-fiscal-tables-gap-years-combined-rates-zero-denominators.md)"
 sections = "9.6, 16"
 status = "accepted"
+status_by = "RFC 0552 D1"
 
 [[entry]]
 rows = "0893"
@@ -5403,4 +5404,10 @@ status = "accepted"
 rows = "0906"
 topic = "[HLW's per-origin runs keep latest-vintage inputs before the cut (ADRs 0461, 0899): no open source holds real GDP and HLW's core inflation vintages for the US, Canada and the euro area from 1999; each origin's report puts Cho and Williams' (2025) synthetic real-time US r* for Y-1 Q3 beside the US r*0, report-only; reopened when such a source exists (#1678)](../rfcs/0551-hlw-real-time-inputs.md)"
 sections = "9.3, 15.4"
+status = "accepted"
+
+[[entry]]
+rows = "0907"
+topic = "[The fiscal tables put fiscal-year reporters on calendar years: fiscal_years.toml records per source and country the fiscal year's first month and the source's label rule (begin, end or majority of months) with its note; calendar Y combines the fiscal years overlapping Y weighted by their months in Y, as levels over calendar-Y GDP where the source has levels, else as ratios, one overlapping year alone flagged fiscal_year_single; ADR 0892's window counts calendar years, no fiscal year beginning after Y; an unlisted fiscal year stops the build (#1685)](../rfcs/0552-fiscal-year-reporters.md)"
+sections = "9.6"
 status = "accepted"
