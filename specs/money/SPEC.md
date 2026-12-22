@@ -129,7 +129,20 @@ and corporate tax from the profit pool at E4 before it pays out (ADR 0362); the 
 (ADR 0363), held nowhere else: interest is charged on minus the balance, and only fiscal flows
 (taxes, transfers, interest, state-cell dividends, money issued) move the account, checked at
 every tick (RFC 0454, ADR 0627; tests `energy_and_state_cells_move_the_debt_through_fiscal_flows`
-and `end_tick_catches_planted_accounting_violations`, #630). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
+and `end_tick_catches_planted_accounting_violations`, #630). The account is the general
+government's treasury single account (ADR 0868). The 2000 debt `D_c` (table 11, gross, end of
+1999) opens when the section opens, before the first tick: the government account pays `D_c` to
+the country's debt holders' account under `GOV_DEBT` (Flow 17, no transactions-flow row), an
+inert wide account opened in every world after the government accounts and read as households
+(ADR 0869). Payers by instrument (ADR 0870): income and payroll from pops by wage income, VAT and
+non-fuel excises from pops by spending, corporate tax from the pool at E4; with fiscal on, E4 moves
+the rebate account's TARIFF receipts to the government account under TAX before the rebate pays
+out, and those receipts are the tariff instrument's revenue; royalties
+`tau x sales` of each ISIC section B enterprise at E4 before its payout, under TAX; state-enterprise
+profits only by the state cells' DIVIDEND; seigniorage zero, a nonzero rate refused by
+`with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance less the tick's
+tallied fiscal postings; the spending share reads the revenue of E4 and 232 (ADR 0871). No ceiling
+on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.
 
@@ -281,7 +294,9 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
-| Government account | only fiscal flows move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
+| Government account | only fiscal flows (with `GOV_DEBT`) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
+| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST and ONE_OFF payments, and its TAX at E4 and 232 equals the kernel's revenue (ADR 0873) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
+| Debt holders' account | only `GOV_DEBT` moves it; with fiscal on it holds the opening debt every tick of P5a (ADR 0873) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
