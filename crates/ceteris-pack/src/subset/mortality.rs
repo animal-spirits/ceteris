@@ -11,6 +11,11 @@
 //! `l_100 e100`, the rule of the builder's e15). Its `rate_gap` has no WPP rows to compare with:
 //! it is the largest of its members', a bound on its own gap, since its band rate and the
 //! members' WPP rates are both person-weighted means of theirs.
+//!
+//! A band and sex where the rest of world has no persons has no deaths to keep. Its combined risk
+//! is each member's risk there at the education shares the builder gives an empty band
+//! ([`mortality::shares`]), weighted by the member's persons of that sex over all bands, equally
+//! if no member has any; it only shapes the table those persons would age into.
 
 use crate::econ::cohorts::Country;
 use crate::econ::mortality::{self, CountryMortality};
@@ -207,12 +212,27 @@ pub(super) fn subset(
         counts: [[[0; COHORT_EDU]; BANDS]; 2],
         donor: None,
     };
+    if members.is_empty() {
+        return Err("the rest of world has no member countries to build its mortality from".into());
+    }
+    // the fallback for a band without persons: each member's risk there at the builder's shares
+    // for an empty band, weighted by its persons of that sex (`weighted`, `weight`), else equally
+    // (`equal`)
+    let mut weighted = [[0.0f64; EDGES]; 2];
+    let mut weight = [0.0f64; 2];
+    let mut equal = [[0.0f64; EDGES]; 2];
     let mut rate_gap: f64 = 0.0;
     for &c in &members {
         rate_gap = rate_gap.max(input[c].rate_gap);
         let own = &by_country[c];
+        let own_shares = mortality::shares(own);
         for s in 0..2 {
+            let w = own.counts[s].iter().flatten().sum::<u64>() as f64;
+            weight[s] += w;
             for a in 0..EDGES {
+                let r = mortality::shares_risk(&input[c], &own_shares[s][a], s, a);
+                weighted[s][a] += w * r;
+                equal[s][a] += r;
                 let n: u64 = own.counts[s][a].iter().sum();
                 if let Some(q) = mortality::mix_risk(&input[c], own, s, a) {
                     deaths[s][a] += n as f64 * q;
@@ -227,13 +247,13 @@ pub(super) fn subset(
     let mut q = [[0.0; EDGES]; 2];
     for s in 0..2 {
         for a in 0..EDGES {
-            if persons[s][a] == 0 {
-                return Err(format!(
-                    "the rest of world has no persons of sex {s} in band {a} to weigh its \
-                     members' mortality"
-                ));
-            }
-            q[s][a] = deaths[s][a] / persons[s][a] as f64;
+            q[s][a] = if persons[s][a] > 0 {
+                deaths[s][a] / persons[s][a] as f64
+            } else if weight[s] > 0.0 {
+                weighted[s][a] / weight[s]
+            } else {
+                equal[s][a] / members.len() as f64
+            };
         }
     }
     let (mut row, _) = mortality::country(&national(&q), &row_cohorts)

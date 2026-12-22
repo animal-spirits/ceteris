@@ -22,8 +22,11 @@ rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
 - `econ_mortality_standard` and `econ_mortality` (RFC 0547 D3, ADR 0897) take no rules: kept
   countries keep their rows, and the rest of world's are built by the pack builder's functions
   from its members' summed cohorts and, per band and sex, their national monthly risks weighted
-  by their persons, so its 2000 deaths are its members'. Its `rate_gap` is the largest of its
-  members'. A full pack whose standard is not keyed by country predates RFC 0547 and cannot be
+  by their persons, so its 2000 deaths are its members'. A band and sex where the rest of world
+  has no persons has no deaths to keep: its risk there is each member's at the education shares
+  the builder gives an empty band (the nearest lower band's with persons, else education 0),
+  weighted by the member's persons of that sex over all bands, equally if no member has any. Its
+  `rate_gap` is the largest of its members'. A full pack whose standard is not keyed by country predates RFC 0547 and cannot be
   subset; rebuild it with `pack build`.
 - `econ_currencies` (ADR 0525) keeps each kept country's currency periods as they are and gives
   the rest of world one currency of its own, `ROW`, with open dates: the dropped countries hold
