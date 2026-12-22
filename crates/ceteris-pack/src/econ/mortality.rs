@@ -171,6 +171,17 @@ pub fn mix_risk(row: &CountryMortality, cohorts: &Country, s: usize, a: usize) -
     Some(deaths / total as f64)
 }
 
+/// The monthly risk of band `a` and sex `s` of `row` at the education shares `shares`: the
+/// shares-weighted mean of each level's risk, the mix [`reference`] solves a band for. With
+/// [`shares`]' entry for a band without persons, it is the risk the builder gives that band.
+pub fn shares_risk(row: &CountryMortality, shares: &[f64; 4], s: usize, a: usize) -> f64 {
+    shares
+        .iter()
+        .enumerate()
+        .map(|(e, &w)| w * risk(&row.standard[s], level(row, a, e), row.beta, row.e100[s], a))
+        .sum()
+}
+
 /// Survivors of the Brass table at `alpha`, `beta` over `standard`; l_0 stays 1.
 pub fn survivors(alpha: f64, beta: f64, standard: &[f64; EDGES]) -> [f64; EDGES] {
     let mut l = [1.0; EDGES];

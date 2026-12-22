@@ -139,10 +139,18 @@ struct Figures {
 /// The kernel's 2000 figures of country `c` of `brass` on `counts` (persons by band, sex and
 /// education, the kernel's cell order): deaths over a year of monthly risk without ageing, over
 /// persons; e0 by sex of the life table whose band survival is the education mix's monthly risk
-/// compounded over 60 months (constant hazard within a band, the open band at its rate).
+/// compounded over 60 months (constant hazard within a band, the open band at its rate). A band
+/// without persons takes the builder's education shares for it ([`mortality::shares`]: the
+/// nearest lower band's with persons, else education 0), so e0 is the builder's table's.
 fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
     let (mut died, mut persons) = (0.0, 0.0);
     let mut q_mix = [[0.0; N_AGE]; N_SEX];
+    let shares = mortality::shares(&Country {
+        counts: std::array::from_fn(|s| {
+            std::array::from_fn(|a| std::array::from_fn(|e| counts[cell(a, s, e)]))
+        }),
+        donor: None,
+    });
     for s in 0..N_SEX {
         for a in 0..N_AGE {
             let (mut n_band, mut d_band) = (0.0, 0.0);
@@ -157,7 +165,9 @@ fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
             q_mix[s][a] = if n_band > 0.0 {
                 d_band / n_band
             } else {
-                brass.monthly_q(c, a, s, 0)
+                (0..N_EDU)
+                    .map(|e| shares[s][a][e] * brass.monthly_q(c, a, s, e))
+                    .sum()
             };
         }
     }

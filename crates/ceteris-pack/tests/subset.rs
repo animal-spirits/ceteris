@@ -116,6 +116,36 @@ fn mortality_tables(dir: &Path) {
     );
 }
 
+/// `econ_cohorts` of the provinces with cohort rows, every cell with `cell_persons` of it.
+fn cohort_table(dir: &Path, cell_persons: &dyn Fn((u32, u8, u8, u8)) -> u64) {
+    let cells: Vec<(u32, u8, u8, u8)> = COHORT_PROVINCES
+        .iter()
+        .flat_map(|&p| {
+            (0..21u8)
+                .flat_map(move |a| (0..2u8).flat_map(move |s| (0..4u8).map(move |e| (p, a, s, e))))
+        })
+        .collect();
+    put(
+        dir,
+        "econ_cohorts.arrow",
+        vec![
+            (
+                "province",
+                u(&cells.iter().map(|c| c.0).collect::<Vec<_>>()),
+            ),
+            ("band", b(&cells.iter().map(|c| c.1).collect::<Vec<_>>())),
+            ("sex", b(&cells.iter().map(|c| c.2).collect::<Vec<_>>())),
+            ("edu", b(&cells.iter().map(|c| c.3).collect::<Vec<_>>())),
+            (
+                "persons",
+                Arc::new(UInt64Array::from(
+                    cells.iter().map(|&c| cell_persons(c)).collect::<Vec<_>>(),
+                )),
+            ),
+        ],
+    );
+}
+
 /// Countries A B C D (indices 0..4); provinces A0 A1 B0 C0 D0; nodes: one per province, then a
 /// sea node; edges chain them.
 fn pack(dir: &Path) {
@@ -217,32 +247,7 @@ fn pack(dir: &Path) {
             ("population", f(&[1.0, 3.0, 4.0, 5.0])),
         ],
     );
-    let cells: Vec<(u32, u8, u8, u8)> = COHORT_PROVINCES
-        .iter()
-        .flat_map(|&p| {
-            (0..21u8)
-                .flat_map(move |a| (0..2u8).flat_map(move |s| (0..4u8).map(move |e| (p, a, s, e))))
-        })
-        .collect();
-    put(
-        dir,
-        "econ_cohorts.arrow",
-        vec![
-            (
-                "province",
-                u(&cells.iter().map(|c| c.0).collect::<Vec<_>>()),
-            ),
-            ("band", b(&cells.iter().map(|c| c.1).collect::<Vec<_>>())),
-            ("sex", b(&cells.iter().map(|c| c.2).collect::<Vec<_>>())),
-            ("edu", b(&cells.iter().map(|c| c.3).collect::<Vec<_>>())),
-            (
-                "persons",
-                Arc::new(UInt64Array::from(
-                    cells.iter().map(|&c| persons(c)).collect::<Vec<_>>(),
-                )),
-            ),
-        ],
-    );
+    cohort_table(dir, &persons);
     let (mut imp, mut exp, mut grp, mut rate, mut agr, mut imputed) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
     for i in 0..4u32 {
@@ -1005,6 +1010,40 @@ fn mortality_rows(out: &Path) -> Vec<ceteris_pack::econ::mortality::CountryMorta
         .collect()
 }
 
+/// Country c's input rows of `econ_mortality_standard` and `econ_mortality`.
+fn input_mortality(c: usize) -> ceteris_pack::econ::mortality::CountryMortality {
+    ceteris_pack::econ::mortality::CountryMortality {
+        standard: [survivorship(c, 0), survivorship(c, 1)],
+        e: [std::array::from_fn(|i| 72.0 - 3.5 * i as f64); 2],
+        beta: 1.0,
+        alpha: 0.0,
+        alpha_edu: levels(c),
+        e100: [1.8 + 0.1 * c as f64, 2.2 + 0.1 * c as f64],
+        rate_gap: RATE_GAP[c],
+    }
+}
+
+/// The summed cohorts of `provinces`, every cell with `cell_persons` of it.
+fn cohorts_of(
+    provinces: &[u32],
+    cell_persons: &dyn Fn((u32, u8, u8, u8)) -> u64,
+) -> ceteris_pack::econ::cohorts::Country {
+    let mut c = ceteris_pack::econ::cohorts::Country {
+        counts: [[[0; 4]; 21]; 2],
+        donor: None,
+    };
+    for &p in provinces {
+        for a in 0..21u8 {
+            for s in 0..2u8 {
+                for e in 0..4u8 {
+                    c.counts[s as usize][a as usize][e as usize] += cell_persons((p, a, s, e));
+                }
+            }
+        }
+    }
+    c
+}
+
 /// RFC 0547 D3 (ADR 0897): kept countries keep their mortality rows; the rest of world's are
 /// built by the builder's functions from its members' summed cohorts and person-weighted
 /// national risks, so in every band and sex its monthly deaths on its cohorts are C's and D's
@@ -1021,36 +1060,13 @@ fn rest_of_world_mortality_keeps_its_members_deaths() {
     assert_eq!(col_u(&st, "country")[2 * 21 * 2], 2);
     let rows = mortality_rows(&out);
     assert_eq!(rows.len(), 3);
-    let input = |c: usize| CountryMortality {
-        standard: [survivorship(c, 0), survivorship(c, 1)],
-        e: [std::array::from_fn(|i| 72.0 - 3.5 * i as f64); 2],
-        beta: 1.0,
-        alpha: 0.0,
-        alpha_edu: levels(c),
-        e100: [1.8 + 0.1 * c as f64, 2.2 + 0.1 * c as f64],
-        rate_gap: RATE_GAP[c],
-    };
+    let input = input_mortality;
     assert_eq!(rows[0], input(0));
     assert_eq!(rows[1], input(1));
     let row = &rows[2];
     assert_eq!((row.beta, row.alpha, row.alpha_edu[0]), (1.0, 0.0, 0.0));
     assert_eq!(row.rate_gap, 0.04);
-    let cohorts = |provinces: &[u32]| {
-        let mut c = Country {
-            counts: [[[0; 4]; 21]; 2],
-            donor: None,
-        };
-        for &p in provinces {
-            for a in 0..21u8 {
-                for s in 0..2u8 {
-                    for e in 0..4u8 {
-                        c.counts[s as usize][a as usize][e as usize] += persons((p, a, s, e));
-                    }
-                }
-            }
-        }
-        c
-    };
+    let cohorts = |provinces: &[u32]| cohorts_of(provinces, &persons);
     let (members, row_cohorts) = ([(2, cohorts(&[3])), (3, cohorts(&[4]))], cohorts(&[3, 4]));
     let deaths = |m: &CountryMortality, c: &Country, s: usize, a: usize| -> f64 {
         let n: u64 = c.counts[s][a].iter().sum();
@@ -1083,6 +1099,74 @@ fn rest_of_world_mortality_keeps_its_members_deaths() {
         l
     });
     mortality::check(row, &national, &row_cohorts).unwrap();
+}
+
+/// A band and sex where the rest of world has no persons (sex 1 at 90-94 and sex 0 at 100 and
+/// over, in every province) builds: its risk there is each member's risk at the education shares
+/// the builder gives an empty band, weighted by the member's persons of that sex over all bands,
+/// and every populated band still keeps its members' deaths.
+#[test]
+fn rest_of_world_mortality_takes_a_band_without_persons() {
+    use ceteris_pack::econ::cohorts::Country;
+    use ceteris_pack::econ::mortality::{self, CountryMortality};
+    const EMPTY: [(u8, u8); 2] = [(1, 18), (0, 20)];
+    let cell = |(p, a, s, e): (u32, u8, u8, u8)| {
+        if EMPTY.contains(&(s, a)) {
+            0
+        } else {
+            persons((p, a, s, e))
+        }
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    cohort_table(&input, &cell);
+    let out = dir.path().join("out");
+    subset(&input, &Config::parse(CONFIG).unwrap(), &out).unwrap();
+    let rows = mortality_rows(&out);
+    assert_eq!(rows.len(), 3);
+    let row = &rows[2];
+    let members = [(2, cohorts_of(&[3], &cell)), (3, cohorts_of(&[4], &cell))];
+    let row_cohorts = cohorts_of(&[3, 4], &cell);
+    let row_shares = mortality::shares(&row_cohorts);
+    for &(s, a) in &EMPTY {
+        let (s, a) = (s as usize, a as usize);
+        assert_eq!(row_cohorts.counts[s][a], [0; 4]);
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for (k, c) in &members {
+            let w = c.counts[s].iter().flatten().sum::<u64>() as f64;
+            let shares = mortality::shares(c);
+            sum += w * mortality::shares_risk(&input_mortality(*k), &shares[s][a], s, a);
+            weight += w;
+        }
+        let want = sum / weight;
+        let got = mortality::shares_risk(row, &row_shares[s][a], s, a);
+        assert!(
+            (got / want - 1.0).abs() < 1e-9,
+            "empty sex {s} band {a}: {got} against {want}"
+        );
+    }
+    let deaths = |m: &CountryMortality, c: &Country, s: usize, a: usize| -> f64 {
+        let n: u64 = c.counts[s][a].iter().sum();
+        mortality::mix_risk(m, c, s, a).map_or(0.0, |q| n as f64 * q)
+    };
+    for s in 0..2 {
+        for a in 0..21 {
+            if EMPTY.contains(&(s as u8, a as u8)) {
+                continue;
+            }
+            let want: f64 = members
+                .iter()
+                .map(|(k, c)| deaths(&input_mortality(*k), c, s, a))
+                .sum();
+            let got = deaths(row, &row_cohorts, s, a);
+            assert!(
+                (got / want - 1.0).abs() < 1e-9,
+                "sex {s} band {a}: {got} against {want}"
+            );
+        }
+    }
 }
 
 /// A pack whose `econ_mortality_standard` predates RFC 0547 (keyed by sex and age only) is
