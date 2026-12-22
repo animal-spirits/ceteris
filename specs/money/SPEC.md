@@ -72,22 +72,22 @@ Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`
 The CI pack fixture carries the same tables for its countries and rest of world (shares of GDP by
 GDP-weighted `mean`; `interest_rate` by `mean_by:debt`, the debt-weighted mean, GDP-weighted where
 the combined debt is zero; `statutory_rate` by `mean_if:rate_published`, the GDP-weighted mean over
-members with a published rate; flags `any`; ADRs 0891, 0893), and the same rules combine any pack
+members with a published rate; `unrated_revenue` by `unrated_unless:rate_published`, the members' own plus the instrument revenue of members without a published rate, over the combined GDP; flags `any`; ADRs 0891, 0893, 0904), and the same rules combine any pack
 country built from several source economies. A missing column in a source fails the build.
 Amounts are shares of the country's GDP, rates annual. Every series is read for 2000, else for the
 latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 
 | Table | Key | Content |
 |---|---|---|
-| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published`, `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
+| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `unrated_revenue` (the part of `revenue` no published rate prices: sales and turnover taxes 5112 and 5113 for 2, else 0, and 0 on WDI-split and donor rows; ADR 0904), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published` (only where the country's own 5111 is above zero for 2), `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
 | `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894)), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
 
-Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5111, 1200, 5123, 5121; royalties from
+Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5110 (5111, 5112, 5113; ADR 0904), 1200, 5123, 5121; royalties from
 the regional editions' non-tax tables, else general government rent revenue D.45 from Eurostat
 `gov_10a_main` for EU and EFTA rows and OECD National Accounts Table 12 elsewhere, ADR 0903), the latest year from 1995 to 1999 where 2000 is missing
 (ADR 0892); else WDI's GFS group totals
-split by the donor (same World Bank region, closest log GDP per person, `econ::people::donor`);
+split by the donor (instrument 2 at the donor's 5110 share of 5100; same World Bank region, closest log GDP per person, `econ::people::donor`);
 else the donor's ratios (ADR 0886). Spending: pensions (COFOG 10.2, 10.3), health (07),
 education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
 less 04.3), energy subsidies (0: system 233's wedges), general services (01 less 01.7, 03, 08);
@@ -204,7 +204,9 @@ reported per state.
 tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
 pool for corporate tax, section B sales for royalties), with `R* = revenue x GDP / 12` per tick and
 compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
-`kappa = R* / (tau (1 - informality) B)`; the country's `kappa_adm` is its own VAT kappa so
+`kappa = R* / (tau (1 - informality) B)`, the VAT's on its rated part, `kappa = (R* - U*) / (t
+(1 - informality) B)` at the statutory rate `t` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -
+informality) B)` and `R* - U* <= 0` taking the effective path with the rate logged (ADR 0905); the country's `kappa_adm` is its own VAT kappa so
 inverted with `R* > 0`, else its own corporate kappa on the same terms, else its donor's among
 countries with their own (P2's rule), never a donated value; every other instrument takes
 `kappa_adm` and `tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1,
