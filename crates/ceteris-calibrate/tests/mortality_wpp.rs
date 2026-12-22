@@ -22,8 +22,8 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 
 use ceteris_econ::pop::{
-    Brass, CELLS, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND, Fertility,
-    N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS, PackTables, Progression, cell,
+    Brass, CELLS, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND, FERT_BANDS,
+    Fertility, N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS, PackTables, Progression, cell,
 };
 use ceteris_econ_io::population::{self, MORTALITY_STANDARD};
 use ceteris_geo::pack::{read_table, strings};
@@ -32,7 +32,7 @@ use ceteris_pack::econ::mortality::{self, CountryMortality};
 use ceteris_pack::read::people::PARTS;
 use ceteris_pack::read::wpp::{
     BANDS, BySexBand, EDGES, INDICATORS, LIFE_TABLE, LifeTables, POPULATION, Table,
-    read_crude_death_rates, read_life_tables, read_population,
+    read_crude_death_rates, read_life_tables, read_population, read_rates,
 };
 
 /// The origin year of the packs.
@@ -460,6 +460,153 @@ fn cdr_decomposition() {
     }
 }
 
+/// When the float kernel of [`kernel_effects`] ages its cohorts.
+#[derive(Clone, Copy)]
+enum Ageing {
+    /// A fifth of each band at month 0, as the kernel does (system 223).
+    January,
+    /// A sixtieth of each band every month.
+    Monthly,
+    /// Not at all.
+    Never,
+}
+
+/// The 2000 CDR of country `c` of `brass` on `counts` (persons by cell, summed over provinces)
+/// under a float copy of the kernel's monthly step, so no cell is rounded (#1696): ageing as
+/// `ageing` says (no education entry split), then each cell's monthly risk, then births at the
+/// country's TFR and mean age by education (tempo drift zero) split 105 to 100 as the kernel
+/// splits them; with `infant` (WPP's IMR, deaths per 1000 births) the year's newborns die at
+/// the infant hazard `-ln(1 - IMR / 1000)` instead of band 0's. Deaths per 1000 of the year's
+/// mean persons, as [`year_cdr`].
+fn float_cdr(
+    brass: &Brass,
+    c: usize,
+    counts: &[u64],
+    fertility: ([f64; N_EDU], [f64; N_EDU]),
+    ageing: Ageing,
+    infant: Option<f64>,
+) -> f64 {
+    const STRIDE: usize = N_SEX * N_EDU;
+    let mut n: Vec<f64> = counts.iter().map(|&x| x as f64).collect();
+    let mut born = [0.0; N_SEX];
+    let q: Vec<f64> = (0..CELLS)
+        .map(|k| brass.monthly_q(c, k / STRIDE, k % STRIDE / N_EDU, k % N_EDU))
+        .collect();
+    let q_inf = infant.map(|imr| 1.0 - libm::exp(libm::log1p(-imr / 1000.0) / 12.0));
+    let total = |n: &[f64], born: &[f64; N_SEX]| n.iter().sum::<f64>() + born.iter().sum::<f64>();
+    let (mut died, mut years) = (0.0, total(&n, &born) / 2.0);
+    for month in 0..12 {
+        let share = match ageing {
+            Ageing::January if month == 0 => 0.2,
+            Ageing::Monthly => 1.0 / 60.0,
+            _ => 0.0,
+        };
+        if share > 0.0 {
+            for k in (0..CELLS - STRIDE).rev() {
+                let out = n[k] * share;
+                n[k] -= out;
+                n[k + STRIDE] += out;
+            }
+        }
+        for (x, qk) in n.iter_mut().zip(&q) {
+            died += *x * qk;
+            *x -= *x * qk;
+        }
+        if let Some(qi) = q_inf {
+            for b in &mut born {
+                died += *b * qi;
+                *b -= *b * qi;
+            }
+        }
+        let mut births = 0.0;
+        for e in 0..N_EDU {
+            let rates = Fertility::asfr(fertility.0[e], fertility.1[e], 0.0);
+            for (i, a) in FERT_BANDS.enumerate() {
+                births += rates[i] / 12.0 * n[cell(a, 1, e)];
+            }
+        }
+        for (s, r) in [105.0, 100.0].into_iter().enumerate() {
+            let b = births * r / 205.0;
+            if q_inf.is_some() {
+                born[s] += b;
+            } else {
+                n[cell(0, s, 0)] += b;
+            }
+        }
+        let weight = if month == 11 { 0.5 } else { 1.0 };
+        years += weight * total(&n, &born);
+    }
+    1000.0 * died / (years / 12.0)
+}
+
+/// The kernel's 2000 CDR on each pack, owner-side and on request (#1695): for every country
+/// held, WPP's; the kernel as a run steps it ([`year`], with its deaths); and the float kernel
+/// of [`float_cdr`] with January ageing, no ageing, monthly ageing, and monthly ageing with
+/// the newborns at WPP's infant hazard. The differences measure the per-cell rounding (#1696),
+/// the January ageing (#1671) and band 0's single risk.
+#[test]
+#[ignore = "a diagnostic: prints the kernel's CDR under variants, asserts nothing"]
+fn kernel_effects() {
+    let Some((tables, cdr, population)) = wpp_2000() else {
+        return;
+    };
+    let imr = read_rates(&ceteris_pack::fetch::path_of(INDICATORS), ORIGIN, "IMR").unwrap();
+    for dir in packs().into_iter().filter(|d| built_per_country(d)) {
+        let codes = strings(
+            &read_table(&dir.join("econ_countries.arrow")).unwrap(),
+            "code",
+        )
+        .unwrap();
+        let province_country = strings(
+            &read_table(&dir.join("provinces.arrow")).unwrap(),
+            "country",
+        )
+        .unwrap();
+        let n_pack = province_country.len();
+        let economy: Vec<u32> = (0..n_pack as u32).collect();
+        let t = population::read(&dir, n_pack, &economy, codes.len())
+            .unwrap()
+            .unwrap();
+        let brass = Brass {
+            std_l: t.std_l.clone(),
+            country: t.mortality.clone(),
+        };
+        println!(
+            "{}: code persons wpp run run_deaths exact_jan exact_never exact_monthly \
+             monthly_infant",
+            dir.display()
+        );
+        for (c, code) in codes.iter().enumerate() {
+            let Some((_, wpp_cdr)) = wpp_of(code, &tables, &cdr, &population) else {
+                continue;
+            };
+            let (counts, cells) = cohorts_of(&t, &province_country, code);
+            let persons: u64 = counts.iter().sum();
+            if persons == 0 {
+                continue;
+            }
+            let (deaths, mean) = year(&t, c, &cells);
+            let fert = (t.tfr[c], t.mu[c]);
+            let f = |ageing, infant| float_cdr(&brass, c, &counts, fert, ageing, infant);
+            let infant = match PARTS.iter().find(|(p, _)| p == code) {
+                Some(_) => None,
+                None => imr.get(code).copied(),
+            };
+            println!(
+                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {}",
+                1000.0 * deaths as f64 / mean,
+                f(Ageing::January, None),
+                f(Ageing::Never, None),
+                f(Ageing::Monthly, None),
+                infant.map_or("-".to_owned(), |i| format!(
+                    "{:.2}",
+                    f(Ageing::Monthly, Some(i))
+                )),
+            );
+        }
+    }
+}
+
 #[test]
 fn every_country_with_its_own_wpp_rows_meets_the_criterion() {
     let Some((tables, cdr, population)) = wpp_2000() else {
@@ -741,6 +888,23 @@ fn the_kernel_year_counts_the_newborns_deaths() {
         (added / expected - 1.0).abs() < 0.05,
         "{added} against {expected}"
     );
+    // the float kernel of the diagnostic is the kernel's year without its rounding
+    let six = tables(6.0);
+    let brass = Brass {
+        std_l: six.std_l.clone(),
+        country: six.mortality.clone(),
+    };
+    let float = float_cdr(
+        &brass,
+        0,
+        &cells,
+        (six.tfr[0], six.mu[0]),
+        Ageing::January,
+        None,
+    );
+    let run = year_cdr(&six, 0, &cells);
+    eprintln!("CDR {run:.4} as run, {float:.4} in floats");
+    assert!((float - run).abs() < 0.01, "{float} against {run}");
 }
 
 /// A country of 1 January 2000 that WPP splits is held to its parts combined: the builder's

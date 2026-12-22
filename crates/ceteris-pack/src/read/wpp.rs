@@ -262,8 +262,18 @@ pub fn read_indicators(path: &Path, year: i64) -> Result<Indicators, String> {
 /// The crude death rate of `year` (deaths per 1000 persons) by ISO code, aggregates aside: the
 /// check of the 2000 mortality tables (ADR 0898).
 pub fn read_crude_death_rates(path: &Path, year: i64) -> Result<BTreeMap<String, f64>, String> {
+    let out = read_rates(path, year, "CDR")?;
+    match out.iter().find(|(_, r)| **r <= 0.0) {
+        Some((code, rate)) => Err(format!("{}: {code} CDR {rate} in {year}", path.display())),
+        None => Ok(out),
+    }
+}
+
+/// WPP's non-negative rate `column` of the indicators file at `path` for `year`, by ISO code,
+/// aggregates aside: `IMR` is infant deaths per 1000 live births.
+pub fn read_rates(path: &Path, year: i64, column: &str) -> Result<BTreeMap<String, f64>, String> {
     let mut csv = open(path)?;
-    let (iso, time, cdr) = (csv.col("ISO3_code")?, csv.col("Time")?, csv.col("CDR")?);
+    let (iso, time, col) = (csv.col("ISO3_code")?, csv.col("Time")?, csv.col(column)?);
     let origin = path.display().to_string();
     let year = year.to_string();
     let mut out = BTreeMap::new();
@@ -273,9 +283,9 @@ pub fn read_crude_death_rates(path: &Path, year: i64) -> Result<BTreeMap<String,
         if code.is_empty() || cell(&row, time) != year {
             continue;
         }
-        let rate = float(cell(&row, cdr), &origin)?;
-        if !(rate.is_finite() && rate > 0.0) {
-            return Err(format!("{origin}: {code} CDR {rate} in {year}"));
+        let rate = float(cell(&row, col), &origin)?;
+        if !(rate.is_finite() && rate >= 0.0) {
+            return Err(format!("{origin}: {code} {column} {rate} in {year}"));
         }
         if out.insert(code.to_owned(), rate).is_some() {
             return Err(format!("{origin}: {code} repeated in {year}"));
