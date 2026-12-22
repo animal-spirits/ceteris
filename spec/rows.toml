@@ -5265,7 +5265,7 @@ rows = "0884"
 topic = "[tau is the statutory rate where one is published (VAT standard, corporate) and kappa the collection efficiency inverted at section load against the run's tick-0 base so each inverted instrument's 2000 revenue is met exactly (tariffs keep the run's receipts with the gap logged, seigniorage is 0, and excises exceed the table where the energy wedges do); other instruments take the country's VAT efficiency, else corporate, else its donor's, and an effective tau; tariffs and royalties kappa 1 and no informality; seigniorage 0; excises net of system 233's tick-0 wedges (Keen 2013) (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6"
 status = "accepted"
-status_by = "RFC 0546 D3"
+status_by = "RFC 0546 D3, RFC 0550 D2"
 
 [[entry]]
 rows = "0885"
@@ -5279,7 +5279,7 @@ rows = "0886"
 topic = "[Revenue by instrument from OECD Global Revenue Statistics (nearest year 1998 to 2002), else WDI's CC BY GFS group totals split by P2's donor, else the donor's ratios; royalties from the regional editions' non-tax tables, else the donor's ratio to section B value added; statutory rates from OECD Corporate Tax Statistics and Consumption Tax Trends; UNU-WIDER GRD and IMF data not read (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6, 16"
 status = "accepted"
-status_by = "RFC 0546 D1, RFC 0549 D2"
+status_by = "RFC 0546 D1, RFC 0549 D2, RFC 0550 D1"
 
 [[entry]]
 rows = "0887"
@@ -5384,4 +5384,16 @@ status = "accepted"
 rows = "0903"
 topic = "[Royalties outside the regional Revenue Statistics editions take general government rent revenue (SNA D.45) over GDP from Eurostat gov_10a_main (EU, EFTA) and OECD National Accounts Table 12 (other areas) under ADR 0892's window before the donor's ratio to section B value added; per-instrument capacity keeps ADR 0884, no 2000 source existing (#1665)](../rfcs/0549-fiscal-informality-and-royalty-sources.md)"
 sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0904"
+topic = "[The VAT-and-sales instrument holds Global Revenue Statistics 5110 (VAT 5111, sales taxes 5112, turnover and other general taxes 5113), with unrated_revenue the 5112 and 5113 part (0 elsewhere and on WDI-split and donor rows, combined by GDP-weighted mean); the WDI step splits it at the donor's 5110 share of 5100; rate_published only where the country's own 5111 is above zero (#1668)](../rfcs/0550-general-sales-taxes-in-the-vat-instrument.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0905"
+topic = "[With a published VAT rate the instrument's kappa is inverted on its rated part, (R* - U*) / (tau (1 - informality) B), clamped to 1, and is the country's kappa_adm; its tau is R* / (kappa (1 - informality) B), the statutory rate plus the sales and turnover taxes as an effective rate on pop spending; R* - U* <= 0 takes the effective path with the rate logged (Keen 2013) (#1668)](../rfcs/0550-general-sales-taxes-in-the-vat-instrument.md)"
+sections = "9.6"
 status = "accepted"
