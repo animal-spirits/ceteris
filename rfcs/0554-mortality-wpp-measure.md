@@ -63,6 +63,9 @@ Row: ADR 0913
 Unchanged from ADR 0898: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and
 85-89 by sex within 15 percent of mx. This RFC is written before the test reruns on the full
 pack under D1 and D2; the rerun's result, whatever it is, is reported against these limits.
+Since RFC 0558 D1 (ADR 0923, 2026-12-23), e0 by sex and the band rates are measured on the
+kernel's own flows: e0 of the stationary population of its death and exit rates, and the band
+rate its annual death rate.
 
 ## Spec changes
 
