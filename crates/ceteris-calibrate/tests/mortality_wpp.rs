@@ -1027,7 +1027,9 @@ fn deaths_by_age_codes() -> Vec<String> {
 /// weighted by the band's education mix) on WPP's 1 July persons or the pack's cohorts. For
 /// the countries of [`deaths_by_age_codes`], one line per sex and band with both persons, both
 /// rates and both products. WPP's m on WPP's persons against WPP's CDR checks the data; the
-/// model's rate on WPP's persons against WPP's m there places a gap by band.
+/// model's rate on WPP's persons against WPP's m there places a gap by band. A `split` line
+/// per country sets WPP's own deaths, under-5 deaths and infant deaths (its single-age
+/// projection's, from the indicators) beside both products for band 0 and for the other bands.
 #[test]
 #[ignore = "a diagnostic: prints deaths by age and sex against WPP's, asserts nothing"]
 fn deaths_by_age() {
@@ -1035,6 +1037,20 @@ fn deaths_by_age() {
         return;
     };
     let wanted = deaths_by_age_codes();
+    // WPP's own deaths in thousands, where the indicator file has the column.
+    let indicators = ceteris_pack::fetch::path_of(INDICATORS);
+    let counted = |column: &str| match read_rates(&indicators, ORIGIN, column) {
+        Ok(v) => Some(v),
+        Err(e) => {
+            println!("no {column}: {e}");
+            None
+        }
+    };
+    let (deaths, under5, infant) = (
+        counted("Deaths"),
+        counted("Under5Deaths"),
+        counted("InfantDeaths"),
+    );
     for dir in packs().into_iter().filter(|d| built_per_country(d)) {
         let codes = strings(
             &read_table(&dir.join("econ_countries.arrow")).unwrap(),
@@ -1073,6 +1089,8 @@ fn deaths_by_age() {
                 continue;
             }
             let mut sums = [0.0; 6];
+            // m and the model's rate on WPP's persons, band 0 and the rest.
+            let mut split = [0.0; 4];
             for s in 0..N_SEX {
                 for a in 0..N_AGE.min(BANDS) {
                     let pack: f64 = (0..N_EDU).map(|e| counts[cell(a, s, e)] as f64).sum();
@@ -1092,6 +1110,9 @@ fn deaths_by_age() {
                     {
                         sums[i] += v;
                     }
+                    let rest = usize::from(a > 0) * 2;
+                    split[rest] += m * wpp;
+                    split[rest + 1] += model * wpp;
                     if wanted.iter().any(|w| w == code) {
                         bands.push(format!(
                             "{code} {s} {a} {wpp:.0} {pack:.0} {m:.6} {model:.6} {:.1} {:.1} \
@@ -1112,10 +1133,30 @@ fn deaths_by_age() {
                 sums[4],
                 sums[5],
             );
+            let got = |v: &Option<BTreeMap<String, f64>>| {
+                v.as_ref()
+                    .and_then(|v| v.get(code.as_str()))
+                    .map_or("-".to_owned(), |d| format!("{:.0}", 1000.0 * d))
+            };
+            println!(
+                "split {code} {} {} {} {:.0} {:.0} {:.0} {:.0}",
+                got(&deaths),
+                got(&under5),
+                got(&infant),
+                split[0],
+                split[1],
+                split[2],
+                split[3],
+            );
         }
         println!(
             "{}: band code sex band wpp_persons pack_persons wpp_m model_h m_x_wpp h_x_wpp \
              h_x_pack",
+            dir.display()
+        );
+        println!(
+            "{}: split code wpp_deaths wpp_under5_deaths wpp_infant_deaths m_x_wpp_band0 \
+             h_x_wpp_band0 m_x_wpp_rest h_x_wpp_rest",
             dir.display()
         );
         for line in bands {
