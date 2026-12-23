@@ -32,6 +32,9 @@ pub fn below(stream: &mut Stream, n: u64) -> u64 {
 ///
 /// So `|r_d - R w_d| < 1` after the split whenever the targets below zero sum to more than -1;
 /// below that no bound is proven (#1729).
+///
+/// The carries' absolute values must sum to at most [`CARRY_LIMIT`], as a decode holds them;
+/// a target of `total` or more takes `total` before it is converted to persons (#1745).
 pub fn carried_split(
     total: u64,
     exact: f64,
@@ -40,15 +43,29 @@ pub fn carried_split(
     carry: &mut [f64],
     out: &mut [u64],
 ) {
+    carried_split_with(total, exact, weight, cap, carry, out, &mut Vec::new());
+}
+
+/// [`carried_split`] with the targets in `target`, scratch kept between calls (#1745): the same
+/// arithmetic in the same order, so the same split and carries bit for bit.
+pub fn carried_split_with(
+    total: u64,
+    exact: f64,
+    weight: &[f64],
+    cap: Option<&[u64]>,
+    carry: &mut [f64],
+    out: &mut [u64],
+    target: &mut Vec<f64>,
+) {
     let n = weight.len();
     assert!(
         carry.len() == n && out.len() == n && cap.is_none_or(|c| c.len() == n),
         "one weight, carry, cap and allocation per entry"
     );
     let big_r: f64 = carry.iter().sum();
-    let target: Vec<f64> = (0..n)
-        .map(|d| total as f64 * weight[d] + carry[d] - big_r * weight[d])
-        .collect();
+    target.clear();
+    target.extend((0..n).map(|d| total as f64 * weight[d] + carry[d] - big_r * weight[d]));
+    let target = &target[..];
     assert!(
         target.iter().all(|t| t.is_finite()),
         "a split target is not finite: {target:?}"
@@ -61,10 +78,18 @@ pub fn carried_split(
         } else {
             // No entry ends above `total`, and a unit above it is always given back (each
             // entry's own lower units outrank it), so the floor stops there: the same split,
-            // with the surplus loop bounded by `n * total` whatever a carry holds (#1732).
-            crate::pop::persons(libm::floor(target[d]))
-                .min(cap_of(d))
-                .min(total)
+            // with the surplus loop bounded by `n * total` whatever a carry holds (#1732). A
+            // floor beyond `u64`, from a carry of any finite size, saturates rather than
+            // halting (#1745); it is held to `total` as an integer, since `total as f64` can
+            // round below `total` and a float comparison would then give it units above its
+            // floor.
+            let floor = libm::floor(target[d]);
+            let whole = if floor >= 2f64.powi(64) {
+                u64::MAX
+            } else {
+                crate::pop::persons(floor)
+            };
+            whole.min(cap_of(d)).min(total)
         };
         given += u128::from(out[d]);
     }
@@ -111,12 +136,13 @@ pub fn carried_split(
 /// So the members' carries sum to `E + R - U`: within [-0.5, 0.5] while the cap does not bind,
 /// and never pushed above its old value by the cap while `E` is at most the cap, so the group's
 /// cumulative flow stays within one half of its exact flow from a zero start while `E` has
-/// never exceeded the cap. A total's carry is that sum and is not stored (ADR 0938).
+/// never exceeded the cap. A total's carry is that sum and is not stored (ADR 0938). The
+/// carries' absolute values must sum to at most [`CARRY_LIMIT`] (#1745).
 pub fn carried_total(
     expected: &[f64],
     cap: Option<&[u64]>,
     carry: &mut [f64],
-    weight: &mut Vec<f64>,
+    scratch: &mut Split,
     out: &mut [u64],
 ) -> (u64, f64) {
     let n = expected.len();
@@ -138,11 +164,33 @@ pub fn carried_total(
         u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
     });
     let total = crate::pop::carried(exact + big_r, room);
+    let Split { weight, target } = scratch;
     weight.clear();
     weight.extend(expected.iter().map(|&e| e / exact));
-    carried_split(total, exact, weight, cap, carry, out);
+    carried_split_with(total, exact, weight, cap, carry, out, target);
     (total, exact)
 }
+
+/// The weights and targets of a [`carried_total`], kept between calls so that a group's
+/// split allocates nothing (#1745).
+#[derive(Clone, Debug, Default)]
+pub struct Split {
+    /// Each member's weight `expected[i] / E`.
+    pub weight: Vec<f64>,
+    /// Each member's target `U w_i + k_i - R w_i` in the split.
+    pub target: Vec<f64>,
+}
+
+/// The largest sum of a carry column's absolute values a decode accepts (#1745), `f64::MAX /
+/// 4`. Every group a carried total or split sums is part of one column, so with `S` its sum of
+/// `|r_d|`, `|R| <= S`, each target `U w_d + r_d - R w_d` is within `2 S + U` of zero and each
+/// new carry within `S + e + U`, finite while `U` and `e` are person counts; a target beyond
+/// `u64` is held to `U` before it is converted (see [`carried_split`]). A month moves a
+/// column's sum by at most its exact and integer flows, under `2^90` persons (`2^64` in each of
+/// fewer than `2^25` entries), so a run from zero carries reaches the limit only after more
+/// than `10^280` months: the bound refuses no snapshot a run writes, and ADR 0938's carries
+/// stay unclamped.
+pub const CARRY_LIMIT: f64 = f64::MAX / 4.0;
 
 /// No entry: the end of a list of fractional entries.
 const NONE: u32 = u32::MAX;
@@ -434,7 +482,7 @@ mod tests {
     /// ADR 0937 for an origin of one cell: expecting `e` departures a month with carry `k`, it
     /// departs `min(N, max(0, round(e + k)))` and keeps `e + k` less those, not clamped.
     fn depart(e: f64, n: u64, k: &mut f64) -> u64 {
-        let (mut weight, mut out, mut carry) = (Vec::new(), [0u64], [*k]);
+        let (mut weight, mut out, mut carry) = (Split::default(), [0u64], [*k]);
         let (r, _) = carried_total(&[e], Some(&[n]), &mut carry, &mut weight, &mut out);
         *k = carry[0];
         r
@@ -502,6 +550,164 @@ mod tests {
         let (mut c, mut z) = ([2.4, -2.4], [9u64; 2]);
         carried_split(0, 0.0, &w, None, &mut c, &mut z);
         assert_eq!(z, [0, 0]);
+    }
+
+    /// #1745: a finite carry whose target lies beyond `u64` takes the total before it is
+    /// converted to persons, the split a carry just past the total gives, rather than halting;
+    /// a member capped at nobody still takes none. A carried total whose empty member carries
+    /// 1e300 takes every person its cap allows, all from the member with persons.
+    #[test]
+    fn a_target_beyond_u64_takes_the_total() {
+        let w = [0.5, 0.5];
+        for k in [1e300, 2f64.powi(64), 4.0] {
+            let (mut carry, mut out) = ([k, -k], [0u64; 2]);
+            carried_split(3, 3.0, &w, None, &mut carry, &mut out);
+            assert_eq!(out, [3, 0], "carry {k}");
+            assert!(carry.iter().all(|r| r.is_finite()));
+        }
+        let (mut carry, mut out) = ([1e300, 0.0, 0.0], [0u64; 3]);
+        carried_split(
+            4,
+            4.0,
+            &[0.25, 0.25, 0.5],
+            Some(&[0, 3, 4]),
+            &mut carry,
+            &mut out,
+        );
+        assert_eq!(out.iter().sum::<u64>(), 4);
+        assert_eq!(out[0], 0, "a cap of nobody holds");
+        let (mut s, mut out, mut carry) = (Split::default(), [0u64; 2], [1e300, 0.0]);
+        let (u, e) = carried_total(&[0.0, 1.0], Some(&[0, 10]), &mut carry, &mut s, &mut out);
+        assert_eq!((u, e, out), (10, 1.0, [0, 10]));
+        assert_eq!(carry, [1e300, -9.0]);
+        // A total above 2^53 converts to a float below it: the integer hold keeps the floor.
+        let total = (1u64 << 53) + 1;
+        let (mut carry, mut out, mut old) = ([0.0, 0.25, 0.0], [0u64; 3], [0u64; 3]);
+        let mut carry_old = carry;
+        carried_split(
+            total,
+            total as f64,
+            &[1.0, 0.0, 0.0],
+            None,
+            &mut carry,
+            &mut out,
+        );
+        split_before_1745(
+            total,
+            total as f64,
+            &[1.0, 0.0, 0.0],
+            None,
+            &mut carry_old,
+            &mut old,
+        );
+        assert_eq!(out, [1u64 << 53, 1, 0]);
+        assert_eq!(
+            (out, carry.map(f64::to_bits)),
+            (old, carry_old.map(f64::to_bits))
+        );
+    }
+
+    /// The carried split as it was before #1745, the targets in a fresh vector and every floor
+    /// converted to persons before it is held to the total: the oracle the kept scratch and
+    /// the held floor must match bit for bit wherever it did not halt.
+    fn split_before_1745(
+        total: u64,
+        exact: f64,
+        weight: &[f64],
+        cap: Option<&[u64]>,
+        carry: &mut [f64],
+        out: &mut [u64],
+    ) {
+        let n = weight.len();
+        let big_r: f64 = carry.iter().sum();
+        let target: Vec<f64> = (0..n)
+            .map(|d| total as f64 * weight[d] + carry[d] - big_r * weight[d])
+            .collect();
+        let cap_of = |d: usize| cap.map_or(u64::MAX, |c| c[d]);
+        let mut given = 0u128;
+        for d in 0..n {
+            out[d] = if target[d] <= 0.0 {
+                0
+            } else {
+                crate::pop::persons(libm::floor(target[d]))
+                    .min(cap_of(d))
+                    .min(total)
+            };
+            given += u128::from(out[d]);
+        }
+        let residual = |d: usize, out: &[u64]| target[d] - out[d] as f64;
+        while given < u128::from(total) {
+            let d = (0..n)
+                .filter(|&d| out[d] < cap_of(d))
+                .max_by(|&i, &j| {
+                    residual(i, out)
+                        .total_cmp(&residual(j, out))
+                        .then(j.cmp(&i))
+                })
+                .unwrap();
+            out[d] += 1;
+            given += 1;
+        }
+        while given > u128::from(total) {
+            let d = (0..n)
+                .filter(|&d| out[d] > 0)
+                .min_by(|&i, &j| {
+                    residual(i, out)
+                        .total_cmp(&residual(j, out))
+                        .then(i.cmp(&j))
+                })
+                .unwrap();
+            out[d] -= 1;
+            given -= 1;
+        }
+        for d in 0..n {
+            carry[d] += exact * weight[d] - out[d] as f64;
+        }
+    }
+
+    proptest! {
+        /// #1745: over months of carried totals of members of 0 to 40 persons, one scratch
+        /// kept across groups of different sizes gives the allocations and carries, bit for
+        /// bit, of a fresh one and of the split before #1745.
+        #[test]
+        fn the_kept_scratch_and_the_held_floor_change_no_split(
+            groups in proptest::collection::vec(
+                proptest::collection::vec((0u64..40, 0.0f64..0.6), 1..12),
+                1..6,
+            ),
+        ) {
+            let mut kept = Split::default();
+            for (g, members) in groups.iter().enumerate() {
+                let cap: Vec<u64> = members.iter().map(|m| m.0).collect();
+                let expected: Vec<f64> = members.iter().map(|m| m.0 as f64 * m.1).collect();
+                let n = cap.len();
+                let (mut a, mut b, mut c) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+                for month in 0..24 {
+                    let (mut oa, mut ob, mut oc) = (vec![0; n], vec![0; n], vec![0; n]);
+                    let ra = carried_total(&expected, Some(&cap), &mut a, &mut kept, &mut oa);
+                    let rb = carried_total(
+                        &expected,
+                        Some(&cap),
+                        &mut b,
+                        &mut Split::default(),
+                        &mut ob,
+                    );
+                    let e: f64 = expected.iter().sum();
+                    if e > 0.0 {
+                        let r: f64 = c.iter().sum();
+                        let u = crate::pop::carried(e + r, cap.iter().sum());
+                        let w: Vec<f64> = expected.iter().map(|&x| x / e).collect();
+                        split_before_1745(u, e, &w, Some(&cap), &mut c, &mut oc);
+                    }
+                    prop_assert_eq!((ra.0, ra.1.to_bits()), (rb.0, rb.1.to_bits()));
+                    prop_assert_eq!(&oa, &ob, "group {} month {}", g, month);
+                    prop_assert_eq!(&oa, &oc, "group {} month {}", g, month);
+                    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                    prop_assert_eq!(bits(&a), bits(&b));
+                    prop_assert_eq!(bits(&a), bits(&c));
+                }
+            }
+        }
     }
 
     #[test]
@@ -585,7 +791,7 @@ mod tests {
             .collect();
         let negative = target.iter().filter(|&&t| t < 0.0).sum();
         let capped = target.iter().zip(cap).any(|(&t, &c)| t > c as f64);
-        let mut weight = Vec::new();
+        let mut weight = Split::default();
         let (total, exact) = carried_total(expected, Some(cap), carry, &mut weight, out);
         assert_eq!(total, u, "the total is min(cap, max(0, round(E + R)))");
         assert_eq!(
@@ -679,7 +885,7 @@ mod tests {
             "D5's case: largest |k_i - R w_i| {} where a cap bound",
             m.deviation
         );
-        let mut weight = Vec::new();
+        let mut weight = Split::default();
         let kept = carry;
         let (u, e) = carried_total(
             &[0.0, 0.0],

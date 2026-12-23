@@ -14,7 +14,7 @@ use crate::admission::{Account, Carries, ration};
 use crate::pop::{CELLS, Cohorts};
 #[cfg(test)]
 use crate::pop::{N_AGE, N_EDU};
-use crate::rounding::Controlled;
+use crate::rounding::{CARRY_LIMIT, Controlled, Split};
 use ceteris_core::entity::Kind;
 use ceteris_core::rng::Stream;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -269,13 +269,16 @@ struct Departed {
 #[derive(Default)]
 struct Scratch {
     table: Controlled,
-    /// Each cell's expected departures, its weight in the origin's total and its departures.
+    /// Each cell's expected departures, the weights and targets of the origin's carried total
+    /// over its cells, and its departures.
     expected: Vec<f64>,
-    cell_weight: Vec<f64>,
+    cells_split: Split,
     taken: Vec<u64>,
     rows: Vec<u64>,
     cells: Vec<usize>,
+    /// The destination weights and the destination split's targets (#1745).
     weight: Vec<f64>,
+    target: Vec<f64>,
     total: Vec<u64>,
     out: Vec<u64>,
 }
@@ -320,7 +323,7 @@ impl Origin<'_> {
             &s.expected,
             Some(stocks),
             departure,
-            &mut s.cell_weight,
+            &mut s.cells_split,
             &mut s.taken,
         );
         let (rows, cells) = (&mut s.rows, &mut s.cells);
@@ -343,7 +346,15 @@ impl Origin<'_> {
         );
         s.total.clear();
         s.total.resize(k, 0);
-        crate::rounding::carried_split(u, exact, &s.weight, None, destination, &mut s.total);
+        crate::rounding::carried_split_with(
+            u,
+            exact,
+            &s.weight,
+            None,
+            destination,
+            &mut s.total,
+            &mut s.target,
+        );
         if u > 0 {
             // ADR 0930: which cell's persons go to which destination
             let out = &mut s.out;
@@ -669,8 +680,8 @@ impl Migration {
             return Err(DecodeError("migration section does not fit".into()));
         }
         let entries = dest.len() - n;
-        // ADR 0938: a departure carry is not clamped, so only a carry that is not finite is
-        // refused
+        // ADR 0938: a departure carry is not clamped, so only a carry that is not finite, or a
+        // column too large for the split's arithmetic (#1745), is refused
         let departure = carries(d, "departure", n * CELLS, None)?;
         let destination = carries(d, "destination", entries, None)?;
         let admitted = carries(d, "admission", entries, None)?;
@@ -704,7 +715,8 @@ impl Migration {
 }
 
 /// A carry column of `len` entries, each finite and, where `bound` is given, within it of zero
-/// (ADRs 0933, 0938).
+/// (ADRs 0933, 0938), their absolute values summing to at most [`CARRY_LIMIT`], so that every
+/// group the step sums from it splits in finite arithmetic (#1745).
 pub(crate) fn carries(
     d: &mut Decoder,
     what: &str,
@@ -721,6 +733,13 @@ pub(crate) fn carries(
     let within = |x: f64| x.is_finite() && bound.is_none_or(|b| (-b..=b).contains(&x));
     if let Some(x) = v.iter().find(|&&x| !within(x)) {
         return Err(DecodeError(format!("{what} carry {x} is out of range")));
+    }
+    // in column order; the entries are finite, so a sum past `f64::MAX` is infinite, never NaN
+    let size: f64 = v.iter().map(|x| x.abs()).sum();
+    if size > CARRY_LIMIT {
+        return Err(DecodeError(format!(
+            "{what} carries sum to {size:e} in absolute value, beyond f64::MAX / 4"
+        )));
     }
     Ok(v)
 }
@@ -1148,6 +1167,73 @@ mod tests {
         let mut far = m.clone();
         far.destination[0] = 40.0;
         assert_eq!(bits(&decode(&far).unwrap()), bits(&far));
+    }
+
+    /// #1745: a decode refuses a carry column whose absolute values sum beyond `f64::MAX / 4`
+    /// (`rounding::CARRY_LIMIT`), so no origin's carried total or split can overflow: one
+    /// departure carry of 1e308, two of 3e307 in one origin (each within the limit, and two
+    /// of 1e308 would overflow the origin's sum), and the same for the destination, admission
+    /// and irregular columns. A carry of 1e300 is within it and decodes bit for bit.
+    #[test]
+    fn a_carry_column_beyond_the_split_arithmetic_is_refused() {
+        let cost = [0.0, 0.5, 1.0, 0.5, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let m = Migration::new(ChoiceSet::dense(&cost, 3), 2, 0.0, 0.7, 0.04);
+        let decode = |m: &Migration| Migration::decode(&mut Decoder::new(&bits(m)));
+        let refused = |m: Migration, why: &str| {
+            let e = decode(&m).unwrap_err();
+            assert!(e.0.contains(why), "{} lacks {why}", e.0);
+        };
+        let mut one = m.clone();
+        one.departure[CELLS + 3] = 1e308;
+        refused(one, "departure carries sum to 1e308");
+        let mut two = m.clone();
+        two.departure[CELLS + 3] = 3e307;
+        two.departure[CELLS + 4] = -3e307;
+        refused(two, "departure carries sum to 6e307");
+        let mut over = m.clone();
+        over.departure[0] = f64::MAX;
+        over.departure[1] = f64::MAX;
+        refused(over, "departure carries sum to inf");
+        let mut dest = m.clone();
+        dest.destination[0] = 1e308;
+        refused(dest, "destination carries sum to");
+        let mut adm = m.clone();
+        adm.admitted[1] = -1e308;
+        refused(adm, "admission carries sum to");
+        let mut irr = m.clone();
+        irr.irregular[2] = 1e308;
+        refused(irr, "irregular carries sum to");
+        let mut big = m.clone();
+        big.departure[7] = 1e300;
+        big.destination[1] = -1e300;
+        assert_eq!(bits(&decode(&big).unwrap()), bits(&big));
+    }
+
+    /// #1745: a snapshot carrying 1e300 in an empty cell decodes (within the limit) and steps
+    /// without halting: the cell's target, beyond `u64`, takes the origin's total before it is
+    /// converted to persons, and its cap of nobody gives it none; the origin's total carry
+    /// asks for every person it may, so its ten persons all depart, the world's total kept.
+    #[test]
+    fn a_huge_carry_in_an_empty_cell_steps_without_halting() {
+        let (mut m, mut c) = pair(10, 0.5, 0.0);
+        m.departure[1] = 1e300;
+        let mut m = Migration::decode(&mut Decoder::new(&bits(&m))).unwrap();
+        let moved = m.step(&mut c, &[1.0, 1.0], &[0, 0], 1, draws(1));
+        assert_eq!(moved.net, [-10, 10]);
+        assert_eq!((c.get(0, 0, 0, 0), c.get(1, 0, 0, 0)), (0, 10));
+        assert_eq!(m.departure[1], 1e300, "the empty cell keeps its carry");
+        assert!(
+            m.departure
+                .iter()
+                .chain(&m.destination)
+                .all(|k| k.is_finite())
+        );
+        // the next month the origin is empty and expects nothing, so it keeps its carries
+        let kept = m.departure.clone();
+        let moved = m.step(&mut c, &[1.0, 1.0], &[0, 0], 2, draws(2));
+        assert_eq!(c.total(), 10);
+        assert_eq!(moved.net.iter().sum::<i64>(), 0);
+        assert_eq!(m.departure[..CELLS], kept[..CELLS]);
     }
 
     proptest! {
