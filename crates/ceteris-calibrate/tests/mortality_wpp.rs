@@ -5,15 +5,17 @@
 //! 2000 CDR, e0 by sex within 0.5 years of WPP's, and the band rates of 45-49 and 85-89 by sex
 //! within 15 percent of WPP's mx. The CDR is the population kernel's over 2000 as a run steps
 //! it, births included, over the year's mean persons; a country of 1 January 2000 that WPP
-//! splits (`PARTS`) is held to its parts combined as the builder combines them (ADRs 0912, 0913). It
-//! runs on the committed CI pack and on the pack at
+//! splits (`PARTS`) is held to its parts combined as the builder combines them (ADRs 0912, 0913).
+//! e0 and the band rates are the kernel's own too (#1707): e0 that of the stationary population
+//! of its annual death and exit rates by age group, education mixed by the cohorts, and the band
+//! rate its annual death rate ([`figures`]). It runs on the committed CI pack and on the pack at
 //! `CETERIS_PACK` (else `data/packs/2000`), each once it is built with RFC 0547's builder (its
 //! standard keyed by country), and needs the pinned WPP files in the fetch cache; it skips
 //! otherwise, as the other pack tests do. The committed CI pack predates the builder until the
 //! owner-side build cuts it again (#1673).
 //!
-//! The first test needs neither: it holds the builder's arithmetic to the kernel's on a
-//! synthetic country.
+//! The synthetic tests need neither: they hold the builder's arithmetic to the kernel's and the
+//! measure to a known life table.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,9 +24,9 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 
 use ceteris_econ::pop::{
-    Ageing, Brass, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND, Fertility,
-    InfantStart, LifeTables as KernelLife, N_BANDS, N_EDU, N_SEX, PACK_CELLS, PROGRESSION_ROWS,
-    PackTables, Progression, band_of,
+    Ageing, Brass, ByGroup, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND,
+    Fertility, InfantStart, LifeTables as KernelLife, N_AGE, N_EDU, N_SEX, OPEN, PACK_CELLS,
+    PROGRESSION_ROWS, PackTables, Progression, band_of,
 };
 use ceteris_econ_io::population::{self, MORTALITY_STANDARD};
 use ceteris_geo::pack::{read_table, strings};
@@ -178,63 +180,194 @@ fn the_kernel_reproduces_the_built_national_risks() {
 /// One country's 2000 life-table figures under the kernel on its cohorts.
 struct Figures {
     e0: [f64; 2],
-    /// Twelve times the monthly risk, bands 45-49 and 85-89, by sex.
+    /// The kernel's annual death rate `m`, bands 45-49 and 85-89, by sex.
     rates: [[f64; 2]; 2],
 }
 
-/// The kernel's 2000 life-table figures of country `c` of `brass` on `counts` (persons by pack
-/// band, sex and education, the pack's cell order): e0 by sex of the life table whose band survival is the education mix's monthly risk
-/// compounded over 60 months (constant hazard within a band, the open band at its rate). A band
-/// without persons takes the builder's education shares for it ([`mortality::shares`]: the
-/// nearest lower band's with persons, else education 0), so e0 is the builder's table's.
-fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
-    let mut q_mix = [[0.0; N_BANDS]; N_SEX];
+/// The kernel's 2000 life-table figures of country `c` of `brass` and `exit` (its exit rates a
+/// year by sex and group, [`Ageing`]'s) on `counts` (persons by pack band, sex and education,
+/// the pack's cell order), measured on the kernel's own flows (#1707). Each kernel group `a`
+/// of sex `s` dies at `m_a`, [`Brass::annual_rate`] mixed over education by the persons of its
+/// pack band ([`band_of`]), and leaves at `x_a`, `exit[s][a]`. A band without persons takes the
+/// builder's education shares for it ([`mortality::shares`]: the nearest lower band's with
+/// persons, else education 0). e0 by sex is that of the stationary population of these flows
+/// ([`stationary_e0`]); the band rate compared with WPP's mx is `m` of the one kernel group
+/// that makes up the band (45-49 and 85-89 are groups 10 and 18). An error names a group with
+/// neither deaths nor exits, which has no stationary population.
+fn figures(
+    brass: &Brass,
+    exit: &ByGroup<OPEN>,
+    c: usize,
+    counts: &[u64],
+) -> Result<Figures, String> {
     let shares = mortality::shares(&Country {
         counts: std::array::from_fn(|s| {
             std::array::from_fn(|a| std::array::from_fn(|e| counts[pack_cell(a, s, e)]))
         }),
         donor: None,
     });
-    for s in 0..N_SEX {
-        for a in 0..N_BANDS {
+    let mut m = [[0.0; N_AGE]; N_SEX];
+    for (s, rates) in m.iter_mut().enumerate() {
+        for (a, rate) in rates.iter_mut().enumerate() {
+            let b = band_of(a);
             let (mut n_band, mut d_band) = (0.0, 0.0);
             for e in 0..N_EDU {
-                let n = counts[pack_cell(a, s, e)] as f64;
-                let q = brass.monthly_q(c, group(a), s, e);
+                let n = counts[pack_cell(b, s, e)] as f64;
                 n_band += n;
-                d_band += n * q;
+                d_band += n * brass.annual_rate(c, a, s, e);
             }
-            q_mix[s][a] = if n_band > 0.0 {
+            *rate = if n_band > 0.0 {
                 d_band / n_band
             } else {
                 (0..N_EDU)
-                    .map(|e| shares[s][a][e] * brass.monthly_q(c, group(a), s, e))
+                    .map(|e| shares[s][b][e] * brass.annual_rate(c, a, s, e))
                     .sum()
             };
         }
     }
-    let e0 = q_mix.map(|q| {
-        let (mut l, mut years) = (1.0, 0.0);
-        for (a, &qa) in q.iter().enumerate() {
-            let hazard = -12.0 * libm::log1p(-qa);
-            if a == N_BANDS - 1 {
-                years += l / hazard;
-            } else {
-                let p = libm::exp(-5.0 * hazard);
-                years += if hazard > 0.0 {
-                    l * (1.0 - p) / hazard
-                } else {
-                    5.0 * l
-                };
-                l *= p;
-            }
-        }
-        years
-    });
-    Figures {
-        e0,
-        rates: CHECKED_BANDS.map(|a| [0, 1].map(|s| mortality::band_rate(q_mix[s][a]))),
+    let mut e0 = [0.0; N_SEX];
+    for (s, (e0, (rates, exits))) in e0.iter_mut().zip(m.iter().zip(exit)).enumerate() {
+        *e0 = stationary_e0(rates, exits).map_err(|e| format!("sex {s}: {e}"))?;
     }
+    Ok(Figures {
+        e0,
+        rates: CHECKED_BANDS.map(|b| [0, 1].map(|s| m[s][group(b)])),
+    })
+}
+
+/// Life expectancy at birth of the stationary population of a kernel's flows by age group:
+/// deaths at `m[a]` and exits at `x[a]` a year, the open group dying at `m[OPEN]` with no exit.
+/// From `l_0 = 1`, each group holds `L_a = l_a / (m_a + x_a)` person-years and passes on
+/// `l_{a+1} = l_a x_a / (m_a + x_a)`; the open group holds `l / m`; e0 is the sum of the `L_a`.
+/// Where `m_a + x_a` is not positive the group keeps everyone it receives for ever and nothing
+/// divides: that arises only with no exit, and is an error naming the group, never a silent
+/// infinity or zero.
+fn stationary_e0(m: &[f64; N_AGE], x: &[f64; OPEN]) -> Result<f64, String> {
+    let (mut l, mut e0) = (1.0, 0.0);
+    for (a, &rate) in m.iter().enumerate() {
+        let exit = x.get(a).copied().unwrap_or(0.0);
+        let out = rate + exit;
+        if out.is_nan() || out <= 0.0 {
+            return Err(format!(
+                "age group {a} has neither deaths nor exits (m {rate}, x {exit}): the kernel's \
+                 flows have no stationary population"
+            ));
+        }
+        e0 += l / out;
+        l *= exit / out;
+    }
+    Ok(e0)
+}
+
+/// A stationary life table by hand on the kernel's age groups, as the kernel's own stationary
+/// test builds one: Gompertz-Makeham survival at `scale` below a child mortality of `q0` in the
+/// first year and `q14` from 1 to 5; person-years by the trapezoid within each group, age 0's
+/// with deaths at 0.3 years, the open group `l_100 e100`; deaths at `m = d / L` (the open group
+/// at `1 / e100`) and exits at `l_{x+n} / L_x`. Returns survivorship at the pack's edges and, by
+/// kernel group, the person-years L, the death rates m and the exit rates.
+fn known_table(
+    scale: f64,
+    q0: f64,
+    q14: f64,
+    e100: f64,
+) -> ([f64; EDGES], [f64; N_AGE], [f64; N_AGE], [f64; OPEN]) {
+    let g = |x: f64| libm::exp(-0.0005 * x - scale * 0.00005 * (libm::exp(0.09 * x) - 1.0) / 0.09);
+    let (l1, l5) = (1.0 - q0, (1.0 - q0) * (1.0 - q14));
+    let l: [f64; EDGES] = std::array::from_fn(|b| {
+        if b == 0 {
+            1.0
+        } else {
+            l5 * g(5.0 * b as f64) / g(5.0)
+        }
+    });
+    let (mut big, mut m, mut exit) = ([0.0; N_AGE], [0.0; N_AGE], [0.0; OPEN]);
+    big[0] = 0.3 + 0.7 * l1;
+    big[1] = 2.0 * (l1 + l5);
+    m[0] = (1.0 - l1) / big[0];
+    m[1] = (l1 - l5) / big[1];
+    exit[0] = l1 / big[0];
+    exit[1] = l5 / big[1];
+    for a in 2..OPEN {
+        let b = band_of(a);
+        big[a] = 2.5 * (l[b] + l[b + 1]);
+        m[a] = (l[b] - l[b + 1]) / big[a];
+        exit[a] = l[b + 1] / big[a];
+    }
+    big[OPEN] = l[EDGES - 1] * e100;
+    m[OPEN] = 1.0 / e100;
+    (l, big, m, exit)
+}
+
+/// #1707: the measure is the kernel's own flows. A kernel that dies at a known life table's `m`
+/// (its Brass standard the table, level 0, slope 1, rate factors `m / h`) and leaves at its
+/// `l_{x+n} / L_x` has as its stationary population that table, so [`figures`] gives the
+/// table's e0, the sum of its person-years, within 1e-9 years by sex, and its band rates are
+/// the table's `m` of groups 10 and 18; the cohorts' education mix does not matter (every level
+/// dies alike), and the empty open band takes the builder's shares. The Brass risk compounded
+/// over five-year bands misses this e0 by far more.
+#[test]
+fn a_stationary_population_of_a_known_table_gives_its_e0() {
+    let sexes = [
+        known_table(1.6, 0.14, 0.09, 1.6),
+        known_table(1.2, 0.12, 0.085, 1.9),
+    ];
+    let mortality = Kernel {
+        beta: 1.0,
+        national: 0.0,
+        alpha: [0.0; N_EDU],
+        e100: [1.6, 1.9],
+    };
+    let mut brass = Brass::one([sexes[0].0, sexes[1].0], mortality, [[1.0; N_AGE]; N_SEX]);
+    for (s, sex) in sexes.iter().enumerate() {
+        for a in 0..OPEN {
+            let h = -12.0 * libm::log1p(-brass.monthly_q(0, a, s, 0));
+            brass.factor[0][s][a] = sex.2[a] / h;
+        }
+    }
+    let exit = [sexes[0].3, sexes[1].3];
+    let counts: Vec<u64> = (0..PACK_CELLS)
+        .map(|k| {
+            if k / (N_SEX * N_EDU) == EDGES - 1 {
+                0
+            } else {
+                1000 + 37 * k as u64
+            }
+        })
+        .collect();
+    let f = figures(&brass, &exit, 0, &counts).unwrap();
+    for (s, sex) in sexes.iter().enumerate() {
+        let e0: f64 = sex.1.iter().sum();
+        eprintln!("sex {s}: e0 {:.12} against the table's {e0:.12}", f.e0[s]);
+        assert!(
+            (f.e0[s] - e0).abs() <= 1e-9,
+            "sex {s}: {} against {e0}",
+            f.e0[s]
+        );
+        for (i, &b) in CHECKED_BANDS.iter().enumerate() {
+            let m = sex.2[group(b)];
+            assert!(
+                (f.rates[i][s] / m - 1.0).abs() <= 1e-12,
+                "sex {s} band {b}: {} against {m}",
+                f.rates[i][s]
+            );
+        }
+    }
+}
+
+/// #1707: a group with neither deaths nor exits keeps everyone it receives, so the kernel's
+/// flows have no stationary population and the measure is an error naming the group, whether
+/// it is a group below the open one with no exit or the open group at no deaths.
+#[test]
+fn a_group_with_neither_deaths_nor_exits_is_an_error() {
+    let (mut m, mut x) = ([0.01; N_AGE], [0.2; OPEN]);
+    assert!(stationary_e0(&m, &x).is_ok());
+    (m[7], x[7]) = (0.0, 0.0);
+    let e = stationary_e0(&m, &x).unwrap_err();
+    assert!(e.starts_with("age group 7 "), "{e}");
+    let mut m = [0.01; N_AGE];
+    m[OPEN] = 0.0;
+    let e = stationary_e0(&m, &[0.2; OPEN]).unwrap_err();
+    assert!(e.starts_with("age group 21 "), "{e}");
 }
 
 /// The kernel's 2000 crude death rate of country `c` of `t` on `cells`, the country's provinces'
@@ -380,10 +513,14 @@ fn criterion(
     let t = population::read(dir, n_pack, &economy, codes.len())
         .unwrap()
         .expect("a pack with econ_cohorts");
+    let life = t
+        .life
+        .as_ref()
+        .expect("econ_mortality has its life-table columns (RFC 0556)");
     let brass = Brass {
         std_l: t.std_l.clone(),
         country: t.mortality.clone(),
-        factor: t.life.as_ref().map_or_else(Vec::new, |l| l.factor.clone()),
+        factor: life.factor.clone(),
     };
     let mut failures = Vec::new();
     let mut held = 0;
@@ -396,7 +533,13 @@ fn criterion(
             continue;
         }
         held += 1;
-        let f = figures(&brass, c, &counts);
+        let f = match figures(&brass, &life.exit[c], c, &counts) {
+            Ok(f) => f,
+            Err(e) => {
+                failures.push(format!("{code}: {e}"));
+                continue;
+            }
+        };
         let rate = year_cdr(&t, c, &cells);
         let mut fail = Vec::new();
         if (rate - wpp_cdr).abs() > CDR_TOLERANCE {
