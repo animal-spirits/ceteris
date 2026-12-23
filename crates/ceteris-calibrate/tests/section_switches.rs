@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::{EditError, apply_edit};
+use ceteris_econ::pop::Cohorts;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::world::EconWorld;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
@@ -282,7 +283,19 @@ fn population_switches_on() {
         .clone()
         .expect("the pack's tables");
     let (_, start) = world.pop.clone().expect("section.population is on");
-    assert_eq!(start.counts(), &tables.cohorts[..]);
+    // the kernel's 22 groups from the pack's 21 bands, age 0 split off band 0 (ADR 0919)
+    let life = tables
+        .life
+        .as_ref()
+        .expect("the life-table columns (RFC 0556)");
+    let country: Vec<usize> = (0..world.inputs().n_provinces())
+        .map(|p| world.inputs().country_of(p))
+        .collect();
+    assert_eq!(
+        start,
+        Cohorts::from_bands(&tables.cohorts, &country, &life.start)
+    );
+    assert_eq!(start.total(), tables.cohorts.iter().sum::<u64>());
     let mut sim = Sim::new(world, schedule(), SEED);
     for _ in 0..TICKS {
         sim.step().expect("invariants hold");
