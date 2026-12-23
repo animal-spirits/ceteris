@@ -85,7 +85,7 @@ fn the_floor_grows_with_productivity() {
     }
 }
 
-/// ADRs 0594, 0925: an enterprise's A and L0 take its country's drift multipliers and the floor
+/// ADRs 0594, 0934: an enterprise's A and L0 take its country's drift multipliers and the floor
 /// the growth of labour's marginal product under them; ones leave the inputs as they are.
 #[test]
 fn the_drift_moves_productivity_fixed_factor_and_floor() {

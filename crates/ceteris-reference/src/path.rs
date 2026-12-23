@@ -40,7 +40,7 @@ pub fn at_month(inp: &Inputs, t: u32) -> Inputs {
 /// multipliers [A, L0] of the agent model's initial drift at the tick read (ADR 0103). Each
 /// enterprise's productivity and fixed factor take its country's pair, and the value of
 /// non-employment the growth of labour's marginal product under them, as the run grows its floor
-/// (ADR 0925).
+/// (ADR 0934).
 pub fn at_drift(inp: &Inputs, drift: &[[f64; 2]]) -> Inputs {
     let mut out = inp.clone();
     for e in 0..out.ent_a.len() {

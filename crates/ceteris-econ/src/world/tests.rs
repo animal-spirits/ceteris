@@ -643,9 +643,17 @@ fn migration_compares_wages_in_the_numeraire() {
     cur.e[cur.of_country[1] as usize] = 2.0;
     let mut unit = unit;
     let before = unit.pop.as_ref().unwrap().1.clone();
-    crate::systems::migration(&mut unit, 0);
+    let draws = |o: usize| {
+        crate::systems::SEED.stream(
+            0,
+            ceteris_core::schedule::SystemId(227),
+            crate::migration::KIND,
+            ceteris_core::entity::EntityId(o as u32),
+        )
+    };
+    crate::systems::migration(&mut unit, 0, draws);
     assert_ne!(unit.pop.as_ref().unwrap().1, before);
-    crate::systems::migration(&mut apart, 0);
+    crate::systems::migration(&mut apart, 0, draws);
     assert_eq!(apart.pop.as_ref().unwrap().1, unit.pop.as_ref().unwrap().1);
     assert_eq!(apart.migration, unit.migration);
 }
@@ -726,6 +734,34 @@ fn settlement_sim() -> Sim<EconWorld> {
     st.cost = [0.0, 0.1, 0.2, 0.1, 0.0, 0.1, 0.2, 0.1, 0.0];
     sim.world_mut().settlement = Some(st);
     sim
+}
+
+/// RFC 0562 (ADRs 0930, 0933): with migration and settlement on, a binding cap and irregular
+/// migration, the state hash and every snapshot hash are bit-identical across runs and at 1, 3
+/// and all threads, and the carries are state: the run moved them.
+#[test]
+fn migration_hashes_agree_at_one_three_and_all_threads() {
+    let run = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let mut sim = settlement_sim();
+            sim.run_until(26).unwrap_or_else(|v| panic!("{v}"));
+            let m = sim.world().migration.as_ref().unwrap();
+            assert!(m.departure.iter().any(|&k| k != 0.0));
+            assert!(m.irregular.iter().any(|&k| k != 0.0));
+            assert!(m.accounts.iter().any(|a| a.used > 0 && a.used <= a.cap));
+            (sim.state_hash(), sim.snapshot_hashes())
+        })
+    };
+    let all = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let one = run(1);
+    assert_eq!(one.1.len(), 26 / 12 + 1);
+    assert_eq!(one, run(1));
+    assert_eq!(one, run(3));
+    assert_eq!(one, run(all));
 }
 
 /// With settlement off (`None`) the migration run is unchanged; on, classes follow the
@@ -3927,3 +3963,5 @@ fn a_world_refuses_parameters_outside_their_domains() {
     };
     EconWorld::new(Arc::new(small_world()), params, TradeParams::default());
 }
+
+mod rfc0553;

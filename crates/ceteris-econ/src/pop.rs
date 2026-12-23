@@ -219,7 +219,7 @@ fn capped(x: f64, cap: u64) -> u64 {
 /// `target`, the exact expectation plus the carry, rounded half away from zero (`libm::round`),
 /// floored at zero, so a carry of -0.5 with nothing expected takes nobody, and held to `cap`
 /// (ADRs 0914, 0915). A NaN target halts (ADR 0214).
-fn carried(target: f64, cap: u64) -> u64 {
+pub(crate) fn carried(target: f64, cap: u64) -> u64 {
     let r = libm::round(target);
     if r <= 0.0 { 0 } else { capped(r, cap) }
 }
@@ -1802,7 +1802,16 @@ mod tests {
             assert_eq!(c, reference, "the kernels in order are the demography step");
             assert_eq!(Flows { births, deaths }, flows);
 
-            let net = m.step(&mut c, &wage, &country, t);
+            let net = m
+                .step(&mut c, &wage, &country, t, |o| {
+                    ceteris_core::rng::Seed(42).stream(
+                        t,
+                        ceteris_core::schedule::SystemId(227),
+                        crate::migration::KIND,
+                        ceteris_core::entity::EntityId(o as u32),
+                    )
+                })
+                .net;
             let n5 = c.counts().to_vec();
             for k in 0..CELLS {
                 let across = |n: &[u64]| (0..P).map(|p| n[p * CELLS + k]).sum::<u64>();

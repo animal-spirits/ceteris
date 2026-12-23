@@ -900,7 +900,7 @@ E3) with unreachable goods left out, P0_i the same at the base delivered prices.
 that clears would fall below it, the wage is the floor and the targets there leave unemployment
 above u*. Under drift [alpha phi, phi] the floor grows with labour's marginal product at base
 employment, alpha ((1 - s_L) phi^rho + s_L)^((1 - rho) / rho) with s_L the country's labour share
-(`production::marginal_product_growth`, ADR 0925), which is alpha where F stands still, as the
+(`production::marginal_product_growth`, ADR 0934), which is alpha where F stands still, as the
 reference grows it with A on the growth path, and bounded in phi for sigma_FL < 1. Every floor of the fixture and the pack is slack at the data
 state (lowest a = 0.26), so runs where none binds are unchanged bit for bit
 (`frictionless_run_reaches_the_reference_floor`: on the fixture with one province's A cut to a
@@ -1756,7 +1756,16 @@ and by the input caps (ADRs 0266, 0578), employment moving at eta. Refused with 
 `frictionless` or `section.re_storage` on, either order. With `econ.technology` 1 and a
 `final_demand` edit (ADR 0910), the settled gross output moves by `(I - A)^-1 df`, df all
 measured final demand: Z19, within 0.02 of the largest predicted move at a 1% shock and 0.10 at
-10% (`zoo_statics.rs`, with the code).
+10% (`zoo_statics.rs`). Z19 runs as a SIM economy (Godley and Lavoie 2007, ch. 3; ADRs 0925 to
+0927), since a borrowed purchase has no stationary state without a leakage on income: the
+personal income tax at `theta = G0 / W0` with every other rate, every spending share and interest
+at 0; a standing purchase `G0_g = 0.05 f0_g p_g` from tick 0, f0 and p the final demand and
+prices of the run with neither, W0 its wage income; at tick 1 the purchase set to `(1 + s) G0_g`,
+s 1% and 10%, which SIM moves the wage income by s; `section.consumption` on at its literature
+start; the toy's unemployment 0.20; read at tick 1,200 when the labour cap is slack and every
+enterprise's output is within 1e-6 in log of its value 50 ticks before, in the base and the
+shocked run. RFC 0553's setup (no tax, revenue paid back, spend-all pops) had no stationary
+state and failed (#1711).
 
 ### Uniqueness check (ADR 0022)
 

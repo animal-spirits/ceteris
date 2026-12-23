@@ -25,6 +25,7 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
         drift,
         drift_half_life,
         critical_inputs,
+        fixed_prices,
     } = params;
     let TradeParams {
         // the inputs' goods (`EconWorld::new`), in their digest
@@ -92,6 +93,10 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
     // without binding weights only the Leontief setting loads
     if inputs.has_phi() {
         e.u8(u8::from(*critical_inputs));
+    }
+    // only when on (ADR 0911), so every digest without it stands
+    if *fixed_prices {
+        e.u8(0xF1);
     }
     e.f64s(theta);
     e.f64(*theta_scale);

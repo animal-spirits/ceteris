@@ -5,13 +5,15 @@
 //! no pack source (GHSL; WDI GDP per capita) yet, so callers supply them. Each class reads its
 //! real wage, the province wage times the class premium P213 (RFC 0478, ADRs 0698 to 0700).
 
-use crate::admission::hamilton;
+use crate::rounding::carried_split;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 pub const N_CLASS: usize = 3;
 pub const RURAL: usize = 0;
 pub const TOWN: usize = 1;
 pub const CITY: usize = 2;
+/// Split carries per province: for each class of origin, one per other class, ascending.
+const PAIRS: usize = N_CLASS * (N_CLASS - 1);
 
 /// P213 anchor incomes, USD of 2019 (ADR 0700): the World Bank fiscal 2021 low-income ceiling,
 /// the geometric midpoint, the high-income floor.
@@ -74,6 +76,14 @@ pub struct Settlement {
     /// Each country's real wage index at its first finite positive value, 0 until then; empty
     /// before the first step.
     pub real_wage0: Vec<f64>,
+    /// Departure carry per (province, class), as `persons`, in [-0.5, 0.5] (ADR 0932).
+    pub departure: Vec<f64>,
+    /// Split carry per (province, class of origin, other class), the other two classes
+    /// ascending: exact cumulative moves less integer ones (ADR 0932).
+    pub split: Vec<f64>,
+    /// Rescale carry per (province, class), as `persons`: the class's exact cumulative change
+    /// from the rescale to its cohort total less its integer one (ADR 0932).
+    pub rescale: Vec<f64>,
 }
 
 impl Settlement {
@@ -94,6 +104,9 @@ impl Settlement {
             amenity: vec![0.0; n * N_CLASS],
             income: Vec::new(),
             real_wage0: Vec::new(),
+            departure: vec![0.0; n * N_CLASS],
+            split: vec![0.0; n * PAIRS],
+            rescale: vec![0.0; n * N_CLASS],
         }
     }
 
@@ -138,33 +151,61 @@ impl Settlement {
         u
     }
 
-    /// One monthly step from the pre-tick counts. Persons only change class: totals per
-    /// province are conserved.
-    pub fn step(&mut self, wage: &[f64]) {
+    /// Each class's destination shares in province `p` at the current sizes: row `o` is the
+    /// logit over the classes from class `o`, the stay included.
+    pub fn shares(&self, p: usize, wage: &[f64]) -> [[f64; N_CLASS]; N_CLASS] {
+        let u = self.utility(p, wage);
+        std::array::from_fn(|o| {
+            let s: [f64; N_CLASS] =
+                std::array::from_fn(|d| (u[d] - self.cost[o * N_CLASS + d]) / self.nu);
+            let max = s.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let z: f64 = s.iter().map(|&x| libm::exp(x - max)).sum();
+            s.map(|x| libm::exp(x - max) / z)
+        })
+    }
+
+    /// One monthly step from the pre-tick counts (ADR 0932): each (province, class) departs
+    /// `min(N, max(0, round(mu N (1 - s_cc) + k)))` with its carry, and its departures are the
+    /// carried split over the other two classes. Persons only change class: totals per province
+    /// are conserved. Returns the moves `[p * N_CLASS * N_CLASS + from * N_CLASS + to]`, empty
+    /// when off.
+    pub fn step(&mut self, wage: &[f64]) -> Vec<u64> {
         if !self.enabled {
-            return;
+            return Vec::new();
         }
-        for p in 0..self.n_provinces() {
-            let u = self.utility(p, wage);
+        let np = self.n_provinces();
+        let mut moves = vec![0u64; np * N_CLASS * N_CLASS];
+        for p in 0..np {
+            let share = self.shares(p, wage);
             let mut next = [0i64; N_CLASS];
-            for o in 0..N_CLASS {
-                let stock = self.persons[p * N_CLASS + o];
-                let movers = libm::round(self.mu_move * stock as f64) as u64;
-                let s: Vec<f64> = (0..N_CLASS)
-                    .map(|d| (u[d] - self.cost[o * N_CLASS + d]) / self.nu)
-                    .collect();
-                let max = s.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let z: f64 = s.iter().map(|&x| libm::exp(x - max)).sum();
-                let exact: Vec<f64> = s
-                    .iter()
-                    .map(|&x| libm::exp(x - max) / z * movers as f64)
-                    .collect();
-                let flow = hamilton(&exact, &[movers; N_CLASS]);
-                for (d, &k) in flow.iter().enumerate() {
-                    if d != o {
-                        next[o] -= k as i64;
-                        next[d] += k as i64;
-                    }
+            for (o, s) in share.iter().enumerate() {
+                let i = p * N_CLASS + o;
+                let stock = self.persons[i];
+                let leave = 1.0 - s[o];
+                if leave <= 0.0 {
+                    // No share leaves: no departures, and the carry is kept (as migration).
+                    continue;
+                }
+                let e = self.mu_move * stock as f64 * leave;
+                let x = e + self.departure[i];
+                let gone = crate::pop::carried(x, stock);
+                self.departure[i] = (x - gone as f64).clamp(-0.5, 0.5);
+                let to: [usize; N_CLASS - 1] = std::array::from_fn(|j| j + usize::from(j >= o));
+                let weight = to.map(|d| s[d] / leave);
+                let mut flow = [0u64; N_CLASS - 1];
+                let at = p * PAIRS + o * (N_CLASS - 1);
+                carried_split(
+                    gone,
+                    e,
+                    &weight,
+                    None,
+                    &mut self.split[at..at + N_CLASS - 1],
+                    &mut flow,
+                );
+                for (&d, &k) in to.iter().zip(&flow) {
+                    next[o] -= k as i64;
+                    next[d] += k as i64;
+                    moves[(p * N_CLASS + o) * N_CLASS + d] = k;
                 }
             }
             for (c, &delta) in next.iter().enumerate() {
@@ -177,28 +218,34 @@ impl Settlement {
             let target = self.slum_max * pressure;
             self.slum[p] += self.slum_speed * (target - self.slum[p]);
         }
+        moves
     }
 
     /// Rescales each province's classes to `totals[p]` persons, in proportion to the current
-    /// split; migration changes province totals under the class split.
+    /// split, by the carried split of the total (ADR 0932): migration changes province totals
+    /// under the class split. A province whose classes are all empty takes equal weights. The
+    /// total is integer and exact, so the carries sum to zero.
     pub fn sync_totals(&mut self, totals: &[u64]) {
         for (p, &total) in totals.iter().enumerate() {
             let cell = p * N_CLASS..(p + 1) * N_CLASS;
             let sum: u64 = self.persons[cell.clone()].iter().sum();
-            if sum == total {
-                continue;
-            }
-            let w: Vec<f64> = if sum == 0 {
-                vec![1.0; N_CLASS]
+            let weight: Vec<f64> = if sum == 0 {
+                vec![1.0 / N_CLASS as f64; N_CLASS]
             } else {
                 self.persons[cell.clone()]
                     .iter()
-                    .map(|&n| n as f64)
+                    .map(|&n| n as f64 / sum as f64)
                     .collect()
             };
-            let scale = total as f64 / w.iter().sum::<f64>();
-            let exact: Vec<f64> = w.iter().map(|x| x * scale).collect();
-            let out = hamilton(&exact, &[total; N_CLASS]);
+            let mut out = [0u64; N_CLASS];
+            carried_split(
+                total,
+                total as f64,
+                &weight,
+                None,
+                &mut self.rescale[cell.clone()],
+                &mut out,
+            );
             self.persons[cell].copy_from_slice(&out);
         }
     }
@@ -228,6 +275,10 @@ impl Settlement {
         e.f64s(&self.amenity);
         e.f64s(&self.income);
         e.f64s(&self.real_wage0);
+        // ADR 0933: the carries, after the wage index
+        e.f64s(&self.departure);
+        e.f64s(&self.split);
+        e.f64s(&self.rescale);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -240,6 +291,9 @@ impl Settlement {
         let income = d.f64s()?;
         let real_wage0 = d.f64s()?;
         let n = slum.len();
+        let departure = crate::migration::carries(d, "class departure", N_CLASS * n, Some(0.5))?;
+        let split = crate::migration::carries(d, "class split", PAIRS * n, None)?;
+        let rescale = crate::migration::carries(d, "class rescale", N_CLASS * n, None)?;
         if enabled.len() != 1
             || par.len() != 5 + N_CLASS + N_CLASS * N_CLASS
             || words.len() != 2 * N_CLASS * n
@@ -263,6 +317,9 @@ impl Settlement {
         s.amenity = amenity;
         s.income = income;
         s.real_wage0 = real_wage0;
+        s.departure = departure;
+        s.split = split;
+        s.rescale = rescale;
         Ok(s)
     }
 
@@ -418,5 +475,145 @@ mod tests {
         assert_eq!(first[0], premium(2_000.0 * USD_2019_PER_2000));
         assert_eq!(s.premia(&[0.8]), first);
         assert!(s.premia(&[1.6])[0][CITY] < first[0][CITY]);
+    }
+
+    /// ADR 0932: each (province, class)'s cumulative departures stay within one half of their
+    /// exact expectation `mu N (1 - s_cc)` while the cap does not bind, each class pair's split
+    /// carry within one person of its weight's share of the class's departure gap,
+    /// `|r_d - R w_d| < 1`, in months whose targets below zero sum to more than -1, and each
+    /// class's cumulative rescaled count within one person of its exact rescale, through ten
+    /// years of moves and of province totals changing under the split.
+    #[test]
+    fn settlement_classes_follow_their_expectation() {
+        let mut s = Settlement::new(vec![800, 150, 50, 9, 3, 1], vec![1e9; 6]);
+        s.enabled = true;
+        s.nu = 0.5;
+        s.mu_move = 0.02;
+        s.agglomeration = [0.0, 0.05, 0.1];
+        s.cost = [0.0, 0.3, 0.6, 0.3, 0.0, 0.3, 0.6, 0.3, 0.0];
+        let wage = [1.0, 1.3, 1.8, 1.0, 1.2, 1.5];
+        let mut gone = [(0u64, 0.0f64); 6];
+        let mut rescaled = [(0i64, 0.0f64); 6];
+        let mut totals = [1000u64, 13];
+        let (mut checked, mut skipped) = (0, 0);
+        for month in 0..120u64 {
+            // province totals drift as migration would move them
+            totals[0] = totals[0] + month % 3 - 1;
+            totals[1] += u64::from(month % 5 == 0);
+            let before = s.persons.clone();
+            s.sync_totals(&totals);
+            for p in 0..2 {
+                let sum: u64 = before[p * 3..p * 3 + 3].iter().sum();
+                for c in 0..3 {
+                    let i = p * 3 + c;
+                    let exact = if sum == 0 {
+                        totals[p] as f64 / 3.0
+                    } else {
+                        before[i] as f64 * totals[p] as f64 / sum as f64
+                    };
+                    rescaled[i].0 += s.persons[i] as i64 - before[i] as i64;
+                    rescaled[i].1 += exact - before[i] as f64;
+                    assert!(
+                        (rescaled[i].0 as f64 - rescaled[i].1).abs() < 1.0,
+                        "month {month} province {p} class {c}: rescale"
+                    );
+                }
+            }
+            let pre = s.persons.clone();
+            let carry = s.split.clone();
+            let share: Vec<_> = (0..2).map(|p| s.shares(p, &wage)).collect();
+            let moves = s.step(&wage);
+            for (p, share) in share.iter().enumerate() {
+                for (o, share) in share.iter().enumerate() {
+                    let i = p * 3 + o;
+                    let row = &moves[i * 3..i * 3 + 3];
+                    let sent: u64 = row.iter().sum();
+                    let leave = 1.0 - share[o];
+                    gone[i].0 += sent;
+                    gone[i].1 += s.mu_move * pre[i] as f64 * leave;
+                    assert!(sent <= pre[i]);
+                    assert!(
+                        (gone[i].0 as f64 - gone[i].1).abs() <= 0.5 + 1e-9,
+                        "month {month} province {p} class {o}: departures"
+                    );
+                    let to: Vec<usize> = (0..3).filter(|&d| d != o).collect();
+                    let w: Vec<f64> = to.iter().map(|&d| share[d] / leave).collect();
+                    let at = p * PAIRS + o * 2;
+                    let r_before: f64 = carry[at..at + 2].iter().sum();
+                    let negative: f64 = (0..2)
+                        .map(|j| sent as f64 * w[j] + carry[at + j] - r_before * w[j])
+                        .filter(|&t| t < 0.0)
+                        .sum();
+                    let r: f64 = s.split[at..at + 2].iter().sum();
+                    assert!((r - s.departure[i]).abs() < 1e-9, "R is the departure gap");
+                    if negative > -1.0 {
+                        checked += 1;
+                        for j in 0..2 {
+                            assert!(
+                                (s.split[at + j] - r * w[j]).abs() < 1.0,
+                                "month {month} province {p} class {o} to {}",
+                                to[j]
+                            );
+                        }
+                    } else {
+                        skipped += 1;
+                    }
+                }
+            }
+            for (p, &t) in totals.iter().enumerate() {
+                assert_eq!(s.persons[p * 3..p * 3 + 3].iter().sum::<u64>(), t);
+            }
+        }
+        assert!(checked > 600, "{checked} splits checked, {skipped} skipped");
+        assert!(gone[..3].iter().all(|g| g.0 > 0));
+    }
+
+    /// ADR 0932: a province whose classes are all empty takes its first persons in equal
+    /// shares, as `sync_totals` did before the carries; one person goes to rural, ties to the
+    /// lowest index, and its carries remember the other two classes' thirds.
+    #[test]
+    fn an_empty_province_takes_equal_class_shares() {
+        let mut s = Settlement::new(vec![0, 0, 0, 0, 0, 0], vec![1.0; 6]);
+        s.sync_totals(&[30, 1]);
+        assert_eq!(&s.persons[..3], &[10, 10, 10]);
+        assert_eq!(&s.persons[3..], &[1, 0, 0]);
+        assert!(s.rescale[..3].iter().all(|&k| k.abs() < 1e-12));
+        let third = 1.0 / 3.0;
+        for (k, want) in s.rescale[3..].iter().zip([third - 1.0, third, third]) {
+            assert!((k - want).abs() < 1e-12, "{k} against {want}");
+        }
+    }
+
+    /// ADR 0933: the settlement carries round-trip through the snapshot bit for bit, and a
+    /// decode refuses a class departure carry beyond one half and a carry that is not finite.
+    #[test]
+    fn the_settlement_carries_survive_a_snapshot() {
+        let mut s = toy();
+        s.enabled = true;
+        for t in 0..9u64 {
+            s.sync_totals(&[10_000 + t]);
+            s.step(&WAGE);
+        }
+        assert!(s.departure.iter().chain(&s.split).any(|&k| k != 0.0));
+        let encode = |s: &Settlement| {
+            let mut e = Encoder::default();
+            s.encode(&mut e);
+            e.into_bytes()
+        };
+        let back = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap();
+        assert_eq!(encode(&back), encode(&s));
+        let refused = |s: Settlement, why: &str| {
+            let e = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap_err();
+            assert!(e.0.contains(why), "{} lacks {why}", e.0);
+        };
+        let mut wide = s.clone();
+        wide.departure[1] = 0.51;
+        refused(wide, "class departure carry 0.51");
+        let mut nan = s.clone();
+        nan.rescale[2] = f64::NAN;
+        refused(nan, "class rescale carry NaN");
+        let mut short = s;
+        short.split.pop();
+        refused(short, "class split carries");
     }
 }

@@ -65,6 +65,26 @@ impl<T: Real + Send + Sync> Pipeline<T> {
         self.buyers
     }
 
+    /// The pipeline with `extra` more buyers, numbered after the others, with nothing on order:
+    /// every unit in flight keeps its buyer, good and slot.
+    pub fn add_buyers(&mut self, extra: usize) {
+        let (old, goods) = (self.buyers, self.goods);
+        let new = old + extra;
+        let widen = |v: &[T]| {
+            let mut out = vec![T::cst(0.0); new * goods];
+            for g in 0..goods {
+                out[g * new..g * new + old].copy_from_slice(&v[g * old..(g + 1) * old]);
+            }
+            out
+        };
+        for s in &mut self.slots {
+            *s = widen(s);
+        }
+        self.due = widen(&self.due);
+        self.buyers = new;
+        self.flight = FlightCache::default();
+    }
+
     pub fn n_goods(&self) -> usize {
         self.goods
     }
@@ -314,6 +334,29 @@ mod tests {
         }
     }
     use ceteris_core::snapshot::canonical;
+
+    #[test]
+    fn added_buyers_start_empty_and_keep_what_is_in_flight() {
+        let mut p = Pipeline::<f64>::new(2, 3);
+        p.push(1, 0, 2, 0.5);
+        p.push(3, 1, 0, 1.5);
+        let flight: Vec<f64> = (0..3).map(|g| p.in_flight(g)).collect();
+        p.add_buyers(2);
+        assert_eq!(p.n_buyers(), 4);
+        assert_eq!((p.on_order(0, 2), p.on_order(1, 0)), (0.5, 1.5));
+        assert!((0..3).all(|g| p.on_order(2, g) == 0.0 && p.on_order(3, g) == 0.0));
+        assert_eq!((0..3).map(|g| p.in_flight(g)).collect::<Vec<_>>(), flight);
+        p.push(2, 3, 1, 2.0);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let bytes = e.into_bytes();
+        let back = Pipeline::decode(&mut Decoder::new(&bytes), 3).unwrap();
+        assert_eq!(back.n_buyers(), 4);
+        assert_eq!(back.on_order(3, 1), 2.0);
+        assert_eq!(p.pop_due()[2 * 4], 0.5);
+        assert_eq!(p.pop_due()[4 + 3], 2.0);
+        assert_eq!(p.pop_due()[1], 1.5);
+    }
 
     #[test]
     fn dual_units_carry_their_tangents_through_the_pipeline() {

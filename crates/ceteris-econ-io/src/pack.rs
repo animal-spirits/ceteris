@@ -571,6 +571,7 @@ impl PackInputs for EconInputs {
         let wedges = Wedges {
             tariff: rate.iter().map(|&r| r as f32).collect(),
             ntb: Vec::new(),
+            export_tax: Vec::new(),
         };
 
         let p = table("econ_provinces.arrow")?;

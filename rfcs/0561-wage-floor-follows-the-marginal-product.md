@@ -1,4 +1,4 @@
-# RFC 0560. Under the initial drift the wage floor grows with labour's marginal product
+# RFC 0561. Under the initial drift the wage floor grows with labour's marginal product
 
 Status: accepted
 Date: 2026-12-23
@@ -41,7 +41,7 @@ the marginal product at actual employment could never bind.
 
 Decision: C, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-23. The goldens it moves
 are his to bless.
-Row: ADR 0925
+Row: ADR 0934
 
 ## Against the registered comparison
 
@@ -64,9 +64,9 @@ The other four effects move by less than 0.3%. Under A Bulgaria is at 0.31 at mo
 
 ## Spec changes
 
-- 8.7 (labour): the floor's growth under the drift (ADR 0925).
+- 8.7 (labour): the floor's growth under the drift (ADR 0934).
 - 14.7 (equilibrium comparison): the reference's value of non-employment grows as the run's floor does
-  (ADR 0925, amends ADR 0594).
+  (ADR 0934, amends ADR 0594).
 - econ SPEC, Frictionless mode.
 
 ## Tests

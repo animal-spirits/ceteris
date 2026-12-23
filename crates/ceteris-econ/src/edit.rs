@@ -2,8 +2,9 @@
 //!
 //! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
-//! province, merchant stocks per traded market, currency-union entries (RFC 0472), the
-//! frictionless switch, the S09 and S11 alternatives and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
+//! province, merchant stocks per traded market, currency-union entries (RFC 0472), export taxes,
+//! money-stock scales and government purchases (RFC 0553), the frictionless switch, the S09 and
+//! S11 alternatives, fixed prices and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
 use std::fmt;
@@ -64,6 +65,15 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
+    /// Two settings that cannot run together, the edit's and one already on (ADR 0911: fixed
+    /// prices with the money anchor, frictionless settings or the rational-expectations
+    /// storage switch, whichever comes first).
+    Excludes {
+        /// The edit's target.
+        target: String,
+        /// The setting already on.
+        other: String,
+    },
     /// A parameter edit or the frictionless switch under which a block has no stable gain
     /// scale (RFC 0448): the edit is not applied.
     Limits {
@@ -107,6 +117,9 @@ impl fmt::Display for EditError {
             Self::NoInvestment { target, missing } => {
                 write!(f, "edit: `{target}`: the world has no {missing}")
             }
+            Self::Excludes { target, other } => {
+                write!(f, "edit: `{target}` cannot run with `{other}` on")
+            }
             Self::Limits { target, error } => write!(f, "edit: `{target}`: {error}"),
         }
     }
@@ -138,7 +151,7 @@ pub fn workbench_apply(w: &mut EconWorld, log: &[Edit], tick: u32) -> Result<(),
     apply_due(w, log, tick).map(drop).map_err(|e| e.to_string())
 }
 
-/// Whether [`apply_edit`] sends `e` to [`set_tariff`].
+/// Whether [`apply_edit`] sends `e` to [`set_tariff`] or [`set_export_tax`].
 fn sets_tariff(e: &Edit) -> bool {
     e.kind == EditKind::Policy
         && e.query.is_none()
@@ -147,17 +160,27 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("rate_shock.")
         && !e.target.starts_with("currency_union.")
         && !e.target.starts_with("one_off.")
+        && !e.target.starts_with("final_demand.")
 }
 
-/// Consecutive tariff edits with one kernel rebuild. Each rebuild of [`set_tariff`] keeps the
-/// lagged crossings and takes its target from the wedges alone, so the world ends as if they
-/// were applied one by one, also when one fails partway.
+/// The tariff or export-tax edit `e` on `wedges`.
+fn set_wedge_in(wedges: &mut Wedges, e: &Edit) -> Result<(), EditError> {
+    if e.target.starts_with("export_tax.") {
+        set_export_tax_in(wedges, &e.target, e.value)
+    } else {
+        set_tariff_in(wedges, &e.target, e.value)
+    }
+}
+
+/// Consecutive tariff and export-tax edits with one kernel rebuild (ADR 0908). Each rebuild of
+/// [`set_tariff`] keeps the lagged crossings and takes its target from the wedges alone, so the
+/// world ends as if they were applied one by one, also when one fails partway.
 fn tariffs_at_once(w: &mut EconWorld, edits: &[&Edit]) -> Result<(), EditError> {
     let mut wedges = w.inputs().wedges.clone();
     let mut applied = 0;
     let mut failed = Ok(());
     for e in edits {
-        failed = set_tariff_in(&mut wedges, &e.target, e.value);
+        failed = set_wedge_in(&mut wedges, e);
         if failed.is_err() {
             break;
         }
@@ -182,6 +205,10 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
     }
     if let Some(query) = &e.query {
         return match e.kind {
+            // a money-stock scale names its country, never a query (ADR 0909)
+            EditKind::State if target.starts_with("money_scale.") => {
+                Err(EditError::QueryNeedsState)
+            }
             EditKind::State => set_by_query(w, query, target, e.value),
             _ => Err(EditError::QueryNeedsState),
         };
@@ -198,20 +225,32 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
             enter_union(w, target, e.value)
         }
         EditKind::Policy if target.starts_with("one_off.") => one_off(w, target, e.value),
+        EditKind::Policy if target.starts_with("export_tax.") => set_export_tax(w, target, e.value),
+        EditKind::Policy if target.starts_with("final_demand.") => {
+            set_final_demand(w, target, e.value)
+        }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
+        EditKind::State if target.starts_with("money_scale.") => money_scale(w, target, e.value),
         EditKind::State => set_state(w, target, e.value),
         EditKind::Switch if e.tick > 0 => Err(EditError::SwitchAfterStart { tick: e.tick }),
         EditKind::Switch => match target {
             "frictionless" => {
                 let mut p = w.params().clone();
                 p.frictionless = e.value != 0.0;
+                if p.frictionless && p.fixed_prices {
+                    return Err(EditError::Excludes {
+                        target: e.target.clone(),
+                        other: "econ.fixed_prices".into(),
+                    });
+                }
                 w.try_set_params(p).map_err(|error| EditError::Limits {
                     target: e.target.clone(),
                     error,
                 })
             }
             "econ.technology" | "econ.rationing" => set_mode(w, target, e.value),
+            "econ.fixed_prices" => set_fixed_prices(w, target, e.value),
             t if t.starts_with("section.") => crate::sections::switch(w, t, e.value),
             _ => Err(EditError::UnknownTarget(e.target.clone())),
         },
@@ -243,6 +282,45 @@ fn set_mode(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
         target: target.to_string(),
         error,
     })
+}
+
+/// `econ.fixed_prices` (ADR 0911), 0 or 1 at tick 0: no market reprices, no wage moves, pi^e
+/// held at 0, and output demand-led ([`crate::systems::labour`]). Refused, before anything
+/// changes, with the money anchor, frictionless settings or the rational-expectations storage
+/// switch on, each of which moves prices or wages.
+fn set_fixed_prices(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let on = match v {
+        0.0 => false,
+        1.0 => true,
+        _ => return Err(EditError::OutOfRange(target.to_string())),
+    };
+    let other = if !on {
+        None
+    } else if w.trade().anchor.is_some() {
+        Some("trade.anchor")
+    } else if w.params().frictionless {
+        Some("frictionless")
+    } else if w.trade().re_storage.is_some() {
+        Some("section.re_storage")
+    } else {
+        None
+    };
+    if let Some(other) = other {
+        return Err(EditError::Excludes {
+            target: target.to_string(),
+            other: other.into(),
+        });
+    }
+    let mut p = w.params().clone();
+    p.fixed_prices = on;
+    w.try_set_params(p).map_err(|error| EditError::Limits {
+        target: target.to_string(),
+        error,
+    })?;
+    if on {
+        w.hold_expected_inflation();
+    }
+    Ok(())
 }
 
 /// The value an edit leaves: `v`, or the current value times `v`.
@@ -405,6 +483,36 @@ fn set_tariff(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> 
     Ok(())
 }
 
+/// `export_tax.<exporter>.<importer>.<group>` (ADR 0908): the exporter's ad valorem tax on the
+/// origin price of its sales to the importer, a negative value a subsidy; in force from this
+/// tick, the kernel rebuilt as at a tariff edit.
+fn set_export_tax(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let mut wedges = w.inputs().wedges.clone();
+    set_export_tax_in(&mut wedges, target, v)?;
+    w.set_wedges(wedges);
+    Ok(())
+}
+
+/// Refused before anything changes: a country or group out of range, an exporter that is its
+/// own importer (no crossing carries it), and a value not finite or at most -1, in `f64` or as
+/// the table's `f32`.
+fn set_export_tax_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditError> {
+    let [exporter, importer, group] = indices::<3>(target, "export_tax")?;
+    let n = wedges.n_countries();
+    if exporter >= n || importer >= n || group >= 2 || exporter == importer {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    let narrow = v as f32;
+    if !(v.is_finite() && v > -1.0 && narrow.is_finite() && narrow > -1.0) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    if wedges.export_tax.is_empty() {
+        wedges.export_tax = vec![0.0; wedges.tariff.len()];
+    }
+    wedges.export_tax[(importer * n + exporter) * 2 + group] = narrow;
+    Ok(())
+}
+
 /// `rate_shock.<country>`: `v` (annual, 0.01 for 100 bp) added to the country's policy rate from
 /// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`.
 fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
@@ -476,6 +584,31 @@ fn one_off(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     Ok(())
 }
 
+/// `final_demand.<country>.<good>` (ADR 0910): `v` model money a month in the country's unit,
+/// `round_half_even(v x MINOR_PER_UNIT)` minor units, that the country's government spends on
+/// the good at each tick's E3 from this tick until set again ([`crate::systems::demand`]); 0
+/// ends it. Needs the fiscal system; refused for a country or good out of range and a value
+/// not finite, below 0 or beyond the ledger's minor-unit range.
+fn set_final_demand(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c, g] = indices::<2>(target, "final_demand")?;
+    if w.fiscal.is_none() {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "fiscal policy".into(),
+        });
+    }
+    let minor = (v * crate::world::MINOR_PER_UNIT).round_ties_even();
+    let inp = w.inputs();
+    if c >= inp.n_countries()
+        || g >= inp.n_goods()
+        || !(v.is_finite() && v >= 0.0 && minor < i64::MAX as f64)
+    {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    w.set_final_demand(c, g, minor as i64);
+    Ok(())
+}
+
 /// `ntb.<importer>.<exporter>.<group>`, an iceberg factor of at least 1 (ADR 0337).
 fn set_ntb(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
     let mut wedges = w.inputs().wedges.clone();
@@ -512,9 +645,9 @@ fn set_tariff_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditEr
     Ok(())
 }
 
-/// The inputs with every tariff edit of `log` in force from the start, whatever its tick: the
-/// network the long-run counterfactual equilibrium is solved on (14.7). Other edits are not
-/// inputs and are left out.
+/// The inputs with every tariff, NTB and export-tax edit of `log` in force from the start,
+/// whatever its tick (ADR 0908): the network the long-run counterfactual equilibrium is solved
+/// on (14.7). Other edits are not inputs and are left out.
 pub fn tariff_inputs(inputs: &EconInputs, log: &[Edit]) -> Result<EconInputs, EditError> {
     let mut out = inputs.clone();
     for e in log.iter().filter(|e| e.kind == EditKind::Policy) {
@@ -525,6 +658,11 @@ pub fn tariff_inputs(inputs: &EconInputs, log: &[Edit]) -> Result<EconInputs, Ed
             set_tariff_in(&mut out.wedges, &e.target, e.value)?;
         } else if e.target.starts_with("ntb.") {
             set_ntb_in(&mut out.wedges, &e.target, e.op, e.value)?;
+        } else if e.target.starts_with("export_tax.") {
+            if e.op == EditOp::Mul {
+                return Err(EditError::MulNotSupported(e.target.clone()));
+            }
+            set_export_tax_in(&mut out.wedges, &e.target, e.value)?;
         }
     }
     Ok(out)
@@ -567,6 +705,22 @@ fn set_state(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
         .get_mut(p)
         .ok_or_else(|| EditError::OutOfRange(target.to_string()))? = v;
     Ok(())
+}
+
+/// `money_scale.<country>`, god mode (ADR 0909): every money balance of the currency the
+/// country uses times `v` ([`EconWorld::scale_money`]). Refused before anything changes: a
+/// country out of range, `v` not finite or not above 0, and a scaled amount beyond its type.
+fn money_scale(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "money_scale")?;
+    let out = || EditError::OutOfRange(target.to_string());
+    if c >= w.inputs().n_countries() || !(v.is_finite() && v > 0.0) {
+        return Err(out());
+    }
+    if w.scale_money(c, v) {
+        Ok(())
+    } else {
+        Err(out())
+    }
 }
 
 /// `inventory.<province>.<good>`, god mode: the merchant stock of a traded market (ADR 0423).
