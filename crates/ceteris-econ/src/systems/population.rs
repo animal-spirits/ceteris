@@ -127,8 +127,9 @@ pub(super) fn breach(
 /// System 227 (`specs/pop/SPEC.md`): internal migration and capped international admissions on
 /// the cohort cells. A no-op when population or migration is off. Moves persons between
 /// provinces only, so each province's change must equal its arrivals less departures. Wages
-/// are compared in the numeraire, at each province's currency rate (ADR 0714).
-pub fn migration(w: &mut EconWorld, tick: u32) {
+/// are compared in the numeraire, at each province's currency rate (ADR 0714). `draws(o)` is
+/// origin `o`'s stream of the tick under [`crate::migration::KIND`] (ADR 0930).
+pub fn migration(w: &mut EconWorld, tick: u32, draws: impl Fn(usize) -> Stream) {
     let rate = province_rates(&w.currencies, &w.inputs);
     let (Some((_, cohorts)), Some(m)) = (&mut w.pop, &mut w.migration) else {
         return;
@@ -142,7 +143,7 @@ pub fn migration(w: &mut EconWorld, tick: u32) {
         w.wage.iter().zip(&rate).map(|(&x, &e)| x * e).collect()
     };
     let before = cohorts.province_totals();
-    let net = m.step(cohorts, &wage, &country, tick);
+    let net = m.step(cohorts, &wage, &country, tick, draws).net;
     let moved = breach(&before, &cohorts.province_totals(), |p| i128::from(net[p]));
     w.pop_drift = w.pop_drift.or(moved);
 }
