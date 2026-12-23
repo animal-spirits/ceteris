@@ -41,6 +41,10 @@ pub struct Scratch<T: Real = f64> {
     /// by good (0 for local goods).
     pub pop_spend: Vec<T>,
     pub ent_spend: Vec<T>,
+    /// The government purchases of this tick's E3 (ADR 0910) per province and good, in value
+    /// in the province's unit: a traded good's spent at its buyer price through the sourcing
+    /// of the household class, a local good's at its posted price. Empty while none stands.
+    pub gov_spend: Vec<T>,
     /// `pop_spend` and `ent_spend` regrouped by blocks of `SPEND_BLOCK` buyers, good-major
     /// inside a block (`[block][good][buyer % SPEND_BLOCK]`), so one good's buyers read
     /// sequentially in T2b; filled by `dispatch_gather`.
@@ -72,6 +76,9 @@ pub struct Scratch<T: Real = f64> {
     /// Whether T2b journals every leg (detail) or one netted entry per buyer and network leg
     /// (RFC 0316). Balances and hashes are the same.
     pub detail: bool,
+    /// Whether a `money_scale` edit posted MONEY_SCALE entries since the last tick, which the
+    /// next tick's journal carries ([`crate::world::EconWorld::open_tick`], ADR 0909).
+    pub money_scaled: bool,
     /// T2b's netted entries, and the sums over goods they come from.
     pub netted: Vec<Entry>,
     pub buyer_tot: Vec<i64>,
@@ -130,6 +137,7 @@ impl Scratch {
             pop_demand: vec![0.0; n_pops * ng],
             ent_order: vec![0.0; n_ent * ng],
             pop_spend: vec![0.0; n_pops * ng],
+            gov_spend: Vec::new(),
             ent_spend: vec![0.0; n_ent * ng],
             pop_spend_t: vec![0.0; n_pops.div_ceil(SPEND_BLOCK) * SPEND_BLOCK * ng],
             ent_spend_t: vec![0.0; n_ent.div_ceil(SPEND_BLOCK) * SPEND_BLOCK * ng],
@@ -144,6 +152,7 @@ impl Scratch {
             payments: vec![Payments::default(); n_traded],
             post: PostScratch::default(),
             detail: false,
+            money_scaled: false,
             netted: Vec::new(),
             buyer_tot: Vec::new(),
             edge_tot: Vec::new(),
@@ -186,6 +195,7 @@ impl Scratch<f64> {
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),
             dispatched: c(&self.dispatched),
+            gov_spend: c(&self.gov_spend),
             pop_demand: c(&self.pop_demand),
             ent_order: c(&self.ent_order),
             pop_spend: c(&self.pop_spend),
@@ -205,6 +215,7 @@ impl Scratch<f64> {
                 .collect(),
             post: self.post.clone(),
             detail: self.detail,
+            money_scaled: self.money_scaled,
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
             edge_tot: self.edge_tot.clone(),

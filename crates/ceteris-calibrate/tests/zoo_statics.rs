@@ -39,6 +39,19 @@
 //!   transfer at 0. Graded on the change in the log relative wage at r = 1% and 10% of income
 //!   (SMALL and LARGE of the reference's), and on its sign in both models.
 //!
+//! - Z10 Lerner symmetry (Lerner 1936): with balanced trade an import tariff and an export tax
+//!   at the same rate have the same real effects. Two countries of one province and three
+//!   traded goods: country 1's tariff on its imports against its export tax on its exports
+//!   (ADR 0908), graded on every real outcome at the last tick, the largest |ln q_A - ln q_B|
+//!   over the largest |ln q_A - ln q_0| (SMALL at 1%, LARGE at 10%).
+//! - Z17 quantity-theory neutrality (Hume 1752; Patinkin 1965; Lucas 1996): a proportional
+//!   scale of every nominal stock (`money_scale`, ADR 0909) under the anchored rule moves every
+//!   price and wage by ln lambda and no real outcome, each within SMALL or LARGE of ln lambda.
+//! - Z19 the Leontief multiplier (Leontief 1936; Miller and Blair 2009): at fixed prices with
+//!   demand-led output (ADR 0911) and fixed Leontief technology, a government purchase of every
+//!   good (ADR 0910) moves gross output by (I - A)^-1 df, df all measured final demand, the
+//!   largest miss over the largest predicted move within SMALL at 1% and LARGE at 10%.
+//!
 //! The welfare measure is [`benchmark::welfare`]: exact to first order, so each closed form is
 //! graded at a 1% shock to 2% and at a 10% shock to 10%. Run with `--release`.
 
@@ -50,12 +63,14 @@ use std::sync::Arc;
 use ceteris_calibrate::benchmark::{self, LAST, Outcome};
 use ceteris_calibrate::shock::{self, Shock};
 use ceteris_core::sim::Sim;
+use ceteris_econ::edit::apply_due;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_reference::model::Model;
 use ceteris_reference::{ppml, solve};
-use ceteris_trade::{Leg, N_CLASSES, PairDistance, TradeParams};
+use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+use ceteris_trade::{Leg, N_CLASSES, PairDistance, PriceAnchor, TradeParams};
 use zoo::{calibrated, steady_state, steady_with_reference, two_islands};
 
 /// Ticks per run, as the benchmark tests.
@@ -436,5 +451,328 @@ fn z7_removing_a_transfer_lowers_the_recipients_relative_wage() {
             "r {r}: {sim} and {want} not both negative"
         );
         assert!(m <= tol, "r {r}: {sim} vs {want}");
+    }
+}
+
+/// An edit of `kind` at `tick`.
+fn edit(tick: u32, kind: EditKind, target: &str, value: f64) -> Edit {
+    Edit {
+        tick,
+        source: EditSource::User,
+        god: kind == EditKind::State,
+        kind,
+        target: target.into(),
+        value,
+        op: EditOp::Set,
+        query: None,
+    }
+}
+
+/// The run of `w` with `edits` applied at their ticks, to [`TICKS`], and its outcome after the
+/// steadiness check of [`run_world`].
+fn run_edited(w: EconWorld, edits: &[Edit]) -> (Outcome, EconWorld) {
+    let mut sim = Sim::new(w, schedule(), SEED);
+    let mut before = Vec::new();
+    while sim.tick() < TICKS {
+        let t = sim.tick();
+        apply_due(sim.world_mut(), edits, t).unwrap_or_else(|e| panic!("tick {t}: {e}"));
+        if t == TICKS - LAST {
+            before = sim.world().markets.price.clone();
+        }
+        sim.step().unwrap_or_else(|v| panic!("{v}"));
+    }
+    let w = sim.world();
+    let o = benchmark::outcome(w, benchmark::max_dlnp(w, &before), sim.tick());
+    benchmark::base_scorable(o.max_dlnp_last).unwrap();
+    (o, w.clone())
+}
+
+/// The frictionless world of `inputs` with the drift off, as [`run_world`] builds it.
+fn frictionless(inputs: &EconInputs, trade: &TradeParams) -> EconWorld {
+    let params = EconParams {
+        drift: false,
+        ..EconParams::frictionless()
+    };
+    EconWorld::new(Arc::new(inputs.clone()), params, trade.clone())
+}
+
+/// The real outcomes of D1's test, as levels: each enterprise's output and employment, each
+/// pop's units bought of each good at E3 (the units that arrive at its buyer prices, ADR 0200),
+/// and each country pair's units shipped per good. Real income is graded beside them through
+/// [`benchmark::welfare`].
+fn real_levels(o: &Outcome, w: &EconWorld) -> Vec<f64> {
+    let mut v = w.output.clone();
+    v.extend(&w.employment);
+    v.extend(&w.scratch.pop_demand);
+    v.extend(&o.pair_units);
+    v
+}
+
+/// The largest |ln (x / y)| over the outcomes positive in both; an outcome positive in one run
+/// and not the other is an infinite gap.
+fn largest_log_gap(x: &[f64], y: &[f64]) -> f64 {
+    x.iter()
+        .zip(y)
+        .filter(|(a, b)| **a != 0.0 || **b != 0.0)
+        .map(|(&a, &b)| {
+            if a > 0.0 && b > 0.0 {
+                (a / b).ln().abs()
+            } else {
+                f64::INFINITY
+            }
+        })
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn z10_an_export_tax_has_the_real_effects_of_the_import_tariff() {
+    let toy = ToyWorld::new(2, 1, ToyWorld::goods(3, 3)).population(1e9);
+    let (inputs, trade) = calibrated(&toy);
+    let run = |edits: &[Edit]| run_edited(frictionless(&inputs, &trade), edits);
+    let (base, base_w) = run(&[]);
+    let base_q = real_levels(&base, &base_w);
+    for (t, tol) in [(0.01, SMALL), (0.1, LARGE)] {
+        let on = |head: &str| -> Vec<Edit> {
+            (0..2)
+                .map(|g| edit(0, EditKind::Policy, &format!("{head}.1.0.{g}"), t))
+                .collect()
+        };
+        let (a, a_w) = run(&on("tariff"));
+        let (b, b_w) = run(&on("export_tax"));
+        let (qa, qb) = (real_levels(&a, &a_w), real_levels(&b, &b_w));
+        let real = |x: &Outcome, y: &Outcome| {
+            benchmark::welfare(x, y)
+                .iter()
+                .map(|d| d.abs())
+                .fold(0.0, f64::max)
+        };
+        let gap = largest_log_gap(&qa, &qb).max(real(&b, &a));
+        let moved = largest_log_gap(&qa, &base_q).max(real(&base, &a));
+        let m = gap / moved;
+        let wage = |w: &EconWorld| (w.wage[1] / w.wage[0]).ln();
+        eprintln!(
+            "Z10 t {t}: largest A-B gap {gap:e}, largest move {moved:e}, ratio {m:.4}; \
+             ln(w1/w0) A less B {:e} against ln(1 + t) {:e}",
+            wage(&a_w) - wage(&b_w),
+            f64::ln_1p(t)
+        );
+        assert!(moved > 0.0, "t {t}: the tariff moved nothing");
+        assert!(m <= tol, "t {t}: {gap} over {moved}");
+    }
+}
+
+#[test]
+fn z17_a_money_scale_moves_prices_and_wages_by_lambda_and_nothing_real() {
+    let (inputs, mut trade) = calibrated(&two_countries(0.0));
+    trade.anchor = Some(PriceAnchor::default());
+    let run = |edits: &[Edit]| run_edited(frictionless(&inputs, &trade), edits);
+    let (base, base_w) = run(&[]);
+    let base_q = real_levels(&base, &base_w);
+    for (lambda, tol) in [(1.01, SMALL), (1.1, LARGE), (2.0, LARGE)] {
+        let scale = [edit(1, EditKind::State, "money_scale.0", lambda)];
+        let (o, w) = run(&scale);
+        let ln_l = f64::ln(lambda);
+        let active = |i: usize| base_w.markets.active[i] && w.markets.active[i];
+        let price = (0..w.markets.price.len())
+            .filter(|&i| active(i))
+            .map(|i| ((w.markets.price[i] / base_w.markets.price[i]).ln() - ln_l).abs())
+            .fold(0.0, f64::max);
+        let wage = (w.wage.iter().zip(&base_w.wage))
+            .map(|(x, y)| ((x / y).ln() - ln_l).abs())
+            .fold(0.0, f64::max);
+        let real = largest_log_gap(&real_levels(&o, &w), &base_q).max(
+            benchmark::welfare(&base, &o)
+                .iter()
+                .map(|d| d.abs())
+                .fold(0.0, f64::max),
+        );
+        eprintln!(
+            "Z17 lambda {lambda}: price miss {:e}, wage miss {:e}, real move {:e} of ln lambda",
+            price / ln_l,
+            wage / ln_l,
+            real / ln_l
+        );
+        assert!(price <= tol * ln_l, "lambda {lambda}: prices miss {price}");
+        assert!(wage <= tol * ln_l, "lambda {lambda}: wages miss {wage}");
+        assert!(
+            real <= tol * ln_l,
+            "lambda {lambda}: real outcomes move {real}"
+        );
+    }
+}
+
+/// A fiscal system that collects, spends and charges nothing: Z19's government only buys.
+fn zero_fiscal(n_countries: usize) -> ceteris_econ::fiscal::Government {
+    use ceteris_econ::fiscal::{Fiscal, Government, Instrument, N_REVENUE, N_SPENDING};
+    let fiscal = Fiscal {
+        instruments: [Instrument {
+            rate: 0.0,
+            base: 0,
+            informality: 0.0,
+            capacity: 0.0,
+        }; N_REVENUE],
+        compliance: 1.0,
+        depreciation: 0.0,
+        build_rate: 0.0,
+    };
+    Government::uniform(
+        n_countries,
+        fiscal,
+        [1.0 / N_SPENDING as f64; N_SPENDING],
+        [0.0; N_REVENUE],
+        0.0,
+    )
+}
+
+/// Per good of one country: gross output, the sum of its enterprises' output, and final
+/// demand, the household-class units sold at the origin markets of a traded good (households'
+/// own, the ADR 0099 government and investment shares, and a government purchase) and the
+/// units households and the government buy of a local good at its posted price.
+#[allow(clippy::needless_range_loop)] // goods and cells by index, as the formulas read
+fn output_and_final(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
+    let inp = w.inputs();
+    let (ng, nt) = (inp.n_goods(), inp.goods.traded);
+    let mut x = vec![0.0; ng];
+    for e in 0..inp.n_enterprises() {
+        x[usize::from(inp.enterprises.good[e])] += w.output[e];
+    }
+    let mut f = vec![0.0; ng];
+    for i in 0..inp.n_provinces() {
+        for g in 0..ng {
+            let cell = i * ng + g;
+            f[g] += if g < nt {
+                w.markets.demand_hh[cell] * w.scratch.fill[cell][1]
+            } else {
+                let pops: f64 = w
+                    .layout()
+                    .pops(i)
+                    .map(|k| w.scratch.pop_demand[k * ng + g])
+                    .sum();
+                let gov = w
+                    .scratch
+                    .gov_spend
+                    .get(cell)
+                    .map_or(0.0, |v| v / w.markets.price[cell]);
+                pops + gov
+            };
+        }
+    }
+    (x, f)
+}
+
+/// Fails as RFC 0553 fixes it (#1691): the purchase is paid from the government account,
+/// which borrows, and pops spend their whole balance, so the money the government pays out
+/// stays in circulation and nominal demand grows every tick; at fixed prices output follows it
+/// to the labour supply, which binds from tick 5 at the 1% shock (pops' money 3.6e8 minor
+/// units at tick 0, 3.6e9 at tick 1,199). The test has no steady state to read until an RFC
+/// gives the purchase a leakage; its pass numbers stay as fixed.
+#[test]
+#[ignore = "RFC 0553 Z19 has no steady state: money-financed purchase, spend-all pops (#1691)"]
+#[allow(clippy::needless_range_loop)] // the matrix A and the elimination by index
+fn z19_gross_output_moves_by_the_leontief_inverse_of_final_demand() {
+    // one country of two provinces, three traded goods and a local one, every good using
+    // every other a little: A's column sums are at most 0.3, so its spectral radius is too
+    let mut toy = ToyWorld::new(1, 2, ToyWorld::goods(4, 3)).population(1e9);
+    for k in 0..4 {
+        for g in (0..4).filter(|&g| g != k) {
+            toy = toy.io(k, g, 0.05);
+        }
+    }
+    let (inputs, trade) = calibrated(&toy);
+    let ng = inputs.n_goods();
+    let params = EconParams {
+        drift: false,
+        ..EconParams::default()
+    };
+    let world = || {
+        EconWorld::new(Arc::new(inputs.clone()), params.clone(), trade.clone())
+            .with_fiscal(zero_fiscal(1))
+    };
+    let start = vec![
+        edit(0, EditKind::Switch, "econ.fixed_prices", 1.0),
+        edit(0, EditKind::Switch, "econ.technology", 1.0),
+        edit(0, EditKind::Param, "econ.eta", 1.0),
+    ];
+    let (_, base) = run_edited(world(), &start);
+    let (x0, f0) = output_and_final(&base);
+    // the base final demand in money: the steady state's final units at its posted prices,
+    // which fixed prices hold, the mean over provinces
+    let price = |w: &EconWorld, g: usize| {
+        let np = w.inputs().n_provinces();
+        (0..np).map(|i| w.markets.price[i * ng + g]).sum::<f64>() / np as f64
+    };
+    // the input coefficients of each good, the same in both provinces
+    let lay = base.layout();
+    let ent_of = |g: usize| {
+        (0..inputs.n_enterprises())
+            .find(|&e| usize::from(inputs.enterprises.good[e]) == g)
+            .unwrap()
+    };
+    let a: Vec<Vec<f64>> = (0..ng)
+        .map(|k| (0..ng).map(|g| lay.coef[ent_of(g)][k]).collect())
+        .collect();
+    for e in 0..inputs.n_enterprises() {
+        let g = usize::from(inputs.enterprises.good[e]);
+        for k in 0..ng {
+            assert!((lay.coef[e][k] - a[k][g]).abs() <= 1e-12 * a[k][g].max(1e-300));
+        }
+    }
+    for (share, tol) in [(0.01, SMALL), (0.1, LARGE)] {
+        let mut edits = start.clone();
+        for g in 0..ng {
+            let v = share * f0[g] * price(&base, g);
+            edits.push(edit(1, EditKind::Policy, &format!("final_demand.0.{g}"), v));
+        }
+        let (_, w) = run_edited(world(), &edits);
+        // the labour-supply cap must not bind at the read tick
+        for i in 0..inputs.n_provinces() {
+            let employed: f64 = w.layout().enterprises(i).map(|e| w.employment[e]).sum();
+            assert!(
+                employed < w.layout().labour_supply[i] * (1.0 - 1e-9),
+                "{share}: province {i} at its labour supply"
+            );
+        }
+        let (x1, f1) = output_and_final(&w);
+        let df: Vec<f64> = f1.iter().zip(&f0).map(|(a, b)| a - b).collect();
+        let dx: Vec<f64> = x1.iter().zip(&x0).map(|(a, b)| a - b).collect();
+        // (I - A) y = df by Gauss-Jordan elimination with partial pivots
+        let mut m: Vec<Vec<f64>> = (0..ng)
+            .map(|k| {
+                let mut row: Vec<f64> = (0..ng)
+                    .map(|g| f64::from(u8::from(k == g)) - a[k][g])
+                    .collect();
+                row.push(df[k]);
+                row
+            })
+            .collect();
+        for c in 0..ng {
+            let p = (c..ng)
+                .max_by(|&i, &j| m[i][c].abs().total_cmp(&m[j][c].abs()))
+                .unwrap();
+            m.swap(c, p);
+            for r in (0..ng).filter(|&r| r != c) {
+                let f = m[r][c] / m[c][c];
+                for j in c..=ng {
+                    m[r][j] -= f * m[c][j];
+                }
+            }
+        }
+        let want: Vec<f64> = (0..ng).map(|g| m[g][ng] / m[g][g]).collect();
+        let scale = want.iter().map(|y| y.abs()).fold(0.0, f64::max);
+        let miss = dx
+            .iter()
+            .zip(&want)
+            .map(|(d, y)| (d - y).abs())
+            .fold(0.0, f64::max)
+            / scale;
+        let paid: f64 = (0..ng).map(|g| share * f0[g] * price(&base, g)).sum();
+        let gross: f64 = (0..ng).map(|g| dx[g] * price(&base, g)).sum();
+        eprintln!(
+            "Z19 {share}: dx {dx:?}, (I - A)^-1 df {want:?}, miss {miss:.4}; \
+             output multiplier {:.4}",
+            gross / paid
+        );
+        assert!(scale > 0.0, "{share}: no predicted move");
+        assert!(miss <= tol, "{share}: dx {dx:?} vs {want:?}");
     }
 }

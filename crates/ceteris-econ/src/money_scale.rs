@@ -1,0 +1,146 @@
+//! The god-mode scale of a currency's money stock, the State edit `money_scale.<country>`
+//! (RFC 0553 D2, ADR 0909): every money balance of the currency the country uses times lambda,
+//! the mint taking the difference, with the integer amounts that stand for balances off the
+//! ledger. Prices, wages, incomes, expectations, the anchor chain, policy price levels, fiscal
+//! bases and static nominal references stay, and the money anchor's I0 and M0 are not re-taken.
+
+use ceteris_core::ledger::AccountId;
+
+use crate::exact::scale;
+use crate::world::{EconWorld, MONEY_SCALE};
+
+/// `x lambda` exactly, to the nearest minor unit, ties to even.
+fn scaled(x: i128, lambda: f64) -> Option<i128> {
+    scale(x, lambda, 1.0)
+}
+
+/// The change of each money balance a scale makes, and the amounts off the ledger it scales.
+struct Plan {
+    /// The currency's mint, which takes minus every change.
+    mint: AccountId,
+    /// (account, change) for every other account of the currency with a nonzero change, in ID
+    /// order.
+    changes: Vec<(AccountId, i64)>,
+    /// (pop, new carried balance) of the consumption rule.
+    after: Vec<(usize, i64)>,
+    /// (country, new pending one-off) of the fiscal system.
+    one_off: Vec<(usize, i64)>,
+}
+
+impl EconWorld {
+    /// Whether country `c` uses the currency of country `country`: every country without the
+    /// currency layer, which has one money.
+    fn same_money(&self, country: usize, c: usize) -> bool {
+        self.currencies
+            .as_ref()
+            .is_none_or(|cur| cur.of_country[c] == cur.of_country[country])
+    }
+
+    /// The plan of [`EconWorld::scale_money`], or `None` where a scaled amount leaves its type:
+    /// a narrow balance beyond `i64`, a change beyond one `i64` posting, or a scaled carried
+    /// balance or one-off beyond `i64`.
+    fn scale_plan(&self, country: usize, lambda: f64) -> Option<Plan> {
+        let (mint, of_account) = match &self.currencies {
+            Some(cur) => {
+                let k = cur.of_country[country];
+                (cur.mint[k as usize], Some((k, &cur.of_account)))
+            }
+            None => (self.layout.accounts.mint, None),
+        };
+        let mut changes = Vec::new();
+        for a in 0..self.ledger.n_accounts() {
+            let id = AccountId(a as u32);
+            let ours = of_account.is_none_or(|(k, of)| of[a] == k);
+            if id == mint || !ours || !self.ledger.is_open(id) {
+                continue;
+            }
+            let old = self.ledger.money_wide(id);
+            let new = scaled(old, lambda)?;
+            if !self.ledger.is_wide(id) && i64::try_from(new).is_err() {
+                return None;
+            }
+            let change = i64::try_from(new - old).ok()?;
+            if change != 0 {
+                changes.push((id, change));
+            }
+        }
+        // the mint's balance must stay within its own (wide) range after every posting
+        let total: i128 = changes.iter().map(|&(_, x)| i128::from(x)).sum();
+        self.ledger.money_wide(mint).checked_sub(total)?;
+        let inp = &*self.inputs;
+        let mut after = Vec::new();
+        if let Some(c) = &self.consumption {
+            for (k, &x) in c.after.iter().enumerate() {
+                if self.same_money(country, inp.country_of(inp.pops.province[k] as usize)) {
+                    after.push((k, i64::try_from(scaled(i128::from(x), lambda)?).ok()?));
+                }
+            }
+        }
+        let mut one_off = Vec::new();
+        if let Some(g) = &self.fiscal {
+            for (c, &x) in g.one_off.iter().enumerate() {
+                if self.same_money(country, c) {
+                    one_off.push((c, i64::try_from(scaled(i128::from(x), lambda)?).ok()?));
+                }
+            }
+        }
+        Some(Plan {
+            mint,
+            changes,
+            after,
+            one_off,
+        })
+    }
+
+    /// Multiplies every money balance of the currency `country` uses by `lambda` (ADR 0909):
+    /// each balance other than the mint's to the nearest minor unit, ties to even, the mint
+    /// paying (or taking) each change under [`MONEY_SCALE`], so the money identity holds
+    /// exactly; each pop's carried balance of the consumption rule and each pending one-off
+    /// transfer of the currency scale alike. With the money anchor on and its base not yet
+    /// taken, the base is taken first at the current index and the money before the scale; it
+    /// is never re-taken. Returns `false`, changing nothing, where a scaled amount leaves its
+    /// type ([`EconWorld::scale_plan`]); the caller has checked `country` and `lambda`.
+    pub fn scale_money(&mut self, country: usize, lambda: f64) -> bool {
+        let Some(plan) = self.scale_plan(country, lambda) else {
+            return false;
+        };
+        crate::systems::take_money_anchor_base(self);
+        for &(a, change) in &plan.changes {
+            self.ledger.transfer(MONEY_SCALE, plan.mint, a, change);
+        }
+        if let Some(c) = &mut self.consumption {
+            for &(k, x) in &plan.after {
+                c.after[k] = x;
+            }
+        }
+        if let Some(g) = &mut self.fiscal {
+            for &(c, x) in &plan.one_off {
+                g.one_off[c] = x;
+            }
+        }
+        self.scratch.money_scaled = true;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_balance_scales_to_the_nearest_minor_unit_ties_to_even() {
+        assert_eq!(scaled(5, 0.5), Some(2));
+        assert_eq!(scaled(7, 0.5), Some(4));
+        assert_eq!(scaled(-5, 0.5), Some(-2));
+        assert_eq!(scaled(-7, 0.5), Some(-4));
+        assert_eq!(scaled(3, 1.1), Some(3));
+        assert_eq!(scaled(10, 1.01), Some(10));
+        // 1.01 is above 1.01 as an f64, so 50 x 1.01 lies above the tie
+        assert_eq!(scaled(50, 1.01), Some(51));
+        assert_eq!(scaled(51, 1.01), Some(52));
+        // exact beyond 2^53, where an f64 product would round first
+        let big = (1i128 << 60) + 1;
+        assert_eq!(scaled(big, 2.0), Some(2 * big));
+        assert_eq!(scaled(i128::MAX, 2.0), None);
+    }
+}

@@ -964,6 +964,36 @@ impl EconWorld {
         );
     }
 
+    /// Sets `country`'s standing purchase of `good` to `minor` units a month from this tick
+    /// (ADR 0910), opening the pipeline's government buyers at the first nonzero one. Needs the
+    /// fiscal system; the caller has checked the indices and the amount.
+    pub fn set_final_demand(&mut self, country: usize, good: usize, minor: i64) {
+        let (nc, ng) = (self.inputs.n_countries(), self.inputs.n_goods());
+        let g = self
+            .fiscal
+            .as_mut()
+            .expect("final demand needs the fiscal system");
+        if g.final_demand.is_empty() {
+            g.final_demand = vec![0; nc * ng];
+        }
+        g.final_demand[country * ng + good] = minor;
+        if minor > 0 && !self.government_buyers() {
+            let np = self.inputs.n_provinces();
+            self.pipeline.add_buyers(np);
+            self.scratch.due.resize(self.pipeline.n_buyers() * ng, 0.0);
+        }
+    }
+
+    /// Every pi^e at 0, under fixed prices (ADR 0911): the world's, each currency area's and
+    /// each storing origin market's, which nothing updates while the switch is on.
+    pub fn hold_expected_inflation(&mut self) {
+        self.expected_inflation = 0.0;
+        if let Some(c) = &mut self.currencies {
+            c.expected_inflation.fill(0.0);
+        }
+        self.markets.expectation.fill(0.0);
+    }
+
     /// Sets the merchant stock of `good` at `province`'s market between ticks, an inventory
     /// edit (ADR 0423); the units added or removed are created or destroyed in the ledger, so
     /// the goods identity closes.

@@ -241,7 +241,7 @@ impl<T: Real> Markets<T> {
 
     /// Q_floor of every good: 1e-9 of its world mean Q over active cells, 0 where that is 0.
     /// Held: a floor carries no tangent (ADR 0096).
-    fn floors(&self) -> Vec<f64> {
+    pub fn floors(&self) -> Vec<f64> {
         let n = self.n_goods;
         let mut floor = vec![0.0; n];
         let mut count = vec![0usize; n];

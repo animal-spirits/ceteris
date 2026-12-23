@@ -50,9 +50,10 @@ use crate::production::{
     value_added,
 };
 use crate::world::{
-    Accounts, Buyer, DIVIDEND, EconWorld, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER, Layout,
-    LocalClear, ONE_OFF, Order, PURCHASE, Payments, REBATE, SALE, SPEND_BLOCK, TARIFF, TAX, TRADE,
-    TRANSFER, WAGE, WRITE_OFF, adjust_stock, to_minor, to_numeraire, to_numeraire_wide,
+    Accounts, Buyer, DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST,
+    GOV_TRANSFER, Layout, LocalClear, ONE_OFF, Order, PURCHASE, Payments, REBATE, SALE,
+    SPEND_BLOCK, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF, adjust_stock, to_minor,
+    to_numeraire, to_numeraire_wide,
 };
 
 mod e1_labour;

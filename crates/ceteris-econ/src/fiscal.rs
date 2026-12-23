@@ -96,7 +96,14 @@ pub struct Government {
     /// minor units. E3 pays them before the tick's spending, so they are zero between ticks and
     /// outside the snapshot.
     pub one_off: Vec<i64>,
+    /// The standing government purchases `final_demand.<country>.<good>` (ADR 0910), minor
+    /// units a month in the country's unit, `[country * n_goods + good]`, standing until set
+    /// again; empty while none was set. Written to the snapshot only when one is nonzero.
+    pub final_demand: Vec<i64>,
 }
+
+/// Tag of the standing purchases in the fiscal section, written only when one is nonzero.
+const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
 
 /// One tick of one country's government account, minor units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,7 +130,13 @@ impl Government {
             capacity_spend,
             interest_rate,
             one_off: vec![0; n_countries],
+            final_demand: Vec::new(),
         }
+    }
+
+    /// Whether any standing purchase is nonzero (ADR 0910).
+    pub fn buys(&self) -> bool {
+        self.final_demand.iter().any(|&x| x != 0)
     }
 
     /// Corporate tax of country `c` on the profit pool `base` (ADR 0362), which becomes the
@@ -178,6 +191,10 @@ impl Government {
             }
             e.f64s(&[f.compliance, f.depreciation, f.build_rate]);
         }
+        if self.buys() {
+            e.u32(FINAL_DEMAND_TAG);
+            e.i64s(&self.final_demand);
+        }
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -217,8 +234,19 @@ impl Government {
                 build_rate,
             });
         }
+        let final_demand = if d.peek_count() == Ok(FINAL_DEMAND_TAG as usize) {
+            d.u32()?;
+            let v = d.i64s()?;
+            if v.is_empty() || v.len() % fiscal.len().max(1) != 0 {
+                return Err(DecodeError("fiscal final demand length".into()));
+            }
+            v
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             one_off: vec![0; fiscal.len()],
+            final_demand,
             fiscal,
             spending_share,
             capacity_spend,
