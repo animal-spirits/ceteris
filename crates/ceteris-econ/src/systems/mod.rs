@@ -31,7 +31,7 @@ use ceteris_core::invariant::overflow;
 use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
 use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
-use ceteris_core::rng::Seed;
+use ceteris_core::rng::{Seed, Stream};
 use ceteris_core::schedule::{Cadence, Ctx, Schedule, SystemDef, SystemId};
 use ceteris_core::sim::State;
 use ceteris_core::timing::{self, NONE};
@@ -88,9 +88,11 @@ pub const COVER: f64 = 1.0;
 pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 
 /// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
-/// workbench branch run on their own seed (RFC 0517). The schedule's only draw is the monetary
-/// system's (230): with regime hazards on, one uniform per country and tick on the regime stream
-/// (`regime_hazard::KIND`), so the seed changes a state only through the regime hazards.
+/// workbench branch run on their own seed (RFC 0517). The schedule draws in two systems: the
+/// monetary system (230), with regime hazards on, one uniform per country and tick on the regime
+/// stream (`regime_hazard::KIND`), and migration (227), with migration on, the steps of its
+/// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); the seed
+/// changes a state only through these.
 pub const SEED: Seed = Seed(42);
 
 pub fn schedule() -> Schedule<EconWorld> {
@@ -124,7 +126,11 @@ pub fn schedule() -> Schedule<EconWorld> {
         }),
         def(220, "demography", |w, _| demography(w)),
         def(225, "wage_grid", |w, _| wage_grid(w)),
-        def(227, "migration", |w, ctx| migration(w, ctx.tick)),
+        def(227, "migration", |w, ctx| {
+            migration(w, ctx.tick, |o| {
+                ctx.stream(crate::migration::KIND, EntityId(o as u32))
+            })
+        }),
         def(229, "settlement", |w, _| settlement(w)),
         def(230, "monetary", monetary),
         def(231, "fx", |w, _| crate::fx::step(w)),

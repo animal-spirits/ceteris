@@ -36,6 +36,7 @@ pub mod pop;
 pub mod production;
 mod redenominate;
 pub mod regime_hazard;
+pub mod rounding;
 pub mod sections;
 pub mod sectors;
 pub mod settlement;

@@ -1,5 +1,6 @@
-//! The rounding bias of the population flows that still round with no carry (#1698, found under
-//! #1696; RFC 0555 carried the monthly deaths and births): a measurement, with no pass limit.
+//! The rounding bias of the population flows (#1698, found under #1696; RFC 0555 carried the
+//! monthly deaths and births, RFC 0562 the migration and settlement moves): a measurement of
+//! every flow, and the RFC 0562 limits on migration's (#1725).
 //!
 //! Each flow is stepped as the kernel steps it and, beside it, its exact (real-valued) flow is
 //! summed from the same pre-step counts, so the cumulative integer flow less the cumulative
@@ -12,28 +13,37 @@
 //!   (`Cohorts::age_entering`, ADR 0731): largest remainder of the integer outflow; exact the
 //!   outflow times the level's share. The outflow and the split are read back by ageing clones
 //!   with every entrant at level 0 (`Cohorts::age`) and at level 3.
-//! - migration (`Migration::step`, system 227): per origin cell `round(mu_move N)` movers, then
-//!   Hamilton over the destinations; exact `mu_move N mu_od`. Migration has no run path yet (a
+//! - migration (`Migration::step`, system 227, RFC 0562): per origin cell carried departures
+//!   (ADR 0928), carried destination totals (ADR 0929) and a drawn allocation of cells to
+//!   destinations on system 227's stream (ADR 0930); exact `mu_move N mu_od`. The moves are the
+//!   kernel's own record (`Moves`), checked against the counts. Migration has no run path yet (a
 //!   parked kernel, `specs/SWITCHES.md`) and no calibrated parameters, so it runs at stated
 //!   stand-ins ([`MIGRATION`]).
-//! - settlement (`Settlement::sync_totals` and `Settlement::step`, system 229): the rescale of
-//!   each province's class split to its cohort total, and per class `round(mu_move N)` movers by
-//!   Hamilton over the classes. Parked too, with no pack class split: stand-ins ([`SETTLEMENT`]).
+//! - settlement (`Settlement::sync_totals` and `Settlement::step`, system 229, ADR 0932): the
+//!   carried rescale of each province's class split to its cohort total, and per class carried
+//!   departures split over the other classes. Parked too, with no pack class split: stand-ins
+//!   ([`SETTLEMENT`]).
 //!
-//! Engine code is not touched and no hash moves: every integer flow is read from public state,
-//! and the reconstruction is asserted to reproduce the kernel's counts exactly, so a change to a
-//! kernel fails here rather than being measured wrong. The deaths and births run alongside
-//! (system 220 as built, with their carries) so the stocks age and die as in a run.
+//! Engine code is not touched and no hash moves: every integer flow is read from the kernels'
+//! public record and state, and the reconstruction is asserted to reproduce the kernel's counts
+//! exactly. The deaths and births run alongside (system 220 as built, with their carries) so the
+//! stocks age and die as in a run.
 //!
 //! `rounding_bias_on_the_ci_pack` runs on the committed CI pack for [`CI_YEARS`] years, which
 //! keeps it to seconds; `rounding_bias_on_the_full_pack` is the same on the pack at
 //! `CETERIS_PACK` (else `data/packs/2000`) for [`YEARS`], run owner-side. Both read
 //! `CETERIS_ROUNDING_YEARS` in place of their default. Run with `--nocapture` to see the tables.
+//! `migration_rounding_meets_its_limits_on_the_ci_pack` holds migration to RFC 0562's limits on
+//! the CI pack over [`YEARS`] years; it takes minutes, so it is run with `--release
+//! --ignored`.
 
 use std::path::{Path, PathBuf};
 
+use ceteris_core::entity::EntityId;
+use ceteris_core::rng::Seed;
+use ceteris_core::schedule::SystemId;
 use ceteris_econ::inputs::EconInputs;
-use ceteris_econ::migration::{ChoiceSet, Migration, MovingCost, flows, shares};
+use ceteris_econ::migration::{ChoiceSet, KIND, Migration, MovingCost, shares};
 use ceteris_econ::pop::{
     CELLS, Cohorts, Demography, ENTRY_BAND, N_EDU, N_SEX, PROGRESS_BANDS, Progression,
 };
@@ -185,31 +195,6 @@ fn table(title: &str, extra: &str, rows: &[Row]) {
     );
 }
 
-/// Largest-remainder rounding as the kernels' `hamilton_into` does it, for reconstructing
-/// settlement's gross class moves; checked against the kernel's counts every month.
-fn hamilton(exact: &[f64], cap: u64) -> Vec<u64> {
-    let mut out: Vec<u64> = exact
-        .iter()
-        .map(|&x| if x >= cap as f64 { cap } else { x as u64 })
-        .collect();
-    let floors: u64 = out.iter().sum();
-    let total = (libm::round(exact.iter().sum::<f64>()) as u64).min(cap * exact.len() as u64);
-    let mut left = total.saturating_sub(floors);
-    let frac = |k: usize| exact[k] - libm::floor(exact[k]);
-    let mut order: Vec<usize> = (0..exact.len()).collect();
-    order.sort_by(|&i, &j| frac(j).total_cmp(&frac(i)).then(i.cmp(&j)));
-    for k in order {
-        if left == 0 {
-            break;
-        }
-        if out[k] < cap {
-            out[k] += 1;
-            left -= 1;
-        }
-    }
-    out
-}
-
 /// Each province's progression and entry flows of one ageing tick, cohort counts read back.
 struct Year {
     /// Per (province, band in [`PROGRESS_BANDS`], sex, move k -> k + 1): integer and exact.
@@ -299,52 +284,82 @@ fn year(cohorts: &mut Cohorts, d: &Demography, prog: &Progression, country: &[us
     Year { progression, entry }
 }
 
-/// One month of migration with its moves read back; asserts they reproduce the kernel's counts.
-/// Returns per (origin province, cell) the integer and exact departures, and the bias of the
-/// cell's reconsidering movers, `round(mu_move N) - mu_move N`, stayers included.
+/// The seed of the measurement's migration draws (the spike's of RFC 0562).
+const SEED: Seed = Seed(0x1722);
+
+/// One month of migration through the kernel, its moves read back from its record and checked
+/// against the counts. Returns the record's moves with each move's exact counterpart: per
+/// (origin province, cell, destination province) the integer persons moved and the exact flow
+/// `mu_move N mu_od` from the same pre-step counts (zero integer where the kernel moved
+/// nobody), and the step's time.
+struct MigrationMonth {
+    flows: Vec<(usize, usize, usize, u64, f64)>,
+    secs: f64,
+    /// The largest `|r_d - R w_d|` over the choice-set entries after the step.
+    rho: f64,
+}
+
 fn migrate(
     cohorts: &mut Cohorts,
     m: &mut Migration,
     wage: &[f64],
     country: &[usize],
     tick: u32,
-) -> Vec<(u64, f64, f64)> {
+) -> MigrationMonth {
     let pre = cohorts.counts().to_vec();
-    let net = m.step(cohorts, wage, country, tick);
+    let started = std::time::Instant::now();
+    let moved = m.step(cohorts, wage, country, tick, |o| {
+        SEED.stream(tick, SystemId(227), KIND, EntityId(o as u32))
+    });
+    let secs = started.elapsed().as_secs_f64();
     let np = cohorts.n_provinces();
     let mut next = pre.clone();
     let mut moved_net = vec![0i64; np];
-    let mut out = vec![(0, 0.0, 0.0); pre.len()];
+    let mut integer = std::collections::BTreeMap::new();
+    for x in &moved.moves {
+        next[x.origin * CELLS + x.cell] -= x.persons;
+        next[x.destination * CELLS + x.cell] += x.persons;
+        moved_net[x.origin] -= x.persons as i64;
+        moved_net[x.destination] += x.persons as i64;
+        *integer
+            .entry((x.origin, x.cell, x.destination))
+            .or_insert(0u64) += x.persons;
+    }
+    assert_eq!(moved.net, moved_net, "migration's net arrivals read back");
+    assert_eq!(cohorts.counts(), &next[..], "migration's moves read back");
+    let mut flows = Vec::new();
+    let mut rho = 0.0f64;
     for o in 0..np {
         let share = shares(&m.v, &m.choice, o, m.beta, m.nu);
         let dest = m.choice.destinations(o);
+        let me = m.choice.stay(o);
         for c in 0..CELLS {
             let stock = pre[o * CELLS + c];
             if stock == 0 {
                 continue;
             }
-            let f = flows(stock, m.mu_move, &share);
-            let mut gone = 0;
-            let mut exact = 0.0;
-            for ((&d, &k), &sh) in dest.iter().zip(&f).zip(&share) {
+            for (&d, &sh) in dest.iter().zip(&share) {
                 let d = d as usize;
                 if d == o {
                     continue;
                 }
-                exact += m.mu_move * stock as f64 * sh;
-                gone += k;
-                next[o * CELLS + c] -= k;
-                next[d * CELLS + c] += k;
-                moved_net[o] -= k as i64;
-                moved_net[d] += k as i64;
+                let k = integer.remove(&(o, c, d)).unwrap_or(0);
+                flows.push((o, c, d, k, m.mu_move * stock as f64 * sh));
             }
-            let movers = m.mu_move * stock as f64;
-            out[o * CELLS + c] = (gone, exact, libm::round(movers) - movers);
+        }
+        let entries = m.choice.others(o);
+        let carry = &m.destination[entries];
+        let big_r: f64 = carry.iter().sum();
+        let leave = 1.0 - share[me];
+        let w = (0..dest.len())
+            .filter(|&j| j != me)
+            .map(|j| share[j] / leave);
+        for (r, w) in carry.iter().zip(w) {
+            rho = rho.max((r - big_r * w).abs());
         }
     }
-    assert_eq!(net, moved_net, "migration's net arrivals read back");
-    assert_eq!(cohorts.counts(), &next[..], "migration's moves read back");
-    out
+    assert!(integer.is_empty(), "every move has an exact flow");
+    MigrationMonth { flows, secs, rho }
 }
 
 /// One month of settlement read back: per (province, class) the sync's integer and exact persons
@@ -372,9 +387,7 @@ fn settle(s: &mut Settlement, totals: &[u64], wage: &[f64]) -> SettlementMonth {
         );
         for c in 0..N_CLASS {
             let k = p * N_CLASS + c;
-            let exact = if sum == total {
-                pre[k] as f64
-            } else if sum == 0 {
+            let exact = if sum == 0 {
                 total as f64 / N_CLASS as f64
             } else {
                 pre[k] as f64 * total as f64 / sum as f64
@@ -384,39 +397,22 @@ fn settle(s: &mut Settlement, totals: &[u64], wage: &[f64]) -> SettlementMonth {
     }
 
     let mid = s.persons.clone();
-    s.step(wage);
+    let share: Vec<_> = (0..np).map(|p| s.shares(p, wage)).collect();
+    let moves = s.step(wage);
     let mut departures = vec![(0, 0.0); np * N_CLASS];
     let mut net = vec![(0i64, 0.0); np * N_CLASS];
-    for p in 0..np {
-        let u: Vec<f64> = (0..N_CLASS)
-            .map(|c| {
-                let i = p * N_CLASS + c;
-                let n = mid[i] as f64;
-                libm::log(wage[i].max(WAGE_FLOOR))
-                    + s.amenity[i]
-                    + s.agglomeration[c] * libm::log(n + 1.0)
-                    - s.congestion * n / s.housing[i].max(1.0)
-            })
-            .collect();
-        for o in 0..N_CLASS {
+    for (p, share) in share.iter().enumerate() {
+        for (o, share) in share.iter().enumerate() {
             let stock = mid[p * N_CLASS + o];
-            let movers = libm::round(s.mu_move * stock as f64) as u64;
-            let v: Vec<f64> = (0..N_CLASS)
-                .map(|d| (u[d] - s.cost[o * N_CLASS + d]) / s.nu)
-                .collect();
-            let max = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            let z: f64 = v.iter().map(|&x| libm::exp(x - max)).sum();
-            let share: Vec<f64> = v.iter().map(|&x| libm::exp(x - max) / z).collect();
-            let exact_int: Vec<f64> = share.iter().map(|&x| x * movers as f64).collect();
-            let flow = hamilton(&exact_int, movers);
             for d in (0..N_CLASS).filter(|&d| d != o) {
+                let k = moves[(p * N_CLASS + o) * N_CLASS + d];
                 let exact = s.mu_move * stock as f64 * share[d];
                 let (from, to) = (p * N_CLASS + o, p * N_CLASS + d);
-                departures[from].0 += flow[d];
+                departures[from].0 += k;
                 departures[from].1 += exact;
-                net[from].0 -= flow[d] as i64;
+                net[from].0 -= k as i64;
                 net[from].1 -= exact;
-                net[to].0 += flow[d] as i64;
+                net[to].0 += k as i64;
                 net[to].1 += exact;
             }
         }
@@ -443,8 +439,34 @@ fn years(default: u32) -> u32 {
         .unwrap_or(default)
 }
 
-/// The measurement on the pack at `dir` for `years` years; prints the tables.
-fn measure(dir: &Path, years: u32) {
+/// Migration's figures over a run, against RFC 0562's limits (#1725), each a share of its
+/// exact flow.
+struct MigrationSummary {
+    /// World departures: bias over exact.
+    world: f64,
+    /// The country of at least 100,000 persons at the start with the largest
+    /// `|bias| / exact` of its departures, and that share.
+    country: (String, f64),
+    /// The (origin country, destination country) pair of at least 1,000 exact persons with
+    /// the largest `|bias| / exact`, and that share.
+    pair: (String, f64),
+    /// The world's cross-border flows by (sex, education), bias over exact.
+    by_sex_education: [f64; N_SEX * N_EDU],
+    /// Largest `|departure carry|` and `|r_d - R w_d|` at a month's end.
+    max_departure_carry: f64,
+    max_rho: f64,
+    /// The migration step's mean time per tick, seconds.
+    secs_per_tick: f64,
+}
+
+/// Countries enter the departure limit with at least this many persons at the start.
+const LIMIT_COUNTRY_PERSONS: u64 = 100_000;
+/// Country pairs enter the pair limit with at least this many exact persons over the run.
+const LIMIT_PAIR_EXACT: f64 = 1_000.0;
+
+/// The measurement on the pack at `dir` for `years` years; prints the tables and returns
+/// migration's figures.
+fn measure(dir: &Path, years: u32) -> MigrationSummary {
     let started = std::time::Instant::now();
     let pack = Pack::load(dir, &TransportParams::default()).unwrap();
     let inputs = EconInputs::from_pack_data(&pack, dir).unwrap();
@@ -499,7 +521,9 @@ fn measure(dir: &Path, years: u32) {
     let mut prog_cells = vec![(0u64, 0.0); np * PROGRESS_BANDS.len() * N_SEX * (N_EDU - 1)];
     let mut entry_cells = vec![(0u64, 0.0); np * N_SEX * N_EDU];
     let mut mig_cells = vec![(0u64, 0.0); np * CELLS];
-    let mut movers_bias = vec![0.0f64; nc];
+    // per (origin country, destination country, sex, education): integer and exact persons
+    let mut groups = vec![(0u64, 0.0f64); nc * nc * N_SEX * N_EDU];
+    let (mut mig_secs, mut max_rho, mut max_carry) = (0.0f64, 0.0f64, 0.0f64);
     let mut sync_cells = vec![(0.0f64, 0.0f64); np * N_CLASS];
     let mut dep_cells = vec![(0u64, 0.0); np * N_CLASS];
     let mut net_cells = vec![(0i64, 0.0); np * N_CLASS];
@@ -561,12 +585,22 @@ fn measure(dir: &Path, years: u32) {
         }
         d.month_with(&mut moved, &country, None);
         let total = moved.total();
-        let moves = migrate(&mut moved, &mut migration, &wage, &country, tick);
-        for (i, (acc, &(k, x, r))) in mig_cells.iter_mut().zip(&moves).enumerate() {
+        let month = migrate(&mut moved, &mut migration, &wage, &country, tick);
+        for &(o, c, dp, k, x) in &month.flows {
+            let acc = &mut mig_cells[o * CELLS + c];
             acc.0 += k;
             acc.1 += x;
-            movers_bias[country[i / CELLS]] += r;
+            let g = &mut groups
+                [((country[o] * nc + country[dp]) * N_SEX + c / N_EDU % N_SEX) * N_EDU + c % N_EDU];
+            g.0 += k;
+            g.1 += x;
         }
+        mig_secs += month.secs;
+        max_rho = max_rho.max(month.rho);
+        max_carry = migration
+            .departure
+            .iter()
+            .fold(max_carry, |m, &k| m.max(k.abs()));
         assert_eq!(moved.total(), total, "migration keeps the world total");
 
         let month = settle(&mut settlement, &moved.province_totals(), &class_wage);
@@ -710,12 +744,88 @@ fn measure(dir: &Path, years: u32) {
         }
         v
     };
+    // the departure gap is the cells' end carries: those of cells the run emptied and the rest
+    let (mut emptied, mut held) = (vec![0.0f64; nc], vec![0.0f64; nc]);
+    for (i, &k) in migration.departure.iter().enumerate() {
+        let c = country[i / CELLS];
+        if moved.counts()[i] == 0 {
+            emptied[c] += k;
+        } else {
+            held[c] += k;
+        }
+    }
     table(
-        "Migration departures (stand-in parameters; a parked kernel)",
-        " movers bias, round(mu_move N) | persons in cells under 1 / (2 mu_move) at the end |",
+        "Migration departures (RFC 0562; stand-in parameters; a parked kernel)",
+        " end carries, emptied cells | end carries, other cells | persons in cells under 1 / \
+         (2 mu_move) at the end |",
         &rows(&t, &abs, &|c| {
-            format!(" {:+.1} | {} |", movers_bias[c], small[c])
+            format!(" {:+.1} | {:+.1} | {} |", emptied[c], held[c], small[c])
         }),
+    );
+
+    let world = {
+        let (k, x) = mig_cells
+            .iter()
+            .fold((0u64, 0.0f64), |(a, b), &(k, x)| (a + k, b + x));
+        relative(k as f64 - x, x)
+    };
+    let country_worst = (0..nc)
+        .filter(|&c| start_persons[c] >= LIMIT_COUNTRY_PERSONS)
+        .map(|c| (code[c].clone(), relative(t[c].bias(), t[c].exact)))
+        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()).then(b.0.cmp(&a.0)))
+        .expect("a country of at least 100,000 persons");
+    let mut pairs = vec![(0u64, 0.0f64); nc * nc];
+    let mut by_sex_education = [(0u64, 0.0f64); N_SEX * N_EDU];
+    for (i, &(k, x)) in groups.iter().enumerate() {
+        let pair = i / (N_SEX * N_EDU);
+        pairs[pair].0 += k;
+        pairs[pair].1 += x;
+        if pair / nc != pair % nc {
+            by_sex_education[i % (N_SEX * N_EDU)].0 += k;
+            by_sex_education[i % (N_SEX * N_EDU)].1 += x;
+        }
+    }
+    let pair_worst = pairs
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.1 >= LIMIT_PAIR_EXACT)
+        .map(|(i, &(k, x))| {
+            (
+                format!("{}->{}", code[i / nc], code[i % nc]),
+                relative(k as f64 - x, x),
+            )
+        })
+        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()).then(b.0.cmp(&a.0)))
+        .expect("a pair of at least 1,000 exact persons");
+    let n_pairs = pairs.iter().filter(|p| p.1 >= LIMIT_PAIR_EXACT).count();
+    let summary = MigrationSummary {
+        world,
+        country: country_worst,
+        pair: pair_worst,
+        by_sex_education: by_sex_education.map(|(k, x)| relative(k as f64 - x, x)),
+        max_departure_carry: max_carry,
+        max_rho,
+        secs_per_tick: mig_secs / f64::from(12 * years),
+    };
+    println!(
+        "\n## Migration against RFC 0562 (#1725)\nworld departures {:+.5}%; worst country of at \
+         least {LIMIT_COUNTRY_PERSONS} persons {} {:+.4}%; worst of {n_pairs} pairs of at least \
+         {LIMIT_PAIR_EXACT} exact persons {} {:+.4}%; cross-border by (sex, education) %: {}; \
+         max |departure carry| {:.4}; max |r_d - R w_d| {:.4}; migration step {:.1} ms a tick",
+        100.0 * summary.world,
+        summary.country.0,
+        100.0 * summary.country.1,
+        summary.pair.0,
+        100.0 * summary.pair.1,
+        summary
+            .by_sex_education
+            .iter()
+            .map(|x| format!("{:+.4}", 100.0 * x))
+            .collect::<Vec<_>>()
+            .join(" "),
+        summary.max_departure_carry,
+        summary.max_rho,
+        1e3 * summary.secs_per_tick
     );
 
     let (t, abs) = fold(&dep_cells, N_CLASS);
@@ -736,12 +846,43 @@ fn measure(dir: &Path, years: u32) {
             format!(" {moves:+.1} | {sync:+.1} |")
         }),
     );
+    summary
 }
 
 #[test]
 fn rounding_bias_on_the_ci_pack() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
-    measure(&dir, years(CI_YEARS));
+    let s = measure(&dir, years(CI_YEARS));
+    assert!(s.max_departure_carry <= 0.5);
+}
+
+/// RFC 0562's limits on migration (#1725), fixed by the RFC before this code ran: on the CI
+/// pack over ten years at the stand-ins, world departures within 0.001% of their exact flow,
+/// every country of at least 100,000 persons within 0.05%, every country pair of at least
+/// 1,000 exact persons within 0.1%, and the world's cross-border flows by sex and education
+/// within 0.05%. Every departure carry stays within one half (ADR 0928).
+#[test]
+#[ignore = "#1725: ten years on the CI pack, minutes; run with --release --ignored"]
+fn migration_rounding_meets_its_limits_on_the_ci_pack() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
+    let s = measure(&dir, years(YEARS));
+    assert!(s.max_departure_carry <= 0.5);
+    assert!(s.world.abs() <= 1e-5, "world departures {:+e}", s.world);
+    assert!(
+        s.country.1.abs() <= 5e-4,
+        "{} departures {:+e}",
+        s.country.0,
+        s.country.1
+    );
+    assert!(s.pair.1.abs() <= 1e-3, "pair {} {:+e}", s.pair.0, s.pair.1);
+    for (g, x) in s.by_sex_education.iter().enumerate() {
+        assert!(
+            x.abs() <= 5e-4,
+            "cross-border sex {} education {}: {x:+e}",
+            g / N_EDU,
+            g % N_EDU
+        );
+    }
 }
 
 #[test]

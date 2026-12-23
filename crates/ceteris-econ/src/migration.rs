@@ -1,13 +1,21 @@
 //! Internal migration logit (P4 Branch D1, ADR 0109, `specs/pop/SPEC.md`, Migration). A share
 //! `mu_move` of each origin cell reconsiders; destinations are drawn by
 //! `mu_od = exp((beta V_d - m_od)/nu) / sum_k exp((beta V_k - m_ok)/nu)`, with values `V` from one
-//! Caliendo-Dvorkin-Parro Bellman update per tick. Flows are integers by Hamilton apportionment.
+//! Caliendo-Dvorkin-Parro Bellman update per tick. Flows are integers that carry their margins:
+//! carried departures per cell, carried destination totals per choice-set entry and an unbiased
+//! controlled rounding of who goes where on a Philox stream per (tick, origin) (RFC 0562, ADRs
+//! 0928 to 0930, [`crate::rounding`]).
 //! [`Migration`] is the state and tick step of system 227 (`EconWorld::with_migration`; off by
 //! default). Choices are a sparse [`ChoiceSet`] per origin (itself, anchors, cheapest others up
 //! to `K_d`). Shortcuts, tracked in #210: no rule for the pooled country nests, flow utility `ln wage`, no settlement classes (D3).
 
-use crate::admission::{Account, hamilton, ration};
+use crate::admission::{Account, Carries, ration};
 use crate::pop::{CELLS, Cohorts};
+#[cfg(test)]
+use crate::pop::{N_AGE, N_EDU};
+use crate::rounding::Controlled;
+use ceteris_core::entity::Kind;
+use ceteris_core::rng::Stream;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Log-sum-exp of `x`, stable against large magnitudes.
@@ -137,6 +145,42 @@ impl ChoiceSet {
     pub fn destinations(&self, o: usize) -> &[u32] {
         &self.dest[self.row(o)]
     }
+
+    /// The position of the stay, `o` itself, in [`ChoiceSet::destinations`] of `o`.
+    pub fn stay(&self, o: usize) -> usize {
+        self.destinations(o)
+            .iter()
+            .position(|&d| d as usize == o)
+            .expect("the origin is a member of its own choice set")
+    }
+
+    /// Choice-set entries other than the stay, over every origin: the layout of the carries
+    /// per entry (ADRs 0929, 0931).
+    pub fn n_others(&self) -> usize {
+        self.dest.len() - self.n()
+    }
+
+    /// The entries of origin `o` other than the stay, in [`ChoiceSet::destinations`] order.
+    pub fn others(&self, o: usize) -> std::ops::Range<usize> {
+        let r = self.row(o);
+        r.start - o..r.end - o - 1
+    }
+
+    /// The destinations of origin `o` other than itself, ascending, aligned with
+    /// [`ChoiceSet::others`].
+    pub fn others_dest(&self, o: usize) -> impl Iterator<Item = usize> + '_ {
+        self.destinations(o)
+            .iter()
+            .map(|&d| d as usize)
+            .filter(move |&d| d != o)
+    }
+
+    /// The destination of origin `o`'s entry `entry` ([`ChoiceSet::others`]).
+    pub fn entry_destination(&self, o: usize, entry: usize) -> usize {
+        let j = entry - self.others(o).start;
+        let me = self.stay(o);
+        self.destinations(o)[if j < me { j } else { j + 1 }] as usize
+    }
 }
 
 /// Scaled utilities `(beta V_d - m_od)/nu` over the choice set of origin `o`.
@@ -170,16 +214,37 @@ pub fn update_values(
         .collect()
 }
 
-/// Integer flows out of an origin (including the diagonal, who stay) for `stock` workers of
-/// which a share `mu_move` reconsider, given the origin's destination `shares`. The movers
-/// never exceed `stock` and sum exactly.
-pub fn flows(stock: u64, mu_move: f64, shares: &[f64]) -> Vec<u64> {
-    let movers = libm::round(mu_move * stock as f64) as u64;
-    let exact: Vec<f64> = shares.iter().map(|&s| s * movers as f64).collect();
-    hamilton(&exact, &vec![movers; shares.len()])
+/// RNG stream kind of system 227 (ADR 0930, `specs/pop/SPEC.md`, RNG): one stream per (tick,
+/// origin province), entity the origin's index, drawn once per step of the controlled rounding
+/// of the origin's (cell, destination) table and then of each of its binding entries'
+/// admission tables, in choice-set order. `0x2271`: system 227's first stream kind.
+pub const KIND: Kind = Kind(0x2271);
+
+/// One move of a month: `persons` of `cell` from province `origin` to `destination`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Move {
+    /// Origin province.
+    pub origin: usize,
+    /// Cohort cell, [`crate::pop::cell`] order.
+    pub cell: usize,
+    /// Destination province.
+    pub destination: usize,
+    /// Persons moved.
+    pub persons: u64,
 }
 
-/// Migration state and parameters: costs, values and the per-country admission accounts.
+/// A month's moves of system 227 and each province's arrivals less departures, counted from
+/// them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Moves {
+    /// Arrivals less departures per province.
+    pub net: Vec<i64>,
+    /// Every move made, domestic then admitted and irregular, each origin's in its walk order.
+    pub moves: Vec<Move>,
+}
+
+/// Migration state and parameters: costs, values, the per-country admission accounts and the
+/// rounding carries of RFC 0562 (ADR 0933: `f64`, zero at the start of a run, in the snapshot).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Migration {
     /// Destinations considered by each origin and the moving costs to them.
@@ -198,11 +263,27 @@ pub struct Migration {
     pub accounts: Vec<Account>,
     /// Persons of origin country `i` settled in country `j` by migration, `i * n_countries + j`.
     pub diaspora: Vec<u64>,
+    /// Departure carry per (origin province, cell), [`CELLS`] per province in the cohorts'
+    /// layout: the cell's expected departures plus its carry less those it sent, held to
+    /// [-0.5, 0.5] (ADR 0928).
+    pub departure: Vec<f64>,
+    /// Destination carry per choice-set entry other than the stay ([`ChoiceSet::others`]): the
+    /// entry's exact cumulative flow less its integer cumulative flow (ADR 0929).
+    pub destination: Vec<f64>,
+    /// Admission carry per entry, as [`Migration::destination`]: its exact rationed admissions
+    /// less its integer ones over the months its country's room bound (ADR 0931).
+    pub admitted: Vec<f64>,
+    /// Irregular carry per entry, as [`Migration::destination`]: its exact irregular migrants
+    /// less its integer ones (ADR 0931).
+    pub irregular: Vec<f64>,
+    /// Irregular-total carry per destination country, in [-0.5, 0.5] (ADR 0931).
+    pub irregular_total: Vec<f64>,
 }
 
 impl Migration {
     pub fn new(choice: ChoiceSet, n_countries: usize, beta: f64, nu: f64, mu_move: f64) -> Self {
         let n = choice.n();
+        let entries = choice.n_others();
         Self {
             choice,
             beta,
@@ -213,20 +294,30 @@ impl Migration {
             v: vec![0.0; n],
             accounts: vec![Account::uncapped(); n_countries],
             diaspora: vec![0; n_countries * n_countries],
+            departure: vec![0.0; n * CELLS],
+            destination: vec![0.0; entries],
+            admitted: vec![0.0; entries],
+            irregular: vec![0.0; entries],
+            irregular_total: vec![0.0; n_countries],
         }
     }
 
-    /// One monthly step: updates `V` from `wage`, draws every origin cell's flows from the
-    /// pre-tick counts, rations cross-border applications per destination country, and moves
-    /// the admitted and irregular. Persons only change province: the total is conserved.
-    /// Returns each province's arrivals less departures, counted from the moves.
+    /// One monthly step (`specs/pop/SPEC.md`, Migration and System order): updates `V` from
+    /// `wage`, then from the pre-tick counts each origin's cells depart with their carries
+    /// (ADR 0928), the origin's departures are split into carried destination totals
+    /// (ADR 0929), and which cell's persons go where is drawn by controlled rounding on the
+    /// origin's stream `draws(origin)` (ADR 0930); cross-border applications are rationed by
+    /// each destination country's room with carried totals and drawn back to the cells
+    /// (ADR 0931), and the domestic, admitted and irregular movers move. Persons only change
+    /// province: the total is conserved, no cell gives more than it holds.
     pub fn step(
         &mut self,
         cohorts: &mut Cohorts,
         wage: &[f64],
         country: &[usize],
         tick: u32,
-    ) -> Vec<i64> {
+        draws: impl Fn(usize) -> Stream,
+    ) -> Moves {
         let n = self.v.len();
         let nc = self.accounts.len();
         let month = u64::from(tick % 12);
@@ -236,71 +327,193 @@ impl Migration {
         let utility: Vec<f64> = wage.iter().map(|&w| libm::log(w.max(1e-12))).collect();
         self.v = update_values(&self.v, &utility, &self.choice, self.beta, self.nu);
 
-        // (origin province, cell, destination province, persons), in fixed iteration order
-        let mut domestic: Vec<(usize, usize, usize, u64)> = Vec::new();
-        let mut foreign: Vec<Vec<(usize, usize, usize, u64)>> = vec![Vec::new(); nc];
+        let pre = cohorts.counts();
+        let mut streams = Vec::with_capacity(n);
+        let mut table = Controlled::default();
+        let mut moves = Vec::new();
+        // cross-border allocations awaiting their country's rationing: (origin, entry, cell,
+        // persons), by origin, then entry, then cell
+        let mut foreign: Vec<(usize, usize, usize, u64)> = Vec::new();
+        let mut applied = vec![0u64; self.choice.n_others()];
+        let (mut rows, mut cells, mut weight, mut total, mut out) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for o in 0..n {
-            let dest = self.choice.destinations(o);
+            let mut stream = draws(o);
             let share = shares(&self.v, &self.choice, o, self.beta, self.nu);
+            let dest = self.choice.destinations(o);
+            let me = self.choice.stay(o);
+            let leave = 1.0 - share[me];
+            // ADR 0928: each cell's carried departures; a cell with nobody keeps its carry
+            rows.clear();
+            cells.clear();
+            let mut exact = 0.0f64;
             for c in 0..CELLS {
-                let stock = cohorts.counts()[o * CELLS + c];
+                let stock = pre[o * CELLS + c];
                 if stock == 0 {
                     continue;
                 }
-                let f = flows(stock, self.mu_move, &share);
-                for (&d, &k) in dest.iter().zip(&f) {
-                    let d = d as usize;
-                    if d == o || k == 0 {
-                        continue;
-                    }
-                    if country[d] == country[o] {
-                        domestic.push((o, c, d, k));
-                    } else {
-                        foreign[country[d]].push((o, c, d, k));
+                let e = self.mu_move * stock as f64 * leave;
+                exact += e;
+                let k = &mut self.departure[o * CELLS + c];
+                let x = e + *k;
+                let r = crate::pop::carried(x, stock);
+                *k = (x - r as f64).clamp(-0.5, 0.5);
+                if r > 0 {
+                    rows.push(r);
+                    cells.push(c);
+                }
+            }
+            let u: u64 = rows.iter().sum();
+            // ADR 0929: the destination totals, carried against the exact flow
+            let entries = self.choice.others(o);
+            let k = entries.len();
+            if leave <= 0.0 {
+                assert!(
+                    u == 0,
+                    "origin {o}: {u} departures with no share leaving (stay share {})",
+                    share[me]
+                );
+                streams.push(stream);
+                continue;
+            }
+            weight.clear();
+            weight.extend(
+                (0..dest.len())
+                    .filter(|&j| j != me)
+                    .map(|j| share[j] / leave),
+            );
+            total.clear();
+            total.resize(k, 0);
+            crate::rounding::carried_split(
+                u,
+                exact,
+                &weight,
+                None,
+                &mut self.destination[entries.clone()],
+                &mut total,
+            );
+            if u > 0 {
+                // ADR 0930: which cell's persons go to which destination
+                out.clear();
+                out.resize(rows.len() * k, 0);
+                table.round(&rows, &total, &mut out, |a, b| {
+                    crate::rounding::below(&mut stream, a + b) < b
+                });
+                for (j, d) in self.choice.others_dest(o).enumerate() {
+                    let entry = entries.start + j;
+                    for (i, &c) in cells.iter().enumerate() {
+                        let persons = out[i * k + j];
+                        if persons == 0 {
+                            continue;
+                        }
+                        if country[d] == country[o] {
+                            moves.push(Move {
+                                origin: o,
+                                cell: c,
+                                destination: d,
+                                persons,
+                            });
+                        } else {
+                            foreign.push((o, entry, c, persons));
+                            applied[entry] += persons;
+                        }
                     }
                 }
             }
+            streams.push(stream);
         }
-        let mut moves = domestic;
-        for (dc, apps) in foreign.iter().enumerate() {
+
+        // ADR 0931: each destination country rations the entries applying to it
+        let mut applying: Vec<Vec<(usize, usize)>> = vec![Vec::new(); nc];
+        for o in 0..n {
+            let base = self.choice.others(o).start;
+            for (j, d) in self.choice.others_dest(o).enumerate() {
+                if applied[base + j] > 0 && country[d] != country[o] {
+                    applying[country[d]].push((base + j, o));
+                }
+            }
+        }
+        let mut verdict = vec![[0u64; 3]; self.choice.n_others()];
+        for (dc, apps) in applying.iter().enumerate() {
             if apps.is_empty() {
                 continue;
             }
-            let a: Vec<u64> = apps.iter().map(|m| m.3).collect();
-            let share: Vec<f64> = apps
+            let a: Vec<u64> = apps.iter().map(|&(e, _)| applied[e]).collect();
+            let stock_share: Vec<f64> = apps
                 .iter()
-                .map(|m| {
-                    let stock = self.diaspora[country[m.0] * nc + dc] as f64;
+                .map(|&(_, o)| {
+                    let stock = self.diaspora[country[o] * nc + dc] as f64;
                     stock / (stock + 1.0)
                 })
                 .collect();
+            let mut carry = Carries {
+                admitted: apps.iter().map(|&(e, _)| self.admitted[e]).collect(),
+                irregular: apps.iter().map(|&(e, _)| self.irregular[e]).collect(),
+                total: self.irregular_total[dc],
+            };
             let room = self.accounts[dc].room(month);
-            let out = ration(&a, &share, room, self.chi, self.z);
-            self.accounts[dc].record(out.admitted.iter().sum());
-            for (i, &(o, c, d, _)) in apps.iter().enumerate() {
-                let k = out.admitted[i] + out.irregular[i];
-                if k > 0 {
-                    self.diaspora[country[o] * nc + dc] += k;
-                    moves.push((o, c, d, k));
-                }
+            let r = ration(&a, &stock_share, room, self.chi, self.z, &mut carry);
+            self.accounts[dc].record(r.admitted.iter().sum());
+            self.irregular_total[dc] = carry.total;
+            for (i, &(e, _)) in apps.iter().enumerate() {
+                self.admitted[e] = carry.admitted[i];
+                self.irregular[e] = carry.irregular[i];
+                verdict[e] = [r.admitted[i], r.irregular[i], r.stay[i]];
             }
         }
-        let n_cells = cohorts.counts().len();
-        let mut next = cohorts.counts().to_vec();
-        let mut net = vec![0i64; n];
-        for (o, c, d, k) in moves {
-            let persons = i64::try_from(k).expect("movers fit i64");
-            net[o] -= persons;
-            net[d] += persons;
-            let from = &mut next[o * CELLS + c];
-            *from = from
-                .checked_sub(k)
-                .unwrap_or_else(|| panic!("province {o} cell {c}: {k} movers from {from}"));
-            next[d * CELLS + c] += k;
+        // ADR 0931: within each entry, which cells' applicants are admitted, go irregularly or
+        // stay, on the origin's stream after its own table
+        let mut start = 0;
+        while start < foreign.len() {
+            let (o, entry, _, _) = foreign[start];
+            let end = start
+                + foreign[start..]
+                    .iter()
+                    .take_while(|f| f.0 == o && f.1 == entry)
+                    .count();
+            let run = &foreign[start..end];
+            let d = self.choice.entry_destination(o, entry);
+            let cols = verdict[entry];
+            rows.clear();
+            rows.extend(run.iter().map(|f| f.3));
+            out.clear();
+            out.resize(rows.len() * 3, 0);
+            let stream = &mut streams[o];
+            table.round(&rows, &cols, &mut out, |a, b| {
+                crate::rounding::below(stream, a + b) < b
+            });
+            for (i, &(_, _, c, _)) in run.iter().enumerate() {
+                let persons = out[i * 3] + out[i * 3 + 1];
+                if persons > 0 {
+                    moves.push(Move {
+                        origin: o,
+                        cell: c,
+                        destination: d,
+                        persons,
+                    });
+                }
+            }
+            self.diaspora[country[o] * nc + country[d]] += cols[0] + cols[1];
+            start = end;
         }
-        debug_assert_eq!(next.len(), n_cells);
+
+        let mut next = pre.to_vec();
+        let mut net = vec![0i64; n];
+        for m in &moves {
+            let persons = i64::try_from(m.persons).expect("movers fit i64");
+            net[m.origin] -= persons;
+            net[m.destination] += persons;
+            let from = &mut next[m.origin * CELLS + m.cell];
+            *from = from.checked_sub(m.persons).unwrap_or_else(|| {
+                panic!(
+                    "province {} cell {}: {} movers from {from}",
+                    m.origin, m.cell, m.persons
+                )
+            });
+            next[m.destination * CELLS + m.cell] += m.persons;
+        }
         cohorts.replace_counts(next);
-        net
+        Moves { net, moves }
     }
 
     pub fn encode(&self, e: &mut Encoder) {
@@ -331,6 +544,12 @@ impl Migration {
                 .flat_map(|&x| split(x))
                 .collect::<Vec<_>>(),
         );
+        // ADR 0933: the carries, after the diaspora
+        e.f64s(&self.departure);
+        e.f64s(&self.destination);
+        e.f64s(&self.admitted);
+        e.f64s(&self.irregular);
+        e.f64s(&self.irregular_total);
     }
 
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
@@ -349,10 +568,20 @@ impl Migration {
             && offsets.windows(2).all(|w| w[0] < w[1])
             && offsets[n] as usize == dest.len()
             && dest.len() == cost.len()
-            && dest.iter().all(|&x| (x as usize) < n);
+            && dest.iter().all(|&x| (x as usize) < n)
+            && (0..n).all(|o| {
+                let row = &dest[offsets[o] as usize..offsets[o + 1] as usize];
+                row.windows(2).all(|w| w[0] < w[1]) && row.contains(&(o as u32))
+            });
         if k.len() != 5 || !well_formed || cap.len() != used.len() {
             return Err(DecodeError("migration section does not fit".into()));
         }
+        let entries = dest.len() - n;
+        let departure = carries(d, "departure", n * CELLS, Some(0.5))?;
+        let destination = carries(d, "destination", entries, None)?;
+        let admitted = carries(d, "admission", entries, None)?;
+        let irregular = carries(d, "irregular", entries, None)?;
+        let irregular_total = carries(d, "irregular-total", cap.len(), Some(0.5))?;
         Ok(Self {
             choice: ChoiceSet {
                 offsets,
@@ -371,13 +600,43 @@ impl Migration {
                 .map(|(&cap, &used)| Account { cap, used })
                 .collect(),
             diaspora,
+            departure,
+            destination,
+            admitted,
+            irregular,
+            irregular_total,
         })
     }
+}
+
+/// A carry column of `len` entries, each finite and, where `bound` is given, within it of zero
+/// (ADR 0933).
+pub(crate) fn carries(
+    d: &mut Decoder,
+    what: &str,
+    len: usize,
+    bound: Option<f64>,
+) -> Result<Vec<f64>, DecodeError> {
+    let v = d.f64s()?;
+    if v.len() != len {
+        return Err(DecodeError(format!(
+            "{what} carries: {} entries, want {len}",
+            v.len()
+        )));
+    }
+    let within = |x: f64| x.is_finite() && bound.is_none_or(|b| (-b..=b).contains(&x));
+    if let Some(x) = v.iter().find(|&&x| !within(x)) {
+        return Err(DecodeError(format!("{what} carry {x} is out of range")));
+    }
+    Ok(v)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceteris_core::entity::EntityId;
+    use ceteris_core::rng::Seed;
+    use ceteris_core::schedule::SystemId;
     use proptest::prelude::*;
 
     #[test]
@@ -403,23 +662,6 @@ mod tests {
         let s = shares(&v, &set, 0, 1.0, 1.0);
         assert!((s.iter().sum::<f64>() - 1.0).abs() < 1e-12);
         assert!(s[2] > s[1] && s[1] > s[0]);
-    }
-
-    #[test]
-    fn infinite_costs_off_the_diagonal_keep_everyone_home() {
-        let v = [1.0, 5.0];
-        let set = ChoiceSet::dense(&[0.0, 1e9, 1e9, 0.0], 2);
-        assert_eq!(
-            flows(1000, 0.5, &shares(&v, &set, 0, 1.0, 1.0)),
-            vec![500, 0]
-        );
-    }
-
-    #[test]
-    fn zero_mobility_moves_nobody() {
-        let v = [1.0, 5.0];
-        let set = ChoiceSet::dense(&[0.0; 4], 2);
-        assert_eq!(flows(1000, 0.0, &shares(&v, &set, 0, 1.0, 1.0)), vec![0, 0]);
     }
 
     #[test]
@@ -458,37 +700,204 @@ mod tests {
         assert!((s.iter().sum::<f64>() - 1.0).abs() < 1e-12);
     }
 
+    /// The origin's stream under system 227's kind (ADR 0930), as the schedule hands it out.
+    fn draws(tick: u32) -> impl Fn(usize) -> Stream {
+        move |o| Seed(42).stream(tick, SystemId(227), KIND, EntityId(o as u32))
+    }
+
+    /// Two provinces of one country, `stock` persons in province 0's first cell, beta 0 and
+    /// equal costs, so province 0 sends half its reconsidering persons away.
+    fn pair(stock: u64, mu: f64, cost: f64) -> (Migration, Cohorts) {
+        let mut c = Cohorts::new(2);
+        c.set(0, 0, 0, 0, stock);
+        let set = ChoiceSet::dense(&[0.0, cost, cost, 0.0], 2);
+        (Migration::new(set, 1, 0.0, 0.7, mu), c)
+    }
+
+    #[test]
+    fn infinite_costs_off_the_diagonal_keep_everyone_home() {
+        let (mut m, mut c) = pair(1000, 0.5, 1e9);
+        let before = c.clone();
+        for t in 0..24 {
+            let moved = m.step(&mut c, &[1.0, 5.0], &[0, 0], t, draws(t));
+            assert!(moved.moves.is_empty());
+        }
+        assert_eq!(c, before);
+    }
+
+    #[test]
+    fn zero_mobility_moves_nobody() {
+        let (mut m, mut c) = pair(1000, 0.0, 0.0);
+        let moved = m.step(&mut c, &[1.0, 5.0], &[0, 0], 0, draws(0));
+        assert!(moved.moves.is_empty() && moved.net == [0, 0]);
+    }
+
     #[test]
     fn excluded_destinations_receive_nothing() {
         let cost = [0.0, 9.0, 1.0, 9.0, 0.0, 9.0, 1.0, 9.0, 0.0];
         let set = ChoiceSet::build(&cost, 3, 2, &[]);
         assert_eq!(set.destinations(0), &[0, 2]);
-        let f = flows(900, 1.0, &shares(&[0.0, 50.0, 0.0], &set, 0, 1.0, 1.0));
-        assert_eq!(f.len(), 2);
-        assert_eq!(f.iter().sum::<u64>(), 900);
+        assert_eq!(set.n_others(), 3);
+        assert_eq!((set.others(0), set.others(2)), (0..1, 2..3));
+        assert_eq!(set.entry_destination(0, 0), 2);
+        let mut c = Cohorts::new(3);
+        c.set(0, 0, 0, 0, 900);
+        let mut m = Migration::new(set, 1, 1.0, 1.0, 1.0);
+        let moved = m.step(&mut c, &[1.0, 1.0, 1.0], &[0, 0, 0], 0, draws(0));
+        assert!(moved.moves.iter().all(|x| x.destination == 2));
+        assert_eq!(c.get(1, 0, 0, 0), 0);
+        assert_eq!(moved.net[0] + moved.net[2], 0);
+        assert!(moved.net[2] > 0);
     }
 
-    /// #911: more movers than a cell holds (a reconsidering share above 1) cannot wrap the
-    /// count; the step stops naming the cell.
+    /// #911: a reconsidering share above one cannot take more persons than a cell holds: the
+    /// departures are capped at the count (ADR 0928), and the carry stays within one half.
     #[test]
-    #[should_panic(expected = "movers from 10")]
-    fn more_movers_than_persons_fails_loud() {
-        let mut cohorts = crate::pop::Cohorts::new(2);
-        cohorts.set(0, 0, 0, 0, 10);
-        let mut m = Migration::new(ChoiceSet::dense(&[0.0; 4], 2), 1, 0.95, 0.7, 5.0);
-        m.step(&mut cohorts, &[1.0, 1e6], &[0, 0], 1);
+    fn more_movers_than_persons_stay_within_the_cell() {
+        let (mut m, mut c) = pair(10, 5.0, 0.0);
+        let moved = m.step(&mut c, &[1.0, 1e6], &[0, 0], 1, draws(1));
+        assert_eq!(moved.net, [-10, 10]);
+        assert_eq!((c.get(0, 0, 0, 0), c.get(1, 0, 0, 0)), (0, 10));
+        assert!(m.departure.iter().all(|k| (-0.5..=0.5).contains(k)));
+    }
+
+    /// ADR 0928: a cell expecting 0.3 departures a month, refilled each month, has 3 or 4 in
+    /// each year, and its cumulative departures stay within one half of their expectation.
+    /// `round(mu N)` with no carry sent nobody.
+    #[test]
+    fn a_cell_expecting_under_half_a_departure_a_month_records_its_expectation() {
+        // stay share one half at equal costs: 30 persons at mu 0.02 expect 0.3 departures
+        let (mut m, mut c) = pair(30, 0.02, 0.0);
+        let (mut gone, mut year) = (0u64, 0u64);
+        for t in 0..120u32 {
+            c.set(0, 0, 0, 0, 30);
+            c.set(1, 0, 0, 0, 0);
+            let moved = m.step(&mut c, &[1.0, 1.0], &[0, 0], t, draws(t));
+            let sent = u64::try_from(-moved.net[0]).unwrap();
+            gone += sent;
+            year += sent;
+            let expected = 0.3 * f64::from(t + 1);
+            assert!(
+                (gone as f64 - expected).abs() <= 0.5 + 1e-9,
+                "month {t}: {gone} against {expected}"
+            );
+            if t % 12 == 11 {
+                assert!(year == 3 || year == 4, "year {}: {year}", t / 12);
+                year = 0;
+            }
+        }
+        assert_eq!(gone, 36);
+    }
+
+    /// The step is a function of the seed: two runs agree bit for bit, another seed draws
+    /// another allocation with the same margins.
+    #[test]
+    fn the_draw_is_a_function_of_the_seed() {
+        let cost = [0.0, 0.5, 0.6, 0.5, 0.0, 0.4, 0.6, 0.4, 0.0];
+        let run = |seed: u64| {
+            let mut c = Cohorts::new(3);
+            for e in 0..N_EDU {
+                c.set(0, 5, 1, e, 997 + e as u64);
+                c.set(1, 6, 0, e, 401 * (e as u64 + 1));
+            }
+            let mut m = Migration::new(ChoiceSet::dense(&cost, 3), 1, 0.0, 0.7, 0.03);
+            let mut log = Vec::new();
+            for t in 0..12 {
+                let moved = m.step(&mut c, &[1.0; 3], &[0; 3], t, |o| {
+                    Seed(seed).stream(t, SystemId(227), KIND, EntityId(o as u32))
+                });
+                log.push(moved);
+            }
+            (c, m, log)
+        };
+        let (a, b, other) = (run(1), run(1), run(2));
+        assert_eq!(a.0, b.0);
+        assert_eq!(a.2, b.2);
+        assert_eq!(bits(&a.1), bits(&b.1));
+        // the first month's margins are the seed's to keep; who moved is not
+        assert_eq!(a.2[0].net, other.2[0].net);
+        assert_ne!(a.2, other.2);
+    }
+
+    fn bits(m: &Migration) -> Vec<u8> {
+        let mut e = Encoder::default();
+        m.encode(&mut e);
+        e.into_bytes()
+    }
+
+    /// ADR 0933: the carries round-trip through the snapshot bit for bit, and a decode refuses
+    /// a carry column of the wrong length, a departure or irregular-total carry beyond one half
+    /// and any carry that is not finite.
+    #[test]
+    fn the_migration_carries_survive_a_snapshot() {
+        let cost = [0.0, 0.5, 1.0, 0.5, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let mut c = Cohorts::new(3);
+        for a in 0..N_AGE {
+            c.set(0, a, 0, 1, 37 + a as u64);
+            c.set(2, a, 1, 2, 53);
+        }
+        let mut m = Migration::new(ChoiceSet::dense(&cost, 3), 2, 0.0, 0.7, 0.04);
+        m.z = 0.2;
+        m.accounts[1].cap = 12;
+        for t in 0..14 {
+            m.step(&mut c, &[1.0, 1.0, 2.0], &[0, 0, 1], t, draws(t));
+        }
+        assert!(m.departure.iter().any(|&k| k != 0.0));
+        assert!(m.destination.iter().any(|&k| k != 0.0));
+        assert!(m.admitted.iter().chain(&m.irregular).any(|&k| k != 0.0));
+        let decode = |m: &Migration| {
+            let bytes = bits(m);
+            Migration::decode(&mut Decoder::new(&bytes))
+        };
+        let back = decode(&m).unwrap();
+        assert_eq!(bits(&back), bits(&m));
+        let refused = |m: Migration, why: &str| {
+            let e = decode(&m).unwrap_err();
+            assert!(e.0.contains(why), "{} lacks {why}", e.0);
+        };
+        let mut wide = m.clone();
+        wide.departure[3] = 0.75;
+        refused(wide, "departure carry 0.75");
+        let mut wide = m.clone();
+        wide.irregular_total[0] = -0.6;
+        refused(wide, "irregular-total carry -0.6");
+        let mut nan = m.clone();
+        nan.destination[1] = f64::NAN;
+        refused(nan, "destination carry NaN");
+        let mut inf = m.clone();
+        inf.admitted[0] = f64::INFINITY;
+        refused(inf, "admission carry inf");
+        let mut short = m.clone();
+        short.irregular.pop();
+        refused(short, "irregular carries");
+        let mut far = m.clone();
+        far.destination[0] = 40.0;
+        assert_eq!(bits(&decode(&far).unwrap()), bits(&far));
     }
 
     proptest! {
+        /// Every origin's cells give at most what they hold and the world total is kept, at
+        /// any reconsidering share and costs.
         #[test]
-        fn flows_sum_to_movers(
-            stock in 0u64..1_000_000,
+        fn departures_never_exceed_the_cell(
+            stock in proptest::collection::vec(0u64..50_000, 4),
             mu in 0.0f64..1.0,
             v in proptest::collection::vec(-5.0f64..5.0, 4),
-            c in proptest::collection::vec(0.0f64..5.0, 16),
+            cost in proptest::collection::vec(0.0f64..5.0, 16),
         ) {
-            let f = flows(stock, mu, &shares(&v, &ChoiceSet::dense(&c, 4), 1, 0.95, 0.7));
-            prop_assert_eq!(f.iter().sum::<u64>(), libm::round(mu * stock as f64) as u64);
+            let mut c = Cohorts::new(4);
+            for (p, &n) in stock.iter().enumerate() {
+                c.set(p, 4, p % 2, p % N_EDU, n);
+            }
+            let mut m = Migration::new(ChoiceSet::dense(&cost, 4), 2, 0.95, 0.7, mu);
+            m.v = v;
+            let total = c.total();
+            for t in 0..3 {
+                let moved = m.step(&mut c, &[1.0, 2.0, 1.5, 0.5], &[0, 0, 1, 1], t, draws(t));
+                prop_assert_eq!(moved.net.iter().sum::<i64>(), 0);
+                prop_assert_eq!(c.total(), total);
+            }
+            prop_assert!(m.departure.iter().all(|k| (-0.5..=0.5).contains(k)));
         }
     }
 }
