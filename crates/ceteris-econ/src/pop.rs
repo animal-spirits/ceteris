@@ -24,13 +24,25 @@ pub struct Cohorts {
     /// Fifths of a person per cell not yet moved out of its band (0..5); carried so repeated
     /// floors do not bias ageing downward.
     residue: Vec<u8>,
+    /// Deaths expected per cell and not yet taken, in persons, one per cell in the layout of
+    /// `n`, within [-0.5, 0.5] (ADRs 0914, 0916).
+    death_carry: Vec<f64>,
+    /// Births expected per (province, sex) and not yet taken, in persons, [`N_SEX`] per
+    /// province (ADRs 0915, 0916).
+    birth_carry: Vec<f64>,
     scratch: Vec<u64>,
 }
 
-/// Equal by state; the scratch buffer is not state.
+/// Equal by state, the carries by bit pattern; the scratch buffer is not state.
 impl PartialEq for Cohorts {
     fn eq(&self, other: &Self) -> bool {
-        self.n == other.n && self.residue == other.residue
+        let bits = |a: &[f64], b: &[f64]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+        };
+        self.n == other.n
+            && self.residue == other.residue
+            && bits(&self.death_carry, &other.death_carry)
+            && bits(&self.birth_carry, &other.birth_carry)
     }
 }
 impl Eq for Cohorts {}
@@ -45,12 +57,15 @@ impl Cohorts {
         Self {
             n: vec![0; n_provinces * CELLS],
             residue: vec![0; n_provinces * CELLS],
+            death_carry: vec![0.0; n_provinces * CELLS],
+            birth_carry: vec![0.0; n_provinces * N_SEX],
             scratch: vec![0; CELLS],
         }
     }
 
     /// Cohorts with the counts `n`, [`CELLS`] per province in [`cell`] order, province-major,
-    /// and every age residue zero: the start of a run (`specs/pop/SPEC.md`, State components).
+    /// and every age residue and death and birth carry zero: the start of a run
+    /// (`specs/pop/SPEC.md`, State components).
     pub fn from_counts(n: Vec<u64>) -> Self {
         assert!(
             !n.is_empty() && n.len().is_multiple_of(CELLS),
@@ -59,6 +74,8 @@ impl Cohorts {
         );
         Self {
             residue: vec![0; n.len()],
+            death_carry: vec![0.0; n.len()],
+            birth_carry: vec![0.0; n.len() / CELLS * N_SEX],
             n,
             scratch: vec![0; CELLS],
         }
@@ -196,6 +213,15 @@ pub(crate) fn persons(x: f64) -> u64 {
 /// the next float at the `u64` boundary takes the cap rather than halting.
 fn capped(x: f64, cap: u64) -> u64 {
     if x >= cap as f64 { cap } else { persons(x) }
+}
+
+/// The whole persons a carried flow takes this month, `min(cap, max(0, round(target)))`:
+/// `target`, the exact expectation plus the carry, rounded half away from zero (`libm::round`),
+/// floored at zero, so a carry of -0.5 with nothing expected takes nobody, and held to `cap`
+/// (ADRs 0914, 0915). A NaN target halts (ADR 0214).
+fn carried(target: f64, cap: u64) -> u64 {
+    let r = libm::round(target);
+    if r <= 0.0 { 0 } else { capped(r, cap) }
 }
 
 /// Largest-remainder (Hamilton) rounding of `exact` to integers summing to `round(sum)`; ties
@@ -434,8 +460,8 @@ impl Flows {
 
 impl Cohorts {
     /// One month of mortality, every province in country 0 of `brass`: the kernel outside a
-    /// world. Deaths per (province, band) are apportioned over sex and education; returns the
-    /// deaths per province.
+    /// world. Each cell dies with its carry ([`Cohorts::die_with`]); returns the deaths per
+    /// province.
     pub fn die(&mut self, brass: &Brass) -> Vec<u64> {
         let country = vec![0; self.n_provinces()];
         self.die_with(brass, &country, None)
@@ -444,8 +470,10 @@ impl Cohorts {
     /// One month of mortality, province p at the Brass table of its country `country[p]`
     /// (`specs/pop/SPEC.md`, Mortality), plus an additive monthly death probability per
     /// (province, band), `extra[p * N_AGE + a]`, on every sex and education cell (disease
-    /// excess, B2). Deaths per (province, band) are apportioned over sex and education; returns
-    /// the deaths per province.
+    /// excess, B2). Each cell c takes `D = min(N, max(0, round(N min(q + extra, 1) + k)))`
+    /// deaths, k its death carry, which becomes `clamp(N min(q + extra, 1) + k - D, -0.5, 0.5)`,
+    /// so its cumulative deaths stay within one half of their expectation except across months
+    /// where the cap or the floor binds (ADR 0914). Returns the deaths per province.
     pub fn die_with(
         &mut self,
         brass: &Brass,
@@ -459,17 +487,24 @@ impl Cohorts {
         );
         let q: Vec<[f64; CELLS]> = (0..brass.n_countries()).map(|c| brass.table(c)).collect();
         let mut deaths = vec![0; self.n_provinces()];
-        for (p, n) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().enumerate() {
+        for (p, (n, carry)) in self
+            .n
+            .as_chunks_mut::<CELLS>()
+            .0
+            .iter_mut()
+            .zip(self.death_carry.as_chunks_mut::<CELLS>().0.iter_mut())
+            .enumerate()
+        {
             let q = &q[country[p]];
             for a in 0..N_AGE {
                 let base = a * N_SEX * N_EDU;
                 let add = extra.map_or(0.0, |x| x[p * N_AGE + a]);
-                let exact: [f64; N_SEX * N_EDU] =
-                    core::array::from_fn(|k| n[base + k] as f64 * (q[base + k] + add).min(1.0));
-                let cap: [u64; N_SEX * N_EDU] = core::array::from_fn(|k| n[base + k]);
-                for (k, d) in hamilton(&exact, &cap).into_iter().enumerate() {
-                    n[base + k] -= d;
+                for c in base..base + N_SEX * N_EDU {
+                    let target = n[c] as f64 * (q[c] + add).min(1.0) + carry[c];
+                    let d = carried(target, n[c]);
+                    n[c] -= d;
                     deaths[p] += d;
+                    carry[c] = (target - d as f64).clamp(-0.5, 0.5);
                 }
             }
         }
@@ -477,11 +512,20 @@ impl Cohorts {
     }
 
     /// One month of births: per province, mothers by education and band give the exact
-    /// expectation, rounded once and split by sex; newborns enter band 0, education 0. Returns
-    /// the births per province.
+    /// expectation B; sex s takes `max(0, round(B r_s + k_s))`, r_s its share of 105 to 100 and
+    /// k_s the province's birth carry of the sex, which keeps the difference held to [-0.5, 0.5]
+    /// (ADR 0915). Newborns enter band 0, education 0. Returns the births per province.
     pub fn bear(&mut self, fert: &Fertility) -> Vec<u64> {
         let mut births = vec![0; self.n_provinces()];
-        for (p, n) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().enumerate() {
+        let ratio: f64 = SEX_RATIO.iter().sum();
+        for (p, (n, carry)) in self
+            .n
+            .as_chunks_mut::<CELLS>()
+            .0
+            .iter_mut()
+            .zip(self.birth_carry.as_chunks_mut::<N_SEX>().0.iter_mut())
+            .enumerate()
+        {
             let mut exact = 0.0;
             for e in 0..N_EDU {
                 let rates = Fertility::asfr(fert.tfr[p][e], fert.mu[p][e], fert.mu_rate[p][e]);
@@ -489,16 +533,13 @@ impl Cohorts {
                     exact += rates[i] / 12.0 * n[cell(a, 1, e)] as f64;
                 }
             }
-            let total = persons(libm::round(exact));
-            let ratio: f64 = SEX_RATIO.iter().sum();
-            let split = hamilton(
-                &SEX_RATIO.map(|r| total as f64 * r / ratio),
-                &[u64::MAX; N_SEX],
-            );
-            for (s, b) in split.into_iter().enumerate() {
+            for (s, r) in SEX_RATIO.iter().enumerate() {
+                let target = exact * r / ratio + carry[s];
+                let b = carried(target, u64::MAX);
+                carry[s] = (target - b as f64).clamp(-0.5, 0.5);
                 n[cell(0, s, 0)] += b;
+                births[p] += b;
             }
-            births[p] = total;
         }
         births
     }
@@ -923,7 +964,8 @@ impl Demography {
     }
 }
 
-/// Snapshot encoding of the demography state: cohorts, then the mechanisms in field order,
+/// Snapshot encoding of the demography state: cohorts (counts, age residues, then the death and
+/// birth carries, ADR 0916), then the mechanisms in field order,
 /// each behind a presence byte; mortality's and progression's rows are one per country, in
 /// country order. Absent entirely when population is off.
 impl Demography {
@@ -942,6 +984,8 @@ impl Demography {
                 .map(|&r| u32::from(r))
                 .collect::<Vec<_>>(),
         );
+        e.f64s(&cohorts.death_carry);
+        e.f64s(&cohorts.birth_carry);
         e.u8(u8::from(self.mortality.is_some()));
         if let Some(b) = &self.mortality {
             e.f64s(&b.std_l.iter().flat_map(|t| t.concat()).collect::<Vec<_>>());
@@ -985,9 +1029,13 @@ impl Demography {
         if n.is_empty() || n.len() % CELLS != 0 || residue.len() != n.len() {
             return Err(DecodeError("cohort cells do not fit the layout".into()));
         }
+        let death_carry = carries(d, "death", n.len())?;
+        let birth_carry = carries(d, "birth", n.len() / CELLS * N_SEX)?;
         let cohorts = Cohorts {
             n,
             residue,
+            death_carry,
+            birth_carry,
             scratch: vec![0; CELLS],
         };
         let np = cohorts.n_provinces();
@@ -1082,6 +1130,23 @@ fn take(d: &mut Decoder, len: usize) -> Result<Vec<f64>, DecodeError> {
             v.len()
         )))
     }
+}
+
+/// A carry column of `len` entries, each finite and within one half of zero (ADRs 0914 to 0916).
+fn carries(d: &mut Decoder, what: &str, len: usize) -> Result<Vec<f64>, DecodeError> {
+    let v = d.f64s()?;
+    if v.len() != len {
+        return Err(DecodeError(format!(
+            "{what} carries: {} entries, want {len}",
+            v.len()
+        )));
+    }
+    if let Some(x) = v.iter().find(|x| !(-0.5..=0.5).contains(*x)) {
+        return Err(DecodeError(format!(
+            "{what} carry {x} is not within one half"
+        )));
+    }
+    Ok(v)
 }
 
 fn take_flag(d: &mut Decoder) -> Result<bool, DecodeError> {
@@ -2025,6 +2090,175 @@ mod tests {
             assert_eq!(c.total(), pop);
         }
         assert!(c.total() != filled(5, 4).total());
+    }
+
+    /// ADR 0914: a cell expecting 0.3 deaths a month, alone in its band, records 3 or 4 deaths
+    /// in a year, its cumulative deaths within one half of their expectation every month. The
+    /// rounding per band without a carry recorded none.
+    #[test]
+    fn a_cell_expecting_under_half_a_death_a_month_records_its_expectation() {
+        let b = brass(0.0);
+        let (a, s, e) = (1, 0, 2);
+        let rate = 0.3 / 1000.0;
+        let q = b.monthly_q(0, a, s, e);
+        assert!(q < rate, "the standard's risk {q} is below the target");
+        let mut extra = vec![0.0; N_AGE];
+        extra[a] = rate - q;
+        let mut c = Cohorts::new(1);
+        c.set(0, a, s, e, 1000);
+        let (mut died, mut expected) = (0u64, 0.0);
+        for month in 0..12 {
+            expected += c.get(0, a, s, e) as f64 * (q + extra[a]).min(1.0);
+            died += c.die_with(&b, &[0], Some(&extra))[0];
+            assert!(
+                (died as f64 - expected).abs() <= 0.5,
+                "month {month}: {died} deaths against {expected}"
+            );
+        }
+        assert!((3..=4).contains(&died), "{died} deaths in a year");
+        assert_eq!(c.get(0, a, s, e), 1000 - died);
+    }
+
+    /// ADR 0915: a province expecting 0.4 births a month has 4 or 5 in a year, each sex within
+    /// one of its 105 to 100 share; one expecting a birth a month has about as many girls as
+    /// boys, where the largest remainder split gave every birth to a boy. Without the carry the
+    /// first province had none.
+    #[test]
+    fn a_small_province_has_its_expected_births_of_each_sex() {
+        let (band, mu) = (5, 28.0);
+        let per_tfr = Fertility::asfr(1.0, mu, 0.0)[band - FERT_BANDS.start] / 12.0;
+        for monthly in [0.4, 1.0] {
+            let mut c = Cohorts::new(1);
+            c.set(0, band, 1, 0, 1000);
+            let tfr = monthly / (1000.0 * per_tfr);
+            let fert = Fertility::uniform(1, tfr, mu);
+            let exact = 1000.0 * Fertility::asfr(tfr, mu, 0.0)[band - FERT_BANDS.start] / 12.0;
+            assert!((exact - monthly).abs() < 1e-12, "{exact}");
+            let mut born = 0;
+            for month in 1..=12 {
+                born += c.bear(&fert)[0];
+                for (s, r) in SEX_RATIO.iter().enumerate() {
+                    let share = exact * f64::from(month) * r / SEX_RATIO.iter().sum::<f64>();
+                    let got = c.get(0, 0, s, 0) as f64;
+                    assert!(
+                        (got - share).abs() <= 0.5,
+                        "{monthly} a month, month {month}, sex {s}: {got} against {share}"
+                    );
+                }
+            }
+            let year = 12.0 * exact;
+            assert!(
+                (libm::floor(year) as u64..=libm::ceil(year) as u64).contains(&born),
+                "{born} births against {year}"
+            );
+            assert_eq!(born, c.get(0, 0, 0, 0) + c.get(0, 0, 1, 0));
+        }
+    }
+
+    /// ADR 0914: where the cap binds the carry stays within one half, and a cell its deaths
+    /// empty and arrivals refill keeps its carry, so its cumulative deaths stay within one half
+    /// of their expectation across the refills. Resetting the carry of the empty cell broke the
+    /// bound: one person at risk 0.375 refilled after each death died 3 times in 6 months
+    /// against 2.25 expected.
+    #[test]
+    fn a_refilled_cell_keeps_the_half_person_bound() {
+        let b = brass(0.0);
+        let (a, s, e) = (1, 1, 0);
+        let q = b.monthly_q(0, a, s, e);
+        let at = |risk: f64| {
+            let mut x = vec![0.0; N_AGE];
+            x[a] = risk - q;
+            x
+        };
+        let i = cell(a, s, e);
+
+        // the cap binds: 1 + 0.5 rounds to 2, held to the one person there
+        let mut c = Cohorts::new(1);
+        c.set(0, a, s, e, 1);
+        c.death_carry[i] = 0.5;
+        assert_eq!(c.die_with(&b, &[0], Some(&at(1.0))), [1]);
+        assert_eq!(c.get(0, a, s, e), 0);
+        assert!((-0.5..=0.5).contains(&c.death_carry[i]));
+
+        // a carry of -0.5 with nothing expected takes nobody, not -1
+        let mut c = Cohorts::new(1);
+        c.death_carry[i] = -0.5;
+        assert_eq!(c.die_with(&b, &[0], Some(&at(0.0))), [0]);
+        assert!((-0.5..=0.5).contains(&c.death_carry[i]));
+
+        let risk = at(0.375);
+        let mut c = Cohorts::new(1);
+        let (mut died, mut expected, mut refills) = (0u64, 0.0, 0);
+        for month in 0..24 {
+            if c.get(0, a, s, e) == 0 {
+                c.set(0, a, s, e, 1);
+                refills += 1;
+            }
+            expected += c.get(0, a, s, e) as f64 * (q + risk[a]).min(1.0);
+            died += c.die_with(&b, &[0], Some(&risk))[0];
+            assert!(
+                (died as f64 - expected).abs() <= 0.5 + 1e-12,
+                "month {month}: {died} deaths against {expected}"
+            );
+            assert!((-0.5..=0.5).contains(&c.death_carry[i]));
+        }
+        assert!(refills > 5, "{refills} refills");
+    }
+
+    /// ADR 0916: the death and birth carries round-trip through the snapshot bit for bit, and a
+    /// restore refuses carries that do not fit the cohort layout or exceed one half.
+    #[test]
+    fn the_carries_survive_a_snapshot() {
+        let (d, mut c) = toy(2, 1);
+        for t in 0..5 {
+            d.step(&mut c, t);
+        }
+        assert!(c.death_carry.iter().any(|&k| k != 0.0));
+        assert!(c.birth_carry.iter().any(|&k| k != 0.0));
+        let encode = |c: &Cohorts| {
+            let mut e = Encoder::default();
+            d.encode(c, &mut e);
+            e.into_bytes()
+        };
+        let bytes = encode(&c);
+        let mut dec = Decoder::new(&bytes);
+        let (back, cohorts) = Demography::decode(&mut dec).unwrap();
+        assert!(dec.at_end());
+        assert_eq!(back, d);
+        assert_eq!(cohorts, c);
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&cohorts.death_carry), bits(&c.death_carry));
+        assert_eq!(bits(&cohorts.birth_carry), bits(&c.birth_carry));
+
+        let refused = |c: Cohorts, what: &str| {
+            let err = Demography::decode(&mut Decoder::new(&encode(&c))).unwrap_err();
+            assert!(err.0.contains(what), "{}", err.0);
+        };
+        let mut short = c.clone();
+        short.death_carry.pop();
+        refused(short, "death carries");
+        let mut long = c.clone();
+        long.birth_carry.push(0.0);
+        refused(long, "birth carries");
+        let mut wide = c.clone();
+        wide.birth_carry[1] = 0.75;
+        refused(wide, "birth carry 0.75");
+        let mut nan = c;
+        nan.death_carry[3] = f64::NAN;
+        refused(nan, "death carry NaN");
+    }
+
+    /// ADR 0916: equal counts with different carries are different states.
+    #[test]
+    fn cohorts_differing_only_in_a_carry_differ() {
+        let c = filled(9, 2);
+        let mut other = c.clone();
+        assert_eq!(c, other);
+        other.death_carry[5] = -0.0;
+        assert_ne!(c, other, "compared by bit pattern");
+        let mut other = c.clone();
+        other.birth_carry[3] = 0.25;
+        assert_ne!(c, other);
     }
 
     #[test]
