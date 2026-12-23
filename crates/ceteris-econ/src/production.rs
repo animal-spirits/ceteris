@@ -61,6 +61,18 @@ pub fn marginal_value_added<T: Real>(a: T, va0: T, l0: T, s_l: T, rho: T, l: T) 
     a * va0 * bracket.pow(one::<T>() / rho - one()) * s_l * x.pow(rho - one()) / l0
 }
 
+/// The growth of labour's marginal product at base employment under drift multipliers
+/// `[alpha phi, phi]` of A and L0 (ADR 0103), over a labour share `s_l`:
+/// alpha ((1 - s_L) phi^rho + s_L)^((1 - rho) / rho). For rho < 0 it stays below
+/// alpha s_L^((1 - rho) / rho) however large phi, the most capital can add to it.
+pub fn marginal_product_growth<T: Real>([a, phi]: [f64; 2], s_l: f64, rho: T) -> T {
+    let c = T::cst;
+    if phi == 1.0 {
+        return c(a);
+    }
+    marginal_value_added(c(a), c(1.0), c(phi), c(s_l), rho, c(1.0)) / c(s_l)
+}
+
 /// The inverse of [`value_added`]: the least employment at which VA reaches `va`, infinite where
 /// no employment does (rho < 0, `va` at or above the asymptote A VA0 (1 - s_L)^(1/rho)) and 0
 /// where none is needed (rho > 0, `va` at or below VA(0) = A VA0 (1 - s_L)^(1/rho)).
@@ -135,6 +147,23 @@ pub fn labour_target_uncapped<T: Real>(p_va: T, w: T, a: T, va0: T, l0: T, s_l: 
 mod tests {
     use super::*;
     use ceteris_core::real::Dual;
+
+    /// Labour's marginal product grows by TFP alone where the fixed factor stands still, rises
+    /// with it less than in proportion, and stays bounded where labour has no substitute.
+    #[test]
+    fn capital_deepening_raises_the_marginal_product_to_a_bound() {
+        let (s_l, r) = (0.5, rho(0.8));
+        let m = |alpha: f64, phi: f64| marginal_product_growth([alpha * phi, phi], s_l, r);
+        assert_eq!(m(1.0, 1.0), 1.0);
+        assert_eq!(m(1.3, 1.0), 1.3);
+        assert!(1.0 < m(1.0, 4.0) && m(1.0, 4.0) < 4.0);
+        assert!(0.25 < m(1.0, 0.25) && m(1.0, 0.25) < 1.0);
+        let bound = libm::pow(s_l, (1.0 - r) / r);
+        assert!(m(1.0, 1e6) < bound && bound < 1.1 * m(1.0, 1e12));
+        // Cobb-Douglas: phi^(1 - s_L)
+        let cd = marginal_product_growth([4.0, 4.0], s_l, rho(1.0));
+        assert!((cd - 2.0).abs() < 1e-12, "{cd}");
+    }
 
     /// Checks every tangent of `f` at `x` against a central difference, relative 1e-6, and the
     /// value against the `f64` function bit for bit.

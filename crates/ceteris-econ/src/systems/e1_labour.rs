@@ -275,8 +275,8 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 }
             };
             let w0 = wage[i];
-            // the floor z w0 P / P0 at the province's consumer prices, grown with its A
-            // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
+            // the floor z w0 P / P0 at the province's consumer prices, grown with labour's
+            // marginal product under the drift, as in the reference (ADRs 0566 to 0568, 0925):
             // below it labour is not supplied, so the province takes unemployment above u*;
             // on the market index, as P0 holds no fuel wedge (ADR 0643)
             let floor = {
@@ -286,7 +286,9 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     .zip(p_in)
                     .filter(|(_, p)| p.is_finite())
                     .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
-                c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den)
+                let k = inp.country_of(i);
+                let growth = marginal_product_growth(drift[k], inp.countries.s_l[k], r);
+                c(lay.wage_floor[i]) * growth * num / c(den)
             };
             let floored = |w: T| if w.value() < floor.value() { floor } else { w };
             let (w1, t, clipped) = if params.frictionless {

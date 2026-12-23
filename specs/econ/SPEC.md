@@ -898,8 +898,10 @@ D4, ADRs 0566 to 0568): w_i >= z w0_i P_i / P0_i, z the value of non-employment 
 P_i the province's row of the world index's weights over last tick's buyer prices (refreshed at
 E3) with unreachable goods left out, P0_i the same at the base delivered prices. Where the wage
 that clears would fall below it, the wage is the floor and the targets there leave unemployment
-above u*. The floor grows with the country's A multiplier under drift, as the reference grows
-it with A on the growth path. Every floor of the fixture and the pack is slack at the data
+above u*. Under drift [alpha phi, phi] the floor grows with labour's marginal product at base
+employment, alpha ((1 - s_L) phi^rho + s_L)^((1 - rho) / rho) with s_L the country's labour share
+(`production::marginal_product_growth`, ADR 0925), which is alpha where F stands still, as the
+reference grows it with A on the growth path, and bounded in phi for sigma_FL < 1. Every floor of the fixture and the pack is slack at the data
 state (lowest a = 0.26), so runs where none binds are unchanged bit for bit
 (`frictionless_run_reaches_the_reference_floor`: on the fixture with one province's A cut to a
 fifth, the run's wages and employment are within V1's 1% of the reference's root).

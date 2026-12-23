@@ -85,8 +85,8 @@ fn the_floor_grows_with_productivity() {
     }
 }
 
-/// ADR 0594: an enterprise's A and L0 take its country's drift multipliers and the floor the A
-/// multiplier; ones leave the inputs as they are.
+/// ADRs 0594, 0925: an enterprise's A and L0 take its country's drift multipliers and the floor
+/// the growth of labour's marginal product under them; ones leave the inputs as they are.
 #[test]
 fn the_drift_moves_productivity_fixed_factor_and_floor() {
     let inp = inputs();
@@ -103,9 +103,16 @@ fn the_drift_moves_productivity_fixed_factor_and_floor() {
         assert_eq!(at.ent_l0[e], inp.ent_l0[e] * l0);
     }
     for p in 0..inp.n_provinces() {
-        assert_eq!(
-            at.nonemployment[p],
-            inp.nonemployment[p] * drift[inp.province_country[p]][0]
+        let c = inp.province_country[p];
+        // dVA/dL at L0 of the drifted technology over the base's, by a central difference
+        let (s, r) = (inp.s_l[c], (inp.sigma_fl - 1.0) / inp.sigma_fl);
+        let va = |[a, l0]: [f64; 2], l: f64| a * ((1.0 - s) + s * (l / l0).powf(r)).powf(1.0 / r);
+        let mpl = |d: [f64; 2]| (va(d, 1.0 + 1e-5) - va(d, 1.0 - 1e-5)) / 2e-5;
+        let want = mpl(drift[c]) / mpl([1.0, 1.0]);
+        let got = at.nonemployment[p] / inp.nonemployment[p];
+        assert!(
+            (got / want - 1.0).abs() < 1e-8,
+            "province {p}: {got} vs {want}"
         );
     }
 }

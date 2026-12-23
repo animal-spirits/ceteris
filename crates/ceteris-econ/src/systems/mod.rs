@@ -46,8 +46,8 @@ use crate::labour::{allocate, clearing_wage_at, wage_step_at};
 use crate::local;
 use crate::params::{EconParams, Transfers};
 use crate::production::{
-    labour_for_value_added, labour_target, labour_target_uncapped, marginal_value_added, rho,
-    value_added,
+    labour_for_value_added, labour_target, labour_target_uncapped, marginal_product_growth,
+    marginal_value_added, rho, value_added,
 };
 use crate::world::{
     Accounts, Buyer, DIVIDEND, EconWorld, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER, Layout,
