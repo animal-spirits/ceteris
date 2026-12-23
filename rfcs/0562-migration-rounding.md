@@ -4,7 +4,7 @@ Status: accepted
 Date: 2026-12-23
 Design sections: 6.5; `specs/pop/SPEC.md` (State components, Migration, System order, RNG, Invariants, Open questions)
 Release: 1.0, P4 (#1722; measured under #1698, PR #1724)
-Research: Rounding migration and settlement moves without bias (Claude Doc link pending)
+Research: [Rounding migration and settlement moves without bias](https://claude.ai/artifact/DgHrHRzgexr3xXM9RAzvE2)
 
 ## Summary
 
@@ -209,11 +209,19 @@ settlement (RFC 0562)") lands these tests:
   - every country pair of at least 1,000 exact persons within 0.1%;
   - world cross-border flows by sex and education within 0.05%.
 
-  The spike gave +0.0002%, 0.022%, 0.073% and 0.016%.
+  The spike gave +0.0002%, 0.022%, 0.073% and 0.016%. These limits were set after the spike, by
+  this RFC. The spike's criterion, fixed before its first run, failed on two counts:
+  - C1 wanted every country of at least 100,000 persons within 0.01%, and Malta (+0.022%) and
+    Slovenia (+0.015%) were outside. The gap is the end carries of cells the departure empties,
+    which are bounded at one half person each.
+  - C3 wanted every (pair, sex, education) group of at least 1,000 persons within 1%, and 48 of 154
+    were outside. Multinomial noise alone gives 8.3% there.
+
+  The study records both results.
 - Goldens: none move. Migration and settlement are off in every golden run.
 
 ## Follow-ups
 
-- The code issue named above, before D1 (ADR 0109) is fitted or migration is wired.
-- ADR 0914's deaths share the bound of finding 6 when a cell dies out. Measure it on the full
-  pack with #1698's harness before changing anything.
+- #1725: the code, before D1 (ADR 0109) is fitted or migration is wired.
+- #1726: ADR 0914's deaths share the bound of finding 6 when a cell dies out. Measure it on the
+  full pack with #1698's harness before changing anything.
