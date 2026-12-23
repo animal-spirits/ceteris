@@ -667,7 +667,7 @@ fn output_and_final(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
 /// units at tick 0, 3.6e9 at tick 1,199). The test has no steady state to read until an RFC
 /// gives the purchase a leakage; its pass numbers stay as fixed.
 #[test]
-#[ignore = "RFC 0553 Z19 has no steady state: money-financed purchase, spend-all pops (#1691)"]
+#[ignore = "RFC 0553 Z19 has no steady state: money-financed purchase, spend-all pops (#1711)"]
 #[allow(clippy::needless_range_loop)] // the matrix A and the elimination by index
 fn z19_gross_output_moves_by_the_leontief_inverse_of_final_demand() {
     // one country of two provinces, three traded goods and a local one, every good using
