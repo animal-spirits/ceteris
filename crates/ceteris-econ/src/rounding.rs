@@ -78,10 +78,18 @@ pub fn carried_split_with(
         } else {
             // No entry ends above `total`, and a unit above it is always given back (each
             // entry's own lower units outrank it), so the floor stops there: the same split,
-            // with the surplus loop bounded by `n * total` whatever a carry holds (#1732). The
-            // floor is held to `total` before it is converted, so a target beyond `u64`, from
-            // a carry of any finite size, takes `total` rather than halting (#1745).
-            crate::pop::capped(libm::floor(target[d]), total).min(cap_of(d))
+            // with the surplus loop bounded by `n * total` whatever a carry holds (#1732). A
+            // floor beyond `u64`, from a carry of any finite size, saturates rather than
+            // halting (#1745); it is held to `total` as an integer, since `total as f64` can
+            // round below `total` and a float comparison would then give it units above its
+            // floor.
+            let floor = libm::floor(target[d]);
+            let whole = if floor >= 2f64.powi(64) {
+                u64::MAX
+            } else {
+                crate::pop::persons(floor)
+            };
+            whole.min(cap_of(d)).min(total)
         };
         given += u128::from(out[d]);
     }
@@ -572,6 +580,31 @@ mod tests {
         let (u, e) = carried_total(&[0.0, 1.0], Some(&[0, 10]), &mut carry, &mut s, &mut out);
         assert_eq!((u, e, out), (10, 1.0, [0, 10]));
         assert_eq!(carry, [1e300, -9.0]);
+        // A total above 2^53 converts to a float below it: the integer hold keeps the floor.
+        let total = (1u64 << 53) + 1;
+        let (mut carry, mut out, mut old) = ([0.0, 0.25, 0.0], [0u64; 3], [0u64; 3]);
+        let mut carry_old = carry;
+        carried_split(
+            total,
+            total as f64,
+            &[1.0, 0.0, 0.0],
+            None,
+            &mut carry,
+            &mut out,
+        );
+        split_before_1745(
+            total,
+            total as f64,
+            &[1.0, 0.0, 0.0],
+            None,
+            &mut carry_old,
+            &mut old,
+        );
+        assert_eq!(out, [1u64 << 53, 1, 0]);
+        assert_eq!(
+            (out, carry.map(f64::to_bits)),
+            (old, carry_old.map(f64::to_bits))
+        );
     }
 
     /// The carried split as it was before #1745, the targets in a fresh vector and every floor

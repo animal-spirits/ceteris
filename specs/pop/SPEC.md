@@ -117,9 +117,9 @@ member's cap binds in the split (#1729); a capped member's carry is not bounded.
 Carries are not clamped; a decode refuses one that is not finite (ADR 0938), and a carry column
 whose absolute values sum beyond `f64::MAX / 4` (#1745): every group a carried total or split sums
 lies in one column, so with `S` its sum of absolute carries each target is within `2 S + U` of
-zero and each new carry within `S + E + U`, finite. A split target at or above `U` takes `U`
-before it is converted to persons, so a finite carry of any size within the bound splits without
-halting. A month moves a column's sum by less than `2^90` persons, so no run from zero carries
+zero and each new carry within `S + E + U`, finite. A split target's floor at or above `2^64`
+saturates, and every floor is then held to `U` as an integer, so a finite carry of any size within
+the bound splits without halting and every split that did not halt before is unchanged. A month moves a column's sum by less than `2^90` persons, so no run from zero carries
 writes a snapshot near the bound.
 
 **Ageing (Branch A1).** Every month, persons in group `a` move to `a + 1` for `a < 21`; group 21
