@@ -12,8 +12,8 @@ use std::path::Path;
 use arrow_array::RecordBatch;
 use arrow_schema::DataType;
 use ceteris_econ::pop::{
-    CELLS, CountryMortality, ENTRY_BAND, FERT_BANDS, N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS,
-    PackTables,
+    CountryMortality, ENTRY_BAND, FERT_BANDS, InfantStart, LifeTables, N_AGE, N_BANDS, N_EDU,
+    N_SEX, OPEN, PACK_CELLS, PROGRESSION_ROWS, PackTables, age_of, band_of,
 };
 use ceteris_geo::pack::{PackError, f64s, read_table, u8s, u32s, u64s};
 
@@ -22,8 +22,13 @@ pub const COHORTS: &str = "econ_cohorts.arrow";
 /// The Brass standard of each country, survivorship by sex at ages 0, 5, ..., 100 (ADR 0897).
 pub const MORTALITY_STANDARD: &str = "econ_mortality_standard.arrow";
 /// Brass slope, national level, levels by education and e100 by sex, per country (ADRs 0895 to
-/// 0897, 0723).
+/// 0897, 0723), and the life-table columns of RFC 0556 ([`LIFE_COLUMN`]).
 pub const MORTALITY: &str = "econ_mortality.arrow";
+/// The first of `econ_mortality`'s life-table columns (RFC 0556): a pack without it was built
+/// before them, and `section.population` is refused on it.
+pub const LIFE_COLUMN: &str = "m_over_h_male_0";
+/// The sexes as `econ_mortality`'s columns spell them.
+const SEXES: [&str; N_SEX] = ["male", "female"];
 /// TFR and mean age at childbearing by country and education (ADR 0719).
 pub const FERTILITY: &str = "econ_fertility.arrow";
 /// Progression rates by country, sex and start band 2..6 (ADRs 0720, 0730, 0731).
@@ -151,14 +156,14 @@ pub fn read(
         "econ_cohorts",
         &[
             k("province", n_pack),
-            k("band", N_AGE),
+            k("band", N_BANDS),
             k("sex", N_SEX),
             k("edu", N_EDU),
         ],
     )?;
     let persons = u64s(&t, "persons")?;
     let mut inside = vec![false; n_pack];
-    let mut cohorts = Vec::with_capacity(economy.len() * CELLS);
+    let mut cohorts = Vec::with_capacity(economy.len() * PACK_CELLS);
     for &i in economy {
         let i = i as usize;
         if i >= n_pack || inside[i] {
@@ -167,7 +172,7 @@ pub fn read(
             )));
         }
         inside[i] = true;
-        let cells = &persons[i * CELLS..(i + 1) * CELLS];
+        let cells = &persons[i * PACK_CELLS..(i + 1) * PACK_CELLS];
         if let Some(&n) = cells.iter().find(|&&n| i64::try_from(n).is_err()) {
             return Err(err(format!(
                 "econ_cohorts: {n} persons in a cell of pack province {i}, beyond what a \
@@ -179,14 +184,14 @@ pub fn read(
     }
     let outside = (0..n_pack)
         .filter(|&i| !inside[i])
-        .flat_map(|i| &persons[i * CELLS..(i + 1) * CELLS])
+        .flat_map(|i| &persons[i * PACK_CELLS..(i + 1) * PACK_CELLS])
         .try_fold(0u64, |s, &n| s.checked_add(n))
         .ok_or_else(|| err("econ_cohorts: persons beyond u64"))?;
 
     let t = table(MORTALITY_STANDARD)?;
     let age = || Key {
         name: "age",
-        len: N_AGE,
+        len: N_BANDS,
         first: 0,
         step: 5,
     };
@@ -206,8 +211,8 @@ pub fn read(
         1
     };
     let l = bounded(&t, "econ_mortality_standard", "l", f64::MIN_POSITIVE, 1.0)?;
-    let tables: Vec<[[f64; N_AGE]; N_SEX]> = (0..standards)
-        .map(|c| std::array::from_fn(|s| std::array::from_fn(|a| l[(c * N_SEX + s) * N_AGE + a])))
+    let tables: Vec<[[f64; N_BANDS]; N_SEX]> = (0..standards)
+        .map(|c| std::array::from_fn(|s| std::array::from_fn(|b| l[(c * N_SEX + s) * N_BANDS + b])))
         .collect();
     for (c, table) in tables.iter().enumerate() {
         for (s, row) in table.iter().enumerate() {
@@ -257,6 +262,7 @@ pub fn read(
             e100: std::array::from_fn(|s| e100[s][c]),
         })
         .collect();
+    let life = life_tables(&t, nc)?;
 
     let t = table(FERTILITY)?;
     check_keys(&t, "econ_fertility", &[k("country", nc), k("edu", N_EDU)])?;
@@ -267,8 +273,8 @@ pub fn read(
         &t,
         "econ_fertility",
         "mu",
-        (5 * FERT_BANDS.start) as f64,
-        (5 * FERT_BANDS.end) as f64,
+        age_of(FERT_BANDS.start) as f64,
+        age_of(FERT_BANDS.end) as f64,
     )?;
     let by_edu = |v: &[f64]| -> Vec<[f64; N_EDU]> {
         (0..nc)
@@ -286,7 +292,7 @@ pub fn read(
             Key {
                 name: "band",
                 len: PROGRESSION_ROWS,
-                first: ENTRY_BAND as u32,
+                first: band_of(ENTRY_BAND) as u32,
                 step: 1,
             },
         ],
@@ -309,13 +315,15 @@ pub fn read(
         check_keys(
             &t,
             "econ_headship",
-            &[k("country", nc), k("band", N_AGE), k("sex", N_SEX)],
+            &[k("country", nc), k("band", N_BANDS), k("sex", N_SEX)],
         )?;
         let h = bounded(&t, "econ_headship", "h", 0.0, 1.0)?;
         Some(
             (0..nc)
                 .map(|c| {
-                    std::array::from_fn(|a| std::array::from_fn(|s| h[(c * N_AGE + a) * N_SEX + s]))
+                    std::array::from_fn(|b| {
+                        std::array::from_fn(|s| h[(c * N_BANDS + b) * N_SEX + s])
+                    })
                 })
                 .collect(),
         )
@@ -328,10 +336,75 @@ pub fn read(
         outside,
         std_l,
         mortality,
+        life,
         tfr: by_edu(&tfr),
         mu: by_edu(&mu),
         progression,
         headship,
+    }))
+}
+
+/// `econ_mortality`'s life-table columns (RFC 0556, ADRs 0917 to 0919): by sex the rate
+/// factor `m_over_h_{sex}_{a}` of each kernel age group (non-negative), the exit rate
+/// `exit_{sex}_{a}` of each group below the open one (non-negative) and `big_l0_{sex}` (`L_0`,
+/// in (0, 1]), and the country's `births` (non-negative); `None` for a table built before them,
+/// which has none of these columns. A table with some of them and not others is refused.
+fn life_tables(t: &RecordBatch, nc: usize) -> Result<Option<LifeTables>, PackError> {
+    let mut names = Vec::new();
+    for sex in SEXES {
+        names.extend((0..N_AGE).map(|a| format!("m_over_h_{sex}_{a}")));
+        names.extend((0..OPEN).map(|a| format!("exit_{sex}_{a}")));
+        names.push(format!("big_l0_{sex}"));
+    }
+    names.push("births".to_owned());
+    let present = names
+        .iter()
+        .filter(|n| t.column_by_name(n).is_some())
+        .count();
+    if present == 0 {
+        return Ok(None);
+    }
+    if let Some(missing) = names.iter().find(|n| t.column_by_name(n).is_none()) {
+        return Err(err(format!(
+            "econ_mortality: {present} of its {} life-table columns, no {missing} (RFC 0556)",
+            names.len()
+        )));
+    }
+    let col = |name: &str, lo: f64, hi: f64| bounded(t, "econ_mortality", name, lo, hi);
+    let mut factor = vec![[[0.0; N_AGE]; N_SEX]; nc];
+    let mut exit = vec![[[0.0; OPEN]; N_SEX]; nc];
+    let mut start = vec![
+        InfantStart {
+            births: 0.0,
+            big_l0: [0.0; N_SEX],
+        };
+        nc
+    ];
+    for (s, sex) in SEXES.iter().enumerate() {
+        let factors = (0..N_AGE)
+            .map(|a| col(&format!("m_over_h_{sex}_{a}"), 0.0, f64::MAX))
+            .collect::<Result<Vec<_>, _>>()?;
+        let exits = (0..OPEN)
+            .map(|a| col(&format!("exit_{sex}_{a}"), 0.0, f64::MAX))
+            .collect::<Result<Vec<_>, _>>()?;
+        for c in 0..nc {
+            factor[c][s] = std::array::from_fn(|a| factors[a][c]);
+            exit[c][s] = std::array::from_fn(|a| exits[a][c]);
+        }
+        for (c, v) in col(&format!("big_l0_{sex}"), f64::MIN_POSITIVE, 1.0)?
+            .into_iter()
+            .enumerate()
+        {
+            start[c].big_l0[s] = v;
+        }
+    }
+    for (c, v) in col("births", 0.0, f64::MAX)?.into_iter().enumerate() {
+        start[c].births = v;
+    }
+    Ok(Some(LifeTables {
+        factor,
+        exit,
+        start,
     }))
 }
 
@@ -367,7 +440,7 @@ mod tests {
 
     /// The cohort table of two pack provinces, `persons(province, cell)` in each cell.
     fn cohorts(dir: &Path, persons: impl Fn(usize, usize) -> u64) {
-        let cells = || (0..2 * CELLS).map(|r| (r / CELLS, r % CELLS));
+        let cells = || (0..2 * PACK_CELLS).map(|r| (r / PACK_CELLS, r % PACK_CELLS));
         write(
             dir,
             COHORTS,
@@ -386,6 +459,44 @@ mod tests {
         );
     }
 
+    /// `econ_mortality` of `tables_for` with RFC 0556's life-table columns: country c's rate
+    /// factor of sex s and group a is `1 + 0.01 a + 0.1 s + c`, its exit rate `0.2 + 0.001 a +
+    /// c`, its `L_0` by sex 0.98 and 0.985, its births `100 (c + 1)`; `leave_out` names a
+    /// column not written.
+    fn life(dir: &Path, nc: usize, leave_out: Option<&str>) {
+        let t = read_table(&dir.join(MORTALITY)).unwrap();
+        let mut cols: Vec<(String, ArrayRef)> = t
+            .schema()
+            .fields()
+            .iter()
+            .zip(t.columns())
+            .map(|(f, c)| (f.name().clone(), c.clone()))
+            .collect();
+        let per = |g: &dyn Fn(f64) -> f64| f64c((0..nc).map(|c| g(c as f64)));
+        for (s, sex) in SEXES.iter().enumerate() {
+            for a in 0..N_AGE {
+                cols.push((
+                    format!("m_over_h_{sex}_{a}"),
+                    per(&|c| 1.0 + 0.01 * a as f64 + 0.1 * s as f64 + c),
+                ));
+            }
+            for a in 0..OPEN {
+                cols.push((
+                    format!("exit_{sex}_{a}"),
+                    per(&|c| 0.2 + 0.001 * a as f64 + c),
+                ));
+            }
+            cols.push((format!("big_l0_{sex}"), per(&|_| 0.98 + 0.005 * s as f64)));
+        }
+        cols.push(("births".to_owned(), per(&|c| 100.0 * (c + 1.0))));
+        cols.retain(|(n, _)| Some(n.as_str()) != leave_out);
+        write(
+            dir,
+            MORTALITY,
+            cols.iter().map(|(n, c)| (n.as_str(), c.clone())).collect(),
+        );
+    }
+
     /// Two pack provinces and one country, every table but headship, with `rate` as every
     /// progression rate.
     fn tables(dir: &Path, rate: f64) {
@@ -396,8 +507,10 @@ mod tests {
     /// progression rate; country c's standard falls by `(1 + c) / 25` an edge.
     fn tables_for(dir: &Path, rate: f64, nc: usize) {
         cohorts(dir, |p, c| (1000 * p + c) as u64);
-        let edges =
-            || (0..nc * N_SEX * N_AGE).map(|r| (r / (N_SEX * N_AGE), r / N_AGE % N_SEX, r % N_AGE));
+        let edges = || {
+            (0..nc * N_SEX * N_BANDS)
+                .map(|r| (r / (N_SEX * N_BANDS), r / N_BANDS % N_SEX, r % N_BANDS))
+        };
         write(
             dir,
             MORTALITY_STANDARD,
@@ -431,6 +544,7 @@ mod tests {
                 ("rate_gap", per(0.01)),
             ],
         );
+        life(dir, nc, None);
         let cells = || (0..nc * N_EDU).map(|r| (r / N_EDU, r % N_EDU));
         write(
             dir,
@@ -454,7 +568,7 @@ mod tests {
         let mut prog = vec![
             ("country", u32c(rows().map(|(c, ..)| c))),
             ("sex", u8c(rows().map(|(_, s, _)| s))),
-            ("band", u8c(rows().map(|(.., b)| ENTRY_BAND + b))),
+            ("band", u8c(rows().map(|(.., b)| band_of(ENTRY_BAND) + b))),
         ];
         for name in ["rate_1", "rate_2", "rate_3"] {
             prog.push((name, f64c(rows().map(|_| rate))));
@@ -475,9 +589,9 @@ mod tests {
         let t = read(d, 2, &[1], 1).unwrap().unwrap();
         assert_eq!(
             t.cohorts,
-            (0..CELLS).map(|c| 1000 + c as u64).collect::<Vec<_>>()
+            (0..PACK_CELLS).map(|c| 1000 + c as u64).collect::<Vec<_>>()
         );
-        assert_eq!(t.outside, (0..CELLS as u64).sum::<u64>());
+        assert_eq!(t.outside, (0..PACK_CELLS as u64).sum::<u64>());
         assert_eq!(t.std_l[0][1][5], 0.8);
         assert_eq!((t.mortality[0].beta, t.mortality[0].national), (1.1, 0.1));
         assert_eq!(t.mortality[0].alpha, [0.3, 0.2, 0.1, 0.0]);
@@ -486,7 +600,7 @@ mod tests {
         assert_eq!(t.progression[0][1][4], [0.25; N_EDU - 1]);
         assert_eq!(t.headship, None);
 
-        let cells = || (0..N_AGE * N_SEX).map(|r| (r / N_SEX, r % N_SEX));
+        let cells = || (0..N_BANDS * N_SEX).map(|r| (r / N_SEX, r % N_SEX));
         write(
             d,
             HEADSHIP,
@@ -530,7 +644,7 @@ mod tests {
         assert!(read(d, 2, &[1], 1).unwrap_err().0.contains("snapshot"));
         assert_eq!(
             read(d, 2, &[0], 1).unwrap().unwrap().outside,
-            (1 << 63) + CELLS as u64 - 1
+            (1 << 63) + PACK_CELLS as u64 - 1
         );
         assert!(read(d, 0, &[], 1).unwrap_err().0.contains("no province"));
         tables(d, 1.5);
@@ -554,7 +668,7 @@ mod tests {
         assert_eq!(t.std_l[1][0][0], 1.0);
         assert_eq!(t.mortality[1].e100, [3.0, 3.5]);
 
-        let edges = || (0..N_SEX * N_AGE).map(|r| (r / N_AGE, r % N_AGE));
+        let edges = || (0..N_SEX * N_BANDS).map(|r| (r / N_BANDS, r % N_BANDS));
         let legacy = |d: &Path, rise: bool| {
             write(
                 d,
@@ -587,7 +701,7 @@ mod tests {
         tables_for(d, 0.25, 2);
         let rows = read_table(&d.join(MORTALITY_STANDARD)).unwrap();
         let mut country = u32s(&rows, "country").unwrap();
-        country.swap(0, N_SEX * N_AGE);
+        country.swap(0, N_SEX * N_BANDS);
         let mut cols: Vec<(&str, ArrayRef)> =
             vec![("country", u32c(country.iter().map(|&c| c as usize)))];
         for name in ["sex", "age"] {
@@ -602,5 +716,83 @@ mod tests {
         write(d, MORTALITY_STANDARD, cols);
         assert!(read(d, 2, &[1], 2).unwrap_err().0.contains("key order"));
         assert!(read(d, 2, &[1], 3).unwrap_err().0.contains("rows"));
+    }
+
+    /// RFC 0556: `econ_mortality`'s life-table columns are read per country, sex and group; a
+    /// table without any of them (built before them) reads as `None`, one missing a column is
+    /// refused naming it, and an exit rate below zero or an `L_0` above 1 is refused.
+    #[test]
+    fn the_life_table_columns_are_read_or_absent() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        tables_for(d, 0.25, 2);
+        let life = read(d, 2, &[1], 2).unwrap().unwrap().life.unwrap();
+        assert_eq!(life.factor[1][1][OPEN], 1.0 + 0.21 + 0.1 + 1.0);
+        assert_eq!(life.exit[0][0][3], 0.203);
+        assert_eq!(life.start[1].births, 200.0);
+        assert_eq!(life.start[0].big_l0, [0.98, 0.985]);
+
+        tables_for(d, 0.25, 2);
+        let t = read_table(&d.join(MORTALITY)).unwrap();
+        let kept: Vec<(String, ArrayRef)> = t
+            .schema()
+            .fields()
+            .iter()
+            .zip(t.columns())
+            .filter(|(f, _)| {
+                !f.name().contains('_')
+                    || f.name().starts_with("alpha")
+                    || f.name().starts_with("e100")
+                    || f.name() == "rate_gap"
+            })
+            .map(|(f, c)| (f.name().clone(), c.clone()))
+            .filter(|(n, _)| n != "births")
+            .collect();
+        write(
+            d,
+            MORTALITY,
+            kept.iter().map(|(n, c)| (n.as_str(), c.clone())).collect(),
+        );
+        assert_eq!(read(d, 2, &[1], 2).unwrap().unwrap().life, None);
+
+        tables_for(d, 0.25, 2);
+        let rows = read_table(&d.join(MORTALITY)).unwrap();
+        write(
+            d,
+            MORTALITY,
+            rows.schema()
+                .fields()
+                .iter()
+                .zip(rows.columns())
+                .filter(|(f, _)| f.name() != "exit_female_20")
+                .map(|(f, c)| (f.name().as_str(), c.clone()))
+                .collect(),
+        );
+        let e = read(d, 2, &[1], 2).unwrap_err().0;
+        assert!(e.contains("no exit_female_20"), "{e}");
+
+        for (name, bad) in [("exit_male_4", -0.1), ("big_l0_female", 1.5)] {
+            tables_for(d, 0.25, 2);
+            let rows = read_table(&d.join(MORTALITY)).unwrap();
+            write(
+                d,
+                MORTALITY,
+                rows.schema()
+                    .fields()
+                    .iter()
+                    .zip(rows.columns())
+                    .map(|(f, c)| {
+                        let c = if f.name() == name {
+                            f64c([bad; 2])
+                        } else {
+                            c.clone()
+                        };
+                        (f.name().as_str(), c)
+                    })
+                    .collect(),
+            );
+            let e = read(d, 2, &[1], 2).unwrap_err().0;
+            assert!(e.contains(name), "{e}");
+        }
     }
 }

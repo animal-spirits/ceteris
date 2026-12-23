@@ -84,9 +84,11 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
    then the update of expected inflation from the world price index (ADR 0019).
 9. `distribute` (209): corporate tax and payouts from the profit pools to pops (foreign-owned
    shares through the world dividend account), cross-country transfers, and loss write-offs.
-10. `ageing` (223): in month 0 of each year (ticks 0, 12, 24 ...), education progression and
-    then ageing on the cohort cells, 10-14 entering 15-19 spread over education levels.
-11. `demography` (220): mortality, fertility and the disease step on the cohort cells.
+10. `education` (223): in month 0 of each year (ticks 0, 12, 24 ...), education progression on
+    the cohort cells.
+11. `demography` (220): every month, deaths at life-table rates and exits to the next age
+    group on the month-start stock (10-14 entering 15-19 spread over education levels), then
+    fertility into age 0 and the disease step on the cohort cells (RFC 0556).
 12. `wage_grid` (225): province wages split over sectors and skills, and sector switching.
 13. `migration` (227): internal migration and capped international admissions.
 14. `settlement` (229): settlement-class counts follow the cohort totals per province.

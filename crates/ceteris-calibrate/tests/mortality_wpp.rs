@@ -22,8 +22,9 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 
 use ceteris_econ::pop::{
-    Brass, CELLS, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND, Fertility,
-    N_AGE, N_EDU, N_SEX, PROGRESSION_ROWS, PackTables, Progression, cell,
+    Ageing, Brass, Cohorts, CountryMortality as Kernel, Demography, Drivers, ENTRY_BAND, Fertility,
+    InfantStart, LifeTables as KernelLife, N_BANDS, N_EDU, N_SEX, PACK_CELLS, PROGRESSION_ROWS,
+    PackTables, Progression, band_of,
 };
 use ceteris_econ_io::population::{self, MORTALITY_STANDARD};
 use ceteris_geo::pack::{read_table, strings};
@@ -44,7 +45,7 @@ const RATE_TOLERANCE: f64 = 0.15;
 /// Bands 45-49 and 85-89.
 const CHECKED_BANDS: [usize; 2] = [9, 17];
 
-/// `row` as the kernel's one-country Brass table.
+/// `row` as the kernel's one-country Brass table, its rate factors included (RFC 0556).
 fn kernel(row: &CountryMortality) -> Brass {
     Brass::one(
         row.standard,
@@ -54,7 +55,19 @@ fn kernel(row: &CountryMortality) -> Brass {
             alpha: row.alpha_edu,
             e100: row.e100,
         },
+        row.life.factor,
     )
+}
+
+/// The kernel age group whose Brass risk is pack band `b`'s: ages 1 to 4 for band 0-4 (age 0
+/// has the same risk), else `b + 1`.
+fn group(b: usize) -> usize {
+    b + 1
+}
+
+/// The index of (band, sex, education) in a pack cohort block.
+fn pack_cell(b: usize, s: usize, e: usize) -> usize {
+    (b * N_SEX + s) * N_EDU + e
 }
 
 /// Rows of ages 0 and 1 for `tables`, by sex: 60 percent of band 0-4's deaths in the first
@@ -139,7 +152,10 @@ fn the_kernel_reproduces_the_built_national_risks() {
             };
             let mut deaths = 0.0;
             for (e, &n) in band.iter().enumerate() {
-                let q = brass.monthly_q(0, a, s, e);
+                let q = brass.monthly_q(0, group(a), s, e);
+                if a == 0 {
+                    assert_eq!(q.to_bits(), brass.monthly_q(0, 0, s, e).to_bits(), "age 0");
+                }
                 let built = mortality::risk(&row.standard[s], level(e), row.beta, row.e100[s], a);
                 assert_eq!(
                     q.to_bits(),
@@ -166,25 +182,25 @@ struct Figures {
     rates: [[f64; 2]; 2],
 }
 
-/// The kernel's 2000 life-table figures of country `c` of `brass` on `counts` (persons by band,
-/// sex and education, the kernel's cell order): e0 by sex of the life table whose band survival is the education mix's monthly risk
+/// The kernel's 2000 life-table figures of country `c` of `brass` on `counts` (persons by pack
+/// band, sex and education, the pack's cell order): e0 by sex of the life table whose band survival is the education mix's monthly risk
 /// compounded over 60 months (constant hazard within a band, the open band at its rate). A band
 /// without persons takes the builder's education shares for it ([`mortality::shares`]: the
 /// nearest lower band's with persons, else education 0), so e0 is the builder's table's.
 fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
-    let mut q_mix = [[0.0; N_AGE]; N_SEX];
+    let mut q_mix = [[0.0; N_BANDS]; N_SEX];
     let shares = mortality::shares(&Country {
         counts: std::array::from_fn(|s| {
-            std::array::from_fn(|a| std::array::from_fn(|e| counts[cell(a, s, e)]))
+            std::array::from_fn(|a| std::array::from_fn(|e| counts[pack_cell(a, s, e)]))
         }),
         donor: None,
     });
     for s in 0..N_SEX {
-        for a in 0..N_AGE {
+        for a in 0..N_BANDS {
             let (mut n_band, mut d_band) = (0.0, 0.0);
             for e in 0..N_EDU {
-                let n = counts[cell(a, s, e)] as f64;
-                let q = brass.monthly_q(c, a, s, e);
+                let n = counts[pack_cell(a, s, e)] as f64;
+                let q = brass.monthly_q(c, group(a), s, e);
                 n_band += n;
                 d_band += n * q;
             }
@@ -192,7 +208,7 @@ fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
                 d_band / n_band
             } else {
                 (0..N_EDU)
-                    .map(|e| shares[s][a][e] * brass.monthly_q(c, a, s, e))
+                    .map(|e| shares[s][a][e] * brass.monthly_q(c, group(a), s, e))
                     .sum()
             };
         }
@@ -201,7 +217,7 @@ fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
         let (mut l, mut years) = (1.0, 0.0);
         for (a, &qa) in q.iter().enumerate() {
             let hazard = -12.0 * libm::log1p(-qa);
-            if a == N_AGE - 1 {
+            if a == N_BANDS - 1 {
                 years += l / hazard;
             } else {
                 let p = libm::exp(-5.0 * hazard);
@@ -222,10 +238,11 @@ fn figures(brass: &Brass, c: usize, counts: &[u64]) -> Figures {
 }
 
 /// The kernel's 2000 crude death rate of country `c` of `t` on `cells`, the country's provinces'
-/// cohort blocks in province order: the population kernel stepped through ticks 0 to 11 as a
-/// run's sections step it (education and ageing on the ageing tick, then mortality and fertility
-/// each month, province by province at the country's tables, tempo drift and the progression
-/// elasticities zero), the year's deaths per 1000 of the year's mean persons (the trapezoid of
+/// pack cohort blocks in province order: the population kernel started from them as a run starts
+/// it (band 0 split by the country's births, ADR 0919) and stepped through ticks 0 to 11 as a
+/// run's sections step it (education on the education tick, then deaths and ageing on the
+/// month-start stock and fertility each month, province by province at the country's tables,
+/// rate factors and exit rates, tempo drift and the progression elasticities zero), the year's deaths per 1000 of the year's mean persons (the trapezoid of
 /// the thirteen month-boundary stocks), as WPP's CDR is the year's deaths over the 1 July
 /// population. The newborns' deaths are in it, as in a run and in WPP's.
 fn year_cdr(t: &PackTables, c: usize, cells: &[u64]) -> f64 {
@@ -235,11 +252,19 @@ fn year_cdr(t: &PackTables, c: usize, cells: &[u64]) -> f64 {
 
 /// [`year_cdr`]'s deaths and mean persons.
 fn year(t: &PackTables, c: usize, cells: &[u64]) -> (u64, f64) {
-    let np = cells.len() / CELLS;
+    let np = cells.len() / PACK_CELLS;
+    let life = t
+        .life
+        .as_ref()
+        .expect("econ_mortality has its life-table columns (RFC 0556)");
     let demography = Demography {
+        ageing: Some(Ageing {
+            exit: life.exit.clone(),
+        }),
         mortality: Some(Brass {
             std_l: t.std_l.clone(),
             country: t.mortality.clone(),
+            factor: life.factor.clone(),
         }),
         fertility: Some(Fertility {
             tfr: vec![t.tfr[c]; np],
@@ -254,7 +279,7 @@ fn year(t: &PackTables, c: usize, cells: &[u64]) -> (u64, f64) {
         }),
     };
     let country = vec![c; np];
-    let mut cohorts = Cohorts::from_counts(cells.to_vec());
+    let mut cohorts = Cohorts::from_bands(cells, &country, &life.start);
     let (mut died, mut years) = (0, cohorts.total() as f64 / 2.0);
     for tick in 0..12 {
         died += demography
@@ -316,11 +341,11 @@ fn built_per_country(dir: &Path) -> bool {
 /// Country `code`'s persons in `t` by cell, summed over its provinces, and its provinces' cohort
 /// blocks in province order.
 fn cohorts_of(t: &PackTables, province_country: &[String], code: &str) -> (Vec<u64>, Vec<u64>) {
-    let mut counts = vec![0u64; CELLS];
+    let mut counts = vec![0u64; PACK_CELLS];
     let mut cells = Vec::new();
     for (p, country) in province_country.iter().enumerate() {
         if country == code {
-            let block = &t.cohorts[p * CELLS..(p + 1) * CELLS];
+            let block = &t.cohorts[p * PACK_CELLS..(p + 1) * PACK_CELLS];
             for (k, n) in block.iter().enumerate() {
                 counts[k] += n;
             }
@@ -358,6 +383,7 @@ fn criterion(
     let brass = Brass {
         std_l: t.std_l.clone(),
         country: t.mortality.clone(),
+        factor: t.life.as_ref().map_or_else(Vec::new, |l| l.factor.clone()),
     };
     let mut failures = Vec::new();
     let mut held = 0;
@@ -451,6 +477,7 @@ fn cdr_decomposition() {
         let brass = Brass {
             std_l: t.std_l.clone(),
             country: t.mortality.clone(),
+            factor: t.life.as_ref().map_or_else(Vec::new, |l| l.factor.clone()),
         };
         println!("{}: code stock_jan stock_mean run wpp", dir.display());
         for (c, code) in codes.iter().enumerate() {
@@ -465,7 +492,7 @@ fn cdr_decomposition() {
             let (mut died, mut mean) = (0.0, 0.0);
             for (k, &n) in counts.iter().enumerate() {
                 let (a, rest) = (k / (N_SEX * N_EDU), k % (N_SEX * N_EDU));
-                let q = brass.monthly_q(c, a, rest / N_EDU, rest % N_EDU);
+                let q = brass.monthly_q(c, group(a), rest / N_EDU, rest % N_EDU);
                 let n = n as f64;
                 died += n * (1.0 - libm::pow(1.0 - q, 12.0));
                 mean += (0..=12)
@@ -645,7 +672,10 @@ fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
         let mut prog = vec![
             ("country", c(rows, N_SEX * PROGRESSION_ROWS)),
             ("sex", k(rows, &|r| r / PROGRESSION_ROWS % N_SEX)),
-            ("band", k(rows, &|r| ENTRY_BAND + r % PROGRESSION_ROWS)),
+            (
+                "band",
+                k(rows, &|r| band_of(ENTRY_BAND) + r % PROGRESSION_ROWS),
+            ),
         ];
         for name in ["rate_1", "rate_2", "rate_3"] {
             prog.push((
@@ -673,7 +703,7 @@ fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
     let t = population::read(d, 2, &[0, 1], 2).unwrap().unwrap();
     let cdr: BTreeMap<String, f64> = (0..2)
         .map(|c| {
-            let cells = &t.cohorts[c * CELLS..(c + 1) * CELLS];
+            let cells = &t.cohorts[c * PACK_CELLS..(c + 1) * PACK_CELLS];
             (codes[c].to_owned(), year_cdr(&t, c, cells))
         })
         .collect();
@@ -698,8 +728,10 @@ fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
 
 /// The kernel's year counts the deaths of the year's newborns, which the year of monthly risk on
 /// the 1 January stock leaves out: on one synthetic country with a high child mortality, a TFR
-/// of 6 adds the births times band 0's monthly risk over the months they live in 2000 (5.5 on
-/// average, born after the month's deaths) to the deaths of the same cohorts without births.
+/// of 6 adds to the deaths of the same cohorts without births each month's births times what a
+/// newborn is expected to lose over the rest of the year, born after the month's deaths, dying
+/// at age 0's rate and leaving for ages 1 to 4 (then 5 to 9) at their exit rates, a twelfth a
+/// month (RFC 0556).
 #[test]
 fn the_kernel_year_counts_the_newborns_deaths() {
     let child = |mut t: Table| {
@@ -733,12 +765,16 @@ fn the_kernel_year_counts_the_newborns_deaths() {
         },
     )
     .unwrap();
-    let cells: Vec<u64> = (0..CELLS)
+    let cells: Vec<u64> = (0..PACK_CELLS)
         .map(|k| {
             let (a, rest) = (k / (N_SEX * N_EDU), k % (N_SEX * N_EDU));
             counts[rest / N_EDU][a][rest % N_EDU]
         })
         .collect();
+    let start = InfantStart {
+        births: row.life.births,
+        big_l0: [row.life.infant[0].big_l0, row.life.infant[1].big_l0],
+    };
     let tables = |tfr: f64| PackTables {
         cohorts: cells.clone(),
         outside: 0,
@@ -749,6 +785,11 @@ fn the_kernel_year_counts_the_newborns_deaths() {
             alpha: row.alpha_edu,
             e100: row.e100,
         }],
+        life: Some(KernelLife {
+            factor: vec![row.life.factor],
+            exit: vec![row.life.exit],
+            start: vec![start],
+        }),
         tfr: vec![[tfr; N_EDU]],
         mu: vec![[28.0; N_EDU]],
         progression: vec![[[[0.0; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]],
@@ -756,18 +797,45 @@ fn the_kernel_year_counts_the_newborns_deaths() {
     };
     let (without, _) = year(&tables(0.0), 0, &cells);
     let (with, _) = year(&tables(6.0), 0, &cells);
-    let mut born = Cohorts::from_counts(cells.clone());
+    let mut born = Cohorts::from_bands(&cells, &[0], &[start]);
     let fertile = Demography {
         fertility: Some(Fertility::uniform(1, 6.0, 28.0)),
         ..Demography::default()
     };
-    let births: u64 = (0..12)
+    let births: Vec<u64> = (0..12)
         .map(|m| fertile.step(&mut born, m).total_births())
+        .collect();
+    // a newborn's deaths over `months` months: groups 0, 1 and 2 at their rates and exits
+    let brass = kernel(&row);
+    let lost = |months: usize| -> f64 {
+        (0..N_SEX)
+            .map(|s| {
+                let rate: [f64; 3] = std::array::from_fn(|a| brass.annual_rate(0, a, s, 0) / 12.0);
+                let exit: [f64; 3] = std::array::from_fn(|a| row.life.exit[s][a] / 12.0);
+                let mut n = [1.0, 0.0, 0.0];
+                let mut dead = 0.0;
+                for _ in 0..months {
+                    let start = n;
+                    for a in 0..3 {
+                        dead += start[a] * rate[a];
+                        n[a] -= start[a] * (rate[a] + exit[a]);
+                        if a < 2 {
+                            n[a + 1] += start[a] * exit[a];
+                        }
+                    }
+                }
+                [105.0 / 205.0, 100.0 / 205.0][s] * dead
+            })
+            .sum()
+    };
+    let expected: f64 = births
+        .iter()
+        .enumerate()
+        .map(|(m, &b)| b as f64 * lost(11 - m))
         .sum();
-    let q0 = kernel(&row).monthly_q(0, 0, 0, 0);
-    let expected = births as f64 * q0 * 5.5;
     let added = (with - without) as f64;
-    eprintln!("{births} births, {added} newborn deaths against {expected:.0}");
+    let total: u64 = births.iter().sum();
+    eprintln!("{total} births, {added} newborn deaths against {expected:.0}");
     assert!(
         (added / expected - 1.0).abs() < 0.05,
         "{added} against {expected}"

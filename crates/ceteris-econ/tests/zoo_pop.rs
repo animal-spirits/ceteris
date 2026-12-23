@@ -10,9 +10,11 @@
 //!
 //! Pass numbers, fixed before the first run: intrinsic growth within 0.003 per year of the
 //! Lotka root, every band's share of the stable female population within 0.01 absolute, and the
-//! momentum factor within 2% of the reproductive-value result. The cohort model ages a fifth of
-//! each band out per year, so its residence times are not exactly five years; these tolerances
-//! allow for that and nothing else.
+//! momentum factor within 2% of the reproductive-value result. The cohort model's groups (0,
+//! 1-4, five-year bands, 100 and over, ADR 0919) die at the closed form's life-table rates and
+//! leave at its exit rates `l_{x+n} / L_x` (RFC 0556), constant within a group, so its residence
+//! times are not exactly the stable population's within a group; these tolerances allow for that
+//! and nothing else. (The first runs below were under ADR 0722's yearly fifth.)
 //!
 //! Z36 finding (first runs, recorded): read after 600 years the ratio is 1.012 against 1.238,
 //! because the cohort model's own growth at replacement fertility is -0.0003 per year (integer
@@ -22,7 +24,10 @@
 //! until the gap is explained (within-band age mixing of the ageing rule is the first suspect);
 //! run it with `--ignored`.
 
-use ceteris_econ::pop::{Brass, Cohorts, CountryMortality, Demography, Fertility, N_AGE, N_EDU};
+use ceteris_econ::pop::{
+    Ageing, Brass, Cohorts, CountryMortality, Demography, Fertility, N_AGE, N_BANDS, N_EDU, OPEN,
+    age_of,
+};
 
 const DAUGHTERS: f64 = 100.0 / 205.0;
 const MU: f64 = 28.0;
@@ -34,14 +39,17 @@ fn survival(x: f64) -> f64 {
     libm::exp(-libm::pow(x / 70.0, 4.0))
 }
 
-/// Band of age `x`, the open band from 100.
+/// The kernel's age group of age `x`: 0, 1-4, the five-year bands, the open group from 100.
 fn band(x: f64) -> usize {
-    ((x / 5.0) as usize).min(N_AGE - 1)
+    (0..N_AGE)
+        .rev()
+        .find(|&a| x >= age_of(a) as f64)
+        .unwrap_or(0)
 }
 
 /// Life expectancy at 100 of the closed form.
 fn e100() -> f64 {
-    let start = 5.0 * (N_AGE - 1) as f64;
+    let start = age_of(OPEN) as f64;
     grid()
         .filter(|&x| x > start)
         .map(|x| survival(x) * STEP)
@@ -49,23 +57,47 @@ fn e100() -> f64 {
         / survival(start)
 }
 
+/// The closed form's life table by kernel group below the open one: its death rate
+/// `(l_x - l_{x+n}) / L_x` and exit rate `l_{x+n} / L_x`, L the person-years on the grid.
+fn life_table() -> ([f64; OPEN], [f64; OPEN]) {
+    let group = |a: usize| {
+        let (lo, hi) = (age_of(a) as f64, age_of(a + 1) as f64);
+        let years: f64 = grid()
+            .filter(|&x| x >= lo && x < hi)
+            .map(|x| survival(x) * STEP)
+            .sum();
+        ((survival(lo) - survival(hi)) / years, survival(hi) / years)
+    };
+    (
+        std::array::from_fn(|a| group(a).0),
+        std::array::from_fn(|a| group(a).1),
+    )
+}
+
 fn demography(tfr: f64) -> Demography {
-    let mut std_l = [[1.0; N_AGE]; 2];
+    let mut std_l = [[1.0; N_BANDS]; 2];
     for row in &mut std_l {
-        for (a, v) in row.iter_mut().enumerate() {
-            *v = survival(5.0 * a as f64);
+        for (b, v) in row.iter_mut().enumerate() {
+            *v = survival(5.0 * b as f64);
+        }
+    }
+    let mortality = CountryMortality {
+        beta: 1.0,
+        national: 0.0,
+        alpha: [0.0; N_EDU],
+        e100: [e100(); 2],
+    };
+    let mut brass = Brass::one(std_l, mortality, [[1.0; N_AGE]; 2]);
+    let (m, exit) = life_table();
+    for s in 0..2 {
+        for (a, &rate) in m.iter().enumerate() {
+            let h = -12.0 * libm::log1p(-brass.monthly_q(0, a, s, 0));
+            brass.factor[0][s][a] = rate / h;
         }
     }
     Demography {
-        mortality: Some(Brass::one(
-            std_l,
-            CountryMortality {
-                beta: 1.0,
-                national: 0.0,
-                alpha: [0.0; N_EDU],
-                e100: [e100(); 2],
-            },
-        )),
+        ageing: Some(Ageing::one([exit; 2])),
+        mortality: Some(brass),
         fertility: Some(Fertility::uniform(1, tfr, MU)),
         education: None,
     }

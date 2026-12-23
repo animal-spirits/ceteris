@@ -34,7 +34,7 @@ use crate::edit::EditError;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, Rule};
-use crate::pop::{Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
+use crate::pop::{Ageing, Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
 /// One bank per country from the pack's `econ_monetary` (RFC 0473, ADRs 0677 to 0682), `None`
@@ -87,28 +87,41 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
 /// the response (marked shortcut, #209).
 const PROGRESSION_ELASTICITY: f64 = 0.0;
 
-/// The population section from the pack's tables (`specs/pop/SPEC.md`, Run switch), `None`
-/// without them: each run province's `econ_cohorts` counts with every age residue zero;
-/// mortality at each country's `econ_mortality_standard` survivorship and `econ_mortality` row
-/// (slope, national level below 15, level by education, e100); fertility at its country's
+/// What `section.population` is refused without: `econ_cohorts`, or the life-table columns
+/// RFC 0556 adds to `econ_mortality` (a pack built before them, the committed CI pack until it
+/// is cut again).
+pub const LIFE_COLUMNS: &str = "econ_mortality life-table columns (RFC 0556)";
+
+/// The population section from the pack's tables (`specs/pop/SPEC.md`, Run switch), or the
+/// table it lacks: `econ_cohorts`, else [`LIFE_COLUMNS`]. Each run province's `econ_cohorts`
+/// counts in the kernel's 22 age groups, band 0 split between age 0 and ages 1 to 4 by each
+/// country's 2000 births times `L_0` (ADR 0919, [`Cohorts::from_bands`]), every carry zero;
+/// ageing at each country's exit rates (ADR 0918); mortality at each country's
+/// `econ_mortality_standard` survivorship, `econ_mortality` row (slope, national level below
+/// 15, level by education, e100) and rate factors (ADR 0917); fertility at its country's
 /// `econ_fertility` TFR and mean age by education with tempo drift zero (P165 is not built);
 /// education progression at each country's `econ_progression` rows, with P164's elasticities
 /// at their prior, zero.
-pub fn population(inputs: &EconInputs) -> Option<(Demography, Cohorts)> {
-    let t = inputs.population.as_ref()?;
-    let cohorts = Cohorts::from_counts(t.cohorts.clone());
+pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static str> {
+    let t = inputs.population.as_ref().ok_or("econ_cohorts")?;
+    let life = t.life.as_ref().ok_or(LIFE_COLUMNS)?;
     let np = inputs.n_provinces();
+    let country: Vec<usize> = (0..np).map(|p| inputs.country_of(p)).collect();
+    let cohorts = Cohorts::from_bands(&t.cohorts, &country, &life.start);
     assert_eq!(cohorts.n_provinces(), np, "one cohort block per province");
-    let country = |p: usize| inputs.country_of(p);
     let fertility = Fertility {
-        tfr: (0..np).map(|p| t.tfr[country(p)]).collect(),
-        mu: (0..np).map(|p| t.mu[country(p)]).collect(),
+        tfr: country.iter().map(|&c| t.tfr[c]).collect(),
+        mu: country.iter().map(|&c| t.mu[c]).collect(),
         mu_rate: vec![[0.0; N_EDU]; np],
     };
     let demography = Demography {
+        ageing: Some(Ageing {
+            exit: life.exit.clone(),
+        }),
         mortality: Some(Brass {
             std_l: t.std_l.clone(),
             country: t.mortality.clone(),
+            factor: life.factor.clone(),
         }),
         fertility: Some(fertility),
         education: Some(Progression {
@@ -118,7 +131,7 @@ pub fn population(inputs: &EconInputs) -> Option<(Demography, Cohorts)> {
             drivers: Drivers::default(),
         }),
     };
-    Some((demography, cohorts))
+    Ok((demography, cohorts))
 }
 
 pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditError> {
@@ -218,9 +231,9 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "population" => {
             if on && w.pop.is_none() {
-                w.pop = Some(population(w.inputs()).ok_or_else(|| EditError::NoTable {
+                w.pop = Some(population(w.inputs()).map_err(|table| EditError::NoTable {
                     target: target.to_string(),
-                    table: "econ_cohorts".into(),
+                    table: table.into(),
                 })?);
             }
             Ok(())
@@ -732,15 +745,19 @@ mod tests {
 
     /// Pack tables for the fixture: every cell of province p holds `100 + p` persons more than
     /// its cell index; country c's Brass level is `0.1 c` (national and every education), its
-    /// TFR and mean age are `2 + c` and `27 + c` at every level, and its progression rates
-    /// `0.1 (c + 1)`.
+    /// rate factors `1 + 0.01 c`, its exit rates `0.2 + 0.01 c` a year, its 2000 births
+    /// `1000 (c + 1)` and `L_0` 0.95, its TFR and mean age are `2 + c` and `27 + c` at every
+    /// level, and its progression rates `0.1 (c + 1)`.
     fn with_population_tables() -> EconWorld {
-        use crate::pop::{CELLS, CountryMortality, N_SEX, PROGRESSION_ROWS, PackTables};
+        use crate::pop::{
+            CountryMortality, InfantStart, LifeTables, N_AGE, N_SEX, OPEN, PACK_CELLS,
+            PROGRESSION_ROWS, PackTables,
+        };
         let mut inputs = small_world();
         let (np, nc) = (inputs.n_provinces(), inputs.n_countries());
         inputs.population = Some(Arc::new(PackTables {
-            cohorts: (0..np * CELLS)
-                .map(|k| (100 + k / CELLS + k % CELLS) as u64)
+            cohorts: (0..np * PACK_CELLS)
+                .map(|k| (100 + k / PACK_CELLS + k % PACK_CELLS) as u64)
                 .collect(),
             outside: 0,
             std_l: (0..nc)
@@ -756,6 +773,20 @@ mod tests {
                     e100: [2.0; N_SEX],
                 })
                 .collect(),
+            life: Some(LifeTables {
+                factor: (0..nc)
+                    .map(|c| [[1.0 + 0.01 * c as f64; N_AGE]; N_SEX])
+                    .collect(),
+                exit: (0..nc)
+                    .map(|c| [[0.2 + 0.01 * c as f64; OPEN]; N_SEX])
+                    .collect(),
+                start: (0..nc)
+                    .map(|c| InfantStart {
+                        births: 1000.0 * (c + 1) as f64,
+                        big_l0: [0.95; N_SEX],
+                    })
+                    .collect(),
+            }),
             tfr: (0..nc).map(|c| [2.0 + c as f64; N_EDU]).collect(),
             mu: (0..nc).map(|c| [27.0 + c as f64; N_EDU]).collect(),
             progression: (0..nc)
@@ -766,7 +797,9 @@ mod tests {
         banked(inputs)
     }
 
-    /// Without `econ_cohorts` the switch is refused by name and builds nothing.
+    /// Without `econ_cohorts`, or without `econ_mortality`'s life-table columns (a pack built
+    /// before RFC 0556), the switch is refused by name and builds nothing: no ageing at a
+    /// fixed share, no deaths at the old band risk.
     #[test]
     fn population_needs_the_table() {
         let mut w = world();
@@ -778,11 +811,26 @@ mod tests {
             })
         );
         assert!(w.pop.is_none());
+        let w = with_population_tables();
+        let mut inputs = (*w.inputs()).clone();
+        let mut t = (**inputs.population.as_ref().unwrap()).clone();
+        t.life = None;
+        inputs.population = Some(Arc::new(t));
+        let mut w = banked(inputs);
+        assert_eq!(
+            switch(&mut w, "section.population", 1.0),
+            Err(EditError::NoTable {
+                target: "section.population".into(),
+                table: LIFE_COLUMNS.into(),
+            })
+        );
+        assert!(w.pop.is_none());
     }
 
     /// `section.population` builds what `with_population` builds from the tables: the pack
-    /// counts with zero residues, mortality and progression at every country's rows (#1653),
-    /// and each province's fertility at its country's row. Births add persons and deaths remove
+    /// counts in 22 age groups, band 0 split by each country's births (ADR 0919), every carry
+    /// zero, ageing, mortality and progression at every country's rows (#1653, RFC 0556), and
+    /// each province's fertility at its country's row. Births add persons and deaths remove
     /// them, conserved per province (the run's own check), and a second switch changes nothing.
     #[test]
     fn population_switches_on_from_the_tables() {
@@ -792,10 +840,18 @@ mod tests {
         switch(&mut w, "section.population", 1.0).unwrap();
         let t = w.inputs().population.clone().unwrap();
         let (d, c) = w.pop.clone().unwrap();
-        assert_eq!(c.counts(), &t.cohorts[..]);
-        assert_eq!(c, Cohorts::from_counts(t.cohorts.clone()));
+        let life = t.life.as_ref().unwrap();
+        let country: Vec<usize> = (0..w.inputs().n_provinces())
+            .map(|p| w.inputs().country_of(p))
+            .collect();
+        assert_eq!(c, Cohorts::from_bands(&t.cohorts, &country, &life.start));
+        assert_eq!(c.total(), t.cohorts.iter().sum::<u64>());
         let b = d.mortality.as_ref().unwrap();
-        assert_eq!((&b.std_l, &b.country), (&t.std_l, &t.mortality));
+        assert_eq!(
+            (&b.std_l, &b.country, &b.factor),
+            (&t.std_l, &t.mortality, &life.factor)
+        );
+        assert_eq!(d.ageing.as_ref().unwrap().exit, life.exit);
         let e = d.education.as_ref().unwrap();
         assert_eq!(e.rate, t.progression);
         assert_eq!((e.eps_spend, e.eps_income), (0.0, 0.0));

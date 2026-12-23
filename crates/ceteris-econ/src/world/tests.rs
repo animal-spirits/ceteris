@@ -391,7 +391,7 @@ fn education_drivers(s: &Sim<EconWorld>) -> crate::pop::Drivers {
 }
 
 /// #1647: system 220 adds each month's household income to the education drivers and system
-/// 223 measures the year on the ageing tick. Tick 0's measure finds nothing; tick 12's, over
+/// 223 measures the year on the education tick. Tick 0's measure finds nothing; tick 12's, over
 /// ticks 0 to 11 (the run's first year), is each country's reference, so its ratio is 1, and
 /// tick 24's leaves the reference as it is. Without the fiscal system no education spending
 /// is added and the spending ratio stays 1. The drivers survive a snapshot.
@@ -470,8 +470,9 @@ fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
     assert!(err.to_string().contains("education drivers"), "{err}");
 }
 
-/// #1653, RFC 0547: a restore refuses mortality rows and standards or progression rows that are
-/// not one per country of the world, naming them; system 220 or 223 would index past their end or read another country's.
+/// #1653, RFC 0547, RFC 0556: a restore refuses mortality rows, standards and rate factors,
+/// exit rates or progression rows that are not one per country of the world, naming them;
+/// system 220 or 223 would index past their end or read another country's.
 #[test]
 fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
     let w = world();
@@ -485,9 +486,16 @@ fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
     let b = d.mortality.as_mut().unwrap();
     b.country.pop();
     b.std_l.pop();
+    b.factor.pop();
     let bytes = canonical(12, &short);
     let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
     assert!(err.to_string().contains("mortality countries"), "{err}");
+    let mut short = w.clone();
+    let (d, _) = short.pop.as_mut().unwrap();
+    d.ageing.as_mut().unwrap().exit.pop();
+    let bytes = canonical(12, &short);
+    let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
+    assert!(err.to_string().contains("ageing countries"), "{err}");
     let mut short = w;
     let (d, _) = short.pop.as_mut().unwrap();
     d.education.as_mut().unwrap().rate.pop();

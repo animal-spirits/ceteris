@@ -118,8 +118,8 @@ pub fn schedule() -> Schedule<EconWorld> {
         })
         .collect();
     systems.extend([
-        at(223, "ageing", Cadence::Annual { month: 0 }, |w, _| {
-            ageing(w)
+        at(223, "education", Cadence::Annual { month: 0 }, |w, _| {
+            education(w)
         }),
         def(220, "demography", |w, _| demography(w)),
         def(225, "wage_grid", |w, _| wage_grid(w)),

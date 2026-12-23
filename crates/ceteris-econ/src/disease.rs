@@ -1,5 +1,5 @@
 //! Endemic disease state (P4 Branch B2, ADR 0167, `specs/pop/SPEC.md`): prevalence by
-//! (province, age band, disease) with treatment and prevention coverage levers. Prevalence feeds an
+//! (province, age group, disease) with treatment and prevention coverage levers. Prevalence feeds an
 //! additive monthly death probability and a labour-loss factor. Prevalence and mortality are in the
 //! tick through `demography` (`EconWorld::with_disease`, off by default); the labour factor is not.
 
@@ -14,8 +14,8 @@ pub const N_DISEASE: usize = 3;
 pub const HIV: usize = 0;
 pub const MALARIA: usize = 1;
 pub const TB: usize = 2;
-/// Working-age bands 15-19 .. 60-64.
-const WORKING: core::ops::Range<usize> = 3..13;
+/// Working-age groups 15-19 .. 60-64.
+const WORKING: core::ops::Range<usize> = 4..14;
 
 /// Per-disease coefficients, monthly, fitted offline per region (ADR 0167).
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -5,25 +5,50 @@ use ceteris_core::apportion::largest_remainder;
 use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Five-year age bands 0-4 .. 95-99 plus 100 and over (ADR 0722).
-pub const N_AGE: usize = 21;
+/// The kernel's age groups (ADR 0919): age 0, ages 1 to 4, the five-year bands 5-9 .. 95-99,
+/// and 100 and over.
+pub const N_AGE: usize = 22;
+/// The open age group, 100 and over: absorbing, dying at `1 / e100` (ADRs 0723, 0917).
+pub const OPEN: usize = N_AGE - 1;
+/// The pack's age bands, five-year 0-4 .. 95-99 plus 100 and over (ADR 0722): band 0 is the
+/// kernel's groups 0 and 1, band b > 0 its group b + 1 ([`band_of`]).
+pub const N_BANDS: usize = 21;
 pub const N_SEX: usize = 2;
 /// None or in school, below secondary, secondary, tertiary.
 pub const N_EDU: usize = 4;
 /// Cells per province.
 pub const CELLS: usize = N_AGE * N_SEX * N_EDU;
-/// Years per band: the share of a band that ages out each year is `1 / BAND_YEARS`.
-const BAND_YEARS: u64 = 5;
-/// Ticks (months) per ageing step.
+/// Cells per province of the pack's tables keyed by band (`econ_cohorts`, ADR 0717).
+pub const PACK_CELLS: usize = N_BANDS * N_SEX * N_EDU;
+/// Ticks (months) per year of the education step (system 223).
 pub const AGEING_PERIOD: u32 = 12;
+/// Cells of one age group: its sexes and levels, in [`cell`] order.
+const GROUP: usize = N_SEX * N_EDU;
 
-/// Population by (province, age band, sex, education), province-major.
+/// The pack band of kernel age group `a`: ages 0 and 1 to 4 are band 0-4.
+pub const fn band_of(a: usize) -> usize {
+    a.saturating_sub(1)
+}
+
+/// The first age, in years, of kernel age group `a`.
+pub const fn age_of(a: usize) -> usize {
+    match a {
+        0 => 0,
+        1 => 1,
+        _ => 5 * (a - 1),
+    }
+}
+
+/// Exit rates or rate factors by sex and age group of one country.
+pub type ByGroup<const K: usize> = [[f64; K]; N_SEX];
+
+/// Population by (province, age group, sex, education), province-major.
 #[derive(Clone, Debug)]
 pub struct Cohorts {
     n: Vec<u64>,
-    /// Fifths of a person per cell not yet moved out of its band (0..5); carried so repeated
-    /// floors do not bias ageing downward.
-    residue: Vec<u8>,
+    /// Exits expected per cell and not yet taken, in persons, one per cell in the layout of
+    /// `n`, within [-0.5, 0.5] (ADR 0918).
+    age_carry: Vec<f64>,
     /// Deaths expected per cell and not yet taken, in persons, one per cell in the layout of
     /// `n`, within [-0.5, 0.5] (ADRs 0914, 0916).
     death_carry: Vec<f64>,
@@ -40,7 +65,7 @@ impl PartialEq for Cohorts {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
         };
         self.n == other.n
-            && self.residue == other.residue
+            && bits(&self.age_carry, &other.age_carry)
             && bits(&self.death_carry, &other.death_carry)
             && bits(&self.birth_carry, &other.birth_carry)
     }
@@ -56,7 +81,7 @@ impl Cohorts {
     pub fn new(n_provinces: usize) -> Self {
         Self {
             n: vec![0; n_provinces * CELLS],
-            residue: vec![0; n_provinces * CELLS],
+            age_carry: vec![0.0; n_provinces * CELLS],
             death_carry: vec![0.0; n_provinces * CELLS],
             birth_carry: vec![0.0; n_provinces * N_SEX],
             scratch: vec![0; CELLS],
@@ -64,8 +89,8 @@ impl Cohorts {
     }
 
     /// Cohorts with the counts `n`, [`CELLS`] per province in [`cell`] order, province-major,
-    /// and every age residue and death and birth carry zero: the start of a run
-    /// (`specs/pop/SPEC.md`, State components).
+    /// and every age, death and birth carry zero: the start of a run (`specs/pop/SPEC.md`,
+    /// State components).
     pub fn from_counts(n: Vec<u64>) -> Self {
         assert!(
             !n.is_empty() && n.len().is_multiple_of(CELLS),
@@ -73,7 +98,7 @@ impl Cohorts {
             n.len()
         );
         Self {
-            residue: vec![0; n.len()],
+            age_carry: vec![0.0; n.len()],
             death_carry: vec![0.0; n.len()],
             birth_carry: vec![0.0; n.len() / CELLS * N_SEX],
             n,
@@ -125,77 +150,210 @@ impl Cohorts {
             .collect()
     }
 
-    /// Whether `tick` (the cohort tick count, never a date: ADR 0241) is an ageing tick.
-    pub fn is_ageing_tick(tick: u32) -> bool {
+    /// Whether `tick` (the cohort tick count, never a date: ADR 0241) is the education tick,
+    /// month 0 of the cohort year (system 223).
+    pub fn is_education_tick(tick: u32) -> bool {
         tick.is_multiple_of(AGEING_PERIOD)
     }
 
-    /// Moves persons to the next band once: out of band `a < N_AGE - 1` goes
-    /// `(N + residue) / 5`, the remainder carried in the cell's residue; the last band is
-    /// absorbing. Outflows are taken from the pre-step counts, so nobody moves twice.
-    pub fn age(&mut self) {
-        self.age_entering(None);
-    }
-
-    /// [`Cohorts::age`], with band 10-14's outflow at education 0 entering 15-19 split across
-    /// levels by `entry[p][s]` in province p (ADR 0731), largest remainder, so the counts sum
-    /// to the outflow. Persons of 10-14 above education 0, whom no pack table or flow puts
-    /// there, keep their level. `None` is plain ageing.
-    pub fn age_entering(&mut self, entry: Option<&[[[f64; N_EDU]; N_SEX]]>) {
-        const STRIDE: usize = N_SEX * N_EDU;
-        if let Some(entry) = entry {
-            assert_eq!(
-                entry.len(),
-                self.n_provinces(),
-                "one entry split per province"
-            );
+    /// The start of a run from the pack's five-year bands (ADR 0919): `bands`, [`PACK_CELLS`]
+    /// per province in band order (band, sex, education), province-major; band b > 0 is kernel
+    /// group b + 1. Province p is in country `country[p]`, whose age-0 start is `start[c]`. Per
+    /// country and sex the age-0 target is its 2000 births times `L_0` times the sex's share of
+    /// 105 to 100, rounded half away from zero and capped at the country's band-0 persons of the
+    /// sex; it is apportioned over the country's provinces in proportion to their band-0 persons
+    /// of the sex by largest remainder (ties to the lowest province index), and each province's
+    /// share over its band-0 cells of the sex (all at education 0 in the pack) the same way,
+    /// held to their counts. Ages 1 to 4 keep the rest. Every carry is zero.
+    pub fn from_bands(bands: &[u64], country: &[usize], start: &[InfantStart]) -> Self {
+        assert!(
+            !bands.is_empty() && bands.len().is_multiple_of(PACK_CELLS),
+            "{} counts are not whole provinces of {PACK_CELLS} cells",
+            bands.len()
+        );
+        let np = bands.len() / PACK_CELLS;
+        assert_eq!(country.len(), np, "one country per province");
+        let mut n = vec![0; np * CELLS];
+        for p in 0..np {
+            for b in 0..N_BANDS {
+                let group = if b == 0 { 1 } else { b + 1 };
+                for k in 0..GROUP {
+                    n[p * CELLS + group * GROUP + k] = bands[p * PACK_CELLS + b * GROUP + k];
+                }
+            }
         }
-        for (p, (n, res)) in self
-            .n
-            .as_chunks_mut::<CELLS>()
-            .0
-            .iter_mut()
-            .zip(self.residue.as_chunks_mut::<CELLS>().0.iter_mut())
-            .enumerate()
-        {
-            let entry = entry.map(|x| &x[p]);
-            let out = &mut self.scratch;
-            for a in 0..N_AGE - 1 {
-                for k in 0..N_SEX * N_EDU {
-                    let c = a * N_SEX * N_EDU + k;
-                    let total = n[c] + u64::from(res[c]);
-                    out[c] = total / BAND_YEARS;
-                    res[c] = (total % BAND_YEARS) as u8;
+        let mut provinces = vec![Vec::new(); start.len()];
+        for (p, &c) in country.iter().enumerate() {
+            assert!(
+                c < start.len(),
+                "province {p} in country {c} of {}",
+                start.len()
+            );
+            provinces[c].push(p);
+        }
+        let ratio: f64 = SEX_RATIO.iter().sum();
+        for (c, ps) in provinces.iter().enumerate() {
+            for (s, r) in SEX_RATIO.iter().enumerate() {
+                let under_5 =
+                    |p: usize| -> u64 { (0..N_EDU).map(|e| n[p * CELLS + cell(1, s, e)]).sum() };
+                let weights: Vec<f64> = ps.iter().map(|&p| under_5(p) as f64).collect();
+                let persons: u64 = ps.iter().map(|&p| under_5(p)).sum();
+                if persons == 0 {
+                    continue;
                 }
-            }
-            for k in 0..N_SEX * N_EDU {
-                out[(N_AGE - 1) * N_SEX * N_EDU + k] = 0;
-            }
-            let split =
-                |c: usize| entry.is_some() && c / STRIDE == ENTRY_BAND && c.is_multiple_of(N_EDU);
-            for c in 0..CELLS {
-                n[c] -= out[c];
-                if c >= STRIDE && !split(c - STRIDE) {
-                    n[c] += out[c - STRIDE];
-                }
-            }
-            if let Some(entry) = entry {
-                for (s, shares) in entry.iter().enumerate() {
-                    let moved = out[cell(ENTRY_BAND, s, 0)];
-                    for (e, k) in apportion(moved, shares).into_iter().enumerate() {
-                        n[cell(ENTRY_BAND + 1, s, e)] += k;
+                let target = start[c].births * start[c].big_l0[s] * r / ratio;
+                let total = carried(target, persons);
+                let mut share = vec![0u64; ps.len()];
+                largest_remainder(total, &weights, &mut share);
+                for (&p, &k) in ps.iter().zip(&share) {
+                    let held: [u64; N_EDU] = core::array::from_fn(|e| n[p * CELLS + cell(1, s, e)]);
+                    let k = k.min(held.iter().sum());
+                    if k == 0 {
+                        continue;
+                    }
+                    let by_level = apportion(k, &held.map(|x| x as f64));
+                    for (e, &x) in by_level.iter().enumerate() {
+                        let x = x.min(held[e]);
+                        n[p * CELLS + cell(1, s, e)] -= x;
+                        n[p * CELLS + cell(0, s, e)] += x;
                     }
                 }
             }
         }
+        Self::from_counts(n)
     }
 
-    /// Ageing on the monthly clock: acts only on ageing ticks.
-    pub fn age_at(&mut self, tick: u32) {
-        if Self::is_ageing_tick(tick) {
-            self.age();
+    /// One month's deaths and exits (system 220, ADRs 0914, 0917, 0918), each cell's both from
+    /// its month-start count N. With `brass`, cell c of province p dies
+    /// `D = min(N, max(0, round(N min(m / 12 + extra, 1) + k)))`, m its annual rate
+    /// ([`Brass::annual_rate`] of its country `country[p]`), extra the additive monthly death
+    /// probability of its (province, group), `extra[p * N_AGE + a]` (disease excess, B2), k its
+    /// death carry, which becomes `clamp(N min(m / 12 + extra, 1) + k - D, -0.5, 0.5)`. With
+    /// `ageing`, each cell below the open group moves `X = min(N - D, max(0, round(N x / 12 +
+    /// g)))` persons to the next group, x its country's exit rate, g its age carry, which becomes
+    /// `clamp(N x / 12 + g - X, -0.5, 0.5)`. With `entry`, one split per country, group 10-14's
+    /// movers at education 0 enter 15-19 across the levels by their country's shares of its sex,
+    /// largest remainder (ADR 0731); persons of 10-14 above education 0, whom no pack table or
+    /// flow puts there, keep their level. Nobody moves more than one group. Returns the deaths
+    /// per province, empty without `brass`.
+    pub fn die_and_age(
+        &mut self,
+        brass: Option<&Brass>,
+        ageing: Option<&Ageing>,
+        entry: Option<&[[[f64; N_EDU]; N_SEX]]>,
+        country: &[usize],
+        extra: Option<&[f64]>,
+    ) -> Vec<u64> {
+        assert_eq!(
+            country.len(),
+            self.n_provinces(),
+            "one country per province"
+        );
+        let share: Vec<[f64; CELLS]> = brass.map_or_else(Vec::new, |b| {
+            (0..b.n_countries()).map(|c| b.monthly_share(c)).collect()
+        });
+        let mut deaths = vec![
+            0;
+            if brass.is_some() {
+                self.n_provinces()
+            } else {
+                0
+            }
+        ];
+        for (p, ((n, death_carry), age_carry)) in self
+            .n
+            .as_chunks_mut::<CELLS>()
+            .0
+            .iter_mut()
+            .zip(self.death_carry.as_chunks_mut::<CELLS>().0.iter_mut())
+            .zip(self.age_carry.as_chunks_mut::<CELLS>().0.iter_mut())
+            .enumerate()
+        {
+            let c = country[p];
+            let out = &mut self.scratch;
+            for k in 0..CELLS {
+                let (a, s) = (k / GROUP, k % GROUP / N_EDU);
+                let start = n[k];
+                let mut left = start;
+                if let Some(q) = share.get(c) {
+                    let add = extra.map_or(0.0, |x| x[p * N_AGE + a]);
+                    let target = start as f64 * (q[k] + add).min(1.0) + death_carry[k];
+                    let d = carried(target, start);
+                    death_carry[k] = (target - d as f64).clamp(-0.5, 0.5);
+                    left -= d;
+                    deaths[p] += d;
+                }
+                out[k] = 0;
+                if let Some(g) = ageing
+                    && a < OPEN
+                {
+                    let target = start as f64 * g.exit[c][s][a] / 12.0 + age_carry[k];
+                    let x = carried(target, left);
+                    age_carry[k] = (target - x as f64).clamp(-0.5, 0.5);
+                    left -= x;
+                    out[k] = x;
+                }
+                n[k] = left;
+            }
+            for k in 0..OPEN * GROUP {
+                if out[k] == 0 {
+                    continue;
+                }
+                let (a, s) = (k / GROUP, k % GROUP / N_EDU);
+                match entry {
+                    Some(entry) if a == ENTRY_BAND && k.is_multiple_of(N_EDU) => {
+                        for (e, x) in apportion(out[k], &entry[c][s]).into_iter().enumerate() {
+                            n[cell(a + 1, s, e)] += x;
+                        }
+                    }
+                    _ => n[k + GROUP] += out[k],
+                }
+            }
         }
+        deaths
     }
+
+    /// One month of ageing alone, every province in country 0 of `ageing`: the kernel outside
+    /// a world ([`Cohorts::die_and_age`] without deaths or the entry split).
+    pub fn age(&mut self, ageing: &Ageing) {
+        let country = vec![0; self.n_provinces()];
+        self.die_and_age(None, Some(ageing), None, &country, None);
+    }
+}
+
+/// The life table's exit rates (ADR 0918): `exit[c][s][a]`, a year, of age group `a` below the
+/// open one, sex `s`, country `c` (in the world's country order), `l_{a+1} / L_a` of the
+/// national 2000 table (groups 0 and 1 from WPP's rows of ages 0 and 1; `1 / n` for a group
+/// without deaths), the `exit_{sex}_{a}` columns of `econ_mortality`. Every month a twelfth of
+/// it leaves each cell on its month-start count, with the month's deaths
+/// ([`Cohorts::die_and_age`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ageing {
+    /// Per country: the exit rate a year by sex and age group below the open one.
+    pub exit: Vec<ByGroup<OPEN>>,
+}
+
+impl Ageing {
+    /// One country at `exit`.
+    pub fn one(exit: ByGroup<OPEN>) -> Self {
+        Self { exit: vec![exit] }
+    }
+
+    /// One country whose groups below the open one leave at `1 / n` a year, n their years:
+    /// the exits of a life table without deaths (ADR 0918), for the kernel's tests and the toy.
+    pub fn uniform() -> Self {
+        Self::one([core::array::from_fn(|a| 1.0 / (age_of(a + 1) - age_of(a)) as f64); N_SEX])
+    }
+}
+
+/// The start of age 0 of a country (ADR 0919): its 2000 births and `L_0`, the person-years of
+/// age 0 of its WPP table at radix 1, by sex.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InfantStart {
+    /// The country's 2000 births, both sexes.
+    pub births: f64,
+    /// `L_0` by sex, male then female.
+    pub big_l0: [f64; N_SEX],
 }
 
 /// The whole persons in `x`, rounded down: a NaN, a negative or a count beyond `u64` is a
@@ -272,31 +430,41 @@ fn apportion<const K: usize>(total: u64, weights: &[f64; K]) -> [u64; K] {
     out
 }
 
-/// Bands 0-4 .. 10-14, below 15, which die at the national Brass level, whatever their
+/// Age groups 0 .. 10-14, below 15, which die at the national Brass level, whatever their
 /// education (ADRs 0718, 0896).
-pub const CHILD_BANDS: core::ops::Range<usize> = 0..3;
+pub const CHILD_BANDS: core::ops::Range<usize> = 0..4;
 
 /// Brass relational life tables per country: `logit(1 - l_x) = alpha + beta * logit(1 -
 /// l_x^std)` (`specs/pop/SPEC.md`, Mortality), alpha country c's level by education from age 15
-/// and its national level below (ADR 0895). `std_l[c][s][a]` is country c's standard, its
-/// survivorship to the start of band `a` (`std_l[c][s][0] = 1`, every entry positive): its own
-/// 2000 table to 15 and its reference table above (ADRs 0895, 0896); the open band dies at the
-/// rate `1 / e100[s]` a year of the country (ADR 0723). `std_l` and `country` have one entry per
+/// and its national level below (ADR 0895). `std_l[c][s][b]` is country c's standard, its
+/// survivorship to the start of pack band `b` (`std_l[c][s][0] = 1`, every entry positive): its
+/// own 2000 table to 15 and its reference table above (ADRs 0895, 0896). A cell's annual death
+/// rate is the hazard of its Brass monthly risk times `factor[c][s][a]`, the national 2000
+/// table's `m / h` of its age group (ADR 0917); the open group dies at `factor / e100[s]` a year
+/// of the country, its factor 1 (ADR 0723). `std_l`, `country` and `factor` have one entry per
 /// country, in the world's country order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Brass {
-    pub std_l: Vec<[[f64; N_AGE]; N_SEX]>,
+    pub std_l: Vec<[[f64; N_BANDS]; N_SEX]>,
     /// Per country, in the world's country order: slope, levels and e100.
     pub country: Vec<CountryMortality>,
+    /// Per country: the rate factor `m / h` by sex and age group (ADR 0917), the
+    /// `m_over_h_{sex}_{a}` columns of `econ_mortality`.
+    pub factor: Vec<ByGroup<N_AGE>>,
 }
 
 impl Brass {
-    /// Every province in one country of standard `std_l` and mortality `m`: the kernel outside
-    /// a world.
-    pub fn one(std_l: [[f64; N_AGE]; N_SEX], m: CountryMortality) -> Self {
+    /// Every province in one country of standard `std_l`, mortality `m` and rate factors
+    /// `factor`: the kernel outside a world.
+    pub fn one(
+        std_l: [[f64; N_BANDS]; N_SEX],
+        m: CountryMortality,
+        factor: ByGroup<N_AGE>,
+    ) -> Self {
         Self {
             std_l: vec![std_l],
             country: vec![m],
+            factor: vec![factor],
         }
     }
 
@@ -304,24 +472,24 @@ impl Brass {
         self.country.len()
     }
 
-    /// Survivorship to the start of band `a` of sex `s` in country `c` at Brass level `alpha`
-    /// and slope `beta`.
-    fn transformed(&self, c: usize, s: usize, alpha: f64, beta: f64, a: usize) -> f64 {
-        let l = self.std_l[c][s][a];
-        if a == 0 {
+    /// Survivorship to the start of pack band `b` of sex `s` in country `c` at Brass level
+    /// `alpha` and slope `beta`.
+    fn transformed(&self, c: usize, s: usize, alpha: f64, beta: f64, b: usize) -> f64 {
+        let l = self.std_l[c][s][b];
+        if b == 0 {
             return 1.0;
         }
         let y = alpha + beta * libm::log((1.0 - l) / l);
         1.0 / (1.0 + libm::exp(y))
     }
 
-    /// Probability of dying in one month for a person of country `c` in band `a`: from band
-    /// survival `l_{a+1} / l_a` spread over 60 months, at the national level in
-    /// [`CHILD_BANDS`] and at education `e`'s from 15; in the open band `1 - exp(-1 / (12
-    /// e100))`.
+    /// The Brass probability of dying in one month for a person of country `c` in age group
+    /// `a`: from the survival `l_{b+1} / l_b` of its pack band b spread over 60 months (ages 0
+    /// and 1 to 4 both band 0-4's), at the national level in [`CHILD_BANDS`] and at education
+    /// `e`'s from 15; in the open group `1 - exp(-1 / (12 e100))`.
     pub fn monthly_q(&self, c: usize, a: usize, s: usize, e: usize) -> f64 {
         let m = &self.country[c];
-        if a == N_AGE - 1 {
+        if a == OPEN {
             return 1.0 - libm::exp(-1.0 / (12.0 * m.e100[s]));
         }
         let alpha = if CHILD_BANDS.contains(&a) {
@@ -329,18 +497,30 @@ impl Brass {
         } else {
             m.alpha[e]
         };
+        let b = band_of(a);
         let ratio =
-            self.transformed(c, s, alpha, m.beta, a + 1) / self.transformed(c, s, alpha, m.beta, a);
+            self.transformed(c, s, alpha, m.beta, b + 1) / self.transformed(c, s, alpha, m.beta, b);
         1.0 - libm::pow(ratio.clamp(0.0, 1.0), 1.0 / 60.0)
     }
 
-    /// Country `c`'s monthly risk of every cell, in [`cell`] order.
-    fn table(&self, c: usize) -> [f64; CELLS] {
+    /// The annual death rate of a cell (ADR 0917): the hazard `-12 ln(1 - q)` of its Brass
+    /// monthly risk times its age group's rate factor; in the open group `factor / e100`.
+    pub fn annual_rate(&self, c: usize, a: usize, s: usize, e: usize) -> f64 {
+        let f = self.factor[c][s][a];
+        if a == OPEN {
+            return f / self.country[c].e100[s];
+        }
+        -12.0 * libm::log1p(-self.monthly_q(c, a, s, e)) * f
+    }
+
+    /// Country `c`'s monthly death share of every cell, a twelfth of its annual rate, in
+    /// [`cell`] order.
+    fn monthly_share(&self, c: usize) -> [f64; CELLS] {
         let mut q = [0.0; CELLS];
         for a in 0..N_AGE {
             for s in 0..N_SEX {
                 for e in 0..N_EDU {
-                    q[cell(a, s, e)] = self.monthly_q(c, a, s, e);
+                    q[cell(a, s, e)] = self.annual_rate(c, a, s, e) / 12.0;
                 }
             }
         }
@@ -387,8 +567,8 @@ impl CauseGroups {
     }
 }
 
-/// First and one-past-last band of childbearing: 15-19 .. 45-49.
-pub const FERT_BANDS: core::ops::Range<usize> = 3..10;
+/// First and one-past-last age group of childbearing: 15-19 .. 45-49.
+pub const FERT_BANDS: core::ops::Range<usize> = 4..11;
 /// Standard deviation of age at childbearing, years (spread held fixed; only the mean shifts).
 const TEMPO_SD: f64 = 5.5;
 /// Male births per 100 female births (data constant).
@@ -424,7 +604,7 @@ impl Fertility {
         let mut w = [0.0; FERT_BANDS.end - FERT_BANDS.start];
         for (i, a) in FERT_BANDS.enumerate() {
             for j in 0..SUBPOINTS {
-                let y = (5 * a) as f64 + (j as f64 + 0.5) * 5.0 / SUBPOINTS as f64 - 15.0;
+                let y = age_of(a) as f64 + (j as f64 + 0.5) * 5.0 / SUBPOINTS as f64 - 15.0;
                 w[i] += libm::exp((shape - 1.0) * libm::log(y) - y / scale);
             }
         }
@@ -467,54 +647,22 @@ impl Cohorts {
         self.die_with(brass, &country, None)
     }
 
-    /// One month of mortality, province p at the Brass table of its country `country[p]`
-    /// (`specs/pop/SPEC.md`, Mortality), plus an additive monthly death probability per
-    /// (province, band), `extra[p * N_AGE + a]`, on every sex and education cell (disease
-    /// excess, B2). Each cell c takes `D = min(N, max(0, round(N min(q + extra, 1) + k)))`
-    /// deaths, k its death carry, which becomes `clamp(N min(q + extra, 1) + k - D, -0.5, 0.5)`,
-    /// so its cumulative deaths stay within one half of their expectation except across months
-    /// where the cap or the floor binds (ADR 0914). Returns the deaths per province.
+    /// One month of mortality alone, province p at the Brass table of its country `country[p]`
+    /// (`specs/pop/SPEC.md`, Mortality), plus the additive monthly death probability `extra`:
+    /// [`Cohorts::die_and_age`] without ageing. Returns the deaths per province.
     pub fn die_with(
         &mut self,
         brass: &Brass,
         country: &[usize],
         extra: Option<&[f64]>,
     ) -> Vec<u64> {
-        assert_eq!(
-            country.len(),
-            self.n_provinces(),
-            "one country per province"
-        );
-        let q: Vec<[f64; CELLS]> = (0..brass.n_countries()).map(|c| brass.table(c)).collect();
-        let mut deaths = vec![0; self.n_provinces()];
-        for (p, (n, carry)) in self
-            .n
-            .as_chunks_mut::<CELLS>()
-            .0
-            .iter_mut()
-            .zip(self.death_carry.as_chunks_mut::<CELLS>().0.iter_mut())
-            .enumerate()
-        {
-            let q = &q[country[p]];
-            for a in 0..N_AGE {
-                let base = a * N_SEX * N_EDU;
-                let add = extra.map_or(0.0, |x| x[p * N_AGE + a]);
-                for c in base..base + N_SEX * N_EDU {
-                    let target = n[c] as f64 * (q[c] + add).min(1.0) + carry[c];
-                    let d = carried(target, n[c]);
-                    n[c] -= d;
-                    deaths[p] += d;
-                    carry[c] = (target - d as f64).clamp(-0.5, 0.5);
-                }
-            }
-        }
-        deaths
+        self.die_and_age(Some(brass), None, None, country, extra)
     }
 
     /// One month of births: per province, mothers by education and band give the exact
     /// expectation B; sex s takes `max(0, round(B r_s + k_s))`, r_s its share of 105 to 100 and
     /// k_s the province's birth carry of the sex, which keeps the difference held to [-0.5, 0.5]
-    /// (ADR 0915). Newborns enter band 0, education 0. Returns the births per province.
+    /// (ADR 0915). Newborns enter age 0, education 0. Returns the births per province.
     pub fn bear(&mut self, fert: &Fertility) -> Vec<u64> {
         let mut births = vec![0; self.n_provinces()];
         let ratio: f64 = SEX_RATIO.iter().sum();
@@ -545,15 +693,15 @@ impl Cohorts {
     }
 }
 
-/// Cohort bands whose education can still progress: 15-19 .. 30-34 (`specs/pop/SPEC.md`, A3).
-pub const PROGRESS_BANDS: core::ops::Range<usize> = 3..7;
-/// Band 10-14, whose outflow enters 15-19 split across levels (ADR 0731).
-pub const ENTRY_BAND: usize = 2;
+/// Age groups whose education can still progress: 15-19 .. 30-34 (`specs/pop/SPEC.md`, A3).
+pub const PROGRESS_BANDS: core::ops::Range<usize> = 4..8;
+/// Age group 10-14, whose exits enter 15-19 split across levels (ADR 0731).
+pub const ENTRY_BAND: usize = 3;
 /// The bands the response f acts on, 10-14 .. 30-34: whose persons count as students when
 /// system 232 adds education spending per student (#1647).
 pub const STUDENT_BANDS: core::ops::Range<usize> = ENTRY_BAND..PROGRESS_BANDS.end;
-/// Rows of the progression table per sex: start band 10-14 (the entry split), then 15-19 ..
-/// 30-34, as `econ_progression`'s start bands 2..6.
+/// Rows of the progression table per sex: start group 10-14 (the entry split), then 15-19 ..
+/// 30-34, as `econ_progression`'s start bands 2..6 (`band_of(ENTRY_BAND)` on).
 pub const PROGRESSION_ROWS: usize = PROGRESS_BANDS.end - ENTRY_BAND;
 /// Upper clamp of the response factor f.
 const RESPONSE_MAX: f64 = 2.0;
@@ -564,7 +712,7 @@ pub type ProgressionRates = [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
 
 /// Education progression (A3, ADRs 0730, 0731, P164). `rate[c]` is `econ_progression`'s
 /// `rate_1..3` of country c by sex and start band: for 10-14 the entry split `r_k`, for 15-19 ..
-/// 30-34 the yearly rates `m_{b,k}` of moving `k - 1 -> k`, both fitted so the ageing tick
+/// 30-34 the yearly rates `m_{b,k}` of moving `k - 1 -> k`, both fitted so the yearly step
 /// reproduces the reconstruction's 1995 to 2000 change. The response of country c
 /// `f_c = clamp((spend_c / spend_ref_c)^eps_spend * (income_c / income_ref_c)^eps_income, 0, 2)`
 /// scales each, capped at 1; the ratios are [`Drivers`]'s.
@@ -616,7 +764,7 @@ impl Progression {
 /// one entry per country. System 220 adds each month's household income of the country's pops
 /// deflated by its consumer price level, and their persons; system 232, with fiscal on, adds
 /// the month's education spending deflated the same way, and the persons in bands 10-14 ..
-/// 30-34, the bands f acts on. On the ageing tick system 223 measures the year,
+/// 30-34, the bands f acts on. On the education tick system 223 measures the year,
 /// [`Drivers::measure`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drivers {
@@ -628,13 +776,13 @@ pub struct Drivers {
     pub spend_ref: Vec<f64>,
     /// Income per person of the first year measured with a positive value; 0 until then.
     pub income_ref: Vec<f64>,
-    /// Real household income since the last ageing tick (system 220).
+    /// Real household income since the last education tick (system 220).
     pub income: Vec<f64>,
-    /// Person-months of the pops that income is paid to since the last ageing tick (system 220).
+    /// Person-months of the pops that income is paid to since the last education tick (system 220).
     pub persons: Vec<f64>,
-    /// Real education spending, minor units, since the last ageing tick (system 232).
+    /// Real education spending, minor units, since the last education tick (system 232).
     pub spend: Vec<f64>,
-    /// Student-months, persons in [`STUDENT_BANDS`], since the last ageing tick (system 232).
+    /// Student-months, persons in [`STUDENT_BANDS`], since the last education tick (system 232).
     pub students: Vec<f64>,
 }
 
@@ -723,7 +871,7 @@ impl Drivers {
     }
 
     /// The year's measure (system 223, before progression): per country, income per person
-    /// and spending per student over the months added since the last ageing tick. Each
+    /// and spending per student over the months added since the last education tick. Each
     /// becomes its reference the first time it is positive (in a run from 2000, the first
     /// year's, the 2000 value) and is then divided by it; a country with no persons or no
     /// students this year keeps its ratio, as does one with no reference yet. The sums are
@@ -860,22 +1008,39 @@ pub struct CountryMortality {
     pub e100: [f64; N_SEX],
 }
 
+/// `econ_mortality`'s life-table columns (RFC 0556, ADRs 0917 to 0919), per country in pack
+/// country order: the rate factors of [`Brass`], the exit rates of [`Ageing`] and the age-0
+/// start of [`Cohorts::from_bands`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct LifeTables {
+    /// `m_over_h_{sex}_{a}`: the rate factor by sex and age group (ADR 0917).
+    pub factor: Vec<ByGroup<N_AGE>>,
+    /// `exit_{sex}_{a}`: the exit rate a year by sex and age group below the open one (ADR 0918).
+    pub exit: Vec<ByGroup<OPEN>>,
+    /// `births` and `big_l0_{sex}`: the age-0 start (ADR 0919).
+    pub start: Vec<InfantStart>,
+}
+
 /// The pack's population tables (RFC 0483, ADRs 0716 to 0721) as a run reads them, which
 /// `section.population` builds the section from (`specs/pop/SPEC.md`, Run switch). Country rows
 /// are in pack country order; provinces are the run's (the economy's), not the pack's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PackTables {
-    /// `econ_cohorts`: persons by run province, band, sex and education, [`CELLS`] per province
-    /// in [`cell`] order, the layout of [`Cohorts::from_counts`].
+    /// `econ_cohorts`: persons by run province, pack band, sex and education, [`PACK_CELLS`]
+    /// per province, the layout of [`Cohorts::from_bands`].
     pub cohorts: Vec<u64>,
     /// Persons of `econ_cohorts` in pack provinces outside the economy, which a run does not
     /// carry, as it carries none of their econ pops.
     pub outside: u64,
     /// `econ_mortality_standard`: survivorship `l_x` per country by sex at `x = 0, 5, ..., 100`,
     /// the `std_l` of [`Brass`].
-    pub std_l: Vec<[[f64; N_AGE]; N_SEX]>,
+    pub std_l: Vec<[[f64; N_BANDS]; N_SEX]>,
     /// `econ_mortality`, per country.
     pub mortality: Vec<CountryMortality>,
+    /// `econ_mortality`'s life-table columns; `None` for a pack built before RFC 0556 (the
+    /// committed CI pack until it is cut again, #1695), on which `section.population` is
+    /// refused by name.
+    pub life: Option<LifeTables>,
     /// `econ_fertility`: TFR by country and education, births per woman.
     pub tfr: Vec<[f64; N_EDU]>,
     /// `econ_fertility`: mean age at childbearing by country and education, years.
@@ -883,19 +1048,22 @@ pub struct PackTables {
     /// `econ_progression`'s `rate_1..3` per country, the `rate` of [`Progression`]: by sex,
     /// start band 10-14 (the entry split) to 30-34 and transition into education 1, 2, 3.
     pub progression: Vec<ProgressionRates>,
-    /// `econ_headship`'s `h` per country, band and sex, households per person; `None` for a
-    /// pack without the table (the CI pack until #1604).
-    pub headship: Option<Vec<[[f64; N_SEX]; N_AGE]>>,
+    /// `econ_headship`'s `h` per country, pack band and sex, households per person; `None` for
+    /// a pack without the table (the CI pack until #1604).
+    pub headship: Option<Vec<[[f64; N_SEX]; N_BANDS]>>,
 }
 
-/// Demography on the monthly clock: education and age (yearly, system 223), then mortality and
-/// fertility (system 220), in that order. A `None` mechanism is off and leaves counts as ageing
-/// alone does.
+/// Demography on the monthly clock: education progression (yearly, system 223), then deaths
+/// and ageing on the month-start stock, then fertility (system 220, every month), in that
+/// order. A `None` mechanism is off: without `ageing` nobody changes age group.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Demography {
+    /// Every month, with the deaths (ADR 0918).
+    pub ageing: Option<Ageing>,
     pub mortality: Option<Brass>,
     pub fertility: Option<Fertility>,
-    /// Yearly, on ageing ticks, before ageing, with the entry split into 15-19.
+    /// Yearly on the education tick, before that month's ageing; its entry split acts on
+    /// every month's exits from 10-14.
     pub education: Option<Progression>,
 }
 
@@ -908,8 +1076,8 @@ impl Demography {
     }
 
     /// One tick, province p in country `country[p]`, with an additive monthly death
-    /// probability per (province, band), `extra[p * N_AGE + a]` (disease excess, B2):
-    /// [`Demography::year_in`] on an ageing tick, then [`Demography::month_with`].
+    /// probability per (province, age group), `extra[p * N_AGE + a]` (disease excess, B2):
+    /// [`Demography::year_in`] on the education tick, then [`Demography::month_with`].
     pub fn step_in(
         &self,
         cohorts: &mut Cohorts,
@@ -917,7 +1085,7 @@ impl Demography {
         country: &[usize],
         extra: Option<&[f64]>,
     ) -> Flows {
-        if Cohorts::is_ageing_tick(tick) {
+        if Cohorts::is_education_tick(tick) {
             self.year_in(cohorts, country);
         }
         self.month_with(cohorts, country, extra)
@@ -928,34 +1096,39 @@ impl Demography {
         self.year_in(cohorts, &vec![0; cohorts.n_provinces()]);
     }
 
-    /// The yearly components, system 223 on the ageing tick (`Cadence::Annual { month: 0 }`):
-    /// education progression, then ageing with band 10-14's outflow split across levels on
-    /// entry to 15-19 (ADRs 0730, 0731), province p at the response of its country
-    /// `country[p]`; without education, ageing alone. Both only move persons between cells of
-    /// a province, so each province's total is unchanged.
+    /// The yearly component, system 223 on the education tick (`Cadence::Annual { month: 0
+    /// }`): education progression (ADR 0730), province p at the response of its country
+    /// `country[p]`; nothing without education. It only moves persons between levels of a
+    /// cell's group, so each province's total is unchanged.
     pub fn year_in(&self, cohorts: &mut Cohorts, country: &[usize]) {
-        match &self.education {
-            Some(p) => {
-                cohorts.progress(p, country);
-                let entry: Vec<_> = country.iter().map(|&c| p.entry(c)).collect();
-                cohorts.age_entering(Some(&entry));
-            }
-            None => cohorts.age(),
+        if let Some(p) = &self.education {
+            cohorts.progress(p, country);
         }
     }
 
-    /// The monthly components of system 220: mortality, province p at its country
-    /// `country[p]`'s Brass table, with the additive death probability `extra`, then fertility.
+    /// The monthly components of system 220: deaths at province p's country `country[p]`'s
+    /// Brass table and rate factors, with the additive death probability `extra`, and exits to
+    /// the next age group, both on the month-start stock, 10-14's split on entry to 15-19 at
+    /// the entry shares of each country's response (ADRs 0917, 0918, 0731); then fertility.
     pub fn month_with(
         &self,
         cohorts: &mut Cohorts,
         country: &[usize],
         extra: Option<&[f64]>,
     ) -> Flows {
-        let deaths = self
-            .mortality
+        // the entry shares of every country a province is in, up to the last such country
+        let countries = country.iter().max().map_or(0, |&c| c + 1);
+        let entry: Option<Vec<[[f64; N_EDU]; N_SEX]>> = self
+            .education
             .as_ref()
-            .map_or_else(Vec::new, |b| cohorts.die_with(b, country, extra));
+            .map(|p| (0..countries).map(|c| p.entry(c)).collect());
+        let deaths = cohorts.die_and_age(
+            self.mortality.as_ref(),
+            self.ageing.as_ref(),
+            entry.as_deref(),
+            country,
+            extra,
+        );
         let births = self
             .fertility
             .as_ref()
@@ -964,10 +1137,10 @@ impl Demography {
     }
 }
 
-/// Snapshot encoding of the demography state: cohorts (counts, age residues, then the death and
-/// birth carries, ADR 0916), then the mechanisms in field order,
-/// each behind a presence byte; mortality's and progression's rows are one per country, in
-/// country order. Absent entirely when population is off.
+/// Snapshot encoding of the demography state: cohorts (counts, then the age, death and birth
+/// carries, ADRs 0916, 0918), then the mechanisms in field order, each behind a presence byte;
+/// ageing's, mortality's and progression's rows are one per country, in country order. Absent
+/// entirely when population is off.
 impl Demography {
     pub fn encode(&self, cohorts: &Cohorts, e: &mut Encoder) {
         e.i64s(
@@ -977,15 +1150,13 @@ impl Demography {
                 .map(|&v| i64::try_from(v).expect("count"))
                 .collect::<Vec<_>>(),
         );
-        e.u32s(
-            &cohorts
-                .residue
-                .iter()
-                .map(|&r| u32::from(r))
-                .collect::<Vec<_>>(),
-        );
+        e.f64s(&cohorts.age_carry);
         e.f64s(&cohorts.death_carry);
         e.f64s(&cohorts.birth_carry);
+        e.u8(u8::from(self.ageing.is_some()));
+        if let Some(g) = &self.ageing {
+            e.f64s(&g.exit.iter().flat_map(|t| t.concat()).collect::<Vec<_>>());
+        }
         e.u8(u8::from(self.mortality.is_some()));
         if let Some(b) = &self.mortality {
             e.f64s(&b.std_l.iter().flat_map(|t| t.concat()).collect::<Vec<_>>());
@@ -994,6 +1165,7 @@ impl Demography {
             e.f64s(&rows.iter().map(|m| m.national).collect::<Vec<_>>());
             e.f64s(&rows.iter().flat_map(|m| m.alpha).collect::<Vec<_>>());
             e.f64s(&rows.iter().flat_map(|m| m.e100).collect::<Vec<_>>());
+            e.f64s(&b.factor.iter().flat_map(|t| t.concat()).collect::<Vec<_>>());
         }
         e.u8(u8::from(self.fertility.is_some()));
         if let Some(f) = &self.fertility {
@@ -1021,19 +1193,15 @@ impl Demography {
             .into_iter()
             .map(|v| u64::try_from(v).map_err(|_| DecodeError("negative cohort count".into())))
             .collect::<Result<Vec<_>, _>>()?;
-        let residue = d
-            .u32s()?
-            .into_iter()
-            .map(|r| u8::try_from(r).map_err(|_| DecodeError("cohort residue".into())))
-            .collect::<Result<Vec<_>, _>>()?;
-        if n.is_empty() || n.len() % CELLS != 0 || residue.len() != n.len() {
+        if n.is_empty() || n.len() % CELLS != 0 {
             return Err(DecodeError("cohort cells do not fit the layout".into()));
         }
+        let age_carry = carries(d, "age", n.len())?;
         let death_carry = carries(d, "death", n.len())?;
         let birth_carry = carries(d, "birth", n.len() / CELLS * N_SEX)?;
         let cohorts = Cohorts {
             n,
-            residue,
+            age_carry,
             death_carry,
             birth_carry,
             scratch: vec![0; CELLS],
@@ -1041,13 +1209,32 @@ impl Demography {
         let np = cohorts.n_provinces();
         let mut demography = Demography::default();
         if take_flag(d)? {
+            const ROW: usize = N_SEX * OPEN;
+            let exit = d.f64s()?;
+            if exit.is_empty() || !exit.len().is_multiple_of(ROW) {
+                return Err(DecodeError(format!(
+                    "ageing: {} exit rates are not whole countries of {ROW}",
+                    exit.len()
+                )));
+            }
+            demography.ageing = Some(Ageing {
+                exit: (0..exit.len() / ROW)
+                    .map(|c| {
+                        std::array::from_fn(|s| {
+                            std::array::from_fn(|a| exit[c * ROW + s * OPEN + a])
+                        })
+                    })
+                    .collect(),
+            });
+        }
+        if take_flag(d)? {
             let std_l = d.f64s()?;
             let beta = d.f64s()?;
             let nc = beta.len();
             if nc == 0 {
                 return Err(DecodeError("mortality: no country rows".into()));
             }
-            if std_l.len() != nc * N_SEX * N_AGE {
+            if std_l.len() != nc * N_SEX * N_BANDS {
                 return Err(DecodeError(format!(
                     "mortality: {} standard values for {nc} countries",
                     std_l.len()
@@ -1056,11 +1243,19 @@ impl Demography {
             let national = take(d, nc)?;
             let alpha = take(d, nc * N_EDU)?;
             let e100 = take(d, nc * N_SEX)?;
+            let factor = take(d, nc * N_SEX * N_AGE)?;
             demography.mortality = Some(Brass {
                 std_l: (0..nc)
                     .map(|c| {
                         std::array::from_fn(|s| {
-                            std::array::from_fn(|a| std_l[(c * N_SEX + s) * N_AGE + a])
+                            std::array::from_fn(|b| std_l[(c * N_SEX + s) * N_BANDS + b])
+                        })
+                    })
+                    .collect(),
+                factor: (0..nc)
+                    .map(|c| {
+                        std::array::from_fn(|s| {
+                            std::array::from_fn(|a| factor[(c * N_SEX + s) * N_AGE + a])
                         })
                     })
                     .collect(),
@@ -1166,11 +1361,12 @@ const TOY_RATES: [[f64; N_EDU - 1]; PROGRESSION_ROWS] = [
     [0.1, 0.05, 0.05],
 ];
 
-/// A populated toy demography with all three mechanisms on, every one of `n_countries`
-/// countries at the same mortality and progression rows, for tests of the wiring and the
-/// tick-cost bench (`benches/pop.rs`); never a calibration input.
+/// A populated toy demography with every mechanism on, every one of `n_countries` countries
+/// at the same exit, mortality and progression rows (exits at `1 / n` a year, rate factors 1),
+/// for tests of the wiring and the tick-cost bench (`benches/pop.rs`); never a calibration
+/// input.
 pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
-    let mut std_l = [[1.0; N_AGE]; N_SEX];
+    let mut std_l = [[1.0; N_BANDS]; N_SEX];
     for row in &mut std_l {
         for (a, v) in row.iter_mut().enumerate() {
             *v = libm::exp(-0.004 * a as f64 * a as f64 / 4.0).max(1e-6);
@@ -1187,8 +1383,12 @@ pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
         }
     }
     let demography = Demography {
+        ageing: Some(Ageing {
+            exit: vec![Ageing::uniform().exit[0]; n_countries],
+        }),
         mortality: Some(Brass {
             std_l: vec![std_l; n_countries],
+            factor: vec![[[1.0; N_AGE]; N_SEX]; n_countries],
             country: vec![
                 CountryMortality {
                     beta: 1.0,
@@ -1269,12 +1469,13 @@ mod tests {
                 alpha,
                 ..base.country[0]
             },
+            base.factor[0],
         );
         let mut g = CauseGroups::from_level([0.0; N_EDU]);
         g.communicable = alpha.map(|x| x * 0.5);
         g.non_communicable = alpha.map(|x| x * 0.25);
         g.injuries = alpha.map(|x| x * 0.25);
-        let split = Brass::one(base.std_l[0], g.mortality(base.country[0]));
+        let split = Brass::one(base.std_l[0], g.mortality(base.country[0]), base.factor[0]);
         for e in 0..N_EDU {
             assert!((split.country[0].alpha[e] - level.country[0].alpha[e]).abs() < 1e-15);
             for a in 0..N_AGE {
@@ -1286,7 +1487,8 @@ mod tests {
         }
         g.hazards = [0.2; N_EDU];
         assert!(
-            Brass::one(base.std_l[0], g.mortality(base.country[0])).monthly_q(0, 10, 0, 0)
+            Brass::one(base.std_l[0], g.mortality(base.country[0]), base.factor[0])
+                .monthly_q(0, 10, 0, 0)
                 > split.monthly_q(0, 10, 0, 0)
         );
     }
@@ -1417,36 +1619,40 @@ mod tests {
             drivers: d,
             ..prog(1.0)
         };
+        let first = PROGRESS_BANDS.start;
         let mut c = Cohorts::new(2);
         for q in 0..2 {
-            c.set(q, 3, 0, 0, 1000);
+            c.set(q, first, 0, 0, 1000);
         }
         c.progress(&p, &[0, 1]);
-        assert_eq!(c.get(0, 3, 0, 1), 450, "0.3 f, f = 1.5");
-        assert_eq!(c.get(1, 3, 0, 1), 0, "f = 0");
+        assert_eq!(c.get(0, first, 0, 1), 450, "0.3 f, f = 1.5");
+        assert_eq!(c.get(1, first, 0, 1), 0, "f = 0");
+        // a month's exits from 10-14, a fifth of each cell, enter 15-19 at each country's split
         let mut a = Cohorts::new(2);
         let mut b = Cohorts::new(2);
         for q in 0..2 {
             a.set(q, ENTRY_BAND, 0, 0, 1000);
             b.set(q, ENTRY_BAND, 0, 0, 1000);
         }
-        Demography {
-            education: Some(p.clone()),
-            ..Default::default()
-        }
-        .year_in(&mut a, &[1, 1]);
-        assert_eq!(a.get(0, 3, 0, 0), 200, "f = 0: every entrant at none");
-        Demography {
+        let ageing = Ageing {
+            exit: vec![[[12.0 / 5.0; OPEN]; N_SEX]; 2],
+        };
+        let d = Demography {
+            ageing: Some(ageing),
             education: Some(p),
             ..Default::default()
-        }
-        .year_in(&mut b, &[0, 0]);
-        assert!(b.get(0, 3, 0, 0) < 200);
+        };
+        d.month_with(&mut a, &[1, 1], None);
+        assert_eq!(a.get(0, first, 0, 0), 200, "f = 0: every entrant at none");
+        d.month_with(&mut b, &[0, 0], None);
+        assert!(b.get(0, first, 0, 0) < 200);
     }
 
-    /// A progression whose rows are all `row` at f = 1.
+    /// A progression whose rows are `rows` at f = 1, every group below the open one leaving
+    /// at 2.4 a year, a fifth of each cell a month.
     fn flat(rows: [[f64; N_EDU - 1]; PROGRESSION_ROWS]) -> Demography {
         Demography {
+            ageing: Some(Ageing::one([[12.0 / 5.0; OPEN]; N_SEX])),
             education: Some(Progression {
                 rate: vec![[rows; N_SEX]],
                 ..prog(1.0)
@@ -1455,8 +1661,8 @@ mod tests {
         }
     }
 
-    /// RFC 0488 Tests: with every rate 1, a person at none is at level 1 after one tick, not
-    /// higher, wherever ageing takes them.
+    /// RFC 0488 Tests: with every rate 1, a person at none is at level 1 after the education
+    /// tick, not higher, and stays there through the year's monthly ageing until the next.
     #[test]
     fn a_person_moves_one_level_a_year() {
         let d = flat([[0.0; N_EDU - 1], [1.0; 3], [1.0; 3], [1.0; 3], [1.0; 3]]);
@@ -1464,43 +1670,46 @@ mod tests {
         for a in PROGRESS_BANDS {
             c.set(0, a, 1, 0, 1000);
         }
-        d.year(&mut c);
-        for a in 0..N_AGE {
-            assert_eq!(c.get(0, a, 1, 0), 0, "band {a} at none");
-            assert_eq!(
-                c.get(0, a, 1, 2) + c.get(0, a, 1, 3),
-                0,
-                "band {a} above level 1"
-            );
+        for t in 0..12 {
+            d.step(&mut c, t);
+            for a in 0..N_AGE {
+                assert_eq!(c.get(0, a, 1, 0), 0, "tick {t}, group {a} at none");
+                assert_eq!(
+                    c.get(0, a, 1, 2) + c.get(0, a, 1, 3),
+                    0,
+                    "tick {t}, group {a} above level 1"
+                );
+            }
         }
         assert_eq!((0..N_AGE).map(|a| c.get(0, a, 1, 1)).sum::<u64>(), 4000);
-        assert_eq!(
-            c.get(0, 7, 1, 1),
-            200,
-            "a fifth of 30-34 ages on at level 1"
+        assert!(
+            c.get(0, PROGRESS_BANDS.end, 1, 1) > 0,
+            "30-34 ages on at level 1"
         );
     }
 
-    /// ADR 0730: progression runs before ageing, so the fifth of 30-34 that ages on carries
-    /// this year's progression, and the entrants to 15-19 are not progressed on entry.
+    /// ADR 0730: on the education tick progression runs before the month's ageing, so the
+    /// fifth of 30-34 that ages on that month carries this year's progression, and the entrants
+    /// to 15-19 are not progressed on entry.
     #[test]
     fn progression_runs_before_ageing() {
         let mut rows = [[0.0; N_EDU - 1]; PROGRESSION_ROWS];
         rows[1] = [1.0, 0.0, 0.0];
         rows[4] = [1.0, 0.0, 0.0];
         let d = flat(rows);
+        let (top, first) = (PROGRESS_BANDS.end - 1, PROGRESS_BANDS.start);
         let mut c = Cohorts::new(1);
         c.set(0, ENTRY_BAND, 0, 0, 1000);
-        c.set(0, 6, 0, 0, 1000);
-        d.year(&mut c);
-        assert_eq!(c.get(0, 7, 0, 1), 200);
-        assert_eq!(c.get(0, 7, 0, 0), 0);
-        assert_eq!(c.get(0, 6, 0, 1), 800);
-        assert_eq!(c.get(0, 3, 0, 0), 200, "entrants wait a year in 15-19");
-        assert_eq!(c.get(0, 3, 0, 1), 0);
+        c.set(0, top, 0, 0, 1000);
+        d.step(&mut c, 0);
+        assert_eq!(c.get(0, top + 1, 0, 1), 200);
+        assert_eq!(c.get(0, top + 1, 0, 0), 0);
+        assert_eq!(c.get(0, top, 0, 1), 800);
+        assert_eq!(c.get(0, first, 0, 0), 200, "entrants wait a year in 15-19");
+        assert_eq!(c.get(0, first, 0, 1), 0);
     }
 
-    /// ADR 0731: band 10-14's outflow at none enters 15-19 at levels 0..3 with shares
+    /// ADR 0731: group 10-14's exits at none enter 15-19 at levels 0..3 with shares
     /// `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, summing to the outflow.
     #[test]
     fn the_entry_split_divides_the_10_14_outflow() {
@@ -1512,9 +1721,10 @@ mod tests {
             c.set(0, ENTRY_BAND, s, 0, 1000);
         }
         c.set(0, ENTRY_BAND, 1, 2, 10);
-        d.year(&mut c);
+        // a month off the education tick: the split acts on every month's exits
+        d.step(&mut c, 1);
         for s in 0..N_SEX {
-            let entered: [u64; N_EDU] = core::array::from_fn(|e| c.get(0, 3, s, e));
+            let entered: [u64; N_EDU] = core::array::from_fn(|e| c.get(0, ENTRY_BAND + 1, s, e));
             let want = if s == 0 {
                 [40, 80, 72, 8]
             } else {
@@ -1537,28 +1747,35 @@ mod tests {
         assert_eq!(split.iter().sum::<u64>(), big, "#1495");
     }
 
-    /// RFC 0488 Tests: f = 0 freezes attainment; the year is then ageing alone.
+    /// RFC 0488 Tests: f = 0 freezes attainment; a year is then ageing alone, every entrant
+    /// to 15-19 at none.
     #[test]
     fn f_zero_freezes_attainment() {
+        let ageing = Ageing::uniform();
         let d = Demography {
+            ageing: Some(ageing.clone()),
             education: Some(prog(0.0)),
             ..Default::default()
         };
         let mut a = filled(13, 2);
         let mut b = a.clone();
-        d.year(&mut a);
-        b.age();
+        for t in 0..12 {
+            d.step(&mut a, t);
+            b.age(&ageing);
+        }
         assert_eq!(a, b);
     }
 
     /// The kernel's integer step follows the builder's real-valued step
     /// (`ceteris_pack::econ::progression::step`, on which ADRs 0730 and 0731 fit the rates):
-    /// progression from the top level down, then a fifth of each band ages, the 10-14 outflow
-    /// split on entry. On large cells every count is within rounding of it.
+    /// progression from the top level down on the education tick, then that month's exits, a
+    /// fifth of each group at 2.4 a year, the 10-14 exits split on entry. On large cells every
+    /// count is within rounding of it.
     #[test]
     fn the_integer_step_follows_the_real_valued_step() {
         let p = prog(1.0);
         let d = Demography {
+            ageing: Some(Ageing::one([[12.0 / 5.0; OPEN]; N_SEX])),
             education: Some(p.clone()),
             ..Default::default()
         };
@@ -1577,7 +1794,7 @@ mod tests {
                 }
             }
         }
-        d.year(&mut c);
+        d.step(&mut c, 0);
         let shares = p.shares(0);
         let entry = p.entry(0);
         for a in PROGRESS_BANDS {
@@ -1590,7 +1807,7 @@ mod tests {
                 }
             }
         }
-        for a in (0..N_AGE - 1).rev() {
+        for a in (0..OPEN).rev() {
             for s in 0..N_SEX {
                 for e in 0..N_EDU {
                     let out = x[cell(a, s, e)] / 5.0;
@@ -1622,16 +1839,20 @@ mod tests {
     fn education_off_equals_status_quo() {
         let mut a = filled(3, 2);
         let mut b = a.clone();
-        let off = Demography::default();
+        let ageing = Ageing::uniform();
+        let off = Demography {
+            ageing: Some(ageing.clone()),
+            ..Default::default()
+        };
         for t in 0..36 {
             assert_eq!(off.step(&mut a, t), Flows::default());
-            b.age_at(t);
+            b.age(&ageing);
         }
         assert_eq!(a, b);
     }
 
     #[test]
-    fn demography_progresses_education_on_ageing_ticks_only() {
+    fn demography_progresses_education_on_education_ticks_only() {
         let d = Demography {
             education: Some(prog(1.0)),
             ..Default::default()
@@ -1660,12 +1881,12 @@ mod tests {
 
     #[test]
     fn population_is_conserved_by_cohort_cell() {
-        // Ageing is a pure transfer: per province, sex and education the total over bands is
+        // Ageing is a pure transfer: per province, sex and education the total over groups is
         // unchanged, and no cell goes negative (u64 would panic in debug).
         let mut c = filled(7, 3);
         let before = c.clone();
-        for t in 0..120 {
-            c.age_at(t);
+        for _ in 0..120 {
+            c.age(&Ageing::uniform());
         }
         assert_eq!(c.total(), before.total());
         for p in 0..3 {
@@ -1698,10 +1919,13 @@ mod tests {
     }
 
     /// #1290: `N_{t+1} = N_t + births - deaths + inflow - outflow` per cohort cell, each flow
-    /// measured from the counts around its own kernel: ageing and education move persons one
-    /// step up their chain, deaths only remove, births only enter band 0 at education 0, and
-    /// migration only changes province. Kernels run in [`Demography::step_in`]'s order, then
-    /// the migration step, over three years of a two-country run with every mechanism on.
+    /// measured from the counts around its own kernel: education moves persons one level up on
+    /// the education tick; deaths only remove (the same as mortality alone, both on the
+    /// month-start stock); exits move persons one group up their chain, at most each cell's
+    /// count less its deaths; 10-14's exits at none enter 15-19 spread over the levels; births
+    /// only enter age 0 at education 0; and migration only changes province. Kernels run in
+    /// [`Demography::step_in`]'s order, then the migration step, over three years of a
+    /// two-country run with every mechanism on, 22 age groups.
     #[test]
     fn every_flow_is_conserved_by_cohort_cell() {
         use crate::migration::{ChoiceSet, Migration};
@@ -1711,13 +1935,15 @@ mod tests {
         let mut m = Migration::new(ChoiceSet::dense(&cost, P), 2, 0.95, 0.7, 0.05);
         let (wage, country) = ([1.0, 1.5, 3.0], [0, 0, 1]);
         let at = |p: usize, a: usize, s: usize, e: usize| p * CELLS + cell(a, s, e);
-        let (mut moved, mut gained_at_ageing) = (0, 0);
+        let (brass, ageing) = (d.mortality.as_ref().unwrap(), d.ageing.as_ref().unwrap());
+        let entry = [d.education.as_ref().unwrap().entry(0)];
+        let (mut moved, mut aged) = (0, 0);
         for t in 0..36 {
             let mut reference = c.clone();
             let flows = d.step(&mut reference, t);
 
             let n0 = c.counts().to_vec();
-            if Cohorts::is_ageing_tick(t) {
+            if Cohorts::is_education_tick(t) {
                 c.progress(d.education.as_ref().unwrap(), &[0; P]);
             }
             let n1 = c.counts().to_vec();
@@ -1727,65 +1953,55 @@ mod tests {
                         let levels: Vec<_> = (0..N_EDU).map(|e| at(p, a, s, e)).collect();
                         chain_moves(&n0, &n1, &levels);
                         if !PROGRESS_BANDS.contains(&a) {
-                            assert!(levels.iter().all(|&i| n1[i] == n0[i]), "band {a}");
+                            assert!(levels.iter().all(|&i| n1[i] == n0[i]), "group {a}");
                         }
                     }
                 }
             }
 
-            // ageing with the entry split is plain ageing, a step up each (sex, level) chain of
-            // bands, but for 10-14's movers at none, who enter 15-19 spread over the levels
-            let mut plain = c.clone();
-            plain.age_at(t);
-            if Cohorts::is_ageing_tick(t) {
-                c.age_entering(Some(&[d.education.as_ref().unwrap().entry(0); P]));
+            // deaths alone take what the month's deaths and exits take in deaths
+            let mut dead = c.clone();
+            let deaths = dead.die(brass);
+            let n2 = dead.counts().to_vec();
+            assert!(n2.iter().zip(&n1).all(|(after, before)| after <= before));
+            for (p, &died) in deaths.iter().enumerate() {
+                let range = p * CELLS..(p + 1) * CELLS;
+                assert_eq!(
+                    n1[range.clone()].iter().sum::<u64>() - n2[range].iter().sum::<u64>(),
+                    died
+                );
             }
-            let n2 = c.counts().to_vec();
-            let flat = plain.counts();
+            // the exits are a step up each (sex, level) chain of groups from what deaths left
+            let mut plain = c.clone();
+            let plain_deaths = plain.die_and_age(Some(brass), Some(ageing), None, &[0; P], None);
+            assert_eq!(plain_deaths, deaths);
+            c.die_and_age(Some(brass), Some(ageing), Some(&entry), &[0; P], None);
+            let (flat, n3) = (plain.counts().to_vec(), c.counts().to_vec());
             for p in 0..P {
                 for s in 0..N_SEX {
                     for e in 0..N_EDU {
-                        let bands: Vec<_> = (0..N_AGE).map(|a| at(p, a, s, e)).collect();
-                        chain_moves(&n1, flat, &bands);
+                        let groups: Vec<_> = (0..N_AGE).map(|a| at(p, a, s, e)).collect();
+                        chain_moves(&n2, &flat, &groups);
                     }
-                    let entry: Vec<_> = (0..N_EDU).map(|e| at(p, 3, s, e)).collect();
-                    let lifted: i128 = entry[1..]
+                    // but for 10-14's movers at none, who enter 15-19 spread over the levels
+                    let entered: Vec<_> = (0..N_EDU).map(|e| at(p, ENTRY_BAND + 1, s, e)).collect();
+                    let lifted: i128 = entered[1..]
                         .iter()
-                        .map(|&i| i128::from(n2[i]) - i128::from(flat[i]))
+                        .map(|&i| i128::from(n3[i]) - i128::from(flat[i]))
                         .sum();
-                    assert!(entry[1..].iter().all(|&i| n2[i] >= flat[i]));
+                    assert!(entered[1..].iter().all(|&i| n3[i] >= flat[i]));
                     assert_eq!(
-                        i128::from(flat[entry[0]]) - i128::from(n2[entry[0]]),
+                        i128::from(flat[entered[0]]) - i128::from(n3[entered[0]]),
                         lifted
-                    );
-                    // the movers out of 10-14 at none are what the older bands at none gained
-                    let movers: i128 = (ENTRY_BAND + 1..N_AGE)
-                        .map(|a| at(p, a, s, 0))
-                        .map(|i| i128::from(flat[i]) - i128::from(n1[i]))
-                        .sum();
-                    assert!(
-                        lifted <= movers,
-                        "province {p} sex {s}: {lifted} of {movers}"
                     );
                 }
             }
-            for (i, (&got, &want)) in n2.iter().zip(flat).enumerate() {
-                if i % CELLS / (N_SEX * N_EDU) != 3 {
+            for (i, (&got, &want)) in n3.iter().zip(&flat).enumerate() {
+                if i % CELLS / GROUP != ENTRY_BAND + 1 {
                     assert_eq!(got, want, "cell {i}");
                 }
             }
-            gained_at_ageing += usize::from(n2 != n1);
-
-            let deaths = c.die(d.mortality.as_ref().unwrap());
-            let n3 = c.counts().to_vec();
-            assert!(n3.iter().zip(&n2).all(|(after, before)| after <= before));
-            for (p, &dead) in deaths.iter().enumerate() {
-                let range = p * CELLS..(p + 1) * CELLS;
-                assert_eq!(
-                    n2[range.clone()].iter().sum::<u64>() - n3[range].iter().sum::<u64>(),
-                    dead
-                );
-            }
+            aged += usize::from(flat != n2);
 
             let births = c.bear(d.fertility.as_ref().unwrap());
             let n4 = c.counts().to_vec();
@@ -1816,40 +2032,75 @@ mod tests {
             }
             moved += usize::from(n5 != n4);
         }
-        assert_eq!(gained_at_ageing, 3, "ageing on ticks 0, 12 and 24 only");
+        assert_eq!(aged, 36, "ageing every month");
         assert!(moved > 30, "migration moved persons on {moved} of 36 ticks");
     }
 
+    /// ADR 0918, the invariant `Ageing monthly`: each month a cell's exits are at most its count
+    /// less its deaths, even where the exit rate asks for more, nobody moves more than one
+    /// group (persons in one group reach only the next), and every age carry stays within one
+    /// half.
     #[test]
-    fn ageing_shifts_bands_once_per_year() {
+    fn ageing_moves_at_most_one_group_a_month() {
+        let mut c = Cohorts::new(1);
+        for e in 0..N_EDU {
+            c.set(0, 6, 1, e, 1000);
+        }
+        let ageing = Ageing::uniform();
+        c.age(&ageing);
+        for a in 0..N_AGE {
+            for e in 0..N_EDU {
+                let n = c.get(0, a, 1, e);
+                match a {
+                    6 => assert_eq!(n, 1000 - 17, "a sixtieth of 1000 is 16.7"),
+                    7 => assert_eq!(n, 17),
+                    _ => assert_eq!(n, 0, "group {a}"),
+                }
+            }
+        }
+        // a rate asking for more than the cell holds: deaths first, exits the rest
+        let brass = Brass::one(std_l(), row(0.5), [[1.0; N_AGE]; N_SEX]);
+        let greedy = Ageing::one([[1e6; OPEN]; N_SEX]);
         let mut c = Cohorts::new(1);
         for a in 0..N_AGE {
-            c.set(0, a, 0, 2, 1000);
+            c.set(0, a, 0, 2, 50);
         }
         let start = c.clone();
-        for t in 1..12 {
-            c.age_at(t);
+        let deaths = c.clone().die(&brass)[0];
+        assert!(deaths > 0);
+        let mut alone = c.clone();
+        alone.die(&brass);
+        c.die_and_age(Some(&brass), Some(&greedy), None, &[0], None);
+        for a in 0..N_AGE {
+            let left = alone.get(0, a, 0, 2);
+            let inflow = if a == 0 { 0 } else { alone.get(0, a - 1, 0, 2) };
+            let stays = if a == OPEN { left } else { 0 };
+            assert_eq!(c.get(0, a, 0, 2), stays + inflow, "group {a}");
+            assert!(left <= start.get(0, a, 0, 2));
         }
-        assert_eq!(c, start, "no step off the yearly tick");
-        c.age_at(12);
-        // One fifth leaves each band exactly once: no one crosses two bands.
-        assert_eq!(c.get(0, 0, 0, 2), 800);
-        for a in 1..N_AGE - 1 {
-            assert_eq!(c.get(0, a, 0, 2), 1000, "band {a}: out 200, in 200");
-        }
-        assert_eq!(c.get(0, N_AGE - 1, 0, 2), 1200);
+        assert!(c.age_carry.iter().all(|k| (-0.5..=0.5).contains(k)));
+        assert_eq!(c.total(), start.total() - deaths);
     }
 
+    /// ADR 0918: the age carry takes the rounding bias out of small cells: 3 persons expecting
+    /// 0.05 exits a month leave at their expectation, the cumulative exits within one half of
+    /// it every month, where rounding each month moved nobody.
     #[test]
-    fn residue_removes_the_floor_bias() {
-        // 3 persons in band 0: floor(3/5) = 0 forever without the carry; with it, 3 per 5 years.
+    fn the_age_carry_removes_the_rounding_bias() {
+        let ageing = Ageing::one([[0.2; OPEN]; N_SEX]);
         let mut c = Cohorts::new(1);
-        c.set(0, 0, 0, 0, 3);
-        for _ in 0..5 {
-            c.age();
+        c.set(0, 2, 0, 0, 3);
+        let mut expected = 0.0;
+        for month in 0..60 {
+            expected += c.get(0, 2, 0, 0) as f64 * 0.2 / 12.0;
+            c.age(&ageing);
+            let left = (3 - c.get(0, 2, 0, 0)) as f64;
+            assert!(
+                (left - expected).abs() <= 0.5 + 1e-12,
+                "month {month}: {left} exits against {expected}"
+            );
         }
-        assert_eq!(c.get(0, 1, 0, 0), 3 - c.get(0, 0, 0, 0) - c.get(0, 2, 0, 0));
-        assert!(c.get(0, 1, 0, 0) + c.get(0, 2, 0, 0) >= 2);
+        assert!(c.get(0, 2, 0, 0) < 3, "some aged on");
     }
 
     proptest! {
@@ -1858,9 +2109,10 @@ mod tests {
             let mut a = filled(seed, 2);
             let mut b = a.clone();
             let total = a.total();
-            for t in 0..years * 12 {
-                a.age_at(t);
-                b.age_at(t);
+            let ageing = Ageing::uniform();
+            for _ in 0..years * 12 {
+                a.age(&ageing);
+                b.age(&ageing);
             }
             prop_assert_eq!(a.total(), total);
             prop_assert_eq!(a, b);
@@ -1868,8 +2120,8 @@ mod tests {
     }
 
     /// Gompertz-like survivorship, enough to exercise the transform.
-    fn std_l() -> [[f64; N_AGE]; N_SEX] {
-        let mut l = [[1.0; N_AGE]; N_SEX];
+    fn std_l() -> [[f64; N_BANDS]; N_SEX] {
+        let mut l = [[1.0; N_BANDS]; N_SEX];
         for (s, row) in l.iter_mut().enumerate() {
             for (a, v) in row.iter_mut().enumerate() {
                 let x = 5.0 * a as f64;
@@ -1892,16 +2144,25 @@ mod tests {
     }
 
     fn brass(alpha: f64) -> Brass {
-        Brass::one(std_l(), row(alpha))
+        Brass::one(std_l(), row(alpha), [[1.0; N_AGE]; N_SEX])
     }
 
+    /// Ages 0 and 1 to 4 both take band 0-4's Brass risk; each group's annual rate is the
+    /// hazard of its risk times its rate factor (ADR 0917).
     #[test]
     fn brass_identity_reproduces_the_standard() {
         let b = brass(0.0);
-        for a in 0..N_AGE - 1 {
-            let want = 1.0 - libm::pow(b.std_l[0][0][a + 1] / b.std_l[0][0][a], 1.0 / 60.0);
-            assert!((b.monthly_q(0, a, 0, 0) - want).abs() < 1e-12, "band {a}");
+        for a in 0..OPEN {
+            let k = band_of(a);
+            let want = 1.0 - libm::pow(b.std_l[0][0][k + 1] / b.std_l[0][0][k], 1.0 / 60.0);
+            assert!((b.monthly_q(0, a, 0, 0) - want).abs() < 1e-12, "group {a}");
         }
+        assert_eq!(b.monthly_q(0, 0, 1, 0), b.monthly_q(0, 1, 1, 0));
+        let mut f = b.clone();
+        f.factor[0][1][9] = 1.5;
+        let h = -12.0 * libm::log1p(-b.monthly_q(0, 9, 1, 2));
+        assert_eq!(f.annual_rate(0, 9, 1, 2), h * 1.5);
+        assert_eq!(b.annual_rate(0, 9, 1, 2), h);
         assert!(brass(0.5).monthly_q(0, 10, 0, 0) > b.monthly_q(0, 10, 0, 0));
         assert!(brass(-0.5).monthly_q(0, 10, 0, 0) < b.monthly_q(0, 10, 0, 0));
     }
@@ -1917,6 +2178,7 @@ mod tests {
                 alpha: [0.6, 0.2, 0.0, -0.3],
                 ..row(0.0)
             },
+            [[1.0; N_AGE]; N_SEX],
         );
         let national = brass(0.4);
         for a in CHILD_BANDS {
@@ -1946,11 +2208,12 @@ mod tests {
         let b = Brass {
             std_l: vec![std_l(); 2],
             country: vec![row(-0.5), row(0.8)],
+            factor: vec![[[1.0; N_AGE]; N_SEX]; 2],
         };
         let mut c = filled(3, 2);
         c.n.copy_within(..CELLS, CELLS);
-        let low = c.clone().die(&Brass::one(std_l(), row(-0.5)));
-        let high = c.clone().die(&Brass::one(std_l(), row(0.8)));
+        let low = c.clone().die(&brass(-0.5));
+        let high = c.clone().die(&brass(0.8));
         let mut mixed = c.clone();
         let d = mixed.die_with(&b, &[0, 1], None);
         assert_eq!(d, [low[0], high[1]]);
@@ -1973,6 +2236,12 @@ mod tests {
         }
         for (k, t) in b.std_l.iter_mut().enumerate() {
             t[1][7] *= 1.0 - 0.01 * k as f64;
+        }
+        for (k, f) in b.factor.iter_mut().enumerate() {
+            f[0][1] = 1.1 + 0.1 * k as f64;
+        }
+        for (k, x) in d.ageing.as_mut().unwrap().exit.iter_mut().enumerate() {
+            x[1][0] = 0.9 + 0.01 * k as f64;
         }
         d.education.as_mut().unwrap().rate[2] = [[[0.05; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
         let mut e = Encoder::default();
@@ -2015,25 +2284,28 @@ mod tests {
             drivers: Drivers::default(),
             ..prog(1.0)
         };
+        let first = PROGRESS_BANDS.start;
         let mut c = Cohorts::new(2);
         for q in 0..2 {
-            c.set(q, 3, 0, 0, 1000);
+            c.set(q, first, 0, 0, 1000);
         }
         c.progress(&p, &[0, 1]);
-        assert_eq!(c.get(0, 3, 0, 1), 300, "country 0's rate 0.3");
-        assert_eq!(c.get(1, 3, 0, 1), 0, "country 1's rate 0");
+        assert_eq!(c.get(0, first, 0, 1), 300, "country 0's rate 0.3");
+        assert_eq!(c.get(1, first, 0, 1), 0, "country 1's rate 0");
         assert_eq!(p.entry(1), [[1.0, 0.0, 0.0, 0.0]; N_SEX]);
         assert_ne!(p.entry(0), p.entry(1));
     }
 
-    /// The open band dies at 1 / e100 a year whatever alpha (ADR 0723): over a year its monthly
-    /// risk compounds to 1 - exp(-1 / e100).
+    /// The open group dies at 1 / e100 a year whatever alpha (ADRs 0723, 0917): its annual
+    /// rate is its factor, 1, over e100, and its Brass monthly risk compounds over a year to
+    /// 1 - exp(-1 / e100).
     #[test]
     fn the_open_band_dies_at_one_over_e100() {
-        let open = N_AGE - 1;
+        let open = OPEN;
         for alpha in [-0.5, 0.0, 0.5] {
             let b = brass(alpha);
             for s in 0..N_SEX {
+                assert_eq!(b.annual_rate(0, open, s, 2), 1.0 / b.country[0].e100[s]);
                 let year = 1.0 - libm::pow(1.0 - b.monthly_q(0, open, s, 0), 12.0);
                 let want = 1.0 - libm::exp(-1.0 / b.country[0].e100[s]);
                 assert!(
@@ -2065,10 +2337,14 @@ mod tests {
     fn mortality_off_equals_status_quo() {
         let mut off = filled(11, 3);
         let mut ageing_only = off.clone();
-        let d = Demography::default();
+        let ageing = Ageing::uniform();
+        let d = Demography {
+            ageing: Some(ageing.clone()),
+            ..Default::default()
+        };
         for t in 0..120 {
             assert_eq!(d.step(&mut off, t), Flows::default());
-            ageing_only.age_at(t);
+            ageing_only.age(&ageing);
         }
         assert_eq!(off, ageing_only);
     }
@@ -2079,6 +2355,7 @@ mod tests {
         let mut fert = Fertility::uniform(4, 2.1, 28.0);
         fert.mu_rate[1] = [0.05; N_EDU];
         let d = Demography {
+            ageing: Some(Ageing::uniform()),
             mortality: Some(brass(0.0)),
             fertility: Some(fert),
             education: None,
@@ -2100,8 +2377,11 @@ mod tests {
         let b = brass(0.0);
         let (a, s, e) = (1, 0, 2);
         let rate = 0.3 / 1000.0;
-        let q = b.monthly_q(0, a, s, e);
-        assert!(q < rate, "the standard's risk {q} is below the target");
+        let q = b.annual_rate(0, a, s, e) / 12.0;
+        assert!(
+            q < rate,
+            "the standard's monthly share {q} is below the target"
+        );
         let mut extra = vec![0.0; N_AGE];
         extra[a] = rate - q;
         let mut c = Cohorts::new(1);
@@ -2125,7 +2405,7 @@ mod tests {
     /// first province had none.
     #[test]
     fn a_small_province_has_its_expected_births_of_each_sex() {
-        let (band, mu) = (5, 28.0);
+        let (band, mu) = (6, 28.0);
         let per_tfr = Fertility::asfr(1.0, mu, 0.0)[band - FERT_BANDS.start] / 12.0;
         for monthly in [0.4, 1.0] {
             let mut c = Cohorts::new(1);
@@ -2164,7 +2444,7 @@ mod tests {
     fn a_refilled_cell_keeps_the_half_person_bound() {
         let b = brass(0.0);
         let (a, s, e) = (1, 1, 0);
-        let q = b.monthly_q(0, a, s, e);
+        let q = b.annual_rate(0, a, s, e) / 12.0;
         let at = |risk: f64| {
             let mut x = vec![0.0; N_AGE];
             x[a] = risk - q;
@@ -2213,6 +2493,7 @@ mod tests {
         for t in 0..5 {
             d.step(&mut c, t);
         }
+        assert!(c.age_carry.iter().any(|&k| k != 0.0));
         assert!(c.death_carry.iter().any(|&k| k != 0.0));
         assert!(c.birth_carry.iter().any(|&k| k != 0.0));
         let encode = |c: &Cohorts| {
@@ -2227,6 +2508,7 @@ mod tests {
         assert_eq!(back, d);
         assert_eq!(cohorts, c);
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&cohorts.age_carry), bits(&c.age_carry));
         assert_eq!(bits(&cohorts.death_carry), bits(&c.death_carry));
         assert_eq!(bits(&cohorts.birth_carry), bits(&c.birth_carry));
 
@@ -2237,6 +2519,12 @@ mod tests {
         let mut short = c.clone();
         short.death_carry.pop();
         refused(short, "death carries");
+        let mut short = c.clone();
+        short.age_carry.pop();
+        refused(short, "age carries");
+        let mut wide = c.clone();
+        wide.age_carry[7] = -0.625;
+        refused(wide, "age carry -0.625");
         let mut long = c.clone();
         long.birth_carry.push(0.0);
         refused(long, "birth carries");
@@ -2258,6 +2546,9 @@ mod tests {
         assert_ne!(c, other, "compared by bit pattern");
         let mut other = c.clone();
         other.birth_carry[3] = 0.25;
+        assert_ne!(c, other);
+        let mut other = c.clone();
+        other.age_carry[11] = 0.125;
         assert_ne!(c, other);
     }
 
@@ -2293,6 +2584,7 @@ mod tests {
             let mut a = filled(seed, 2);
             let mut b = a.clone();
             let d = Demography {
+                ageing: Some(Ageing::uniform()),
                 mortality: Some(brass(0.2)),
                 fertility: Some(Fertility::uniform(2, 3.0, 29.0)),
                 education: None,
@@ -2306,5 +2598,234 @@ mod tests {
             prop_assert_eq!(a.total(), pop);
             prop_assert_eq!(a, b);
         }
+    }
+
+    /// A stationary life table by hand on the pack's edges with its rows of ages 0 and 1, as
+    /// the float copy's (`the_life_table_year_keeps_a_stationary_population`, #1695): Gompertz
+    /// survival at `scale` below a child mortality of `q0` in the first year and `q14` from 1
+    /// to 5; person-years by the trapezoid in each band, age 0's with deaths at 0.3 years, the
+    /// open group `l_100 e100`; m = d / L, the open group's `1 / e100`. Returns l at the
+    /// edges, and by kernel group the person-years L, the death rate m and the exit rate
+    /// `l_{x+n} / L_x`.
+    fn stationary(
+        scale: f64,
+        q0: f64,
+        q14: f64,
+        e100: f64,
+    ) -> ([f64; N_BANDS], [f64; N_AGE], [f64; N_AGE], [f64; OPEN]) {
+        let g =
+            |x: f64| libm::exp(-0.0005 * x - scale * 0.00005 * (libm::exp(0.09 * x) - 1.0) / 0.09);
+        let (l1, l5) = (1.0 - q0, (1.0 - q0) * (1.0 - q14));
+        let l: [f64; N_BANDS] = core::array::from_fn(|b| {
+            if b == 0 {
+                1.0
+            } else {
+                l5 * g(5.0 * b as f64) / g(5.0)
+            }
+        });
+        let mut big = [0.0; N_AGE];
+        let mut m = [0.0; N_AGE];
+        let mut exit = [0.0; OPEN];
+        big[0] = 0.3 + 0.7 * l1;
+        big[1] = 2.0 * (l1 + l5);
+        m[0] = (1.0 - l1) / big[0];
+        m[1] = (l1 - l5) / big[1];
+        exit[0] = l1 / big[0];
+        exit[1] = l5 / big[1];
+        for a in 2..OPEN {
+            let b = band_of(a);
+            big[a] = 2.5 * (l[b] + l[b + 1]);
+            m[a] = (l[b] - l[b + 1]) / big[a];
+            exit[a] = l[b + 1] / big[a];
+        }
+        big[OPEN] = l[N_BANDS - 1] * e100;
+        m[OPEN] = 1.0 / e100;
+        (l, big, m, exit)
+    }
+
+    /// The kernel's 2000 year on the stationary tables of both sexes, births of `radix` a year
+    /// (fertility set so the stationary women bear them): the CDR per 1000 of the year's mean
+    /// persons (the trapezoid of the thirteen month-boundary stocks) over the table's
+    /// `1000 / e0`, less 1. Each cell starts at `radix` times its sex's share of births times
+    /// its group's person-years; it dies at its Brass hazard (the table as the standard, level
+    /// 0) times the factor `m / h`, and leaves at `exit(sex, group)` a year.
+    fn stationary_gap(radix: f64, exit: &dyn Fn(usize, usize) -> f64) -> f64 {
+        let sexes = [
+            stationary(1.6, 0.14, 0.09, 1.6),
+            stationary(1.2, 0.12, 0.085, 1.9),
+        ];
+        let ratio: f64 = SEX_RATIO.iter().sum();
+        let share = SEX_RATIO.map(|r| r / ratio);
+        let mortality = CountryMortality {
+            beta: 1.0,
+            national: 0.0,
+            alpha: [0.0; N_EDU],
+            e100: [1.6, 1.9],
+        };
+        let mut b = Brass::one([sexes[0].0, sexes[1].0], mortality, [[1.0; N_AGE]; N_SEX]);
+        for (s, sex) in sexes.iter().enumerate() {
+            for a in 0..OPEN {
+                let h = -12.0 * libm::log1p(-b.monthly_q(0, a, s, 0));
+                b.factor[0][s][a] = sex.2[a] / h;
+            }
+        }
+        let ageing = Ageing::one(core::array::from_fn(|s| {
+            core::array::from_fn(|a| exit(s, a))
+        }));
+        let mut c = Cohorts::new(1);
+        for (s, sex) in sexes.iter().enumerate() {
+            for (a, &years) in sex.1.iter().enumerate() {
+                c.set(0, a, s, 0, libm::round(radix * share[s] * years) as u64);
+            }
+        }
+        let women: f64 = FERT_BANDS
+            .zip(Fertility::band_weights(28.0))
+            .map(|(a, w)| w / 5.0 * c.get(0, a, 1, 0) as f64)
+            .sum();
+        let d = Demography {
+            ageing: Some(ageing),
+            mortality: Some(b),
+            fertility: Some(Fertility::uniform(1, radix / women, 28.0)),
+            education: None,
+        };
+        let (mut died, mut years) = (0u64, c.total() as f64 / 2.0);
+        for month in 1..=12 {
+            died += d.step(&mut c, month).total_deaths();
+            years += c.total() as f64 * if month == 12 { 0.5 } else { 1.0 };
+        }
+        let cdr = 1000.0 * died as f64 / (years / 12.0);
+        let e0 = (0..N_SEX)
+            .map(|s| share[s] * sexes[s].1.iter().sum::<f64>())
+            .sum::<f64>();
+        cdr / (1000.0 / e0) - 1.0
+    }
+
+    /// RFC 0556 (ADRs 0917 to 0919): on a stationary life table the kernel's year, deaths at
+    /// the table's m and exits at its `l_{x+n} / L_x` a twelfth a month on the month-start
+    /// stock, with age 0 apart, reproduces the table's CDR `1 / e0`. With births of 10^9 a
+    /// year the carries hold each of the 44 cells' cumulative deaths and exits, and each sex's
+    /// births, within half a person of their expectation, so the year's deaths are within
+    /// about 70 of 10^9 and the mean persons within a few persons of 6 10^10: the gap is held
+    /// to 1e-6. With exits at a fixed fifth of a band a year (a quarter from ages 1 to 4, all
+    /// of age 0) it is off by several per 1000.
+    #[test]
+    fn the_kernel_keeps_a_stationary_life_table() {
+        let tables = [
+            stationary(1.6, 0.14, 0.09, 1.6).3,
+            stationary(1.2, 0.12, 0.085, 1.9).3,
+        ];
+        let exact = stationary_gap(1e9, &|s, a| tables[s][a]);
+        let fixed = stationary_gap(1e9, &|_, a| 1.0 / (age_of(a + 1) - age_of(a)) as f64);
+        eprintln!("stationary CDR: off by {exact:.2e}; {fixed:.2e} at a fixed share");
+        assert!(exact.abs() <= 1e-6, "off by {exact}");
+        assert!(fixed.abs() > 1e-3, "fixed-share ageing off by only {fixed}");
+    }
+
+    /// ADR 0918: a month's cohort of 10^6 newborns, dying at `m_0` and leaving at `l_1 / L_0`
+    /// a year (`l_1` 0.9, `L_0` 0.93), has reached ages 1 to 4 within its first year as the
+    /// monthly flows give it: a share `x / (m + x) (1 - (1 - (m + x) / 12)^12)` of them, about
+    /// 0.61 (`x / (m + x)` is `l_1`, since `m + x = 1 / L_0`), within 12 persons (a half for
+    /// each month's rounding). Ages 1 to 4 neither die nor leave here, so they count who
+    /// arrived. Under ADR 0722's yearly fifth a fifth of the survivors had, on month 12.
+    #[test]
+    fn a_newborn_reaches_ages_1_to_4_within_its_first_year() {
+        let (l1, big_l0) = (0.9, 0.93);
+        let (m, x) = ((1.0 - l1) / big_l0, l1 / big_l0);
+        let mut b = brass(0.0);
+        let h = -12.0 * libm::log1p(-b.monthly_q(0, 0, 0, 0));
+        b.factor[0] = [[0.0; N_AGE]; N_SEX];
+        b.factor[0][0][0] = m / h;
+        let mut exit = [[0.0; OPEN]; N_SEX];
+        exit[0][0] = x;
+        let d = Demography {
+            ageing: Some(Ageing::one(exit)),
+            mortality: Some(b),
+            ..Default::default()
+        };
+        let mut c = Cohorts::new(1);
+        c.set(0, 0, 0, 0, 1_000_000);
+        for t in 1..=12 {
+            d.step(&mut c, t);
+        }
+        let want = 1e6 * x / (m + x) * (1.0 - libm::pow(1.0 - (m + x) / 12.0, 12.0));
+        let got = c.get(0, 1, 0, 0) as f64;
+        assert!((got - want).abs() <= 12.0, "{got} against {want}");
+        assert!((0.6..0.7).contains(&(got / 1e6)), "{got}");
+    }
+
+    /// ADR 0919: the start of a run splits band 0. Per country and sex the age-0 target is its
+    /// births times `L_0` times the sex's share of 105 to 100, rounded and capped at the
+    /// country's band-0 persons of the sex, apportioned over its provinces by their band-0
+    /// persons (largest remainder, ties to the lowest index) and taken from each province's
+    /// band-0 cells; ages 1 to 4 keep the rest, and every other band moves up one group.
+    #[test]
+    fn the_start_split_gives_age_0_births_times_l0_capped() {
+        // provinces 0 and 2 in country 0, province 1 in country 1
+        let mut bands = vec![0u64; 3 * PACK_CELLS];
+        let at =
+            |p: usize, b: usize, s: usize, e: usize| p * PACK_CELLS + (b * N_SEX + s) * N_EDU + e;
+        for (p, n) in [(0, 300), (1, 50), (2, 101)] {
+            for s in 0..N_SEX {
+                bands[at(p, 0, s, 0)] = n + s as u64;
+                bands[at(p, 7, s, 2)] = 10 * (p + 1) as u64 + s as u64;
+            }
+        }
+        let start = [
+            InfantStart {
+                births: 410.0,
+                big_l0: [0.95, 0.96],
+            },
+            InfantStart {
+                births: 1000.0,
+                big_l0: [0.9, 0.9],
+            },
+        ];
+        let c = Cohorts::from_bands(&bands, &[0, 1, 0], &start);
+        // country 0, men: 410 x 0.95 x 105 / 205 = 199.5 -> 200 (half away from zero) of 401,
+        // 300 : 101 -> 149.63, 50.37 -> 150 and 50; women: 410 x 0.96 x 100 / 205 = 192 of 403,
+        // 301 : 102 -> 143.41, 48.59 -> 143 and 49
+        assert_eq!((c.get(0, 0, 0, 0), c.get(2, 0, 0, 0)), (150, 50));
+        assert_eq!((c.get(0, 0, 1, 0), c.get(2, 0, 1, 0)), (143, 49));
+        assert_eq!((c.get(0, 1, 0, 0), c.get(2, 1, 0, 0)), (150, 51));
+        // country 1: 461 and 439 asked of 50 and 51 persons: all of band 0 is age 0
+        assert_eq!((c.get(1, 0, 0, 0), c.get(1, 0, 1, 0)), (50, 51));
+        assert_eq!((c.get(1, 1, 0, 0), c.get(1, 1, 1, 0)), (0, 0));
+        for p in 0..3 {
+            for s in 0..N_SEX {
+                assert_eq!(
+                    c.get(p, 8, s, 2),
+                    bands[at(p, 7, s, 2)],
+                    "band 7 is group 8"
+                );
+                assert_eq!(c.get(p, 7, s, 2), 0);
+            }
+        }
+        assert_eq!(c.total(), bands.iter().sum::<u64>());
+        assert_eq!(
+            c,
+            Cohorts::from_counts(c.counts().to_vec()),
+            "every carry zero"
+        );
+    }
+
+    /// ADR 0917, RFC 0556 review: a group whose survival is equal at both edges has zero
+    /// hazard, so at factor 1 it dies at nothing; its exit rate `1 / n` moves a fifth of a
+    /// band a year.
+    #[test]
+    fn a_group_without_deaths_dies_at_nothing() {
+        let mut l = std_l();
+        l[0][4] = l[0][3];
+        let b = Brass::one(l, row(0.0), [[1.0; N_AGE]; N_SEX]);
+        assert_eq!(b.annual_rate(0, 4, 0, 0), 0.0);
+        let mut c = Cohorts::new(1);
+        c.set(0, 4, 0, 0, 6000);
+        let d = Demography {
+            ageing: Some(Ageing::uniform()),
+            mortality: Some(b),
+            ..Default::default()
+        };
+        let flows = d.step(&mut c, 1);
+        assert_eq!(flows.total_deaths(), 0);
+        assert_eq!((c.get(0, 4, 0, 0), c.get(0, 5, 0, 0)), (5900, 100));
     }
 }

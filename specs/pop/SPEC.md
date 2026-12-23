@@ -68,7 +68,15 @@ pack without `econ_cohorts` refuses it by name, and one with it needs every tabl
 `econ_headship`, which is read where the pack has it (the CI pack has not, #1604). A run's
 provinces are the economy's (pack provinces with value added, `specs/econ/SPEC.md`): each
 takes its pack province's `econ_cohorts` counts, and the persons of pack provinces outside the
-economy are not carried, as their econ pops are not. Age residues start at zero. Mortality,
+economy are not carried, as their econ pops are not; band 0 is split between ages 0 and 1 to 4
+as Equations, ageing, says (`Cohorts::from_bands`), and every carry starts at zero. A pack whose
+`econ_mortality` has none of the life-table columns (built before RFC 0556; the committed CI
+pack until it is cut again) refuses the switch by name, `econ_mortality life-table columns
+(RFC 0556)`, and one with some of them and not others fails the read naming the first missing;
+there is no fallback to the yearly fifth or to the Brass band risk. The columns are, by sex
+(`male`, `female`), `m_over_h_{sex}_{a}` for groups a = 0..21, `exit_{sex}_{a}` for a = 0..20,
+`m0_{sex}`, `l1_{sex}`, `big_l0_{sex}`, `m1_{sex}`, `big_l1_{sex}`, then `births`; the run reads
+the factors, exits, `big_l0` and `births`. Ageing, mortality,
 fertility and education progression are on, each province at its country's rows (#1653):
 mortality at its country's `econ_mortality_standard` survivorship (its own WPP 2000 table to
 15, its reference table above; ADRs 0895 to 0897) and `econ_mortality` slope, national level
@@ -130,11 +138,16 @@ one person, the entering carry less the leaving one) (ADR 0914); every death
 removes one from `N_c` and adds nothing elsewhere, so conservation is `births - deaths + net
 migration`.
 
-The standard is read at the 21 edges `x = 0, 5, ..., 100`; bands 0 to 19 use the survival ratio
-`l_{a+1} / l_a` spread over 60 months. The open band 20 dies at the life-table rate
-`m = 1 / e_100` (Preston, Heuveline and Guillot 2001, ch. 3), monthly risk
-`1 - exp(-1 / (12 e_100))`, with `e_100` the country's WPP 2000 life expectancy at 100 by sex, the
-same at every education, and not responding to alpha: a marked shortcut (ADR 0723).
+The standard is read at the 21 edges `x = 0, 5, ..., 100`; the Brass monthly risk `q_c` of a
+group below the open one is its pack band's survival ratio `l_{b+1} / l_b` spread over 60 months
+(ages 0 and 1 to 4 both band 0-4's), `h_c = -12 ln(1 - q_c)`. The open group 21 dies at the
+life-table rate `m = 1 / e_100` (Preston, Heuveline and Guillot 2001, ch. 3), its factor 1, with
+`e_100` the country's WPP 2000 life expectancy at 100 by sex, the same at every education, and
+not responding to alpha: a marked shortcut (ADR 0723). The factors and exit rates are the
+builder's from the national table (`ceteris_pack::econ::mortality::life`); the CI subset's rest
+of world takes its members' death and exit rates weighted by their persons in each group (age 0
+and ages 1 to 4 split as a run starts), its factor that rate over its own band hazard, its
+rows of ages 0 and 1 weighted by its members' births and its births their sum.
 
 **Fertility with tempo (A2, ADR 0032).** Quantum:
 
@@ -144,7 +157,7 @@ same at every education, and not responding to alpha: a marked shortcut (ADR 072
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
 sex s are `max(0, round(B_p * r_s + k_{p,s}))`, `B_p = sum_a ASFR_a(mu) N_{p,a,female,e}` and `r_s` the
 sex's share of the biological ratio 1.05 male per female (data constant, not free), the birth
-carry `k_{p,s}` keeping the difference, clamped to [-0.5, 0.5] (ADR 0915); newborns enter band 0, education none. The test fixes
+carry `k_{p,s}` keeping the difference, clamped to [-0.5, 0.5] (ADR 0915); newborns enter age 0, education none. The test fixes
 a postponement and checks period TFR falls while cohort completed fertility does not
 (Bongaarts and Feeney 1998).
 
@@ -158,24 +171,24 @@ and every province takes its country's `f` (#1647).
 - Income: each tick system 220 adds, per country, its pops' household income of the tick (E4's
   record, `EconWorld::income`) over the country's consumer price level (the consumption-weighted
   buyer price index monetary policy reads), and the pops' persons. `income_c` is the sum over
-  the sum of person-months since the last ageing tick: real household income per person over
+  the sum of person-months since the last education tick: real household income per person over
   the year.
 - Spending: with the fiscal system on, each tick system 232 adds, per country, the tick's
   education spending (the education share of `spending_share` applied to the tick's revenue)
   over the same price level, and the cohort persons in bands 2 to 6 (10-14 to 30-34, the bands
   `f` acts on), the students. `spend_c` is spending per student-month over the year. With the
   fiscal system off nothing is added and `spend_c / spend_ref_c` stays 1.
-- On the ageing tick system 223 measures both before progression and clears the sums. A
+- On the education tick system 223 measures both before progression and clears the sums. A
   measure becomes its reference the first time it is positive and stays fixed: a run starts in
   January 2000, so the reference is the first year's, the 2000 value, held in the state and the
   snapshot. A ratio is `max(measure, 0) / reference`; it is 1 until a reference exists, and a
   country with no persons (income) or no students (spending) in the year keeps its ratio. A
   month in which a country's price level is not observed (no finite buyer price) adds nothing.
 
-- Entry (ADR 0731): the yearly outflow of band 2 (all at education 0) enters band 3 at levels
+- Entry (ADR 0731): every month's exits of group 10-14 at education 0 enter 15-19 at levels
   0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` taken as
-  `min(r_k f, 1)`, largest remainder so the counts sum to the outflow.
-- Bands 3 to 6 (ADR 0730): on an ageing tick progression runs before ageing, from the top level
+  `min(r_k f, 1)` at the year's f, largest remainder so the counts sum to the exits.
+- Bands 3 to 6 (ADR 0730): on the education tick progression runs before that month's ageing, from the top level
   down, moving the share `min(m_{b,k} f, 1)` of each cell `k - 1 -> k` by apportionment, so a
   person moves at most one level a year.
 - Fit (ADRs 0730, 0731): the builder chooses the rates so that this step, run five years
@@ -263,7 +276,7 @@ System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Five 
 0666, 0791); 221, 222, 224, 226 and 228 stay reserved. They run after E4 (income is known) and
 before monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 can see the
 population they leave (ADR 0665); as built E1 still reads labour supply from the pack inputs
-(#1293). System 223 is annual in month 0 (`Cadence::Annual { month: 0 }`, the ageing tick
+(#1293). System 223 is annual in month 0 (`Cadence::Annual { month: 0 }`, the education tick
 `tick % 12 == 0`) and runs first; the others are monthly. Schedule order is the order of the
 table, not ID order.
 
@@ -289,10 +302,10 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 |---|---|---|---|
 | Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell for every flow (births, deaths, ageing, education, migration) by test `every_flow_is_conserved_by_cohort_cell`; `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
 | No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests; test `every_flow_is_conserved_by_cohort_cell` checks each flow takes at most what its cell held |
-| Carried rounding | each cell's cumulative deaths, and each (province, sex)'s cumulative births, within one half of their cumulative expectation from the start of a run (zero carry) while neither the cell's count (deaths) nor the zero floor binds; an interval starting mid-run within one person; every carry in [-0.5, 0.5] (ADRs 0914, 0915) | 0.5 persons | tests `a_cell_expecting_under_half_a_death_a_month_records_its_expectation`, `a_small_province_has_its_expected_births_of_each_sex`, `a_refilled_cell_keeps_the_half_person_bound`, `the_carries_survive_a_snapshot` (a decode refuses a carry outside the range) |
-| Ageing monthly | each month a cell's exits are at most its count less its deaths, every person moves at most one age group a month, and nobody ages on any other path (ADR 0918) | exact | `ageing_moves_at_most_one_group_a_month` (planned with the code for RFC 0556) |
+| Carried rounding | each cell's cumulative deaths, and each (province, sex)'s cumulative births, within one half of their cumulative expectation from the start of a run (zero carry) while neither the cell's count (deaths) nor the zero floor binds, and so each cell's cumulative exits while neither its count less its deaths nor the floor binds; an interval starting mid-run within one person; every carry in [-0.5, 0.5] (ADRs 0914, 0915, 0918) | 0.5 persons | tests `a_cell_expecting_under_half_a_death_a_month_records_its_expectation`, `the_age_carry_removes_the_rounding_bias`, `a_small_province_has_its_expected_births_of_each_sex`, `a_refilled_cell_keeps_the_half_person_bound`, `the_carries_survive_a_snapshot` (a decode refuses a carry outside the range) |
+| Ageing monthly | each month a cell's exits are at most its count less its deaths, every person moves at most one age group a month, and nobody ages on any other path (ADR 0918) | exact | `ageing_moves_at_most_one_group_a_month`; a newborn's first year `a_newborn_reaches_ages_1_to_4_within_its_first_year`; a stationary life table's CDR within 1e-6 `the_kernel_keeps_a_stationary_life_table`; the start split `the_start_split_gives_age_0_births_times_l0_capped`; zero mortality `a_group_without_deaths_dies_at_nothing`, builder `a_group_without_deaths_has_factor_one_and_leaves_at_one_over_its_years` |
 | Progression reproduces the reconstruction | the kernel step run five years without deaths on each 1995 band stock gives the 2000 attainment the ratios imply; the stationary 15-19 stock under the entry split has the 2000 15-19 attainment (ADRs 0730, 0731), except targets out of reach, which are counted | 1e-9 | builder tests `fitted_rates_reproduce_the_five_year_change`, `the_entry_split_reproduces_15_19`; the kernel's integer step is within 3 persons a cell of the builder's real-valued step on cells of a million, `the_integer_step_follows_the_real_valued_step` |
-| Mortality reproduces WPP 2000 | on the 2000 cohorts, each band's monthly risk by sex, education mix, equals the national table's, and the e15 gaps are 1, 3, 5 years (ADR 0898); against WPP: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx, every country with its own rows; the CDR is the kernel's 2000 year as a run steps it (ageing, births, deaths over the year's mean persons) and a country WPP splits is held to its parts combined as the builder combines them (ADRs 0912, 0913) | 1e-9 relative, 1e-9 years; the WPP tolerances as stated | builder check `mortality::check` (the build stops naming the country); `a_country_on_its_own_table_reproduces_its_band_risks_and_gaps`, `the_kernel_reproduces_the_built_national_risks`, `rest_of_world_mortality_keeps_its_members_deaths`; `the_kernel_year_counts_the_newborns_deaths`, `a_split_country_is_held_to_its_parts_combined`; against WPP `every_country_with_its_own_wpp_rows_meets_the_criterion` on each pack built with the builder (owner-side until the CI pack is cut again, #1673) |
+| Mortality reproduces WPP 2000 | on the 2000 cohorts, each band's monthly risk by sex, education mix, equals the national table's, and the e15 gaps are 1, 3, 5 years (ADR 0898); against WPP: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx, every country with its own rows; the CDR is the kernel's 2000 year as a run steps it (ageing, births, deaths over the year's mean persons) and a country WPP splits is held to its parts combined as the builder combines them (ADRs 0912, 0913) | 1e-9 relative, 1e-9 years; the WPP tolerances as stated | builder check `mortality::check` (the build stops naming the country); `a_country_on_its_own_table_reproduces_its_band_risks_and_gaps`, `the_kernel_reproduces_the_built_national_risks`, `rest_of_world_mortality_keeps_its_members_deaths`; `the_kernel_year_counts_the_newborns_deaths`, `a_split_country_is_held_to_its_parts_combined`, `a_split_country_combines_its_parts_infant_rows`; against WPP `every_country_with_its_own_wpp_rows_meets_the_criterion` on each pack built with the builder (owner-side until the CI pack is cut again, #1673) |
 | Disease does not double count | deaths from disease plus cause-group deaths equal Brass deaths | exact | `zero_prevalence_equals_the_cause_group_path` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads with `fixed_sum` | bit | `tests/golden.rs` |
