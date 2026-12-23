@@ -26,6 +26,14 @@ fn logsumexp(x: &[f64]) -> f64 {
     max + libm::log(x.iter().map(|&v| libm::exp(v - max)).sum::<f64>())
 }
 
+/// Whether `x` is a share: finite and in [0, 1]. The monthly share `mu_move` that reconsiders
+/// and the irregular share `z` of the rejected are shares (`specs/pop/SPEC.md`, Migration), and
+/// so is settlement's `mu_move`: each sets a flow's expectation, and outside [0, 1] a carried
+/// flow's carry would grow by about the excess every month without bound (#1747).
+pub(crate) fn is_share(x: f64) -> bool {
+    (0.0..=1.0).contains(&x)
+}
+
 /// Moving-cost form `m_od = per_log_km ln(1 + d_od / scale_km) + border [country_o != country_d]`,
 /// zero on the diagonal (`specs/pop/SPEC.md`, Migration). The coefficients are calibrated (D1).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -430,7 +438,14 @@ pub struct Migration {
 }
 
 impl Migration {
+    /// Migration at the start of a run on `choice`: values, carries and diaspora zero, every
+    /// country uncapped, `chi` and `z` zero. Halts on a `mu_move` that is not a share
+    /// in [0, 1] (#1747).
     pub fn new(choice: ChoiceSet, n_countries: usize, beta: f64, nu: f64, mu_move: f64) -> Self {
+        assert!(
+            is_share(mu_move),
+            "migration mu_move {mu_move} is not a share in [0, 1]"
+        );
         let n = choice.n();
         let entries = choice.n_others();
         Self {
@@ -451,6 +466,15 @@ impl Migration {
         }
     }
 
+    /// The first of the shares `mu_move` and `z` that is not one, named, with its value
+    /// (#1747).
+    fn not_a_share(&self) -> Option<String> {
+        [("mu_move", self.mu_move), ("z", self.z)]
+            .into_iter()
+            .find(|&(_, x)| !is_share(x))
+            .map(|(name, x)| format!("migration {name} {x} is not a share in [0, 1]"))
+    }
+
     /// One monthly step (`specs/pop/SPEC.md`, Migration and System order): updates `V` from
     /// `wage`, then from the pre-tick counts each origin departs one carried total shared over
     /// its cells (ADR 0937), the origin's departures are split into carried destination totals
@@ -458,7 +482,9 @@ impl Migration {
     /// origin's stream `draws(origin)` (ADR 0930); cross-border applications are rationed by
     /// each destination country's room with carried totals and drawn back to the cells
     /// (ADR 0931), and the domestic, admitted and irregular movers move. Persons only change
-    /// province: the total is conserved, no cell gives more than it holds.
+    /// province: the total is conserved, no cell gives more than it holds. Halts, before it
+    /// moves anyone, on a `mu_move` or `z` that is not a share in [0, 1] (#1747): both are
+    /// public fields.
     pub fn step(
         &mut self,
         cohorts: &mut Cohorts,
@@ -467,6 +493,9 @@ impl Migration {
         tick: u32,
         draws: impl Fn(usize) -> Stream + Sync,
     ) -> Moves {
+        if let Some(why) = self.not_a_share() {
+            panic!("{why}");
+        }
         let n = self.v.len();
         let nc = self.accounts.len();
         let month = u64::from(tick % 12);
@@ -687,7 +716,7 @@ impl Migration {
         let admitted = carries(d, "admission", entries, None)?;
         let irregular = carries(d, "irregular", entries, None)?;
         let irregular_total = carries(d, "irregular-total", cap.len(), Some(0.5))?;
-        Ok(Self {
+        let m = Self {
             choice: ChoiceSet {
                 offsets,
                 dest,
@@ -710,7 +739,12 @@ impl Migration {
             admitted,
             irregular,
             irregular_total,
-        })
+        };
+        // #1747: a share outside [0, 1] would grow its flows' carries without bound
+        match m.not_a_share() {
+            Some(why) => Err(DecodeError(why)),
+            None => Ok(m),
+        }
     }
 }
 
@@ -876,13 +910,16 @@ mod tests {
         assert!(moved.net[2] > 0);
     }
 
-    /// #911: a reconsidering share above one cannot take more persons than a cell holds: the
-    /// departures are capped at the count (ADR 0937). Its expected departures, 25, exceed its
-    /// persons, so the carry keeps the exact flow less the integer one, 15, unclamped (ADR
-    /// 0938): the half-person bound holds only while the expectation never exceeds the cap.
+    /// #911: departures asked beyond a cell's count cannot take more persons than it holds:
+    /// they are capped at the count (ADR 0937). A share above one is refused (#1747), so the
+    /// target is lifted by a decoded carry of 20 on the expected 5: its 25 exceed the 10
+    /// persons, and the carry keeps the target less the integer flow, 15, unclamped (ADR
+    /// 0938): the half-person bound holds only while the target never exceeds the cap.
     #[test]
     fn more_movers_than_persons_stay_within_the_cell() {
-        let (mut m, mut c) = pair(10, 5.0, 0.0);
+        let (mut m, mut c) = pair(10, 1.0, 0.0);
+        m.departure[0] = 20.0;
+        let mut m = Migration::decode(&mut Decoder::new(&bits(&m))).unwrap();
         let moved = m.step(&mut c, &[1.0, 1e6], &[0, 0], 1, draws(1));
         assert_eq!(moved.net, [-10, 10]);
         assert_eq!((c.get(0, 0, 0, 0), c.get(1, 0, 0, 0)), (0, 10));
@@ -1234,6 +1271,79 @@ mod tests {
         assert_eq!(c.total(), 10);
         assert_eq!(moved.net.iter().sum::<i64>(), 0);
         assert_eq!(m.departure[..CELLS], kept[..CELLS]);
+    }
+
+    /// Shares outside [0, 1] or not finite (#1747): below zero, above one, the issue's 1e307
+    /// and every non-finite value.
+    const NOT_SHARES: [f64; 6] = [
+        -1e-9,
+        1.0 + 1e-9,
+        1e307,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
+
+    /// #1747: `mu_move` is a monthly share (`specs/pop/SPEC.md`, Migration), so the
+    /// constructor halts on each value outside [0, 1] or not finite, naming it, and takes
+    /// both ends.
+    #[test]
+    fn a_reconsidering_share_outside_zero_to_one_is_refused() {
+        let set = ChoiceSet::dense(&[0.0, 1.0, 1.0, 0.0], 2);
+        for mu in NOT_SHARES {
+            let got = std::panic::catch_unwind(|| Migration::new(set.clone(), 1, 0.0, 0.7, mu));
+            let why = got.expect_err(&format!("mu_move {mu} accepted"));
+            let why = why.downcast_ref::<String>().expect("a message");
+            assert!(why.contains(&format!("mu_move {mu}")), "{why}");
+        }
+        for mu in [0.0, 1.0] {
+            assert_eq!(Migration::new(set.clone(), 1, 0.0, 0.7, mu).mu_move, mu);
+        }
+    }
+
+    /// #1747: a decode refuses `mu_move` and the irregular share `z` at each value outside
+    /// [0, 1] or not finite, naming it, and decodes both ends bit for bit.
+    #[test]
+    fn a_snapshot_share_outside_zero_to_one_is_refused() {
+        let cost = [0.0, 0.5, 1.0, 0.5, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let m = Migration::new(ChoiceSet::dense(&cost, 3), 2, 0.0, 0.7, 0.04);
+        let decode = |m: &Migration| Migration::decode(&mut Decoder::new(&bits(m)));
+        for x in NOT_SHARES {
+            let mut mu = m.clone();
+            mu.mu_move = x;
+            let e = decode(&mu).expect_err(&format!("mu_move {x} decoded"));
+            assert!(e.0.contains(&format!("mu_move {x}")), "{}", e.0);
+            let mut z = m.clone();
+            z.z = x;
+            let e = decode(&z).expect_err(&format!("z {x} decoded"));
+            assert!(e.0.contains(&format!("z {x}")), "{}", e.0);
+        }
+        for x in [0.0, 1.0] {
+            let mut ends = m.clone();
+            (ends.mu_move, ends.z) = (x, x);
+            assert_eq!(bits(&decode(&ends).unwrap()), bits(&ends));
+        }
+    }
+
+    /// #1747: the shares are public fields, so a step halts on `mu_move` or `z` outside [0, 1]
+    /// or not finite set after construction, before it moves anyone.
+    #[test]
+    fn a_step_halts_on_a_share_outside_zero_to_one() {
+        for x in NOT_SHARES {
+            for field in ["mu_move", "z"] {
+                let (mut m, mut c) = pair(10, 0.5, 0.0);
+                match field {
+                    "mu_move" => m.mu_move = x,
+                    _ => m.z = x,
+                }
+                let got = std::panic::catch_unwind(move || {
+                    m.step(&mut c, &[1.0, 1.0], &[0, 0], 1, draws(1));
+                });
+                let why = got.expect_err(&format!("{field} {x} stepped"));
+                let why = why.downcast_ref::<String>().expect("a message");
+                assert!(why.contains(&format!("{field} {x}")), "{why}");
+            }
+        }
     }
 
     proptest! {
