@@ -31,8 +31,8 @@ use ceteris_pack::econ::cohorts::Country;
 use ceteris_pack::econ::mortality::{self, CountryMortality};
 use ceteris_pack::read::people::PARTS;
 use ceteris_pack::read::wpp::{
-    BANDS, BySexBand, EDGES, INDICATORS, LIFE_TABLE, LifeTables, POPULATION, Table,
-    read_crude_death_rates, read_life_tables, read_population, read_rates,
+    BANDS, BySexBand, EDGES, INDICATORS, Infant, LIFE_TABLE, LifeTables, POPULATION, Table,
+    read_crude_death_rates, read_infant_rows, read_life_tables, read_population, read_rates,
 };
 
 /// The origin year of the packs.
@@ -598,12 +598,237 @@ fn float_cdr(
     1000.0 * died / (years / 12.0)
 }
 
+/// Cells of one band: its sexes and educations, in [`cell`] order.
+const BAND_CELLS: usize = N_SEX * N_EDU;
+/// The sex shares of births, 105 boys to 100 girls, as the kernel splits them.
+const SEX_RATIO: [f64; N_SEX] = [105.0 / 205.0, 100.0 / 205.0];
+
+/// How [`lt_year`] turns an annual rate into a month's share of the month-start stock.
+#[derive(Clone, Copy)]
+enum Monthly {
+    /// A twelfth of the rate, as for the exits: deaths are the rate times the month's
+    /// person-years at the start stock, WPP's `m = d / L`, and a stationary population stays one.
+    Rate,
+    /// `1 - exp(-rate / 12)`, the kernel's conversion of a hazard.
+    Exp,
+}
+
+/// The births of [`lt_year`].
+enum Born {
+    /// The kernel's: TFR and mean age by education (tempo drift zero) on the month's women.
+    Kernel([f64; N_EDU], [f64; N_EDU]),
+    /// This many a year, a twelfth a month.
+    Fixed(f64),
+}
+
+/// The month's births on `n` at TFR `tfr` and mean age `mu` by education, as the kernel bears
+/// them (the float copy of [`float_cdr`]'s).
+fn kernel_births(n: &[f64], tfr: &[f64; N_EDU], mu: &[f64; N_EDU]) -> f64 {
+    let mut births = 0.0;
+    for e in 0..N_EDU {
+        let rates = Fertility::asfr(tfr[e], mu[e], 0.0);
+        for (i, a) in FERT_BANDS.enumerate() {
+            births += rates[i] / 12.0 * n[cell(a, 1, e)];
+        }
+    }
+    births
+}
+
+/// Age 0 as its own group of [`LtInputs`], by band-0 cell (sex and education).
+struct InfantGroup {
+    /// Persons of age 0 on 1 January.
+    n: [f64; BAND_CELLS],
+    /// Annual death rate.
+    rate: [f64; BAND_CELLS],
+    /// Annual exit rate to ages 1 to 4 by sex, `l_1 / L_0`.
+    exit: [f64; N_SEX],
+}
+
+/// The life-table year's inputs (#1695): stocks, death rates and exit rates.
+struct LtInputs {
+    /// Persons by cell on 1 January; band 0 holds ages 1 to 4 where `infant` is set.
+    n: Vec<f64>,
+    /// Each cell's annual death rate.
+    rate: Vec<f64>,
+    /// Each sex's annual exit rate from bands 0 to 19, `l_{x+5} / L_x` (band 0's from ages 1
+    /// to 4, `l_5 / L_{1-4}`, where `infant` is set).
+    exit: [[f64; N_AGE - 1]; N_SEX],
+    infant: Option<InfantGroup>,
+}
+
+/// How [`lt_inputs`] starts age 0 on 1 January.
+#[derive(Clone, Copy)]
+enum InfantStart {
+    /// Each band-0 cell split between age 0 and ages 1 to 4 as `L_0 : L_{1-4}`.
+    Stationary,
+    /// Age 0 the year's births of each sex times `L_0`, capped at the sex's band-0 persons and
+    /// taken from each band-0 cell in proportion.
+    Births([f64; N_SEX]),
+}
+
+/// [`lt_year`]'s inputs on `counts` (persons by cell) from WPP's tables `national` by sex and,
+/// with `infant`, its rows of ages 0 and 1 and the start of age 0. `cell_rate(a, s, e)` is the
+/// kernel's annual hazard of a cell; bands 0 to 19 die at it times `m / h` of the band and sex,
+/// m WPP's band death rate and h the hazard of the table's l as the kernel's national level
+/// takes it ([`mortality::national_risk`]), so the education gaps are kept; the open band at
+/// the cell's own rate (the kernel's `1 / e100`). Band x ages out at `l_{x+5} / L_x` a year,
+/// `L_x = (l_x - l_{x+5}) / m_x`. With `infant`, age 0 dies at `m_0` and ages 1 to 4 at
+/// `m_{1-4}` (each times band 0's `m / h` factor's cell part, `rate / h`), and they age out at
+/// `l_1 / L_0` and `l_5 / L_{1-4}`.
+fn lt_inputs(
+    cell_rate: &dyn Fn(usize, usize, usize) -> f64,
+    national: &[Table; 2],
+    counts: &[f64],
+    infant: Option<(&[Infant; 2], InfantStart)>,
+) -> LtInputs {
+    let mut rate = vec![0.0; CELLS];
+    let mut exit = [[0.0; N_AGE - 1]; N_SEX];
+    // each band-0 cell's hazard over the national hazard of band 0
+    let mut relative0 = [0.0; BAND_CELLS];
+    for (s, t) in national.iter().enumerate() {
+        for a in 0..N_AGE {
+            let h = -12.0 * libm::log1p(-mortality::national_risk(&t.l, t.e[EDGES - 1], a));
+            for e in 0..N_EDU {
+                let k = cell(a, s, e);
+                rate[k] = if a == N_AGE - 1 {
+                    cell_rate(a, s, e)
+                } else {
+                    assert!(h > 0.0, "sex {s} band {a}: no hazard in the table");
+                    cell_rate(a, s, e) * t.m[a] / h
+                };
+                if a == 0 {
+                    relative0[k] = cell_rate(a, s, e) / h;
+                }
+            }
+        }
+        for (a, x) in exit[s].iter_mut().enumerate() {
+            let big_l = (t.l[a] - t.l[a + 1]) / t.m[a];
+            *x = t.l[a + 1] / big_l;
+        }
+    }
+    let mut n = counts.to_vec();
+    let infant = infant.map(|(rows, start)| {
+        let mut group = InfantGroup {
+            n: [0.0; BAND_CELLS],
+            rate: [0.0; BAND_CELLS],
+            exit: [0.0; N_SEX],
+        };
+        for (s, r) in rows.iter().enumerate() {
+            group.exit[s] = r.l1 / r.big_l0;
+            exit[s][0] = national[s].l[1] / r.big_l1;
+            let band: f64 = (0..N_EDU).map(|e| counts[cell(0, s, e)]).sum();
+            let share = match start {
+                InfantStart::Stationary => r.big_l0 / (r.big_l0 + r.big_l1),
+                InfantStart::Births(b) if band > 0.0 => (b[s] * r.big_l0).min(band) / band,
+                InfantStart::Births(_) => 0.0,
+            };
+            for e in 0..N_EDU {
+                let k = cell(0, s, e);
+                group.rate[k] = relative0[k] * r.m0;
+                rate[k] = relative0[k] * r.m1;
+                group.n[k] = counts[k] * share;
+                n[k] = counts[k] - group.n[k];
+            }
+        }
+        group
+    });
+    LtInputs {
+        n,
+        rate,
+        exit,
+        infant,
+    }
+}
+
+/// [`lt_year`]'s CDR and the deaths under 5 of its first month.
+struct LtYear {
+    /// Deaths per 1000 of the year's mean persons.
+    cdr: f64,
+    /// Deaths of ages 0 to 4 in January.
+    under5_january: f64,
+}
+
+/// The 2000 year of `inputs` in floats (#1695): each month, every cell dies and ages out on its
+/// month-start stock at once (`monthly` of its rates), the outflow joining the next band (age 0
+/// joining ages 1 to 4), then `born` are born after the month's deaths and split 105 to 100,
+/// joining age 0 (band 0 without the infant group). Deaths per 1000 of the year's mean persons,
+/// the trapezoid of the thirteen month-boundary stocks, as [`year_cdr`].
+fn lt_year(inputs: &LtInputs, born: &Born, monthly: Monthly) -> LtYear {
+    let share = |rate: f64| match monthly {
+        Monthly::Rate => rate / 12.0,
+        Monthly::Exp => -libm::expm1(-rate / 12.0),
+    };
+    let q: Vec<f64> = inputs.rate.iter().map(|&r| share(r)).collect();
+    let q0 = inputs.infant.as_ref().map(|g| g.rate.map(share));
+    let mut n = inputs.n.clone();
+    let mut babies = inputs.infant.as_ref().map(|g| g.n);
+    let total = |n: &[f64], b: &Option<[f64; BAND_CELLS]>| {
+        n.iter().sum::<f64>() + b.as_ref().map_or(0.0, |b| b.iter().sum::<f64>())
+    };
+    let (mut died, mut years) = (0.0, total(&n, &babies) / 2.0);
+    let mut under5_january = 0.0;
+    for month in 0..12 {
+        let start = n.clone();
+        let mut under5 = 0.0;
+        for (k, &x) in start.iter().enumerate() {
+            let (a, s) = (k / BAND_CELLS, k % BAND_CELLS / N_EDU);
+            let dead = x * q[k];
+            died += dead;
+            n[k] -= dead;
+            if a == 0 {
+                under5 += dead;
+            }
+            if a < N_AGE - 1 {
+                let out = x * inputs.exit[s][a] / 12.0;
+                n[k] -= out;
+                n[k + BAND_CELLS] += out;
+            }
+        }
+        if let (Some(b), Some(g), Some(q0)) = (babies.as_mut(), inputs.infant.as_ref(), &q0) {
+            for (j, x) in b.iter_mut().enumerate() {
+                let dead = *x * q0[j];
+                let out = *x * g.exit[j / N_EDU] / 12.0;
+                died += dead;
+                under5 += dead;
+                *x -= dead + out;
+                n[j] += out;
+            }
+        }
+        if month == 0 {
+            under5_january = under5;
+        }
+        let births = match born {
+            Born::Kernel(tfr, mu) => kernel_births(&n, tfr, mu),
+            Born::Fixed(per_year) => per_year / 12.0,
+        };
+        for (s, r) in SEX_RATIO.into_iter().enumerate() {
+            match babies.as_mut() {
+                Some(b) => b[cell(0, s, 0)] += births * r,
+                None => n[cell(0, s, 0)] += births * r,
+            }
+        }
+        let weight = if month == 11 { 0.5 } else { 1.0 };
+        years += weight * total(&n, &babies);
+    }
+    LtYear {
+        cdr: 1000.0 * died / (years / 12.0),
+        under5_january,
+    }
+}
+
 /// The kernel's 2000 CDR on each pack, owner-side and on request (#1695): for every country
 /// held, WPP's; the kernel as a run steps it ([`year`], with its deaths); and the float kernel
 /// of [`float_cdr`] with January ageing, no ageing, and monthly ageing at a fixed fifth, at the
 /// hazard rate and at the edge density, then with band 0 split at WPP's IMR under no ageing,
 /// the hazard rate and the edge density. The differences measure the per-cell rounding (#1696),
-/// the January ageing (#1671), the within-band ageing rate and band 0's single risk.
+/// the January ageing (#1671), the within-band ageing rate and band 0's single risk. Then the
+/// life-table year of [`lt_year`] (rates `Monthly::Rate`, births as the kernel bears them):
+/// `lt_rates` with WPP's band death rates and exit rates, `lt_split_stationary` and
+/// `lt_split_births` with age 0 its own group started at `L_0 : L_{1-4}` or at the year's births
+/// (WPP's `Births`) times `L_0`; `u5_model_start` and `u5_wpp`, twelve times the January deaths
+/// under 5 of `lt_split_births` beside WPP's `Under5Deaths`; and `lt_split_births_exp`, that
+/// variant at the kernel's conversion `Monthly::Exp`. A country of `PARTS`, or one without
+/// WPP's rows of ages 0 and 1 or its births, prints `-` for the split columns.
 #[test]
 #[ignore = "a diagnostic: prints the kernel's CDR under variants, asserts nothing"]
 fn kernel_effects() {
@@ -611,6 +836,15 @@ fn kernel_effects() {
         return;
     };
     let imr = read_rates(&ceteris_pack::fetch::path_of(INDICATORS), ORIGIN, "IMR").unwrap();
+    let infant_rows = read_infant_rows(&ceteris_pack::fetch::path_of(LIFE_TABLE), ORIGIN).unwrap();
+    let indicator = |column: &str| {
+        read_rates(&ceteris_pack::fetch::path_of(INDICATORS), ORIGIN, column).unwrap_or_else(|e| {
+            println!("no {column}: {e}");
+            BTreeMap::new()
+        })
+    };
+    // WPP's counts in thousands
+    let (births, under5) = (indicator("Births"), indicator("Under5Deaths"));
     for dir in packs().into_iter().filter(|d| built_per_country(d)) {
         let codes = strings(
             &read_table(&dir.join("econ_countries.arrow")).unwrap(),
@@ -633,11 +867,12 @@ fn kernel_effects() {
         };
         println!(
             "{}: code persons wpp run run_deaths exact_jan exact_never exact_monthly \
-             exact_hazard exact_boundary split_never split_hazard split_boundary",
+             exact_hazard exact_boundary split_never split_hazard split_boundary lt_rates \
+             lt_split_stationary lt_split_births u5_model_start u5_wpp lt_split_births_exp",
             dir.display()
         );
         for (c, code) in codes.iter().enumerate() {
-            let Some((_, wpp_cdr)) = wpp_of(code, &tables, &cdr, &population) else {
+            let Some((table, wpp_cdr)) = wpp_of(code, &tables, &cdr, &population) else {
                 continue;
             };
             let (counts, cells) = cohorts_of(&t, &province_country, code);
@@ -654,8 +889,41 @@ fn kernel_effects() {
             };
             let split =
                 |ageing| infant.map_or("-".to_owned(), |i| format!("{:.2}", f(ageing, Some(i))));
+            let counts_f: Vec<f64> = counts.iter().map(|&n| n as f64).collect();
+            let cell_rate =
+                |a: usize, s: usize, e: usize| -12.0 * libm::log1p(-brass.monthly_q(c, a, s, e));
+            let born = Born::Kernel(t.tfr[c], t.mu[c]);
+            let own_rows = PARTS
+                .iter()
+                .all(|(p, _)| p != code)
+                .then(|| infant_rows.get(code.as_str()))
+                .flatten();
+            let lt = |start: Option<InfantStart>, monthly| {
+                let infant = match (own_rows, start) {
+                    (Some(rows), Some(start)) => Some((rows, start)),
+                    (_, None) => None,
+                    (None, Some(_)) => return None,
+                };
+                let inputs = lt_inputs(&cell_rate, &table, &counts_f, infant);
+                Some(lt_year(&inputs, &born, monthly))
+            };
+            let show = |y: Option<LtYear>| y.map_or("-".to_owned(), |y| format!("{:.2}", y.cdr));
+            let year_births = births
+                .get(code.as_str())
+                .map(|b| SEX_RATIO.map(|r| 1000.0 * b * r));
+            let by_births =
+                |monthly| year_births.and_then(|b| lt(Some(InfantStart::Births(b)), monthly));
+            let births_rate = by_births(Monthly::Rate);
+            let u5_model = births_rate.as_ref().map_or("-".to_owned(), |y| {
+                format!("{:.0}", 12.0 * y.under5_january)
+            });
+            let u5_wpp = under5
+                .get(code.as_str())
+                .filter(|_| births_rate.is_some())
+                .map_or("-".to_owned(), |d| format!("{:.0}", 1000.0 * d));
             println!(
-                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {}",
+                "{code} {persons} {wpp_cdr:.2} {:.2} {deaths} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {} \
+                 {} {} {} {u5_model} {u5_wpp} {}",
                 1000.0 * deaths as f64 / mean,
                 f(Ageing::January, None),
                 f(Ageing::Never, None),
@@ -665,8 +933,112 @@ fn kernel_effects() {
                 split(Ageing::Never),
                 split(Ageing::Hazard),
                 split(Ageing::Boundary),
+                show(lt(None, Monthly::Rate)),
+                show(lt(Some(InfantStart::Stationary), Monthly::Rate)),
+                show(births_rate),
+                show(by_births(Monthly::Exp)),
             );
         }
+    }
+}
+
+/// A stationary life table by hand with its rows of ages 0 and 1, and its person-years by band:
+/// survival at the edges from [`gompertz`] at `scale` below a child mortality of `q0` in the
+/// first year and `q14` from 1 to 5, person-years by the trapezoid within each band (age 0's
+/// with deaths at 0.3 years on average), m = d / L in every band, the open band at `1 / e100`,
+/// e0 the sum of the person-years.
+fn stationary(scale: f64, q0: f64, q14: f64, e100: f64) -> (Table, Infant, [f64; EDGES]) {
+    let g = gompertz(scale, 0.0005, e100);
+    let l1 = 1.0 - q0;
+    let l5 = l1 * (1.0 - q14);
+    let l: [f64; EDGES] = std::array::from_fn(|i| if i == 0 { 1.0 } else { l5 * g.l[i] / g.l[1] });
+    let (big_l0, big_l1) = (0.3 + 0.7 * l1, 2.0 * (l1 + l5));
+    let mut big = [0.0; EDGES];
+    let mut m = [0.0; EDGES];
+    big[0] = big_l0 + big_l1;
+    for a in 1..EDGES - 1 {
+        big[a] = 2.5 * (l[a] + l[a + 1]);
+    }
+    big[EDGES - 1] = l[EDGES - 1] * e100;
+    for a in 0..EDGES - 1 {
+        m[a] = (l[a] - l[a + 1]) / big[a];
+    }
+    m[EDGES - 1] = 1.0 / e100;
+    let mut e = [50.0; EDGES];
+    e[0] = big.iter().sum();
+    e[EDGES - 1] = e100;
+    let infant = Infant {
+        m0: (1.0 - l1) / big_l0,
+        l1,
+        big_l0,
+        m1: (l1 - l5) / big_l1,
+        big_l1,
+    };
+    (Table { l, e, m }, infant, big)
+}
+
+/// The life-table year of [`kernel_effects`] keeps a stationary population stationary: on a
+/// table's own person-years by band (radix 105 to 100 by sex, one birth a year), with WPP's
+/// band death rates, exit rates `l_{x+5} / L_x` and, split, age 0 at `l_1 / L_0`, its CDR is the
+/// table's `1 / e0` within 1e-6, unsplit and split at the stationary start. Ageing at a fixed
+/// fifth of a band a year (a quarter from ages 1 to 4, all of age 0) moves it off.
+#[test]
+fn the_life_table_year_keeps_a_stationary_population() {
+    let sexes = [
+        stationary(1.6, 0.14, 0.09, 1.6),
+        stationary(1.2, 0.12, 0.085, 1.9),
+    ];
+    let national = [sexes[0].0.clone(), sexes[1].0.clone()];
+    let rows = [sexes[0].1, sexes[1].1];
+    let mut counts = vec![0.0; CELLS];
+    for (s, (_, _, big)) in sexes.iter().enumerate() {
+        for (a, &years) in big.iter().enumerate() {
+            counts[cell(a, s, 0)] = SEX_RATIO[s] * years;
+        }
+    }
+    let want = 1000.0
+        / (0..N_SEX)
+            .map(|s| SEX_RATIO[s] * national[s].e[0])
+            .sum::<f64>();
+    let cell_rate = |a: usize, s: usize, _: usize| {
+        -12.0
+            * libm::log1p(-mortality::national_risk(
+                &national[s].l,
+                national[s].e[EDGES - 1],
+                a,
+            ))
+    };
+    let born = Born::Fixed(1.0);
+    let gap = |inputs: &LtInputs, monthly| lt_year(inputs, &born, monthly).cdr / want - 1.0;
+    let plain = lt_inputs(&cell_rate, &national, &counts, None);
+    let split = lt_inputs(
+        &cell_rate,
+        &national,
+        &counts,
+        Some((&rows, InfantStart::Stationary)),
+    );
+    for (name, inputs) in [("unsplit", &plain), ("split", &split)] {
+        let (exact, exp) = (gap(inputs, Monthly::Rate), gap(inputs, Monthly::Exp));
+        eprintln!("{name}: CDR {want:.6} per 1000, off by {exact:.2e}; {exp:.2e} at exp(-m / 12)");
+        assert!(exact.abs() <= 1e-6, "{name}: off by {exact}");
+    }
+    let mut fifth = plain;
+    fifth.exit = [[0.2; N_AGE - 1]; N_SEX];
+    let mut split_fifth = split;
+    for s in 0..N_SEX {
+        split_fifth.exit[s] = [0.2; N_AGE - 1];
+        split_fifth.exit[s][0] = 0.25;
+    }
+    if let Some(g) = split_fifth.infant.as_mut() {
+        g.exit = [1.0; N_SEX];
+    }
+    for (name, inputs) in [("unsplit", &fifth), ("split", &split_fifth)] {
+        let off = gap(inputs, Monthly::Rate);
+        eprintln!("{name} at a fixed share: off by {off:.2e}");
+        assert!(
+            off.abs() > 1e-4,
+            "{name}: fixed-share ageing off by only {off}"
+        );
     }
 }
 

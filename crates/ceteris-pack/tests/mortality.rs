@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use ceteris_pack::econ::cohorts::Country;
 use ceteris_pack::econ::mortality::{self, CountryMortality, E15_GAP};
 use ceteris_pack::read::wpp::{
-    BANDS, EDGES, INDICATORS, LIFE_TABLE, LifeTables, Table, read_crude_death_rates,
-    read_life_tables,
+    BANDS, EDGES, INDICATORS, Infant, LIFE_TABLE, LifeTables, Table, read_crude_death_rates,
+    read_infant_rows, read_life_tables,
 };
 use common::cached;
 
@@ -81,6 +81,40 @@ fn life_tables_of_2000_by_sex_join_ages_0_and_1_and_skip_aggregates() {
     // (1 - 0.98) / (0.01 + 0.01) for the men, whose lx falls by 1000 an edge
     assert!((world[0].m[0] - 0.5).abs() < 1e-12, "{}", world[0].m[0]);
     assert_eq!(got.countries["AFG"][0].e[3], 62.0);
+}
+
+/// The rows of ages 0 and 1 by country and sex, radix 1, the World and aggregates aside; a
+/// country without its row of age 1 fails the read.
+#[test]
+fn infant_rows_of_2000_by_country_and_sex() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), LIFE_TABLE, HEADER, &sample());
+    let got = read_infant_rows(&path, ORIGIN).unwrap();
+    assert_eq!(got.keys().collect::<Vec<_>>(), ["AFG"]);
+    // the men's lx falls by 1000 an edge, so by 500 at age 1; the women's by twice that
+    for (s, l1) in [(0, 0.995), (1, 0.99)] {
+        let want = Infant {
+            m0: 0.0,
+            l1,
+            big_l0: 0.01,
+            m1: 0.0005,
+            big_l1: 0.01,
+        };
+        let row = got["AFG"][s];
+        for (g, w) in [
+            (row.m0, want.m0),
+            (row.l1, want.l1),
+            (row.big_l0, want.big_l0),
+            (row.m1, want.m1),
+            (row.big_l1, want.big_l1),
+        ] {
+            assert!((g - w).abs() < 1e-15, "sex {s}: {row:?} against {want:?}");
+        }
+    }
+    let mut lines = sample();
+    lines.retain(|l| !(l.starts_with("1,4,") && l.contains(",2000,2000.5,2,S,1,")));
+    let e = read_infant_rows(&write(dir.path(), LIFE_TABLE, HEADER, &lines), ORIGIN).unwrap_err();
+    assert!(e.ends_with("AFG sex 1 has no age 1 in 2000"), "{e}");
 }
 
 #[test]
