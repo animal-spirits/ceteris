@@ -1754,7 +1754,16 @@ and by the input caps (ADRs 0266, 0578), employment moving at eta. Refused with 
 `frictionless` or `section.re_storage` on, either order. With `econ.technology` 1 and a
 `final_demand` edit (ADR 0910), the settled gross output moves by `(I - A)^-1 df`, df all
 measured final demand: Z19, within 0.02 of the largest predicted move at a 1% shock and 0.10 at
-10% (`zoo_statics.rs`, with the code).
+10% (`zoo_statics.rs`). Z19 runs as a SIM economy (Godley and Lavoie 2007, ch. 3; ADRs 0925 to
+0927), since a borrowed purchase has no stationary state without a leakage on income: the
+personal income tax at `theta = G0 / W0` with every other rate, every spending share and interest
+at 0; a standing purchase `G0_g = 0.05 f0_g p_g` from tick 0, f0 and p the final demand and
+prices of the run with neither, W0 its wage income; at tick 1 the purchase set to `(1 + s) G0_g`,
+s 1% and 10%, which SIM moves the wage income by s; `section.consumption` on at its literature
+start; the toy's unemployment 0.20; read at tick 1,200 when the labour cap is slack and every
+enterprise's output is within 1e-6 in log of its value 50 ticks before, in the base and the
+shocked run. RFC 0553's setup (no tax, revenue paid back, spend-all pops) had no stationary
+state and failed (#1711); the test is ignored until RFC 0560's setup lands in it.
 
 ### Uniqueness check (ADR 0022)
 
