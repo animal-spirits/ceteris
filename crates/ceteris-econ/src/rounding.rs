@@ -1,8 +1,10 @@
 //! Integer moves that carry their margins (RFC 0562, `specs/pop/SPEC.md`, Migration): the
-//! carried split of an integer total over weighted entries (ADR 0929) and the unbiased
-//! controlled rounding of a table to integer margins (ADR 0930). Migration (system 227), its
-//! capped admissions (ADR 0931) and settlement (system 229, ADR 0932) share them; the departures
-//! of a cell or a class round with `pop::carried` and a carry of their own (ADR 0928).
+//! carried split of an integer total over weighted entries (ADR 0929), the carried total of a
+//! group of members shared over them by that split (RFC 0563, ADRs 0934 to 0938) and the
+//! unbiased controlled rounding of a table to integer margins (ADR 0930). Migration (system
+//! 227), its capped admissions (ADR 0931) and settlement (system 229, ADR 0932) share them; an
+//! origin province's departures are one carried total over its cells (ADR 0937), and a
+//! settlement class departs with `pop::carried` and a carry of its own (ADR 0932).
 
 use ceteris_core::rng::Stream;
 
@@ -94,6 +96,52 @@ pub fn carried_split(
     for d in 0..n {
         carry[d] += exact * weight[d] - out[d] as f64;
     }
+}
+
+/// A carried total over a group of members (RFC 0563, ADRs 0934 to 0938; `specs/pop/SPEC.md`,
+/// Equations, carried totals). Member `i` expects `expected[i]` this month, holds at most
+/// `cap[i]` (no cap where `cap` is `None`) and carries `carry[i]`, its exact cumulative flow less
+/// its integer cumulative flow, not clamped. With `E = sum_i expected[i]` and `R = sum_i
+/// carry[i]` in member order, the group takes `U = min(sum_i cap[i], max(0, round(E + R)))`,
+/// `round` half away from zero, and shares it over the members by [`carried_split`] with
+/// weights `expected[i] / E`, each member capped, ties to the lowest index; each carry becomes
+/// `carry[i] + E w_i - out[i]`. A group with `E = 0` takes nothing and keeps its carries.
+/// `weight` is scratch. Returns `(U, E)`.
+///
+/// So the members' carries sum to `E + R - U`: within [-0.5, 0.5] while the cap does not bind,
+/// and never pushed above its old value by the cap while `E` is at most the cap, so the group's
+/// cumulative flow stays within one half of its exact flow from a zero start while `E` has
+/// never exceeded the cap. A total's carry is that sum and is not stored (ADR 0938).
+pub fn carried_total(
+    expected: &[f64],
+    cap: Option<&[u64]>,
+    carry: &mut [f64],
+    weight: &mut Vec<f64>,
+    out: &mut [u64],
+) -> (u64, f64) {
+    let n = expected.len();
+    assert!(
+        carry.len() == n && out.len() == n && cap.is_none_or(|c| c.len() == n),
+        "one expectation, carry, cap and allocation per member"
+    );
+    let exact: f64 = expected.iter().sum();
+    assert!(
+        exact.is_finite() && expected.iter().all(|&e| e >= 0.0),
+        "a member's expected flow is negative or not finite: {exact}"
+    );
+    if exact == 0.0 {
+        out.fill(0);
+        return (0, 0.0);
+    }
+    let big_r: f64 = carry.iter().sum();
+    let room = cap.map_or(u64::MAX, |c| {
+        u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
+    });
+    let total = crate::pop::carried(exact + big_r, room);
+    weight.clear();
+    weight.extend(expected.iter().map(|&e| e / exact));
+    carried_split(total, exact, weight, cap, carry, out);
+    (total, exact)
 }
 
 /// No entry: the end of a list of fractional entries.
@@ -383,12 +431,12 @@ mod tests {
     use ceteris_core::schedule::SystemId;
     use proptest::prelude::*;
 
-    /// ADR 0928: a cell expecting `e` departures a month with carry `k` departs
-    /// `min(N, max(0, round(e + k)))` and keeps the rest held to [-0.5, 0.5].
+    /// ADR 0937 for an origin of one cell: expecting `e` departures a month with carry `k`, it
+    /// departs `min(N, max(0, round(e + k)))` and keeps `e + k` less those, not clamped.
     fn depart(e: f64, n: u64, k: &mut f64) -> u64 {
-        let x = e + *k;
-        let r = crate::pop::carried(x, n);
-        *k = (x - r as f64).clamp(-0.5, 0.5);
+        let (mut weight, mut out, mut carry) = (Vec::new(), [0u64], [*k]);
+        let (r, _) = carried_total(&[e], Some(&[n]), &mut carry, &mut weight, &mut out);
+        *k = carry[0];
         r
     }
 
@@ -396,7 +444,7 @@ mod tests {
     /// 0 in turn, and a destination's weight is 0.1 in the months with a departure and 0.9 in
     /// the others. Its exact flow is 30 over 120 months; carrying against the rounded
     /// departures gave it 6. Each entry's cumulative flow stays within `1 + |R| w_d` of its
-    /// exact flow, `|r_d - R w_d| < 1` each month, `R` the cell's departure gap (ADRs 0928,
+    /// exact flow, `|r_d - R w_d| < 1` each month, `R` the cell's departure gap (ADRs 0937,
     /// 0929); so with constant weights.
     #[test]
     fn each_destination_total_follows_its_expectation() {
@@ -507,6 +555,140 @@ mod tests {
             assert_eq!(c.iter().sum::<u64>(), 4);
             assert!(c[0] <= 1 && c[1] <= 3 && c[2] <= 3);
         }
+    }
+
+    /// One month of a carried total read against its rule: the targets `U w_i + k_i - R w_i`
+    /// before the split, whether those below zero sum to more than -1 and whether any member's
+    /// target exceeds its cap, and after it the largest `|k_i - R w_i|`.
+    struct Month {
+        total: u64,
+        exact: f64,
+        negative: f64,
+        capped: bool,
+        deviation: f64,
+    }
+
+    fn month(expected: &[f64], cap: &[u64], carry: &mut [f64], out: &mut [u64]) -> Month {
+        let e: f64 = expected.iter().sum();
+        let r0: f64 = carry.iter().sum();
+        let u = if e == 0.0 {
+            0
+        } else {
+            crate::pop::carried(e + r0, cap.iter().sum())
+        };
+        let w: Vec<f64> = expected
+            .iter()
+            .map(|&x| if e == 0.0 { 0.0 } else { x / e })
+            .collect();
+        let target: Vec<f64> = (0..w.len())
+            .map(|i| u as f64 * w[i] + carry[i] - r0 * w[i])
+            .collect();
+        let negative = target.iter().filter(|&&t| t < 0.0).sum();
+        let capped = target.iter().zip(cap).any(|(&t, &c)| t > c as f64);
+        let mut weight = Vec::new();
+        let (total, exact) = carried_total(expected, Some(cap), carry, &mut weight, out);
+        assert_eq!(total, u, "the total is min(cap, max(0, round(E + R)))");
+        assert_eq!(
+            out.iter().sum::<u64>(),
+            total,
+            "the members share the total"
+        );
+        assert!(
+            out.iter().zip(cap).all(|(o, c)| o <= c),
+            "no member above its cap"
+        );
+        let r: f64 = carry.iter().sum();
+        let deviation = (0..w.len())
+            .map(|i| (carry[i] - r * w[i]).abs())
+            .fold(0.0, f64::max);
+        Month {
+            total,
+            exact,
+            negative,
+            capped,
+            deviation,
+        }
+    }
+
+    /// RFC 0563 D6 criterion 4 for a carried total (ADRs 0937, 0938): from a zero start, 1,000
+    /// members each expecting 0.001 a month record their group's cumulative expectation within
+    /// one half every month for 120 months, though no member alone expects one half; each
+    /// member's carry stays within one of `R w_i` while the targets below zero sum to more than
+    /// -1 and no member's cap binds, and the group's carry is the members' sum, within one half.
+    /// Then members of 0 to 4 persons at 0.3 a month, where caps bind: the same total bound, the
+    /// largest member deviation reported where a cap bound or the negative targets reached -1.
+    #[test]
+    fn a_carried_total_of_small_members_stays_within_one_half() {
+        let cases: [(&str, Vec<u64>, f64); 2] = [
+            ("1,000 members of 0.001", vec![1; 1000], 0.001),
+            (
+                "1,000 members of 0 to 4 persons at 0.3",
+                (0..1000u64).map(|i| (i * 7 + i / 13) % 5).collect(),
+                0.3,
+            ),
+        ];
+        for (name, persons, rate) in cases {
+            let n = persons.len();
+            let expected: Vec<f64> = persons.iter().map(|&p| rate * p as f64).collect();
+            let (mut carry, mut out) = (vec![0.0f64; n], vec![0u64; n]);
+            let (mut got, mut want) = (0u64, 0.0f64);
+            let (mut held, mut free) = (0.0f64, 0.0f64);
+            let (mut capped, mut negative) = (0u32, 0u32);
+            for t in 0..120 {
+                let m = month(&expected, &persons, &mut carry, &mut out);
+                got += m.total;
+                want += m.exact;
+                let gap = got as f64 - want;
+                assert!(
+                    gap.abs() <= 0.5 + 1e-9,
+                    "{name} month {t}: {got} against {want}"
+                );
+                let r: f64 = carry.iter().sum();
+                assert!(
+                    (r + gap).abs() < 1e-9,
+                    "{name}: the group's carry is the sum"
+                );
+                if m.negative > -1.0 && !m.capped {
+                    assert!(m.deviation < 1.0, "{name} month {t}: {}", m.deviation);
+                    held = held.max(m.deviation);
+                } else {
+                    free = free.max(m.deviation);
+                    capped += u32::from(m.capped);
+                    negative += u32::from(m.negative <= -1.0);
+                }
+            }
+            println!(
+                "{name}: {got} against {want:.3} over 120 months; largest |k_i - R w_i| {held:.4} \
+                 while bounded, {free:.4} otherwise (a target above its cap in {capped} months, \
+                 the negative targets at -1 or below in {negative})"
+            );
+        }
+    }
+
+    /// RFC 0563 D5's case: two members of 100 expecting 10 each, with caps 0 and 100, take 0
+    /// and 20 and keep carries of 10 and -10: the group's carry is 0, a member's is not bounded
+    /// where its cap binds (reported), and a group expecting nothing keeps its carries.
+    #[test]
+    fn a_binding_member_cap_leaves_the_total_bounded() {
+        let (mut carry, mut out) = ([0.0f64; 2], [0u64; 2]);
+        let m = month(&[10.0, 10.0], &[0, 100], &mut carry, &mut out);
+        assert!(m.capped);
+        assert_eq!((m.total, out), (20, [0, 20]));
+        assert_eq!(carry, [10.0, -10.0]);
+        println!(
+            "D5's case: largest |k_i - R w_i| {} where a cap bound",
+            m.deviation
+        );
+        let mut weight = Vec::new();
+        let kept = carry;
+        let (u, e) = carried_total(
+            &[0.0, 0.0],
+            Some(&[5, 5]),
+            &mut carry,
+            &mut weight,
+            &mut out,
+        );
+        assert_eq!((u, e, out, carry), (0, 0.0, [0, 0], kept));
     }
 
     /// `alpha` or `beta` from the Philox stream with probability `beta / (alpha + beta)`.
@@ -737,6 +919,7 @@ mod tests {
             picks in proptest::collection::vec(0u64..1_000_000, 0..400),
             scale in prop_oneof![Just(1u64), Just(1u64 << 33)],
             t in 0u32..1000,
+            shape in (0usize..40, 0usize..17),
         ) {
             let rows: Vec<u64> = rows.iter().map(|&r| r * scale).collect();
             let u: u64 = rows.iter().sum();
@@ -764,6 +947,62 @@ mod tests {
                 prop_assert_eq!(&da, &db);
                 prop_assert_eq!(&a, &b);
             }
+            // then a table of another shape on the same buffer, fewer rows or columns (or the
+            // same), against the first walk on fresh buffers: the reused links, fractions and
+            // walk of the larger table must not leak into it
+            let rows2 = &rows[..1 + shape.0 % rows.len()];
+            let k2 = 1 + shape.1 % k;
+            let u2: u64 = rows2.iter().sum();
+            let mut cols2 = vec![0u64; k2];
+            for i in 0..u2 / scale {
+                let at = picks.get(i as usize).copied().unwrap_or(i) % k2 as u64;
+                cols2[at as usize] += scale;
+            }
+            let (mut a, mut b) = (vec![0u64; rows2.len() * k2], vec![0u64; rows2.len() * k2]);
+            da.clear();
+            db.clear();
+            let (mut ra, mut rb) = (philox(0x1742, t), philox(0x1742, t));
+            let sa = cr.round(rows2, &cols2, &mut a, |x, y| {
+                da.push((x, y));
+                ra(x, y)
+            });
+            let sb = first_walk(rows2, &cols2, &mut b, |x, y| {
+                db.push((x, y));
+                rb(x, y)
+            });
+            prop_assert_eq!(sa, sb);
+            prop_assert_eq!(&da, &db);
+            prop_assert_eq!(&a, &b);
+        }
+    }
+
+    /// The review of #1741: one buffer rounds the largest table the proptest makes, then a
+    /// smaller one of another shape, then a larger one again, each matching the first walk on
+    /// fresh buffers draw for draw.
+    #[test]
+    fn a_reused_buffer_rounds_a_table_of_another_shape() {
+        let mut cr = Controlled::default();
+        let shapes: [(usize, usize); 4] = [(40, 16), (3, 2), (7, 11), (40, 16)];
+        for (n, &(m, k)) in shapes.iter().enumerate() {
+            let rows: Vec<u64> = (0..m as u64).map(|i| (i * 37 + 11) % 59).collect();
+            let u: u64 = rows.iter().sum();
+            let mut cols = vec![0u64; k];
+            for i in 0..u {
+                cols[((i * 2_654_435_761) % k as u64) as usize] += 1;
+            }
+            let (mut a, mut b) = (vec![0u64; m * k], vec![0u64; m * k]);
+            let (mut da, mut db) = (Vec::new(), Vec::new());
+            let (mut ra, mut rb) = (philox(0x1742, n as u32), philox(0x1742, n as u32));
+            let sa = cr.round(&rows, &cols, &mut a, |x, y| {
+                da.push((x, y));
+                ra(x, y)
+            });
+            let sb = first_walk(&rows, &cols, &mut b, |x, y| {
+                db.push((x, y));
+                rb(x, y)
+            });
+            assert!(sa > 0, "shape {m} x {k} rounds something");
+            assert_eq!((sa, &da, &a), (sb, &db, &b), "shape {m} x {k}");
         }
     }
 
