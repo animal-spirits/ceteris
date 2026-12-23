@@ -585,7 +585,8 @@ mod tests {
     }
 
     /// ADR 0933: the settlement carries round-trip through the snapshot bit for bit, and a
-    /// decode refuses a class departure carry beyond one half and a carry that is not finite.
+    /// decode refuses a class departure carry beyond one half, a carry that is not finite and a
+    /// column too large for the carried split's arithmetic (#1745).
     #[test]
     fn the_settlement_carries_survive_a_snapshot() {
         let mut s = toy();
@@ -612,6 +613,14 @@ mod tests {
         let mut nan = s.clone();
         nan.rescale[2] = f64::NAN;
         refused(nan, "class rescale carry NaN");
+        // #1745: a column whose absolute values sum beyond f64::MAX / 4, finite or not
+        let mut huge = s.clone();
+        huge.split[0] = 1e308;
+        refused(huge, "class split carries sum to");
+        let mut huge = s.clone();
+        huge.rescale[0] = f64::MAX;
+        huge.rescale[1] = -f64::MAX;
+        refused(huge, "class rescale carries sum to inf");
         let mut short = s;
         short.split.pop();
         refused(short, "class split carries");

@@ -211,7 +211,7 @@ pub(crate) fn persons(x: f64) -> u64 {
 
 /// `persons(x)` held to `cap`, compared before converting so that a valid count rounded up to
 /// the next float at the `u64` boundary takes the cap rather than halting.
-fn capped(x: f64, cap: u64) -> u64 {
+pub(crate) fn capped(x: f64, cap: u64) -> u64 {
     if x >= cap as f64 { cap } else { persons(x) }
 }
 
