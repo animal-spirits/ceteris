@@ -110,9 +110,11 @@ pub struct Entry {
 }
 
 /// A gateway crossing a to b. With `tau` the leg factor, `1 + nu` the iceberg border loss,
-/// destroyed at the crossing, and t the tariff, a routing wedge only:
-/// `k = m_a m_b (tau (1 + nu) (1 + t))^-theta_g` with the gateway masses m (ADR 0092),
-/// `inv_duty = 1 / (1 + t)`, the share of the value the importer pays that is not tariff, and
+/// destroyed at the crossing, t the tariff and x the exporter's export tax (ADR 0908), routing
+/// wedges only: `k = m_a m_b (tau (1 + nu) (1 + t)(1 + x))^-theta_g` with the gateway masses m
+/// (ADR 0092), `inv_duty = 1 / ((1 + t)(1 + x))`, the share of the value the importer pays that
+/// reaches the origin, `inv_tariff = 1 / (1 + t)`, the share that is not tariff (what the
+/// importer's gateway pays the exporter's; equal to `inv_duty` without an export tax), and
 /// `inv_loss = 1 / (tau (1 + nu))`, the share of the units shipped that arrive. `lag` is the
 /// extra transit time in months, `round(hours / 730)` capped at 3, from the least-cost leg's
 /// hours or the good's expected route hours.
@@ -121,6 +123,8 @@ pub struct Crossing {
     pub col: u32,
     pub k: f64,
     pub inv_duty: f64,
+    /// `1 / (1 + t)`: the share of what the importer pays that is not tariff (ADR 0908).
+    pub inv_tariff: f64,
     pub inv_loss: f64,
     pub lag: u8,
 }
@@ -879,7 +883,10 @@ fn good_kernel(
         let (a, b) = (l.from as usize, l.to as usize);
         let importer = usize::from(net.gateway_country[b]);
         let exporter = usize::from(net.gateway_country[a]);
-        let duty = 1.0 + f64::from(wedges.rate(importer, exporter, group));
+        let tariff = 1.0 + f64::from(wedges.rate(importer, exporter, group));
+        // the tariff is levied on the price including the export tax (ADR 0908); with no
+        // export tax the product is the tariff factor exactly
+        let duty = tariff * (1.0 + f64::from(wedges.export_rate(importer, exporter, group)));
         // at the kernel's theta (P150 included), so the trade elasticity to the dark cost is
         // epsilon whatever the theta scale (RFC 0272)
         let dark = net.pair_distance.as_ref().map_or(1.0, |d| {
@@ -891,6 +898,7 @@ fn good_kernel(
             col: l.to,
             k: mass[a] * mass[b] * k_of(loss * duty),
             inv_duty: 1.0 / duty,
+            inv_tariff: 1.0 / tariff,
             inv_loss: 1.0 / loss,
             lag: (hours / HOURS_PER_MONTH).round().min(MAX_LAG) as u8,
         }
@@ -1499,6 +1507,41 @@ mod tests {
             .row(0)[0];
         assert!(close(n.inv_loss, 1.0 / (tau * 1.3 * 1.5)));
         assert_eq!(n.inv_duty, e.inv_duty);
+        assert_eq!(
+            e.inv_tariff, e.inv_duty,
+            "no export tax: the duty is the tariff"
+        );
+
+        // an export tax of country 0 on 0 -> 1 manufactured stacks on the tariff as
+        // (1 + t)(1 + x) and leaves the loss alone (ADR 0908); a subsidy lowers the duty
+        for x in [0.2f32, -0.2] {
+            let mut taxed = wedges.clone();
+            taxed.export_tax = vec![0.0; wedges.tariff.len()];
+            taxed.export_tax[at(1, 0, 1)] = x;
+            let kt = Kernel::build(&net, &W, &taxed, &p);
+            let t = kt.good(4).crossings.row(0)[0];
+            let duty = (1.0 + f64::from(0.25f32)) * (1.0 + f64::from(x));
+            assert!(close(t.inv_duty, 1.0 / duty));
+            assert_eq!(t.inv_tariff, e.inv_tariff);
+            assert_eq!(t.inv_loss, e.inv_loss);
+            assert!(close(t.k, f64::powf(tau * 1.3 * duty, -p.theta[4])));
+            // other pairs and groups are untouched
+            assert_eq!(
+                kt.good(0).crossings.row(0)[0],
+                k.good(0).crossings.row(0)[0]
+            );
+            assert_eq!(
+                kt.good(4).crossings.row(1)[0],
+                k.good(4).crossings.row(1)[0]
+            );
+        }
+        // an export-tax table of zeros builds the kernel without one, bit for bit
+        let mut zeros = wedges.clone();
+        zeros.export_tax = vec![0.0; wedges.tariff.len()];
+        let kz = Kernel::build(&net, &W, &zeros, &p);
+        for g in [0, 4] {
+            assert_eq!(kz.good(g).crossings.entries, k.good(g).crossings.entries);
+        }
 
         // same leg, good 0 (primary, group 0)
         let e = k.good(0).crossings.row(0)[0];

@@ -1763,7 +1763,7 @@ s 1% and 10%, which SIM moves the wage income by s; `section.consumption` on at 
 start; the toy's unemployment 0.20; read at tick 1,200 when the labour cap is slack and every
 enterprise's output is within 1e-6 in log of its value 50 ticks before, in the base and the
 shocked run. RFC 0553's setup (no tax, revenue paid back, spend-all pops) had no stationary
-state and failed (#1711); the test is ignored until RFC 0560's setup lands in it.
+state and failed (#1711).
 
 ### Uniqueness check (ADR 0022)
 

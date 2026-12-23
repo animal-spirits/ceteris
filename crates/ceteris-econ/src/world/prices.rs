@@ -36,6 +36,12 @@ pub(super) fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
 }
 
 impl<T: Real + Send + Sync> EconWorld<T> {
+    /// Whether the pipeline holds the government buyers of ADR 0910, one per province numbered
+    /// after the pops and enterprises, opened at the first `final_demand` purchase.
+    pub fn government_buyers(&self) -> bool {
+        self.pipeline.n_buyers() > self.inputs.n_pops() + self.inputs.n_enterprises()
+    }
+
     /// Begins E3's price refresh on the thread pool, from the posted prices and active markets,
     /// which nothing changes between T1 and E3 (T4 reprices), so it overlaps T1 to E2;
     /// [`EconWorld::refresh_price_index`] then takes its result, the same as computing it
@@ -214,7 +220,12 @@ impl<T: Real> EconWorld<T> {
     /// `State::begin_tick` and [`crate::systems::gradient_tick`] both run it.
     pub fn open_tick(&mut self) {
         self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
-        self.ledger.begin_tick();
+        if let Some(from) = self.scratch.money_scaled.take() {
+            // a money_scale edit's postings at this tick's boundary are this tick's (ADR 0909)
+            self.ledger.begin_tick_carrying(MONEY_SCALE, from);
+        } else {
+            self.ledger.begin_tick();
+        }
         self.clear_income();
         self.scratch.flows.advance();
     }

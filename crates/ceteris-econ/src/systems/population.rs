@@ -150,6 +150,10 @@ pub fn migration(w: &mut EconWorld, tick: u32) {
 /// System 225 (`specs/pop/SPEC.md`, P4 C1 and C2): monthly split of the province wages over
 /// sectors and skills and sector switching on them. A no-op when the wage grid is off.
 pub fn wage_grid(w: &mut EconWorld) {
+    // under fixed prices every wage-grid wage keeps its value (ADR 0911)
+    if w.params.fixed_prices {
+        return;
+    }
     if let Some(g) = &mut w.wage_grid {
         g.step(&w.wage);
     }

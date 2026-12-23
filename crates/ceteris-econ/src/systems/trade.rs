@@ -13,13 +13,20 @@ pub fn deliver<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>) {
     w.scratch.due.copy_from_slice(w.pipeline.pop_due());
     let in_flight = w.pipeline.in_flight_all();
     let due = &w.scratch.due;
+    let buyers = n_pops + acc.enterprise.len();
+    let country = &w.inputs.provinces.country;
+    // pops, enterprises, then the government buyer of each province (ADR 0910)
     let account = |b: usize| {
         if b < n_pops {
             acc.pop[b]
-        } else {
+        } else if b < buyers {
             acc.enterprise[b - n_pops]
+        } else {
+            acc.government[usize::from(country[b - buyers])]
         }
     };
+    // pops and governments consume what arrives; enterprises stock it
+    let consumes = |b: usize| b < n_pops || b >= buyers;
     let n_traded = acc.transit.len();
     let goods_t = w.goods_t.as_ref();
     let zero = T::cst(0.0);
@@ -51,12 +58,12 @@ pub fn deliver<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>) {
             let mut held = GoodsTangents::held(goods_t, transit, g, stock.goods(transit));
             let mut receive = |stock: &mut GoodColumn, b: usize, x: T| {
                 stock.ship(transit, account(b), x.value());
-                if b < n_pops {
+                if consumes(b) {
                     stock.destroy(account(b), x.value());
                 }
                 if T::TANGENTS {
                     posts.push(Post::Ship(transit, account(b), g, x));
-                    if b < n_pops {
+                    if consumes(b) {
                         posts.push(Post::Destroy(account(b), g, x));
                     }
                 }
@@ -146,7 +153,7 @@ pub(crate) fn source_inputs<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let np = inp.n_provinces();
     let sc = &mut w.scratch;
-    let (ent_spend, pop_spend) = (&sc.ent_spend, &sc.pop_spend);
+    let (ent_spend, pop_spend, gov_spend) = (&sc.ent_spend, &sc.pop_spend, &sc.gov_spend);
     let (markets, weight_price) = (&w.markets, &w.weight_price);
     let rate = province_rates(&w.currencies, inp);
     let rate = &rate[..];
@@ -159,6 +166,10 @@ pub(crate) fn source_inputs<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             }
             for k in lay.pops(d) {
                 s[HOUSEHOLD] += pop_spend[k * ng + g];
+            }
+            // the government buys with the household class, as its ADR 0099 share (ADR 0910)
+            if let Some(&v) = gov_spend.get(d * ng + g) {
+                s[HOUSEHOLD] += v;
             }
             s
         }));
@@ -220,7 +231,7 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     sc.local.resize_with(ng - nt, LocalClear::default);
     let (m, rationing) = (&w.markets, w.params.rationing);
     let (spoiled, drawn) = (&sc.spoiled, &sc.drawn);
-    let (pop_demand, ent_order) = (&sc.pop_demand, &sc.ent_order);
+    let (pop_demand, ent_order, gov_spend) = (&sc.pop_demand, &sc.ent_order, &sc.gov_spend);
     let goods_t = w.goods_t.as_ref();
     let zero = T::cst(0.0);
     let energy = w.energy.as_ref().map(|p| p.goods);
@@ -258,6 +269,17 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     }
                     for e in lay.enterprises(i) {
                         buyers.push((acc.enterprise[e], ent_order[e * ng + g], false));
+                    }
+                    // the government's purchase, consumed as households consume (ADR 0910)
+                    let government = acc.government[inp.country_of(i)];
+                    if let Some(&v) = gov_spend.get(cell)
+                        && v.value() > 0.0
+                    {
+                        buyers.push((
+                            government,
+                            super::e3_demand::government_units(v, price),
+                            true,
+                        ));
                     }
                     let total = |households: bool| -> T {
                         buyers
@@ -306,7 +328,11 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                             let amount = to_minor(value.value());
                             if amount != 0 {
                                 entries.push(Entry {
-                                    flow: PURCHASE,
+                                    flow: if buyer == government {
+                                        FINAL_DEMAND
+                                    } else {
+                                        PURCHASE
+                                    },
                                     from: buyer,
                                     to: market,
                                     amount,
@@ -358,6 +384,10 @@ struct Spending<'a, T> {
     /// `Scratch::ent_spend_t` and `pop_spend_t`, blocked good-major.
     enterprise: &'a [T],
     pop: &'a [T],
+    /// `Scratch::gov_spend`, by destination cell; empty without government purchases.
+    gov: &'a [T],
+    /// The country of each province, whose government buys there.
+    country: &'a [u16],
     class: &'a [[T; 2]],
 }
 
@@ -380,7 +410,8 @@ fn transpose_spend<T: Real + Send + Sync>(rows: &[T], goods: usize, out: &mut [T
         });
 }
 
-/// Buyers of good `g` in province `d` with positive spending, enterprises then pops.
+/// Buyers of good `g` in province `d` with positive spending, enterprises then pops, then the
+/// government of its country (ADR 0910), buyer `n_pops + n_enterprises + d`.
 fn buyers_of<T: Real>(
     lay: &Layout,
     spend: Spending<T>,
@@ -413,6 +444,16 @@ fn buyers_of<T: Real>(
             });
         }
     }
+    if let Some(&v) = spend.gov.get(d * spend.goods + g)
+        && v.value() > 0.0
+    {
+        out.push(Buyer {
+            account: acc.government[usize::from(spend.country[d])],
+            index: n_pops + acc.enterprise.len() + d,
+            class: HOUSEHOLD,
+            spend: v,
+        });
+    }
 }
 
 /// Each buyer's share of good `g`'s dispatch `r` at its destination, in province and buyer
@@ -432,8 +473,15 @@ fn buyer_orders<T: Real>(
     p.entries.clear();
     p.posts.clear();
     p.buyer_amt.clear();
+    let buyers = acc.pop.len() + acc.enterprise.len();
     if !detail {
-        p.buyer_amt.resize(acc.pop.len() + acc.enterprise.len(), 0);
+        // the government buyers' slots too while any purchase stands (ADR 0910)
+        let gov = if spend.gov.is_empty() {
+            0
+        } else {
+            acc.market.len()
+        };
+        p.buyer_amt.resize(buyers + gov, 0);
     }
     for d in 0..acc.market.len() {
         let (cell, market) = (d * spend.goods + g, acc.market[d]);
@@ -457,7 +505,11 @@ fn buyer_orders<T: Real>(
             if detail {
                 if amount != 0 {
                     p.entries.push(Entry {
-                        flow: PURCHASE,
+                        flow: if b.index < buyers {
+                            PURCHASE
+                        } else {
+                            FINAL_DEMAND
+                        },
                         from: b.account,
                         to: market,
                         amount,
@@ -545,6 +597,8 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         goods: ng,
         enterprise: &sc.ent_spend_t,
         pop: &sc.pop_spend_t,
+        gov: &sc.gov_spend,
+        country: &inp.provinces.country,
         class: &sc.class_spend,
     };
     // each good's goods moves run in its own task, on its own ledger column: they read and
@@ -667,6 +721,7 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             let sc = &mut w.scratch;
             net_legs(
                 lay,
+                &w.inputs.provinces.country,
                 &payments,
                 &mut sc.buyer_tot,
                 &mut sc.edge_tot,
@@ -716,6 +771,7 @@ fn sum_columns(out: &mut [i64], lo: usize, columns: &[&[i64]]) {
 /// rounded amounts, so every balance equals the per-leg posting's.
 fn net_legs<T: Real>(
     lay: &Layout,
+    country: &[u16],
     payments: &[Payments<T>],
     buyer_tot: &mut Vec<i64>,
     edge_tot: &mut Vec<i64>,
@@ -733,8 +789,7 @@ fn net_legs<T: Real>(
         .par_chunks_mut(NET_CHUNK)
         .enumerate()
         .for_each(|(k, t)| sum_columns(t, k * NET_CHUNK, &buyers));
-    for d in 0..acc.market.len() {
-        let market = acc.market[d];
+    for (d, (&market, &c)) in acc.market.iter().zip(country).enumerate() {
         let ents = lay.enterprises(d).map(|e| (acc.enterprise[e], n_pops + e));
         let pops = lay.pops(d).map(|k| (acc.pop[k], k));
         for (account, i) in ents.chain(pops) {
@@ -746,6 +801,18 @@ fn net_legs<T: Real>(
                     amount: buyer_tot[i],
                 });
             }
+        }
+        // the government's purchase in this province (ADR 0910)
+        let i = n_pops + acc.enterprise.len() + d;
+        if let Some(&amount) = buyer_tot.get(i)
+            && amount != 0
+        {
+            out.push(Entry {
+                flow: FINAL_DEMAND,
+                from: acc.government[usize::from(c)],
+                to: market,
+                amount,
+            });
         }
     }
     let edges: Vec<&[i64]> = payments.iter().map(|p| &p.edge_amt[..]).collect();
@@ -1022,30 +1089,66 @@ fn trade_legs<T: Real>(
             }
         }
     }
+    // with an export-tax table each origin gateway has two EXPORT_TAX legs with its country's
+    // rebate account, the same for every good (ADR 0908): a subsidy paid in before it pays its
+    // origins, and the tax, the last part of its split, paid out after; none without one
+    let taxed = !inp.wedges.export_tax.is_empty();
     for a in 0..ng {
         let legs = kernel.access_by_gateway().column(a);
+        let (mut total, mut total_t) = (
+            p.from_gateway[a],
+            from_t.get(a).copied().unwrap_or_default(),
+        );
+        // the tax in the numeraire, as the origins' values it is split against are
+        let (mut tax, mut rebate) = (T::cst(0.0), acc.gateway[a]);
+        if taxed {
+            rebate = acc.rebate[usize::from(inp.network.gateway_country[a])];
+            tax = r.export_tax[a];
+            // the subsidy paid in the gateway's currency
+            let rate = border.map_or(1.0, |b| b.cur.e[b.gate_cur[a] as usize]);
+            let subsidy = (-tax / rate).max(T::cst(0.0));
+            let amount = to_minor(subsidy.value());
+            leg(EXPORT_TAX, rebate, acc.gateway[a], amount, subsidy);
+            total += amount;
+            if T::TANGENTS {
+                total_t += subsidy;
+            }
+        }
+        let tax = tax.max(T::cst(0.0));
         let weights = legs
             .iter()
             .map(|&(_, j)| r.access_out_value[j as usize].value());
-        split(p.from_gateway[a], weights, &mut p.parts);
+        if taxed {
+            let with_tax: Vec<f64> = weights.chain([tax.value()]).collect();
+            split(total, with_tax.into_iter(), &mut p.parts);
+        } else {
+            split(total, weights, &mut p.parts);
+        }
         let sum: T = if T::TANGENTS {
-            legs.iter()
+            let paid: T = legs
+                .iter()
                 .map(|&(_, j)| r.access_out_value[j as usize])
-                .sum()
+                .sum();
+            if taxed { paid + tax } else { paid }
         } else {
             T::cst(0.0)
         };
         for (&(o, j), &part) in legs.iter().zip(p.parts.iter()) {
             let part_t = if T::TANGENTS {
-                share(
-                    from_t.get(a).copied().unwrap_or_default(),
-                    r.access_out_value[j as usize],
-                    sum,
-                )
+                share(total_t, r.access_out_value[j as usize], sum)
             } else {
                 T::cst(0.0)
             };
             leg(TRADE, acc.gateway[a], acc.market[o as usize], part, part_t);
+        }
+        if taxed {
+            let part = p.parts[legs.len()];
+            let part_t = if T::TANGENTS {
+                share(total_t, tax, sum)
+            } else {
+                T::cst(0.0)
+            };
+            leg(EXPORT_TAX, acc.gateway[a], rebate, part, part_t);
         }
     }
     for d in 0..np {

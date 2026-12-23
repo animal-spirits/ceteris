@@ -30,6 +30,7 @@ pub mod labour;
 pub mod local;
 pub mod migration;
 pub mod monetary;
+mod money_scale;
 pub mod params;
 pub mod pop;
 pub mod production;
