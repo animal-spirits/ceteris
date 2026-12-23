@@ -220,9 +220,9 @@ impl<T: Real> EconWorld<T> {
     /// `State::begin_tick` and [`crate::systems::gradient_tick`] both run it.
     pub fn open_tick(&mut self) {
         self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
-        if std::mem::take(&mut self.scratch.money_scaled) {
+        if let Some(from) = self.scratch.money_scaled.take() {
             // a money_scale edit's postings at this tick's boundary are this tick's (ADR 0909)
-            self.ledger.begin_tick_carrying(MONEY_SCALE);
+            self.ledger.begin_tick_carrying(MONEY_SCALE, from);
         } else {
             self.ledger.begin_tick();
         }

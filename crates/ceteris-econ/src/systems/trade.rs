@@ -1099,13 +1099,14 @@ fn trade_legs<T: Real>(
             p.from_gateway[a],
             from_t.get(a).copied().unwrap_or_default(),
         );
+        // the tax in the numeraire, as the origins' values it is split against are
         let (mut tax, mut rebate) = (T::cst(0.0), acc.gateway[a]);
         if taxed {
             rebate = acc.rebate[usize::from(inp.network.gateway_country[a])];
-            // the export tax in the gateway's currency
+            tax = r.export_tax[a];
+            // the subsidy paid in the gateway's currency
             let rate = border.map_or(1.0, |b| b.cur.e[b.gate_cur[a] as usize]);
-            tax = r.export_tax[a] / rate;
-            let subsidy = (-tax).max(T::cst(0.0));
+            let subsidy = (-tax / rate).max(T::cst(0.0));
             let amount = to_minor(subsidy.value());
             leg(EXPORT_TAX, rebate, acc.gateway[a], amount, subsidy);
             total += amount;

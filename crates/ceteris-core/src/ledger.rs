@@ -692,18 +692,28 @@ impl Ledger {
         crate::reduce::fixed_sum_columns(&self.goods, self.n_goods, self.n_accounts())
     }
 
-    /// [`Ledger::begin_tick`], with the entries of flow `carried` that the journal holds kept in
-    /// the new tick's journal, in order: postings made between ticks, at an edit's tick boundary,
-    /// belong to the tick that follows (ADR 0909).
-    pub fn begin_tick_carrying(&mut self, carried: Flow) {
+    /// [`Ledger::begin_tick`], with the entries of flow `carried` that the journal holds from
+    /// position `from` on kept in the new tick's journal, in order, and in its tallies where
+    /// the flow is tracked, their money not moved again: postings made between ticks, at an
+    /// edit's tick boundary, belong to the tick that follows (ADR 0909). `from` is the
+    /// journal's length ([`JournalView::len`]) before the first of them, so entries of the
+    /// tick just ended, a carried flow's included, are not carried twice.
+    pub fn begin_tick_carrying(&mut self, carried: Flow, from: usize) {
         let kept: Vec<Entry> = self
             .journal
             .iter()
+            .skip(from)
             .filter(|e| e.flow == carried)
             .copied()
             .collect();
         self.begin_tick();
+        let tracked = tracks(self.tracked, carried);
         for e in kept {
+            if tracked {
+                let (t, f) = (e.to.0 as usize, e.from.0 as usize);
+                self.tally[t] = credit(self.tally[t], e.amount);
+                self.tally[f] = debit(self.tally[f], e.amount);
+            }
             self.journal.push(e);
         }
     }
@@ -1164,13 +1174,51 @@ mod tests {
         l.transfer(Flow(1), a, b, 5);
         l.transfer(Flow(2), b, a, 3);
         l.transfer(Flow(1), a, b, 2);
-        l.begin_tick_carrying(Flow(1));
+        l.begin_tick_carrying(Flow(1), 0);
         let kept: Vec<i64> = l.journal().iter().map(|e| e.amount).collect();
         assert_eq!(kept, [5, 2]);
         assert!(l.journal().iter().all(|e| e.flow == Flow(1)));
         assert_eq!((l.money(a), l.money(b)), (-4, 4));
         l.begin_tick();
         assert_eq!(l.journal().iter().count(), 0);
+    }
+
+    /// Entries of the carried flow before `from`, the tick just ended's, are not carried
+    /// again: a carry, a tick, and a second boundary keep only the second boundary's postings,
+    /// every one of them.
+    #[test]
+    fn begin_tick_carrying_keeps_only_the_postings_from_the_boundary() {
+        let mut l = Ledger::new(1);
+        let (a, b) = (l.open(), l.open());
+        l.transfer(Flow(1), a, b, 5);
+        l.begin_tick_carrying(Flow(1), 0);
+        l.transfer(Flow(2), b, a, 3);
+        let from = l.journal().len();
+        l.transfer(Flow(1), a, b, 7);
+        l.transfer(Flow(2), b, a, 1);
+        l.transfer(Flow(1), b, a, 2);
+        l.begin_tick_carrying(Flow(1), from);
+        let kept: Vec<i64> = l.journal().iter().map(|e| e.amount).collect();
+        assert_eq!(kept, [7, 2]);
+        l.begin_tick_carrying(Flow(1), l.journal().len());
+        assert!(l.journal().is_empty());
+        assert_eq!((l.money(a), l.money(b)), (-6, 6));
+    }
+
+    /// A carried entry of a tracked flow is in the new tick's tally, as the journal is, with
+    /// the money it moved not moved again.
+    #[test]
+    fn begin_tick_carrying_keeps_the_tally_of_a_tracked_flow() {
+        let mut l = Ledger::new(1);
+        let (a, b) = (l.open(), l.open());
+        l.track(&[Flow(1)]);
+        l.transfer(Flow(1), a, b, 5);
+        l.transfer(Flow(2), b, a, 3);
+        l.begin_tick_carrying(Flow(1), 0);
+        assert_eq!((l.tally(a), l.tally(b)), (-5, 5));
+        assert_eq!((l.money(a), l.money(b)), (-2, 2));
+        l.begin_tick();
+        assert_eq!((l.tally(a), l.tally(b)), (0, 0));
     }
 
     #[test]

@@ -494,20 +494,22 @@ fn set_export_tax(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
 }
 
 /// Refused before anything changes: a country or group out of range, an exporter that is its
-/// own importer (no crossing carries it), and a value not finite or at most -1.
+/// own importer (no crossing carries it), and a value not finite or at most -1, in `f64` or as
+/// the table's `f32`.
 fn set_export_tax_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditError> {
     let [exporter, importer, group] = indices::<3>(target, "export_tax")?;
     let n = wedges.n_countries();
     if exporter >= n || importer >= n || group >= 2 || exporter == importer {
         return Err(EditError::OutOfRange(target.to_string()));
     }
-    if !(v.is_finite() && v > -1.0 && f64::from(v as f32) > -1.0) {
+    let narrow = v as f32;
+    if !(v.is_finite() && v > -1.0 && narrow.is_finite() && narrow > -1.0) {
         return Err(EditError::OutOfRange(target.to_string()));
     }
     if wedges.export_tax.is_empty() {
         wedges.export_tax = vec![0.0; wedges.tariff.len()];
     }
-    wedges.export_tax[(importer * n + exporter) * 2 + group] = v as f32;
+    wedges.export_tax[(importer * n + exporter) * 2 + group] = narrow;
     Ok(())
 }
 

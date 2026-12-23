@@ -76,9 +76,10 @@ pub struct Scratch<T: Real = f64> {
     /// Whether T2b journals every leg (detail) or one netted entry per buyer and network leg
     /// (RFC 0316). Balances and hashes are the same.
     pub detail: bool,
-    /// Whether a `money_scale` edit posted MONEY_SCALE entries since the last tick, which the
-    /// next tick's journal carries ([`crate::world::EconWorld::open_tick`], ADR 0909).
-    pub money_scaled: bool,
+    /// Where a `money_scale` edit since the last tick began its MONEY_SCALE entries in the
+    /// journal, the first such edit's position: the next tick's journal carries the entries
+    /// from there on ([`crate::world::EconWorld::open_tick`], ADR 0909).
+    pub money_scaled: Option<usize>,
     /// T2b's netted entries, and the sums over goods they come from.
     pub netted: Vec<Entry>,
     pub buyer_tot: Vec<i64>,
@@ -152,7 +153,7 @@ impl Scratch {
             payments: vec![Payments::default(); n_traded],
             post: PostScratch::default(),
             detail: false,
-            money_scaled: false,
+            money_scaled: None,
             netted: Vec::new(),
             buyer_tot: Vec::new(),
             edge_tot: Vec::new(),

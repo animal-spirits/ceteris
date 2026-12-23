@@ -302,18 +302,28 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             // the labour each enterprise's production needs at its current capital and input
             // coefficients for its share, by base output A VA0 / a_VA, of its origin market's
             // Q*: D (1 - kappa2_cell (S - S*) / S*_eff), S* = coverage D, where the price rule
-            // has a stock term, else D; at most the province's labour supply (ADR 0911)
+            // has a stock term, else D; at most the province's labour supply (ADR 0911). An
+            // enterprise with no base output has no share and needs no labour; a market with
+            // no demand and a floor of 0 has a Q* of 0, not 0 / 0
             let demand_led = || -> Vec<T> {
                 let base = |e: usize| tech(e).0 * c(ent.va0[e] / lay.a_va[e]);
                 ents.clone()
                     .map(|e| {
+                        if base(e).value() == 0.0 {
+                            return c(0.0);
+                        }
                         let g = usize::from(ent.good[e]);
                         let cell = i * ng + g;
                         let d = demand[cell];
                         let q_star = if g < nt && trade.coverage[g] > 0.0 && !trade.stores(g) {
                             let target = c(trade.coverage[g]) * d;
-                            let gap = (stock[cell] - target) / target.max(c(q_floor[g]));
-                            (d * (c(1.0) - c(lay.inventory_gain[cell]) * gap)).max(c(0.0))
+                            let scale = target.max(c(q_floor[g]));
+                            if scale.value() == 0.0 {
+                                c(0.0)
+                            } else {
+                                let gap = (stock[cell] - target) / scale;
+                                (d * (c(1.0) - c(lay.inventory_gain[cell]) * gap)).max(c(0.0))
+                            }
                         } else {
                             d
                         };
@@ -339,12 +349,13 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             };
             let (w1, t, clipped) = if fixed {
                 // no wage moves; the targets are capped by the input caps (ADRs 0266, 0578)
+                // and by the province's local chain (ADR 0266 as RFC 0423 amends it)
                 let t = demand_led()
                     .into_iter()
                     .zip(&equipped)
                     .map(|(l, &cap)| l.min(cap))
                     .collect();
-                (w0, t, false)
+                (w0, chained(t), false)
             } else if params.frictionless {
                 let natural = c((1.0 - u_star) * supply);
                 let free = |e: usize, pv: T, w: T| {

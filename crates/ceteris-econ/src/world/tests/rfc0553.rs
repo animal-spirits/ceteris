@@ -97,6 +97,39 @@ fn an_export_tax_and_a_subsidy_post_between_the_exporters_gateways_and_rebate_ac
     }
 }
 
+/// Under the currency layer, with the exporter's currency at 2, the tax a gateway pays its
+/// rebate account is the dispatch's export tax in the gateway's currency: the split of the
+/// gateway's receipts weighs origins and tax in one currency.
+#[test]
+fn an_export_tax_under_a_currency_is_split_from_the_gateway_in_one_currency() {
+    let nc = world().inputs().n_countries();
+    let mut w = world().with_currencies((0..nc as u32).collect());
+    let cur = w.currencies.as_mut().unwrap();
+    let k = cur.of_country[0] as usize;
+    cur.e[k] = 2.0;
+    let mut s = sim(w);
+    apply_edit(s.world_mut(), &policy("export_tax.0.1.0", 0.2)).unwrap();
+    s.step().unwrap_or_else(|v| panic!("{v}"));
+    let w = s.world();
+    let acc = &w.layout.accounts;
+    let e = w.currencies.as_ref().unwrap().e[k];
+    let ours: Vec<usize> = (0..acc.gateway.len())
+        .filter(|&a| w.inputs().network.gateway_country[a] == 0)
+        .collect();
+    let paid: i64 = (entries(w, EXPORT_TAX).iter())
+        .filter(|x| x.to == acc.rebate[0])
+        .map(|x| x.amount)
+        .sum();
+    let want: f64 = (w.scratch.sourced.iter())
+        .map(|r| ours.iter().map(|&a| r.export_tax[a].max(0.0)).sum::<f64>())
+        .sum::<f64>()
+        / e
+        * MINOR_PER_UNIT;
+    let legs = (ours.len() * w.scratch.sourced.len()) as f64;
+    assert!(want > legs, "no export tax: {want}");
+    assert!((paid as f64 - want).abs() <= legs, "{paid} vs {want}");
+}
+
 /// An export-tax table of zeros moves no money and no goods: every balance, price and wage is
 /// the untaxed run's, bit for bit, over a year. A world never edited writes no export-tax
 /// block, and a taxed one restores its table.
@@ -145,6 +178,8 @@ fn export_tax_edits_out_of_range_are_refused_before_anything_changes() {
         ("export_tax.0.1.0", -0.999_999_999),
         ("export_tax.0.1.0", f64::NAN),
         ("export_tax.0.1.0", f64::INFINITY),
+        // finite in f64, infinite as the table's f32
+        ("export_tax.0.1.0", 1e40),
     ] {
         assert_eq!(
             apply_edit(&mut w, &policy(target, v)),
@@ -257,6 +292,36 @@ fn a_money_scale_multiplies_every_balance_and_keeps_the_money_identity() {
     assert!(m.iter().all(|m| m.closes()));
 }
 
+/// A scale's postings are carried into the tick after its boundary once: at the next boundary
+/// a scale that posts nothing leaves that tick's journal with none, and two scales at one
+/// boundary are both carried; the sector matrices close throughout.
+#[test]
+fn a_later_money_scale_carries_only_the_postings_of_its_own_boundary() {
+    let mut s = sim(fiscal_world());
+    s.run_until(2).unwrap();
+    let mut view = crate::sfc::LedgerView::new(s.world());
+    apply_edit(s.world_mut(), &state("money_scale.0", 1.1)).unwrap();
+    s.step().unwrap_or_else(|v| panic!("{v}"));
+    assert!(!entries(s.world(), MONEY_SCALE).is_empty());
+    let m = view.tick(s.world()).expect("no account opened");
+    assert!(m.iter().all(|m| m.closes()), "{m:?}");
+    // a scale of 1 changes no balance and posts nothing
+    apply_edit(s.world_mut(), &state("money_scale.0", 1.0)).unwrap();
+    s.step().unwrap_or_else(|v| panic!("{v}"));
+    assert_eq!(entries(s.world(), MONEY_SCALE), []);
+    let m = view.tick(s.world()).expect("no account opened");
+    assert!(m.iter().all(|m| m.closes()), "{m:?}");
+    apply_edit(s.world_mut(), &state("money_scale.0", 1.2)).unwrap();
+    let one = entries(s.world(), MONEY_SCALE);
+    apply_edit(s.world_mut(), &state("money_scale.0", 0.9)).unwrap();
+    let both = entries(s.world(), MONEY_SCALE);
+    assert!(!one.is_empty() && both.len() > one.len());
+    s.step().unwrap_or_else(|v| panic!("{v}"));
+    assert_eq!(entries(s.world(), MONEY_SCALE), both);
+    let m = view.tick(s.world()).expect("no account opened");
+    assert!(m.iter().all(|m| m.closes()), "{m:?}");
+}
+
 /// The anchored rule's I0 and M0 are not re-taken at a scale; before the first repricing the
 /// scale takes them first, at the money before it.
 #[test]
@@ -321,7 +386,7 @@ fn money_scale_edits_out_of_range_are_refused_before_anything_changes() {
     };
     assert_eq!(apply_edit(&mut w, &query), Err(EditError::QueryNeedsState));
     assert_eq!(canonical(0, &w), before);
-    assert!(!w.scratch.money_scaled);
+    assert!(w.scratch.money_scaled.is_none());
 }
 
 // ---- ADR 0910: the government purchase ----
@@ -378,6 +443,31 @@ fn a_government_purchase_pays_its_markets_every_tick_until_set_to_zero() {
     assert!(entries(s.world(), FINAL_DEMAND).is_empty());
     assert!(s.world().scratch.gov_spend.is_empty());
     s.run_until(s.tick() + 4).unwrap_or_else(|v| panic!("{v}"));
+}
+
+/// A government built with a standing purchase opens the government buyers as the edit does:
+/// the world is the edited one's, and runs as it does.
+#[test]
+fn with_fiscal_opens_the_buyers_of_a_standing_purchase() {
+    let base = || {
+        let nc = world().inputs().n_countries();
+        (monetary_sim().world().clone(), government(nc))
+    };
+    let (w, g) = base();
+    let ng = w.inputs().n_goods();
+    let minor = (40.0 * MINOR_PER_UNIT) as i64;
+    let mut edited = w.with_fiscal(g);
+    edited.set_final_demand(0, 0, minor);
+    let (w, mut g) = base();
+    g.final_demand = vec![0; g.fiscal.len() * ng];
+    g.final_demand[0] = minor;
+    let built = w.with_fiscal(g);
+    assert!(built.government_buyers());
+    assert_eq!(canonical(0, &built), canonical(0, &edited));
+    let (mut a, mut b) = (sim(built), sim(edited));
+    a.run_until(6).unwrap_or_else(|v| panic!("{v}"));
+    b.run_until(6).unwrap_or_else(|v| panic!("{v}"));
+    assert_eq!(a.state_hash(), b.state_hash());
 }
 
 /// A run with a standing purchase is the same from a snapshot as straight through, and at one

@@ -105,6 +105,8 @@ impl EconWorld {
             return false;
         };
         crate::systems::take_money_anchor_base(self);
+        let start = self.ledger.journal().len();
+        self.scratch.money_scaled.get_or_insert(start);
         for &(a, change) in &plan.changes {
             self.ledger.transfer(MONEY_SCALE, plan.mint, a, change);
         }
@@ -118,7 +120,6 @@ impl EconWorld {
                 g.one_off[c] = x;
             }
         }
-        self.scratch.money_scaled = true;
         true
     }
 }
