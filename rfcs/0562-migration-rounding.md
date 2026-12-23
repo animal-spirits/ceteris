@@ -79,12 +79,16 @@ Recommendation: B. The targets sum to exactly `U`, and after the split the resid
 `d` is `r_d - R w_d`, with the new carries and the month's weights. So the largest remainder keeps
 `|r_d - R w_d| < 1` whenever the targets below zero sum to more than -1 (floors in [0, 1), at most
 one unit added to each). `R` changes each month by `e - U`, so it is the sum of the origin's
-departure carries (ADR 0928) while no cell's count binds. Each entry's cumulative flow is then
-within `1 + |R| w_d` of its exact flow at every month, a bound that does not grow with the run:
-the origin's departure gap, at most one half person per cell, shared by weight, plus one person.
-In the spike `|r_d - R w_d|` stayed within 1.05, above one only where the targets below zero
-summed to -1 or less, and `|r_d|` within 16.4, the rest being `R w_d`, the origin's departure gap
-that finding 6 traces to the end carries of emptied cells. For fixed weights a bound below one is
+departure carries (ADR 0928) while no cell's count binds. In every month where the targets below
+zero sum to more than -1, each entry's cumulative flow is then within `1 + |R| w_d` of its exact
+flow: the origin's departure gap, at most one half person per cell, shared by weight, plus one
+person. When they sum to -1 or less, the floors add more than one unit above the targets and the
+surplus can leave an entry above one: the review of PR #1727 gives a state reached from zero carries
+with `U = e = 1` and `R = 0` where one entry ends at 1.01. No bound is proven for those months, and
+whether the excess can grow with the run is #1729. In the spike `|r_d - R w_d|` stayed within
+1.05, above one only where the targets below zero summed to -1 or less, and `|r_d|` within 16.4,
+the rest being `R w_d`, the origin's departure gap that finding 6 traces to the end carries of
+emptied cells. For fixed weights a bound below one is
 achievable (Tijdeman's chairman assignment; study, literature). Their sum is the origin's carried departures, so D1 and D2 agree.
 
 Decision: B, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-23,
@@ -238,7 +242,9 @@ settlement (RFC 0562)") lands these tests:
   expectation plus its weight's share of the origin's departure gap, `|r_d - R w_d| < 1`, over
   120 months, with weights alternating 0.1 and 0.9 against departures alternating 1 and 0 (the
   review's example), and with constant weights. The surplus never takes a unit from an entry at
-  zero (the review's five-entry example).
+  zero (the review's five-entry example). A split whose targets below zero sum to -1 or less
+  (the review's eight-entry state) reports its largest `|r_d - R w_d|`, with the bound set by
+  #1729.
 - The allocation keeps both margins exactly and every entry at its floor or ceiling. On small
   tables, the exact enumeration of every branch gives each entry's expectation `R_c C_d / U` in
   rational arithmetic, among them margins (1, 2) and (1, 2), where the fix-up gave 8/27.
