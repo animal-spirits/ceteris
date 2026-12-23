@@ -542,6 +542,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0556 | [The population kernel dies at life-table rates, ages every month and holds infants apart](0556-pop-life-table-flows.md) | accepted | ADRs 0917 to 0921 |
 | 0557 | [The tariff comparison's reference is continued from the calibration's own root](0557-reference-drift-continuation.md) | accepted | ADR 0922 |
 | 0558 | [ADR 0898's e0 and band rates are measured on the kernel's own flows](0558-pop-criterion-measure.md) | accepted | ADR 0923 |
+| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | accepted | ADR 0924 |
 | 0560 | [Z19 runs as a SIM economy: income tax as the leakage, the consumption rule on](0560-z19-leakage.md) | accepted | ADRs 0925 to 0927 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |

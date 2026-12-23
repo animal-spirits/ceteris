@@ -5517,6 +5517,12 @@ sections = "6.2"
 status = "accepted"
 
 [[entry]]
+rows = "0924"
+topic = "[The reference's continuation reads a cell with less than a hundredth of its base employment as price against the marginal cost of the output demanded, ln(MC(D) / p), in place of ln(D / Q): the same root, smooth where supply stops below sigma_FL = 1; a point is accepted only when ln(D / Q) meets the tolerance in every market (extends ADR 0565)](../rfcs/0559-reference-near-the-shutdown-edge.md)"
+sections = "19"
+status = "accepted"
+
+[[entry]]
 rows = "0925"
 topic = "[Z19's leakage is an income tax, as Godley and Lavoie's SIM: the personal income instrument at theta = G0 / W0 with every other rate, every spending share and interest at 0, a standing purchase G0_g = gamma f0_g p_g from tick 0 so the calibrated state is the base's stationary point, the shock the purchase set to (1 + s) G0_g at tick 1, which moves the wage income by s; needs neither #1657 nor its tables; a saving rule without tax, an impact window and balanced-budget finance rejected (#1711)](../rfcs/0560-z19-leakage.md)"
 sections = "8.2, 9.6"
