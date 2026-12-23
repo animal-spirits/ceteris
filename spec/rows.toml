@@ -5455,13 +5455,13 @@ status = "accepted"
 
 [[entry]]
 rows = "0914"
-topic = "[The population kernel's monthly deaths are rounded per cell with a carry: each (province, band, sex, education) cell dies round(N q + carry) held to its count and keeps carry + N q - deaths, at most one half and zero once the cell is empty, so every cell's cumulative deaths stay within one half of their expectation (#1696)](../rfcs/0555-pop-rounding-carry.md)"
+topic = "[The population kernel's monthly deaths are rounded per cell with a carry: each (province, band, sex, education) cell dies min(N, max(0, round(N q + carry))), round half away from zero, and keeps carry + N q - deaths clamped to [-0.5, 0.5], so every cell's cumulative deaths stay within one half of their expectation over months where neither the cap nor the floor binds (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
 status = "accepted"
 
 [[entry]]
 rows = "0915"
-topic = "[The population kernel's monthly births are rounded per (province, sex) with a carry: round(B s_s + carry_s), B the province's exact births and s_s the sex's share of 105 to 100, the carry keeping the difference; newborns enter band 0, education 0 (#1696)](../rfcs/0555-pop-rounding-carry.md)"
+topic = "[The population kernel's monthly births are rounded per (province, sex) with a carry: max(0, round(B s_s + carry_s)), B the province's exact births and s_s the sex's share of 105 to 100, the carry keeping the difference clamped to [-0.5, 0.5]; newborns enter band 0, education 0 (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
 status = "accepted"
 
