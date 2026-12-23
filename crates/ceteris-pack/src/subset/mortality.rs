@@ -12,15 +12,21 @@
 //! it is the largest of its members', a bound on its own gap, since its band rate and the
 //! members' WPP rates are both person-weighted means of theirs.
 //!
+//! Its life-table flows (RFC 0556) keep its members' deaths and exits by kernel age group the
+//! same way ([`combined_life`]), and its births are its members' summed.
+//!
 //! A band and sex where the rest of world has no persons has no deaths to keep. Its combined risk
 //! is each member's risk there at the education shares the builder gives an empty band
 //! ([`mortality::shares`]), weighted by the member's persons of that sex over all bands, equally
 //! if no member has any; it only shapes the table those persons would age into.
 
 use crate::econ::cohorts::Country;
-use crate::econ::mortality::{self, CountryMortality};
+use crate::econ::mortality::{self, CountryMortality, GROUPS, KERNEL_GROUPS, Life, SEXES};
 use crate::read::people::COHORT_EDU;
-use crate::read::wpp::{BANDS, EDGES, Table as LifeTable};
+use crate::read::wpp::{BANDS, EDGES, Infant, Table as LifeTable};
+
+/// The sex shares of births, 105 boys to 100 girls, as the kernel splits them.
+const SEX_SHARE: [f64; 2] = [105.0 / 205.0, 100.0 / 205.0];
 
 use super::{Col, Table};
 
@@ -98,6 +104,7 @@ fn countries(standard: &Table, rows: &Table, nc: usize) -> Result<Vec<CountryMor
     let edu = (0..4)
         .map(|k| f(&format!("alpha_edu{k}")))
         .collect::<Result<Vec<_>, _>>()?;
+    let life = lives(rows, nc)?;
     Ok((0..nc)
         .map(|c| {
             let at = |v: &[f64], s: usize| -> [f64; EDGES] {
@@ -111,9 +118,166 @@ fn countries(standard: &Table, rows: &Table, nc: usize) -> Result<Vec<CountryMor
                 alpha_edu: std::array::from_fn(|k| edu[k][c]),
                 e100: [e100_male[c], e100_female[c]],
                 rate_gap: rate_gap[c],
+                life: life[c],
             }
         })
         .collect())
+}
+
+/// Each country's [`Life`] columns of `econ_mortality` (RFC 0556), refused by name for a pack
+/// built before them.
+fn lives(rows: &Table, nc: usize) -> Result<Vec<Life>, String> {
+    let f = |name: &str| {
+        rows.f64s(name).map_err(|e| {
+            format!("{e}: econ_mortality has no life-table columns, the pack predates RFC 0556; rebuild it")
+        })
+    };
+    let mut out = vec![
+        Life {
+            factor: [[0.0; KERNEL_GROUPS]; 2],
+            exit: [[0.0; GROUPS]; 2],
+            infant: [Infant {
+                m0: 0.0,
+                l1: 0.0,
+                big_l0: 0.0,
+                m1: 0.0,
+                big_l1: 0.0,
+            }; 2],
+            births: 0.0,
+        };
+        nc
+    ];
+    for (s, sex) in SEXES.iter().enumerate() {
+        for g in 0..KERNEL_GROUPS {
+            let factor = f(&format!("m_over_h_{sex}_{g}"))?;
+            for c in 0..nc {
+                out[c].factor[s][g] = factor[c];
+            }
+        }
+        for g in 0..GROUPS {
+            let exit = f(&format!("exit_{sex}_{g}"))?;
+            for c in 0..nc {
+                out[c].exit[s][g] = exit[c];
+            }
+        }
+        let infant = [
+            f(&format!("m0_{sex}"))?,
+            f(&format!("l1_{sex}"))?,
+            f(&format!("big_l0_{sex}"))?,
+            f(&format!("m1_{sex}"))?,
+            f(&format!("big_l1_{sex}"))?,
+        ];
+        for (c, o) in out.iter_mut().enumerate() {
+            o.infant[s] = Infant {
+                m0: infant[0][c],
+                l1: infant[1][c],
+                big_l0: infant[2][c],
+                m1: infant[3][c],
+                big_l1: infant[4][c],
+            };
+        }
+    }
+    for (o, &b) in out.iter_mut().zip(f("births")?) {
+        o.births = b;
+    }
+    Ok(out)
+}
+
+/// The rest of world's [`Life`] from its `members` (RFC 0556): births summed; the rows of ages
+/// 0 and 1 weighted by each member's births, so the rest of world's start of age 0 (births
+/// times `L_0`) is its members' summed; and by sex and group the members' annual death rates
+/// (each one's factor times the hazard of its band's monthly risk, `q_member`) and exit rates,
+/// weighted by their persons in the group (age 0 and ages 1 to 4 split as the run's start
+/// splits band 0, ADR 0919), else by their persons of that sex, else equally. The factor is
+/// the combined rate over the hazard of the rest of world's own band risk `q`, so its deaths
+/// in each group are its members' summed.
+fn combined_life(
+    input: &[CountryMortality],
+    by_country: &[Country],
+    members: &[usize],
+    q_member: &dyn Fn(usize, usize, usize) -> f64,
+    q: &[[f64; EDGES]; 2],
+) -> Life {
+    let births: f64 = members.iter().map(|&c| input[c].life.births).sum();
+    let mut infant = [Infant {
+        m0: 0.0,
+        l1: 0.0,
+        big_l0: 0.0,
+        m1: 0.0,
+        big_l1: 0.0,
+    }; 2];
+    for (s, o) in infant.iter_mut().enumerate() {
+        for &c in members {
+            let w = if births > 0.0 {
+                input[c].life.births / births
+            } else {
+                1.0 / members.len() as f64
+            };
+            let r = &input[c].life.infant[s];
+            o.m0 += w * r.m0;
+            o.l1 += w * r.l1;
+            o.big_l0 += w * r.big_l0;
+            o.m1 += w * r.m1;
+            o.big_l1 += w * r.big_l1;
+        }
+    }
+    let mut life = Life {
+        factor: [[1.0; KERNEL_GROUPS]; 2],
+        exit: [[0.0; GROUPS]; 2],
+        infant,
+        births,
+    };
+    for s in 0..2 {
+        // (persons in the group, persons of the sex) by member
+        let weights: Vec<([f64; KERNEL_GROUPS], f64)> = members
+            .iter()
+            .map(|&c| {
+                let n = &by_country[c].counts[s];
+                let band = |b: usize| n[b].iter().sum::<u64>() as f64;
+                let under_5 = band(0);
+                let start = SEX_SHARE[s] * input[c].life.births * input[c].life.infant[s].big_l0;
+                let age_0 = if under_5 > 0.0 {
+                    start.min(under_5)
+                } else {
+                    0.0
+                };
+                let groups = std::array::from_fn(|g| match g {
+                    0 => age_0,
+                    1 => under_5 - age_0,
+                    _ => band(g - 1),
+                });
+                (groups, n.iter().flatten().sum::<u64>() as f64)
+            })
+            .collect();
+        for g in 0..KERNEL_GROUPS {
+            let band = g.saturating_sub(1);
+            let in_group: f64 = weights.iter().map(|w| w.0[g]).sum();
+            let of_sex: f64 = weights.iter().map(|w| w.1).sum();
+            let w = |k: usize| {
+                if in_group > 0.0 {
+                    weights[k].0[g] / in_group
+                } else if of_sex > 0.0 {
+                    weights[k].1 / of_sex
+                } else {
+                    1.0 / members.len() as f64
+                }
+            };
+            let (mut rate, mut exit) = (0.0, 0.0);
+            for (k, &c) in members.iter().enumerate() {
+                let h = -12.0 * libm::log1p(-q_member(c, s, band));
+                rate += w(k) * input[c].life.factor[s][g] * h;
+                if g < GROUPS {
+                    exit += w(k) * input[c].life.exit[s][g];
+                }
+            }
+            let h = -12.0 * libm::log1p(-q[s][band]);
+            life.factor[s][g] = if h > 0.0 { rate / h } else { 1.0 };
+            if g < GROUPS {
+                life.exit[s][g] = exit;
+            }
+        }
+    }
+    life
 }
 
 /// Persons by country, sex, band and education of `econ_cohorts`, each province in the country
@@ -256,9 +420,16 @@ pub(super) fn subset(
             };
         }
     }
-    let (mut row, _) = mortality::country(&national(&q), &row_cohorts)
+    let q_member = |c: usize, s: usize, a: usize| {
+        mortality::mix_risk(&input[c], &by_country[c], s, a).unwrap_or_else(|| {
+            mortality::shares_risk(&input[c], &mortality::shares(&by_country[c])[s][a], s, a)
+        })
+    };
+    let life = combined_life(&input, &by_country, &members, &q_member, &q);
+    let (mut row, _) = mortality::country(&national(&q), &life.infant, life.births, &row_cohorts)
         .map_err(|e| format!("rest of world mortality: {e}"))?;
     row.rate_gap = rate_gap;
+    row.life = life;
     let mut out: Vec<(u32, CountryMortality)> = (0..nc)
         .filter(|&c| map[c] != row_index)
         .map(|c| (map[c], input[c].clone()))

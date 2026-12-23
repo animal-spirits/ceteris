@@ -60,7 +60,57 @@ fn levels(c: usize) -> [f64; 4] {
     [0.0, -0.1, -0.3 - 0.05 * c as f64, -0.5]
 }
 
-/// `econ_mortality_standard` and `econ_mortality` of countries A to D (RFC 0547).
+/// Country c's life-table flows, rows of ages 0 and 1 and births (RFC 0556).
+fn input_life(c: usize) -> ceteris_pack::econ::mortality::Life {
+    let k = c as f64;
+    ceteris_pack::econ::mortality::Life {
+        factor: std::array::from_fn(|s| {
+            std::array::from_fn(|g| {
+                if g == 21 {
+                    1.0
+                } else {
+                    1.0 + 0.01 * (k + g as f64) + 0.002 * s as f64
+                }
+            })
+        }),
+        exit: std::array::from_fn(|s| {
+            std::array::from_fn(|g| 0.2 + 0.001 * g as f64 + 0.01 * k + 0.003 * s as f64)
+        }),
+        infant: std::array::from_fn(|s| ceteris_pack::read::wpp::Infant {
+            m0: 0.05 + 0.01 * k + 0.002 * s as f64,
+            l1: 0.95 - 0.01 * k,
+            big_l0: 0.97 - 0.01 * k,
+            m1: 0.005 + 0.001 * k,
+            big_l1: 3.8 - 0.02 * k,
+        }),
+        births: 10.0 + 3.0 * k,
+    }
+}
+
+/// The life columns of `econ_mortality` for `life`, one entry per country.
+fn life_columns(life: &[ceteris_pack::econ::mortality::Life]) -> Vec<(String, ArrayRef)> {
+    let per = |g: &dyn Fn(&ceteris_pack::econ::mortality::Life) -> f64| {
+        f(&life.iter().map(g).collect::<Vec<_>>())
+    };
+    let mut cols = Vec::new();
+    for (s, sex) in ["male", "female"].iter().enumerate() {
+        for g in 0..22 {
+            cols.push((format!("m_over_h_{sex}_{g}"), per(&|l| l.factor[s][g])));
+        }
+        for g in 0..21 {
+            cols.push((format!("exit_{sex}_{g}"), per(&|l| l.exit[s][g])));
+        }
+        cols.push((format!("m0_{sex}"), per(&|l| l.infant[s].m0)));
+        cols.push((format!("l1_{sex}"), per(&|l| l.infant[s].l1)));
+        cols.push((format!("big_l0_{sex}"), per(&|l| l.infant[s].big_l0)));
+        cols.push((format!("m1_{sex}"), per(&|l| l.infant[s].m1)));
+        cols.push((format!("big_l1_{sex}"), per(&|l| l.infant[s].big_l1)));
+    }
+    cols.push(("births".to_owned(), per(&|l| l.births)));
+    cols
+}
+
+/// `econ_mortality_standard` and `econ_mortality` of countries A to D (RFC 0547, RFC 0556).
 fn mortality_tables(dir: &Path) {
     let keys: Vec<(usize, usize, usize)> = (0..4)
         .flat_map(|c| (0..2).flat_map(move |s| (0..21).map(move |i| (c, s, i))))
@@ -98,21 +148,23 @@ fn mortality_tables(dir: &Path) {
         ],
     );
     let per = |g: &dyn Fn(usize) -> f64| f(&(0..4).map(g).collect::<Vec<_>>());
+    let mut cols: Vec<(String, ArrayRef)> = vec![
+        ("country".into(), u(&[0, 1, 2, 3])),
+        ("beta".into(), per(&|_| 1.0)),
+        ("alpha".into(), per(&|_| 0.0)),
+        ("alpha_edu0".into(), per(&|c| levels(c)[0])),
+        ("alpha_edu1".into(), per(&|c| levels(c)[1])),
+        ("alpha_edu2".into(), per(&|c| levels(c)[2])),
+        ("alpha_edu3".into(), per(&|c| levels(c)[3])),
+        ("e100_male".into(), per(&|c| 1.8 + 0.1 * c as f64)),
+        ("e100_female".into(), per(&|c| 2.2 + 0.1 * c as f64)),
+        ("rate_gap".into(), per(&|c| RATE_GAP[c])),
+    ];
+    cols.extend(life_columns(&(0..4).map(input_life).collect::<Vec<_>>()));
     put(
         dir,
         "econ_mortality.arrow",
-        vec![
-            ("country", u(&[0, 1, 2, 3])),
-            ("beta", per(&|_| 1.0)),
-            ("alpha", per(&|_| 0.0)),
-            ("alpha_edu0", per(&|c| levels(c)[0])),
-            ("alpha_edu1", per(&|c| levels(c)[1])),
-            ("alpha_edu2", per(&|c| levels(c)[2])),
-            ("alpha_edu3", per(&|c| levels(c)[3])),
-            ("e100_male", per(&|c| 1.8 + 0.1 * c as f64)),
-            ("e100_female", per(&|c| 2.2 + 0.1 * c as f64)),
-            ("rate_gap", per(&|c| RATE_GAP[c])),
-        ],
+        cols.iter().map(|(n, a)| (n.as_str(), a.clone())).collect(),
     );
 }
 
@@ -1005,10 +1057,32 @@ fn mortality_rows(out: &Path) -> Vec<ceteris_pack::econ::mortality::CountryMorta
                 alpha_edu: std::array::from_fn(|k| col_f(&m, &format!("alpha_edu{k}"))[c]),
                 e100: [col_f(&m, "e100_male")[c], col_f(&m, "e100_female")[c]],
                 rate_gap: col_f(&m, "rate_gap")[c],
+                life: ceteris_pack::econ::mortality::Life {
+                    factor: std::array::from_fn(|s| {
+                        std::array::from_fn(|g| col_f(&m, &format!("m_over_h_{}_{g}", SEX[s]))[c])
+                    }),
+                    exit: std::array::from_fn(|s| {
+                        std::array::from_fn(|g| col_f(&m, &format!("exit_{}_{g}", SEX[s]))[c])
+                    }),
+                    infant: std::array::from_fn(|s| {
+                        let v = |name: &str| col_f(&m, &format!("{name}_{}", SEX[s]))[c];
+                        ceteris_pack::read::wpp::Infant {
+                            m0: v("m0"),
+                            l1: v("l1"),
+                            big_l0: v("big_l0"),
+                            m1: v("m1"),
+                            big_l1: v("big_l1"),
+                        }
+                    }),
+                    births: col_f(&m, "births")[c],
+                },
             }
         })
         .collect()
 }
+
+/// The sexes as the life columns spell them.
+const SEX: [&str; 2] = ["male", "female"];
 
 /// Country c's input rows of `econ_mortality_standard` and `econ_mortality`.
 fn input_mortality(c: usize) -> ceteris_pack::econ::mortality::CountryMortality {
@@ -1020,6 +1094,7 @@ fn input_mortality(c: usize) -> ceteris_pack::econ::mortality::CountryMortality 
         alpha_edu: levels(c),
         e100: [1.8 + 0.1 * c as f64, 2.2 + 0.1 * c as f64],
         rate_gap: RATE_GAP[c],
+        life: input_life(c),
     }
 }
 
@@ -1099,6 +1174,80 @@ fn rest_of_world_mortality_keeps_its_members_deaths() {
         l
     });
     mortality::check(row, &national, &row_cohorts).unwrap();
+
+    // RFC 0556: births summed, and by sex and kernel age group the rest of world's deaths and
+    // exits on its persons (age 0 the births times L_0 of each sex, as the run starts) are its
+    // members' on theirs
+    assert_eq!(row.life.births, input(2).life.births + input(3).life.births);
+    let share = [105.0 / 205.0, 100.0 / 205.0];
+    let group = |m: &CountryMortality, c: &Country, s: usize, g: usize| -> f64 {
+        let band = |b: usize| c.counts[s][b].iter().sum::<u64>() as f64;
+        let age_0 = (share[s] * m.life.births * m.life.infant[s].big_l0).min(band(0));
+        match g {
+            0 => age_0,
+            1 => band(0) - age_0,
+            _ => band(g - 1),
+        }
+    };
+    let rate = |m: &CountryMortality, c: &Country, s: usize, g: usize| -> f64 {
+        let q = mortality::mix_risk(m, c, s, g.saturating_sub(1)).unwrap();
+        m.life.factor[s][g] * -12.0 * libm::log1p(-q)
+    };
+    for s in 0..2 {
+        for g in 0..22 {
+            let exit = |m: &CountryMortality| if g < 21 { m.life.exit[s][g] } else { 0.0 };
+            let (mut deaths, mut exits) = (0.0, 0.0);
+            for (k, c) in &members {
+                let m = input(*k);
+                deaths += group(&m, c, s, g) * rate(&m, c, s, g);
+                exits += group(&m, c, s, g) * exit(&m);
+            }
+            let n = group(row, &row_cohorts, s, g);
+            let (d, x) = (n * rate(row, &row_cohorts, s, g), n * exit(row));
+            assert!(
+                (d / deaths - 1.0).abs() < 1e-8,
+                "sex {s} group {g}: deaths {d} against {deaths}"
+            );
+            assert!(
+                (x - exits).abs() <= 1e-12 * exits,
+                "sex {s} group {g}: exits {x} against {exits}"
+            );
+        }
+    }
+}
+
+/// A pack whose `econ_mortality` predates RFC 0556 (no life-table columns) is refused by name:
+/// the rest of world's flows cannot be built from it.
+#[test]
+fn a_mortality_table_without_life_columns_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let per = |x: f64| f(&[x; 4]);
+    put(
+        &input,
+        "econ_mortality.arrow",
+        vec![
+            ("country", u(&[0, 1, 2, 3])),
+            ("beta", per(1.0)),
+            ("alpha", per(0.0)),
+            ("alpha_edu0", per(0.0)),
+            ("alpha_edu1", per(-0.1)),
+            ("alpha_edu2", per(-0.3)),
+            ("alpha_edu3", per(-0.5)),
+            ("e100_male", per(1.8)),
+            ("e100_female", per(2.2)),
+            ("rate_gap", per(0.01)),
+        ],
+    );
+    let err = subset(
+        &input,
+        &Config::parse(CONFIG).unwrap(),
+        &dir.path().join("o"),
+    )
+    .unwrap_err();
+    assert!(err.contains("predates RFC 0556"), "{err}");
 }
 
 /// A band and sex where the rest of world has no persons (sex 1 at 90-94 and sex 0 at 100 and

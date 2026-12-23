@@ -17,7 +17,7 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, UInt8Array, UInt32Array};
 
 use super::cohorts::Country;
-use crate::read::wpp::{BySexBand, EDGES, LifeTables, Table};
+use crate::read::wpp::{BySexBand, EDGES, Infant, InfantRows, LifeTables, Table};
 
 /// Each country's standard by sex and age (ADR 0897).
 pub const TABLE: &str = "econ_mortality_standard.arrow";
@@ -46,6 +46,21 @@ const MONTHS: f64 = 60.0;
 const LEVEL_BRACKET: f64 = 20.0;
 /// How far above the band's start edge, in logit units, a reference edge is searched.
 const EDGE_REACH: f64 = 1000.0;
+/// The kernel's age groups below the open one (RFC 0556, ADR 0919): 0, 1 to 4, then the
+/// five-year bands 5-9 to 95-99; these age on, the open group 100 and over does not.
+pub const GROUPS: usize = EDGES;
+/// The kernel's age groups, the open one included: what the rate factor is kept for.
+pub const KERNEL_GROUPS: usize = GROUPS + 1;
+/// Years of each kernel age group below the open one: 1, 4, then 5.
+pub const fn group_years(g: usize) -> f64 {
+    match g {
+        0 => 1.0,
+        1 => 4.0,
+        _ => 5.0,
+    }
+}
+/// The sexes as the column names spell them.
+pub const SEXES: [&str; 2] = ["male", "female"];
 
 /// A life table the model can use: l starts at 1, falls and stays positive, e is finite and
 /// positive and m finite and not negative.
@@ -102,6 +117,166 @@ pub struct CountryMortality {
     pub e100: [f64; 2],
     /// The largest relative gap of the 2000 band rates against WPP's (ADR 0897; [`rate_gap`]).
     pub rate_gap: f64,
+    /// The life table's rates and exits by kernel age group, the rows of ages 0 and 1 and the
+    /// 2000 births (RFC 0556; [`life`]).
+    pub life: Life,
+}
+
+/// A country's life-table flows (RFC 0556), by sex (0 male, 1 female) and kernel age group
+/// (group 0 age 0, group 1 ages 1 to 4, group g >= 2 the band from edge g - 1, group 21 the open
+/// one), from the national WPP 2000 table, not the education-adjusted standard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Life {
+    /// ADR 0917: the national 2000 table's death rate m over the hazard h of its Brass monthly
+    /// risk ([`hazard`]): groups 0 and 1 WPP's `m_0` and `m_{1-4}` over band 0-4's h, group g
+    /// band g - 1's m over its h, the open group 1 (its h is its m, `1 / e100`); 1 where both m
+    /// and h are zero (equal survivorship at both edges). The kernel's cell dies at its own
+    /// hazard times this.
+    pub factor: [[f64; KERNEL_GROUPS]; 2],
+    /// ADR 0918: the life table's exit rate a year of each group below the open one,
+    /// `l_{x+n} / L_x`, `L_x = d_x / m_x`, or `n l_x` where m is zero (so `1 / n`): group 0
+    /// `l_1 / L_0`, group 1 `l_5 / L_{1-4}`, group g the band from edge g - 1's.
+    pub exit: [[f64; GROUPS]; 2],
+    /// WPP's rows of ages 0 and 1 by sex (ADRs 0919, 0920).
+    pub infant: [Infant; 2],
+    /// The 2000 births (ADR 0919): those of the WPP rows the country's cohorts use, times its
+    /// share of those rows' persons aged 0 to 4 ([`births_share`]).
+    pub births: f64,
+}
+
+/// The hazard a year of the monthly risk of band `a` of the life table `l`,
+/// `-12 ln(1 - q)`; the open band's is `1 / e100`.
+pub fn hazard(l: &[f64; EDGES], e100: f64, a: usize) -> f64 {
+    if a == EDGES - 1 {
+        return 1.0 / e100;
+    }
+    -12.0 * libm::log1p(-national_risk(l, e100, a))
+}
+
+/// The life-table flows of the national tables `national` by sex with their rows of ages 0 and
+/// 1 `infant` and `births` (RFC 0556, ADRs 0917 to 0919); an error for a band without deaths or
+/// person-years, or an infant row that is not a life table's.
+pub fn life(national: &[Table; 2], infant: &[Infant; 2], births: f64) -> Result<Life, String> {
+    if !(births.is_finite() && births >= 0.0) {
+        return Err(format!("births {births}"));
+    }
+    let mut out = Life {
+        factor: [[1.0; KERNEL_GROUPS]; 2],
+        exit: [[0.0; GROUPS]; 2],
+        infant: *infant,
+        births,
+    };
+    for (s, (t, r)) in national.iter().zip(infant).enumerate() {
+        let ok = r.m0.is_finite()
+            && r.m0 >= 0.0
+            && r.m1.is_finite()
+            && r.m1 >= 0.0
+            && r.l1 > 0.0
+            && r.l1 <= 1.0
+            && r.big_l0 > 0.0
+            && r.big_l0.is_finite()
+            && r.big_l1 > 0.0
+            && r.big_l1.is_finite();
+        if !ok {
+            return Err(format!("sex {s}: rows of ages 0 and 1 {r:?}"));
+        }
+        let e100 = t.e[EDGES - 1];
+        for g in 0..GROUPS {
+            let band = g.saturating_sub(1);
+            let h = hazard(&t.l, e100, band);
+            let m = match g {
+                0 => r.m0,
+                1 => r.m1,
+                _ => t.m[band],
+            };
+            // ADRs 0917, 0918: a group without deaths (equal survivorship at both edges) dies
+            // at nothing whatever its factor, which is 1, and lives `n l_x`
+            out.factor[s][g] = match (h > 0.0, m > 0.0) {
+                (true, _) => m / h,
+                (false, false) => 1.0,
+                (false, true) => {
+                    return Err(format!(
+                        "sex {s} group {g}: death rate {m} where the band's survival gives no \
+                         hazard"
+                    ));
+                }
+            };
+            out.exit[s][g] = if m > 0.0 {
+                match g {
+                    0 => r.l1 / r.big_l0,
+                    1 => t.l[1] / r.big_l1,
+                    _ => t.l[band + 1] * t.m[band] / (t.l[band] - t.l[band + 1]),
+                }
+            } else {
+                1.0 / group_years(g)
+            };
+            if !(out.factor[s][g].is_finite()
+                && out.factor[s][g] >= 0.0
+                && out.exit[s][g].is_finite()
+                && out.exit[s][g] >= 0.0)
+            {
+                return Err(format!(
+                    "sex {s} group {g}: rate over hazard {}, exit {}",
+                    out.factor[s][g], out.exit[s][g]
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The rows of ages 0 and 1 of a pack country's source economies `parts` (ADR 0920), by sex
+/// over the parts with rows and a population: each value weighted by the part's WPP 2000
+/// persons of that sex, as [`country_tables`] weights l and e.
+pub fn country_infant(
+    parts: &[String],
+    rows: &InfantRows,
+    population: &BTreeMap<String, BySexBand>,
+) -> Result<[Infant; 2], String> {
+    let found: Vec<(&[Infant; 2], &BySexBand)> = parts
+        .iter()
+        .filter_map(|p| Some((rows.countries.get(p)?, population.get(p)?)))
+        .collect();
+    if found.is_empty() {
+        return Err(format!(
+            "no WPP 2000 rows of ages 0 and 1 and population for {parts:?}"
+        ));
+    }
+    let mut out = [Infant {
+        m0: 0.0,
+        l1: 0.0,
+        big_l0: 0.0,
+        m1: 0.0,
+        big_l1: 0.0,
+    }; 2];
+    for (s, o) in out.iter_mut().enumerate() {
+        let total: f64 = found.iter().map(|(_, p)| p[s].iter().sum::<f64>()).sum();
+        if total <= 0.0 {
+            return Err(format!("{parts:?}: no population of sex {s}"));
+        }
+        for (r, p) in &found {
+            let w = p[s].iter().sum::<f64>() / total;
+            o.m0 += w * r[s].m0;
+            o.l1 += w * r[s].l1;
+            o.big_l0 += w * r[s].big_l0;
+            o.m1 += w * r[s].m1;
+            o.big_l1 += w * r[s].big_l1;
+        }
+    }
+    Ok(out)
+}
+
+/// ADR 0919's births of a pack country: `births`, those of the WPP rows its cohorts use (summed
+/// over a `PARTS` country's parts, ADR 0920), times the country's persons aged 0 to 4,
+/// `persons_0`, over those rows' persons aged 0 to 4, `rows_0`: a country with the rows to
+/// itself takes their births, and countries that share rows (ADRs 0728, 0742) share them as
+/// they share the rows' persons. 0 where the rows have no persons aged 0 to 4.
+pub fn births_share(births: f64, persons_0: f64, rows_0: f64) -> f64 {
+    if rows_0 > 0.0 {
+        births * persons_0 / rows_0
+    } else {
+        0.0
+    }
 }
 
 fn logit_death(l: f64) -> f64 {
@@ -480,12 +655,14 @@ fn relative_gap(model: f64, wpp: f64) -> f64 {
     }
 }
 
-/// One country's rows from its national tables by sex and its 2000 cohorts (ADRs 0895 to
-/// 0898): beta 1, national alpha 0, the reference and levels of [`solve`], WPP's e100 by sex,
-/// the [`rate_gap`] against the tables' m, and what the checks measured; an error if a check
-/// fails.
+/// One country's rows from its national tables by sex, their rows of ages 0 and 1 `infant`,
+/// its 2000 `births` and its 2000 cohorts (ADRs 0895 to 0898, 0917 to 0919): beta 1, national
+/// alpha 0, the reference and levels of [`solve`], WPP's e100 by sex, the [`rate_gap`] against
+/// the tables' m, the [`life`] flows, and what the checks measured; an error if a check fails.
 pub fn country(
     national: &[Table; 2],
+    infant: &[Infant; 2],
+    births: f64,
     cohorts: &Country,
 ) -> Result<(CountryMortality, Checked), String> {
     valid("the country", national)?;
@@ -500,6 +677,7 @@ pub fn country(
         alpha_edu: solved.alpha_edu,
         e100,
         rate_gap: 0.0,
+        life: life(national, infant, births)?,
     };
     let checked = Checked {
         rounds: solved.rounds,
@@ -510,8 +688,10 @@ pub fn country(
 }
 
 /// The World line (ADR 0735): the World table as the standard at slope 1 and level 0 at every
-/// education, its e100; its rate gap is the World table's own band rates against its m.
-pub fn world_row(world: &[Table; 2]) -> CountryMortality {
+/// education, its e100; its rate gap is the World table's own band rates against its m; its
+/// [`life`] flows from the World table and the World's rows of ages 0 and 1 `infant`, births 0
+/// (each country's are set from its own persons, [`births_share`]).
+pub fn world_row(world: &[Table; 2], infant: &[Infant; 2]) -> Result<CountryMortality, String> {
     let e100 = [world[0].e[EDGES - 1], world[1].e[EDGES - 1]];
     let gap = (0..2)
         .flat_map(|s| (0..EDGES).map(move |a| (s, a)))
@@ -522,7 +702,7 @@ pub fn world_row(world: &[Table; 2]) -> CountryMortality {
             )
         })
         .fold(0.0, f64::max);
-    CountryMortality {
+    Ok(CountryMortality {
         standard: [world[0].l, world[1].l],
         e: [world[0].e, world[1].e],
         beta: 1.0,
@@ -530,7 +710,8 @@ pub fn world_row(world: &[Table; 2]) -> CountryMortality {
         alpha_edu: [0.0; 4],
         e100,
         rate_gap: gap,
-    }
+        life: life(world, infant, 0.0).map_err(|e| format!("World: {e}"))?,
+    })
 }
 
 /// The life tables of a pack country's source economies `parts`, by sex over the parts with a
@@ -589,7 +770,7 @@ pub fn rows(
     codes: &[String],
     rows_of: impl Fn(&str) -> String,
     built: &BTreeMap<String, CountryMortality>,
-    world: &[Table; 2],
+    world: &CountryMortality,
 ) -> Vec<CountryMortality> {
     codes
         .iter()
@@ -597,8 +778,8 @@ pub fn rows(
             built
                 .get(code)
                 .or_else(|| built.get(&rows_of(code)))
-                .cloned()
-                .unwrap_or_else(|| world_row(world))
+                .unwrap_or(world)
+                .clone()
         })
         .collect()
 }
@@ -647,12 +828,16 @@ pub fn columns(rows: &[CountryMortality]) -> Vec<(String, ArrayRef)> {
     ]
 }
 
-/// `econ_mortality.arrow`: one row per pack country in `econ_countries` order.
+/// `econ_mortality.arrow`: one row per pack country in `econ_countries` order: slope, levels,
+/// e100 by sex and `rate_gap`, then by sex (`male`, `female`) the [`Life`] flows,
+/// `m_over_h_{sex}_{g}` for kernel groups g = 0..21 and `exit_{sex}_{g}` for g = 0..20, and the
+/// rows of ages 0 and 1 `m0_{sex}`, `l1_{sex}`, `big_l0_{sex}` (`L_0`, which the run's age-0
+/// start reads), `m1_{sex}`, `big_l1_{sex}`; then `births`.
 pub fn country_columns(rows: &[CountryMortality]) -> Vec<(String, ArrayRef)> {
     let f = |g: &dyn Fn(&CountryMortality) -> f64| -> ArrayRef {
         Arc::new(rows.iter().map(g).collect::<Float64Array>())
     };
-    vec![
+    let mut cols: Vec<(String, ArrayRef)> = vec![
         (
             "country".into(),
             Arc::new(UInt32Array::from_iter_values(0..rows.len() as u32)),
@@ -666,7 +851,22 @@ pub fn country_columns(rows: &[CountryMortality]) -> Vec<(String, ArrayRef)> {
         ("e100_male".into(), f(&|r| r.e100[0])),
         ("e100_female".into(), f(&|r| r.e100[1])),
         ("rate_gap".into(), f(&|r| r.rate_gap)),
-    ]
+    ];
+    for (s, sex) in SEXES.iter().enumerate() {
+        for g in 0..KERNEL_GROUPS {
+            cols.push((format!("m_over_h_{sex}_{g}"), f(&|r| r.life.factor[s][g])));
+        }
+        for g in 0..GROUPS {
+            cols.push((format!("exit_{sex}_{g}"), f(&|r| r.life.exit[s][g])));
+        }
+        cols.push((format!("m0_{sex}"), f(&|r| r.life.infant[s].m0)));
+        cols.push((format!("l1_{sex}"), f(&|r| r.life.infant[s].l1)));
+        cols.push((format!("big_l0_{sex}"), f(&|r| r.life.infant[s].big_l0)));
+        cols.push((format!("m1_{sex}"), f(&|r| r.life.infant[s].m1)));
+        cols.push((format!("big_l1_{sex}"), f(&|r| r.life.infant[s].big_l1)));
+    }
+    cols.push(("births".into(), f(&|r| r.life.births)));
+    cols
 }
 
 /// One line: how many countries are on their own tables, on another's WPP rows, on another

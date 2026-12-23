@@ -154,6 +154,147 @@ pub fn read_life_tables(path: &Path, year: i64) -> Result<LifeTables, String> {
     Ok(LifeTables { world, countries })
 }
 
+/// One sex's rows of age 0 and ages 1 to 4 of WPP's abridged life table, radix 1: what
+/// [`Table`] folds into band 0-4, and what the kernel's age groups 0 and 1 to 4 die and age at
+/// (RFC 0556, ADR 0919).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Infant {
+    /// Death rate of age 0, deaths per person-year (`mx` of the row of age 0).
+    pub m0: f64,
+    /// Survivors to age 1 (`lx` of the row of age 1).
+    pub l1: f64,
+    /// Person-years lived in age 0 (`Lx` of the row of age 0).
+    pub big_l0: f64,
+    /// Death rate of ages 1 to 4 (`mx` of the row of age 1).
+    pub m1: f64,
+    /// Person-years lived from age 1 to age 5 (`Lx` of the row of age 1).
+    pub big_l1: f64,
+}
+
+/// One year's rows of ages 0 and 1 by sex (0 male, 1 female): the World's and each country's
+/// by ISO code.
+#[derive(Debug, Default)]
+pub struct InfantRows {
+    /// The World's rows, the World line's (ADR 0735).
+    pub world: Option<[Infant; 2]>,
+    /// Each country's rows by ISO code.
+    pub countries: BTreeMap<String, [Infant; 2]>,
+}
+
+/// The rows of ages 0 and 1 of `year`'s life tables in the file at `path`, the World's and each
+/// country's by ISO code and sex; other rows without a code are aggregates. A location missing
+/// either row for a sex fails the read.
+pub fn read_infant_rows(path: &Path, year: i64) -> Result<InfantRows, String> {
+    let mut csv = open(path)?;
+    let (loc, iso, time, sex, age, mx, lx, big_lx) = (
+        csv.col("LocID")?,
+        csv.col("ISO3_code")?,
+        csv.col("Time")?,
+        csv.col("SexID")?,
+        csv.col("AgeGrpStart")?,
+        csv.col("mx")?,
+        csv.col("lx")?,
+        csv.col("Lx")?,
+    );
+    let origin = path.display().to_string();
+    let year = year.to_string();
+    // (mx, lx, Lx) of the rows of ages 0 and 1 by sex.
+    type Rows = [[Option<[f64; 3]>; 2]; 2];
+    let (mut world, mut found): (Option<Rows>, BTreeMap<String, Rows>) = (None, BTreeMap::new());
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        if cell(&row, time) != year {
+            continue;
+        }
+        let code = cell(&row, iso);
+        let is_world = int(cell(&row, loc), &origin)? == WORLD;
+        if code.is_empty() && !is_world {
+            continue;
+        }
+        let s = match int(cell(&row, sex), &origin)? {
+            1 => 0,
+            2 => 1,
+            _ => continue,
+        };
+        let a = int(cell(&row, age), &origin)?;
+        if !(0..=1).contains(&a) {
+            continue;
+        }
+        let rows = if is_world {
+            world.get_or_insert_default()
+        } else {
+            found.entry(code.to_owned()).or_default()
+        };
+        let slot = &mut rows[s][a as usize];
+        if slot.is_some() {
+            return Err(format!(
+                "{origin}: {code} sex {s} age {a} repeated in {year}"
+            ));
+        }
+        *slot = Some([
+            float(cell(&row, mx), &origin)?,
+            float(cell(&row, lx), &origin)? / RADIX,
+            float(cell(&row, big_lx), &origin)? / RADIX,
+        ]);
+    }
+    let finish = |code: &str, rows: Rows| -> Result<[Infant; 2], String> {
+        let mut out = [Infant {
+            m0: f64::NAN,
+            l1: f64::NAN,
+            big_l0: f64::NAN,
+            m1: f64::NAN,
+            big_l1: f64::NAN,
+        }; 2];
+        for (s, (o, by_age)) in out.iter_mut().zip(rows).enumerate() {
+            let [Some(r0), Some(r1)] = by_age else {
+                let a = usize::from(by_age[0].is_some());
+                return Err(format!("{origin}: {code} sex {s} has no age {a} in {year}"));
+            };
+            *o = Infant {
+                m0: r0[0],
+                l1: r1[1],
+                big_l0: r0[2],
+                m1: r1[0],
+                big_l1: r1[2],
+            };
+        }
+        Ok(out)
+    };
+    Ok(InfantRows {
+        world: world.map(|r| finish("World", r)).transpose()?,
+        countries: found
+            .into_iter()
+            .map(|(code, rows)| Ok((code.clone(), finish(&code, rows)?)))
+            .collect::<Result<_, String>>()?,
+    })
+}
+
+/// WPP's non-negative indicator `column` of the indicators file at `path` for `year`, by ISO
+/// code, aggregates aside: `Births` is thousands of live births, `IMR` infant deaths per 1000
+/// live births.
+pub fn read_rates(path: &Path, year: i64, column: &str) -> Result<BTreeMap<String, f64>, String> {
+    let mut csv = open(path)?;
+    let (iso, time, col) = (csv.col("ISO3_code")?, csv.col("Time")?, csv.col(column)?);
+    let origin = path.display().to_string();
+    let year = year.to_string();
+    let mut out = BTreeMap::new();
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        let code = cell(&row, iso);
+        if code.is_empty() || cell(&row, time) != year {
+            continue;
+        }
+        let rate = float(cell(&row, col), &origin)?;
+        if !(rate.is_finite() && rate >= 0.0) {
+            return Err(format!("{origin}: {code} {column} {rate} in {year}"));
+        }
+        if out.insert(code.to_owned(), rate).is_some() {
+            return Err(format!("{origin}: {code} repeated in {year}"));
+        }
+    }
+    Ok(out)
+}
+
 /// Persons on 1 July `year` by sex and band, by ISO code; rows without a code are aggregates.
 pub fn read_population(path: &Path, year: i64) -> Result<BTreeMap<String, BySexBand>, String> {
     let mut csv = open(path)?;

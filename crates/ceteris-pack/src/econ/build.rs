@@ -30,8 +30,8 @@ use crate::read::people::{N_EDU, WIC, load_observed, parts, read_wic_cohorts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
 use crate::read::wpp::{
-    INDICATORS, LIFE_TABLE, POPULATION, read_indicators, read_life_tables, read_population,
-    read_population_years,
+    BySexBand, INDICATORS, LIFE_TABLE, POPULATION, read_indicators, read_infant_rows,
+    read_life_tables, read_population, read_population_years,
 };
 use crate::read::{aamne, dyb, sea};
 use crate::table;
@@ -576,14 +576,54 @@ pub fn build_at(
     // checked; a country without adults takes that rows' country's row, else the World line
     // (ADR 0735).
     let rows_of = |code: &str| wpp_totals[code].via.as_deref().unwrap_or(code).to_owned();
+    // RFC 0556 (ADRs 0917 to 0920): the life table's rates and exits by kernel age group, the
+    // rows of ages 0 and 1 of the same WPP rows (a `PARTS` country's combined) and each
+    // country's share of those rows' 2000 births.
+    let infant_rows = read_infant_rows(&cache.open(LIFE_TABLE)?, year)?;
+    let wpp_births: BTreeMap<String, f64> =
+        crate::read::wpp::read_rates(&cache.open(INDICATORS)?, year, "Births")?
+            .into_iter()
+            .map(|(c, b)| (c, 1000.0 * b))
+            .collect();
+    let under_5 = |p: &BySexBand| p[0][0] + p[1][0];
+    // births per person aged 0 to 4 over every WPP country with both, for rows without births
+    let (all_births, all_0) = wpp_births
+        .iter()
+        .filter_map(|(c, b)| Some((b, under_5(wpp_population.get(c)?))))
+        .fold((0.0, 0.0), |(b, n), (x, y)| (b + x, n + y));
+    let births_of = |code: &str| -> f64 {
+        let own: f64 = by_country[code]
+            .counts
+            .iter()
+            .map(|s| s[0].iter().sum::<u64>())
+            .sum::<u64>() as f64;
+        let sources = parts(&rows_of(code), &iso);
+        let found: Vec<(f64, f64)> = sources
+            .iter()
+            .filter_map(|p| Some((*wpp_births.get(p)?, under_5(wpp_population.get(p)?))))
+            .collect();
+        if found.is_empty() {
+            return mortality::births_share(all_births, own, all_0);
+        }
+        let (b, n) = found
+            .iter()
+            .fold((0.0, 0.0), |(b, n), &(x, y)| (b + x, n + y));
+        mortality::births_share(b, own, n)
+    };
+    let world_infant = infant_rows
+        .world
+        .ok_or("WPP life tables: no World rows of ages 0 and 1")?;
+    let world_line = mortality::world_row(world_table, &world_infant)?;
     let (mut solved, mut checked) = (BTreeMap::new(), BTreeMap::new());
     for (code, _) in &countries {
         if !mortality::has_adults(&by_country[code]) {
             continue;
         }
-        match mortality::country_tables(&parts(&rows_of(code), &iso), &life_tables, &wpp_population)
-            .and_then(|t| mortality::country(&t, &by_country[code]))
-        {
+        let sources = parts(&rows_of(code), &iso);
+        match mortality::country_tables(&sources, &life_tables, &wpp_population).and_then(|t| {
+            let infant = mortality::country_infant(&sources, &infant_rows, &wpp_population)?;
+            mortality::country(&t, &infant, births_of(code), &by_country[code])
+        }) {
             Ok((m, c)) => {
                 solved.insert(code.clone(), m);
                 checked.insert(code.clone(), c);
@@ -594,7 +634,11 @@ pub fn build_at(
     if !missing.is_empty() {
         return Err(format!("mortality: {}", missing.join("; ")));
     }
-    let country_mortality = mortality::rows(&codes, rows_of, &solved, world_table);
+    let mut country_mortality = mortality::rows(&codes, rows_of, &solved, &world_line);
+    // a country on another's row or the World line keeps its own share of births (ADR 0919)
+    for (row, code) in country_mortality.iter_mut().zip(&codes) {
+        row.life.births = births_of(code);
+    }
     // ADR 0719 on the WPP rows the cohorts use (ADR 0728); a country without women aged 15 to
     // 49 takes that rows' country's row, else the World's over every pack country's women.
     let indicators = read_indicators(&cache.open(INDICATORS)?, year)?;
