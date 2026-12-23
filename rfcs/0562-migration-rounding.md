@@ -1,6 +1,6 @@
 # RFC 0562. Migration and settlement moves carry their margins and draw who goes where
 
-Status: accepted
+Status: accepted; D1 (ADR 0928) superseded by RFC 0563
 Date: 2026-12-23
 Design sections: 6.5; `specs/pop/SPEC.md` (State components, Migration, System order, RNG, Invariants, Open questions)
 Release: 1.0, P4 (#1722; measured under #1698, PR #1724)
