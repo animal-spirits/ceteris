@@ -32,7 +32,8 @@ pub(crate) fn reference(mut args: impl Iterator<Item = String>) -> Result<ExitCo
     let solved = match from {
         Some(from) => {
             let from = reference_io::load(&from)?;
-            continuation::equilibrium(&from, &inp, None, solve::TOL, None, &mut |l| {
+            let first = continuation::FIRST_STEP;
+            continuation::equilibrium(&from, &inp, None, first, solve::TOL, None, &mut |l| {
                 eprintln!("{l}")
             })
         }

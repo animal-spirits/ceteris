@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed: the tariff comparison's drifted reference is followed from the calibration's own equilibrium (#1702)
+
+- `ceteris_reference::continuation` moves productivity, fixed factors and wage floors as well as the crossings' k, inv_loss and inv_duty, starts from a given first step, keeps a point's preconditioner for its corrector, and shortens the step where the predictor would leave a cell without output. `with_slack_floors` gives the economy whose exact root is a calibration's own prices and wages.
+- `ceteris_compare::comparison::Experiment` replaces `solve_pair`: P3 gate item 6 and `ceteris explain --reference` solve each month's baseline from the last month's, and the branch from the baseline. The direct solve started from undrifted prices, which leave some cells without output once productivity has moved, and stuck there. Tolerance and pass criteria are unchanged.
+- `the_reference_solves_at_every_month_read` (`p3_reference_ci.rs`, ignored) solves item 6's references alone, before a long full-pack run.
+
 ### Changed: the population kernel's monthly deaths and births carry their rounding remainders (RFC 0555, #1696)
 
 - Mortality (ADR 0914): `Cohorts::die_with` rounds each (province, band, sex, education) cell on its own, `D = min(N, max(0, round(N min(q + extra, 1) + k)))` with k the cell's death carry and `round` half away from zero, and the carry keeps `clamp(N min(q + extra, 1) + k - D, -0.5, 0.5)`; an emptied cell keeps its carry, so a cell refilled by arrivals stays on its cumulative bound. The largest remainder split per (province, band) is gone for deaths, so a cell expecting under one half a month no longer records nothing all year: every cell's cumulative deaths stay within one half of their expectation, except across months where the cap or the zero floor binds.
