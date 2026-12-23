@@ -5470,3 +5470,9 @@ rows = "0916"
 topic = "[The death and birth carries of ADRs 0914 and 0915 are f64 state per cell and per (province, sex), zero at the start of a run, encoded in the snapshot after the age residues (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
 status = "accepted"
+
+[[entry]]
+rows = "0917"
+topic = "[On a calibrated pack the tariff comparison's reference is solved by ADR 0565's continuation from the calibration's own prices and wages, an exact root once the wage floors above its wages are slack: the floors rise to their values while A and L0 drift to the first month read, each later month continues from the last and the branch from the baseline; the continuation also moves A, L0, the floors and inv_duty, and refuses a predictor that leaves an active cell without output (#1702)](../rfcs/0556-reference-drift-continuation.md)"
+sections = "19"
+status = "accepted"

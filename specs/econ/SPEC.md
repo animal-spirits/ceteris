@@ -1562,16 +1562,25 @@ local goods: the reference reads p_c as the base price of local goods, and inver
 prices; ADR 0098), Anderson-accelerated tatonnement as a
 fallback (an accelerated iterate whose step is larger in the max-norm than the plain step it
 replaced is dropped for that step; ADR 0631) (under PIGL the fixture needs the fallback); tolerance 1e-10 on scaled residuals. A
-counterfactual that differs from a solved economy only in its border crossings (the border
-multiplier shock) is solved by natural-parameter continuation from that economy's root
-(`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADR 0565): k and inv_loss of
-each crossing move geometrically in t from 0 to 1, so t is the border multiplier m^t; each point
-is a tangent predictor (J dx/dt = -dF/dt by forward differences) and a Newton-Krylov corrector
-whose GMRES is right-preconditioned by the Jacobian's province blocks (active cells and wage,
-LU-factored, differenced 16 provinces apart) with steps capped at 0.3 and backtracked on the
-residual's 2-norm; the step in t starts at 0.02, grows 1.5 times after a corrector of at most 4
-steps and halves after one that fails in 15; below 5e-5 the solve errs with the last t reached
-and the unknown moving fastest along the branch. Newton from the data state stalls past border
+counterfactual that differs from a solved economy only in its crossings (the border multiplier
+shock, a tariff), its enterprises' A and L0 or its wage floors is solved by natural-parameter
+continuation from that economy's root
+(`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADRs 0565, 0917): each of those
+columns moves geometrically in t from 0 to 1, so for a border shock t is the border multiplier m^t;
+each point is a tangent predictor (J dx/dt = -dF/dt by forward differences) and a Newton-Krylov
+corrector whose GMRES is right-preconditioned by the Jacobian's province blocks (active cells and
+wage, LU-factored, differenced 16 provinces apart; the point's blocks serve its corrector until
+GMRES misses its tolerance, at most 1e-3) with steps capped at 0.3 and backtracked on the
+residual's 2-norm; the step in t starts at 0.02 (0.25 between near economies, below), doubles after
+a corrector of at most 8 steps unless the point before it failed, and halves after a corrector that
+fails in 15 or a predictor that leaves an active cell without output, whose equation is flat in its
+own price; below 5e-5 the solve errs with the last t reached
+and the unknown moving fastest along the branch. On a calibrated pack the tariff comparison
+(`comparison::Experiment`) continues from the calibration's own prices and wages (ADR 0917): they
+clear every market with employment at the natural rate, so they are an exact root once the floors
+above their wages are lowered to e^-0.05 of them (`continuation::with_slack_floors`); the floors
+rise to their values as A and L0 drift to the first month read, each later month continues from the
+last, and the branch from the baseline. Newton from the data state stalls past border
 x2.2 on the CI pack, where Slovenia's fuel enterprises (value-added share 0.043) sit at their
 shutdown edge. With employment held at the natural rate the branch ended near x2.28, where value
 added per unit in all four sectors of one Slovenian province reaches zero and its wage with it
