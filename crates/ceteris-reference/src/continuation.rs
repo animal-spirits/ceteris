@@ -1,220 +1,140 @@
 //! Natural-parameter continuation (ADR 0565, #992): the equilibrium of an economy that differs
-//! from a solved one only in its border crossings, reached along the homotopy that moves each
-//! crossing's kernel entry and inverse loss geometrically, t from 0 (`from`) to 1 (`to`). For a
-//! border multiplier shock the homotopy at t is the economy at multiplier m_0 (m_1 / m_0)^t, since
-//! the shock scales k by m^-theta_g and inv_loss by 1/m. Each point is a tangent predictor and a
-//! Newton-Krylov corrector whose GMRES is right-preconditioned by the province blocks of the
-//! Jacobian; Newton from the data state stalls past border x2.2 on the CI pack, where Slovenia's
-//! fuel enterprises sit at their shutdown edge and unpreconditioned GMRES cannot resolve the
-//! step.
+//! from a solved one in its crossings, its productivity and fixed factors or its wage floors,
+//! reached along the homotopy that moves each of them geometrically, t from 0 (`from`) to 1
+//! (`to`). For a border multiplier shock the homotopy at t is the economy at multiplier
+//! m_0 (m_1 / m_0)^t, since the shock scales k by m^-theta_g and inv_loss by 1/m; for the initial
+//! drift (ADR 0103), whose log multipliers all fade in at one rate, it is the economy of an
+//! earlier month. Each point is a tangent predictor and a Newton-Krylov corrector whose GMRES is
+//! right-preconditioned by the province blocks of the Jacobian. Newton from a far start stalls:
+//! unpreconditioned GMRES cannot resolve the step near a sector's shutdown edge (border x2.2 on
+//! the CI pack), and past the edge an idle cell's equation is flat in its own price, so nothing
+//! leads back (the drifted tariff comparison on the full pack, #1702).
 
 use std::time::Instant;
 
 use crate::io::Inputs;
 use crate::linalg::norm;
 use crate::model::{self, Model, max_abs};
+use crate::precondition::{Blocks, solve_linear};
 use crate::solve::{
-    self, Equilibrium, Jacobian, STEP_CAP, SolveError, check, finish, gmres, no_convergence,
+    self, Equilibrium, Jacobian, STEP_CAP, SolveError, check, finish, no_convergence,
 };
 
 /// First homotopy step.
 pub const FIRST_STEP: f64 = 0.02;
 /// The step halves after a failed corrector and stops the continuation below this.
 pub const MIN_STEP: f64 = 5e-5;
-/// The step grows by this factor after a corrector of at most [`FAST_CORRECTOR`] steps.
-pub const GROWTH: f64 = 1.5;
-pub const FAST_CORRECTOR: usize = 4;
+/// The step grows by this factor after a corrector of at most [`FAST_CORRECTOR`] steps, except
+/// at the first point reached after a failed one.
+pub const GROWTH: f64 = 2.0;
+pub const FAST_CORRECTOR: usize = 8;
 pub const MAX_CORRECTOR: usize = 15;
 /// Newton steps of the solve at t = 0 when no root is given.
 pub const MAX_START: usize = 60;
-/// Krylov vectors of one preconditioned GMRES cycle.
-pub const KRYLOV: usize = 200;
+/// Largest GMRES tolerance of a corrector step.
+pub const FORCING: f64 = 1e-3;
 /// GMRES tolerance of the tangent.
 pub const TANGENT_RTOL: f64 = 1e-8;
-/// Forward-difference steps of the homotopy derivative and of the province blocks.
+/// Forward-difference step of the homotopy derivative.
 pub const TANGENT_DELTA: f64 = 1e-6;
-pub const BLOCK_DELTA: f64 = 1e-7;
-/// Provinces perturbed together when the blocks are differenced: those equal mod COLOURS.
-pub const COLOURS: usize = 16;
+/// ln gap [`with_slack_floors`] leaves between a wage and a floor it lowers.
+pub const SLACK: f64 = 0.05;
 
-/// The economy at homotopy parameter `t`: `from` with each crossing's k and inv_loss moved
+/// The columns the homotopy moves.
+fn moving(inp: &Inputs) -> [&Vec<f64>; 6] {
+    [
+        &inp.ent_a,
+        &inp.ent_l0,
+        &inp.nonemployment,
+        &inp.crossing.k,
+        &inp.crossing.inv_loss,
+        &inp.crossing.inv_duty,
+    ]
+}
+
+/// The economy at homotopy parameter `t`: `from` with each of its moving columns taken
 /// geometrically toward `to`'s.
 pub fn blend(from: &Inputs, to: &Inputs, t: f64) -> Inputs {
-    let mix = |a: &[f64], b: &[f64]| -> Vec<f64> {
-        a.iter()
-            .zip(b)
-            .map(|(&a, &b)| match t {
-                _ if a == b || t == 0.0 => a,
-                1.0 => b,
-                _ => a * (b / a).powf(t),
-            })
-            .collect()
-    };
     let mut out = from.clone();
-    out.crossing.k = mix(&from.crossing.k, &to.crossing.k);
-    out.crossing.inv_loss = mix(&from.crossing.inv_loss, &to.crossing.inv_loss);
+    let columns = [
+        &mut out.ent_a,
+        &mut out.ent_l0,
+        &mut out.nonemployment,
+        &mut out.crossing.k,
+        &mut out.crossing.inv_loss,
+        &mut out.crossing.inv_duty,
+    ];
+    for (a, b) in columns.into_iter().zip(moving(to)) {
+        for (a, &b) in a.iter_mut().zip(b) {
+            *a = match t {
+                _ if *a == b || t == 0.0 => *a,
+                1.0 => b,
+                _ => *a * (b / *a).powf(t),
+            };
+        }
+    }
     out
 }
 
-/// Errs unless `to` has `from`'s goods, provinces and crossings, and its k and inv_loss are
-/// positive where `from`'s are.
-fn same_crossings(from: &Inputs, to: &Inputs) -> Result<(), String> {
+/// Errs unless `to` has `from`'s goods, provinces, enterprises and crossings, and its moving
+/// columns are positive where `from`'s are.
+fn same_economy(from: &Inputs, to: &Inputs) -> Result<(), String> {
     let (a, b) = (&from.crossing, &to.crossing);
     if from.n_goods() != to.n_goods()
         || from.n_provinces() != to.n_provinces()
+        || from.ent_province != to.ent_province
+        || from.ent_good != to.ent_good
         || a.good != b.good
         || a.row != b.row
         || a.col != b.col
         || a.lag != b.lag
-        || a.inv_duty != b.inv_duty
     {
-        return Err("continuation needs two economies that differ only in k and inv_loss".into());
+        return Err(
+            "continuation needs two economies that differ only in productivity, fixed factors, \
+             wage floors and their crossings' k, inv_loss and inv_duty"
+                .into(),
+        );
     }
-    let positive = |x: &[f64], y: &[f64]| x.iter().zip(y).all(|(&x, &y)| (x > 0.0) == (y > 0.0));
-    if !positive(&a.k, &b.k) || !positive(&a.inv_loss, &b.inv_loss) {
-        return Err("continuation needs the same positive crossings at both ends".into());
+    let positive =
+        |(x, y): (&Vec<f64>, &Vec<f64>)| x.iter().zip(y).all(|(&x, &y)| (x > 0.0) == (y > 0.0));
+    if !moving(from).into_iter().zip(moving(to)).all(positive) {
+        return Err("continuation needs the same positive columns at both ends".into());
     }
     Ok(())
 }
 
-/// Block-Jacobi preconditioner: each province's block of the Jacobian (its active cells, then
-/// its wage), by forward differences that perturb one slot of every [`COLOURS`]-th province at
-/// once, LU-factored with partial pivoting.
-struct Blocks {
-    members: Vec<Vec<usize>>,
-    lu: Vec<Vec<f64>>,
-    pivot: Vec<Vec<usize>>,
+/// `inp` with every wage floor that binds or is crossed at `x` lowered to e^-[`SLACK`] of the
+/// wage there. Where `x` clears every market with employment at the natural rate, as a
+/// calibration's own prices and wages do, it is this economy's root, whatever `inp`'s floors: the
+/// exact start of a continuation to `inp`.
+pub fn with_slack_floors(inp: &Inputs, x: &[f64]) -> Result<Inputs, String> {
+    let m = Model::new(inp)?;
+    let s = model::evaluate(x, &m, &inp.ent_a);
+    let mut out = inp.clone();
+    for (p, v) in out.nonemployment.iter_mut().enumerate() {
+        let gap = s.wage[p].ln() - m.ln_floor[p] - s.consumer_index[p].ln();
+        *v *= (gap - SLACK).min(0.0).exp();
+    }
+    Ok(out)
 }
 
-impl Blocks {
-    fn new(m: &Model, x: &[f64], f0: &[f64]) -> Self {
-        let g = m.inp.n_goods();
-        let n_provinces = m.inp.n_provinces();
-        let n_cells = m.active_cells.len();
-        let slot = |i: usize| -> (usize, usize) {
-            if i < n_cells {
-                let c = m.active_cells[i];
-                (c / g, c % g)
-            } else {
-                (i - n_cells, g)
-            }
-        };
-        let mut members: Vec<Vec<usize>> = vec![Vec::new(); n_provinces];
-        for i in 0..x.len() {
-            members[slot(i).0].push(i);
-        }
-        let mut dense: Vec<Vec<f64>> = members
-            .iter()
-            .map(|mm| vec![0.0; mm.len() * mm.len()])
-            .collect();
-        for colour in 0..COLOURS {
-            for s in 0..=g {
-                let mut y = x.to_vec();
-                let mut moved = false;
-                for (i, yi) in y.iter_mut().enumerate() {
-                    let (p, sl) = slot(i);
-                    if p % COLOURS == colour && sl == s {
-                        *yi += BLOCK_DELTA;
-                        moved = true;
-                    }
-                }
-                if !moved {
-                    continue;
-                }
-                let f1 = model::residual(&y, m);
-                for p in (colour..n_provinces).step_by(COLOURS) {
-                    let mm = &members[p];
-                    if let Some(col) = mm.iter().position(|&i| slot(i).1 == s) {
-                        let n = mm.len();
-                        for (r, &row) in mm.iter().enumerate() {
-                            dense[p][r * n + col] = (f1[row] - f0[row]) / BLOCK_DELTA;
-                        }
-                    }
-                }
-            }
-        }
-        let mut pivot = Vec::with_capacity(n_provinces);
-        for (a, mm) in dense.iter_mut().zip(&members) {
-            pivot.push(lu_factor(a, mm.len()));
-        }
-        Blocks {
-            members,
-            lu: dense,
-            pivot,
-        }
-    }
-
-    fn apply(&self, v: &[f64]) -> Vec<f64> {
-        let mut out = vec![0.0; v.len()];
-        for ((mm, lu), piv) in self.members.iter().zip(&self.lu).zip(&self.pivot) {
-            let b: Vec<f64> = mm.iter().map(|&i| v[i]).collect();
-            for (&i, bi) in mm.iter().zip(lu_solve(lu, piv, &b)) {
-                out[i] = bi;
-            }
-        }
-        out
-    }
-}
-
-/// In-place LU with partial pivoting of the row-major n x n `a`; an exactly zero pivot (a
-/// shut-down cell's flat row) is set to 1, which leaves that unknown unpreconditioned.
-fn lu_factor(a: &mut [f64], n: usize) -> Vec<usize> {
-    let mut piv: Vec<usize> = (0..n).collect();
-    for k in 0..n {
-        let p = (k..n)
-            .max_by(|&i, &j| a[i * n + k].abs().total_cmp(&a[j * n + k].abs()))
-            .unwrap_or(k);
-        if p != k {
-            for j in 0..n {
-                a.swap(k * n + j, p * n + j);
-            }
-            piv.swap(k, p);
-        }
-        if a[k * n + k] == 0.0 {
-            a[k * n + k] = 1.0;
-        }
-        for i in k + 1..n {
-            let l = a[i * n + k] / a[k * n + k];
-            a[i * n + k] = l;
-            for j in k + 1..n {
-                a[i * n + j] -= l * a[k * n + j];
-            }
-        }
-    }
-    piv
-}
-
-fn lu_solve(lu: &[f64], piv: &[usize], b: &[f64]) -> Vec<f64> {
-    let n = piv.len();
-    let mut y: Vec<f64> = piv.iter().map(|&p| b[p]).collect();
-    for i in 0..n {
-        for j in 0..i {
-            y[i] -= lu[i * n + j] * y[j];
-        }
-    }
-    for i in (0..n).rev() {
-        for j in i + 1..n {
-            y[i] -= lu[i * n + j] * y[j];
-        }
-        y[i] /= lu[i * n + i];
-    }
-    y
-}
-
-/// `jac^-1 b` by GMRES right-preconditioned with `blocks`.
-fn solve_linear(jac: &Jacobian, blocks: &Blocks, b: &[f64], rtol: f64) -> Result<Vec<f64>, String> {
-    let u = gmres(&mut |v| jac.apply(&blocks.apply(v)), b, rtol, KRYLOV, 1)?;
-    Ok(blocks.apply(&u))
+/// Whether an active cell has no output at `x`: its equation, ln(D / Q) over the market floor, is
+/// then flat in its own price.
+fn idle(m: &Model, x: &[f64]) -> bool {
+    let q = model::evaluate(x, m, &m.inp.ent_a).q;
+    m.active_cells.iter().any(|&i| q.data[i] <= 0.0)
 }
 
 /// Preconditioned Newton-Krylov from `x0` with steps capped at [`STEP_CAP`] and backtracked
 /// until the residual's 2-norm falls (Armijo, 1e-4); the root and its step count, or `None`
-/// after `max_steps`.
+/// after `max_steps`. `blocks`, the preconditioner of a nearby point, serves every step until
+/// GMRES misses its tolerance with it; it is then taken again at the iterate.
 fn corrector(
     m: &Model,
     x0: &[f64],
     tol: f64,
     max_steps: usize,
+    mut blocks: Option<Blocks>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Option<(Vec<f64>, usize)>, SolveError> {
     let mut x = x0.to_vec();
@@ -231,10 +151,21 @@ fn corrector(
             break;
         }
         progress(&format!("corrector {step} residual {size:.3e}"));
-        let blocks = Blocks::new(m, &x, &fx);
         let jac = Jacobian::new(m, x.clone(), fx.clone());
-        let Ok(dx) = solve_linear(&jac, &blocks, &fx, size.min(0.1)) else {
-            return Ok(None);
+        let rtol = size.min(FORCING);
+        let kept = match &blocks {
+            Some(b) => solve_linear(&jac, b, &fx, rtol).ok().filter(|(_, ok)| *ok),
+            None => None,
+        };
+        let dx = match kept {
+            Some((dx, _)) => dx,
+            None => {
+                let fresh = blocks.insert(Blocks::new(m, &x, &fx));
+                let Ok((dx, _)) = solve_linear(&jac, fresh, &fx, rtol) else {
+                    return Ok(None);
+                };
+                dx
+            }
         };
         let cap = (STEP_CAP / max_abs(&dx)).min(1.0);
         (x, fx) = solve::backtrack(m, &x, &dx, cap, norm(&fx));
@@ -242,8 +173,9 @@ fn corrector(
     Ok(None)
 }
 
-/// The equilibrium of `to` by continuation from `from`, whose root is `x0` or is solved by the
-/// preconditioned corrector from the data state through its root at the natural rate
+/// The equilibrium of `to` by continuation from `from` with steps in t from `first` (at least
+/// [`MIN_STEP`]) on, `from`'s root being `x0` or solved by the preconditioned
+/// corrector from the data state through its root at the natural rate
 /// ([`Model::at_natural_rate`]), else by [`solve::equilibrium`]. Errs when the step falls below
 /// [`MIN_STEP`] (the message gives the last t reached), past `deadline`, or for a root that is
 /// not a Rust steady state.
@@ -251,19 +183,21 @@ pub fn equilibrium(
     from: &Inputs,
     to: &Inputs,
     x0: Option<&[f64]>,
+    first: f64,
     tol: f64,
     deadline: Option<Instant>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Equilibrium, SolveError> {
     let start = Instant::now();
-    same_crossings(from, to).map_err(SolveError::NotSteady)?;
+    same_economy(from, to).map_err(SolveError::NotSteady)?;
     let m0 = Model::new(from).map_err(SolveError::NotSteady)?;
     let mut x = match x0 {
         Some(x) => x.to_vec(),
         None => {
             let natural = m0.at_natural_rate().map_err(SolveError::NotSteady)?;
-            let root = match corrector(&natural, &m0.data_state(), tol, MAX_START, progress)? {
-                Some((x, _)) => corrector(&m0, &x, tol, MAX_START, progress)?,
+            let root = match corrector(&natural, &m0.data_state(), tol, MAX_START, None, progress)?
+            {
+                Some((x, _)) => corrector(&m0, &x, tol, MAX_START, None, progress)?,
                 None => None,
             };
             match root {
@@ -272,7 +206,7 @@ pub fn equilibrium(
             }
         }
     };
-    let (mut t, mut h, mut steps) = (0.0_f64, FIRST_STEP, 0);
+    let (mut t, mut h, mut steps) = (0.0_f64, first.max(MIN_STEP), 0);
     while t < 1.0 {
         check(deadline, || format!("continuation at t {t:.6}"))?;
         let at = blend(from, to, t);
@@ -288,28 +222,44 @@ pub fn equilibrium(
         let blocks = Blocks::new(&m, &x, &f0);
         let jac = Jacobian::new(&m, x.clone(), f0);
         // J dx/dt = -dF/dt
-        let tangent = solve_linear(&jac, &blocks, &dfdt, TANGENT_RTOL)
+        let (tangent, _) = solve_linear(&jac, &blocks, &dfdt, TANGENT_RTOL)
             .map_err(|e| no_convergence(format!("continuation tangent at t {t:.6}: {e}")))?;
+        let mut failed = false;
         loop {
             let next = (t + h).min(1.0);
             let dt = next - t;
             let guess: Vec<f64> = x.iter().zip(&tangent).map(|(x, d)| x - dt * d).collect();
             let inp = blend(from, to, next);
             let mn = Model::new(&inp).map_err(SolveError::NotSteady)?;
-            match corrector(&mn, &guess, tol, MAX_CORRECTOR, progress)? {
+            // a predictor past a sector's shutdown edge has no gradient back: a shorter step
+            let corrected = if idle(&mn, &guess) {
+                None
+            } else {
+                corrector(
+                    &mn,
+                    &guess,
+                    tol,
+                    MAX_CORRECTOR,
+                    Some(blocks.clone()),
+                    progress,
+                )?
+            };
+            match corrected {
                 Some((root, k)) => {
                     progress(&format!(
-                        "continuation t {next:.6} in {k} steps, step {dt:.2e}"
+                        "continuation t {next:.6} in {k} steps, step {dt:.2e}, {}",
+                        fastest(&m, &tangent)
                     ));
                     x = root;
                     t = next;
                     steps = k;
-                    if k <= FAST_CORRECTOR {
+                    if k <= FAST_CORRECTOR && !failed {
                         h *= GROWTH;
                     }
                     break;
                 }
                 None => {
+                    failed = true;
                     h *= 0.5;
                     if h < MIN_STEP {
                         return Err(no_convergence(format!(
@@ -325,8 +275,7 @@ pub fn equilibrium(
     finish(&x, &m1, "continuation", steps, start)
 }
 
-/// The unknown that moves fastest along the branch where the branch ends: ln p of an active
-/// cell or ln w of a province.
+/// The unknown that moves fastest along the branch: ln p of an active cell or ln w of a province.
 fn fastest(m: &Model, tangent: &[f64]) -> String {
     let i = (0..tangent.len())
         .max_by(|&a, &b| tangent[a].abs().total_cmp(&tangent[b].abs()))

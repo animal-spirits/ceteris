@@ -5502,3 +5502,9 @@ rows = "0921"
 topic = "[ADR 0898's limits stay after RFC 0556; a country outside is reported by name with its figures and an issue, the Holy See (697 persons, 0.51 per 1000 in the float copy) expected outside with its cause open (#1695)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
+
+[[entry]]
+rows = "0922"
+topic = "[On a calibrated pack the tariff comparison's reference is solved by ADR 0565's continuation from the calibration's own prices and wages, an exact root once the wage floors above its wages are slack: the floors rise to their values while A and L0 drift to the first month read, each later month continues from the last and the branch from the baseline; the continuation also moves A, L0, the floors and inv_duty, and refuses a predictor that leaves an active cell without output (#1702)](../rfcs/0557-reference-drift-continuation.md)"
+sections = "19"
+status = "accepted"

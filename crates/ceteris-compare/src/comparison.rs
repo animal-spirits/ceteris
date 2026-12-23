@@ -9,9 +9,11 @@ use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::export::write_inputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
+use ceteris_reference::continuation;
 use ceteris_reference::io;
 use ceteris_reference::model::{self, Model};
-use ceteris_reference::solve::{self, Equilibrium, Limits, TOL};
+use ceteris_reference::path;
+use ceteris_reference::solve::{Equilibrium, TOL};
 use ceteris_run::effects::Interval;
 use ceteris_trade::{Kernel, TradeParams};
 
@@ -215,101 +217,129 @@ pub fn floor_count(m: &Model, eq: &Equilibrium) -> usize {
         .count()
 }
 
-/// The reference's equilibria of a calibrated `pack` without and with the tariffs `tariff`
-/// (`wedges.tariff` of the shocked world): the baseline at the calibration's own point, border
-/// friction and distance cost ([`write::read_reference`] of the pack's data state, exported as
-/// `ceteris export --pack` does under the calibration's storage), the branch the same inputs with
-/// the duties and kernel weights of the data state under `tariff`, solved from the baseline. Both
-/// are solved at the drifted fundamentals of the tick read, `drift` being each country's
-/// multipliers [A, L0] there (`systems::drift_factors`, ADRs 0594, 0595). The exports are written
-/// under `dir`; an error names the stop.
-pub fn solve_pair(
-    dir: &Path,
-    pack: &Path,
-    tariff: &[f32],
-    drift: &[[f64; 2]],
-) -> Result<[Solved; 2], String> {
-    let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
-    let calibrated = EconInputs::from_pack(&graph, pack).map_err(|e| e.to_string())?;
-    let storage = if calibrated.re_storage {
-        StorageMode::Re
-    } else if calibrated.storage {
-        StorageMode::On
-    } else {
-        StorageMode::Off
-    };
-    let data = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
-    if data.wedges.tariff.len() != tariff.len() {
-        return Err("the branch's tariffs are not the pack's".into());
-    }
-    let mut shocked = data.clone();
-    shocked.wedges.tariff = tariff.to_vec();
-    let trade = ceteris_calibrate::pack_trade(&data, storage)?;
-    let params = EconParams::default();
-    let (b, s) = (dir.join("baseline"), dir.join("branch"));
-    let (base_io, branch_io) = (
-        export(&b, &data, &params, &trade)?,
-        export(&s, &shocked, &params, &trade)?,
-    );
-    let (c0, c1) = (&base_io.crossing, &branch_io.crossing);
-    let same = [
-        ("good", c0.good == c1.good),
-        ("row", c0.row == c1.row),
-        ("col", c0.col == c1.col),
-        ("inv_loss", c0.inv_loss == c1.inv_loss),
-        ("lag", c0.lag == c1.lag),
-    ];
-    if let Some((field, _)) = same.iter().find(|(_, s)| !s) {
-        return Err(format!(
-            "the branch differs from the baseline in more than its tariffs: crossing {field}"
-        ));
-    }
-    let (calibrated, x) = write::read_reference(pack, &base_io, &write::read_pack_provinces(&b)?)?;
-    if drift.len() != calibrated.n_countries() {
-        return Err("the drift multipliers are not the pack's countries".into());
-    }
-    let calibrated = ceteris_reference::path::at_drift(&calibrated, drift);
-    // the calibration scales each crossing's k by factors of its good and pair alone (border
-    // friction, distance), so the tariff's change to k (route choice prices the duty) carries
-    // over as a ratio; base prices and Gamma stay the calibration's, as in the agent model
-    let mut shocked = calibrated.clone();
-    shocked.crossing.inv_duty.clone_from(&c1.inv_duty);
-    for (j, k) in shocked.crossing.k.iter_mut().enumerate() {
-        if c0.k[j] != c1.k[j] {
-            if c0.k[j] == 0.0 {
-                return Err(format!("crossing {j}: k opens from 0 under the tariff"));
-            }
-            *k *= c1.k[j] / c0.k[j];
+/// First homotopy step from one solved reference economy to a near one: the next month's drift,
+/// or the baseline's tariffs to the branch's.
+const NEAR_STEP: f64 = 0.25;
+
+/// The tariff experiment's reference on a calibrated pack, solved month by month
+/// ([`Experiment::at`]).
+pub struct Experiment {
+    /// The calibrated pack's own economy, undrifted.
+    pub baseline: io::Inputs,
+    /// The same with the branch's duties and kernel weights.
+    pub branch: io::Inputs,
+    /// The last baseline solved, or the start of the first, and its root.
+    from: (io::Inputs, Vec<f64>),
+    first: f64,
+}
+
+impl Experiment {
+    /// The reference economies of a calibrated `pack` without and with the tariffs `tariff`
+    /// (`wedges.tariff` of the shocked world): the baseline at the calibration's own point,
+    /// border friction and distance cost ([`write::read_reference`] of the pack's data state,
+    /// exported as `ceteris export --pack` does under the calibration's storage), the branch the
+    /// same inputs with the duties and kernel weights of the data state under `tariff`. The
+    /// exports are written under `dir`.
+    pub fn new(dir: &Path, pack: &Path, tariff: &[f32]) -> Result<Experiment, String> {
+        let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
+        let calibrated = EconInputs::from_pack(&graph, pack).map_err(|e| e.to_string())?;
+        let storage = if calibrated.re_storage {
+            StorageMode::Re
+        } else if calibrated.storage {
+            StorageMode::On
+        } else {
+            StorageMode::Off
+        };
+        let data = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
+        if data.wedges.tariff.len() != tariff.len() {
+            return Err("the branch's tariffs are not the pack's".into());
         }
-    }
-    let m0 = Model::new(&calibrated)?;
-    let shift = libm::log(model::evaluate(&x, &m0, &m0.inp.ent_a).index);
-    let x: Vec<f64> = x.iter().map(|v| v - shift).collect();
-    // the solves' progress goes to stderr, so a failed solve shows where it stopped (#1037)
-    let solve = |m: &Model, x0: &[f64], arm: &str| {
-        eprintln!(
-            "reference {arm}: start residual {:.4e}, worst markets {}",
-            model::max_abs(&model::residual(x0, m)),
-            solve::worst_markets(m, x0, solve::WORST_MARKETS)
+        let mut shocked = data.clone();
+        shocked.wedges.tariff = tariff.to_vec();
+        let trade = ceteris_calibrate::pack_trade(&data, storage)?;
+        let params = EconParams::default();
+        let (b, s) = (dir.join("baseline"), dir.join("branch"));
+        let (base_io, branch_io) = (
+            export(&b, &data, &params, &trade)?,
+            export(&s, &shocked, &params, &trade)?,
         );
-        solve::equilibrium_with(m, Some(x0), TOL, None, Limits::default(), &mut |line| {
-            eprintln!("reference {arm}: {line}")
+        let (c0, c1) = (&base_io.crossing, &branch_io.crossing);
+        let same = [
+            ("good", c0.good == c1.good),
+            ("row", c0.row == c1.row),
+            ("col", c0.col == c1.col),
+            ("inv_loss", c0.inv_loss == c1.inv_loss),
+            ("lag", c0.lag == c1.lag),
+        ];
+        if let Some((field, _)) = same.iter().find(|(_, s)| !s) {
+            return Err(format!(
+                "the branch differs from the baseline in more than its tariffs: crossing {field}"
+            ));
+        }
+        let (calibrated, x) =
+            write::read_reference(pack, &base_io, &write::read_pack_provinces(&b)?)?;
+        // the calibration scales each crossing's k by factors of its good and pair alone (border
+        // friction, distance), so the tariff's change to k (route choice prices the duty) carries
+        // over as a ratio; base prices and Gamma stay the calibration's, as in the agent model
+        let mut shocked = calibrated.clone();
+        shocked.crossing.inv_duty.clone_from(&c1.inv_duty);
+        for (j, k) in shocked.crossing.k.iter_mut().enumerate() {
+            if c0.k[j] != c1.k[j] {
+                if c0.k[j] == 0.0 {
+                    return Err(format!("crossing {j}: k opens from 0 under the tariff"));
+                }
+                *k *= c1.k[j] / c0.k[j];
+            }
+        }
+        // the calibration clears every market with employment at the natural rate, so with its
+        // floors slack its own prices and wages are a root: every solve continues from there
+        let m = Model::new(&calibrated)?;
+        let shift = libm::log(model::evaluate(&x, &m, &calibrated.ent_a).index);
+        let x: Vec<f64> = x.iter().map(|v| v - shift).collect();
+        let start = continuation::with_slack_floors(&calibrated, &x)?;
+        let off = model::max_abs(&model::residual(&x, &Model::new(&start)?));
+        eprintln!("reference: the calibration's own point has residual {off:.3e}");
+        Ok(Experiment {
+            baseline: calibrated,
+            branch: shocked,
+            from: (start, x),
+            first: continuation::FIRST_STEP,
         })
-        .map_err(|e| format!("no reference equilibrium for the {arm}: {e}"))
-    };
-    let e0 = solve(&m0, &x, "baseline")?;
-    let m1 = Model::new(&shocked)?;
-    let e1 = solve(&m1, &e0.x, "branch")?;
-    Ok([
-        Solved {
-            at_floor: floor_count(&m0, &e0),
-            eq: e0,
-        },
-        Solved {
-            at_floor: floor_count(&m1, &e1),
-            eq: e1,
-        },
-    ])
+    }
+
+    /// The baseline's and the branch's equilibria at the drifted fundamentals of the tick read,
+    /// `drift` being each country's multipliers [A, L0] there (`systems::drift_factors`, ADRs
+    /// 0594, 0595): the baseline by continuation from the last one solved, the first from the
+    /// calibration's own point, and the branch from the baseline. An error names the stop.
+    pub fn at(&mut self, drift: &[[f64; 2]]) -> Result<[Solved; 2], String> {
+        if drift.len() != self.baseline.n_countries() {
+            return Err("the drift multipliers are not the pack's countries".into());
+        }
+        let baseline = path::at_drift(&self.baseline, drift);
+        let branch = path::at_drift(&self.branch, drift);
+        // the solves' progress goes to stderr, so a failed solve shows where it stopped (#1037)
+        let solve = |from: &io::Inputs, x: &[f64], to: &io::Inputs, first: f64, arm: &str| {
+            let eq = continuation::equilibrium(from, to, Some(x), first, TOL, None, &mut |line| {
+                eprintln!("reference {arm}: {line}")
+            })
+            .map_err(|e| format!("no reference equilibrium for the {arm}: {e}"))?;
+            Ok::<_, String>(Solved {
+                at_floor: floor_count(&Model::new(to)?, &eq),
+                eq,
+            })
+        };
+        let e0 = solve(
+            &self.from.0,
+            &self.from.1,
+            &baseline,
+            self.first,
+            "baseline",
+        )?;
+        let e1 = solve(&baseline, &e0.eq.x, &branch, NEAR_STEP, "branch")?;
+        self.from = (baseline, e0.eq.x.clone());
+        self.first = NEAR_STEP;
+        Ok([e0, e1])
+    }
 }
 
 /// ADR 0583: the frictionless effect within [`NESTING_TOL`] of the reference's.
