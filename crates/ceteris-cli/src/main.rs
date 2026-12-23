@@ -61,7 +61,7 @@
 //! the column layout of the run export (`prices`, `wages`, `enterprises`, `flows`, `home`) plus
 //! `solution.json`, printing the solve's summary. `--from DIR` reaches it by continuation from
 //! the equilibrium of another export that differs only in its crossings, productivity or wage
-//! floors (ADRs 0565, 0917), for shocks that Newton from the data state cannot reach.
+//! floors (ADRs 0565, 0922), for shocks that Newton from the data state cannot reach.
 //!
 //! `calibrate --pack DIR` exports the pack's data state to a temporary directory, calibrates it
 //! as the steady state (ADR 0089) at the pack's u* and writes the six calibration tables into

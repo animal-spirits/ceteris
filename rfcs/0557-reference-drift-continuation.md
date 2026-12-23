@@ -1,4 +1,4 @@
-# RFC 0556. The tariff comparison's reference is continued from the calibration's own root
+# RFC 0557. The tariff comparison's reference is continued from the calibration's own root
 
 Status: accepted
 Date: 2026-12-23
@@ -34,14 +34,14 @@ Recommendation: C, because it removes both causes, starts from a point known to 
 where the branch ends when it stops, which tells a missing equilibrium from a failed search.
 
 Decision: C, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-23.
-Row: ADR 0917
+Row: ADR 0922
 
 ## Spec changes
 
 - 19 (performance rules): the tariff comparison's reference is continued from the calibration's own
-  root (ADR 0917).
+  root (ADR 0922).
 - econ SPEC, GE reference model: what the continuation moves, its start, its step control and its
-  kept preconditioner (ADR 0917).
+  kept preconditioner (ADR 0922).
 
 ## Tests
 

@@ -4292,12 +4292,14 @@ rows = "0722"
 topic = "[Population cells have 21 age bands: a = 0..19 the five-year bands 0-4 to 95-99, a = 20 the absorbing open band 100 and over, matching WPP and the WIC reconstruction band for band; 771,792 cells at 4,594 provinces](../rfcs/0484-twenty-one-age-bands.md)"
 sections = "6.1"
 status = "accepted"
+status_by = "RFC 0556 D3"
 
 [[entry]]
 rows = "0723"
 topic = "[The Brass standard is read at the 21 edges 0 to 100; the open band dies at the life-table rate 1 / e100, monthly risk 1 - exp(-1 / (12 e100)), e100 the country's WPP 2000 life expectancy at 100 by sex, flat across education and not responding to alpha (marked shortcut); econ_mortality gains e100 by sex](../rfcs/0484-twenty-one-age-bands.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0556 D1"
 
 [[entry]]
 rows = "0724"
@@ -5473,6 +5475,36 @@ status = "accepted"
 
 [[entry]]
 rows = "0917"
-topic = "[On a calibrated pack the tariff comparison's reference is solved by ADR 0565's continuation from the calibration's own prices and wages, an exact root once the wage floors above its wages are slack: the floors rise to their values while A and L0 drift to the first month read, each later month continues from the last and the branch from the baseline; the continuation also moves A, L0, the floors and inv_duty, and refuses a predictor that leaves an active cell without output (#1702)](../rfcs/0556-reference-drift-continuation.md)"
+topic = "[Each population age group dies at its life-table rate m = d / L: a cell's annual rate is its Brass hazard times the national 2000 table's m / h for the age group and sex (h the constant hazard of the five-year survival), the month's expected deaths N m / 12 on the month-start stock, the open band at 1 / e100; m / h from the national WPP 2000 table, stored in econ_mortality by country, sex and group, 1 where m is zero, held at its 2000 value as alpha moves, a marked shortcut (#1695)](../rfcs/0556-pop-life-table-flows.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0918"
+topic = "[Every month each population age group but the open one leaves for the next at the life table's exit rate l_{x+n} / L_x a year, a twelfth on the month-start stock at the same time as its deaths in system 220, L_x = d_x / m_x (n l_x where m_x is zero), the exit rates stored in econ_mortality from the national table, band 10-14's exits split across levels every month; each cell's ageing remainder is an f64 carry clamped to [-0.5, 0.5] as ADR 0914's, replacing the u8 age residue; education progression stays yearly on the January tick (#1695, #1671)](../rfcs/0556-pop-life-table-flows.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0919"
+topic = "[The population kernel has 22 age groups, 0, 1-4, 5-9 to 95-99 and 100 and over; age 0 dies at WPP's m_0 and leaves at l_1 / L_0, ages 1-4 at m_{1-4} and l_5 / L_{1-4}, newborns join age 0; pack tables keep the 21 five-year bands and a run's start gives each country an age-0 target by sex, its 2000 births times L_0 times the sex's share (105 to 100) capped at its band-0 persons, apportioned over its provinces by their band-0 persons by largest remainder; econ_mortality gains m_0, l_1, L_0, m_{1-4}, L_{1-4} by sex and the 2000 births (#1695)](../rfcs/0556-pop-life-table-flows.md)"
+sections = "6.1, 6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0920"
+topic = "[A country that WPP splits (PARTS) takes its parts' infant rows combined as country_tables combines the tables (ADR 0913), weighted by each part's WPP 2000 persons of that sex, births summed (#1695)](../rfcs/0556-pop-life-table-flows.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0921"
+topic = "[ADR 0898's limits stay after RFC 0556; a country outside is reported by name with its figures and an issue, the Holy See (697 persons, 0.51 per 1000 in the float copy) expected outside with its cause open (#1695)](../rfcs/0556-pop-life-table-flows.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0922"
+topic = "[On a calibrated pack the tariff comparison's reference is solved by ADR 0565's continuation from the calibration's own prices and wages, an exact root once the wage floors above its wages are slack: the floors rise to their values while A and L0 drift to the first month read, each later month continues from the last and the branch from the baseline; the continuation also moves A, L0, the floors and inv_duty, and refuses a predictor that leaves an active cell without output (#1702)](../rfcs/0557-reference-drift-continuation.md)"
 sections = "19"
 status = "accepted"

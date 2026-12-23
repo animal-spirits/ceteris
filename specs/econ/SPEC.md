@@ -1565,7 +1565,7 @@ replaced is dropped for that step; ADR 0631) (under PIGL the fixture needs the f
 counterfactual that differs from a solved economy only in its crossings (the border multiplier
 shock, a tariff), its enterprises' A and L0 or its wage floors is solved by natural-parameter
 continuation from that economy's root
-(`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADRs 0565, 0917): each of those
+(`continuation::equilibrium`, `ceteris reference solve --from DIR`; ADRs 0565, 0922): each of those
 columns moves geometrically in t from 0 to 1, so for a border shock t is the border multiplier m^t;
 each point is a tangent predictor (J dx/dt = -dF/dt by forward differences) and a Newton-Krylov
 corrector whose GMRES is right-preconditioned by the Jacobian's province blocks (active cells and
@@ -1576,7 +1576,7 @@ a corrector of at most 8 steps unless the point before it failed, and halves aft
 fails in 15 or a predictor that leaves an active cell without output, whose equation is flat in its
 own price; below 5e-5 the solve errs with the last t reached
 and the unknown moving fastest along the branch. On a calibrated pack the tariff comparison
-(`comparison::Experiment`) continues from the calibration's own prices and wages (ADR 0917): they
+(`comparison::Experiment`) continues from the calibration's own prices and wages (ADR 0922): they
 clear every market with employment at the natural rate, so they are an exact root once the floors
 above their wages are lowered to e^-0.05 of them (`continuation::with_slack_floors`); the floors
 rise to their values as A and L0 drift to the first month read, each later month continues from the

@@ -539,7 +539,8 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0553 | [Edit targets for an export tax, a money-stock scale and fixed-price final demand](0553-toy-edit-targets.md) | accepted | ADRs 0908 to 0911 |
 | 0554 | [ADR 0898's crude death rate is the kernel's year, and a split country is held to its parts](0554-mortality-wpp-measure.md) | accepted | ADRs 0912, 0913 |
 | 0555 | [The population kernel's monthly deaths and births carry their rounding remainders](0555-pop-rounding-carry.md) | accepted | ADRs 0914 to 0916 |
-| 0556 | [The tariff comparison's reference is continued from the calibration's own root](0556-reference-drift-continuation.md) | accepted | ADR 0917 |
+| 0556 | [The population kernel dies at life-table rates, ages every month and holds infants apart](0556-pop-life-table-flows.md) | accepted | ADRs 0917 to 0921 |
+| 0557 | [The tariff comparison's reference is continued from the calibration's own root](0557-reference-drift-continuation.md) | accepted | ADR 0922 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
