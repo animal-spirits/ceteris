@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: `econ_mortality` carries the life table's rates, exits, infant rows and births (RFC 0556 pack side, #1695)
+
+- Reader: `read::wpp::read_infant_rows` reads WPP's rows of ages 0 and 1 by sex (`Infant`: `m_0`, `l_1`, `L_0`, `m_{1-4}`, `L_{1-4}`), the World's apart; `read::wpp::read_rates` reads an indicator column, `Births` in thousands.
+- Builder (ADRs 0917 to 0920): `mortality::life` gives each kernel age group (0, 1 to 4, 5-9 .. 95-99, 100 and over) its rate factor `m / h` of the national 2000 table (h the hazard of its Brass monthly risk, the open group 1) and its exit rate `l_{x+n} / L_x`; where m is zero the factor is 1 and the exit `1 / n`. `econ_mortality` gains by sex `m_over_h_{sex}_{0..21}`, `exit_{sex}_{0..20}`, `m0`, `l1`, `big_l0`, `m1`, `big_l1`, and `births`. A `PARTS` country's rows of ages 0 and 1 are its parts' weighted by their persons of each sex (`country_infant`, ADR 0920); each country's births are those of the WPP rows its cohorts use times its share of their persons aged 0 to 4 (`births_share`). ADR 0898's identity check is unchanged. The World line takes the World's rows.
+- CI subset: the rest of world's flows keep its members' deaths and exits by group (their rates weighted by persons in the group), its infant rows weighted by their births and its births summed; a pack without the columns is refused by name. Nothing reads the columns yet: the kernel change (22 age groups, monthly ageing) waits for the CI pack to be rebuilt with them.
+
 ### Changed: the population kernel's monthly deaths and births carry their rounding remainders (RFC 0555, #1696)
 
 - Mortality (ADR 0914): `Cohorts::die_with` rounds each (province, band, sex, education) cell on its own, `D = min(N, max(0, round(N min(q + extra, 1) + k)))` with k the cell's death carry and `round` half away from zero, and the carry keeps `clamp(N min(q + extra, 1) + k - D, -0.5, 0.5)`; an emptied cell keeps its carry, so a cell refilled by arrivals stays on its cumulative bound. The largest remainder split per (province, band) is gone for deaths, so a cell expecting under one half a month no longer records nothing all year: every cell's cumulative deaths stay within one half of their expectation, except across months where the cap or the zero floor binds.

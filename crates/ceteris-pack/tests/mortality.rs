@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use ceteris_pack::econ::cohorts::Country;
 use ceteris_pack::econ::mortality::{self, CountryMortality, E15_GAP};
 use ceteris_pack::read::wpp::{
-    BANDS, EDGES, INDICATORS, LIFE_TABLE, LifeTables, Table, read_crude_death_rates,
-    read_life_tables,
+    BANDS, EDGES, INDICATORS, Infant, InfantRows, LIFE_TABLE, LifeTables, Table,
+    read_crude_death_rates, read_infant_rows, read_life_tables, read_rates,
 };
 use common::cached;
 
@@ -81,6 +81,73 @@ fn life_tables_of_2000_by_sex_join_ages_0_and_1_and_skip_aggregates() {
     // (1 - 0.98) / (0.01 + 0.01) for the men, whose lx falls by 1000 an edge
     assert!((world[0].m[0] - 0.5).abs() < 1e-12, "{}", world[0].m[0]);
     assert_eq!(got.countries["AFG"][0].e[3], 62.0);
+}
+
+/// The rows of ages 0 and 1 by location and sex, radix 1, the World's apart and aggregates
+/// aside; a location without its row of age 1 fails the read (RFC 0556).
+#[test]
+fn infant_rows_of_2000_by_country_and_sex() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), LIFE_TABLE, HEADER, &sample());
+    let got = read_infant_rows(&path, ORIGIN).unwrap();
+    assert_eq!(got.countries.keys().collect::<Vec<_>>(), ["AFG"]);
+    // the men's lx falls by 1000 an edge, so by 500 at age 1; the women's by twice that
+    for rows in [got.countries["AFG"], got.world.unwrap()] {
+        for (s, l1) in [(0, 0.995), (1, 0.99)] {
+            let want = Infant {
+                m0: 0.0,
+                l1,
+                big_l0: 0.01,
+                m1: 0.0005,
+                big_l1: 0.01,
+            };
+            let row = rows[s];
+            for (g, w) in [
+                (row.m0, want.m0),
+                (row.l1, want.l1),
+                (row.big_l0, want.big_l0),
+                (row.m1, want.m1),
+                (row.big_l1, want.big_l1),
+            ] {
+                assert!((g - w).abs() < 1e-15, "sex {s}: {row:?} against {want:?}");
+            }
+        }
+    }
+    let mut lines = sample();
+    lines.retain(|l| !(l.starts_with("1,4,") && l.contains(",2000,2000.5,2,S,1,")));
+    let e = read_infant_rows(&write(dir.path(), LIFE_TABLE, HEADER, &lines), ORIGIN).unwrap_err();
+    assert!(e.ends_with("AFG sex 1 has no age 1 in 2000"), "{e}");
+}
+
+/// WPP's births of 2000 in thousands by ISO code, aggregates aside; a negative count is refused.
+#[test]
+fn births_of_2000_by_country() {
+    let dir = tempfile::tempdir().unwrap();
+    let header = "SortOrder,LocID,Notes,ISO3_code,ISO2_code,SDMX_code,LocTypeID,LocTypeName,ParentID,Location,VarID,Variant,Time,Births";
+    let line = |loc: i64, iso: &str, year: i64, b: &str| {
+        format!("1,{loc},,{iso},,,4,X,1,X,2,Medium,{year},{b}")
+    };
+    let lines = [
+        line(900, "", 2000, "130000"),
+        line(4, "AFG", 1999, "900.5"),
+        line(4, "AFG", 2000, "925.25"),
+    ];
+    let got = read_rates(
+        &write(dir.path(), INDICATORS, header, &lines),
+        ORIGIN,
+        "Births",
+    )
+    .unwrap();
+    assert_eq!(got, BTreeMap::from([("AFG".into(), 925.25)]));
+    let bad = [line(4, "AFG", 2000, "-1")];
+    assert!(
+        read_rates(
+            &write(dir.path(), INDICATORS, header, &bad),
+            ORIGIN,
+            "Births"
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -210,6 +277,31 @@ fn national() -> [Table; 2] {
     [gompertz(1.2, 0.0008, 1.8), gompertz(0.7, 0.0005, 2.2)]
 }
 
+/// Rows of ages 0 and 1 for `tables`, by sex: 60 percent of band 0-4's deaths in the first
+/// year, deaths at 0.3 years on average in age 0 and mid-interval from 1 to 5.
+fn infant_of(tables: &[Table; 2]) -> [Infant; 2] {
+    std::array::from_fn(|s| {
+        let l5 = tables[s].l[1];
+        let l1 = 1.0 - 0.6 * (1.0 - l5);
+        let (big_l0, big_l1) = (0.3 + 0.7 * l1, 2.0 * (l1 + l5));
+        Infant {
+            m0: (1.0 - l1) / big_l0,
+            l1,
+            big_l0,
+            m1: (l1 - l5) / big_l1,
+            big_l1,
+        }
+    })
+}
+
+/// [`mortality::country`] on `tables` with their rows of ages 0 and 1 and 1000 births.
+fn built(
+    tables: &[Table; 2],
+    c: &Country,
+) -> Result<(CountryMortality, mortality::Checked), String> {
+    mortality::country(tables, &infant_of(tables), 1000.0, c)
+}
+
 /// ADRs 0895, 0896 and 0898 on a synthetic country: beta 1 and national alpha 0, the standard
 /// is the national table to 15; on the cohorts every band and sex dies at the national table's
 /// monthly risk within 1e-9 (bands 0 to 2 at alpha 0, the rest on the education mix), the e15
@@ -218,7 +310,7 @@ fn national() -> [Table; 2] {
 #[test]
 fn a_country_on_its_own_table_reproduces_its_band_risks_and_gaps() {
     let (t, c) = (national(), cohorts(3));
-    let (row, checked) = mortality::country(&t, &c).unwrap();
+    let (row, checked) = built(&t, &c).unwrap();
     assert_eq!((row.beta, row.alpha), (1.0, 0.0));
     assert_eq!(row.alpha_edu[0], 0.0);
     assert!(
@@ -291,7 +383,7 @@ fn an_empty_band_takes_the_mix_below_it() {
     let shares = mortality::shares(&c);
     assert_eq!(shares[0][19], shares[0][18]);
     assert_eq!(shares[1][17], shares[1][16]);
-    let (row, _) = mortality::country(&t, &c).unwrap();
+    let (row, _) = built(&t, &c).unwrap();
     assert!(mortality::mix_risk(&row, &c, 0, 19).is_none());
     let q = mortality::mix_risk(&row, &c, 0, 18).unwrap();
     let want = mortality::national_risk(&t[0].l, 1.8, 18);
@@ -302,7 +394,7 @@ fn an_empty_band_takes_the_mix_below_it() {
 #[test]
 fn a_row_off_the_national_risk_or_the_gaps_fails_the_check() {
     let (t, c) = (national(), cohorts(3));
-    let (row, _) = mortality::country(&t, &c).unwrap();
+    let (row, _) = built(&t, &c).unwrap();
     let l = [t[0].l, t[1].l];
     assert!(mortality::check(&row, &l, &c).is_ok());
     let mut off = row.clone();
@@ -386,14 +478,14 @@ fn a_country_without_adults_takes_its_rows_country_row_else_the_world_line() {
         donor: None,
     };
     assert!(!mortality::has_adults(&children));
-    assert!(mortality::country(&national(), &children).is_err());
+    assert!(built(&national(), &children).is_err());
     counts[1][4] = [0, 1, 0, 0];
     assert!(mortality::has_adults(&Country {
         counts,
         donor: None,
     }));
 
-    let line = mortality::world_row(&world);
+    let line = mortality::world_row(&world, &infant_of(&world)).unwrap();
     assert_eq!(
         (line.beta, line.alpha, line.alpha_edu),
         (1.0, 0.0, [0.0; 4])
@@ -406,12 +498,12 @@ fn a_country_without_adults_takes_its_rows_country_row_else_the_world_line() {
         line.rate_gap
     );
 
-    let (aus, _) = mortality::country(&national(), &cohorts(1)).unwrap();
+    let (aus, _) = built(&national(), &cohorts(1)).unwrap();
     let built: BTreeMap<String, CountryMortality> =
         [("AUS".to_owned(), aus.clone())].into_iter().collect();
     let codes = ["AUS", "ATC", "HMD"].map(str::to_owned);
     let via = |c: &str| if c == "ATC" { "AUS" } else { c }.to_owned();
-    let got = mortality::rows(&codes, via, &built, &world);
+    let got = mortality::rows(&codes, via, &built, &line);
     assert_eq!(got, [aus.clone(), aus, line]);
 }
 
@@ -419,8 +511,11 @@ fn a_country_without_adults_takes_its_rows_country_row_else_the_world_line() {
 /// `rate_gap` in place of the fit residual (ADR 0897).
 #[test]
 fn the_tables_are_keyed_by_country() {
-    let (row, _) = mortality::country(&national(), &cohorts(2)).unwrap();
-    let rows = [row.clone(), mortality::world_row(&national())];
+    let (row, _) = built(&national(), &cohorts(2)).unwrap();
+    let rows = [
+        row.clone(),
+        mortality::world_row(&national(), &infant_of(&national())).unwrap(),
+    ];
     let cols = mortality::columns(&rows);
     let names: Vec<&str> = cols.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["country", "sex", "age", "l", "e"]);
@@ -428,7 +523,7 @@ fn the_tables_are_keyed_by_country() {
     let cols = mortality::country_columns(&rows);
     let names: Vec<&str> = cols.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(
-        names,
+        names[..10],
         [
             "country",
             "beta",
@@ -441,6 +536,18 @@ fn the_tables_are_keyed_by_country() {
             "e100_female",
             "rate_gap"
         ]
+    );
+    // RFC 0556: by sex the 21 factors and exits, then the rows of ages 0 and 1; then births
+    let mut life = Vec::new();
+    for sex in ["male", "female"] {
+        life.extend((0..=EDGES).map(|g| format!("m_over_h_{sex}_{g}")));
+        life.extend((0..EDGES).map(|g| format!("exit_{sex}_{g}")));
+        life.extend(["m0", "l1", "big_l0", "m1", "big_l1"].map(|n| format!("{n}_{sex}")));
+    }
+    life.push("births".to_owned());
+    assert_eq!(
+        names[10..],
+        life.iter().map(String::as_str).collect::<Vec<_>>()[..]
     );
     assert!(cols.iter().all(|(_, c)| c.len() == 2));
     let checked = BTreeMap::from([(
@@ -460,4 +567,133 @@ fn the_tables_are_keyed_by_country() {
     assert!(report.contains("1 on their own WPP rows"), "{report}");
     assert!(report.contains("1 on the World line"), "{report}");
     assert!(report.contains("at most 7 rounds"), "{report}");
+}
+
+/// RFC 0556 (ADRs 0917, 0918): each group's factor times the hazard of its band's monthly risk
+/// is the table's death rate (age 0 and ages 1 to 4 at their rows' `m_0` and `m_{1-4}`), and
+/// its exit rate is `l_{x+n} / L_x` with `L_x = d_x / m_x`; a table with a band without deaths
+/// is refused.
+#[test]
+fn the_life_flows_are_the_tables_rates_and_exits() {
+    let t = national();
+    let infant = infant_of(&t);
+    let life = mortality::life(&t, &infant, 500.0).unwrap();
+    assert_eq!((life.infant, life.births), (infant, 500.0));
+    for s in 0..2 {
+        let (l, m, e100) = (&t[s].l, &t[s].m, t[s].e[EDGES - 1]);
+        assert_eq!(life.factor[s][mortality::GROUPS], 1.0, "the open group");
+        for g in 0..mortality::GROUPS {
+            let band = g.saturating_sub(1);
+            let rate = life.factor[s][g] * mortality::hazard(l, e100, band);
+            let want = match g {
+                0 => infant[s].m0,
+                1 => infant[s].m1,
+                _ => m[band],
+            };
+            assert!((rate / want - 1.0).abs() < 1e-14, "sex {s} group {g}");
+            let exit = match g {
+                0 => infant[s].l1 / infant[s].big_l0,
+                1 => l[1] / infant[s].big_l1,
+                _ => l[band + 1] * m[band] / (l[band] - l[band + 1]),
+            };
+            assert!(
+                (life.exit[s][g] / exit - 1.0).abs() < 1e-14,
+                "sex {s} group {g}"
+            );
+        }
+        // the hazard is the kernel's: -12 ln(1 - q) of the band's monthly risk
+        let q = mortality::national_risk(l, e100, 7);
+        assert_eq!(mortality::hazard(l, e100, 7), -12.0 * libm::log1p(-q));
+        assert_eq!(mortality::hazard(l, e100, EDGES - 1), 1.0 / e100);
+    }
+    // a band with a death rate but equal survivorship at both edges is not a life table
+    let mut flat = t.clone();
+    flat[1].l[9] = flat[1].l[8];
+    assert!(mortality::life(&flat, &infant, 500.0).is_err());
+    assert!(mortality::life(&t, &infant, -1.0).is_err());
+    let mut bad = infant;
+    bad[0].big_l0 = 0.0;
+    assert!(mortality::life(&t, &bad, 500.0).is_err());
+}
+
+/// ADR 0920: a split country's rows of ages 0 and 1 are its parts' weighted by each part's WPP
+/// 2000 persons of that sex, as `country_tables` weights l and e; a single part keeps its own.
+#[test]
+fn a_split_country_combines_its_parts_infant_rows() {
+    let own = infant_of(&national());
+    let other = infant_of(&[gompertz(2.0, 0.001, 1.5), gompertz(1.5, 0.0008, 1.9)]);
+    let rows = InfantRows {
+        world: None,
+        countries: [("SDN".to_owned(), own), ("SSD".to_owned(), other)]
+            .into_iter()
+            .collect(),
+    };
+    let mut ssd = [[1.0; BANDS]; 2];
+    ssd[1][0] = 22.0;
+    let population: BTreeMap<String, [[f64; BANDS]; 2]> = [
+        ("SDN".to_owned(), [[3.0; BANDS]; 2]),
+        ("SSD".to_owned(), ssd),
+    ]
+    .into_iter()
+    .collect();
+    let parts = ["SDN".to_owned(), "SSD".to_owned()];
+    let got = mortality::country_infant(&parts, &rows, &population).unwrap();
+    // men: 63 against 21 persons; women: 63 against 42
+    for (s, w) in [(0, 0.75), (1, 0.6)] {
+        let mix = |a: f64, b: f64| w * a + (1.0 - w) * b;
+        let (g, a, b) = (got[s], own[s], other[s]);
+        for (x, want) in [
+            (g.m0, mix(a.m0, b.m0)),
+            (g.l1, mix(a.l1, b.l1)),
+            (g.big_l0, mix(a.big_l0, b.big_l0)),
+            (g.m1, mix(a.m1, b.m1)),
+            (g.big_l1, mix(a.big_l1, b.big_l1)),
+        ] {
+            assert!((x - want).abs() < 1e-15, "sex {s}: {x} against {want}");
+        }
+    }
+    let one = mortality::country_infant(&parts[..1], &rows, &population).unwrap();
+    assert_eq!(one, own);
+    assert!(mortality::country_infant(&["XXX".to_owned()], &rows, &population).is_err());
+}
+
+/// ADR 0919: a country takes the births of its WPP rows in proportion to its persons aged 0 to
+/// 4 among the rows', all of them alone on its rows, and none from rows without such persons.
+#[test]
+fn a_country_shares_its_rows_births_by_its_young() {
+    assert_eq!(mortality::births_share(900.0, 300.0, 300.0), 900.0);
+    assert_eq!(mortality::births_share(900.0, 100.0, 300.0), 300.0);
+    assert_eq!(mortality::births_share(900.0, 0.0, 0.0), 0.0);
+}
+
+/// RFC 0556 review: a group without deaths (m zero, equal survivorship at both edges) has rate
+/// factor 1, so its cells die at their zero hazard, and lives `n l_x`, so its exit rate is
+/// `1 / n`: a year for age 0, four for ages 1 to 4, five for a band.
+#[test]
+fn a_group_without_deaths_has_factor_one_and_leaves_at_one_over_its_years() {
+    let mut t = national();
+    // band 5-9 of the women and band 0-4 of the men lose nobody
+    t[1].l[2] = t[1].l[1];
+    t[1].m[1] = 0.0;
+    t[0].l[1] = 1.0;
+    for a in 2..EDGES {
+        t[0].l[a] = t[0].l[a].min(1.0);
+    }
+    t[0].m[0] = 0.0;
+    let mut infant = infant_of(&t);
+    infant[0] = Infant {
+        m0: 0.0,
+        l1: 1.0,
+        big_l0: 1.0,
+        m1: 0.0,
+        big_l1: 4.0,
+    };
+    let life = mortality::life(&t, &infant, 0.0).unwrap();
+    assert_eq!(mortality::hazard(&t[1].l, t[1].e[EDGES - 1], 1), 0.0);
+    assert_eq!((life.factor[1][2], life.exit[1][2]), (1.0, 0.2));
+    assert_eq!((life.factor[0][0], life.exit[0][0]), (1.0, 1.0));
+    assert_eq!((life.factor[0][1], life.exit[0][1]), (1.0, 0.25));
+    // the neighbours keep the table's
+    let years = (t[1].l[2] - t[1].l[3]) / t[1].m[2];
+    assert!((life.exit[1][3] - t[1].l[3] / years).abs() < 1e-15);
 }

@@ -31,7 +31,7 @@ use ceteris_pack::econ::cohorts::Country;
 use ceteris_pack::econ::mortality::{self, CountryMortality};
 use ceteris_pack::read::people::PARTS;
 use ceteris_pack::read::wpp::{
-    BANDS, BySexBand, EDGES, INDICATORS, LIFE_TABLE, LifeTables, POPULATION, Table,
+    BANDS, BySexBand, EDGES, INDICATORS, Infant, LIFE_TABLE, LifeTables, POPULATION, Table,
     read_crude_death_rates, read_life_tables, read_population,
 };
 
@@ -55,6 +55,32 @@ fn kernel(row: &CountryMortality) -> Brass {
             e100: row.e100,
         },
     )
+}
+
+/// Rows of ages 0 and 1 for `tables`, by sex: 60 percent of band 0-4's deaths in the first
+/// year, deaths at 0.3 years on average in age 0 and mid-interval from 1 to 5.
+fn infant_of(tables: &[Table; 2]) -> [Infant; 2] {
+    std::array::from_fn(|s| {
+        let l5 = tables[s].l[1];
+        let l1 = 1.0 - 0.6 * (1.0 - l5);
+        let (big_l0, big_l1) = (0.3 + 0.7 * l1, 2.0 * (l1 + l5));
+        Infant {
+            m0: (1.0 - l1) / big_l0,
+            l1,
+            big_l0,
+            m1: (l1 - l5) / big_l1,
+            big_l1,
+        }
+    })
+}
+
+/// [`mortality::country`] on `national` with its rows of ages 0 and 1 and `births`.
+fn built(
+    national: &[Table; 2],
+    births: f64,
+    cohorts: &Country,
+) -> Result<(CountryMortality, mortality::Checked), String> {
+    mortality::country(national, &infant_of(national), births, cohorts)
 }
 
 /// A Gompertz-Makeham table on the edges; e is a placeholder but for e at 100.
@@ -95,7 +121,7 @@ fn the_kernel_reproduces_the_built_national_risks() {
         counts,
         donor: None,
     };
-    let (row, checked) = mortality::country(&national, &cohorts).unwrap();
+    let (row, checked) = built(&national, 2000.0, &cohorts).unwrap();
     eprintln!(
         "synthetic country: band risk within {:.2e}, e15 gaps within {:.2e} years, {} rounds, \
          rate_gap {:.4}",
@@ -553,7 +579,11 @@ fn a_built_pack_meets_the_criterion_and_a_spoilt_one_does_not() {
         }
     });
     let rows: Vec<CountryMortality> = (0..2)
-        .map(|c| mortality::country(&national[c], &cohorts[c]).unwrap().0)
+        .map(|c| {
+            built(&national[c], 2500.0 * (c + 1) as f64, &cohorts[c])
+                .unwrap()
+                .0
+        })
         .collect();
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
@@ -694,8 +724,9 @@ fn the_kernel_year_counts_the_newborns_deaths() {
             };
         }
     }
-    let (row, _) = mortality::country(
+    let (row, _) = built(
         &national,
+        160_000.0,
         &Country {
             counts,
             donor: None,
