@@ -50,6 +50,18 @@ horizons, the band and every pass number (ADRs 0581 to 0585, 0606 to 0608) are u
 model and reference change alike. It applies wherever the drift is on, so other gate items read with
 the drift on are run again before a verdict.
 
+## Measured
+
+On the CI pack calibrated at 099f58b the reference solves at all nine months item 6 reads:
+
+| Month | Provinces at the floor, A then C | Mean-wage effect of the tariff, A then C | Least employed country under C |
+|---|---|---|---|
+| 48 | 152, 166 | -0.5626, -0.5695 | Slovenia, 0.854 of natural |
+| 204 | 121, 166 | -0.4003, -0.4094 | Slovenia, 0.865 |
+| 444 | 111, 167 | -0.3639, -0.3748 | Slovenia, 0.869 |
+
+The other four effects move by less than 0.3%. Under A Bulgaria is at 0.31 at month 204.
+
 ## Spec changes
 
 - 8.7 (labour): the floor's growth under the drift (ADR 0925).
