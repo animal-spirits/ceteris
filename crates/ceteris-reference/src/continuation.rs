@@ -247,7 +247,8 @@ pub fn equilibrium(
             match corrected {
                 Some((root, k)) => {
                     progress(&format!(
-                        "continuation t {next:.6} in {k} steps, step {dt:.2e}"
+                        "continuation t {next:.6} in {k} steps, step {dt:.2e}, {}",
+                        fastest(&m, &tangent)
                     ));
                     x = root;
                     t = next;
@@ -274,8 +275,7 @@ pub fn equilibrium(
     finish(&x, &m1, "continuation", steps, start)
 }
 
-/// The unknown that moves fastest along the branch where the branch ends: ln p of an active
-/// cell or ln w of a province.
+/// The unknown that moves fastest along the branch: ln p of an active cell or ln w of a province.
 fn fastest(m: &Model, tangent: &[f64]) -> String {
     let i = (0..tangent.len())
         .max_by(|&a, &b| tangent[a].abs().total_cmp(&tangent[b].abs()))
