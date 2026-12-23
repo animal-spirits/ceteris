@@ -56,7 +56,7 @@ year, and which rounding removes the bias deterministically?
    cell that refills (one person at q = 0.375, refilled after each death: three deaths against
    2.25 in six months), so the carry is clamped to [-0.5, 0.5] every month instead, and each
    count is floored at zero (`round` half away from zero can otherwise turn a carry of exactly
-   -0.5 into -1). The half-person bound then holds over every stretch of months where neither
+   -0.5 into -1). The half-person bound then holds for cumulative totals from the start of a run while neither
    the cap nor the floor binds.
 
 ## Recommendation
