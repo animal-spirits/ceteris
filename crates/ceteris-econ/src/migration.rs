@@ -17,6 +17,7 @@ use crate::rounding::Controlled;
 use ceteris_core::entity::Kind;
 use ceteris_core::rng::Stream;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
+use rayon::prelude::*;
 
 /// Log-sum-exp of `x`, stable against large magnitudes.
 fn logsumexp(x: &[f64]) -> f64 {
@@ -243,6 +244,131 @@ pub struct Moves {
     pub moves: Vec<Move>,
 }
 
+/// What one origin's departures read: the values, the choice set and the parameters, the
+/// pre-step counts and each province's country.
+struct Origin<'a> {
+    v: &'a [f64],
+    choice: &'a ChoiceSet,
+    beta: f64,
+    nu: f64,
+    mu_move: f64,
+    pre: &'a [u64],
+    country: &'a [usize],
+}
+
+/// One origin's departures: its domestic moves, its cross-border allocations `(entry, cell,
+/// persons)` by entry then cell, and its stream after its table.
+struct Departed {
+    moves: Vec<Move>,
+    foreign: Vec<(usize, usize, u64)>,
+    stream: Stream,
+}
+
+/// Buffers of [`Origin::depart`], kept between origins.
+#[derive(Default)]
+struct Scratch {
+    table: Controlled,
+    rows: Vec<u64>,
+    cells: Vec<usize>,
+    weight: Vec<f64>,
+    total: Vec<u64>,
+    out: Vec<u64>,
+}
+
+impl Origin<'_> {
+    /// Origin `o`'s departures with its cells' departure carries and its entries' destination
+    /// carries (ADRs 0928 to 0930), drawn on `stream`.
+    fn depart(
+        &self,
+        o: usize,
+        departure: &mut [f64],
+        destination: &mut [f64],
+        mut stream: Stream,
+        s: &mut Scratch,
+    ) -> Departed {
+        let (mut moves, mut foreign) = (Vec::new(), Vec::new());
+        let share = shares(self.v, self.choice, o, self.beta, self.nu);
+        let dest = self.choice.destinations(o);
+        let me = self.choice.stay(o);
+        let leave = 1.0 - share[me];
+        if leave <= 0.0 {
+            // Nobody's share leaves, so the exact flow is zero and no destination has a
+            // weight: no departures, and every carry is kept. A carry at its bound must not
+            // round to a departure with nowhere to go.
+            return Departed {
+                moves,
+                foreign,
+                stream,
+            };
+        }
+        // ADR 0928: each cell's carried departures; a cell with nobody keeps its carry
+        let (rows, cells) = (&mut s.rows, &mut s.cells);
+        rows.clear();
+        cells.clear();
+        let mut exact = 0.0f64;
+        let stocks = &self.pre[o * CELLS..(o + 1) * CELLS];
+        for (c, (k, &stock)) in departure.iter_mut().zip(stocks).enumerate() {
+            if stock == 0 {
+                continue;
+            }
+            let e = self.mu_move * stock as f64 * leave;
+            exact += e;
+            let x = e + *k;
+            let r = crate::pop::carried(x, stock);
+            *k = (x - r as f64).clamp(-0.5, 0.5);
+            if r > 0 {
+                rows.push(r);
+                cells.push(c);
+            }
+        }
+        let u: u64 = rows.iter().sum();
+        // ADR 0929: the destination totals, carried against the exact flow
+        let entries = self.choice.others(o);
+        let k = entries.len();
+        s.weight.clear();
+        s.weight.extend(
+            (0..dest.len())
+                .filter(|&j| j != me)
+                .map(|j| share[j] / leave),
+        );
+        s.total.clear();
+        s.total.resize(k, 0);
+        crate::rounding::carried_split(u, exact, &s.weight, None, destination, &mut s.total);
+        if u > 0 {
+            // ADR 0930: which cell's persons go to which destination
+            let out = &mut s.out;
+            out.clear();
+            out.resize(rows.len() * k, 0);
+            s.table.round(rows, &s.total, out, |a, b| {
+                crate::rounding::below(&mut stream, a + b) < b
+            });
+            for (j, d) in self.choice.others_dest(o).enumerate() {
+                for (i, &c) in cells.iter().enumerate() {
+                    let persons = out[i * k + j];
+                    if persons == 0 {
+                        continue;
+                    }
+                    if self.country[d] == self.country[o] {
+                        moves.push(Move {
+                            origin: o,
+                            cell: c,
+                            destination: d,
+                            persons,
+                        });
+                    } else {
+                        foreign.push((entries.start + j, c, persons));
+                    }
+                }
+            }
+        }
+        Departed {
+            moves,
+            foreign,
+            stream,
+        }
+    }
+}
+
 /// Migration state and parameters: costs, values, the per-country admission accounts and the
 /// rounding carries of RFC 0562 (ADR 0933: `f64`, zero at the start of a run, in the snapshot).
 #[derive(Clone, Debug, PartialEq)]
@@ -316,7 +442,7 @@ impl Migration {
         wage: &[f64],
         country: &[usize],
         tick: u32,
-        draws: impl Fn(usize) -> Stream,
+        draws: impl Fn(usize) -> Stream + Sync,
     ) -> Moves {
         let n = self.v.len();
         let nc = self.accounts.len();
@@ -328,99 +454,54 @@ impl Migration {
         self.v = update_values(&self.v, &utility, &self.choice, self.beta, self.nu);
 
         let pre = cohorts.counts();
+        // ADR 0930: each origin departs on its own stream and carries, so the origins run in
+        // parallel and are gathered in origin order
+        assert_eq!(
+            self.departure.len(),
+            n * CELLS,
+            "a departure carry per cell"
+        );
+        let mut carries = Vec::with_capacity(n);
+        let mut rest = &mut self.destination[..];
+        for o in 0..n {
+            let (mine, tail) = rest.split_at_mut(self.choice.others(o).len());
+            carries.push(mine);
+            rest = tail;
+        }
+        let at = Origin {
+            v: &self.v,
+            choice: &self.choice,
+            beta: self.beta,
+            nu: self.nu,
+            mu_move: self.mu_move,
+            pre,
+            country,
+        };
+        let departed: Vec<Departed> = self
+            .departure
+            .par_chunks_mut(CELLS)
+            .zip(carries)
+            .enumerate()
+            .map_init(Scratch::default, |s, (o, (departure, destination))| {
+                at.depart(o, departure, destination, draws(o), s)
+            })
+            .collect();
         let mut streams = Vec::with_capacity(n);
-        let mut table = Controlled::default();
         let mut moves = Vec::new();
         // cross-border allocations awaiting their country's rationing: (origin, entry, cell,
         // persons), by origin, then entry, then cell
         let mut foreign: Vec<(usize, usize, usize, u64)> = Vec::new();
         let mut applied = vec![0u64; self.choice.n_others()];
-        let (mut rows, mut cells, mut weight, mut total, mut out) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for o in 0..n {
-            let mut stream = draws(o);
-            let share = shares(&self.v, &self.choice, o, self.beta, self.nu);
-            let dest = self.choice.destinations(o);
-            let me = self.choice.stay(o);
-            let leave = 1.0 - share[me];
-            rows.clear();
-            cells.clear();
-            if leave <= 0.0 {
-                // Nobody's share leaves, so the exact flow is zero and no destination has a
-                // weight: no departures, and every carry is kept. A carry at its bound must
-                // not round to a departure with nowhere to go.
-                streams.push(stream);
-                continue;
+        for (o, d) in departed.into_iter().enumerate() {
+            moves.extend(d.moves);
+            for (entry, cell, persons) in d.foreign {
+                foreign.push((o, entry, cell, persons));
+                applied[entry] += persons;
             }
-            // ADR 0928: each cell's carried departures; a cell with nobody keeps its carry
-            cells.clear();
-            let mut exact = 0.0f64;
-            for c in 0..CELLS {
-                let stock = pre[o * CELLS + c];
-                if stock == 0 {
-                    continue;
-                }
-                let e = self.mu_move * stock as f64 * leave;
-                exact += e;
-                let k = &mut self.departure[o * CELLS + c];
-                let x = e + *k;
-                let r = crate::pop::carried(x, stock);
-                *k = (x - r as f64).clamp(-0.5, 0.5);
-                if r > 0 {
-                    rows.push(r);
-                    cells.push(c);
-                }
-            }
-            let u: u64 = rows.iter().sum();
-            // ADR 0929: the destination totals, carried against the exact flow
-            let entries = self.choice.others(o);
-            let k = entries.len();
-            weight.clear();
-            weight.extend(
-                (0..dest.len())
-                    .filter(|&j| j != me)
-                    .map(|j| share[j] / leave),
-            );
-            total.clear();
-            total.resize(k, 0);
-            crate::rounding::carried_split(
-                u,
-                exact,
-                &weight,
-                None,
-                &mut self.destination[entries.clone()],
-                &mut total,
-            );
-            if u > 0 {
-                // ADR 0930: which cell's persons go to which destination
-                out.clear();
-                out.resize(rows.len() * k, 0);
-                table.round(&rows, &total, &mut out, |a, b| {
-                    crate::rounding::below(&mut stream, a + b) < b
-                });
-                for (j, d) in self.choice.others_dest(o).enumerate() {
-                    let entry = entries.start + j;
-                    for (i, &c) in cells.iter().enumerate() {
-                        let persons = out[i * k + j];
-                        if persons == 0 {
-                            continue;
-                        }
-                        if country[d] == country[o] {
-                            moves.push(Move {
-                                origin: o,
-                                cell: c,
-                                destination: d,
-                                persons,
-                            });
-                        } else {
-                            foreign.push((o, entry, c, persons));
-                            applied[entry] += persons;
-                        }
-                    }
-                }
-            }
-            streams.push(stream);
+            streams.push(d.stream);
         }
+        let mut table = Controlled::default();
+        let (mut rows, mut out) = (Vec::new(), Vec::new());
 
         // ADR 0931: each destination country rations the entries applying to it
         let mut applying: Vec<Vec<(usize, usize)>> = vec![Vec::new(); nc];

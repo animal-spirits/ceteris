@@ -96,6 +96,87 @@ pub fn carried_split(
     }
 }
 
+/// No entry: the end of a list of fractional entries.
+const NONE: u32 = u32::MAX;
+
+/// The fractional entries of a `m x k` table, per row in ascending column order and per column
+/// in ascending row order: each list's first, and per entry (row-major) the next and previous,
+/// [`NONE`] at the ends. An entry leaves both its lists when it becomes whole, so the walk's
+/// next step is a list's first or second.
+#[derive(Clone, Debug, Default)]
+struct Lists {
+    row_head: Vec<u32>,
+    /// Columns, per entry.
+    row_next: Vec<u32>,
+    row_prev: Vec<u32>,
+    col_head: Vec<u32>,
+    /// Rows, per entry.
+    col_next: Vec<u32>,
+    col_prev: Vec<u32>,
+}
+
+impl Lists {
+    /// Empty lists for a `m x k` table. The links of whole entries are never read, so they are
+    /// left as they were.
+    fn reset(&mut self, m: usize, k: usize) {
+        for v in [
+            &mut self.row_next,
+            &mut self.row_prev,
+            &mut self.col_next,
+            &mut self.col_prev,
+        ] {
+            if v.len() < m * k {
+                v.resize(m * k, NONE);
+            }
+        }
+        self.row_head.clear();
+        self.row_head.resize(m, NONE);
+        self.col_head.clear();
+        self.col_head.resize(k, NONE);
+    }
+
+    /// Row `r`'s first fractional column other than `skip`.
+    fn in_row(&self, r: usize, k: usize, skip: usize) -> Option<usize> {
+        let mut d = self.row_head[r];
+        if d != NONE && d as usize == skip {
+            d = self.row_next[r * k + d as usize];
+        }
+        (d != NONE).then_some(d as usize)
+    }
+
+    /// Column `d`'s first fractional row other than `skip`.
+    fn in_col(&self, d: usize, k: usize, skip: usize) -> Option<usize> {
+        let mut r = self.col_head[d];
+        if r != NONE && r as usize == skip {
+            r = self.col_next[r as usize * k + d];
+        }
+        (r != NONE).then_some(r as usize)
+    }
+
+    /// Entry `(r, d)` made whole: out of its row's and its column's lists.
+    fn unlink(&mut self, r: usize, d: usize, k: usize) {
+        let e = r * k + d;
+        let (pv, nx) = (self.row_prev[e], self.row_next[e]);
+        if pv == NONE {
+            self.row_head[r] = nx;
+        } else {
+            self.row_next[r * k + pv as usize] = nx;
+        }
+        if nx != NONE {
+            self.row_prev[r * k + nx as usize] = pv;
+        }
+        let (pv, nx) = (self.col_prev[e], self.col_next[e]);
+        if pv == NONE {
+            self.col_head[d] = nx;
+        } else {
+            self.col_next[pv as usize * k + d] = nx;
+        }
+        if nx != NONE {
+            self.col_prev[nx as usize * k + d] = pv;
+        }
+    }
+}
+
 /// Unbiased controlled rounding of a table with integer margins (ADR 0930; Cox 1987; dependent
 /// rounding on the bipartite graph, Gandhi, Khuller, Parthasarathy and Srinivasan 2006). The
 /// buffers are kept between calls.
@@ -103,15 +184,13 @@ pub fn carried_split(
 pub struct Controlled {
     /// Each entry's fraction `f` of `x_cd = floor + f / U`, row-major.
     frac: Vec<u64>,
-    /// Per column, the rows it had a fraction with at the start (CSR, ascending).
-    col_start: Vec<usize>,
-    col_rows: Vec<u32>,
-    /// Per column, its first row in `col_rows` that may still be fractional.
-    cur: Vec<usize>,
+    lists: Lists,
     /// The walk: rows `0..m`, then columns `m..m + k`.
     path: Vec<usize>,
     /// Each vertex's place on the walk, `usize::MAX` off it.
     pos: Vec<usize>,
+    /// The walk's entries, row-major: entry `i` joins its vertices `i` and `i + 1`.
+    edges: Vec<usize>,
 }
 
 impl Controlled {
@@ -137,44 +216,71 @@ impl Controlled {
         assert_eq!(out.len(), m * k, "one entry per row and column");
         let u: u64 = rows.iter().sum();
         assert_eq!(u, cols.iter().sum::<u64>(), "both margins have one total");
-        out.fill(0);
         if u == 0 {
+            out.fill(0);
             return 0;
         }
-        let uu = u128::from(u);
+        assert!(m.max(k) < NONE as usize, "rows and columns fit u32");
+        // every entry's fraction is written below
         let f = &mut self.frac;
-        f.clear();
-        f.resize(m * k, 0);
-        self.col_start.clear();
-        self.col_start.resize(k + 1, 0);
-        for c in 0..m {
-            for d in 0..k {
-                let p = u128::from(rows[c]) * u128::from(cols[d]);
-                out[c * k + d] = u64::try_from(p / uu).expect("an entry within its margins");
-                f[c * k + d] = u64::try_from(p % uu).expect("a fraction below the total");
-                if f[c * k + d] > 0 {
-                    self.col_start[d + 1] += 1;
+        if f.len() < m * k {
+            f.resize(m * k, 0);
+        }
+        let lists = &mut self.lists;
+        lists.reset(m, k);
+        // each column's last row so far, in the walk's buffer before the walk needs it
+        let col_tail = &mut self.pos;
+        col_tail.clear();
+        col_tail.resize(k, usize::MAX);
+        for (c, &row) in rows.iter().enumerate() {
+            let mut row_tail = usize::MAX;
+            for (d, &col) in cols.iter().enumerate() {
+                let e = c * k + d;
+                // the u64 product where it fits: the same floor and fraction as in u128
+                let (whole, x) = match row.checked_mul(col) {
+                    Some(p) => (p / u, p % u),
+                    None => {
+                        let (p, uu) = (u128::from(row) * u128::from(col), u128::from(u));
+                        (
+                            u64::try_from(p / uu).expect("an entry within its margins"),
+                            u64::try_from(p % uu).expect("a fraction below the total"),
+                        )
+                    }
+                };
+                out[e] = whole;
+                f[e] = x;
+                if x == 0 {
+                    continue;
                 }
+                if row_tail == usize::MAX {
+                    lists.row_head[c] = d as u32;
+                    lists.row_prev[e] = NONE;
+                } else {
+                    lists.row_next[c * k + row_tail] = d as u32;
+                    lists.row_prev[e] = row_tail as u32;
+                }
+                row_tail = d;
+                if col_tail[d] == usize::MAX {
+                    lists.col_head[d] = c as u32;
+                    lists.col_prev[e] = NONE;
+                } else {
+                    lists.col_next[col_tail[d] * k + d] = c as u32;
+                    lists.col_prev[e] = col_tail[d] as u32;
+                }
+                col_tail[d] = c;
+            }
+            if row_tail != usize::MAX {
+                lists.row_next[c * k + row_tail] = NONE;
             }
         }
-        for d in 0..k {
-            self.col_start[d + 1] += self.col_start[d];
-        }
-        self.col_rows.clear();
-        self.col_rows.resize(self.col_start[k], 0);
-        self.cur.clear();
-        self.cur.extend_from_slice(&self.col_start[..k]);
-        for c in 0..m {
-            for d in 0..k {
-                if f[c * k + d] > 0 {
-                    self.col_rows[self.cur[d]] = u32::try_from(c).expect("rows fit u32");
-                    self.cur[d] += 1;
-                }
+        for (d, &c) in col_tail.iter().enumerate() {
+            if c != usize::MAX {
+                lists.col_next[c * k + d] = NONE;
             }
         }
-        self.cur.copy_from_slice(&self.col_start[..k]);
-        let path = &mut self.path;
+        let (path, edges) = (&mut self.path, &mut self.edges);
         path.clear();
+        edges.clear();
         self.pos.clear();
         self.pos.resize(m + k, usize::MAX);
         let pos = &mut self.pos;
@@ -182,7 +288,7 @@ impl Controlled {
         let mut steps = 0u64;
         loop {
             if path.is_empty() {
-                while start < m && (0..k).all(|d| f[start * k + d] == 0) {
+                while start < m && lists.row_head[start] == NONE {
                     start += 1;
                 }
                 if start == m {
@@ -197,24 +303,15 @@ impl Controlled {
             } else {
                 usize::MAX
             };
+            // the walk alternates rows and columns, so `prev` is a column after a row
             let next = if top < m {
-                (0..k)
-                    .find(|&d| f[top * k + d] > 0 && m + d != prev)
-                    .map(|d| m + d)
+                let d = lists.in_row(top, k, prev.wrapping_sub(m));
+                d.map(|d| (m + d, top * k + d))
             } else {
                 let d = top - m;
-                let list = &self.col_rows[self.cur[d]..self.col_start[d + 1]];
-                let dead = list
-                    .iter()
-                    .take_while(|&&c| f[c as usize * k + d] == 0)
-                    .count();
-                self.cur[d] += dead;
-                list[dead..]
-                    .iter()
-                    .map(|&c| c as usize)
-                    .find(|&c| f[c * k + d] > 0 && c != prev)
+                lists.in_col(d, k, prev).map(|r| (r, r * k + d))
             };
-            let Some(next) = next else {
+            let Some((next, entry)) = next else {
                 assert_eq!(
                     path.len(),
                     1,
@@ -224,59 +321,55 @@ impl Controlled {
                 path.clear();
                 continue;
             };
+            edges.push(entry);
             if pos[next] == usize::MAX {
                 pos[next] = path.len();
                 path.push(next);
                 continue;
             }
+            // the cycle from `next` round to `top` and back to `next`
             let p = pos[next];
-            let len = path.len() - p;
-            let edge = |i: usize| -> usize {
-                let a = path[p + i];
-                let b = if i + 1 == len {
-                    path[p]
-                } else {
-                    path[p + i + 1]
-                };
-                let (r, c) = if a < m { (a, b - m) } else { (b, a - m) };
-                r * k + c
-            };
+            let cycle = &edges[p..];
+            debug_assert!(cycle.len() % 2 == 0, "a cycle of a bipartite graph is even");
             let (mut alpha, mut beta) = (u64::MAX, u64::MAX);
-            for i in 0..len {
-                let x = f[edge(i)];
-                if i % 2 == 0 {
-                    alpha = alpha.min(u - x);
-                    beta = beta.min(x);
-                } else {
-                    alpha = alpha.min(x);
-                    beta = beta.min(u - x);
-                }
+            for &[a, b] in cycle.as_chunks::<2>().0 {
+                let (x, y) = (f[a], f[b]);
+                alpha = alpha.min(u - x).min(y);
+                beta = beta.min(x).min(u - y);
             }
-            let plus = up(alpha, beta);
-            let delta = if plus { alpha } else { beta };
+            // `alpha` onto the even entries and off the odd, or `beta` the other way
+            let (delta, gain) = if up(alpha, beta) {
+                (alpha, 0)
+            } else {
+                (beta, 1)
+            };
             let mut first_whole = usize::MAX;
-            for i in 0..len {
-                let e = edge(i);
-                if (i % 2 == 0) == plus {
+            for (i, &e) in cycle.iter().enumerate() {
+                let whole = if i % 2 == gain {
                     f[e] += delta;
+                    let whole = f[e] == u;
+                    if whole {
+                        f[e] = 0;
+                        out[e] += 1;
+                    }
+                    whole
                 } else {
                     f[e] -= delta;
-                }
-                if f[e] == u {
-                    f[e] = 0;
-                    out[e] += 1;
-                }
-                if f[e] == 0 && first_whole == usize::MAX {
-                    first_whole = i;
+                    f[e] == 0
+                };
+                if whole {
+                    lists.unlink(e / k, e % k, k);
+                    first_whole = first_whole.min(i);
                 }
             }
             steps += 1;
-            if first_whole + 1 < len {
-                for &v in &path[p + first_whole + 1..] {
-                    pos[v] = usize::MAX;
-                }
-                path.truncate(p + first_whole + 1);
+            // the walk keeps its vertices up to the first entry made whole
+            let keep = p + first_whole + 1;
+            for &v in &path[keep..] {
+                pos[v] = usize::MAX;
             }
+            path.truncate(keep);
+            edges.truncate(keep - 1);
         }
         steps
     }
@@ -471,6 +564,205 @@ mod tests {
                 floor_or_ceiling(&rows, &cols, &out);
             } else {
                 prop_assert!(out.iter().all(|&x| x == 0));
+            }
+        }
+    }
+
+    /// The walk as first built (PR #1731), before the lists of #1728: the oracle the faster walk
+    /// must match draw for draw.
+    fn first_walk(
+        rows: &[u64],
+        cols: &[u64],
+        out: &mut [u64],
+        mut up: impl FnMut(u64, u64) -> bool,
+    ) -> u64 {
+        let (mut col_start, mut col_rows) = (Vec::<usize>::new(), Vec::<u32>::new());
+        let (mut cur, mut path, mut pos) = (Vec::<usize>::new(), Vec::new(), Vec::new());
+        let (m, k) = (rows.len(), cols.len());
+        assert_eq!(out.len(), m * k, "one entry per row and column");
+        let u: u64 = rows.iter().sum();
+        assert_eq!(u, cols.iter().sum::<u64>(), "both margins have one total");
+        out.fill(0);
+        if u == 0 {
+            return 0;
+        }
+        let uu = u128::from(u);
+        let mut frac = Vec::new();
+        let f = &mut frac;
+        f.clear();
+        f.resize(m * k, 0);
+        col_start.clear();
+        col_start.resize(k + 1, 0);
+        for c in 0..m {
+            for d in 0..k {
+                let p = u128::from(rows[c]) * u128::from(cols[d]);
+                out[c * k + d] = u64::try_from(p / uu).expect("an entry within its margins");
+                f[c * k + d] = u64::try_from(p % uu).expect("a fraction below the total");
+                if f[c * k + d] > 0 {
+                    col_start[d + 1] += 1;
+                }
+            }
+        }
+        for d in 0..k {
+            col_start[d + 1] += col_start[d];
+        }
+        col_rows.clear();
+        col_rows.resize(col_start[k], 0);
+        cur.clear();
+        cur.extend_from_slice(&col_start[..k]);
+        for c in 0..m {
+            for d in 0..k {
+                if f[c * k + d] > 0 {
+                    col_rows[cur[d]] = u32::try_from(c).expect("rows fit u32");
+                    cur[d] += 1;
+                }
+            }
+        }
+        cur.copy_from_slice(&col_start[..k]);
+        let path = &mut path;
+        path.clear();
+        pos.clear();
+        pos.resize(m + k, usize::MAX);
+        let pos = &mut pos;
+        let mut start = 0usize;
+        let mut steps = 0u64;
+        loop {
+            if path.is_empty() {
+                while start < m && (0..k).all(|d| f[start * k + d] == 0) {
+                    start += 1;
+                }
+                if start == m {
+                    break;
+                }
+                path.push(start);
+                pos[start] = 0;
+            }
+            let top = path[path.len() - 1];
+            let prev = if path.len() >= 2 {
+                path[path.len() - 2]
+            } else {
+                usize::MAX
+            };
+            let next = if top < m {
+                (0..k)
+                    .find(|&d| f[top * k + d] > 0 && m + d != prev)
+                    .map(|d| m + d)
+            } else {
+                let d = top - m;
+                let list = &col_rows[cur[d]..col_start[d + 1]];
+                let dead = list
+                    .iter()
+                    .take_while(|&&c| f[c as usize * k + d] == 0)
+                    .count();
+                cur[d] += dead;
+                list[dead..]
+                    .iter()
+                    .map(|&c| c as usize)
+                    .find(|&c| f[c * k + d] > 0 && c != prev)
+            };
+            let Some(next) = next else {
+                assert_eq!(
+                    path.len(),
+                    1,
+                    "a fractional entry's row and column each have a second"
+                );
+                pos[top] = usize::MAX;
+                path.clear();
+                continue;
+            };
+            if pos[next] == usize::MAX {
+                pos[next] = path.len();
+                path.push(next);
+                continue;
+            }
+            let p = pos[next];
+            let len = path.len() - p;
+            let edge = |i: usize| -> usize {
+                let a = path[p + i];
+                let b = if i + 1 == len {
+                    path[p]
+                } else {
+                    path[p + i + 1]
+                };
+                let (r, c) = if a < m { (a, b - m) } else { (b, a - m) };
+                r * k + c
+            };
+            let (mut alpha, mut beta) = (u64::MAX, u64::MAX);
+            for i in 0..len {
+                let x = f[edge(i)];
+                if i % 2 == 0 {
+                    alpha = alpha.min(u - x);
+                    beta = beta.min(x);
+                } else {
+                    alpha = alpha.min(x);
+                    beta = beta.min(u - x);
+                }
+            }
+            let plus = up(alpha, beta);
+            let delta = if plus { alpha } else { beta };
+            let mut first_whole = usize::MAX;
+            for i in 0..len {
+                let e = edge(i);
+                if (i % 2 == 0) == plus {
+                    f[e] += delta;
+                } else {
+                    f[e] -= delta;
+                }
+                if f[e] == u {
+                    f[e] = 0;
+                    out[e] += 1;
+                }
+                if f[e] == 0 && first_whole == usize::MAX {
+                    first_whole = i;
+                }
+            }
+            steps += 1;
+            if first_whole + 1 < len {
+                for &v in &path[p + first_whole + 1..] {
+                    pos[v] = usize::MAX;
+                }
+                path.truncate(p + first_whole + 1);
+            }
+        }
+        steps
+    }
+
+    proptest! {
+        /// #1728: the walk on lists makes the same steps, draws and table as the first walk,
+        /// on tables up to the CI pack's size, with margins whose products need u128 too.
+        #[test]
+        fn the_walk_matches_the_first_walk(
+            rows in proptest::collection::vec(0u64..60, 1..40),
+            k in 1usize..17,
+            picks in proptest::collection::vec(0u64..1_000_000, 0..400),
+            scale in prop_oneof![Just(1u64), Just(1u64 << 33)],
+            t in 0u32..1000,
+        ) {
+            let rows: Vec<u64> = rows.iter().map(|&r| r * scale).collect();
+            let u: u64 = rows.iter().sum();
+            let mut cols = vec![0u64; k];
+            for i in 0..u / scale {
+                cols[(picks.get(i as usize).copied().unwrap_or(i) % k as u64) as usize] += scale;
+            }
+            let (mut a, mut b) = (vec![0u64; rows.len() * k], vec![0u64; rows.len() * k]);
+            let (mut da, mut db) = (Vec::new(), Vec::new());
+            let (mut ra, mut rb) = (philox(0x1728, t), philox(0x1728, t));
+            let mut cr = Controlled::default();
+            // twice on one buffer, so the second table reads none of the first's links
+            for _ in 0..2 {
+                da.clear();
+                db.clear();
+                let sa = cr.round(&rows, &cols, &mut a, |x, y| {
+                    da.push((x, y));
+                    ra(x, y)
+                });
+                let sb = first_walk(&rows, &cols, &mut b, |x, y| {
+                    db.push((x, y));
+                    rb(x, y)
+                });
+                prop_assert_eq!(sa, sb);
+                prop_assert_eq!(&da, &db);
+                prop_assert_eq!(&a, &b);
             }
         }
     }
