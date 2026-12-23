@@ -420,7 +420,11 @@ prevalence, mortality equals the cause-group path; with added hazards at zero, t
    0.007%. As built (#1725, on b2bcafd4, 2026-12-23), through the kernels: world +0.0002%,
    Malta +0.028%, every pair of at least 1,000 exact persons within 0.074%, cross-border flows by
    sex and education within 0.012%, at 619 ms a tick for the migration step (release, one
-   thread; its cost is #1728). The yearly progression still rounds
+   thread). #1728 keeps every draw and result and runs the origins in parallel (each on its own
+   stream and carries, gathered in origin order) with the walk on per-row and per-column lists
+   of fractional entries: 408 ms a tick at one thread and 129 ms at four against 631 ms on main
+   (10 years, CI pack, release, a shared 4-core host, on 4b33d6a2, 2026-12-23). The yearly
+   progression still rounds
    by Hamilton apportionment, its bias measured as negligible (PR #1724). Every per-cell carry
    starting at zero still delayed each small cell's first event, so totals over small cells
    erred down: on the CI pack Malta's 2000 CDR was 6.801 per 1000 against 8.002 in `f64`, and a

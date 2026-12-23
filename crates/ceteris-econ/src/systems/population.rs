@@ -129,7 +129,7 @@ pub(super) fn breach(
 /// provinces only, so each province's change must equal its arrivals less departures. Wages
 /// are compared in the numeraire, at each province's currency rate (ADR 0714). `draws(o)` is
 /// origin `o`'s stream of the tick under [`crate::migration::KIND`] (ADR 0930).
-pub fn migration(w: &mut EconWorld, tick: u32, draws: impl Fn(usize) -> Stream) {
+pub fn migration(w: &mut EconWorld, tick: u32, draws: impl Fn(usize) -> Stream + Sync) {
     let rate = province_rates(&w.currencies, &w.inputs);
     let (Some((_, cohorts)), Some(m)) = (&mut w.pop, &mut w.migration) else {
         return;

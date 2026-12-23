@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: migration's controlled rounding is faster, every draw and result unchanged (RFC 0562 fast stage, #1728)
+
+- `rounding::Controlled` keeps each row's and each column's fractional entries as linked lists, so the walk's next step is a list's first or second instead of a scan, keeps the entries along the walk so a cycle is read off it, and divides in `u64` where the product fits. The walk, its cycles, its draws and the table are the same: `the_walk_matches_the_first_walk` checks steps, every `(alpha, beta)` and the table against the walk of #1725 kept in the tests.
+- `Migration::step` runs its origins in parallel (rayon), each with its own departure and destination carries and its own stream, gathered in origin order; the admissions and the moves after them stay serial. `Migration::step` and `systems::migration` take `draws: impl Fn(usize) -> Stream + Sync`.
+- On the CI pack over 10 years (`migration_rounding_meets_its_limits_on_the_ci_pack`, release, a shared 4-core host, back to back): the step takes 408 ms a tick at one thread and 129 ms at four, against 631 ms and 636 ms on main 4b33d6a2; every move, carry and count is bit-identical to main at 1 and 4 threads over the run (and at 1, 3 and 4 over two years), and the printed tables are unchanged. The rounding of the first tick's 1,333 tables takes 1.65e9 instructions against 2.73e9 (callgrind). N7 of RFC 0562 (at most twice the fix-up's 93 ms, one thread) is still not met at one thread. No golden moves.
+
 ### Changed: migration, admissions and settlement carry their margins and draw who goes where (RFC 0562, #1725)
 
 - Departures (ADR 0928): `Migration::step` sends each (origin province, cell) `R = min(N, max(0, round(mu N (1 - s_oo) + k)))`, `round` half away from zero, with its departure carry `k` kept as the target less `R` held to [-0.5, 0.5]; the stay is implicit, no longer rounded. A reconsidering share above one can no longer take more than a cell holds.
