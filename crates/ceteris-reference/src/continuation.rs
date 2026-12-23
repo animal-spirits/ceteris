@@ -152,7 +152,11 @@ fn corrector(
         if step == max_steps {
             break;
         }
-        progress(&format!("corrector {step} residual {size:.3e}"));
+        progress(&format!(
+            "corrector {step} residual {size:.3e} imbalance {:.3e} costed {}",
+            m.imbalance(&x),
+            m.by_cost.iter().flatten().count()
+        ));
         let jac = Jacobian::new(m, x.clone(), fx.clone());
         let rtol = size.min(FORCING);
         let kept = match &blocks {
@@ -238,6 +242,7 @@ pub fn equilibrium(
             mn.by_cost.clone_from(&m.by_cost);
             // a predictor past a sector's shutdown edge has no gradient back: a shorter step
             let corrected = if idle(&mn, &guess) {
+                progress(&format!("IDLE refusal h {h:.2e} at t {t:.6}"));
                 None
             } else {
                 corrector(
@@ -267,6 +272,21 @@ pub fn equilibrium(
                     failed = true;
                     h *= 0.5;
                     if h < MIN_STEP {
+                        if let Err(e) = diagnose(from, to, t, &x, &tangent, progress) {
+                            progress(&format!("D failed: {e}"));
+                        }
+                        match arclength(from, to, t, &x, &tangent, 60, progress) {
+                            Ok(Some(z)) => {
+                                let at = blend(from, to, z[z.len() - 1]);
+                                let m = Model::new(&at).map_err(SolveError::NotSteady)?;
+                                progress(&format!(
+                                    "A residual {:.2e}",
+                                    m.imbalance(&z[..z.len() - 1])
+                                ));
+                            }
+                            Ok(None) => {}
+                            Err(e) => progress(&format!("A failed: {e}")),
+                        }
                         return Err(no_convergence(format!(
                             "continuation stops at t {t:.6}: step below {MIN_STEP:e}; {}",
                             fastest(&m, &tangent)
@@ -296,4 +316,471 @@ fn fastest(m: &Model, tangent: &[f64]) -> String {
         "fastest unknown {what} in province {province} (country {}), d/dt {:.3e}",
         m.inp.province_country[province], -tangent[i]
     )
+}
+
+/// Diagnostic of a stopped continuation (#1702, temporary): the economy near the last root `x` at
+/// `t`, each corrector step past it row by row, the kinks its rows cross, the busiest country's
+/// block of the Jacobian and whether longer steps get past.
+pub fn diagnose(
+    from: &Inputs,
+    to: &Inputs,
+    t: f64,
+    x: &[f64],
+    tangent: &[f64],
+    say: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let at = blend(from, to, t);
+    let mut m = Model::new(&at)?;
+    m.near_shutdown(x);
+    let g = m.inp.n_goods();
+    let n = m.active_cells.len();
+    let country = |p: usize| m.inp.province_country[p];
+    let s = model::evaluate(x, &m, &at.ent_a);
+    let base = at.base_output();
+    say(&format!(
+        "D state t {t:.6} unknowns {} costed {} residual {:.2e} imbalance {:.2e}",
+        x.len(),
+        m.by_cost.iter().flatten().count(),
+        max_abs(&model::residual(x, &m)),
+        m.imbalance(x)
+    ));
+    let mut enterprise = vec![usize::MAX; at.n_provinces() * g];
+    let mut count = vec![0; at.n_provinces() * g];
+    for e in 0..at.ent_province.len() {
+        enterprise[at.ent_province[e] * g + at.ent_good[e]] = e;
+        count[at.ent_province[e] * g + at.ent_good[e]] += 1;
+    }
+    say(&format!(
+        "D cells of several enterprises: {}",
+        count.iter().filter(|&&c| c > 1).count()
+    ));
+    let row = |m: &Model, s: &model::Evaluation, i: usize, v: f64| -> String {
+        if i < n {
+            let c = m.active_cells[i];
+            let e = enterprise[c];
+            format!(
+                "{v:+.3e} good {} prov {} country {} costed {} L/L0 {:.3e} D/base {:.3e} Q/base {:.3e} D/Q-1 {:+.2e} p {:.4e} dropped {}",
+                c % g,
+                c / g,
+                country(c / g),
+                m.by_cost[i].is_some(),
+                s.employment[e] / m.inp.ent_l0[e],
+                s.demand.data[c] / base.data[c],
+                s.q.data[c] / base.data[c],
+                s.demand.data[c] / s.q.data[c] - 1.0,
+                s.price.data[c],
+                i == m.index_row()
+            )
+        } else {
+            let p = i - n;
+            format!(
+                "{v:+.3e} labour prov {p} country {} a {:+.3e} b {:+.3e} N {:.3e} w {:.4e} income {:.3e}",
+                country(p),
+                s.wage[p].ln() - m.ln_floor[p] - s.consumer_index[p].ln(),
+                (m.employed_supply[p] - s.labour_demand[p]) / m.employed_supply[p],
+                m.employed_supply[p],
+                s.wage[p],
+                s.income[p]
+            )
+        }
+    };
+    let top = |v: &[f64], k: usize| -> Vec<usize> {
+        let mut i: Vec<usize> = (0..v.len()).collect();
+        i.sort_by(|&a, &b| v[b].abs().total_cmp(&v[a].abs()));
+        i.truncate(k);
+        i
+    };
+    say("D fastest unknowns (d/dt)");
+    for i in top(tangent, 15) {
+        say(&format!("D   {}", row(&m, &s, i, -tangent[i])));
+    }
+    let mut low: Vec<usize> = (0..n).collect();
+    let q = |i: usize| s.q.data[m.active_cells[i]] / base.data[m.active_cells[i]];
+    low.sort_by(|&a, &b| q(a).total_cmp(&q(b)));
+    say("D least output");
+    for &i in low.iter().take(15) {
+        say(&format!("D   {}", row(&m, &s, i, 0.0)));
+    }
+    let mut corner: Vec<usize> = (n..x.len()).collect();
+    let gap = |i: usize| {
+        let p = i - n;
+        let a = s.wage[p].ln() - m.ln_floor[p] - s.consumer_index[p].ln();
+        a.hypot((m.employed_supply[p] - s.labour_demand[p]) / m.employed_supply[p])
+    };
+    corner.sort_by(|&a, &b| gap(a).total_cmp(&gap(b)));
+    say("D labour markets nearest the corner");
+    for &i in corner.iter().take(10) {
+        say(&format!("D   {}", row(&m, &s, i, gap(i))));
+    }
+    let mut poor: Vec<usize> = (0..at.n_provinces()).collect();
+    let per = |p: usize| s.income[p] / m.employed_supply[p] / s.consumer_index[p];
+    poor.sort_by(|&a, &b| per(a).total_cmp(&per(b)));
+    say("D least income per worker");
+    for &p in poor.iter().take(10) {
+        say(&format!("D   {:.3e} {}", per(p), row(&m, &s, n + p, 0.0)));
+    }
+    // corrector steps past the root, row by row
+    for h in [4e-5, 1e-3] {
+        let next = blend(from, to, t + h);
+        let mut mn = Model::new(&next)?;
+        mn.by_cost.clone_from(&m.by_cost);
+        let mut y: Vec<f64> = x.iter().zip(tangent).map(|(x, d)| x - h * d).collect();
+        let mut f = model::residual(&y, &mn);
+        for step in 0..5 {
+            let e = model::evaluate(&y, &mn, &next.ent_a);
+            say(&format!(
+                "D h {h:.0e} step {step} max {:.3e} norm {:.3e} imbalance {:.3e}",
+                max_abs(&f),
+                norm(&f),
+                mn.imbalance(&y)
+            ));
+            for i in top(&f, 4) {
+                say(&format!("D     {}", row(&mn, &e, i, f[i])));
+            }
+            if max_abs(&f) < 1e-11 {
+                break;
+            }
+            let blocks = Blocks::new(&mn, &y, &f);
+            let jac = Jacobian::new(&mn, y.clone(), f.clone());
+            let (dx, ok) = match solve_linear(&jac, &blocks, &f, max_abs(&f).min(FORCING)) {
+                Ok(r) => r,
+                Err(e) => {
+                    say(&format!("D     linear solve: {e}"));
+                    break;
+                }
+            };
+            let left: Vec<f64> = jac.apply(&dx)?.iter().zip(&f).map(|(a, b)| a - b).collect();
+            let i = top(&dx, 1)[0];
+            say(&format!(
+                "D     gmres {ok} left {:.2e} of {:.2e}, |dx| {:.3e} at {}",
+                norm(&left),
+                norm(&f),
+                max_abs(&dx),
+                row(&mn, &e, i, dx[i])
+            ));
+            for i in top(&left, 2) {
+                say(&format!("D     left {}", row(&mn, &e, i, left[i])));
+            }
+            for scale in [1.0, 1e-2] {
+                let z: Vec<f64> = y.iter().zip(&dx).map(|(y, d)| y - scale * d).collect();
+                let fz = model::residual(&z, &mn);
+                let miss: Vec<f64> = fz
+                    .iter()
+                    .zip(&f)
+                    .map(|(a, b)| a - (1.0 - scale) * b)
+                    .collect();
+                let i = top(&miss, 1)[0];
+                say(&format!(
+                    "D     scale {scale} norm {:.3e} max {:.3e}; off linear {}",
+                    norm(&fz),
+                    max_abs(&fz),
+                    row(&mn, &e, i, miss[i])
+                ));
+            }
+            let cap = (STEP_CAP / max_abs(&dx)).min(1.0);
+            (y, f) = solve::backtrack(&mn, &y, &dx, cap, norm(&f));
+        }
+    }
+    // the block of the country whose unknown moves fastest, on both sides of the stop
+    let c = {
+        let i = top(tangent, 1)[0];
+        country(if i < n { m.active_cells[i] / g } else { i - n })
+    };
+    let members: Vec<usize> = (0..x.len())
+        .filter(|&i| country(if i < n { m.active_cells[i] / g } else { i - n }) == c)
+        .collect();
+    say(&format!("D country {c}: {} unknowns", members.len()));
+    let spend: Vec<f64> = (0..at.n_provinces() * g).map(|i| s.spend.data[i]).collect();
+    for p in (0..at.n_provinces()).filter(|&p| country(p) == c) {
+        say(&format!(
+            "D  {} L/N {:.3e} cpi {:.4e}",
+            row(&m, &s, n + p, 0.0),
+            s.labour_demand[p] / m.employed_supply[p],
+            s.consumer_index[p]
+        ));
+        for k in 0..g {
+            let i = p * g + k;
+            if let Some(j) = m.active_cells.iter().position(|&a| a == i) {
+                let e = enterprise[i];
+                say(&format!(
+                    "D    {} q {:.4e} spend {:.3e} base {:.3e} s_L {:.3} A {:.3e} L0 {:.3e} VA0 {:.3e} coef {:?}",
+                    row(&m, &s, j, 0.0),
+                    s.consumer_price.data[i],
+                    spend[i],
+                    base.data[i],
+                    m.ent_s_l[e],
+                    at.ent_a[e],
+                    at.ent_l0[e],
+                    at.ent_va0[e],
+                    (0..g)
+                        .map(|k| (m.ent_inputs[(e, k)] * 1e4).round() / 1e4)
+                        .collect::<Vec<_>>()
+                ));
+            } else {
+                say(&format!(
+                    "D    good {k} idle, q {:.4e} spend {:.3e}",
+                    s.consumer_price.data[i], spend[i]
+                ));
+            }
+        }
+    }
+    for h in [-1e-3, 1e-6, 1e-3] {
+        let next = blend(from, to, t + h);
+        let mut mn = Model::new(&next)?;
+        mn.by_cost.clone_from(&m.by_cost);
+        let y: Vec<f64> = x.iter().zip(tangent).map(|(x, d)| x - h * d).collect();
+        let f = model::residual(&y, &mn);
+        let k = members.len();
+        let mut a = vec![0.0; k * k];
+        for (col, &j) in members.iter().enumerate() {
+            let mut z = y.clone();
+            z[j] += 1e-9;
+            let fz = model::residual(&z, &mn);
+            for (r, &i) in members.iter().enumerate() {
+                a[r * k + col] = (fz[i] - f[i]) / 1e-9;
+            }
+        }
+        let (sign, ln_det, small, right) = smallest(&a, k);
+        say(&format!(
+            "D   h {h:+.0e}: det sign {sign} ln {ln_det:.4}, smallest singular value about {small:.3e}"
+        ));
+        let e = model::evaluate(&y, &mn, &next.ent_a);
+        for r in top(&right, 5) {
+            say(&format!("D     {}", row(&mn, &e, members[r], right[r])));
+        }
+    }
+    // rows against their own unknown
+    for h in [1e-2, 3e-2, 0.1, 0.2] {
+        if t + h > 1.0 {
+            continue;
+        }
+        let next = blend(from, to, t + h);
+        let mut mn = Model::new(&next)?;
+        for (what, costed) in [("as before", true), ("as ln(D / Q)", false)] {
+            if costed {
+                mn.by_cost.clone_from(&m.by_cost);
+            } else {
+                mn.by_cost.fill(None);
+            }
+            let y: Vec<f64> = x.iter().zip(tangent).map(|(x, d)| x - h * d).collect();
+            let mut trace = vec![];
+            let r = corrector(&mn, &y, solve::TOL, 40, None, &mut |l| {
+                trace.push(l.to_owned())
+            });
+            say(&format!(
+                "D jump {h} {what}: {} | {}",
+                match r {
+                    Ok(Some((_, k))) => format!("root in {k} steps"),
+                    Ok(None) => "none".into(),
+                    Err(e) => e.to_string(),
+                },
+                trace.last().cloned().unwrap_or_default()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Sign and ln |det| of the k x k `a`, about its smallest singular value and the right singular
+/// vector, by inverse iteration on a^T a (temporary).
+fn smallest(a: &[f64], k: usize) -> (i32, f64, f64, Vec<f64>) {
+    let (mut lu, mut piv, mut sign, mut ln) = (a.to_vec(), (0..k).collect::<Vec<_>>(), 1, 0.0);
+    for c in 0..k {
+        let p = (c..k)
+            .max_by(|&i, &j| lu[i * k + c].abs().total_cmp(&lu[j * k + c].abs()))
+            .unwrap();
+        if p != c {
+            for j in 0..k {
+                lu.swap(c * k + j, p * k + j);
+            }
+            piv.swap(c, p);
+            sign = -sign;
+        }
+        let d = lu[c * k + c];
+        if d < 0.0 {
+            sign = -sign;
+        }
+        ln += d.abs().ln();
+        for i in c + 1..k {
+            let l = lu[i * k + c] / d;
+            lu[i * k + c] = l;
+            for j in c + 1..k {
+                lu[i * k + j] -= l * lu[c * k + j];
+            }
+        }
+    }
+    let mut v = vec![1.0 / (k as f64).sqrt(); k];
+    let mut size = 0.0;
+    for _ in 0..30 {
+        // a^T z = v: U^T L^T P z = v
+        let mut z = v.clone();
+        for i in 0..k {
+            for j in 0..i {
+                z[i] -= lu[j * k + i] * z[j];
+            }
+            z[i] /= lu[i * k + i];
+        }
+        for i in (0..k).rev() {
+            for j in i + 1..k {
+                z[i] -= lu[j * k + i] * z[j];
+            }
+        }
+        // a w = z' with z' = P^T z, so L U w = z
+        let mut w = z;
+        for i in 0..k {
+            for j in 0..i {
+                w[i] -= lu[i * k + j] * w[j];
+            }
+        }
+        for i in (0..k).rev() {
+            for j in i + 1..k {
+                w[i] -= lu[i * k + j] * w[j];
+            }
+            w[i] /= lu[i * k + i];
+        }
+        size = norm(&w);
+        v = w.iter().map(|w| w / size).collect();
+    }
+    (sign, ln, size.powf(-0.5), v)
+}
+
+/// Pseudo-arclength continuation from the root `x` at `t` along `tangent` (dx/dt = -tangent),
+/// which follows the branch round a turning point (temporary, #1702).
+pub fn arclength(
+    from: &Inputs,
+    to: &Inputs,
+    t: f64,
+    x: &[f64],
+    tangent: &[f64],
+    points: usize,
+    say: &mut dyn FnMut(&str),
+) -> Result<Option<Vec<f64>>, String> {
+    let n = x.len();
+    let mut z: Vec<f64> = x.iter().copied().chain([t]).collect();
+    let mut dir: Vec<f64> = tangent.iter().map(|d| -d).chain([1.0]).collect();
+    let size = norm(&dir);
+    dir.iter_mut().for_each(|d| *d /= size);
+    let mut ds = 1e-4 * size;
+    let slope = |m: &Model, z: &[f64], f: &[f64]| -> Result<Vec<f64>, String> {
+        let ahead = blend(from, to, z[n] + TANGENT_DELTA);
+        let mut ma = Model::new(&ahead)?;
+        ma.by_cost.clone_from(&m.by_cost);
+        Ok(model::residual(&z[..n], &ma)
+            .iter()
+            .zip(f)
+            .map(|(a, b)| (a - b) / TANGENT_DELTA)
+            .collect())
+    };
+    // [J F_t; dir] y = b
+    let solve = |m: &Model, z: &[f64], f: &[f64], ft: &[f64], dir: &[f64], b: &[f64], rtol: f64| {
+        let blocks = Blocks::new(m, &z[..n], f);
+        let jac = Jacobian::new(m, z[..n].to_vec(), f.to_vec());
+        let q = blocks.apply(ft);
+        let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+        let pre = |r: &[f64]| -> Vec<f64> {
+            let y = blocks.apply(&r[..n]);
+            let last = (r[n] - dot(&dir[..n], &y)) / (dir[n] - dot(&dir[..n], &q));
+            y.iter()
+                .zip(&q)
+                .map(|(y, q)| y - q * last)
+                .chain([last])
+                .collect()
+        };
+        let (u, ok) = solve::gmres(
+            &mut |v| {
+                let y = pre(v);
+                let mut r = jac.apply(&y[..n])?;
+                r.iter_mut().zip(ft).for_each(|(r, f)| *r += f * y[n]);
+                r.push(dot(dir, &y));
+                Ok(r)
+            },
+            b,
+            rtol,
+            crate::precondition::KRYLOV,
+            1,
+        )?;
+        Ok::<_, String>((pre(&u), ok))
+    };
+    for point in 0..points {
+        let at = blend(from, to, z[n]);
+        let mut costed = Model::new(&at)?;
+        costed.near_shutdown(&z[..n]);
+        let by_cost = costed.by_cost.clone();
+        let mut done = false;
+        while !done {
+            let mut y: Vec<f64> = z.iter().zip(&dir).map(|(z, d)| z + ds * d).collect();
+            let ends = y[n] >= 1.0;
+            let mut found = None;
+            let mut last = 0.0;
+            for step in 0..12 {
+                let inp = blend(from, to, y[n]);
+                let mut m = Model::new(&inp)?;
+                m.by_cost.clone_from(&by_cost);
+                let f = model::residual(&y[..n], &m);
+                last = max_abs(&f);
+                if !last.is_finite() {
+                    break;
+                }
+                if last <= solve::TOL && m.imbalance(&y[..n]) <= 1e-8 {
+                    found = Some(step);
+                    break;
+                }
+                let ft = slope(&m, &y, &f)?;
+                let along: f64 = y
+                    .iter()
+                    .zip(&z)
+                    .zip(&dir)
+                    .map(|((y, z), d)| (y - z) * d)
+                    .sum();
+                let mut b = f.clone();
+                b.push(along - ds);
+                let Ok((dz, _)) = solve(&m, &y, &f, &ft, &dir, &b, last.min(FORCING)) else {
+                    break;
+                };
+                let cap = (STEP_CAP / max_abs(&dz)).min(1.0);
+                y.iter_mut().zip(&dz).for_each(|(y, d)| *y -= cap * d);
+            }
+            match found {
+                Some(steps) => {
+                    let inp = blend(from, to, y[n]);
+                    let mut m = Model::new(&inp)?;
+                    m.by_cost.clone_from(&by_cost);
+                    let f = model::residual(&y[..n], &m);
+                    let ft = slope(&m, &y, &f)?;
+                    let mut b = vec![0.0; n + 1];
+                    b[n] = 1.0;
+                    let (mut next, ok) = solve(&m, &y, &f, &ft, &dir, &b, 1e-6)?;
+                    let size = norm(&next);
+                    next.iter_mut().for_each(|d| *d /= size);
+                    let turn: f64 = next.iter().zip(&dir).map(|(a, b)| a * b).sum();
+                    let minus: Vec<f64> = next[..n].iter().map(|d| -d / next[n]).collect();
+                    say(&format!(
+                        "A {point} t {:.8} dt/ds {:+.3e} ds {ds:.2e} in {steps}, turn {turn:.4}, tangent {ok}; {}",
+                        y[n],
+                        next[n],
+                        fastest(&m, &minus)
+                    ));
+                    dir = next;
+                    z = y;
+                    if steps <= 5 {
+                        ds *= 1.7;
+                    }
+                    done = true;
+                    if ends && (z[n] - 1.0).abs() < 0.2 {
+                        say("A reached t 1");
+                        return Ok(Some(z));
+                    }
+                }
+                None => {
+                    ds *= 0.4;
+                    if ds < 1e-9 {
+                        say(&format!("A stops at t {:.8}, residual {last:.2e}", z[n]));
+                        return Ok(None);
+                    }
+                }
+            }
+        }
+    }
+    say(&format!("A at t {:.8} after {points} points", z[n]));
+    Ok(Some(z))
 }
