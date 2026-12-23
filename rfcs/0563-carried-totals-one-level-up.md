@@ -1,6 +1,6 @@
 # RFC 0563. Deaths, births, exits and departures carry their totals one level above the cell
 
-Status: accepted; D7 is Antonio's question
+Status: accepted
 Date: 2026-12-23
 Design sections: 6.2, 6.5; `specs/pop/SPEC.md` (State components, Equations: ageing, mortality, fertility, Migration; System order; RNG; Invariants; Open questions); supersedes ADRs 0914, 0915 and 0928, amends ADRs 0916, 0918 and 0933
 Release: 1.0, P4 (#1734; found under #1708 and #1698)
@@ -21,7 +21,9 @@ mechanism leaves 24 small places below WPP on the full pack (#1708) and Micrones
 This RFC carries each total one level up and shares it over the cells with ADR 0929's carried
 split: deaths per country a month, births per (country, sex), exits per (country, age group, sex)
 and departures per origin province. Each total then stays within one half person of its exact
-flow from the start of a run, whatever the number and size of its cells (finding 7). In
+flow from the start of a run, whatever the number and size of its cells, while its expected
+flow has never exceeded its cap: always for deaths, births and departures, not always for exits
+(finding 7). In
 emulation every unscaled CI country's 2000 CDR lands within 0.025 per 1000 of `f64` (Malta 7.977,
 finding 5). The code goes in a later PR. No golden moves: population, migration and settlement
 are off in every golden run.
@@ -54,9 +56,11 @@ Options:
 
 Recommendation: D. The country is the unit ADR 0898 measures and the unit of the Brass tables.
 Its cumulative deaths stay within one half person of their exact expectation from the start of
-a run, and a cell's count binding cannot break that, because a month's expected deaths never
-exceed the persons (finding 7). Each cell's carry stays within one person of its weight's share
-of `R` while the targets below zero sum to more than -1 (ADR 0929). In emulation deaths alone
+a run, and neither the country's nor a cell's count binding can break that, because a month's
+expected deaths never exceed the persons (finding 7). Each cell's carry stays within one person
+of its weight's share of `R` while the targets below zero sum to more than -1 and no cell's count
+binds in the split (ADR 0929); a binding cell passes its units to the others, and its carry and
+theirs can then part by more (D5). In emulation deaths alone
 bring Malta to 7.954 and, with D2 and D3, 7.977 against 8.002 (finding 5). A world total would
 move deaths across countries. The emulation shared the total by largest remainder of the cells'
 expectation plus carry, with the cell carries held to [-1, 1] and the total's carry kept apart;
@@ -105,8 +109,13 @@ Options:
 
 Recommendation: C. Exits fix the age structure the death rates act on. In emulation they move
 Malta/36 from 5.740 with deaths alone to 6.013 against 6.154, and Malta from 7.954 to 7.977
-(finding 5). The bound of D1 holds while a group's expected exits are at most its persons less
-its deaths.
+(finding 5). The bound of D1 holds for a group only while its expected exits have not exceeded
+its persons less its deaths in any month since the start of the run. A month where they do
+leaves the carry above one half, and a later month need not bring it back: 100 persons
+expecting 5 exits with 99 deaths take 1 exit and keep a carry of 4; an age-0 group of 120
+expecting 10 exits with 120 deaths keeps 10, and the next month, one newborn and no deaths,
+takes 1 and keeps 9 + 1/12. Deaths and departures have no such history, as their expectation
+never exceeds their cap.
 
 Decision: C, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-23.
 Row: ADR 0936
@@ -163,8 +172,11 @@ Options:
 Recommendation: A. With the total's carry the sum of its members', no second record can
 disagree with the first. RFC 0555 clamped each carry so that a refilled cell would not die for
 persons it no longer held (its study, finding 7). Here the total's carry stays within
-[-0.5, 0.5] even when a cell's count binds (finding 7), and a cell's own carry only orders which
-cell takes the next unit. A decode range on each total's sum waits on #1729's bound for the
+[-0.5, 0.5] even when a cell's count binds, while the total's expected flow has never exceeded
+its cap (finding 7; D3 for exits). A cell's own carry orders which cell takes the next unit and
+is not bounded where its cap binds: two cells of 100 persons expecting 10 exits each, with
+deaths of 100 and 0, have caps 0 and 100, take 0 and 20, and keep carries of 10 and -10, the
+total's 0. A decode range on each total's sum waits on #1729's bound for the
 members.
 
 Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-23.
@@ -191,12 +203,13 @@ Recommendation: A. No existing limit is loosened.
    and by 100 (3,569 to 65,469 persons): 2000 CDR within 0.5 per 1000 of `f64` (emulation:
    0.141 the worst; the kernel as built 6.154 short at Malta/36). Copies by 300 are reported.
 4. Bounds, from a zero start, in unit tests on synthetic cells: each country's cumulative
-   deaths, each (country, sex)'s births, each (country, age group, sex)'s exits while its
-   expected exits are at most its persons less its deaths, and each origin province's
-   departures within one half person of their cumulative expectation, every month for 120
-   months, with 1,000 cells each expecting 0.001 a month among them; each member's
-   `|k - R w| < 1` while the targets below zero sum to more than -1, the largest value
-   reported otherwise (#1729).
+   deaths, each (country, sex)'s births and each origin province's departures within one half
+   person of their cumulative expectation, every month for 120 months, with 1,000 cells each
+   expecting 0.001 a month among them; the same for each (country, age group, sex)'s exits
+   whose expected exits never exceeded their persons less their deaths since the start, the
+   largest carry reported for the others (D3's two cases among them); each member's
+   `|k - R w| < 1` while the targets below zero sum to more than -1 and no member's cap binds,
+   the largest value reported otherwise (#1729) and where a member's cap bound (D5's case).
 5. The departure emulation of finding 6 at a leave share of 0.002: within one half person of
    the exact flow per province, so within 2 persons of its 4 provinces' total (emulation: 493
    against 492.8).
@@ -208,7 +221,7 @@ Recommendation: A. No existing limit is loosened.
    hashes bit-identical across runs and at 1, 3 and all threads.
 8. The full pack, owner-side after the code PR: ADR 0898 and RFC 0562's limits are measured
    and the result reported against them whatever it is; a country outside is named with its
-   figures and an issue (ADR 0921). The Holy See is expected outside (D7).
+   figures and an issue (ADR 0921). The Holy See is held by D7's nearest count.
 9. Goldens: none move. A golden that moves is Antonio's to bless, never a side effect.
 
 System 220's and 227's time a tick on the CI pack (release, one thread) are recorded before and
@@ -233,9 +246,17 @@ Options:
 Recommendation: B, which keeps the limit at the resolution a count allows and changes nothing
 for any country whose band holds an integer.
 
-Decision: open. A change to a pass criterion is Antonio's question under law 9, named here as
-his; A holds until he answers.
-Row: none
+Decision: B as Antonio worded it, "Nearest whole number" (Antonio, 2026-12-23, 16:29Z, his
+words as relayed by the coordinator): his decision under law 9, not the standing rule. Only the
+one count nearest the band passes, not either side. With `W` WPP's CDR and `P` the year's mean
+persons as ADR 0912 measures them, the band is `lo = (W - 0.5) P / 1000` to
+`hi = (W + 0.5) P / 1000` deaths. If an integer lies in `[lo, hi]` the limit is unchanged.
+Otherwise the integers `floor(lo)` and `ceil(hi)` bracket it, and the one nearer the band passes:
+`floor(lo)` when `lo - floor(lo) < ceil(hi) - hi`, `ceil(hi)` when greater, both on an exact tie.
+The Holy See: `lo` 8.16 and `hi` 8.86 at about 696 persons, so 9 passes (0.14 away against 0.16
+for 8), and the 10 deaths of #1708's run still fail. Every other limit of ADR 0898 is unchanged,
+and no golden is blessed by this.
+Row: ADR 0940
 
 ## Spec changes
 
@@ -248,8 +269,10 @@ Row: none
 - `specs/pop/SPEC.md`, RNG: the carried totals (ADRs 0934 to 0937).
 - `specs/pop/SPEC.md`, Invariants: carried rounding by total (ADRs 0934 to 0938).
 - `specs/pop/SPEC.md`, Open questions: question 1 records the small-cell bias and its closure.
-- `spec/rows.toml`: ADRs 0934 to 0939; ADRs 0914, 0915 and 0928 superseded by D1, D2 and D4;
-  ADR 0918 `status_by` D3; ADR 0916 `status_by` D5; ADR 0933 `status_by` D5.
+- `specs/pop/SPEC.md`, Invariants: the nearest count for a band that holds no integer (ADR 0940).
+- `spec/rows.toml`: ADRs 0934 to 0940; ADRs 0914, 0915 and 0928 superseded by D1, D2 and D4;
+  ADR 0918 `status_by` D3; ADR 0916 `status_by` D5; ADR 0933 `status_by` D5; ADRs 0898 and 0921
+  `status_by` D7.
 
 ## Tests
 
@@ -284,4 +307,3 @@ code at 4b33d6a2).
 - #1726: under D1 a cell that dies out leaves no bound of its own on its country's deaths
   (finding 7); the measurement it asks for is D6's criterion 8.
 - #1703: the Holy See's `f64` year above WPP; its cause stays open there.
-- D7, for Antonio.

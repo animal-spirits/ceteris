@@ -73,7 +73,14 @@ removes it?
    [-0.5, 0.5] whenever the cap does not bind, and the cap cannot push it above its old value
    when `E` is at most the cap, as for deaths (`q <= 1`) and departures: so the total's
    cumulative flow stays within one half person of its exact flow from the start of a run, for
-   any number and size of members. This is inferred from the definitions, not measured. A
+   any number and size of members, while `E` has never exceeded the cap. Exits can break that:
+   their cap is the persons less the month's deaths, and 100 persons expecting 5 exits with 99
+   deaths take 1 exit and keep a carry of 4, which a later uncapped month need not bring back
+   (an age-0 group of 120 expecting 10 exits with 120 deaths keeps 10, then with one newborn
+   takes 1 and keeps 9 + 1/12). A member's carry stays within one person of `R w_i` only while
+   no member's cap binds in the split: two cells of 100 expecting 10 exits each, with deaths of
+   100 and 0, take 0 and 20 and keep carries of 10 and -10. Inferred from the definitions (cases
+   from review of PR #1739), not measured. A
    country of P provinces with per-province totals is held to P / 2 instead.
 8. **The Holy See's band holds no integer count.** Its 14.37 per 1000 is 10 deaths on about 696
    mean persons (inferred from the report's figures). WPP's 12.23 +/- 0.5 is 8.16 to 8.86
@@ -157,7 +164,7 @@ for l in [0.05, 0.01, 0.002]:
 
 ## Literature
 
-Cumulative rounding keeps a running total within one half of its exact value, and rounding each
+Cumulative rounding keeps an uncapped running total within one half of its exact value, and rounding each
 part on its own does not keep the sum (Balinski and Young 1982, Fair Representation, on the
 largest remainder method; Lovelace and Ballas 2013, Computers, Environment and Urban Systems 41,
 1-11, on integerising weights). Citations from memory.
