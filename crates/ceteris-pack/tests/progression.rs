@@ -53,6 +53,19 @@ fn survival() -> [Survival; 2] {
         alpha_edu: [shift + 1.5, shift + 1.0, shift, shift - 1.0],
         e100: [2.0; 2],
         rate_gap: 0.0,
+        // progression reads the Brass survival only, never the life-table flows
+        life: ceteris_pack::econ::mortality::Life {
+            factor: [[1.0; EDGES + 1]; 2],
+            exit: [[0.2; EDGES]; 2],
+            infant: [ceteris_pack::read::wpp::Infant {
+                m0: 0.0,
+                l1: 1.0,
+                big_l0: 1.0,
+                m1: 0.0,
+                big_l1: 4.0,
+            }; 2],
+            births: 0.0,
+        },
     };
     [
         progression::survival(&row(0.5), 0),
