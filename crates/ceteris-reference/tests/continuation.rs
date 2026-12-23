@@ -139,6 +139,35 @@ fn continuation_follows_a_drift_that_idles_cells_at_the_start() {
     assert_eq!(idle(&to, &eq.x), 0);
 }
 
+/// A country whose fixed factor grows e^4-fold while its wage floors grow as much shrinks to
+/// outputs of 1e-33 of their base, along the edge where supply stops, and is solved: read as
+/// ln(D / Q) there, the step in t fell below its minimum at t 0.973, employment 3e-7 (#1702).
+#[test]
+fn continuation_follows_a_country_that_shrinks_to_nothing() {
+    let from = fixture();
+    let x = solve::equilibrium(&Model::new(&from).unwrap(), None, TOL, None)
+        .unwrap()
+        .x;
+    let grown = 4f64.exp();
+    let mut drift = vec![[1.0; 2]; from.n_countries()];
+    drift[1] = [grown; 2];
+    let mut to = at_drift(&from, &drift);
+    for (p, v) in to.nonemployment.iter_mut().enumerate() {
+        if from.province_country[p] == 1 {
+            *v = grown * from.nonemployment[p];
+        }
+    }
+    let eq = continuation::equilibrium(&from, &to, Some(&x), FIRST_STEP, TOL, None, &mut |_| {})
+        .unwrap();
+    let m = Model::new(&to).unwrap();
+    assert!(max_abs(&model::residual(&eq.x, &m)) <= TOL);
+    let s = model::evaluate(&eq.x, &m, &to.ent_a);
+    let employed = (0..from.n_provinces())
+        .map(|p| s.labour_demand[p] / m.employed_supply[p])
+        .fold(f64::INFINITY, f64::min);
+    assert!(0.0 < employed && employed < 1e-8, "{employed}");
+}
+
 /// A root at the natural rate stays one, exactly, when the floors it crosses are lowered below its
 /// wages, and the continuation raises them again: the root it reaches has the floors of `to`.
 #[test]
