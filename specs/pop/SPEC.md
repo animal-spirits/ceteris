@@ -44,6 +44,10 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |
 | Admission account (Branch D2) | country | `u64` | persons this year | UN DESA stocks 2000-2005 |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | UN DESA bilateral stocks |
+| Departure carry (Branch D1) | cell | `f64` | persons, in [-0.5, 0.5] | zero; the cell's expected departures plus its carry less the persons it sent at the last month (see Migration; ADRs 0928, 0933) |
+| Destination carry (Branch D1) | choice-set entry (origin, destination other than the origin) | `f64` | persons | zero; the entry's exact cumulative flow less its integer cumulative flow (ADRs 0929, 0933) |
+| Admission carries (Branch D2) | choice-set entry (admitted, irregular); destination country (irregular total) | `f64` | persons, the country's in [-0.5, 0.5] | zero; the entries' exact cumulative admitted and irregular persons less their integer ones over the months a cap bound, the country's its total's target less integer (ADRs 0931, 0933) |
+| Settlement carries (Branch D3) | (province, class) for departures, in [-0.5, 0.5], and for the rescale; (province, class, class) for the split | `f64` | persons | zero; departures target less integer, the split and rescale exact cumulative flow less integer (ADRs 0932, 0933) |
 
 ## Pack tables (ADRs 0716 to 0721)
 
@@ -250,8 +254,44 @@ costs are symmetric, `m_od = m_do`: a common shift of `B_pc` by class and an ant
 shift leave every flow unchanged, so only the symmetric part is identified. The flow series is
 named here before the fit runs (#1343). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
 price level until a system reads class incomes, and `B_pc` zero until the pack has the GHS-SMOD
-class table. Flows are integer by
-Hamilton over `(o, d)` rows; each person moves once per tick (no chain moves).
+class table. Each person moves once per tick (no chain moves).
+
+Integer moves (ADRs 0928 to 0933, RFC 0562). Each (origin province, cell) departs
+`R_c = min(N_c, max(0, round(mu_move N_c (1 - mu_oo) + k_c)))`, `round` half away from zero, and
+its departure carry becomes `clamp(k_c + mu_move N_c (1 - mu_oo) - R_c, -0.5, 0.5)`; its stayers
+are the rest (ADR 0928).
+
+The carried split (ADR 0929) of an integer total `U` with exact total `e`, weights `w_d` summing
+to one and carries `r_d` summing to `R`: the integers `C_d` are a largest remainder to exactly `U`
+of the targets `U w_d + r_d - R w_d`, floors (none below zero, none above a cap), the rest one at a
+time to the largest residual among entries below their cap, any surplus back from the smallest
+residual among entries with a positive allocation, ties to the lowest index; each carry becomes
+`r_d + e w_d - C_d`, the exact cumulative flow less the integer one. The origin's departures
+`U = sum_c R_c`, with `e = sum_c mu_move N_c (1 - mu_oo)`, are split so over its destinations
+`d != o`, weights `w_d = mu_od / (1 - mu_oo)`, into the destination totals `C_d`.
+
+Which cells go where is drawn (ADR 0930): the table `x_cd = R_c C_d / U` is rounded by unbiased
+controlled rounding. Each entry is its floor plus `f / U`, `f` an integer in [0, U); while an
+entry is fractional, a cycle of fractional entries is walked from the lowest-index row with one,
+each step to the lowest-index fractional entry other than the one just used, and around it
+`alpha` is added and subtracted in turn with probability `beta / (alpha + beta)`, else `beta` the
+other way, `alpha` and `beta` the largest moves keeping every entry within its floor and ceiling.
+Each entry ends at its floor or ceiling, both margins are exact and each entry's expectation is
+`R_c C_d / U`.
+
+Where a destination country's room binds (ADR 0931), the room is the carried split over the
+entries applying to it on their exact rationed admissions, capped at their applications; its
+irregular total is `min(R, max(0, round(z R + k)))` of its rejected `R` with a carry per
+destination country, the carried split over the entries on their rejected, each capped at its
+rejected count; within an entry, the table of its cells' applications by the admitted, irregular
+and staying totals is rounded as ADR 0930.
+
+Settlement (ADR 0932): each (province, class) departs as a cell does, with the class's stay share
+`s_cc`, its departures the carried split over the other two classes; the monthly rescale of a
+province's classes to its cohort total is the carried split of the total over the classes in
+proportion to their counts, with equal weights when all three are zero (as
+`Settlement::sync_totals`); settlement draws nothing. Every carry is `f64`, zero at the start of
+a run, in its system's snapshot section (ADR 0933).
 
 **Structural change (Branch E, ADR 0031).** The sector-class catch-up factor multiplies the
 catch-up rate of ADR 0108 (P162); informal to formal transitions scale with enforcement
@@ -272,15 +312,19 @@ table, not ID order.
 | 223 | education (annual, month 0) | N, the progression rates and entry split per country (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down; persons only change cells within their province (ageing moved to 220 every month, ADR 0918) |
 | 220 | demography | N, death, age and birth carries, alpha, beta, e100, the rate factors and exit rates per country, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, carries, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3); on the month-start stock, each cell's deaths (Brass table times the rate factor, with disease's excess hazard) and its exits to the next age group (ADRs 0917, 0918), band 10-14's exits split across levels on entry to 15-19 (ADRs 0730, 0731), then fertility into age 0, then the disease step; checks each province's change against its births less deaths |
 | 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
-| 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora | N, diaspora stock, net arrivals per province | every origin cell's moves to domestic and foreign destinations drawn together from the pre-tick counts; domestic moves made, foreign applications rationed by each destination's cap, admitted and irregular moved; checks each province's change against its arrivals less departures |
-| 229 | settlement | cohort totals per province, wages | settlement-class counts | class counts follow the province totals, then classes trade persons among themselves |
+| 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora, departure, destination and admission carries | N, diaspora stock, carries, net arrivals per province | from the pre-tick counts, every origin cell's carried departures, the origin's carried destination totals and the drawn allocation of cells to destinations (ADRs 0928 to 0930); domestic moves made, foreign applications rationed by each destination's cap with carried totals (ADR 0931), admitted and irregular moved; checks each province's change against its arrivals less departures |
+| 229 | settlement | cohort totals per province, wages, settlement carries | settlement-class counts, carries | class counts follow the province totals by the carried rescale, then classes trade persons by carried departures and splits (ADR 0932) |
 
 Households are a function of the cohorts (`Headship::households`), with no system of their own.
 A conservation breach found at 220 or 227 fails the tick at `end_tick` (econ system 210 runs last).
 
-RNG: no draws. Monthly deaths and births round with a carry per cell and per (province, sex)
-(ADRs 0914, 0915), every other rounding by deterministic Hamilton apportionment, tie by cell
-index, so results are bit-identical at any thread count. A system that later needs randomness takes its
+RNG: system 227 draws, nothing else does. Its stream is per (tick, origin province) under a kind
+of its own: one integer, uniform on [0, alpha + beta) by rejection, per step of the controlled
+rounding of each origin's table and of each binding entry's admission table, in walk order
+(ADRs 0930, 0931). Monthly deaths and births
+round with a carry per cell and per (province, sex) (ADRs 0914, 0915), the moves' margins with the
+carries of ADRs 0928, 0929, 0931 and 0932, every other rounding by deterministic Hamilton
+apportionment, tie by cell index, so results are bit-identical at any thread count. A system that later needs randomness takes its
 stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 ## Invariants
@@ -289,7 +333,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 |---|---|---|---|
 | Conservation by cohort cell | `N_{t+1} = N_t + births - deaths + inflow - outflow` per cell and in aggregate, in integers | exact | per province at 220 and 227 each tick, inflow and outflow counted from the moves (#1244), test `a_breach_that_nets_to_zero_across_provinces_is_caught`; per cell for every flow (births, deaths, ageing, education, migration) by test `every_flow_is_conserved_by_cohort_cell`; `admissions_never_exceed_the_cap_and_shares_sum_to_one` |
 | No negative cell | all `N_c >= 0` | exact | by construction: every outflow is at most its cell's count; `u64` arithmetic panics on underflow in debug builds and tests; test `every_flow_is_conserved_by_cohort_cell` checks each flow takes at most what its cell held |
-| Carried rounding | each cell's cumulative deaths, and each (province, sex)'s cumulative births, within one half of their cumulative expectation from the start of a run (zero carry) while neither the cell's count (deaths) nor the zero floor binds; an interval starting mid-run within one person; every carry in [-0.5, 0.5] (ADRs 0914, 0915) | 0.5 persons | tests `a_cell_expecting_under_half_a_death_a_month_records_its_expectation`, `a_small_province_has_its_expected_births_of_each_sex`, `a_refilled_cell_keeps_the_half_person_bound`, `the_carries_survive_a_snapshot` (a decode refuses a carry outside the range) |
+| Carried rounding | each cell's cumulative deaths, and each (province, sex)'s cumulative births, within one half of their cumulative expectation from the start of a run (zero carry) while neither the cell's count (deaths) nor the zero floor binds; an interval starting mid-run within one person; every carry in [-0.5, 0.5] (ADRs 0914, 0915); the same for each cell's and each (province, class)'s departures (ADRs 0928, 0932); each choice-set entry's and class pair's carry `r_d` (exact cumulative flow less integer) within one person of its weight's share of its origin's summed carry, `|r_d - R w_d| < 1`, while the targets below zero sum to more than -1, so each entry's cumulative flow is within `1 + |R| w_d` of its exact flow, `R` the origin's departure gap (ADRs 0929, 0932); the drawn allocation at its floor or ceiling with both margins exact (ADR 0930) | 0.5 persons; 1 person for the splits; exact for the allocation | tests `a_cell_expecting_under_half_a_death_a_month_records_its_expectation`, `a_small_province_has_its_expected_births_of_each_sex`, `a_refilled_cell_keeps_the_half_person_bound`, `the_carries_survive_a_snapshot` (a decode refuses a carry outside the range); for the moves, planned with the code for RFC 0562: `a_cell_expecting_under_half_a_departure_a_month_records_its_expectation`, `each_destination_total_follows_its_expectation` (weights alternating 0.1 and 0.9 against departures alternating 1 and 0), `the_surplus_never_takes_from_an_entry_at_zero`, `the_drawn_split_keeps_both_margins`, `controlled_rounding_is_exactly_unbiased_on_small_tables` (exact enumeration, margins (1, 2) and (1, 2) among them), `a_binding_cap_records_its_irregular_migration` (no entry above its rejected count), `settlement_classes_follow_their_expectation`, `an_empty_province_takes_equal_class_shares` |
 | Ageing monthly | each month a cell's exits are at most its count less its deaths, every person moves at most one age group a month, and nobody ages on any other path (ADR 0918) | exact | `ageing_moves_at_most_one_group_a_month` (planned with the code for RFC 0556) |
 | Progression reproduces the reconstruction | the kernel step run five years without deaths on each 1995 band stock gives the 2000 attainment the ratios imply; the stationary 15-19 stock under the entry split has the 2000 15-19 attainment (ADRs 0730, 0731), except targets out of reach, which are counted | 1e-9 | builder tests `fitted_rates_reproduce_the_five_year_change`, `the_entry_split_reproduces_15_19`; the kernel's integer step is within 3 persons a cell of the builder's real-valued step on cells of a million, `the_integer_step_follows_the_real_valued_step` |
 | Mortality reproduces WPP 2000 | on the 2000 cohorts, each band's monthly risk by sex, education mix, equals the national table's, and the e15 gaps are 1, 3, 5 years (ADR 0898); against WPP: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx, every country with its own rows; the CDR is the kernel's 2000 year as a run steps it (ageing, births, deaths over the year's mean persons) and a country WPP splits is held to its parts combined as the builder combines them (ADRs 0912, 0913); e0 by sex is that of the stationary population of the kernel's own flows, each age group dying at its annual rate (rate factor times Brass hazard, education mixed by the cohorts, the builder's shares for an empty band) and leaving at its exit rate, `L_a = l_a / (m_a + x_a)`, `l_{a+1} = l_a x_a / (m_a + x_a)`, the open group `l / m`, from `l_0 = 1`, a group whose rates sum to zero an error, and the band rate held to mx is the annual death rate of the groups making up the band (ADR 0923) | 1e-9 relative, 1e-9 years; the WPP tolerances as stated | builder check `mortality::check` (the build stops naming the country); `a_country_on_its_own_table_reproduces_its_band_risks_and_gaps`, `the_kernel_reproduces_the_built_national_risks`, `rest_of_world_mortality_keeps_its_members_deaths`; `the_kernel_year_counts_the_newborns_deaths`, `a_split_country_is_held_to_its_parts_combined`, `a_stationary_population_of_a_known_table_gives_its_e0`, `a_group_with_neither_deaths_nor_exits_is_an_error`; against WPP `every_country_with_its_own_wpp_rows_meets_the_criterion` on each pack built with the builder (owner-side until the CI pack is cut again, #1673) |
@@ -343,9 +387,15 @@ prevalence, mortality equals the cause-group path; with added hazards at zero, t
 
 ## Open questions
 
-1. Integer rounding: closed by ADRs 0914 to 0916 (RFC 0555). Monthly deaths and births round
-   with a carry per cell and per (province, sex); no RNG. The yearly progression and the moves
-   still round by Hamilton apportionment, their bias not yet measured.
+1. Integer rounding: closed by ADRs 0914 to 0916 (RFC 0555) for deaths and births, and by ADRs
+   0928 to 0933 (RFC 0562) for the moves. On the CI pack over 10 years at stand-in parameters
+   (#1698, PR #1724), the moves as built left migration departures 0.31% short in the world,
+   Malta 42.9% and Slovenia 20.7%. The RFC 0562 spike leaves the world +0.0002%, Malta +0.022%
+   and Slovenia +0.015% (each cell within one half person); with the destination split against
+   the exact flow and the controlled rounding adopted on review, Malta is +0.029%, Slovenia
+   +0.018%, every country pair within 0.074% and cross-border flows by sex and education within
+   0.007%. The yearly progression still rounds
+   by Hamilton apportionment, its bias measured as negligible (PR #1724).
 2. Whether `ceteris-pop` becomes its own crate or a module of `ceteris-econ`. Default: module until
    Branch A, then split if the econ compile graph or the cell-count boundary justifies it.
 3. Cells for provinces of under 1,000 inhabitants: pool with the parent country's smallest
