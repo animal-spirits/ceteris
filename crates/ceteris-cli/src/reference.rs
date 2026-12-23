@@ -4,7 +4,7 @@ use super::*;
 
 /// `reference solve --inputs DIR --out DIR [--from DIR]`: exit 1 without an equilibrium. With
 /// `--from`, the solve continues from that export's equilibrium to `--inputs`, which must differ
-/// from it only in its border crossings (ADR 0565).
+/// from it only in its crossings, productivity or wage floors (ADRs 0565, 0922).
 pub(crate) fn reference(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     if args.next().as_deref() != Some("solve") {
         return Err("expected a reference command, solve".into());
@@ -32,7 +32,8 @@ pub(crate) fn reference(mut args: impl Iterator<Item = String>) -> Result<ExitCo
     let solved = match from {
         Some(from) => {
             let from = reference_io::load(&from)?;
-            continuation::equilibrium(&from, &inp, None, solve::TOL, None, &mut |l| {
+            let first = continuation::FIRST_STEP;
+            continuation::equilibrium(&from, &inp, None, first, solve::TOL, None, &mut |l| {
                 eprintln!("{l}")
             })
         }

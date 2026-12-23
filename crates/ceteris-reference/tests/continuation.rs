@@ -1,12 +1,13 @@
 #![allow(clippy::disallowed_methods)] // independent oracle: deliberately uses std, never feeds a hash
-//! Continuation from a solved economy to one with thicker borders (ADR 0565, #992), on the
-//! fixture export.
+//! Continuation from a solved economy to one with thicker borders (ADR 0565, #992), other
+//! productivity or other wage floors (#1702), on the fixture export.
 
 use std::path::PathBuf;
 
-use ceteris_reference::continuation::{self, blend};
+use ceteris_reference::continuation::{self, FIRST_STEP, blend};
 use ceteris_reference::io::{self, Inputs};
 use ceteris_reference::model::{self, Model, max_abs};
+use ceteris_reference::path::at_drift;
 use ceteris_reference::solve::{self, SolveError, TOL};
 
 fn fixture() -> Inputs {
@@ -64,7 +65,7 @@ fn continuation_reaches_the_direct_root() {
     let to = border(&from, 2.0, 4.0);
     let direct = solve::equilibrium(&Model::new(&to).unwrap(), None, TOL, None).unwrap();
     let mut lines = Vec::new();
-    let eq = continuation::equilibrium(&from, &to, None, TOL, None, &mut |l| {
+    let eq = continuation::equilibrium(&from, &to, None, FIRST_STEP, TOL, None, &mut |l| {
         lines.push(l.to_owned())
     })
     .unwrap();
@@ -92,6 +93,80 @@ fn continuation_needs_the_same_crossings() {
     let from = fixture();
     let mut to = from.clone();
     to.crossing.lag[0] += 1;
-    let err = continuation::equilibrium(&from, &to, None, TOL, None, &mut |_| {}).unwrap_err();
-    assert!(matches!(err, SolveError::NotSteady(s) if s.contains("differ only in k and inv_loss")));
+    let err = continuation::equilibrium(&from, &to, None, FIRST_STEP, TOL, None, &mut |_| {})
+        .unwrap_err();
+    assert!(matches!(err, SolveError::NotSteady(s) if s.contains("differ only in")));
+}
+
+/// Active cells of `inp` with no output at `x`.
+fn idle(inp: &Inputs, x: &[f64]) -> usize {
+    let m = Model::new(inp).unwrap();
+    let q = model::evaluate(x, &m, &inp.ent_a).q;
+    m.active_cells.iter().filter(|&&i| q.data[i] <= 0.0).count()
+}
+
+/// The drifted economy is solved from the undrifted root where the direct solve is stuck (#1702):
+/// with one country's productivity at e^-3 the undrifted prices leave most of its cells idle, and
+/// an idle cell's equation is flat in its own price. Newton from there ends at residual 15.5
+/// after 200 steps; continuation never enters that region.
+#[test]
+fn continuation_follows_a_drift_that_idles_cells_at_the_start() {
+    let from = fixture();
+    let x = solve::equilibrium(&Model::new(&from).unwrap(), None, TOL, None)
+        .unwrap()
+        .x;
+    let mut drift = vec![[1.0; 2]; from.n_countries()];
+    drift[1][0] = (-3f64).exp();
+    let to = at_drift(&from, &drift);
+    assert!(idle(&to, &x) > 0, "the start idles no cell");
+    let limits = solve::Limits {
+        max_newton: 60,
+        ..solve::Limits::default()
+    };
+    let direct = solve::newton(
+        &Model::new(&to).unwrap(),
+        &x,
+        TOL,
+        limits,
+        None,
+        &mut |_| {},
+    );
+    assert!(direct.is_err(), "the direct solve no longer sticks");
+
+    let eq = continuation::equilibrium(&from, &to, Some(&x), FIRST_STEP, TOL, None, &mut |_| {})
+        .unwrap();
+    assert!(max_abs(&model::residual(&eq.x, &Model::new(&to).unwrap())) <= TOL);
+    assert_eq!(idle(&to, &eq.x), 0);
+}
+
+/// A root at the natural rate stays one, exactly, when the floors it crosses are lowered below its
+/// wages, and the continuation raises them again: the root it reaches has the floors of `to`.
+#[test]
+fn slack_floors_start_a_continuation_at_a_natural_rate_root() {
+    let mut to = fixture();
+    let natural = Model::new(&to).unwrap().at_natural_rate().unwrap();
+    let start = solve::newton(
+        &natural,
+        &natural.data_state(),
+        TOL,
+        solve::Limits::default(),
+        None,
+        &mut |_| {},
+    );
+    let x = start.unwrap().0;
+    // floors above some wages of the natural-rate root
+    let wage = model::evaluate(&x, &natural, &to.ent_a).wage;
+    for (p, v) in to.nonemployment.iter_mut().enumerate() {
+        if p % 3 == 0 {
+            *v = v.max(1.2 * wage[p]);
+        }
+    }
+    assert!(max_abs(&model::residual(&x, &Model::new(&to).unwrap())) > 1e-2);
+    let from = continuation::with_slack_floors(&to, &x).unwrap();
+    assert!(max_abs(&model::residual(&x, &Model::new(&from).unwrap())) <= 10.0 * TOL);
+    let eq = continuation::equilibrium(&from, &to, Some(&x), FIRST_STEP, TOL, None, &mut |_| {})
+        .unwrap();
+    let direct = solve::equilibrium(&Model::new(&to).unwrap(), None, TOL, None).unwrap();
+    let gap = eq.x.iter().zip(&direct.x).map(|(a, b)| (a - b).abs());
+    assert!(gap.fold(0.0, f64::max) <= 1e-8);
 }

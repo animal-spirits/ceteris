@@ -11,6 +11,7 @@ pub mod model;
 pub mod output;
 pub mod path;
 pub mod ppml;
+mod precondition;
 pub mod sinkhorn;
 pub mod solve;
 pub mod uniqueness;

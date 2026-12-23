@@ -9,6 +9,7 @@ use std::sync::Arc;
 use ceteris_core::rng::Seed;
 use ceteris_econ::edit::tariff_inputs;
 use ceteris_econ::ensemble::{Member, run_pair_at};
+use ceteris_econ::systems::drift_factors;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::export::write_inputs;
 use ceteris_reference::model::Model;
@@ -19,8 +20,8 @@ use ceteris_run::{Edit, EditKind};
 use ceteris_trade::{Kernel, TradeParams};
 
 use crate::comparison::{
-    self, LONG_RUN, PAIR_OUTCOMES, Pair, Reading, Row, SHORT_RUN, Solved, checkpoints, floor_count,
-    grade,
+    self, Experiment, LONG_RUN, PAIR_OUTCOMES, Pair, Reading, Row, SHORT_RUN, Solved, checkpoints,
+    floor_count, grade,
 };
 
 /// ADR 0581: the importer, exporter and tariff group of the branch's own tariff edits, whose
@@ -116,26 +117,17 @@ pub fn check(
 }
 
 /// The reference's baseline and branch equilibria at the drifted fundamentals of run month
-/// `month` (ADRs 0594, 0595), the exports written under `dir`: on a calibrated `pack`, solved at
-/// the calibration's own point by [`comparison::solve_pair`], as the P3 gate solves them;
-/// otherwise each log's tariff edits in force from the start (14.7) on the run's own inputs,
-/// exported and solved cold.
-pub fn solve_logs(
+/// `month` (ADRs 0594, 0595), the exports written under `dir`: each log's tariff edits in force
+/// from the start (14.7) on the run's own inputs, exported and solved cold. A calibrated pack's
+/// are [`Experiment`]'s, as the P3 gate solves them.
+fn solve_logs(
     inputs: &Arc<EconInputs>,
     base: &(EconParams, TradeParams),
     (baseline_log, branch_log): (&[Edit], &[Edit]),
-    pack: Option<&Path>,
     month: u32,
     dir: &Path,
 ) -> Result<[Solved; 2], String> {
-    let drift = ceteris_econ::systems::drift_factors(inputs, &base.0, month);
-    if let Some(pack) = pack {
-        let tariff = tariff_inputs(inputs, branch_log)
-            .map_err(|e| format!("{e:?}"))?
-            .wedges
-            .tariff;
-        return comparison::solve_pair(dir, pack, &tariff, &drift);
-    }
+    let drift = drift_factors(inputs, &base.0, month);
     let solve_log = |log: &[Edit], name: &str| -> Result<Solved, String> {
         let inp = tariff_inputs(inputs, log).map_err(|e| format!("{e:?}"))?;
         let kernel = Kernel::build(&inp.network, &inp.weight, &inp.wedges, &base.1);
@@ -185,7 +177,7 @@ pub struct Request<'a> {
 /// both models, as the P3 gate reads them (ADR 0581): the gap at the run's last tick, the
 /// two-year effect, every checkpoint read, then the graded horizon beside the ten-year figure
 /// (ADRs 0606 to 0608), as [`comparison::rows`]. The members run once to the last month read.
-/// The reference exports go under `dir/reference/MONTH`, and each line of the report goes to
+/// The reference exports go under `dir/reference`, and each line of the report goes to
 /// `say` as it is read.
 pub fn run(r: &Request, dir: &Path, say: &mut dyn FnMut(String)) -> Result<Vec<Row>, String> {
     let (inputs, base, pair, edit, ticks) = (r.inputs, r.base, r.pair, r.edit, r.ticks);
@@ -213,13 +205,26 @@ pub fn run(r: &Request, dir: &Path, say: &mut dyn FnMut(String)) -> Result<Vec<R
             .map(|(_, v)| v[o])
             .collect()
     };
+    let mut experiment = match r.pack {
+        Some(pack) => {
+            let shocked = tariff_inputs(inputs, r.logs.1).map_err(|e| format!("{e:?}"))?;
+            let dir = dir.join("reference");
+            Some(Experiment::new(&dir, pack, &shocked.wedges.tariff)?)
+        }
+        None => None,
+    };
     let mut cache: BTreeMap<u32, Vec<Reading>> = BTreeMap::new();
     let mut read = |month: u32, say: &mut dyn FnMut(String)| -> Result<Vec<Reading>, String> {
         if let Some(r) = cache.get(&month) {
             return Ok(r.clone());
         }
-        let dir = dir.join("reference").join(month.to_string());
-        let [s0, s1] = solve_logs(inputs, base, r.logs, r.pack, month, &dir)?;
+        let [s0, s1] = match &mut experiment {
+            Some(e) => e.at(&drift_factors(inputs, &base.0, month))?,
+            None => {
+                let dir = dir.join("reference").join(month.to_string());
+                solve_logs(inputs, base, r.logs, month, &dir)?
+            }
+        };
         // ADR 0585: the wage floor's binds in each equilibrium
         say(format!(
             "wage floor {month}: baseline {} branch {} provinces",

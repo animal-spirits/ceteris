@@ -7,7 +7,7 @@
 "crates/ceteris-geo" = 77
 "crates/ceteris-inference" = 127
 "crates/ceteris-pack" = 339
-"crates/ceteris-reference" = 201
+"crates/ceteris-reference" = 200
 "crates/ceteris-run" = 176
 "crates/ceteris-score" = 62
 "crates/ceteris-trade" = 90
