@@ -50,7 +50,9 @@
 //! - Z19 the Leontief multiplier (Leontief 1936; Miller and Blair 2009): at fixed prices with
 //!   demand-led output (ADR 0911) and fixed Leontief technology, a government purchase of every
 //!   good (ADR 0910) moves gross output by (I - A)^-1 df, df all measured final demand, the
-//!   largest miss over the largest predicted move within SMALL at 1% and LARGE at 10%.
+//!   largest miss over the largest predicted move within SMALL at 1% and LARGE at 10%. It runs
+//!   as Godley and Lavoie's SIM economy (RFC 0560): an income tax balances a standing purchase,
+//!   the shock raises the purchase by 1% and 10%, and the runs are read once output is steady.
 //!
 //! The welfare measure is [`benchmark::welfare`]: exact to first order, so each closed form is
 //! graded at a 1% shock to 2% and at a 10% shock to 10%. Run with `--release`.
@@ -601,16 +603,21 @@ fn z17_a_money_scale_moves_prices_and_wages_by_lambda_and_nothing_real() {
     }
 }
 
-/// A fiscal system that collects, spends and charges nothing: Z19's government only buys.
-fn zero_fiscal(n_countries: usize) -> ceteris_econ::fiscal::Government {
+/// Z19's government (RFC 0560 D1, ADR 0925): the personal income tax at `theta` on wage
+/// income (informality 0, capacity 1, compliance 1), every other rate, every spending share and
+/// interest 0, so it collects the tax and buys, and pays out nothing.
+fn sim_fiscal(n_countries: usize, theta: f64) -> ceteris_econ::fiscal::Government {
+    use ceteris_econ::fiscal::PERSONAL_INCOME;
     use ceteris_econ::fiscal::{Fiscal, Government, Instrument, N_REVENUE, N_SPENDING};
+    let mut instruments = [Instrument {
+        rate: 0.0,
+        base: 0,
+        informality: 0.0,
+        capacity: 1.0,
+    }; N_REVENUE];
+    instruments[PERSONAL_INCOME].rate = theta;
     let fiscal = Fiscal {
-        instruments: [Instrument {
-            rate: 0.0,
-            base: 0,
-            informality: 0.0,
-            capacity: 0.0,
-        }; N_REVENUE],
+        instruments,
         compliance: 1.0,
         depreciation: 0.0,
         build_rate: 0.0,
@@ -618,10 +625,55 @@ fn zero_fiscal(n_countries: usize) -> ceteris_econ::fiscal::Government {
     Government::uniform(
         n_countries,
         fiscal,
-        [1.0 / N_SPENDING as f64; N_SPENDING],
+        [0.0; N_SPENDING],
         [0.0; N_REVENUE],
         0.0,
     )
+}
+
+/// The wage income of a run: each enterprise's employment at its province's wage.
+fn wage_income(w: &EconWorld) -> f64 {
+    let inp = w.inputs();
+    (0..inp.n_enterprises())
+        .map(|e| w.wage[inp.enterprises.province[e] as usize] * w.employment[e])
+        .sum()
+}
+
+/// The run of `w` with `edits` applied at their ticks to `ticks`, read only when settled (RFC
+/// 0560 D3, ADR 0927): every enterprise with output within [`benchmark::STATIONARY_TOL`] in log
+/// of its output [`LAST`] ticks before, and every province below its labour supply.
+fn run_settled(w: EconWorld, edits: &[Edit], ticks: u32, what: &str) -> EconWorld {
+    let mut sim = Sim::new(w, schedule(), SEED);
+    let mut before = Vec::new();
+    while sim.tick() < ticks {
+        let t = sim.tick();
+        apply_due(sim.world_mut(), edits, t).unwrap_or_else(|e| panic!("tick {t}: {e}"));
+        if t + LAST == ticks {
+            before = sim.world().output.clone();
+        }
+        sim.step().unwrap_or_else(|v| panic!("{v}"));
+    }
+    let w = sim.world().clone();
+    let steady = w
+        .output
+        .iter()
+        .zip(&before)
+        .filter(|&(&x, _)| x > 0.0)
+        .map(|(x, b)| (x / b).ln().abs())
+        .fold(0.0, f64::max);
+    eprintln!("Z19 {what}: largest |d ln x| over the last {LAST} ticks {steady:e}");
+    assert!(
+        steady <= benchmark::STATIONARY_TOL,
+        "{what}: output not steady, {steady:e}"
+    );
+    for i in 0..w.inputs().n_provinces() {
+        let employed: f64 = w.layout().enterprises(i).map(|e| w.employment[e]).sum();
+        assert!(
+            employed < w.layout().labour_supply[i] * (1.0 - 1e-9),
+            "{what}: province {i} at its labour supply"
+        );
+    }
+    w
 }
 
 /// Per good of one country: gross output, the sum of its enterprises' output, and final
@@ -660,14 +712,15 @@ fn output_and_final(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
     (x, f)
 }
 
-/// Fails as RFC 0553 fixes it (#1691): the purchase is paid from the government account,
-/// which borrows, and pops spend their whole balance, so the money the government pays out
-/// stays in circulation and nominal demand grows every tick; at fixed prices output follows it
-/// to the labour supply, which binds from tick 5 at the 1% shock (pops' money 3.6e8 minor
-/// units at tick 0, 3.6e9 at tick 1,199). The test has no steady state to read until an RFC
-/// gives the purchase a leakage; its pass numbers stay as fixed.
+/// Z19 runs as Godley and Lavoie's SIM economy (RFC 0560, ADRs 0925 to 0927): a borrowed
+/// purchase has a stationary state only with a leakage on income, at `theta W = G`. The run
+/// without purchase or tax gives each good's final demand f0 and price p and the wage income
+/// W0 at tick 20; the base run buys `G0_g = 0.05 f0_g p_g` from tick 0 under the income tax
+/// `theta = G0 / W0` with `section.consumption` at its literature start, and the shocked run
+/// sets each purchase to `(1 + s) G0_g` at tick 1. Both are read at tick 1,200 when settled
+/// ([`run_settled`]). RFC 0553's setup, with no tax, revenue paid back and spend-all pops, had
+/// no stationary state and failed (#1711).
 #[test]
-#[ignore = "RFC 0553 Z19 has no steady state: money-financed purchase, spend-all pops (#1711)"]
 #[allow(clippy::needless_range_loop)] // the matrix A and the elimination by index
 fn z19_gross_output_moves_by_the_leontief_inverse_of_final_demand() {
     // one country of two provinces, three traded goods and a local one, every good using
@@ -678,29 +731,55 @@ fn z19_gross_output_moves_by_the_leontief_inverse_of_final_demand() {
             toy = toy.io(k, g, 0.05);
         }
     }
+    // room for the 10% move in employment (ADR 0927)
+    toy.unemployment = 0.20;
     let (inputs, trade) = calibrated(&toy);
     let ng = inputs.n_goods();
     let params = EconParams {
         drift: false,
         ..EconParams::default()
     };
-    let world = || {
+    let world = |theta: f64| {
         EconWorld::new(Arc::new(inputs.clone()), params.clone(), trade.clone())
-            .with_fiscal(zero_fiscal(1))
+            .with_fiscal(sim_fiscal(1, theta))
     };
     let start = vec![
         edit(0, EditKind::Switch, "econ.fixed_prices", 1.0),
         edit(0, EditKind::Switch, "econ.technology", 1.0),
         edit(0, EditKind::Param, "econ.eta", 1.0),
     ];
-    let (_, base) = run_edited(world(), &start);
-    let (x0, f0) = output_and_final(&base);
-    // the base final demand in money: the steady state's final units at its posted prices,
-    // which fixed prices hold, the mean over provinces
+    // each good's final demand in money, the units at its posted prices, which fixed prices
+    // hold, the mean over provinces
     let price = |w: &EconWorld, g: usize| {
         let np = w.inputs().n_provinces();
         (0..np).map(|i| w.markets.price[i * ng + g]).sum::<f64>() / np as f64
     };
+    let pre = {
+        let mut sim = Sim::new(world(0.0), schedule(), SEED);
+        while sim.tick() < 20 {
+            let t = sim.tick();
+            apply_due(sim.world_mut(), &start, t).unwrap_or_else(|e| panic!("tick {t}: {e}"));
+            sim.step().unwrap_or_else(|v| panic!("{v}"));
+        }
+        sim.world().clone()
+    };
+    let (_, f_pre) = output_and_final(&pre);
+    let g0: Vec<f64> = (0..ng).map(|g| 0.05 * f_pre[g] * price(&pre, g)).collect();
+    let g0_total: f64 = g0.iter().sum();
+    let theta = g0_total / wage_income(&pre);
+    assert!(theta > 0.0 && theta < 1.0, "theta {theta}");
+    let mut base_edits = start.clone();
+    base_edits.push(edit(0, EditKind::Switch, "section.consumption", 1.0));
+    for g in 0..ng {
+        base_edits.push(edit(
+            0,
+            EditKind::Policy,
+            &format!("final_demand.0.{g}"),
+            g0[g],
+        ));
+    }
+    let base = run_settled(world(theta), &base_edits, TICKS, "base");
+    let (x0, f0) = output_and_final(&base);
     // the input coefficients of each good, the same in both provinces
     let lay = base.layout();
     let ent_of = |g: usize| {
@@ -717,21 +796,13 @@ fn z19_gross_output_moves_by_the_leontief_inverse_of_final_demand() {
             assert!((lay.coef[e][k] - a[k][g]).abs() <= 1e-12 * a[k][g].max(1e-300));
         }
     }
-    for (share, tol) in [(0.01, SMALL), (0.1, LARGE)] {
-        let mut edits = start.clone();
+    for (s, tol) in [(0.01, SMALL), (0.1, LARGE)] {
+        let mut edits = base_edits.clone();
         for g in 0..ng {
-            let v = share * f0[g] * price(&base, g);
+            let v = (1.0 + s) * g0[g];
             edits.push(edit(1, EditKind::Policy, &format!("final_demand.0.{g}"), v));
         }
-        let (_, w) = run_edited(world(), &edits);
-        // the labour-supply cap must not bind at the read tick
-        for i in 0..inputs.n_provinces() {
-            let employed: f64 = w.layout().enterprises(i).map(|e| w.employment[e]).sum();
-            assert!(
-                employed < w.layout().labour_supply[i] * (1.0 - 1e-9),
-                "{share}: province {i} at its labour supply"
-            );
-        }
+        let w = run_settled(world(theta), &edits, TICKS, &format!("{s}"));
         let (x1, f1) = output_and_final(&w);
         let df: Vec<f64> = f1.iter().zip(&f0).map(|(a, b)| a - b).collect();
         let dx: Vec<f64> = x1.iter().zip(&x0).map(|(a, b)| a - b).collect();
@@ -765,14 +836,19 @@ fn z19_gross_output_moves_by_the_leontief_inverse_of_final_demand() {
             .map(|(d, y)| (d - y).abs())
             .fold(0.0, f64::max)
             / scale;
-        let paid: f64 = (0..ng).map(|g| share * f0[g] * price(&base, g)).sum();
+        // reported, not graded: SIM's theta dW / dG, 1 at its stationary state, and the output
+        // multiplier
+        let dw = wage_income(&w) - wage_income(&base);
+        let paid = s * g0_total;
         let gross: f64 = (0..ng).map(|g| dx[g] * price(&base, g)).sum();
         eprintln!(
-            "Z19 {share}: dx {dx:?}, (I - A)^-1 df {want:?}, miss {miss:.4}; \
-             output multiplier {:.4}",
+            "Z19 {s}: dx {dx:?}, (I - A)^-1 df {want:?}, miss {miss:.5}; theta {theta:.5}, \
+             dW / W {:.5}, theta dW / dG {:.5}, output multiplier {:.4}",
+            dw / wage_income(&base),
+            theta * dw / paid,
             gross / paid
         );
-        assert!(scale > 0.0, "{share}: no predicted move");
-        assert!(miss <= tol, "{share}: dx {dx:?} vs {want:?}");
+        assert!(scale > 0.0, "{s}: no predicted move");
+        assert!(miss <= tol, "{s}: dx {dx:?} vs {want:?}");
     }
 }
