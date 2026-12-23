@@ -204,6 +204,11 @@ total gross output to the edited amount (the multiplier with households endogeno
 fails, not skips, if the labour-supply cap binds at the read tick. A unit test checks that no
 price, wage or pi^e moves over 120 ticks under the switch and that each refusal is named.
 
+Note, 2026-12-23: this setup has no stationary state and failed on the code (#1711). Z19 runs
+as RFC 0560 sets it (ADRs 0925 to 0927): an income tax as the leakage, a base purchase, the
+consumption rule on, the shock a rise of the base purchase; the grade and SMALL and LARGE are
+unchanged.
+
 Decision: A, under Antonio's standing rule (law 9, ADR 0528), 2026-12-22.
 Row: ADR 0911
 
