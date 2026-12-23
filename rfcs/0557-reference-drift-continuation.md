@@ -31,7 +31,7 @@ Options:
   continues from the last, and the branch from the baseline by its duties and kernel weights.
 
 Recommendation: C, because it removes both causes, starts from a point known to be exact, and names
-where the branch ends when it stops, which tells a missing equilibrium from a failed search.
+the last drift it solved when it stops, which locates the numerical failure.
 
 Decision: C, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-23.
 Row: ADR 0922

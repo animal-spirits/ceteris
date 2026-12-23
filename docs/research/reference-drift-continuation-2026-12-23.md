@@ -82,7 +82,7 @@ predictor that would leave a cell idle is refused before its corrector runs.
 - C. Continue from the calibration's own root. Solves every case tried.
 
 C is chosen: it removes both causes, starts from a point known to be exact, and when it stops it
-names where the branch ends (ADR 0565), which tells a missing equilibrium from a failed search.
+names the last drift it solved (ADR 0565), which locates the numerical failure.
 
 ## Not shown here
 

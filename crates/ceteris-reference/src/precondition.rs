@@ -152,16 +152,6 @@ pub(crate) fn solve_linear(
     b: &[f64],
     rtol: f64,
 ) -> Result<(Vec<f64>, bool), String> {
-    let mut products = 0;
-    let u = gmres(
-        &mut |v| {
-            products += 1;
-            jac.apply(&blocks.apply(v))
-        },
-        b,
-        rtol,
-        KRYLOV,
-        1,
-    )?;
-    Ok((blocks.apply(&u), products < KRYLOV))
+    let (u, reached) = gmres(&mut |v| jac.apply(&blocks.apply(v)), b, rtol, KRYLOV, 1)?;
+    Ok((blocks.apply(&u), reached))
 }

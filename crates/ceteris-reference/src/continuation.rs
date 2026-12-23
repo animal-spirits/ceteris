@@ -173,9 +173,9 @@ fn corrector(
     Ok(None)
 }
 
-/// The equilibrium of `to` by continuation from `from` with steps in t from `first` on, `from`'s
-/// root being `x0` or solved by the
-/// preconditioned corrector from the data state through its root at the natural rate
+/// The equilibrium of `to` by continuation from `from` with steps in t from `first` (at least
+/// [`MIN_STEP`]) on, `from`'s root being `x0` or solved by the preconditioned
+/// corrector from the data state through its root at the natural rate
 /// ([`Model::at_natural_rate`]), else by [`solve::equilibrium`]. Errs when the step falls below
 /// [`MIN_STEP`] (the message gives the last t reached), past `deadline`, or for a root that is
 /// not a Rust steady state.
@@ -206,7 +206,7 @@ pub fn equilibrium(
             }
         }
     };
-    let (mut t, mut h, mut steps) = (0.0_f64, first, 0);
+    let (mut t, mut h, mut steps) = (0.0_f64, first.max(MIN_STEP), 0);
     while t < 1.0 {
         check(deadline, || format!("continuation at t {t:.6}"))?;
         let at = blend(from, to, t);
