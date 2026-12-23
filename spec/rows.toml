@@ -5548,25 +5548,25 @@ status = "accepted"
 
 [[entry]]
 rows = "0929"
-topic = "[An origin's integer departures U are split over its destinations d != o by a carried largest remainder: targets U w_d + r_d with w_d = s_od / (1 - s_oo), floors (none below zero), the rest one at a time to the largest residual and any surplus back from the smallest, ties to the lowest index, to exactly U; the carry r_d per choice-set entry becomes target less integer (#1722)](../rfcs/0562-migration-rounding.md)"
+topic = "[An origin's integer departures U are split over its destinations d != o by a carried largest remainder against the exact flow: with weights w_d = s_od / (1 - s_oo), exact departures e and carries r_d summing to R, the targets U w_d + r_d - R w_d go to exactly U by floors (none below zero, none above a cap), the rest one at a time to the largest residual among entries below their cap and any surplus back from the smallest residual among entries with a positive allocation, ties to the lowest index; the carry r_d per choice-set entry becomes r_d + e w_d - C_d, the exact cumulative flow less the integer one, so |r_d - R w_d| < 1 while the targets below zero sum to more than -1 (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
 status = "accepted"
 
 [[entry]]
 rows = "0930"
-topic = "[Which cells' departures go to which destination is drawn: each cell's departures R_c are split over the destination totals C_d of ADR 0929 by systematic sampling, its start a uniform from system 227's Philox stream for (tick, origin) in cell order, then each column above its total gives one unit at a time, drawn uniformly from its units in cell order, to the column furthest below its own (ties to the lowest index), so both margins are exact and each cell's expected flow is R_c C_d / U (#1722)](../rfcs/0562-migration-rounding.md)"
+topic = "[Which cells' departures go to which destination is drawn by unbiased controlled rounding of the table R_c C_d / U (Cox 1987; Gandhi, Khuller, Parthasarathy and Srinivasan 2006), C_d the totals of ADR 0929: each entry is its floor plus f / U with f an integer, and while an entry is fractional a cycle of fractional entries, walked from the lowest-index row with one at each step to the lowest-index fractional entry other than the one just used, takes alpha added and subtracted in turn with probability beta / (alpha + beta), else beta the other way, the draw an integer uniform on [0, alpha + beta) by rejection from system 227's Philox stream for (tick, origin); each entry ends at its floor or ceiling, both margins exact, its expectation R_c C_d / U (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
 status = "accepted"
 
 [[entry]]
 rows = "0931"
-topic = "[Where a destination country's admission room binds, the room is split over the choice-set entries applying to it by ADR 0929's carried split on their exact rationed admissions, capped at their applications, with an admission carry per entry; its irregular total is max(0, round(z R + k)) of its rejected R with a carry per destination country held to [-0.5, 0.5], split over the entries on their rejected by the carried split with an irregular carry per entry; within an entry the admitted and irregular applicants are drawn from its cells by systematic sampling as ADR 0930, the rest staying (#1722)](../rfcs/0562-migration-rounding.md)"
+topic = "[Where a destination country's admission room binds, the room is split over the choice-set entries applying to it by ADR 0929's carried split on their exact rationed admissions, capped at their applications, with an admission carry per entry; its irregular total is min(R, max(0, round(z R + k))) of its rejected R with a carry per destination country held to [-0.5, 0.5], split over the entries on their rejected by the carried split, each capped at its rejected count, with an irregular carry per entry; within an entry the table of its cells' applications by the admitted, irregular and staying totals is rounded as ADR 0930 (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
 status = "accepted"
 
 [[entry]]
 rows = "0932"
-topic = "[Settlement class moves are carried as ADRs 0928 and 0929: each (province, class) departs min(N, max(0, round(mu N (1 - s_cc) + k))) with a carry per (province, class), split over the other two classes by the carried split with a carry per (province, origin class, destination class); the monthly rescale of a province's classes to its cohort total is the carried split of the total over the classes in proportion to their counts, with a carry per (province, class); no draws (#1722)](../rfcs/0562-migration-rounding.md)"
+topic = "[Settlement class moves are carried as ADRs 0928 and 0929: each (province, class) departs min(N, max(0, round(mu N (1 - s_cc) + k))) with a carry per (province, class), split over the other two classes by the carried split with a carry per (province, origin class, destination class); the monthly rescale of a province's classes to its cohort total is the carried split of the total over the classes in proportion to their counts, with equal weights when all three are zero, and a carry per (province, class); no draws (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
 status = "accepted"
 
