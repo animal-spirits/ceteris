@@ -5442,6 +5442,7 @@ rows = "0911"
 topic = "[The tick-0 switch edit econ.fixed_prices holds every posted price, wage and pi^e and makes output demand-led: each enterprise's labour target produces its base-output share of D (1 - kappa2_cell (S - S*) / S*_eff) on a traded market with a stock term and of D where the price rule reads none (a local market, coverage 0, or an origin that stores), capped by labour supply and input caps; refused with trade.anchor, frictionless or section.re_storage; an instrument in the switch register; Z19 graded dx against (I - A)^-1 df, df all measured final demand, within SMALL 0.02 at 1% and LARGE 0.10 at 10% (#1650)](../rfcs/0553-toy-edit-targets.md)"
 sections = "8.2, 14.2"
 status = "accepted"
+status_by = "RFC 0560 D1, D2, D3"
 
 [[entry]]
 rows = "0912"
@@ -5513,4 +5514,28 @@ status = "accepted"
 rows = "0923"
 topic = "[ADR 0898's e0 by sex and band rates are measured on the population kernel's own flows: each kernel age group dies at m_a, its annual rate (rate factor times Brass hazard) mixed over education by the run's counts (the builder's shares for an empty band), and leaves at x_a, its exit rate; e0 is that of the stationary population of these flows, L_a = l_a / (m_a + x_a), l_{a+1} = l_a x_a / (m_a + x_a), the open group l / m, from l_0 = 1, a group with m_a + x_a = 0 an error; the band rate held to WPP's mx is m_a of the groups making up 45-49 and 85-89; limits unchanged, decided before any full-pack figure under RFC 0556 was read (#1707)](../rfcs/0558-pop-criterion-measure.md)"
 sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0924"
+topic = "[The reference's continuation reads a cell with less than a hundredth of its base employment as price against the marginal cost of the output demanded, ln(MC(D) / p), in place of ln(D / Q): the same root, smooth where supply stops below sigma_FL = 1; a point is accepted only when ln(D / Q) meets the tolerance in every market (extends ADR 0565)](../rfcs/0559-reference-near-the-shutdown-edge.md)"
+sections = "19"
+status = "accepted"
+
+[[entry]]
+rows = "0925"
+topic = "[Z19's leakage is an income tax, as Godley and Lavoie's SIM: the personal income instrument at theta = G0 / W0 with every other rate, every spending share and interest at 0, a standing purchase G0_g = gamma f0_g p_g from tick 0 so the calibrated state is the base's stationary point, the shock the purchase set to (1 + s) G0_g at tick 1, which moves the wage income by s; needs neither #1657 nor its tables; a saving rule without tax, an impact window and balanced-budget finance rejected (#1711)](../rfcs/0560-z19-leakage.md)"
+sections = "8.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0926"
+topic = "[Z19 runs with section.consumption on at tick 0 at its literature start (ADR 0709), which damps the path to the SIM state and sets none of it; under the spend-all default the SIM state repels and the run cycles at the labour cap (#1711)](../rfcs/0560-z19-leakage.md)"
+sections = "8.2, 8.6"
+status = "accepted"
+
+[[entry]]
+rows = "0927"
+topic = "[Z19's shock is s = 1% and 10% of the base purchase, gamma 0.05, the toy's unemployment 0.20, and the base and shocked runs are read at tick 1,200 only when the labour cap is slack and every enterprise's output is within 1e-6 in log of its value 50 ticks before; the grade and SMALL 0.02 and LARGE 0.10 unchanged, RFC 0553's failed setup recorded beside the new one (#1711)](../rfcs/0560-z19-leakage.md)"
+sections = "8.2"
 status = "accepted"
