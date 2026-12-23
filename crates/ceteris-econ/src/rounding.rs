@@ -57,7 +57,12 @@ pub fn carried_split(
         out[d] = if target[d] <= 0.0 {
             0
         } else {
-            crate::pop::persons(libm::floor(target[d])).min(cap_of(d))
+            // No entry ends above `total`, and a unit above it is always given back (each
+            // entry's own lower units outrank it), so the floor stops there: the same split,
+            // with the surplus loop bounded by `n * total` whatever a carry holds (#1732).
+            crate::pop::persons(libm::floor(target[d]))
+                .min(cap_of(d))
+                .min(total)
         };
         given += u128::from(out[d]);
     }
@@ -341,6 +346,23 @@ mod tests {
     /// The review's five-entry example of PR #1727: from zero carries, two persons over five
     /// equal weights, then two over `(0.0125, 0.0125, 0.325, 0.325, 0.325)`: the floors give
     /// three, and the surplus unit comes from an entry with one, never from an entry at zero.
+    /// A corrupt carry of any size splits in bounded work, and the floors capped at the total
+    /// give the split the uncapped floors would (#1732).
+    #[test]
+    fn a_huge_carry_splits_as_a_small_one_would() {
+        let w = [0.5, 0.5];
+        let (mut huge, mut out) = ([1e12, -1e12], [0u64; 2]);
+        carried_split(3, 3.0, &w, None, &mut huge, &mut out);
+        assert_eq!(out, [3, 0]);
+        let (mut small, mut out2) = ([4.6, -4.6], [0u64; 2]);
+        carried_split(3, 3.0, &w, None, &mut small, &mut out2);
+        assert_eq!(out2, [3, 0]);
+        // a total of zero gives nothing back from nowhere
+        let (mut c, mut z) = ([2.4, -2.4], [9u64; 2]);
+        carried_split(0, 0.0, &w, None, &mut c, &mut z);
+        assert_eq!(z, [0, 0]);
+    }
+
     #[test]
     fn the_surplus_never_takes_from_an_entry_at_zero() {
         let mut carry = [0.0f64; 5];

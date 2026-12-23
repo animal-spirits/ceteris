@@ -752,7 +752,8 @@ fn migration_hashes_agree_at_one_three_and_all_threads() {
             let m = sim.world().migration.as_ref().unwrap();
             assert!(m.departure.iter().any(|&k| k != 0.0));
             assert!(m.irregular.iter().any(|&k| k != 0.0));
-            assert!(m.accounts.iter().any(|a| a.used > 0 && a.used <= a.cap));
+            assert!(m.accounts.iter().all(|a| a.used <= a.cap));
+            assert!(m.accounts.iter().any(|a| a.used > 0));
             (sim.state_hash(), sim.snapshot_hashes())
         })
     };
