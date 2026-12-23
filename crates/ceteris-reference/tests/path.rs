@@ -89,7 +89,7 @@ fn the_floor_grows_with_productivity() {
 /// the growth of labour's marginal product under them; ones leave the inputs as they are.
 #[test]
 fn the_drift_moves_productivity_fixed_factor_and_floor() {
-    let inp = inputs();
+    let mut inp = inputs();
     let nc = inp.n_countries();
     let same = path::at_drift(&inp, &vec![[1.0; 2]; nc]);
     assert_eq!(same.ent_a, inp.ent_a);
@@ -102,17 +102,28 @@ fn the_drift_moves_productivity_fixed_factor_and_floor() {
         assert_eq!(at.ent_a[e], inp.ent_a[e] * a);
         assert_eq!(at.ent_l0[e], inp.ent_l0[e] * l0);
     }
-    for p in 0..inp.n_provinces() {
-        let c = inp.province_country[p];
-        // dVA/dL at L0 of the drifted technology over the base's, by a central difference
-        let (s, r) = (inp.s_l[c], (inp.sigma_fl - 1.0) / inp.sigma_fl);
-        let va = |[a, l0]: [f64; 2], l: f64| a * ((1.0 - s) + s * (l / l0).powf(r)).powf(1.0 / r);
-        let mpl = |d: [f64; 2]| (va(d, 1.0 + 1e-5) - va(d, 1.0 - 1e-5)) / 2e-5;
-        let want = mpl(drift[c]) / mpl([1.0, 1.0]);
-        let got = at.nonemployment[p] / inp.nonemployment[p];
-        assert!(
-            (got / want - 1.0).abs() < 1e-8,
-            "province {p}: {got} vs {want}"
-        );
+    // P08's range and the Cobb-Douglas limit
+    for sigma_fl in [0.5, 0.8, 1.0, 1.2] {
+        inp.sigma_fl = sigma_fl;
+        let at = path::at_drift(&inp, &drift);
+        for p in 0..inp.n_provinces() {
+            let c = inp.province_country[p];
+            // dVA/dL at L0 of the drifted technology over the base's, by a central difference
+            let (s, r) = (inp.s_l[c], (sigma_fl - 1.0) / sigma_fl);
+            let va = |[a, l0]: [f64; 2], l: f64| {
+                if r == 0.0 {
+                    a * (l / l0).powf(s)
+                } else {
+                    a * ((1.0 - s) + s * (l / l0).powf(r)).powf(1.0 / r)
+                }
+            };
+            let mpl = |d: [f64; 2]| (va(d, 1.0 + 1e-5) - va(d, 1.0 - 1e-5)) / 2e-5;
+            let want = mpl(drift[c]) / mpl([1.0, 1.0]);
+            let got = at.nonemployment[p] / inp.nonemployment[p];
+            assert!(
+                (got / want - 1.0).abs() < 1e-8,
+                "sigma_FL {sigma_fl}, province {p}: {got} vs {want}"
+            );
+        }
     }
 }
