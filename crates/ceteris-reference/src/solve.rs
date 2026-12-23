@@ -193,21 +193,22 @@ pub(crate) type Operator<'o> = dyn FnMut(&[f64]) -> Result<Vec<f64>, String> + '
 
 /// Restarted GMRES from 0 for `a x = b`, to `||b - a x|| <= rtol ||b||` or `cycles` cycles of
 /// `restart` Arnoldi vectors (modified Gram-Schmidt, Givens rotations); sums in a fixed order.
+/// With `x`, whether it reached `rtol`.
 pub(crate) fn gmres(
     a: &mut Operator,
     b: &[f64],
     rtol: f64,
     restart: usize,
     cycles: usize,
-) -> Result<Vec<f64>, String> {
+) -> Result<(Vec<f64>, bool), String> {
     let n = b.len();
     let mut x = vec![0.0; n];
     let target = rtol * norm(b);
     let mut r = b.to_vec();
     let mut beta = norm(&r);
     for cycle in 0..cycles {
-        if beta == 0.0 || beta <= target {
-            break;
+        if beta <= target {
+            return Ok((x, true));
         }
         let mut basis = vec![r.iter().map(|v| v / beta).collect::<Vec<f64>>()];
         let mut hess: Vec<Vec<f64>> = Vec::new();
@@ -261,13 +262,16 @@ pub(crate) fn gmres(
                 *xk += yi * vk;
             }
         }
-        if g[k].abs() <= target || cycle + 1 == cycles {
+        if g[k].abs() <= target {
+            return Ok((x, true));
+        }
+        if cycle + 1 == cycles {
             break;
         }
         r = b.iter().zip(a(&x)?).map(|(b, ax)| b - ax).collect();
         beta = norm(&r);
     }
-    Ok(x)
+    Ok((x, false))
 }
 
 /// Newton-Krylov with steps capped at [`STEP_CAP`] and backtracked (nonmonotone Armijo,
@@ -297,7 +301,7 @@ pub fn newton(
         }
         check(deadline, || format!("newton at residual {norm:.3e}"))?;
         let jac = Jacobian::new(m, x.clone(), fx.clone());
-        let dx = gmres(
+        let (dx, _) = gmres(
             &mut |v| jac.apply(v),
             &fx,
             norm.min(0.1),
@@ -585,7 +589,7 @@ mod tests {
         cycles: usize,
     ) -> (Vec<f64>, usize) {
         let mut calls = 0;
-        let x = gmres(
+        let (x, _) = gmres(
             &mut |v| {
                 calls += 1;
                 Ok(a.iter().map(|row| dot(row, v)).collect())
@@ -599,13 +603,21 @@ mod tests {
         (x, calls)
     }
 
+    /// Convergence on the last vector allowed counts as reached; stopping short of it does not.
+    #[test]
+    fn gmres_reports_convergence_on_its_last_vector() {
+        let mut diagonal = |v: &[f64]| Ok(vec![v[0], 2.0 * v[1]]);
+        assert!(gmres(&mut diagonal, &[1.0, 1.0], 1e-12, 2, 1).unwrap().1);
+        assert!(!gmres(&mut diagonal, &[1.0, 1.0], 1e-12, 1, 1).unwrap().1);
+    }
+
     /// A linear system that needs more than 30 Krylov vectors converges within one cycle of
     /// RESTART.
     #[test]
     fn gmres_uses_the_restart_size() {
         let (a, b) = spread_system();
         let mut calls = 0;
-        let x = gmres(
+        let (x, _) = gmres(
             &mut |v| {
                 calls += 1;
                 Ok(a.iter().map(|row| dot(row, v)).collect())

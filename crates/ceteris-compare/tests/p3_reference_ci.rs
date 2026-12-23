@@ -18,7 +18,8 @@ use std::sync::Arc;
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::shock;
 use ceteris_compare::comparison::{
-    self, BAND, NESTING_TOL, OUTCOMES, Pair, Reading, SHORT_RUN, checkpoints, grade, nests,
+    self, BAND, Experiment, NESTING_TOL, OUTCOMES, Pair, Reading, SHORT_RUN, checkpoints, grade,
+    nests,
 };
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
@@ -85,9 +86,9 @@ fn frictionless_tariff_effect_nests_in_the_reference_on_the_ci_pack() {
         benchmark::world(&dir, &shocks, None).unwrap(),
     ];
     let drift = drift_factors(worlds[0].inputs(), worlds[0].params(), NESTING_TICKS);
-    let solved =
-        comparison::solve_pair(tmp.path(), &dir, &worlds[1].inputs().wedges.tariff, &drift)
-            .unwrap_or_else(|e| panic!("{e}"));
+    let solved = Experiment::new(tmp.path(), &dir, &worlds[1].inputs().wedges.tariff)
+        .and_then(|mut e| e.at(&drift))
+        .unwrap_or_else(|e| panic!("{e}"));
     let mut out = vec![];
     for ((name, world), reference) in ["baseline", "branch"].into_iter().zip(worlds).zip(solved) {
         let mut sim = Sim::new(world, schedule(), SEED);
@@ -142,6 +143,47 @@ fn frictionless_tariff_effect_nests_in_the_reference_on_the_ci_pack() {
     );
 }
 
+/// The reference pair alone, at every month the comparison can read (#1702): minutes where the
+/// comparison takes hours, so a pack whose reference does not solve shows before the members run.
+#[test]
+#[ignore = "the comparison below solves the same references; run before it on a new full pack"]
+fn the_reference_solves_at_every_month_read() {
+    let Some(dir) = pack() else { return };
+    let pair = pair(&dir);
+    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
+    let inputs = EconInputs::from_pack(&graph, &dir).unwrap();
+    let rate = f64::from(
+        inputs
+            .wedges
+            .rate(pair.importer, pair.exporter, MANUFACTURED),
+    );
+    let shocked = tariff_inputs(&inputs, &[tariff(pair, rate + RISE)]).unwrap();
+    let tmp = TempDir::new().unwrap();
+    let mut experiment =
+        Experiment::new(tmp.path(), &dir, &shocked.wedges.tariff).unwrap_or_else(|e| panic!("{e}"));
+    for month in std::iter::once(SHORT).chain(checkpoints(SHOCK)) {
+        let start = std::time::Instant::now();
+        let [r0, r1] = experiment
+            .at(&drift_factors(&inputs, &EconParams::default(), month))
+            .unwrap_or_else(|e| panic!("month {month}: {e}"));
+        let base = comparison::reference_base(&r0.eq);
+        let effect: Vec<String> = comparison::reference(&r1.eq, &inputs, pair, &base)
+            .iter()
+            .zip(comparison::reference(&r0.eq, &inputs, pair, &base))
+            .map(|(b, a)| format!("{:+.6e}", b - a))
+            .collect();
+        eprintln!(
+            "month {month}: residuals {:.1e} {:.1e}, floors {} {}, effects {}, {:.0} s",
+            r0.eq.info.residual,
+            r1.eq.info.residual,
+            r0.at_floor,
+            r1.at_floor,
+            effect.join(" "),
+            start.elapsed().as_secs_f64()
+        );
+    }
+}
+
 fn tariff(pair: Pair, value: f64) -> Edit {
     Edit {
         tick: SHOCK,
@@ -180,15 +222,12 @@ fn tariff_agrees_with_the_reference_at_the_settled_horizon_on_the_ci_pack() {
     let tmp = TempDir::new().unwrap();
     let shocked = tariff_inputs(&inputs, &log).unwrap();
     // ADRs 0594 and 0595: the reference at the drifted fundamentals of the tick read
-    let reference_at = |ticks: u32| -> Vec<f64> {
-        let drift = drift_factors(&inputs, &base.0, ticks);
-        let [r0, r1] = comparison::solve_pair(
-            &tmp.path().join(ticks.to_string()),
-            &dir,
-            &shocked.wedges.tariff,
-            &drift,
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
+    let mut experiment =
+        Experiment::new(tmp.path(), &dir, &shocked.wedges.tariff).unwrap_or_else(|e| panic!("{e}"));
+    let mut reference_at = |ticks: u32| -> Vec<f64> {
+        let [r0, r1] = experiment
+            .at(&drift_factors(&inputs, &base.0, ticks))
+            .unwrap_or_else(|e| panic!("{e}"));
         eprintln!(
             "reference at month {ticks}: provinces at the floor {} (baseline) and {} (branch)",
             r0.at_floor, r1.at_floor
@@ -234,7 +273,7 @@ fn tariff_agrees_with_the_reference_at_the_settled_horizon_on_the_ci_pack() {
             })
             .collect()
     };
-    let read = |month: u32| -> Result<Vec<Reading>, ()> {
+    let mut read = |month: u32| -> Result<Vec<Reading>, ()> {
         let reference = reference_at(month);
         Ok(OUTCOMES
             .iter()
