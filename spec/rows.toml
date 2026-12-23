@@ -5475,19 +5475,19 @@ status = "accepted"
 
 [[entry]]
 rows = "0917"
-topic = "[Each population age group dies at its life-table rate m = d / L: a cell's annual rate is its Brass hazard times the national 2000 table's m / h for the age group and sex (h the constant hazard of the five-year survival), the month's expected deaths N m / 12 on the month-start stock, the open band at 1 / e100; m / h held at its 2000 value as alpha moves, a marked shortcut (#1695)](../rfcs/0556-pop-life-table-flows.md)"
+topic = "[Each population age group dies at its life-table rate m = d / L: a cell's annual rate is its Brass hazard times the national 2000 table's m / h for the age group and sex (h the constant hazard of the five-year survival), the month's expected deaths N m / 12 on the month-start stock, the open band at 1 / e100; m / h from the national WPP 2000 table, stored in econ_mortality by country, sex and group, 1 where m is zero, held at its 2000 value as alpha moves, a marked shortcut (#1695)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
 
 [[entry]]
 rows = "0918"
-topic = "[Every month each population age group but the open one leaves for the next at the life table's exit rate l_{x+n} / L_x a year, a twelfth on the month-start stock at the same time as its deaths, L_x = d_x / m_x; each cell's ageing remainder is an f64 carry clamped to [-0.5, 0.5] as ADR 0914's, replacing the u8 age residue; education progression stays yearly on the January tick (#1695, #1671)](../rfcs/0556-pop-life-table-flows.md)"
+topic = "[Every month each population age group but the open one leaves for the next at the life table's exit rate l_{x+n} / L_x a year, a twelfth on the month-start stock at the same time as its deaths in system 220, L_x = d_x / m_x (n l_x where m_x is zero), the exit rates stored in econ_mortality from the national table, band 10-14's exits split across levels every month; each cell's ageing remainder is an f64 carry clamped to [-0.5, 0.5] as ADR 0914's, replacing the u8 age residue; education progression stays yearly on the January tick (#1695, #1671)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
 
 [[entry]]
 rows = "0919"
-topic = "[The population kernel has 22 age groups, 0, 1-4, 5-9 to 95-99 and 100 and over; age 0 dies at WPP's m_0 and leaves at l_1 / L_0, ages 1-4 at m_{1-4} and l_5 / L_{1-4}, newborns join age 0; pack tables keep the 21 five-year bands and a run's start splits each band-0 cell, age 0 the year's births times L_0 by sex (105 to 100) capped at the band's persons; econ_mortality gains m_0, l_1, L_0, m_{1-4}, L_{1-4} by sex and the 2000 births (#1695)](../rfcs/0556-pop-life-table-flows.md)"
+topic = "[The population kernel has 22 age groups, 0, 1-4, 5-9 to 95-99 and 100 and over; age 0 dies at WPP's m_0 and leaves at l_1 / L_0, ages 1-4 at m_{1-4} and l_5 / L_{1-4}, newborns join age 0; pack tables keep the 21 five-year bands and a run's start gives each country an age-0 target by sex, its 2000 births times L_0 times the sex's share (105 to 100) capped at its band-0 persons, apportioned over its provinces by their band-0 persons by largest remainder; econ_mortality gains m_0, l_1, L_0, m_{1-4}, L_{1-4} by sex and the 2000 births (#1695)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.1, 6.2"
 status = "accepted"
 

@@ -30,7 +30,10 @@ Options:
 - B. The life table's occurrence-exposure rate `m = d / L`: each cell's annual rate is its Brass
   hazard times the national 2000 table's `m / h` for that age group and sex, so the education
   levels of ADRs 0895 and 0896 keep their gaps; the month's expected deaths are `N m / 12` on
-  the month-start stock; the open band's `m` is `1 / e100`.
+  the month-start stock; the open band's `m` is `1 / e100`. The factor is pack data, computed by
+  the builder from the national WPP 2000 table (not the education-adjusted standard above 15)
+  and stored in `econ_mortality` by country, sex and group; where `m` is zero (equal
+  survivorship at both edges) the factor is 1 and deaths are zero.
 - C. B with the exponential conversion `1 - exp(-m / 12)`: misses a stationary table's CDR by
   3e-3 (study finding 7).
 
@@ -50,9 +53,11 @@ Options:
   kernel, #1671). Moves the CDR most of all, in both directions (study finding 1).
 - B. Every month, each age group except the open one leaves for the next at the life table's
   exit rate `l_{x+n} / L_x` a year, a twelfth on the month-start stock, at the same time as its
-  deaths; `L_x = d_x / m_x`. Each cell's ageing remainder is carried as RFC 0555 carries
-  deaths (`f64`, clamped to [-0.5, 0.5], floored at zero, held to the cell's count), replacing
-  the `u8` age residue.
+  deaths, in system 220 every month; `L_x = d_x / m_x`, or `n l_x` where `m_x` is zero. The exit
+  rates are pack data from the national table, beside D1's factors. Band 10-14's exits are split
+  across levels on entry to 15-19 every month (ADRs 0730, 0731). Each cell's ageing remainder is
+  carried as RFC 0555 carries deaths (`f64`, clamped to [-0.5, 0.5], floored at zero, held to
+  the cell's count less its deaths), replacing the `u8` age residue.
 - C. Every month at a fixed `1 / (12 n)`: 26 countries outside (study finding 1).
 - D. Every month at the density at the group's upper edge from the actual counts: as close as
   B on the aged countries (22 outside without D1 and D3), but couples neighbouring cells and is
@@ -75,9 +80,11 @@ Options:
 - B. The kernel has 22 age groups: 0, 1 to 4, 5 to 9, ..., 95 to 99, 100 and over. Age 0 dies
   at WPP's `m_0` and leaves at `l_1 / L_0`; ages 1 to 4 die at `m_{1-4}` and leave at
   `l_5 / L_{1-4}`; newborns join age 0, education 0. The pack tables keep WPP's 21 five-year
-  bands (ADR 0722); at the start of a run each band-0 cell is split, age 0 taking the year's
-  births times `L_0` for its sex (105 to 100), capped at the band's persons, ages 1 to 4 the
-  rest. `econ_mortality` gains each country's `m_0`, `l_1`, `L_0`, `m_{1-4}` and `L_{1-4}` by
+  bands (ADR 0722); at the start of a run each country's age-0 target by sex is its 2000 births
+  times `L_0` times the sex's share (105 to 100), capped at its band-0 persons of that sex, and
+  is apportioned over its provinces in proportion to their band-0 persons of that sex by largest
+  remainder (ties to the lowest province index), each province's share taken from its band-0
+  cells and held to their count; ages 1 to 4 keep the rest. `econ_mortality` gains each country's `m_0`, `l_1`, `L_0`, `m_{1-4}` and `L_{1-4}` by
   sex, and its 2000 births.
 - C. B with age 0 started at the stationary share `L_0 : L_{1-4}`: 1 low country remains (study
   finding 6).
@@ -133,8 +140,10 @@ is.
   age residue (ADRs 0918, 0919).
 - `specs/pop/SPEC.md`, Pack tables: `econ_mortality`'s infant rows and births (ADRs 0919, 0920).
 - `specs/pop/SPEC.md`, Bounds: 808,544 cells (ADR 0919).
-- `specs/pop/SPEC.md`, Ageing and Mortality: the monthly exit and the life-table rate (ADRs
-  0917, 0918); the carried-rounding invariant's bound stated for totals from the start of a run
+- `specs/pop/SPEC.md`, Ageing and Mortality: the monthly exit and the life-table rate, the
+  zero-mortality rule and the age-0 start apportioned over provinces (ADRs 0917 to 0919);
+- `specs/pop/SPEC.md`, System order: ageing moves from 223 (annual) into 220 (every month);
+  Invariants: the yearly-ageing row becomes a monthly one (ADR 0918); the carried-rounding invariant's bound stated for totals from the start of a run
   (review of #1701).
 - `spec/rows.toml`: the five rows; ADR 0722 `status_by` RFC 0556 D3, ADR 0723 `status_by` RFC
   0556 D1.
