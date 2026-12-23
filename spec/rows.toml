@@ -5362,7 +5362,7 @@ rows = "0898"
 topic = "[The build stops unless each band's 2000 monthly risk by sex, education mix on the cohorts, equals the national table's within 1e-9 relative and the e15 gaps hold within 1e-9 years; tests hold every country with its own WPP rows to WPP 2000: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx (#1669)](../rfcs/0547-national-mortality-standard.md)"
 sections = "6.2"
 status = "accepted"
-status_by = "RFC 0554 D1"
+status_by = "RFC 0554 D1, RFC 0558 D1"
 
 [[entry]]
 rows = "0899"
@@ -5507,4 +5507,10 @@ status = "accepted"
 rows = "0922"
 topic = "[On a calibrated pack the tariff comparison's reference is solved by ADR 0565's continuation from the calibration's own prices and wages, an exact root once the wage floors above its wages are slack: the floors rise to their values while A and L0 drift to the first month read, each later month continues from the last and the branch from the baseline; the continuation also moves A, L0, the floors and inv_duty, and refuses a predictor that leaves an active cell without output (#1702)](../rfcs/0557-reference-drift-continuation.md)"
 sections = "19"
+status = "accepted"
+
+[[entry]]
+rows = "0923"
+topic = "[ADR 0898's e0 by sex and band rates are measured on the population kernel's own flows: each kernel age group dies at m_a, its annual rate (rate factor times Brass hazard) mixed over education by the run's counts (the builder's shares for an empty band), and leaves at x_a, its exit rate; e0 is that of the stationary population of these flows, L_a = l_a / (m_a + x_a), l_{a+1} = l_a x_a / (m_a + x_a), the open group l / m, from l_0 = 1, a group with m_a + x_a = 0 an error; the band rate held to WPP's mx is m_a of the groups making up 45-49 and 85-89; limits unchanged, decided before any full-pack figure under RFC 0556 was read (#1707)](../rfcs/0558-pop-criterion-measure.md)"
+sections = "6.2"
 status = "accepted"
