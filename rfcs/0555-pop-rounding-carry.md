@@ -15,8 +15,8 @@ year and one between one half and one and a half records one every month. On the
 -1.79), and five small countries record no deaths in 2000 (study, finding 2). The largest
 remainder split also gives a small province's single monthly birth to the male cell every month
 (finding 3). This RFC carries each cell's remainder from month to month, as ageing's residue
-does, so every cell's cumulative flow stays within one half of its exact expectation. The
-goldens move; the bless is Antonio's.
+does, so every cell's cumulative flow stays within one half of its exact expectation. No golden
+moves: population is off in every golden run (measured with the code, 2026-12-23).
 
 ## Decisions
 
@@ -89,8 +89,9 @@ Row: ADR 0916
   months where neither binds.
 - The carries round-trip through the snapshot and are equal across thread counts; state and
   journal hashes bit-identical across runs and thread counts.
-- Goldens: the population goldens move, reported with the values that change; the bless is
-  Antonio's.
+- Goldens: none move, as population is off in every golden run; on the CI pack's first year with
+  population on, deaths move from 44,849,170 to 44,855,875 and births from 107,090,095 to
+  107,089,862 (`population_ci`).
 
 ## Follow-ups
 
