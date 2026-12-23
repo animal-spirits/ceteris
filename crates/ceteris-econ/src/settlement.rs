@@ -50,7 +50,7 @@ pub struct Settlement {
     pub enabled: bool,
     /// Logit dispersion.
     pub nu: f64,
-    /// Monthly share of each class that reconsiders.
+    /// Monthly share of each class that reconsiders, in [0, 1] (#1747).
     pub mu_move: f64,
     /// Class size elasticity A_c of class utility (P214, ADR 0702): 0 for town and city in 1.0.
     pub agglomeration: [f64; N_CLASS],
@@ -168,8 +168,14 @@ impl Settlement {
     /// `min(N, max(0, round(mu N (1 - s_cc) + k)))` with its carry, and its departures are the
     /// carried split over the other two classes. Persons only change class: totals per province
     /// are conserved. Returns the moves `[p * N_CLASS * N_CLASS + from * N_CLASS + to]`, empty
-    /// when off.
+    /// when off. Halts, before it moves anyone, on a `mu_move` that is not a share in [0, 1]
+    /// (#1747): it is a public field.
     pub fn step(&mut self, wage: &[f64]) -> Vec<u64> {
+        assert!(
+            crate::migration::is_share(self.mu_move),
+            "settlement mu_move {} is not a share in [0, 1]",
+            self.mu_move
+        );
         if !self.enabled {
             return Vec::new();
         }
@@ -320,6 +326,13 @@ impl Settlement {
         s.departure = departure;
         s.split = split;
         s.rescale = rescale;
+        // #1747: a share outside [0, 1] would grow the split carries without bound
+        if !crate::migration::is_share(s.mu_move) {
+            return Err(DecodeError(format!(
+                "settlement mu_move {} is not a share in [0, 1]",
+                s.mu_move
+            )));
+        }
         Ok(s)
     }
 
@@ -624,5 +637,55 @@ mod tests {
         let mut short = s;
         short.split.pop();
         refused(short, "class split carries");
+    }
+
+    /// Shares outside [0, 1] or not finite (#1747), as migration's.
+    const NOT_SHARES: [f64; 6] = [
+        -1e-9,
+        1.0 + 1e-9,
+        1e307,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
+
+    /// #1747: a class departs as a cell does, at a monthly share (`specs/pop/SPEC.md`,
+    /// Migration, settlement), so a decode refuses `mu_move` at each value outside [0, 1] or
+    /// not finite, naming it, and decodes both ends bit for bit.
+    #[test]
+    fn a_snapshot_class_share_outside_zero_to_one_is_refused() {
+        let encode = |s: &Settlement| {
+            let mut e = Encoder::default();
+            s.encode(&mut e);
+            e.into_bytes()
+        };
+        for x in NOT_SHARES {
+            let mut s = toy();
+            s.mu_move = x;
+            let e = Settlement::decode(&mut Decoder::new(&encode(&s)))
+                .expect_err(&format!("mu_move {x} decoded"));
+            assert!(e.0.contains(&format!("mu_move {x}")), "{}", e.0);
+        }
+        for x in [0.0, 1.0] {
+            let mut s = toy();
+            s.mu_move = x;
+            let back = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap();
+            assert_eq!(encode(&back), encode(&s));
+        }
+    }
+
+    /// #1747: `mu_move` is a public field, so a step halts on one outside [0, 1] or not finite
+    /// before it moves anyone.
+    #[test]
+    fn a_class_step_halts_on_a_share_outside_zero_to_one() {
+        for x in NOT_SHARES {
+            let mut s = toy();
+            s.enabled = true;
+            s.mu_move = x;
+            let got = std::panic::catch_unwind(move || s.step(&WAGE));
+            let why = got.expect_err(&format!("mu_move {x} stepped"));
+            let why = why.downcast_ref::<String>().expect("a message");
+            assert!(why.contains(&format!("mu_move {x}")), "{why}");
+        }
     }
 }
