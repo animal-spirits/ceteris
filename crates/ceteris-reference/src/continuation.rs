@@ -8,7 +8,9 @@
 //! right-preconditioned by the province blocks of the Jacobian. Newton from a far start stalls:
 //! unpreconditioned GMRES cannot resolve the step near a sector's shutdown edge (border x2.2 on
 //! the CI pack), and past the edge an idle cell's equation is flat in its own price, so nothing
-//! leads back (the drifted tariff comparison on the full pack, #1702).
+//! leads back (the drifted tariff comparison on the full pack, #1702). Where the branch itself
+//! runs along that edge, a country shrinking toward no output, the cells near it take their
+//! equation from their marginal cost ([`Model::near_shutdown`]).
 
 use std::time::Instant;
 
@@ -118,11 +120,11 @@ pub fn with_slack_floors(inp: &Inputs, x: &[f64]) -> Result<Inputs, String> {
     Ok(out)
 }
 
-/// Whether an active cell has no output at `x`: its equation, ln(D / Q) over the market floor, is
-/// then flat in its own price.
+/// Whether an active cell read as ln(D / Q) over the market floor has no output at `x`: the
+/// equation is then flat in its own price.
 fn idle(m: &Model, x: &[f64]) -> bool {
     let q = model::evaluate(x, m, &m.inp.ent_a).q;
-    m.active_cells.iter().any(|&i| q.data[i] <= 0.0)
+    m.flat(&q)
 }
 
 /// Preconditioned Newton-Krylov from `x0` with steps capped at [`STEP_CAP`] and backtracked
@@ -144,7 +146,7 @@ fn corrector(
         if !size.is_finite() {
             return Ok(None);
         }
-        if size <= tol {
+        if size <= tol && m.imbalance(&x) <= tol {
             return Ok(Some((x, step)));
         }
         if step == max_steps {
@@ -210,10 +212,12 @@ pub fn equilibrium(
     while t < 1.0 {
         check(deadline, || format!("continuation at t {t:.6}"))?;
         let at = blend(from, to, t);
-        let m = Model::new(&at).map_err(SolveError::NotSteady)?;
+        let mut m = Model::new(&at).map_err(SolveError::NotSteady)?;
+        m.near_shutdown(&x);
         let f0 = model::residual(&x, &m);
         let ahead = blend(from, to, t + TANGENT_DELTA);
-        let ma = Model::new(&ahead).map_err(SolveError::NotSteady)?;
+        let mut ma = Model::new(&ahead).map_err(SolveError::NotSteady)?;
+        ma.by_cost.clone_from(&m.by_cost);
         let dfdt: Vec<f64> = model::residual(&x, &ma)
             .iter()
             .zip(&f0)
@@ -230,7 +234,8 @@ pub fn equilibrium(
             let dt = next - t;
             let guess: Vec<f64> = x.iter().zip(&tangent).map(|(x, d)| x - dt * d).collect();
             let inp = blend(from, to, next);
-            let mn = Model::new(&inp).map_err(SolveError::NotSteady)?;
+            let mut mn = Model::new(&inp).map_err(SolveError::NotSteady)?;
+            mn.by_cost.clone_from(&m.by_cost);
             // a predictor past a sector's shutdown edge has no gradient back: a shorter step
             let corrected = if idle(&mn, &guess) {
                 None
