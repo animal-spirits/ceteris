@@ -865,7 +865,8 @@ fn rounding_bias_on_the_ci_pack() {
 #[ignore = "#1725: ten years on the CI pack, minutes; run with --release --ignored"]
 fn migration_rounding_meets_its_limits_on_the_ci_pack() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
-    let s = measure(&dir, years(YEARS));
+    // the criterion is fixed at ten years (RFC 0562), so no override
+    let s = measure(&dir, YEARS);
     assert!(s.max_departure_carry <= 0.5);
     assert!(s.world.abs() <= 1e-5, "world departures {:+e}", s.world);
     assert!(
