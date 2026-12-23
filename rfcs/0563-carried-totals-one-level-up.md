@@ -261,7 +261,8 @@ Row: ADR 0940
 ## Spec changes
 
 - `specs/pop/SPEC.md`, State components: the age, death, birth and departure carries are exact
-  cumulative flow less integer, unclamped, their totals' sums in [-0.5, 0.5] (ADRs 0934 to
+  cumulative flow less integer, unclamped, their totals' sums in [-0.5, 0.5], an exit total's
+  only while its expected exits never exceeded its cap since the start of the run (ADRs 0934 to
   0938).
 - `specs/pop/SPEC.md`, Equations: ageing (ADR 0936), mortality (ADR 0934), fertility
   (ADR 0935), Migration's departures (ADR 0937).
