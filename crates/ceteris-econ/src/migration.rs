@@ -343,8 +343,16 @@ impl Migration {
             let dest = self.choice.destinations(o);
             let me = self.choice.stay(o);
             let leave = 1.0 - share[me];
-            // ADR 0928: each cell's carried departures; a cell with nobody keeps its carry
             rows.clear();
+            cells.clear();
+            if leave <= 0.0 {
+                // Nobody's share leaves, so the exact flow is zero and no destination has a
+                // weight: no departures, and every carry is kept. A carry at its bound must
+                // not round to a departure with nowhere to go.
+                streams.push(stream);
+                continue;
+            }
+            // ADR 0928: each cell's carried departures; a cell with nobody keeps its carry
             cells.clear();
             let mut exact = 0.0f64;
             for c in 0..CELLS {
@@ -367,15 +375,6 @@ impl Migration {
             // ADR 0929: the destination totals, carried against the exact flow
             let entries = self.choice.others(o);
             let k = entries.len();
-            if leave <= 0.0 {
-                assert!(
-                    u == 0,
-                    "origin {o}: {u} departures with no share leaving (stay share {})",
-                    share[me]
-                );
-                streams.push(stream);
-                continue;
-            }
             weight.clear();
             weight.extend(
                 (0..dest.len())
@@ -712,6 +711,19 @@ mod tests {
         c.set(0, 0, 0, 0, stock);
         let set = ChoiceSet::dense(&[0.0, cost, cost, 0.0], 2);
         (Migration::new(set, 1, 0.0, 0.7, mu), c)
+    }
+
+    /// With no share leaving, a carry at its bound of one half rounds to no departure: the
+    /// exact flow is zero and there is no destination to weigh, so the carry is kept.
+    #[test]
+    fn a_carry_at_its_bound_departs_nobody_when_no_share_leaves() {
+        let (mut m, mut c) = pair(10, 0.5, 1e9);
+        m.departure[0] = 0.5;
+        let before = c.clone();
+        let moved = m.step(&mut c, &[1.0, 1.0], &[0, 0], 0, draws(0));
+        assert_eq!(c.counts(), before.counts());
+        assert!(moved.net.iter().all(|&n| n == 0));
+        assert_eq!(m.departure[0], 0.5);
     }
 
     #[test]

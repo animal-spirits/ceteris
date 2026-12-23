@@ -182,17 +182,14 @@ impl Settlement {
                 let i = p * N_CLASS + o;
                 let stock = self.persons[i];
                 let leave = 1.0 - s[o];
+                if leave <= 0.0 {
+                    // No share leaves: no departures, and the carry is kept (as migration).
+                    continue;
+                }
                 let e = self.mu_move * stock as f64 * leave;
                 let x = e + self.departure[i];
                 let gone = crate::pop::carried(x, stock);
                 self.departure[i] = (x - gone as f64).clamp(-0.5, 0.5);
-                if leave <= 0.0 {
-                    assert!(
-                        gone == 0,
-                        "province {p} class {o}: {gone} departures with no share leaving"
-                    );
-                    continue;
-                }
                 let to: [usize; N_CLASS - 1] = std::array::from_fn(|j| j + usize::from(j >= o));
                 let weight = to.map(|d| s[d] / leave);
                 let mut flow = [0u64; N_CLASS - 1];

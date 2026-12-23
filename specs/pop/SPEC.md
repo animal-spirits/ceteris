@@ -259,7 +259,9 @@ class table. Each person moves once per tick (no chain moves).
 Integer moves (ADRs 0928 to 0933, RFC 0562). Each (origin province, cell) departs
 `R_c = min(N_c, max(0, round(mu_move N_c (1 - mu_oo) + k_c)))`, `round` half away from zero, and
 its departure carry becomes `clamp(k_c + mu_move N_c (1 - mu_oo) - R_c, -0.5, 0.5)`; its stayers
-are the rest (ADR 0928).
+are the rest (ADR 0928). An origin whose stay share is one departs nobody and keeps its carries:
+its exact flow is zero and no destination has a weight, so a carry at its bound of one half does
+not round to a departure (#1725); a settlement class does the same.
 
 The carried split (ADR 0929) of an integer total `U` with exact total `e`, weights `w_d` summing
 to one and carries `r_d` summing to `R`: the integers `C_d` are a largest remainder to exactly `U`
@@ -280,7 +282,7 @@ Each entry ends at its floor or ceiling, both margins are exact and each entry's
 `R_c C_d / U`.
 
 Where a destination country's room binds (ADR 0931), the room is the carried split over the
-entries applying to it on their exact rationed admissions, capped at their applications; its
+entries applying to it that month (those with applications) on their exact rationed admissions, capped at their applications; its
 irregular total is `min(R, max(0, round(z R + k)))` of its rejected `R` with a carry per
 destination country, the carried split over the entries on their rejected, each capped at its
 rejected count; within an entry, the table of its cells' applications by the admitted, irregular
