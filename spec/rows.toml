@@ -6049,3 +6049,21 @@ rows = "1013"
 topic = "[The Policy edit energy_tax.<country>.<energy good> sets the tax on a unit bought as a share of the good's base cost in the country, below 0 a subsidy above -1, or multiplies the one in force, standing until set again (#1781)](../rfcs/0586-fuel-tax-edit.md)"
 sections = "9.6, 14.2"
 status = "accepted"
+
+[[entry]]
+rows = "1014"
+topic = "[With section.fiscal on, each government buys the government share of final demand from its own account, and its pops keep their other shares over the money left to them; the energy wedge on its own purchases is booked and moves no money (amends ADR 0361) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "8.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1015"
+topic = "[A government spends on goods a held part of its spending on health, education, defence and general services, the part that meets the first month's government share, at most all of it; the rest of its spending, pensions, social transfers and infrastructure included, is paid to pops (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1016"
+topic = "[System 232 sets a month's purchases aside in the government account for the next E3, what short markets leave unspent stays set aside, the first month's comes from the pops at the opening, and the debt is minus the balance less what is set aside (amends ADRs 0363 and 0871) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "9.6"
+status = "accepted"

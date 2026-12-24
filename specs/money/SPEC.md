@@ -197,10 +197,10 @@ base money (ADRs 1001, 1002; test `base_energy_wedges_move_no_choice_until_they_
 transfer, the Policy edit `one_off.<country>`: `round_half_even(v x population x MINOR_PER_UNIT)`
 minor units paid at the start of the edit's tick's E3 and split over the pops by population as spending is,
 refused while fiscal is off (ADR 0710); spending is paid to pops as
-transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
+transfers by population (ADR 0361), but for the government's own purchases (below); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
 and corporate tax from the profit pool at E4 before it pays out (ADR 0362); the deficit is borrowing, the account's balance minus the debt
-(ADR 0363), held nowhere else: interest is charged on minus the balance, and only fiscal flows
+(ADR 0363), held nowhere else: interest is charged on minus the balance less what is set aside for purchases, and only fiscal flows
 (taxes, transfers, interest, state-cell dividends, money issued) move the account, checked at
 every tick (RFC 0454, ADR 0627; tests `energy_and_state_cells_move_the_debt_through_fiscal_flows`
 and `end_tick_catches_planted_accounting_violations`, #630). The account is the general
@@ -227,6 +227,18 @@ k^P173`, `k` the stock over the path it would have had at the run's opening infr
 `k' = k + (P217 / 12)(x - k)` each month, `x` the share (category 5) over that share. The stock's 2000 level and a
 constant efficiency (P174) cancel in `k`; an edit from a zero share is refused. r minus g is
 reported per state.
+
+**Government purchases (ADRs 1014 to 1016; `fiscal::Purchases`).** `section.fiscal` hands each government the
+purchases its pops made for it. Let `F_k` be the final demand pop k pays for in the first tick, `g_c` the government
+share and `S_c` a month's spending on health, education, defence and general services. The government takes the
+part `theta_c = min(1, S_c / (g_c F_c))` of its share over and spends the part `phi_c = min(1, g_c F_c / S_c)` of `S_c` on
+goods, both held. A pop with money m then buys `(1 - theta_c) g_cg`, `s_cg` and `h_c` of `m / (1 - theta_c g_c)`. At 232
+`R_c' = R_c - paid + phi_c S_c` is set aside in the account and pops are paid the spending less `phi_c S_c`; at the next E3 `R_c` is
+split over the provinces by `theta_c g_c F_i / N_i(0)` times their people now, and there over the goods by `g_cg` at the price index
+(`demand::fixed_shares`), consumed on arrival. A standing `final_demand` purchase shares what markets leave unspent in proportion. The first `R_c`
+moves from the pops to the account at the opening, by `F_k`. The energy wedge on what a government buys is booked in its receipts and moves no
+money. Off, and in a world built by `with_fiscal`, ADR 0361 holds. Shortcut: infrastructure is paid to pops (#1793). Tests:
+`world/tests/rfc0587.rs`, `a_government_buying_fuel_taxes_itself_without_moving_money`.
 
 **Fiscal start (ADRs 0883 to 0891, 0974 to 0976; `crates/ceteris-econ/src/fiscal_start.rs`).** `section.fiscal` reads the three tables above, is refused by name
 without them, goes on after every other section (one switched on later is refused), and reads the run's
@@ -407,7 +419,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
 | Government account | only fiscal flows (with `GOV_DEBT`, and `MONEY_SCALE` at a `money_scale` edit, ADR 0909) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
-| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments, plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
+| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments (its own purchases included, ADR 1014), plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
 | Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |

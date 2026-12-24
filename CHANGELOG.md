@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed: with the fiscal system on, governments buy their own goods (RFC 0587, #1792)
+
+- Health, education, defence and general services buy goods from the government's account. Pensions, social transfers and infrastructure still reach people as money. Before, all of it did, and people bought the government's goods for it.
+- A scenario's `spending` edit now differs by category: 3% of revenue more on defence raises a country's sales by 2.3% within three years on the test map, the same on pensions by 2.1%.
+- A `final_demand` edit on fuel no longer stops a run that has fuel taxes on.
+- Only runs with `section.fiscal` change. No golden moves.
+
 ### Added: scenarios can change fuel taxes (RFC 0586, #1781)
 
 - With `section.energy_policy` on, `energy_tax.<country>.1` sets a country's tax on refined fuels as a share of their price in 2000, or multiplies the tax in force. Below 0 it is a subsidy. `.0` is crude oil and gas, `.2` electricity.

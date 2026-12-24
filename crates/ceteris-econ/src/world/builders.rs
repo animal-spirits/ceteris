@@ -517,6 +517,11 @@ impl EconWorld {
         let rates = |f: &crate::fiscal::Fiscal| f.instruments.map(|x| x.rate);
         government.reference_rate = government.fiscal.iter().map(rates).collect();
         government.open_public_capital();
+        if let Some(p) = &government.purchases {
+            let n = government.fiscal.len();
+            assert_eq!((p.share.len(), p.taken.len(), p.reserve.len()), (n, n, n));
+            assert_eq!(p.per_head.len(), self.inputs.n_provinces());
+        }
         let buys = government.buys();
         self.fiscal = Some(government);
         if buys {

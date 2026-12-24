@@ -36,6 +36,10 @@ pub const INFRASTRUCTURE: usize = 5;
 pub const EDUCATION: usize = 2;
 /// Zero: the negative wedges of system 233 pay them.
 pub const ENERGY_SUBSIDIES: usize = 6;
+/// The categories that are government consumption: health, education, defence and general
+/// services. Pensions and social transfers are paid to pops, and so is infrastructure, whose goods
+/// are in the investment share of final demand (RFC 0587 D2).
+pub const CONSUMED: [usize; 4] = [1, EDUCATION, 4, 7];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Instrument {
@@ -131,7 +135,31 @@ pub struct Government {
     /// units a month in the country's unit, `[country * n_goods + good]`, standing until set
     /// again; empty while none was set. Written to the snapshot only when one is nonzero.
     pub final_demand: Vec<i64>,
+    /// The government's own purchases (RFC 0587), which `section.fiscal` opens; `None` while pops
+    /// buy the government's share of final demand (ADR 0361).
+    pub purchases: Option<Purchases>,
 }
+
+/// What each government buys for its own consumption (RFC 0587): a held part of its spending on
+/// [`CONSUMED`], set aside at system 232 and spent at the next E3 on the goods of its share of
+/// final demand, which its pops no longer buy.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Purchases {
+    /// Per country, the part of [`CONSUMED`] spending that buys goods; pops are paid the rest.
+    pub share: Vec<f64>,
+    /// Per country, the part of the government share of final demand the government has taken
+    /// over from its pops: 1 unless its spending on [`CONSUMED`] was smaller at the start.
+    pub taken: Vec<f64>,
+    /// Per province, what a person's share of its country's purchases weighs: the purchases at
+    /// the start over the province's population.
+    pub per_head: Vec<f64>,
+    /// Per country, what its account holds for the next E3, minor units: the month's part of
+    /// spending and what the last E3 left unspent.
+    pub reserve: Vec<i128>,
+}
+
+/// Tag of [`Purchases`] in the fiscal section.
+const PURCHASES_TAG: u32 = 0x3A6E_6F15;
 
 /// Tag of the standing purchases in the fiscal section, written only when one is nonzero.
 const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
@@ -144,7 +172,16 @@ pub struct Budget {
     pub spending: i128,
     /// The part of `spending` on education, which system 223's response reads (#1647).
     pub education: i128,
+    /// The part of `spending` set aside for the government's purchases at the next E3 (RFC 0587).
+    pub purchases: i128,
     pub interest: i128,
+}
+
+impl Budget {
+    /// What pops are paid of `spending`.
+    pub fn transfers(&self) -> i128 {
+        self.spending - self.purchases
+    }
 }
 
 impl Government {
@@ -170,6 +207,7 @@ impl Government {
             collected: vec![[0; N_REVENUE]; n_countries],
             one_off: vec![0; n_countries],
             final_demand: Vec::new(),
+            purchases: None,
         }
     }
 
@@ -180,9 +218,28 @@ impl Government {
             .collect();
     }
 
-    /// Whether any standing purchase is nonzero (ADR 0910).
+    /// Whether the government buys goods: its own purchases (RFC 0587) or a standing one.
     pub fn buys(&self) -> bool {
+        self.purchases.is_some() || self.standing()
+    }
+
+    /// Whether any standing purchase is nonzero (ADR 0910).
+    pub fn standing(&self) -> bool {
         self.final_demand.iter().any(|&x| x != 0)
+    }
+
+    /// The part of the government share of final demand that country `c`'s government buys itself.
+    pub fn taken(&self, c: usize) -> f64 {
+        self.purchases.as_ref().map_or(0.0, |p| p.taken[c])
+    }
+
+    /// Each country's debt where its account holds `balance`: what it holds for its purchases
+    /// repays nothing (RFC 0587 D3).
+    pub fn debt(&self, balance: &[i128]) -> Vec<i128> {
+        let held = |c: usize| self.purchases.as_ref().map_or(0, |p| p.reserve[c]);
+        (balance.iter().enumerate())
+            .map(|(c, b)| held(c) - b)
+            .collect()
     }
 
     /// Corporate tax of country `c` on the profit pool `base` (ADR 0362), which becomes the
@@ -199,9 +256,27 @@ impl Government {
         self.collected[c][instrument] = amount;
     }
 
+    /// Takes what each government paid for goods this tick (`paid`) off what it had set aside, so
+    /// what short markets left unspent buys goods next month. A standing purchase (ADR 0910)
+    /// shares the shortfall in proportion. [`Government::step`] then adds the month's own.
+    pub fn keep_unspent(&mut self, paid: &[i128]) {
+        let Some(p) = &mut self.purchases else {
+            return;
+        };
+        let ng = self.final_demand.len() / p.reserve.len();
+        for (c, (left, &paid)) in p.reserve.iter_mut().zip(paid).enumerate() {
+            let standing: i64 = self.final_demand[c * ng..(c + 1) * ng].iter().sum();
+            let due = *left + i128::from(standing);
+            if due > 0 {
+                let unspent = (due - paid).max(0) as f64;
+                *left = minor(*left as f64 / due as f64 * unspent);
+            }
+        }
+    }
+
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
     /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
-    /// start of the tick, ADR 0871), then update capacity. Returns each country's budget for the
+    /// start of the tick, ADR 0871), set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
     /// ledger, whose deficit the account then carries.
     pub fn step(&mut self, bases: &[[Option<i128>; N_REVENUE]], debt: &[i128]) -> Vec<Budget> {
         assert_eq!(debt.len(), self.fiscal.len());
@@ -230,10 +305,17 @@ impl Government {
             let interest = minor((debt[c] as f64) * self.interest_rate[c]);
             f.update_capacity(&self.capacity_spend);
             self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
+            let mut purchases = 0;
+            if let Some(p) = &mut self.purchases {
+                let consumed: i128 = CONSUMED.iter().map(|&k| spending[k]).sum();
+                purchases = minor(p.share[c] * consumed as f64);
+                p.reserve[c] += purchases;
+            }
             budgets.push(Budget {
                 revenue,
                 spending: spending.iter().sum::<i128>() + i128::from(self.transfer[c]),
                 education: spending[EDUCATION],
+                purchases,
                 interest,
             });
         }
@@ -275,9 +357,18 @@ impl Government {
             }
             e.f64s(&[f.compliance, f.depreciation, f.build_rate]);
         }
-        if self.buys() {
+        if self.standing() {
             e.u32(FINAL_DEMAND_TAG);
             e.i64s(&self.final_demand);
+        }
+        if let Some(p) = &self.purchases {
+            e.u32(PURCHASES_TAG);
+            e.f64s(&p.share);
+            e.f64s(&p.taken);
+            e.f64s(&p.per_head);
+            for &x in &p.reserve {
+                e.i128(x);
+            }
         }
     }
 
@@ -351,7 +442,26 @@ impl Government {
         } else {
             Vec::new()
         };
+        let purchases = if d.peek_count() == Ok(PURCHASES_TAG as usize) {
+            d.u32()?;
+            let (share, taken, per_head) = (d.f64s()?, d.f64s()?, d.f64s()?);
+            let part = |v: &[f64]| v.len() == n && v.iter().all(|x| (0.0..=1.0).contains(x));
+            let weights = per_head.iter().all(|x| x.is_finite() && *x >= 0.0);
+            if !part(&share) || !part(&taken) || !weights {
+                return Err(DecodeError("government purchases".into()));
+            }
+            let reserve = (0..n).map(|_| d.i128()).collect::<Result<_, _>>()?;
+            Some(Purchases {
+                share,
+                taken,
+                per_head,
+                reserve,
+            })
+        } else {
+            None
+        };
         Ok(Self {
+            purchases,
             one_off: vec![0; n],
             reference_rate: reference_rate.to_vec(),
             transfer,

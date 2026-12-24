@@ -40,7 +40,7 @@ use ceteris_trade::pipeline::Push;
 use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
 use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted};
 
-use crate::demand::PiglAt;
+use crate::demand::{PiglAt, fixed_shares};
 use crate::inputs::{EconInputs, TRANSFER_YEARS};
 use crate::labour::{allocate, clearing_wage_at, wage_step_at};
 use crate::local;
@@ -264,7 +264,7 @@ fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f6
     (inp.enterprises.a[e] * a * k, inp.enterprises.l0[e] * l0)
 }
 
-fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
+pub(crate) fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
     if amount != 0 {
         ledger.transfer(flow, from, to, amount);
     }

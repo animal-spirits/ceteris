@@ -139,7 +139,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
 /// VAT and excise base their spending; corporate tax, taxes on trade and royalties were
 /// collected at E4 ([`distribute`], ADR 0870). Each tax taken here comes from the pops of its
 /// base by [`largest_remainder`] over their minor-unit amounts. Spending is paid to pops by
-/// population and interest, on the debt at the start of the tick (ADR 0871), by dividend share
+/// population, but for what the government sets aside to buy goods itself (RFC 0587), and interest, on the debt at the start of the tick (ADR 0871), by dividend share
 /// ([`split`], as the E4 payouts). The deficit leaves the account negative. A country without
 /// pops has no base and no budget. Then each country's education spending of the tick goes to
 /// the education drivers ([`super::population::education_spending`], #1647). A no-op when the
@@ -214,7 +214,13 @@ pub fn fiscal(w: &mut EconWorld) {
         bases.len(),
         "the tick was not opened"
     );
-    let debt: Vec<i128> = w.scratch.fiscal.opening.iter().map(|b| -b).collect();
+    let debt = government.debt(&w.scratch.fiscal.opening);
+    let paid = if government.purchases.is_some() {
+        paid_for_goods(&w.ledger, &lay.accounts.government)
+    } else {
+        Vec::new()
+    };
+    government.keep_unspent(&paid);
     let budgets = government.step(&bases, &debt);
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
@@ -244,7 +250,7 @@ pub fn fiscal(w: &mut EconWorld) {
                 inp.pops.dividend[k]
             }
         });
-        split(b.spending, population, &mut parts);
+        split(b.transfers(), population, &mut parts);
         for (&k, &part) in pops.iter().zip(&parts) {
             pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
         }
@@ -255,6 +261,17 @@ pub fn fiscal(w: &mut EconWorld) {
     }
     w.scratch.fiscal.budgets = budgets;
     super::population::education_spending(w, &education);
+}
+
+/// What each account of `government` paid for goods this tick.
+fn paid_for_goods(ledger: &Ledger, government: &[AccountId]) -> Vec<i128> {
+    let mut paid = vec![0; government.len()];
+    for x in ledger.journal().iter().filter(|x| x.flow == FINAL_DEMAND) {
+        if let Some(c) = government.iter().position(|a| *a == x.from) {
+            paid[c] += i128::from(x.amount);
+        }
+    }
+    paid
 }
 
 /// Pays the one-off transfers due ([`crate::fiscal::Government::one_off`], RFC 0481) from each
@@ -381,7 +398,8 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
 /// export does not. For each country and energy good the amount is the wedge times those units,
 /// summed in province then buyer order and rounded half to even once, and [`split`] shares it over
 /// the buyers by their units, the parts adding up to it exactly; an excise is paid to the country's
-/// government account under TAX, a subsidy from it under GOV_TRANSFER (ADR 0360). A pop's part
+/// government account under TAX, a subsidy from it under GOV_TRANSFER (ADR 0360); the wedge on
+/// what the government itself buys is booked and moves no money (RFC 0587). A pop's part
 /// settles its purchases, so it moves the consumption rule's carried balance `A`, not its next
 /// receipts (RFC 0480). A no-op when the energy policy is off.
 pub fn energy_policy(w: &mut EconWorld) {
@@ -392,6 +410,7 @@ pub fn energy_policy(w: &mut EconWorld) {
     let (nt, acc) = (inp.goods.traded, &lay.accounts);
     let (mut buyers, mut parts) = (Vec::new(), Vec::new());
     let mut booked = vec![[0i128; 2]; policy.countries.len()];
+    let mut own = booked.clone();
     for (c, wedges) in policy.countries.iter().enumerate() {
         let gov = acc.government[c];
         for (&g, &wedge) in policy.goods.iter().zip(&wedges.wedge) {
@@ -435,6 +454,10 @@ pub fn energy_policy(w: &mut EconWorld) {
             booked[c][usize::from(wedge < 0)] += amount;
             split(amount, buyers.iter().map(|b| b.1), &mut parts);
             for (&(account, _), &part) in buyers.iter().zip(&parts) {
+                if account == gov {
+                    own[c][usize::from(wedge < 0)] += i128::from(part);
+                    continue;
+                }
                 let paid = if wedge > 0 {
                     pay(&mut w.ledger, TAX, account, gov, part);
                     -part
@@ -453,6 +476,7 @@ pub fn energy_policy(w: &mut EconWorld) {
         }
     }
     w.scratch.fiscal.wedges = booked;
+    w.scratch.fiscal.own_wedges = own;
 }
 
 /// The pop whose account is `a`, if any.

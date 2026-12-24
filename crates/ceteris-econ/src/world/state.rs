@@ -592,7 +592,12 @@ impl State for EconWorld {
             expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
         }
         if let Some(g) = fiscal.as_ref().filter(|g| g.buys()) {
-            expect_len("standing purchases", g.final_demand.len(), nc * ng)?;
+            if g.standing() {
+                expect_len("standing purchases", g.final_demand.len(), nc * ng)?;
+            }
+            if let Some(p) = &g.purchases {
+                expect_len("purchases of provinces", p.per_head.len(), np)?;
+            }
             if let Some(x) = g.final_demand.iter().find(|x| **x < 0) {
                 return Err(DecodeError(format!("a standing purchase of {x}")));
             }
@@ -817,11 +822,13 @@ impl EconWorld {
             return Some("the fiscal system set no budget".into());
         }
         for (c, (net, b)) in net.iter().zip(&tick.budgets).enumerate() {
-            let [wedges, subsidies] = tick.wedges.get(c).copied().unwrap_or_default();
+            let of = |v: &[[i128; 2]]| v.get(c).copied().unwrap_or_default();
+            let (all, own) = (of(&tick.wedges), of(&tick.own_wedges));
+            let [wedges, subsidies] = [all[0] - own[0], all[1] - own[1]];
             let [tax, transfer, interest, scaled, ..] = *net;
             for (what, got, want) in [
                 ("taxes", tax, b.revenue.iter().sum::<i128>() + wedges),
-                ("transfers", -transfer, b.spending + subsidies),
+                ("transfers", -transfer, b.transfers() + subsidies),
                 ("interest", -interest, b.interest),
             ] {
                 if got != want {

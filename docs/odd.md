@@ -95,8 +95,8 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
 15. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
     hazard-driven regime switches.
 16. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
-17. `fiscal` (232): taxes on wage income, payroll and spending, government spending, transfers
-    and interest; deficits are debt on the government account.
+17. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
+    government purchases, transfers and interest; deficits are debt on the government account.
 18. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
 19. `investment` (234): advances the capital pipelines.
 20. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order

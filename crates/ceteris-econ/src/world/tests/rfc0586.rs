@@ -130,3 +130,22 @@ fn a_fuel_tax_out_of_range_is_refused_before_anything_changes() {
     );
     assert!(matches!(got, Err(EditError::NeedsSection { .. })));
 }
+
+/// A government that buys fuel owes the tax on it to itself: the receipts count it, no money
+/// moves for it and the budget still meets the ledger every tick (RFC 0587).
+#[test]
+fn a_government_buying_fuel_taxes_itself_without_moving_money() {
+    let mut w = fuel_world(MINOR_PER_UNIT as i128 / 5);
+    let buys = policy(&format!("final_demand.1.{FUEL}"), EditOp::Set, 5e7);
+    apply_edit(&mut w, &buys).unwrap();
+    let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+    s.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+    let w = s.world();
+    let sc = &w.scratch.fiscal;
+    let (all, own) = (sc.wedges[1][0], sc.own_wedges[1][0]);
+    assert!(own > 0 && own < all, "{own} of {all}");
+    assert_eq!(sc.own_wedges[0], [0, 0]);
+    let gov = w.layout.accounts.government[1];
+    let itself = |x: &ceteris_core::ledger::Entry| x.from == gov && x.to == gov;
+    assert!(!w.ledger.journal().iter().any(itself));
+}

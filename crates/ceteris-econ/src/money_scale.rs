@@ -72,6 +72,8 @@ struct Plan {
     after: Vec<(usize, i64)>,
     /// (country, new pending one-off) of the fiscal system.
     one_off: Vec<(usize, i64)>,
+    /// (country, new amount set aside for purchases) of the fiscal system (RFC 0587).
+    reserve: Vec<(usize, i128)>,
 }
 
 impl EconWorld {
@@ -123,11 +125,14 @@ impl EconWorld {
                 }
             }
         }
-        let mut one_off = Vec::new();
+        let (mut one_off, mut reserve) = (Vec::new(), Vec::new());
         if let Some(g) = &self.fiscal {
             for (c, &x) in g.one_off.iter().enumerate() {
                 if self.same_money(country, c) {
                     one_off.push((c, i64::try_from(scaled(i128::from(x), lambda)?).ok()?));
+                    if let Some(p) = &g.purchases {
+                        reserve.push((c, scaled(p.reserve[c], lambda)?));
+                    }
                 }
             }
         }
@@ -136,14 +141,15 @@ impl EconWorld {
             changes,
             after,
             one_off,
+            reserve,
         })
     }
 
     /// Multiplies every money balance of the currency `country` uses by `lambda` (ADR 0909):
     /// each balance other than the mint's to the nearest minor unit, ties to even, the mint
     /// paying (or taking) each change under [`MONEY_SCALE`], so the money identity holds
-    /// exactly; each pop's carried balance of the consumption rule and each pending one-off
-    /// transfer of the currency scale alike. With the money anchor on and its base not yet
+    /// exactly; each pop's carried balance of the consumption rule, each pending one-off
+    /// transfer and each amount set aside for purchases of the currency scale alike. With the money anchor on and its base not yet
     /// taken, the base is taken first at the current index and the money before the scale; it
     /// is never re-taken. Returns `false`, changing nothing, where a scaled amount leaves its
     /// type ([`EconWorld::scale_plan`]); the caller has checked `country` and `lambda`.
@@ -165,6 +171,11 @@ impl EconWorld {
         if let Some(g) = &mut self.fiscal {
             for &(c, x) in &plan.one_off {
                 g.one_off[c] = x;
+            }
+            if let Some(p) = &mut g.purchases {
+                for &(c, x) in &plan.reserve {
+                    p.reserve[c] = x;
+                }
             }
         }
         true
