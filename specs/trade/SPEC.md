@@ -316,6 +316,17 @@ kappa1_cell is kappa1 (P03a) capped per market at the share m (P03d) of its stab
 (ADR 0267; Stability region, Block gain): kappa1 itself in every market of inputs without a
 calibration.
 
+**Markdowns (RFC 0592, ADRs 1030 and 1031; `section.markdowns`, off by default).** With `Markets::markdowns` on, a market
+of a good without competitive storage that has orders and holds more than M = P224 (2) times its target stock takes the lower of the step above and
+
+```
+dlnp = pi^e - P223 min(1, S' / (M S*) - 1),   P223 = 0.0275 a month
+```
+
+so sellers with twice M times their target cut by the whole of P223. In the money-anchored rule minus the nominal term stands for pi^e. The rule reads the stock and not the flow:
+a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
+step is the same bits as with the rule off.
+
 The clip bounds the gap terms only (ADR 0106): expected inflation passes through unclipped, so a
 sustained inflation or collapse is bounded by the expectation rule, not by the numerical guard.
 c_max_g is c_max (P03c, 0.3) for every good (ADR 0543): commodity prices move more than 0.1 in

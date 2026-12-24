@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: `section.markdowns` lets sellers cut the price of stock they cannot sell (RFC 0592, #985)
+
+- A seller with more than twice the stock it needs lowers its price by up to 2.75% a month until it clears, the pace of US firms that ran down their stock in 2008.
+- On the test map, border costs ten times higher no longer send prices and household debt up without limit. No golden moves.
+
 ### Added: banks short of capital charge more, and companies invest less (RFC 0591, #575)
 
 - With `section.banks` on, a bank adds 16 basis points to its loan rate for each percentage point its capital is below target, the median estimate of the Basel Committee's models. Investment reads it with `section.investment_rule` on.

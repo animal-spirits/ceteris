@@ -68,6 +68,30 @@ pub fn price_step_at<T: Real>(
     (gap, expected_inflation + gap.clip(c_max, smooth))
 }
 
+/// P223, the most sellers with too much stock cut their price in a month, in log points: firms cut off from credit
+/// in 2008, who ran down their stock, priced 15 to 18 points below the others within two quarters
+/// (Kim 2021, Quarterly Journal of Economics 136).
+pub const MARKDOWN: f64 = 0.0275;
+
+/// P224, the multiple of the target stock above which sellers mark down; at twice it they cut by all of
+/// [`MARKDOWN`]. Above every US stock-to-sales ratio since 1992, whose highest is 1.25 times its median.
+pub const MARKDOWN_FROM: f64 = 2.0;
+
+/// The price step of a seller holding `stock` against `target` (RFC 0592): `step`, or the drift of prices
+/// less a markdown where that is lower.
+fn marked_down<T: Real>(step: T, drift: T, stock: f64, target: f64) -> T {
+    let over = stock / (MARKDOWN_FROM * target) - 1.0;
+    if over.is_nan() || over <= 0.0 {
+        return step;
+    }
+    let cut = drift - T::cst(MARKDOWN * over.min(1.0));
+    if cut.value() < step.value() {
+        cut
+    } else {
+        step
+    }
+}
+
 /// S11: how a shortfall is shared between the two buyer classes (`specs/trade/SPEC.md`,
 /// Deviations, rationing row). Index 0 of a fill pair is intermediate users, index 1
 /// households.
@@ -163,6 +187,9 @@ pub struct Markets<T = f64> {
     /// step clips are soft clamps and the `Priority` and `Mixed` fills soft ([`Rationing::fill_soft`]); `None` in
     /// release builds. Not state: never encoded, `None` on decode.
     pub smooth: Option<f64>,
+    /// Whether sellers with more than [`MARKDOWN_FROM`] times their target stock mark it down (RFC
+    /// 0592, `section.markdowns`). [`Encode`] leaves it to the caller.
+    pub markdowns: bool,
     /// The rational-expectations storage switch at the stored goods' origin markets (RFC 0419),
     /// set by [`Markets::enable_re_storage`]; `None` without the switch. Its normal supply is
     /// state that [`Encode`] leaves to the caller, written only under the switch.
@@ -209,6 +236,7 @@ impl<T: Real> Markets<T> {
             expectation: vec![T::cst(0.0); n],
             storage: vec![T::cst(0.0); n],
             smooth: None,
+            markdowns: false,
             re: None,
         }
     }
@@ -412,16 +440,18 @@ impl<T: Real> Markets<T> {
                 StockGap::None
             };
             let c_max = p.c_max;
+            let drift = expected_inflation(i / self.n_goods);
             let (gap, step) = price_step_at(
                 self.supply[i],
                 self.demand[i],
                 gain,
                 stock,
                 floor[g],
-                expected_inflation(i / self.n_goods),
+                drift,
                 c_max,
                 self.smooth,
             );
+            let step = self.markdown(p, i, step, drift);
             if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
@@ -430,6 +460,21 @@ impl<T: Real> Markets<T> {
                 let pi = self.expectation[i];
                 self.expectation[i] = pi + T::cst(p.storage_gain) * (step - pi);
             }
+        }
+    }
+
+    /// The step of market `i` after markdowns, `step` with them off, at a good without a target stock and at
+    /// a market without orders.
+    fn markdown(&self, p: &TradeParams, i: usize, step: T, drift: T) -> T {
+        let g = i % self.n_goods;
+        if !self.markdowns || p.stores(g) {
+            return step;
+        }
+        let target = p.coverage[g] * self.demand[i].value();
+        if target > 0.0 {
+            marked_down(step, drift, self.inventory[i].value(), target)
+        } else {
+            step
         }
     }
 
@@ -537,7 +582,7 @@ impl<T: Real> Markets<T> {
             if gap.value().abs() > c_max {
                 self.clip_ticks[i] += 1;
             }
-            let step = gap.clip(c_max, self.smooth);
+            let step = self.markdown(p, i, gap.clip(c_max, self.smooth), -nominal[i / ng]);
             self.price[i] = self.price[i] * step.exp();
             if p.stores(g) && self.re.is_none() {
                 let pi = self.expectation[i];
@@ -681,6 +726,7 @@ impl Markets<f64> {
             expectation: c(&self.expectation),
             storage: c(&self.storage),
             smooth: self.smooth,
+            markdowns: self.markdowns,
             re: self.re.as_ref().map(|re| ReMarkets {
                 normal: c(&re.normal),
                 cells: re.cells.clone(),
@@ -705,6 +751,7 @@ impl Markets<f64> {
             expectation: d.f64s()?,
             storage: d.f64s()?,
             smooth: None,
+            markdowns: false,
             re: None,
         };
         let n = m.price.len();

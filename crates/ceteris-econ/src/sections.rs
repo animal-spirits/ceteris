@@ -41,6 +41,9 @@
 //! `section.entry_exit` switches on firm entry and exit ([`crate::entry_exit`], RFC 0590), which
 //! reads the banks' bad loans where `section.banks` is on.
 //!
+//! `section.markdowns` lets sellers with far more stock than they need cut its price until it clears
+//! ([`ceteris_trade::market::MARKDOWN`], RFC 0592).
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
@@ -296,6 +299,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             if on && w.firms.is_none() {
                 w.open_entry_exit();
             }
+            Ok(())
+        }
+        "markdowns" => {
+            w.markets.markdowns |= on;
             Ok(())
         }
         "consumption" => {
