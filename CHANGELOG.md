@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: tariff and barrier edits refuse values that are no rate or no factor (#1692, #1718)
+
+- A `tariff.*` edit at or below -1, not finite, or beyond the table's `f32` is refused with `EditError::OutOfRange` before anything changes, as `export_tax.*` is (ADR 0908); such a value made the duty factor `1 + t` zero, negative or not a number. An `ntb.*` edit is also refused when its factor overflows `f32`. Edits in range are unchanged, so no golden moves.
+- A snapshot whose standing government purchases (ADR 0910) are negative, are not one amount per country and good, or have no government buyers in the pipeline fails with a decode error. The engine writes none.
+
 ### Changed: the carried split picks its units from a heap, every split unchanged (RFC 0563 fast stage, #1755)
 
 - `rounding::carried_split_with` keeps the entries in a heap by residual, ties to the lower index, in place of a scan of every entry for each unit left after the floors: only the entry given a unit changes its residual, so the picks are the scan's. `the_heap_picks_what_the_scan_picks` and `the_kept_scratch_and_the_held_floor_change_no_split` hold allocations and carries to the scan bit for bit, for units short and units over, with ties and caps. The buffers are `rounding::Targets`.
