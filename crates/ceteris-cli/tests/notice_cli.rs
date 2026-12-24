@@ -30,9 +30,13 @@ fn an_export_carries_the_notice_of_its_pack() {
     for c in &credits {
         assert!(notice.contains(&c.attribution), "{}", c.id);
     }
-    // geoBoundaries is fetched by each user, never bundled: its derived tables stay local
-    let (_, kept) = notice.split_once("Keep them for your own use:\n").unwrap();
-    assert!(kept.starts_with("  geoBoundaries gbOpen"), "{kept}");
+    // geoBoundaries is fetched by each user, never bundled: its derived tables stay local. The CI pack
+    // drops it at its next cut (#1764)
+    let kept = notice
+        .split_once("Keep them for your own use:\n")
+        .map(|(_, kept)| kept);
+    let counties = kept.is_some_and(|k| k.starts_with("  geoBoundaries gbOpen"));
+    assert_eq!(counties, used.contains("geoboundaries"), "{notice}");
 }
 
 #[test]

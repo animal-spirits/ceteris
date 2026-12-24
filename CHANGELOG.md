@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the next CI pack has no county table (#1764)
+
+- `pack subset` leaves `counties.arrow` out, takes an earlier cut's copy away and drops geoBoundaries from the manifest: ten of its files are share-alike. The committed pack changes when it is next cut.
+
 ### Changed: the carried split's residuals are bounded whatever the length of a run (RFC 0570, ADR 0964, #1729)
 
 - Documentation and a test; the rule is unchanged. With `n` entries and carries summing to zero an entry stays within `H_n - 1` persons of its share, a bound that is reached and that no rule blind to the coming weights beats.
