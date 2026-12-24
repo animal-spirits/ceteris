@@ -207,10 +207,8 @@ pub fn gradient_tick<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>, tick
 
 /// Each country's multipliers of A and L0 at `tick` from the initial drift (ADR 0103, S23 and
 /// P153): with fade(t) = 1 - 2^(-t / h), t = tick / 12 years, ln alpha = g_A h / ln 2 fade(t)
-/// (TFP growing at g_A 2^(-t / h)) and ln phi = f fade(t) (the fixed factor F closing its log gap
-/// f at half-life h). F enters VA as F / F0 = phi, and by homogeneity VA(A, F, L) =
-/// VA(A phi, F0, L / phi): the multipliers are [alpha phi, phi]. Ones at tick 0, under S23 off
-/// and for inputs without drifts.
+/// (TFP growing at g_A 2^(-t / h)). Capital does not drift (RFC 0596), so L0's is 1. Ones at tick
+/// 0, under S23 off and for inputs without drifts.
 pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f64; 2]> {
     let c = &inp.countries;
     let n = inp.n_countries();
@@ -221,9 +219,8 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
     let fade = 1.0 - libm::exp2(-f64::from(tick) / 12.0 / h);
     (0..n)
         .map(|k| {
-            let ln_phi = c.drift_f[k] * fade;
             let ln_alpha = c.drift_a[k] * h / std::f64::consts::LN_2 * fade;
-            [libm::exp(ln_alpha + ln_phi), libm::exp(ln_phi)]
+            [libm::exp(ln_alpha), 1.0]
         })
         .collect()
 }

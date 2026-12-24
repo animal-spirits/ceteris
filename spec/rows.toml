@@ -646,7 +646,7 @@ rows = "0103"
 topic = "[Initial drift: 2000 is not a rest point](../rfcs/0103-initial-drift-off-steady-state.md)"
 sections = "3.3, 7.5, 15.1, 15.4"
 status = "accepted"
-status_by = "RFC 0312 D1"
+status_by = "RFC 0596 D1"
 
 [[entry]]
 rows = "0104"
@@ -6181,4 +6181,10 @@ status = "accepted"
 rows = "1038"
 topic = "[Before a run each area's price level rose at its bank's target pi*, so a run at rest opens at the rule's neutral rate, as ADR 0882 assumes for the filter (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md)"
 sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1039"
+topic = "[Capital has no initial drift: over 1960 to 1990 origins no rule for the gap between the capital-output ratio and its steady state beat no change at 10 or 20 years, so f_gap leaves the pack and the engine; amends ADR 0103, whose TFP drift stays (#1715)](../rfcs/0596-no-capital-drift.md)"
+sections = "7.5, 15.1"
 status = "accepted"

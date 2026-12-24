@@ -64,7 +64,6 @@ edu_tertiary = "mean"
 price_level = "mean"
 price_level_basis = "first"
 g_a = "mean"
-f_gap = "mean"
 __country = "key"
 
 # Public finances (ADRs 0891, 0893, 0904): shares of GDP by GDP, the interest rate by the debt it

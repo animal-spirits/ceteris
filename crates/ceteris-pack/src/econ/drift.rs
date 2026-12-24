@@ -7,10 +7,7 @@
 //! mean se^2 (method of moments, at least 0). ADR 0108's catch-up term is not built, so nothing
 //! is netted out yet.
 //!
-//! Capital: the log gap between the window's steady-state capital-output ratio s / (n + g +
-//! delta) (means of csh_i and delta, trends of population and GDP per person) and the origin
-//! year's ratio rnna / rgdpna; F rises by gap / s_L in total, which closes the gap at fixed A and
-//! L where VA is Cobb-Douglas.
+//! Capital does not drift: no rule for it beat none on 1960 to 1990 (RFC 0596).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -54,8 +51,6 @@ impl Source {
 pub struct Drift {
     /// TFP drift g_A, per year.
     pub g_a: f64,
-    /// Total log rise of F.
-    pub f_gap: f64,
     pub source: Source,
 }
 
@@ -81,35 +76,6 @@ pub fn log_trend(series: &ByYear, year: i64) -> Option<(f64, f64)> {
         .map(|p| (p.1 - my - b * (p.0 - mx)).powi(2))
         .sum();
     Some((b, ssr / (n - 2.0) / sxx))
-}
-
-fn mean_over_window(series: &ByYear, year: i64) -> Option<f64> {
-    let v: Vec<f64> = window(year)
-        .map(|y| series.get(&y).copied())
-        .collect::<Option<_>>()?;
-    Some(v.iter().sum::<f64>() / v.len() as f64)
-}
-
-/// ln(K/Y* / K/Y of the origin `year`) of one economy, K/Y* = s / (n + g + delta); `None` where
-/// a series is missing or n + g + delta is not positive.
-pub fn capital_gap(
-    pwt: &BTreeMap<&str, BTreeMap<String, ByYear>>,
-    e: &str,
-    year: i64,
-) -> Option<f64> {
-    let get = |name: &str| pwt.get(name)?.get(e);
-    let (gdp, pop) = (get("rgdpna")?, get("pop")?);
-    let per_person: ByYear = gdp
-        .iter()
-        .filter_map(|(y, v)| Some((*y, v / pop.get(y).filter(|p| **p > 0.0)?)))
-        .collect();
-    let (n, _) = log_trend(pop, year)?;
-    let (g, _) = log_trend(&per_person, year)?;
-    let s = mean_over_window(get("csh_i")?, year)?;
-    let delta = mean_over_window(get("delta")?, year)?;
-    let ky = get("rnna")?.get(&year)? / gdp.get(&year).filter(|y| **y > 0.0)?;
-    let rate = n + g + delta;
-    (rate > 0.0 && s > 0.0 && ky > 0.0).then(|| libm::log(s / rate / ky))
 }
 
 /// Shrunk relative TFP trends by economy: `trend` the raw (slope, se^2), `weight` origin GDP,
@@ -164,13 +130,11 @@ pub fn shrunk_tfp(
 }
 
 /// Each pack country's drift at the origin `year`: over its economies (`parts`) with a shrunk
-/// TFP trend, their GDP-weighted mean g_A (GDP of `year`) and capital gap (0 where none has one),
-/// the gap over the country's labour share; without one, its first economy's regional mean g_A and
-/// no capital drift.
+/// TFP trend, their GDP-weighted mean g_A (GDP of `year`); without one, its first economy's
+/// regional mean g_A.
 pub fn drifts(
     codes: &[String],
     parts: &dyn Fn(&str) -> Vec<String>,
-    labour_share: &dyn Fn(&str) -> Option<f64>,
     pwt: &BTreeMap<&str, BTreeMap<String, ByYear>>,
     region: &BTreeMap<String, String>,
     year: i64,
@@ -189,12 +153,12 @@ pub fn drifts(
         .iter()
         .map(|code| {
             let ps = parts(code);
-            let own: Vec<(f64, f64, f64)> = ps
+            let own: Vec<(f64, f64)> = ps
                 .iter()
                 .filter_map(|e| {
                     let g = *shrunk.get(e)?;
                     let w = gdp.get(e).copied().filter(|w| *w > 0.0).unwrap_or(1.0);
-                    Some((g, capital_gap(pwt, e, year).unwrap_or(0.0), w))
+                    Some((g, w))
                 })
                 .collect();
             if own.is_empty() {
@@ -202,39 +166,29 @@ pub fn drifts(
                 return Ok(match mean {
                     Some(&g_a) => Drift {
                         g_a,
-                        f_gap: 0.0,
                         source: Source::Region,
                     },
                     None => Drift {
                         g_a: 0.0,
-                        f_gap: 0.0,
                         source: Source::None,
                     },
                 });
             }
-            let total: f64 = own.iter().map(|p| p.2).sum();
-            let s_l = labour_share(code)
-                .filter(|s| *s > 0.0)
-                .ok_or_else(|| format!("{code}: no labour share for the capital drift"))?;
+            let total: f64 = own.iter().map(|p| p.1).sum();
             Ok(Drift {
-                g_a: own.iter().map(|p| p.0 * p.2).sum::<f64>() / total,
-                f_gap: own.iter().map(|p| p.1 * p.2).sum::<f64>() / total / s_l,
+                g_a: own.iter().map(|p| p.0 * p.1).sum::<f64>() / total,
                 source: Source::Pwt,
             })
         })
         .collect()
 }
 
-/// `g_a`, `f_gap` and `drift_source` of `econ_countries.arrow`.
+/// `g_a` and `drift_source` of `econ_countries.arrow`.
 pub fn columns(d: &[Drift]) -> Vec<(String, ArrayRef)> {
     vec![
         (
             "g_a".into(),
             Arc::new(Float64Array::from_iter_values(d.iter().map(|x| x.g_a))) as ArrayRef,
-        ),
-        (
-            "f_gap".into(),
-            Arc::new(Float64Array::from_iter_values(d.iter().map(|x| x.f_gap))),
         ),
         (
             "drift_source".into(),
@@ -245,36 +199,22 @@ pub fn columns(d: &[Drift]) -> Vec<(String, ArrayRef)> {
     ]
 }
 
-/// Build summary: sources, and the range of g_A and f.
+/// Build summary: sources, and the range of g_A.
 pub fn report(d: &[Drift], codes: &[String]) -> String {
     let count = |s: Source| d.iter().filter(|x| x.source == s).count();
-    let extreme = |key: fn(&Drift) -> f64| {
-        let (lo, hi) = (
-            d.iter()
-                .enumerate()
-                .min_by(|a, b| key(a.1).total_cmp(&key(b.1))),
-            d.iter()
-                .enumerate()
-                .max_by(|a, b| key(a.1).total_cmp(&key(b.1))),
-        );
-        match (lo, hi) {
-            (Some((i, a)), Some((j, b))) => format!(
-                "{:.4} ({}) to {:.4} ({})",
-                key(a),
-                codes[i],
-                key(b),
-                codes[j]
-            ),
-            _ => "none".into(),
-        }
+    let end = |x: Option<(usize, &Drift)>| {
+        x.map_or("none".into(), |(i, d)| {
+            format!("{:.4} ({})", d.g_a, codes[i])
+        })
     };
+    let by = |a: &(usize, &Drift), b: &(usize, &Drift)| a.1.g_a.total_cmp(&b.1.g_a);
     format!(
-        "initial drift (ADR 0103): {} pwt, {} region, {} none; g_A {}; f {}",
+        "initial drift (ADR 0103): {} pwt, {} region, {} none; g_A {} to {}",
         count(Source::Pwt),
         count(Source::Region),
         count(Source::None),
-        extreme(|x| x.g_a),
-        extreme(|x| x.f_gap)
+        end(d.iter().enumerate().min_by(by)),
+        end(d.iter().enumerate().max_by(by))
     )
 }
 
@@ -323,35 +263,5 @@ mod tests {
         let (noisy, means) = shrunk_tfp(&at(1.0), &gdp, &region).unwrap();
         assert!((noisy["A"] - means["r"]).abs() < 1e-15);
         assert!((means["r"] - (0.02 - world)).abs() < 1e-15);
-    }
-
-    /// K/Y* = s / (n + g + delta): s 0.25, n 0.01, g 0.02, delta 0.05 give 3.125; at an origin
-    /// year ratio of 2.5 the gap is ln 1.25.
-    #[test]
-    fn capital_gap_is_the_log_of_steady_over_actual() {
-        let e = "A".to_owned();
-        let pwt: BTreeMap<&str, BTreeMap<String, ByYear>> = [
-            ("pop", series(|y| (0.01 * (y - FIRST) as f64).exp())),
-            (
-                "rgdpna",
-                series(|y| 100.0 * (0.03 * (y - FIRST) as f64).exp()),
-            ),
-            ("csh_i", series(|_| 0.25)),
-            ("delta", series(|_| 0.05)),
-            (
-                "rnna",
-                series(|y| {
-                    if y == ORIGIN {
-                        2.5 * 100.0 * (0.15f64).exp()
-                    } else {
-                        1.0
-                    }
-                }),
-            ),
-        ]
-        .map(|(k, s)| (k, [(e.clone(), s)].into()))
-        .into();
-        let gap = capital_gap(&pwt, "A", ORIGIN).unwrap();
-        assert!((gap - 1.25f64.ln()).abs() < 1e-12, "{gap}");
     }
 }

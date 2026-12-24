@@ -543,7 +543,7 @@ impl PackInputs for EconInputs {
             } else {
                 Vec::new()
             },
-            drift_f: if c.column_by_name("g_a").is_some() {
+            drift_f: if c.column_by_name("f_gap").is_some() {
                 f64s(&c, "f_gap")?
             } else {
                 Vec::new()

@@ -357,7 +357,8 @@ pub struct Pwt {
 }
 
 /// PWT 11 series of the initial drift (ADR 0103): TFP at constant national prices, the capital
-/// stock and GDP at constant national prices, the investment share and the depreciation rate.
+/// stock and GDP at constant national prices, the investment share and the depreciation rate. The
+/// build reads the first and the third, the backtest of RFC 0596 all five.
 pub const DRIFT_SERIES: [&str; 5] = ["rtfpna", "rnna", "rgdpna", "csh_i", "delta"];
 
 /// PWT 11 Data sheet: labour share, GDP per person, population and the price level of domestic
@@ -447,7 +448,7 @@ pub struct Observed {
     /// UN WPP population in the origin year, for economies WDI does not list.
     pub population_wpp: BTreeMap<String, f64>,
     pub region: BTreeMap<String, String>,
-    /// PWT [`DRIFT_SERIES`] and population (`pop`) by year, the drift's inputs (ADR 0103).
+    /// PWT [`DRIFT_SERIES`] by year, the drift's inputs (ADR 0103).
     pub drift_pwt: BTreeMap<&'static str, BTreeMap<String, ByYear>>,
 }
 
@@ -496,11 +497,7 @@ pub fn load_observed(
         gdp_per_capita: nearest(&pwt.income, year),
         price_level_pwt: std::mem::take(&mut pwt.price_level),
         price_basis_pwt: std::mem::take(&mut pwt.price_basis),
-        drift_pwt: {
-            let mut d = std::mem::take(&mut pwt.drift);
-            d.insert("pop", pwt.population.clone());
-            d
-        },
+        drift_pwt: std::mem::take(&mut pwt.drift),
         population: pop
             .into_iter()
             .filter_map(|(k, v)| Some((k, *v.get(&year)?)))

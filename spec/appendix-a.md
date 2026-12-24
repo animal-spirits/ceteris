@@ -107,7 +107,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0100 | [Trade imbalances as exogenous transfers until finance](../rfcs/0100-trade-imbalances-as-transfers.md) | 3.3, 8.3, 9.5, 15.4 | accepted (RFC 0312 D1) |
 | 0101 | [Harmonic aggregation of trade elasticities](../rfcs/0101-harmonic-aggregation-of-trade-elasticities.md) | 8.3, 15.5, 17.1, 18 | accepted (RFC 0312 D1) |
 | 0102 | [Bilateral, transit and internal trade frictions](../rfcs/0102-bilateral-and-internal-trade-frictions.md) | 5.4, 8.3, 8.5, 17.1 | proposed |
-| 0103 | [Initial drift: 2000 is not a rest point](../rfcs/0103-initial-drift-off-steady-state.md) | 3.3, 7.5, 15.1, 15.4 | accepted (RFC 0312 D1) |
+| 0103 | [Initial drift: 2000 is not a rest point](../rfcs/0103-initial-drift-off-steady-state.md) | 3.3, 7.5, 15.1, 15.4 | accepted (RFC 0596 D1) |
 | 0104 | [Sector labour shares and the distribution of capital income](../rfcs/0104-sector-factor-shares-and-capital-income.md) | 6.1, 7.2, 8.7, 9.1 | accepted (RFC 0302) |
 | 0105 | [Skill groups and sector switching costs](../rfcs/0105-skill-groups-and-sector-switching-costs.md) | 6.3, 7.2, 8.7, 15.5 | accepted (RFC 0335 D1) |
 | 0106 | [Price clip on the gap only, and money width](../rfcs/0106-price-clip-and-money-width.md) | 4.5, 4.6, 8.2, 17.1 | accepted (RFC 0312 D1) |
@@ -1015,4 +1015,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1033 | [The continuation's corrector takes a Newton step that raises the residual where the next correction at the same Jacobian is at most half the step, the natural monotonicity test](../rfcs/0593-reference-labour-unknowns.md) | 19 | accepted |
 | 1037 | [A floating bank's rule reads the log change of its area's price level over the last twelve months, as Taylor (1993) defines it, in place of one month's change times twelve; the regime hazards read the same year (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md) | 9.2 | accepted |
 | 1038 | [Before a run each area's price level rose at its bank's target pi*, so a run at rest opens at the rule's neutral rate, as ADR 0882 assumes for the filter (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md) | 9.2 | accepted |
+| 1039 | [Capital has no initial drift: over 1960 to 1990 origins no rule for the gap between the capital-output ratio and its steady state beat no change at 10 or 20 years, so f_gap leaves the pack and the engine; amends ADR 0103, whose TFP drift stays (#1715)](../rfcs/0596-no-capital-drift.md) | 7.5, 15.1 | accepted |
 <!-- rows:end -->

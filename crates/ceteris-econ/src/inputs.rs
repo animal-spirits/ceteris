@@ -200,8 +200,8 @@ pub struct Countries {
     /// TFP drift g_A,c of 2000, per year (ADR 0103): the 1995-2000 PWT TFP trend relative to
     /// the world, shrunk to the regional mean. Empty where the inputs have none.
     pub drift_a: Vec<f64>,
-    /// Log rise of the fixed factor F that closes the 2000 capital-output gap (ADR 0103); empty
-    /// with `drift_a`.
+    /// `f_gap` of a pack built before RFC 0596. No system reads it: it is digested alone, so the
+    /// calibrations made on such a pack still load. Empty in later packs.
     pub drift_f: Vec<f64>,
 }
 
