@@ -33,8 +33,10 @@ pub fn below(stream: &mut Stream, n: u64) -> u64 {
 /// with a positive allocation, ties to the lowest index. Each carry then becomes
 /// `r_d + exact w_d - C_d`. The caps, where given, must sum to at least `total`.
 ///
-/// So `|r_d - R w_d| < 1` after the split whenever the targets below zero sum to more than -1;
-/// below that no bound is proven (#1729).
+/// So `|r_d - R w_d| < 1` after the split whenever the targets below zero sum to more than -1.
+/// Without a cap that binds, and with `|R| <= g` from a zero start, it is always within `(1 + g)
+/// (H_n - 1) + g (H_(n-1) + 1)` above and `1 + 2 g` below, `H_n = 1 + 1/2 + ... + 1/n` over the `n`
+/// entries, however long the run (ADR 0964): the units go one at a time to the largest residual.
 ///
 /// The carries' absolute values must sum to at most [`CARRY_LIMIT`], as a decode holds them;
 /// a target of `total` or more takes `total` before it is converted to persons (#1745).
@@ -218,24 +220,69 @@ pub fn carried_total(
         "one expectation, carry, cap and allocation per member"
     );
     let exact: f64 = expected.iter().sum();
+    let big_r: f64 = carry.iter().sum();
+    let room = cap.map_or(u64::MAX, |c| {
+        u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
+    });
+    let total = if exact == 0.0 {
+        0
+    } else {
+        crate::pop::carried(exact + big_r, room)
+    };
+    carried_share(total, expected, cap, carry, scratch, out);
+    (total, exact)
+}
+
+/// A total already taken, shared over the members that expect it as [`carried_total`] shares its
+/// own: the second step of a country's deaths, each (age group, sex)'s over its cells (ADR
+/// 0955). Members expecting nothing in all take nothing and keep their carries; `total` is then
+/// zero.
+pub fn carried_share(
+    total: u64,
+    expected: &[f64],
+    cap: Option<&[u64]>,
+    carry: &mut [f64],
+    scratch: &mut Split,
+    out: &mut [u64],
+) {
+    let exact: f64 = expected.iter().sum();
     assert!(
         exact.is_finite() && expected.iter().all(|&e| e >= 0.0),
         "a member's expected flow is negative or not finite: {exact}"
     );
     if exact == 0.0 {
+        assert_eq!(total, 0, "a total for members that expect nothing");
         out.fill(0);
-        return (0, 0.0);
+        return;
     }
-    let big_r: f64 = carry.iter().sum();
-    let room = cap.map_or(u64::MAX, |c| {
-        u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
-    });
-    let total = crate::pop::carried(exact + big_r, room);
     let Split { weight, targets } = scratch;
     weight.clear();
     weight.extend(expected.iter().map(|&e| e / exact));
     carried_split_with(total, exact, weight, cap, carry, out, targets);
-    (total, exact)
+}
+
+/// The start of a run's carries for the members at `at` of the carry column `carry`, group
+/// `group` of its kind (ADR 0956): the midpoints `(rank + 0.5) / m - 0.5` of [-0.5, 0.5], which
+/// sum to zero, `rank` a member's place by the phase `frac((j + 1) a1 + (group + 1) a2)`, `j` its
+/// place in `at`, ties to the lower `j`. `a1` and `a2`, the reciprocal and the squared
+/// reciprocal of the real root of `x^3 = x + 1`, spread the phases evenly over the members of a
+/// group and, for one member's place, over the groups (Roberts 2018).
+pub fn spread_start(at: &[usize], group: usize, carry: &mut [f64]) {
+    const A1: f64 = 0.754_877_666_246_692_7;
+    const A2: f64 = 0.569_840_290_998_053_3;
+    let mut order: Vec<(f64, usize)> = at
+        .iter()
+        .enumerate()
+        .map(|(j, &i)| {
+            let x = (j + 1) as f64 * A1 + (group + 1) as f64 * A2;
+            (x - libm::floor(x), i)
+        })
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let m = order.len() as f64;
+    for (rank, &(_, i)) in order.iter().enumerate() {
+        carry[i] = (rank as f64 + 0.5) / m - 0.5;
+    }
 }
 
 /// The weights and targets of a [`carried_total`], kept between calls so that a group's
@@ -851,9 +898,10 @@ mod tests {
 
     /// #1729: the review's eight-entry state of PR #1727, reached from zero carries, where the
     /// targets below zero sum to -1.21 with `U = e = 1` and `R = 0`. The rule leaves an entry
-    /// beyond one, and no bound is proven for such months: this reports the largest
-    /// `|r_d - R w_d|` and asserts only what holds, the margin exact, no entry negative and
-    /// every carry finite. The bound is #1729's to set.
+    /// beyond one. ADR 0964 bounds it by the number of entries: `H_n - 1` while `R` is zero,
+    /// reached by spreading each month's unit over the entries not yet served, and `(1 + g)
+    /// (H_n - 1) + g (H_(n-1) + 1)` for `|R| <= g`, here on random weights and flows; `1 + 2 g`
+    /// below.
     #[test]
     fn the_split_stays_bounded_when_negative_targets_sum_below_minus_one() {
         let mut carry = [-0.50, 0.46, 0.14, 0.77, -0.19, -0.28, -0.34, -0.06];
@@ -865,11 +913,68 @@ mod tests {
         assert_eq!(c.iter().sum::<u64>(), 1);
         let big_r: f64 = carry.iter().sum();
         assert!(carry.iter().all(|r| r.is_finite()));
+        assert_eq!(c, [0, 0, 0, 1, 0, 0, 0, 0]);
+        let harmonic = |n: usize| (1..=n).map(|i| 1.0 / i as f64).sum::<f64>();
         let worst = (0..8)
             .map(|d| (carry[d] - big_r * w[d]).abs())
             .fold(0.0, f64::max);
-        println!("#1729 eight-entry state: allocation {c:?}, largest |r_d - R w_d| {worst:.4}");
-        assert_eq!(c, [0, 0, 0, 1, 0, 0, 0, 0]);
+        assert!(worst > 1.0 && worst <= harmonic(8) - 1.0, "{worst}");
+
+        for n in [2usize, 3, 8, 50, 200] {
+            let (mut carry, mut c) = (vec![0.0; n], vec![0u64; n]);
+            let mut unserved = vec![true; n];
+            let mut most = 0.0f64;
+            for _ in 0..5 * n {
+                let left = unserved.iter().filter(|&&u| u).count();
+                if left == 1 {
+                    unserved.fill(true);
+                }
+                let left = if left == 1 { n } else { left };
+                let w: Vec<f64> = unserved
+                    .iter()
+                    .map(|&u| if u { 1.0 / left as f64 } else { 0.0 })
+                    .collect();
+                carried_split(1, 1.0, &w, None, &mut carry, &mut c);
+                for (u, &k) in unserved.iter_mut().zip(&c) {
+                    *u &= k == 0;
+                }
+                most = carry.iter().fold(most, |m, &r| m.max(r));
+                assert!(carry.iter().all(|&r| r > -1.0 - 1e-9));
+            }
+            let bound = harmonic(n) - 1.0;
+            assert!(
+                (most - bound).abs() < 1e-9,
+                "{n} entries: {most} against {bound}"
+            );
+        }
+
+        for n in [3usize, 20, 64] {
+            let mut stream = Seed(1729).stream(0, SystemId(227), Kind(1), EntityId(n as u32));
+            let (mut carry, mut c) = (vec![0.0; n], vec![0u64; n]);
+            let bound = 1.5 * (harmonic(n) - 1.0) + 0.5 * (harmonic(n - 1) + 1.0);
+            for month in 0..2_000 {
+                let draw: Vec<f64> = (0..n)
+                    .map(|_| [0.0, 0.0, 0.01, 1.0, 5.0][(stream.next_u64() % 5) as usize])
+                    .collect();
+                let sum: f64 = draw.iter().sum();
+                if sum == 0.0 {
+                    continue;
+                }
+                let w: Vec<f64> = draw.iter().map(|x| x / sum).collect();
+                let exact = (stream.next_u64() % 40) as f64 / 10.0;
+                let total = crate::pop::carried(exact + carry.iter().sum::<f64>(), u64::MAX);
+                carried_split(total, exact, &w, None, &mut carry, &mut c);
+                let big_r: f64 = carry.iter().sum();
+                assert!(big_r.abs() <= 0.5 + 1e-9);
+                for (r, w) in carry.iter().zip(&w) {
+                    let x = r - big_r * w;
+                    assert!(
+                        x > -2.0 - 1e-9 && x <= bound + 1e-9,
+                        "{n} month {month}: {x}"
+                    );
+                }
+            }
+        }
     }
 
     /// ADR 0929 under caps: no entry above its cap, the total exact, units only below a cap.

@@ -375,9 +375,18 @@ fn round_trip(w: &EconWorld) -> (Vec<u8>, EconWorld) {
     (bytes, back)
 }
 
+/// The toy population of `w`'s provinces, its carries started as a run starts them.
+fn spread_toy(w: &EconWorld) -> (crate::pop::Demography, crate::pop::Cohorts) {
+    let np = w.inputs().n_provinces();
+    let (d, mut c) = crate::pop::toy(np, w.inputs().n_countries());
+    let country: Vec<usize> = (0..np).map(|p| w.inputs().country_of(p)).collect();
+    c.spread_carries(&country);
+    (d, c)
+}
+
 fn population_sim() -> Sim<EconWorld> {
     let w = world();
-    let (d, c) = crate::pop::toy(w.inputs().n_provinces(), w.inputs().n_countries());
+    let (d, c) = spread_toy(&w);
     Sim::new(
         w.with_population(d, c),
         crate::systems::schedule(),
@@ -391,7 +400,7 @@ fn education_drivers(s: &Sim<EconWorld>) -> crate::pop::Drivers {
 }
 
 /// #1647: system 220 adds each month's household income to the education drivers and system
-/// 223 measures the year on the ageing tick. Tick 0's measure finds nothing; tick 12's, over
+/// 223 measures the year on the education tick. Tick 0's measure finds nothing; tick 12's, over
 /// ticks 0 to 11 (the run's first year), is each country's reference, so its ratio is 1, and
 /// tick 24's leaves the reference as it is. Without the fiscal system no education spending
 /// is added and the spending ratio stays 1. The drivers survive a snapshot.
@@ -470,8 +479,9 @@ fn a_restore_refuses_education_drivers_not_sized_to_the_countries() {
     assert!(err.to_string().contains("education drivers"), "{err}");
 }
 
-/// #1653, RFC 0547: a restore refuses mortality rows and standards or progression rows that are
-/// not one per country of the world, naming them; system 220 or 223 would index past their end or read another country's.
+/// #1653, RFC 0547, RFC 0556: a restore refuses mortality rows, standards and rate factors,
+/// exit rates or progression rows that are not one per country of the world, naming them;
+/// system 220 or 223 would index past their end or read another country's.
 #[test]
 fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
     let w = world();
@@ -485,9 +495,16 @@ fn a_restore_refuses_population_rows_not_sized_to_the_countries() {
     let b = d.mortality.as_mut().unwrap();
     b.country.pop();
     b.std_l.pop();
+    b.factor.pop();
     let bytes = canonical(12, &short);
     let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
     assert!(err.to_string().contains("mortality countries"), "{err}");
+    let mut short = w.clone();
+    let (d, _) = short.pop.as_mut().unwrap();
+    d.ageing.as_mut().unwrap().exit.pop();
+    let bytes = canonical(12, &short);
+    let err = decode_canonical_with(&bytes, |d| short.restore(d)).unwrap_err();
+    assert!(err.to_string().contains("ageing countries"), "{err}");
     let mut short = w;
     let (d, _) = short.pop.as_mut().unwrap();
     d.education.as_mut().unwrap().rate.pop();
@@ -608,12 +625,13 @@ fn disease_off_equals_status_quo_and_on_adds_deaths() {
 fn migration_sim(cap: u64) -> Sim<EconWorld> {
     let w = world();
     let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
-    let (d, c) = crate::pop::toy(np, nc);
+    let (d, c) = spread_toy(&w);
     let cost: Vec<f64> = (0..np * np)
         .map(|k| if k / np == k % np { 0.0 } else { 0.5 })
         .collect();
     let choice = crate::migration::ChoiceSet::dense(&cost, np);
     let mut m = Migration::new(choice, nc, 0.95, 0.7, 0.02);
+    m.spread_carries(&c);
     m.chi = 1.0;
     m.z = 0.3;
     m.accounts.iter_mut().for_each(|a| a.cap = cap);
@@ -736,8 +754,8 @@ fn settlement_sim() -> Sim<EconWorld> {
     sim
 }
 
-/// RFC 0562 (ADRs 0930, 0933): with migration and settlement on, a binding cap and irregular
-/// migration, the state hash and every snapshot hash are bit-identical across runs and at 1, 3
+/// RFCs 0562 and 0563 (ADRs 0930, 0933, 0938): with deaths, births, ageing, migration and
+/// settlement on, a binding cap and irregular migration, the state hash and every snapshot hash are bit-identical across runs and at 1, 3
 /// and all threads, and the carries are state: the run moved them.
 #[test]
 fn migration_hashes_agree_at_one_three_and_all_threads() {
@@ -749,6 +767,9 @@ fn migration_hashes_agree_at_one_three_and_all_threads() {
         pool.install(|| {
             let mut sim = settlement_sim();
             sim.run_until(26).unwrap_or_else(|v| panic!("{v}"));
+            let (_, cohorts) = sim.world().pop.as_ref().unwrap();
+            let moved = |v: &&[f64]| v.iter().any(|&k| k != 0.0);
+            assert!(cohorts.carries().iter().all(moved));
             let m = sim.world().migration.as_ref().unwrap();
             assert!(m.departure.iter().any(|&k| k != 0.0));
             assert!(m.irregular.iter().any(|&k| k != 0.0));

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use ceteris_econ::edit::EditError;
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
-use ceteris_econ::pop::{CELLS, FERT_BANDS, Fertility, N_EDU};
+use ceteris_econ::pop::{Cohorts, FERT_BANDS, Fertility, N_EDU, PACK_CELLS};
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
 use ceteris_econ_io::PackInputs;
@@ -37,7 +37,7 @@ fn the_ci_pack_has_population_tables_for_every_run_province() {
         .population
         .as_ref()
         .expect("the CI pack has econ_cohorts");
-    assert_eq!(t.cohorts.len(), np * CELLS);
+    assert_eq!(t.cohorts.len(), np * PACK_CELLS);
     let raw: u64 = u64s(&read_table(&dir().join(COHORTS)).unwrap(), "persons")
         .unwrap()
         .iter()
@@ -57,7 +57,9 @@ fn the_ci_pack_has_population_tables_for_every_run_province() {
     assert!(run > 1_000_000, "{run} persons");
     for p in 0..np {
         assert!(
-            t.cohorts[p * CELLS..(p + 1) * CELLS].iter().any(|&n| n > 0),
+            t.cohorts[p * PACK_CELLS..(p + 1) * PACK_CELLS]
+                .iter()
+                .any(|&n| n > 0),
             "run province {p} has no persons"
         );
     }
@@ -90,15 +92,23 @@ fn population_switches_on_from_the_ci_pack() {
     );
     switch(&mut w, "section.population", 1.0).unwrap();
     let (d, mut c) = w.pop.clone().expect("section.population is on");
-    assert_eq!(c.counts(), &t.cohorts[..]);
-    let b = d.mortality.as_ref().expect("mortality is on");
-    assert_eq!((&b.std_l, &b.country), (&t.std_l, &t.mortality));
-    let e = d.education.as_ref().expect("education progression is on");
-    assert_eq!(e.rate, t.progression);
-    let f = d.fertility.as_ref().unwrap();
+    let life = t
+        .life
+        .as_ref()
+        .expect("econ_mortality has its life-table columns");
     let country: Vec<usize> = (0..inputs.n_provinces())
         .map(|p| inputs.country_of(p))
         .collect();
+    assert_eq!(c, Cohorts::from_bands(&t.cohorts, &country, &life.start));
+    let b = d.mortality.as_ref().expect("mortality is on");
+    assert_eq!(
+        (&b.std_l, &b.country, &b.factor),
+        (&t.std_l, &t.mortality, &life.factor)
+    );
+    assert_eq!(d.ageing.as_ref().expect("ageing is on").exit, life.exit);
+    let e = d.education.as_ref().expect("education progression is on");
+    assert_eq!(e.rate, t.progression);
+    let f = d.fertility.as_ref().unwrap();
     let mut expected = 0.0;
     for (p, &k) in country.iter().enumerate() {
         assert_eq!((f.tfr[p], f.mu[p]), (t.tfr[k], t.mu[k]));

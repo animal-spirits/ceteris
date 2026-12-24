@@ -58,8 +58,8 @@ they need lives in `W`, so a snapshot of `W` is the complete state.
 | Annual { month } | `tick % 12 == month` |
 
 The econ schedule reaches both other cadences (ADRs 0790, 0791): the 7.4 order rule's refresh
-is system 243, quarterly, right after 234, and ageing with education progression is system 223,
-annual in month 0, right before 220; every other econ system is monthly. The toy runs its own
+is system 243, quarterly, right after 234, and education progression is system 223, annual
+in month 0, right before 220 (ageing is 220's, every month, RFC 0556); every other econ system is monthly. The toy runs its own
 quarterly and annual systems.
 
 Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(t)`

@@ -2,9 +2,9 @@ use super::{cap_cuts, loss_cap};
 
 /// RFC 0510 (#1485): the econ schedule reaches both cadences. System 243, the order rule's
 /// refresh, is quarterly right after 234 and fires at ticks 2, 5, 8, ...; system 223,
-/// ageing and education, is annual in month 0 right before 220 and fires at ticks 0, 12, 24.
-/// With the rule on, a run has refreshed once per quarter's end it has passed, and with
-/// population on, tick 0 ages the cohorts as `Demography::step` does.
+/// education, is annual in month 0 right before 220 and fires at ticks 0, 12, 24. With the
+/// rule on, a run has refreshed once per quarter's end it has passed, and with population on,
+/// tick 0 steps the cohorts as `Demography::step` does.
 #[test]
 fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     use ceteris_core::schedule::Cadence;
@@ -56,7 +56,10 @@ fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     let inputs = std::sync::Arc::new(crate::fixture::small_world());
     let (d, c) = crate::pop::toy(inputs.n_provinces(), inputs.n_countries());
     let mut kernel = c.clone();
-    d.step(&mut kernel, 0);
+    let country: Vec<usize> = (0..inputs.n_provinces())
+        .map(|p| inputs.country_of(p))
+        .collect();
+    d.step_in(&mut kernel, 0, &country, None);
     let w = crate::EconWorld::new(
         inputs.clone(),
         crate::EconParams::default(),

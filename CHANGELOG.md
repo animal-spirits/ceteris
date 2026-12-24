@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+### Changed: the carried split's residuals are bounded whatever the length of a run (RFC 0570, ADR 0964, #1729)
+
+- Documentation and a test; the rule is unchanged. With `n` entries and carries summing to zero an entry stays within `H_n - 1` persons of its share, a bound that is reached and that no rule blind to the coming weights beats.
+
+### Changed: new entrants to 15-19 carry their education split (RFC 0569, ADRs 0961 to 0963, #1723)
+
+- `Cohorts::die_and_age` splits each month's exits of group 10-14 over the education levels by carried totals over a country's provinces, those reaching level 1 or above, then 2, then 3, in place of a largest remainder per (province, sex) that forgot what it rounded away. The new entry carries, six a province, start spread and follow the birth carries in the snapshot.
+- On the CI pack over ten years (criteria fixed before the runs, one of them reset openly after the first): every country's entrants at each level within one person of expected, where Slovenia had 3,028 too few at level 1 and Italy a tenth of its 1,000 at level 3; the provinces' gaps sum to 3,231 persons against 88,026.
+- System 220's month on the CI pack is as before. Population is off in every golden run: no golden moves.
+
+### Changed: each econ table's lineage names the sources read for it, and FAOSTAT and the New York Fed are credited in their terms' forms (RFC 0568, ADRs 0959, 0960, #1737)
+
+- `Cache::only_for` marks the files a builder reads for named tables; the manifest's `lineage` and an export's `NOTICE.txt` follow it. The pack hash and format are unchanged.
+
+### Changed: the builder's rate gap compares the rates the kernel dies at (RFC 0567, ADR 0958, #1710)
+
+- `econ_mortality`'s `rate_gap` and the build's log line take each age group's 2000 death rate as the kernel does, the education levels' Brass hazards times the group's `m / h` averaged over the 2000 cohorts, against WPP's `m`, in place of twelve times the monthly risk. `mortality::rate_gap` takes the national tables and their rows of ages 0 and 1.
+- No run or criterion reads the figure. The column changes when a pack is next built.
+
+### Changed: a country's deaths are split over age and sex first, and death and departure carries start spread (RFC 0566, ADRs 0955 to 0957, #1756)
+
+- `Cohorts::die_and_age` shares each country's deaths of a month over its 44 (age group, sex) groups, then each group's over its cells by the new `rounding::carried_share`; the country total, the cell carries and the snapshot are as before.
+- `rounding::spread_start` starts a run's death carries (`Cohorts::spread_carries`, called by `Cohorts::from_bands`) and departure carries (`Migration::spread_carries`) at evenly spread values that sum to zero in each group, instead of at zero. Exits and births keep the zero start: spreading them gained nothing (RFC 0566 D2). A member of a carried total that expects nothing takes nothing, so a province without mothers bears nobody.
+- On the CI pack over five years (`deaths_fall_on_the_right_ages_and_provinces`, criteria fixed before the code): deaths at 0-14, 15-49, 50-69, 70-89 and 90+ within 2.2 persons of expected in six countries and ten small copies (limit 5; 266 in Slovenia before); the smaller half of the provinces 45 deaths short of 13,992 in Slovenia and 3 over 2,960 in Malta (limits 118 and 54; 205 and 118 short before); each year's CDR within 0.002 per 1000 of `f64` unscaled (0.108 in Malta before).
+- Departures (`departures_leave_from_the_right_ages`): the first year's age gaps in Slovenia sum to 126 persons against 791 from zero at a leaving share of 0.0002 a month, and to 151 against 410 at 0.002. RFC 0562's ten-year limits hold (worst country LUX -0.0002%, worst pair EST to FIN +0.041%).
+- System 220's month on the CI pack: 31 ms, as before (release without LTO, a shared 4-core host).
+- Population and migration are off in every golden run: no golden moves.
+
+### Changed: deaths, births and exits are carried totals one level above the cell (RFC 0563 D1 to D3, D5 to D7, ADRs 0934 to 0936, 0938 to 0940, #1743)
+
+- `Cohorts::die_and_age` takes each country's deaths of a month as one `rounding::carried_total` over its cells, each expecting `N min(m / 12 + extra, 1)` and capped at its count, then the exits of each (country, age group, sex) as one over its (province, education) cells, each capped at its count less its deaths. `Cohorts::bear` takes the provinces' countries and shares each (country, sex)'s births over the provinces, with no cap. The entry split of 10-14 is as before.
+- The age, death and birth carries are each member's exact cumulative flow less its integer one, no longer clamped; the layout of the snapshot is unchanged. A decode refuses a carry that is not finite, a column beyond `rounding::CARRY_LIMIT`, and birth carries beyond `2^53` persons in all.
+- Rates that set a carried flow are held to their domain at step and decode, as #1747 does for migration: exit rates in [0, 12] a year, births a woman a month in [0, 1], rate factors finite and non-negative, death rates and added risks not negative or NaN (`min` read a NaN risk as everyone dying). The pack reader holds `exit_{sex}_{a}` to [0, 12] and the TFR to [0, 60].
+- Against the same years in `f64` on the CI pack (`cdr_integer_against_float`, criteria 2 and 3 of ADR 0939, fixed before the code): Malta's 2000 CDR 7.977 per 1000 against 8.002 (6.801 before), Slovenia 9.607 against 9.617, Latvia 13.817 against 13.820, every other country within 0.001 (limit 0.05); the copies of five countries by 36 and by 100 within 0.141, Malta/36 the worst (limit 0.5). Reported, not held: years 2 and 3 are below `f64` in every small copy, Malta -0.108 and -0.074, Malta/36 -0.540 and -0.611, Latvia/100 -0.346 and -0.595.
+- `mortality_wpp` passes a country whose CDR band holds no whole number of deaths at the whole number nearest the band (ADR 0940).
+- System 220's month on the CI pack (1,340 provinces, release without LTO, one thread, a shared 4-core host): 30 ms against 17.6 ms before.
+- Population is off in every golden run: no golden moves.
+
 ### Fixed: tariff and barrier edits refuse values that are no rate or no factor (#1692, #1718)
 
 - A `tariff.*` edit at or below -1, not finite, or beyond the table's `f32` is refused with `EditError::OutOfRange` before anything changes, as `export_tax.*` is (ADR 0908); such a value made the duty factor `1 + t` zero, negative or not a number. An `ntb.*` edit is also refused when its factor overflows `f32`. Edits in range are unchanged, so no golden moves.
@@ -47,11 +85,20 @@
 - Toy tests (`zoo_statics.rs`, pass numbers SMALL 0.02 and LARGE 0.10 as RFC 0553 fixes them): Z10 passes (the tariff-against-export-tax gap is 2.6e-6 and 3.6e-7 of the largest move at 1% and 10%) and Z17 passes (prices and wages within 6.3e-8 of ln lambda, real outcomes within 2.0e-6 of it, at lambda 1.01, 1.1 and 2). Z19 fails as fixed and is ignored with its reason: the purchase is money-financed and pops spend their whole balance, so nominal demand grows every tick and the labour supply binds from tick 5 at the 1% shock; it waits on an RFC (#1691).
 - Every new table empty, no golden moves.
 
+### Changed: the population kernel dies at life-table rates, ages every month and holds infants apart (RFC 0556, #1695, #1671)
+
+- Age groups (ADR 0919): the kernel has 22, age 0, ages 1 to 4, the five-year bands 5-9 to 95-99 and 100 and over (`pop::N_AGE`, `OPEN`); the pack keeps its 21 bands (`N_BANDS`, `PACK_CELLS`, `band_of`, `age_of`). Every band constant keeps its ages: `CHILD_BANDS` 0..4, `FERT_BANDS` 4..11, `ENTRY_BAND` 3, `PROGRESS_BANDS` 4..8, `STUDENT_BANDS` 3..8, disease's working groups 4..14. `PackTables::cohorts` is by pack band; `Cohorts::from_bands` starts a run, each country's age-0 target by sex its 2000 births times `L_0` times the sex's share of 105 to 100, rounded and capped at its band-0 persons, apportioned over its provinces by their band-0 persons by largest remainder and held to each province's count.
+- Deaths (ADR 0917): a cell's annual rate is the hazard `-12 ln(1 - q)` of its Brass monthly risk times its group's rate factor `m / h` of the national 2000 table (`Brass::factor`, `Brass::annual_rate`), the open group at `1 / e100`; a month takes `N m / 12` with RFC 0555's carry.
+- Ageing (ADR 0918): every month, in system 220, each group below the open one moves `min(N - D, max(0, round(N x / 12 + g)))` to the next at its exit rate `l_{x+n} / L_x` (`pop::Ageing`), deaths and exits both on the month-start stock (`Cohorts::die_and_age`); 10-14's exits are split across levels on entry to 15-19 every month at the year's shares. The `u8` age residue is replaced by an `f64` age carry per cell, in equality by bit pattern and in the snapshot (a restore refuses a carry column of the wrong length or beyond one half, and exit rates not one per country). System 223 is now `education` (progression only, on the education tick). The snapshot format stays 3.
+- Pack: `section.population` reads `econ_mortality`'s life-table columns (the entry below), `ceteris_econ_io::population::read` into `PackTables::life` (`pop::LifeTables`: factors, exits, births and `L_0`), each range-checked; a table with some of the columns and not others is refused naming the first missing.
+- `section.population` is refused by name (`econ_mortality life-table columns (RFC 0556)`) on a pack without the columns; the committed CI pack has none until it is rebuilt owner-side, so `population_ci::population_switches_on_from_the_ci_pack` (and the `CETERIS_PACK` section-switch tests) wait for that rebuild. Population is off in every golden, so none moves.
+- Tests: the kernel's year on a stationary life table gives its CDR within 1e-9 (4.6e-3 off with exits at a fixed share); a newborn cohort reaches ages 1 to 4 at the monthly flows' share; the start split; ageing moves at most one group a month; the age carry's half-person bound; zero mortality.
+
 ### Added: `econ_mortality` carries the life table's rates, exits, infant rows and births (RFC 0556 pack side, #1695)
 
 - Reader: `read::wpp::read_infant_rows` reads WPP's rows of ages 0 and 1 by sex (`Infant`: `m_0`, `l_1`, `L_0`, `m_{1-4}`, `L_{1-4}`), the World's apart; `read::wpp::read_rates` reads an indicator column, `Births` in thousands.
 - Builder (ADRs 0917 to 0920): `mortality::life` gives each kernel age group (0, 1 to 4, 5-9 .. 95-99, 100 and over) its rate factor `m / h` of the national 2000 table (h the hazard of its Brass monthly risk, the open group 1) and its exit rate `l_{x+n} / L_x`; where m is zero the factor is 1 and the exit `1 / n`. `econ_mortality` gains by sex `m_over_h_{sex}_{0..21}`, `exit_{sex}_{0..20}`, `m0`, `l1`, `big_l0`, `m1`, `big_l1`, and `births`. A `PARTS` country's rows of ages 0 and 1 are its parts' weighted by their persons of each sex (`country_infant`, ADR 0920); each country's births are those of the WPP rows its cohorts use times its share of their persons aged 0 to 4 (`births_share`). ADR 0898's identity check is unchanged. The World line takes the World's rows.
-- CI subset: the rest of world's flows keep its members' deaths and exits by group (their rates weighted by persons in the group), its infant rows weighted by their births and its births summed; a pack without the columns is refused by name. Nothing reads the columns yet: the kernel change (22 age groups, monthly ageing) waits for the CI pack to be rebuilt with them.
+- CI subset: the rest of world's flows keep its members' deaths and exits by group (their rates weighted by persons in the group), its infant rows weighted by their births and its births summed; a pack without the columns is refused by name.
 
 ### Fixed: the reference follows a country whose output dies out (RFC 0559, #1702)
 

@@ -619,6 +619,9 @@ impl State for EconWorld {
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
         if let Some((d, c)) = &pop {
             expect_len("cohort provinces", c.n_provinces(), np)?;
+            if let Some(g) = &d.ageing {
+                expect_len("ageing countries", g.exit.len(), nc)?;
+            }
             if let Some(b) = &d.mortality {
                 expect_len("mortality countries", b.n_countries(), nc)?;
                 expect_len("mortality standards", b.std_l.len(), nc)?;

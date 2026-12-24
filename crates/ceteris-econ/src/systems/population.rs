@@ -1,13 +1,13 @@
-//! Population systems: ageing, demography, migration, the wage grid and settlement.
+//! Population systems: education, demography, migration, the wage grid and settlement.
 
 use super::*;
 
-/// System 223 (`specs/pop/SPEC.md`, RFC 0510): on the ageing tick (`Cadence::Annual { month:
+/// System 223 (`specs/pop/SPEC.md`, RFC 0510): on the education tick (`Cadence::Annual { month:
 /// 0 }`), right before system 220, the year's measure of the education drivers
 /// ([`crate::pop::Drivers::measure`], #1647), then education progression at each province's
-/// country's response, then ageing. Persons only change cells within their province. A no-op
-/// when population is off.
-pub fn ageing(w: &mut EconWorld) {
+/// country's response. Persons only change levels within their cell's group and province;
+/// ageing is system 220's, every month (ADR 0918). A no-op when population is off.
+pub fn education(w: &mut EconWorld) {
     let inp = &*w.inputs;
     if let Some((d, cohorts)) = &mut w.pop {
         if let Some(p) = &mut d.education {
@@ -85,10 +85,11 @@ pub(super) fn education_spending(w: &mut EconWorld, education: &[i128]) {
 }
 
 /// System 220 (`specs/pop/SPEC.md`): the education drivers' month of household income
-/// (#1647), then mortality, each province at its country's Brass table, with disease's excess
-/// hazard, fertility and the disease step, every tick; system 223 ages the cohorts before it on
-/// the ageing tick. Checks each province's change against its births less deaths. A no-op
-/// when population is off.
+/// (#1647), then on the month-start stock each cell's deaths, at its country's Brass table and
+/// rate factors with disease's excess hazard, and its exits to the next age group, 10-14's
+/// split on entry to 15-19 (ADRs 0917, 0918, 0731); then fertility and the disease step, every
+/// tick; system 223 progresses education before it on the education tick. Checks each
+/// province's change against its births less deaths. A no-op when population is off.
 pub fn demography(w: &mut EconWorld) {
     education_income(w);
     let inp = &*w.inputs;

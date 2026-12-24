@@ -1,56 +1,803 @@
 {
   "excluded_sources": [],
+  "imputation": {
+    "econ_countries.arrow": {
+      "flags": {
+        "edu_imputed": 1,
+        "gdp_imputed": 1,
+        "gini_imputed": 2,
+        "labour_share_imputed": 1,
+        "participation_imputed": 1,
+        "price_level_imputed": 1,
+        "u_star_imputed": 1,
+        "unemployment_imputed": 1,
+        "va_imputed": 1,
+        "working_age_imputed": 1
+      },
+      "rows": 32
+    },
+    "econ_fertility.arrow": {
+      "flags": {
+        "mu_estimated": 128,
+        "tfr_estimated": 32
+      },
+      "rows": 128
+    },
+    "econ_pops.arrow": {
+      "flags": {
+        "imputed": 3
+      },
+      "rows": 4119
+    },
+    "econ_provinces.arrow": {
+      "flags": {
+        "working_age_imputed": 1
+      },
+      "rows": 1373
+    },
+    "econ_tariffs.arrow": {
+      "flags": {
+        "imputed": 128
+      },
+      "rows": 2048
+    }
+  },
+  "lineage": {
+    "cells.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "chokepoints.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "counties.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "countries.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "econ_cohorts.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_countries.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_currencies.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_fertility.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_goods.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_headship.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_home_shares.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_io.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_monetary.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_mortality.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_mortality_standard.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_pops.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_progression.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_provinces.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_supply_shocks.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_tariffs.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "econ_use_by_origin.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "edges.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "gateways.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "nodes.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "provinces.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ],
+    "row_members.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "cepii-gravity",
+      "dose",
+      "eia",
+      "etopo-2022",
+      "faostat",
+      "gem-trackers",
+      "geoboundaries",
+      "ilostat",
+      "iso-4217",
+      "kummu-gdp",
+      "maddison-2023",
+      "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ny-fed-hlw",
+      "oecd-aamne",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-dyb",
+      "un-wpp",
+      "usgs-ds140",
+      "usgs-mrds",
+      "wb-dta",
+      "wb-gem",
+      "wdi",
+      "wic-reconstruction",
+      "wiod-sea",
+      "worldpop"
+    ],
+    "sea_zones.arrow": [
+      "etopo-2022",
+      "geoboundaries",
+      "natural-earth",
+      "natural-earth-admin1",
+      "ourairports",
+      "usgs-mrds"
+    ]
+  },
   "pack_format": 3,
   "sources": [
     {
-      "name": "ne_10m_admin_1_states_provinces.zip",
-      "sha256": "efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05",
-      "source": "natural-earth-admin1"
-    },
-    {
-      "name": "ne_10m_admin_0_countries.zip",
-      "sha256": "ce1ac7036499a0edd641fbc093cd209a98f96a49d2eca8480aaacad35138a7f6",
-      "source": "natural-earth"
-    },
-    {
-      "name": "ne_10m_railroads.zip",
-      "sha256": "0bce64d1bb7ce1178810f0a341322b0459acb0689a61016259ef38f75abed0a4",
-      "source": "natural-earth"
-    },
-    {
-      "name": "ne_10m_ports.zip",
-      "sha256": "1824cccd897a6c2ad546abbaf1f3545d51cff4bddfbda40244a1ad1ab1e4371d",
-      "source": "natural-earth"
-    },
-    {
-      "name": "ne_10m_land.zip",
-      "sha256": "e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc",
-      "source": "natural-earth"
-    },
-    {
-      "name": "ne_10m_geography_marine_polys.zip",
-      "sha256": "a2d3395904c41e718e02c3ec5bc988712164c524c236fad32d95d282ca303b2a",
-      "source": "natural-earth"
-    },
-    {
-      "name": "ne_10m_rivers_lake_centerlines.zip",
-      "sha256": "ded71b01870855ccfe19b51f2ec14c9bb48fae23c0e9f3c11974d426433b5c38",
-      "source": "natural-earth"
-    },
-    {
-      "name": "ETOPO_2022_v1_60s_N90W180_surface.tif",
-      "sha256": "9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e",
-      "source": "etopo-2022"
-    },
-    {
-      "name": "airports.csv",
-      "sha256": "13f1f1a6298635c816b5bedfd47f8290339cc54730b38274b475fcb261daae4c",
-      "source": "ourairports"
-    },
-    {
-      "name": "mrds-csv.zip",
-      "sha256": "31be4baaa86b082787bc74989146183db21badf7157db39b3f0a6fe0b38a5477",
-      "source": "usgs-mrds"
+      "name": "1995-2000_SML.zip",
+      "sha256": "3bfd5cb014bf3436e3435ad50c0e6b66039ad2f6c484e6e26fad0bc92ef4725b",
+      "source": "oecd-icio"
     },
     {
       "name": "BACI_HS92_V202601.zip",
@@ -58,9 +805,9 @@
       "source": "baci"
     },
     {
-      "name": "OECD-Bilateral-Trade-in-Goods-End-use-Conversion-Key.xlsx",
-      "sha256": "16b1e00e98d44948ea6e807db5787149e6c84c1e3f5cf5db11ff33e2092cee4f",
-      "source": "oecd-btige-key"
+      "name": "BL_v3_MF1564.csv",
+      "sha256": "349374c63cb869455dd208a2dd6bc4f7119003a9fc19b06188f4c443abd80861",
+      "source": "barro-lee"
     },
     {
       "name": "BPJresult_AGE_V01.csv",
@@ -68,154 +815,9 @@
       "source": "wic-reconstruction"
     },
     {
-      "name": "BL_v3_MF1564.csv",
-      "sha256": "349374c63cb869455dd208a2dd6bc4f7119003a9fc19b06188f4c443abd80861",
-      "source": "barro-lee"
-    },
-    {
-      "name": "ilostat_EAP_2WAP_SEX_AGE_RT_A_2000.csv",
-      "sha256": "350493edbacc7dcab02bada7ec1ec51801ee6d8740844cc9c35389555c815a9a",
-      "source": "ilostat"
-    },
-    {
-      "name": "ilostat_UNE_2EAP_SEX_AGE_RT_A_2000.csv",
-      "sha256": "614ec8ec463b07354e41d38bee2606aca6553b39b5a1f85a97ab7a7bf084ae90",
-      "source": "ilostat"
-    },
-    {
-      "name": "ilostat_UNE_2EAP_SEX_AGE_RT_A_1995-2005.csv",
-      "sha256": "8731614cc0c0ab6b6e39fcb77077facf052abdd9c27530591a45a108da7777cc",
-      "source": "ilostat"
-    },
-    {
-      "name": "pwt110.xlsx",
-      "sha256": "7b337e94f39dfe304bc459e433f8ce0624496c812707ae0c924888f5142b3ab3",
-      "source": "pwt"
-    },
-    {
-      "name": "wdi_SI.POV.GINI.zip",
-      "sha256": "ee7af858347bc313934732f51830864df83bcd77def0be4a2556cff5447639de",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_SP.POP.TOTL.zip",
-      "sha256": "9c8a27460bb951b2b6e18fe9c01fac3938c78fd6b8862a84240d01f218b649b0",
-      "source": "wdi"
-    },
-    {
-      "name": "swiid9_92.zip",
-      "sha256": "d36c541307a4e3d16f79f878ae9c23f88effb6650ebc634be829870f383dbbf0",
-      "source": "swiid"
-    },
-    {
-      "name": "wdi_SP.POP.1564.TO.ZS.zip",
-      "sha256": "0488393fecd4589401b8017b8d34efa8e42fbaf4f9a24f1c41756d6cee1d1a39",
-      "source": "wdi"
-    },
-    {
-      "name": "ppp_2000_1km_Aggregated.tif",
-      "sha256": "3404d3fff958acf6bba98f88edbfdc0e9ff8062d85a5bc609da0e9c3b2bef148",
-      "source": "worldpop"
-    },
-    {
-      "name": "1995-2000_SML.zip",
-      "sha256": "3bfd5cb014bf3436e3435ad50c0e6b66039ad2f6c484e6e26fad0bc92ef4725b",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "1995-2000_EXT.zip",
-      "sha256": "318875a509d208852e6adcc902bcfb8e6266cd318ea8201878a4766ce4eb0de7",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2001-2005_SML.zip",
-      "sha256": "75015a66e7944e7377a5a08a02155a472517efe4e4a36b1116c7542f759f78f6",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2001-2005_EXT.zip",
-      "sha256": "182d6d6dc723a73585b57beebe3b6565b061cd109e50b2df128a37a3817d4312",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2006-2010_SML.zip",
-      "sha256": "e57685c00ad30b4353e1e7de24910ba70b181c5198c9dbb6d46eb349de76f35a",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2006-2010_EXT.zip",
-      "sha256": "343eb3638a7d1eeb2c88d171bd7a33408b31a213ba5eb4c72987b05deaa59533",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2011-2015_SML.zip",
-      "sha256": "d9025195bdb9a03278ba6403066cef2969cc30185a1b28117c9452994a203619",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2011-2015_EXT.zip",
-      "sha256": "171c74914cdb1d6952492441f2a771a1a1a65cd3eba015dbf8522754b1e11b0a",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2016-2022_SML.zip",
-      "sha256": "46db55c45747e26dde5c1716d072b2aa74ace362a4424491ac646d2ab175befb",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "2016-2022_EXT.zip",
-      "sha256": "80ea6fb868ccaafbdd0f430532e638f0971b3b6712a2fc7eb08d88fff6405c4e",
-      "source": "oecd-icio"
-    },
-    {
-      "name": "wdi_NV.AGR.TOTL.ZS.zip",
-      "sha256": "b74440759337932e724a3e623a94914c384c2a7c2408f41491e0b710f5185895",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_NV.IND.TOTL.ZS.zip",
-      "sha256": "dc9ee04da6fcdc3d22b125de391204e30ad369143eedf795b42a82966373d265",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_NV.IND.MANF.ZS.zip",
-      "sha256": "8cf1fcc0f5b7a0f5ebeaccc86ffbca6cc051197c4f4da3a3cdd574377354f3e2",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_NV.SRV.TOTL.ZS.zip",
-      "sha256": "796663c59cdd989af2772da9c81669885e6683400af2ab45b599f5dacef52234",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_NY.GDP.MKTP.CD.zip",
-      "sha256": "ec349303c263d3b36924e83a9780e5002ce7a1809ecaf29e7829db946ec01d81",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_NY.GDP.PETR.RT.ZS.zip",
-      "sha256": "f28ef1dac1fb4651a8df845097cb527dab18433c79eba6571abada54d36a1f63",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_NY.GDP.NGAS.RT.ZS.zip",
-      "sha256": "e77b29f91026cee0df109141c15be90a6e268915f64255f5551293772cea1f60",
-      "source": "wdi"
-    },
-    {
-      "name": "adb_kidb_NY_GDP_PCAP_CD_COO.csv",
-      "sha256": "fff1e442fba05e11ffb46dcfc75a9ee4a4d678623cf61ea81cd18cefdf9b9325",
-      "source": "adb-kidb"
-    },
-    {
-      "name": "mpd2023_web.xlsx",
-      "sha256": "ecc5916ca12789b983fc4be437f8a354bbf4291323605324ac3e0aea4c57cbb6",
-      "source": "maddison-2023"
-    },
-    {
-      "name": "spam2000v3.0.7_global_physical-area.geotiff.zip",
-      "sha256": "4ddfc353bc4c87ac7e7cb2eb35101c48d4d5da2efbc3d6942e543e910986fb86",
-      "source": "mapspam-2000"
+      "name": "Complete_SEDS.csv",
+      "sha256": "f541facb1d1ab1cdb1ca564700c1a27fa09e0a153f5be16341582198d143e654",
+      "source": "eia"
     },
     {
       "name": "DOSE_V2.14.csv",
@@ -223,19 +825,19 @@
       "source": "dose"
     },
     {
-      "name": "Complete_SEDS.csv",
-      "sha256": "f541facb1d1ab1cdb1ca564700c1a27fa09e0a153f5be16341582198d143e654",
-      "source": "eia"
+      "name": "DTA 1.0 - Horizontal Content (v2).xlsx",
+      "sha256": "7c7a5b1e47233749290ffb54ce8546ef7d23094cf05b2f59291566b8bd4b7ede",
+      "source": "wb-dta"
     },
     {
-      "name": "GDP_PPP_1990_2015_5arcmin_v2.nc",
-      "sha256": "975ddfad5d2ee71aa227c269b530a4917f8305299b77d09ee0f9cfabc83e5e5b",
-      "source": "kummu-gdp"
+      "name": "ETOPO_2022_v1_60s_N90W180_surface.tif",
+      "sha256": "9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e",
+      "source": "etopo-2022"
     },
     {
-      "name": "kummu_gdp_ppp_2000_5arcmin.tif",
-      "sha256": "7fa7b4be4fe7d12ecfb5000bc52728712f560f7ccc8f8d1173471294f4ad0210",
-      "source": "kummu-gdp"
+      "name": "GemDataEXTR.zip",
+      "sha256": "37f8789808531a51c6d21688fff0b47a7e51407fd0d6d6109d82c919451ed882",
+      "source": "wb-gem"
     },
     {
       "name": "Global Coal Mine Tracker, August 2026.xlsx",
@@ -248,24 +850,109 @@
       "source": "gem-trackers"
     },
     {
-      "name": "wdi_TM.TAX.TCOM.WM.AR.ZS.zip",
-      "sha256": "a79f2589136cec8136f9b2e9af57d875264d551a04285ddaa46aa07448c2ef73",
-      "source": "wdi"
-    },
-    {
-      "name": "wdi_TM.TAX.MANF.WM.AR.ZS.zip",
-      "sha256": "0e1cdd868fd2cd152bee4aa941118b42d2bcf9c3a1613ff5185fab959744a8ca",
-      "source": "wdi"
-    },
-    {
       "name": "Gravity_csv_V202211.zip",
       "sha256": "7ffea0510a536587f2f9295bbafef4a312a36b366acc256eb6d9770fe35e44b1",
       "source": "cepii-gravity"
     },
     {
-      "name": "DTA 1.0 - Horizontal Content (v2).xlsx",
-      "sha256": "7c7a5b1e47233749290ffb54ce8546ef7d23094cf05b2f59291566b8bd4b7ede",
-      "source": "wb-dta"
+      "name": "Holston_Laubach_Williams_current_estimates.xlsx",
+      "sha256": "10bbbcfd2d2462e65bb9c221aa6212ac15a68fddba3b89d8857938d808f95ace",
+      "source": "ny-fed-hlw"
+    },
+    {
+      "name": "INTL.zip",
+      "sha256": "fcc89cff31122a166a02c6e62e8b33932cc3a5f099426c20ad88f426fa33b957",
+      "source": "eia"
+    },
+    {
+      "name": "OECD-Bilateral-Trade-in-Goods-End-use-Conversion-Key.xlsx",
+      "sha256": "16b1e00e98d44948ea6e807db5787149e6c84c1e3f5cf5db11ff33e2092cee4f",
+      "source": "oecd-btige-key"
+    },
+    {
+      "name": "Production_Crops_Livestock_E_All_Data_(Normalized).zip",
+      "sha256": "c5835418c18f9322e7decbd6800f93a216eaae3cdfa31acb08f0518c0c6d6853",
+      "source": "faostat"
+    },
+    {
+      "name": "UNdata_DYB_table50_households.csv",
+      "sha256": "53310e68da4a3057cb0b07b19e74120ae7c2cf266adeae894151edec0ab823e8",
+      "source": "un-dyb"
+    },
+    {
+      "name": "WIOD_SEA_Nov16.xlsx",
+      "sha256": "8cf5ed3d1b7d7ddae93037cc5e1c1d0a2721b9a7679dcc076b85ac5220c576ce",
+      "source": "wiod-sea"
+    },
+    {
+      "name": "WPP2024_Demographic_Indicators_Medium.csv.gz",
+      "sha256": "286ac36bb1415e2e1ade03acfef0a29f0e4c087e2f78e38c48f50c5df89082bc",
+      "source": "un-wpp"
+    },
+    {
+      "name": "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz",
+      "sha256": "3d6e82f23023b5f20e1c190752758f637599974fdcac02d38b94c80c4081f982",
+      "source": "un-wpp"
+    },
+    {
+      "name": "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz",
+      "sha256": "a04d7d1486a5eb2832cc812d599448f0a71e8ac9e1e7e6fa4066673d6a2487cd",
+      "source": "un-wpp"
+    },
+    {
+      "name": "WPP2024_TotalPopulationBySex.csv.gz",
+      "sha256": "66b84489fd7875b62de9b40d960b803b8c8439367c98deab89c2f770970925b9",
+      "source": "un-wpp"
+    },
+    {
+      "name": "aamne2026-bilateral-output.csv",
+      "sha256": "4aea799162e631d568b7c5fbb73d16592e5b375645c0384daba85f4f6e125f3c",
+      "source": "oecd-aamne"
+    },
+    {
+      "name": "aamne2026-xvem.csv",
+      "sha256": "4e80473b9f6918bfc45b2326f5a4a178399610fedd15f073ffb65d2c283d8dc0",
+      "source": "oecd-aamne"
+    },
+    {
+      "name": "adb_kidb_NY_GDP_PCAP_CD_COO.csv",
+      "sha256": "fff1e442fba05e11ffb46dcfc75a9ee4a4d678623cf61ea81cd18cefdf9b9325",
+      "source": "adb-kidb"
+    },
+    {
+      "name": "airports.csv",
+      "sha256": "13f1f1a6298635c816b5bedfd47f8290339cc54730b38274b475fcb261daae4c",
+      "source": "ourairports"
+    },
+    {
+      "name": "ds140-aluminum.xlsx",
+      "sha256": "7646adb3647b78a38adcf6d569913db892263903042192fd5f3d4a659ebdd4e9",
+      "source": "usgs-ds140"
+    },
+    {
+      "name": "ds140-copper.xlsx",
+      "sha256": "8c5e3682ceae94a06146c4b5000c4499521b02fcbd7dda5954e9ac4eb17ffc3f",
+      "source": "usgs-ds140"
+    },
+    {
+      "name": "ds140-iron-and-steel.xlsx",
+      "sha256": "b666e19fcd643188dc2626736bb3d203877153634e2aff16645a1d8e08c4fa8e",
+      "source": "usgs-ds140"
+    },
+    {
+      "name": "ds140-lead.xlsx",
+      "sha256": "4e896ac3d43d77c1cd0700afbbbd16575a0ab81ee22edce0f833fd46a0b63332",
+      "source": "usgs-ds140"
+    },
+    {
+      "name": "ds140-nickel.xlsx",
+      "sha256": "4afdbb4f9db50e8c6b036ab9e50500e9e444ef7e239139c5fe6733b302e496c0",
+      "source": "usgs-ds140"
+    },
+    {
+      "name": "ds140-zinc.xlsx",
+      "sha256": "7df0bb6867259143d12b5820ac3156847e7a0841b24ca2d67eedc86a98409941",
+      "source": "usgs-ds140"
     },
     {
       "name": "geoboundaries/AFG-ADM2.geojson",
@@ -1096,10 +1783,165 @@
       "name": "geoboundaries/ZWE-ADM2.geojson",
       "sha256": "3486ef2803574e63db97e2a35b6688bb327cb8d6ff5e439691c1cc3068ddb424",
       "source": "geoboundaries"
+    },
+    {
+      "name": "ilostat_EAP_2WAP_SEX_AGE_RT_A_2000.csv",
+      "sha256": "350493edbacc7dcab02bada7ec1ec51801ee6d8740844cc9c35389555c815a9a",
+      "source": "ilostat"
+    },
+    {
+      "name": "ilostat_UNE_2EAP_SEX_AGE_RT_A_1995-2005.csv",
+      "sha256": "8731614cc0c0ab6b6e39fcb77077facf052abdd9c27530591a45a108da7777cc",
+      "source": "ilostat"
+    },
+    {
+      "name": "ilostat_UNE_2EAP_SEX_AGE_RT_A_2000.csv",
+      "sha256": "614ec8ec463b07354e41d38bee2606aca6553b39b5a1f85a97ab7a7bf084ae90",
+      "source": "ilostat"
+    },
+    {
+      "name": "kummu_gdp_ppp_2000_5arcmin.tif",
+      "sha256": "7fa7b4be4fe7d12ecfb5000bc52728712f560f7ccc8f8d1173471294f4ad0210",
+      "source": "kummu-gdp"
+    },
+    {
+      "name": "mpd2023_web.xlsx",
+      "sha256": "ecc5916ca12789b983fc4be437f8a354bbf4291323605324ac3e0aea4c57cbb6",
+      "source": "maddison-2023"
+    },
+    {
+      "name": "mrds-csv.zip",
+      "sha256": "31be4baaa86b082787bc74989146183db21badf7157db39b3f0a6fe0b38a5477",
+      "source": "usgs-mrds"
+    },
+    {
+      "name": "ne_10m_admin_0_countries.zip",
+      "sha256": "ce1ac7036499a0edd641fbc093cd209a98f96a49d2eca8480aaacad35138a7f6",
+      "source": "natural-earth"
+    },
+    {
+      "name": "ne_10m_admin_0_disputed_areas.dbf",
+      "sha256": "93064dad28997bffb3822fb320049ebd34e5d9375ab33f3b0c64a065b7df0745",
+      "source": "natural-earth"
+    },
+    {
+      "name": "ne_10m_admin_0_disputed_areas.shp",
+      "sha256": "5c44088c26c93e5317a7ca3be83c6cffc4d53370a7199f070df3c42cf6f7add5",
+      "source": "natural-earth"
+    },
+    {
+      "name": "ne_10m_admin_1_states_provinces.zip",
+      "sha256": "efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05",
+      "source": "natural-earth-admin1"
+    },
+    {
+      "name": "ne_10m_land.zip",
+      "sha256": "e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc",
+      "source": "natural-earth"
+    },
+    {
+      "name": "ne_10m_ports.zip",
+      "sha256": "1824cccd897a6c2ad546abbaf1f3545d51cff4bddfbda40244a1ad1ab1e4371d",
+      "source": "natural-earth"
+    },
+    {
+      "name": "ne_10m_railroads.zip",
+      "sha256": "0bce64d1bb7ce1178810f0a341322b0459acb0689a61016259ef38f75abed0a4",
+      "source": "natural-earth"
+    },
+    {
+      "name": "ppp_2000_1km_Aggregated.tif",
+      "sha256": "3404d3fff958acf6bba98f88edbfdc0e9ff8062d85a5bc609da0e9c3b2bef148",
+      "source": "worldpop"
+    },
+    {
+      "name": "pwt110.xlsx",
+      "sha256": "7b337e94f39dfe304bc459e433f8ce0624496c812707ae0c924888f5142b3ab3",
+      "source": "pwt"
+    },
+    {
+      "name": "spam2000v3.0.7_global_physical-area.geotiff.zip",
+      "sha256": "4ddfc353bc4c87ac7e7cb2eb35101c48d4d5da2efbc3d6942e543e910986fb86",
+      "source": "mapspam-2000"
+    },
+    {
+      "name": "swiid9_92.zip",
+      "sha256": "d36c541307a4e3d16f79f878ae9c23f88effb6650ebc634be829870f383dbbf0",
+      "source": "swiid"
+    },
+    {
+      "name": "wdi_BN.CAB.XOKA.CD.zip",
+      "sha256": "6cb07dcb530404f2aedbafa66b20214b785588759b21defe1f41afe4396f114a",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NV.AGR.TOTL.ZS.zip",
+      "sha256": "adb17a1cd49f70015f966cbf2a449305c7b511084c3a46872963c3a4458fbe32",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NV.IND.MANF.ZS.zip",
+      "sha256": "c82c59072c1c53cc744c2366f0727141c5310115984788fe9a0c4325d4d1f342",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NV.IND.TOTL.ZS.zip",
+      "sha256": "5c987a4319aaff7f7f077a534c15b826fe7f09ced15e7349edf7dde8387579d9",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NV.SRV.TOTL.ZS.zip",
+      "sha256": "fc8835a35b241e05a5a836ea95cff04e08abf4ca70964d00932b24849dfb3fe0",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NY.GDP.MKTP.CD.zip",
+      "sha256": "c39eef23a84975b93bbb922e323c31812064407a005ea3d5465445187df52547",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NY.GDP.NGAS.RT.ZS.zip",
+      "sha256": "57afe47d3eddbcbb42f3fc2c73284cce97b6dc85ce14a1e20bce4e7c667d72b5",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NY.GDP.PCAP.PP.CD.zip",
+      "sha256": "cacc2ddaba03aa0cf496bd052a488e68e532f6a34b50fb697c21bc14c7a327bd",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NY.GDP.PETR.RT.ZS.zip",
+      "sha256": "58b2bcca8df96e314fce18f824685dcd9cb98ff8dbac16ba5dde500cfed9fdf1",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_SI.POV.GINI.zip",
+      "sha256": "3af553ed7d6a4f73d69ed070e53a5a00b81e5e294355b638daf898bed6e90c83",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_SP.POP.1564.TO.ZS.zip",
+      "sha256": "1cd456a8969f5ebfa858601b048e172635985121b1d07da85bd6d0043596d524",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_SP.POP.TOTL.zip",
+      "sha256": "f9340a4c8ffad67dfd6b50b6753e234c15f4024611687f3ff22a55cd6d275fde",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_TM.TAX.MANF.WM.AR.ZS.zip",
+      "sha256": "89ca9be23e1fb24f041e71af80aecd91095c08c533d502cc4f417476f1ee6f6a",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_TM.TAX.TCOM.WM.AR.ZS.zip",
+      "sha256": "021fffe3d87c1540b5558541cd5e93ab35e97e96ab7fa2512edfe1d12dfdf42b",
+      "source": "wdi"
     }
   ],
   "subset": {
-    "config_sha256": "91adf54a30b221a979d52bbc040a384c50be0d8111483c1d2dd98a3a953d59f4",
+    "config_sha256": "9955f6ee3151d7c642c285e1a07e699e3f51f44aa52cc4fe37bfe8d2304d052a",
     "countries": [
       "AUT",
       "BEL",
@@ -1134,34 +1976,42 @@
       "USA"
     ],
     "row": "ROW",
-    "source_manifest_sha256": "a84f502aec433d8180dc5b4a217e1a1410f2a4683455b717ee28aa5dfbbd8cd7"
+    "source_manifest_sha256": "b2d151318235da63134c39f0a9817331f610db6a59b42726dbfffe57a86eddeb"
   },
   "tables": {
     "cells.arrow": "26758182f2c6eacd2caa25b7fdef6263aa9f53ea5ad1417b2094e79e947b2d12",
     "chokepoints.arrow": "f3cd48c9e5cd82e086007d5e5ba4cb9878d4690a13762a060a1023661c617a78",
-    "counties.arrow": "2ab3df16aa8abda17b1736ece1973d1964a883597b62da8a709c4c2608425ece",
-    "countries.arrow": "1b54f172eb311d72dff95c41fa28a08cc458a6c7ed53b17ed5e78fbd1c2baa4f",
+    "counties.arrow": "f6f60f8b30ae6c69958eb113eb08e1082836b082eac63c31ce5fba26ff626374",
+    "countries.arrow": "b4dd84b5b2f03e5e44d51fff060c2ec36092aa992fde13906f772237158baf4d",
     "econ_cohorts.arrow": "b6fbe2829d5aaef4490ec9bd3d74b70b9af60ce754ebda3f702299c0ead7fabd",
     "econ_countries.arrow": "70996b98022b4aa70fc2dd043b28834cf8bccb014a942439c32887e8bc721c0b",
     "econ_currencies.arrow": "3641ea4538d0ea64a12161e2387d22a28ff0053b3119b0056b0d27d66d1f8a28",
     "econ_fertility.arrow": "1c2253117dd6d825de50d4bce6f1626c1864f7ddca7c12e9caaecaa8e54c8aa6",
     "econ_goods.arrow": "7ad7860a9732cb246ebcb2e8aad03973ec91f0ed16d3f38f6d8ca387a8f72cf2",
+    "econ_headship.arrow": "f726df0219806d775080a36dbb464ffbab24c5d1b7ca319dcc1a73fd08d545e1",
     "econ_home_shares.arrow": "ecabd9f896a2fde5b7106f6bff7ee2d1c62171f202f53ec2a842df9f3fcfbd4d",
     "econ_io.arrow": "d2371424f69a035fc9aa6345f92bf807388e9c94667ae925a52a7df88485573f",
-    "econ_mortality.arrow": "3b6a628420d2e5bd86d5d8b49f9dbf24dd0a518bb5027bf118fb7dea9d8d5e0e",
-    "econ_mortality_standard.arrow": "f298dfd8eee6bf993f81d9241a4c9871872f2506ad560bd3b8980aca68a693f9",
+    "econ_monetary.arrow": "3420e3e4c3bfbc10432da8da30e85fd597da7e9d9100ba08828ede74a837a8e1",
+    "econ_mortality.arrow": "92becb645765139b45f4d7509491f0f1a6e20949f8b6e347ae7c8a83215ed5cf",
+    "econ_mortality_standard.arrow": "92305e88d51b5b758bc21d5189d93b998b3b7358a6b7faf99dfe538ea1ef34e5",
     "econ_pops.arrow": "0cc8b02ec74d0b56d7e337303b2c71540cdaf50f0afb9cc887eb3cd8cac2c72b",
-    "econ_progression.arrow": "65fd63b394f317ab26482e08908bf4d2f605f0ddfa70c97f612bd3615fd32d04",
+    "econ_progression.arrow": "58040236dcdf39be6152a8467cacdac36a9509ab29fa8039458a210187253dcd",
     "econ_provinces.arrow": "7e58f4cb43058ad2128982290909c1d0b6f558adcf705ac33b88743e5495e385",
     "econ_supply_shocks.arrow": "e2ad5c22f25900688546a2dac3cb200b38930eb390082f7d1f361bb0d1609e48",
     "econ_tariffs.arrow": "3998a6122bce58c5a83d5f9a2da3708939f4b31524000c0257003f24d2ab8bb0",
     "econ_use_by_origin.arrow": "11cae1528cc6c0d1845062f890c91ce018fe8b61270a4fd10e1328c4338eb9b8",
-    "edges.arrow": "3ce8ca3ec8b827b3136de7547e5d222e47d89b0940b3852abff2151ae958243f",
+    "edges.arrow": "2a284fc2d1b5ec03df31ff2a22a3b80dda88199e039ca81ecc3a9cff44ee8812",
     "gateways.arrow": "45e66e998d45d0a5f515154265fea251ae20de5b4fb848e428b753474bfe8da6",
     "nodes.arrow": "672cf80af587c55e7a4768ca197ecb966eff815629b8960e24a77bcf90ccdb1d",
-    "provinces.arrow": "6b0acba9cc843ceba59865177cc71f1a30e3d154e258146b45701762a81c694f",
+    "provinces.arrow": "84d676750ff630c2d419e9521427f72977fc6507d35bcb7b33c2ef91d67bbffb",
     "row_members.arrow": "1a1bcf76f5ffd2791fb834d0d8731fbe3a712bfb9f17ea779368ba7878cee366",
     "sea_zones.arrow": "23cebfec6d2fd137c6beeced77bc99d01dc50afdda15838a5432e6f85d793145"
+  },
+  "tools": {
+    "ceteris": "0.0.1",
+    "geos": "3.15.1-CAPI-1.21.2",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "tippecanoe": "tippecanoe v2.79.0"
   },
   "year": 2000
 }

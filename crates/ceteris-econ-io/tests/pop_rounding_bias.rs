@@ -1,18 +1,18 @@
-//! The rounding bias of the population flows (#1698, found under #1696; RFC 0555 carried the
-//! monthly deaths and births, RFC 0562 the migration and settlement moves): a measurement of
-//! every flow, and the RFC 0562 limits on migration's (#1725).
+//! The rounding bias of the population flows (#1698, found under #1696; RFC 0563 carries the
+//! monthly deaths, births, exits and departures, RFC 0562 the migration and settlement moves): a
+//! measurement of every flow, and the RFC 0562 limits on migration's (#1725).
 //!
 //! Each flow is stepped as the kernel steps it and, beside it, its exact (real-valued) flow is
 //! summed from the same pre-step counts, so the cumulative integer flow less the cumulative
 //! exact flow is the bias rounding alone adds along the run's own path. The flows:
 //!
-//! - education progression on the ageing tick (`Cohorts::progress`, bands 15-19 to 30-34): per
+//! - education progression on the education tick (`Cohorts::progress`, bands 15-19 to 30-34): per
 //!   (province, band, sex) the three moves `k -> k + 1` rounded together by largest remainder;
 //!   exact `N_k min(m_k f, 1)`. Integer moves are read back from the counts before and after.
-//! - the entry split of band 10-14's outflow across levels on entry to 15-19
-//!   (`Cohorts::age_entering`, ADR 0731): largest remainder of the integer outflow; exact the
-//!   outflow times the level's share. The outflow and the split are read back by ageing clones
-//!   with every entrant at level 0 (`Cohorts::age`) and at level 3.
+//! - the entry split of 10-14's monthly exits at level 0 across levels on entry to 15-19
+//!   (`Cohorts::die_and_age`, ADR 0731): largest remainder of the integer exits; exact the
+//!   exits times the level's share. The exits and the split are read back by stepping clones
+//!   with every entrant at level 0 and at level 3.
 //! - migration (`Migration::step`, system 227, RFCs 0562 and 0563): per origin province one
 //!   carried departure total shared over its cells (ADR 0937), carried destination totals
 //!   (ADR 0929) and a drawn allocation of cells to
@@ -56,7 +56,7 @@ use ceteris_geo::pack::Pack;
 
 /// Simulated years of the full-pack run: long enough for a yearly flow to round ten times.
 const YEARS: u32 = 10;
-/// Simulated years of the CI-pack run in the test suite: two ageing ticks and 24 months.
+/// Simulated years of the CI-pack run in the test suite: two education ticks and 24 months.
 const CI_YEARS: u32 = 2;
 /// Rows printed per table.
 const TOP: usize = 15;
@@ -196,14 +196,6 @@ fn table(title: &str, extra: &str, rows: &[Row]) {
     );
 }
 
-/// Each province's progression and entry flows of one ageing tick, cohort counts read back.
-struct Year {
-    /// Per (province, band in [`PROGRESS_BANDS`], sex, move k -> k + 1): integer and exact.
-    progression: Vec<(u64, f64)>,
-    /// Per (province, sex, level entered): integer and exact.
-    entry: Vec<(u64, f64)>,
-}
-
 fn prog_index(p: usize, a: usize, s: usize, k: usize) -> usize {
     ((p * PROGRESS_BANDS.len() + (a - PROGRESS_BANDS.start)) * N_SEX + s) * (N_EDU - 1) + k
 }
@@ -212,16 +204,18 @@ fn entry_index(p: usize, s: usize, e: usize) -> usize {
     (p * N_SEX + s) * N_EDU + e
 }
 
-/// System 223's education and ageing on `cohorts` (`Demography::year_in`), with its flows read
-/// back: progression from the counts before and after `Cohorts::progress`, the entry split by
-/// ageing clones. Asserts the step equals `year_in` and that the read-back flows conserve.
-fn year(cohorts: &mut Cohorts, d: &Demography, prog: &Progression, country: &[usize]) -> Year {
+/// System 223's education on `cohorts` (`Demography::year_in`), its moves read back from the
+/// counts before and after, asserted to conserve: per (province, band in [`PROGRESS_BANDS`],
+/// sex, move k -> k + 1) integer and exact persons.
+fn year(
+    cohorts: &mut Cohorts,
+    d: &Demography,
+    prog: &Progression,
+    country: &[usize],
+) -> Vec<(u64, f64)> {
     let np = cohorts.n_provinces();
-    let mut reference = cohorts.clone();
-    d.year_in(&mut reference, country);
-
     let before = cohorts.clone();
-    cohorts.progress(prog, country);
+    d.year_in(cohorts, country);
     let mut progression = vec![(0, 0.0); np * PROGRESS_BANDS.len() * N_SEX * (N_EDU - 1)];
     for (p, &c) in country.iter().enumerate() {
         let rates = prog.shares(c);
@@ -251,28 +245,79 @@ fn year(cohorts: &mut Cohorts, d: &Demography, prog: &Progression, country: &[us
         }
     }
 
-    let entry_split: Vec<_> = country.iter().map(|&c| prog.entry(c)).collect();
-    let mut level0 = cohorts.clone();
-    level0.age();
-    let mut level3 = cohorts.clone();
-    let top: Vec<[[f64; N_EDU]; N_SEX]> = vec![[[0.0, 0.0, 0.0, 1.0]; N_SEX]; np];
-    level3.age_entering(Some(&top));
-    cohorts.age_entering(Some(&entry_split));
-    assert!(
-        *cohorts == reference,
-        "progression then ageing is system 223's year"
-    );
+    progression
+}
+
+/// The provinces of the smaller half of each country, by `persons`, ties to the lower index.
+fn smaller_half(persons: &[u64], country: &[usize]) -> Vec<bool> {
+    let mut small = vec![false; persons.len()];
+    for c in 0..country.iter().max().map_or(0, |&c| c + 1) {
+        let mut ps: Vec<usize> = (0..persons.len()).filter(|&p| country[p] == c).collect();
+        ps.sort_by_key(|&p| persons[p]);
+        for &p in &ps[..ps.len() / 2] {
+            small[p] = true;
+        }
+    }
+    small
+}
+
+/// The largest gap of a group's entrants of a level against the square root of their expected
+/// number, or one person where that is more (RFC 0569 D3): `(ratio, group, level, gap)`, province
+/// `p` in group `of(p)`, if any.
+fn entry_gap(
+    cells: &[(u64, f64)],
+    of: impl Fn(usize) -> Option<usize>,
+) -> (f64, usize, usize, f64) {
+    let mut t: Vec<[Tally; N_EDU]> = Vec::new();
+    for (i, &(k, x)) in cells.iter().enumerate() {
+        if let Some(g) = of(i / (N_SEX * N_EDU)) {
+            if g >= t.len() {
+                t.resize(g + 1, [Tally::default(); N_EDU]);
+            }
+            t[g][i % N_EDU].add(k, x);
+        }
+    }
+    let mut worst = (0.0, 0, 0, 0.0);
+    for (c, l) in t.iter().enumerate() {
+        for (e, t) in l.iter().enumerate() {
+            let ratio = t.bias().abs() / t.exact.sqrt().max(1.0);
+            if ratio > worst.0 {
+                worst = (ratio, c, e, t.bias());
+            }
+        }
+    }
+    worst
+}
+
+/// The month's entry split, `before` its start and `after` the counts system 220 left: per
+/// (province, sex, level entered) integer and exact persons. Births enter age 0 alone, so 15-19
+/// is as the deaths and exits left it.
+fn entries(
+    before: &Cohorts,
+    after: &Cohorts,
+    d: &Demography,
+    prog: &Progression,
+    country: &[usize],
+) -> Vec<(u64, f64)> {
+    let np = before.n_provinces();
+    let countries = country.iter().max().map_or(0, |&c| c + 1);
+    let (brass, ageing) = (d.mortality.as_ref(), d.ageing.as_ref());
+    let mut level0 = before.clone();
+    level0.die_and_age(brass, ageing, None, country, None);
+    let mut level3 = before.clone();
+    let top = vec![[[0.0, 0.0, 0.0, 1.0]; N_SEX]; countries];
+    level3.die_and_age(brass, ageing, Some(&top), country, None);
     let b = ENTRY_BAND + 1;
     let mut entry = vec![(0, 0.0); np * N_SEX * N_EDU];
-    for (p, split) in entry_split.iter().enumerate() {
-        for (s, shares) in split.iter().enumerate() {
+    for (p, &c) in country.iter().enumerate() {
+        for (s, shares) in prog.entry(c).iter().enumerate() {
             let moved = level3.get(p, b, s, N_EDU - 1) - level0.get(p, b, s, N_EDU - 1);
             let above: Vec<u64> = (1..N_EDU)
-                .map(|e| cohorts.get(p, b, s, e) - level0.get(p, b, s, e))
+                .map(|e| after.get(p, b, s, e) - level0.get(p, b, s, e))
                 .collect();
             let k0 = moved - above.iter().sum::<u64>();
             assert_eq!(
-                cohorts.get(p, b, s, 0) + moved,
+                after.get(p, b, s, 0) + moved,
                 level0.get(p, b, s, 0) + k0,
                 "the split sums to the outflow"
             );
@@ -282,7 +327,7 @@ fn year(cohorts: &mut Cohorts, d: &Demography, prog: &Progression, country: &[us
             }
         }
     }
-    Year { progression, entry }
+    entry
 }
 
 /// The seed of the measurement's migration draws (the spike's of RFC 0562).
@@ -457,6 +502,9 @@ struct MigrationSummary {
     /// largest `|departure carry|` of a cell and largest `|r_d - R w_d|` at a month's end.
     max_departure_carry: f64,
     max_cell_carry: f64,
+    /// The largest gaps of the entrants of a level over a standard deviation of a fair draw
+    /// ([`entry_gap`]): of a country, of a country's smaller half, of every smaller half.
+    max_entry: [f64; 3],
     max_rho: f64,
     /// The migration step's mean time per tick, seconds.
     secs_per_tick: f64,
@@ -500,6 +548,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     let choice = ChoiceSet::build(&cost, np, MIGRATION.destinations, &[]);
     drop(cost);
     let mut migration = Migration::new(choice, nc, MIGRATION.beta, MIGRATION.nu, MIGRATION.mu_move);
+    migration.spread_carries(&cohorts);
     let wage = vec![1.0f64; np];
 
     let persons: Vec<u64> = cohorts
@@ -536,43 +585,74 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     let mut deaths_2000 = vec![0.0f64; nc];
     let (mut born, mut died) = (0u64, 0u64);
     let mut moved = cohorts.clone();
+    let small = smaller_half(&cohorts.province_totals(), &country);
+    let mut max_entry = [0.0f64; 3];
 
     for tick in 0..12 * years {
-        if Cohorts::is_ageing_tick(tick) {
-            let y = year(&mut cohorts, &d, &prog, &country);
-            for (acc, &(k, x)) in prog_cells.iter_mut().zip(&y.progression) {
-                acc.0 += k;
-                acc.1 += x;
-            }
-            for (acc, &(k, x)) in entry_cells.iter_mut().zip(&y.entry) {
+        let annual = |c: usize, a: usize, s: usize, e: usize| {
+            1.0 - libm::exp(-brass.annual_rate(c, a, s, e))
+        };
+        if Cohorts::is_education_tick(tick) {
+            let moves = year(&mut cohorts, &d, &prog, &country);
+            for (acc, &(k, x)) in prog_cells.iter_mut().zip(&moves) {
                 acc.0 += k;
                 acc.1 += x;
             }
             if tick == 0 {
-                let annual = |c: usize, a: usize, s: usize, e: usize| {
-                    1.0 - libm::pow(1.0 - brass.monthly_q(c, a, s, e), 12.0)
-                };
                 for (p, &c) in country.iter().enumerate() {
                     for a in PROGRESS_BANDS {
                         for s in 0..N_SEX {
                             for k in 0..N_EDU - 1 {
-                                let (n, x) = y.progression[prog_index(p, a, s, k)];
+                                let (n, x) = moves[prog_index(p, a, s, k)];
                                 deaths_2000[c] +=
                                     (n as f64 - x) * (annual(c, a, s, k + 1) - annual(c, a, s, k));
                             }
                         }
                     }
-                    for s in 0..N_SEX {
-                        for e in 0..N_EDU {
-                            let (n, x) = y.entry[entry_index(p, s, e)];
-                            deaths_2000[c] += (n as f64 - x) * annual(c, ENTRY_BAND + 1, s, e);
-                        }
+                }
+            }
+        }
+        let start = cohorts.clone();
+        let before = cohorts.province_totals();
+        let flows = d.month_with(&mut cohorts, &country, None);
+        let entered = entries(&start, &cohorts, &d, &prog, &country);
+        for (acc, &(k, x)) in entry_cells.iter_mut().zip(&entered) {
+            acc.0 += k;
+            acc.1 += x;
+        }
+        if [12, 24, 60, 120].contains(&(tick + 1)) {
+            let whole = entry_gap(&entry_cells, |p| Some(country[p]));
+            let half = entry_gap(&entry_cells, |p| small[p].then_some(country[p]));
+            let pooled = entry_gap(&entry_cells, |p| small[p].then_some(0));
+            for (i, (name, (ratio, c, e, gap))) in [
+                ("a country", whole),
+                ("a country's smaller half", half),
+                ("every smaller half", pooled),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                println!(
+                    "entrants by month {}, {name}: largest gap {ratio:.3} of the square root of \
+                     the expected or one person ({} level {e}, {gap:+.1})",
+                    tick + 1,
+                    if i == 2 { "all" } else { &code[c] }
+                );
+                max_entry[i] = max_entry[i].max(ratio);
+            }
+        }
+        if tick < 12 {
+            // an entrant of month `tick` is there for the months after it
+            let left = f64::from(11 - tick) / 12.0;
+            for (p, &c) in country.iter().enumerate() {
+                for s in 0..N_SEX {
+                    for e in 0..N_EDU {
+                        let (n, x) = entered[entry_index(p, s, e)];
+                        deaths_2000[c] += (n as f64 - x) * annual(c, ENTRY_BAND + 1, s, e) * left;
                     }
                 }
             }
         }
-        let before = cohorts.province_totals();
-        let flows = d.month_with(&mut cohorts, &country, None);
         for (p, (&b, a)) in before.iter().zip(cohorts.province_totals()).enumerate() {
             assert_eq!(
                 a + flows.deaths[p],
@@ -584,7 +664,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         died += flows.total_deaths();
 
         // the parked kernels act on their own copy, so the run path above stays as a run has it
-        if Cohorts::is_ageing_tick(tick) {
+        if Cohorts::is_education_tick(tick) {
             d.year_in(&mut moved, &country);
         }
         d.month_with(&mut moved, &country, None);
@@ -813,6 +893,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         by_sex_education: by_sex_education.map(|(k, x)| relative(k as f64 - x, x)),
         max_departure_carry: max_carry,
         max_cell_carry,
+        max_entry,
         max_rho,
         secs_per_tick: mig_secs / f64::from(12 * years),
     };
@@ -880,6 +961,13 @@ fn migration_rounding_meets_its_limits_on_the_ci_pack() {
     // the criterion is fixed at ten years (RFC 0562), so no override
     let s = measure(&dir, YEARS);
     assert!(s.max_departure_carry <= 0.5 + 1e-9);
+    // RFC 0569 D3, fixed at ten years as well
+    assert!(
+        s.max_entry[0] <= 1.0 && s.max_entry[2] <= 1.0,
+        "{:?}",
+        s.max_entry
+    );
+    assert!(s.max_entry[1] <= 3.0, "{:?}", s.max_entry);
     assert!(s.world.abs() <= 1e-5, "world departures {:+e}", s.world);
     assert!(
         s.country.1.abs() <= 5e-4,

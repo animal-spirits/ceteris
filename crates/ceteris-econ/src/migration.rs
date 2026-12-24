@@ -14,7 +14,7 @@ use crate::admission::{Account, Carries, ration};
 use crate::pop::{CELLS, Cohorts};
 #[cfg(test)]
 use crate::pop::{N_AGE, N_EDU};
-use crate::rounding::{CARRY_LIMIT, Controlled, Split, Targets};
+use crate::rounding::{CARRY_LIMIT, Controlled, Split, Targets, spread_start};
 use ceteris_core::entity::Kind;
 use ceteris_core::rng::Stream;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -438,8 +438,8 @@ pub struct Migration {
 }
 
 impl Migration {
-    /// Migration at the start of a run on `choice`: values, carries and diaspora zero, every
-    /// country uncapped, `chi` and `z` zero. Halts on a `mu_move` that is not a share
+    /// Migration on `choice`: values, carries and diaspora zero, every country uncapped, `chi`
+    /// and `z` zero. A run then starts its departure carries ([`Migration::spread_carries`]). Halts on a `mu_move` that is not a share
     /// in [0, 1] (#1747).
     pub fn new(choice: ChoiceSet, n_countries: usize, beta: f64, nu: f64, mu_move: f64) -> Self {
         assert!(
@@ -463,6 +463,18 @@ impl Migration {
             admitted: vec![0.0; entries],
             irregular: vec![0.0; entries],
             irregular_total: vec![0.0; n_countries],
+        }
+    }
+
+    /// Starts the departure carries of a run on `cohorts` spread over each origin province's
+    /// cells that hold someone, their sum zero (ADR 0956, [`spread_start`]).
+    pub fn spread_carries(&mut self, cohorts: &Cohorts) {
+        for (p, n) in cohorts.counts().as_chunks::<CELLS>().0.iter().enumerate() {
+            let at: Vec<usize> = (0..CELLS)
+                .filter(|&k| n[k] > 0)
+                .map(|k| p * CELLS + k)
+                .collect();
+            spread_start(&at, p, &mut self.departure);
         }
     }
 
@@ -957,7 +969,7 @@ mod tests {
     }
 
     /// RFC 0563 D6 criterion 4 for departures (ADR 0937): six provinces of one person in each of
-    /// their 168 cells, 1,008 cells each expecting 0.001 departures a month (mu 0.0012, leave
+    /// their 176 cells, 1,056 cells each expecting 0.001 departures a month (mu 0.0012, leave
     /// share 5/6), refilled each month: from zero carries each origin's cumulative departures
     /// stay within one half of their cumulative expectation every month for 120 months, its
     /// carry the sum of its cells'. No cell expects one half in the run, so per-cell carries
@@ -980,7 +992,7 @@ mod tests {
                 }
             }
             let exact = expected_departures(&m, c.counts());
-            assert!(exact.iter().all(|&e| (e - 0.168).abs() < 1e-12));
+            assert!(exact.iter().all(|&e| (e - 0.176).abs() < 1e-12));
             let moved = m.step(&mut c, &[1.0; 6], &[0; 6], t, draws(t));
             let sent = departed(&moved, n);
             for o in 0..n {
@@ -1000,17 +1012,16 @@ mod tests {
                 );
             }
         }
-        // 0.12 expected per cell over the run, 20.16 per origin
-        assert!(got.iter().all(|&g| g == 20), "{got:?}");
+        // 0.12 expected per cell over the run, 21.12 per origin
+        assert!(got.iter().all(|&g| g == 21), "{got:?}");
         println!(
-            "six origins of 168 cells at 0.001: {got:?} against {want:.3?}; largest gap {worst:.4}"
+            "six origins of 176 cells at 0.001: {got:?} against {want:.3?}; largest gap {worst:.4}"
         );
     }
 
     /// RFC 0563 D6 criterion 5, the departure emulation of its study (finding 6) through the
-    /// kernel: four provinces of 168 cells (the kernel's; the emulation's had 176), persons per
-    /// cell exponential with mean 60 (drawn on a Philox stream, not the emulation's), mu_move
-    /// 0.05 and a leave share of 0.002, refilled each month for 120 months. Each province's
+    /// kernel: four provinces of 176 cells, persons per cell exponential with mean 60 (drawn on
+    /// a Philox stream, not the emulation's), mu_move 0.05 and a leave share of 0.002, refilled each month for 120 months. Each province's
     /// cumulative departures stay within one half of their exact flow every month, so the four
     /// within 2 persons. Per-cell carries from zero (ADR 0928) on the same cells are reported.
     #[test]
