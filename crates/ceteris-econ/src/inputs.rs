@@ -364,6 +364,10 @@ pub struct EconInputs {
     /// population section from; `None` where the pack has no `econ_cohorts` (the fixture, packs
     /// before #949).
     pub population: Option<Arc<crate::pop::PackTables>>,
+    /// Each country's fuel taxes less fuel subsidies at the origin over GDP, from the pack's
+    /// `econ_energy_wedges` (ADR 0999), which `section.energy_policy` starts from; `None` without
+    /// it. Out of the digest, as `fiscal`.
+    pub energy: Option<Arc<Vec<f64>>>,
     /// Migrants and movers by country pair from the pack's `econ_migrants` (ADR 0988), which
     /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
     /// build is in the world's state.
@@ -1097,6 +1101,7 @@ impl EconInputs {
             monetary: _,
             // read by section.fiscal only, as `monetary` is by its section
             fiscal: _,
+            energy: _,
             migrants: _,
             settlement: _,
             // read by section.population only; the cohorts and demography it builds are in the

@@ -229,7 +229,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             let supply = lay.labour_supply[i];
             let c = |x: f64| T::cst(x);
             let row = i * ng..(i + 1) * ng;
-            let (p, p_in) = (&price[row.clone()], &index[row.clone()]);
+            let p = &price[row.clone()];
             let p_inputs = &input_index[row];
             let ents = lay.enterprises(i);
             let p_va: Vec<T> = ents
@@ -288,12 +288,12 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             // the floor z w0 P / P0 at the province's consumer prices, grown with its A
             // multiplier as the reference grows it with productivity (ADRs 0566 to 0568):
             // below it labour is not supplied, so the province takes unemployment above u*;
-            // on the market index, as P0 holds no fuel wedge (ADR 0643)
+            // at the buyer price, which holds the base fuel wedge as P0 does (ADR 1002)
             let floor = {
                 let a = &lay.index_weights[i * ng..(i + 1) * ng];
                 let (num, den) = a
                     .iter()
-                    .zip(p_in)
+                    .zip(p_inputs)
                     .filter(|(_, p)| p.is_finite())
                     .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
                 c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den)

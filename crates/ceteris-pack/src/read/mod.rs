@@ -9,6 +9,7 @@ pub mod dyb;
 pub mod eia;
 pub mod faostat;
 pub mod fiscal;
+pub mod fuel;
 pub mod gem;
 pub mod geojson;
 pub mod hlw;

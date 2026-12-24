@@ -1178,7 +1178,7 @@ fn by_code(shadow: Series) -> Result<Series, String> {
 }
 
 /// Every rate of a `vat_rates_Y.toml`, whichever source it comes from.
-fn vat_rates(text: &str) -> Result<BTreeMap<String, f64>, String> {
+pub(super) fn vat_rates(text: &str) -> Result<BTreeMap<String, f64>, String> {
     let table: toml::Table = text.parse().map_err(|e| format!("VAT rates: {e}"))?;
     let mut out = BTreeMap::new();
     for (source, rates) in &table {

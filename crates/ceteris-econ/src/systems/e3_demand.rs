@@ -2,17 +2,31 @@
 
 use super::*;
 
-/// The buyer price of every province and good: the price index plus, on each energy good, the
-/// wedge of the province's country (system 233, ADRs 0278, 0640); `None` while the energy
-/// policy is off, when the buyer price is the price index.
+/// The buyer price of every province and good, on the scale of the price index: on each energy
+/// good, price plus wedge `p + t` over what buyers paid at the base, `p0 + t0`, times the base
+/// price `p0` (ADR 1001), so it is `p + t` where the base had no wedge, and base purchases hold
+/// at base prices and wedges. The wedges are those of the province's country (system 233, ADRs
+/// 0278, 0640). `None` while the energy policy is off, when the buyer price is the price index.
 pub(crate) fn buyer_index<T: Real>(w: &EconWorld<T>) -> Option<Vec<T>> {
     let p = w.energy.as_ref()?;
     let (inp, ng) = (&*w.inputs, w.inputs.n_goods());
     let mut v = w.price_index.clone();
     for i in 0..inp.n_provinces() {
         let wedges = &p.countries[inp.country_of(i)];
-        for (&g, &wedge) in p.goods.iter().zip(&wedges.wedge) {
-            v[i * ng + g] += T::cst(to_numeraire_wide(wedge));
+        // one good can stand for two energy goods, so its wedges add up first
+        let mut on = [(0, 0); crate::energy_policy::N_ENERGY_GOODS];
+        for (j, &g) in p.goods.iter().enumerate() {
+            let first = p.goods.iter().position(|&x| x == g).expect("itself");
+            on[first].0 += wedges.wedge[j];
+            on[first].1 += wedges.base[j];
+        }
+        for (&g, (wedge, base)) in p.goods.iter().zip(on) {
+            let q = &mut v[i * ng + g];
+            *q += T::cst(to_numeraire_wide(wedge));
+            let p0 = inp.provinces.base_price[i][g];
+            if base != 0 && p0.is_finite() {
+                *q = *q * T::cst(p0 / (p0 + to_numeraire_wide(base)));
+            }
         }
     }
     Some(v)

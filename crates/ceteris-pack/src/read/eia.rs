@@ -14,7 +14,7 @@ use super::{ByYear, WINDOW, err, nearest_year, with_member};
 
 const UNIT: &str = "MTOE";
 /// The EIA's codes of the world total: `WORL` in the bulk files, `WLD` in older ones.
-const WORLD: [&str; 2] = ["WORL", "WLD"];
+pub(super) const WORLD: [&str; 2] = ["WORL", "WLD"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Fuel {
@@ -43,7 +43,7 @@ fn series(product: &str, activity: &str) -> Option<(Fuel, Flow)> {
     })
 }
 
-fn points(row: &Value) -> ByYear {
+pub(super) fn points(row: &Value) -> ByYear {
     let mut values = ByYear::new();
     for point in row["data"].as_array().into_iter().flatten() {
         let (Some(year), Some(v)) = (

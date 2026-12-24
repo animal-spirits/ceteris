@@ -100,6 +100,12 @@ year = "first"
 cofog = "any"
 spending_imputed = "any"
 
+# Fuel taxes over GDP (ADR 0999), weighted by GDP.
+[rules.econ_energy_wedges]
+country = "key"
+fuels = "mean"
+fuels_imputed = "any"
+
 # Migrants by country pair (ADR 0988): persons, summed.
 [rules.econ_migrants]
 origin = "key"

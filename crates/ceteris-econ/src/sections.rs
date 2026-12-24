@@ -141,7 +141,14 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
     match name {
         "fiscal" => {
             if on && w.fiscal.is_none() {
-                w.scratch.notes = crate::fiscal_start::open(w, target)?;
+                w.scratch.notes = crate::fiscal_start::open(w, target, false)?;
+            }
+            Ok(())
+        }
+        // opens the fiscal system with it, whose excises are what the fuel taxes leave
+        "energy_policy" => {
+            if on && w.energy.is_none() {
+                w.scratch.notes = crate::fiscal_start::open(w, target, true)?;
             }
             Ok(())
         }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: `section.energy_policy` switches the fuel taxes of 2000 on (RFC 0582, #629)
+
+- `pack build` writes `econ_energy_wedges`: each country's fuel taxes less fuel subsidies over GDP, from pump prices, VAT and litres used. It is written once the two World Bank price files are in the cache (`scripts/fetch_table_sources.py`).
+- `run --switch energy_policy` opens the government accounts with those taxes, paid by whoever buys fuel. They are part of the starting prices, so nothing moves on the switch itself. Off by default; no golden moves.
+
 ### Added: `section.settlement` switches rural, town and city populations on (RFC 0581, #732)
 
 - `run --switch population --switch migration --switch settlement` splits each province's people into rural areas, towns and cities, and carries on the change of 1995 to 2000. People return to the country as often as censuses find in each region.

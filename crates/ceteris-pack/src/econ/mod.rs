@@ -10,6 +10,7 @@ pub mod fertility;
 pub mod fiscal;
 pub mod fiscal_years;
 pub mod foreign;
+pub mod fuels;
 pub mod gateways;
 pub mod goods;
 pub mod headship;

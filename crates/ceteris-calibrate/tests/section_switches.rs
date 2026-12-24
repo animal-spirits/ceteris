@@ -464,23 +464,9 @@ fn settlement_switches_on() {
         );
     }
 }
-/// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the
-/// switch is refused by name, and the run below starts from one made-up set for every country:
-/// the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),
-/// and taxes and spending then move prices and quantities.
-#[test]
-fn fiscal_switches_on() {
-    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
-        return;
-    };
-    let mut off = benchmark::world(&pack, &[], None).unwrap();
-    if off.inputs().fiscal.is_none() {
-        assert!(matches!(
-            apply_edit(&mut off, &switch("section.fiscal")),
-            Err(EditError::NoTable { .. })
-        ));
-    }
-    // shares of GDP near the OECD averages of 2000, rounded; VAT at a published 17.5%
+/// One made-up government, shares of GDP near the OECD averages of 2000, rounded; VAT at a
+/// published 17.5%.
+fn made_up_government() -> CountryStart {
     let mut c = CountryStart {
         other_revenue: 0.03,
         spending: [0.07, 0.05, 0.05, 0.07, 0.02, 0.03, 0.0, 0.06],
@@ -503,6 +489,26 @@ fn fiscal_switches_on() {
     }
     c.revenue[VAT].statutory_rate = 0.175;
     c.revenue[VAT].rate_published = true;
+    c
+}
+
+/// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the
+/// switch is refused by name, and the run below starts from one made-up set for every country:
+/// the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),
+/// and taxes and spending then move prices and quantities.
+#[test]
+fn fiscal_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut off = benchmark::world(&pack, &[], None).unwrap();
+    if off.inputs().fiscal.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.fiscal")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let c = made_up_government();
     let mut inputs = off.inputs().clone();
     let nc = inputs.n_countries();
     inputs.fiscal = Some(Arc::new(vec![c.clone(); nc]));
@@ -528,5 +534,77 @@ fn fiscal_switches_on() {
     }
     assert_ne!(markets_after(on), markets_after(off));
 }
-section_test!(energy_policy_switches_on, "#629", ["section.energy_policy"]);
+
+/// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. The
+/// CI pack has no table yet (#949), so without one the switch is refused by name and the run starts
+/// from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its
+/// excises, and in the second fuel sold 2% of GDP below its untaxed price.
+#[test]
+fn energy_policy_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut off = benchmark::world(&pack, &[], None).unwrap();
+    if off.inputs().energy.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.energy_policy")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let mut inputs = off.inputs().clone();
+    let nc = inputs.n_countries();
+    let mut fuels = vec![0.015; nc];
+    (fuels[0], fuels[1]) = (0.05, -0.02);
+    inputs.fiscal = Some(Arc::new(vec![made_up_government(); nc]));
+    inputs.energy = Some(Arc::new(fuels));
+    let world = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    let mut fiscal = world.clone();
+    apply_edit(&mut fiscal, &switch("section.fiscal")).unwrap();
+    assert!(matches!(
+        apply_edit(&mut fiscal.clone(), &switch("section.energy_policy")),
+        Err(EditError::AfterFiscal(_))
+    ));
+    let mut on = world;
+    apply_edit(&mut on, &switch("section.energy_policy")).unwrap();
+    for note in on.start_notes() {
+        eprintln!("{note}");
+    }
+    let gdp = on.inputs().base_gdp();
+    let first = |w: &EconWorld| {
+        let mut sim = Sim::new(w.clone(), schedule(), SEED);
+        sim.step().expect("invariants hold");
+        sim
+    };
+    let (with, without) = (first(&on), first(&fiscal));
+    let sc = &with.world().scratch.fiscal;
+    let spent = |sim: &Sim<EconWorld>, k: usize| sim.world().scratch.fiscal.budgets[k].spending;
+    let mut worst: f64 = 0.0;
+    for (k, gdp) in gdp.iter().enumerate() {
+        let month = gdp * MINOR_PER_UNIT;
+        let due = [0.03, 0.0].get(k).copied().unwrap_or(0.015) * month;
+        let [tax, subsidy] = sc.wedges[k];
+        assert!(
+            (tax as f64 - due).abs() <= 0.01 * due,
+            "country {k}: fuel taxes of {tax} for {due}"
+        );
+        assert_eq!(subsidy, 0);
+        worst = worst.max((tax as f64 - due).abs() / due.max(1.0));
+        // fuel taxes and the other excises are the table's excises together
+        let excises = tax as f64 + sc.budgets[k].revenue[EXCISES] as f64;
+        assert!(
+            (excises / (0.03 * month) - 1.0).abs() < 0.01,
+            "country {k}: excises of {excises}"
+        );
+        // and the government spends what it spends without them, but for the 1.1% that the revenue
+        // no instrument collects (`other_revenue`) weighs more in what is left of the total
+        let ratio = spent(&with, k) as f64 / spent(&without, k) as f64;
+        assert!(
+            (ratio - 1.0).abs() < 0.015,
+            "country {k}: spending x{ratio}"
+        );
+    }
+    eprintln!("largest gap of a fuel tax from its table: {worst:.1e}");
+    // who pays changes, so prices move against the fiscal system alone
+    assert_ne!(markets_after(on), markets_after(fiscal));
+}
 section_test!(state_cells_switches_on, "#629", ["section.state_cells"]);

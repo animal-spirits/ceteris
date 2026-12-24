@@ -1,0 +1,7 @@
+# Untaxed pump prices of November 2000, US dollars a litre (ADR 1000): Brent of 2 November 2000
+# (0.197) plus refining and distribution. GTZ, Fuel Prices and Vehicle Taxation, 2001,
+# https://transformative-mobility.org/wp-content/uploads/2026/07/2001_giz_gtz_2001_fuel_prices_and_vehicle_taxation1.pdf
+# The pump prices of the same survey come from the World Bank's archive (fetch.toml).
+
+gasoline = 0.32
+diesel = 0.30
