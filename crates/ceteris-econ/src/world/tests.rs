@@ -2698,8 +2698,8 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
                 for (a, b, seen_a, seen_b) in [
                     (pa.level[k], pb.level[k], seen_a.level[k], seen_b.level[k]),
                     (
-                        pa.year_level[k],
-                        pb.year_level[k],
+                        pa.past[k][pa.months as usize % 12],
+                        pb.past[k][pb.months as usize % 12],
                         seen_a.level[k],
                         seen_b.level[k],
                     ),

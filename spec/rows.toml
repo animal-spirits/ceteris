@@ -6170,3 +6170,15 @@ rows = "1033"
 topic = "[The continuation's corrector takes a Newton step that raises the residual where the next correction at the same Jacobian is at most half the step, the natural monotonicity test](../rfcs/0593-reference-labour-unknowns.md)"
 sections = "19"
 status = "accepted"
+
+[[entry]]
+rows = "1037"
+topic = "[A floating bank's rule reads the log change of its area's price level over the last twelve months, as Taylor (1993) defines it, in place of one month's change times twelve; the regime hazards read the same year (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1038"
+topic = "[Before a run each area's price level rose at its bank's target pi*, so a run at rest opens at the rule's neutral rate, as ADR 0882 assumes for the filter (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md)"
+sections = "9.2"
+status = "accepted"
