@@ -36,10 +36,12 @@ pub const INFRASTRUCTURE: usize = 5;
 pub const EDUCATION: usize = 2;
 /// Zero: the negative wedges of system 233 pay them.
 pub const ENERGY_SUBSIDIES: usize = 6;
-/// The categories that are government consumption: health, education, defence and general
-/// services. Pensions and social transfers are paid to pops, and so is infrastructure, whose goods
-/// are in the investment share of final demand (RFC 0587 D2).
-pub const CONSUMED: [usize; 4] = [1, EDUCATION, 4, 7];
+/// The categories whose spending buys goods, by what they buy ([`PiglWeights::bundles`]):
+/// government consumption from health, education, defence and general services, investment from
+/// infrastructure (RFCs 0587 D2, 0588). Pensions and social transfers are paid to pops.
+///
+/// [`PiglWeights::bundles`]: crate::demand::PiglWeights::bundles
+pub const BUYING: [&[usize]; 2] = [&[1, EDUCATION, 4, 7], &[INFRASTRUCTURE]];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Instrument {
@@ -140,22 +142,23 @@ pub struct Government {
     pub purchases: Option<Purchases>,
 }
 
-/// What each government buys for its own consumption (RFC 0587): a held part of its spending on
-/// [`CONSUMED`], set aside at system 232 and spent at the next E3 on the goods of its share of
-/// final demand, which its pops no longer buy.
+/// What each government buys itself (RFCs 0587, 0588): for its consumption and for investment, a
+/// held part of its spending on the categories of [`BUYING`], set aside at system 232 and spent at the
+/// next E3 on the goods of that share of final demand, which its pops no longer pay for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Purchases {
-    /// Per country, the part of [`CONSUMED`] spending that buys goods; pops are paid the rest.
-    pub share: Vec<f64>,
-    /// Per country, the part of the government share of final demand the government has taken
-    /// over from its pops: 1 unless its spending on [`CONSUMED`] was smaller at the start.
-    pub taken: Vec<f64>,
-    /// Per province, what a person's share of its country's purchases weighs: the purchases at
-    /// the start over the province's population.
+    /// Per country, the part of each spending of [`BUYING`] that buys goods; pops are paid the
+    /// rest.
+    pub share: Vec<[f64; 2]>,
+    /// Per country, the parts of the government and investment shares of final demand the
+    /// government has taken over from its pops.
+    pub taken: Vec<[f64; 2]>,
+    /// Per province, what a person's share of its country's purchases weighs: the final demand
+    /// at the start over the province's population.
     pub per_head: Vec<f64>,
-    /// Per country, what its account holds for the next E3, minor units: the month's part of
-    /// spending and what the last E3 left unspent.
-    pub reserve: Vec<i128>,
+    /// Per country, what its account holds for each at the next E3, minor units: the month's
+    /// part of spending and what the last E3 left unspent.
+    pub reserve: Vec<[i128; 2]>,
 }
 
 /// Tag of [`Purchases`] in the fiscal section.
@@ -228,15 +231,20 @@ impl Government {
         self.final_demand.iter().any(|&x| x != 0)
     }
 
-    /// The part of the government share of final demand that country `c`'s government buys itself.
-    pub fn taken(&self, c: usize) -> f64 {
-        self.purchases.as_ref().map_or(0.0, |p| p.taken[c])
+    /// The parts of the government and investment shares of final demand that country `c`'s
+    /// government buys itself.
+    pub fn taken(&self, c: usize) -> [f64; 2] {
+        self.purchases.as_ref().map_or([0.0; 2], |p| p.taken[c])
     }
 
     /// Each country's debt where its account holds `balance`: what it holds for its purchases
     /// repays nothing (RFC 0587 D3).
     pub fn debt(&self, balance: &[i128]) -> Vec<i128> {
-        let held = |c: usize| self.purchases.as_ref().map_or(0, |p| p.reserve[c]);
+        let held = |c: usize| {
+            self.purchases
+                .as_ref()
+                .map_or(0, |p| p.reserve[c].iter().sum())
+        };
         (balance.iter().enumerate())
             .map(|(c, b)| held(c) - b)
             .collect()
@@ -266,10 +274,10 @@ impl Government {
         let ng = self.final_demand.len() / p.reserve.len();
         for (c, (left, &paid)) in p.reserve.iter_mut().zip(paid).enumerate() {
             let standing: i64 = self.final_demand[c * ng..(c + 1) * ng].iter().sum();
-            let due = *left + i128::from(standing);
+            let due = left.iter().sum::<i128>() + i128::from(standing);
             if due > 0 {
                 let unspent = (due - paid).max(0) as f64;
-                *left = minor(*left as f64 / due as f64 * unspent);
+                *left = left.map(|x| minor(x as f64 / due as f64 * unspent));
             }
         }
     }
@@ -307,9 +315,12 @@ impl Government {
             self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
             let mut purchases = 0;
             if let Some(p) = &mut self.purchases {
-                let consumed: i128 = CONSUMED.iter().map(|&k| spending[k]).sum();
-                purchases = minor(p.share[c] * consumed as f64);
-                p.reserve[c] += purchases;
+                for (b, categories) in BUYING.iter().enumerate() {
+                    let spent: i128 = categories.iter().map(|&k| spending[k]).sum();
+                    let aside = minor(p.share[c][b] * spent as f64);
+                    p.reserve[c][b] += aside;
+                    purchases += aside;
+                }
             }
             budgets.push(Budget {
                 revenue,
@@ -363,10 +374,10 @@ impl Government {
         }
         if let Some(p) = &self.purchases {
             e.u32(PURCHASES_TAG);
-            e.f64s(&p.share);
-            e.f64s(&p.taken);
+            e.f64s(p.share.as_flattened());
+            e.f64s(p.taken.as_flattened());
             e.f64s(&p.per_head);
-            for &x in &p.reserve {
+            for &x in p.reserve.as_flattened() {
                 e.i128(x);
             }
         }
@@ -445,15 +456,18 @@ impl Government {
         let purchases = if d.peek_count() == Ok(PURCHASES_TAG as usize) {
             d.u32()?;
             let (share, taken, per_head) = (d.f64s()?, d.f64s()?, d.f64s()?);
-            let part = |v: &[f64]| v.len() == n && v.iter().all(|x| (0.0..=1.0).contains(x));
+            let part = |v: &[f64]| v.len() == 2 * n && v.iter().all(|x| (0.0..=1.0).contains(x));
+            let pairs = |v: Vec<f64>| v.as_chunks::<2>().0.to_vec();
             let weights = per_head.iter().all(|x| x.is_finite() && *x >= 0.0);
             if !part(&share) || !part(&taken) || !weights {
                 return Err(DecodeError("government purchases".into()));
             }
-            let reserve = (0..n).map(|_| d.i128()).collect::<Result<_, _>>()?;
+            let reserve = (0..n)
+                .map(|_| Ok([d.i128()?, d.i128()?]))
+                .collect::<Result<_, DecodeError>>()?;
             Some(Purchases {
-                share,
-                taken,
+                share: pairs(share),
+                taken: pairs(taken),
                 per_head,
                 reserve,
             })

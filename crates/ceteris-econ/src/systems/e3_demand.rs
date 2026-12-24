@@ -65,8 +65,8 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let firms_invest = w.capital.is_some();
     // households choose at the buyer price, market price plus the energy wedge (system 233)
     let buyer_index = buyer_index(w);
-    let taken: Vec<f64> = (0..inp.n_countries())
-        .map(|c| w.fiscal.as_ref().map_or(0.0, |g| g.taken(c)))
+    let taken: Vec<[f64; 2]> = (0..inp.n_countries())
+        .map(|c| w.fiscal.as_ref().map_or([0.0; 2], |g| g.taken(c)))
         .collect();
     let taken = |k: usize| taken[inp.country_of(inp.pops.province[k] as usize)];
     // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
@@ -240,8 +240,8 @@ pub(super) fn province_split(
 /// This tick's government purchases (ADR 0910), [`crate::world::Scratch::gov_spend`]: each
 /// country's standing amount of each good split over its provinces by population (largest
 /// remainder, parts adding up to the amount, as ONE_OFF), and what each government set aside
-/// for its own consumption (RFC 0587) split over its provinces by [`Purchases::per_head`] times
-/// their people and there over the goods of its share of final demand, chosen at the price index,
+/// for its consumption and its investment (RFCs 0587, 0588) split over its provinces by
+/// [`Purchases::per_head`] times their people and there over the goods of that share of final demand, chosen at the price index,
 /// as an energy tax is money the government owes itself; in value, empty while no government buys.
 ///
 /// [`Purchases::per_head`]: crate::fiscal::Purchases::per_head
@@ -273,22 +273,25 @@ fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
             *x = p.per_head[i] * people.sum::<f64>();
         }
         let all: f64 = weight.iter().sum();
-        if all <= 0.0 || p.reserve[c] == 0 {
+        if all <= 0.0 {
             continue;
         }
-        // the final demand of which the amount is the government share
-        let gov = &w.layout.pigl[c].gov;
-        let demand = to_numeraire_wide(p.reserve[c]) / gov.iter().sum::<f64>();
         let mut units = vec![T::cst(0.0); ng];
-        for (&i, x) in provinces.iter().zip(weight) {
-            let row = i * ng..(i + 1) * ng;
-            let prices = &w.price_index[row.clone()];
-            let money = T::cst(demand * (x / all));
-            units.fill(T::cst(0.0));
-            fixed_shares(gov, prices, money, &mut units);
-            for ((out, &q), &price) in out[row].iter_mut().zip(&units).zip(prices) {
-                if q.value() > 0.0 {
-                    *out += q * price;
+        for (shares, &aside) in w.layout.pigl[c].bundles().into_iter().zip(&p.reserve[c]) {
+            if aside == 0 {
+                continue;
+            }
+            // the final demand of which the amount is the share
+            let demand = to_numeraire_wide(aside) / shares.iter().sum::<f64>();
+            for (&i, x) in provinces.iter().zip(&weight) {
+                let row = i * ng..(i + 1) * ng;
+                let prices = &w.price_index[row.clone()];
+                units.fill(T::cst(0.0));
+                fixed_shares(shares, prices, T::cst(demand * (x / all)), &mut units);
+                for ((out, &q), &price) in out[row].iter_mut().zip(&units).zip(prices) {
+                    if q.value() > 0.0 {
+                        *out += q * price;
+                    }
                 }
             }
         }

@@ -2057,7 +2057,7 @@ fn capital_orders_take_over_the_pops_investment_spending() {
                 price,
                 money,
                 firms_invest,
-                0.0,
+                [0.0; 2],
                 inp.pops.population[k],
                 &mut x,
             );

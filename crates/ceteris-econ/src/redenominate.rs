@@ -39,7 +39,7 @@ impl EconWorld {
                     && fits64(g.transfer[country])
                     && g.purchases
                         .as_ref()
-                        .is_none_or(|p| fits(p.reserve[country]))
+                        .is_none_or(|p| p.reserve[country].iter().all(|&x| fits(x)))
                     && (g.final_demand.iter().skip(country * ng).take(ng)).all(|&x| fits64(x))
                     && g.fiscal[country].instruments.iter().all(|x| fits(x.base))
             })
@@ -115,7 +115,7 @@ impl EconWorld {
                 *x = minor64(*x, ex, eu);
             }
             if let Some(p) = &mut g.purchases {
-                p.reserve[country] = minor(p.reserve[country], ex, eu);
+                p.reserve[country] = p.reserve[country].map(|x| minor(x, ex, eu));
             }
             for x in &mut g.fiscal[country].instruments {
                 x.base = minor(x.base, ex, eu);

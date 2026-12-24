@@ -320,6 +320,23 @@ impl Capital {
         Self::new(pipelines, n, order, mix)
     }
 
+    /// Hands the part `taken` of enterprise `e`'s capital, orders and work in progress to its
+    /// government (RFC 0588): what is left keeps its ratio to its base, so production does not move.
+    pub(crate) fn hand_over(&mut self, e: usize, taken: f64) {
+        let keep = 1.0 - taken;
+        for j in e * self.classes..(e + 1) * self.classes {
+            let p = &mut self.pipelines[j];
+            p.capital *= keep;
+            p.stages.iter_mut().for_each(|w| *w *= keep);
+            p.permit.iter_mut().flatten().for_each(|o| o.size *= keep);
+            self.order[j] *= keep;
+            self.base[j] *= keep;
+            if let Some(rule) = &mut self.rule {
+                rule.reference[j] *= keep;
+            }
+        }
+    }
+
     /// Enterprise `e`'s capital, the sum over its classes at switch-on prices.
     pub fn capital_of(&self, e: usize) -> f64 {
         let c = self.classes;
