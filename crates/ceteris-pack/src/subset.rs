@@ -1563,7 +1563,10 @@ fn write_manifest(
             "source_manifest_sha256": hex(Sha256::digest(text.as_bytes())),
         },
         "sources": keep,
-        "excluded_sources": drop.iter().map(|s| s["source"].clone()).collect::<Vec<_>>(),
+        "excluded_sources": drop
+            .iter()
+            .filter_map(|s| s["source"].as_str())
+            .collect::<BTreeSet<_>>(),
         "tables": digests,
     });
     if let Some(lineage) = m["lineage"].as_object() {

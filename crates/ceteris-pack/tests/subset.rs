@@ -416,6 +416,7 @@ fn pack(dir: &Path) {
         r#"{"pack_format":3,"year":2000,"sources":[
             {"source":"baci","name":"b.zip","sha256":"1"},
             {"source":"epr-v1","name":"e.zip","sha256":"2"},
+            {"source":"epr-v1","name":"e2.zip","sha256":"5"},
             {"source":"exiobase-3","name":"x.zip","sha256":"3"},
             {"source":"faostat","name":"f.zip","sha256":"4"}],
             "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"],
