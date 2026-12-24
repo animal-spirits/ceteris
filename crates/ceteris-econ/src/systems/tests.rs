@@ -321,9 +321,8 @@ fn split_adds_up_exactly() {
     assert_eq!(out, [0, 0]);
 }
 
-/// ADR 0103: TFP grows at g_A 2^(-t / h) and F closes half its gap f by one half-life, so
-/// at t = h the log multipliers are g_A h / (2 ln 2) and f / 2, and at t = 2h three quarters
-/// of the totals g_A h / ln 2 and f.
+/// ADR 0103: TFP grows at g_A 2^(-t / h), so at t = h its log multiplier is g_A h / (2 ln 2) and
+/// at t = 2h three quarters of the total g_A h / ln 2; the fixed factor does not move (RFC 0596).
 #[test]
 fn drift_fades_with_half_life() {
     use crate::fixture::small_world;
@@ -331,21 +330,16 @@ fn drift_fades_with_half_life() {
     let mut inp = small_world();
     let n = inp.n_countries();
     let g: Vec<f64> = (0..n).map(|k| 0.01 * (k as f64 + 1.0)).collect();
-    let f: Vec<f64> = (0..n).map(|k| 0.2 - 0.15 * k as f64).collect();
-    (inp.countries.drift_a, inp.countries.drift_f) = (g.clone(), f.clone());
+    inp.countries.drift_a = g.clone();
     let params = EconParams::default();
     let h = params.drift_half_life;
     for (years, done) in [(h, 0.5), (2.0 * h, 0.75)] {
         let factors = drift_factors(&inp, &params, (12.0 * years) as u32);
         for k in 0..n {
             let [a, l0] = factors[k];
-            let ln_phi = f[k] * done;
             let ln_alpha = g[k] * h / std::f64::consts::LN_2 * done;
-            assert!((l0.ln() - ln_phi).abs() < 1e-14, "country {k}: {l0}");
-            assert!(
-                (a.ln() - ln_alpha - ln_phi).abs() < 1e-14,
-                "country {k}: {a}"
-            );
+            assert_eq!(l0, 1.0);
+            assert!((a.ln() - ln_alpha).abs() < 1e-14, "country {k}: {a}");
         }
     }
     // the rate halves every half-life: the log multiplier's monthly step at t = h is half
@@ -355,7 +349,7 @@ fn drift_fades_with_half_life() {
             drift_factors(&inp, &params, t),
             drift_factors(&inp, &params, t + 1),
         );
-        next[0][0].ln() - next[0][1].ln() - (now[0][0].ln() - now[0][1].ln())
+        next[0][0].ln() - now[0][0].ln()
     };
     let ratio = step((12.0 * h) as u32) / step(0);
     assert!((ratio - 0.5).abs() < 1e-2, "{ratio}");
@@ -368,7 +362,7 @@ fn drift_factors_are_one_at_tick_0_and_when_off() {
 
     let mut inp = small_world();
     let n = inp.n_countries();
-    (inp.countries.drift_a, inp.countries.drift_f) = (vec![0.03; n], vec![0.1; n]);
+    inp.countries.drift_a = vec![0.03; n];
     let off = EconParams {
         drift: false,
         ..EconParams::default()

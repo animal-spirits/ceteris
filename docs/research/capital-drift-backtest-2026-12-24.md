@@ -1,7 +1,7 @@
 # The initial capital drift: what the rule does to China, Latvia and Bulgaria, and a backtest fixed in advance
 
-Date: 2026-12-24. Issue #1715. Feeds an RFC amending ADR 0103's capital drift. The backtest has not
-been run: PWT 11 is owner-side.
+Date: 2026-12-24. Issue #1715. Feeds RFC 0596, which amends ADR 0103. The backtest ran owner-side on PWT 11.0 on
+2026-12-24 (commit 7786c22c); its result is at the end.
 
 ## Question
 
@@ -74,3 +74,22 @@ for the rule as built. That shows the test works, not what PWT says.
 The owner-side run, then the RFC: the growth rate, the shrinkage, the CES inverse at the run's
 sigma_FL with the TFP drift added, and whether P153 is shared by the two drifts. A changed drift moves
 every run with S23 on, so it goes to the full pack together with the wage floor (#1717).
+
+## Result
+
+Root mean square error of the change in ln K/Y, PWT 11.0, criterion as fixed above:
+
+| Horizon | Rule | Unweighted | By GDP |
+| --- | --- | --- | --- |
+| 10 years, 900 pairs | none | 0.2677 | 0.1904 |
+| | own growth (as built) | 0.5666 | 0.3367 |
+| | world growth | 0.5805 | 0.3272 |
+| | shrunk world | 0.2677 | 0.1904 |
+| 20 years, 595 pairs | none | 0.4208 | 0.3113 |
+| | own growth (as built) | 0.8263 | 0.5049 |
+| | world growth | 0.8541 | 0.4871 |
+| | shrunk world | 0.4208 | 0.3113 |
+
+The slope of outcome on prediction is 0.000, so the shrunk rule is no drift. No rule is eligible, and the capital drift is dropped.
+A slope of zero says that the gap to `s / (n + g + delta)`, measured this way, held no information on where K/Y went. It does not say why: the ratio may be measured with too much error,
+or saving, growth and depreciation may not have stayed where the window had them.

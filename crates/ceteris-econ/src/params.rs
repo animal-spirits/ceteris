@@ -98,8 +98,8 @@ pub struct EconParams {
     /// S22 trade-imbalance transfers (ADR 0100): `FixedShares` (default), `Off` or
     /// `ObservedPath`. Inputs without transfer shares run alike under all three.
     pub transfers: Transfers,
-    /// S23 initial drift (ADR 0103): A and F of each enterprise grow by its country's drift,
-    /// `Countries::drift_a` and `Countries::drift_f`, fading from the first tick. Inputs
+    /// S23 initial drift (ADR 0103): A of each enterprise grows by its country's drift,
+    /// `Countries::drift_a`, fading from the first tick. Inputs
     /// without drifts run alike either way.
     pub drift: bool,
     /// P153 half-life h of the initial drift, years, prior 3 to 15 (ADR 0103).
