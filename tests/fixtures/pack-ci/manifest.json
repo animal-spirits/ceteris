@@ -597,6 +597,11 @@
       "source": "un-wpp"
     },
     {
+      "name": "WPP2024_Population1JanuaryByAge5GroupSex_Medium.csv.gz",
+      "sha256": "29fbfe94ddfc776d560f6643ebc2b77da5a10c5af01383aa3b59cb9bdfe96622",
+      "source": "un-wpp"
+    },
+    {
       "name": "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz",
       "sha256": "a04d7d1486a5eb2832cc812d599448f0a71e8ac9e1e7e6fa4066673d6a2487cd",
       "source": "un-wpp"
@@ -848,25 +853,25 @@
       "USA"
     ],
     "row": "ROW",
-    "source_manifest_sha256": "488cadbf60e5e074f21f04770b991466003ecf465b5247f69a98dc7315fe2483"
+    "source_manifest_sha256": "c2d3f54369486df8f455e74484d668bbfd7e3ebba76469a5abe812a3f8114e85"
   },
   "tables": {
     "cells.arrow": "26758182f2c6eacd2caa25b7fdef6263aa9f53ea5ad1417b2094e79e947b2d12",
     "chokepoints.arrow": "f3cd48c9e5cd82e086007d5e5ba4cb9878d4690a13762a060a1023661c617a78",
     "countries.arrow": "b4dd84b5b2f03e5e44d51fff060c2ec36092aa992fde13906f772237158baf4d",
-    "econ_cohorts.arrow": "b6fbe2829d5aaef4490ec9bd3d74b70b9af60ce754ebda3f702299c0ead7fabd",
+    "econ_cohorts.arrow": "297d197a8fceb3717ede32d95f001276022e07ff6669656628dc2951a08f308d",
     "econ_countries.arrow": "70996b98022b4aa70fc2dd043b28834cf8bccb014a942439c32887e8bc721c0b",
     "econ_currencies.arrow": "3641ea4538d0ea64a12161e2387d22a28ff0053b3119b0056b0d27d66d1f8a28",
-    "econ_fertility.arrow": "1c2253117dd6d825de50d4bce6f1626c1864f7ddca7c12e9caaecaa8e54c8aa6",
+    "econ_fertility.arrow": "c07574d723ddc5f02933cf40b92158813c1a2b5e532285dc32f4d0a380300c08",
     "econ_goods.arrow": "7ad7860a9732cb246ebcb2e8aad03973ec91f0ed16d3f38f6d8ca387a8f72cf2",
     "econ_headship.arrow": "f726df0219806d775080a36dbb464ffbab24c5d1b7ca319dcc1a73fd08d545e1",
     "econ_home_shares.arrow": "ecabd9f896a2fde5b7106f6bff7ee2d1c62171f202f53ec2a842df9f3fcfbd4d",
     "econ_io.arrow": "d2371424f69a035fc9aa6345f92bf807388e9c94667ae925a52a7df88485573f",
     "econ_monetary.arrow": "3420e3e4c3bfbc10432da8da30e85fd597da7e9d9100ba08828ede74a837a8e1",
-    "econ_mortality.arrow": "43a6ea86e19f74261659d5e4b484a3837102dc1a98785b67ec85c44f359ce85c",
-    "econ_mortality_standard.arrow": "1e96ae2bcb13770c0bcc4381cd4aa5bc43adca6fd46591ce2d8a47f0bbfa4d54",
+    "econ_mortality.arrow": "8f7abacbf021425f08dd47263df19a95c3fe003786d016d1e3978439b57951ab",
+    "econ_mortality_standard.arrow": "ae30a17d43804c4bb3fa41b1365e4518020a5e60df26f01d715245adde7986b3",
     "econ_pops.arrow": "0cc8b02ec74d0b56d7e337303b2c71540cdaf50f0afb9cc887eb3cd8cac2c72b",
-    "econ_progression.arrow": "e557170f2aa4ad0e912e8470ba1553c1ec5fa4a502b555ee35cd2fca7f83364a",
+    "econ_progression.arrow": "e432d9b9fe4e16ead978d8c5f7aa60bf947393c06a120b72f7fd6b8d3fecf645",
     "econ_provinces.arrow": "7e58f4cb43058ad2128982290909c1d0b6f558adcf705ac33b88743e5495e385",
     "econ_supply_shocks.arrow": "e2ad5c22f25900688546a2dac3cb200b38930eb390082f7d1f361bb0d1609e48",
     "econ_tariffs.arrow": "3998a6122bce58c5a83d5f9a2da3708939f4b31524000c0257003f24d2ab8bb0",
