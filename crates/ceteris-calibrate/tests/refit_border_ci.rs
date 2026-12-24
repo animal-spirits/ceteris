@@ -11,7 +11,7 @@ use ceteris_geo::graph::PathChoice;
 use ceteris_reference::io;
 
 /// `calibrate --pack tests/fixtures/pack-ci --epsilon-from FILE --refit-border`, up to the steady
-/// state, with the committed full-pack fit (`fits/epsilon-71832ee.json`) as the file: the small
+/// state, with the committed full-pack fit (`fits/epsilon-993bcdd.json`) as the file: the small
 /// pack keeps the file's epsilon, ln d_0 and scale, and its nu is its own fit to its own ICIO
 /// shares, which is not the full pack's. Without the refit the applied nu is the file's, and a
 /// group the small pack fits inside nu > 0 is off its target there.
@@ -20,7 +20,7 @@ use ceteris_reference::io;
 fn the_ci_pack_fits_its_own_nu_at_the_full_packs_distance_cost() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let pack = root.join("../../tests/fixtures/pack-ci");
-    let file = epsilon::read_fit(&root.join("fits/epsilon-71832ee.json")).unwrap();
+    let file = epsilon::read_fit(&root.join("fits/epsilon-993bcdd.json")).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     export_pack(&pack, tmp.path(), StorageMode::Off, PathChoice::Freight).unwrap();
     let inp = io::load(tmp.path()).unwrap();
