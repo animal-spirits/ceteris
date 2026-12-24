@@ -17,7 +17,8 @@ fn minor64(x: i64, ex: f64, eu: f64) -> i64 {
 
 impl EconWorld {
     /// Whether `country`'s integer local-unit amounts (the consumption rule's carried balance,
-    /// the pending one-off transfer, the fiscal instrument bases and the energy wedges) convert
+    /// the pending one-off transfer, the monthly transfer and standing purchases, the fiscal
+    /// instrument bases and the energy wedges) convert
     /// at `e_X / e_U` within their types, and its unit factor stays finite and positive.
     pub(crate) fn local_amounts_fit(&self, country: usize, ex: f64, eu: f64) -> bool {
         let fits64 =
@@ -33,7 +34,10 @@ impl EconWorld {
                     .all(|k| fits64(c.after[k]))
             })
             && self.fiscal.as_ref().is_none_or(|g| {
+                let ng = inp.n_goods();
                 fits64(g.one_off[country])
+                    && fits64(g.transfer[country])
+                    && (g.final_demand.iter().skip(country * ng).take(ng)).all(|&x| fits64(x))
                     && g.fiscal[country].instruments.iter().all(|x| fits(x.base))
             })
             && (self.energy.as_ref())
@@ -45,7 +49,7 @@ impl EconWorld {
     /// grid, pop income, enterprise sales and profit, the anchor chain's prices of its cells, the
     /// monetary policy's price levels, the fiscal instrument bases, the energy wedges, the
     /// consumption rule's carried balance and expected income, and the investment rule's money
-    /// sums, and the pending one-off transfer. f64 levels multiply by `r`, integer amounts convert
+    /// sums, the pending one-off transfer, the monthly transfer and the standing purchases. f64 levels multiply by `r`, integer amounts convert
     /// as balances do, exactly to the nearest minor unit, ties to even, and the smoothed sourcing price, a log level, shifts by `-(theta + 1) ln r`. The
     /// country's unit factor u_c multiplies by `r` (ADR 0713). Quantities, shares, rates and
     /// numeraire amounts stay; the ledger is the caller's. Needs the currency layer.
@@ -109,6 +113,10 @@ impl EconWorld {
         }
         if let Some(g) = &mut self.fiscal {
             g.one_off[country] = minor64(g.one_off[country], ex, eu);
+            g.transfer[country] = minor64(g.transfer[country], ex, eu);
+            for x in g.final_demand.iter_mut().skip(country * ng).take(ng) {
+                *x = minor64(*x, ex, eu);
+            }
             for x in &mut g.fiscal[country].instruments {
                 x.base = minor(x.base, ex, eu);
             }

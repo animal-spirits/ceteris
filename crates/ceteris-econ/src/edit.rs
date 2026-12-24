@@ -3,7 +3,8 @@
 //! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
 //! province, merchant stocks per traded market, currency-union entries (RFC 0472), export taxes,
-//! money-stock scales and government purchases (RFC 0553), the frictionless switch, the S09 and
+//! money-stock scales and government purchases (RFC 0553), tax rates, spending shares and monthly
+//! transfers (RFC 0575), the frictionless switch, the S09 and
 //! S11 alternatives, fixed prices and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
@@ -166,6 +167,9 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("currency_union.")
         && !e.target.starts_with("one_off.")
         && !e.target.starts_with("final_demand.")
+        && !e.target.starts_with("tax_rate.")
+        && !e.target.starts_with("spending.")
+        && !e.target.starts_with("transfer.")
 }
 
 /// The tariff or export-tax edit `e` on `wedges`.
@@ -234,6 +238,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Policy if target.starts_with("final_demand.") => {
             set_final_demand(w, target, e.value)
         }
+        EditKind::Policy if target.starts_with("tax_rate.") => set_tax_rate(w, target, e.value),
+        EditKind::Policy if target.starts_with("spending.") => set_spending(w, target, e.value),
+        EditKind::Policy if target.starts_with("transfer.") => set_transfer(w, target, e.value),
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State if target.starts_with("money_scale.") => money_scale(w, target, e.value),
@@ -577,22 +584,81 @@ fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError>
 /// value that is not finite and positive, and a total due beyond the ledger.
 fn one_off(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c] = indices::<1>(target, "one_off")?;
-    let population = &w.inputs().pops.population;
-    let people: Option<f64> = (w.layout().country_pops.get(c))
-        .map(|pops| pops.iter().map(|&k| population[k as usize]).sum());
-    let Some(g) = &mut w.fiscal else {
-        return Err(EditError::NeedsSection {
-            target: target.to_string(),
-            needs: "fiscal policy".into(),
-        });
-    };
+    let amount = per_person(w, c, v);
+    let g = fiscal_of(w, target)?;
     let out = || EditError::OutOfRange(target.to_string());
-    let people = people.ok_or_else(out)?;
+    let minor = amount.filter(|_| v > 0.0).ok_or_else(out)?;
+    g.one_off[c] = g.one_off[c].checked_add(minor).ok_or_else(out)?;
+    Ok(())
+}
+
+/// `v` model money for each person of country `c` in minor units, rounded half to even; `None`
+/// for a country out of range and a value not finite, below 0 or beyond the ledger's range.
+fn per_person(w: &EconWorld, c: usize, v: f64) -> Option<i64> {
+    let population = &w.inputs().pops.population;
+    let pops = w.layout().country_pops.get(c)?;
+    let people: f64 = pops.iter().map(|&k| population[k as usize]).sum();
     let minor = (v * people * crate::world::MINOR_PER_UNIT).round_ties_even();
-    if !(v.is_finite() && v > 0.0 && minor.abs() < i64::MAX as f64) {
-        return Err(out());
+    (v.is_finite() && v >= 0.0 && minor < i64::MAX as f64).then_some(minor as i64)
+}
+
+/// The fiscal system `target` needs.
+fn fiscal_of<'a>(
+    w: &'a mut EconWorld,
+    target: &str,
+) -> Result<&'a mut crate::fiscal::Government, EditError> {
+    w.fiscal.as_mut().ok_or_else(|| EditError::NeedsSection {
+        target: target.to_string(),
+        needs: "fiscal policy".into(),
+    })
+}
+
+/// `tax_rate.<country>.<instrument>` (ADR 0971): the instrument's rate from this tick until set
+/// again. Spending keeps reading the revenue at the rate the run started with (ADR 0972), so
+/// the account takes the difference. Refused for a trade tax or seigniorage and a rate outside
+/// 0 to 1.
+fn set_tax_rate(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    use crate::fiscal::{N_REVENUE, SEIGNIORAGE, TARIFFS};
+    let [c, i] = indices::<2>(target, "tax_rate")?;
+    let g = fiscal_of(w, target)?;
+    if c >= g.fiscal.len()
+        || i >= N_REVENUE
+        || [TARIFFS, SEIGNIORAGE].contains(&i)
+        || !(0.0..=1.0).contains(&v)
+    {
+        return Err(EditError::OutOfRange(target.to_string()));
     }
-    g.one_off[c] = g.one_off[c].checked_add(minor as i64).ok_or_else(out)?;
+    g.fiscal[c].instruments[i].rate = v;
+    Ok(())
+}
+
+/// `spending.<country>.<category>` (ADR 0971): the category's share of the revenue at the
+/// reference rates, from this tick until set again. Refused for energy subsidies, which system
+/// 233 pays, and a share not finite or below 0.
+fn set_spending(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    use crate::fiscal::{ENERGY_SUBSIDIES, N_SPENDING};
+    let [c, k] = indices::<2>(target, "spending")?;
+    let g = fiscal_of(w, target)?;
+    if c >= g.fiscal.len()
+        || k >= N_SPENDING
+        || k == ENERGY_SUBSIDIES
+        || !(v.is_finite() && v >= 0.0)
+    {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    g.spending_share[c][k] = v;
+    Ok(())
+}
+
+/// `transfer.<country>` (ADR 0973): `v` model money per person a month from the country's
+/// government to its pops, with the tick's spending, from this tick until set again; 0 ends it.
+/// Refused for a country out of range, a value not finite or below 0 and a total beyond the
+/// ledger's range.
+fn set_transfer(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "transfer")?;
+    let amount = per_person(w, c, v);
+    let g = fiscal_of(w, target)?;
+    g.transfer[c] = amount.ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
     Ok(())
 }
 

@@ -208,7 +208,11 @@ the rebate account's TARIFF and EXPORT_TAX receipts to the government account un
 out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
 `tau x sales` of each enterprise of an extractive good (one that holds a division of ISIC section B, goods 1 and 2 of the ten; ADR 0970) at E4 before its payout, under TAX; state-enterprise
 profits only by the state cells' DIVIDEND; seigniorage zero, and a rate on it or on the trade
-taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871). No ceiling
+taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871)
+at each instrument's reference rate, the rate the run started with (ADR 0972). The Policy edits
+`tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
+rate, a share and a transfer of `round_half_even(v x population x MINOR_PER_UNIT)` minor units a
+month, paid with the spending by population, each standing until set again (ADRs 0971, 0973). No ceiling
 on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.

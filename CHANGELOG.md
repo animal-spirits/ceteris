@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added: tax rates, spending shares and monthly transfers as scenario edits (RFC 0575, #1651)
+
+- `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` need the fiscal system, as `one_off` does; from a pack they wait for its tables (#949).
+- Spending reads revenue at the rates the run started with, so a tax cut moves the deficit and not spending (ADR 0972).
+- Fixed: a country that entered a currency union at another rate kept its standing purchases (`final_demand`) as amounts of its old money.
+- No golden moves.
+
 ### Changed: each tax is paid by its own payer, and the budget is checked against the ledger (RFCs 0542, 0545 and 0574, #1657)
 
 - With the fiscal system on: tariff and export-tax receipts go to the government instead of the rebate, excises come from pops by spending, and royalties from the producers of extractive goods on their sales (`Government::extractive`, ADR 0970). Seigniorage is zero and a rate on it is refused. These four were a head tax on a supplied base.
