@@ -6031,3 +6031,15 @@ rows = "1010"
 topic = "[Frictionless settings clear a wage for each skill, and exclude `section.sector_switching`: clearing wages on workers who change sector slowly cycle without end (amends ADR 0519) (#733)](../rfcs/0584-labour-market-segments.md)"
 sections = "7.2, 14.2"
 status = "accepted"
+
+[[entry]]
+rows = "1011"
+topic = "[With population on, each country's money grows every month with the output its workforce adds, value added times the labour share times labour growth, paid by the mint to its pops in proportion to the money they hold; the carried balances and the money anchor's M0 grow alike (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
+sections = "4.4, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1012"
+topic = "[The moving reference is the static equilibrium of the run's own labour force and heads at each month: no trend columns, no deflated pipelines and no exact test of a common trend, and trade shares compared in points (amends ADRs 0243 and 0421) (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
+sections = "8.6, 15.3"
+status = "accepted"

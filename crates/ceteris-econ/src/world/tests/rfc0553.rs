@@ -1,5 +1,6 @@
-//! RFC 0553's unit tests: the export tax (ADR 0908), the money-stock scale (ADR 0909), the
-//! government purchase (ADR 0910) and fixed prices (ADR 0911).
+//! RFC 0553's unit tests: the export tax (ADR 0908), the money-stock scale (ADR 0909) and the
+//! growth of money with output that uses it (ADR 1011), the government purchase (ADR 0910) and
+//! fixed prices (ADR 0911).
 
 use super::*;
 use crate::edit::{EditError, apply_edit, tariff_inputs};
@@ -742,4 +743,46 @@ fn fixed_prices_are_refused_with_the_anchor_or_frictionless_settings_either_way(
     );
     // off is accepted with anything
     apply_edit(&mut anchored, &switch("econ.fixed_prices", 0.0)).unwrap();
+}
+
+/// ADR 1011: each country's pops' money grows by its own factor from its currency's mint, with
+/// what the consumption rule carried over; the anchor's money moves with it and its index holds.
+#[test]
+fn money_grows_with_each_countrys_output() {
+    let nc = world().inputs().n_countries();
+    let mut w = world().with_currencies((0..nc as u32).collect());
+    crate::sections::switch(&mut w, "section.consumption", 1.0).unwrap();
+    let mut s = sim(w);
+    s.run_until(3).unwrap();
+    let w = s.world_mut();
+    let cur = w.currencies.as_mut().unwrap();
+    cur.base_index = vec![1.0; cur.mint.len()];
+    cur.base_money = vec![200.0; cur.mint.len()];
+    let mint =
+        |w: &EconWorld, c: usize| w.ledger.money_wide(w.currencies.as_ref().unwrap().mint[c]);
+    let before = balances(w);
+    let after = w.consumption.as_ref().unwrap().after.clone();
+    let issued: Vec<i128> = (0..nc).map(|c| mint(w, c)).collect();
+    let growth: Vec<f64> = (0..nc).map(|c| 1.0 + 0.01 * c as f64).collect();
+    w.grow_money(&growth);
+    let now = balances(w);
+    for (k, a) in w.layout.accounts.pop.iter().enumerate() {
+        let by = growth[w.inputs.country_of(w.inputs.pops.province[k] as usize)];
+        let want = |x: f64| (x * by).round_ties_even();
+        let a = a.0 as usize;
+        assert!((now[a] as f64 - want(before[a] as f64)).abs() <= 1.0, "{k}");
+        let c = w.consumption.as_ref().unwrap();
+        assert!(
+            (c.after[k] as f64 - want(after[k] as f64)).abs() <= 1.0,
+            "{k}"
+        );
+    }
+    assert_eq!(now.iter().sum::<i128>(), before.iter().sum::<i128>());
+    let cur = w.currencies.as_ref().unwrap();
+    for (c, &issued) in issued.iter().enumerate() {
+        let by = mint(w, c) as f64 / issued as f64;
+        assert!((cur.base_money[c] / 200.0 - by).abs() < 1e-12, "{c}");
+        assert!(by >= 1.0 && (c == 0) == (by == 1.0), "{c}: {by}");
+    }
+    assert_eq!(cur.base_index, vec![1.0; nc]);
 }

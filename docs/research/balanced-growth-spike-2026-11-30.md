@@ -78,3 +78,10 @@ every golden hash once.
 Pack trend columns (n_i from ILOSTAT), stage 5 trends, the wage rule with g_i (RFC 0376 D2) and
 all-wide money each change the run path or a golden. They land after the flagship passes and
 the freeze lifts (`reports/delivery-risk-2026-11-13.md`).
+
+## Update, 2026-12-24
+
+The labour force now follows the cohorts, so a run was compared with the moving reference (RFC 0585). The
+gap was larger than this spike's lag rule allows, because money did not grow with the economy. With money
+that grows with the workforce's output, the gaps are within the band and neither trend columns nor deflated
+pipelines are needed.

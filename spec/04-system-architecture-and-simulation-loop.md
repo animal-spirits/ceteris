@@ -71,7 +71,8 @@ month 0 (223, right before demography, ADR 0791); every other econ system is mon
 
 Demography and migration follow the payouts and precede finance (ADR 0665), so the next tick's
 labour market sees the population they leave: with population on, each month opens by reading every
-pop's heads and labour force off the cohorts (ADRs 1004, 1005).
+pop's heads and labour force off the cohorts (ADRs 1004, 1005), and each country's money grows with the
+output its workforce adds (ADR 1011).
 
 ### 4.5 Determinism
 

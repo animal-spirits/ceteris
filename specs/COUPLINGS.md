@@ -61,6 +61,7 @@ no coupling here.
 | 21 | finance (232) → economy | domino | public capital over its reference path multiplies A (ADR 0977) | `systems::drift` (E0) | `with_fiscal`, `section.fiscal`; moves with a `spending.<country>.5` edit | `infrastructure_raises_output_along_the_stock` (world/tests/rfc0577.rs) |
 | 22 | demography (220, 227) → economy | feedback, with 14 and 23 | the cohorts, as each pop's labour force and heads (ADRs 1004, 1005) | `People::read` (E0), then `labour`, `demand`, `distribute`, `systems::fiscal` | `section.population` | `the_workforce_follows_the_cohorts`, `more_people_make_more_at_a_lower_wage` (world.rs) |
 | 23 | economy → demography (223) | feedback, with 22 | income (E4) and education spending (232) per head set the progression response (#1647) | `pop::Drivers::measure` | `section.population`, spending with `section.fiscal` | `education_drivers_take_the_first_year_as_reference_and_spending_needs_fiscal` (world.rs) |
+| 24 | demography (220, 227) → finance | domino | each country's money grows with the output its workforce adds (ADR 1011) | `systems::labour_growth`, `EconWorld::grow_money` (E0) | `section.population` | `growing_countries_stay_within_one_percent_of_the_moving_reference` (ceteris-cli/tests/moving_reference.rs), `money_grows_with_each_countrys_output` (world/tests/rfc0553.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

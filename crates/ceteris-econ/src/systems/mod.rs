@@ -163,7 +163,10 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
             if let Some((_, cohorts)) = &w.pop {
+                let before = w.people.supply.clone();
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
+                let growth = labour_growth(w, &before);
+                w.grow_money(&growth);
             }
             drift(w, ctx.tick);
             deliver(w)
@@ -235,6 +238,22 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             .collect(),
         None => Vec::new(),
     };
+}
+
+/// Each country's output over last month's as its labour supply moves from `before` (ADR 1011):
+/// an enterprise's value added is its wage bill over its labour share, and grows by that share
+/// of its province's labour growth (Solow 1957).
+fn labour_growth<T: Real>(w: &EconWorld<T>, before: &[f64]) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let (mut added, mut more) = (vec![0.0; inp.n_countries()], vec![0.0; inp.n_countries()]);
+    for (e, &i) in inp.enterprises.province.iter().enumerate() {
+        let i = i as usize;
+        let (c, bill) = (inp.country_of(i), w.wage_bill(e));
+        added[c] += bill / inp.ent_s_l(e);
+        more[c] += bill * (w.people.supply[i] / before[i] - 1.0);
+    }
+    let over = |(&x, y): (&f64, f64)| if y > 0.0 { 1.0 + x / y } else { 1.0 };
+    more.iter().zip(added).map(over).collect()
 }
 
 /// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its capital factor

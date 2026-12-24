@@ -1671,73 +1671,52 @@ estimation); the PIGL weights omega_M, omega_S, lambda and alpha per country (ex
 of the 2000 final demand shares, above). P07 stays the S03 (non-homothetic CES) row of the
 design register.
 
-## Moving reference (ADR 0243, P4 Branch F; spec before code)
+## Moving reference (ADR 0243, P4 Branch F; RFC 0585)
 
-ADR 0089's steady state is the special case of zero trends. From P4 the calibration target is the
-t0 point of a moving equilibrium path and the test target is the frictionless equilibrium solved
-along that path. Nothing below is built until this section is merged; P2 and P3 are untouched.
+Once people are born, age and move, the 2000 state is a fixed point of nothing. The target of a run is
+then the static equilibrium of the fundamentals it has at each month: with population on, the labour
+force and heads of that month (ADR 1012), and under the initial drift each country's multipliers (ADR
+0594). ADR 0089's steady state is the case where nothing grows. The calibration does not change, and the
+pack carries no trends.
 
-**Trend inputs.** Per country i, three monthly rates, inputs to the calibration and not targets:
+**Money (ADR 1011).** With population on, every month opens with each country's mint paying its pops in
+proportion to the money they hold, by the output its workforce adds:
 
-| Rate | Meaning | Source | Value until |
-|---|---|---|---|
-| `trend_n` | labour-force growth, (1 + n_i)^12 the mean annual growth 1995 to 2005 | ILOSTAT labour force, the series u*_i uses (CC BY 4.0, `sources.toml`) | P4 sets it |
-| `trend_g` | labour-augmenting productivity growth | P8 (frontier growth and catch-up) | 0 before P8 |
-| `trend_pi` | inflation target pi*_i | P5a | 0 before P5a |
+```
+growth_c = 1 + sum_e b_e dL_i / L_i / sum_e (b_e / s_L,e),   e in c, i its province
+```
 
-They are three optional columns of `econ_countries.arrow` (a country without the ILOSTAT series
-takes its donor's, flagged in `trend_imputed`). A pack without the columns reads as all zeros,
-so no existing pack or golden changes. Column names and the format bump are settled in the
-pack PR that writes them. From t0 population and productivity are simulated (P4, P8); the
-trends only set the t0 state and the reference.
+b_e the wage bill at last month's wage and employment, s_L,e the labour share, dL_i the change of the
+province's labour supply since last month (`systems::labour_growth`, `EconWorld::grow_money`). So prices
+stay near constant as the economy grows; on fixed money they fall for years while expected inflation
+learns. A workforce that shrinks gives money back. The balance the consumption rule carried over and the
+money anchor's M0 grow alike, and the postings are `money_scale`'s (ADR 0909). Productivity joins the
+factor when P8 brings its trend (#220).
 
-**Calibration.** Stages 1 to 4 run unchanged on the 2000 values. Stage 5 and the wage rule change:
+**Wage rule, with P8.** The wage step of the natural-rate rule becomes
+`dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when negative:
+g_i, trend productivity growth, passes the clip beside pi^e (ADR 0106; ADR 0421). Not built (#220).
 
-- Pipeline slot s holds the shipments of s months ago deflated at the origin country o's
-  quantity trend (1 + n_o)(1 + g_o) per month per slot and, for values, its price trend
-  (1 + pi*_o) too. Input stocks, merchant stocks and the buyers' pipelines scale with sales as
-  now (ADRs 0090, 0091). pi^e_i = pi*_i.
-- The wage step of the natural-rate rule becomes
-  `dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when
-  negative: g_i passes the clip beside pi^e (ADR 0106; ADR 0421), so at x = -u* the step is
-  exactly pi^e + g_i (`wage_step_at_natural_rate_is_pi_plus_g`). With g_i = 0 it is the rule
-  above bit for bit.
-- Stage 4 inverts PIGL at the t0 buyer prices as now. Along the path real income per person grows
-  at each country's rate and category shares follow Boppart's (2014) closed form; that drift is
-  part of the path, not a calibration error.
+**Path solver.** `ceteris-reference::path` also solves the equilibrium along constant growth rates of
+labour (n_i) and productivity (g_i), population growing with the labour force, so that income per person
+grows at g_i (ADR 0421).
 
-**Reference.** `ceteris-reference` solves the frictionless equilibrium at a date t with each
-country's effective labour A_i(t) L_i(t) = A_i L_i ((1 + g_i)(1 + n_i))^t, each pop's effective
-labour and population growing with its country's labour force at (1 + n_i)^t, so its share of
-its province's wages holds and income per person grows at g_i (ADR 0421), prices and wages
-detrended by (1 + pi*_i)^t, starting each solve from the previous date's root (the path is
-slow, about 0.2% a month). The path solver is the existing static solve (GE reference model,
-above) called once per sampled date; no new equilibrium concept. With every trend zero it
-returns the static reference bit for bit.
+**Tests:**
 
-**Tests** (all with their trends set as stated; `zero_trends_equal_the_steady_state_calibration`
-is the Working gate of Task F1):
-
-- `zero_trends_equal_the_steady_state_calibration`: with every trend zero, `calibrate` returns a
-  `Steady` bit-identical to the trend-free calibration on the fixture and the pack, the 0089
-  steady-state tests are unchanged, and every golden hash holds.
-- `common_trend_moves_no_detrended_quantity`: equal n_i, g_i, pi*_i in every country and PIGL's
-  non-homotheticity off, 120 ticks of the fixture move no detrended price, wage or flow by more
-  than 1e-9 (the resolution-aware rule on the full pack, as in Checks).
-- `country_trends_stay_within_one_percent_of_the_moving_reference`: with the pack's n_i and g_i,
-  detrended prices, wages and trade shares are within 1% of the path at every year to year 25
-  where the uniqueness check (ADR 0022) holds.
-- `no_burn_in_against_the_moving_reference`: with frictions on, the gap over ticks 1 to 12 is no
-  larger than over ticks 109 to 120.
-- `pigl_shares_follow_the_boppart_closed_form` (1e-9 at each pop's income) and
-  `wage_step_at_natural_rate_is_pi_plus_g`.
+- `growing_countries_stay_within_one_percent_of_the_moving_reference`: on the calibrated fixture,
+  frictionless, with cohorts that grow 1.8%, 1.2%, 0.6% and 0% a year, wages and prices (over the price
+  index) are within 1%, and trade shares within one point, at every year end to year 25. Largest gaps
+  0.72%, 0.86% and 0.24 points; on fixed money 1.2% and 2.4%.
+- `no_burn_in_against_the_moving_reference`: with frictions on, the largest gaps over ticks 1 to 12 are
+  no larger than over ticks 109 to 120.
 - `path_solver_at_zero_trends_equals_the_static_reference` (bitwise);
   `country_trend_path_clears_the_dropped_market` (the market equation the price index
   replaces within 1e-9 at months 0, 60 and 120 with n_0 = 0.2% a month: Walras's law holds on the
-  path); `population_grows_with_the_labour_force`.
+  path); `population_grows_with_the_labour_force`; `nonzero_trends_are_refused` by the calibration.
 
-**Out of F1:** the stage 5 wage state and pipelines carrying the trend through the run (Task F2)
-and i128 ledger money (Task F3, ADR 0106; it moves every golden once, in its own re-bless commit).
+A growing run settles two to seven months of growth away from the static equilibrium, since goods in
+transit and stocks have to grow too, so countries whose labour force grows faster than about 2% a year are
+further off than 1%.
 
 ## Equilibrium nesting
 
