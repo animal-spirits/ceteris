@@ -244,7 +244,16 @@ impl State for EconWorld {
         for a in &lay.accounts.government {
             government[a.0 as usize] = true;
         }
-        let fiscal = [TAX, GOV_TRANSFER, GOV_INTEREST, ONE_OFF, DIVIDEND, MINT];
+        let fiscal = [
+            TAX,
+            GOV_TRANSFER,
+            GOV_INTEREST,
+            ONE_OFF,
+            FINAL_DEMAND,
+            MONEY_SCALE,
+            DIVIDEND,
+            MINT,
+        ];
         let touches = |a: AccountId| government[a.0 as usize];
         if let Some(x) = self
             .ledger
@@ -360,10 +369,20 @@ impl State for EconWorld {
         let network = decode_hash(d)?;
         let mut tariff: Vec<f32> = d.u32s()?.into_iter().map(f32::from_bits).collect();
         let n_tariff = self.inputs.wedges.tariff.len();
+        // tariffs, then NTBs, then export taxes (ADR 0908), each block present or not
+        let export_tax = if tariff.len() == 3 * n_tariff {
+            tariff.split_off(2 * n_tariff)
+        } else {
+            Vec::new()
+        };
         if tariff.len() != n_tariff {
             expect_len("ntb", tariff.len(), 2 * n_tariff)?;
         }
-        let ntb = tariff.split_off(n_tariff);
+        let mut ntb = tariff.split_off(n_tariff);
+        if !export_tax.is_empty() && ntb.iter().all(|&f| f.to_bits() == 1.0f32.to_bits()) {
+            // written in full beside an export tax; all 1 is the empty table
+            ntb.clear();
+        }
         let params = decode_params(
             d,
             (self.inputs.one_vintage(), self.params.technology),
@@ -581,7 +600,10 @@ impl State for EconWorld {
         }
         expect_len("market provinces", markets.n_provinces(), np)?;
         validate_sourcing_state(&markets, &trade, &smooth_state)?;
-        expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
+        // with government buyers once a purchase was set (ADR 0910)
+        if pipeline.n_buyers() != n_pops + n_ent + np {
+            expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
+        }
         expect_len("wages", wage.len(), np)?;
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
         if let Some((d, c)) = &pop {
@@ -672,6 +694,10 @@ impl State for EconWorld {
             pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };
+        restored
+            .scratch
+            .due
+            .resize(restored.pipeline.n_buyers() * ng, 0.0);
         if restored.logging() && !has_log {
             return Err(DecodeError(
                 "a logging section is on but the snapshot has no event log".into(),
@@ -685,6 +711,11 @@ impl State for EconWorld {
             && ntb
                 .iter()
                 .zip(&self.inputs.wedges.ntb)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+            && export_tax.len() == self.inputs.wedges.export_tax.len()
+            && export_tax
+                .iter()
+                .zip(&self.inputs.wedges.export_tax)
                 .all(|(a, b)| a.to_bits() == b.to_bits());
         if network != self.network_digest
             || !same_tariff
@@ -704,6 +735,7 @@ impl State for EconWorld {
             }
             inputs.wedges.tariff = tariff;
             inputs.wedges.ntb = ntb;
+            inputs.wedges.export_tax = export_tax;
             let inputs = Arc::new(inputs);
             restored.configure(inputs, network, params, trade);
         }

@@ -620,10 +620,10 @@ pub fn build_at(
             continue;
         }
         let sources = parts(&rows_of(code), &iso);
-        match mortality::country_tables(&sources, &life_tables, &wpp_population).and_then(|t| {
-            let infant = mortality::country_infant(&sources, &infant_rows, &wpp_population)?;
-            mortality::country(&t, &infant, births_of(code), &by_country[code])
-        }) {
+        match mortality::country_tables(&sources, &life_tables, &infant_rows, &wpp_population)
+            .and_then(|(t, infant)| {
+                mortality::country(&t, &infant, births_of(code), &by_country[code])
+            }) {
             Ok((m, c)) => {
                 solved.insert(code.clone(), m);
                 checked.insert(code.clone(), c);

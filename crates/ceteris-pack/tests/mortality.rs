@@ -433,37 +433,228 @@ fn e15_counts_person_years_to_the_open_band() {
     assert_eq!(mortality::e15(&[1.0; EDGES], 3.0), 88.0);
 }
 
-/// ADRs 0734, 0742: a split country's tables are its parts' averaged by population of each sex
-/// (l_0 kept at 1), the band rates by population of the sex and band.
-#[test]
-fn a_split_country_averages_its_parts() {
-    let own = national();
-    let other = [gompertz(2.0, 0.001, 1.5), gompertz(1.5, 0.0008, 1.9)];
-    let tables = LifeTables {
+/// Two parts for the split-country tests: Serbia on [`national`], Montenegro on a higher
+/// mortality, each with its rows of ages 0 and 1; men 3 persons a band against 1 (3 in band 45-49), women 3 against 1 (22 in band
+/// 0-4, none in the open band).
+fn two_parts() -> (LifeTables, InfantRows, BTreeMap<String, [[f64; BANDS]; 2]>) {
+    // band 0-4's rate from the rows of ages 0 and 1, as `read_life_tables` sets it (ADR 0897)
+    let with_rows = |mut t: [Table; 2]| {
+        let rows = infant_of(&t);
+        for (t, r) in t.iter_mut().zip(rows) {
+            t.m[0] = (1.0 - t.l[1]) / (r.big_l0 + r.big_l1);
+            // e from the part's own l and m, so each part is a life table
+            let mut lived = t.l[EDGES - 1] * t.e[EDGES - 1];
+            for b in (0..EDGES - 1).rev() {
+                lived += (t.l[b] - t.l[b + 1]) / t.m[b];
+                t.e[b] = lived / t.l[b];
+            }
+        }
+        t
+    };
+    let own = with_rows(national());
+    let other = with_rows([gompertz(2.0, 0.001, 1.5), gompertz(1.5, 0.0008, 1.9)]);
+    let rows = InfantRows {
         world: None,
         countries: [
-            ("SRB".to_owned(), own.clone()),
-            ("MNE".to_owned(), other.clone()),
+            ("SRB".to_owned(), infant_of(&own)),
+            ("MNE".to_owned(), infant_of(&other)),
         ]
         .into_iter()
         .collect(),
     };
+    let tables = LifeTables {
+        world: None,
+        countries: [("SRB".to_owned(), own), ("MNE".to_owned(), other)]
+            .into_iter()
+            .collect(),
+    };
     let mut mne = [[1.0; BANDS]; 2];
     mne[0][9] = 3.0;
-    let population = [
-        ("SRB".to_owned(), [[3.0; BANDS]; 2]),
-        ("MNE".to_owned(), mne),
-    ]
-    .into_iter()
-    .collect();
+    mne[1][0] = 22.0;
+    let mut srb = [[3.0; BANDS]; 2];
+    srb[1][BANDS - 1] = 0.0;
+    mne[1][BANDS - 1] = 0.0;
+    let population = [("SRB".to_owned(), srb), ("MNE".to_owned(), mne)]
+        .into_iter()
+        .collect();
+    (tables, rows, population)
+}
+
+/// ADR 0913's table before RFC 0564, the oracle of what the fix changes: l and e averaged by
+/// each part's persons of the sex (l_0 kept at 1), m by its persons of the sex and band.
+fn averaged(parts: &[&[Table; 2]], population: &[&[[f64; BANDS]; 2]]) -> [Table; 2] {
+    std::array::from_fn(|s| {
+        let total: f64 = population.iter().map(|p| p[s].iter().sum::<f64>()).sum();
+        let mut o = Table {
+            l: [0.0; EDGES],
+            e: [0.0; EDGES],
+            m: [0.0; EDGES],
+        };
+        for (t, p) in parts.iter().zip(population) {
+            let w = p[s].iter().sum::<f64>() / total;
+            for i in 0..EDGES {
+                o.l[i] += w * t[s].l[i];
+                o.e[i] += w * t[s].e[i];
+            }
+        }
+        o.l[0] = 1.0;
+        for i in 0..EDGES {
+            let band: f64 = population.iter().map(|p| p[s][i]).sum();
+            o.m[i] = if band > 0.0 {
+                parts
+                    .iter()
+                    .zip(population)
+                    .map(|(t, p)| p[s][i] * t[s].m[i])
+                    .sum::<f64>()
+                    / band
+            } else {
+                parts
+                    .iter()
+                    .zip(population)
+                    .map(|(t, p)| p[s].iter().sum::<f64>() / total * t[s].m[i])
+                    .sum()
+            };
+        }
+        o
+    })
+}
+
+/// ADR 0923's e0 of the [`mortality::life`] flows of `table` and `infant`: each kernel group
+/// dies at its table rate (the rate factor times the hazard) and leaves at its exit rate, the
+/// open group at `1 / e100`.
+fn stationary_e0(table: &Table, infant: &Infant, life: &mortality::Life, s: usize) -> f64 {
+    let (mut l, mut e) = (1.0, 0.0);
+    for g in 0..mortality::GROUPS {
+        let m = match g {
+            0 => infant.m0,
+            1 => infant.m1,
+            _ => table.m[g - 1],
+        };
+        let x = life.exit[s][g];
+        e += l / (m + x);
+        l *= x / (m + x);
+    }
+    e + l * table.e[EDGES - 1]
+}
+
+/// RFC 0564, ADRs 0941 and 0944: a split country's table is the life table of its parts' pooled
+/// rates. Its e0 is the e0 of its own l and m and of its kernel flows, which ADR 0913's
+/// averaging misses; its m above band 0-4 is the persons-weighted mean as before; each band's q
+/// is Preston et al.'s with the deaths-weighted a; band 0-4 keeps the parts' deaths.
+#[test]
+fn a_split_country_table_is_the_life_table_of_its_pooled_rates() {
+    let (tables, rows, population) = two_parts();
     let parts = ["SRB".to_owned(), "MNE".to_owned()];
-    let got = mortality::country_tables(&parts, &tables, &population).unwrap();
-    let w = 3.0 * 21.0 / (3.0 * 21.0 + 23.0);
-    assert!((got[0].l[10] - (w * own[0].l[10] + (1.0 - w) * other[0].l[10])).abs() < 1e-15);
-    assert_eq!(got[0].l[0], 1.0);
-    assert!((got[0].m[9] - 0.5 * (own[0].m[9] + other[0].m[9])).abs() < 1e-15);
-    assert!((got[1].m[9] - (0.75 * own[1].m[9] + 0.25 * other[1].m[9])).abs() < 1e-15);
-    assert!(mortality::country_tables(&["XXX".to_owned()], &tables, &population).is_err());
+    let (got, infant) = mortality::country_tables(&parts, &tables, &rows, &population).unwrap();
+    let (srb, mne) = (&tables.countries["SRB"], &tables.countries["MNE"]);
+    let (p_srb, p_mne) = (&population["SRB"], &population["MNE"]);
+    let before = averaged(&[srb, mne], &[p_srb, p_mne]);
+    let life = mortality::life(&got, &infant, 0.0).unwrap();
+    for s in 0..2 {
+        let t = &got[s];
+        assert_eq!(t.l[0], 1.0);
+        let implied = mortality::implied_e0(t);
+        assert!(
+            (t.e[0] - implied).abs() < 1e-9,
+            "sex {s}: {} against {implied}",
+            t.e[0]
+        );
+        let kernel = stationary_e0(t, &infant[s], &life, s);
+        assert!(
+            (t.e[0] - kernel).abs() < 1e-9,
+            "sex {s}: {} against {kernel}",
+            t.e[0]
+        );
+        // the averaging of ADR 0913 is not a life table: the same check fails on it
+        let gap = before[s].e[0] - mortality::implied_e0(&before[s]);
+        assert!(gap.abs() > 1e-3, "sex {s}: ADR 0913's table is {gap} off");
+        assert_eq!(t.e[EDGES - 1], 1.0 / t.m[EDGES - 1]);
+        for b in 1..EDGES {
+            assert_eq!(
+                t.m[b].to_bits(),
+                before[s].m[b].to_bits(),
+                "sex {s} band {b}"
+            );
+        }
+        // Preston et al. (2001): q = n m / (1 + (n - a) m), a the parts' deaths-weighted a
+        for b in 1..EDGES - 1 {
+            let (mut deaths, mut weighted) = (0.0, 0.0);
+            for (part, p) in [(srb, p_srb), (mne, p_mne)] {
+                let (l, m) = (&part[s].l, part[s].m[b]);
+                let d = l[b] - l[b + 1];
+                let a = 1.0 / m - 5.0 * l[b + 1] / d;
+                let w = if population.values().map(|p| p[s][b]).sum::<f64>() > 0.0 {
+                    p[s][b]
+                } else {
+                    p[s].iter().sum()
+                };
+                deaths += w * m;
+                weighted += w * m * a;
+            }
+            let (m, a) = (t.m[b], weighted / deaths);
+            let q = 5.0 * m / (1.0 + (5.0 - a) * m);
+            let got_q = 1.0 - t.l[b + 1] / t.l[b];
+            assert!(
+                (got_q / q - 1.0).abs() < 1e-12,
+                "sex {s} band {b}: {got_q} against {q}"
+            );
+        }
+        // band 0-4: the parts' deaths over persons, at ages 0 and 1-4 split by L_0 : L_1-4
+        let (mut exposure_0, mut exposure_1, mut deaths, mut persons) = (0.0, 0.0, 0.0, 0.0);
+        for code in ["SRB", "MNE"] {
+            let (r, p, part) = (
+                rows.countries[code][s],
+                population[code][s][0],
+                &tables.countries[code],
+            );
+            let young = r.big_l0 + r.big_l1;
+            exposure_0 += p * r.big_l0 / young;
+            exposure_1 += p * r.big_l1 / young;
+            deaths += p * part[s].m[0];
+            persons += p;
+        }
+        let pooled = (exposure_0 * infant[s].m0 + exposure_1 * infant[s].m1) / persons;
+        assert!((pooled / (deaths / persons) - 1.0).abs() < 1e-12, "sex {s}");
+        assert_eq!(
+            t.m[0],
+            (1.0 - t.l[1]) / (infant[s].big_l0 + infant[s].big_l1)
+        );
+    }
+    assert!(mortality::valid("the split country", &got).is_ok());
+    let none = ["XXX".to_owned()];
+    assert!(mortality::country_tables(&none, &tables, &rows, &population).is_err());
+}
+
+/// RFC 0564, ADR 0943: a country with one part keeps its part's l, e and rows of ages 0 and 1
+/// bit for bit, and its m through the persons-weighted expression it had (`P m / P`), so its row
+/// is as built before; a split country of which only one part has persons is that part.
+#[test]
+fn an_unsplit_country_keeps_its_table_bit_for_bit() {
+    let (tables, rows, mut population) = two_parts();
+    let srb = tables.countries["SRB"].clone();
+    // persons chosen so that P m / P is not m in some bands
+    let mut p = [[0.0; BANDS]; 2];
+    for (s, sex) in p.iter_mut().enumerate() {
+        for (i, x) in sex.iter_mut().enumerate() {
+            *x = 1234.567 + 89.123 * i as f64 + 7.77 * s as f64;
+        }
+    }
+    population.insert("SRB".to_owned(), p);
+    let check = |parts: &[String], population: &BTreeMap<String, [[f64; BANDS]; 2]>| {
+        let (got, infant) = mortality::country_tables(parts, &tables, &rows, population).unwrap();
+        assert_eq!(infant, rows.countries["SRB"]);
+        for s in 0..2 {
+            assert_eq!(got[s].l.map(f64::to_bits), srb[s].l.map(f64::to_bits));
+            assert_eq!(got[s].e.map(f64::to_bits), srb[s].e.map(f64::to_bits));
+            for (i, (&p, &m)) in p[s].iter().zip(&srb[s].m).enumerate() {
+                let before = (p * m) / p;
+                assert_eq!(got[s].m[i].to_bits(), before.to_bits(), "sex {s} band {i}");
+            }
+        }
+    };
+    check(&["SRB".to_owned()], &population);
+    population.remove("MNE");
+    check(&["SRB".to_owned(), "MNE".to_owned()], &population);
 }
 
 /// ADRs 0734, 0735: a country without adults takes the row of the country whose WPP rows it
@@ -616,45 +807,41 @@ fn the_life_flows_are_the_tables_rates_and_exits() {
     assert!(mortality::life(&t, &bad, 500.0).is_err());
 }
 
-/// ADR 0920: a split country's rows of ages 0 and 1 are its parts' weighted by each part's WPP
-/// 2000 persons of that sex, as `country_tables` weights l and e; a single part keeps its own.
+/// RFC 0564, ADR 0942: a split country's rows of ages 0 and 1 are the life table of the parts'
+/// rates at ages 0 and 1 to 4 pooled over band 0-4's persons split by each part's `L_0 :
+/// L_{1-4}`, and the table's `l_5` is theirs.
 #[test]
 fn a_split_country_combines_its_parts_infant_rows() {
-    let own = infant_of(&national());
-    let other = infant_of(&[gompertz(2.0, 0.001, 1.5), gompertz(1.5, 0.0008, 1.9)]);
-    let rows = InfantRows {
-        world: None,
-        countries: [("SDN".to_owned(), own), ("SSD".to_owned(), other)]
-            .into_iter()
-            .collect(),
-    };
-    let mut ssd = [[1.0; BANDS]; 2];
-    ssd[1][0] = 22.0;
-    let population: BTreeMap<String, [[f64; BANDS]; 2]> = [
-        ("SDN".to_owned(), [[3.0; BANDS]; 2]),
-        ("SSD".to_owned(), ssd),
-    ]
-    .into_iter()
-    .collect();
-    let parts = ["SDN".to_owned(), "SSD".to_owned()];
-    let got = mortality::country_infant(&parts, &rows, &population).unwrap();
-    // men: 63 against 21 persons; women: 63 against 42
-    for (s, w) in [(0, 0.75), (1, 0.6)] {
-        let mix = |a: f64, b: f64| w * a + (1.0 - w) * b;
-        let (g, a, b) = (got[s], own[s], other[s]);
-        for (x, want) in [
-            (g.m0, mix(a.m0, b.m0)),
-            (g.l1, mix(a.l1, b.l1)),
-            (g.big_l0, mix(a.big_l0, b.big_l0)),
-            (g.m1, mix(a.m1, b.m1)),
-            (g.big_l1, mix(a.big_l1, b.big_l1)),
-        ] {
-            assert!((x - want).abs() < 1e-15, "sex {s}: {x} against {want}");
+    let (tables, rows, population) = two_parts();
+    let parts = ["SRB".to_owned(), "MNE".to_owned()];
+    let (got, infant) = mortality::country_tables(&parts, &tables, &rows, &population).unwrap();
+    for s in 0..2 {
+        let (mut e0, mut e1) = ([0.0; 2], [0.0; 2]);
+        let (mut d0, mut d1, mut x0, mut x1) = (0.0, 0.0, 0.0, 0.0);
+        for (k, code) in ["SRB", "MNE"].into_iter().enumerate() {
+            let (r, p) = (rows.countries[code][s], population[code][s][0]);
+            let l5 = tables.countries[code][s].l[1];
+            e0[k] = p * r.big_l0 / (r.big_l0 + r.big_l1);
+            e1[k] = p * r.big_l1 / (r.big_l0 + r.big_l1);
+            d0 += e0[k] * r.m0;
+            d1 += e1[k] * r.m1;
+            x0 += e0[k] * r.l1 / r.big_l0;
+            x1 += e1[k] * l5 / r.big_l1;
         }
+        let (m0, x0) = (d0 / (e0[0] + e0[1]), x0 / (e0[0] + e0[1]));
+        let (m1, x1) = (d1 / (e1[0] + e1[1]), x1 / (e1[0] + e1[1]));
+        let r = infant[s];
+        let close = |a: f64, b: f64| (a / b - 1.0).abs() < 1e-12;
+        assert!(close(r.m0, m0) && close(r.m1, m1), "sex {s}: {r:?}");
+        assert!(close(r.big_l0, 1.0 / (m0 + x0)), "sex {s}");
+        assert!(close(r.l1, x0 / (m0 + x0)), "sex {s}");
+        assert!(close(r.big_l1, r.l1 / (m1 + x1)), "sex {s}");
+        assert!(close(got[s].l[1], r.big_l1 * x1), "sex {s}");
+        // one life table: the rows' deaths are the table's band 0-4 deaths
+        let deaths = r.m0 * r.big_l0 + r.m1 * r.big_l1;
+        assert!(close(deaths, 1.0 - got[s].l[1]), "sex {s}");
     }
-    let one = mortality::country_infant(&parts[..1], &rows, &population).unwrap();
-    assert_eq!(one, own);
-    assert!(mortality::country_infant(&["XXX".to_owned()], &rows, &population).is_err());
+    assert!(mortality::life(&got, &infant, 500.0).is_ok());
 }
 
 /// ADR 0919: a country takes the births of its WPP rows in proportion to its persons aged 0 to

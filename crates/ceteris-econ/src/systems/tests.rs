@@ -1576,3 +1576,145 @@ fn a_breach_that_nets_to_zero_across_provinces_is_caught() {
     assert_eq!(breach(&before, &[11, 19, 30], |p| [1, -1, 0][p]), None);
     assert_eq!(breach(&before, &[10, 20, 31], |_| 0), Some((2, 1)));
 }
+
+/// A world of `inputs` under `econ.fixed_prices` (ADR 0911).
+fn fixed_world(inputs: crate::inputs::EconInputs) -> crate::world::EconWorld {
+    use ceteris_run::{Edit, EditKind, EditOp, EditSource};
+    let mut w = crate::world::EconWorld::new(
+        std::sync::Arc::new(inputs),
+        crate::params::EconParams::default(),
+        ceteris_trade::TradeParams::default(),
+    );
+    let on = Edit {
+        tick: 0,
+        source: EditSource::User,
+        god: false,
+        kind: EditKind::Switch,
+        target: "econ.fixed_prices".into(),
+        value: 1.0,
+        op: EditOp::Set,
+        query: None,
+    };
+    crate::edit::apply_edit(&mut w, &on).unwrap();
+    w
+}
+
+/// E1 alone at tick 0 on `w` and on `w` lifted: the employment of each, the lifted run's
+/// primal.
+fn labour_f64_and_dual(w: &crate::world::EconWorld) -> (Vec<f64>, Vec<f64>) {
+    use ceteris_core::real::Real;
+    let (mut f, mut d) = (w.clone(), w.lift::<ceteris_core::real::Dual<1>>());
+    super::drift(&mut f, 0);
+    super::labour(&mut f);
+    super::drift(&mut d, 0);
+    super::labour(&mut d);
+    let primal = d.employment.iter().map(|x| x.value()).collect();
+    (f.employment, primal)
+}
+
+/// Under fixed prices (ADR 0911) a traded market with no demand and no supply anywhere has a
+/// stock target of 0 over a floor of 0: its producers' targets are 0 in a gradient run as in
+/// `f64`, not the NaN of 0 / 0, which `Dual::max` keeps where `f64::max` drops it.
+#[test]
+fn a_fixed_price_target_on_a_market_with_no_demand_is_zero_in_a_gradient_run() {
+    let mut w = fixed_world(crate::fixture::small_world());
+    let ng = w.inputs.n_goods();
+    let g = 0;
+    assert!(w.trade.coverage[g] > 0.0 && !w.trade.stores(g));
+    for i in 0..w.inputs.n_provinces() {
+        w.markets.demand[i * ng + g] = 0.0;
+        w.markets.supply[i * ng + g] = 0.0;
+    }
+    let (f, d) = labour_f64_and_dual(&w);
+    for (e, (x, y)) in f.iter().zip(&d).enumerate() {
+        assert!(y.is_finite() && x == y, "enterprise {e}: {y} vs {x}");
+    }
+}
+
+/// Under fixed prices (ADR 0911) an enterprise with no production base (VA0 0) produces no
+/// share of its market's demand and needs no labour for it: its employment does not rise to
+/// the province's labour supply, and the gradient run stays finite.
+#[test]
+fn a_fixed_price_enterprise_with_no_production_base_needs_no_labour() {
+    let mut inputs = crate::fixture::small_world();
+    let e0 = 0;
+    inputs.enterprises.va0[e0] = 0.0;
+    let w = fixed_world(inputs);
+    let before = w.employment[e0];
+    let (f, d) = labour_f64_and_dual(&w);
+    assert!(f[e0] <= before, "{} from {before}", f[e0]);
+    for (e, (x, y)) in f.iter().zip(&d).enumerate() {
+        assert!(y.is_finite() && x == y, "enterprise {e}: {y} vs {x}");
+    }
+}
+
+/// Under fixed prices (ADR 0911) the targets are capped by the province's local chain as the
+/// wage rule's are (ADR 0266, as RFC 0423 amends it): after three ticks, with local demand
+/// cut to a fifth, so local producers make a fifth of what their users need, and no local
+/// input in stock, at an employment speed of 1 no enterprise employs more labour than its
+/// output of the tick needs (161 did without the cap).
+#[test]
+fn fixed_price_targets_are_capped_by_the_local_chain() {
+    use crate::production::{labour_for_value_added, rho};
+    let mut s = ceteris_core::sim::Sim::new(
+        fixed_world(crate::fixture::small_world()),
+        super::schedule(),
+        super::SEED,
+    );
+    s.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+    let w = s.world_mut();
+    w.params.eta = 1.0;
+    let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+    for (c, d) in w.markets.demand.iter_mut().enumerate() {
+        if c % ng >= nt {
+            *d *= 0.2;
+        }
+    }
+    // no stock of a local input, so this tick's local output is all there is
+    for e in 0..w.inputs.n_enterprises() {
+        let a = w.layout.accounts.enterprise[e];
+        for k in nt..ng {
+            let q = w.ledger.goods(a, k);
+            if q > 0.0 {
+                w.ledger.destroy(a, k, q);
+            }
+        }
+    }
+    s.step().unwrap_or_else(|v| panic!("{v}"));
+    let w = s.world();
+    let (inp, r) = (&*w.inputs, rho(w.params.sigma_fl));
+    let idle: Vec<(usize, f64, f64)> = (0..inp.n_enterprises())
+        .filter_map(|e| {
+            let (a, l0) = super::tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+            let y = w.layout.a_va[e] * w.scratch.produced[e];
+            let need = labour_for_value_added(y, a, inp.enterprises.va0[e], l0, inp.ent_s_l(e), r);
+            let l = w.employment[e];
+            (l > need * (1.0 + 1e-6) + 1e-9).then_some((e, l, need))
+        })
+        .collect();
+    assert!(
+        idle.is_empty(),
+        "{} idle: {:?}",
+        idle.len(),
+        &idle[..idle.len().min(5)]
+    );
+}
+
+/// RFC 0553 D3: a government purchase is split over the country's provinces by population by
+/// the largest remainder, ties to the first province, parts adding up to the total; with no
+/// population the last province takes it all, as [`split`] gives it.
+#[test]
+fn a_government_purchase_is_split_over_provinces_by_largest_remainder() {
+    let parts = |total: i64, population: &[f64]| {
+        let mut out = Vec::new();
+        super::e3_demand::province_split(total, population.iter().copied(), &mut out);
+        out
+    };
+    assert_eq!(parts(3, &[1.0, 3.0, 3.0]), [1, 1, 1]);
+    assert_eq!(parts(7, &[0.2, 0.4, 0.36, 0.04]), [1, 3, 3, 0]);
+    assert_eq!(parts(10, &[1.0, 1.0, 1.0]), [4, 3, 3]);
+    assert_eq!(parts(5, &[0.0, 0.0]), [0, 5]);
+    assert_eq!(parts(0, &[2.0, 1.0]), [0, 0]);
+    let big = i64::MAX / 3;
+    assert_eq!(parts(big, &[1.0, 2.0, 3.0, 5.0]).iter().sum::<i64>(), big);
+}

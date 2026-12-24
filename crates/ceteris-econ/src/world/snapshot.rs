@@ -43,6 +43,7 @@ fn encode_params(
         drift,
         drift_half_life,
         critical_inputs,
+        fixed_prices,
     } = params;
     let Pigl {
         sigma_b,
@@ -55,7 +56,13 @@ fn encode_params(
     e.f64s(&[*sigma_b, *phi, *gamma, *eps]);
     e.f64s(theta);
     e.f64s(edu_eff);
-    e.bools(&[*frictionless]);
+    // fixed prices (ADR 0911) beside the frictionless switch only when on, so a run without
+    // them keeps its bytes
+    if *fixed_prices {
+        e.bools(&[*frictionless, true]);
+    } else {
+        e.bools(&[*frictionless]);
+    }
     e.u8(*rationing as u8);
     if !one_vintage {
         e.u8(*technology as u8);
@@ -95,7 +102,11 @@ pub(super) fn decode_params(
     let [sigma_b, phi, gamma, eps] = decode_array(d, "PIGL parameters")?;
     let theta = decode_array(d, "PIGL theta")?;
     let edu_eff = decode_array(d, "education efficiencies")?;
-    let [frictionless] = decode_array_bool(d)?;
+    let (frictionless, fixed_prices) = match d.bools()?[..] {
+        [f] => (f, false),
+        [f, true] => (f, true),
+        ref v => return Err(DecodeError(format!("switch: {} entries, want 1", v.len()))),
+    };
     let rationing = match d.u8()? {
         0 => Rationing::Priority,
         1 => Rationing::Proportional,
@@ -152,6 +163,7 @@ pub(super) fn decode_params(
         } else {
             critical
         },
+        fixed_prices,
     };
     params.validate().map_err(DecodeError)?;
     Ok(params)
@@ -389,17 +401,27 @@ pub(super) fn validate_sourcing_state(
 }
 
 impl Encode for EconWorld {
-    /// The inputs' digest without the network, the network's digest, the applied tariffs
-    /// (edits change them mid-run) and both parameter sets, then the dynamic state.
+    /// The inputs' digest without the network, the network's digest, the applied tariffs, NTBs
+    /// and export taxes (edits change them mid-run) and both parameter sets, then the dynamic state.
     fn encode(&self, e: &mut Encoder) {
         encode_hash(e, &self.base_digest);
         encode_hash(e, &self.network_digest);
-        let tariff: Vec<u32> = self
-            .inputs
-            .wedges
+        // tariffs, then the NTB factors and the export taxes when either is set: with an
+        // export tax the NTB block is written in full, 1 where the table is empty (ADR 0908),
+        // so an empty export-tax table adds no bytes
+        let wedges = &self.inputs.wedges;
+        let ones;
+        let ntb = if wedges.export_tax.is_empty() || !wedges.ntb.is_empty() {
+            &wedges.ntb
+        } else {
+            ones = vec![1.0f32; wedges.tariff.len()];
+            &ones
+        };
+        let tariff: Vec<u32> = wedges
             .tariff
             .iter()
-            .chain(&self.inputs.wedges.ntb)
+            .chain(ntb)
+            .chain(&wedges.export_tax)
             .map(|t| t.to_bits())
             .collect();
         e.u32s(&tariff);

@@ -108,6 +108,11 @@ pub struct EconParams {
     /// Leontief; `true` caps it at each input by its weight phi, `Countries::phi`. Inputs
     /// without weights refuse it at load.
     pub critical_inputs: bool,
+    /// The fixprice nesting of ADR 0911 (`econ.fixed_prices`, a tick-0 switch, off by default,
+    /// an instrument): no market reprices, no wage moves and pi^e stays 0, and E1 sets demand-led
+    /// labour targets ([`crate::systems::labour`]). Refused with the money anchor, frictionless
+    /// settings or the rational-expectations storage switch.
+    pub fixed_prices: bool,
 }
 
 impl Default for EconParams {
@@ -128,6 +133,7 @@ impl Default for EconParams {
             drift: true,
             drift_half_life: 7.0,
             critical_inputs: false,
+            fixed_prices: false,
         }
     }
 }

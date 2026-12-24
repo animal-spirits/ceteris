@@ -1,8 +1,11 @@
 //! International admissions under annual caps (P4 Branch D2, ADR 0109, `specs/pop/SPEC.md`,
 //! Migration). A destination receives applications `A_od` from the logit, admits up to its room
 //! proportionally to `A_od (1 + chi s_od)`, and a fraction `z` of the rejected migrate
-//! irregularly. Counts are exact integers; `admitted + irregular + stay = A_od` per origin.
-//! The migration system 227 ([`crate::migration`]) rations each destination's applications here.
+//! irregularly. Counts are exact integers; `admitted + irregular + stay = A_od` per entry, the
+//! roundings carried (ADR 0931). The migration system 227 ([`crate::migration`]) rations each
+//! destination's applications here.
+
+use crate::rounding::carried_split;
 
 /// Monthly ticks per year.
 const MONTHS: u64 = 12;
@@ -39,7 +42,7 @@ impl Account {
     }
 }
 
-/// Admission outcome by origin.
+/// Admission outcome by entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rationed {
     pub admitted: Vec<u64>,
@@ -47,27 +50,99 @@ pub struct Rationed {
     pub stay: Vec<u64>,
 }
 
-/// Rations `applications` to `room` with diaspora preference `chi` on `stock_share`, then sends
-/// a share `z` of the rejected to irregular migration. Deterministic: sequential, fixed order.
-pub fn ration(applications: &[u64], stock_share: &[f64], room: u64, chi: f64, z: f64) -> Rationed {
+/// The rounding carries of one destination country's admissions (ADR 0931): per entry
+/// applying to it, in the order of the applications, its admitted and irregular carry (exact
+/// cumulative persons less integer ones), and the country's irregular-total carry, in
+/// [-0.5, 0.5].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Carries {
+    /// Admission carry per entry.
+    pub admitted: Vec<f64>,
+    /// Irregular carry per entry.
+    pub irregular: Vec<f64>,
+    /// The country's irregular-total carry.
+    pub total: f64,
+}
+
+impl Carries {
+    /// Zero carries for `n` entries: the start of a run.
+    pub fn zero(n: usize) -> Self {
+        Self {
+            admitted: vec![0.0; n],
+            irregular: vec![0.0; n],
+            total: 0.0,
+        }
+    }
+}
+
+/// Rations `applications` (one per choice-set entry applying) to `room` with diaspora
+/// preference `chi` on `stock_share`, then sends a share `z` of the rejected to irregular
+/// migration, carrying both roundings (ADR 0931). Where the room binds, the integer room is the
+/// carried split ([`carried_split`]) of the entries' exact rationed admissions, each capped at
+/// its applications; the irregular total is `min(R, max(0, round(z R + k)))` of the rejected
+/// `R`, its carry `k` held to [-0.5, 0.5], split over the entries on their rejected, each
+/// capped at its rejected count. Where it does not bind every applicant is admitted and no
+/// carry moves. Deterministic: sequential, fixed order.
+pub fn ration(
+    applications: &[u64],
+    stock_share: &[f64],
+    room: u64,
+    chi: f64,
+    z: f64,
+    carry: &mut Carries,
+) -> Rationed {
+    let n = applications.len();
+    assert!(
+        carry.admitted.len() == n && carry.irregular.len() == n && stock_share.len() == n,
+        "one share and carry per application"
+    );
     let total: u64 = applications.iter().sum();
-    let admitted = if total <= room {
-        applications.to_vec()
-    } else {
+    if total <= room {
+        return Rationed {
+            admitted: applications.to_vec(),
+            irregular: vec![0; n],
+            stay: vec![0; n],
+        };
+    }
+    let mut admitted = vec![0u64; n];
+    if room > 0 {
         let w: Vec<f64> = applications
             .iter()
             .zip(stock_share)
             .map(|(&a, &s)| a as f64 * (1.0 + chi * s))
             .collect();
-        proportional(applications, &w, room)
-    };
+        let exact = proportional(applications, &w, room);
+        let room_f = room as f64;
+        let weight: Vec<f64> = exact.iter().map(|&x| x / room_f).collect();
+        carried_split(
+            room,
+            room_f,
+            &weight,
+            Some(applications),
+            &mut carry.admitted,
+            &mut admitted,
+        );
+    }
     let rejected: Vec<u64> = applications
         .iter()
         .zip(&admitted)
         .map(|(a, d)| a - d)
         .collect();
-    let want: Vec<f64> = rejected.iter().map(|&r| z * r as f64).collect();
-    let irregular = hamilton(&want, &rejected);
+    let rejected_total: u64 = rejected.iter().sum();
+    let x = z * rejected_total as f64 + carry.total;
+    let irregular_total = crate::pop::carried(x, rejected_total);
+    carry.total = (x - irregular_total as f64).clamp(-0.5, 0.5);
+    let mut irregular = vec![0u64; n];
+    let r = rejected_total as f64;
+    let weight: Vec<f64> = rejected.iter().map(|&k| k as f64 / r).collect();
+    carried_split(
+        irregular_total,
+        z * r,
+        &weight,
+        Some(&rejected),
+        &mut carry.irregular,
+        &mut irregular,
+    );
     let stay = rejected
         .iter()
         .zip(&irregular)
@@ -80,9 +155,9 @@ pub fn ration(applications: &[u64], stock_share: &[f64], room: u64, chi: f64, z:
     }
 }
 
-/// Splits `room` over origins in proportion to `w`, no origin above its application count
-/// (water-filling), rounded to integers summing to `room`. Requires `room < sum(applications)`.
-fn proportional(applications: &[u64], w: &[f64], room: u64) -> Vec<u64> {
+/// The exact admissions of `room` over origins in proportion to `w`, no origin above its
+/// application count (water-filling). Requires `room < sum(applications)`.
+fn proportional(applications: &[u64], w: &[f64], room: u64) -> Vec<f64> {
     let k = applications.len();
     let mut exact = vec![0.0; k];
     let mut fixed: Vec<bool> = applications.iter().map(|&a| a == 0).collect();
@@ -104,7 +179,7 @@ fn proportional(applications: &[u64], w: &[f64], room: u64) -> Vec<u64> {
             left -= exact[o];
         }
     }
-    hamilton(&exact, applications)
+    exact
 }
 
 /// Largest-remainder rounding of `exact` to integers summing to `round(sum)`; ties to the
@@ -130,6 +205,7 @@ mod tests {
             Account::uncapped().room(0),
             4.0,
             0.1,
+            &mut Carries::zero(4),
         );
         assert_eq!(r.admitted, a);
         assert!(r.irregular.iter().chain(&r.stay).all(|&x| x == 0));
@@ -138,17 +214,57 @@ mod tests {
     #[test]
     fn diaspora_weight_raises_the_admission_rate() {
         let a = [1000, 1000];
-        let r = ration(&a, &[0.0, 0.5], 1000, 2.0, 0.0);
+        let r = ration(&a, &[0.0, 0.5], 1000, 2.0, 0.0, &mut Carries::zero(2));
         assert_eq!(r.admitted.iter().sum::<u64>(), 1000);
         assert!(r.admitted[1] > r.admitted[0]);
-        let flat = ration(&a, &[0.0, 0.5], 1000, 0.0, 0.0);
+        let flat = ration(&a, &[0.0, 0.5], 1000, 0.0, 0.0, &mut Carries::zero(2));
         assert_eq!(flat.admitted, [500, 500]);
     }
 
     #[test]
     fn a_preferred_origin_is_never_admitted_above_its_applications() {
-        let r = ration(&[100, 1000], &[1.0, 0.0], 1050, 10.0, 0.0);
+        let r = ration(
+            &[100, 1000],
+            &[1.0, 0.0],
+            1050,
+            10.0,
+            0.0,
+            &mut Carries::zero(2),
+        );
         assert_eq!(r.admitted, [100, 950]);
+    }
+
+    /// ADR 0931 with a binding cap: admitted persons equal the room each month; irregular
+    /// migration from applications of one person each, at `z = 0.1`, records its expectation
+    /// within one half for the destination country over ten years (rounding per application
+    /// gave none), and no entry gets more irregular migrants than its rejected applicants.
+    #[test]
+    fn a_binding_cap_records_its_irregular_migration() {
+        let n = 7;
+        let mut carry = Carries::zero(n);
+        let share = [0.0, 0.1, 0.0, 0.3, 0.0, 0.0, 0.2];
+        let a = vec![1u64; n];
+        let room = 3;
+        let (mut irregular, mut exact) = (0u64, 0.0f64);
+        for month in 0..120 {
+            let r = ration(&a, &share, room, 1.0, 0.1, &mut carry);
+            assert_eq!(r.admitted.iter().sum::<u64>(), room, "month {month}");
+            for (i, &ai) in a.iter().enumerate() {
+                assert!(
+                    r.irregular[i] <= ai - r.admitted[i],
+                    "month {month} entry {i}"
+                );
+                assert_eq!(r.admitted[i] + r.irregular[i] + r.stay[i], ai);
+            }
+            irregular += r.irregular.iter().sum::<u64>();
+            exact += 0.1 * (n as u64 - room) as f64;
+            assert!(
+                (irregular as f64 - exact).abs() <= 0.5 + 1e-9,
+                "month {month}: {irregular} irregular against {exact}"
+            );
+            assert!((-0.5..=0.5).contains(&carry.total));
+        }
+        assert_eq!(irregular, 48);
     }
 
     #[test]
@@ -171,13 +287,16 @@ mod tests {
             chi in 0.0f64..10.0,
             z in 0.0f64..0.2,
         ) {
-            let r = ration(&a, &s[..a.len()], room, chi, z);
+            let mut carry = Carries::zero(a.len());
+            let r = ration(&a, &s[..a.len()], room, chi, z, &mut carry);
+            prop_assert!((-0.5..=0.5).contains(&carry.total));
             let total: u64 = a.iter().sum();
             let adm: u64 = r.admitted.iter().sum();
             prop_assert_eq!(adm, total.min(room));
             for (o, &n) in a.iter().enumerate() {
                 prop_assert!(r.admitted[o] <= n);
                 prop_assert_eq!(r.admitted[o] + r.irregular[o] + r.stay[o], n);
+                prop_assert!(r.irregular[o] <= n - r.admitted[o]);
             }
             if adm > 0 {
                 let shares: f64 = r.admitted.iter().map(|&d| d as f64 / adm as f64).sum();
