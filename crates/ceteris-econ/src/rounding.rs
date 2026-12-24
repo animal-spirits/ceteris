@@ -33,8 +33,10 @@ pub fn below(stream: &mut Stream, n: u64) -> u64 {
 /// with a positive allocation, ties to the lowest index. Each carry then becomes
 /// `r_d + exact w_d - C_d`. The caps, where given, must sum to at least `total`.
 ///
-/// So `|r_d - R w_d| < 1` after the split whenever the targets below zero sum to more than -1;
-/// below that no bound is proven (#1729).
+/// So `|r_d - R w_d| < 1` after the split whenever the targets below zero sum to more than -1.
+/// Without a cap that binds, and with `|R| <= g` from a zero start, it is always within `(1 + g)
+/// (H_n - 1) + g (H_(n-1) + 1)` above and `1 + 2 g` below, `H_n = 1 + 1/2 + ... + 1/n` over the `n`
+/// entries, however long the run (ADR 0964): the units go one at a time to the largest residual.
 ///
 /// The carries' absolute values must sum to at most [`CARRY_LIMIT`], as a decode holds them;
 /// a target of `total` or more takes `total` before it is converted to persons (#1745).
@@ -896,9 +898,10 @@ mod tests {
 
     /// #1729: the review's eight-entry state of PR #1727, reached from zero carries, where the
     /// targets below zero sum to -1.21 with `U = e = 1` and `R = 0`. The rule leaves an entry
-    /// beyond one, and no bound is proven for such months: this reports the largest
-    /// `|r_d - R w_d|` and asserts only what holds, the margin exact, no entry negative and
-    /// every carry finite. The bound is #1729's to set.
+    /// beyond one. ADR 0964 bounds it by the number of entries: `H_n - 1` while `R` is zero,
+    /// reached by spreading each month's unit over the entries not yet served, and `(1 + g)
+    /// (H_n - 1) + g (H_(n-1) + 1)` for `|R| <= g`, here on random weights and flows; `1 + 2 g`
+    /// below.
     #[test]
     fn the_split_stays_bounded_when_negative_targets_sum_below_minus_one() {
         let mut carry = [-0.50, 0.46, 0.14, 0.77, -0.19, -0.28, -0.34, -0.06];
@@ -910,11 +913,68 @@ mod tests {
         assert_eq!(c.iter().sum::<u64>(), 1);
         let big_r: f64 = carry.iter().sum();
         assert!(carry.iter().all(|r| r.is_finite()));
+        assert_eq!(c, [0, 0, 0, 1, 0, 0, 0, 0]);
+        let harmonic = |n: usize| (1..=n).map(|i| 1.0 / i as f64).sum::<f64>();
         let worst = (0..8)
             .map(|d| (carry[d] - big_r * w[d]).abs())
             .fold(0.0, f64::max);
-        println!("#1729 eight-entry state: allocation {c:?}, largest |r_d - R w_d| {worst:.4}");
-        assert_eq!(c, [0, 0, 0, 1, 0, 0, 0, 0]);
+        assert!(worst > 1.0 && worst <= harmonic(8) - 1.0, "{worst}");
+
+        for n in [2usize, 3, 8, 50, 200] {
+            let (mut carry, mut c) = (vec![0.0; n], vec![0u64; n]);
+            let mut unserved = vec![true; n];
+            let mut most = 0.0f64;
+            for _ in 0..5 * n {
+                let left = unserved.iter().filter(|&&u| u).count();
+                if left == 1 {
+                    unserved.fill(true);
+                }
+                let left = if left == 1 { n } else { left };
+                let w: Vec<f64> = unserved
+                    .iter()
+                    .map(|&u| if u { 1.0 / left as f64 } else { 0.0 })
+                    .collect();
+                carried_split(1, 1.0, &w, None, &mut carry, &mut c);
+                for (u, &k) in unserved.iter_mut().zip(&c) {
+                    *u &= k == 0;
+                }
+                most = carry.iter().fold(most, |m, &r| m.max(r));
+                assert!(carry.iter().all(|&r| r > -1.0 - 1e-9));
+            }
+            let bound = harmonic(n) - 1.0;
+            assert!(
+                (most - bound).abs() < 1e-9,
+                "{n} entries: {most} against {bound}"
+            );
+        }
+
+        for n in [3usize, 20, 64] {
+            let mut stream = Seed(1729).stream(0, SystemId(227), Kind(1), EntityId(n as u32));
+            let (mut carry, mut c) = (vec![0.0; n], vec![0u64; n]);
+            let bound = 1.5 * (harmonic(n) - 1.0) + 0.5 * (harmonic(n - 1) + 1.0);
+            for month in 0..2_000 {
+                let draw: Vec<f64> = (0..n)
+                    .map(|_| [0.0, 0.0, 0.01, 1.0, 5.0][(stream.next_u64() % 5) as usize])
+                    .collect();
+                let sum: f64 = draw.iter().sum();
+                if sum == 0.0 {
+                    continue;
+                }
+                let w: Vec<f64> = draw.iter().map(|x| x / sum).collect();
+                let exact = (stream.next_u64() % 40) as f64 / 10.0;
+                let total = crate::pop::carried(exact + carry.iter().sum::<f64>(), u64::MAX);
+                carried_split(total, exact, &w, None, &mut carry, &mut c);
+                let big_r: f64 = carry.iter().sum();
+                assert!(big_r.abs() <= 0.5 + 1e-9);
+                for (r, w) in carry.iter().zip(&w) {
+                    let x = r - big_r * w;
+                    assert!(
+                        x > -2.0 - 1e-9 && x <= bound + 1e-9,
+                        "{n} month {month}: {x}"
+                    );
+                }
+            }
+        }
     }
 
     /// ADR 0929 under caps: no entry above its cap, the total exact, units only below a cap.

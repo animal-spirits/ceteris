@@ -3027,7 +3027,7 @@ mod tests {
     /// expecting 0.001 births a month of each sex on average, has each sex's cumulative
     /// expectation within one half every month for 120 months. The largest gap of a province's
     /// carry to its share of the sex's is reported: the targets below zero sum to less than -1
-    /// in most months, where nothing bounds it (#1729).
+    /// in most months, where only ADR 0964 bounds it.
     #[test]
     fn a_country_of_small_provinces_has_its_expected_births_of_each_sex() {
         const P: usize = 1000;
