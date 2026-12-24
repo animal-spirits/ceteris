@@ -3,12 +3,19 @@
 use super::*;
 
 /// Each country's consumer price level: the consumption-weighted mean of its provinces' buyer
-/// price indices, over the cells with a finite price. The level monetary policy reads (system
-/// 230) and the P5a gate scores (ADR 0620).
+/// price indices, over the cells with a finite price. The level the P5a gate scores (ADR
+/// 0620); monetary policy reads its currency area's ([`observe_areas`]).
 pub fn price_levels(w: &EconWorld) -> Vec<f64> {
-    let nc = w.inputs.n_countries();
+    let own: Vec<u32> = (0..w.inputs.n_countries() as u32).collect();
+    price_levels_by(w, &own)
+}
+
+/// [`price_levels`] over groups of countries, `group` giving each country's: the
+/// consumption-weighted mean of the group's cells. NaN for a group with none.
+fn price_levels_by(w: &EconWorld, group: &[u32]) -> Vec<f64> {
+    let n = group.iter().max().map_or(0, |&g| g as usize + 1);
     let ng = w.inputs.n_goods();
-    let (mut num, mut den) = (vec![0.0; nc], vec![0.0; nc]);
+    let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
     for (c, (&a, &p)) in w
         .layout
         .index_weights
@@ -17,9 +24,9 @@ pub fn price_levels(w: &EconWorld) -> Vec<f64> {
         .enumerate()
     {
         if p.is_finite() {
-            let country = w.inputs.country_of(c / ng);
-            num[country] += a * p;
-            den[country] += a;
+            let g = group[w.inputs.country_of(c / ng)] as usize;
+            num[g] += a * p;
+            den[g] += a;
         }
     }
     num.iter().zip(&den).map(|(n, d)| n / d).collect()
@@ -43,8 +50,44 @@ pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
     (output, potential)
 }
 
+/// What monetary policy observes, per country: the aggregates of its currency area, so a shared
+/// currency's bank reads the whole area.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AreaObservation {
+    /// The area's consumption-weighted buyer price level.
+    pub level: Vec<f64>,
+    /// The area's real value added.
+    pub output: Vec<f64>,
+    /// Its potential ([`output_and_potential`]).
+    pub potential: Vec<f64>,
+}
+
+/// [`AreaObservation`] now. An area is a currency's countries, by the currency layer or, while
+/// it is off, by the pack's map; without either each country is its own.
+pub(crate) fn observe_areas(w: &EconWorld) -> AreaObservation {
+    let area: Vec<u32> = match (&w.currencies, &w.inputs.currencies) {
+        (Some(cur), _) => cur.of_country.clone(),
+        (None, Some(map)) => map.of_country.clone(),
+        (None, None) => (0..w.inputs.n_countries() as u32).collect(),
+    };
+    let spread = |by_area: &[f64]| area.iter().map(|&a| by_area[a as usize]).collect();
+    let sum = |x: &[f64]| {
+        let mut total = vec![0.0; area.iter().max().map_or(0, |&a| a as usize + 1)];
+        for (&a, x) in area.iter().zip(x) {
+            total[a as usize] += x;
+        }
+        spread(&total)
+    };
+    let (output, potential) = output_and_potential(w);
+    AreaObservation {
+        level: spread(&price_levels_by(w, &area)),
+        output: sum(&output),
+        potential: sum(&potential),
+    }
+}
+
 /// System 230 (`specs/money/SPEC.md`, P5 B1): monthly policy rate of each country's bank from
-/// its price level and output gap. Reads the world, changes only the policy state and, with the
+/// its currency area's price level and output gap ([`observe_areas`]). Reads the world, changes only the policy state and, with the
 /// regime hazards on, appends each regime switch to the event log in country order (RFC 0509).
 /// A no-op when monetary policy is off.
 pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
@@ -52,8 +95,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
         return;
     };
     let nc = policy.banks.len();
-    let level = price_levels(w);
-    let (output, potential) = output_and_potential(w);
+    let seen = observe_areas(w);
     let reserves: Vec<f64> = (0..nc)
         .map(|c| {
             w.currencies
@@ -62,7 +104,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
         })
         .collect();
     if let Some(policy) = &mut w.monetary {
-        policy.step(&level, &output, &potential);
+        policy.step(&seen.level, &seen.output, &seen.potential);
         if policy.hazards.is_some() {
             let u: Vec<f64> = (0..nc)
                 .map(|c| {

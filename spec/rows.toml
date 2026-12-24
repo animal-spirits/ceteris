@@ -4013,6 +4013,7 @@ rows = "0676"
 topic = "[A currency's bank is fixed when the layer opens and kept at entry; the entrant's bank leaves policy](../rfcs/0472-currency-union-entries-as-replay-events.md)"
 sections = "9.2, 14.2"
 status = "accepted"
+status_by = "RFC 0571 D1"
 
 [[entry]]
 rows = "0677"
@@ -5752,4 +5753,16 @@ status = "accepted"
 rows = "0960"
 topic = "[The public test pack keeps values derived from FAOSTAT and from the New York Fed's r* estimates, credited in the terms' own forms with the changes stated; the bank's two columns ship under its Terms of Use, an exception to ADR 0374's exclusion of share-alike sources that reaches neither the code nor the other tables (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
 sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "0965"
+topic = "[A shared currency's rate is set by the bank of its largest country by base nominal GDP, the lowest index on a tie, in place of its first by index; when that country enters another currency the largest left takes over; a rate shock on a country whose bank follows another's is refused (#1433)](../rfcs/0571-a-shared-currencys-bank.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "0966"
+topic = "[A bank reads its currency area's price level, output and potential, not one country's; a union entry rescales its remembered levels to the new membership (#1433)](../rfcs/0571-a-shared-currencys-bank.md)"
+sections = "9.2"
 status = "accepted"

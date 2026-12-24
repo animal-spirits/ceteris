@@ -481,16 +481,12 @@ impl EconWorld {
     pub(crate) fn open_currencies(&mut self, of_country: Vec<u32>) {
         let inp = Arc::clone(&self.inputs);
         assert_eq!(of_country.len(), inp.n_countries());
-        let mut gdp = vec![0.0; inp.n_countries()];
-        for e in 0..inp.n_enterprises() {
-            gdp[inp.country_of(inp.enterprises.province[e] as usize)] += inp.enterprises.va0[e];
-        }
         let countries = self.countries_of_holders();
         self.currencies = Some(crate::currency::Currencies::open(
             &mut self.ledger,
             &self.layout.accounts,
             of_country,
-            &gdp,
+            &inp.base_gdp(),
             &inp.network.gateway_country,
             &countries,
         ));
@@ -604,11 +600,21 @@ impl EconWorld {
         let cur = self.currencies.as_ref().expect("an entry needs currencies");
         let (from, to) = (cur.of_country[country], cur.of_country[host]);
         let (ex, eu) = (cur.e[from as usize], cur.e[to as usize]);
+        let before = self
+            .monetary
+            .clone()
+            .map(|p| (p, crate::systems::observe_areas(self)));
         if ex != eu {
             self.restate_local(country, ex, eu);
         }
         let cur = self.currencies.as_mut().expect("checked");
-        let (x, retired) = cur.enter(&mut self.ledger, &owner, country, host);
+        let (x, retired) = cur.enter(
+            &mut self.ledger,
+            &owner,
+            &self.inputs.base_gdp(),
+            country,
+            host,
+        );
         let u = cur.of_country[country] as usize;
         let bank_u = cur.bank[u] as usize;
         let heir = if retired {
@@ -663,6 +669,21 @@ impl EconWorld {
             }
         }
         crate::systems::retake_money_anchor(self, &moved);
+        if let Some((prior, seen)) = before {
+            let now = crate::systems::observe_areas(self);
+            let cur = self.currencies.as_ref().expect("checked");
+            let policy = self.monetary.as_mut().expect("checked");
+            for (k, &a) in cur.of_country.iter().enumerate() {
+                if moved.contains(&(a as usize)) {
+                    policy.retake(
+                        k,
+                        &prior,
+                        now.level[k] / seen.level[k],
+                        now.output[k] / seen.output[k],
+                    );
+                }
+            }
+        }
     }
 
     /// Endows country `country`'s central bank with `amount` minor units of numeraire money as

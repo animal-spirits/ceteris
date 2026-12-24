@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed: a shared currency's rate comes from its largest country's bank, reading the whole area (RFC 0571, ADRs 0965 and 0966, #1433)
+
+- The bank was the currency's first country by index: American Samoa for the dollar on the full pack, so a United States rate shock moved no exchange rate (0.00000 over months 0 to 2 in the P5a gate run). It is now the largest country by base nominal GDP, in the currency layer and in `section.monetary` alike, and after a union entry the largest country left.
+- A bank reads its currency area's price level, output and potential (`systems::observe_areas`). A currency with one country reads what it did. A union entry rescales the banks' remembered levels to the new membership.
+- `rate_shock.<country>` is refused with `EditError::FollowsRate` where the country's bank pegs to or follows another; it moved nothing before.
+- On the recut CI pack with Malta also on the dollar, the shock's effective rate at month 0 goes from 0 to +0.000784, against +0.000785 with the United States alone. `policy_shock_fx.rs` (ignored, needs a calibrated pack) splits the response into its three terms.
+- `section.monetary`, `section.currencies` and `section.fx` are off by default and in every golden: no golden moves.
+
 ### Fixed: the refit-border test reads the current committed fit (#1768)
 
 - `refit_border_ci` read `epsilon-71832ee.json`, whose theta_2 `calibrate` refuses since #1646, and failed in the nightly. It reads `epsilon-993bcdd.json`; the old file, which nothing else read, is removed.
