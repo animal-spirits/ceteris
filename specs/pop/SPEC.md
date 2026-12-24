@@ -156,7 +156,8 @@ for departures, `g` the province, and for entries the provinces of a country wit
 one carry each per (sex, level), `g` the (sex, level). Each group's carries sum to zero, so its total keeps its one half
 person from the first month. From zero the units of a small total go for years to its largest
 members, for deaths the oldest cells (#1756). Exits and births are frequent enough to start at zero;
-the carries of ADRs 0929, 0931 and 0932 start at zero too (#1759). In every carried total a member
+so are the moves whose carries ADRs 0929, 0931 and 0932 start at zero: small destinations and
+provinces stay within the square root of their expected movers from the first year (#1759). In every carried total a member
 expecting nothing has cap zero, births included: it takes nothing and keeps its carry.
 
 **Ageing (Branch A1).** Every month, persons in group `a` move to `a + 1` for `a < 21`; group 21
