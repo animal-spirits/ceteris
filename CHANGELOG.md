@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added: `pack build` writes the 2000 fiscal tables (RFC 0578, #1776)
+
+- `econ_revenue`, `econ_fiscal` and `econ_spending`: each country's taxes by instrument, debt, balance, interest rate and spending by category over GDP, with a flag on every value that is not its own. They are written when the OECD, Eurostat, World Bank and military spending files are in the cache; `scripts/fetch_table_sources.py` downloads and pins them.
+- `pack subset` combines them by the rules of ADRs 0891, 0893 and 0904 (`mean_by`, `mean_if`, `unrated_unless`).
+- Defence spending no longer comes from WDI, whose series carries SIPRI's terms (ADR 0984).
+- No pack changes until the files are fetched. No golden moves.
+
 ### Added: infrastructure spending builds public capital, which raises productivity (RFC 0577, #1775)
 
 - With the fiscal system on, a `spending.<country>.5` edit moves the country's public capital by 7% of the gap a year, and productivity by the stock to the power 0.106 (ADRs 0977 to 0979). Doubling the share raises output 2.3% after four years on the fixture.

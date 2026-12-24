@@ -19,6 +19,7 @@ use arrow_ipc::reader::FileReader;
 use ceteris_pack::econ::build::{BACI, HS_KEY};
 use ceteris_pack::econ::build::{BuildReport, BuildStats, TABLES, build, worldpop};
 use ceteris_pack::econ::downscale::{GEM, Level, kummu};
+use ceteris_pack::econ::fiscal;
 use ceteris_pack::econ::goods::hs_goods;
 use ceteris_pack::econ::icio::{ICIO, INSIDE};
 use ceteris_pack::read::baci::{read_hs_cpa, trade_by_good};
@@ -148,7 +149,10 @@ fn cache_without(cache: &Path, missing: &str) -> TempDir {
 fn the_build_writes_its_tables_in_order() {
     let Some(f) = full() else { return };
     let names: Vec<&str> = f.report.tables.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names, TABLES);
+    assert_eq!(names[..TABLES.len()], TABLES);
+    // the public finances where their sources are cached
+    let finances = &names[TABLES.len()..];
+    assert!(finances.is_empty() || finances == fiscal::TABLES);
 }
 
 /// RFC 0568: a source read for one table is in no other table's lineage.
@@ -481,6 +485,7 @@ fn pack_econ_tables_match_golden() {
     lines.extend(
         TABLES
             .iter()
+            .chain(fiscal::TABLES.iter().filter(|t| dir.join(t).exists()))
             .map(|name| format!("{name} {}", recorded(name))),
     );
     for name in CALIBRATION_TABLES {

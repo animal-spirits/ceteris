@@ -1,0 +1,192 @@
+//! Three fiscal sources with layouts of their own: the World Bank's Cross-Country Database of Fiscal
+//! Space (`wb-fiscal-space`), the Global Military Spending Dataset (`gmsd`) and the shadow-economy tables of Schneider, Buehn and Montenegro
+//! (2010) (`wb-shadow-2010`).
+
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::BufReader;
+use std::path::Path;
+
+use csv::StringRecord;
+
+use super::xlsx::{self, Cell};
+use super::{ByYear, Csv, cell, err, float, int};
+
+/// Sheet `series` of the fiscal space workbook, percent of GDP, by economy code and year: `ggdy`
+/// general government gross debt, `pby` its primary balance, `fby` its fiscal balance.
+pub fn read_fiscal_space(path: &Path, series: &str) -> Result<BTreeMap<String, ByYear>, String> {
+    let mut out = BTreeMap::new();
+    for row in xlsx::sheet(path, series)? {
+        let code = row
+            .get("Country Code")
+            .and_then(Cell::text)
+            .ok_or_else(|| err(path, format_args!("{series}: a row without a Country Code")))?;
+        let years: ByYear = row
+            .iter()
+            .filter_map(|(name, c)| {
+                // a year column is headed 2000 as a number or as text
+                let year = name
+                    .strip_suffix(".0")
+                    .unwrap_or(name)
+                    .parse::<i64>()
+                    .ok()?;
+                Some((year, c.to_number()?))
+            })
+            .collect();
+        if out.insert(code.to_owned(), years).is_some() {
+            return Err(err(path, format_args!("{series}: two rows for {code}")));
+        }
+    }
+    if out.values().all(ByYear::is_empty) {
+        return Err(err(path, format_args!("{series}: no year columns")));
+    }
+    Ok(out)
+}
+
+/// Military spending in percent of GDP by economy code and year, from the Global Military Spending
+/// Dataset as Our World in Data exports it: `Entity`, `Code`, `Year` and the one value column.
+pub fn read_military(path: &Path) -> Result<BTreeMap<String, ByYear>, String> {
+    let file = File::open(path).map_err(|e| err(path, e))?;
+    let mut csv = Csv::new(BufReader::new(file), path)?;
+    let keys = [csv.col("Entity")?, csv.col("Code")?, csv.col("Year")?];
+    let value: Vec<usize> = csv
+        .columns
+        .values()
+        .copied()
+        .filter(|i| !keys.contains(i))
+        .collect();
+    let [value] = value[..] else {
+        return Err(err(path, "one value column expected"));
+    };
+    let origin = path.display().to_string();
+    let mut out: BTreeMap<String, ByYear> = BTreeMap::new();
+    let mut row = StringRecord::new();
+    while csv.next(&mut row)? {
+        // continents and other aggregates have no code
+        let (code, v) = (cell(&row, keys[1]), cell(&row, value));
+        if code.is_empty() || v.is_empty() {
+            continue;
+        }
+        let year = int(cell(&row, keys[2]), &origin)?;
+        let of = out.entry(code.to_owned()).or_default();
+        if of.insert(year, float(v, &origin)?).is_some() {
+            return Err(err(path, format_args!("two values for {code} in {year}")));
+        }
+    }
+    Ok(out)
+}
+
+/// The four tables that cover the paper's economies, with their last year (ADR 0902). A developing
+/// economy in both of the first two takes the first, whose model also has the direct tax share.
+const TABLES: [(&str, i64); 4] = [
+    ("Table 3.3.1", 2006),
+    ("Table 3.3.2", 2006),
+    ("Table 3.3.3", 2007),
+    ("Table 3.3.4", 2007),
+];
+const FIRST: i64 = 1999;
+
+/// The paper's shadow economy as a share of official GDP, by its own economy names and year,
+/// from the text of Tables 3.3.1 to 3.3.4. A row is a number, a name, a value or `-` for each
+/// year, and the average, which each row must match to the printing.
+pub fn read_shadow(text: &str, origin: &str) -> Result<BTreeMap<String, ByYear>, String> {
+    let mut out: BTreeMap<String, ByYear> = BTreeMap::new();
+    let mut last: Option<i64> = None;
+    let mut seen = [0usize; TABLES.len()];
+    let mut at = 0;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with("Table ") {
+            let table = TABLES.iter().position(|(t, _)| {
+                line.strip_prefix(t)
+                    .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+            });
+            last = table.map(|i| TABLES[i].1);
+            at = table.unwrap_or(at);
+            continue;
+        }
+        let Some(last) = last else { continue };
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let years = usize::try_from(last - FIRST + 1).expect("a table has years");
+        // number, at least one word of name, the years and the average
+        if words.len() < years + 3 || words[0].parse::<u32>().is_err() {
+            continue;
+        }
+        let (name, values) = words[1..].split_at(words.len() - 1 - years - 1);
+        let is_value = |w: &&str| *w == "-" || w.parse::<f64>().is_ok();
+        if !values.iter().all(is_value) {
+            continue;
+        }
+        let name = name.join(" ");
+        let row: ByYear = (FIRST..=last)
+            .zip(values)
+            .filter(|(_, v)| **v != "-")
+            .map(|(y, v)| Ok((y, float(v, origin)?)))
+            .collect::<Result<_, String>>()?;
+        let average = float(values[years], origin)?;
+        let mean = row.values().sum::<f64>() / row.len() as f64;
+        // each value and the average are printed to 0.1
+        if (mean - average).abs() > 0.1 + 1e-9 {
+            return Err(format!(
+                "{origin}: {name} averages {mean:.2}, printed {average}"
+            ));
+        }
+        seen[at] += 1;
+        let share = row.into_iter().map(|(y, v)| (y, v / 100.0)).collect();
+        out.entry(name).or_insert(share);
+    }
+    if let Some(i) = seen.iter().position(|&n| n == 0) {
+        return Err(format!("{origin}: no rows in {}", TABLES[i].0));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str = "\
+Table 3.3.1: Size of the shadow economy, developing
+No. Country 1999 2000 2001 2002 2003 2004 2005 2006 Average
+1 China 13.0 13.1 13.1 13.1 12.9 12.6 12.3 12.1 12.8
+Time Average 33.0 33.1 33.0 33.0 32.8 32.5 32.2 31.8
+Table 3.3.2
+2 China 14.0 14.1 14.1 14.1 13.9 13.6 13.3 13.1 13.8
+5 Bahrain 18.6 18.4 18.3 18.2 17.7 17.4 17.2 - 18.0
+6 Bahamas, The 26.3 26.2 26.4 26.5 27.0 27.4 26.7 26.2 26.6
+Table 3.3.3
+1 Slovak Republic 18.9 18.9 18.8 18.6 18.3 18.1 17.6 17.2 16.8 18.1
+Table 3.3.4
+2 United States 8.8 8.7 8.8 8.8 8.7 8.6 8.5 8.4 8.4 8.6
+Table 3.3.5
+9 China 99 99 99 99 99 99 99 99 99
+";
+
+    #[test]
+    fn military_spending_is_read_by_code() {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        let text = "Entity,Code,Year,Military spending as a share of GDP\n\
+                    Africa,,2000,2.5\nKenya,KEN,1999,1.5\nKenya,KEN,2000,1.25\n";
+        std::fs::write(f.path(), text).unwrap();
+        let t = read_military(f.path()).unwrap();
+        assert_eq!(t.len(), 1);
+        assert_eq!(t["KEN"], ByYear::from([(1999, 1.5), (2000, 1.25)]));
+        std::fs::write(f.path(), text.replace("1999", "2000")).unwrap();
+        let e = read_military(f.path()).unwrap_err();
+        assert!(e.contains("two values for KEN in 2000"), "{e}");
+    }
+
+    #[test]
+    fn shadow_rows_match_their_averages() {
+        let t = read_shadow(TEXT, "wps5356").unwrap();
+        assert_eq!(t.len(), 5);
+        assert!((t["China"][&2000] - 0.131).abs() < 1e-12);
+        assert_eq!(t["Bahrain"].get(&2006), None);
+        assert!((t["Bahamas, The"][&1999] - 0.263).abs() < 1e-12);
+        assert!((t["United States"][&2007] - 0.084).abs() < 1e-12);
+        let e = read_shadow(&TEXT.replace("12.1 12.8", "12.1 14.8"), "wps5356").unwrap_err();
+        assert!(e.contains("China averages"), "{e}");
+        let e = read_shadow(&TEXT.replace("Table 3.3.3\n", ""), "wps5356").unwrap_err();
+        assert!(e.contains("no rows in Table 3.3.3"), "{e}");
+    }
+}
