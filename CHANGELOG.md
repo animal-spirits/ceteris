@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: central banks react to twelve months of inflation (RFC 0595, ADRs 1037 and 1038, #1188)
+
+- With `section.monetary` on, a bank read one month's price change as if it lasted a year. Rates of some countries swung between 0% and 250% every month and moved their currencies by 20%, and two members of the rate-shock ensemble overflowed. The rule now reads the last twelve months, as Taylor (1993) defines it. No golden moves; monetary snapshots of older builds are refused.
+
 ### Fixed: the tariff comparison's reference solves an economy where a country loses its capital (RFC 0593, #1702)
 
 - The full pack's growth drift takes 99.98% of Iraq's capital by month 204, and the reference stopped there. Rounding in sectors whose prices are almost all input cost stalled it.

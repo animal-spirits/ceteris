@@ -123,7 +123,9 @@ sums to zero (V0, 9.8).
 consumption-weighted buyer price level of the area's cells, and the sums of its countries' real
 value added and potential (ADR 0966). When a union entry changes an area's membership, its banks'
 remembered price levels and base output are multiplied by the area's current value on the new
-membership over that on the old. `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
+membership over that on the old. `pi_t` is the log change of that
+price level over twelve months, prices before the run having risen at `pi*` (ADRs 1037, 1038).
+`i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
 with coefficients P35 per central bank and `r*_t` the one-sided HLW Kalman filter state
 (published variances), updated once a year by HLW's quarterly stage-3 model run verbatim over the
 year's four quarters, the intercept taking the fourth quarter's r* (ADR 0875); P35's intercept is

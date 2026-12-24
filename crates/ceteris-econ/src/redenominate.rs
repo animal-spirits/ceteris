@@ -118,10 +118,11 @@ impl EconWorld {
             }
         }
         if let Some(p) = &mut self.monetary {
-            for levels in [&mut p.level, &mut p.year_level] {
-                if let Some(l) = levels.get_mut(country) {
-                    *l *= r;
-                }
+            if let Some(l) = p.level.get_mut(country) {
+                *l *= r;
+            }
+            if let Some(past) = p.past.get_mut(country) {
+                past.iter_mut().for_each(|l| *l *= r);
             }
         }
         if let Some(g) = &mut self.fiscal {
