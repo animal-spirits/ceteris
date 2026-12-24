@@ -122,7 +122,7 @@ impl State for EconWorld {
         }
 
         for k in 0..inp.n_pops() {
-            let (e, lf) = (self.employed[k], inp.pops.labour_force[k]);
+            let (e, lf) = (self.employed[k], self.people.labour_force[k]);
             if !(e >= 0.0 && e <= lf * (1.0 + LABOUR_TOLERANCE)) {
                 return fail(
                     "labour",
@@ -135,7 +135,7 @@ impl State for EconWorld {
             if let Some(x) = l.iter().find(|x| !(x.is_finite() && **x >= 0.0)) {
                 return fail("labour", format!("province {i}: enterprise employment {x}"));
             }
-            let (total, supply) = (fixed_sum(l), lay.labour_supply[i]);
+            let (total, supply) = (fixed_sum(l), self.people.supply[i]);
             if total > supply * (1.0 + LABOUR_TOLERANCE) {
                 return fail(
                     "labour",
@@ -430,10 +430,11 @@ impl State for EconWorld {
         let wage_clip_ticks = d.u32s()?;
         let lagged = d.f64s()?;
         let smooth_state = d.f64s()?;
-        let pop = if d.at_end() || tagged_next(d) {
-            None
+        let (pop, people) = if d.at_end() || tagged_next(d) {
+            (None, People::fixed(&self.inputs, &params.edu_eff))
         } else {
-            Some(Demography::decode(d)?)
+            let pop = Demography::decode(d)?;
+            (Some(pop), People::decode(d, &self.inputs)?)
         };
         let disease = if pop.is_some()
             && !d.at_end()
@@ -672,6 +673,7 @@ impl State for EconWorld {
             sales,
             profit,
             pop,
+            people,
             migration,
             settlement,
             wage_grid,

@@ -268,7 +268,7 @@ impl Layout {
 
     /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices. With
     /// `firms_invest` (capital on, system 234) the pop keeps its fixed investment share of the
-    /// balance unspent.
+    /// balance unspent. `people` is the pop's heads ([`crate::people::People`]).
     #[allow(clippy::too_many_arguments)]
     pub fn pop_demand_at<T: Real>(
         &self,
@@ -278,6 +278,7 @@ impl Layout {
         price: &[T],
         money: T,
         firms_invest: bool,
+        people: f64,
         out: &mut [T],
     ) {
         out.fill(T::cst(0.0));
@@ -285,7 +286,6 @@ impl Layout {
             return;
         }
         let c = inp.country_of(inp.pops.province[k] as usize);
-        let people = inp.pops.population[k];
         let w = &self.pigl[c];
         let household = if w.gov.is_empty() {
             money

@@ -101,6 +101,7 @@ impl EconWorld {
             profit: vec![0.0; n_ent],
             consigned: vec![0.0; n_ent],
             anchor_chain: None,
+            people: People::fixed(inp, &params.edu_eff),
             pop: None,
             migration: None,
             settlement: None,
@@ -203,6 +204,7 @@ impl EconWorld {
         if let Some(p) = &demography.education {
             assert_eq!(p.rate.len(), nc, "one progression row per country");
         }
+        self.people.follow(&cohorts);
         self.pop = Some((demography, cohorts));
         self
     }
@@ -1258,6 +1260,7 @@ impl EconWorld {
         self.network_digest = network;
         self.inputs = inputs;
         self.params = params;
+        self.people.weigh(&self.inputs, &self.params.edu_eff);
         self.trade = trade;
     }
 
@@ -1391,6 +1394,7 @@ impl EconWorld<f64> {
             profit: c(&self.profit),
             consigned: c(&self.consigned),
             anchor_chain: None,
+            people: self.people.clone(),
             pop: None,
             migration: None,
             settlement: None,

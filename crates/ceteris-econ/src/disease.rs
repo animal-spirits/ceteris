@@ -3,7 +3,7 @@
 //! additive monthly death probability and a labour-loss factor. Prevalence and mortality are in the
 //! tick through `demography` (`EconWorld::with_disease`, off by default); the labour factor is not.
 
-use crate::pop::{Cohorts, N_AGE, N_EDU, N_SEX};
+use crate::pop::{Cohorts, N_AGE, N_EDU, N_SEX, WORKING_BANDS};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Leading word of the snapshot section; no length prefix of another section reaches it.
@@ -14,8 +14,6 @@ pub const N_DISEASE: usize = 3;
 pub const HIV: usize = 0;
 pub const MALARIA: usize = 1;
 pub const TB: usize = 2;
-/// Working-age bands 15-19 .. 60-64.
-const WORKING: core::ops::Range<usize> = 3..13;
 
 /// Per-disease coefficients, monthly, fitted offline per region (ADR 0167).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,7 +147,7 @@ impl Disease {
     /// working bands, in (0, 1].
     pub fn labour_factor(&self, cohorts: &Cohorts, p: usize, cov: &[[f64; N_DISEASE]]) -> f64 {
         let (mut lost, mut total) = (0.0, 0.0);
-        for a in WORKING {
+        for a in WORKING_BANDS {
             let n: u64 = (0..N_SEX)
                 .flat_map(|s| (0..N_EDU).map(move |e| (s, e)))
                 .map(|(s, e)| cohorts.get(p, a, s, e))

@@ -34,6 +34,7 @@ pub mod migration_start;
 pub mod monetary;
 mod money_scale;
 pub mod params;
+pub mod people;
 pub mod pop;
 pub mod production;
 mod redenominate;

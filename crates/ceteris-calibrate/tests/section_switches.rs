@@ -18,8 +18,9 @@ use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fiscal_start::{CountryStart, Revenue};
 use ceteris_econ::migration_start::{Migrants, Pair};
+use ceteris_econ::pop::{Cohorts, WORKING_BANDS};
 use ceteris_econ::settlement_start::SettlementStart;
-use ceteris_econ::systems::{SEED, schedule};
+use ceteris_econ::systems::{SEED, output_and_potential, schedule};
 use ceteris_econ::world::{EconWorld, MINOR_PER_UNIT};
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
@@ -270,18 +271,19 @@ fn capital_drift_is_measured() {
         }
     }
 }
-/// Population (systems 223 and 220) from the pack's tables (#729) feeds nothing back into the
-/// economy yet (E1 reads labour supply from the pack inputs, #1293), so its behaviour is the
-/// cohorts': they start at the pack's counts; mortality and education progression run at each
+/// Population (systems 223 and 220) from the pack's tables (#729). Its cohorts start at the pack's counts; mortality and education progression run at each
 /// country's rows (#1653) and fertility at its country's; persons are conserved per province at
 /// every tick (the run's own check), and births outnumber deaths (2000's world: WPP's crude
-/// birth rate is over twice its death rate).
+/// birth rate is over twice its death rate). They feed the labour market (RFC 0583): after two years
+/// each country's labour force has moved with its persons of working age, within a hundredth,
+/// and where it has grown the most against the run without them, more is made at a lower wage.
 #[test]
 fn population_switches_on() {
     let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
-    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    let off = benchmark::world(&pack, &[], None).unwrap();
+    let mut world = off.clone();
     apply_edit(&mut world, &switch("section.population")).unwrap();
     let tables = world
         .inputs()
@@ -298,6 +300,62 @@ fn population_switches_on() {
     let (before, after) = (start.total(), end.total());
     eprintln!("persons after {TICKS} ticks: {after} from {before}");
     assert!(after > before, "deaths at least births in {TICKS} ticks");
+
+    let mut still = Sim::new(off, schedule(), SEED);
+    assert_eq!(TICKS, 24);
+    let open = sim.world().pop.as_ref().unwrap().1.clone();
+    for _ in 0..25 {
+        still.step().expect("invariants hold");
+    }
+    sim.step().expect("invariants hold");
+    let nc = sim.world().inputs().n_countries();
+    let country = |w: &EconWorld, i: usize| w.inputs().country_of(i);
+    let workers = |c: &Cohorts| {
+        let mut n = vec![0.0; nc];
+        for i in 0..c.n_provinces() {
+            n[country(sim.world(), i)] += c.in_bands(i, WORKING_BANDS) as f64;
+        }
+        n
+    };
+    // labour force, wage and value added of each country
+    let read = |w: &EconWorld| {
+        let mut out = vec![[0.0; 3]; nc];
+        let mut work = vec![0.0; nc];
+        for i in 0..w.inputs().n_provinces() {
+            let c = country(w, i);
+            let l: f64 = w.employment[w.layout().enterprises(i)].iter().sum();
+            out[c][0] += w.people.labour_force[w.layout().pops(i)]
+                .iter()
+                .sum::<f64>();
+            out[c][1] += w.wage[i] * l;
+            work[c] += l;
+        }
+        let (output, _) = output_and_potential(w);
+        for c in 0..nc {
+            out[c][1] /= work[c];
+            out[c][2] = output[c];
+        }
+        out
+    };
+    let (on, off) = (read(sim.world()), read(still.world()));
+    let (then, now) = (workers(&start), workers(&open));
+    let ratio = |c: usize, k: usize| on[c][k] / off[c][k] - 1.0;
+    let mut order: Vec<usize> = (0..nc).collect();
+    order.sort_by(|&a, &b| ratio(a, 0).total_cmp(&ratio(b, 0)));
+    for &c in &order {
+        let [people, wage, output] = [0, 1, 2].map(|k| 100.0 * ratio(c, k));
+        eprintln!(
+            "country {c}: labour force {people:+.2}%, wage {wage:+.2}%, output {output:+.2}%"
+        );
+        let persons = now[c] / then[c] - 1.0;
+        assert!(
+            (ratio(c, 0) - persons).abs() < 0.01,
+            "country {c}: labour force {people}% for persons {persons}"
+        );
+    }
+    let fastest = &order[nc - nc / 4..];
+    let mean = |k: usize| fastest.iter().map(|&c| ratio(c, k)).sum::<f64>();
+    assert!(mean(0) > 0.0 && mean(1) < 0.0 && mean(2) > 0.0);
 }
 /// Persons of each run province in the pack's cohorts.
 fn persons(world: &EconWorld) -> Vec<f64> {

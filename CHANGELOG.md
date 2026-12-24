@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: with population on, people change the economy (RFC 0583, #1293)
+
+- Every month opens by reading each group's labour force and head count off the cohorts, so births, ageing, schooling and migration change wages, output, spending per person and transfers.
+- Potential output, which central banks read, moves with the labour force.
+- Population stays off by default; runs without it do not change.
+
 ### Added: `section.energy_policy` switches the fuel taxes of 2000 on (RFC 0582, #629)
 
 - `pack build` writes `econ_energy_wedges`: each country's fuel taxes less fuel subsidies over GDP, from pump prices, VAT and litres used. It is written once the two World Bank price files are in the cache (`scripts/fetch_table_sources.py`).

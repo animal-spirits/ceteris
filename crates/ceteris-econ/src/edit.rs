@@ -609,7 +609,7 @@ fn one_off(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
 /// `v` model money for each person of country `c` in minor units, rounded half to even; `None`
 /// for a country out of range and a value not finite, below 0 or beyond the ledger's range.
 fn per_person(w: &EconWorld, c: usize, v: f64) -> Option<i64> {
-    let population = &w.inputs().pops.population;
+    let population = &w.people.population;
     let pops = w.layout().country_pops.get(c)?;
     let people: f64 = pops.iter().map(|&k| population[k as usize]).sum();
     let minor = (v * people * crate::world::MINOR_PER_UNIT).round_ties_even();

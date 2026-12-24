@@ -162,6 +162,9 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
     vec![
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
+            if let Some((_, cohorts)) = &w.pop {
+                w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
+            }
             drift(w, ctx.tick);
             deliver(w)
         }),

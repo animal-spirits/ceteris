@@ -485,6 +485,7 @@ impl Encode for EconWorld {
         e.f64s(&self.smooth);
         if let Some((demography, cohorts)) = &self.pop {
             demography.encode(cohorts, e);
+            self.people.encode(e);
             if let Some((dis, cov)) = &self.disease {
                 dis.encode(cov, e);
             }

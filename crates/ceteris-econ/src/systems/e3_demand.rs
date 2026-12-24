@@ -106,6 +106,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     None => money_of(acc.pop[k]),
                 },
                 firms_invest,
+                w.people.population[k],
                 x,
             );
             for g in 0..ng {

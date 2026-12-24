@@ -115,6 +115,19 @@ impl Cohorts {
             .sum()
     }
 
+    /// Persons of province `p` in the age bands `bands` by education level, both sexes.
+    pub fn by_level(&self, p: usize, bands: core::ops::Range<usize>) -> [u64; N_EDU] {
+        let mut out = [0; N_EDU];
+        for a in bands {
+            for s in 0..N_SEX {
+                for (e, n) in out.iter_mut().enumerate() {
+                    *n += self.get(p, a, s, e);
+                }
+            }
+        }
+        out
+    }
+
     /// Persons per province.
     pub fn province_totals(&self) -> Vec<u64> {
         self.n
@@ -386,6 +399,9 @@ impl CauseGroups {
         }
     }
 }
+
+/// Ages 15 to 64, the pack's working ages.
+pub const WORKING_BANDS: core::ops::Range<usize> = 3..13;
 
 /// First and one-past-last band of childbearing: 15-19 .. 45-49.
 pub const FERT_BANDS: core::ops::Range<usize> = 3..10;
