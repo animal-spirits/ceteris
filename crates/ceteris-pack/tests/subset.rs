@@ -415,8 +415,10 @@ fn pack(dir: &Path) {
         r#"{"pack_format":3,"year":2000,"sources":[
             {"source":"baci","name":"b.zip","sha256":"1"},
             {"source":"epr-v1","name":"e.zip","sha256":"2"},
-            {"source":"exiobase-3","name":"x.zip","sha256":"3"}],
-            "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"]}}"#,
+            {"source":"exiobase-3","name":"x.zip","sha256":"3"},
+            {"source":"faostat","name":"f.zip","sha256":"4"}],
+            "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"],
+            "econ_countries.arrow":["baci"],"econ_supply_shocks.arrow":["baci","faostat"]}}"#,
     )
     .unwrap();
 }
@@ -878,23 +880,25 @@ fn manifest_excludes_share_alike_and_validation_sources() {
         .iter()
         .map(|s| s["source"].as_str().unwrap())
         .collect();
-    assert_eq!(kept, ["baci"]);
+    assert_eq!(kept, ["baci", "faostat"]);
     assert_eq!(
         m["excluded_sources"],
         serde_json::json!(["epr-v1", "exiobase-3"])
     );
-    // every table keeps its lineage less the excluded sources; one the subset adds takes the
-    // whole input pack's (ADR 0213)
+    // every table keeps its lineage less the excluded sources; the members of the rest of world
+    // take the countries table's, whose columns they are (RFC 0568)
     let lineage = m["lineage"].as_object().unwrap();
     let tables = m["tables"].as_object().unwrap();
     assert_eq!(
         lineage.keys().collect::<Vec<_>>(),
         tables.keys().collect::<Vec<_>>()
     );
-    assert!(
-        lineage
-            .values()
-            .all(|ids| ids == &serde_json::json!(["baci"]))
+    for t in ["econ_io.arrow", "econ_countries.arrow", "row_members.arrow"] {
+        assert_eq!(lineage[t], serde_json::json!(["baci"]), "{t}");
+    }
+    assert_eq!(
+        lineage["econ_supply_shocks.arrow"],
+        serde_json::json!(["baci", "faostat"])
     );
 }
 

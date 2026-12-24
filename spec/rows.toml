@@ -2222,6 +2222,7 @@ rows = "0374"
 topic = "[The small pack ships only redistributable primary sources; EXIOBASE and the ETH/EPR family are excluded](../rfcs/0353-ci-pack-and-fit-cache.md)"
 sections = "16, 21.1"
 status = "accepted"
+status_by = "RFC 0568 D2"
 
 [[entry]]
 rows = "0375"
@@ -5121,7 +5122,8 @@ status = "accepted"
 rows = "0860"
 topic = "[Each pack table's lineage is by build stage over the opened files: world files from the sources the world stage opened, econ tables from every source the build opened; an upper bound, never a lower one (#1467)](../rfcs/0539-pack-manifest-provenance.md)"
 sections = "16"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0568 D1"
 
 [[entry]]
 rows = "0861"
@@ -5738,4 +5740,16 @@ status = "accepted"
 rows = "0958"
 topic = "[econ_mortality's rate_gap is the largest relative gap of the death rates the kernel dies at in 2000 (each education level's Brass hazard times the age group's m / h, averaged over the 2000 cohorts) against WPP's m by age group and sex, in place of twelve times the monthly risk, which no run has died at since RFC 0556; a log figure that no run or criterion reads (#1710)](../rfcs/0567-rate-gap-on-the-kernel-rates.md)"
 sections = "6.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0959"
+topic = "[An econ table's lineage is the world's sources and those of the files that feed it: a file opened only inside a reader scoped to named tables feeds those tables, any other feeds every econ table; the subset's row_members takes econ_countries' lineage; an upper bound, never a lower one (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
+sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "0960"
+topic = "[The public test pack keeps values derived from FAOSTAT and from the New York Fed's r* estimates, credited in the terms' own forms with the changes stated; the bank's two columns ship under its Terms of Use, an exception to ADR 0374's exclusion of share-alike sources that reaches neither the code nor the other tables (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
+sections = "16"
 status = "accepted"

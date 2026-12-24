@@ -1,7 +1,7 @@
 //! The economic tables at the pack's origin year of pack format 3 (specs/econ/SPEC.md, Pack
 //! additions), built from the P1 tables of a pack and the fetch cache.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
@@ -72,6 +72,9 @@ pub const COVERAGE: [f64; goods::NAMES.len()] = [3.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2
 #[derive(Debug)]
 pub struct BuildReport {
     pub tables: Vec<(String, [u8; 32])>,
+    /// The sources each table derives from, by table: those of the files opened for it alone or
+    /// for every table ([`crate::cache::Cache::only_for`], RFC 0568).
+    pub lineage: BTreeMap<String, BTreeSet<String>>,
     pub stats: BuildStats,
     /// Human-readable summaries of the built tables.
     pub summary: Vec<String>,
@@ -340,10 +343,12 @@ pub fn build_at(
 ) -> Result<BuildReport, String> {
     // The headship table's source is a manual entry: a missing or different file stops the
     // build before the long steps.
-    let table50 = dyb::verified(
-        &crate::fetch::entries(&crate::sources::workspace_root())?,
-        cache,
-    )?;
+    let table50 = cache.only_for(&[headship::TABLE], || {
+        dyb::verified(
+            &crate::fetch::entries(&crate::sources::workspace_root())?,
+            cache,
+        )
+    })?;
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let geo = read_geography(pack)?;
     let mut owner = CellOwner::read(&pack.join("cells.arrow"), geo.id.len())?;
@@ -403,19 +408,21 @@ pub fn build_at(
                 .ok_or_else(|| format!("no labour inputs for {c}"))
         })
         .collect::<Result<Vec<f64>, String>>()?;
-    let gem = cache
-        .open_together(&GEM)?
-        .map(|p| (p[0].clone(), p[1].clone()));
-    let (proxies, matched) = downscale::load_proxies(
-        cache,
-        &geo,
-        &mut owner,
-        &population,
-        &obs.population,
-        &iso,
-        gem,
-        year,
-    )?;
+    let (proxies, matched) = cache.only_for(&["econ_provinces.arrow"], || {
+        let gem = cache
+            .open_together(&GEM)?
+            .map(|p| (p[0].clone(), p[1].clone()));
+        downscale::load_proxies(
+            cache,
+            &geo,
+            &mut owner,
+            &population,
+            &obs.population,
+            &iso,
+            gem,
+            year,
+        )
+    })?;
     let placed = downscale::allocate(
         &world,
         &Provinces {
@@ -430,23 +437,25 @@ pub fn build_at(
     let classes = theta::class_table(&cache.open(BACI)?, &cache.open(HS_KEY)?, year)?;
 
     let trade = trade_by_country(&cache.open(BACI)?, &iso, &codes, year)?;
-    let agreements = tariffs::pack_pairs(
-        &read_cepii(&cache.open(GRAVITY)?, year)?
-            .union(&read_dta(&cache.open(DTA)?, year)?)
-            .cloned()
-            .collect(),
-        &codes,
-        &iso,
-    );
     let sovereigns: BTreeMap<String, String> = countries.iter().cloned().collect();
-    let rates = tariffs::table(
-        &read_rates(cache, year)?,
-        &agreements,
-        &codes,
-        &iso,
-        &obs,
-        &sovereigns,
-    )?;
+    let rates = cache.only_for(&["econ_tariffs.arrow"], || {
+        let agreements = tariffs::pack_pairs(
+            &read_cepii(&cache.open(GRAVITY)?, year)?
+                .union(&read_dta(&cache.open(DTA)?, year)?)
+                .cloned()
+                .collect(),
+            &codes,
+            &iso,
+        );
+        tariffs::table(
+            &read_rates(cache, year)?,
+            &agreements,
+            &codes,
+            &iso,
+            &obs,
+            &sovereigns,
+        )
+    })?;
     let (nodes, edges) = read_graph(pack)?;
     let gw = gateways::select(&nodes, &edges, &country, &trade, gateways::TOTAL)?;
 
@@ -464,11 +473,14 @@ pub fn build_at(
     );
     countries_columns.extend(price_level::columns(&levels, &bases));
     let (pack_gdp, _) = icio::country_gdp(&codes, &world, &wdi, &iso)?;
+    let current_account = cache.only_for(&["econ_countries.arrow"], || {
+        read_wdi(&cache.open(transfers::CURRENT_ACCOUNT)?)
+    })?;
     let imbalances = transfers::transfers(
         &codes,
         &iso,
         &pack_gdp,
-        &read_wdi(&cache.open(transfers::CURRENT_ACCOUNT)?)?,
+        &current_account,
         &gdp_by_year,
         year,
     );
@@ -488,7 +500,8 @@ pub fn build_at(
     )?;
     countries_columns.extend(drift::columns(&drifts));
     // sector labour shares (ADR 0307) where SEA is cached
-    if let Some(sea_path) = cache.open_optional(sea::SEA)? {
+    let sea_path = cache.only_for(&["econ_countries.arrow"], || cache.open_optional(sea::SEA))?;
+    if let Some(sea_path) = sea_path {
         let f = factors::factors(
             &codes,
             &|c| labour.get(c).map(|l| l.labour_share),
@@ -500,7 +513,10 @@ pub fn build_at(
         countries_columns.extend(factors::columns(&f));
     }
     // foreign-owned shares and their owners (ADR 0309) where AAMNE is cached
-    let foreign = if let Some(files) = cache.open_together(&[aamne::VA, aamne::OUTPUT])? {
+    let aamne_paths = cache.only_for(&["econ_countries.arrow"], || {
+        cache.open_together(&[aamne::VA, aamne::OUTPUT])
+    })?;
+    let foreign = if let Some(files) = aamne_paths {
         let (aamne_va, aamne_output) = (&files[0], &files[1]);
         let f = foreign::foreign(
             &codes,
@@ -537,12 +553,25 @@ pub fn build_at(
     ] = TABLES;
     // ICIO use of each economy at the origin year, home and by origin, read once
     let (home_use, origin_use) = use_by_origin(&cache.open(icio::ICIO)?, year)?;
-    let supply_shocks = shocks::shocks(cache, year)?;
-    let life_tables = read_life_tables(&cache.open(LIFE_TABLE)?, year)?;
+    let supply_shocks = cache.only_for(&[shocks_t], || shocks::shocks(cache, year))?;
+    let open_people = |name: &str| {
+        cache.only_for(
+            &[
+                mortality_t,
+                cohorts_t,
+                country_mortality_t,
+                fertility_t,
+                progression_t,
+                headship_t,
+            ],
+            || cache.open(name),
+        )
+    };
+    let life_tables = read_life_tables(&open_people(LIFE_TABLE)?, year)?;
     let world_table = mortality::world(&life_tables)?;
     let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
-    let wic_cohorts = read_wic_cohorts(&cache.open(WIC)?, year, &m49_to_iso)?;
-    let wpp_population = read_population(&cache.open(POPULATION)?, year)?;
+    let wic_cohorts = read_wic_cohorts(&open_people(WIC)?, year, &m49_to_iso)?;
+    let wpp_population = read_population(&open_people(POPULATION)?, year)?;
     let mut persons: BTreeMap<String, f64> = BTreeMap::new();
     for (c, p) in country.iter().zip(&population) {
         *persons.entry(c.clone()).or_default() += p;
@@ -579,9 +608,9 @@ pub fn build_at(
     // RFC 0556 (ADRs 0917 to 0920): the life table's rates and exits by kernel age group, the
     // rows of ages 0 and 1 of the same WPP rows (a `PARTS` country's combined) and each
     // country's share of those rows' 2000 births.
-    let infant_rows = read_infant_rows(&cache.open(LIFE_TABLE)?, year)?;
+    let infant_rows = read_infant_rows(&open_people(LIFE_TABLE)?, year)?;
     let wpp_births: BTreeMap<String, f64> =
-        crate::read::wpp::read_rates(&cache.open(INDICATORS)?, year, "Births")?
+        crate::read::wpp::read_rates(&open_people(INDICATORS)?, year, "Births")?
             .into_iter()
             .map(|(c, b)| (c, 1000.0 * b))
             .collect();
@@ -641,7 +670,7 @@ pub fn build_at(
     }
     // ADR 0719 on the WPP rows the cohorts use (ADR 0728); a country without women aged 15 to
     // 49 takes that rows' country's row, else the World's over every pack country's women.
-    let indicators = read_indicators(&cache.open(INDICATORS)?, year)?;
+    let indicators = read_indicators(&open_people(INDICATORS)?, year)?;
     let mut built = BTreeMap::new();
     let mut world_women = [0u64; 4];
     for (code, _) in &countries {
@@ -672,7 +701,7 @@ pub fn build_at(
     let country_fertility = fertility::rows(&codes, rows_of, &built, world_fertility);
     // ADRs 0720, 0730: the reconstruction rows the cohorts use, the donor's outside it, with
     // the survival of the pack country those rows belong to, else the country's own.
-    let wic_before = read_wic_cohorts(&cache.open(WIC)?, year - 5, &m49_to_iso)?;
+    let wic_before = read_wic_cohorts(&open_people(WIC)?, year - 5, &m49_to_iso)?;
     let mut owner: BTreeMap<String, usize> = BTreeMap::new();
     for (i, code) in codes.iter().enumerate() {
         if by_country[code].donor.is_none() {
@@ -701,7 +730,7 @@ pub fn build_at(
     // ADR 0721 on the WPP rows the cohorts use: table 50 over WPP's persons of each census
     // year, a country without a record on its WPP group's rates.
     let headship_names = headship::parse_names(headship::CONFIG)?;
-    let wpp_years = read_population_years(&cache.open(POPULATION)?, headship::years(year))?;
+    let wpp_years = read_population_years(&open_people(POPULATION)?, headship::years(year))?;
     let headship_sources = headship::sources(
         &dyb::read_table50(&table50, headship::years(year))?,
         &headship_names,
@@ -726,7 +755,9 @@ pub fn build_at(
         .collect::<Result<Vec<[f64; N_EDU]>, String>>()?;
     let province_cohorts = cohorts::provinces(&country, &pops_edu, &by_country)?;
     let currency_map = currencies::parse(currencies::CONFIG, year)?;
-    let (monetary_columns, monetary_report) = monetary::build(cache, &codes, &currency_map, year)?;
+    let (monetary_columns, monetary_report) = cache.only_for(&[monetary_t], || {
+        monetary::build(cache, &codes, &currency_map, year)
+    })?;
     let tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
@@ -771,8 +802,19 @@ pub fn build_at(
         write(out, headship_t, headship::columns(&country_headship)?)?,
         write(out, monetary_t, monetary_columns)?,
     ];
+    let lineage = TABLES
+        .iter()
+        .map(|&t| {
+            let mut sources = cache.sources_of(t);
+            if t == currencies_t || t == monetary_t {
+                sources.insert(currencies::SOURCE.to_owned());
+            }
+            (t.to_owned(), sources)
+        })
+        .collect();
     Ok(BuildReport {
         tables,
+        lineage,
         stats: BuildStats::new(&gw, &rates, &matched, &placed),
         summary: vec![
             icio::balance_report(&world, &by_good, real.get("ROW")),

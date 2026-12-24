@@ -811,7 +811,12 @@ mod full {
 
         let stats = stats(&w, &written, &report)?;
         let opened = cache.opened();
-        let lineage = lineage(pack.tables.keys(), &world_sources, &econ_sources(&opened))?;
+        let lineage = lineage(
+            pack.tables.keys(),
+            &world_sources,
+            &report.lineage,
+            &econ_sources(&opened),
+        )?;
         let extra = crate::manifest::Extra {
             tools: crate::manifest::tools(
                 Some(&web::tiles::version()?),
