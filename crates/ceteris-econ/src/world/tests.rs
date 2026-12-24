@@ -744,8 +744,8 @@ fn settlement_sim() -> Sim<EconWorld> {
     sim
 }
 
-/// RFC 0562 (ADRs 0930, 0933): with migration and settlement on, a binding cap and irregular
-/// migration, the state hash and every snapshot hash are bit-identical across runs and at 1, 3
+/// RFCs 0562 and 0563 (ADRs 0930, 0933, 0938): with deaths, births, ageing, migration and
+/// settlement on, a binding cap and irregular migration, the state hash and every snapshot hash are bit-identical across runs and at 1, 3
 /// and all threads, and the carries are state: the run moved them.
 #[test]
 fn migration_hashes_agree_at_one_three_and_all_threads() {
@@ -757,6 +757,9 @@ fn migration_hashes_agree_at_one_three_and_all_threads() {
         pool.install(|| {
             let mut sim = settlement_sim();
             sim.run_until(26).unwrap_or_else(|v| panic!("{v}"));
+            let (_, cohorts) = sim.world().pop.as_ref().unwrap();
+            let moved = |v: &&[f64]| v.iter().any(|&k| k != 0.0);
+            assert!(cohorts.carries().iter().all(moved));
             let m = sim.world().migration.as_ref().unwrap();
             assert!(m.departure.iter().any(|&k| k != 0.0));
             assert!(m.irregular.iter().any(|&k| k != 0.0));

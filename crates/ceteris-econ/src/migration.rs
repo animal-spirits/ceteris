@@ -957,7 +957,7 @@ mod tests {
     }
 
     /// RFC 0563 D6 criterion 4 for departures (ADR 0937): six provinces of one person in each of
-    /// their 168 cells, 1,008 cells each expecting 0.001 departures a month (mu 0.0012, leave
+    /// their 176 cells, 1,056 cells each expecting 0.001 departures a month (mu 0.0012, leave
     /// share 5/6), refilled each month: from zero carries each origin's cumulative departures
     /// stay within one half of their cumulative expectation every month for 120 months, its
     /// carry the sum of its cells'. No cell expects one half in the run, so per-cell carries
@@ -980,7 +980,7 @@ mod tests {
                 }
             }
             let exact = expected_departures(&m, c.counts());
-            assert!(exact.iter().all(|&e| (e - 0.168).abs() < 1e-12));
+            assert!(exact.iter().all(|&e| (e - 0.176).abs() < 1e-12));
             let moved = m.step(&mut c, &[1.0; 6], &[0; 6], t, draws(t));
             let sent = departed(&moved, n);
             for o in 0..n {
@@ -1000,17 +1000,16 @@ mod tests {
                 );
             }
         }
-        // 0.12 expected per cell over the run, 20.16 per origin
-        assert!(got.iter().all(|&g| g == 20), "{got:?}");
+        // 0.12 expected per cell over the run, 21.12 per origin
+        assert!(got.iter().all(|&g| g == 21), "{got:?}");
         println!(
-            "six origins of 168 cells at 0.001: {got:?} against {want:.3?}; largest gap {worst:.4}"
+            "six origins of 176 cells at 0.001: {got:?} against {want:.3?}; largest gap {worst:.4}"
         );
     }
 
     /// RFC 0563 D6 criterion 5, the departure emulation of its study (finding 6) through the
-    /// kernel: four provinces of 168 cells (the kernel's; the emulation's had 176), persons per
-    /// cell exponential with mean 60 (drawn on a Philox stream, not the emulation's), mu_move
-    /// 0.05 and a leave share of 0.002, refilled each month for 120 months. Each province's
+    /// kernel: four provinces of 176 cells, persons per cell exponential with mean 60 (drawn on
+    /// a Philox stream, not the emulation's), mu_move 0.05 and a leave share of 0.002, refilled each month for 120 months. Each province's
     /// cumulative departures stay within one half of their exact flow every month, so the four
     /// within 2 persons. Per-cell carries from zero (ADR 0928) on the same cells are reported.
     #[test]
