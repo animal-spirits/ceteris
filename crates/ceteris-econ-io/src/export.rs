@@ -21,7 +21,7 @@
 //! | `legs` | kind u8 (0 domestic, 1 access, 2 crossing), from u32, to u32, cost_per_t f64, hours f64, bulk_cost_per_t f64, bulk_hours f64 (the leg at the bulk freight rate, `Network::bulk`, ADR 0247; NaN without bulk legs) |
 //! | `kernel_domestic` | good u8, o u32, d u32, k f64, inv_tau f64 |
 //! | `kernel_access` | good u8, province u32, gateway u32, k f64, inv_tau f64 |
-//! | `kernel_crossing` | good u8, a u32, b u32, k f64 (gateway masses included), inv_duty f64, inv_loss f64, lag u8 |
+//! | `kernel_crossing` | good u8, a u32, b u32, k f64 (gateway masses included), inv_duty f64, inv_loss f64, lag u8, and where some export tax is set inv_tariff f64 |
 //! | `pigl_check` | draw u32, country u32, money f64 (mean spending per person), sigma f64, price_0 to price_9 f64 (some infinite), x_0 to x_9 f64: `demand::pigl` with the country's weights on [`PIGL_CHECK_DRAWS`] random draws, which the reference reproduces |
 //! | `params.json` | both parameter sets by field name, the register IDs, constants |
 //!
@@ -477,19 +477,20 @@ fn write_kernel(dir: &Path, kernel: &Kernel) -> Result<(), ExportError> {
             rows.extend(csr.row(a).iter().map(|e| (g as u8, a as u32, *e)));
         }
     }
-    write_table(
-        dir,
-        "kernel_crossing",
-        vec![
-            u8s("good", rows.iter().map(|r| r.0)),
-            u32s("a", rows.iter().map(|r| r.1)),
-            u32s("b", rows.iter().map(|r| r.2.col)),
-            f64s("k", rows.iter().map(|r| r.2.k)),
-            f64s("inv_duty", rows.iter().map(|r| r.2.inv_duty)),
-            f64s("inv_loss", rows.iter().map(|r| r.2.inv_loss)),
-            u8s("lag", rows.iter().map(|r| r.2.lag)),
-        ],
-    )
+    let mut columns = vec![
+        u8s("good", rows.iter().map(|r| r.0)),
+        u32s("a", rows.iter().map(|r| r.1)),
+        u32s("b", rows.iter().map(|r| r.2.col)),
+        f64s("k", rows.iter().map(|r| r.2.k)),
+        f64s("inv_duty", rows.iter().map(|r| r.2.inv_duty)),
+        f64s("inv_loss", rows.iter().map(|r| r.2.inv_loss)),
+        u8s("lag", rows.iter().map(|r| r.2.lag)),
+    ];
+    // only where some export tax is set (ADR 0908), so that other exports keep their bytes
+    if rows.iter().any(|r| r.2.inv_tariff != r.2.inv_duty) {
+        columns.push(f64s("inv_tariff", rows.iter().map(|r| r.2.inv_tariff)));
+    }
+    write_table(dir, "kernel_crossing", columns)
 }
 
 /// [`PIGL_CHECK_DRAWS`] draws of `demand::pigl`: a country, prices e^U(-2, 2) with every
@@ -1076,6 +1077,34 @@ mod tests {
             .collect();
         out.sort();
         out
+    }
+
+    /// ADR 0908: the tariff's own share of the payment is a column only where some export tax is set.
+    #[test]
+    fn an_export_tax_adds_the_tariff_share_to_the_crossings() {
+        let (mut inputs, kernel, params, trade) = setup();
+        let crossing = |name: &str, inputs: &EconInputs, kernel: &Kernel| {
+            let dir = scratch_dir(name);
+            write_inputs(&dir, inputs, kernel, &params, &trade).unwrap();
+            read_table(&dir.join("kernel_crossing.arrow")).unwrap()
+        };
+        let free = crossing("no-export-tax", &inputs, &kernel);
+        assert!(free.column_by_name("inv_tariff").is_none());
+
+        inputs.wedges.export_tax = vec![0.25; inputs.wedges.tariff.len()];
+        let kernel = Kernel::build(&inputs.network, &inputs.weight, &inputs.wedges, &trade);
+        let taxed = crossing("export-tax", &inputs, &kernel);
+        let (duty, tariff) = (
+            f64s(&taxed, "inv_duty").unwrap(),
+            f64s(&taxed, "inv_tariff").unwrap(),
+        );
+        assert!(!duty.is_empty());
+        assert!(
+            duty.iter()
+                .zip(&tariff)
+                .all(|(d, t)| (t / d - 1.25).abs() < 1e-12)
+        );
+        assert_eq!(tariff, f64s(&free, "inv_duty").unwrap());
     }
 
     #[test]

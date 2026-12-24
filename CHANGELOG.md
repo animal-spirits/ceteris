@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed: the long-run reference pays an export tax to the exporter (#1712)
+
+- `ceteris explain --reference` gave the revenue of an `export_tax` edit to the importing country. The taxing country now gets it.
+- On a calibrated pack it left a branch's export taxes out of the reference without saying so. It now uses them, and refuses them in the baseline as it does tariffs.
+- Runs without an export tax are unchanged, and no golden moves.
+
 ### Fixed: the tariff comparison's reference solves an economy where a country loses its capital (RFC 0593, #1702)
 
 - The full pack's growth drift takes 99.98% of Iraq's capital by month 204, and the reference stopped there. Rounding in sectors whose prices are almost all input cost stalled it.
