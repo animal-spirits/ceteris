@@ -128,8 +128,10 @@ rate less the four-quarter moving average of that inflation (ADR 0876). Before t
 has no series: 1999Q4's mean price level is January 2000's level times `exp(-pi*/6)` (two months
 at pi*, so a steady path at pi* gives 2000Q1 inflation pi*), 1999's quarterly inflation is pi* in
 the 2000Q1 lags and in the four-quarter averages of 2000Q1 to 2000Q3, the 1999Q3 and 1999Q4 real
-rates are r*0, and output there sits at the base with trend output at a zero gap (ADRs 0878,
-0882). All eleven parameters come
+rates are r*0 (ADR 0882), and output lies on the bank's trend, `g0/6` below the base in 1999Q4 and
+a further `g0/4` in each quarter before it, with trend output at a zero gap (ADRs 0878, 0969). The
+update runs in the first month of each year, after that month's rates are set, on the last year's
+four quarters. All eleven parameters come
 from one owner-side run per origin Y of HLW's pinned 2023 programs on the pinned workbook's input
 series cut at Y-1 Q3, the last quarter released by 1 January Y, the quarters before the cut at
 their latest vintage (ADRs 0461, 0906), curated in `hlw_Y.toml` with one
@@ -138,8 +140,8 @@ row per covered economy and a source per value, the United States' for every oth
 as filtered at Y-1 Q3 with z0 = r*0 - c g0 and the predicted covariance `F P F' + Q` (ADRs 0878,
 0900), and HLW's COVID terms off (ADR 0879). `y_t` is the log of
 the area's real value added over its potential, value added at every enterprise's
-natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and HLW's annual
-observation is log real value added against the first step (ADR 0686). Each bank's 2000 values
+natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and the base of
+HLW's output is real value added at the first step (ADR 0686). Each bank's 2000 values
 come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
 derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger
 currency already decided as unpegged, taken in descending order of 1999 GDP, freely falling
@@ -150,8 +152,9 @@ for the United States, Canada and the euro area, the mean of the three for every
 bank (ADRs 0678, 0899, 0900); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
 0685). The annual
-update stays off from a run until the implementing PR lands those parameters and passes the
-replication, band and cadence tests below (ADRs 0681, 0880, #1314). A peg's filter is held at its
+update is built (`hlw.rs`, `Policy::with_hlw`) and stays off from a run until those parameters are
+in the pack (#1677) and the replication and band tests below pass on them (ADRs 0681, 0880,
+#1314). A peg's filter is held at its
 fallback rule (a float that pegs freezes its own); when the peg breaks the filter restarts there
 at the next annual update and learns from the year after (#1308): the intercept stays at the
 fallback rule's r* that year and the filter runs no quarterly step, restarting from that r* with

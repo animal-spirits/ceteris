@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added: HLW's quarterly model for the annual neutral-rate update (RFCs 0543, 0544 and 0573, #1314)
+
+- `hlw.rs` runs Holston, Laubach and Williams' (2023) quarterly stage-3 filter, each country's bank from its own `Estimate` (parameters, trend growth, start covariance). `monetary::Quarters` builds the quarters from the bank's monthly output, price level and rate; the update runs a year's four quarters each January, and a broken peg restarts after the year's own quarters.
+- Checked against an independent writing of the model (`docs/research/spikes/hlw-quarterly/reference.py`) to 1e-12 over 24 quarters. The update stays off until HLW's estimates are in the pack (#1677).
+- RFC 0573 (ADR 0969): output before the origin lies on the bank's trend.
+- The regime hazards' inflation is again that since the last January when the neutral-rate update is off; it read the whole run's.
+- No golden moves. Snapshots with the update on change form; without it they are unchanged byte for byte.
+
 ### Fixed: a money scale made before a run opens survives a seek to its start (#1721)
 
 - A snapshot carries the `MONEY_SCALE` postings that wait for the next tick, in a section written only while some do; stepping again from tick 0 gives the same journal, matrices and state. Other snapshots are unchanged byte for byte.

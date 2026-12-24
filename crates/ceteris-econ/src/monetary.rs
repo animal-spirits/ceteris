@@ -4,7 +4,7 @@
 //! anchor's rate. Wired into the tick as system 230; the optional HLW neutral-rate filter (B3)
 //! updates each floating bank's r* once a year.
 
-use crate::hlw::{HlwParams, NeutralRateFilter, Observation};
+use crate::hlw::{Estimate, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
@@ -138,6 +138,20 @@ fn root(banks: &[CentralBank], i: usize) -> usize {
     i
 }
 
+/// The inflation target bank `i` works under: its own rule's, a peg's fallback rule's, a
+/// follower's anchor's; 0 where followers only follow each other.
+fn target(banks: &[CentralBank], i: usize) -> f64 {
+    let mut r = i;
+    for _ in 0..banks.len() {
+        match banks[r].regime {
+            Regime::Float(rule) => return rule.pi_star,
+            Regime::HardPeg { fallback, .. } => return fallback.pi_star,
+            Regime::Follower { anchor } => r = anchor,
+        }
+    }
+    0.0
+}
+
 /// Per-country policy state of system 230: one bank per country and the rate it set last month.
 /// Inflation is the annualised log change of its currency area's consumption-weighted buyer price
 /// level; the output gap is the log of real value added over potential, value added at
@@ -156,10 +170,12 @@ pub struct Policy {
     pub base_output: Vec<f64>,
     /// Steps taken after the baseline step.
     pub months: u32,
-    /// One HLW filter per country (B3), empty when off. Every 12th step it re-estimates r* from
-    /// the year's log real value added against the first step, inflation and real policy rate, and
-    /// writes it into a floating bank's rule.
+    /// One HLW filter per country (B3), empty when off. Every 12th step it runs the last year's
+    /// four quarters and writes the r* of the fourth into a floating bank's rule (ADR 0875).
     pub hlw: Vec<NeutralRateFilter>,
+    /// Each country's quarterly aggregates for its filter, empty when the filters are off or
+    /// before the first step.
+    pub quarters: Vec<Quarters>,
     /// Price level a year ago, for annual inflation; empty before the first step.
     pub year_level: Vec<f64>,
     /// Regime transition hazards (P5 B2), `None` when off.
@@ -168,6 +184,80 @@ pub struct Policy {
     pub peg_break_month: Vec<u32>,
     /// A policy-rate shock in force (ADR 0619), `None` when none was edited in.
     pub shock: Option<RateShock>,
+}
+
+/// One bank's quarterly aggregates of its monthly series (ADR 0876): the quarter in progress, the
+/// last quarter's mean price level, the inflation of the three quarters before the one in
+/// progress, the last one first, and this year's quarters closed so far.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Quarters {
+    output: f64,
+    price: f64,
+    rate: f64,
+    last_price: f64,
+    pi: [f64; 3],
+    year: [Observation; 4],
+}
+
+impl Quarters {
+    const ENCODED_LEN: usize = 19;
+
+    /// Before the first month, whose price level is `level`: 1999's inflation at the target
+    /// `pi_star` and its last quarter's mean two months of it below `level` (ADR 0882).
+    fn new(level: f64, pi_star: f64) -> Self {
+        Self {
+            last_price: level * libm::exp(-pi_star / 6.0),
+            pi: [pi_star; 3],
+            ..Self::default()
+        }
+    }
+
+    /// Adds month `month` of the year (0 to 11); the third of a quarter closes it, its output
+    /// against `base`.
+    fn record(&mut self, month: usize, output: f64, price: f64, rate: f64, base: f64) {
+        self.output += output;
+        self.price += price;
+        self.rate += rate;
+        if month % 3 != 2 {
+            return;
+        }
+        let price = self.price / 3.0;
+        let pi = 4.0 * libm::log(price / self.last_price);
+        let expected = (pi + self.pi.iter().sum::<f64>()) / 4.0;
+        self.year[month / 3] = Observation {
+            y: libm::log(self.output / 3.0 / base),
+            pi,
+            r: self.rate / 3.0 - expected,
+        };
+        self.pi = [pi, self.pi[0], self.pi[1]];
+        self.last_price = price;
+        (self.output, self.price, self.rate) = (0.0, 0.0, 0.0);
+    }
+
+    fn encode(&self) -> [f64; Self::ENCODED_LEN] {
+        let mut v = [0.0; Self::ENCODED_LEN];
+        v[..4].copy_from_slice(&[self.output, self.price, self.rate, self.last_price]);
+        v[4..7].copy_from_slice(&self.pi);
+        for (v, o) in v[7..].as_chunks_mut::<3>().0.iter_mut().zip(&self.year) {
+            *v = [o.y, o.pi, o.r];
+        }
+        v
+    }
+
+    fn decode(v: &[f64; Self::ENCODED_LEN]) -> Self {
+        Self {
+            output: v[0],
+            price: v[1],
+            rate: v[2],
+            last_price: v[3],
+            pi: [v[4], v[5], v[6]],
+            year: std::array::from_fn(|q| Observation {
+                y: v[7 + 3 * q],
+                pi: v[8 + 3 * q],
+                r: v[9 + 3 * q],
+            }),
+        }
+    }
 }
 
 /// A policy-rate shock (ADR 0619): `size` added to `country`'s rate at the first step after
@@ -236,6 +326,7 @@ impl Policy {
             base_output: Vec::new(),
             months: 0,
             hlw: Vec::new(),
+            quarters: Vec::new(),
             year_level: Vec::new(),
             hazards: None,
             peg_break_month: Vec::new(),
@@ -320,25 +411,35 @@ impl Policy {
         switched
     }
 
-    /// Switches the annual HLW neutral-rate update on for floating banks; others keep a frozen
-    /// filter, a peg's at its fallback rule so that it restarts there if the peg breaks. `g0` is
-    /// the starting trend growth.
-    pub fn with_hlw(mut self, params: HlwParams, g0: f64) -> Self {
-        let start = |rule: Rule| {
-            let flat = Observation {
-                y: 0.0,
+    /// Switches the annual HLW neutral-rate update on for floating banks, before the first step,
+    /// each country's bank from its own `estimates` (ADR 0877); others keep a frozen filter, a
+    /// peg's at its fallback rule so that it restarts there if the peg breaks. The quarters
+    /// before the first read inflation at the target, the real rate at r* (ADR 0882) and output
+    /// back from the first month at the trend growth `g0`, 1999Q4's middle two months before it
+    /// (ADR 0969).
+    pub fn with_hlw(mut self, estimates: &[Estimate]) -> Self {
+        assert_eq!(
+            estimates.len(),
+            self.banks.len(),
+            "one estimate per country"
+        );
+        assert!(self.level.is_empty(), "the filters start with the run");
+        let start = |estimate: &Estimate, rule: Rule| {
+            let past = std::array::from_fn(|k| Observation {
+                y: -estimate.g0 * (2 + 3 * k) as f64 / 12.0,
                 pi: rule.pi_star,
                 r: rule.r_star,
-            };
-            NeutralRateFilter::new(params, rule.r_star, g0, flat, flat)
+            });
+            NeutralRateFilter::new(estimate, rule.r_star, &past)
         };
         self.hlw = self
             .banks
             .iter()
-            .map(|b| match b.regime {
-                Regime::Float(rule) => start(rule),
-                Regime::HardPeg { fallback, .. } => start(fallback).freeze(),
-                Regime::Follower { .. } => NeutralRateFilter::frozen(params, 0.0),
+            .zip(estimates)
+            .map(|(b, e)| match b.regime {
+                Regime::Float(rule) => start(e, rule),
+                Regime::HardPeg { fallback, .. } => start(e, fallback).freeze(),
+                Regime::Follower { .. } => NeutralRateFilter::frozen(e, 0.0),
             })
             .collect();
         self
@@ -363,6 +464,11 @@ impl Policy {
                 *now = was * by;
             }
         }
+        if let (Some(now), Some(was)) = (self.quarters.get_mut(c), prior.quarters.get(c)) {
+            now.output = was.output * output;
+            now.price = was.price * level;
+            now.last_price = was.last_price * level;
+        }
     }
 
     /// One month: sets every bank's rate from `price_level`, real value added `output` and its
@@ -373,6 +479,12 @@ impl Policy {
             self.level = price_level.to_vec();
             self.base_output = output.to_vec();
             self.year_level = price_level.to_vec();
+            if !self.hlw.is_empty() {
+                self.quarters = (0..n)
+                    .map(|c| Quarters::new(price_level[c], target(&self.banks, c)))
+                    .collect();
+                self.record_month(price_level, output);
+            }
             return;
         }
         let pi: Vec<f64> = (0..n)
@@ -403,24 +515,47 @@ impl Policy {
             .collect();
         self.level = price_level.to_vec();
         self.months += 1;
-        if !self.hlw.is_empty() && self.months.is_multiple_of(12) {
-            for c in 0..n {
-                let pi = libm::log(price_level[c] / self.year_level[c]);
-                let obs = Observation {
-                    y: libm::log(output[c] / self.base_output[c]),
-                    pi,
-                    r: self.rates[c] - pi,
-                };
-                let filter = &mut self.hlw[c];
-                match &mut self.banks[c].regime {
-                    Regime::Float(rule) if filter.is_frozen() => filter.restart(rule.r_star, obs),
-                    Regime::Float(rule) => rule.r_star = filter.update(obs),
-                    _ => {
-                        filter.update(obs);
-                    }
+        let new_year = self.months.is_multiple_of(12);
+        if new_year {
+            self.year_level = price_level.to_vec();
+        }
+        if !self.hlw.is_empty() {
+            if new_year {
+                self.update_neutral_rates();
+            }
+            self.record_month(price_level, output);
+        }
+    }
+
+    /// The annual update (ADR 0875), in the first month of a year after its rates are set: each
+    /// floating bank's filter runs the last year's four quarters and its rule takes the r* of the
+    /// fourth. A bank that broke its peg since the last update keeps its fallback rule's r* and
+    /// starts its filter there after those quarters (ADR 0881).
+    fn update_neutral_rates(&mut self) {
+        for ((bank, filter), q) in (self.banks.iter_mut())
+            .zip(&mut self.hlw)
+            .zip(&self.quarters)
+        {
+            let Regime::Float(rule) = &mut bank.regime else {
+                continue;
+            };
+            if filter.is_frozen() {
+                let [q1, q2, q3, q4] = q.year;
+                filter.restart(rule.r_star, &[q4, q3, q2, q1]);
+            } else {
+                for &quarter in &q.year {
+                    rule.r_star = filter.update(quarter);
                 }
             }
-            self.year_level = price_level.to_vec();
+        }
+    }
+
+    /// Adds the month just stepped to every bank's quarter.
+    fn record_month(&mut self, price_level: &[f64], output: &[f64]) {
+        let month = self.months as usize % 12;
+        for (c, q) in self.quarters.iter_mut().enumerate() {
+            let (rate, base) = (self.rates[c], self.base_output[c]);
+            q.record(month, output[c], price_level[c], rate, base);
         }
     }
 
@@ -451,6 +586,13 @@ impl Policy {
         e.u32(self.months);
         e.f64s(&self.year_level);
         e.f64s(&self.hlw.iter().flat_map(|f| f.encode()).collect::<Vec<_>>());
+        if !self.hlw.is_empty() {
+            e.f64s(
+                &(self.quarters.iter())
+                    .flat_map(Quarters::encode)
+                    .collect::<Vec<_>>(),
+            );
+        }
         if let Some(h) = &self.hazards {
             e.u32(HAZARD_TAG);
             let mut v = vec![h.model.scale, h.anchor as f64, h.defence_premium];
@@ -502,13 +644,22 @@ impl Policy {
         let base_output = d.f64s()?;
         let months = d.u32()?;
         let year_level = d.f64s()?;
-        let hlw = d
-            .f64s()?
-            .as_chunks::<{ NeutralRateFilter::ENCODED_LEN }>()
-            .0
-            .iter()
-            .map(|c| NeutralRateFilter::decode(c))
-            .collect();
+        let v = d.f64s()?;
+        let (filters, rest) = v.as_chunks();
+        if !rest.is_empty() {
+            return Err(DecodeError("neutral-rate filters of another form".into()));
+        }
+        let hlw: Vec<_> = filters.iter().map(NeutralRateFilter::decode).collect();
+        let quarters = if hlw.is_empty() {
+            Vec::new()
+        } else {
+            let v = d.f64s()?;
+            let (quarters, rest) = v.as_chunks();
+            if !rest.is_empty() {
+                return Err(DecodeError("quarters of another form".into()));
+            }
+            quarters.iter().map(Quarters::decode).collect()
+        };
         let (hazards, peg_break_month) = if d.peek_count() != Ok(HAZARD_TAG as usize) {
             (None, Vec::new())
         } else {
@@ -548,6 +699,7 @@ impl Policy {
             base_output,
             months,
             hlw,
+            quarters,
             year_level,
             hazards,
             peg_break_month,
@@ -559,6 +711,7 @@ impl Policy {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hlw::tests::estimate;
 
     fn rule() -> Rule {
         Rule {
@@ -571,22 +724,6 @@ mod tests {
     }
 
     // Illustrative values, as in `hlw`'s tests.
-    fn hlw_params() -> HlwParams {
-        HlwParams {
-            a1: 1.0,
-            a2: -0.2,
-            a_r: -0.3,
-            b_pi: 0.7,
-            b_y: 0.1,
-            c: 1.0,
-            sigma_y_gap: 0.005,
-            sigma_pi: 0.005,
-            sigma_y_star: 0.004,
-            sigma_g: 0.0005,
-            sigma_z: 0.0015,
-        }
-    }
-
     #[test]
     fn rule_at_target_sets_neutral_nominal_rate() {
         assert!((rule().rate(0.02, 0.0) - 0.04).abs() < 1e-15);
@@ -761,7 +898,7 @@ mod tests {
             fallback: rule(),
             defence_premium: 0.0,
         };
-        let mut p = p.with_hlw(hlw_params(), 0.02);
+        let mut p = p.with_hlw(&[estimate(0.02); 2]);
         let r_star = |p: &Policy| match p.banks[1].regime {
             Regime::Float(r) => r.r_star,
             _ => unreachable!(),
@@ -781,6 +918,114 @@ mod tests {
         assert_ne!(year().0, rule().r_star);
     }
 
+    /// Prices at the target's pace, output at the trend the filter starts from and the rate at
+    /// r* + pi*: every quarter, the first included, reads pi*, r* and trend output (to the 0.0004
+    /// points between the mean of three months and the middle one), so nothing is learnt
+    /// (ADRs 0876, 0882 and 0969).
+    #[test]
+    fn a_steady_path_reads_the_target_from_the_first_quarter() {
+        let g = 0.04;
+        let mut p = Policy::floating(1, rule()).with_hlw(&[estimate(g)]);
+        for t in 0..=240 {
+            let years = f64::from(t) / 12.0;
+            let level = libm::exp(rule().pi_star * years);
+            let output = libm::exp(g * years);
+            p.step(&[level], &[output], &[output]);
+            if t == 11 {
+                for (q, o) in p.quarters[0].year.iter().enumerate() {
+                    assert!((o.pi - rule().pi_star).abs() < 5e-6, "{o:?}");
+                    assert!((o.r - rule().r_star).abs() < 5e-6, "{o:?}");
+                    let trend = g * (3 * q + 1) as f64 / 12.0;
+                    assert!((o.y - trend).abs() < 5e-6, "{o:?}");
+                }
+            }
+            let r_star = p.hlw[0].r_star();
+            assert!((r_star - rule().r_star).abs() < 5e-6, "month {t}: {r_star}");
+        }
+    }
+
+    /// The quarter's data against their definition (ADR 0876), on an uneven path.
+    #[test]
+    fn quarters_are_means_of_their_months() {
+        let mut p = Policy::floating(1, rule()).with_hlw(&[estimate(0.0)]);
+        let level = |t: usize| 1.0 + 0.01 * (t as f64) + 0.02 * libm::sin(t as f64);
+        let output = |t: usize| 5.0 + 0.3 * libm::cos(t as f64);
+        let mut rates = Vec::new();
+        for t in 0..12 {
+            p.step(&[level(t)], &[output(t)], &[5.0]);
+            rates.push(p.rates[0]);
+        }
+        let mean =
+            |f: &dyn Fn(usize) -> f64, q: usize| (0..3).map(|m| f(3 * q + m)).sum::<f64>() / 3.0;
+        let mut pi = vec![rule().pi_star; 3];
+        let mut last = level(0) * libm::exp(-rule().pi_star / 6.0);
+        for (q, got) in p.quarters[0].year.iter().enumerate() {
+            let price = mean(&level, q);
+            pi.push(4.0 * libm::log(price / last));
+            last = price;
+            let expected = pi[pi.len() - 4..].iter().sum::<f64>() / 4.0;
+            assert!((got.pi - pi[q + 3]).abs() < 1e-12);
+            assert!((got.y - libm::log(mean(&output, q) / output(0))).abs() < 1e-12);
+            assert!((got.r - (mean(&|t| rates[t], q) - expected)).abs() < 1e-12);
+        }
+    }
+
+    /// ADR 0880's cadence test: the intercept moves at the first month of each year and at no
+    /// other step, and the update a year brings is the filter's four quarters.
+    #[test]
+    fn hlw_intercept_moves_only_at_the_annual_update() {
+        let mut p = Policy::floating(1, rule()).with_hlw(&[estimate(0.02)]);
+        let r_star = |p: &Policy| match p.banks[0].regime {
+            Regime::Float(r) => r.r_star,
+            _ => unreachable!(),
+        };
+        let mut before = r_star(&p);
+        for t in 0..=48 {
+            let level = libm::exp(0.04 * f64::from(t) / 12.0);
+            let mut filter = p.hlw[0].clone();
+            let year = p.quarters.first().map(|q| q.year);
+            p.step(&[level], &[1.0 + 0.004 * f64::from(t)], &[1.0]);
+            if t > 0 && t % 12 == 0 {
+                let want = year.unwrap().map(|o| filter.update(o))[3];
+                assert_eq!(r_star(&p), want);
+                assert_ne!(want, before, "month {t}");
+            } else {
+                assert_eq!(r_star(&p), before, "month {t}");
+            }
+            before = r_star(&p);
+        }
+    }
+
+    #[test]
+    fn a_quarter_in_progress_survives_a_snapshot() {
+        let run = |p: &mut Policy, from: u32, to: u32| {
+            for t in from..to {
+                let x = 1.0 + 0.003 * f64::from(t);
+                p.step(&[x, 1.0], &[x, 2.0], &[1.0, 2.0]);
+            }
+        };
+        let mut p = Policy::floating(2, rule()).with_hlw(&[estimate(0.02); 2]);
+        run(&mut p, 0, 17);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let mut back = Policy::decode(&mut Decoder::new(&e.into_bytes())).unwrap();
+        assert_eq!(back, p);
+        run(&mut p, 17, 40);
+        run(&mut back, 17, 40);
+        assert_eq!(back, p);
+    }
+
+    /// The hazards' inflation is that since the last January, with the filters off as with them
+    /// on: it read the whole run's while they were off.
+    #[test]
+    fn the_year_level_moves_each_year_without_the_filters() {
+        let mut p = Policy::floating(1, rule());
+        for t in 0..=30 {
+            p.step(&[1.0 + f64::from(t)], &[1.0], &[1.0]);
+        }
+        assert_eq!(p.year_level, [25.0]);
+    }
+
     /// A float that pegs freezes its filter, so a later break restarts it (#1308).
     #[test]
     fn a_new_peg_freezes_its_filter() {
@@ -788,7 +1033,7 @@ mod tests {
         let mut beta = [[-20.0, 0.0, 0.0, 0.0, 0.0, 0.0]; 4];
         beta[0][0] = 5.0;
         let mut p = Policy::floating(2, rule())
-            .with_hlw(hlw_params(), 0.02)
+            .with_hlw(&[estimate(0.02); 2])
             .with_hazards(RegimeHazards {
                 model: TransitionHazards { scale: 1.0, beta },
                 anchor: 0,

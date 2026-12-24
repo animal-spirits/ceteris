@@ -5262,6 +5262,7 @@ rows = "0882"
 topic = "[Before the origin a run's 1999Q4 mean price level is January 2000's times exp(-pi*/6), so a steady path at pi* gives 2000Q1 inflation pi*, and 1999's inflation is pi* in the lags and the four-quarter averages; the band test takes every pre-origin value from the workbook's input series and only state and covariance from a run's start; the replication test reads the workbook's full input series (#1660)](../rfcs/0544-hlw-restart-and-pre-origin-values.md)"
 sections = "9.3, 15.4"
 status = "accepted"
+status_by = "RFC 0573 D1"
 
 [[entry]]
 rows = "0883"
@@ -5777,4 +5778,10 @@ status = "accepted"
 rows = "0968"
 topic = "[Every money split is exact, its parts adding up to the total: cumulative shares rounded half to even, ONE_OFF, gateway payments and the export-tax leg included, and largest remainder where a part may not exceed its weight and for the government purchase over provinces (#1720, #1721)](../rfcs/0572-idle-labour-and-money-splits.md)"
 sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0969"
+topic = "[Before the origin the neutral-rate filter reads output on the bank's own trend, g0/6 below January 2000 in 1999Q4 and g0/4 less in each quarter before, at a zero gap, as ADR 0882 does for prices; at the base it read a slump of g0/6 and lowered r* by 0.05 to 0.2 pp for years (amends ADR 0882) (#1314)](../rfcs/0573-hlw-output-before-origin.md)"
+sections = "9.3"
 status = "accepted"

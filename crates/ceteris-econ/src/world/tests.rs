@@ -955,23 +955,8 @@ fn monetary_off_equals_status_quo_and_on_sets_policy_rates() {
 
 /// The monetary world with the HLW r* filter on, starting from r* = 2%.
 fn hlw_world(w: EconWorld) -> EconWorld {
-    use crate::hlw::HlwParams;
-    let m = w.monetary.clone().unwrap().with_hlw(
-        HlwParams {
-            a1: 1.0,
-            a2: -0.2,
-            a_r: -0.3,
-            b_pi: 0.7,
-            b_y: 0.1,
-            c: 1.0,
-            sigma_y_gap: 0.005,
-            sigma_pi: 0.005,
-            sigma_y_star: 0.004,
-            sigma_g: 0.0005,
-            sigma_z: 0.0015,
-        },
-        0.02,
-    );
+    let estimates = vec![crate::hlw::tests::estimate(0.02); w.inputs().n_countries()];
+    let m = w.monetary.clone().unwrap().with_hlw(&estimates);
     w.with_monetary(m)
 }
 
