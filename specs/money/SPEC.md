@@ -208,20 +208,26 @@ the rebate account's TARIFF and EXPORT_TAX receipts to the government account un
 out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
 `tau x sales` of each enterprise of an extractive good (one that holds a division of ISIC section B, goods 1 and 2 of the ten; ADR 0970) at E4 before its payout, under TAX; state-enterprise
 profits only by the state cells' DIVIDEND; seigniorage zero, and a rate on it or on the trade
-taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871). No ceiling
+taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871)
+at each instrument's reference rate, the rate the run started with (ADR 0972). The Policy edits
+`tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
+rate, a share and a transfer of `round_half_even(v x population x MINOR_PER_UNIT)` minor units a
+month, paid with the spending by population, each standing until set again (ADRs 0971, 0973). No ceiling
 on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.
 
-**Fiscal start (ADRs 0883 to 0891).** `section.fiscal` reads the three tables below and the run's
-tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
+**Fiscal start (ADRs 0883 to 0891, 0974 to 0976; `crates/ceteris-econ/src/fiscal_start.rs`).** `section.fiscal` reads the three tables above, is refused by name
+without them, goes on after every other section (one switched on later is refused), and reads the run's
+tick-0 bases B from the first tick of a copy of the world with every rate at zero, then of one with the royalties
+set (ADR 0975) (wage bill for income and payroll, pop spending for VAT and excises, the profit
 pool for corporate tax, sales of the extractive goods for royalties), with `R* = revenue x GDP / 12` per tick and
 compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
 `kappa = R* / (tau (1 - informality) B)`, the VAT's on its rated part, `kappa = (R* - U*) / (t
 (1 - informality) B)` at the statutory rate `t` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -
 informality) B)` and `R* - U* <= 0` taking the effective path with the rate logged (ADR 0905); the country's `kappa_adm` is its own VAT kappa so
 inverted with `R* > 0`, else its own corporate kappa on the same terms, else its donor's among
-countries with their own (P2's rule), never a donated value; every other instrument takes
+countries with their own (P2's rule on `econ_countries.region` and the run's own base GDP per person; ADR 0974), never a donated value; every other instrument takes
 `kappa_adm` and `tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1,
 informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. Excise `R*` is net
 of the tick-0 energy wedges when `section.energy_policy` is on, floored at 0. A kappa above 1 is

@@ -5791,3 +5791,39 @@ rows = "0970"
 topic = "[Royalties are paid on the sales of every good that holds a division of ISIC section B, goods 1 (crude, gas and refined fuels) and 2 (coal and other mining) of the ten, listed in the fiscal state; the rate matches each country's 2000 revenue on that base (#1657)](../rfcs/0574-royalty-goods.md)"
 sections = "9.6"
 status = "accepted"
+
+[[entry]]
+rows = "0971"
+topic = "[The fiscal Policy edits tax_rate.<country>.<instrument> (0 to 1, not trade taxes or seigniorage), spending.<country>.<category> (a share of revenue, at least 0, not energy subsidies) and transfer.<country> (model money per person a month, at least 0) are set only, stand until set again and need the fiscal system (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0972"
+topic = "[Spending reads the tick's revenue at each instrument's reference rate, the rate the run started with, so a tax-rate edit moves the deficit and not spending (Romer and Romer 2009); trade taxes count as collected (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0973"
+topic = "[A monthly transfer is paid by system 232 under GOV_TRANSFER on top of the spending shares, split by population and read by the consumption rule as income that goes on; it and the standing purchases convert when the country enters a currency union (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0974"
+topic = "[A country without its own collection efficiency takes its donor's from the run: the World Bank region is econ_countries' (empty for the subset's rest of world, which looks among all countries), and GDP per person is the run's base GDP over its base population, the first in pack order on a tie (completes ADR 0884) (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0975"
+topic = "[section.fiscal reads the tick-0 bases from the first tick of a copy of the world with every rate at zero, sets the royalties, runs it again and inverts the other instruments on the second copy's bases, so each meets its 2000 revenue to the minor unit (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0976"
+topic = "[section.fiscal goes on last: a section switched on after it, which would move the bases its rates were set on, is refused with a message to put it before (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 14.2"
+status = "accepted"

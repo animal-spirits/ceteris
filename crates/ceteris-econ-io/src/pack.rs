@@ -659,6 +659,7 @@ impl PackInputs for EconInputs {
             supply_shock_sigma: read_supply_shocks(dir, ng)?,
             currencies,
             monetary,
+            fiscal: crate::fiscal::read(dir, &c)?.map(Arc::new),
             population,
             fitted: false,
             market_elasticity: None,

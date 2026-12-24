@@ -10,12 +10,15 @@
 mod data;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::{EditError, apply_edit};
+use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
+use ceteris_econ::fiscal_start::{CountryStart, Revenue};
 use ceteris_econ::systems::{SEED, schedule};
-use ceteris_econ::world::EconWorld;
+use ceteris_econ::world::{EconWorld, MINOR_PER_UNIT};
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::market::Markets;
 
@@ -311,6 +314,69 @@ section_test!(
         "section.settlement"
     ]
 );
-section_test!(fiscal_switches_on, "#629", ["section.fiscal"]);
+/// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the
+/// switch is refused by name, and the run below starts from one made-up set for every country:
+/// the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),
+/// and taxes and spending then move prices and quantities.
+#[test]
+fn fiscal_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut off = benchmark::world(&pack, &[], None).unwrap();
+    if off.inputs().fiscal.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.fiscal")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    // shares of GDP near the OECD averages of 2000, rounded; VAT at a published 17.5%
+    let mut c = CountryStart {
+        other_revenue: 0.03,
+        spending: [0.07, 0.05, 0.05, 0.07, 0.02, 0.03, 0.0, 0.06],
+        debt: 0.6,
+        interest_rate: 0.05,
+        ..CountryStart::default()
+    };
+    for (i, revenue) in [
+        (PERSONAL_INCOME, 0.08),
+        (PAYROLL, 0.08),
+        (VAT, 0.05),
+        (CORPORATE, 0.03),
+        (EXCISES, 0.03),
+    ] {
+        c.revenue[i] = Revenue {
+            revenue,
+            informality: 0.15,
+            ..Revenue::default()
+        };
+    }
+    c.revenue[VAT].statutory_rate = 0.175;
+    c.revenue[VAT].rate_published = true;
+    let mut inputs = off.inputs().clone();
+    let nc = inputs.n_countries();
+    inputs.fiscal = Some(Arc::new(vec![c.clone(); nc]));
+    let mut on = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    apply_edit(&mut on, &switch("section.fiscal")).unwrap();
+    for note in on.start_notes() {
+        eprintln!("{note}");
+    }
+    let gdp = on.inputs().base_gdp();
+    let mut first = Sim::new(on.clone(), schedule(), SEED);
+    first.step().expect("invariants hold");
+    let g = first.world().fiscal.as_ref().expect("section.fiscal is on");
+    for (k, f) in g.fiscal.iter().enumerate() {
+        for i in [PERSONAL_INCOME, PAYROLL, VAT, CORPORATE, EXCISES] {
+            let x = &f.instruments[i];
+            let got = x.rate * x.capacity * (1.0 - x.informality) * x.base as f64;
+            let due = c.revenue[i].revenue * gdp[k] * MINOR_PER_UNIT;
+            assert!(
+                (got / due - 1.0).abs() < 1e-9,
+                "country {k}, instrument {i}: {got} of {due}"
+            );
+        }
+    }
+    assert_ne!(markets_after(on), markets_after(off));
+}
 section_test!(energy_policy_switches_on, "#629", ["section.energy_policy"]);
 section_test!(state_cells_switches_on, "#629", ["section.state_cells"]);

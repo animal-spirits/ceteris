@@ -483,6 +483,9 @@ pub(crate) fn run_core(args: &Args) -> Result<(), RunFailure> {
         };
         ceteris_econ::edit::apply_edit(&mut world, &edit).map_err(|e| e.to_string())?;
     }
+    for note in world.start_notes() {
+        println!("section.fiscal: {note}");
+    }
     if let Some(seed) = args.perturb {
         let f = world.perturb(seed, PERTURBATION);
         let (lo, hi) = f.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), &x| {

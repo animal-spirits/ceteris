@@ -356,6 +356,10 @@ pub struct EconInputs {
     /// the order of `currencies`' codes, which `section.monetary` builds policy from; `None`
     /// where the pack has no table.
     pub monetary: Option<Vec<BankStart>>,
+    /// Each country's public finances in 2000 from the pack's fiscal tables (ADR 0883), which
+    /// `section.fiscal` starts from; `None` without them. Out of the digest: the government they
+    /// build is in the world's state.
+    pub fiscal: Option<Arc<Vec<crate::fiscal_start::CountryStart>>>,
     /// The pack's population tables (ADRs 0716 to 0721), which `section.population` builds the
     /// population section from; `None` where the pack has no `econ_cohorts` (the fixture, packs
     /// before #949).
@@ -1084,6 +1088,8 @@ impl EconInputs {
             currencies: _,
             // read by section.monetary only; the policy it builds is in the world's state
             monetary: _,
+            // read by section.fiscal only, as `monetary` is by its section
+            fiscal: _,
             // read by section.population only; the cohorts and demography it builds are in the
             // world's state
             population: _,

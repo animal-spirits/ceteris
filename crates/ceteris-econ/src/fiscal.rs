@@ -8,8 +8,8 @@ use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
-/// holds each country's spending shares and interest rate and the extractive goods (RFC 0545,
-/// ADR 0970); earlier ones are refused.
+/// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
+/// 0970), the reference rates and the monthly transfers (RFC 0575); earlier ones are refused.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F13;
 
 /// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
@@ -31,6 +31,8 @@ pub const SEIGNIORAGE: usize = 7;
 pub const N_SPENDING: usize = 8;
 /// The education category of `spending_share`.
 pub const EDUCATION: usize = 2;
+/// Zero: the negative wedges of system 233 pay them.
+pub const ENERGY_SUBSIDIES: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Instrument {
@@ -65,8 +67,12 @@ fn minor(x: f64) -> i128 {
 impl Fiscal {
     /// What instrument `i` takes of `base` minor units.
     pub fn levy(&self, i: usize, base: i128) -> i128 {
+        self.levy_at(self.instruments[i].rate, i, base)
+    }
+
+    fn levy_at(&self, rate: f64, i: usize, base: i128) -> i128 {
         let x = &self.instruments[i];
-        let r = x.rate * (base as f64) * (1.0 - x.informality) * x.capacity * self.compliance;
+        let r = rate * (base as f64) * (1.0 - x.informality) * x.capacity * self.compliance;
         minor(r)
     }
 
@@ -91,8 +97,11 @@ impl Fiscal {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Government {
     pub fiscal: Vec<Fiscal>,
-    /// Per country, spending by category as a share of the tick's revenue; shares summing to 1
-    /// balance the primary budget. Held for the run until budgets are set by the state AI (P6,
+    /// Per country, the rates the run started with: spending reads the revenue at them, so a
+    /// `tax_rate` edit moves the deficit and not spending (ADR 0972).
+    pub reference_rate: Vec<[f64; N_REVENUE]>,
+    /// Per country, spending by category as a share of the tick's revenue at the reference rates;
+    /// shares summing to 1 balance the primary budget at them. Held for the run until budgets are set by the state AI (P6,
     /// #546).
     pub spending_share: Vec<[f64; N_SPENDING]>,
     /// Capacity spending per instrument as a share of GDP, held for the run.
@@ -108,6 +117,9 @@ pub struct Government {
     /// minor units. E3 pays them before the tick's spending, so they are zero between ticks and
     /// outside the snapshot.
     pub one_off: Vec<i64>,
+    /// Per country, the monthly transfer `transfer.<country>` on top of the spending shares (ADR
+    /// 0973), minor units, standing until set again.
+    pub transfer: Vec<i64>,
     /// The standing government purchases `final_demand.<country>.<good>` (ADR 0910), minor
     /// units a month in the country's unit, `[country * n_goods + good]`, standing until set
     /// again; empty while none was set. Written to the snapshot only when one is nonzero.
@@ -121,6 +133,7 @@ const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     pub revenue: [i128; N_REVENUE],
+    /// Every category and the monthly transfer.
     pub spending: i128,
     /// The part of `spending` on education, which system 223's response reads (#1647).
     pub education: i128,
@@ -139,6 +152,8 @@ impl Government {
     ) -> Self {
         Self {
             fiscal: vec![fiscal; n_countries],
+            reference_rate: vec![fiscal.instruments.map(|x| x.rate); n_countries],
+            transfer: vec![0; n_countries],
             spending_share: vec![spending_share; n_countries],
             capacity_spend,
             interest_rate: vec![interest_rate; n_countries],
@@ -186,13 +201,21 @@ impl Government {
                 CORPORATE | TARIFFS | ROYALTIES => collected[i],
                 _ => f.revenue(i),
             });
-            let total = revenue.iter().sum::<i128>() as f64;
+            let at_reference = |i: usize| {
+                let (x, reference) = (&f.instruments[i], self.reference_rate[c][i]);
+                if x.rate == reference {
+                    revenue[i]
+                } else {
+                    f.levy_at(reference, i, x.base)
+                }
+            };
+            let total = (0..N_REVENUE).map(at_reference).sum::<i128>() as f64;
             let spending = self.spending_share[c].map(|s| minor(s * total));
             let interest = minor((debt[c] as f64) * self.interest_rate[c]);
             f.update_capacity(&self.capacity_spend);
             budgets.push(Budget {
                 revenue,
-                spending: spending.iter().sum(),
+                spending: spending.iter().sum::<i128>() + i128::from(self.transfer[c]),
                 education: spending[EDUCATION],
                 interest,
             });
@@ -221,6 +244,8 @@ impl Government {
         e.count(self.fiscal.len());
         e.f64s(self.spending_share.as_flattened());
         e.f64s(&self.interest_rate);
+        e.f64s(self.reference_rate.as_flattened());
+        e.i64s(&self.transfer);
         for f in &self.fiscal {
             for x in &f.instruments {
                 e.f64s(&[x.rate, x.informality, x.capacity]);
@@ -248,10 +273,17 @@ impl Government {
         let shares = d.f64s()?;
         let (spending_share, rest) = shares.as_chunks::<N_SPENDING>();
         let interest_rate = d.f64s()?;
-        if spending_share.len() != n || !rest.is_empty() || interest_rate.len() != n {
-            return Err(DecodeError(
-                "fiscal spending share or interest length".into(),
-            ));
+        let rates = d.f64s()?;
+        let (reference_rate, odd) = rates.as_chunks::<N_REVENUE>();
+        let transfer = d.i64s()?;
+        let lengths = [
+            spending_share.len(),
+            interest_rate.len(),
+            reference_rate.len(),
+            transfer.len(),
+        ];
+        if lengths != [n; 4] || !rest.is_empty() || !odd.is_empty() {
+            return Err(DecodeError("fiscal columns by country".into()));
         }
         let mut fiscal = Vec::with_capacity(n);
         for _ in 0..n {
@@ -290,6 +322,8 @@ impl Government {
         };
         Ok(Self {
             one_off: vec![0; n],
+            reference_rate: reference_rate.to_vec(),
+            transfer,
             collected: vec![[0; N_REVENUE]; n],
             final_demand,
             fiscal,
