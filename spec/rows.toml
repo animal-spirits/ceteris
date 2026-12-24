@@ -6231,3 +6231,9 @@ rows = "1046"
 topic = "[The country's government pays a bank's rescue from its account as a capital transfer, takes no share for it, and carries it as debt; without section.fiscal nobody pays and banks go on rolling loans over (#575)](../rfcs/0599-bank-rescues.md)"
 sections = "9.6, 9.11"
 status = "accepted"
+
+[[entry]]
+rows = "1047"
+topic = "[The firms that a write-off closes held the same part of their enterprise's term loan, of which the bank loses P228 = 24% (Global Credit Data 2019) under the same capital minimum while the buyers of their assets take over the rest; no money moves (#535)](../rfcs/0600-loss-given-default.md)"
+sections = "9.11, 17"
+status = "accepted"
