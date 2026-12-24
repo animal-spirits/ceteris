@@ -37,9 +37,10 @@ pub const WARM_UP: u32 = 4;
 const QUARTER: u32 = 3;
 
 /// ADR 0231's P5a cost of capital, annual: `w_D (i + s) (1 - tau) + w_E (i + e)` at the policy
-/// rate `i` and corporate tax rate `tau`.
-pub fn cost_of_capital(i: f64, tau: f64) -> f64 {
-    DEBT_WEIGHT * (i + SPREAD) * (1.0 - tau) + (1.0 - DEBT_WEIGHT) * (i + PREMIUM)
+/// rate `i` and corporate tax rate `tau`; `premium` is what banks short of capital add to the credit
+/// spread (RFC 0591), 0 with banks off.
+pub fn cost_of_capital(i: f64, tau: f64, premium: f64) -> f64 {
+    DEBT_WEIGHT * (i + SPREAD + premium) * (1.0 - tau) + (1.0 - DEBT_WEIGHT) * (i + PREMIUM)
 }
 
 /// One tick's readings for the rule, from system 234 after the pipelines moved.

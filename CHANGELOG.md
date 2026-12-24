@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: banks short of capital charge more, and companies invest less (RFC 0591, #575)
+
+- With `section.banks` on, a bank adds 16 basis points to its loan rate for each percentage point its capital is below target, the median estimate of the Basel Committee's models. Investment reads it with `section.investment_rule` on.
+- On the test map, doubled border costs raise the rate by up to 1.6 points in the worst-hit country, whose investment orders fall by 2%.
+
 ### Changed: the next CI pack has no county table (#1764)
 
 - `pack subset` leaves `counties.arrow` out, takes an earlier cut's copy away and drops geoBoundaries from the manifest: ten of its files are share-alike. The committed pack changes when it is next cut.

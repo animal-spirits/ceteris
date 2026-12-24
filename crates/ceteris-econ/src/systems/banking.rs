@@ -20,7 +20,8 @@ fn monthly(x: i128, rate: f64) -> i128 {
 }
 
 /// Every enterprise of a country with a book pays a month's interest on its term loan and its overdraft, at
-/// the archetypes' rates of 2000 moved by the policy rate's change since the book opened. An enterprise short
+/// the archetypes' rates of 2000 moved by the policy rate's change since the book opened, with last
+/// month's premium for the capital a bank lacks. An enterprise short
 /// of cash borrows the interest. What it cannot repay, its overdraft beyond its loss cap, earns the
 /// bank nothing (nonaccrual). Empty with banks off.
 pub(super) fn charge_interest<T: Real>(w: &mut EconWorld<T>) -> Vec<Month> {
@@ -39,7 +40,7 @@ pub(super) fn charge_interest<T: Real>(w: &mut EconWorld<T>) -> Vec<Month> {
         // what each archetype earns on one unit of the country's loans
         rate[c] = std::array::from_fn(|a| {
             let t = &book.terms[a];
-            t.share * (t.loan_rate + moved).max(0.0)
+            t.share * (t.loan_rate + moved + book.premium[a]).max(0.0)
         });
         months[c].opening = book.equity;
     }
@@ -83,7 +84,7 @@ fn to_payment(x: i128) -> i64 {
 /// ([`Month::outlay`], paid once the profit pool has paid its tax). It writes off the overdrafts beyond their
 /// owners' limited liability, `Layout::ent_loss_cap`, as far as its capital stays at the minimum, and rolls the rest over
 /// (ADR 0368). It pays the pool what leaves its capital [`ADJUSTMENT`] a year closer to its target, and
-/// nothing below the minimum.
+/// nothing below the minimum. What it still lacks sets next month's premium on its loans (RFC 0591).
 pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) {
     let Some(banks) = &mut w.banks else { return };
     let (inp, lay) = (&*w.inputs, &*w.layout);
@@ -134,6 +135,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             let paid = (capital - kept).min(book.room(capital, assets)).max(0);
             dividend += paid;
             book.equity[a] = capital - paid;
+            book.premium[a] = book.shortfall_premium(a, lent[a] - loss);
         }
         let account = banks.account[c];
         let weights: Vec<i64> = holders[c].iter().map(|&(_, x)| x).collect();

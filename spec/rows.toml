@@ -6133,3 +6133,15 @@ rows = "1027"
 topic = "[Firms close at the death rate P219, below the zero-profit cutoff, and in the share of an enterprise's debt that is written off; banks that roll debt over keep their firms and the share z_b of those below the cutoff, both counted as zombies, in place of ADR 0202's lowered cutoff (#535)](../rfcs/0590-firm-entry-and-exit.md)"
 sections = "7.4, 9.11"
 status = "accepted"
+
+[[entry]]
+rows = "1028"
+topic = "[A bank adds P222, 16.1 basis points a percentage point, times the gap between its target and actual capital ratio to its loan rate the next month (Macroeconomic Assessment Group 2010); limits on quantities wait for loans that finance investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1029"
+topic = "[Banks' premium for the capital they lack is paid by their borrowers and enters the credit spread of ADR 0231's cost of capital as the mean over a country's banks, so the 7.4 order rule cuts investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
+sections = "7.4, 9.11"
+status = "accepted"
