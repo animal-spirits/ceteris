@@ -263,13 +263,10 @@ TFP: the OLS trend of ln rtfpna of each economy with all six years, less the wor
 trend weighted by rgdpna 2000), shrunk to its WDI region's mean by empirical Bayes, g = m_r +
 B (g_raw - m_r), B = tau^2 / (tau^2 + se^2), se^2 the trend's squared standard error and tau^2 the
 mean squared deviation from the regional means less the mean se^2 (at least 0). ADR 0108's
-catch-up term is not built, so nothing is netted out of it yet. Capital: the log gap between the
-steady-state capital-output ratio s / (n + g + delta) (means of csh_i and delta, trends of ln pop
-and ln rgdpna / pop) and the 2000 ratio rnna / rgdpna, 0 where a series is missing or n + g +
-delta <= 0; F rises by gap / s_L in total (`f_gap`, s_L the country's labour share), which closes
-the gap at fixed A and L where VA is Cobb-Douglas. A pack country takes the rgdpna-weighted mean
-over its economies (`parts`); with no TFP trend, its first economy's regional mean g_A and no
-capital drift (`drift_source` `pwt`, `region` or `none`).
+catch-up term is not built, so nothing is netted out of it yet. Capital does not drift: on
+1960 to 1990 origins no rule for its gap to a steady state predicts the capital-output ratio 10 or 20 years on better than no change (ADR 1039), so no system reads the column `f_gap`, the log gap to `s / (n + g + delta)` over the labour share. A pack country
+takes the rgdpna-weighted mean over its economies (`parts`); with no TFP trend, its first economy's regional mean g_A
+(`drift_source` `pwt`, `region` or `none`).
 
 **Transfers** (`econ::transfers`; ADR 0100 as amended by ADRs 0319, 0321, 0300 and 0315, RFCs
 0308, 0306). A pack country's current account CA_c is the sum of BN.CAB.XOKA.CD over its WDI
@@ -1019,9 +1016,8 @@ country's pops once its cap is full.
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c
-2^(-t / h)) and ln phi_c = f_c fade(t) (F / F0, closing the log gap f_c at half-life h). VA is
-homogeneous of degree one in F and L, so VA(A, F0 phi, L) = VA(A phi, F0, L / phi): every
-production call reads A alpha phi and L0 phi. Both are 1 at tick 0, so the calibrated steady
+2^(-t / h)). Capital has no drift (ADR 1039).
+The factor is 1 at tick 0, so the calibrated steady
 state is the first tick's, and the drift acts from the second on
 (`drift_is_zero_at_the_first_tick`). The factors are a function of the tick, not state; S23 and
 P153 enter the static digest and snapshots only where some drift is nonzero. The steady-state
