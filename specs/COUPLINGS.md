@@ -84,4 +84,4 @@ The module SPECs name these couplings; no system implements them yet.
 | finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach the economy only through the investment order (row 20); credit and demand do not read them |
 | finance (232) → health | budget sets coverage (`specs/pop/SPEC.md`) | coverage is fixed at construction |
 | health → economy | disease lowers labour (`Disease::labour_factor`) | not called |
-| economy → finance | firm entry, exit and zombies from bank capital (D2) | `entry_exit.rs` not in the tick |
+| economy → finance | firm entry, exit and zombies from bank capital (D2) | system 244 with `section.entry_exit`, off by default (RFC 0590) |

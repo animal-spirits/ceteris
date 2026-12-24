@@ -101,7 +101,9 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
 19. `investment` (234): advances the capital pipelines.
 20. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
     rule's refresh of the next quarter's orders.
-21. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+21. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
+    firms in every enterprise.
+22. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;

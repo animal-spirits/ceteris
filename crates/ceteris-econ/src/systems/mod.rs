@@ -62,6 +62,7 @@ mod e1_labour;
 mod e2_produce;
 mod e3_demand;
 mod e4_distribute;
+mod firms;
 mod policy;
 mod population;
 mod reprice;
@@ -75,6 +76,7 @@ pub use e1_labour::*;
 pub use e2_produce::*;
 pub use e3_demand::*;
 pub use e4_distribute::*;
+pub use firms::*;
 pub use policy::*;
 pub use population::*;
 pub use reprice::*;
@@ -142,6 +144,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         at(243, "investment_order", Cadence::Quarterly, |w, _| {
             investment_order(w)
         }),
+        def(244, "firms", |w, ctx| firms(w, ctx.tick)),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)
@@ -234,11 +237,16 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             d[0] *= k.productivity(g.public_elasticity);
         }
     }
-    w.scratch.cap = match &w.capital {
-        Some(c) => (0..w.inputs.n_enterprises())
-            .map(|e| c.factor(e, w.inputs.ent_s_l(e)))
-            .collect(),
-        None => Vec::new(),
+    w.scratch.cap = if w.capital.is_none() && w.firms.is_none() {
+        Vec::new()
+    } else {
+        let (capital, firms) = (w.capital.as_ref(), w.firms.as_ref());
+        (0..w.inputs.n_enterprises())
+            .map(|e| {
+                capital.map_or(1.0, |c| c.factor(e, w.inputs.ent_s_l(e)))
+                    * firms.map_or(1.0, |f| f.factor(e))
+            })
+            .collect()
     };
 }
 
@@ -258,8 +266,8 @@ fn labour_growth<T: Real>(w: &EconWorld<T>, before: &[f64]) -> Vec<f64> {
     more.iter().zip(added).map(over).collect()
 }
 
-/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its capital factor
-/// (empty with capital off, ADR 0204 link).
+/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its factor from
+/// capital and from its firms (empty with both off, ADR 0204, RFC 0590).
 fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
     let [a, l0] = drift[inp.country_of(inp.enterprises.province[e] as usize)];
     let k = cap.get(e).copied().unwrap_or(1.0);

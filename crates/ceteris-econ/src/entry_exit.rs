@@ -1,51 +1,228 @@
-//! Firm entry, exit and the zombie band for one enterprise cell (P5 Branch D2, ADR 0202, DESIGN 7.4).
-//! The cell holds a mass `M` of firms with Pareto productivity above a cutoff `phi*`, shape `k`.
-//! Quarterly: entry `E = eta_e M max(0, V_e/(w f_e) - 1)`; exit `X = delta M` plus the cutoff
-//! exit `M [1 - (phi_old/phi_new)^k]+`; forbearance lowers the dominant cutoff to
-//! `phi_z = phi* (1 - z_b)`, so the zombie share is `1 - (1 - z_b)^k`. The kernel is not yet in
-//! the tick; `z_b` comes from the bank capital gap (Branch F) and is 0 until then.
+//! Firm entry and exit in each enterprise cell (P5 Branch D2; DESIGN 7.4; ADR 0202 as amended by RFC
+//! 0590). A cell is a mass of firms with Pareto productivity. Its state is relative to the base: the count
+//! of firms, and their size, the sum of `phi^(sigma - 1)` over them, which is what they can
+//! sell. A cell's productivity moves with its size at an estimated scale elasticity. Off by default;
+//! `section.entry_exit` switches it on.
+//!
+//! Marked shortcuts (#535): entrants' costs are not paid in goods or labour, the interest rate does not
+//! discount an entrant's value, and an exit leaves the bank its term loan.
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EntryExit {
-    /// Entry responsiveness (P-register `eta_e`).
-    pub eta_e: f64,
-    /// Quarterly firm death rate.
-    pub delta: f64,
-    /// Pareto shape of the productivity tail.
-    pub k: f64,
-}
+use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
+/// Opens the entry and exit section of a snapshot, which follows the banks one.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0B;
+
+/// P219, the share of firms that die in a quarter whatever their profit (Bilbiie, Ghironi and Melitz 2012).
+pub const DEATH: f64 = 0.025;
+
+/// P220, a quarter's growth in firms per unit of the value of an entrant over its cost, near the base: 0.389
+/// over two years per unit of Tobin's Q (Gutierrez and Philippon 2019, Table 1, 1974 to 1998).
+pub const ENTRY: f64 = 0.389 / 8.0;
+
+/// The value of an entrant over its cost at the base, `v0`: the root of `ENTRY v0 ln v0 = DEATH`, where
+/// entrants replace the firms that die.
+pub const BASE_VALUE: f64 = 1.431_961_455_182_315_7;
+
+/// Pareto exponent of firms' sales, `k / (sigma - 1)` (Axtell 2001; ADR 0202).
+pub const ZIPF: f64 = 1.05;
+
+/// P221, the scale elasticity of a manufacturing good times its trade elasticity: the mean of the 15 industries of
+/// Bartelme, Costinot, Donaldson and Rodriguez-Clare (2025, Table 1). Below 1, so the equilibrium is
+/// unique (Kucheryavyy, Lyn and Rodriguez-Clare 2024).
+pub const SCALE: f64 = 0.89;
+
+/// The largest rise of the cutoff in a quarter: a cell without surplus keeps its largest firms.
+const MAX_RISE: f64 = 1e3;
+
+/// Months per step.
+const QUARTER: u32 = 3;
+
+/// One enterprise cell, relative to its base.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cell {
-    pub mass: f64,
-    pub cutoff: f64,
+    /// Firms.
+    pub count: f64,
+    /// Sum of `phi^(sigma - 1)` over them.
+    pub size: f64,
+    /// Lower bound of `phi^(sigma - 1)` among them.
+    pub bound: f64,
+    /// Share of the firms that would have closed but for their banks.
+    pub zombies: f64,
+    /// Expected surplus over the wage, the return that draws entrants.
+    pub expected: f64,
 }
 
-impl EntryExit {
-    pub fn entry(&self, mass: f64, value_over_cost: f64) -> f64 {
-        self.eta_e * mass * (value_over_cost - 1.0).max(0.0)
+impl Cell {
+    /// The base state.
+    pub const BASE: Self = Self {
+        count: 1.0,
+        size: 1.0,
+        bound: 1.0,
+        zombies: 0.0,
+        expected: 1.0,
+    };
+
+    /// Entrants in a quarter: `ENTRY v0 ln v` of the size, `v` the value of an entrant over its cost, none
+    /// below 1. It grows with `v` at the estimated rate [`ENTRY`] at the base and more slowly far above it, which
+    /// the estimates' industries do not reach.
+    pub fn entrants(&self) -> f64 {
+        let value = BASE_VALUE * (self.expected / self.size).max(0.0);
+        ENTRY * BASE_VALUE * self.size * libm::log(value.max(1.0))
     }
 
-    /// Share of the mass removed by a cutoff move; zero when the cutoff falls.
-    pub fn cutoff_exit_share(&self, old: f64, new: f64) -> f64 {
-        (1.0 - libm::pow(old / new, self.k)).max(0.0)
-    }
-
-    pub fn zombie_share(&self, z_b: f64) -> f64 {
-        1.0 - libm::pow(1.0 - z_b, self.k)
-    }
-
-    /// One quarter. `value_over_cost` is `V_e / (w f_e)`; deaths and cutoff exit are taken on the
-    /// opening mass and entrants join after the step.
-    pub fn step(&self, cell: Cell, value_over_cost: f64, new_cutoff: f64) -> Cell {
-        let entrants = self.entry(cell.mass, value_over_cost);
-        let survivors = cell.mass
-            * (1.0 - self.delta).max(0.0)
-            * (1.0 - self.cutoff_exit_share(cell.cutoff, new_cutoff));
-        Cell {
-            mass: survivors + entrants,
-            cutoff: new_cutoff,
+    /// One quarter. `failed` is the share of firms whose debt was written off, `rolled` the share whose debt
+    /// their banks rolled over, `forbearance` the banks' `z_b` (ADR 0368).
+    ///
+    /// The least productive firm that covers its fixed cost has `phi^(sigma - 1)` in proportion to the wage
+    /// times `size` over the surplus. Firms below it close, but for the share `forbearance` of them. A
+    /// closed bottom share `1 - rho^-ZIPF` holds only `1 - rho^(1 - ZIPF)` of the size. Entrants have the
+    /// base's productivity.
+    pub fn step(self, failed: f64, rolled: f64, forbearance: f64) -> Self {
+        let cutoff = if self.expected > 0.0 {
+            self.size / self.expected
+        } else {
+            f64::INFINITY
+        };
+        let rise = (cutoff / self.bound).clamp(1.0, MAX_RISE);
+        let closing = 1.0 - libm::pow(rise, -ZIPF);
+        let shrinking = 1.0 - libm::pow(rise, 1.0 - ZIPF);
+        let alive = (1.0 - DEATH) * (1.0 - failed);
+        let count = self.count * alive * (1.0 - closing * (1.0 - forbearance));
+        let size = self.size * alive * (1.0 - shrinking * (1.0 - forbearance));
+        let entrants = self.entrants();
+        let renewed = entrants / (count + entrants);
+        Self {
+            count: count + entrants,
+            size: size + entrants,
+            bound: libm::pow(self.bound * rise, 1.0 - renewed),
+            zombies: rolled + (1.0 - rolled) * closing * forbearance,
+            expected: self.expected,
         }
+    }
+}
+
+/// Firm entry and exit of every enterprise (`EconWorld::firms`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Firms {
+    /// Per enterprise.
+    pub cells: Vec<Cell>,
+    /// Per enterprise: its scale elasticity, 0 outside manufacturing.
+    pub scale: Vec<f64>,
+    /// Quarterly expectation gain.
+    pub gain: f64,
+    /// Months observed since the last step.
+    months: u32,
+    /// Per enterprise: the months' surplus over the wage, summed.
+    returns: Vec<f64>,
+    /// Per enterprise: the share of firms no month's write-offs closed.
+    solvent: Vec<f64>,
+}
+
+impl Firms {
+    /// Every cell at its base, with scale elasticities `scale` and monthly expectation gain `gain` (P45).
+    pub fn new(scale: Vec<f64>, gain: f64) -> Self {
+        let n = scale.len();
+        Self {
+            cells: vec![Cell::BASE; n],
+            scale,
+            gain: 1.0 - libm::pow(1.0 - gain, f64::from(QUARTER)),
+            months: 0,
+            returns: vec![0.0; n],
+            solvent: vec![1.0; n],
+        }
+    }
+
+    /// Enterprise `e`'s factor on A.
+    pub fn factor(&self, e: usize) -> f64 {
+        if self.scale[e] == 0.0 {
+            1.0
+        } else {
+            libm::pow(self.cells[e].size, self.scale[e])
+        }
+    }
+
+    /// Adds a month: per enterprise, its surplus over the wage relative to the base and the share of its
+    /// firms whose debt was written off.
+    pub fn observe(&mut self, returns: &[f64], failed: &[f64]) {
+        self.months += 1;
+        for (sum, x) in self.returns.iter_mut().zip(returns) {
+            *sum += x;
+        }
+        for (s, f) in self.solvent.iter_mut().zip(failed) {
+            *s *= 1.0 - f;
+        }
+    }
+
+    /// The quarterly step on the months observed: `rolled` and `forbearance` per enterprise as
+    /// [`Cell::step`] reads them.
+    pub fn step(&mut self, rolled: &[f64], forbearance: &[f64]) {
+        if self.months == 0 {
+            return;
+        }
+        for (e, cell) in self.cells.iter_mut().enumerate() {
+            let mean = self.returns[e] / f64::from(self.months);
+            cell.expected += self.gain * (mean - cell.expected);
+            *cell = cell.step(1.0 - self.solvent[e], rolled[e], forbearance[e]);
+        }
+        self.months = 0;
+        self.returns.fill(0.0);
+        self.solvent.fill(1.0);
+    }
+
+    /// Writes the snapshot section, [`SNAPSHOT_TAG`] first.
+    pub fn encode(&self, e: &mut Encoder) {
+        e.u32(SNAPSHOT_TAG);
+        let column = |f: fn(&Cell) -> f64| self.cells.iter().map(f).collect::<Vec<_>>();
+        for v in [
+            column(|c| c.count),
+            column(|c| c.size),
+            column(|c| c.bound),
+            column(|c| c.zombies),
+            column(|c| c.expected),
+        ] {
+            e.f64s(&v);
+        }
+        e.f64s(&self.scale);
+        e.f64s(&self.returns);
+        e.f64s(&self.solvent);
+        e.f64(self.gain);
+        e.u32(self.months);
+    }
+
+    /// Reads the section [`Firms::encode`] wrote.
+    ///
+    /// # Errors
+    ///
+    /// Bytes that are not such a section.
+    pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
+        if d.u32()? != SNAPSHOT_TAG {
+            return Err(DecodeError("entry and exit section tag".into()));
+        }
+        let columns: Vec<Vec<f64>> = (0..8).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        let n = columns[0].len();
+        if columns.iter().any(|c| c.len() != n) {
+            return Err(DecodeError(
+                "entry and exit columns of unequal length".into(),
+            ));
+        }
+        let cells = (0..n)
+            .map(|e| Cell {
+                count: columns[0][e],
+                size: columns[1][e],
+                bound: columns[2][e],
+                zombies: columns[3][e],
+                expected: columns[4][e],
+            })
+            .collect();
+        let [scale, returns, solvent] = [5, 6, 7].map(|i| columns[i].clone());
+        Ok(Self {
+            cells,
+            scale,
+            returns,
+            solvent,
+            gain: d.f64()?,
+            months: d.u32()?,
+        })
     }
 }
 
@@ -53,63 +230,79 @@ impl EntryExit {
 mod tests {
     use super::*;
 
-    const R: EntryExit = EntryExit {
-        eta_e: 0.5,
-        delta: 0.02,
-        k: 3.4,
-    };
-
-    /// Free-entry value falls with congestion in the cell's labour: `V/(w f) = v0 L / (M lbar)`.
-    /// Trade costs do not enter the entry condition (Melitz nesting), so they are absent here.
-    fn settle(labour: f64) -> f64 {
-        let (v0, lbar) = (1.3, 2.0);
+    /// A cell whose surplus over the wage, `labour`, does not depend on its firms.
+    fn settle(labour: f64) -> Cell {
         let mut c = Cell {
-            mass: 1.0,
-            cutoff: 1.0,
+            expected: labour,
+            ..Cell::BASE
         };
         for _ in 0..20_000 {
-            c = R.step(c, v0 * labour / (c.mass * lbar), 1.0);
+            c = c.step(0.0, 0.0, 0.0);
         }
-        c.mass
+        c
+    }
+
+    #[test]
+    fn the_base_is_steady() {
+        assert!((Cell::BASE.entrants() - DEATH).abs() < 1e-11);
+        let c = settle(1.0);
+        assert!((c.count - 1.0).abs() < 1e-9 && (c.size - 1.0).abs() < 1e-9);
     }
 
     #[test]
     fn free_entry_mass_scales_with_labour_and_not_trade_costs() {
-        let m1 = settle(100.0);
-        let m2 = settle(200.0);
-        assert!((m2 / m1 - 2.0).abs() < 1e-9);
-        // closed form: M = v0 L / (lbar (1 + delta/eta_e)) up to the death-survival factor
-        let expect = 1.3 * 100.0 / 2.0 / (1.0 + R.delta / (R.eta_e * (1.0 - R.delta)));
-        assert!((m1 / expect - 1.0).abs() < 0.03, "{m1} vs {expect}");
+        // trade costs do not enter the entry condition (Melitz nesting)
+        for labour in [0.5, 2.0] {
+            let c = settle(labour);
+            assert!((c.count / labour - 1.0).abs() < 1e-6, "{c:?}");
+            assert!((c.size / labour - 1.0).abs() < 1e-6, "{c:?}");
+        }
     }
 
     #[test]
     fn cutoff_rise_removes_exactly_the_share() {
         let c = Cell {
-            mass: 1000.0,
-            cutoff: 1.0,
+            expected: 0.8,
+            ..Cell::BASE
         };
-        let r = EntryExit { delta: 0.0, ..R };
-        let next = r.step(c, 1.0, 1.25);
-        let share = 1.0 - libm::pow(1.0 / 1.25, R.k);
-        assert!((next.mass - c.mass * (1.0 - share)).abs() < 1e-12);
-        assert_eq!(r.cutoff_exit_share(1.0, 0.8), 0.0);
+        let next = c.step(0.0, 0.0, 0.0);
+        let entrants = c.entrants();
+        let left = (1.0 - DEATH) * libm::pow(0.8, ZIPF);
+        assert!((next.count - entrants - left).abs() < 1e-12);
+        // the firms that close are the smallest, a fifth of them with 1% of the sales
+        let size = (1.0 - DEATH) * libm::pow(0.8, ZIPF - 1.0);
+        assert!((next.size - entrants - size).abs() < 1e-12);
     }
 
     #[test]
     fn zero_bank_gap_gives_no_zombies_and_share_rises_with_it() {
-        assert_eq!(R.zombie_share(0.0), 0.0);
-        assert!(R.zombie_share(0.1) > R.zombie_share(0.05));
-        assert!(R.zombie_share(1.0) == 1.0);
+        let c = Cell {
+            expected: 0.8,
+            ..Cell::BASE
+        };
+        let z = |b: f64| c.step(0.0, 0.0, b).zombies;
+        assert_eq!(z(0.0), 0.0);
+        assert!(z(1.0) > z(0.5) && z(0.5) > 0.0);
+        assert!(c.step(0.0, 0.0, 1.0).count > c.step(0.0, 0.0, 0.0).count);
     }
 
     #[test]
-    fn no_entry_without_surplus_and_no_exit_at_zero_rates() {
-        let r = EntryExit { delta: 0.0, ..R };
-        let c = Cell {
-            mass: 10.0,
-            cutoff: 1.0,
+    fn a_cell_without_surplus_shrinks_and_comes_back() {
+        let mut c = Cell {
+            expected: -1.0,
+            ..Cell::BASE
         };
-        assert_eq!(r.step(c, 0.9, 1.0), c);
+        for _ in 0..8 {
+            c = c.step(0.0, 0.0, 0.0);
+        }
+        assert!(c.count < 0.01 && c.size > 0.0 && c.size < 0.7, "{c:?}");
+        c.expected = 1.0;
+        for _ in 0..400 {
+            c = c.step(0.0, 0.0, 0.0);
+        }
+        assert!(
+            (c.size - 1.0).abs() < 1e-3 && (c.count - 1.0).abs() < 1e-2,
+            "{c:?}"
+        );
     }
 }

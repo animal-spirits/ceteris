@@ -333,6 +333,9 @@ pub struct EconWorld<T: Real = f64> {
     pub consumption: Option<crate::consumption::Consumption>,
     /// Banks' books (RFC 0589); `None` is off. Its section is tagged and after the consumption one.
     pub banks: Option<crate::banks::Banks>,
+    /// Firm entry and exit of system 244 (RFC 0590); `None` is off. Its section is tagged and after
+    /// the banks one.
+    pub firms: Option<crate::entry_exit::Firms>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

@@ -6109,3 +6109,27 @@ rows = "1023"
 topic = "[The pack table `econ_banks` holds each country's 2000 loans to enterprises over GDP, capital ratio and loan, funding and net cost rates by archetype, zero for a country without data (ADR 0369); a country's loans go to its enterprises by base gross operating surplus (#575)](../rfcs/0589-bank-books.md)"
 sections = "9.11"
 status = "accepted"
+
+[[entry]]
+rows = "1024"
+topic = "[An enterprise's firms are a count and a size, the sum of phi^(sigma - 1) over them, both relative to the base; a cutoff rise by rho closes a share 1 - rho^-1.05 of them with 1 - rho^-0.05 of the size, and entrants have the base's productivity (amends ADR 0202) (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.2, 7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1025"
+topic = "[A manufacturing enterprise's productivity moves with the size of its firms at the scale elasticity P221 over its good's trade elasticity, the estimate of Bartelme, Costinot, Donaldson and Rodriguez-Clare (2025); other goods have none (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1026"
+topic = "[Entrants a quarter are P220 v0 J ln v, v the expected surplus over the wage per unit of size, with v0 such that entry replaces the firms that die at the base; the entry cost's level cancels (amends ADR 0202) (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1027"
+topic = "[Firms close at the death rate P219, below the zero-profit cutoff, and in the share of an enterprise's debt that is written off; banks that roll debt over keep their firms and the share z_b of those below the cutoff, both counted as zombies, in place of ADR 0202's lowered cutoff (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 9.11"
+status = "accepted"
