@@ -89,7 +89,7 @@ The player loop lands in 2.0-alpha with Steward mode (ADR 0239). The player is s
 - Autocracies: a coup, revolution or loss of the winning coalition ends the run, or continues it as the successor regime if the player opts in.
 - Hard failures: sovereign default, state collapse, or loss of the capital province, each optional per scenario.
 
-**Difficulty** changes information and frictions, never cheats: observation lag and noise (A13), the AI's planner horizon (23.8), and how much of the score breakdown the player sees during play.
+**Difficulty** changes information and frictions, never cheats: observation lag and noise (A13), and how much of the score breakdown the player sees during play; the AI's horizon is not a setting (ADRs 0259, 0948).
 
 **Ironman.** An Ironman run disables god-mode edits and branch forking, locks the seed list, and records only in-world edits (14.2), so its score is comparable across players.
 
@@ -192,14 +192,14 @@ The 2000 state of each capability is data. This keeps the no-named-technology de
 - **News feed and outliner.** World events ranked by size and proximity; the outliner lists the player's formations, crises, bills in progress and active covert operations.
 - **Alerts.** User-set thresholds on any metric, such as reserves below three months of imports.
 
-**Strategic AI.** The Tier 1a planner looks one step ahead, which is enough for budgets but too myopic for an opponent: it cannot prepare a war, build an alliance or save for a crisis. A strategic layer sits above it:
+**Strategic AI.** The Tier 1a planner (12.3) weighs one move at a time, which is enough for budgets but too little for an opponent: it cannot prepare a war, build an alliance or save for a crisis. A strategic layer sits above it:
 
 1. **Goals**, chosen quarterly from the coalition objective of 12.3: build fiscal capacity, deter neighbour X, join union Y, take province Z.
-2. **Plans**, decomposed from goals by a hierarchical task network into constraints and targets for the one-step planner over several years (mobilize by a date, hold reserves above a floor, court a partner).
+2. **Plans**, decomposed from goals by a hierarchical task network into constraints and targets for the state planner over several years (mobilize by a date, hold reserves above a floor, court a partner).
 3. **Evaluation** by rollouts on the neural surrogate of 12.4, with a fixed rollout count and seeds keyed by (state, tick) so decisions stay deterministic.
 4. **War planning** sets theatre objectives, force allocation and generals' risk tolerance for the command layer (23.5).
 
-The rollout budget is set so the strategic layer stays within 10% of the tick budget of 19.2. Planning horizon and rollout count are the AI difficulty settings of 23.4. The layer runs in the extended profile until it passes the policy-forecast gate (roadmap, 0.6.0), at which point it may replace the one-step planner in the lab profile.
+The rollout budget is set so the strategic layer stays within 10% of the tick budget of 19.2. Planning horizon and rollout count are the same for every actor and are not difficulty settings (ADR 0259). The policy-forecast gate of 12.3 tests single decisions, not plans, so the layer runs in the extended profile until an RFC fixes a test of plans and it passes (ADR 0953).
 
 ### 23.9 Placement in the roadmap
 
@@ -216,8 +216,10 @@ The first addition in this section is the consistency solver in 1.4 (climate, 1.
 | Planned-economy seat (ADR 0237) | 23.4 | 2.0-alpha or later | Steward mode, ADRs 0084, 0206 | Lab and extended |
 | Firm seat (ADR 0237) | 23.4 | 2.0-alpha or later | Steward mode | Extended |
 | Policy catalog: property, citizenship, information | 23.7 | 2.0-alpha | P6 legislative process | Lab if it passes pattern tests |
+| State planner: economic levers and trade replies (ADR 0954) | 12.3 | 2.0-alpha | P6 | Extended until the gate, per module |
+| State planner: replies in finance and military (ADR 0954) | 12.3 | 2.0-beta | P7 | Extended until the gate, per module |
 | Characters | 23.5 | 2.0-alpha | P6 | Extended |
-| Neural surrogate (pulled forward from P10) and strategic AI | 23.8 | 2.0-beta | P5 policy gate | Extended until the gate |
+| Neural surrogate (pulled forward from P10) and strategic AI | 23.8 | 2.0-beta | State planner (12.3) | Extended until a test of plans |
 | Diplomatic actions and intelligence | 23.6 | 2.0-beta | P7 | Lab if H7-H9 hold |
 | Command layer | 23.5 | 2.0-beta | P7, characters | Extended |
 | Capability milestones | 23.7 | 2.0 | P7, P8 | Extended; lab at 3.0 |
