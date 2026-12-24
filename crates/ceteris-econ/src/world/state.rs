@@ -24,6 +24,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || currencies_next(d)
         || consumption_next(d)
         || demand_next(d)
+        || crate::money_scale::pending_next(d)
         || crate::events::next(d)
 }
 
@@ -399,7 +400,7 @@ impl State for EconWorld {
             self.trade.anchor.is_some(),
             self.trade.re_storage.is_some(),
         )?;
-        let ledger = Ledger::decode_with_goods(d, ng)?;
+        let mut ledger = Ledger::decode_with_goods(d, ng)?;
         let mut markets = Markets::decode(d, &self.inputs.goods)?;
         // the policies are the restoring world's, built from the same parameters (ADR 0539)
         if let Some(re) = &self.markets.re {
@@ -558,6 +559,13 @@ impl State for EconWorld {
         } else {
             None
         };
+        let money_scaled = if crate::money_scale::pending_next(d) {
+            let from = ledger.journal().len();
+            crate::money_scale::decode_pending(&mut ledger, d)?;
+            Some(from)
+        } else {
+            None
+        };
         let events = if crate::events::next(d) {
             Some(crate::events::decode(d)?)
         } else {
@@ -702,6 +710,7 @@ impl State for EconWorld {
             pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };
+        restored.scratch.money_scaled = money_scaled;
         restored
             .scratch
             .due

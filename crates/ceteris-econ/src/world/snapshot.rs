@@ -525,6 +525,10 @@ impl Encode for EconWorld {
                 e.f64s(&w.within);
             }
         }
+        // only between a money scale and the tick that takes its postings over (ADR 0909)
+        if let Some(from) = self.scratch.money_scaled {
+            crate::money_scale::encode_pending(&self.ledger, from, e);
+        }
         // last, and only with a logging section on or an event logged, so the bytes of a run
         // with every logging section off are those it had before the log (RFC 0509)
         if self.logging() || !self.events.events().is_empty() {

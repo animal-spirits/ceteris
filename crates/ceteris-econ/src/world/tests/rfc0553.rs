@@ -359,6 +359,38 @@ fn a_later_money_scale_carries_only_the_postings_of_its_own_boundary() {
     assert!(m.iter().all(|m| m.closes()), "{m:?}");
 }
 
+/// A scale made before the run opens, whose postings the first tick takes over, is in the
+/// snapshot of tick 0: stepping again from it gives the same journal, matrices and hash
+/// (#1721). Without a scale waiting the snapshot has no such section.
+#[test]
+fn a_money_scale_before_the_run_survives_a_seek_to_its_start() {
+    let plain = canonical(0, &fiscal_world());
+    let mut w = fiscal_world();
+    apply_edit(&mut w, &state("money_scale.0", 1.1)).unwrap();
+    let posted = entries(&w, MONEY_SCALE);
+    assert!(!posted.is_empty());
+    let section = 4 + 3 * 4 + posted.len() * (4 + 4 + 8);
+    assert!(canonical(0, &w).len() >= plain.len() + section);
+    let mut s = sim(w);
+    let mut first = Vec::new();
+    for pass in 0..2 {
+        s.seek(0).unwrap();
+        // opened on the balances before the scale, whose postings are the first tick's
+        let mut view = crate::sfc::LedgerView::new(&fiscal_world());
+        s.step().unwrap_or_else(|v| panic!("{v}"));
+        assert_eq!(entries(s.world(), MONEY_SCALE), posted, "pass {pass}");
+        let m = view.tick(s.world()).expect("no account opened");
+        assert!(m.iter().all(|m| m.closes()), "pass {pass}");
+        let journal: Vec<Entry> = s.world().ledger.journal().iter().copied().collect();
+        let state = canonical(1, s.world());
+        if pass == 0 {
+            first = vec![(journal, state)];
+        } else {
+            assert_eq!(first, [(journal, state)]);
+        }
+    }
+}
+
 /// The anchored rule's I0 and M0 are not re-taken at a scale; before the first repricing the
 /// scale takes them first, at the money before it.
 #[test]

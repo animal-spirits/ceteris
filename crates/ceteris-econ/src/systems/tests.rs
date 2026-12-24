@@ -1700,6 +1700,69 @@ fn fixed_price_targets_are_capped_by_the_local_chain() {
     );
 }
 
+/// The local chain is read at the labour targets, before labour supply rations them (RFC 0572
+/// D1). Rationing scales a province's targets alike, so with ordinary stocks of local inputs no
+/// enterprise of a rationed province holds labour its output does not need, under fixed prices
+/// and under the wage rule, at an employment speed of 1.
+#[test]
+fn a_province_short_of_labour_holds_none_idle_while_local_stocks_last() {
+    use crate::production::{labour_for_value_added, rho};
+    let ordinary = || {
+        crate::world::EconWorld::new(
+            std::sync::Arc::new(crate::fixture::small_world()),
+            crate::params::EconParams::default(),
+            ceteris_trade::TradeParams::default(),
+        )
+    };
+    for fixed in [true, false] {
+        let w = if fixed {
+            fixed_world(crate::fixture::small_world())
+        } else {
+            ordinary()
+        };
+        let mut s = ceteris_core::sim::Sim::new(w, super::schedule(), super::SEED);
+        s.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+        let w = s.world_mut();
+        w.params.eta = 1.0;
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        for c in 0..w.markets.demand.len() {
+            if c % ng < nt {
+                w.markets.demand[c] *= 3.0;
+                if !fixed {
+                    w.markets.price[c] *= 1.8;
+                }
+            }
+        }
+        s.step().unwrap_or_else(|v| panic!("{v}"));
+        let w = s.world();
+        let (inp, r) = (&*w.inputs, rho(w.params.sigma_fl));
+        let mut rationed = 0;
+        for i in 0..inp.n_provinces() {
+            let ents = w.layout.enterprises(i);
+            let hired: f64 = ents.clone().map(|e| w.employment[e]).sum();
+            if hired < w.layout.labour_supply[i] * (1.0 - 1e-9) {
+                continue;
+            }
+            rationed += 1;
+            for e in ents {
+                let (a, l0) = super::tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+                let va = w.layout.a_va[e] * w.scratch.produced[e];
+                let need =
+                    labour_for_value_added(va, a, inp.enterprises.va0[e], l0, inp.ent_s_l(e), r);
+                let l = w.employment[e];
+                assert!(
+                    l <= need * (1.0 + 1e-6) + 1e-9,
+                    "fixed {fixed}, enterprise {e}: {l} for {need}"
+                );
+            }
+        }
+        assert!(
+            rationed >= 20,
+            "fixed {fixed}: {rationed} provinces rationed"
+        );
+    }
+}
+
 /// RFC 0553 D3: a government purchase is split over the country's provinces by population by
 /// the largest remainder, ties to the first province, parts adding up to the total; with no
 /// population the last province takes it all, as [`split`] gives it.

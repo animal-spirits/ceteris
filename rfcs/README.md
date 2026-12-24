@@ -552,6 +552,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0567 | [The builder's rate gap compares the rates the kernel dies at](0567-rate-gap-on-the-kernel-rates.md) | accepted | ADR 0958 |
 | 0568 | [Lineage by the tables a file feeds, and two sources kept in the public test pack](0568-lineage-per-table-and-two-public-sources.md) | accepted | ADRs 0959, 0960 |
 | 0571 | [A shared currency's bank: its largest country's, reading the whole area](0571-a-shared-currencys-bank.md) | accepted | ADRs 0965, 0966 |
+| 0572 | [Labour held past the local chain, and one rule for each money split](0572-idle-labour-and-money-splits.md) | accepted | ADRs 0967, 0968 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |

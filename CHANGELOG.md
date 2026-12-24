@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: a money scale made before a run opens survives a seek to its start (#1721)
+
+- A snapshot carries the `MONEY_SCALE` postings that wait for the next tick, in a section written only while some do; stepping again from tick 0 gives the same journal, matrices and state. Other snapshots are unchanged byte for byte.
+- RFC 0572 (ADRs 0967 and 0968) records two readings, code unchanged: the local chain caps labour at the targets and is not read again after rationing (`a_province_short_of_labour_holds_none_idle_while_local_stocks_last`), and ONE_OFF, gateway payments and the export-tax leg are split by cumulative shares. No golden moves.
+
 ### Added: Z13's price-specie flow on a world where Marshall-Lerner holds, reported (RFC 0541, #1643)
 
 - `zoo_dynamics.rs` grades T1's rules, unchanged, on the zoo's two countries that both make every traded good; a test checks first that their import demand elasticities sum above 1 (15.95, against 0 on the two islands). Country 0 runs the deficit, the gap's half-life is 15 ticks and output stays above 0.95 of the twin; the gap changes sign 2 or 3 times where the rule allows one. Reported until P39 and P40 are fitted. No golden moves.
