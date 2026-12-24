@@ -30,6 +30,10 @@ pub const DEBT_WEIGHT: f64 = 0.5;
 /// P11, the logit dispersion scale. Shortcut: 0 until its fit runs (ADRs 0695, 0696; #1328).
 pub const P11: f64 = 0.0;
 
+/// P226, the weight that expected output and returns give a quarter's news: Coibion and
+/// Gorodnichenko (2010), 13 variables of the US Survey of Professional Forecasters (RFC 0598).
+pub const GAIN: f64 = 0.6;
+
 /// Refreshes with z held at 1; x0 locks at the last of them (ADR 0693).
 pub const WARM_UP: u32 = 4;
 
@@ -93,15 +97,8 @@ pub struct OrderRule {
 
 impl OrderRule {
     /// The rule over pipelines ordering `reference` (O0), `classes` per enterprise in
-    /// `country`, with monthly depreciation `delta` per class and the monthly expectation gain
-    /// `gain` (P45).
-    pub fn new(
-        reference: Vec<f64>,
-        country: Vec<u32>,
-        n_countries: usize,
-        delta: &[f64],
-        gain: f64,
-    ) -> Self {
+    /// `country`, with monthly depreciation `delta` per class.
+    pub fn new(reference: Vec<f64>, country: Vec<u32>, n_countries: usize, delta: &[f64]) -> Self {
         assert_eq!(reference.len(), country.len() * delta.len());
         let ne = country.len();
         Self {
@@ -112,7 +109,7 @@ impl OrderRule {
                 .iter()
                 .map(|&d| 1.0 - libm::pow(1.0 - d, 12.0))
                 .collect(),
-            gain: 1.0 - libm::pow(1.0 - gain, f64::from(QUARTER)),
+            gain: GAIN,
             sigma: SIGMA,
             months: 0,
             refreshes: 0,
@@ -362,7 +359,6 @@ mod tests {
             COUNTRY.to_vec(),
             2,
             &DELTA,
-            0.006,
         );
         r.beta.fill(beta);
         r
@@ -566,6 +562,21 @@ mod tests {
         let k = |c: f64, pi: f64| (c - pi).max(0.0) + r.delta[0];
         let want = libm::pow(k(0.05, 0.5) / k(0.05, 0.03), -SIGMA);
         assert!((total(&order, 1, 0) / total(&r.reference, 1, 0) - want).abs() < 1e-12);
+    }
+
+    /// Orders have made the fall of a lasting drop in output after four quarters, up to 3% of it (RFC 0598).
+    #[test]
+    fn orders_follow_output_within_a_year() {
+        let at = |y: f64| {
+            let mut o = obs([1.0, 0.5, 2.0], [0.07, 0.05]);
+            o.output[0] = y;
+            o
+        };
+        let mut r = rule(0.0);
+        run(&mut r, 3, |_| at(100.0));
+        let order = run(&mut r, 12, |_| at(90.0));
+        let fall = 1.0 - total(&order, 0, 0) / total(&r.reference, 0, 0);
+        assert!((0.097..0.1).contains(&fall), "{fall}");
     }
 
     /// The rule's part of a snapshot reads back to the same state, mid-quarter.

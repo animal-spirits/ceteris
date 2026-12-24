@@ -4112,6 +4112,7 @@ rows = "0692"
 topic = "[Returns and output are expected adaptively at the currency area's gain P45 taken to a quarterly step; expected capital-goods inflation is the area's](../rfcs/0477-quarterly-investment-rule.md)"
 sections = "7.4"
 status = "accepted"
+status_by = "RFC 0598 D1"
 
 [[entry]]
 rows = "0693"
@@ -6211,4 +6212,10 @@ status = "accepted"
 rows = "1043"
 topic = "[An enterprise whose month ends overdrawn, loans included, has not paid for its investment up to the overdraft, and its next quarter's orders fall by that share, after the order rule's four warm-up quarters (applies ADR 0231's funding order; equity issues wait) (#575)](../rfcs/0597-loans-for-investment.md)"
 sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1044"
+topic = "[The investment rule expects output and returns at P226 = 0.6 a quarter, the weight on new information in 13 variables of the US Survey of Professional Forecasters (Coibion and Gorodnichenko 2010), in place of the inflation gain P45 (amends ADR 0692) (#1188)](../rfcs/0598-output-expectation-gain.md)"
+sections = "7.4, 17"
 status = "accepted"
