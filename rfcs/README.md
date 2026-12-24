@@ -550,6 +550,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0565 | [When and how a country's leader acts](0565-when-and-how-a-leader-acts.md) | accepted | ADRs 0945 to 0954 |
 | 0566 | [Carried totals land on the right ages: deaths split by age group first, carries started spread](0566-carried-totals-on-the-right-ages.md) | accepted | ADRs 0955 to 0957 |
 | 0567 | [The builder's rate gap compares the rates the kernel dies at](0567-rate-gap-on-the-kernel-rates.md) | accepted | ADR 0958 |
+| 0568 | [Lineage by the tables a file feeds, and two sources kept in the public test pack](0568-lineage-per-table-and-two-public-sources.md) | accepted | ADRs 0959, 0960 |
 | 0569 | [New entrants to 15-19 carry their education split](0569-carried-entry-split.md) | accepted | ADRs 0961 to 0963 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
