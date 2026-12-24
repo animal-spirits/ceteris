@@ -500,6 +500,7 @@ impl EconWorld {
         );
         let rates = |f: &crate::fiscal::Fiscal| f.instruments.map(|x| x.rate);
         government.reference_rate = government.fiscal.iter().map(rates).collect();
+        government.open_public_capital();
         let buys = government.buys();
         self.fiscal = Some(government);
         if buys {

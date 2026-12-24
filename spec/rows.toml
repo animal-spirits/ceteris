@@ -261,7 +261,7 @@ rows = "0042"
 topic = "[Public capital and fiscal dynamics](../rfcs/0042-public-capital-and-fiscal-dynamics.md)"
 sections = "5.5, 7.2, 9.4, 9.6, 15.4"
 status = "accepted"
-status_by = "RFC 0337 D3"
+status_by = "RFC 0337 D3, RFC 0577 D1, RFC 0577 D2"
 
 [[entry]]
 rows = "0043"
@@ -5826,4 +5826,22 @@ status = "accepted"
 rows = "0976"
 topic = "[section.fiscal goes on last: a section switched on after it, which would move the bases its rates were set on, is refused with a message to put it before (#1651)](../rfcs/0576-section-fiscal.md)"
 sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0977"
+topic = "[Public capital is measured against the path it would have had at the infrastructure share the run started with: a ratio k from 1, k' = k + (P217 / 12)(x - k) with x the share over its start, multiplying productivity by k^P173; the 2000 level and a constant efficiency cancel, a run without an edit is unchanged, and an edit from a zero share is refused (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md)"
+sections = "7.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0978"
+topic = "[P173 is 0.106 for all public capital, the mean of 578 estimates in 68 studies (Bom and Ligthart 2014), one type; band 0.083 to 0.122 (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "0979"
+topic = "[P217, public capital's yearly speed, is 0.07: government capital's 2000 depreciation in high-income economies (IMF 2021) plus 3% trend growth (#1775)](../rfcs/0577-public-capital.md)"
+sections = "9.6, 17.1"
 status = "accepted"

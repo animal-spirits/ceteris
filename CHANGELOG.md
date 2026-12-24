@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: infrastructure spending builds public capital, which raises productivity (RFC 0577, #1775)
+
+- With the fiscal system on, a `spending.<country>.5` edit moves the country's public capital by 7% of the gap a year, and productivity by the stock to the power 0.106 (ADRs 0977 to 0979). Doubling the share raises output 2.3% after four years on the fixture.
+- Without that edit no number of a run changes. No golden moves.
+
 ### Added: `section.fiscal` opens government accounts from the pack (RFC 0576, #1651)
 
 - `run --switch fiscal` sets each country's tax rates to meet its 2000 revenue on the run's own first month, with its spending shares and interest rate from three pack tables. The debt of 2000 follows with its holders' account (#1657). Without the tables, which the pack does not hold yet (#949), it is refused by name.

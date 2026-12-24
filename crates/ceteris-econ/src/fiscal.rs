@@ -9,7 +9,8 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
 /// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
-/// 0970), the reference rates and the monthly transfers (RFC 0575); earlier ones are refused.
+/// 0970), the reference rates, the monthly transfers (RFC 0575) and public capital (RFC
+/// 0577); earlier ones are refused.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F13;
 
 /// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
@@ -29,6 +30,8 @@ pub const SEIGNIORAGE: usize = 7;
 /// Pensions, health, education, social transfers, defence, infrastructure, energy subsidies,
 /// general services (ADR 0887).
 pub const N_SPENDING: usize = 8;
+/// The infrastructure category of `spending_share`, which public capital follows (ADR 0977).
+pub const INFRASTRUCTURE: usize = 5;
 /// The education category of `spending_share`.
 pub const EDUCATION: usize = 2;
 /// Zero: the negative wedges of system 233 pay them.
@@ -104,6 +107,10 @@ pub struct Government {
     /// shares summing to 1 balance the primary budget at them. Held for the run until budgets are set by the state AI (P6,
     /// #546).
     pub spending_share: Vec<[f64; N_SPENDING]>,
+    /// Per country, public capital over its reference path (ADR 0977).
+    pub public_capital: Vec<PublicCapital>,
+    /// P173; zero leaves productivity as it is.
+    pub public_elasticity: f64,
     /// Capacity spending per instrument as a share of GDP, held for the run.
     pub capacity_spend: [f64; N_REVENUE],
     /// Per country, interest per tick on the debt (ADR 0889, #546).
@@ -155,6 +162,8 @@ impl Government {
             reference_rate: vec![fiscal.instruments.map(|x| x.rate); n_countries],
             transfer: vec![0; n_countries],
             spending_share: vec![spending_share; n_countries],
+            public_capital: vec![PublicCapital::new(spending_share[INFRASTRUCTURE]); n_countries],
+            public_elasticity: PUBLIC_CAPITAL_ELASTICITY,
             capacity_spend,
             interest_rate: vec![interest_rate; n_countries],
             extractive: Vec::new(),
@@ -162,6 +171,13 @@ impl Government {
             one_off: vec![0; n_countries],
             final_demand: Vec::new(),
         }
+    }
+
+    /// Starts every country's public capital on its reference path, at its present shares.
+    pub(crate) fn open_public_capital(&mut self) {
+        self.public_capital = (self.spending_share.iter())
+            .map(|s| PublicCapital::new(s[INFRASTRUCTURE]))
+            .collect();
     }
 
     /// Whether any standing purchase is nonzero (ADR 0910).
@@ -213,6 +229,7 @@ impl Government {
             let spending = self.spending_share[c].map(|s| minor(s * total));
             let interest = minor((debt[c] as f64) * self.interest_rate[c]);
             f.update_capacity(&self.capacity_spend);
+            self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
             budgets.push(Budget {
                 revenue,
                 spending: spending.iter().sum::<i128>() + i128::from(self.transfer[c]),
@@ -246,6 +263,11 @@ impl Government {
         e.f64s(&self.interest_rate);
         e.f64s(self.reference_rate.as_flattened());
         e.i64s(&self.transfer);
+        e.f64(self.public_elasticity);
+        for k in &self.public_capital {
+            e.f64(k.stock);
+            e.f64(k.reference_share);
+        }
         for f in &self.fiscal {
             for x in &f.instruments {
                 e.f64s(&[x.rate, x.informality, x.capacity]);
@@ -285,6 +307,15 @@ impl Government {
         if lengths != [n; 4] || !rest.is_empty() || !odd.is_empty() {
             return Err(DecodeError("fiscal columns by country".into()));
         }
+        let public_elasticity = d.f64()?;
+        let public_capital = (0..n)
+            .map(|_| {
+                Ok(PublicCapital {
+                    stock: d.f64()?,
+                    reference_share: d.f64()?,
+                })
+            })
+            .collect::<Result<_, DecodeError>>()?;
         let mut fiscal = Vec::with_capacity(n);
         for _ in 0..n {
             let mut instruments = [Instrument {
@@ -328,6 +359,8 @@ impl Government {
             final_demand,
             fiscal,
             spending_share: spending_share.to_vec(),
+            public_capital,
+            public_elasticity,
             capacity_spend,
             interest_rate,
             extractive,
@@ -335,28 +368,47 @@ impl Government {
     }
 }
 
-/// Public capital of one type (core infrastructure or other), ADR 0042. Productivity factor
-/// `A / A_cal = (K_g / K_g0)^P173`; investment is scaled by an efficiency factor (P174).
+/// P173, the elasticity of output to public capital with labour and private capital held: the mean
+/// of 578 estimates in 68 studies (Bom and Ligthart 2014; ADR 0978).
+pub const PUBLIC_CAPITAL_ELASTICITY: f64 = 0.106;
+
+/// P217, the share of its gap to the level its investment sustains that public capital closes in a
+/// year: depreciation 4% and trend growth 3% (ADR 0979).
+pub const PUBLIC_CAPITAL_RATE: f64 = 0.07;
+
+/// One country's public capital, over the stock it would have had at the infrastructure share the
+/// run started with (ADRs 0042, 0977). Neither the stock's level nor the efficiency of public
+/// investment enters, as both cancel in the ratio.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PublicCapital {
+    /// 1 at the start and for as long as the share is left as it was.
     pub stock: f64,
-    pub stock0: f64,
-    /// P173; zero leaves productivity at its calibrated level.
-    pub elasticity: f64,
-    pub depreciation: f64,
+    /// `spending_share` of [`INFRASTRUCTURE`] at the start of the run.
+    pub reference_share: f64,
 }
 
 impl PublicCapital {
-    pub fn productivity_factor(&self) -> f64 {
-        if self.elasticity == 0.0 {
-            return 1.0;
+    fn new(reference_share: f64) -> Self {
+        Self {
+            stock: 1.0,
+            reference_share,
         }
-        libm::pow(self.stock / self.stock0, self.elasticity)
     }
 
-    /// `K' = K (1 - d) + efficiency * investment`, with efficiency from P174 in `[0, 1]`.
-    pub fn invest(&mut self, investment: f64, efficiency: f64) {
-        self.stock = self.stock * (1.0 - self.depreciation) + efficiency * investment;
+    /// One month at the infrastructure share `share`.
+    pub fn step(&mut self, share: f64) {
+        // a share of zero at the start can never be edited, so it still is one
+        let level = if share == self.reference_share {
+            1.0
+        } else {
+            share / self.reference_share
+        };
+        self.stock += PUBLIC_CAPITAL_RATE / 12.0 * (level - self.stock);
+    }
+
+    /// The multiplier of the country's productivity.
+    pub fn productivity(&self, elasticity: f64) -> f64 {
+        libm::pow(self.stock, elasticity)
     }
 }
 
@@ -454,36 +506,31 @@ mod tests {
         assert!(g.collected.iter().flatten().all(|&x| x == 0));
     }
 
+    /// Public capital closes 7% of the gap to its new level in a year, so half in ten years, and
+    /// productivity follows with P173's elasticity; without an edit both stay exactly 1.
     #[test]
-    fn public_capital_elasticity_zero_equals_status_quo() {
+    fn public_capital_follows_its_investment() {
         let mut k = PublicCapital {
-            stock: 100.0,
-            stock0: 100.0,
-            elasticity: 0.0,
-            depreciation: 0.01,
+            stock: 1.0,
+            reference_share: 0.06,
         };
-        for _ in 0..50 {
-            k.invest(5.0, 0.7);
+        for _ in 0..600 {
+            k.step(0.06);
         }
-        assert_eq!(k.productivity_factor(), 1.0);
-    }
-
-    #[test]
-    fn public_capital_raises_productivity_and_efficiency_scales_investment() {
-        let k0 = PublicCapital {
-            stock: 100.0,
-            stock0: 100.0,
-            elasticity: 0.08,
-            depreciation: 0.0,
-        };
-        assert_eq!(k0.productivity_factor(), 1.0);
-        let (mut lo, mut hi) = (k0, k0);
-        lo.invest(10.0, 0.5);
-        hi.invest(10.0, 1.0);
-        assert!(lo.productivity_factor() > 1.0);
-        assert!(hi.productivity_factor() > lo.productivity_factor());
-        assert!((lo.stock - 105.0).abs() < 1e-12);
-        let doubled = PublicCapital { stock: 200.0, ..k0 };
-        assert!((doubled.productivity_factor() - libm::pow(2.0, 0.08)).abs() < 1e-12);
+        assert_eq!(
+            (k.stock, k.productivity(PUBLIC_CAPITAL_ELASTICITY)),
+            (1.0, 1.0)
+        );
+        let mut years = 0;
+        while k.stock < 1.5 {
+            for _ in 0..12 {
+                k.step(0.12);
+            }
+            years += 1;
+        }
+        assert_eq!(years, 10);
+        assert_eq!(k.productivity(0.0), 1.0);
+        let up = k.productivity(PUBLIC_CAPITAL_ELASTICITY);
+        assert!((up - libm::pow(k.stock, 0.106)).abs() < 1e-15, "{up}");
     }
 }

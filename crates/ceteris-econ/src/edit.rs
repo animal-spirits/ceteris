@@ -650,13 +650,15 @@ fn set_tax_rate(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError
 /// reference rates, from this tick until set again. Refused for energy subsidies, which system
 /// 233 pays, and a share not finite or below 0.
 fn set_spending(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
-    use crate::fiscal::{ENERGY_SUBSIDIES, N_SPENDING};
+    use crate::fiscal::{ENERGY_SUBSIDIES, INFRASTRUCTURE, N_SPENDING};
     let [c, k] = indices::<2>(target, "spending")?;
     let g = fiscal_of(w, target)?;
     if c >= g.fiscal.len()
         || k >= N_SPENDING
         || k == ENERGY_SUBSIDIES
         || !(v.is_finite() && v >= 0.0)
+        // public capital is measured against the share at the start (ADR 0977)
+        || (k == INFRASTRUCTURE && g.public_capital[c].reference_share == 0.0)
     {
         return Err(EditError::OutOfRange(target.to_string()));
     }

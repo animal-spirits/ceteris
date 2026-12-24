@@ -217,9 +217,15 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
         .collect()
 }
 
-/// E0: this tick's drift multipliers into `Scratch::drift`.
+/// E0: this tick's multipliers of A and L0 into `Scratch::drift`: the initial drift's, and on A
+/// public capital's with the fiscal system on (ADR 0977).
 pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
+    if let Some(g) = &w.fiscal {
+        for (d, k) in w.scratch.drift.iter_mut().zip(&g.public_capital) {
+            d[0] *= k.productivity(g.public_elasticity);
+        }
+    }
     w.scratch.cap = match &w.capital {
         Some(c) => (0..w.inputs.n_enterprises())
             .map(|e| c.factor(e, w.inputs.ent_s_l(e)))

@@ -58,6 +58,7 @@ no coupling here.
 | 18 | infrastructure → economy | domino | trade kernel and target | `advance_kernel` (201), `source_kernel`, `dispatch_*`, `delivered_prices` | always on | `kernel_rebuilds_after_chokepoint_closure` (tests/p2_acceptance.rs, skips without a built pack); `tariff_edit_moves_crossings_along_the_closed_form` (world.rs) |
 | 19 | edit → finance (currencies, 230) | common stress | a `currency_union.*` edit rewrites currencies, bank regimes and neutral-rate filters | `EconWorld::enter_union` | `section.currencies` (and monetary) | `union_entry_passes_the_regime_to_the_heir` (world.rs) |
 | 20 | finance (230, 232, expected inflation) → economy (234) | domino | the quarter's mean policy rate, the corporate tax rate and expected inflation set the user cost of capital; with profit and capital they set each pipeline's order | `systems::investment_observation`, `investment_rule::OrderRule::step` | `section.investment_rule` (needs `section.capital`; rates with `section.monetary`, tax with `with_fiscal`) | `policy_rate_rise_lowers_orders` (investment_rule.rs, unit); `investment_rule_switches_on_over_capital_and_resumes_mid_quarter` (sections.rs) |
+| 21 | finance (232) → economy | domino | public capital over its reference path multiplies A (ADR 0977) | `systems::drift` (E0) | `with_fiscal`, `section.fiscal`; moves with a `spending.<country>.5` edit | `infrastructure_raises_output_along_the_stock` (world/tests/rfc0577.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by
@@ -78,7 +79,6 @@ The module SPECs name these couplings; no system implements them yet.
 | From → to | Design | State |
 |---|---|---|
 | finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach the economy only through the investment order (row 20); credit and demand do not read them |
-| finance (232) → economy | public capital raises productivity (`specs/money/SPEC.md`, C2) | `PublicCapital` has no reader in the tick |
 | finance (232) → health | budget sets coverage (`specs/pop/SPEC.md`) | coverage is fixed at construction |
 | health → economy | disease lowers labour (`Disease::labour_factor`) | not called |
 | demography → economy | the population is E1's labour supply (`specs/pop/SPEC.md`) | E1 reads the pack's labour force |

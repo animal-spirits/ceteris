@@ -46,7 +46,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0039 | [Automation and AI as a scenario lane](../rfcs/0039-automation-and-ai-scenario-lane.md) | 2.4, 6.3, 7.5, 13.1, 17.2 | proposed |
 | 0040 | [Housing supply elasticity and mortgage underwriting](../rfcs/0040-housing-supply-and-mortgage-underwriting.md) | 8.7, 9.3, 9.10, 9.11, 9.13 | accepted (RFC 0337 D2) |
 | 0041 | [Multinational production and profit shifting](../rfcs/0041-multinational-production-and-profit-shifting.md) | 7.4, 9.1, 9.6, 15.4 | proposed |
-| 0042 | [Public capital and fiscal dynamics](../rfcs/0042-public-capital-and-fiscal-dynamics.md) | 5.5, 7.2, 9.4, 9.6, 15.4 | accepted (RFC 0337 D3) |
+| 0042 | [Public capital and fiscal dynamics](../rfcs/0042-public-capital-and-fiscal-dynamics.md) | 5.5, 7.2, 9.4, 9.6, 15.4 | accepted (RFC 0337 D3, RFC 0577 D1, RFC 0577 D2) |
 | 0043 | [Sovereign debt restructuring and creditor structure](../rfcs/0043-sovereign-debt-restructuring-and-creditors.md) | 9.4, 9.10, 9.11, 11.8 | accepted (RFC 0337 D4) |
 | 0044 | [Pensions, life-cycle saving and wealth dynamics](../rfcs/0044-pensions-life-cycle-and-wealth-dynamics.md) | 6.1, 8.6, 9.1, 9.6, 15.7 | proposed |
 | 0045 | [Economic statecraft: critical minerals, export controls and sanctions evasion](../rfcs/0045-economic-statecraft-critical-minerals-and-sanctions-evasion.md) | 8.5, 9.12, 11.8, 7.1 | proposed |
@@ -956,4 +956,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0974 | [A country without its own collection efficiency takes its donor's from the run: the World Bank region is econ_countries' (empty for the subset's rest of world, which looks among all countries), and GDP per person is the run's base GDP over its base population, the first in pack order on a tie (completes ADR 0884) (#1651)](../rfcs/0576-section-fiscal.md) | 9.6, 16 | accepted |
 | 0975 | [section.fiscal reads the tick-0 bases from the first tick of a copy of the world with every rate at zero, sets the royalties, runs it again and inverts the other instruments on the second copy's bases, so each meets its 2000 revenue to the minor unit (#1651)](../rfcs/0576-section-fiscal.md) | 9.6 | accepted |
 | 0976 | [section.fiscal goes on last: a section switched on after it, which would move the bases its rates were set on, is refused with a message to put it before (#1651)](../rfcs/0576-section-fiscal.md) | 9.6, 14.2 | accepted |
+| 0977 | [Public capital is measured against the path it would have had at the infrastructure share the run started with: a ratio k from 1, k' = k + (P217 / 12)(x - k) with x the share over its start, multiplying productivity by k^P173; the 2000 level and a constant efficiency cancel, a run without an edit is unchanged, and an edit from a zero share is refused (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md) | 7.2, 9.6 | accepted |
+| 0978 | [P173 is 0.106 for all public capital, the mean of 578 estimates in 68 studies (Bom and Ligthart 2014), one type; band 0.083 to 0.122 (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md) | 9.6, 17.1 | accepted |
+| 0979 | [P217, public capital's yearly speed, is 0.07: government capital's 2000 depreciation in high-income economies (IMF 2021) plus 3% trend growth (#1775)](../rfcs/0577-public-capital.md) | 9.6, 17.1 | accepted |
 <!-- rows:end -->
