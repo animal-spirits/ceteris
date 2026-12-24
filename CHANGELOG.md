@@ -7,6 +7,12 @@
 - On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
 - Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
 
+### Added: companies borrow for their investment (RFC 0597, #575)
+
+- With `section.capital` and `section.banks` on, a company's loans follow the value of its buildings and machines. Households' deposits pay for them.
+- Banks stop lending at their legal minimum capital. A company that cannot pay for its investment orders less the next quarter.
+- On the test map with doubled border costs, prices are 24% up after ten years in place of 64%, since companies no longer invest on unlimited overdrafts. No golden moves.
+
 ### Changed: countries' capital no longer drifts towards a steady state (RFC 0596, ADR 1039, #1715)
 
 - The initial drift moved each country's capital to a steady state read off its growth of 1995 to 2000. 29 of the test map's 32 states lost capital, Latvia 98% of it, and on the full pack Iraq kept 1/32,000. Tested on 1960 to 1990 origins, the rule doubles the error of assuming no change, and no variant does better than no change. It is removed; the drift of productivity stays. Runs with the drift on move; no golden does.

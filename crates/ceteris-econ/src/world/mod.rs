@@ -132,6 +132,11 @@ pub const FINAL_DEMAND: Flow = Flow(19);
 /// Interest an enterprise pays its country's banks, and what they pay for their funding and
 /// running to its profit pool (RFC 0589).
 pub const INTEREST: Flow = Flow(20);
+/// A term loan its country's banks make to an enterprise, or its repayment (RFC 0597): an exchange of money for a claim.
+pub const LOAN: Flow = Flow(21);
+/// What a pop deposits with its country's banks to fund their term loans, or gets back (RFC 0597): an exchange of money
+/// for a claim.
+pub const DEPOSIT: Flow = Flow(22);
 
 /// A numeraire amount as ledger minor units, rounded half to even. A non-finite amount or one
 /// beyond `i64` halts the tick ([`overflow`], ADR 0214).

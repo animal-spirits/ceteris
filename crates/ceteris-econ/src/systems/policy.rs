@@ -308,7 +308,8 @@ pub(super) fn pay_one_offs<T: Real>(w: &mut EconWorld<T>) -> Option<Vec<i64>> {
 /// orders at E3 ([`demand`]); the work moves on by the covered share ([`crate::investment::fill`]) and
 /// the goods drawn are destroyed as capital put in place. With the 7.4 order rule on, the rule
 /// then adds the tick ([`investment_observation`]) to the quarter's sums (RFC 0477); system 243
-/// ([`investment_order`]) refreshes the orders at the quarter's end. A no-op when capital is off.
+/// ([`investment_order`]) refreshes the orders at the quarter's end. With banks on, their lending for the
+/// investment comes last (RFC 0597). A no-op when capital is off.
 pub fn investment(w: &mut EconWorld) {
     let Some(c) = &w.capital else {
         return;
@@ -327,12 +328,40 @@ pub fn investment(w: &mut EconWorld) {
         let rule = c.rule.as_mut().expect("checked");
         rule.step(&obs, &work, &capital);
     }
+    if w.banks.is_none() {
+        return;
+    }
+    let price = capital_prices(w);
+    let c = w.capital.as_ref().expect("checked");
+    let (mut worth, mut spent) = (vec![0.0; w.profit.len()], vec![0.0; w.profit.len()]);
+    for (j, (p, x)) in c.pipelines.iter().zip(&work).enumerate() {
+        worth[j / c.classes] += price[j] * p.capital();
+        spent[j / c.classes] += price[j] * x;
+    }
+    banking::lend_for_investment(w, &worth, &spent);
+}
+
+/// The cost of a unit of capital of each pipeline at its province's buyer prices through its mix, goods
+/// without a finite price left out.
+fn capital_prices(w: &EconWorld) -> Vec<f64> {
+    let (inp, ng) = (&*w.inputs, w.inputs.n_goods());
+    let c = w.capital.as_ref().expect("capital on");
+    (c.mix.iter().enumerate())
+        .map(|(j, mix)| {
+            let i = inp.enterprises.province[j / c.classes] as usize;
+            let price = &w.price_index[i * ng..(i + 1) * ng];
+            (mix.iter().zip(price))
+                .filter(|(_, p)| p.is_finite())
+                .map(|(m, p)| m * p)
+                .sum()
+        })
+        .collect()
 }
 
 /// System 243 (`specs/money/SPEC.md`, RFC 0510): at a calendar quarter's end, after system 234,
 /// the 7.4 order rule writes the next quarter's per-tick orders from the quarter's sums and each
-/// country's area expected inflation over a year ([`OrderRule::refresh`], RFC 0477). A no-op
-/// when the rule is off.
+/// country's area expected inflation over a year ([`OrderRule::refresh`], RFC 0477), less what an
+/// enterprise could not pay for (RFC 0597). A no-op when the rule is off.
 ///
 /// [`OrderRule::refresh`]: crate::investment_rule::OrderRule::refresh
 pub fn investment_order(w: &mut EconWorld) {
@@ -344,9 +373,19 @@ pub fn investment_order(w: &mut EconWorld) {
     for i in 0..inp.n_provinces() {
         inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
     }
+    let c = w.capital.as_ref().expect("checked");
+    let spent = c.rule.as_ref().expect("checked").work().to_vec();
+    let warm = c.rule.as_ref().expect("checked").refreshes >= crate::investment_rule::WARM_UP;
+    let mut funded = banking::funded(w, &spent);
+    if !warm {
+        funded.fill(1.0);
+    }
     let c = w.capital.as_mut().expect("checked");
     let rule = c.rule.as_mut().expect("checked");
     rule.refresh(&inflation, &mut c.order);
+    for (orders, share) in c.order.chunks_mut(c.classes).zip(&funded) {
+        orders.iter_mut().for_each(|x| *x *= share);
+    }
 }
 
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
@@ -356,22 +395,7 @@ pub fn investment_order(w: &mut EconWorld) {
 /// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let inp = &*w.inputs;
-    let (nc, ng) = (inp.n_countries(), inp.n_goods());
-    let c = w.capital.as_ref().expect("capital on");
-    let unit_price = c
-        .mix
-        .iter()
-        .enumerate()
-        .map(|(j, mix)| {
-            let i = inp.enterprises.province[j / c.classes] as usize;
-            let price = &w.price_index[i * ng..(i + 1) * ng];
-            mix.iter()
-                .zip(price)
-                .filter(|(_, p)| p.is_finite())
-                .map(|(m, p)| m * p)
-                .sum()
-        })
-        .collect();
+    let nc = inp.n_countries();
     let cost = (0..nc)
         .map(|k| {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
@@ -385,7 +409,7 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         .collect();
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
-        unit_price,
+        unit_price: capital_prices(w),
         output: output_and_potential(w).0,
         cost,
     }

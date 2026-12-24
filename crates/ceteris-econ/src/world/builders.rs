@@ -617,6 +617,8 @@ impl EconWorld {
             account,
             books,
             loans,
+            leverage: Vec::new(),
+            uncovered: Vec::new(),
         });
     }
 

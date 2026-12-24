@@ -6188,3 +6188,27 @@ rows = "1039"
 topic = "[Capital has no initial drift: over 1960 to 1990 origins no rule for the gap between the capital-output ratio and its steady state beat no change at 10 or 20 years, so no system reads f_gap; amends ADR 0103, whose TFP drift stays (#1715)](../rfcs/0596-no-capital-drift.md)"
 sections = "7.5, 15.1"
 status = "accepted"
+
+[[entry]]
+rows = "1040"
+topic = "[With capital and banks on, an enterprise closes P225, 25% a year, of the gap between its term loan and its leverage of 2000 times the value of its capital (Lemmon, Roberts and Zender 2008; applies ADR 0231's collateral cap) (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "7.4, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1041"
+topic = "[A country's households deposit what its term loans grow by, in proportion to the money they hold, and get back what the loans shrink by, so lending makes no money; loans that made money would add 47% to the price level in ten years at doubled border costs (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1042"
+topic = "[A bank makes no new loan that would take its capital below the Basel minimum; the archetypes meet demand in their shares of 2000 and none takes over another's borrowers (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1043"
+topic = "[An enterprise whose month ends overdrawn, loans included, has not paid for its investment up to the overdraft, and its next quarter's orders fall by that share, after the order rule's four warm-up quarters (applies ADR 0231's funding order; equity issues wait) (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "7.4, 9.11"
+status = "accepted"
