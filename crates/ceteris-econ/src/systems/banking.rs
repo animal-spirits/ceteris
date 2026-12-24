@@ -1,9 +1,9 @@
 //! Banks inside E4 (DESIGN 9.11, RFC 0589): interest before enterprises pay out, then losses, capital
-//! and dividends once their overdrafts are known.
+//! and dividends once their overdrafts are known. Lending for investment is part of system 234 (RFC 0597).
 
 use super::*;
-use crate::banks::{ADJUSTMENT, N_ARCHETYPE};
-use crate::world::INTEREST;
+use crate::banks::{ADJUSTMENT, DEBT_ADJUSTMENT, N_ARCHETYPE};
+use crate::world::{DEPOSIT, INTEREST, LOAN};
 
 /// What one country's banks earned and pay out this tick, by archetype.
 #[derive(Clone, Copy, Debug, Default)]
@@ -38,9 +38,10 @@ pub(super) fn charge_interest<T: Real>(w: &mut EconWorld<T>) -> Vec<Month> {
         let policy = w.monetary.as_ref().map_or(0.0, |m| m.rates[c]);
         let moved = policy - *book.base_rate.get_or_insert(policy);
         // what each archetype earns on one unit of the country's loans
+        let shares = book.shares();
         rate[c] = std::array::from_fn(|a| {
             let t = &book.terms[a];
-            t.share * (t.loan_rate + moved + book.premium[a]).max(0.0)
+            shares[a] * (t.loan_rate + moved + book.premium[a]).max(0.0)
         });
         months[c].opening = book.equity;
     }
@@ -107,7 +108,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
         let Some(book) = book else { continue };
         let policy = w.monetary.as_ref().map_or(0.0, |m| m.rates[c]);
         let moved = policy - book.base_rate.expect("interest came first");
-        let shares = book.terms.map(|t| t.share);
+        let shares = book.shares();
         split(overdrafts[c], shares.into_iter(), &mut parts);
         let lent: [i128; N_ARCHETYPE] = std::array::from_fn(|a| i128::from(parts[a]));
         let bad: i128 = holders[c].iter().map(|&(_, x)| i128::from(x)).sum();
@@ -116,7 +117,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
         for a in 0..N_ARCHETYPE {
             let t = book.terms[a];
             let mut assets = book.loans[a] + lent[a];
-            let outlay = monthly(book.deposits[a], (t.funding_rate + moved).max(0.0))
+            let outlay = monthly(book.deposits[a].max(0), (t.funding_rate + moved).max(0.0))
                 + monthly(assets, t.cost_rate);
             months[c].outlay += outlay;
             let mut capital = book.equity[a] - outlay;
@@ -146,6 +147,116 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
         let pool = lay.accounts.dividend[c];
         pay(&mut w.ledger, DIVIDEND, account, pool, to_payment(dividend));
     }
+}
+
+/// Lending for investment (RFC 0597), at the end of system 234 with capital and banks on; `worth` is the value of
+/// each enterprise's capital and `spent` of the work it put in place this month, numeraire. An enterprise borrows or repays
+/// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`. New
+/// loans stop where the banks' capital does ([`crate::banks::Book::lend`]), in proportion to what each asked for. The country's
+/// pops deposit what the loans grow by, out of the money they hold and in proportion to it, and get back what the loans
+/// shrink by, by population, so lending makes no money. What an enterprise is overdrawn by after its month, up to `spent`, is investment nobody covered
+/// ([`crate::banks::Banks::uncovered`]).
+pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64]) {
+    let Some(banks) = &mut w.banks else { return };
+    let (inp, acc) = (&*w.inputs, &w.layout.accounts);
+    let first = banks.leverage.is_empty();
+    if first {
+        banks.leverage = (banks.loans.iter().zip(worth))
+            .map(|(&l, &v)| if v > 0.0 { to_numeraire(l) / v } else { 0.0 })
+            .collect();
+        banks.uncovered = vec![0; banks.loans.len()];
+    }
+    let gain = 1.0 - libm::pow(1.0 - DEBT_ADJUSTMENT, 1.0 / 12.0);
+    let mut askers: Vec<Vec<(usize, i64)>> = vec![Vec::new(); inp.n_countries()];
+    let mut repaid = vec![0i128; inp.n_countries()];
+    let mut overdrafts = repaid.clone();
+    for (e, &ent) in acc.enterprise.iter().enumerate() {
+        let c = inp.country_of(inp.enterprises.province[e] as usize);
+        if banks.books[c].is_none() {
+            continue;
+        }
+        let short = to_minor((-w.profit[e]).clamp(0.0, spent[e]));
+        banks.uncovered[e] += short;
+        if !first {
+            let target = banks.leverage[e] * worth[e];
+            let step = to_minor(gain * (target - to_numeraire(banks.loans[e])));
+            let step = step.max(-banks.loans[e]);
+            if step > 0 {
+                askers[c].push((e, step));
+            } else if step < 0 {
+                pay(&mut w.ledger, LOAN, ent, banks.account[c], -step);
+                banks.loans[e] += step;
+                repaid[c] += i128::from(-step);
+            }
+        }
+        overdrafts[c] += i128::from(-w.ledger.money(ent).min(0));
+    }
+    let mut parts = Vec::new();
+    for (c, book) in banks.books.iter_mut().enumerate() {
+        let Some(book) = book else { continue };
+        let pops = &w.layout.country_pops[c];
+        let held: Vec<i64> = (pops.iter())
+            .map(|&k| w.ledger.money(acc.pop[k as usize]).max(0))
+            .collect();
+        let savings: i128 = held.iter().map(|&x| i128::from(x)).sum();
+        let wanted: i128 = askers[c].iter().map(|&(_, x)| i128::from(x)).sum();
+        let wanted = wanted.min(savings + repaid[c]);
+        let lent = book.lend(wanted, repaid[c], overdrafts[c]);
+        let weights: Vec<i64> = askers[c].iter().map(|&(_, x)| x).collect();
+        largest_remainder(lent, &weights, &mut parts);
+        for (&(e, _), &part) in askers[c].iter().zip(&parts) {
+            pay(
+                &mut w.ledger,
+                LOAN,
+                banks.account[c],
+                acc.enterprise[e],
+                part,
+            );
+            banks.loans[e] += part;
+        }
+        let saved = lent - repaid[c];
+        if saved >= 0 {
+            largest_remainder(saved, &held, &mut parts);
+        } else {
+            let people = pops.iter().map(|&k| inp.pops.population[k as usize]);
+            split(-saved, people, &mut parts);
+            parts.iter_mut().for_each(|x| *x = -*x);
+        }
+        for (&k, &part) in pops.iter().zip(&parts) {
+            let (k, bank) = (k as usize, banks.account[c]);
+            let pop = acc.pop[k];
+            if part >= 0 {
+                pay(&mut w.ledger, DEPOSIT, pop, bank, part);
+            } else {
+                pay(&mut w.ledger, DEPOSIT, bank, pop, -part);
+            }
+            // a pop's saving is neither spending nor income
+            if let Some(rule) = &mut w.consumption {
+                rule.after[k] -= part;
+            }
+        }
+    }
+}
+
+/// The share of its orders each enterprise can go on placing after a quarter in which it put `spent` of work in place, numeraire,
+/// and what [`lend_for_investment`] found uncovered; clears the quarter. 1 with banks off.
+pub(super) fn funded(w: &mut EconWorld, spent: &[f64]) -> Vec<f64> {
+    let Some(banks) = &mut w.banks else {
+        return vec![1.0; spent.len()];
+    };
+    if banks.uncovered.is_empty() {
+        return vec![1.0; spent.len()];
+    }
+    (banks.uncovered.iter_mut().zip(spent))
+        .map(|(u, &s)| {
+            let short = to_numeraire(std::mem::take(u));
+            if s > 0.0 {
+                (1.0 - short / s).clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        })
+        .collect()
 }
 
 /// Pays each country's [`Month::outlay`] into its profit pool, which hands it to its households.
