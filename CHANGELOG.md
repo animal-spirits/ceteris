@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: Z13's price-specie flow on a world where Marshall-Lerner holds, reported (RFC 0541, #1643)
+
+- `zoo_dynamics.rs` grades T1's rules, unchanged, on the zoo's two countries that both make every traded good; a test checks first that their import demand elasticities sum above 1 (15.95, against 0 on the two islands). Country 0 runs the deficit, the gap's half-life is 15 ticks and output stays above 0.95 of the twin; the gap changes sign 2 or 3 times where the rule allows one. Reported until P39 and P40 are fitted. No golden moves.
+
 ### Fixed: a shared currency's rate comes from its largest country's bank, reading the whole area (RFC 0571, ADRs 0965 and 0966, #1433)
 
 - The bank was the currency's first country by index: American Samoa for the dollar on the full pack, so a United States rate shock moved no exchange rate (0.00000 over months 0 to 2 in the P5a gate run). It is now the largest country by base nominal GDP, in the currency layer and in `section.monetary` alike, and after a union entry the largest country left.
