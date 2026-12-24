@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: `section.entry_exit` lets firms open and close (RFC 0590, #535)
+
+- Every quarter firms die, close when they no longer cover their fixed costs, or fail when their debt is written off. New ones enter where the return is above the cost of entry.
+- More firms make a manufacturing industry more productive, at the elasticity that Bartelme and others (2025) estimate.
+- On the test map, doubled border costs bring 5% more manufacturing firms in 15 years, and fewer firms in local services. No golden moves.
+
 ### Added: `section.banks` gives each country banks that bear its enterprises' losses (RFC 0589, #575)
 
 - Enterprises pay interest on their loans, and what they cannot repay comes out of the banks' capital. Before, households paid for it at once as their owners.

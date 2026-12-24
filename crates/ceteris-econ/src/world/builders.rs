@@ -127,6 +127,7 @@ impl EconWorld {
             currencies: None,
             consumption: None,
             banks: None,
+            firms: None,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -557,6 +558,24 @@ impl EconWorld {
             &countries,
         ));
         self.rebase_price_level();
+    }
+
+    /// Switches firm entry and exit (system 244) on, every cell at its base (`section.entry_exit`). A
+    /// traded manufacturing good's scale elasticity is P221 over its trade elasticity; the others' is 0.
+    pub fn open_entry_exit(&mut self) {
+        let inp = &*self.inputs;
+        let scale = (inp.enterprises.good.iter())
+            .map(|&g| {
+                let g = usize::from(g);
+                if g < inp.goods.traded && inp.goods.group[g] == 1 {
+                    crate::entry_exit::SCALE / self.kernel.theta(g)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let gain = self.trade.expectation_gain;
+        self.firms = Some(crate::entry_exit::Firms::new(scale, gain));
     }
 
     /// Opens the banks of every country `start` has 2000 balance sheets for (RFC 0589, `section.banks`).
@@ -1415,6 +1434,7 @@ impl EconWorld<f64> {
             ("currencies", self.currencies.is_some()),
             ("consumption", self.consumption.is_some()),
             ("banks", self.banks.is_some()),
+            ("firm entry and exit", self.firms.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -1474,6 +1494,7 @@ impl EconWorld<f64> {
             currencies: None,
             consumption: None,
             banks: None,
+            firms: None,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),

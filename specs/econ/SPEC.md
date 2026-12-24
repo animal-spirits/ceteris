@@ -1196,6 +1196,19 @@ even to minor units. Prices and wages scale freely: the dynamics are homogeneous
 nominal values while no write-off fires, since the cap of the write-off is nominal (ADR 0112), so
 below the cap the price level is set by initial money and comparisons use a world price index.
 
+**Firm entry and exit (7.4; ADRs 0202, 1024 to 1027; `entry_exit.rs`, `systems/firms.rs`).** With `section.entry_exit` on, system 244 reads each month per enterprise e
+the return `r_e = max((p_VA VA - w L) / (VA0 (1 - s_L)) x w0 / w, -1)` at posted prices, the share `f_e` of its debt (overdraft plus term loan) written off
+at E4, and the share `b_e` its bank rolled over. In the last month of a quarter, `r^e` moves to the quarter's mean at the gain P45 taken to a quarter, and with
+`F` the quarter's failed share, `z` the country's `z_b`, `zeta = 1.05`:
+
+- cutoff rise `rho = max(J / (r^e ell), 1)`, at most 1,000 (its limit without surplus), `ell` the firms' lower bound;
+- `M' = M (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^-zeta)) + E` and `J' = J (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^(1 - zeta))) + E`;
+- `E = P220 v0 J ln max(v, 1)`, `v = v0 r^e / J`, `P220 v0 ln v0 = P219` (v0 = 1.432);
+- `ell' = (ell rho)^(1 - E / M')`; zombies `b + (1 - b) z (1 - rho^-zeta)`.
+
+System 201 multiplies A by `J^gamma_g`, `gamma_g = P221 / theta_g` for traded manufactures and 0 for other goods. All state is ratios to the base, so a change of
+currency or a scale of money leaves it. Tests: `entry_exit.rs`, `world/tests/rfc0590.rs`, `entry_exit_switches_on`.
+
 ## Calibration (`ceteris calibrate p2`)
 
 The 2000 data state is the model's steady state (ADR 0089, owner 2026-10-25; it replaces the

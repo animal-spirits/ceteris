@@ -724,6 +724,33 @@ fn banks_switch_on() {
     assert_ne!(markets_after(on), markets_after(off));
 }
 
+/// Firm entry and exit (RFC 0590) needs no pack table. Doubled border costs close firms where trade
+/// was and open them where it is replaced, and output moves with the number of manufacturers.
+#[test]
+fn entry_exit_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let off = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.entry_exit")).unwrap();
+    let mut sim = Sim::new(on.clone(), schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let firms = sim
+        .world()
+        .firms
+        .as_ref()
+        .expect("section.entry_exit is on");
+    assert!(firms.cells.iter().any(|c| c.count < 0.9));
+    assert!(firms.cells.iter().any(|c| c.count > 1.1));
+    assert!(firms.cells.iter().all(|c| c.size > 0.0));
+    assert_ne!(markets_after(on), markets_after(off));
+}
+
 /// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. The
 /// CI pack has no table yet (#949), so without one the switch is refused by name and the run starts
 /// from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its

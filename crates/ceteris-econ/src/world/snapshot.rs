@@ -523,6 +523,9 @@ impl Encode for EconWorld {
         if let Some(b) = &self.banks {
             b.encode(e);
         }
+        if let Some(f) = &self.firms {
+            f.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
