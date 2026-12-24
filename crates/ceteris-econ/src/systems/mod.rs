@@ -21,6 +21,7 @@
 //! faces the same delivered prices, so its orders split over origins like the class total.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use rayon::prelude::*;
 
@@ -56,6 +57,7 @@ use crate::world::{
     to_numeraire, to_numeraire_wide,
 };
 
+mod banking;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
@@ -293,7 +295,7 @@ fn pay_across(
 /// half to even, so the parts add up to `total` exactly. Without a positive weight the last
 /// part takes everything. The total may be a wide (`i128`) balance; each part is one payment
 /// and must fit `i64`.
-fn split(
+pub(crate) fn split(
     total: impl Into<i128>,
     weights: impl ExactSizeIterator<Item = f64> + Clone,
     out: &mut Vec<i64>,

@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
+use ceteris_econ::banks::{CountryBanks, MINIMUM, Terms};
 use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fiscal_start::{CountryStart, Revenue};
@@ -663,6 +664,61 @@ fn fiscal_switches_on() {
                 (got / due - 1.0).abs() < 1e-9,
                 "country {k}, instrument {i}: {got} of {due}"
             );
+        }
+    }
+    assert_ne!(markets_after(on), markets_after(off));
+}
+
+/// Banks (RFC 0589). The CI pack has no `econ_banks` yet, so without it the switch is refused by name and
+/// the run starts from the United States' banks of 2000 in every country. Doubled border costs leave
+/// enterprises insolvent: some banks roll bad loans over, none writes itself below the minimum,
+/// and prices move because owners no longer pay at once.
+#[test]
+fn banks_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let mut off = benchmark::world(&pack, &shocks, None).unwrap();
+    if off.inputs().banks.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.banks")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
+        share,
+        capital,
+        loan_rate,
+        funding_rate,
+        cost_rate,
+    };
+    let start = CountryBanks {
+        loans: 0.16,
+        archetypes: [
+            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
+            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
+            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
+            Terms::default(),
+            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
+        ],
+    };
+    let mut inputs = off.inputs().clone();
+    inputs.banks = Some(Arc::new(vec![Some(start); inputs.n_countries()]));
+    let mut on = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    apply_edit(&mut on, &switch("section.banks")).unwrap();
+    let mut sim = Sim::new(on.clone(), schedule(), SEED);
+    for _ in 0..3 {
+        sim.step().expect("invariants hold");
+    }
+    let banks = sim.world().banks.as_ref().expect("section.banks is on");
+    let books: Vec<_> = banks.books.iter().flatten().collect();
+    assert!(books.iter().any(|b| b.zombie_share() > 0.5));
+    assert!(books.iter().any(|b| b.zombie_share() == 0.0));
+    for b in books {
+        for (equity, loans) in b.equity.iter().zip(&b.loans) {
+            assert!(*equity as f64 >= MINIMUM * *loans as f64);
         }
     }
     assert_ne!(markets_after(on), markets_after(off));

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: `section.banks` gives each country banks that bear its enterprises' losses (RFC 0589, #575)
+
+- Enterprises pay interest on their loans, and what they cannot repay comes out of the banks' capital. Before, households paid for it at once as their owners.
+- A bank writes bad loans off only as far as its capital stays above the 1988 Basel minimum, and rolls the rest over. On the test map, doubled border costs leave three countries with bad loans that take five to ten years to clear.
+- It needs a pack with the `econ_banks` table, which no pack has yet. No golden moves.
+
 ### Changed: infrastructure spending buys construction and equipment (RFC 0588, #1793)
 
 - With the fiscal system on, a government's infrastructure budget buys investment goods from its own account. Before, the money went to people, who spent it on consumption.

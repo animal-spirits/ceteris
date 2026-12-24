@@ -16,12 +16,15 @@ use crate::fiscal::{ROYALTIES, TARIFFS};
 /// of the payout by 1 - f and f), which pays each host's total over its owners' pools by its
 /// parent vector before the pools pay their pops. With the fiscal system on (ADR 0870), an
 /// enterprise of an extractive good first pays its royalty on the tick's sales, the rebate
-/// account's receipts go to the government, and the pool pays corporate tax before it pays out. Then the transfers of tick `tick`
+/// account's receipts go to the government, and the pool pays corporate tax before it pays out. With
+/// banks on (RFC 0589), enterprises first pay their interest, and the banks' dividends and what they pay
+/// depositors go through the pool, the first before its tax. Then the transfers of tick `tick`
 /// ([`transfer`]), then [`write_off`]. Records each pop's income of the tick, and as each
 /// enterprise's profit its balance before the payout (this tick's cash flow less any loss it
 /// carries).
 pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
-    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let (inputs, layout) = (Arc::clone(&w.inputs), Arc::clone(&w.layout));
+    let (inp, lay) = (&*inputs, &*layout);
     let acc = &lay.accounts;
     // the pops' purchases have settled: what they receive from here to the next E3 is receipts
     if let Some(c) = &mut w.consumption {
@@ -29,6 +32,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             *after = w.ledger.money(acc.pop[k]);
         }
     }
+    let mut months = banking::charge_interest(w);
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
     let mut parts_t = Vec::new();
@@ -138,6 +142,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             }
         }
     }
+    banking::settle_banks(w, &mut months);
     if let Some(government) = &mut w.fiscal {
         assert!(
             !T::TANGENTS,
@@ -159,6 +164,8 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             pay(&mut w.ledger, TAX, pool, gov, narrow(tax));
         }
     }
+    banking::pay_depositors(w, &months);
+    let bt = &mut w.balance_t;
     for (c, pops) in lay.country_pops.iter().enumerate() {
         for (flow, payer) in [(DIVIDEND, acc.dividend[c]), (REBATE, acc.rebate[c])] {
             // the pool by dividend share (by wealth, ADR 0104), the rebate by population
@@ -477,15 +484,20 @@ pub(super) fn loss_cap(cap: i64, u: f64) -> i64 {
 /// written off, shared over the holders by their excess, and the rest stays with them. Both
 /// sides are exact [`largest_remainder`] splits of one total per country, moved through the
 /// country's profit pool account, which ends at zero. The total is an aggregate, kept `i128`
-/// (ADR 0106); each part is bounded by its own weight, so it fits `i64`.
+/// (ADR 0106); each part is bounded by its own weight, so it fits `i64`. A country whose banks
+/// have books is left out: they bear the loss ([`banking::settle_banks`]).
 pub fn write_off<T: Real>(w: &mut EconWorld<T>) {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let bt = &mut w.balance_t;
     let unit = w.currencies.as_ref().map(|c| c.unit.as_slice());
     let mut holders: Vec<Vec<(AccountId, i64, T)>> = vec![Vec::new(); inp.n_countries()];
+    let banks = w.banks.as_ref();
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
+        if banks.is_some_and(|b| b.books[c].is_some()) {
+            continue;
+        }
         let u = unit.map_or(1.0, |u| u[c]);
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];

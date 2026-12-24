@@ -100,7 +100,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 ## Branch F: `p5/banks-and-housing` (spec/09 sections 9.3, 9.10, 9.11; ADR 0040, #217)
 
-- [ ] **F1** Bank archetypes, the monthly fixed-point loop, the four contagion channels, deposit insurance and the safety net. Tests: `banks_off_equals_status_quo`; `bank_balance_sheets_close_every_tick`; `run_threshold_triggers_contagion_through_interbank_exposures`.
+- [~] (first slice in the tick inside E4, off by default (`section.banks`, #575, RFC 0589): books, interest, losses and `z_b`; `bank_balance_sheets_close_every_tick` passes; the loop, the channels, lending limits and the safety net wait) **F1** Bank archetypes, the monthly fixed-point loop, the four contagion channels, deposit insurance and the safety net. Tests: `banks_off_equals_status_quo`; `bank_balance_sheets_close_every_tick`; `run_threshold_triggers_contagion_through_interbank_exposures`.
 - [ ] **F2** Housing supply elasticity per province (land unavailability and regulation, P171), mortgage caps by LTV, LTI and DSTI (macroprudential levers), investor demand under extrapolative expectations (P172). Tests: `non_binding_caps_and_zero_investors_equal_status_quo`; `tighter_ltv_lowers_the_peak_of_prices_and_credit_in_a_toy_boom`.
 - [ ] **F3** Equity and housing price paths and credit-to-GDP against targets of 9.14, reported.
 

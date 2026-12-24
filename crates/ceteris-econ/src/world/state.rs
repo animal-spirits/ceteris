@@ -23,6 +23,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || capital_next(d)
         || currencies_next(d)
         || consumption_next(d)
+        || banks_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -30,6 +31,10 @@ fn tagged_next(d: &Decoder) -> bool {
 
 fn consumption_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::consumption::SNAPSHOT_TAG as usize)
+}
+
+fn banks_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::banks::SNAPSHOT_TAG as usize)
 }
 
 fn currencies_next(d: &Decoder) -> bool {
@@ -242,6 +247,9 @@ impl State for EconWorld {
         }
         if let Some(detail) = self.budget_violation() {
             return fail("budget", detail);
+        }
+        if let Some(detail) = self.banks_violation() {
+            return fail("banks", detail);
         }
 
         drop(span);
@@ -526,6 +534,14 @@ impl State for EconWorld {
         } else {
             None
         };
+        let banks = if banks_next(d) {
+            let b = crate::banks::Banks::decode(d)?;
+            expect_len("banks", b.account.len(), self.inputs.n_countries())?;
+            expect_len("term loans", b.loans.len(), self.inputs.n_enterprises())?;
+            Some(b)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -584,6 +600,14 @@ impl State for EconWorld {
                     )));
                 }
             }
+        }
+        if let Some(a) =
+            (banks.iter().flat_map(|b| &b.account)).find(|a| a.0 as usize >= ledger.n_accounts())
+        {
+            return Err(DecodeError(format!(
+                "bank account {} beyond the ledger",
+                a.0
+            )));
         }
         expect_len("market provinces", markets.n_provinces(), np)?;
         validate_sourcing_state(&markets, &trade, &smooth_state)?;
@@ -689,6 +713,7 @@ impl State for EconWorld {
             capital,
             currencies,
             consumption,
+            banks,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),
@@ -774,6 +799,34 @@ impl State for EconWorld {
 }
 
 impl EconWorld {
+    /// A bank account that does not hold its book's equity and deposits less its term loans, or
+    /// term loans that are not their borrowers' (RFC 0589).
+    fn banks_violation(&self) -> Option<String> {
+        let banks = self.banks.as_ref()?;
+        let inp = &self.inputs;
+        let mut owed = vec![0i128; inp.n_countries()];
+        for (e, &x) in banks.loans.iter().enumerate() {
+            owed[inp.country_of(inp.enterprises.province[e] as usize)] += i128::from(x);
+        }
+        for (c, book) in banks.books.iter().enumerate() {
+            let held = self.ledger.money_wide(banks.account[c]);
+            let (book, lent) =
+                (book.as_ref()).map_or((0, 0), |b| (b.account(), b.loans.iter().sum()));
+            if held != book {
+                return Some(format!(
+                    "country {c}: banks hold {held}, not the book's {book}"
+                ));
+            }
+            if owed[c] != lent {
+                return Some(format!(
+                    "country {c}: enterprises owe {}, not {lent}",
+                    owed[c]
+                ));
+            }
+        }
+        None
+    }
+
     /// What breaks the government accounts' books this tick (ADRs 0627 and 0873), if anything:
     /// a flow that is not fiscal, a balance that is not its opening one plus the tick's postings,
     /// or taxes, transfers or interest in the journal other than the budgets of system 232 and

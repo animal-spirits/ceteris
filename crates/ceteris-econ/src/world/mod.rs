@@ -129,6 +129,9 @@ pub const MONEY_SCALE: Flow = Flow(18);
 /// A government purchase of a good, the `final_demand.<country>.<good>` edit (ADR 0910): the
 /// government account pays its destination market, government consumption.
 pub const FINAL_DEMAND: Flow = Flow(19);
+/// Interest an enterprise pays its country's banks, and what they pay for their funding and
+/// running to its profit pool (RFC 0589).
+pub const INTEREST: Flow = Flow(20);
 
 /// A numeraire amount as ledger minor units, rounded half to even. A non-finite amount or one
 /// beyond `i64` halts the tick ([`overflow`], ADR 0214).
@@ -328,6 +331,8 @@ pub struct EconWorld<T: Real = f64> {
     /// The consumption rule of 8.6 (RFC 0480); `None` is off, the spend-all point. Its section
     /// is tagged and after the currencies one.
     pub consumption: Option<crate::consumption::Consumption>,
+    /// Banks' books (RFC 0589); `None` is off. Its section is tagged and after the consumption one.
+    pub banks: Option<crate::banks::Banks>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

@@ -74,6 +74,8 @@ struct Plan {
     one_off: Vec<(usize, i64)>,
     /// (country, new amount set aside for purchases) of the fiscal system (RFC 0587).
     reserve: Vec<(usize, [i128; 2])>,
+    /// The banks' books (RFC 0589).
+    banks: Option<crate::banks::Banks>,
 }
 
 impl EconWorld {
@@ -137,12 +139,22 @@ impl EconWorld {
                 }
             }
         }
+        let banks = match &self.banks {
+            None => None,
+            Some(b) => Some(b.scaled(
+                |c| self.same_money(country, c),
+                |e| inp.country_of(inp.enterprises.province[e] as usize),
+                |x| scaled(x, lambda),
+                |a| scaled(self.ledger.money_wide(a), lambda),
+            )?),
+        };
         Some(Plan {
             mint,
             changes,
             after,
             one_off,
             reserve,
+            banks,
         })
     }
 
@@ -164,6 +176,7 @@ impl EconWorld {
         for &(a, change) in &plan.changes {
             self.ledger.transfer(MONEY_SCALE, plan.mint, a, change);
         }
+        self.banks = plan.banks;
         if let Some(c) = &mut self.consumption {
             for &(k, x) in &plan.after {
                 c.after[k] = x;

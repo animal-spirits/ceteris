@@ -17,7 +17,7 @@ fn minor64(x: i64, ex: f64, eu: f64) -> i64 {
 
 impl EconWorld {
     /// Whether `country`'s integer local-unit amounts (the consumption rule's carried balance,
-    /// the pending one-off transfer, the monthly transfer, standing purchases and what is set aside for purchases, the fiscal
+    /// the pending one-off transfer, the monthly transfer, standing purchases and what is set aside for purchases, the banks' books, the fiscal
     /// instrument bases and the energy wedges) convert
     /// at `e_X / e_U` within their types, and its unit factor stays finite and positive.
     pub(crate) fn local_amounts_fit(&self, country: usize, ex: f64, eu: f64) -> bool {
@@ -43,8 +43,21 @@ impl EconWorld {
                     && (g.final_demand.iter().skip(country * ng).take(ng)).all(|&x| fits64(x))
                     && g.fiscal[country].instruments.iter().all(|x| fits(x.base))
             })
+            && (self.banks.is_none() || self.restated_banks(country, ex, eu).is_some())
             && (self.energy.as_ref())
                 .is_none_or(|p| p.countries[country].wedge.iter().all(|&w| fits(w)))
+    }
+
+    /// The banks with `country`'s books at `e_X / e_U` (RFC 0589), its ledger account converted
+    /// likewise; `None` with banks off or where an amount does not fit.
+    fn restated_banks(&self, country: usize, ex: f64, eu: f64) -> Option<crate::banks::Banks> {
+        let inp = &*self.inputs;
+        self.banks.as_ref()?.scaled(
+            |c| c == country,
+            |e| inp.country_of(inp.enterprises.province[e] as usize),
+            |x| scale(x, ex, eu),
+            |a| scale(self.ledger.money_wide(a), ex, eu),
+        )
     }
 
     /// Restates every level held in `country`'s local unit at `r = e_X / e_U` (ADR 0712): posted prices of
@@ -58,6 +71,9 @@ impl EconWorld {
     /// numeraire amounts stay; the ledger is the caller's. Needs the currency layer.
     pub(crate) fn restate_local(&mut self, country: usize, ex: f64, eu: f64) {
         let r = ex / eu;
+        if self.banks.is_some() {
+            self.banks = self.restated_banks(country, ex, eu);
+        }
         let inp = &*self.inputs;
         let (ng, nt) = (inp.n_goods(), inp.goods.traded);
         let provinces: Vec<usize> = (0..inp.n_provinces())

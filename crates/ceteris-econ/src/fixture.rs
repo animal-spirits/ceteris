@@ -357,6 +357,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         currencies: None,
         monetary: None,
         fiscal: None,
+        banks: None,
         energy: None,
         skills: None,
         migrants: None,
