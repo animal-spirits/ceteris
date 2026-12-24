@@ -61,8 +61,15 @@ pub struct Cohorts {
     /// Each (province, sex)'s exact cumulative births less its integer ones, in persons,
     /// [`N_SEX`] per province, not clamped (ADRs 0935, 0938).
     birth_carry: Vec<f64>,
+    /// Each (province, sex, level k from 1)'s exact cumulative entrants from group 10-14 into
+    /// 15-19 at level k or above less its integer ones, in persons, [`ENTRY`] per province, not
+    /// clamped.
+    entry_carry: Vec<f64>,
     scratch: Scratch,
 }
+
+/// Entry carries of a province: by sex and level reached from 1.
+const ENTRY: usize = N_SEX * (N_EDU - 1);
 
 /// The buffers of a month's carried totals, kept between groups and months.
 #[derive(Clone, Debug, Default)]
@@ -75,6 +82,8 @@ struct Scratch {
     /// The country's deaths and exits of the month, [`CELLS`] per province of the country.
     dead: Vec<u64>,
     moved: Vec<u64>,
+    /// The month's entrants into 15-19 by sex and level, per province of the country.
+    entered: Vec<[[u64; N_EDU]; N_SEX]>,
 }
 
 /// One group of members under a carried total (`specs/pop/SPEC.md`, Equations, carried
@@ -164,6 +173,7 @@ impl PartialEq for Cohorts {
             && bits(&self.age_carry, &other.age_carry)
             && bits(&self.death_carry, &other.death_carry)
             && bits(&self.birth_carry, &other.birth_carry)
+            && bits(&self.entry_carry, &other.entry_carry)
     }
 }
 impl Eq for Cohorts {}
@@ -180,12 +190,13 @@ impl Cohorts {
             age_carry: vec![0.0; n_provinces * CELLS],
             death_carry: vec![0.0; n_provinces * CELLS],
             birth_carry: vec![0.0; n_provinces * N_SEX],
+            entry_carry: vec![0.0; n_provinces * ENTRY],
             scratch: Scratch::default(),
         }
     }
 
     /// Cohorts with the counts `n`, [`CELLS`] per province in [`cell`] order, province-major,
-    /// and every age, death and birth carry zero; a run starts the death carries spread
+    /// and every carry zero; a run starts the death and entry carries spread
     /// ([`Cohorts::spread_carries`]).
     pub fn from_counts(n: Vec<u64>) -> Self {
         assert!(
@@ -197,6 +208,7 @@ impl Cohorts {
             age_carry: vec![0.0; n.len()],
             death_carry: vec![0.0; n.len()],
             birth_carry: vec![0.0; n.len() / CELLS * N_SEX],
+            entry_carry: vec![0.0; n.len() / CELLS * ENTRY],
             n,
             scratch: Scratch::default(),
         }
@@ -224,10 +236,15 @@ impl Cohorts {
         self.n = n;
     }
 
-    /// The age, death and birth carries.
+    /// The age, death, birth and entry carries.
     #[cfg(test)]
-    pub(crate) fn carries(&self) -> [&[f64]; 3] {
-        [&self.age_carry, &self.death_carry, &self.birth_carry]
+    pub(crate) fn carries(&self) -> [&[f64]; 4] {
+        [
+            &self.age_carry,
+            &self.death_carry,
+            &self.birth_carry,
+            &self.entry_carry,
+        ]
     }
 
     pub fn total(&self) -> u64 {
@@ -329,9 +346,10 @@ impl Cohorts {
     }
 
     /// Starts the death carries of a run spread over each (country, age group, sex)'s cells that
-    /// hold someone, province p in country `country[p]`, their sum zero (ADR 0956,
+    /// hold someone, and the entry carries over each (country, sex, level)'s provinces with
+    /// anyone below 15, province p in country `country[p]`, each sum zero (ADR 0956, RFC 0569,
     /// [`spread_start`]). From zero the units of a small total would go to its largest members
-    /// for years (#1756); exits and births are frequent enough to start at zero.
+    /// for years (#1756, #1723); exits and births are frequent enough to start at zero.
     pub fn spread_carries(&mut self, country: &[usize]) {
         assert_eq!(
             country.len(),
@@ -350,6 +368,16 @@ impl Cohorts {
                 );
                 spread_start(&at, g, &mut self.death_carry);
             }
+            for k in 0..ENTRY {
+                at.clear();
+                at.extend(
+                    provinces
+                        .iter()
+                        .filter(|&&p| self.in_bands(p, 0..ENTRY_BAND + 1) > 0)
+                        .map(|&p| p * ENTRY + k),
+                );
+                spread_start(&at, k, &mut self.entry_carry);
+            }
         }
     }
 
@@ -363,7 +391,7 @@ impl Cohorts {
     /// sex) are one total over its (province, education) cells, each expecting `N x / 12`, x its
     /// country's exit rate, and giving at most N less its deaths; they enter the next group.
     /// With `entry`, one split per country, group 10-14's movers at education 0 enter 15-19
-    /// across the levels by their country's shares of its sex, largest remainder (ADR 0731);
+    /// across the levels by their country's shares of its sex, carried ([`enter`], ADR 0731);
     /// persons of 10-14 above education 0, whom no pack table or flow puts there, keep their
     /// level. Nobody moves more than one group. Returns the deaths per province, empty without
     /// `brass`. Halts, before it moves anyone, on a rate or an `extra` outside its domain
@@ -392,6 +420,7 @@ impl Cohorts {
             ages_carry,
             dead,
             moved,
+            entered,
         } = &mut self.scratch;
         for (c, provinces) in provinces_of(country).iter().enumerate() {
             if provinces.is_empty() {
@@ -448,6 +477,16 @@ impl Cohorts {
                     put_levels(moved, first, &group.out);
                 }
             }
+            if let Some(entry) = entry {
+                enter(
+                    &entry[c],
+                    provinces,
+                    moved,
+                    &mut self.entry_carry,
+                    group,
+                    entered,
+                );
+            }
             for (j, &p) in provinces.iter().enumerate() {
                 let n = &mut self.n[p * CELLS..(p + 1) * CELLS];
                 let (dead, moved) = (&dead[j * CELLS..], &moved[j * CELLS..]);
@@ -460,9 +499,8 @@ impl Cohorts {
                     }
                     let (a, s) = (k / GROUP, k % GROUP / N_EDU);
                     match entry {
-                        Some(entry) if a == ENTRY_BAND && k.is_multiple_of(N_EDU) => {
-                            let by_level = apportion(moved[k], &entry[c][s]);
-                            for (e, x) in by_level.into_iter().enumerate() {
+                        Some(_) if a == ENTRY_BAND && k.is_multiple_of(N_EDU) => {
+                            for (e, x) in entered[j][s].iter().enumerate() {
                                 n[cell(a + 1, s, e)] += x;
                             }
                         }
@@ -479,6 +517,45 @@ impl Cohorts {
     pub fn age(&mut self, ageing: &Ageing) {
         let country = vec![0; self.n_provinces()];
         self.die_and_age(None, Some(ageing), None, &country, None);
+    }
+}
+
+/// Splits a country's exits of group 10-14 at education 0, `moved` over its `provinces`, over the
+/// levels they enter 15-19 at by its shares `entry`, into `entered` by province, sex and level
+/// (ADR 0731). Per sex, those reaching level 1 or above are a carried total over the provinces,
+/// each expecting its movers times the share of the levels from 1 and giving at most its movers;
+/// of those, the ones reaching 2 or above, then 3, likewise, each giving at most the province's
+/// that reached the level before (RFC 0569). At a level of share zero everyone goes on, so nobody
+/// stays there.
+fn enter(
+    entry: &[[f64; N_EDU]; N_SEX],
+    provinces: &[usize],
+    moved: &[u64],
+    carry: &mut [f64],
+    group: &mut Group,
+    entered: &mut Vec<[[u64; N_EDU]; N_SEX]>,
+) {
+    let movers = |j: usize, s: usize| moved[j * CELLS + cell(ENTRY_BAND, s, 0)];
+    entered.clear();
+    entered.extend((0..provinces.len()).map(|j| core::array::from_fn(|s| [movers(j, s), 0, 0, 0])));
+    for (s, share) in entry.iter().enumerate() {
+        for k in 1..N_EDU {
+            let reach: f64 = share[k..].iter().sum();
+            group.clear();
+            for (j, &p) in provinces.iter().enumerate() {
+                let at = (p * N_SEX + s) * (N_EDU - 1) + k - 1;
+                group.push(at, movers(j, s) as f64 * reach, entered[j][s][k - 1]);
+            }
+            if share[k - 1] == 0.0 {
+                group.out.clone_from(&group.cap);
+            } else {
+                group.take(carry, None);
+            }
+            for (by_sex, &on) in entered.iter_mut().zip(&group.out) {
+                by_sex[s][k - 1] -= on;
+                by_sex[s][k] = on;
+            }
+        }
     }
 }
 
@@ -1368,8 +1445,8 @@ impl Demography {
     }
 }
 
-/// Snapshot encoding of the demography state: cohorts (counts, then the age, death and birth
-/// carries, ADR 0938), then the mechanisms in field order, each behind a presence byte;
+/// Snapshot encoding of the demography state: cohorts (counts, then the age, death, birth and
+/// entry carries, ADR 0938, RFC 0569), then the mechanisms in field order, each behind a presence byte;
 /// ageing's, mortality's and progression's rows are one per country, in country order. Absent
 /// entirely when population is off.
 impl Demography {
@@ -1384,6 +1461,7 @@ impl Demography {
         e.f64s(&cohorts.age_carry);
         e.f64s(&cohorts.death_carry);
         e.f64s(&cohorts.birth_carry);
+        e.f64s(&cohorts.entry_carry);
         e.u8(u8::from(self.ageing.is_some()));
         if let Some(g) = &self.ageing {
             e.f64s(&g.exit.iter().flat_map(|t| t.concat()).collect::<Vec<_>>());
@@ -1436,11 +1514,13 @@ impl Demography {
                 "birth carries sum to {size:e} in absolute value, beyond 2^53 persons"
             )));
         }
+        let entry_carry = carries(d, "entry", n.len() / CELLS * ENTRY, None)?;
         let cohorts = Cohorts {
             n,
             age_carry,
             death_carry,
             birth_carry,
+            entry_carry,
             scratch: Scratch::default(),
         };
         let np = cohorts.n_provinces();
@@ -2811,6 +2891,89 @@ mod tests {
         println!("largest gap of an age group and sex {largest:.3}");
     }
 
+    /// RFC 0569: the entry carries start as the midpoints over the provinces with anyone below 15.
+    #[test]
+    fn a_run_starts_its_entry_carries_spread_with_a_zero_sum() {
+        const P: usize = 6;
+        let mut c = Cohorts::new(P);
+        for p in 0..P - 1 {
+            c.set(p, p % 4, 0, 0, 10);
+        }
+        c.set(P - 1, ENTRY_BAND + 1, 0, 0, 10);
+        c.spread_carries(&[0; P]);
+        for k in 0..ENTRY {
+            let mut start: Vec<f64> = (0..P).map(|p| c.entry_carry[p * ENTRY + k]).collect();
+            assert_eq!(start.pop(), Some(0.0), "nobody there to enter");
+            start.sort_by(f64::total_cmp);
+            assert_eq!(
+                start,
+                [-0.4, -0.2, 0.0, 0.2, 0.4].map(|x: f64| (x + 0.5) - 0.5)
+            );
+        }
+    }
+
+    /// RFC 0569 (#1723): 40 provinces of 3 to 400 movers' stock, refilled every month, entering
+    /// at shares down to one in a thousand. After every month of ten years each province's
+    /// entrants at each level are within two persons of their expectation, the country's reaching
+    /// a level or above within one half, and nobody enters at a level of share zero. The largest
+    /// remainder split of each month, which carried nothing, gave the rarest level to nobody.
+    #[test]
+    fn entrants_reach_their_levels_in_small_provinces() {
+        const P: usize = 40;
+        let shares = [[0.001, 0.609, 0.35, 0.04], [0.3, 0.0, 0.7, 0.0]];
+        let stock = |p: usize| 3 + (397 * p / (P - 1)) as u64;
+        let country = [0; P];
+        let mut c = Cohorts::new(P);
+        for p in 0..P {
+            for s in 0..N_SEX {
+                c.set(p, ENTRY_BAND, s, 0, stock(p));
+            }
+        }
+        c.spread_carries(&country);
+        let mut gap = vec![0.0f64; P * GROUP];
+        let mut largest = 0.0f64;
+        for month in 0..120 {
+            c.die_and_age(
+                None,
+                Some(&Ageing::uniform()),
+                Some(&[shares]),
+                &country,
+                None,
+            );
+            for p in 0..P {
+                for (s, share) in shares.iter().enumerate() {
+                    let moved = stock(p) - c.get(p, ENTRY_BAND, s, 0);
+                    let entered: [u64; N_EDU] =
+                        core::array::from_fn(|e| c.get(p, ENTRY_BAND + 1, s, e));
+                    assert_eq!(entered.iter().sum::<u64>(), moved);
+                    for e in 0..N_EDU {
+                        if share[e] == 0.0 {
+                            assert_eq!(entered[e], 0, "month {month} province {p} level {e}");
+                        }
+                        let g = &mut gap[p * GROUP + s * N_EDU + e];
+                        *g += entered[e] as f64 - moved as f64 * share[e];
+                        largest = largest.max(g.abs());
+                        c.set(p, ENTRY_BAND + 1, s, e, 0);
+                    }
+                    c.set(p, ENTRY_BAND, s, 0, stock(p));
+                }
+            }
+            for s in 0..N_SEX {
+                for k in 1..N_EDU {
+                    let reached: f64 = (0..P)
+                        .flat_map(|p| &gap[p * GROUP + s * N_EDU + k..(p * N_SEX + s + 1) * N_EDU])
+                        .sum();
+                    assert!(
+                        reached.abs() <= 0.5 + 1e-9,
+                        "month {month} sex {s} level {k}: {reached}"
+                    );
+                }
+            }
+        }
+        println!("largest gap of a province, sex and level {largest:.3}");
+        assert!(largest <= 2.0, "{largest}");
+    }
+
     /// ADR 0956: a run's death carries are the midpoints of [-0.5, 0.5] over the cells of each
     /// (country, age group, sex) that hold someone, so they sum to zero; an empty cell's and every
     /// age and birth carry start at zero.
@@ -2995,6 +3158,7 @@ mod tests {
         c.age_carry[7] = -0.625;
         c.birth_carry[1] = 0.75;
         c.death_carry[2] = 1e300;
+        c.entry_carry[4] = -1e300;
         let encode = |c: &Cohorts| {
             let mut e = Encoder::default();
             d.encode(c, &mut e);
@@ -3006,7 +3170,8 @@ mod tests {
         assert!(dec.at_end());
         assert_eq!(back, d);
         assert_eq!(cohorts, c);
-        // the largest death carry takes everyone it can and halts nothing
+        // the largest death carry takes everyone it can and halts nothing, and neither does an
+        // entry carry of any size, held to the movers
         let before = cohorts.total();
         let flows = d.step(&mut cohorts, 5);
         assert_eq!(flows.total_deaths(), before);
@@ -3024,6 +3189,12 @@ mod tests {
         let mut long = c.clone();
         long.birth_carry.push(0.0);
         refused(long, "birth carries");
+        let mut long = c.clone();
+        long.entry_carry.push(0.0);
+        refused(long, "entry carries");
+        let mut inf = c.clone();
+        inf.entry_carry[1] = f64::INFINITY;
+        refused(inf, "entry carry inf");
         let mut nan = c.clone();
         nan.death_carry[3] = f64::NAN;
         refused(nan, "death carry NaN");
@@ -3109,6 +3280,9 @@ mod tests {
         assert_ne!(c, other);
         let mut other = c.clone();
         other.age_carry[11] = 0.125;
+        assert_ne!(c, other);
+        let mut other = c.clone();
+        other.entry_carry[7] = 0.125;
         assert_ne!(c, other);
     }
 

@@ -4348,6 +4348,7 @@ rows = "0731"
 topic = "[Band 10-14's outflow enters 15-19 split across levels by fitted conditional shares r_k, chosen so the stationary 15-19 stock under the fitted rates has the reconstruction's 2000 15-19 attainment (supersedes ADR 0726)](../rfcs/0488-education-progression-fitted-rates.md)"
 sections = "6.3"
 status = "accepted"
+status_by = "RFC 0569 D1"
 
 [[entry]]
 rows = "0732"
@@ -5618,7 +5619,7 @@ rows = "0938"
 topic = "[The death, age and departure carries per cell and the birth carries per (province, sex) are each member's exact cumulative flow less its integer cumulative flow, as ADR 0929's, not clamped; a total's carry is the sum of its members' and is not stored, within [-0.5, 0.5] while its expected flow has never exceeded its cap (always for deaths, births and departures), a member's carry bounded only while no member's cap binds; f64, zero at the start of a run, in the snapshot places and layout of ADRs 0916 and 0933; a decode refuses a carry that is not finite; an equidistributed start and a stored total carry with clamped members rejected (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
 sections = "6.2, 6.5"
 status = "accepted"
-status_by = "RFC 0566 D2"
+status_by = "RFC 0566 D2, RFC 0569 D1"
 
 [[entry]]
 rows = "0939"
@@ -5727,6 +5728,7 @@ rows = "0956"
 topic = "[The carries of deaths (per country, age group and sex) and departures (per origin province) start a run spread evenly over [-0.5, 0.5], at the midpoints (rank + 0.5) / m - 0.5 over the m members that hold someone, ranked by the phase frac((j + 1) 0.7548776662466927 + (g + 1) 0.5698402909980533), so each group's carries sum to zero, instead of at zero; exits and births, tried and no better, and destination, admission and settlement carries still start at zero; in every carried total a member expecting nothing takes nothing (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
 sections = "6.2, 6.5"
 status = "accepted"
+status_by = "RFC 0569 D2"
 
 [[entry]]
 rows = "0957"
@@ -5738,4 +5740,22 @@ status = "accepted"
 rows = "0958"
 topic = "[econ_mortality's rate_gap is the largest relative gap of the death rates the kernel dies at in 2000 (each education level's Brass hazard times the age group's m / h, averaged over the 2000 cohorts) against WPP's m by age group and sex, in place of twelve times the monthly risk, which no run has died at since RFC 0556; a log figure that no run or criterion reads (#1710)](../rfcs/0567-rate-gap-on-the-kernel-rates.md)"
 sections = "6.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0961"
+topic = "[Entrants from 10-14 into 15-19 are split over education by carried totals: per (country, sex) those reaching level k or above, k = 1, 2, 3 in turn, are a carried total over the country's provinces, each expecting its movers times the summed shares of levels k to 3 and giving at most those of its movers that reached k - 1, a level of share zero keeping nobody; one f64 carry per (province, sex, level from 1) in the snapshot; replaces the split by largest remainder without a carry (#1723)](../rfcs/0569-carried-entry-split.md)"
+sections = "6.2, 6.3"
+status = "accepted"
+
+[[entry]]
+rows = "0962"
+topic = "[The entry carries start a run spread, as ADR 0956's deaths and departures do, over a country's provinces with anyone below 15, per sex and level (#1723)](../rfcs/0569-carried-entry-split.md)"
+sections = "6.2, 6.3"
+status = "accepted"
+
+[[entry]]
+rows = "0963"
+topic = "[The code of ADRs 0961 and 0962 is held on the CI pack after 1, 2, 5 and 10 years, against the larger of the square root of the expected number and one person, to: every country's entrants at each level within it, every country's smaller half of the provinces pooled within it, one country's within three times it, the last two set after a first run missed once it per country; system 220 at most 1 ms a month slower (#1723)](../rfcs/0569-carried-entry-split.md)"
+sections = "6.2, 6.3"
 status = "accepted"
