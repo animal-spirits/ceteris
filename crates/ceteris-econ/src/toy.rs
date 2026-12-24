@@ -316,6 +316,7 @@ impl ToyWorld {
             supply_shock_sigma: None,
             currencies: None,
             monetary: None,
+            fiscal: None,
             population: None,
             fitted: false,
             market_elasticity: None,

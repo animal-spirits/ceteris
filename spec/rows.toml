@@ -5809,3 +5809,21 @@ rows = "0973"
 topic = "[A monthly transfer is paid by system 232 under GOV_TRANSFER on top of the spending shares, split by population and read by the consumption rule as income that goes on; it and the standing purchases convert when the country enters a currency union (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
 sections = "9.6"
 status = "accepted"
+
+[[entry]]
+rows = "0974"
+topic = "[A country without its own collection efficiency takes its donor's from the run: the World Bank region is econ_countries' (empty for the subset's rest of world, which looks among all countries), and GDP per person is the run's base GDP over its base population, the first in pack order on a tie (completes ADR 0884) (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0975"
+topic = "[section.fiscal reads the tick-0 bases from the first tick of a copy of the world with every rate at zero, sets the royalties, runs it again and inverts the other instruments on the second copy's bases, so each meets its 2000 revenue to the minor unit (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0976"
+topic = "[section.fiscal goes on last: a section switched on after it, which would move the bases its rates were set on, is refused with a message to put it before (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 14.2"
+status = "accepted"

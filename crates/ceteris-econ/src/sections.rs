@@ -22,6 +22,11 @@
 //! without investment demand. `section.investment_rule` switches on the 7.4 order rule over it
 //! (RFC 0477) and is refused unless `section.capital` is on.
 //!
+//! `section.fiscal` opens the government accounts from the pack's fiscal tables
+//! ([`crate::fiscal_start`]): tax rates that meet each country's 2000 revenue on the run's own
+//! first bases, its spending shares, interest rate and debt. It goes on last, since the other
+//! sections move those bases, and without the tables it is refused by name.
+//!
 //! `section.population` builds the cohorts and demography of system 220 from the pack's
 //! population tables ([`population`], ADRs 0716 to 0721); without `econ_cohorts` it is refused
 //! by name.
@@ -130,7 +135,16 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         1.0 => true,
         _ => return Err(EditError::OutOfRange(target.to_string())),
     };
+    if on && name != "fiscal" && w.scratch.fiscal.on_bases {
+        return Err(EditError::AfterFiscal(target.to_string()));
+    }
     match name {
+        "fiscal" => {
+            if on && w.fiscal.is_none() {
+                w.scratch.notes = crate::fiscal_start::open(w, target)?;
+            }
+            Ok(())
+        }
         "monetary" => {
             if on && w.monetary.is_none() {
                 w.monetary = Some(central_banks(w.inputs()).ok_or_else(|| EditError::NoTable {

@@ -439,7 +439,13 @@ impl EconWorld {
     /// reference rates of its spending (ADR 0972). Standing purchases
     /// it carries (ADR 0910), none or one per country and good, each at least 0, open the
     /// government buyers as [`EconWorld::set_final_demand`] does.
-    pub fn with_fiscal(mut self, mut government: crate::fiscal::Government) -> EconWorld {
+    pub fn with_fiscal(mut self, government: crate::fiscal::Government) -> EconWorld {
+        self.open_fiscal(government);
+        self
+    }
+
+    /// [`EconWorld::with_fiscal`] in place, for `section.fiscal`.
+    pub(crate) fn open_fiscal(&mut self, mut government: crate::fiscal::Government) {
         use crate::fiscal::{SEIGNIORAGE, TARIFFS};
         assert_eq!(government.fiscal.len(), self.inputs.n_countries());
         let cells = self.inputs.n_countries() * self.inputs.n_goods();
@@ -499,9 +505,13 @@ impl EconWorld {
         if buys {
             self.open_government_buyers();
         }
-        self
     }
 
+    /// What `section.fiscal` had to say of its start: each clamp, published rate left unused and
+    /// trade-tax gap (ADR 0884). Empty on a restored world.
+    pub fn start_notes(&self) -> &[String] {
+        &self.scratch.notes
+    }
     /// Switches the currency layer on (ADR 0228, RFC 0366): `of_country` is each country's
     /// currency index, dense from 0, shared by union members. Every rate stays 1 and nothing
     /// real changes; the currency accounts open after every existing one.

@@ -27,7 +27,7 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 | economy | 201 deliver, 202 labour, 203 produce, 204 demand, 205 source, 206 clear, 207 dispatch, 208 reprice, 209 distribute; 234 investment | always on; capital `section.capital` |
 | demography | 220 demography, 225 wage grid, 227 migration, 229 settlement | `with_population`, `with_wage_grid`, `with_migration`, `with_settlement` |
 | health | disease prevalence, stepped inside 220 | `with_disease` (needs population) |
-| finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `with_fiscal`; expected inflation always on |
+| finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `section.fiscal`; expected inflation always on |
 | energy | 233 energy policy; state energy cells inside 209 | `with_energy_policy`, `with_state_cells` (both need fiscal) |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
 

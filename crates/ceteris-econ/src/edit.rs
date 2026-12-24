@@ -66,6 +66,16 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
+    /// `section.fiscal` on tables that no tax rate can meet on the run's own bases (ADR 0884).
+    NoStart {
+        /// The edit's target.
+        target: String,
+        /// Where and why.
+        detail: String,
+    },
+    /// A section switched on after `section.fiscal`, whose tax rates are set on the bases of the
+    /// sections already on (ADR 0976).
+    AfterFiscal(String),
     /// A rate shock on a country whose bank follows another's rate, which would move nothing.
     FollowsRate(String),
     /// Two settings that cannot run together, the edit's and one already on (ADR 0911: fixed
@@ -110,6 +120,10 @@ impl fmt::Display for EditError {
             }
             Self::NeedsSection { target, needs } => {
                 write!(f, "edit: `{target}` needs `{needs}` on first")
+            }
+            Self::NoStart { target, detail } => write!(f, "edit: `{target}`: {detail}"),
+            Self::AfterFiscal(t) => {
+                write!(f, "edit: switch `{t}` on before `section.fiscal`")
             }
             Self::FollowsRate(t) => {
                 write!(f, "edit: `{t}`: that country's bank follows another's rate")

@@ -73,6 +73,9 @@ pub struct Scratch<T: Real = f64> {
     pub payments: Vec<Payments<T>>,
     /// Working space of `Ledger::post` at T2b.
     pub post: PostScratch,
+    /// What a section switched on before the first tick has to say of its start (ADR 0884), for
+    /// the run's log; not state.
+    pub notes: Vec<String>,
     /// What the fiscal system reads and leaves for the end-of-tick checks.
     pub fiscal: FiscalTick,
     /// Whether T2b journals every leg (detail) or one netted entry per buyer and network leg
@@ -134,6 +137,8 @@ pub struct FiscalTick {
     /// Per country, the energy wedges system 233 paid in and the subsidies it paid out; empty
     /// with the energy policy off.
     pub wedges: Vec<[i128; 2]>,
+    /// Whether `section.fiscal` set the rates on this world's bases (ADR 0976).
+    pub on_bases: bool,
 }
 
 impl Scratch {
@@ -168,6 +173,7 @@ impl Scratch {
             columns: vec![Columns::default(); n_traded],
             payments: vec![Payments::default(); n_traded],
             post: PostScratch::default(),
+            notes: Vec::new(),
             fiscal: FiscalTick::default(),
             detail: false,
             money_scaled: None,
@@ -234,6 +240,7 @@ impl Scratch<f64> {
             post: self.post.clone(),
             detail: self.detail,
             money_scaled: self.money_scaled,
+            notes: self.notes.clone(),
             fiscal: self.fiscal.clone(),
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
