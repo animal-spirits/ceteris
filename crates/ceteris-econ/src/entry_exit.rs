@@ -4,8 +4,8 @@
 //! sell. A cell's productivity moves with its size at an estimated scale elasticity. Off by default;
 //! `section.entry_exit` switches it on.
 //!
-//! Marked shortcuts (#535): entrants' costs are not paid in goods or labour, the interest rate does not
-//! discount an entrant's value, and an exit leaves the bank its term loan.
+//! Marked shortcuts (#535): entrants' costs are not paid in goods or labour, and the interest rate does not
+//! discount an entrant's value.
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 

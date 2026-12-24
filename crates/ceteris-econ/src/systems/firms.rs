@@ -43,7 +43,8 @@ pub fn firms(w: &mut EconWorld, tick: u32) {
 
         let account = lay.accounts.enterprise[e];
         let overdraft = -w.ledger.money(account).min(0);
-        let term = w.banks.as_ref().map_or(0, |b| b.loans[e]);
+        let lost = w.scratch.lost_loans.get(e).copied().unwrap_or(0);
+        let term = w.banks.as_ref().map_or(0, |b| b.loans[e]) + lost;
         let gone = written_off[account.0 as usize] as f64;
         let debt = gone + overdraft as f64 + term as f64;
         if debt > 0.0 {

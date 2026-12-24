@@ -40,6 +40,10 @@ pub const DEBT_ADJUSTMENT: f64 = 0.25;
 /// the median of the banking crises before 2007 (Laeven and Valencia 2010).
 pub const RESCUE_MONTHS: u32 = 12;
 
+/// P228, the part of a loan that a bank loses when the borrower fails: the mean of 10,737 defaults of large companies in
+/// almost 140 countries, 2000 to 2015 (Global Credit Data 2019).
+pub const LOSS_GIVEN_DEFAULT: f64 = 0.24;
+
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Terms {

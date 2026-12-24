@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: banks lose part of a loan when the borrower fails (RFC 0600, #535)
+
+- With `section.banks` on, a bank that writes off a failed company's overdraft also loses 24% of the company's part of the term loan, the mean loss in 10,737 defaults. Before, it lost nothing on it.
+- Off by default; no golden moves.
+
 ### Added: governments rescue banks that cannot write off their bad loans (RFC 0599, #575)
 
 - With `section.banks` and `section.fiscal` on, a bank that has kept bad loans alive for twelve months gets the capital to write them off from its government, whose debt rises by it. Before, it could do so for ever.

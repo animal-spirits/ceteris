@@ -120,6 +120,8 @@ pub struct Scratch<T: Real = f64> {
     /// Per country, this tick's multipliers of A and of L0 from the initial drift
     /// (`systems::drift`, ADR 0103), set at E0; 1 until then.
     pub drift: Vec<[f64; 2]>,
+    /// Per enterprise: what its country's banks lost on its term loan this tick, minor units (RFC 0600); empty with banks off.
+    pub lost_loans: Vec<i64>,
     /// Per enterprise, this tick's capital factor on A (`Capital::factor`, set at E0); empty
     /// with capital off.
     pub cap: Vec<f64>,
@@ -194,6 +196,7 @@ impl Scratch {
             short: vec![0; n_ent],
             notional: vec![0.0; n_ent],
             drift: vec![[1.0; 2]; nc],
+            lost_loans: Vec::new(),
             cap: Vec::new(),
         }
     }
@@ -259,6 +262,7 @@ impl Scratch<f64> {
             short: self.short.clone(),
             notional: c(&self.notional),
             drift: self.drift.clone(),
+            lost_loans: self.lost_loans.clone(),
             cap: self.cap.clone(),
         }
     }
