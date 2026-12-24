@@ -31,6 +31,10 @@
 //! population tables ([`population`], ADRs 0716 to 0721); without `econ_cohorts` it is refused
 //! by name.
 //!
+//! `section.skills` and `section.sector_switching` split the labour market of E1 by skill and by
+//! sector ([`crate::segments`], RFC 0584), the first from the pack's skill
+//! tables, without which it is refused by name.
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
@@ -258,6 +262,17 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "settlement" => {
             if on && w.settlement.is_none() {
                 crate::settlement_start::open(w, target)?;
+            }
+            Ok(())
+        }
+        "skills" | "sector_switching" => {
+            let (skills, sectors) = (name == "skills", name == "sector_switching");
+            let done = w
+                .segments
+                .as_ref()
+                .is_some_and(|s| if skills { s.by_skill() } else { s.by_sector() });
+            if on && !done {
+                crate::segments::open(w, target, skills, sectors)?;
             }
             Ok(())
         }

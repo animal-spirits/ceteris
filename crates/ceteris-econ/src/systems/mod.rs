@@ -125,7 +125,7 @@ pub fn schedule() -> Schedule<EconWorld> {
             ageing(w)
         }),
         def(220, "demography", |w, _| demography(w)),
-        def(225, "wage_grid", |w, _| wage_grid(w)),
+        def(225, "sectors", |w, _| sector_switching(w)),
         def(227, "migration", |w, ctx| {
             migration(w, ctx.tick, |o| {
                 ctx.stream(crate::migration::KIND, EntityId(o as u32))

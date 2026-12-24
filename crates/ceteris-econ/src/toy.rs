@@ -318,6 +318,7 @@ impl ToyWorld {
             monetary: None,
             fiscal: None,
             energy: None,
+            skills: None,
             migrants: None,
             settlement: None,
             population: None,

@@ -270,6 +270,13 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
                         other: "econ.fixed_prices".into(),
                     });
                 }
+                let sectors = w.segments.as_ref().is_some_and(|s| s.by_sector());
+                if p.frictionless && sectors {
+                    return Err(EditError::Excludes {
+                        target: e.target.clone(),
+                        other: "section.sector_switching".into(),
+                    });
+                }
                 w.try_set_params(p).map_err(|error| EditError::Limits {
                     target: e.target.clone(),
                     error,

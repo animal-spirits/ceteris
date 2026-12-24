@@ -105,7 +105,7 @@ impl EconWorld {
             pop: None,
             migration: None,
             settlement: None,
-            wage_grid: None,
+            segments: None,
             monetary: None,
             fiscal: None,
             energy: None,
@@ -240,11 +240,23 @@ impl EconWorld {
         self
     }
 
-    /// Switches the wage grid (system 225) on; it needs no other section.
-    pub fn with_wage_grid(mut self, grid: WageGrid) -> EconWorld {
-        assert_eq!(grid.n_provinces(), self.inputs.n_provinces());
-        self.wage_grid = Some(grid);
-        self
+    /// The pay of enterprise `e` at the current wages.
+    pub fn wage_bill(&self, e: usize) -> f64 {
+        let wage = self.wage[self.inputs.enterprises.province[e] as usize];
+        match &self.segments {
+            None => wage * self.employment[e],
+            Some(s) => (0..s.n_skills())
+                .map(|k| s.pay(&self.inputs, e, k, wage))
+                .sum(),
+        }
+    }
+
+    /// Labour supply of province `i` in the units of `employment`.
+    pub fn labour_supply(&self, i: usize) -> f64 {
+        match &self.segments {
+            None => self.people.supply[i],
+            Some(s) => s.labour_supply(i),
+        }
     }
 
     /// Switches monetary policy (system 230) on, one bank per country.
@@ -319,7 +331,7 @@ impl EconWorld {
         }
         for e in 0..inp.n_enterprises() {
             let i = inp.enterprises.province[e] as usize;
-            money[inp.country_of(i)] += self.wage[i] * self.employment[e];
+            money[inp.country_of(i)] += self.wage_bill(e);
         }
         let surplus = |e: usize| (1.0 - inp.ent_s_l(e)) * inp.enterprises.va0[e];
         let mut pool = vec![0.0; nc];
@@ -1340,7 +1352,7 @@ impl EconWorld<f64> {
             ("demography", self.pop.is_some()),
             ("migration", self.migration.is_some()),
             ("settlement", self.settlement.is_some()),
-            ("wage grid", self.wage_grid.is_some()),
+            ("labour segments", self.segments.is_some()),
             ("monetary policy", self.monetary.is_some()),
             ("fiscal policy", self.fiscal.is_some()),
             ("energy policy", self.energy.is_some()),
@@ -1398,7 +1410,7 @@ impl EconWorld<f64> {
             pop: None,
             migration: None,
             settlement: None,
-            wage_grid: None,
+            segments: None,
             monetary: None,
             fiscal: None,
             energy: None,

@@ -41,17 +41,15 @@ mod redenominate;
 pub mod regime_hazard;
 pub mod rounding;
 pub mod sections;
-pub mod sectors;
+pub mod segments;
 pub mod settlement;
 pub mod settlement_start;
 pub mod sfc;
-pub mod skills;
 pub mod state_cells;
 pub mod structural;
 pub mod synthetic;
 pub mod systems;
 pub mod toy;
-pub mod wagegrid;
 pub mod wealth;
 pub mod world;
 

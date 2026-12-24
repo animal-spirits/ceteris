@@ -68,7 +68,8 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
    stock inputs.
 2. `labour` (202): labour targets from the current own price, last tick's input prices and the
    wage, capped by the inputs on hand; the wage rule on expected inflation and excess demand
-   against the natural rate; employment moves toward its target.
+   against the natural rate; employment moves toward its target. With skill or sector segments on,
+   each has its own wage.
 3. `produce` (203): Leontief output from employment, traded input stocks and the same-tick chain
    of local goods; output goes to the market as supply; wages are paid to the province's pops.
 4. `demand` (204): pops form household demand (PIGL preferences) and enterprises order
@@ -87,7 +88,8 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
 10. `ageing` (223): in month 0 of each year (ticks 0, 12, 24 ...), education progression and
     then ageing on the cohort cells, 10-14 entering 15-19 spread over education levels.
 11. `demography` (220): mortality, fertility and the disease step on the cohort cells.
-12. `wage_grid` (225): province wages split over sectors and skills, and sector switching.
+12. `sectors` (225): workers move between the sectors of their province on expected wages, with
+    sector switching on.
 13. `migration` (227): internal migration and capped international admissions.
 14. `settlement` (229): settlement-class counts follow the cohort totals per province.
 15. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
@@ -169,7 +171,7 @@ Each submodel's equations, parameters (spec 17 IDs), invariants and tests are in
 | Ledger, schedule, determinism, snapshots | all | `specs/core/SPEC.md` |
 | Labour, production, demand, distribution | `labour`, `produce`, `demand`, `distribute` | `specs/econ/SPEC.md` |
 | Sourcing, clearing, dispatch, transit, prices | `deliver`, `source`, `clear`, `dispatch`, `reprice` | `specs/trade/SPEC.md` |
-| Population, wage grid, migration, settlement | `demography`, `wage_grid`, `migration`, `settlement` | `specs/pop/SPEC.md` |
+| Population, labour segments, migration, settlement | `demography`, `labour`, `sectors`, `migration`, `settlement` | `specs/pop/SPEC.md` |
 | Monetary policy, exchange rates, fiscal policy, energy policy, capital | `monetary`, `fx`, `fiscal`, `energy_policy`, `investment` | `specs/money/SPEC.md` |
 | Provinces and transport network | (pack) | `specs/geo/SPEC.md` |
 

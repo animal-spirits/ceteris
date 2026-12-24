@@ -929,66 +929,6 @@ fn restore_rejects_a_settlement_that_does_not_fit_the_world() {
     assert!(err.to_string().contains("settlement countries"), "{err}");
 }
 
-fn wage_grid_sim(enabled: bool) -> Sim<EconWorld> {
-    use crate::skills::SkillCes;
-    let w = world();
-    let (np, ns) = (w.inputs().n_provinces(), w.inputs().n_goods());
-    let low = (0..np * ns).map(|i| 4000 + 100 * (i % 7) as u64).collect();
-    let high = (0..np * ns).map(|i| 1000 + 300 * (i % 5) as u64).collect();
-    let mut g = crate::wagegrid::WageGrid::new(SkillCes::new(1.6, 0.4), ns, low, high);
-    g.enabled = enabled;
-    g.skills.enabled = true;
-    g.switching.iter_mut().for_each(|k| {
-        k.enabled = true;
-        k.m = 0.1;
-        k.omega = 0.5;
-    });
-    Sim::new(
-        w.with_wage_grid(g),
-        crate::systems::schedule(),
-        crate::systems::SEED,
-    )
-}
-
-/// With the wage grid off (`None`) the run is the status quo; on, it leaves the labour market
-/// as it was, gives each (province, sector, skill) its own wage, moves workers between
-/// sectors, and the section survives a snapshot.
-#[test]
-fn wage_grid_off_equals_status_quo_and_on_has_per_cell_wages() {
-    let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
-    let mut none = wage_grid_sim(true);
-    none.world_mut().wage_grid = None;
-    off.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-    none.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-    assert_eq!(off.state_hash(), none.state_hash());
-
-    let mut on = wage_grid_sim(true);
-    let before = on.world().wage_grid.clone().unwrap();
-    on.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-    let w = on.world();
-    assert_eq!(w.wage, off.world().wage);
-    assert_eq!(w.employment, off.world().employment);
-    let g = w.wage_grid.as_ref().unwrap();
-    let ns = g.n_sectors();
-    for p in 0..g.n_provinces() {
-        for s in 0..ns {
-            let (wl, wh) = (g.wage[(p * ns + s) * 2], g.wage[(p * ns + s) * 2 + 1]);
-            assert!(wh > wl);
-        }
-        for k in 0..2 {
-            let now: u64 = g.switching[k].workers[p * ns..(p + 1) * ns].iter().sum();
-            let was: u64 = before.switching[k].workers[p * ns..(p + 1) * ns]
-                .iter()
-                .sum();
-            assert_eq!(now, was);
-        }
-    }
-    assert_ne!(g.switching[0].workers, before.switching[0].workers);
-    let (bytes, back) = round_trip(w);
-    assert_eq!(canonical(12, &back), bytes);
-    assert_eq!(back.wage_grid.as_ref(), Some(g));
-}
-
 fn monetary_sim() -> Sim<EconWorld> {
     use crate::monetary::{Policy, Rule};
     let w = world();
@@ -2602,7 +2542,7 @@ fn union_entry_snapshot_replays() {
 /// off the numeraire and the host the next.
 fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
     use crate::energy_policy::{EnergyPolicy, EnergyWedges};
-    let inputs = Arc::new(crate::fixture::invest_world());
+    let inputs = Arc::new(crate::fixture::with_skills(crate::fixture::invest_world()));
     let nc = inputs.n_countries();
     let of_country = if shared {
         assert_eq!(nc, 4);
@@ -2630,15 +2570,10 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
                     nc
                 ],
             });
-    let (np, ns) = (w.inputs().n_provinces(), w.inputs().n_goods());
-    let low = (0..np * ns).map(|i| 4000 + 100 * (i % 7) as u64).collect();
-    let high = (0..np * ns).map(|i| 1000 + 300 * (i % 5) as u64).collect();
-    let mut grid =
-        crate::wagegrid::WageGrid::new(crate::skills::SkillCes::new(1.6, 0.4), ns, low, high);
-    grid.enabled = true;
-    grid.skills.enabled = true;
-    let mut w = w.with_wage_grid(grid);
+    let mut w = w;
     for s in [
+        "section.skills",
+        "section.sector_switching",
         "section.consumption",
         "section.capital",
         "section.investment_rule",
@@ -2724,14 +2659,6 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
                     assert_eq!(a.price[cell], b.price[cell] * s);
                 }
                 assert_eq!(after.wage[i], before.wage[i] * s);
-                let (ga, gb) = (
-                    &after.wage_grid.as_ref().unwrap().wage,
-                    &before.wage_grid.as_ref().unwrap().wage,
-                );
-                let per = ga.len() / inp.n_provinces();
-                for j in i * per..(i + 1) * per {
-                    assert_eq!(ga[j], gb[j] * s);
-                }
             }
             let (ca, cb) = (
                 after.consumption.as_ref().unwrap(),
@@ -2967,17 +2894,6 @@ fn redenomination_is_neutral_across_an_entry() {
                 w.wage.iter().enumerate().map(|(i, &v)| v * at(i)).collect(),
             ),
             (
-                "wage_grid",
-                w.wage_grid.as_ref().map_or_else(Vec::new, |g| {
-                    let per = g.wage.len() / inp.n_provinces();
-                    g.wage
-                        .iter()
-                        .enumerate()
-                        .map(|(j, &v)| v * at(j / per))
-                        .collect()
-                }),
-            ),
-            (
                 "sales",
                 w.sales
                     .iter()
@@ -3166,14 +3082,6 @@ fn monetary_off_adds_nothing_to_the_snapshot() {
 }
 
 #[test]
-fn wage_grid_off_adds_nothing_to_the_snapshot() {
-    let a = canonical(12, &world());
-    let mut w = world();
-    w.wage_grid = None;
-    assert_eq!(canonical(12, &w), a);
-}
-
-#[test]
 fn migration_off_leaves_the_population_run_unchanged() {
     let mut on = migration_sim(u64::MAX);
     on.world_mut().migration = None;
@@ -3216,7 +3124,7 @@ fn switched_on_modules_replay_from_a_snapshot_at_any_thread_count() {
         ("disease", disease_sim(0.002).world().clone()),
         ("migration", migration_sim(50).world().clone()),
         ("settlement", settlement_sim().world().clone()),
-        ("wage grid", wage_grid_sim(true).world().clone()),
+        ("segments", rfc0584::world_with(true, true)),
         ("hazards", hazard_sim(1.0).world().clone()),
         ("fiscal", monetary.clone().with_fiscal(government(nc))),
         ("hlw", hlw_world(monetary.clone())),
@@ -4311,3 +4219,4 @@ mod rfc0553;
 mod rfc0575;
 mod rfc0576;
 mod rfc0577;
+mod rfc0584;

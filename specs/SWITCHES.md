@@ -25,9 +25,9 @@ PR until its row is ruled. The other columns are the review:
 
 Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 10
 against the cap of three at 2026-12-21 (ADR 0783; population wired by #729) and 6 since the switches of fiscal (#1651),
-migration (#730), settlement (#732) and energy policy (#629): the sections whose tests in
-`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (disease, wage grid, state
-cells; #731, #733, #629) and the parked
+migration (#730), settlement (#732) and energy policy (#629), and 5 since the labour segments (#733): the sections whose tests in
+`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (disease, state
+cells; #731, #629) and the parked
 kernels (entry and exit #535, structural change #536, route choice #235). A section gets its row
 here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
@@ -56,7 +56,9 @@ switches (#1095).
 | `section.monetary` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0176, 0417 and 0418 | dated | #947 | P5a 2026-12-22 | One bank per country from the pack; the HLW update stays off (#1314) |
 | `section.population` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0716 to 0721 and 1004 to 1006 | dated | #1708 | P4 2026-12-19 | Cohorts, mortality, fertility and education progression from the pack, each province at its country's rows (#729, #1653); labour force, demand per person and transfers follow the cohorts (RFC 0583); the default waits on the life-table kernel |
 | `section.re_storage` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0541 and 0542 | dated | #1138 | P9 2026-12-30 | The run surface of `trade.re_storage`: refused unless the calibration was solved under it (RFC 0419) |
+| `section.sector_switching` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0519, 0520, 0523, 0524, 1009 and 1010 | dated | #1785 | P4 2026-12-19 | Workers belong to a sector and move between those of their province on expected wages; needs no table; excludes `frictionless` |
 | `section.settlement` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0701 to 0704 and 0994 to 0998 | dated | #949 | P4 2026-12-19 | Rural, town and city persons from the pack's `econ_settlement`, which the next pack build adds; needs `section.migration`; no system reads the classes yet (#732) |
+| `section.skills` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0519 to 0522, 1007 and 1008 | dated | #1785 | P4 2026-12-19 | Tertiary workers and the rest at wages of their own, from `econ_skill_premium` and `econ_sector_skill`, which a later pack build adds |
 | `trade.anchor` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0338, 0343 and 0571 | dated | #561 | P5a 2026-12-22 | The E1 rule and the E3 package, `run --price-anchor e1` or `e3` |
 | `trade.re_storage` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0111, 0541 and 0542 | dated | #1138 | P9 2026-12-30 | Set from a calibration solved under `calibrate.storage` `Re`; the report-only pack-ci re-storage job runs it |
 | `trade.rho` | `crates/ceteris-trade/src/params.rs` | `[1.0; N_CLASSES]` | ADRs 0590, 0638 and 0639 | dated | #1295 | P5b 2026-12-23 | S12; off is rho = 1 for every class; the default needs ADR 0590's test and the nesting of ADR 0668 |

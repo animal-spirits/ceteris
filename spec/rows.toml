@@ -6007,3 +6007,27 @@ rows = "1006"
 topic = "[Potential output is value added at the natural-rate employment of the month's labour supply: L0 moves with the province's labour supply over the pack's (amends ADR 0686) (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
 sections = "9.2, 9.3"
 status = "accepted"
+
+[[entry]]
+rows = "1007"
+topic = "[Skill groups enter each enterprise's labour in the share form of the CES: its tertiary pay share is its sector's from the pack, the odds of a province's enterprises moved by one factor so both groups' supplies clear at the natural rate and the country's premium, with its wage bill and labour of 2000 unchanged (amends ADRs 0519 and 0521) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "6.3, 7.2"
+status = "accepted"
+
+[[entry]]
+rows = "1008"
+topic = "[`econ_sector_skill` holds the tertiary share of labour pay in 2000 by country and good, from the Socio-Economic Accounts of the WIOD 2013 release; a country outside them takes its income group's mean by good, a marked shortcut (amends ADR 0522) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1009"
+topic = "[Each sector's pull on a province's workers of a skill is set so that the shares of 2000 stay put at the wages of 2000; shares are fractions of the skill's labour supply, and the expected wage is the log of the sector's over the province's (amends ADRs 0523 and 0524) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2"
+status = "accepted"
+
+[[entry]]
+rows = "1010"
+topic = "[Frictionless settings clear a wage for each skill, and exclude `section.sector_switching`: clearing wages on workers who change sector slowly cycle without end (amends ADR 0519) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2, 14.2"
+status = "accepted"

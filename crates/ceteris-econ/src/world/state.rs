@@ -15,7 +15,7 @@ fn monetary_next(d: &Decoder) -> bool {
 
 /// Whether one of the tagged sections that close the snapshot comes next.
 fn tagged_next(d: &Decoder) -> bool {
-    wage_grid_next(d)
+    segments_next(d)
         || monetary_next(d)
         || fiscal_next(d)
         || energy_next(d)
@@ -52,8 +52,8 @@ fn capital_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::investment::SNAPSHOT_TAG as usize)
 }
 
-fn wage_grid_next(d: &Decoder) -> bool {
-    d.peek_count() == Ok(crate::wagegrid::SNAPSHOT_TAG as usize)
+fn segments_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::segments::SNAPSHOT_TAG as usize)
 }
 
 impl State for EconWorld {
@@ -135,7 +135,7 @@ impl State for EconWorld {
             if let Some(x) = l.iter().find(|x| !(x.is_finite() && **x >= 0.0)) {
                 return fail("labour", format!("province {i}: enterprise employment {x}"));
             }
-            let (total, supply) = (fixed_sum(l), self.people.supply[i]);
+            let (total, supply) = (fixed_sum(l), self.labour_supply(i));
             if total > supply * (1.0 + LABOUR_TOLERANCE) {
                 return fail(
                     "labour",
@@ -454,8 +454,8 @@ impl State for EconWorld {
         } else {
             None
         };
-        let wage_grid = if wage_grid_next(d) {
-            Some(WageGrid::decode(d)?)
+        let segments = if segments_next(d) {
+            Some(Segments::decode(d, &self.inputs)?)
         } else {
             None
         };
@@ -676,7 +676,7 @@ impl State for EconWorld {
             people,
             migration,
             settlement,
-            wage_grid,
+            segments,
             monetary,
             fiscal,
             energy,

@@ -1,4 +1,4 @@
-//! Population systems: ageing, demography, migration, the wage grid and settlement.
+//! Population systems: ageing, demography, migration, moves between sectors and settlement.
 
 use super::*;
 
@@ -156,15 +156,15 @@ pub fn migration(w: &mut EconWorld, tick: u32, draws: impl Fn(usize) -> Stream +
     w.pop_drift = w.pop_drift.or(moved);
 }
 
-/// System 225 (`specs/pop/SPEC.md`, P4 C1 and C2): monthly split of the province wages over
-/// sectors and skills and sector switching on them. A no-op when the wage grid is off.
-pub fn wage_grid(w: &mut EconWorld) {
-    // under fixed prices every wage-grid wage keeps its value (ADR 0911)
+/// System 225 (`specs/pop/SPEC.md`, P4 C2): a month of moves between the sectors of each province
+/// on expected wages. A no-op without sector segments.
+pub fn sector_switching(w: &mut EconWorld) {
+    // under fixed prices no wage moves, so nobody does (ADR 0911)
     if w.params.fixed_prices {
         return;
     }
-    if let Some(g) = &mut w.wage_grid {
-        g.step(&w.wage);
+    if let Some(s) = &mut w.segments {
+        s.switch();
     }
 }
 
