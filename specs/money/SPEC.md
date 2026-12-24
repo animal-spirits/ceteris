@@ -206,17 +206,16 @@ inert wide account opened in every world after the government accounts and read 
 non-fuel excises from pops by spending, corporate tax from the pool at E4; with fiscal on, E4 moves
 the rebate account's TARIFF and EXPORT_TAX receipts to the government account under TAX before the rebate pays
 out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
-`tau x sales` of each ISIC section B enterprise at E4 before its payout, under TAX; state-enterprise
-profits only by the state cells' DIVIDEND; seigniorage zero, a nonzero rate refused by
-`with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance less the tick's
-tallied fiscal postings; the spending share reads the revenue of E4 and 232 (ADR 0871). No ceiling
+`tau x sales` of each enterprise of an extractive good (one that holds a division of ISIC section B, goods 1 and 2 of the ten; ADR 0970) at E4 before its payout, under TAX; state-enterprise
+profits only by the state cells' DIVIDEND; seigniorage zero, and a rate on it or on the trade
+taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871). No ceiling
 on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
 times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
 reported per state.
 
 **Fiscal start (ADRs 0883 to 0891).** `section.fiscal` reads the three tables below and the run's
 tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
-pool for corporate tax, section B sales for royalties), with `R* = revenue x GDP / 12` per tick and
+pool for corporate tax, sales of the extractive goods for royalties), with `R* = revenue x GDP / 12` per tick and
 compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
 `kappa = R* / (tau (1 - informality) B)`, the VAT's on its rated part, `kappa = (R* - U*) / (t
 (1 - informality) B)` at the statutory rate `t` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -

@@ -439,6 +439,7 @@ impl EconWorld {
     /// it carries (ADR 0910), none or one per country and good, each at least 0, open the
     /// government buyers as [`EconWorld::set_final_demand`] does.
     pub fn with_fiscal(mut self, government: crate::fiscal::Government) -> EconWorld {
+        use crate::fiscal::{SEIGNIORAGE, TARIFFS};
         assert_eq!(government.fiscal.len(), self.inputs.n_countries());
         let cells = self.inputs.n_countries() * self.inputs.n_goods();
         let purchases = &government.final_demand;
@@ -460,7 +461,31 @@ impl EconWorld {
                     "fiscal rate, informality or capacity outside [0, 1]"
                 );
             }
+            // ADR 0870: the run measures trade taxes, and the central bank has no income yet
+            for i in [TARIFFS, SEIGNIORAGE] {
+                assert_eq!(
+                    f.instruments[i].rate, 0.0,
+                    "fiscal instrument {i} has no rate"
+                );
+            }
         }
+        assert!(
+            government.spending_share.len() == government.fiscal.len()
+                && government.interest_rate.len() == government.fiscal.len(),
+            "one set of spending shares and one interest rate per country"
+        );
+        assert!(
+            government.interest_rate.iter().all(|r| r.is_finite()),
+            "fiscal interest rate is not finite"
+        );
+        assert!(
+            government.extractive.is_sorted_by(|a, b| a < b)
+                && government
+                    .extractive
+                    .last()
+                    .is_none_or(|&g| g < self.inputs.n_goods()),
+            "extractive goods out of order or range"
+        );
         let buys = government.buys();
         self.fiscal = Some(government);
         if buys {

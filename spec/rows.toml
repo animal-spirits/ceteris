@@ -5785,3 +5785,9 @@ rows = "0969"
 topic = "[Before the origin the neutral-rate filter reads output on the bank's own trend, g0/6 below January 2000 in 1999Q4 and g0/4 less in each quarter before, at a zero gap, as ADR 0882 does for prices; at the base it read a slump of g0/6 and lowered r* by 0.05 to 0.2 pp for years (amends ADR 0882) (#1314)](../rfcs/0573-hlw-output-before-origin.md)"
 sections = "9.3"
 status = "accepted"
+
+[[entry]]
+rows = "0970"
+topic = "[Royalties are paid on the sales of every good that holds a division of ISIC section B, goods 1 (crude, gas and refined fuels) and 2 (coal and other mining) of the ten, listed in the fiscal state; the rate matches each country's 2000 revenue on that base (#1657)](../rfcs/0574-royalty-goods.md)"
+sections = "9.6"
+status = "accepted"

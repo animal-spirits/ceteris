@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed: each tax is paid by its own payer, and the budget is checked against the ledger (RFCs 0542, 0545 and 0574, #1657)
+
+- With the fiscal system on: tariff and export-tax receipts go to the government instead of the rebate, excises come from pops by spending, and royalties from the producers of extractive goods on their sales (`Government::extractive`, ADR 0970). Seigniorage is zero and a rate on it is refused. These four were a head tax on a supplied base.
+- Interest is charged on the debt at the start of the tick (ADR 0871). Spending shares and the interest rate are per country, and spending has eight categories (ADRs 0887 to 0889).
+- The end of every tick checks each government's taxes, transfers and interest on the ledger against its budget, and its balance against the tick's postings (ADR 0873). Test: `government_budget_equals_its_ledger_postings_every_tick`.
+- No golden moves: the fiscal system is off by default. Snapshots with it on take a new tag. The debt holders' account (ADRs 0869 and 0874) is not in this change, since it moves every golden.
+
 ### Added: HLW's quarterly model for the annual neutral-rate update (RFCs 0543, 0544 and 0573, #1314)
 
 - `hlw.rs` runs Holston, Laubach and Williams' (2023) quarterly stage-3 filter, each country's bank from its own `Estimate` (parameters, trend growth, start covariance). `monetary::Quarters` builds the quarters from the bank's monthly output, price level and rate; the update runs a year's four quarters each January, and a broken peg restarts after the year's own quarters.
