@@ -41,6 +41,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
     let one_off = pay_one_offs(w);
     w.refresh_price_index();
+    w.scratch.gov_spend = government_purchases(w);
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let n_pops = inp.n_pops();
@@ -156,7 +157,8 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 };
             }
         });
-    // local goods: demand at the province market, in pop then enterprise order
+    // local goods: demand at the province market, in pop then enterprise order, then the
+    // government's purchase in units at the posted price (ADR 0910)
     w.markets.demand.copy_from_slice(&sc.drawn);
     for i in 0..inp.n_provinces() {
         for g in nt..ng {
@@ -167,6 +169,78 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             for e in lay.enterprises(i) {
                 w.markets.demand[cell] += sc.ent_order[e * ng + g];
             }
+            if let Some(&v) = sc.gov_spend.get(cell) {
+                w.markets.demand[cell] += government_units(v, w.markets.price[cell]);
+            }
         }
     }
+}
+
+/// The units of a local good a government purchase of value `v` buys at the posted price `p`
+/// (ADR 0910): none where the price is not finite and positive.
+pub(super) fn government_units<T: Real>(v: T, p: T) -> T {
+    if v.value() > 0.0 && p.value() > 0.0 && p.is_finite() {
+        v / p
+    } else {
+        T::cst(0.0)
+    }
+}
+
+/// Splits a standing purchase of `total` minor units, at least 0, over a country's provinces
+/// in proportion to their `population` (RFC 0553 D3): the largest remainder of
+/// [`ceteris_core::apportion::largest_remainder`], ties to the first province, so the parts
+/// add up to `total`. Without a positive population the last province takes it all, as
+/// [`split`] gives it.
+pub(super) fn province_split(
+    total: i64,
+    population: impl ExactSizeIterator<Item = f64>,
+    out: &mut Vec<i64>,
+) {
+    let total = u64::try_from(total).expect("a standing purchase is at least 0");
+    let mut weights: Vec<f64> = population.collect();
+    let sum: f64 = weights.iter().sum();
+    if sum.is_nan() || sum <= 0.0 {
+        weights.fill(0.0);
+        if let Some(last) = weights.last_mut() {
+            *last = 1.0;
+        }
+    }
+    let mut parts = vec![0u64; weights.len()];
+    if !parts.is_empty() {
+        ceteris_core::apportion::largest_remainder(total, &weights, &mut parts);
+    }
+    out.clear();
+    out.extend(
+        parts
+            .into_iter()
+            .map(|p| i64::try_from(p).expect("a part within its total")),
+    );
+}
+
+/// This tick's government purchases (ADR 0910), [`crate::world::Scratch::gov_spend`]: each
+/// country's standing amount of each good split over its provinces by population (largest
+/// remainder, parts adding up to the amount, as ONE_OFF), in value; empty while none stands.
+fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
+    let Some(g) = w.fiscal.as_ref().filter(|g| g.buys()) else {
+        return Vec::new();
+    };
+    let inp = &*w.inputs;
+    let (ng, np) = (inp.n_goods(), inp.n_provinces());
+    let mut out = vec![T::cst(0.0); np * ng];
+    let mut parts = Vec::new();
+    for c in 0..inp.n_countries() {
+        let provinces: Vec<usize> = (0..np).filter(|&i| inp.country_of(i) == c).collect();
+        for good in 0..ng {
+            let total = g.final_demand[c * ng + good];
+            if total == 0 {
+                continue;
+            }
+            let population = provinces.iter().map(|&i| inp.provinces.population[i]);
+            province_split(total, population, &mut parts);
+            for (&i, &part) in provinces.iter().zip(&parts) {
+                out[i * ng + good] = T::cst(to_numeraire(part));
+            }
+        }
+    }
+    out
 }

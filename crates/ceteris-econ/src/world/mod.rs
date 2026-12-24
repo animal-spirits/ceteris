@@ -117,6 +117,17 @@ pub const RESERVES: Flow = Flow(15);
 /// A one-off transfer from a government account to its pops, paid by the `one_off.<country>`
 /// edit (RFC 0481); expected income leaves it out (ADR 0711).
 pub const ONE_OFF: Flow = Flow(16);
+/// An export tax from an exporter's gateway to its country's rebate account, or a subsidy the
+/// other way, the `export_tax.<exporter>.<importer>.<group>` edit (ADR 0908): taxes on
+/// international trade with TARIFF (GFSM 1152).
+pub const EXPORT_TAX: Flow = Flow(17);
+/// The god-mode scale of a currency's money stock, `money_scale.<country>` (ADR 0909): the
+/// currency's mint pays each balance's change, an other change in the sector matrices with no
+/// row of the transactions-flow matrix.
+pub const MONEY_SCALE: Flow = Flow(18);
+/// A government purchase of a good, the `final_demand.<country>.<good>` edit (ADR 0910): the
+/// government account pays its destination market, government consumption.
+pub const FINAL_DEMAND: Flow = Flow(19);
 
 /// A numeraire amount as ledger minor units, rounded half to even. A non-finite amount or one
 /// beyond `i64` halts the tick ([`overflow`], ADR 0214).

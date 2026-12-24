@@ -57,6 +57,10 @@ pub const MAX_REBATE_ITERATIONS: usize = 200;
 /// Added to D and Q, relative to the cell's base size: ln(D / Q) stays finite.
 pub const MARKET_FLOOR: f64 = 1e-12;
 
+/// Employment, relative to its base, below which [`Model::near_shutdown`] reads a cell's marginal
+/// cost.
+pub const NEAR_SHUTDOWN: f64 = 1e-2;
+
 /// Flat indices of every kernel leg: provinces as `g * P + i`, gateways as `g * N + a`.
 struct LegIndex {
     d_from: Vec<usize>,
@@ -168,6 +172,9 @@ pub struct Model<'a> {
     pub rho: f64,
     /// MARKET_FLOOR (base demand + base output) of every active cell.
     market_floor: Vec<f64>,
+    /// Of every active cell, the enterprise whose marginal cost its equation reads
+    /// ([`Model::near_shutdown`]); `None` where it reads ln(D / Q).
+    pub(crate) by_cost: Vec<Option<usize>>,
     /// (G,) delta_g s_g: spoilage of the stock per unit of orders at a steady state, which
     /// origins of competitively stored goods produce on top of their orders (ADR 0091); 0
     /// elsewhere and for inputs without coverage.
@@ -430,6 +437,7 @@ impl<'a> Model<'a> {
             natural_rate: false,
             rho: (inp.sigma_fl - 1.0) / inp.sigma_fl,
             market_floor,
+            by_cost: vec![None; active_cells.len()],
             active_cells,
             legs,
             ent_country: inp.ent_country(),
@@ -486,6 +494,66 @@ impl<'a> Model<'a> {
         let mut m = Model::with_gamma(self.inp, self.gamma)?;
         m.natural_rate = true;
         Ok(m)
+    }
+
+    /// Writes the equation of each cell that produces at `x` with less than [`NEAR_SHUTDOWN`] of
+    /// its base employment as ln(MC(D) / p) in place of ln(D / Q), MC the marginal cost of its
+    /// enterprise at the output D ([`marginal_cost`]). Below sigma_FL = 1 output stops at a
+    /// positive value-added price, and near that edge ln Q falls without bound in ln p: a small
+    /// step in prices crosses it, and past it ln(D / Q) is flat. The inverse supply is smooth down
+    /// to no output, holds a price on either side of the edge to it, and has the same root, p =
+    /// MC(D) where Q = D. Cells of several enterprises keep ln(D / Q).
+    pub fn near_shutdown(&mut self, x: &[f64]) {
+        if self.rho >= -RHO_CD {
+            return;
+        }
+        let inp = self.inp;
+        let g = inp.n_goods();
+        let mut only: Vec<Option<usize>> = vec![None; inp.n_provinces() * g];
+        let mut count = vec![0usize; only.len()];
+        for e in 0..inp.ent_province.len() {
+            let cell = inp.ent_province[e] * g + inp.ent_good[e];
+            only[cell] = Some(e);
+            count[cell] += 1;
+        }
+        let employment = evaluate(x, self, &inp.ent_a).employment;
+        self.by_cost = self
+            .active_cells
+            .iter()
+            .map(|&i| {
+                only[i].filter(|&e| count[i] == 1 && employment[e] < NEAR_SHUTDOWN * inp.ent_l0[e])
+            })
+            .collect();
+    }
+
+    /// Whether some cell whose equation is ln(D / Q) has no output in `q`: the equation is then
+    /// flat in the cell's own price.
+    pub(crate) fn flat(&self, q: &Mat) -> bool {
+        let mut cells = self.active_cells.iter().zip(&self.by_cost);
+        cells.any(|(&i, by_cost)| by_cost.is_none() && q.data[i] <= 0.0)
+    }
+
+    /// ln of the marginal cost of enterprise `e` at output `y` over its posted price at `s`.
+    fn cost_over_price(&self, s: &Evaluation, e: usize, y: f64) -> f64 {
+        let inp = self.inp;
+        let (p, g) = (inp.ent_province[e], inp.ent_good[e]);
+        let inputs: Vec<f64> = (0..inp.n_goods())
+            .map(|k| match self.ent_inputs[(e, k)] {
+                c if c > 0.0 => c * s.consumer_price[(p, k)],
+                _ => 0.0,
+            })
+            .collect();
+        let a_va = self.ent_a_va[e];
+        let labour = marginal_cost(
+            y * a_va,
+            s.wage[p],
+            inp.ent_a[e],
+            inp.ent_va0[e],
+            inp.ent_l0[e],
+            self.ent_s_l[e],
+            self.rho,
+        );
+        ((pairwise_sum(&inputs) + a_va * labour) / s.price[(p, g)]).ln()
     }
 
     fn split(&self, x: &[f64]) -> (Mat, Vec<f64>) {
@@ -800,11 +868,28 @@ impl<'a> Model<'a> {
     /// w is at or above its floor, L* at most N and one of them binds (#993). Above the floor
     /// it is (L* - N) / N to first order.
     pub fn excess_of(&self, s: &Evaluation) -> Vec<f64> {
+        self.excess_by(s, &self.by_cost)
+    }
+
+    /// The largest residual of `x` with every goods market read as ln(D / Q), whatever
+    /// [`Model::near_shutdown`] set.
+    pub(crate) fn imbalance(&self, x: &[f64]) -> f64 {
+        let s = evaluate(x, self, &self.inp.ent_a);
+        let mut r = self.excess_by(&s, &vec![None; self.active_cells.len()]);
+        r[self.index_row()] = s.index.ln();
+        max_abs(&r)
+    }
+
+    fn excess_by(&self, s: &Evaluation, by_cost: &[Option<usize>]) -> Vec<f64> {
         let mut r: Vec<f64> = self
             .active_cells
             .iter()
             .zip(&self.market_floor)
-            .map(|(&i, &eps)| ((s.demand.data[i] + eps) / (s.q.data[i] + eps)).ln())
+            .zip(by_cost)
+            .map(|((&i, &eps), &by_cost)| match by_cost {
+                Some(e) => self.cost_over_price(s, e, s.demand.data[i]),
+                None => ((s.demand.data[i] + eps) / (s.q.data[i] + eps)).ln(),
+            })
             .collect();
         r.extend((0..s.wage.len()).map(|p| {
             let n = self.employed_supply[p];
@@ -859,6 +944,18 @@ fn labour_target(p_va: f64, w: f64, a: f64, va0: f64, l0: f64, s_l: f64, r: f64)
         f64::INFINITY
     } else {
         target
+    }
+}
+
+/// w / (dVA/dL) at value added `va`, for rho < 0: the value-added price at which
+/// [`labour_target`] produces `va`. As `va` falls to 0 it falls to the price below which nothing
+/// is produced, w L0 / (A VA0 s_L^(1/rho)); infinite from the capacity A VA0 (1 - s_L)^(1/rho) on.
+fn marginal_cost(va: f64, w: f64, a: f64, va0: f64, l0: f64, s_l: f64, r: f64) -> f64 {
+    let idle = 1.0 - (1.0 - s_l) * (va / (a * va0)).powf(-r);
+    if idle > 0.0 {
+        w * l0 / (a * va0 * s_l * (s_l / idle).powf((1.0 - r) / r))
+    } else {
+        f64::INFINITY
     }
 }
 
@@ -1166,6 +1263,40 @@ pub fn excess(x: &[f64], m: &Model) -> Vec<f64> {
 /// [`excess`] with the dropped market's equation replaced by ln(world price index).
 pub fn residual(x: &[f64], m: &Model) -> Vec<f64> {
     m.market_residual(&evaluate(x, m, &m.inp.ent_a))
+}
+
+#[cfg(test)]
+mod marginal_cost_tests {
+    use super::{labour_target, marginal_cost, value_added};
+
+    /// The marginal cost inverts supply, and at no output is the price where supply stops.
+    #[test]
+    fn marginal_cost_inverts_supply_down_to_the_shutdown_price() {
+        let (w, a, va0, l0, s_l) = (1.3, 0.8, 5.0, 2.0, 0.6);
+        for sigma in [0.5, 0.8] {
+            let r = (sigma - 1.0) / sigma;
+            for x in [1e-4, 1e-2, 1.0, 5.0] {
+                let va = value_added(a, va0, l0, s_l, r, x * l0);
+                let p = marginal_cost(va, w, a, va0, l0, s_l, r);
+                let l = labour_target(p, w, a, va0, l0, s_l, r);
+                assert!(
+                    (l / (x * l0) - 1.0).abs() < 1e-9,
+                    "sigma {sigma} x {x}: {l}"
+                );
+            }
+            let edge = marginal_cost(0.0, w, a, va0, l0, s_l, r);
+            assert_eq!(
+                labour_target(edge * (1.0 - 1e-12), w, a, va0, l0, s_l, r),
+                0.0
+            );
+            assert!(labour_target(edge * 1.001, w, a, va0, l0, s_l, r) > 0.0);
+            let capacity = a * va0 * (1.0 - s_l).powf(1.0 / r);
+            assert_eq!(
+                marginal_cost(1.01 * capacity, w, a, va0, l0, s_l, r),
+                f64::INFINITY
+            );
+        }
+    }
 }
 
 #[cfg(test)]

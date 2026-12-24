@@ -96,9 +96,13 @@ pub struct Sourced<T: Real = f64> {
     /// Money destination d pays gateway b, net of tariff. Aligned with
     /// `Kernel::good(g).access.entries` read as destination province to gateway.
     pub access_in_value: Vec<T>,
-    /// Money gateway b pays gateway a, net of tariff. Aligned with
-    /// `Kernel::good(g).crossings.entries`.
+    /// Money gateway b pays gateway a, net of tariff, export tax included (ADR 0908). Aligned
+    /// with `Kernel::good(g).crossings.entries`.
     pub crossing_value: Vec<T>,
+    /// Export tax each origin gateway a pays its country's rebate account, `x p_o` per unit
+    /// shipped over its crossings, negative for a subsidy the rebate account pays it
+    /// (ADR 0908); 0 everywhere without an export tax. Per gateway.
+    pub export_tax: Vec<T>,
     /// Origin units shipped over each crossing, before any loss: `crossing_value` read in
     /// units at the prices of the origins it came from. Aligned with `crossing_value`.
     pub crossing_units: Vec<T>,
@@ -602,6 +606,7 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
         domestic_value,
         access_in_value,
         crossing_value,
+        export_tax,
         crossing_units,
         access_out_value,
         lost,
@@ -621,6 +626,7 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
     zeroed(domestic_value, gk.domestic.entries.len());
     zeroed(access_in_value, gk.access.entries.len());
     zeroed(crossing_value, gk.crossings.entries.len());
+    zeroed(export_tax, ng);
     zeroed(crossing_units, gk.crossings.entries.len());
     zeroed(access_out_value, gk.access.entries.len());
     let zero = T::cst(0.0);
@@ -759,10 +765,13 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
                 }
                 let share = over(weight, inv_z, s.z[a]);
                 let gross = s.gross_a[a] * share;
-                let net = gross * e.inv_duty;
+                // net of tariff, what b pays a; the export tax is what a keeps of it beyond
+                // what reaches the origin (ADR 0908), exactly 0 without one
+                let net = gross * e.inv_tariff;
                 let units = s.units_a[a] * share * e.inv_duty;
                 let got = units * e.inv_loss;
                 crossing_value[lo + i] += net;
+                export_tax[a] += net - gross * e.inv_duty;
                 crossing_units[lo + i] += s.origin_units_a[a] * share * e.inv_duty;
                 *lost += units - got;
                 let at = &mut s.at_b[b];
@@ -1280,6 +1289,7 @@ mod tests {
             &full.domestic_value,
             &full.access_in_value,
             &full.crossing_value,
+            &full.export_tax,
             &full.crossing_units,
             &full.access_out_value,
         ] {
@@ -1859,8 +1869,15 @@ mod tests {
 
     #[test]
     fn payments_net_at_gateways() {
-        for seed in 1..=10u64 {
-            let (net, wedges) = random_world(seed * 7919);
+        for seed in 1..=20u64 {
+            let (net, mut wedges) = random_world(seed * 7919);
+            // half the worlds with export taxes and subsidies on every pair (ADR 0908)
+            if seed > 10 {
+                let mut rng = rng(seed * 13);
+                wedges.export_tax = (0..wedges.tariff.len())
+                    .map(|_| (0.6 * rng.next() - 0.3) as f32)
+                    .collect();
+            }
             let n = net.n_provinces();
             let k = kernel(&net, &wedges);
             let mut rng = rng(seed);
@@ -1892,17 +1909,25 @@ mod tests {
                     paid[p] += out.access_in_value[lo + i];
                 }
             }
-            let mut due = 0.0;
+            let (mut due, mut taxed) = (0.0, vec![0.0; k.n_gateways()]);
             for (a, m_in_a) in m_in.iter_mut().enumerate() {
                 let lo = gk.crossings.offsets[a] as usize;
                 for (i, e) in gk.crossings.row(a).iter().enumerate() {
                     *m_in_a += out.crossing_value[lo + i];
                     m_out[e.col as usize] += out.crossing_value[lo + i];
-                    due += (1.0 / e.inv_duty - 1.0) * out.crossing_value[lo + i];
+                    due += (1.0 / e.inv_tariff - 1.0) * out.crossing_value[lo + i];
+                    // the export tax is x / (1 + x) of what the exporter's gateway takes in
+                    let x = e.inv_tariff / e.inv_duty - 1.0;
+                    taxed[a] += x / (1.0 + x) * out.crossing_value[lo + i];
                 }
             }
             for a in 0..k.n_gateways() {
-                assert!(close(m_in[a], m_out[a], 1e-12), "gateway {a}");
+                let paid_out = m_out[a] + out.export_tax[a];
+                assert!(close(m_in[a], paid_out, 1e-12), "gateway {a}");
+                assert!(close(taxed[a], out.export_tax[a], 1e-10), "gateway {a}");
+            }
+            if seed <= 10 {
+                assert!(out.export_tax.iter().all(|&x| x == 0.0));
             }
             assert_close("paid", &paid, &out.paid, 1e-12);
             assert_close("received", &received, &out.received, 1e-12);
@@ -1911,7 +1936,7 @@ mod tests {
             let total = |v: &[f64]| v.iter().sum::<f64>();
             assert!(close(
                 total(&out.paid),
-                total(&out.received) + tariff,
+                total(&out.received) + tariff + total(&out.export_tax),
                 1e-12
             ));
         }

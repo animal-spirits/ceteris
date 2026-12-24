@@ -266,7 +266,8 @@ pub fn read(
 
     let t = table(FERTILITY)?;
     check_keys(&t, "econ_fertility", &[k("country", nc), k("edu", N_EDU)])?;
-    let tfr = bounded(&t, "econ_fertility", "tfr", 0.0, f64::MAX)?;
+    // At most a birth a woman a month in every band (#1743): 12 births a year over 5 years.
+    let tfr = bounded(&t, "econ_fertility", "tfr", 0.0, 60.0)?;
     // The age-at-birth schedule spans the childbearing bands; a mean outside them has no
     // finite schedule.
     let mu = bounded(
@@ -346,8 +347,8 @@ pub fn read(
 
 /// `econ_mortality`'s life-table columns (RFC 0556, ADRs 0917 to 0919): by sex the rate
 /// factor `m_over_h_{sex}_{a}` of each kernel age group (non-negative), the exit rate
-/// `exit_{sex}_{a}` of each group below the open one (non-negative) and `big_l0_{sex}` (`L_0`,
-/// in (0, 1]), and the country's `births` (non-negative); `None` for a table built before them,
+/// `exit_{sex}_{a}` of each group below the open one (in [0, 12], a monthly share, #1743) and
+/// `big_l0_{sex}` (`L_0`, in (0, 1]), and the country's `births` (non-negative); `None` for a table built before them,
 /// which has none of these columns. A table with some of them and not others is refused.
 fn life_tables(t: &RecordBatch, nc: usize) -> Result<Option<LifeTables>, PackError> {
     let mut names = Vec::new();
@@ -385,7 +386,7 @@ fn life_tables(t: &RecordBatch, nc: usize) -> Result<Option<LifeTables>, PackErr
             .map(|a| col(&format!("m_over_h_{sex}_{a}"), 0.0, f64::MAX))
             .collect::<Result<Vec<_>, _>>()?;
         let exits = (0..OPEN)
-            .map(|a| col(&format!("exit_{sex}_{a}"), 0.0, f64::MAX))
+            .map(|a| col(&format!("exit_{sex}_{a}"), 0.0, 12.0))
             .collect::<Result<Vec<_>, _>>()?;
         for c in 0..nc {
             factor[c][s] = std::array::from_fn(|a| factors[a][c]);

@@ -435,9 +435,22 @@ impl EconWorld {
         ));
     }
 
-    /// Switches the government accounts (system 232) on, one per country.
+    /// Switches the government accounts (system 232) on, one per country. Standing purchases
+    /// it carries (ADR 0910), none or one per country and good, each at least 0, open the
+    /// government buyers as [`EconWorld::set_final_demand`] does.
     pub fn with_fiscal(mut self, government: crate::fiscal::Government) -> EconWorld {
         assert_eq!(government.fiscal.len(), self.inputs.n_countries());
+        let cells = self.inputs.n_countries() * self.inputs.n_goods();
+        let purchases = &government.final_demand;
+        assert!(
+            purchases.is_empty() || purchases.len() == cells,
+            "fiscal final demand of {} cells, not {cells}",
+            purchases.len()
+        );
+        assert!(
+            purchases.iter().all(|&x| x >= 0),
+            "fiscal final demand below 0"
+        );
         let unit = |x: f64| (0.0..=1.0).contains(&x);
         for f in &government.fiscal {
             assert!(unit(f.compliance), "fiscal compliance outside [0, 1]");
@@ -448,7 +461,11 @@ impl EconWorld {
                 );
             }
         }
+        let buys = government.buys();
         self.fiscal = Some(government);
+        if buys {
+            self.open_government_buyers();
+        }
         self
     }
 
@@ -962,6 +979,44 @@ impl EconWorld {
             self.params.clone(),
             self.trade.clone(),
         );
+    }
+
+    /// Sets `country`'s standing purchase of `good` to `minor` units a month from this tick
+    /// (ADR 0910), opening the pipeline's government buyers at the first nonzero one. Needs the
+    /// fiscal system; the caller has checked the indices and the amount.
+    pub fn set_final_demand(&mut self, country: usize, good: usize, minor: i64) {
+        let (nc, ng) = (self.inputs.n_countries(), self.inputs.n_goods());
+        let g = self
+            .fiscal
+            .as_mut()
+            .expect("final demand needs the fiscal system");
+        if g.final_demand.is_empty() {
+            g.final_demand = vec![0; nc * ng];
+        }
+        g.final_demand[country * ng + good] = minor;
+        if minor > 0 {
+            self.open_government_buyers();
+        }
+    }
+
+    /// Opens the pipeline's government buyers of ADR 0910, one per province, and their rows of
+    /// the delivery scratch, unless they are open.
+    fn open_government_buyers(&mut self) {
+        if !self.government_buyers() {
+            let (np, ng) = (self.inputs.n_provinces(), self.inputs.n_goods());
+            self.pipeline.add_buyers(np);
+            self.scratch.due.resize(self.pipeline.n_buyers() * ng, 0.0);
+        }
+    }
+
+    /// Every pi^e at 0, under fixed prices (ADR 0911): the world's, each currency area's and
+    /// each storing origin market's, which nothing updates while the switch is on.
+    pub fn hold_expected_inflation(&mut self) {
+        self.expected_inflation = 0.0;
+        if let Some(c) = &mut self.currencies {
+            c.expected_inflation.fill(0.0);
+        }
+        self.markets.expectation.fill(0.0);
     }
 
     /// Sets the merchant stock of `good` at `province`'s market between ticks, an inventory

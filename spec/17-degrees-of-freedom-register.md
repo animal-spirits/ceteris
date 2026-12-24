@@ -37,7 +37,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P26 | Power-estimate noise in bargaining | War | Free | War onset frequencies (COW) | Calibrated | free | 1 | 2.0 |
 | P27 | Lanchester coefficients and modifiers | War | By technology era | Battle datasets | Calibrated | free | 4 | 2.0 |
 | P28 | Supply attrition curve | War | Free | Historical campaign attrition | Calibrated | free | 1 | 2.0 |
-| P29 | State planner inertia and noise | AI | Free | Policy change frequency | Free | free | 2 | 2.0 |
+| P29 | State planner: price of attention lambda, worth of office omega, weight phi on what follows it (ADRs 0947, 0949) | AI | Free | Observed policy choices up to 2010 (ADR 0953) | Free | free | 3 | 2.0 |
 | P30 | Discount factor | Several | 0.95 to 0.97 per year | Standard | Literature | literature | 0 | 1.0 |
 | P31 | Climate damage coefficients (yields, labour, mortality) | Climate | Published dose-response curves | Schlenker and Roberts; Burke et al. (2015); Carleton et al. (2022) | Literature | literature | 0 | 1.1 |
 | P32 | Wright's-law learning rates for energy sectors | Technology | 10 to 30% cost decline per doubling | Way et al. (2022) | Literature | literature | 0 | 1.0 |

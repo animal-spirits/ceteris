@@ -267,6 +267,10 @@ pub struct Wedges {
     /// Non-tariff barriers as iceberg factors (>= 1), same index as `tariff`, destroyed at the
     /// crossing with the border iceberg (ADR 0337). Empty means 1 everywhere.
     pub ntb: Vec<f32>,
+    /// Export taxes as ad valorem rates x on the origin price, above -1, a negative x a subsidy
+    /// (ADR 0908): same index as `tariff`, the importer first, levied by the exporter. Empty
+    /// means 0 everywhere.
+    pub export_tax: Vec<f32>,
 }
 
 impl Wedges {
@@ -275,6 +279,7 @@ impl Wedges {
         Self {
             tariff: vec![0.0; 2 * n_countries * n_countries],
             ntb: Vec::new(),
+            export_tax: Vec::new(),
         }
     }
 
@@ -298,6 +303,16 @@ impl Wedges {
         self.ntb[(importer * n + exporter) * 2 + group]
     }
 
+    /// The export tax the exporter levies on a country pair and tariff group (ADR 0908): 0 when
+    /// the table is empty, and an index outside a non-empty table panics, as `rate` does.
+    pub fn export_rate(&self, importer: usize, exporter: usize, group: usize) -> f32 {
+        if self.export_tax.is_empty() {
+            return 0.0;
+        }
+        let n = self.n_countries();
+        self.export_tax[(importer * n + exporter) * 2 + group]
+    }
+
     pub fn rate(&self, importer: usize, exporter: usize, group: usize) -> f32 {
         let n = self.n_countries();
         self.tariff[(importer * n + exporter) * 2 + group]
@@ -315,6 +330,19 @@ mod wedge_tests {
         w.ntb = vec![1.5; w.tariff.len()];
         assert_eq!(w.ntb_factor(1, 0, 1), 1.5);
         let out = std::panic::catch_unwind(|| w.ntb_factor(2, 0, 0));
+        assert!(out.is_err());
+    }
+
+    #[test]
+    fn an_empty_export_tax_table_is_zero_and_a_missing_cell_of_a_full_one_panics() {
+        let mut w = Wedges::none(2);
+        assert_eq!(w.export_rate(1, 0, 1), 0.0);
+        w.export_tax = vec![0.0; w.tariff.len()];
+        // importer 1, exporter 0, group 1 of two countries
+        w.export_tax[5] = 0.25;
+        assert_eq!(w.export_rate(1, 0, 1), 0.25);
+        assert_eq!(w.export_rate(0, 1, 1), 0.0);
+        let out = std::panic::catch_unwind(|| w.export_rate(2, 0, 0));
         assert!(out.is_err());
     }
 }

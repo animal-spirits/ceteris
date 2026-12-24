@@ -102,6 +102,44 @@ pub(crate) fn retake_money_anchor(w: &mut EconWorld, which: &[usize]) {
     }
 }
 
+/// Takes the money anchor's I0 and M0 where the anchor is on and has not yet taken them, at
+/// the current index and money, as its first repricing would (trade SPEC, Money-anchored rule):
+/// a `money_scale` edit before the first repricing takes them before it scales the money
+/// (ADR 0909). The index is the last repricing's chained level where the chain has one, else
+/// the local index, which is what the first chained repricing starts from; the chain itself is
+/// not touched.
+pub(crate) fn take_money_anchor_base(w: &mut EconWorld) {
+    let Some(a) = w.trade.anchor else {
+        return;
+    };
+    let taken = match &w.currencies {
+        Some(c) => !c.base_index.is_empty(),
+        None => w.anchor_base.is_some(),
+    };
+    if taken {
+        return;
+    }
+    let (group, n) = currency_groups(w);
+    let index = match (&w.anchor_chain, a.e3) {
+        (Some(chain), true) => match &w.currencies {
+            Some(c) => c.chain_level.clone(),
+            None => vec![chain.level],
+        },
+        _ => local_indices(w, &group, n),
+    };
+    match &mut w.currencies {
+        Some(c) => {
+            c.base_money = c
+                .mint
+                .iter()
+                .map(|&m| -crate::world::to_numeraire_wide(w.ledger.money_wide(m)))
+                .collect();
+            c.base_index = index;
+        }
+        None => w.anchor_base = Some((index[0], w.money_issued())),
+    }
+}
+
 /// kappa_m (ln(I / I0) - ln(M / M0)) of each province's currency (ADR 0338; ADR 0404: each
 /// currency anchors on its own money stock and local index), kappa_m as run (#1052).
 fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64> {
@@ -141,8 +179,12 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
 
 /// T4: the stock-flow price rule with expected inflation on every active market (cells
 /// without a market keep their price, which nothing reads), then the update of expected
-/// inflation from the world price index (ADR 0019).
+/// inflation from the world price index (ADR 0019). Under fixed prices nothing reprices and
+/// pi^e is not updated (ADR 0911).
 pub fn reprice(w: &mut EconWorld) {
+    if w.params.fixed_prices {
+        return;
+    }
     if let Some(a) = w.trade.anchor {
         let nominal = anchor_nominal(w, &a);
         let rate = province_rates(&w.currencies, &w.inputs);
@@ -162,8 +204,12 @@ pub fn reprice(w: &mut EconWorld) {
     reprice_rule(w);
 }
 
-/// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]).
+/// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]); nothing
+/// under fixed prices (ADR 0911).
 pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
+    if w.params.fixed_prices {
+        return;
+    }
     let gain = T::csts(&w.layout.price_gain);
     let stock_gain = T::csts(&w.layout.inventory_gain);
     let pi: Vec<T> = (0..w.inputs.n_provinces())

@@ -68,21 +68,28 @@ Recent works checked for this draft are linked; the remainder are standard refer
 - Acemoglu and Robinson (2000). Why did the West extend the franchise? QJE.
 - Acemoglu, Johnson and Robinson (2001). The colonial origins of comparative development. AER.
 - Acemoglu and Robinson (2019). The Narrow Corridor.
+- Alesina, Ardagna and Trebbi (2006). Who adjusts and when? The political economy of reforms. IMF Staff Papers.
 - Alesina and Spolaore (1997). On the number and size of nations. QJE.
 - Arellano (2008). Default risk and income fluctuations in emerging economies. AER.
 - Besley and Persson (2009). The origins of state capacity. AER.
 - Bisin and Verdier (2001). The economics of cultural transmission. JET.
 - Bueno de Mesquita, Smith, Siverson and Morrow (2003). The Logic of Political Survival.
+- Buera, Monge-Naranjo and Primiceri (2011). Learning the wealth of nations. Econometrica.
+- Conconi, Facchini and Zanardi (2014). Policymakers' horizon and trade reforms. JIE.
 - Dell (2010). The persistent effects of Peru's mining mita. Econometrica.
 - Eaton and Gersovitz (1981). Debt with potential repudiation. REStud.
+- Furceri, Ostry, Papageorgiou and Wibaux (2023). Retaliation through temporary trade barriers. CEPII WP 2023-08.
 - Goldstone (1991). Revolution and Rebellion in the Early Modern World.
 - Granovetter (1978). Threshold models of collective behavior. AJS.
 - Hegselmann and Krause (2002). Opinion dynamics and bounded confidence. JASSS.
 - Kuran (1991). Now out of never. World Politics.
 - Luhrmann, Tannenberg and Lindberg (2018). Regimes of the World. Politics and Governance.
+- Matejka and McKay (2015). Rational inattention to discrete choices: a new foundation for the multinomial logit model. AER.
 - North and Weingast (1989). Constitutions and commitment. Journal of Economic History.
 - Persson and Tabellini (2000). Political Economics.
+- Primiceri (2006). Why inflation rose and fell: policy-makers' beliefs and U.S. postwar stabilization policy. QJE.
 - Reinhart and Rogoff (2009). This Time Is Different.
+- Seiferling (2020). Fiscal deficits and executive planning horizons. PSRM.
 - Sen (1981). Poverty and Famines.
 - Tilly (1990). Coercion, Capital, and European States.
 - Turchin (2016). Ages of Discord.
