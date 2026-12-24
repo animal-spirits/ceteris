@@ -5476,7 +5476,7 @@ rows = "0916"
 topic = "[The death and birth carries of ADRs 0914 and 0915 are f64 state per cell and per (province, sex), zero at the start of a run, encoded in the snapshot after the age residues (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
 status = "accepted"
-status_by = "RFC 0563 D5"
+status_by = "RFC 0563 D5, RFC 0566 D2"
 
 [[entry]]
 rows = "0917"
@@ -5583,19 +5583,21 @@ rows = "0933"
 topic = "[The carries of ADRs 0928, 0929, 0931 and 0932 are f64 state, zero at the start of a run, encoded in the snapshot sections of systems 227 and 229; a decode refuses a carry that is not finite or is outside its range, [-0.5, 0.5] for departures and the per-country irregular total (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
 status = "accepted"
-status_by = "RFC 0563 D5"
+status_by = "RFC 0563 D5, RFC 0566 D2"
 
 [[entry]]
 rows = "0934"
 topic = "[The population kernel's monthly deaths are carried per country: with E the exact deaths of its cells on the month-start stock (N min(m / 12 + extra, 1)), P its persons and R the sum of its cells' death carries, the country dies U = min(P, max(0, round(E + R))), round half away from zero, shared over its cells in province-major cell order by ADR 0929's carried split with weights e_i / E, each capped at its count; a country with E = 0 takes none and keeps its carries; so its cumulative deaths stay within one half of their expectation from the start of a run, as expected deaths never exceed persons, and each cell's carry within one of its weight's share of R while the targets below zero sum to more than -1 and no cell's count binds in the split; replaces ADR 0914 (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0566 D1"
 
 [[entry]]
 rows = "0935"
 topic = "[The population kernel's monthly births are carried per (country, sex): U_s = max(0, round(E_s + R_s)), E_s the sum over its provinces of B_p r_s (r_s the sex's share of 105 to 100) and R_s the sum of their birth carries of the sex, shared over the provinces by ADR 0929's carried split with weights B_p r_s / E_s, no cap; newborns enter age 0, education 0; a country with E_s = 0 takes none and keeps its carries; replaces ADR 0915 (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0566 D2"
 
 [[entry]]
 rows = "0936"
@@ -5608,12 +5610,14 @@ rows = "0937"
 topic = "[Migration departures are carried per origin province: with e = sum mu N (1 - s_oo) over its cells on the pre-tick counts, S its persons and R the sum of its cells' departure carries, the origin departs U = min(S, max(0, round(e + R))), shared over its cells by ADR 0929's carried split with weights mu N (1 - s_oo) / e, each capped at its count, the shares the rows of ADR 0930's table and U split over the destinations against e by ADR 0929; an origin whose stay share is one departs nobody and keeps its carries; each origin's step needs only its own state; replaces ADR 0928 (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
 sections = "6.5"
 status = "accepted"
+status_by = "RFC 0566 D2"
 
 [[entry]]
 rows = "0938"
 topic = "[The death, age and departure carries per cell and the birth carries per (province, sex) are each member's exact cumulative flow less its integer cumulative flow, as ADR 0929's, not clamped; a total's carry is the sum of its members' and is not stored, within [-0.5, 0.5] while its expected flow has never exceeded its cap (always for deaths, births and departures), a member's carry bounded only while no member's cap binds; f64, zero at the start of a run, in the snapshot places and layout of ADRs 0916 and 0933; a decode refuses a carry that is not finite; an equidistributed start and a stored total carry with clamped members rejected (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
 sections = "6.2, 6.5"
 status = "accepted"
+status_by = "RFC 0566 D2"
 
 [[entry]]
 rows = "0939"
@@ -5709,4 +5713,22 @@ status = "accepted"
 rows = "0954"
 topic = "[The state planner is 2.0 work: economic levers, trade replies and the gate in P6 (2.0-alpha), finance and military replies in P7 (2.0-beta), extended profile only until a module passes the gate; 1.0 and 1.x keep ADRs 0210, 0229 and 0242 (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
 sections = "12.3, 23.9"
+status = "accepted"
+
+[[entry]]
+rows = "0955"
+topic = "[A country's carried monthly deaths are shared in two steps of ADR 0929's carried split: over its 44 (age group, sex) groups by their expected deaths and the sums of their cells' carries, capped at their counts, then each group's deaths over its cells; the country total of ADR 0934 and the cell carries of ADR 0938 are unchanged and a group's carry is not stored; one step over the cells puts up to 266 deaths of a small country on the wrong age range in five years (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0956"
+topic = "[The carries of deaths (per country, age group and sex) and departures (per origin province) start a run spread evenly over [-0.5, 0.5], at the midpoints (rank + 0.5) / m - 0.5 over the m members that hold someone, ranked by the phase frac((j + 1) 0.7548776662466927 + (g + 1) 0.5698402909980533), so each group's carries sum to zero, instead of at zero; exits and births, tried and no better, and destination, admission and settlement carries still start at zero; in every carried total a member expecting nothing takes nothing (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
+sections = "6.2, 6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0957"
+topic = "[The code of ADRs 0955 and 0956 is held, fixed before it is written, on the CI pack to: deaths at 0-14, 15-49, 50-69, 70-89 and 90+ within 5 persons of expected after each of years 1 to 5 in Malta, Slovenia, Latvia, Cyprus, Luxembourg and Ireland and in the first five divided by 36 and 100; the smaller half of the provinces' deaths within the square root of their expected number after five years, unscaled; the crude death rate of each year within 0.02 per 1000 or two deaths of f64; departures' age gaps at most half of the zero start's; ADR 0939's criteria unchanged (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
+sections = "6.2, 6.5"
 status = "accepted"
