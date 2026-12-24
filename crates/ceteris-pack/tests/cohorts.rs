@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use arrow_array::types::Float64Type;
+use arrow_array::types::{Float64Type, UInt8Type, UInt32Type, UInt64Type};
 use ceteris_pack::econ::cohorts::{self, Counts, Totals, apportion};
 use ceteris_pack::econ::icio::INSIDE;
 use ceteris_pack::read::natural_earth::{ADMIN0, read_codes};
 use ceteris_pack::read::people::{COHORT_EDU, CohortCells, WIC, parts, read_wic_cohorts};
-use ceteris_pack::read::wpp::{BANDS, BySexBand, POPULATION, read_population};
+use ceteris_pack::read::wpp::{BANDS, BySexBand, POPULATION, POPULATION_JANUARY, read_population};
 use ceteris_pack::table;
 use common::{cached, pack_table, strings};
 
@@ -123,12 +123,13 @@ fn a_country_without_its_or_its_sovereigns_rows_shares_its_hosts() {
 
 /// Data test: on the fetched reconstruction and WPP rows, both sexes are read and every country
 /// of the built pack with people has WPP persons (the build stopped on CYN and SOL before RFC
-/// 0493). Skips without the cache or a pack with econ tables.
+/// 0493); its cohorts are the persons of 1 January (RFC 0594). Skips without the cache or a pack
+/// with econ tables.
 #[test]
 fn the_real_inputs_cover_every_pack_country() {
     let (Some(wic), Some(population), Some(admin0), Some(countries), Some(provinces), Some(econ)) = (
         cached(WIC),
-        cached(POPULATION),
+        cached(POPULATION_JANUARY),
         cached(ADMIN0),
         pack_table("countries.arrow"),
         pack_table("provinces.arrow"),
@@ -164,6 +165,25 @@ fn the_real_inputs_cover_every_pack_country() {
         if let Some(w) = got.get(territory) {
             assert!(w.via.is_some(), "{territory} on {host}");
         }
+    }
+
+    let Some(built) = pack_table(cohorts::TABLE) else {
+        return;
+    };
+    let country = strings(&provinces, "country");
+    let mut sums: BTreeMap<&str, Totals> = BTreeMap::new();
+    let column = |name: &str| table::values::<UInt8Type>(&built, name).unwrap();
+    for (((p, a), s), n) in table::values::<UInt32Type>(&built, "province")
+        .unwrap()
+        .into_iter()
+        .zip(column("band"))
+        .zip(column("sex"))
+        .zip(table::values::<UInt64Type>(&built, "persons").unwrap())
+    {
+        sums.entry(&country[p as usize]).or_default()[s as usize][a as usize] += n;
+    }
+    for (code, sum) in sums {
+        assert_eq!(sum, got[code].totals, "{code}");
     }
 }
 

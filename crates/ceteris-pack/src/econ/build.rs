@@ -30,8 +30,8 @@ use crate::read::people::{N_EDU, WIC, load_observed, parts, read_wic_cohorts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
 use crate::read::wpp::{
-    BySexBand, INDICATORS, LIFE_TABLE, POPULATION, read_indicators, read_infant_rows,
-    read_life_tables, read_population, read_population_years,
+    BySexBand, INDICATORS, LIFE_TABLE, POPULATION, POPULATION_JANUARY, read_indicators,
+    read_infant_rows, read_life_tables, read_population, read_population_years,
 };
 use crate::read::{aamne, dyb, sea};
 use crate::table;
@@ -572,6 +572,8 @@ pub fn build_at(
     let m49_to_iso: BTreeMap<i64, String> = m49.into_iter().map(|(i, m)| (m, i)).collect();
     let wic_cohorts = read_wic_cohorts(&open_people(WIC)?, year, &m49_to_iso)?;
     let wpp_population = read_population(&open_people(POPULATION)?, year)?;
+    // the run starts on 1 January (RFC 0594); rates keep the 1 July persons they are per
+    let wpp_january = read_population(&open_people(POPULATION_JANUARY)?, year)?;
     let mut persons: BTreeMap<String, f64> = BTreeMap::new();
     for (c, p) in country.iter().zip(&population) {
         *persons.entry(c.clone()).or_default() += p;
@@ -580,7 +582,7 @@ pub fn build_at(
         &countries,
         |c| parts(c, &iso),
         &icio::INSIDE,
-        &wpp_population,
+        &wpp_january,
         &persons,
     )?;
     let (mut by_country, mut missing) = (BTreeMap::new(), Vec::new());
@@ -618,7 +620,7 @@ pub fn build_at(
     // births per person aged 0 to 4 over every WPP country with both, for rows without births
     let (all_births, all_0) = wpp_births
         .iter()
-        .filter_map(|(c, b)| Some((b, under_5(wpp_population.get(c)?))))
+        .filter_map(|(c, b)| Some((b, under_5(wpp_january.get(c)?))))
         .fold((0.0, 0.0), |(b, n), (x, y)| (b + x, n + y));
     let births_of = |code: &str| -> f64 {
         let own: f64 = by_country[code]
@@ -629,7 +631,7 @@ pub fn build_at(
         let sources = parts(&rows_of(code), &iso);
         let found: Vec<(f64, f64)> = sources
             .iter()
-            .filter_map(|p| Some((*wpp_births.get(p)?, under_5(wpp_population.get(p)?))))
+            .filter_map(|p| Some((*wpp_births.get(p)?, under_5(wpp_january.get(p)?))))
             .collect();
         if found.is_empty() {
             return mortality::births_share(all_births, own, all_0);
