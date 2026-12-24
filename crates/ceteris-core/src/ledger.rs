@@ -718,6 +718,12 @@ impl Ledger {
         }
     }
 
+    /// Puts back into the journal an entry whose money the balances already hold: a posting made
+    /// between ticks that a snapshot carried ([`Ledger::begin_tick_carrying`]).
+    pub fn restore_entry(&mut self, entry: Entry) {
+        self.journal.push(entry);
+    }
+
     pub fn begin_tick(&mut self) {
         self.journal.clear();
         self.tally.fill(0);

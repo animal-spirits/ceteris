@@ -4,10 +4,56 @@
 //! ledger. Prices, wages, incomes, expectations, the anchor chain, policy price levels, fiscal
 //! bases and static nominal references stay, and the money anchor's I0 and M0 are not re-taken.
 
-use ceteris_core::ledger::AccountId;
+use ceteris_core::ledger::{AccountId, Entry, Ledger};
+use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 use crate::exact::scale;
 use crate::world::{EconWorld, MONEY_SCALE};
+
+/// Tag of the section a snapshot carries while a scale's postings wait for the next tick.
+const SNAPSHOT_TAG: u32 = 0x3A6E_6F09;
+
+/// Writes the [`MONEY_SCALE`] entries of `ledger`'s journal from position `from` on, the postings
+/// the next tick takes over; their money is in the balances.
+pub(crate) fn encode_pending(ledger: &Ledger, from: usize, e: &mut Encoder) {
+    let pending: Vec<&Entry> = ledger
+        .journal()
+        .iter()
+        .skip(from)
+        .filter(|x| x.flow == MONEY_SCALE)
+        .collect();
+    e.u32(SNAPSHOT_TAG);
+    e.u32s(&pending.iter().map(|x| x.from.0).collect::<Vec<_>>());
+    e.u32s(&pending.iter().map(|x| x.to.0).collect::<Vec<_>>());
+    e.i64s(&pending.iter().map(|x| x.amount).collect::<Vec<_>>());
+}
+
+/// Whether the section of [`encode_pending`] comes next.
+pub(crate) fn pending_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(SNAPSHOT_TAG as usize)
+}
+
+/// Reads the section of [`encode_pending`] back into the journal of `ledger`.
+pub(crate) fn decode_pending(ledger: &mut Ledger, d: &mut Decoder) -> Result<(), DecodeError> {
+    d.u32()?;
+    let (from, to, amount) = (d.u32s()?, d.u32s()?, d.i64s()?);
+    let n = ledger.n_accounts();
+    if from.len() != to.len()
+        || from.len() != amount.len()
+        || from.iter().chain(&to).any(|&a| a as usize >= n)
+    {
+        return Err(DecodeError("pending money scale postings".into()));
+    }
+    for ((from, to), amount) in from.into_iter().zip(to).zip(amount) {
+        ledger.restore_entry(Entry {
+            flow: MONEY_SCALE,
+            from: AccountId(from),
+            to: AccountId(to),
+            amount,
+        });
+    }
+    Ok(())
+}
 
 /// `x lambda` exactly, to the nearest minor unit, ties to even.
 fn scaled(x: i128, lambda: f64) -> Option<i128> {

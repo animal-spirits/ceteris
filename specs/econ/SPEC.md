@@ -788,7 +788,8 @@ inputs set no cap"). At E1 each enterprise's output cap is min(VA(L*) / a_VA, Y_
 output and its traded-input output, and the province's local chain (`local::fills`, Production) is
 run on those caps. An enterprise whose chain output y is cut below its cap (by more than
 `SCARCEST`) hires min(L*, VA^-1(a_VA y)); every other target is unchanged, so where the chain cuts
-nothing the targets are bit-identical (`systems::local_caps`). Both rules read these targets: the
+nothing the targets are bit-identical (`systems::local_caps`). The chain is read at the targets and
+not again after labour supply rations them (ADR 0967); E2 caps output by it either way. Both rules read these targets: the
 default rule's excess and its slope, and the frictionless wage at each wage it tries. A bound from
 last tick's chain fails both ways it was built (ADR 0266): from the enterprise's last fill, an
 enterprise cut to no output hires no one, its fill reads 1, and it rehires the next tick, every
