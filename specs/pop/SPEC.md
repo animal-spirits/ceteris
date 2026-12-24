@@ -42,8 +42,8 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
 | Expected segment wage (Branch C) | (province, sector, skill) | `f64` | wage | the 2000 segment wage (ADR 0524) |
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |
-| Admission account (Branch D2) | country | `u64` | persons this year | UN DESA stocks 2000-2005 |
-| Diaspora stock | (origin country, destination country) | `u64` | persons | UN DESA bilateral stocks |
+| Admission account (Branch D2) | country | `u64` | persons this year | zero each year; its cap is `Q_d` |
+| Diaspora stock | (origin country, destination country) | `u64` | persons | `econ_migrants.stock` (ADR 0988) |
 | Departure carry (Branch D1) | cell | `f64` | persons; each origin province's sum in [-0.5, 0.5] | spread over its origin province (Equations, carried totals; ADR 0956); the start plus the cell's exact cumulative departures less its integer cumulative departures (see Migration; ADRs 0937, 0938) |
 | Destination carry (Branch D1) | choice-set entry (origin, destination other than the origin) | `f64` | persons | zero; the entry's exact cumulative flow less its integer cumulative flow (ADRs 0929, 0933) |
 | Admission carries (Branch D2) | choice-set entry (admitted, irregular); destination country (irregular total) | `f64` | persons, the country's in [-0.5, 0.5] | zero; the entries' exact cumulative admitted and irregular persons less their integer ones over the months a cap bound, the country's its total's target less integer (ADRs 0931, 0933) |
@@ -416,7 +416,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
-| Q_d | Admission cap per country | UN DESA 2000-2005 mean | data |
+| Q_d | Admission cap per country, persons a year | the sum of `econ_migrants.flow` into it: Abel and Cohen's flows of the five years before the origin over five (ADRs 0986 to 0988) | data |
 | z | Irregular share of rejected applicants | 0 to 0.2 | calibrated to Abel and Cohen |
 | nu, beta, m_od | Migration dispersion, discount, moving costs | calibrated to 2000-2010 bilateral stocks | calibrated |
 

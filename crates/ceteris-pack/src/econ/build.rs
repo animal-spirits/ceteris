@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, factors, fertility, foreign, goods, headship, icio, monetary,
-    mortality, people, price_level, progression, shocks, tariffs, transfers,
+    cohorts, currencies, drift, factors, fertility, fiscal, foreign, goods, headship, icio,
+    migrants, monetary, mortality, people, price_level, progression, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -25,7 +25,7 @@ use crate::raster::geotiff;
 use crate::raster::population::{BLOCK_ROWS, CellOwner, province_population};
 use crate::read::baci::{read_hs_cpa, trade_by_country, trade_by_good};
 use crate::read::icio::{aggregate, load_wdi, use_by_origin};
-use crate::read::natural_earth::read_codes;
+use crate::read::natural_earth::{iso3_by_iso2, read_codes};
 use crate::read::people::{N_EDU, WIC, load_observed, parts, read_wic_cohorts};
 use crate::read::tariffs::{DTA, GRAVITY, read_cepii, read_dta};
 use crate::read::wdi::{read_rates, read_wdi};
@@ -57,6 +57,20 @@ pub const TABLES: [&str; 18] = [
     headship::TABLE,
     monetary::TABLE,
 ];
+
+/// The tables written after [`TABLES`] where their sources are cached (ADRs 0983 and 0988): the
+/// public finances, all or none, and the migrants.
+pub const OPTIONAL: [&str; 4] = [
+    fiscal::TABLES[0],
+    fiscal::TABLES[1],
+    fiscal::TABLES[2],
+    migrants::TABLE,
+];
+
+/// Whether the econ build writes `table`: [`TABLES`] and [`OPTIONAL`].
+pub fn is_table(table: &str) -> bool {
+    TABLES.contains(&table) || OPTIONAL.contains(&table)
+}
 /// The WorldPop 1 km population raster of `year`.
 pub fn worldpop(year: i64) -> String {
     format!("ppp_{year}_1km_Aggregated.tif")
@@ -758,7 +772,37 @@ pub fn build_at(
     let (monetary_columns, monetary_report) = cache.only_for(&[monetary_t], || {
         monetary::build(cache, &codes, &currency_map, year)
     })?;
-    let tables = vec![
+    // the public finances (RFC 0545) where every source is cached
+    let iso3 = iso3_by_iso2(&admin0)?;
+    let finances = cache
+        .only_for(&fiscal::TABLES, || fiscal::load(cache, &iso3, year))?
+        .map(|inputs| {
+            let gdp = gdp_by_year.iter();
+            let places = fiscal::Places {
+                countries: &countries,
+                iso: &iso,
+                obs: &obs,
+                gdp: &gdp
+                    .filter_map(|(c, g)| Some((c.clone(), *g.get(&year)?)))
+                    .collect(),
+                mining: &world
+                    .iter()
+                    .map(|(c, e)| {
+                        let va = e.table.va;
+                        (c.clone(), (va[1] + va[2]) / pairwise_sum(&va))
+                    })
+                    .collect(),
+            };
+            fiscal::rows(&inputs, &places, year)
+        })
+        .transpose()?;
+    let moves = cache
+        .only_for(&[migrants::TABLE], || {
+            migrants::load(cache, &m49_to_iso, year)
+        })?
+        .map(|inputs| migrants::rows(&inputs, &countries, &iso, &obs, &persons))
+        .transpose()?;
+    let mut tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
         write(out, io_t, icio::io_columns(&codes, &world)?)?,
@@ -802,9 +846,18 @@ pub fn build_at(
         write(out, headship_t, headship::columns(&country_headship)?)?,
         write(out, monetary_t, monetary_columns)?,
     ];
-    let lineage = TABLES
+    if let Some((rows, _)) = &finances {
+        for (name, columns) in fiscal::TABLES.into_iter().zip(fiscal::columns(rows)) {
+            tables.push(write(out, name, columns)?);
+        }
+    }
+    if let Some((rows, _)) = &moves {
+        tables.push(write(out, migrants::TABLE, migrants::columns(rows))?);
+    }
+    let lineage = tables
         .iter()
-        .map(|&t| {
+        .map(|(t, _)| {
+            let t = t.as_str();
             let mut sources = cache.sources_of(t);
             if t == currencies_t || t == monetary_t {
                 sources.insert(currencies::SOURCE.to_owned());
@@ -835,6 +888,8 @@ pub fn build_at(
         ]
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
+        .chain(finances.map(|(_, report)| report))
+        .chain(moves.map(|(_, report)| report))
         .collect(),
     })
 }

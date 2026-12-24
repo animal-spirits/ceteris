@@ -34,7 +34,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Policy rate, neutral-rate filter state | central bank | `f64`, small struct | per year | Policy-rate series; initial r* from published HLW estimates (ADRs 0176, 0182) |
 | Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
 | Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Collection efficiency inverted at section load from `econ_revenue` against the run's tick-0 bases (ADR 0884) |
-| Public capital K_g | (country, core / other) | `f64` | constant 2000 US dollars | IMF Investment and Capital Stock Dataset (ADR 0042) |
+| Public capital k | country | `f64` | ratio to the path at the opening infrastructure share | 1 (ADR 0977) |
 | Bank archetype book | (country or region, archetype) | `i128` accounts, `f64` ratios | minor units | Financial accounts, BIS banking statistics (9.11) |
 | Latent demand eta | (investor class, asset) | `f64` | logit units | Backed out so 2000 holdings reproduce exactly (9.9); data-determined |
 | Asset price P, quantity Q | asset | `f64`, `i128` | price index, units | 2000 market values |
@@ -63,41 +63,44 @@ balance lies beyond that, or whose financier account lies beyond the ledger, is 
 with a `DecodeError`, never moved step by step
 (`restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps`).
 
-## Pack tables (ADRs 0883 to 0891)
+## Pack tables (ADRs 0883 to 0891, 0980 to 0985)
 
-Built owner-side (#949 tables 11 and 12) from `oecd-stats` (Global Revenue Statistics, Corporate
-Tax Statistics, Consumption Tax Trends, general government expenditure by function, National
-Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`, `wdi` and
-`wb-shadow-2010`; never from `unu-wider-grd` or `imf-data`.
+Written by `pack build` (`econ::fiscal`) when every source below is cached and the origin has its
+`vat_rates_Y.toml`, else left out together (ADR 0983). Built from `oecd-stats` (Global Revenue Statistics, Corporate
+Tax Statistics, general government expenditure by function, National
+Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`, `wdi`, `gmsd` and
+`wb-shadow-2010`, with the curated VAT rates (ADR 0981); never from `unu-wider-grd` or `imf-data`.
 The CI pack fixture carries the same tables for its countries and rest of world (shares of GDP by
 GDP-weighted `mean`; `interest_rate` by `mean_by:debt`, the debt-weighted mean, GDP-weighted where
 the combined debt is zero; `statutory_rate` by `mean_if:rate_published`, the GDP-weighted mean over
 members with a published rate; `unrated_revenue` by `unrated_unless:rate_published`, the members' own plus the instrument revenue of members without a published rate, over the combined GDP; flags `any`; ADRs 0891, 0893, 0904), and the same rules combine any pack
-country built from several source economies. A missing column in a source fails the build.
+country built from several source economies. A missing column in a source, or a code with no values, fails the build.
 Amounts are shares of the country's GDP, rates annual. A fiscal-year reporter's values are first put
 on calendar years: `fiscal_years.toml` gives each source's fiscal year and label rule per country,
-and calendar Y combines the fiscal years overlapping it by their months in Y, as levels over
-calendar-Y GDP where the source has levels, else as ratios, a COFOG group's share formed within each
+and calendar Y combines the fiscal years overlapping it by their months in Y, as the source's
+ratios to GDP (ADR 0980), a COFOG group's share formed within each
 fiscal year before weighting; `debt`, a stock at the end of 1999, is interpolated in time between the
-fiscal-year-end stocks either side; one overlapping year or side alone is flagged `fiscal_year_single`; a source note naming a fiscal year the table lacks stops the build (ADR
-0907). Every series is read for 2000, else for the
+fiscal-year-end stocks either side; one overlapping year or side alone is flagged `fiscal_year_single` (ADR 0907). Every series is read for 2000, else for the
 latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 
 | Table | Key | Content |
 |---|---|---|
-| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `unrated_revenue` (the part of `revenue` no published rate prices: sales and turnover taxes 5112 and 5113 for 2, else 0, and 0 on WDI-split and donor rows; ADR 0904), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published` (only where the country's own 5111 is above zero for 2), `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
-| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894)), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
+| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `unrated_revenue` (the part of `revenue` no published rate prices: sales and turnover taxes 5112 and 5113 for 2, else 0, and 0 on WDI-split and donor rows; ADR 0904), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published` (only where the country's own 5111 is above zero for 2), `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split` (WDI's groups for 0, 2, 3 and 5, and unallocated income taxes for 0 and 3, split as a donor's), `informality_imputed` |
+| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894); gross interest is COFOG 01.7 before WDI's, ADR 0985), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed`, `fiscal_year_single` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
 
 Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5110 (5111, 5112, 5113; ADR 0904), 1200, 5123, 5121; royalties from
 the regional editions' non-tax tables, else general government rent revenue D.45 from Eurostat
 `gov_10a_main` for EU and EFTA rows and OECD National Accounts Table 12 elsewhere, ADR 0903), the latest year from 1995 to 1999 where 2000 is missing
-(ADR 0892); else WDI's GFS group totals
+(ADR 0892), taxes left unallocated (1300) by the country's own split of 1100 to 1200, else a donor's
+(ADR 0982); else WDI's GFS group totals
 split by the donor (instrument 2 at the donor's 5110 share of 5100; same World Bank region, closest log GDP per person, `econ::people::donor`);
-else the donor's ratios (ADR 0886). Spending: pensions (COFOG 10.2, 10.3), health (07),
+else the donor's ratios (ADR 0886). Total revenue: Eurostat's TR, else Table 12's total over its own taxes times Revenue Statistics'
+total, else taxes plus the regional editions' or WDI's non-tax revenue, else WDI's, else a donor's
+other revenue (ADR 0982). Spending: pensions (COFOG 10.2, 10.3), health (07),
 education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
 less 04.3), energy subsidies (0: system 233's wedges), general services (01 less 01.7, 03, 08);
-from COFOG where published, else WDI health (GHED), education (UIS) and defence (SIPRI) with the
+from COFOG where published, else WDI health (GHED) and education (UIS) and `gmsd` defence (ADR 0984) with the
 rest in the donor's COFOG proportions (ADRs 0887, 0888). A COFOG group (10.2, 10.3, 01.7, 04.3) is
 the country's share of the group in its division in the latest year from 1995 to 2000 that reports
 it, applied to the 2000 division, else the donor's share among countries reporting the group in
@@ -213,8 +216,10 @@ at each instrument's reference rate, the rate the run started with (ADR 0972). T
 `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
 rate, a share and a transfer of `round_half_even(v x population x MINOR_PER_UNIT)` minor units a
 month, paid with the spending by population, each standing until set again (ADRs 0971, 0973). No ceiling
-on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
-times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
+on the overdraft before system 237 (ADR 0872). Public capital (ADRs 0977 to 0979): `A = A_cal
+k^P173`, `k` the stock over the path it would have had at the run's opening infrastructure share, from 1 by
+`k' = k + (P217 / 12)(x - k)` each month, `x` the share (category 5) over that share. The stock's 2000 level and a
+constant efficiency (P174) cancel in `k`; an edit from a zero share is refused. r minus g is
 reported per state.
 
 **Fiscal start (ADRs 0883 to 0891, 0974 to 0976; `crates/ceteris-econ/src/fiscal_start.rs`).** `section.fiscal` reads the three tables above, is refused by name
@@ -437,7 +442,7 @@ none changes after seeing results without an RFC (development laws).
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
 | P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
-| P173, P174 | Public capital elasticity (centred 0.08); efficiency | ADR 0042 | literature, data |
+| P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |

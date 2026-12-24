@@ -1,0 +1,48 @@
+# Standard VAT rate in force on 1 January 2000, percent, by economy (ADRs 0886 and 0981).
+#
+# `oecd`: OECD, Consumption Tax Trends 2008, corrigendum to Table 3.8, column 2000
+# (https://search.oecd.org/about/publishing/42342144.pdf). Australia's 10% there began on 1 July
+# 2000 (A New Tax System (Goods and Services Tax) Act 1999), so it has no row here.
+# `ec`: European Commission, VAT Rates Applied in the Member States, section on the evolution of
+# rates (https://ft.dk/samling/20111/almdel/sau/spm/101/svar/835571/1044631.pdf); it agrees with
+# the OECD on every member both list.
+
+[oecd]
+AUT = 20.0
+BEL = 21.0
+CAN = 7.0
+CHE = 7.5
+CZE = 22.0
+DEU = 16.0
+DNK = 25.0
+ESP = 16.0
+FIN = 22.0
+FRA = 20.6
+GBR = 17.5
+GRC = 18.0
+HUN = 25.0
+IRL = 21.0
+ISL = 24.5
+ITA = 20.0
+JPN = 5.0
+KOR = 10.0
+LUX = 15.0
+MEX = 15.0
+NLD = 17.5
+NOR = 23.0
+NZL = 12.5
+POL = 22.0
+PRT = 17.0
+SVK = 23.0
+SWE = 25.0
+TUR = 17.0
+
+[ec]
+BGR = 20.0
+CYP = 8.0
+EST = 18.0
+LTU = 18.0
+LVA = 18.0
+MLT = 15.0
+ROU = 19.0
+SVN = 19.0
