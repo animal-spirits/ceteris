@@ -1,14 +1,15 @@
 //! Cohort cells, ageing, Brass mortality and tempo fertility (P4 Branch A, `specs/pop/SPEC.md`). Counts are exact integers;
 //! every flow is a pair of transfers, so population changes only by births, deaths and moves.
 //! Deaths, births and exits are rounded as carried totals per country, (country, sex) and
-//! (country, age group, sex), shared over their cells (RFC 0563, ADRs 0934 to 0938).
+//! (country, age group, sex), shared over their cells (RFC 0563, ADRs 0934 to 0938), a country's
+//! deaths over age group and sex first, from carries started spread (RFC 0566, ADRs 0955, 0956).
 
 use ceteris_core::apportion::largest_remainder;
 use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 use crate::migration::{carries, is_share};
-use crate::rounding::{Split, carried_total};
+use crate::rounding::{Split, carried_share, carried_total, spread_start};
 
 /// The kernel's age groups (ADR 0919): age 0, ages 1 to 4, the five-year bands 5-9 .. 95-99,
 /// and 100 and over.
@@ -67,6 +68,10 @@ pub struct Cohorts {
 #[derive(Clone, Debug, Default)]
 struct Scratch {
     group: Group,
+    /// The country's (age group, sex) groups under its deaths, and the sums of their cells'
+    /// carries (ADR 0955).
+    ages: Group,
+    ages_carry: Vec<f64>,
     /// The country's deaths and exits of the month, [`CELLS`] per province of the country.
     dead: Vec<u64>,
     moved: Vec<u64>,
@@ -92,30 +97,51 @@ impl Group {
     }
 
     /// A member with its carry at `at` in the carry column, expecting `expected` persons and
-    /// giving at most `cap`.
+    /// giving at most `cap`, nothing where it expects nothing (ADR 0956).
     fn push(&mut self, at: usize, expected: f64, cap: u64) {
         self.at.push(at);
         self.expected.push(expected);
-        self.cap.push(cap);
+        self.cap.push(if expected == 0.0 { 0 } else { cap });
     }
 
-    /// The month's carried total of the members, their carries read from and written back to
-    /// `column`; `self.out` then holds what each takes, in member order.
-    fn take(&mut self, column: &mut [f64], capped: bool) {
+    /// The members' share of `total`, or of their own carried total of the month where it is
+    /// `None`, their carries read from and written back to `column`; `self.out` then holds what
+    /// each takes, in member order.
+    fn take(&mut self, column: &mut [f64], total: Option<u64>) {
         self.carry.clear();
         self.carry.extend(self.at.iter().map(|&i| column[i]));
         self.out.clear();
         self.out.resize(self.at.len(), 0);
-        carried_total(
-            &self.expected,
-            capped.then_some(&self.cap[..]),
-            &mut self.carry,
-            &mut self.split,
-            &mut self.out,
-        );
+        let (expected, cap) = (&self.expected[..], Some(&self.cap[..]));
+        let (carry, split, out) = (&mut self.carry, &mut self.split, &mut self.out);
+        match total {
+            Some(u) => carried_share(u, expected, cap, carry, split, out),
+            None => {
+                carried_total(expected, cap, carry, split, out);
+            }
+        }
         for (&i, &k) in self.at.iter().zip(&self.carry) {
             column[i] = k;
         }
+    }
+}
+
+/// Province `p`'s cells of the (age group, sex) that starts at cell `first`, as indices of a
+/// column with [`CELLS`] per province.
+fn levels(p: usize, first: usize) -> core::ops::Range<usize> {
+    p * CELLS + first..p * CELLS + first + N_EDU
+}
+
+/// What the provinces' cells of the (age group, sex) that starts at cell `first` take, [`N_EDU`]
+/// per province in `by_level`, put in `column`, [`CELLS`] per province.
+fn put_levels(column: &mut [u64], first: usize, by_level: &[u64]) {
+    for (x, by_level) in column
+        .as_chunks_mut::<CELLS>()
+        .0
+        .iter_mut()
+        .zip(by_level.as_chunks::<N_EDU>().0)
+    {
+        x[first..first + N_EDU].copy_from_slice(by_level);
     }
 }
 
@@ -159,8 +185,8 @@ impl Cohorts {
     }
 
     /// Cohorts with the counts `n`, [`CELLS`] per province in [`cell`] order, province-major,
-    /// and every age, death and birth carry zero: the start of a run (`specs/pop/SPEC.md`,
-    /// State components).
+    /// and every age, death and birth carry zero; a run starts the death carries spread
+    /// ([`Cohorts::spread_carries`]).
     pub fn from_counts(n: Vec<u64>) -> Self {
         assert!(
             !n.is_empty() && n.len().is_multiple_of(CELLS),
@@ -240,7 +266,8 @@ impl Cohorts {
     /// sex; it is apportioned over the country's provinces in proportion to their band-0 persons
     /// of the sex by largest remainder (ties to the lowest province index), and each province's
     /// share over its band-0 cells of the sex (all at education 0 in the pack) the same way,
-    /// held to their counts. Ages 1 to 4 keep the rest. Every carry is zero.
+    /// held to their counts. Ages 1 to 4 keep the rest. The death carries start spread
+    /// ([`Cohorts::spread_carries`]), the others at zero.
     pub fn from_bands(bands: &[u64], country: &[usize], start: &[InfantStart]) -> Self {
         assert!(
             !bands.is_empty() && bands.len().is_multiple_of(PACK_CELLS),
@@ -296,16 +323,43 @@ impl Cohorts {
                 }
             }
         }
-        Self::from_counts(n)
+        let mut cohorts = Self::from_counts(n);
+        cohorts.spread_carries(country);
+        cohorts
+    }
+
+    /// Starts the death carries of a run spread over each (country, age group, sex)'s cells that
+    /// hold someone, province p in country `country[p]`, their sum zero (ADR 0956,
+    /// [`spread_start`]). From zero the units of a small total would go to its largest members
+    /// for years (#1756); exits and births are frequent enough to start at zero.
+    pub fn spread_carries(&mut self, country: &[usize]) {
+        assert_eq!(
+            country.len(),
+            self.n_provinces(),
+            "one country per province"
+        );
+        let mut at = Vec::new();
+        for provinces in provinces_of(country) {
+            for (g, first) in (0..CELLS).step_by(N_EDU).enumerate() {
+                at.clear();
+                at.extend(
+                    provinces
+                        .iter()
+                        .flat_map(|&p| levels(p, first))
+                        .filter(|&i| self.n[i] > 0),
+                );
+                spread_start(&at, g, &mut self.death_carry);
+            }
+        }
     }
 
     /// One month's deaths and exits (system 220, ADRs 0917, 0918, 0934, 0936), both on the
     /// month-start counts N, each a carried total ([`carried_total`]) shared over its members in
     /// province-major cell order. With `brass`, each country's deaths are one total over its
-    /// cells: cell k of province p expects `N min(m / 12 + extra, 1)`, m its annual rate
-    /// ([`Brass::annual_rate`] of its country `country[p]`), extra the additive monthly death
-    /// probability of its (province, group), `extra[p * N_AGE + a]` (disease excess, B2), and
-    /// gives at most N. With `ageing`, the exits of each (country, age group below the open one,
+    /// (age group, sex) groups, each group's then shared over its cells (ADR 0955): cell k of
+    /// province p expects `N min(m / 12 + extra, 1)`, m its annual rate ([`Brass::annual_rate`]
+    /// of its country `country[p]`), extra the additive monthly death probability of its
+    /// (province, group), `extra[p * N_AGE + a]` (disease excess, B2), and gives at most N. With `ageing`, the exits of each (country, age group below the open one,
     /// sex) are one total over its (province, education) cells, each expecting `N x / 12`, x its
     /// country's exit rate, and giving at most N less its deaths; they enter the next group.
     /// With `entry`, one split per country, group 10-14's movers at education 0 enter 15-19
@@ -332,7 +386,13 @@ impl Cohorts {
             panic!("an added monthly death probability of {x} is negative or not a number");
         }
         let mut deaths = vec![0; if share.is_some() { np } else { 0 }];
-        let Scratch { group, dead, moved } = &mut self.scratch;
+        let Scratch {
+            group,
+            ages,
+            ages_carry,
+            dead,
+            moved,
+        } = &mut self.scratch;
         for (c, provinces) in provinces_of(country).iter().enumerate() {
             if provinces.is_empty() {
                 continue;
@@ -343,16 +403,33 @@ impl Cohorts {
             moved.clear();
             moved.resize(cells, 0);
             if let Some(share) = &share {
-                group.clear();
-                for &p in provinces {
-                    for (k, q) in share[c].iter().enumerate() {
-                        let add = extra.map_or(0.0, |x| x[p * N_AGE + k / GROUP]);
-                        let i = p * CELLS + k;
-                        group.push(i, self.n[i] as f64 * (q + add).min(1.0), self.n[i]);
+                let expects = |i: usize| {
+                    let (p, k) = (i / CELLS, i % CELLS);
+                    let add = extra.map_or(0.0, |x| x[p * N_AGE + k / GROUP]);
+                    self.n[i] as f64 * (share[c][k] + add).min(1.0)
+                };
+                ages.clear();
+                ages_carry.clear();
+                for (g, first) in (0..CELLS).step_by(N_EDU).enumerate() {
+                    let (mut e, mut r, mut cap) = (0.0, 0.0, 0);
+                    for i in provinces.iter().flat_map(|&p| levels(p, first)) {
+                        let x = expects(i);
+                        e += x;
+                        r += self.death_carry[i];
+                        cap += if x == 0.0 { 0 } else { self.n[i] };
                     }
+                    ages.push(g, e, cap);
+                    ages_carry.push(r);
                 }
-                group.take(&mut self.death_carry, true);
-                dead.copy_from_slice(&group.out);
+                ages.take(ages_carry, None);
+                for (first, &u) in (0..CELLS).step_by(N_EDU).zip(&ages.out) {
+                    group.clear();
+                    for i in provinces.iter().flat_map(|&p| levels(p, first)) {
+                        group.push(i, expects(i), self.n[i]);
+                    }
+                    group.take(&mut self.death_carry, Some(u));
+                    put_levels(dead, first, &group.out);
+                }
                 for (&p, d) in provinces.iter().zip(dead.as_chunks::<CELLS>().0) {
                     deaths[p] = d.iter().sum();
                 }
@@ -362,24 +439,13 @@ impl Cohorts {
                     let (a, s) = (first / GROUP, first % GROUP / N_EDU);
                     group.clear();
                     for (j, &p) in provinces.iter().enumerate() {
-                        for k in first..first + N_EDU {
-                            let n = self.n[p * CELLS + k];
-                            group.push(
-                                p * CELLS + k,
-                                n as f64 * g.exit[c][s][a] / 12.0,
-                                n - dead[j * CELLS + k],
-                            );
+                        for (i, d) in levels(p, first).zip(&dead[levels(j, first)]) {
+                            let n = self.n[i];
+                            group.push(i, n as f64 * g.exit[c][s][a] / 12.0, n - d);
                         }
                     }
-                    group.take(&mut self.age_carry, true);
-                    for (x, by_level) in moved
-                        .as_chunks_mut::<CELLS>()
-                        .0
-                        .iter_mut()
-                        .zip(group.out.as_chunks::<N_EDU>().0)
-                    {
-                        x[first..first + N_EDU].copy_from_slice(by_level);
-                    }
+                    group.take(&mut self.age_carry, None);
+                    put_levels(moved, first, &group.out);
                 }
             }
             for (j, &p) in provinces.iter().enumerate() {
@@ -847,7 +913,7 @@ impl Cohorts {
                 for &p in &provinces {
                     group.push(p * N_SEX + s, exact[p] * r / ratio, u64::MAX);
                 }
-                group.take(&mut self.birth_carry, false);
+                group.take(&mut self.birth_carry, None);
                 for (&p, &b) in provinces.iter().zip(&group.out) {
                     self.n[p * CELLS + cell(0, s, 0)] += b;
                     births[p] += b;
@@ -2707,6 +2773,93 @@ mod tests {
         println!("deaths over 120 months {died:?} against {expected:.3?}");
     }
 
+    /// RFC 0566 D3 criterion 5 (ADRs 0955, 0956): in the countries of the test above, started
+    /// spread, every (age group, sex)'s cumulative deaths stay within one and a half persons of
+    /// their expectation every month for 120 months, and the country's within one half.
+    #[test]
+    fn each_age_group_dies_at_its_expectation() {
+        let mut b = no_deaths();
+        b.std_l = vec![b.std_l[0]; 2];
+        b.country = vec![b.country[0]; 2];
+        b.factor = vec![b.factor[0]; 2];
+        let country: Vec<usize> = (0..12).map(|p| p % 2).collect();
+        let risk = |p: usize| 0.001 * (1 + country[p]) as f64;
+        let extra: Vec<f64> = (0..12 * N_AGE).map(|i| risk(i / N_AGE)).collect();
+        let mut c = Cohorts::from_counts(vec![1; 12 * CELLS]);
+        c.spread_carries(&country);
+        let mut gap = [[0.0f64; CELLS / N_EDU]; 2];
+        let mut largest = 0.0f64;
+        for month in 0..120 {
+            let before = c.n.clone();
+            c.die_with(&b, &country, Some(&extra));
+            for (i, (&n, &left)) in before.iter().zip(&c.n).enumerate() {
+                let p = i / CELLS;
+                gap[country[p]][i % CELLS / N_EDU] += (n - left) as f64 - n as f64 * risk(p);
+            }
+            for (k, by_group) in gap.iter().enumerate() {
+                let total: f64 = by_group.iter().sum();
+                assert!(
+                    total.abs() <= 0.5 + 1e-9,
+                    "country {k} month {month}: {total}"
+                );
+                for (g, x) in by_group.iter().enumerate() {
+                    largest = largest.max(x.abs());
+                    assert!(x.abs() <= 1.5, "country {k} group {g} month {month}: {x}");
+                }
+            }
+        }
+        println!("largest gap of an age group and sex {largest:.3}");
+    }
+
+    /// ADR 0956: a run's death carries are the midpoints of [-0.5, 0.5] over the cells of each
+    /// (country, age group, sex) that hold someone, so they sum to zero; an empty cell's and every
+    /// age and birth carry start at zero.
+    #[test]
+    fn a_run_starts_its_death_carries_spread_with_a_zero_sum() {
+        const P: usize = 7;
+        let country = [0, 1, 0, 0, 1, 0, 0];
+        let mut c = Cohorts::from_counts(
+            (0..P * CELLS)
+                .map(|i| ((i / CELLS + i % CELLS) % 5) as u64)
+                .collect(),
+        );
+        c.spread_carries(&country);
+        for k in 0..2 {
+            for first in (0..CELLS).step_by(N_EDU) {
+                let (mut held, empty): (Vec<usize>, Vec<usize>) = (0..P)
+                    .filter(|&p| country[p] == k)
+                    .flat_map(|p| levels(p, first))
+                    .partition(|&i| c.n[i] > 0);
+                assert!(empty.iter().all(|&i| c.death_carry[i] == 0.0));
+                let sum: f64 = held.iter().map(|&i| c.death_carry[i]).sum();
+                let m = held.len() as f64;
+                assert!(sum.abs() <= 1e-12 * m, "country {k} cell {first}: {sum}");
+                held.sort_by(|&a, &b| c.death_carry[a].total_cmp(&c.death_carry[b]));
+                for (r, &i) in held.iter().enumerate() {
+                    assert_eq!(c.death_carry[i], (r as f64 + 0.5) / m - 0.5);
+                }
+            }
+        }
+        assert!(c.age_carry.iter().chain(&c.birth_carry).all(|&k| k == 0.0));
+    }
+
+    /// ADR 0956: a member expecting nothing takes nothing and keeps its carry. A province without
+    /// a woman of childbearing age bears nobody, though a birth total has no cap and its carry of
+    /// 0.49 is the largest.
+    #[test]
+    fn a_province_without_mothers_bears_nobody() {
+        let mut c = Cohorts::new(3);
+        for p in 0..2 {
+            c.set(p, 6, 1, 0, 1000);
+        }
+        c.birth_carry[2 * N_SEX..].fill(0.49);
+        for _ in 0..24 {
+            let births = c.bear(&Fertility::uniform(3, 2.0, 28.0), &[0; 3]);
+            assert!(births[0] > 0 && births[2] == 0, "{births:?}");
+        }
+        assert_eq!(c.birth_carry[2 * N_SEX..], [0.49; N_SEX]);
+    }
+
     /// RFC 0563 D6 criterion 4 for births (ADR 0935): a country of 1,000 provinces, each
     /// expecting 0.001 births a month of each sex on average, has each sex's cumulative
     /// expectation within one half every month for 120 months. The largest gap of a province's
@@ -3208,11 +3361,10 @@ mod tests {
             }
         }
         assert_eq!(c.total(), bands.iter().sum::<u64>());
-        assert_eq!(
-            c,
-            Cohorts::from_counts(c.counts().to_vec()),
-            "every carry zero"
-        );
+        let mut want = Cohorts::from_counts(c.counts().to_vec());
+        assert_ne!(c, want, "the carries start spread");
+        want.spread_carries(&[0, 1, 0]);
+        assert_eq!(c, want);
     }
 
     /// ADR 0917, RFC 0556 review: a group whose survival is equal at both edges has zero

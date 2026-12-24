@@ -14,7 +14,7 @@ use crate::admission::{Account, Carries, ration};
 use crate::pop::{CELLS, Cohorts};
 #[cfg(test)]
 use crate::pop::{N_AGE, N_EDU};
-use crate::rounding::{CARRY_LIMIT, Controlled, Split, Targets};
+use crate::rounding::{CARRY_LIMIT, Controlled, Split, Targets, spread_start};
 use ceteris_core::entity::Kind;
 use ceteris_core::rng::Stream;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -438,8 +438,8 @@ pub struct Migration {
 }
 
 impl Migration {
-    /// Migration at the start of a run on `choice`: values, carries and diaspora zero, every
-    /// country uncapped, `chi` and `z` zero. Halts on a `mu_move` that is not a share
+    /// Migration on `choice`: values, carries and diaspora zero, every country uncapped, `chi`
+    /// and `z` zero. A run then starts its departure carries ([`Migration::spread_carries`]). Halts on a `mu_move` that is not a share
     /// in [0, 1] (#1747).
     pub fn new(choice: ChoiceSet, n_countries: usize, beta: f64, nu: f64, mu_move: f64) -> Self {
         assert!(
@@ -463,6 +463,18 @@ impl Migration {
             admitted: vec![0.0; entries],
             irregular: vec![0.0; entries],
             irregular_total: vec![0.0; n_countries],
+        }
+    }
+
+    /// Starts the departure carries of a run on `cohorts` spread over each origin province's
+    /// cells that hold someone, their sum zero (ADR 0956, [`spread_start`]).
+    pub fn spread_carries(&mut self, cohorts: &Cohorts) {
+        for (p, n) in cohorts.counts().as_chunks::<CELLS>().0.iter().enumerate() {
+            let at: Vec<usize> = (0..CELLS)
+                .filter(|&k| n[k] > 0)
+                .map(|k| p * CELLS + k)
+                .collect();
+            spread_start(&at, p, &mut self.departure);
         }
     }
 
