@@ -34,6 +34,10 @@ const COPIED: [&str; 4] = [
     "econ_supply_shocks.arrow",
 ];
 
+/// Left out of the subset (#1764): the county display layer, built from geoBoundaries files, some of
+/// them share-alike (ADR 0374). No other table takes values from them.
+const LEFT_OUT: &str = "counties.arrow";
+
 const HOME_SHARES: &str = "econ_home_shares.arrow";
 
 /// How a column of an aggregated group (the dropped countries) is combined.
@@ -903,7 +907,6 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     ))?;
     tables.push(("countries.arrow", kept_countries));
     tables.push(("cells.arrow", filter_by_province(t("cells.arrow")?)?));
-    tables.push(("counties.arrow", filter_by_province(t("counties.arrow")?)?));
 
     let nodes = t("nodes.arrow")?;
     let node_kept: Vec<bool> = nodes
@@ -1224,6 +1227,13 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         bytes += std::fs::metadata(out.join(name))
             .map_err(|e| e.to_string())?
             .len();
+    }
+    // a cut from before #1764 left the table in `out`
+    match std::fs::remove_file(out.join(LEFT_OUT)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", out.join(LEFT_OUT).display()));
+        }
+        _ => {}
     }
     if bytes > config.cap_bytes {
         return Err(format!(

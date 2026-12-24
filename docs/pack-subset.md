@@ -4,7 +4,9 @@
 from a full uncalibrated pack. Config: `crates/ceteris-pack/config/subset_ci.toml` (country list,
 rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
 
-- Kept countries keep provinces, cells, counties, graph nodes and edges, gateways, econ rows.
+- Kept countries keep provinces, cells, graph nodes and edges, gateways, econ rows.
+- `counties.arrow` is left out (Antonio, 2026-12-24, #1764): it is built from geoBoundaries files, and
+  those of ten kept countries are share-alike. No other table and no test on the CI pack reads them.
 - Every other country becomes one rest-of-world economy (ROW) with one pseudo-province after the
   kept ones (RFC 0356, ADR 0377): the dropped provinces' rows combined by the `provinces`,
   `econ_provinces` and `econ_pops` rules, placed at their value-added weighted centroid, with one
@@ -34,7 +36,7 @@ rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
   `currency = "const:<code>"` and empty `const:` dates. A full pack built before the table
   existed has no `econ_currencies` and cannot be subset; rebuild it with `pack build`.
 - A column without a rule, a calibrated pack, or output over the cap is an error.
-- `manifest.json` lists the sources less `exclude_sources` (EPR, EXIOBASE), the config hash and
+- `manifest.json` lists the sources less `exclude_sources` (EPR, EXIOBASE, geoBoundaries), the config hash and
   the table digests. Output is byte-identical across runs.
 
 Check the rules against the real columns (Mac, full uncalibrated pack):
