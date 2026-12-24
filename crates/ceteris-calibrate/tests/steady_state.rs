@@ -1185,6 +1185,7 @@ fn read_reference_round_trips_the_fixture_tables() {
     assert_eq!(got.ent_va0, want.ent_va0);
     assert_eq!(got.ent_l0, want.ent_l0);
     assert_eq!(got.w0, want.w0);
+    assert_eq!(got.nonemployment, want.nonemployment);
     assert_eq!(got.u_star, want.u_star);
     assert_eq!(got.calibrated_coef, want.calibrated_coef);
     assert_eq!(got.calibrated_a_va, want.calibrated_a_va);

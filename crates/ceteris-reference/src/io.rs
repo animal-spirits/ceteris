@@ -382,6 +382,12 @@ impl Inputs {
         })
     }
 
+    /// Takes `w0` as the base wages, and the wage floors with it (ADR 0567).
+    pub fn set_base_wages(&mut self, w0: &[f64]) {
+        self.nonemployment = w0.iter().map(floor_at).collect();
+        self.w0 = w0.to_vec();
+    }
+
     /// (E,) p_o, the data state's price of each enterprise's output at its province.
     pub fn ent_base_price(&self) -> Vec<f64> {
         let price = self.data_state_price();
@@ -798,6 +804,11 @@ impl Table {
     }
 }
 
+/// The wage floor at the base wage `w0` ([`Inputs::nonemployment`]).
+fn floor_at(w0: &f64) -> f64 {
+    NON_EMPLOYMENT_VALUE * w0
+}
+
 fn legs(t: &Table, row: &str, col: &str) -> Result<Legs, String> {
     Ok(Legs {
         good: t.usize("good")?,
@@ -984,11 +995,7 @@ pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
         gateway_mass: gateways.f64("mass")?,
         labour_supply: bincount(&pop_province, &pop_effective, n_p),
         population: bincount(&pop_province, &pop_population, n_p),
-        nonemployment: provinces
-            .f64("w0")?
-            .iter()
-            .map(|w| NON_EMPLOYMENT_VALUE * w)
-            .collect(),
+        nonemployment: provinces.f64("w0")?.iter().map(floor_at).collect(),
         w0: provinces.f64("w0")?,
         base_price: columns(&provinces, "base_price", n_p)?,
         gamma: Some(columns(&provinces, "gamma", n_p)?),

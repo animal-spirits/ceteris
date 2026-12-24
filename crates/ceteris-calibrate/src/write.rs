@@ -563,6 +563,8 @@ pub fn read_reference(
         None => inp.clone(),
     };
     let calibrated = at_border_nu(&with_distance, &border_nu)?;
+    // the floors' base prices are the data state's, as the agent model's (`world::wage_floors`)
+    let base_price = inp.base_price.clone();
     let inp = &calibrated;
     let n_g = inp.n_goods();
     let rows = |t: &Table, key: &str| -> Result<BTreeMap<(usize, usize), usize>, String> {
@@ -656,7 +658,8 @@ pub fn read_reference(
     reference.ent_a = col("a")?;
     reference.ent_va0 = col("va0")?;
     reference.ent_l0 = col("l0")?;
-    reference.w0.clone_from(&w0);
+    reference.set_base_wages(&w0);
+    reference.base_price = base_price;
     reference.u_star = countries.f64("u_star")?;
     reference.calibrated_coef = Some(coef);
     reference.calibrated_a_va = Some(col("a_va")?);

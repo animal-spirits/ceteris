@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: the tariff comparison's reference has the model's wage floors (#1808)
+
+- On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
+- Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
+
 ### Fixed: the long-run reference pays an export tax to the exporter (#1712)
 
 - `ceteris explain --reference` gave the revenue of an `export_tax` edit to the importing country. The taxing country now gets it.
