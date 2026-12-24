@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-### Fixed: the tariff comparison's reference has the model's wage floors (#1808)
+### Changed: investment follows output within a year (RFC 0598, ADR 1044, #1188)
 
-- On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
-- Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
+- With `section.investment_rule` on, companies took over nine years to see half of a change in their country's output, because the rule borrowed the speed of inflation expectations. They now take in 60% of each quarter's news, the weight measured on professional forecasts. Off by default; no golden moves.
 
 ### Added: companies borrow for their investment (RFC 0597, #575)
 
@@ -22,6 +21,11 @@
 - `ceteris explain --reference` gave the revenue of an `export_tax` edit to the importing country. The taxing country now gets it.
 - On a calibrated pack it left a branch's export taxes out of the reference without saying so. It now uses them, and refuses them in the baseline as it does tariffs.
 - Runs without an export tax are unchanged, and no golden moves.
+
+### Fixed: the tariff comparison's reference has the model's wage floors (#1808)
+
+- On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
+- Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
 
 ### Changed: central banks react to twelve months of inflation (RFC 0595, ADRs 1037 and 1038, #1188)
 
