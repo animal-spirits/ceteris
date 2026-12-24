@@ -3,7 +3,8 @@
 //! Targets at P2: scalar economic and trade parameters, border icebergs per good, household
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
 //! province, merchant stocks per traded market, currency-union entries (RFC 0472), export taxes,
-//! money-stock scales and government purchases (RFC 0553), the frictionless switch, the S09 and
+//! money-stock scales and government purchases (RFC 0553), tax rates, spending shares and monthly
+//! transfers (RFC 0575), the frictionless switch, the S09 and
 //! S11 alternatives, fixed prices and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
@@ -65,6 +66,18 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
+    /// `section.fiscal` on tables that no tax rate can meet on the run's own bases (ADR 0884).
+    NoStart {
+        /// The edit's target.
+        target: String,
+        /// Where and why.
+        detail: String,
+    },
+    /// A section switched on after `section.fiscal`, whose tax rates are set on the bases of the
+    /// sections already on (ADR 0976).
+    AfterFiscal(String),
+    /// A rate shock on a country whose bank follows another's rate, which would move nothing.
+    FollowsRate(String),
     /// Two settings that cannot run together, the edit's and one already on (ADR 0911: fixed
     /// prices with the money anchor, frictionless settings or the rational-expectations
     /// storage switch, whichever comes first).
@@ -107,6 +120,13 @@ impl fmt::Display for EditError {
             }
             Self::NeedsSection { target, needs } => {
                 write!(f, "edit: `{target}` needs `{needs}` on first")
+            }
+            Self::NoStart { target, detail } => write!(f, "edit: `{target}`: {detail}"),
+            Self::AfterFiscal(t) => {
+                write!(f, "edit: switch `{t}` on before `section.fiscal`")
+            }
+            Self::FollowsRate(t) => {
+                write!(f, "edit: `{t}`: that country's bank follows another's rate")
             }
             Self::NoOutput { target, currency } => {
                 write!(
@@ -161,6 +181,10 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("currency_union.")
         && !e.target.starts_with("one_off.")
         && !e.target.starts_with("final_demand.")
+        && !e.target.starts_with("tax_rate.")
+        && !e.target.starts_with("spending.")
+        && !e.target.starts_with("transfer.")
+        && !e.target.starts_with("energy_tax.")
 }
 
 /// The tariff or export-tax edit `e` on `wedges`.
@@ -197,7 +221,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
     let target = e.target.as_str();
     let takes_mul = match e.kind {
         EditKind::Param => true,
-        EditKind::Policy => target.starts_with("ntb."),
+        EditKind::Policy => target.starts_with("ntb.") || target.starts_with("energy_tax."),
         _ => false,
     };
     if e.op == EditOp::Mul && (e.query.is_some() || !takes_mul) {
@@ -229,6 +253,12 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Policy if target.starts_with("final_demand.") => {
             set_final_demand(w, target, e.value)
         }
+        EditKind::Policy if target.starts_with("tax_rate.") => set_tax_rate(w, target, e.value),
+        EditKind::Policy if target.starts_with("spending.") => set_spending(w, target, e.value),
+        EditKind::Policy if target.starts_with("transfer.") => set_transfer(w, target, e.value),
+        EditKind::Policy if target.starts_with("energy_tax.") => {
+            set_energy_tax(w, target, e.op, e.value)
+        }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State if target.starts_with("money_scale.") => money_scale(w, target, e.value),
@@ -242,6 +272,13 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
                     return Err(EditError::Excludes {
                         target: e.target.clone(),
                         other: "econ.fixed_prices".into(),
+                    });
+                }
+                let sectors = w.segments.as_ref().is_some_and(|s| s.by_sector());
+                if p.frictionless && sectors {
+                    return Err(EditError::Excludes {
+                        target: e.target.clone(),
+                        other: "section.sector_switching".into(),
                     });
                 }
                 w.try_set_params(p).map_err(|error| EditError::Limits {
@@ -493,28 +530,32 @@ fn set_export_tax(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
     Ok(())
 }
 
+/// `v` as an ad valorem rate of the wedge tables, which hold `f32`: finite and above -1, before
+/// and after narrowing, so that the price factor `1 + v` stays positive.
+fn ad_valorem(v: f64) -> Option<f32> {
+    let rate = v as f32;
+    (v.is_finite() && v > -1.0 && rate.is_finite() && rate > -1.0).then_some(rate)
+}
+
 /// Refused before anything changes: a country or group out of range, an exporter that is its
-/// own importer (no crossing carries it), and a value not finite or at most -1, in `f64` or as
-/// the table's `f32`.
+/// own importer (no crossing carries it), and a value that is no rate ([`ad_valorem`]).
 fn set_export_tax_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditError> {
     let [exporter, importer, group] = indices::<3>(target, "export_tax")?;
     let n = wedges.n_countries();
     if exporter >= n || importer >= n || group >= 2 || exporter == importer {
         return Err(EditError::OutOfRange(target.to_string()));
     }
-    let narrow = v as f32;
-    if !(v.is_finite() && v > -1.0 && narrow.is_finite() && narrow > -1.0) {
-        return Err(EditError::OutOfRange(target.to_string()));
-    }
+    let rate = ad_valorem(v).ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
     if wedges.export_tax.is_empty() {
         wedges.export_tax = vec![0.0; wedges.tariff.len()];
     }
-    wedges.export_tax[(importer * n + exporter) * 2 + group] = narrow;
+    wedges.export_tax[(importer * n + exporter) * 2 + group] = rate;
     Ok(())
 }
 
 /// `rate_shock.<country>`: `v` (annual, 0.01 for 100 bp) added to the country's policy rate from
-/// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`.
+/// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`; refused
+/// where the country's bank takes its rate from another's.
 fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c] = indices::<1>(target, "rate_shock")?;
     let n = w.inputs().n_countries();
@@ -526,6 +567,9 @@ fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
     };
     if c >= n || !v.is_finite() {
         return Err(EditError::OutOfRange(target.to_string()));
+    }
+    if !policy.sets_its_rate(c) {
+        return Err(EditError::FollowsRate(target.to_string()));
     }
     policy.shock(c, v);
     Ok(())
@@ -565,23 +609,137 @@ fn enter_union(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError>
 /// value that is not finite and positive, and a total due beyond the ledger.
 fn one_off(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c] = indices::<1>(target, "one_off")?;
-    let population = &w.inputs().pops.population;
-    let people: Option<f64> = (w.layout().country_pops.get(c))
-        .map(|pops| pops.iter().map(|&k| population[k as usize]).sum());
-    let Some(g) = &mut w.fiscal else {
+    let amount = per_person(w, c, v);
+    let g = fiscal_of(w, target)?;
+    let out = || EditError::OutOfRange(target.to_string());
+    let minor = amount.filter(|_| v > 0.0).ok_or_else(out)?;
+    g.one_off[c] = g.one_off[c].checked_add(minor).ok_or_else(out)?;
+    Ok(())
+}
+
+/// `v` model money for each person of country `c` in minor units, rounded half to even; `None`
+/// for a country out of range and a value not finite, below 0 or beyond the ledger's range.
+fn per_person(w: &EconWorld, c: usize, v: f64) -> Option<i64> {
+    let population = &w.people.population;
+    let pops = w.layout().country_pops.get(c)?;
+    let people: f64 = pops.iter().map(|&k| population[k as usize]).sum();
+    let minor = (v * people * crate::world::MINOR_PER_UNIT).round_ties_even();
+    (v.is_finite() && v >= 0.0 && minor < i64::MAX as f64).then_some(minor as i64)
+}
+
+/// The fiscal system `target` needs.
+fn fiscal_of<'a>(
+    w: &'a mut EconWorld,
+    target: &str,
+) -> Result<&'a mut crate::fiscal::Government, EditError> {
+    w.fiscal.as_mut().ok_or_else(|| EditError::NeedsSection {
+        target: target.to_string(),
+        needs: "fiscal policy".into(),
+    })
+}
+
+/// `tax_rate.<country>.<instrument>` (ADR 0971): the instrument's rate from this tick until set
+/// again. Spending keeps reading the revenue at the rate the run started with (ADR 0972), so
+/// the account takes the difference. Refused for a trade tax or seigniorage and a rate outside
+/// 0 to 1.
+fn set_tax_rate(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    use crate::fiscal::{N_REVENUE, SEIGNIORAGE, TARIFFS};
+    let [c, i] = indices::<2>(target, "tax_rate")?;
+    let g = fiscal_of(w, target)?;
+    if c >= g.fiscal.len()
+        || i >= N_REVENUE
+        || [TARIFFS, SEIGNIORAGE].contains(&i)
+        || !(0.0..=1.0).contains(&v)
+    {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    g.fiscal[c].instruments[i].rate = v;
+    Ok(())
+}
+
+/// `spending.<country>.<category>` (ADR 0971): the category's share of the revenue at the
+/// reference rates, from this tick until set again. Refused for energy subsidies, which system
+/// 233 pays, and a share not finite or below 0.
+fn set_spending(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    use crate::fiscal::{ENERGY_SUBSIDIES, INFRASTRUCTURE, N_SPENDING};
+    let [c, k] = indices::<2>(target, "spending")?;
+    let g = fiscal_of(w, target)?;
+    if c >= g.fiscal.len()
+        || k >= N_SPENDING
+        || k == ENERGY_SUBSIDIES
+        || !(v.is_finite() && v >= 0.0)
+        // public capital is measured against the share at the start (ADR 0977)
+        || (k == INFRASTRUCTURE && g.public_capital[c].reference_share == 0.0)
+    {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    g.spending_share[c][k] = v;
+    Ok(())
+}
+
+/// `transfer.<country>` (ADR 0973): `v` model money per person a month from the country's
+/// government to its pops, with the tick's spending, from this tick until set again; 0 ends it.
+/// Refused for a country out of range, a value not finite or below 0 and a total beyond the
+/// ledger's range.
+fn set_transfer(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "transfer")?;
+    let amount = per_person(w, c, v);
+    let g = fiscal_of(w, target)?;
+    g.transfer[c] = amount.ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
+    Ok(())
+}
+
+/// `energy_tax.<country>.<energy good>` (ADR 1013): the tax on each unit bought, as a share of
+/// what the good cost at the base in the country ([`base_cost`]), from this tick until set
+/// again; below 0 a subsidy of at most that cost. A `mul` multiplies the tax in force, the one of
+/// 2000 at the start. The amount per unit then stays, whatever the price does. Needs the energy
+/// policy.
+fn set_energy_tax(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
+    use crate::energy_policy::N_ENERGY_GOODS;
+    let [c, k] = indices::<2>(target, "energy_tax")?;
+    let out = || EditError::OutOfRange(target.to_string());
+    let Some(policy) = &w.energy else {
         return Err(EditError::NeedsSection {
             target: target.to_string(),
-            needs: "fiscal policy".into(),
+            needs: "energy policy".into(),
         });
     };
-    let out = || EditError::OutOfRange(target.to_string());
-    let people = people.ok_or_else(out)?;
-    let minor = (v * people * crate::world::MINOR_PER_UNIT).round_ties_even();
-    if !(v.is_finite() && v > 0.0 && minor.abs() < i64::MAX as f64) {
+    if c >= policy.countries.len() || k >= N_ENERGY_GOODS || !v.is_finite() {
         return Err(out());
     }
-    g.one_off[c] = g.one_off[c].checked_add(minor as i64).ok_or_else(out)?;
+    let tax = if op == EditOp::Mul {
+        (v >= 0.0).then_some(policy.countries[c].wedge[k] as f64 * v)
+    } else {
+        let unit = w.currencies.as_ref().map_or(1.0, |cur| cur.unit[c]);
+        let cost = base_cost(w, c, policy.goods[k]).filter(|_| v > -1.0);
+        cost.map(|p| v * p * unit * crate::world::MINOR_PER_UNIT)
+    };
+    let tax = tax.ok_or_else(out)?.round_ties_even();
+    if tax.abs() >= i64::MAX as f64 {
+        return Err(out());
+    }
+    let policy = w.energy.as_mut().expect("checked above");
+    policy.countries[c].wedge[k] = tax as i128;
     Ok(())
+}
+
+/// What a unit of good `g` cost at the base in country `c`: the mean of its provinces' base prices
+/// weighted by their base income, over those where the good was on sale; `None` where it was
+/// nowhere.
+fn base_cost(w: &EconWorld, c: usize, g: usize) -> Option<f64> {
+    let inp = w.inputs();
+    let (mut value, mut weight) = (0.0, 0.0);
+    for (i, y) in crate::world::base_income(inp, w.params())
+        .into_iter()
+        .enumerate()
+    {
+        let p = inp.provinces.base_price[i][g];
+        if inp.country_of(i) == c && p.is_finite() {
+            value += y * p;
+            weight += y;
+        }
+    }
+    (weight > 0.0).then(|| value / weight)
 }
 
 /// `final_demand.<country>.<good>` (ADR 0910): `v` model money a month in the country's unit,
@@ -617,31 +775,37 @@ fn set_ntb(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), Ed
     Ok(())
 }
 
+/// Refused before anything changes: a country or group out of range, and a factor below 1 or
+/// beyond the table's `f32`.
 fn set_ntb_in(wedges: &mut Wedges, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
     let idx = indices::<3>(target, "ntb")?;
     let n = wedges.n_countries();
     if idx[0] >= n || idx[1] >= n || idx[2] >= 2 {
         return Err(EditError::OutOfRange(target.to_string()));
     }
+    let slot = (idx[0] * n + idx[1]) * 2 + idx[2];
+    let old = wedges.ntb.get(slot).map_or(1.0, |&f| f64::from(f));
+    let new = combine(op, old, v);
+    if !(new >= 1.0 && (new as f32).is_finite()) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
     if wedges.ntb.is_empty() {
         wedges.ntb = vec![1.0; wedges.tariff.len()];
     }
-    let slot = &mut wedges.ntb[(idx[0] * n + idx[1]) * 2 + idx[2]];
-    let new = combine(op, f64::from(*slot), v);
-    if !(new.is_finite() && new >= 1.0) {
-        return Err(EditError::OutOfRange(target.to_string()));
-    }
-    *slot = new as f32;
+    wedges.ntb[slot] = new as f32;
     Ok(())
 }
 
+/// Refused before anything changes: a country or group out of range, and a value that is no rate
+/// ([`ad_valorem`]).
 fn set_tariff_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditError> {
     let idx = indices::<3>(target, "tariff")?;
     let n = wedges.n_countries();
     if idx[0] >= n || idx[1] >= n || idx[2] >= 2 {
         return Err(EditError::OutOfRange(target.to_string()));
     }
-    wedges.tariff[(idx[0] * n + idx[1]) * 2 + idx[2]] = v as f32;
+    let rate = ad_valorem(v).ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
+    wedges.tariff[(idx[0] * n + idx[1]) * 2 + idx[2]] = rate;
     Ok(())
 }
 

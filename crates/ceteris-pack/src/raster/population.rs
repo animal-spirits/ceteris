@@ -226,6 +226,11 @@ impl CellOwner {
         })
     }
 
+    /// Provinces of the pack.
+    pub fn provinces(&self) -> usize {
+        self.province_count
+    }
+
     /// From the pack's `cells.arrow` (`cell` uint64, `province` uint32).
     /// The final province row must be represented, as required by the pack build.
     pub fn read(path: &Path, province_count: usize) -> Result<Self, String> {

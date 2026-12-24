@@ -4,7 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use arrow_array::{
-    ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt32Array, UInt64Array,
+    ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt16Array, UInt32Array,
+    UInt64Array,
 };
 use ceteris_pack::subset::{Config, Table, read, schema, subset};
 use ceteris_pack::table;
@@ -415,8 +416,11 @@ fn pack(dir: &Path) {
         r#"{"pack_format":3,"year":2000,"sources":[
             {"source":"baci","name":"b.zip","sha256":"1"},
             {"source":"epr-v1","name":"e.zip","sha256":"2"},
-            {"source":"exiobase-3","name":"x.zip","sha256":"3"}],
-            "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"]}}"#,
+            {"source":"epr-v1","name":"e2.zip","sha256":"5"},
+            {"source":"exiobase-3","name":"x.zip","sha256":"3"},
+            {"source":"faostat","name":"f.zip","sha256":"4"}],
+            "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"],
+            "econ_countries.arrow":["baci"],"econ_supply_shocks.arrow":["baci","faostat"]}}"#,
     )
     .unwrap();
 }
@@ -552,9 +556,8 @@ fn geography_is_filtered_and_renumbered() {
     let t = |n: &str| read(&out.join(n)).unwrap();
     assert_eq!(t("provinces.arrow").rows(), 4);
     assert_eq!(t("countries.arrow").rows(), 3);
-    // cells of province 0, 2 survive as 0, 2 -> new 0, 2; counties: only province 1 -> 1
+    // cells of province 0, 2 survive as 0, 2 -> new 0, 2
     assert_eq!(t("cells.arrow").rows(), 2);
-    assert_eq!(t("counties.arrow").rows(), 1);
     // nodes 0, 1, 2 and the sea node survive, plus the rest of world's province and port nodes;
     // edges 0-1, 1-2 and sea-2 survive, plus the port access and sea edges
     assert_eq!(t("nodes.arrow").rows(), 6);
@@ -866,6 +869,22 @@ fn subset_is_deterministic() {
     );
 }
 
+/// The counties are built from share-alike files (#1764): a cut has no such table and takes the one
+/// of an earlier cut away.
+#[test]
+fn the_counties_are_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("counties.arrow"), "an earlier cut").unwrap();
+    let (_, out, report) = run(dir.path(), CONFIG);
+    assert!(dir.path().join("in/counties.arrow").exists());
+    assert!(!out.join("counties.arrow").exists());
+    assert!(!report.tables.contains_key("counties.arrow"));
+    let ci = Config::parse(include_str!("../config/subset_ci.toml")).unwrap();
+    assert!(ci.exclude_sources.iter().any(|s| s == "geoboundaries"));
+}
+
 #[test]
 fn manifest_excludes_share_alike_and_validation_sources() {
     let dir = tempfile::tempdir().unwrap();
@@ -878,23 +897,25 @@ fn manifest_excludes_share_alike_and_validation_sources() {
         .iter()
         .map(|s| s["source"].as_str().unwrap())
         .collect();
-    assert_eq!(kept, ["baci"]);
+    assert_eq!(kept, ["baci", "faostat"]);
     assert_eq!(
         m["excluded_sources"],
         serde_json::json!(["epr-v1", "exiobase-3"])
     );
-    // every table keeps its lineage less the excluded sources; one the subset adds takes the
-    // whole input pack's (ADR 0213)
+    // every table keeps its lineage less the excluded sources; the members of the rest of world
+    // take the countries table's, whose columns they are (RFC 0568)
     let lineage = m["lineage"].as_object().unwrap();
     let tables = m["tables"].as_object().unwrap();
     assert_eq!(
         lineage.keys().collect::<Vec<_>>(),
         tables.keys().collect::<Vec<_>>()
     );
-    assert!(
-        lineage
-            .values()
-            .all(|ids| ids == &serde_json::json!(["baci"]))
+    for t in ["econ_io.arrow", "econ_countries.arrow", "row_members.arrow"] {
+        assert_eq!(lineage[t], serde_json::json!(["baci"]), "{t}");
+    }
+    assert_eq!(
+        lineage["econ_supply_shocks.arrow"],
+        serde_json::json!(["baci", "faostat"])
     );
 }
 
@@ -1338,4 +1359,193 @@ fn a_standard_without_the_country_key_is_refused() {
     )
     .unwrap_err();
     assert!(err.contains("predates RFC 0547"), "{err}");
+}
+
+/// Public finances (ADRs 0891, 0893, 0904) by the CI configuration's own rules: C and D, of GDP
+/// 30 and 10, make the rest of world.
+#[test]
+fn rest_of_world_finances_weigh_each_rate_by_what_it_prices() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let text = include_str!("../config/subset_ci.toml");
+    let from = text.find("[rules.econ_revenue]").unwrap();
+    let to = text.find("[rules.econ_io]").unwrap();
+    let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
+
+    // two instruments, VAT (2) and corporate (3), for each country
+    let keys: Vec<(u32, u8)> = (0..4).flat_map(|c| [(c, 2), (c, 3)]).collect();
+    let by = |v: [[f64; 2]; 4]| f(&v.concat());
+    let on = |v: [[bool; 2]; 4]| flags(&v.concat());
+    let none = [[false; 2]; 4];
+    let years: ArrayRef = Arc::new(UInt16Array::from(vec![2000; 8]));
+    let revenue = |published: [[bool; 2]; 4]| {
+        vec![
+            ("country", u(&keys.iter().map(|k| k.0).collect::<Vec<_>>())),
+            (
+                "instrument",
+                b(&keys.iter().map(|k| k.1).collect::<Vec<_>>()),
+            ),
+            (
+                "revenue",
+                by([[0.1, 0.02], [0.2, 0.03], [0.08, 0.04], [0.04, 0.02]]),
+            ),
+            (
+                "unrated_revenue",
+                by([[0.0; 2], [0.0; 2], [0.01, 0.0], [0.005, 0.0]]),
+            ),
+            (
+                "statutory_rate",
+                by([[0.2, 0.3], [0.2, 0.3], [0.16, 0.35], [0.0, 0.25]]),
+            ),
+            ("rate_published", on(published)),
+            ("informality", by([[0.1; 2], [0.2; 2], [0.3; 2], [0.5; 2]])),
+            ("year", years.clone()),
+            ("revenue_imputed", on(none)),
+            ("revenue_split", on(none)),
+            ("informality_imputed", on(none)),
+        ]
+    };
+    let mut published = [[true; 2]; 4];
+    published[3][0] = false;
+    put(&input, "econ_revenue.arrow", revenue(published));
+    let zero = flags(&[false; 4]);
+    put(
+        &input,
+        "econ_fiscal.arrow",
+        vec![
+            ("country", u(&[0, 1, 2, 3])),
+            ("debt", f(&[0.5, 0.6, 0.2, 1.0])),
+            ("primary_balance", f(&[0.0, 0.0, 0.01, -0.03])),
+            ("other_revenue", f(&[0.1; 4])),
+            ("interest_rate", f(&[0.05, 0.05, 0.04, 0.12])),
+            ("debt_missing", zero.clone()),
+            ("primary_balance_imputed", zero.clone()),
+            ("other_revenue_imputed", flags(&[false, false, false, true])),
+            ("interest_net", zero.clone()),
+            ("interest_imputed", zero.clone()),
+            ("fiscal_year_single", zero),
+        ],
+    );
+    let years: ArrayRef = Arc::new(UInt16Array::from(vec![2000; 4]));
+    put(
+        &input,
+        "econ_spending.arrow",
+        vec![
+            ("country", u(&[0, 1, 2, 3])),
+            ("category", b(&[0; 4])),
+            ("spending", f(&[0.1, 0.1, 0.2, 0.4])),
+            ("year", years),
+            ("cofog", flags(&[true, true, true, false])),
+            ("spending_imputed", flags(&[false; 4])),
+        ],
+    );
+    let out = dir.path().join("out");
+    subset(&input, &config, &out).unwrap();
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-12, "{a}, expected {b}");
+    let r = read(&out.join("econ_revenue.arrow")).unwrap();
+    assert_eq!(r.rows(), 6);
+    let (rate, unrated) = (col_f(&r, "statutory_rate"), col_f(&r, "unrated_revenue"));
+    near(col_f(&r, "revenue")[4], 0.07);
+    // D has no VAT rate: C's prices the combination, and D's receipts are unrated
+    near(rate[4], 0.16);
+    near(unrated[4], (0.01 * 30.0 + 0.04 * 10.0) / 40.0);
+    near(rate[5], (0.35 * 30.0 + 0.25 * 10.0) / 40.0);
+    near(unrated[5], 0.0);
+    let fiscal = read(&out.join("econ_fiscal.arrow")).unwrap();
+    near(col_f(&fiscal, "debt")[2], 0.4);
+    // debts of 6 at 4% and 10 at 12%
+    near(col_f(&fiscal, "interest_rate")[2], 0.09);
+    let spending = read(&out.join("econ_spending.arrow")).unwrap();
+    near(col_f(&spending, "spending")[2], 0.25);
+
+    // no member with a VAT rate: none for the combination, and its own unrated part
+    published[2][0] = false;
+    put(&input, "econ_revenue.arrow", revenue(published));
+    subset(&input, &config, &out).unwrap();
+    let r = read(&out.join("econ_revenue.arrow")).unwrap();
+    near(col_f(&r, "statutory_rate")[4], 0.0);
+    near(
+        col_f(&r, "unrated_revenue")[4],
+        (0.01 * 30.0 + 0.005 * 10.0) / 40.0,
+    );
+}
+
+/// Migrants (ADR 0988): persons add up over the rest of world's members, and those between two
+/// members are not abroad.
+#[test]
+fn rest_of_world_migrants_leave_out_moves_between_its_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let text = include_str!("../config/subset_ci.toml");
+    let from = text.find("[rules.econ_migrants]").unwrap();
+    let to = text.find("# Persons by settlement class").unwrap();
+    let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
+    // within A, A to B, A to C, A to D, C to B, C to D, within D, D to B
+    put(
+        &input,
+        "econ_migrants.arrow",
+        vec![
+            ("origin", u(&[0, 0, 0, 0, 2, 2, 3, 3])),
+            ("destination", u(&[0, 1, 2, 3, 1, 3, 3, 1])),
+            ("stock", f(&[0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 0.0, 32.0])),
+            ("flow", f(&[7.0, 0.1, 0.2, 0.4, 0.8, 1.6, 9.0, 3.2])),
+            (
+                "flow_imputed",
+                flags(&[false, false, false, true, false, false, true, false]),
+            ),
+        ],
+    );
+    let out = dir.path().join("out");
+    subset(&input, &config, &out).unwrap();
+    let m = read(&out.join("econ_migrants.arrow")).unwrap();
+    assert_eq!(
+        (col_u(&m, "origin"), col_u(&m, "destination")),
+        (vec![0, 0, 0, 2], vec![0, 1, 2, 1])
+    );
+    assert_eq!(col_f(&m, "stock"), [0.0, 1.0, 6.0, 40.0]);
+    assert_eq!(col_f(&m, "flow"), [7.0, 0.1, 0.2 + 0.4, 0.8 + 3.2]);
+}
+
+/// Settlement classes (ADR 0995): kept provinces keep their rows, and the rest of world's one
+/// province holds its members' persons by class.
+#[test]
+fn the_rest_of_world_adds_its_members_settlement_classes() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let text = include_str!("../config/subset_ci.toml");
+    let from = text.find("[rules.econ_settlement]").unwrap();
+    let to = text.find("[rules.econ_io]").unwrap();
+    let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
+    // provinces A0, A1, B0, C0 and D0 by rural, town and city
+    let persons: Vec<f64> = (1..=15).map(f64::from).collect();
+    let before: Vec<f64> = persons.iter().map(|n| 2.0 * n).collect();
+    let province: Vec<u32> = (0..15).map(|i| i / 3).collect();
+    let class: Vec<u8> = (0..15).map(|i| i % 3).collect();
+    put(
+        &input,
+        "econ_settlement.arrow",
+        vec![
+            ("province", u(&province)),
+            ("class", b(&class)),
+            ("persons", f(&persons)),
+            ("persons_before", f(&before)),
+        ],
+    );
+    let out = dir.path().join("out");
+    subset(&input, &config, &out).unwrap();
+    let t = read(&out.join("econ_settlement.arrow")).unwrap();
+    assert_eq!(
+        col_u(&t, "province"),
+        (0..12).map(|i| i / 3).collect::<Vec<u32>>()
+    );
+    let got = col_f(&t, "persons");
+    assert_eq!(got[..9], persons[..9]);
+    assert_eq!(got[9..], [10.0 + 13.0, 11.0 + 14.0, 12.0 + 15.0]);
+    assert_eq!(col_f(&t, "persons_before")[9..], [46.0, 50.0, 54.0]);
 }

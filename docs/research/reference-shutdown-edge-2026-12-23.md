@@ -84,7 +84,7 @@ Bulgaria k = 5 (phi 2,800) solves to t = 1.
 - The reference reads cells near the edge from their marginal cost. It changes no root and no
   criterion.
 - The floor's growth under drift is a change of the model, in the agent model as in the reference,
-  so the gate items read with the drift on are run again. RFC 0561.
+  and moves the agent model's goldens. It is a separate RFC.
 - The capital gap itself deserves a look: `f_gap` is the log capital-output gap over s_L, exact where
   VA is Cobb-Douglas. At sigma_FL = 0.8 the ratio responds more to capital, so large gaps are
   overstated.

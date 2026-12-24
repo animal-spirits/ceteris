@@ -29,13 +29,14 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Holdings matrix | (holder class, instrument) | `i128` | minor units | IMF CPIS, ECB SHS, US TIC (research pack, 9.14) |
 | Transactions-flow matrix | (country, sector, flow) | `i128` | minor units per tick | Built by the tick from journal postings, not initialized |
 | Regime | country | enum | n/a | Ilzetzki, Reinhart and Rogoff de facto classification (9.2) |
-| Currency bank, retired flag | currency | country index, `bool` | n/a | The bank fixed when the layer opens (its first country); not retired (ADRs 0674, 0676) |
+| Currency bank, retired flag | currency | country index, `bool` | n/a | The bank fixed when the layer opens, that of its largest country by base nominal GDP; not retired (ADRs 0674, 0676, 0965) |
 | Expected inflation pi^e_a, last index I_a | currency area | `f64` | per month, index | 0 and the area's base index at t0 (ADR 0484) |
 | Policy rate, neutral-rate filter state | central bank | `f64`, small struct | per year | Policy-rate series; initial r* from published HLW estimates (ADRs 0176, 0182) |
 | Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
 | Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Collection efficiency inverted at section load from `econ_revenue` against the run's tick-0 bases (ADR 0884) |
-| Public capital K_g | (country, core / other) | `f64` | constant 2000 US dollars | IMF Investment and Capital Stock Dataset (ADR 0042) |
-| Bank archetype book | (country or region, archetype) | `i128` accounts, `f64` ratios | minor units | Financial accounts, BIS banking statistics (9.11) |
+| Public capital k | country | `f64` | ratio to the path at the opening infrastructure share | 1 (ADR 0977) |
+| Bank archetype book | (country, archetype) | `i128` loans, deposits, equity; `f64` rates, `z_b` | minor units | `econ_banks` at section load (ADR 1023) |
+| Term loan | enterprise | `i64` | minor units | The country's loans by base gross operating surplus (ADR 1023) |
 | Latent demand eta | (investor class, asset) | `f64` | logit units | Backed out so 2000 holdings reproduce exactly (9.9); data-determined |
 | Asset price P, quantity Q | asset | `f64`, `i128` | price index, units | 2000 market values |
 | Sovereign debt stock | (state, currency, maturity bucket) | `i128` | minor units | BIS debt securities, Arslanalp and Tsuda (9.8) |
@@ -63,41 +64,45 @@ balance lies beyond that, or whose financier account lies beyond the ledger, is 
 with a `DecodeError`, never moved step by step
 (`restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps`).
 
-## Pack tables (ADRs 0883 to 0891)
+## Pack tables (ADRs 0883 to 0891, 0980 to 0985)
 
-Built owner-side (#949 tables 11 and 12) from `oecd-stats` (Global Revenue Statistics, Corporate
-Tax Statistics, Consumption Tax Trends, general government expenditure by function, National
-Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`, `wdi` and
-`wb-shadow-2010`; never from `unu-wider-grd` or `imf-data`.
+Written by `pack build` (`econ::fiscal`) when every source below is cached and the origin has its
+`vat_rates_Y.toml`, else left out together (ADR 0983). Built from `oecd-stats` (Global Revenue Statistics, Corporate
+Tax Statistics, general government expenditure by function, National
+Accounts Table 12), Eurostat `gov_10a_exp` and `gov_10a_main`, `wb-fiscal-space`, `wdi`, `gmsd` and
+`wb-shadow-2010`, with the curated VAT rates (ADR 0981); never from `unu-wider-grd` or `imf-data`.
 The CI pack fixture carries the same tables for its countries and rest of world (shares of GDP by
 GDP-weighted `mean`; `interest_rate` by `mean_by:debt`, the debt-weighted mean, GDP-weighted where
 the combined debt is zero; `statutory_rate` by `mean_if:rate_published`, the GDP-weighted mean over
 members with a published rate; `unrated_revenue` by `unrated_unless:rate_published`, the members' own plus the instrument revenue of members without a published rate, over the combined GDP; flags `any`; ADRs 0891, 0893, 0904), and the same rules combine any pack
-country built from several source economies. A missing column in a source fails the build.
+country built from several source economies. A missing column in a source, or a code with no values, fails the build.
 Amounts are shares of the country's GDP, rates annual. A fiscal-year reporter's values are first put
 on calendar years: `fiscal_years.toml` gives each source's fiscal year and label rule per country,
-and calendar Y combines the fiscal years overlapping it by their months in Y, as levels over
-calendar-Y GDP where the source has levels, else as ratios, a COFOG group's share formed within each
+and calendar Y combines the fiscal years overlapping it by their months in Y, as the source's
+ratios to GDP (ADR 0980), a COFOG group's share formed within each
 fiscal year before weighting; `debt`, a stock at the end of 1999, is interpolated in time between the
-fiscal-year-end stocks either side; one overlapping year or side alone is flagged `fiscal_year_single`; a source note naming a fiscal year the table lacks stops the build (ADR
-0907). Every series is read for 2000, else for the
+fiscal-year-end stocks either side; one overlapping year or side alone is flagged `fiscal_year_single` (ADR 0907). Every series is read for 2000, else for the
 latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 
 | Table | Key | Content |
 |---|---|---|
-| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `unrated_revenue` (the part of `revenue` no published rate prices: sales and turnover taxes 5112 and 5113 for 2, else 0, and 0 on WDI-split and donor rows; ADR 0904), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published` (only where the country's own 5111 is above zero for 2), `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split`, `informality_imputed` |
-| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894)), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed` |
+| `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `unrated_revenue` (the part of `revenue` no published rate prices: sales and turnover taxes 5112 and 5113 for 2, else 0, and 0 on WDI-split and donor rows; ADR 0904), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published` (only where the country's own 5111 is above zero for 2), `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split` (WDI's groups for 0, 2, 3 and 5, and unallocated income taxes for 0 and 3, split as a donor's), `informality_imputed` |
+| `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894); gross interest is COFOG 01.7 before WDI's, ADR 0985), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed`, `fiscal_year_single` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
+| `econ_banks.arrow` | country, archetype 0..4 (9.11's order) | `loans` (to enterprises at the end of 1999, over 2000 GDP), `capital` (total capital over risk-weighted assets), `loan_rate`, `funding_rate`, `cost_rate` (running costs less fees, over loans), annual, 2000; all zero for a country without national accounts data (ADRs 0369, 1023). No pack has it yet (#575) |
 
 Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5110 (5111, 5112, 5113; ADR 0904), 1200, 5123, 5121; royalties from
 the regional editions' non-tax tables, else general government rent revenue D.45 from Eurostat
 `gov_10a_main` for EU and EFTA rows and OECD National Accounts Table 12 elsewhere, ADR 0903), the latest year from 1995 to 1999 where 2000 is missing
-(ADR 0892); else WDI's GFS group totals
+(ADR 0892), taxes left unallocated (1300) by the country's own split of 1100 to 1200, else a donor's
+(ADR 0982); else WDI's GFS group totals
 split by the donor (instrument 2 at the donor's 5110 share of 5100; same World Bank region, closest log GDP per person, `econ::people::donor`);
-else the donor's ratios (ADR 0886). Spending: pensions (COFOG 10.2, 10.3), health (07),
+else the donor's ratios (ADR 0886). Total revenue: Eurostat's TR, else Table 12's total over its own taxes times Revenue Statistics'
+total, else taxes plus the regional editions' or WDI's non-tax revenue, else WDI's, else a donor's
+other revenue (ADR 0982). Spending: pensions (COFOG 10.2, 10.3), health (07),
 education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
 less 04.3), energy subsidies (0: system 233's wedges), general services (01 less 01.7, 03, 08);
-from COFOG where published, else WDI health (GHED), education (UIS) and defence (SIPRI) with the
+from COFOG where published, else WDI health (GHED) and education (UIS) and `gmsd` defence (ADR 0984) with the
 rest in the donor's COFOG proportions (ADRs 0887, 0888). A COFOG group (10.2, 10.3, 01.7, 04.3) is
 the country's share of the group in its division in the latest year from 1995 to 2000 that reports
 it, applied to the 2000 division, else the donor's share among countries reporting the group in
@@ -114,7 +119,11 @@ and column sums to zero each tick. Agent claims aggregate to the sector entries 
 integers (Caverzasi and Godin 2015). Every asset is someone's liability: the who-to-whom matrix
 sums to zero (V0, 9.8).
 
-**Policy rule (9.2, 9.3; ADR 0176).** `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
+**Policy rule (9.2, 9.3; ADR 0176).** A bank's `pi_t` and `y_t` are its currency area's: the
+consumption-weighted buyer price level of the area's cells, and the sums of its countries' real
+value added and potential (ADR 0966). When a union entry changes an area's membership, its banks'
+remembered price levels and base output are multiplied by the area's current value on the new
+membership over that on the old. `i_t = max(lb, r*_t + pi_t + a_pi (pi_t - pi*) + a_y y_t)`
 with coefficients P35 per central bank and `r*_t` the one-sided HLW Kalman filter state
 (published variances), updated once a year by HLW's quarterly stage-3 model run verbatim over the
 year's four quarters, the intercept taking the fourth quarter's r* (ADR 0875); P35's intercept is
@@ -124,8 +133,10 @@ rate less the four-quarter moving average of that inflation (ADR 0876). Before t
 has no series: 1999Q4's mean price level is January 2000's level times `exp(-pi*/6)` (two months
 at pi*, so a steady path at pi* gives 2000Q1 inflation pi*), 1999's quarterly inflation is pi* in
 the 2000Q1 lags and in the four-quarter averages of 2000Q1 to 2000Q3, the 1999Q3 and 1999Q4 real
-rates are r*0, and output there sits at the base with trend output at a zero gap (ADRs 0878,
-0882). All eleven parameters come
+rates are r*0 (ADR 0882), and output lies on the bank's trend, `g0/6` below the base in 1999Q4 and
+a further `g0/4` in each quarter before it, with trend output at a zero gap (ADRs 0878, 0969). The
+update runs in the first month of each year, after that month's rates are set, on the last year's
+four quarters. All eleven parameters come
 from one owner-side run per origin Y of HLW's pinned 2023 programs on the pinned workbook's input
 series cut at Y-1 Q3, the last quarter released by 1 January Y, the quarters before the cut at
 their latest vintage (ADRs 0461, 0906), curated in `hlw_Y.toml` with one
@@ -133,9 +144,10 @@ row per covered economy and a source per value, the United States' for every oth
 0681, 0877, 0899); the filter starts from that run's one-step prediction to Y-1 Q4, r*0 and g0
 as filtered at Y-1 Q3 with z0 = r*0 - c g0 and the predicted covariance `F P F' + Q` (ADRs 0878,
 0900), and HLW's COVID terms off (ADR 0879). `y_t` is the log of
-the country's real value added over its potential, value added at every enterprise's
-natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and HLW's annual
-observation is log real value added against the first step (ADR 0686). Each bank's 2000 values
+the area's real value added over its potential, value added at every enterprise's
+natural-rate employment L0 under the tick's productivity and capital (`A VA0`), L0 moving with the
+province's labour supply where population is on (ADR 1006), and the base of
+HLW's output is real value added at the first step (ADR 0686). Each bank's 2000 values
 come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
 derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger
 currency already decided as unpegged, taken in descending order of 1999 GDP, freely falling
@@ -146,8 +158,9 @@ for the United States, Canada and the euro area, the mean of the three for every
 bank (ADRs 0678, 0899, 0900); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
 0685). The annual
-update stays off from a run until the implementing PR lands those parameters and passes the
-replication, band and cadence tests below (ADRs 0681, 0880, #1314). A peg's filter is held at its
+update is built (`hlw.rs`, `Policy::with_hlw`) and stays off from a run until those parameters are
+in the pack (#1677) and the replication and band tests below pass on them (ADRs 0681, 0880,
+#1314). A peg's filter is held at its
 fallback rule (a float that pegs freezes its own); when the peg breaks the filter restarts there
 at the next annual update and learns from the year after (#1308): the intercept stays at the
 fallback rule's r* that year and the filter runs no quarterly step, restarting from that r* with
@@ -179,15 +192,17 @@ profits to the government account, so either needs the fiscal system on and is r
 and `state_cells_without_fiscal_are_refused`, #630). A wedge's amount per country and good is
 the wedge times the units bought there, rounded half to even once and split over the buyers by
 their units, paid under TAX or, for a subsidy, GOV_TRANSFER (ADRs 0640 to 0642; test
-`energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). The government account is a ledger account per country
-(ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); FINAL_DEMAND for a government purchase, the Policy edit `final_demand.<country>.<good>`: `round_half_even(v x MINOR_PER_UNIT)` minor units a month in the country's unit, refused when not finite, below 0 or beyond the ledger's minor-unit range, standing until set again, split over the country's provinces by population by largest remainder and spent at E3 at each province's buyer price through the sourcing of the ADR 0099 government share, the account paying the destination market for what is filled and keeping the rest, refused while fiscal is off (ADR 0910); MONEY_SCALE for the god-mode edit `money_scale.<country>`, which multiplies every money balance of the country's currency by lambda, each rounded half to even, the mint taking the difference, with `Consumption::after` and a pending one-off scaled alike (ADR 0909); and ONE_OFF for a one-off
+`energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). Buyers and labour's wage floor read the
+buyer price `p0 (p + t) / (p0 + t0)`, `p0` the base price and `t0` the wedge buyers paid at the base, both in
+base money (ADRs 1001, 1002; test `base_energy_wedges_move_no_choice_until_they_change`). The government account is a ledger account per country
+(ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); FINAL_DEMAND for a government purchase, the Policy edit `final_demand.<country>.<good>`: `round_half_even(v x MINOR_PER_UNIT)` minor units a month in the country's unit, refused when not finite, below 0 or beyond the ledger's minor-unit range, standing until set again, split over the country's provinces by population by largest remainder (ADR 0968) and spent at E3 at each province's buyer price through the sourcing of the ADR 0099 government share, the account paying the destination market for what is filled and keeping the rest, refused while fiscal is off (ADR 0910); MONEY_SCALE for the god-mode edit `money_scale.<country>`, which multiplies every money balance of the country's currency by lambda, each rounded half to even, the mint taking the difference, with `Consumption::after` and a pending one-off scaled alike (ADR 0909); and ONE_OFF for a one-off
 transfer, the Policy edit `one_off.<country>`: `round_half_even(v x population x MINOR_PER_UNIT)`
 minor units paid at the start of the edit's tick's E3 and split over the pops by population as spending is,
 refused while fiscal is off (ADR 0710); spending is paid to pops as
-transfers by population (ADR 0361); taxes are collected once per tick after E4, income and payroll
+transfers by population (ADR 0361), but for the government's own purchases (below); taxes are collected once per tick after E4, income and payroll
 from pops on their wage income, VAT from pops on their spending, each split by largest remainder,
 and corporate tax from the profit pool at E4 before it pays out (ADR 0362); the deficit is borrowing, the account's balance minus the debt
-(ADR 0363), held nowhere else: interest is charged on minus the balance, and only fiscal flows
+(ADR 0363), held nowhere else: interest is charged on minus the balance less what is set aside for purchases, and only fiscal flows
 (taxes, transfers, interest, state-cell dividends, money issued) move the account, checked at
 every tick (RFC 0454, ADR 0627; tests `energy_and_state_cells_move_the_debt_through_fiscal_flows`
 and `end_tick_catches_planted_accounting_violations`, #630). The account is the general
@@ -199,26 +214,54 @@ inert wide account opened in every world after the government accounts and read 
 non-fuel excises from pops by spending, corporate tax from the pool at E4; with fiscal on, E4 moves
 the rebate account's TARIFF and EXPORT_TAX receipts to the government account under TAX before the rebate pays
 out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
-`tau x sales` of each ISIC section B enterprise at E4 before its payout, under TAX; state-enterprise
-profits only by the state cells' DIVIDEND; seigniorage zero, a nonzero rate refused by
-`with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance less the tick's
-tallied fiscal postings; the spending share reads the revenue of E4 and 232 (ADR 0871). No ceiling
-on the overdraft before system 237 (ADR 0872). Public capital: `A = A_cal (K_g / K_g0)^P173`, public investment
-times an efficiency factor from PIMA scores and governance (P174); the rest is lost. r minus g is
+`tau x sales` of each enterprise of an extractive good (one that holds a division of ISIC section B, goods 1 and 2 of the ten; ADR 0970) at E4 before its payout, under TAX; state-enterprise
+profits only by the state cells' DIVIDEND; seigniorage zero, and a rate on it or on the trade
+taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871)
+at each instrument's reference rate, the rate the run started with (ADR 0972). The Policy edits
+`tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
+rate, a share and a transfer of `round_half_even(v x population x MINOR_PER_UNIT)` minor units a
+month, paid with the spending by population, each standing until set again (ADRs 0971, 0973). With the energy
+policy on, `energy_tax.<country>.<energy good>` (0 crude oil and gas, 1 refined fuels, 2 electricity) sets the wedge to
+the value times the good's base cost in the country, the mean of its provinces' base prices by base income, or
+multiplies the wedge in force (ADR 1013). No ceiling
+on the overdraft before system 237 (ADR 0872). Public capital (ADRs 0977 to 0979): `A = A_cal
+k^P173`, `k` the stock over the path it would have had at the run's opening infrastructure share, from 1 by
+`k' = k + (P217 / 12)(x - k)` each month, `x` the share (category 5) over that share. The stock's 2000 level and a
+constant efficiency (P174) cancel in `k`; an edit from a zero share is refused. r minus g is
 reported per state.
 
-**Fiscal start (ADRs 0883 to 0891).** `section.fiscal` reads the three tables below and the run's
-tick-0 bases B (wage bill for income and payroll, pop spending for VAT and excises, the profit
-pool for corporate tax, section B sales for royalties), with `R* = revenue x GDP / 12` per tick and
+**Government purchases (ADRs 1014 to 1018; `fiscal::Purchases`).** `section.fiscal` hands each government the
+purchases its pops made for it. Let `F_k` be the final demand pop k pays for in the first tick, `g_c` the government
+share and `S_c` a month's spending on health, education, defence and general services. The government takes the
+part `theta_c = min(1, S_c / (g_c F_c))` of its share over and spends the part `phi_c = min(1, g_c F_c / S_c)` of `S_c` on
+goods, both held. A pop with money m then buys `(1 - theta_c) g_cg`, `s_cg` and `h_c` of `m / (1 - theta_c g_c)`. At 232
+`R_c' = R_c - paid + phi_c S_c` is set aside in the account and pops are paid the spending less `phi_c S_c`; at the next E3 `R_c` is
+split over the provinces by `theta_c g_c F_i / N_i(0)` times their people now, and there over the goods by `g_cg` at the price index
+(`demand::fixed_shares`), consumed on arrival. A standing `final_demand` purchase shares what markets leave unspent in proportion. The first `R_c`
+moves from the pops to the account at the opening, by `F_k`. The energy wedge on what a government buys is booked in its receipts and moves no
+money. The same holds for
+infrastructure spending and the investment share `s_c` (ADR 1017), each with its own `theta`, `phi` and `R`; the pops' shares are then over
+`1 - theta_c g_c - theta^I_c s_c`. With capital on, every pipeline of the country keeps `1 - theta^I_c` of its order, work in progress, capital and
+reference capital, and the order rule of its references (ADR 1018; `Capital::hand_over`). Off, and in a world built by `with_fiscal`, ADR 0361 holds. Tests:
+`world/tests/rfc0587.rs`, `a_government_buying_fuel_taxes_itself_without_moving_money`.
+
+**Fiscal start (ADRs 0883 to 0891, 0974 to 0976; `crates/ceteris-econ/src/fiscal_start.rs`).** `section.fiscal` reads the three tables above, is refused by name
+without them, goes on after every other section (one switched on later is refused), and reads the run's
+tick-0 bases B from the first tick of a copy of the world with every rate at zero, then of one with the royalties
+set (ADR 0975) (wage bill for income and payroll, pop spending for VAT and excises, the profit
+pool for corporate tax, sales of the extractive goods for royalties), with `R* = revenue x GDP / 12` per tick and
 compliance 1 (P216). VAT and corporate tax with a published statutory rate take it as tau and
 `kappa = R* / (tau (1 - informality) B)`, the VAT's on its rated part, `kappa = (R* - U*) / (t
 (1 - informality) B)` at the statutory rate `t` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -
 informality) B)` and `R* - U* <= 0` taking the effective path with the rate logged (ADR 0905); the country's `kappa_adm` is its own VAT kappa so
 inverted with `R* > 0`, else its own corporate kappa on the same terms, else its donor's among
-countries with their own (P2's rule), never a donated value; every other instrument takes
+countries with their own (P2's rule on `econ_countries.region` and the run's own base GDP per person; ADR 0974), never a donated value; every other instrument takes
 `kappa_adm` and `tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1,
-informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. Excise `R*` is net
-of the tick-0 energy wedges when `section.energy_policy` is on, floored at 0. A kappa above 1 is
+informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. 
+`section.energy_policy` opens the same system with system 233's wedges on refined fuels and takes its place:
+a country's wedge and its base are `max(fuels, 0) x GDP / 12`, at most the excises' `R*`, over the units of
+the fuel good bought in the first tick, `fuels` from `econ_energy_wedges` (a negative ratio, fuel sold below its
+untaxed price, is logged and starts at 0), and excise `R*` is net of it (ADRs 0999, 1000, 1003). A kappa above 1 is
 set to 1 with an effective tau, and a tau above 1 refuses the section naming country and
 instrument; both counted in the section log (ADR 0884). Zero denominators (ADR 0894): an inverted
 instrument with `R* = 0` (royalties with `R* = B = 0` included) takes tau 0 and kappa `kappa_adm`
@@ -226,9 +269,9 @@ instrument with `R* = 0` (royalties with `R* = B = 0` included) takes tau 0 and 
 a published rate of 0 takes the effective path; with `R* > 0` and `(1 - informality) B = 0` the
 section refuses, naming country, instrument and term; a `kappa_adm` needed elsewhere with no donor
 refuses it. Each inverted instrument then meets its 2000 revenue exactly; tariffs collect the
-run's receipts, which the table's `revenue` checks with the gap logged, seigniorage is 0 (ADR
-0870), and excises exceed the table where the tick-0 wedges do (the floor). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
-`spending` over total revenue (the eight instruments plus `other_revenue`), eight categories
+run's receipts, which the table's `revenue` checks with the gap logged, and seigniorage is 0 (ADR
+0870). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
+`spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
 (ADRs 0887, 0888), and its interest rate per tick `(1 + r)^(1/12) - 1` (ADR 0889); both are per
 country. P22 starts at zero with zero capacity spending (ADR 0890).
 
@@ -256,7 +299,7 @@ financier to its mint and that position's value, rounded to a minor unit, from i
 account to the numeraire's financier, and a defence the reserves do not cover sells what is left
 and floats (RFC 0454, ADRs 0628 and 0629; test
 `a_peg_trades_the_position_against_its_reserves_then_breaks`).
-Each country's currency is its `econ_currencies` row on 2000-01-01 (ADRs 0525, 0526). A default run holds it for the run; with replay's policy family on, the loader emits each later entry into a currency another country already used as `Edit { kind: Policy, source: replay, target: currency_union.<country>.<host>, value: 1 }` at the row's `from`, treats a change of code by every user at once as a relabel with no event, and refuses any other change (ADRs 0670 to 0672; 14 entries and 25 relabels in today's table). At the entry tick every account of the country moves to the host's currency U at the model's cross rate e_X / e_U, each balance rounded to the nearest minor unit (ties to even) with the residual on U's mint; a currency left with no country hands its financier's balance and its reserve to U's and is retired, keeping its index with e and m frozen and no area (ADRs 0673, 0674). The country reads U's pi^e from that tick; the last index and the money anchor's I0 and M0 of U, and of X if X carries on, are re-taken on the new membership (ADR 0675). The host's rate rule is scaled from the entry tick by the union's output, its own plus the entrant's at the cross rate, since Y_c(t) is summed over the tick's members and the entrant's posted prices were restated (ADR 0759; within 1e-12 relative, `a_union_entry_scales_p184_by_the_unions_output`). A currency's bank is fixed when the layer opens and an entrant's bank leaves policy, X's next remaining country taking X's bank if the entrant held it (ADR 0676). Built by #952 (RFC 0472 build notes): the entrant's regime passes to its heir (X's next bank, or U's bank if X retires) when the heir anchored on it, other banks anchored on it re-point to the heir, and the entrant follows the root of U's bank's follower chain; the heir takes the entrant's neutral-rate filter with its regime; a retiring X's reserves go to U's financier when U is the numeraire; entries are ticked from the map's date, the pack's t0, not from the start-year label. The build refuses an entry that would leave the numeraire with no country. Before the re-take, the entry converts every level in the entrant's local unit at r = e_X / e_U: posted prices of its cells and buyer prices of its destinations, wages and the wage grid, pop income, enterprise sales and profit, the anchor chain's prices of its cells, the policy price levels, the fiscal instrument bases, the energy wedges, the consumption rule's carried balance and expected income, the investment rule's money sums and money tangents; f64 levels times r, integer amounts to the nearest minor unit (ties to even), the smoothed sourcing price shifted by `-(theta + 1) ln r` (theta the good's P01 times P150, as the sourcing kernel reads it) and derived state recomputed; quantities, shares, rates and numeraire amounts are unchanged (ADR 0712). Static nominal references read at run time, today the enterprise loss cap, are read times the country's unit factor u_c, 1 when the layer opens and multiplied by r at each of its entries, carried in the snapshot; the inputs stay as loaded (ADR 0713). Built by #1302 (RFC 0482 build notes): the entrant's investment-rule sums convert with its other levels, gradient runs refuse the currency layer so no tangent converts, and the money anchor's good-level weights read origins in the numeraire (#1363). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
+Each country's currency is its `econ_currencies` row on 2000-01-01 (ADRs 0525, 0526). A default run holds it for the run; with replay's policy family on, the loader emits each later entry into a currency another country already used as `Edit { kind: Policy, source: replay, target: currency_union.<country>.<host>, value: 1 }` at the row's `from`, treats a change of code by every user at once as a relabel with no event, and refuses any other change (ADRs 0670 to 0672; 14 entries and 25 relabels in today's table). At the entry tick every account of the country moves to the host's currency U at the model's cross rate e_X / e_U, each balance rounded to the nearest minor unit (ties to even) with the residual on U's mint; a currency left with no country hands its financier's balance and its reserve to U's and is retired, keeping its index with e and m frozen and no area (ADRs 0673, 0674). The country reads U's pi^e from that tick; the last index and the money anchor's I0 and M0 of U, and of X if X carries on, are re-taken on the new membership (ADR 0675). The host's rate rule is scaled from the entry tick by the union's output, its own plus the entrant's at the cross rate, since Y_c(t) is summed over the tick's members and the entrant's posted prices were restated (ADR 0759; within 1e-12 relative, `a_union_entry_scales_p184_by_the_unions_output`). A currency's bank is fixed when the layer opens and an entrant's bank leaves policy, X's largest remaining country taking X's bank if the entrant held it (ADRs 0676, 0965). Built by #952 (RFC 0472 build notes): the entrant's regime passes to its heir (X's next bank, or U's bank if X retires) when the heir anchored on it, other banks anchored on it re-point to the heir, and the entrant follows the root of U's bank's follower chain; the heir takes the entrant's neutral-rate filter with its regime; a retiring X's reserves go to U's financier when U is the numeraire; entries are ticked from the map's date, the pack's t0, not from the start-year label. The build refuses an entry that would leave the numeraire with no country. Before the re-take, the entry converts every level in the entrant's local unit at r = e_X / e_U: posted prices of its cells and buyer prices of its destinations, wages, pop income, enterprise sales and profit, the anchor chain's prices of its cells, the policy price levels, the fiscal instrument bases, the energy wedges, the consumption rule's carried balance and expected income, the investment rule's money sums and money tangents; f64 levels times r, integer amounts to the nearest minor unit (ties to even), the smoothed sourcing price shifted by `-(theta + 1) ln r` (theta the good's P01 times P150, as the sourcing kernel reads it) and derived state recomputed; quantities, shares, rates and numeraire amounts are unchanged (ADR 0712). Static nominal references read at run time, today the enterprise loss cap, are read times the country's unit factor u_c, 1 when the layer opens and multiplied by r at each of its entries, carried in the snapshot; the inputs stay as loaded (ADR 0713). Built by #1302 (RFC 0482 build notes): the entrant's investment-rule sums convert with its other levels, gradient runs refuse the currency layer so no tangent converts, and the money anchor's good-level weights read origins in the numeraire (#1363). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
 
 **Expectations (8.2, 12.2; ADRs 0019, 0484 to 0488; RFC 0398).** One expected inflation per
@@ -283,7 +326,22 @@ ensemble sampled quarterly; the model's pooled coefficient must lie in the surve
 coefficient's 90% interval (Newey-West, four lags). Report-only until P9 (RFC 0314 D3). No new
 system: the update stays where ADR 0019 put it. Built with P5a after the freeze (#629).
 
-**Banks and contagion (9.11).** Up to five archetypes per state with risk-weighted capital,
+**Banks (9.11; ADRs 1019 to 1023; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
+and a book per archetype a: term loans `L_a`, deposits `T_a`, equity `E_a`, with `account = sum_a (E_a + T_a - L_a)` exact. An overdraft `O` is
+an enterprise's negative balance; archetypes share a country's loans, overdrafts and bad debt in fixed proportions. In E4, for a month:
+
+1. Before payouts, enterprise e pays `(L_e + min(O_e, cap_e)) sum_a share_a max(l_a + q_a + i - i_0, 0) / 12`, `q_a` last month's premium, `i - i_0` the policy rate's change since the book's first month
+   (0 with monetary policy off), `cap_e` its loss cap (P148).
+2. After payouts, bad debt is `X = sum_e max(O_e - cap_e, 0)`. Each bank sets aside its outlay, `T_a max(f_a + i - i_0, 0) / 12 + (L_a + O_a) k_a / 12`, writes off
+   `R_a = min(X_a, (E_a - m W_a) / (1 - m))` with `W_a = L_a + O_a`, and `z_a = 1 - R_a / X_a` (0 without bad debt).
+3. Its dividend leaves `E_a + g (c_a W_a - E_a)` of its opening capital, `g = 1 - (1 - P218)^(1/12)`, `c_a` its 2000 ratio, and never less than `m W_a`.
+4. What a bank then lacks sets `q_a = P222 max(c_a - E_a / W_a, 0)` (ADR 1028). `sum_a share_a q_a` is added to P212's credit spread in the cost of capital (ADR 1029).
+5. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
+
+A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
+`world/tests/rfc0591.rs`, `banks_switch_on`.
+
+**Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
 risky sales. Four channels resolved inside the monthly fixed-point loop: direct exposures, fire
 sales on common holdings, funding runs past a threshold with seeded noise keyed by the run's
@@ -359,7 +417,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 233 | energy policy (C3, ADR 0278) | monthly | units bought (T2b orders, E2 draws, T3 local purchases), wedges | government account, pop and enterprise accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
 | 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | right after 234 |
-| 235 | banks and contagion | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
+| 235 | contagion (the books themselves are stepped inside E4, ADR 1019) | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
 | 236 | housing | monthly | income, credit | prices, mortgages | after 242 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
 | 238 | flows and risk appetite | monthly | all | positions, risk state | after 237 |
@@ -381,23 +439,24 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
 | Government account | only fiscal flows (with `GOV_DEBT`, and `MONEY_SCALE` at a `money_scale` edit, ADR 0909) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
-| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments, plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
+| Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments (its own purchases included, ADR 1014), plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
 | Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
-| Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
+| Bank books | each country's bank account equals its book's equity plus deposits less term loans, and its enterprises' term loans sum to the book's | exact | `EconWorld::end_tick` (`banks`); `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads | bit | `tests/golden.rs` |
 | Clearing residual | residual counter zero above tolerance in the gate runs | per Branch K | 234 counters |
 | x10 border shock | 1,200 ticks frictionless, no violation, largest abs dln p over the last 50 ticks | 1e-6 | `x10_border_shock_converges_frictionless` (ADR 0090) |
 | P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing as RFC 0451 pre-registers (ADRs 0619 to 0621) on the five sections of ADR 0769 (`section.monetary`, `section.currencies`, `section.fx`, `section.capital`, `section.investment_rule`): shock P209 and P210, windows over 48 months, 90% CRN intervals over 32 members | `policy_rate_shock_has_plausible_signs_and_lags` |
+| Shared currency's bank | the largest country's bank sets a shared currency's rate wherever it sits in the list, on the area's prices and output; a shock on it moves every other currency in the first month and one on a follower is refused | sign, exact | `a_shared_currency_follows_its_largest_country_and_the_areas_data` (ADRs 0965, 0966) |
 | P5b HANK | responses within band of the reference given matched MPCs | per Branch H, fixed before running | `responses_match_hank_given_matched_intertemporal_mpcs` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
 | One area nests P2 | with one currency area (the layer off, or one currency for every country), the area's expectation equals the world-wide rule and the run equals the world without the layer | bit | `one_currency_area_expectation_equals_the_p2_rule` |
 | Areas separate | an area's pi^e moves only with its own index, and a peg's equals its anchor's | exact | `area_expectations_follow_their_own_index_and_pegs_their_anchor` |
 | Survey check | model CG coefficient inside the survey's 90% interval, 2011 to 2018 | report-only until P9 | `expectations_pass_the_coibion_gorodnichenko_check` (ADR 0487) |
 | Entry conserves money | every currency's accounts sum to zero at and after a union entry | exact | `union_entry_conserves_money_per_currency` (ADR 0674) |
-| Entry moves nothing real | at r = 2 and 1/2 every converted f64 level is r times its value before the entry, integer amounts exact at 2 and within half a minor unit at 1/2, the smoothed sourcing log price shifted by `-(theta + 1) ln r`, and quantities, shares and amounts held in the numeraire unchanged (a retiring currency's reserves move whole to U's account, ADR 0674), also for an entrant whose old currency carries on | bitwise | `union_entry_at_a_cross_rate_converts_the_entrant` (ADR 0715, #1302) |
+| Entry moves nothing real | at r = 2 and 1/2 every converted f64 level is r times its value before the entry (a bank's remembered levels keep their ratio to what it observes, within 1e-12, ADR 0966), integer amounts exact at 2 and within half a minor unit at 1/2, the smoothed sourcing log price shifted by `-(theta + 1) ln r`, and quantities, shares and amounts held in the numeraire unchanged (a retiring currency's reserves move whole to U's account, ADR 0674), also for an entrant whose old currency carries on | bitwise | `union_entry_at_a_cross_rate_converts_the_entrant` (ADR 0715, #1302) |
 | Redenomination is neutral | the fixture with its entrant redenominated by 2 at tick 0 and its rate at 1/2, rates held, against the unconverted fixture, both entering the host's union at tick 24 (cross rate 1/2 and unit rates): every country's quantities and numeraire values over ticks 1 to 48 | 1e-4 relative, fixed in advance | `redenomination_is_neutral_across_an_entry` (ADR 0715, #1302) |
 | Entry moves nothing real at unit rates | with every rate at 1, the expectation gain at 0 and the money anchor and monetary policy off, an entry leaves output, sales, prices and wages as the run without it | bit | `union_entry_at_unit_rates_moves_nothing_real` (ADRs 0673, 0675) |
 | Replay off holds the 2000 map | with S07 off no entry is applied and the goldens hold | bit | `tests/golden.rs`; `replay_off_applies_no_union_entry` (ADR 0670) |
@@ -424,7 +483,8 @@ none changes after seeing results without an RFC (development laws).
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
 | P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
-| P173, P174 | Public capital elasticity (centred 0.08); efficiency | ADR 0042 | literature, data |
+| P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
+| P218, P222 | Yearly share of the gap to its capital target a bank closes; loan premium per unit of the gap | 0.345 (ADR 1022); 0.161 (ADR 1028) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |

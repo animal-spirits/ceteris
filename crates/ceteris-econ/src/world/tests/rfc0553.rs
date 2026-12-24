@@ -1,5 +1,6 @@
-//! RFC 0553's unit tests: the export tax (ADR 0908), the money-stock scale (ADR 0909), the
-//! government purchase (ADR 0910) and fixed prices (ADR 0911).
+//! RFC 0553's unit tests: the export tax (ADR 0908), the money-stock scale (ADR 0909) and the
+//! growth of money with output that uses it (ADR 1011), the government purchase (ADR 0910) and
+//! fixed prices (ADR 0911).
 
 use super::*;
 use crate::edit::{EditError, apply_edit, tariff_inputs};
@@ -164,6 +165,43 @@ fn an_export_tax_of_zero_changes_nothing_and_the_table_round_trips() {
     assert!(back.inputs().wedges.ntb.is_empty());
 }
 
+/// #1692 and #1718: a tariff that is no rate and a barrier that is no iceberg factor, in `f64` or
+/// as the table's `f32`, are refused before anything changes, as an export tax is.
+#[test]
+fn tariff_and_ntb_edits_out_of_range_are_refused_before_anything_changes() {
+    let mut w = world();
+    let tables = |w: &EconWorld| {
+        let x = &w.inputs().wedges;
+        (x.tariff.clone(), x.ntb.clone())
+    };
+    let before = tables(&w);
+    let not_rates = [
+        -1.0,
+        -1.5,
+        -0.999_999_999,
+        1e40,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    let not_factors = [0.5, 0.0, -2.0, 1e40, f64::NAN, f64::INFINITY];
+    let edits = not_rates
+        .map(|v| ("tariff.0.1.0", v))
+        .into_iter()
+        .chain(not_factors.map(|v| ("ntb.0.1.0", v)));
+    for (target, v) in edits {
+        let e = policy(target, v);
+        let refused = EditError::OutOfRange(target.into());
+        assert_eq!(apply_edit(&mut w, &e), Err(refused.clone()), "{target} {v}");
+        assert_eq!(tariff_inputs(w.inputs(), &[e]).err(), Some(refused));
+    }
+    assert_eq!(tables(&w), before);
+    // an import subsidy is a rate, and a barrier of 1 is none
+    apply_edit(&mut w, &policy("tariff.0.1.0", -0.5)).unwrap();
+    apply_edit(&mut w, &policy("ntb.0.1.0", 1.0)).unwrap();
+    assert_eq!(w.inputs().wedges.tariff[2], -0.5);
+}
+
 #[test]
 fn export_tax_edits_out_of_range_are_refused_before_anything_changes() {
     let mut w = world();
@@ -322,6 +360,38 @@ fn a_later_money_scale_carries_only_the_postings_of_its_own_boundary() {
     assert!(m.iter().all(|m| m.closes()), "{m:?}");
 }
 
+/// A scale made before the run opens, whose postings the first tick takes over, is in the
+/// snapshot of tick 0: stepping again from it gives the same journal, matrices and hash
+/// (#1721). Without a scale waiting the snapshot has no such section.
+#[test]
+fn a_money_scale_before_the_run_survives_a_seek_to_its_start() {
+    let plain = canonical(0, &fiscal_world());
+    let mut w = fiscal_world();
+    apply_edit(&mut w, &state("money_scale.0", 1.1)).unwrap();
+    let posted = entries(&w, MONEY_SCALE);
+    assert!(!posted.is_empty());
+    let section = 4 + 3 * 4 + posted.len() * (4 + 4 + 8);
+    assert!(canonical(0, &w).len() >= plain.len() + section);
+    let mut s = sim(w);
+    let mut first = Vec::new();
+    for pass in 0..2 {
+        s.seek(0).unwrap();
+        // opened on the balances before the scale, whose postings are the first tick's
+        let mut view = crate::sfc::LedgerView::new(&fiscal_world());
+        s.step().unwrap_or_else(|v| panic!("{v}"));
+        assert_eq!(entries(s.world(), MONEY_SCALE), posted, "pass {pass}");
+        let m = view.tick(s.world()).expect("no account opened");
+        assert!(m.iter().all(|m| m.closes()), "pass {pass}");
+        let journal: Vec<Entry> = s.world().ledger.journal().iter().copied().collect();
+        let state = canonical(1, s.world());
+        if pass == 0 {
+            first = vec![(journal, state)];
+        } else {
+            assert_eq!(first, [(journal, state)]);
+        }
+    }
+}
+
 /// The anchored rule's I0 and M0 are not re-taken at a scale; before the first repricing the
 /// scale takes them first, at the money before it.
 #[test]
@@ -443,6 +513,39 @@ fn a_government_purchase_pays_its_markets_every_tick_until_set_to_zero() {
     assert!(entries(s.world(), FINAL_DEMAND).is_empty());
     assert!(s.world().scratch.gov_spend.is_empty());
     s.run_until(s.tick() + 4).unwrap_or_else(|v| panic!("{v}"));
+}
+
+/// #1718: a snapshot whose standing purchases the pipeline has no government buyers for, or
+/// that are not amounts of these inputs' goods, does not decode.
+#[test]
+fn a_snapshot_with_standing_purchases_and_no_buyers_is_refused() {
+    let refused = |change: &dyn Fn(&mut EconWorld)| {
+        let mut w = fiscal_world();
+        change(&mut w);
+        let bytes = canonical(0, &w);
+        decode_canonical_with(&bytes, |d| fiscal_world().restore(d))
+            .err()
+            .map(|e| e.0)
+    };
+    let cells = |w: &EconWorld| w.inputs().n_countries() * w.inputs().n_goods();
+    assert_eq!(refused(&|w| w.set_final_demand(0, 0, 5)), None);
+    let why = refused(&|w| {
+        let mut demand = vec![0; cells(w)];
+        demand[0] = 5;
+        w.fiscal.as_mut().unwrap().final_demand = demand;
+    });
+    assert!(why.unwrap().contains("buyers of the standing purchases"));
+    let why = refused(&|w| {
+        w.set_final_demand(0, 0, 5);
+        w.fiscal.as_mut().unwrap().final_demand[1] = -5;
+    });
+    assert!(why.unwrap().contains("a standing purchase of -5"));
+    let why = refused(&|w| {
+        w.set_final_demand(0, 0, 5);
+        let twice = vec![5; 2 * cells(w)];
+        w.fiscal.as_mut().unwrap().final_demand = twice;
+    });
+    assert!(why.unwrap().contains("standing purchases"));
 }
 
 /// A government built with a standing purchase opens the government buyers as the edit does:
@@ -640,4 +743,46 @@ fn fixed_prices_are_refused_with_the_anchor_or_frictionless_settings_either_way(
     );
     // off is accepted with anything
     apply_edit(&mut anchored, &switch("econ.fixed_prices", 0.0)).unwrap();
+}
+
+/// ADR 1011: each country's pops' money grows by its own factor from its currency's mint, with
+/// what the consumption rule carried over; the anchor's money moves with it and its index holds.
+#[test]
+fn money_grows_with_each_countrys_output() {
+    let nc = world().inputs().n_countries();
+    let mut w = world().with_currencies((0..nc as u32).collect());
+    crate::sections::switch(&mut w, "section.consumption", 1.0).unwrap();
+    let mut s = sim(w);
+    s.run_until(3).unwrap();
+    let w = s.world_mut();
+    let cur = w.currencies.as_mut().unwrap();
+    cur.base_index = vec![1.0; cur.mint.len()];
+    cur.base_money = vec![200.0; cur.mint.len()];
+    let mint =
+        |w: &EconWorld, c: usize| w.ledger.money_wide(w.currencies.as_ref().unwrap().mint[c]);
+    let before = balances(w);
+    let after = w.consumption.as_ref().unwrap().after.clone();
+    let issued: Vec<i128> = (0..nc).map(|c| mint(w, c)).collect();
+    let growth: Vec<f64> = (0..nc).map(|c| 1.0 + 0.01 * c as f64).collect();
+    w.grow_money(&growth);
+    let now = balances(w);
+    for (k, a) in w.layout.accounts.pop.iter().enumerate() {
+        let by = growth[w.inputs.country_of(w.inputs.pops.province[k] as usize)];
+        let want = |x: f64| (x * by).round_ties_even();
+        let a = a.0 as usize;
+        assert!((now[a] as f64 - want(before[a] as f64)).abs() <= 1.0, "{k}");
+        let c = w.consumption.as_ref().unwrap();
+        assert!(
+            (c.after[k] as f64 - want(after[k] as f64)).abs() <= 1.0,
+            "{k}"
+        );
+    }
+    assert_eq!(now.iter().sum::<i128>(), before.iter().sum::<i128>());
+    let cur = w.currencies.as_ref().unwrap();
+    for (c, &issued) in issued.iter().enumerate() {
+        let by = mint(w, c) as f64 / issued as f64;
+        assert!((cur.base_money[c] / 200.0 - by).abs() < 1e-12, "{c}");
+        assert!(by >= 1.0 && (c == 0) == (by == 1.0), "{c}: {by}");
+    }
+    assert_eq!(cur.base_index, vec![1.0; nc]);
 }

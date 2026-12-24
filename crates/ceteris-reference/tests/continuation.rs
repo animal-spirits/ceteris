@@ -199,3 +199,49 @@ fn slack_floors_start_a_continuation_at_a_natural_rate_root() {
     let gap = eq.x.iter().zip(&direct.x).map(|(a, b)| (a - b).abs());
     assert!(gap.fold(0.0, f64::max) <= 1e-8);
 }
+
+/// Iraq's drift on the full pack at month 204 (#1702): a labour share of 0.09, TFP up 2.48-fold and a
+/// fixed factor down to 2.1e-4 of itself. Wages fall so far that some prices are input cost to six
+/// digits, and output read off the price has fewer digits than the tolerance: the solve stopped at t
+/// 0.366 with every equation at 1e-12. With the labour of thin-margin enterprises an unknown it gets
+/// there.
+#[test]
+fn continuation_follows_a_country_that_loses_its_capital() {
+    const C: usize = 1;
+    let mut from = fixture();
+    let cut = 0.09 / from.s_l[C];
+    from.s_l[C] = 0.09;
+    for p in 0..from.n_provinces() {
+        if from.province_country[p] == C {
+            from.w0[p] *= cut;
+            from.nonemployment[p] *= cut;
+        }
+    }
+    let x = solve::equilibrium(&Model::new(&from).unwrap(), None, TOL, None)
+        .unwrap()
+        .x;
+    let mut drift = vec![[1.0; 2]; from.n_countries()];
+    let phi = 2.1355e-4;
+    drift[C] = [2.4778 * phi, phi];
+    let to = at_drift(&from, &drift);
+    let eq = continuation::equilibrium(&from, &to, Some(&x), FIRST_STEP, TOL, None, &mut |_| {})
+        .unwrap();
+    assert!(eq.info.residual <= TOL, "{}", eq.info.residual);
+    // the root is one of the prices alone, up to what their rounding does to a thin margin
+    let m = Model::new(&to).unwrap();
+    assert!(max_abs(&model::residual(&eq.x, &m)) <= 1e-7);
+    let thinnest = (0..to.ent_province.len())
+        .map(|e| {
+            let sales = eq.price[(to.ent_province[e], to.ent_good[e])] * eq.output[e];
+            eq.wage[to.ent_province[e]] * eq.employment[e] / sales
+        })
+        .fold(f64::INFINITY, f64::min);
+    assert!(thinnest < 1e-6, "{thinnest}");
+    for p in 0..to.n_provinces() {
+        let employed: f64 = (0..to.ent_province.len())
+            .filter(|&e| to.ent_province[e] == p)
+            .map(|e| eq.employment[e])
+            .sum();
+        assert!(employed <= m.employed_supply[p] * (1.0 + 1e-9));
+    }
+}

@@ -15,7 +15,7 @@ fn monetary_next(d: &Decoder) -> bool {
 
 /// Whether one of the tagged sections that close the snapshot comes next.
 fn tagged_next(d: &Decoder) -> bool {
-    wage_grid_next(d)
+    segments_next(d)
         || monetary_next(d)
         || fiscal_next(d)
         || energy_next(d)
@@ -23,12 +23,28 @@ fn tagged_next(d: &Decoder) -> bool {
         || capital_next(d)
         || currencies_next(d)
         || consumption_next(d)
+        || banks_next(d)
+        || firms_next(d)
+        || markdowns_next(d)
         || demand_next(d)
+        || crate::money_scale::pending_next(d)
         || crate::events::next(d)
 }
 
 fn consumption_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::consumption::SNAPSHOT_TAG as usize)
+}
+
+fn firms_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::entry_exit::SNAPSHOT_TAG as usize)
+}
+
+fn markdowns_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(MARKDOWNS_TAG as usize)
+}
+
+fn banks_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::banks::SNAPSHOT_TAG as usize)
 }
 
 fn currencies_next(d: &Decoder) -> bool {
@@ -51,8 +67,8 @@ fn capital_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::investment::SNAPSHOT_TAG as usize)
 }
 
-fn wage_grid_next(d: &Decoder) -> bool {
-    d.peek_count() == Ok(crate::wagegrid::SNAPSHOT_TAG as usize)
+fn segments_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::segments::SNAPSHOT_TAG as usize)
 }
 
 impl State for EconWorld {
@@ -75,8 +91,8 @@ impl State for EconWorld {
     /// the normal range the kernel carries, [`dispatch_tolerance`])
     /// and income (wages, dividends and rebates credited to each pop in the journal equal
     /// its recorded income, exact in minor units); the world transfer account at zero
-    /// (ADR 0100, exact); and with the fiscal system on, each government account and its bonds
-    /// at minus the debt and the balance sheet's rows closed (#630, exact).
+    /// (ADR 0100, exact); and with the fiscal system on, each government's postings equal
+    /// to its budget (ADR 0873, exact).
     fn end_tick(&self, tick: u32) -> Result<(), Violation> {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
         let span = timing::span("end.ledger", timing::NONE);
@@ -121,7 +137,7 @@ impl State for EconWorld {
         }
 
         for k in 0..inp.n_pops() {
-            let (e, lf) = (self.employed[k], inp.pops.labour_force[k]);
+            let (e, lf) = (self.employed[k], self.people.labour_force[k]);
             if !(e >= 0.0 && e <= lf * (1.0 + LABOUR_TOLERANCE)) {
                 return fail(
                     "labour",
@@ -134,7 +150,7 @@ impl State for EconWorld {
             if let Some(x) = l.iter().find(|x| !(x.is_finite() && **x >= 0.0)) {
                 return fail("labour", format!("province {i}: enterprise employment {x}"));
             }
-            let (total, supply) = (fixed_sum(l), lay.labour_supply[i]);
+            let (total, supply) = (fixed_sum(l), self.labour_supply(i));
             if total > supply * (1.0 + LABOUR_TOLERANCE) {
                 return fail(
                     "labour",
@@ -239,33 +255,11 @@ impl State for EconWorld {
             let detail = format!("world dividend account holds {}", self.ledger.money_wide(a));
             return fail("foreign dividends", detail);
         }
-        // the debt is minus the government account (RFC 0454): only fiscal flows move it
-        let mut government = vec![false; self.ledger.n_accounts()];
-        for a in &lay.accounts.government {
-            government[a.0 as usize] = true;
-        }
-        let fiscal = [
-            TAX,
-            GOV_TRANSFER,
-            GOV_INTEREST,
-            ONE_OFF,
-            FINAL_DEMAND,
-            MONEY_SCALE,
-            DIVIDEND,
-            MINT,
-        ];
-        let touches = |a: AccountId| government[a.0 as usize];
-        if let Some(x) = self
-            .ledger
-            .journal()
-            .iter()
-            .find(|x| (touches(x.from) || touches(x.to)) && !fiscal.contains(&x.flow))
-        {
-            let detail = format!(
-                "flow {} moves a government account by {}",
-                x.flow.0, x.amount
-            );
+        if let Some(detail) = self.budget_violation() {
             return fail("budget", detail);
+        }
+        if let Some(detail) = self.banks_violation() {
+            return fail("banks", detail);
         }
 
         drop(span);
@@ -399,7 +393,7 @@ impl State for EconWorld {
             self.trade.anchor.is_some(),
             self.trade.re_storage.is_some(),
         )?;
-        let ledger = Ledger::decode_with_goods(d, ng)?;
+        let mut ledger = Ledger::decode_with_goods(d, ng)?;
         let mut markets = Markets::decode(d, &self.inputs.goods)?;
         // the policies are the restoring world's, built from the same parameters (ADR 0539)
         if let Some(re) = &self.markets.re {
@@ -454,10 +448,11 @@ impl State for EconWorld {
         let wage_clip_ticks = d.u32s()?;
         let lagged = d.f64s()?;
         let smooth_state = d.f64s()?;
-        let pop = if d.at_end() || tagged_next(d) {
-            None
+        let (pop, people) = if d.at_end() || tagged_next(d) {
+            (None, People::fixed(&self.inputs, &params.edu_eff))
         } else {
-            Some(Demography::decode(d)?)
+            let pop = Demography::decode(d)?;
+            (Some(pop), People::decode(d, &self.inputs)?)
         };
         let disease = if pop.is_some()
             && !d.at_end()
@@ -477,8 +472,8 @@ impl State for EconWorld {
         } else {
             None
         };
-        let wage_grid = if wage_grid_next(d) {
-            Some(WageGrid::decode(d)?)
+        let segments = if segments_next(d) {
+            Some(Segments::decode(d, &self.inputs)?)
         } else {
             None
         };
@@ -491,6 +486,9 @@ impl State for EconWorld {
             None
         } else {
             let g = crate::fiscal::Government::decode(d)?;
+            if g.extractive.iter().any(|&g| g >= self.inputs.n_goods()) {
+                return Err(DecodeError("an extractive good out of range".into()));
+            }
             expect_len(
                 "fiscal countries",
                 g.fiscal.len(),
@@ -546,6 +544,25 @@ impl State for EconWorld {
         } else {
             None
         };
+        let banks = if banks_next(d) {
+            let b = crate::banks::Banks::decode(d)?;
+            expect_len("banks", b.account.len(), self.inputs.n_countries())?;
+            expect_len("term loans", b.loans.len(), self.inputs.n_enterprises())?;
+            Some(b)
+        } else {
+            None
+        };
+        let firms = if firms_next(d) {
+            let f = crate::entry_exit::Firms::decode(d)?;
+            expect_len("firms", f.cells.len(), self.inputs.n_enterprises())?;
+            Some(f)
+        } else {
+            None
+        };
+        if markdowns_next(d) {
+            d.u32()?;
+            markets.markdowns = true;
+        }
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -555,6 +572,13 @@ impl State for EconWorld {
                 expect_len("household weights", w.len(), ng)?;
             }
             Some(within)
+        } else {
+            None
+        };
+        let money_scaled = if crate::money_scale::pending_next(d) {
+            let from = ledger.journal().len();
+            crate::money_scale::decode_pending(&mut ledger, d)?;
+            Some(from)
         } else {
             None
         };
@@ -598,11 +622,35 @@ impl State for EconWorld {
                 }
             }
         }
+        if let Some(a) =
+            (banks.iter().flat_map(|b| &b.account)).find(|a| a.0 as usize >= ledger.n_accounts())
+        {
+            return Err(DecodeError(format!(
+                "bank account {} beyond the ledger",
+                a.0
+            )));
+        }
         expect_len("market provinces", markets.n_provinces(), np)?;
         validate_sourcing_state(&markets, &trade, &smooth_state)?;
         // with government buyers once a purchase was set (ADR 0910)
         if pipeline.n_buyers() != n_pops + n_ent + np {
             expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
+        }
+        if let Some(g) = fiscal.as_ref().filter(|g| g.buys()) {
+            if g.standing() {
+                expect_len("standing purchases", g.final_demand.len(), nc * ng)?;
+            }
+            if let Some(p) = &g.purchases {
+                expect_len("purchases of provinces", p.per_head.len(), np)?;
+            }
+            if let Some(x) = g.final_demand.iter().find(|x| **x < 0) {
+                return Err(DecodeError(format!("a standing purchase of {x}")));
+            }
+            expect_len(
+                "buyers of the standing purchases",
+                pipeline.n_buyers() - n_pops - n_ent,
+                np,
+            )?;
         }
         expect_len("wages", wage.len(), np)?;
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
@@ -675,9 +723,10 @@ impl State for EconWorld {
             sales,
             profit,
             pop,
+            people,
             migration,
             settlement,
-            wage_grid,
+            segments,
             monetary,
             fiscal,
             energy,
@@ -685,12 +734,15 @@ impl State for EconWorld {
             capital,
             currencies,
             consumption,
+            banks,
+            firms,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),
             pop_drift: None,
             scratch: Scratch::new(nc, np, n_pops, n_ent, &inp.goods),
         };
+        restored.scratch.money_scaled = money_scaled;
         restored
             .scratch
             .due
@@ -765,5 +817,111 @@ impl State for EconWorld {
         }
         // the shares' prices are rebuilt from the smoothed state at the next tick's start
         Ok(restored)
+    }
+}
+
+impl EconWorld {
+    /// A bank account that does not hold its book's equity and deposits less its term loans, or
+    /// term loans that are not their borrowers' (RFC 0589).
+    fn banks_violation(&self) -> Option<String> {
+        let banks = self.banks.as_ref()?;
+        let inp = &self.inputs;
+        let mut owed = vec![0i128; inp.n_countries()];
+        for (e, &x) in banks.loans.iter().enumerate() {
+            owed[inp.country_of(inp.enterprises.province[e] as usize)] += i128::from(x);
+        }
+        for (c, book) in banks.books.iter().enumerate() {
+            let held = self.ledger.money_wide(banks.account[c]);
+            let (book, lent) =
+                (book.as_ref()).map_or((0, 0), |b| (b.account(), b.loans.iter().sum()));
+            if held != book {
+                return Some(format!(
+                    "country {c}: banks hold {held}, not the book's {book}"
+                ));
+            }
+            if owed[c] != lent {
+                return Some(format!(
+                    "country {c}: enterprises owe {}, not {lent}",
+                    owed[c]
+                ));
+            }
+        }
+        None
+    }
+
+    /// What breaks the government accounts' books this tick (ADRs 0627 and 0873), if anything:
+    /// a flow that is not fiscal, a balance that is not its opening one plus the tick's postings,
+    /// or taxes, transfers or interest in the journal other than the budgets of system 232 and
+    /// the wedges of system 233.
+    fn budget_violation(&self) -> Option<String> {
+        const FISCAL: [Flow; 8] = [
+            TAX,
+            GOV_TRANSFER,
+            GOV_INTEREST,
+            MONEY_SCALE,
+            ONE_OFF,
+            FINAL_DEMAND,
+            DIVIDEND,
+            MINT,
+        ];
+        let accounts = &self.layout.accounts.government;
+        let mut country = vec![usize::MAX; self.ledger.n_accounts()];
+        for (c, a) in accounts.iter().enumerate() {
+            country[a.0 as usize] = c;
+        }
+        let mut net = vec![[0i128; FISCAL.len()]; accounts.len()];
+        for x in self.ledger.journal() {
+            let (from, to) = (country[x.from.0 as usize], country[x.to.0 as usize]);
+            if from == usize::MAX && to == usize::MAX {
+                continue;
+            }
+            let Some(f) = FISCAL.iter().position(|&f| f == x.flow) else {
+                return Some(format!(
+                    "flow {} moves a government account by {}",
+                    x.flow.0, x.amount
+                ));
+            };
+            let amount = i128::from(x.amount);
+            if let Some(n) = net.get_mut(from) {
+                n[f] -= amount;
+            }
+            if let Some(n) = net.get_mut(to) {
+                n[f] += amount;
+            }
+        }
+        let tick = &self.scratch.fiscal;
+        if tick.opening.is_empty() {
+            return None;
+        }
+        if tick.budgets.len() != accounts.len() {
+            return Some("the fiscal system set no budget".into());
+        }
+        for (c, (net, b)) in net.iter().zip(&tick.budgets).enumerate() {
+            let of = |v: &[[i128; 2]]| v.get(c).copied().unwrap_or_default();
+            let (all, own) = (of(&tick.wedges), of(&tick.own_wedges));
+            let [wedges, subsidies] = [all[0] - own[0], all[1] - own[1]];
+            let [tax, transfer, interest, scaled, ..] = *net;
+            for (what, got, want) in [
+                ("taxes", tax, b.revenue.iter().sum::<i128>() + wedges),
+                ("transfers", -transfer, b.transfers() + subsidies),
+                ("interest", -interest, b.interest),
+            ] {
+                if got != want {
+                    return Some(format!(
+                        "country {c}: {what} of {got} on the ledger, {want} in the budget"
+                    ));
+                }
+            }
+            // a money_scale edit's postings came before the tick opened (ADR 0909)
+            let moved = net.iter().sum::<i128>() - scaled;
+            let held = self.ledger.money_wide(accounts[c]);
+            if held != tick.opening[c] + moved {
+                return Some(format!(
+                    "country {c}: the account holds {held}, not {} plus the tick's {moved}",
+                    tick.opening[c]
+                ));
+            }
+        }
+        None
     }
 }

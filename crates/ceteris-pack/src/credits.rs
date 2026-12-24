@@ -232,6 +232,7 @@ use = "rejected"
                 "cia-factbook",
                 "era5",
                 "eurostat-bd",
+                "eurostat-gov",
                 "imf-data",
                 "oecd-sdbs-bd",
                 "oecd-stats"

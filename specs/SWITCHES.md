@@ -24,10 +24,11 @@ PR until its row is ruled. The other columns are the review:
   to be the default (the P3 review, #1095); Notes names the run.
 
 Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 10
-against the cap of three at 2026-12-21 (ADR 0783; population wired by #729): the sections whose
-tests in `crates/ceteris-calibrate/tests/section_switches.rs` are ignored (migration, disease,
-settlement, wage grid, fiscal, energy policy, state cells; #730 to #733, #629) and the parked
-kernels (entry and exit #535, structural change #536, route choice #235). A section gets its row
+against the cap of three at 2026-12-21 (ADR 0783; population wired by #729) and 6 since the switches of fiscal (#1651),
+migration (#730), settlement (#732) and energy policy (#629), 5 since the labour segments (#733), and 4 since firm entry and exit (#535): the sections whose tests in
+`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (disease, state
+cells; #731, #629) and the parked
+kernels (structural change #536, route choice #235). A section gets its row
 here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
 `--timing`), solver options and free parameters at a start value (P03b `kappa2`) are not
@@ -43,15 +44,24 @@ switches (#1095).
 | `econ.rationing` | `crates/ceteris-econ/src/params.rs` | `Rationing::Priority` | ADRs 0020 and 0821 | instrument | - | - | S11 `Proportional` and `Mixed`, a 17.2 alternative picked by the tick-0 switch edit `econ.rationing`; the scenario-cli test `a_tick_zero_switch_edit_picks_a_section_17_2_alternative` runs it (#1139) |
 | `econ.technology` | `crates/ceteris-econ/src/params.rs` | `Technology::PuttyClay` | ADRs 0020 and 0821 | instrument | - | - | S09 `FixedLeontief`, a 17.2 alternative picked by the tick-0 switch edit `econ.technology`; the edit test `model_alternatives_are_tick_zero_switches` runs it (#1139) |
 | `econ.transfers` | `crates/ceteris-econ/src/params.rs` | `Transfers::FixedShares` | ADRs 0100 and 0822 | dated | #225 | P9 2026-12-30 | S22 `ObservedPath` (lab profile), reached through replay from the P9 hindcast with replay on; `Off` serves inputs without transfers and is out of scope (#1139) |
+| `section.banks` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0367 to 0369, 1019 to 1023, 1028 and 1029 | dated | #575 | P5b 2026-12-23 | Each country's banks from the pack's `econ_banks`, which a later pack build adds; not a default before the contagion loop |
 | `section.capital` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0204, 0617 and 0618 | dated | #214 | P5a 2026-12-22 | Shortcuts #1186; a golden for the switched-on configuration #1455 |
 | `section.consumption` | `crates/ceteris-econ/src/sections.rs` | `off` | ADR 0709 | dated | #1346 | P5a 2026-12-22 | The default once P37 is calibrated and w* and the initial balances come from one pack series (RFC 0480) |
 | `section.currencies` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0525 to 0527 | dated | #213 | P5a 2026-12-22 | Wired by #734; a golden for the switched-on configuration #1455 |
+| `section.energy_policy` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0278, 0417, 0418, 0999 to 1003 and 1013 | dated | #949 | P5a 2026-12-22 | The fiscal system with the fuel taxes of 2000 from the pack's `econ_energy_wedges`, which the next pack build adds; in place of `section.fiscal`, goes on last; `energy_tax` edits change a tax (ADR 1013) |
+| `section.entry_exit` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0202 and 1024 to 1027 | dated | #535 | P5b 2026-12-23 | Firms enter and leave each enterprise every quarter; reads the banks' bad loans with `section.banks` on; not a default before entrants pay their costs and the BDS rates are matched |
+| `section.fiscal` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0884, 0974 to 0976 and 1014 to 1018 | dated | #949 | P5a 2026-12-22 | Government accounts, taxes, spending and governments' own purchases from the pack's fiscal tables, which the next pack build adds; the 2000 debt follows with #1657; goes on last (#1651) |
 | `section.fx` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0403 to 0407 and 0527 | dated | #213 | P5a 2026-12-22 | Needs `section.currencies`; peg defence #1321 |
 | `section.iceberg_paths` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0279, 0779 and 0839 | dated | #1483 | P9 2026-12-30 | The run surface of `transport.path_choice`: refused unless the calibration was solved on least-iceberg legs (RFC 0530); ablation, then the default with P04d or deletion |
 | `section.investment_rule` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0694 and 0696 | dated | #214 | P5a 2026-12-22 | Needs `section.capital`; its shortcuts wait on #1328 and #1329 (ADR 0696) |
+| `section.markdowns` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 1030 and 1031 | dated | #985 | P5b 2026-12-23 | Sellers with far more stock than they need cut its price until it clears; the default once the full pack has run with it and its border cases are re-read |
+| `section.migration` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418 and 0989 to 0993 | dated | #949 | P4 2026-12-19 | Moves inside and between countries from the pack's `econ_migrants`, which the next pack build adds; needs `section.population`; movers change the labour force where they leave and arrive (ADR 1004) (#730) |
 | `section.monetary` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0176, 0417 and 0418 | dated | #947 | P5a 2026-12-22 | One bank per country from the pack; the HLW update stays off (#1314) |
-| `section.population` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418 and 0716 to 0721 | dated | #1293 | P4 2026-12-19 | Cohorts, mortality, fertility and education progression from the pack, each province at its country's rows (#729, #1653); labour supply still from the pack inputs, so the cohorts feed nothing back (#1293) |
+| `section.population` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0716 to 0721, 1004 to 1006 and 1011 | dated | #1708 | P4 2026-12-19 | Cohorts, mortality, fertility and education progression from the pack, each province at its country's rows (#729, #1653); labour force, demand per person and transfers follow the cohorts (RFC 0583), and money the output they add (RFC 0585); the default waits on the life-table kernel |
 | `section.re_storage` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0541 and 0542 | dated | #1138 | P9 2026-12-30 | The run surface of `trade.re_storage`: refused unless the calibration was solved under it (RFC 0419) |
+| `section.sector_switching` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0519, 0520, 0523, 0524, 1009 and 1010 | dated | #1785 | P4 2026-12-19 | Workers belong to a sector and move between those of their province on expected wages; needs no table; excludes `frictionless` |
+| `section.settlement` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0701 to 0704 and 0994 to 0998 | dated | #949 | P4 2026-12-19 | Rural, town and city persons from the pack's `econ_settlement`, which the next pack build adds; needs `section.migration`; no system reads the classes yet (#732) |
+| `section.skills` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0519 to 0522, 1007 and 1008 | dated | #1785 | P4 2026-12-19 | Tertiary workers and the rest at wages of their own, from `econ_skill_premium` and `econ_sector_skill`, which a later pack build adds |
 | `trade.anchor` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0338, 0343 and 0571 | dated | #561 | P5a 2026-12-22 | The E1 rule and the E3 package, `run --price-anchor e1` or `e3` |
 | `trade.re_storage` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0111, 0541 and 0542 | dated | #1138 | P9 2026-12-30 | Set from a calibration solved under `calibrate.storage` `Re`; the report-only pack-ci re-storage job runs it |
 | `trade.rho` | `crates/ceteris-trade/src/params.rs` | `[1.0; N_CLASSES]` | ADRs 0590, 0638 and 0639 | dated | #1295 | P5b 2026-12-23 | S12; off is rho = 1 for every class; the default needs ADR 0590's test and the nesting of ADR 0668 |

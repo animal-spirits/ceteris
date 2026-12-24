@@ -1,7 +1,7 @@
 //! The fetch cache as the readers see it: every reader opens a cached file through
 //! [`Cache::open`], which checks a pinned file's digest and size the first time the process
 //! opens it (ADR 0863) and records the file, so the manifest lists the files the build opened
-//! (ADR 0859).
+//! (ADR 0859), and which tables each file feeds (RFC 0568).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -36,11 +36,22 @@ fn verified(path: &Path, entry: &Entry) -> bool {
     }
 }
 
+/// The tables a file feeds: those named, or, with `None`, any table built after it.
+type Feeds = Option<BTreeSet<String>>;
+
+/// What each opened file feeds, by name, and the tables of the [`Cache::only_for`] running.
+#[derive(Default)]
+struct Reads {
+    feeds: BTreeMap<String, Feeds>,
+    scope: Feeds,
+}
+
 /// A fetch cache directory and the entries pinned for it.
 pub struct Cache {
     dir: PathBuf,
     pins: Option<BTreeMap<String, Entry>>,
     opened: Mutex<BTreeMap<String, Entry>>,
+    reads: Mutex<Reads>,
 }
 
 impl Cache {
@@ -55,6 +66,7 @@ impl Cache {
                     .collect(),
             ),
             opened: Mutex::default(),
+            reads: Mutex::default(),
         }
     }
 
@@ -72,6 +84,7 @@ impl Cache {
             dir: dir.into(),
             pins: None,
             opened: Mutex::default(),
+            reads: Mutex::default(),
         }
     }
 
@@ -117,10 +130,61 @@ impl Cache {
             .map(Some)
     }
 
+    /// Runs `read`, whose result goes into the tables `tables` and no other: a file opened only
+    /// inside such calls feeds only their tables, one opened anywhere else feeds every table
+    /// (RFC 0568).
+    pub fn only_for<T>(&self, tables: &[&str], read: impl FnOnce() -> T) -> T {
+        let scope = Some(tables.iter().map(|&t| t.to_owned()).collect());
+        let outer = std::mem::replace(&mut self.reads.lock().expect("reads").scope, scope);
+        assert!(outer.is_none(), "one table scope at a time");
+        let out = read();
+        self.reads.lock().expect("reads").scope = None;
+        out
+    }
+
+    /// The names of the files opened so far that feed `table`.
+    pub fn files_of(&self, table: &str) -> BTreeSet<String> {
+        self.reads
+            .lock()
+            .expect("reads")
+            .feeds
+            .iter()
+            .filter(|(_, f)| f.as_ref().is_none_or(|t| t.contains(table)))
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    /// The sources of the files opened so far that feed `table`.
+    pub fn sources_of(&self, table: &str) -> BTreeSet<String> {
+        let files = self.files_of(table);
+        self.opened()
+            .into_iter()
+            .filter(|e| files.contains(&e.name))
+            .map(|e| e.source)
+            .collect()
+    }
+
+    fn record(&self, name: &str) {
+        let mut reads = self.reads.lock().expect("reads");
+        let scope = reads.scope.clone();
+        reads
+            .feeds
+            .entry(name.to_owned())
+            .and_modify(|f| match (f.as_mut(), &scope) {
+                (Some(f), Some(s)) => f.extend(s.iter().cloned()),
+                _ => *f = None,
+            })
+            .or_insert(scope);
+    }
+
     fn open_if(&self, name: &str, optional: bool) -> Result<Option<PathBuf>, String> {
         let Some(pins) = &self.pins else {
             let path = self.dir.join(name);
-            return Ok((!optional || path.exists()).then_some(path));
+            let opens = !optional || path.exists();
+            if opens {
+                self.record(name);
+            }
+            return Ok(opens.then_some(path));
         };
         let entry = pins.get(name).ok_or_else(|| {
             format!(
@@ -153,6 +217,7 @@ impl Cache {
             .lock()
             .expect("opened set")
             .insert(name.to_owned(), entry.clone());
+        self.record(name);
         Ok(Some(path))
     }
 
@@ -217,6 +282,38 @@ mod tests {
         // a pair with one file absent records neither
         assert_eq!(cache.open_together(&["a.csv", "b.csv"]).unwrap(), None);
         assert_eq!(cache.opened().len(), 1);
+    }
+
+    /// RFC 0568: a file opened only for named tables feeds those alone, one also opened outside
+    /// such a call feeds every table, whichever came first.
+    #[test]
+    fn a_file_feeds_the_tables_it_is_opened_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries: Vec<Entry> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|n| {
+                std::fs::write(dir.path().join(n), n.as_bytes()).unwrap();
+                Entry {
+                    source: format!("s-{n}"),
+                    ..entry(n, n.as_bytes())
+                }
+            })
+            .collect();
+        let cache = Cache::new(dir.path(), &entries);
+        cache.open("a").unwrap();
+        cache.only_for(&["t"], || {
+            cache
+                .open("a")
+                .and(cache.open("b"))
+                .and(cache.open("c"))
+                .unwrap()
+        });
+        cache.only_for(&["u"], || cache.open("c").and(cache.open("d")).unwrap());
+        cache.open("d").unwrap();
+        let of = |t: &str| cache.sources_of(t).into_iter().collect::<Vec<_>>();
+        assert_eq!(of("t"), ["s-a", "s-b", "s-c", "s-d"]);
+        assert_eq!(of("u"), ["s-a", "s-c", "s-d"]);
+        assert_eq!(of("v"), ["s-a", "s-d"]);
     }
 
     #[test]

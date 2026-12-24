@@ -18,8 +18,8 @@ use std::sync::Arc;
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::shock;
 use ceteris_compare::comparison::{
-    self, BAND, CAP, Experiment, NESTING_TOL, OUTCOMES, Pair, Reading, SHORT_RUN, checkpoints,
-    grade, nests,
+    self, BAND, Experiment, NESTING_TOL, OUTCOMES, Pair, Reading, SHORT_RUN, checkpoints, grade,
+    nests,
 };
 use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
@@ -145,7 +145,6 @@ fn frictionless_tariff_effect_nests_in_the_reference_on_the_ci_pack() {
 
 /// The reference pair alone, at every month the comparison can read (#1702): minutes where the
 /// comparison takes hours, so a pack whose reference does not solve shows before the members run.
-/// Prints the countries whose fixed factor grows most, and each month the least employed one.
 #[test]
 #[ignore = "the comparison below solves the same references; run before it on a new full pack"]
 fn the_reference_solves_at_every_month_read() {
@@ -162,26 +161,10 @@ fn the_reference_solves_at_every_month_read() {
     let tmp = TempDir::new().unwrap();
     let mut experiment =
         Experiment::new(tmp.path(), &dir, &shocked.wedges.tariff).unwrap_or_else(|e| panic!("{e}"));
-    let codes = benchmark::codes(&dir).unwrap();
-    let drift = |month| drift_factors(&inputs, &EconParams::default(), month);
-    let country = |c: usize, month| {
-        let ([a, phi], s_l) = (drift(month)[c], inputs.countries.s_l[c]);
-        format!(
-            "{c} {} (alpha {:.3}, phi {phi:.4}, s_L {s_l:.3})",
-            codes[c],
-            a / phi
-        )
-    };
-    let last = drift(CAP);
-    let mut by_phi: Vec<usize> = (0..codes.len()).collect();
-    by_phi.sort_by(|&a, &b| last[b][1].total_cmp(&last[a][1]));
-    for &c in by_phi.iter().take(5) {
-        eprintln!("largest phi at month {CAP}: country {}", country(c, CAP));
-    }
     for month in std::iter::once(SHORT).chain(checkpoints(SHOCK)) {
         let start = std::time::Instant::now();
         let [r0, r1] = experiment
-            .at(&drift(month))
+            .at(&drift_factors(&inputs, &EconParams::default(), month))
             .unwrap_or_else(|e| panic!("month {month}: {e}"));
         let base = comparison::reference_base(&r0.eq);
         let effect: Vec<String> = comparison::reference(&r1.eq, &inputs, pair, &base)
@@ -197,24 +180,6 @@ fn the_reference_solves_at_every_month_read() {
             r1.at_floor,
             effect.join(" "),
             start.elapsed().as_secs_f64()
-        );
-        let base = &experiment.baseline;
-        let (mut employed, mut natural) = (vec![0.0; codes.len()], vec![0.0; codes.len()]);
-        for (e, l) in r0.eq.employment.iter().enumerate() {
-            employed[base.province_country[base.ent_province[e]]] += l;
-        }
-        for (p, n) in base.employed_supply().iter().enumerate() {
-            natural[base.province_country[p]] += n;
-        }
-        let share = |c: usize| employed[c] / natural[c];
-        let least = (0..codes.len())
-            .filter(|&c| natural[c] > 0.0)
-            .min_by(|&a, &b| share(a).total_cmp(&share(b)))
-            .unwrap();
-        eprintln!(
-            "month {month}: least employed, {:.3e} of natural: country {}",
-            share(least),
-            country(least, month)
         );
     }
 }

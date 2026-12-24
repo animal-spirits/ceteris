@@ -13,8 +13,9 @@
 //!   (`Cohorts::age_entering`, ADR 0731): largest remainder of the integer outflow; exact the
 //!   outflow times the level's share. The outflow and the split are read back by ageing clones
 //!   with every entrant at level 0 (`Cohorts::age`) and at level 3.
-//! - migration (`Migration::step`, system 227, RFC 0562): per origin cell carried departures
-//!   (ADR 0928), carried destination totals (ADR 0929) and a drawn allocation of cells to
+//! - migration (`Migration::step`, system 227, RFCs 0562 and 0563): per origin province one
+//!   carried departure total shared over its cells (ADR 0937), carried destination totals
+//!   (ADR 0929) and a drawn allocation of cells to
 //!   destinations on system 227's stream (ADR 0930); exact `mu_move N mu_od`. The moves are the
 //!   kernel's own record (`Moves`), checked against the counts. Migration has no run path yet (a
 //!   parked kernel, `specs/SWITCHES.md`) and no calibrated parameters, so it runs at stated
@@ -42,8 +43,9 @@ use std::path::{Path, PathBuf};
 use ceteris_core::entity::EntityId;
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
+use ceteris_econ::distance::great_circle_km;
 use ceteris_econ::inputs::EconInputs;
-use ceteris_econ::migration::{ChoiceSet, KIND, Migration, MovingCost, shares};
+use ceteris_econ::migration::{ChoiceSet, KIND, Migration, shares};
 use ceteris_econ::pop::{
     CELLS, Cohorts, Demography, ENTRY_BAND, N_EDU, N_SEX, PROGRESS_BANDS, Progression,
 };
@@ -75,7 +77,10 @@ struct MigrationStandIn {
     beta: f64,
     nu: f64,
     mu_move: f64,
-    cost: MovingCost,
+    /// `per_log_km ln(1 + km / scale_km)`, plus `border` between countries.
+    per_log_km: f64,
+    scale_km: f64,
+    border: f64,
     destinations: usize,
 }
 
@@ -83,11 +88,9 @@ const MIGRATION: MigrationStandIn = MigrationStandIn {
     beta: 0.0,
     nu: 0.7,
     mu_move: 0.02,
-    cost: MovingCost {
-        per_log_km: 2.0,
-        scale_km: 100.0,
-        border: 3.0,
-    },
+    per_log_km: 2.0,
+    scale_km: 100.0,
+    border: 3.0,
     destinations: 16,
 };
 
@@ -99,14 +102,14 @@ const MIGRATION: MigrationStandIn = MigrationStandIn {
 struct SettlementStandIn {
     mu_move: f64,
     agglomeration: [f64; N_CLASS],
-    cost: [f64; N_CLASS * N_CLASS],
+    cost: f64,
     income: f64,
 }
 
 const SETTLEMENT: SettlementStandIn = SettlementStandIn {
     mu_move: 0.05,
     agglomeration: [0.0, 0.05, 0.1],
-    cost: [0.0, 0.1, 0.2, 0.1, 0.0, 0.1, 0.2, 0.1, 0.0],
+    cost: 0.1,
     income: 2_000.0,
 };
 
@@ -452,8 +455,10 @@ struct MigrationSummary {
     pair: (String, f64),
     /// The world's cross-border flows by (sex, education), bias over exact.
     by_sex_education: [f64; N_SEX * N_EDU],
-    /// Largest `|departure carry|` and `|r_d - R w_d|` at a month's end.
+    /// Largest `|R|` of an origin's departure total (its cells' carries summed, ADR 0938),
+    /// largest `|departure carry|` of a cell and largest `|r_d - R w_d|` at a month's end.
     max_departure_carry: f64,
+    max_cell_carry: f64,
     max_rho: f64,
     /// The migration step's mean time per tick, seconds.
     secs_per_tick: f64,
@@ -493,7 +498,23 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         12 * years
     );
 
-    let cost = MIGRATION.cost.from_pack(&pack.provinces, &inputs.provinces);
+    let at: Vec<(f64, f64)> = inputs
+        .provinces
+        .pack
+        .iter()
+        .map(|&p| {
+            let p = p as usize;
+            (pack.provinces.lon[p], pack.provinces.lat[p])
+        })
+        .collect();
+    let cost: Vec<f64> = (0..np * np)
+        .map(|k| {
+            let (o, d) = (k / np, k % np);
+            let km = great_circle_km(at[o].0, at[o].1, at[d].0, at[d].1);
+            let border = f64::from(country[o] != country[d]) * MIGRATION.border;
+            MIGRATION.per_log_km * libm::log(1.0 + km / MIGRATION.scale_km) + border
+        })
+        .collect();
     let choice = ChoiceSet::build(&cost, np, MIGRATION.destinations, &[]);
     drop(cost);
     let mut migration = Migration::new(choice, nc, MIGRATION.beta, MIGRATION.nu, MIGRATION.mu_move);
@@ -508,7 +529,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     settlement.enabled = true;
     settlement.mu_move = SETTLEMENT.mu_move;
     settlement.agglomeration = SETTLEMENT.agglomeration;
-    settlement.cost = SETTLEMENT.cost;
+    settlement.cost = vec![SETTLEMENT.cost; np];
     settlement.income = vec![SETTLEMENT.income; nc];
     let premia = settlement.premia(&vec![1.0; nc]);
     let class_wage: Vec<f64> = (0..np)
@@ -524,6 +545,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     // per (origin country, destination country, sex, education): integer and exact persons
     let mut groups = vec![(0u64, 0.0f64); nc * nc * N_SEX * N_EDU];
     let (mut mig_secs, mut max_rho, mut max_carry) = (0.0f64, 0.0f64, 0.0f64);
+    let mut max_cell_carry = 0.0f64;
     let mut sync_cells = vec![(0.0f64, 0.0f64); np * N_CLASS];
     let mut dep_cells = vec![(0u64, 0.0); np * N_CLASS];
     let mut net_cells = vec![(0i64, 0.0); np * N_CLASS];
@@ -599,8 +621,12 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         max_rho = max_rho.max(month.rho);
         max_carry = migration
             .departure
+            .chunks(CELLS)
+            .fold(max_carry, |m, k| m.max(k.iter().sum::<f64>().abs()));
+        max_cell_carry = migration
+            .departure
             .iter()
-            .fold(max_carry, |m, &k| m.max(k.abs()));
+            .fold(max_cell_carry, |m, &k| m.max(k.abs()));
         assert_eq!(moved.total(), total, "migration keeps the world total");
 
         let month = settle(&mut settlement, &moved.province_totals(), &class_wage);
@@ -755,7 +781,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         }
     }
     table(
-        "Migration departures (RFC 0562; stand-in parameters; a parked kernel)",
+        "Migration departures (RFCs 0562 and 0563; stand-in parameters; a parked kernel)",
         " end carries, emptied cells | end carries, other cells | persons in cells under 1 / \
          (2 mu_move) at the end |",
         &rows(&t, &abs, &|c| {
@@ -804,6 +830,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         pair: pair_worst,
         by_sex_education: by_sex_education.map(|(k, x)| relative(k as f64 - x, x)),
         max_departure_carry: max_carry,
+        max_cell_carry,
         max_rho,
         secs_per_tick: mig_secs / f64::from(12 * years),
     };
@@ -811,7 +838,8 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         "\n## Migration against RFC 0562 (#1725)\nworld departures {:+.5}%; worst country of at \
          least {LIMIT_COUNTRY_PERSONS} persons {} {:+.4}%; worst of {n_pairs} pairs of at least \
          {LIMIT_PAIR_EXACT} exact persons {} {:+.4}%; cross-border by (sex, education) %: {}; \
-         max |departure carry| {:.4}; max |r_d - R w_d| {:.4}; migration step {:.1} ms a tick",
+         max |origin departure carry| {:.4}; max |cell departure carry| {:.4}; max |r_d - R w_d| \
+         {:.4}; migration step {:.1} ms a tick",
         100.0 * summary.world,
         summary.country.0,
         100.0 * summary.country.1,
@@ -824,6 +852,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
             .collect::<Vec<_>>()
             .join(" "),
         summary.max_departure_carry,
+        summary.max_cell_carry,
         summary.max_rho,
         1e3 * summary.secs_per_tick
     );
@@ -853,20 +882,22 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
 fn rounding_bias_on_the_ci_pack() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
     let s = measure(&dir, years(CI_YEARS));
-    assert!(s.max_departure_carry <= 0.5);
+    assert!(s.max_departure_carry <= 0.5 + 1e-9);
 }
 
 /// RFC 0562's limits on migration (#1725), fixed by the RFC before this code ran: on the CI
 /// pack over ten years at the stand-ins, world departures within 0.001% of their exact flow,
 /// every country of at least 100,000 persons within 0.05%, every country pair of at least
 /// 1,000 exact persons within 0.1%, and the world's cross-border flows by sex and education
-/// within 0.05%. Every departure carry stays within one half (ADR 0928).
+/// within 0.05%. Every origin's departure carry, its cells' sum, stays within one half (ADRs
+/// 0937, 0938; the cells' own carries are not clamped).
 #[test]
 #[ignore = "#1725: ten years on the CI pack, minutes; run with --release --ignored"]
 fn migration_rounding_meets_its_limits_on_the_ci_pack() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
-    let s = measure(&dir, years(YEARS));
-    assert!(s.max_departure_carry <= 0.5);
+    // the criterion is fixed at ten years (RFC 0562), so no override
+    let s = measure(&dir, YEARS);
+    assert!(s.max_departure_carry <= 0.5 + 1e-9);
     assert!(s.world.abs() <= 1e-5, "world departures {:+e}", s.world);
     assert!(
         s.country.1.abs() <= 5e-4,

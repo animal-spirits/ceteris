@@ -316,6 +316,17 @@ kappa1_cell is kappa1 (P03a) capped per market at the share m (P03d) of its stab
 (ADR 0267; Stability region, Block gain): kappa1 itself in every market of inputs without a
 calibration.
 
+**Markdowns (RFC 0592, ADRs 1030 and 1031; `section.markdowns`, off by default).** With `Markets::markdowns` on, a market
+of a good without competitive storage that has orders and holds more than M = P224 (2) times its target stock takes the lower of the step above and
+
+```
+dlnp = pi^e - P223 min(1, S' / (M S*) - 1),   P223 = 0.0275 a month
+```
+
+so sellers with twice M times their target cut by the whole of P223. In the money-anchored rule minus the nominal term stands for pi^e. The rule reads the stock and not the flow:
+a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
+step is the same bits as with the rule off.
+
 The clip bounds the gap terms only (ADR 0106): expected inflation passes through unclipped, so a
 sustained inflation or collapse is bounded by the expectation rule, not by the numerical guard.
 c_max_g is c_max (P03c, 0.3) for every good (ADR 0543): commodity prices move more than 0.1 in
@@ -324,6 +335,13 @@ from storable inputs than on those inputs lets the input cost outrun the price, 
 stays negative and output does not restart after a border shock (RFC 0371). Until ADR 0543 the
 storable commodities, goods 0, 1, 2, 5, clipped at 0.3 (P151, retired) and every other good at
 0.1.
+
+The nearest published price process without an auctioneer has each seller post the price at which the
+money offered to it buys its whole output, `dlnp = ln(D / Q)` (Mandel and Veetil 2026,
+arXiv:2603.05367, firms on a production network). That is this rule with kappa1 = 1 on the log gap and no
+stocks. Merchants here hold stocks, so a gap moves the stock first and the price by part of it. Their
+result that shocks from many months overlap and so average out carries over to any price that takes
+months to adjust.
 
 pi^e is the merchants' expected inflation (ADR 0019), with unit pass-through: a homogeneity
 restriction, not a parameter. P2 has one currency area, the numeraire, and adaptive expectations

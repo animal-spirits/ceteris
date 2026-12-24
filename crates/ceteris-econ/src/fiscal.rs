@@ -7,21 +7,41 @@
 use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Opens the fiscal section of a snapshot, which follows the monetary one. The second version
-/// holds no debt and no balance sheet (RFC 0454); the first is refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F11;
+/// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
+/// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
+/// 0970), the reference rates, the monthly transfers (RFC 0575) and public capital (RFC
+/// 0577); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F13;
 
-/// Personal income, payroll and social contributions, VAT and sales, corporate, tariffs, excises,
-/// resource royalties and state-enterprise profits, seigniorage.
+/// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
+/// international trade, excises other than system 233's wedges, resource royalties, seigniorage.
+/// Each has its own payer (ADR 0870).
 pub const N_REVENUE: usize = 8;
 pub const PERSONAL_INCOME: usize = 0;
 pub const PAYROLL: usize = 1;
 pub const VAT: usize = 2;
 pub const CORPORATE: usize = 3;
-/// Pensions, health, education, social transfers, defence, infrastructure, energy subsidies.
-pub const N_SPENDING: usize = 7;
+/// The TARIFF and EXPORT_TAX receipts of the tick, measured by the run: it has no rate.
+pub const TARIFFS: usize = 4;
+pub const EXCISES: usize = 5;
+pub const ROYALTIES: usize = 6;
+/// Zero until the central bank has income.
+pub const SEIGNIORAGE: usize = 7;
+/// Pensions, health, education, social transfers, defence, infrastructure, energy subsidies,
+/// general services (ADR 0887).
+pub const N_SPENDING: usize = 8;
+/// The infrastructure category of `spending_share`, which public capital follows (ADR 0977).
+pub const INFRASTRUCTURE: usize = 5;
 /// The education category of `spending_share`.
 pub const EDUCATION: usize = 2;
+/// Zero: the negative wedges of system 233 pay them.
+pub const ENERGY_SUBSIDIES: usize = 6;
+/// The categories whose spending buys goods, by what they buy ([`PiglWeights::bundles`]):
+/// government consumption from health, education, defence and general services, investment from
+/// infrastructure (RFCs 0587 D2, 0588). Pensions and social transfers are paid to pops.
+///
+/// [`PiglWeights::bundles`]: crate::demand::PiglWeights::bundles
+pub const BUYING: [&[usize]; 2] = [&[1, EDUCATION, 4, 7], &[INFRASTRUCTURE]];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Instrument {
@@ -54,14 +74,20 @@ fn minor(x: f64) -> i128 {
 }
 
 impl Fiscal {
-    pub fn revenue(&self, i: usize) -> i128 {
+    /// What instrument `i` takes of `base` minor units.
+    pub fn levy(&self, i: usize, base: i128) -> i128 {
+        self.levy_at(self.instruments[i].rate, i, base)
+    }
+
+    fn levy_at(&self, rate: f64, i: usize, base: i128) -> i128 {
         let x = &self.instruments[i];
-        let r = x.rate * (x.base as f64) * (1.0 - x.informality) * x.capacity * self.compliance;
+        let r = rate * (base as f64) * (1.0 - x.informality) * x.capacity * self.compliance;
         minor(r)
     }
 
-    pub fn total_revenue(&self) -> i128 {
-        (0..N_REVENUE).map(|i| self.revenue(i)).sum()
+    /// What instrument `i` takes of its own base.
+    pub fn revenue(&self, i: usize) -> i128 {
+        self.levy(i, self.instruments[i].base)
     }
 
     /// Capacity of each instrument rises with spending on it and decays: `k' = k(1 - d) + g s (1 - k)`.
@@ -72,11 +98,6 @@ impl Fiscal {
                 .clamp(0.0, 1.0);
         }
     }
-
-    /// Deficit `= spending + interest - revenue`, financed by borrowing.
-    pub fn deficit(&self, spending: &[i128; N_SPENDING], interest: i128) -> i128 {
-        spending.iter().sum::<i128>() + interest - self.total_revenue()
-    }
 }
 
 /// The government of every country (system 232, `specs/money/SPEC.md`): its fiscal state. Its
@@ -85,22 +106,63 @@ impl Fiscal {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Government {
     pub fiscal: Vec<Fiscal>,
-    /// Spending by category as a share of the tick's revenue; shares summing to 1 balance the
-    /// primary budget. Held for the run until budgets are set by the state AI (P6, #546).
-    pub spending_share: [f64; N_SPENDING],
+    /// Per country, the rates the run started with: spending reads the revenue at them, so a
+    /// `tax_rate` edit moves the deficit and not spending (ADR 0972).
+    pub reference_rate: Vec<[f64; N_REVENUE]>,
+    /// Per country, spending by category as a share of the tick's revenue at the reference rates;
+    /// shares summing to 1 balance the primary budget at them. Held for the run until budgets are set by the state AI (P6,
+    /// #546).
+    pub spending_share: Vec<[f64; N_SPENDING]>,
+    /// Per country, public capital over its reference path (ADR 0977).
+    pub public_capital: Vec<PublicCapital>,
+    /// P173; zero leaves productivity as it is.
+    pub public_elasticity: f64,
     /// Capacity spending per instrument as a share of GDP, held for the run.
     pub capacity_spend: [f64; N_REVENUE],
-    /// Interest per tick on the debt (#546).
-    pub interest_rate: f64,
+    /// Per country, interest per tick on the debt (ADR 0889, #546).
+    pub interest_rate: Vec<f64>,
+    /// The goods whose producers pay royalties, in ascending order (ADR 0970).
+    pub extractive: Vec<usize>,
+    /// Per country, what E4 has collected this tick for system 232's budget: corporate tax,
+    /// taxes on trade and royalties. Zero between ticks and outside the snapshot.
+    pub collected: Vec<[i128; N_REVENUE]>,
     /// Per country, the one-off transfers due at this tick's E3 (`one_off.<country>`, RFC 0481),
     /// minor units. E3 pays them before the tick's spending, so they are zero between ticks and
     /// outside the snapshot.
     pub one_off: Vec<i64>,
+    /// Per country, the monthly transfer `transfer.<country>` on top of the spending shares (ADR
+    /// 0973), minor units, standing until set again.
+    pub transfer: Vec<i64>,
     /// The standing government purchases `final_demand.<country>.<good>` (ADR 0910), minor
     /// units a month in the country's unit, `[country * n_goods + good]`, standing until set
     /// again; empty while none was set. Written to the snapshot only when one is nonzero.
     pub final_demand: Vec<i64>,
+    /// The government's own purchases (RFC 0587), which `section.fiscal` opens; `None` while pops
+    /// buy the government's share of final demand (ADR 0361).
+    pub purchases: Option<Purchases>,
 }
+
+/// What each government buys itself (RFCs 0587, 0588): for its consumption and for investment, a
+/// held part of its spending on the categories of [`BUYING`], set aside at system 232 and spent at the
+/// next E3 on the goods of that share of final demand, which its pops no longer pay for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Purchases {
+    /// Per country, the part of each spending of [`BUYING`] that buys goods; pops are paid the
+    /// rest.
+    pub share: Vec<[f64; 2]>,
+    /// Per country, the parts of the government and investment shares of final demand the
+    /// government has taken over from its pops.
+    pub taken: Vec<[f64; 2]>,
+    /// Per province, what a person's share of its country's purchases weighs: the final demand
+    /// at the start over the province's population.
+    pub per_head: Vec<f64>,
+    /// Per country, what its account holds for each at the next E3, minor units: the month's
+    /// part of spending and what the last E3 left unspent.
+    pub reserve: Vec<[i128; 2]>,
+}
+
+/// Tag of [`Purchases`] in the fiscal section.
+const PURCHASES_TAG: u32 = 0x3A6E_6F15;
 
 /// Tag of the standing purchases in the fiscal section, written only when one is nonzero.
 const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
@@ -109,14 +171,25 @@ const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     pub revenue: [i128; N_REVENUE],
+    /// Every category and the monthly transfer.
     pub spending: i128,
     /// The part of `spending` on education, which system 223's response reads (#1647).
     pub education: i128,
+    /// The part of `spending` set aside for the government's purchases at the next E3 (RFC 0587).
+    pub purchases: i128,
     pub interest: i128,
 }
 
+impl Budget {
+    /// What pops are paid of `spending`.
+    pub fn transfers(&self) -> i128 {
+        self.spending - self.purchases
+    }
+}
+
 impl Government {
-    /// Every country starts from `fiscal`.
+    /// Every country starts from `fiscal`, `spending_share` and `interest_rate`; no good is
+    /// extractive.
     pub fn uniform(
         n_countries: usize,
         fiscal: Fiscal,
@@ -126,48 +199,134 @@ impl Government {
     ) -> Self {
         Self {
             fiscal: vec![fiscal; n_countries],
-            spending_share,
+            reference_rate: vec![fiscal.instruments.map(|x| x.rate); n_countries],
+            transfer: vec![0; n_countries],
+            spending_share: vec![spending_share; n_countries],
+            public_capital: vec![PublicCapital::new(spending_share[INFRASTRUCTURE]); n_countries],
+            public_elasticity: PUBLIC_CAPITAL_ELASTICITY,
             capacity_spend,
-            interest_rate,
+            interest_rate: vec![interest_rate; n_countries],
+            extractive: Vec::new(),
+            collected: vec![[0; N_REVENUE]; n_countries],
             one_off: vec![0; n_countries],
             final_demand: Vec::new(),
+            purchases: None,
         }
     }
 
-    /// Whether any standing purchase is nonzero (ADR 0910).
+    /// Starts every country's public capital on its reference path, at its present shares.
+    pub(crate) fn open_public_capital(&mut self) {
+        self.public_capital = (self.spending_share.iter())
+            .map(|s| PublicCapital::new(s[INFRASTRUCTURE]))
+            .collect();
+    }
+
+    /// Whether the government buys goods: its own purchases (RFC 0587) or a standing one.
     pub fn buys(&self) -> bool {
+        self.purchases.is_some() || self.standing()
+    }
+
+    /// Whether any standing purchase is nonzero (ADR 0910).
+    pub fn standing(&self) -> bool {
         self.final_demand.iter().any(|&x| x != 0)
+    }
+
+    /// The parts of the government and investment shares of final demand that country `c`'s
+    /// government buys itself.
+    pub fn taken(&self, c: usize) -> [f64; 2] {
+        self.purchases.as_ref().map_or([0.0; 2], |p| p.taken[c])
+    }
+
+    /// Each country's debt where its account holds `balance`: what it holds for its purchases
+    /// repays nothing (RFC 0587 D3).
+    pub fn debt(&self, balance: &[i128]) -> Vec<i128> {
+        let held = |c: usize| {
+            self.purchases
+                .as_ref()
+                .map_or(0, |p| p.reserve[c].iter().sum())
+        };
+        (balance.iter().enumerate())
+            .map(|(c, b)| held(c) - b)
+            .collect()
     }
 
     /// Corporate tax of country `c` on the profit pool `base` (ADR 0362), which becomes the
     /// instrument's base for the tick.
     pub fn corporate_tax(&mut self, c: usize, base: i128) -> i128 {
-        self.fiscal[c].instruments[CORPORATE].base = base;
-        self.fiscal[c].revenue(CORPORATE)
+        let tax = self.fiscal[c].levy(CORPORATE, base);
+        self.collect(c, CORPORATE, base, tax);
+        tax
+    }
+
+    /// Books `amount` that E4 has moved to country `c`'s account for `instrument`, on `base`.
+    pub fn collect(&mut self, c: usize, instrument: usize, base: i128, amount: i128) {
+        self.fiscal[c].instruments[instrument].base = base;
+        self.collected[c][instrument] = amount;
+    }
+
+    /// Takes what each government paid for goods this tick (`paid`) off what it had set aside, so
+    /// what short markets left unspent buys goods next month. A standing purchase (ADR 0910)
+    /// shares the shortfall in proportion. [`Government::step`] then adds the month's own.
+    pub fn keep_unspent(&mut self, paid: &[i128]) {
+        let Some(p) = &mut self.purchases else {
+            return;
+        };
+        let ng = self.final_demand.len() / p.reserve.len();
+        for (c, (left, &paid)) in p.reserve.iter_mut().zip(paid).enumerate() {
+            let standing: i64 = self.final_demand[c * ng..(c + 1) * ng].iter().sum();
+            let due = left.iter().sum::<i128>() + i128::from(standing);
+            if due > 0 {
+                let unspent = (due - paid).max(0) as f64;
+                *left = left.map(|x| minor(x as f64 / due as f64 * unspent));
+            }
+        }
     }
 
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
-    /// collect, spend, pay interest on `debt` (each country's, minus its government account),
-    /// then update capacity. Returns each country's budget for the ledger, whose deficit the
-    /// account then carries.
+    /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
+    /// start of the tick, ADR 0871), set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
+    /// ledger, whose deficit the account then carries.
     pub fn step(&mut self, bases: &[[Option<i128>; N_REVENUE]], debt: &[i128]) -> Vec<Budget> {
         assert_eq!(debt.len(), self.fiscal.len());
         let mut budgets = Vec::with_capacity(self.fiscal.len());
-        for ((f, base), &debt) in self.fiscal.iter_mut().zip(bases).zip(debt) {
-            for (x, b) in f.instruments.iter_mut().zip(base) {
+        for (c, f) in self.fiscal.iter_mut().enumerate() {
+            for (x, b) in f.instruments.iter_mut().zip(&bases[c]) {
                 if let Some(b) = *b {
                     x.base = b;
                 }
             }
-            let revenue: [i128; N_REVENUE] = std::array::from_fn(|i| f.revenue(i));
-            let total = revenue.iter().sum::<i128>() as f64;
-            let spending = self.spending_share.map(|s| minor(s * total));
-            let interest = minor((debt as f64) * self.interest_rate);
+            let collected = std::mem::take(&mut self.collected[c]);
+            let revenue: [i128; N_REVENUE] = std::array::from_fn(|i| match i {
+                CORPORATE | TARIFFS | ROYALTIES => collected[i],
+                _ => f.revenue(i),
+            });
+            let at_reference = |i: usize| {
+                let (x, reference) = (&f.instruments[i], self.reference_rate[c][i]);
+                if x.rate == reference {
+                    revenue[i]
+                } else {
+                    f.levy_at(reference, i, x.base)
+                }
+            };
+            let total = (0..N_REVENUE).map(at_reference).sum::<i128>() as f64;
+            let spending = self.spending_share[c].map(|s| minor(s * total));
+            let interest = minor((debt[c] as f64) * self.interest_rate[c]);
             f.update_capacity(&self.capacity_spend);
+            self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
+            let mut purchases = 0;
+            if let Some(p) = &mut self.purchases {
+                for (b, categories) in BUYING.iter().enumerate() {
+                    let spent: i128 = categories.iter().map(|&k| spending[k]).sum();
+                    let aside = minor(p.share[c][b] * spent as f64);
+                    p.reserve[c][b] += aside;
+                    purchases += aside;
+                }
+            }
             budgets.push(Budget {
                 revenue,
-                spending: spending.iter().sum(),
+                spending: spending.iter().sum::<i128>() + i128::from(self.transfer[c]),
                 education: spending[EDUCATION],
+                purchases,
                 interest,
             });
         }
@@ -179,11 +338,29 @@ impl Government {
             self.one_off.iter().all(|&x| x == 0),
             "one-off transfers due outside a tick"
         );
+        assert!(
+            self.collected.iter().flatten().all(|&x| x == 0),
+            "revenue of E4 without its budget"
+        );
         e.u32(SNAPSHOT_TAG);
-        e.f64s(&self.spending_share);
         e.f64s(&self.capacity_spend);
-        e.f64(self.interest_rate);
+        e.u32s(
+            &self
+                .extractive
+                .iter()
+                .map(|&g| g as u32)
+                .collect::<Vec<_>>(),
+        );
         e.count(self.fiscal.len());
+        e.f64s(self.spending_share.as_flattened());
+        e.f64s(&self.interest_rate);
+        e.f64s(self.reference_rate.as_flattened());
+        e.i64s(&self.transfer);
+        e.f64(self.public_elasticity);
+        for k in &self.public_capital {
+            e.f64(k.stock);
+            e.f64(k.reference_share);
+        }
         for f in &self.fiscal {
             for x in &f.instruments {
                 e.f64s(&[x.rate, x.informality, x.capacity]);
@@ -191,9 +368,18 @@ impl Government {
             }
             e.f64s(&[f.compliance, f.depreciation, f.build_rate]);
         }
-        if self.buys() {
+        if self.standing() {
             e.u32(FINAL_DEMAND_TAG);
             e.i64s(&self.final_demand);
+        }
+        if let Some(p) = &self.purchases {
+            e.u32(PURCHASES_TAG);
+            e.f64s(p.share.as_flattened());
+            e.f64s(p.taken.as_flattened());
+            e.f64s(&p.per_head);
+            for &x in p.reserve.as_flattened() {
+                e.i128(x);
+            }
         }
     }
 
@@ -205,10 +391,33 @@ impl Government {
             v.try_into()
                 .map_err(|_| DecodeError(format!("fiscal {what} length")))
         }
-        let spending_share = array(d.f64s()?, "spending share")?;
         let capacity_spend = array(d.f64s()?, "capacity spend")?;
-        let interest_rate = d.f64()?;
+        let extractive = d.u32s()?.iter().map(|&g| g as usize).collect();
         let n = d.count()?;
+        let shares = d.f64s()?;
+        let (spending_share, rest) = shares.as_chunks::<N_SPENDING>();
+        let interest_rate = d.f64s()?;
+        let rates = d.f64s()?;
+        let (reference_rate, odd) = rates.as_chunks::<N_REVENUE>();
+        let transfer = d.i64s()?;
+        let lengths = [
+            spending_share.len(),
+            interest_rate.len(),
+            reference_rate.len(),
+            transfer.len(),
+        ];
+        if lengths != [n; 4] || !rest.is_empty() || !odd.is_empty() {
+            return Err(DecodeError("fiscal columns by country".into()));
+        }
+        let public_elasticity = d.f64()?;
+        let public_capital = (0..n)
+            .map(|_| {
+                Ok(PublicCapital {
+                    stock: d.f64()?,
+                    reference_share: d.f64()?,
+                })
+            })
+            .collect::<Result<_, DecodeError>>()?;
         let mut fiscal = Vec::with_capacity(n);
         for _ in 0..n {
             let mut instruments = [Instrument {
@@ -244,39 +453,86 @@ impl Government {
         } else {
             Vec::new()
         };
+        let purchases = if d.peek_count() == Ok(PURCHASES_TAG as usize) {
+            d.u32()?;
+            let (share, taken, per_head) = (d.f64s()?, d.f64s()?, d.f64s()?);
+            let part = |v: &[f64]| v.len() == 2 * n && v.iter().all(|x| (0.0..=1.0).contains(x));
+            let pairs = |v: Vec<f64>| v.as_chunks::<2>().0.to_vec();
+            let weights = per_head.iter().all(|x| x.is_finite() && *x >= 0.0);
+            if !part(&share) || !part(&taken) || !weights {
+                return Err(DecodeError("government purchases".into()));
+            }
+            let reserve = (0..n)
+                .map(|_| Ok([d.i128()?, d.i128()?]))
+                .collect::<Result<_, DecodeError>>()?;
+            Some(Purchases {
+                share: pairs(share),
+                taken: pairs(taken),
+                per_head,
+                reserve,
+            })
+        } else {
+            None
+        };
         Ok(Self {
-            one_off: vec![0; fiscal.len()],
+            purchases,
+            one_off: vec![0; n],
+            reference_rate: reference_rate.to_vec(),
+            transfer,
+            collected: vec![[0; N_REVENUE]; n],
             final_demand,
             fiscal,
-            spending_share,
+            spending_share: spending_share.to_vec(),
+            public_capital,
+            public_elasticity,
             capacity_spend,
             interest_rate,
+            extractive,
         })
     }
 }
 
-/// Public capital of one type (core infrastructure or other), ADR 0042. Productivity factor
-/// `A / A_cal = (K_g / K_g0)^P173`; investment is scaled by an efficiency factor (P174).
+/// P173, the elasticity of output to public capital with labour and private capital held: the mean
+/// of 578 estimates in 68 studies (Bom and Ligthart 2014; ADR 0978).
+pub const PUBLIC_CAPITAL_ELASTICITY: f64 = 0.106;
+
+/// P217, the share of its gap to the level its investment sustains that public capital closes in a
+/// year: depreciation 4% and trend growth 3% (ADR 0979).
+pub const PUBLIC_CAPITAL_RATE: f64 = 0.07;
+
+/// One country's public capital, over the stock it would have had at the infrastructure share the
+/// run started with (ADRs 0042, 0977). Neither the stock's level nor the efficiency of public
+/// investment enters, as both cancel in the ratio.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PublicCapital {
+    /// 1 at the start and for as long as the share is left as it was.
     pub stock: f64,
-    pub stock0: f64,
-    /// P173; zero leaves productivity at its calibrated level.
-    pub elasticity: f64,
-    pub depreciation: f64,
+    /// `spending_share` of [`INFRASTRUCTURE`] at the start of the run.
+    pub reference_share: f64,
 }
 
 impl PublicCapital {
-    pub fn productivity_factor(&self) -> f64 {
-        if self.elasticity == 0.0 {
-            return 1.0;
+    fn new(reference_share: f64) -> Self {
+        Self {
+            stock: 1.0,
+            reference_share,
         }
-        libm::pow(self.stock / self.stock0, self.elasticity)
     }
 
-    /// `K' = K (1 - d) + efficiency * investment`, with efficiency from P174 in `[0, 1]`.
-    pub fn invest(&mut self, investment: f64, efficiency: f64) {
-        self.stock = self.stock * (1.0 - self.depreciation) + efficiency * investment;
+    /// One month at the infrastructure share `share`.
+    pub fn step(&mut self, share: f64) {
+        // a share of zero at the start can never be edited, so it still is one
+        let level = if share == self.reference_share {
+            1.0
+        } else {
+            share / self.reference_share
+        };
+        self.stock += PUBLIC_CAPITAL_RATE / 12.0 * (level - self.stock);
+    }
+
+    /// The multiplier of the country's productivity.
+    pub fn productivity(&self, elasticity: f64) -> f64 {
+        libm::pow(self.stock, elasticity)
     }
 }
 
@@ -309,7 +565,7 @@ mod tests {
         let mut instruments = [x(0.0, 0, 0.0, 0.0); N_REVENUE];
         instruments[0] = x(0.20, 1_000_000_000_000, 0.3, 0.6);
         instruments[2] = x(0.15, 2_000_000_000_000, 0.2, 0.8);
-        instruments[4] = x(0.05, 500_000_000_000, 0.0, 1.0);
+        instruments[CORPORATE] = x(0.3, 0, 0.0, 1.0);
         Fiscal {
             instruments,
             compliance: 0.9,
@@ -342,63 +598,63 @@ mod tests {
         assert!(f.instruments[0].capacity > k && f.instruments[0].capacity <= 1.0);
     }
 
-    /// Interest is charged on the debt the ledger holds, which the step is given, and each
-    /// budget's deficit is its spending and interest less its revenue.
+    /// Interest is charged on the debt the step is given, at each country's rate; each spends
+    /// its own shares of what the step and E4 collected, and E4's part is then spent.
     #[test]
-    fn step_charges_interest_on_the_debt_it_is_given() {
-        let mut g = Government::uniform(
-            2,
-            fiscal(),
-            [0.3, 0.2, 0.2, 0.2, 0.1, 0.1, 0.0],
-            [0.0; N_REVENUE],
-            0.01,
+    fn step_budgets_each_country_on_its_own_terms() {
+        let share = [0.3, 0.2, 0.2, 0.1, 0.1, 0.05, 0.0, 0.05];
+        let mut g = Government::uniform(2, fiscal(), share, [0.0; N_REVENUE], 0.01);
+        g.interest_rate[1] = 0.02;
+        g.spending_share[0] = [0.0; N_SPENDING];
+        let f = g.fiscal[1];
+        let tax = g.corporate_tax(1, 1_000_000);
+        assert_eq!(tax, f.levy(CORPORATE, 1_000_000));
+        g.collect(1, TARIFFS, 500, 500);
+        g.collect(1, ROYALTIES, 9_000, 90);
+        let budgets = g.step(&[[None; N_REVENUE]; 2], &[7_000_000, 7_000_000]);
+        assert_eq!(
+            (budgets[0].interest, budgets[1].interest),
+            (70_000, 140_000)
         );
-        let f = g.fiscal[0];
-        let budgets = g.step(&[[None; N_REVENUE]; 2], &[0, 7_000_000]);
-        assert_eq!(budgets[0].interest, 0);
-        assert_eq!(budgets[1].interest, 70_000);
-        let revenue: i128 = budgets[1].revenue.iter().sum();
-        assert_eq!(revenue, f.total_revenue());
-        let spending =
-            [0.3, 0.2, 0.2, 0.2, 0.1, 0.1, 0.0].map(|s| (s * revenue as f64).round() as i128);
+        assert_eq!((budgets[0].spending, budgets[0].education), (0, 0));
+        let revenue = budgets[1].revenue;
+        assert_eq!(revenue[CORPORATE], tax);
+        assert_eq!((revenue[TARIFFS], revenue[ROYALTIES]), (500, 90));
+        for i in [PERSONAL_INCOME, PAYROLL, VAT, EXCISES, SEIGNIORAGE] {
+            assert_eq!(revenue[i], f.revenue(i));
+        }
+        let total = revenue.iter().sum::<i128>() as f64;
+        let spending = share.map(|s| (s * total).round() as i128);
         assert_eq!(budgets[1].spending, spending.iter().sum::<i128>());
         assert_eq!(budgets[1].education, spending[EDUCATION]);
-        assert_eq!(
-            budgets[1].spending + budgets[1].interest - revenue,
-            f.deficit(&spending, budgets[1].interest)
-        );
+        assert!(g.collected.iter().flatten().all(|&x| x == 0));
     }
 
+    /// Public capital closes 7% of the gap to its new level in a year, so half in ten years, and
+    /// productivity follows with P173's elasticity; without an edit both stay exactly 1.
     #[test]
-    fn public_capital_elasticity_zero_equals_status_quo() {
+    fn public_capital_follows_its_investment() {
         let mut k = PublicCapital {
-            stock: 100.0,
-            stock0: 100.0,
-            elasticity: 0.0,
-            depreciation: 0.01,
+            stock: 1.0,
+            reference_share: 0.06,
         };
-        for _ in 0..50 {
-            k.invest(5.0, 0.7);
+        for _ in 0..600 {
+            k.step(0.06);
         }
-        assert_eq!(k.productivity_factor(), 1.0);
-    }
-
-    #[test]
-    fn public_capital_raises_productivity_and_efficiency_scales_investment() {
-        let k0 = PublicCapital {
-            stock: 100.0,
-            stock0: 100.0,
-            elasticity: 0.08,
-            depreciation: 0.0,
-        };
-        assert_eq!(k0.productivity_factor(), 1.0);
-        let (mut lo, mut hi) = (k0, k0);
-        lo.invest(10.0, 0.5);
-        hi.invest(10.0, 1.0);
-        assert!(lo.productivity_factor() > 1.0);
-        assert!(hi.productivity_factor() > lo.productivity_factor());
-        assert!((lo.stock - 105.0).abs() < 1e-12);
-        let doubled = PublicCapital { stock: 200.0, ..k0 };
-        assert!((doubled.productivity_factor() - libm::pow(2.0, 0.08)).abs() < 1e-12);
+        assert_eq!(
+            (k.stock, k.productivity(PUBLIC_CAPITAL_ELASTICITY)),
+            (1.0, 1.0)
+        );
+        let mut years = 0;
+        while k.stock < 1.5 {
+            for _ in 0..12 {
+                k.step(0.12);
+            }
+            years += 1;
+        }
+        assert_eq!(years, 10);
+        assert_eq!(k.productivity(0.0), 1.0);
+        let up = k.productivity(PUBLIC_CAPITAL_ELASTICITY);
+        assert!((up - libm::pow(k.stock, 0.106)).abs() < 1e-15, "{up}");
     }
 }

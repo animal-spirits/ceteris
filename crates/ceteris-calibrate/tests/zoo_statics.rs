@@ -73,7 +73,7 @@ use ceteris_reference::model::Model;
 use ceteris_reference::{ppml, solve};
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::{Leg, N_CLASSES, PairDistance, PriceAnchor, TradeParams};
-use zoo::{calibrated, steady_state, steady_with_reference, two_islands};
+use zoo::{calibrated, steady_state, steady_with_reference, two_countries, two_islands};
 
 /// Ticks per run, as the benchmark tests.
 const TICKS: u32 = 1_200;
@@ -106,20 +106,6 @@ fn run_world(inputs: &EconInputs, trade: &TradeParams, shocks: &[Shock]) -> (Out
     let o = benchmark::outcome(w, benchmark::max_dlnp(w, &before), sim.tick());
     benchmark::base_scorable(o.max_dlnp_last).unwrap();
     (o, w.clone())
-}
-
-/// Two identical countries of two provinces, two traded goods and one local, own-good input
-/// share `a` on the traded goods and none on the local good. A billion people per province:
-/// incomes are held in money minor units, which at the builder's million (income 60 a month)
-/// are 1.7e-6 of income, 1.7% of a 1% shock's welfare change. The first run used a million and
-/// missed Z2 at x1.01 by 1.7% and 3.0% (identical countries, incomes one minor unit apart);
-/// the pass numbers did not change.
-fn two_countries(a: f64) -> ToyWorld {
-    ToyWorld::new(2, 2, ToyWorld::goods(3, 2))
-        .population(1e9)
-        .io(0, 0, a)
-        .io(1, 1, a)
-        .io(2, 2, 0.0)
 }
 
 fn border(factor: f64) -> Vec<Shock> {

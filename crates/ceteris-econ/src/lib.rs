@@ -2,6 +2,7 @@
 //! the trade layer. See `specs/econ/SPEC.md`.
 
 pub mod admission;
+pub mod banks;
 pub mod block;
 pub mod calibration;
 pub mod channels;
@@ -18,6 +19,7 @@ pub mod equilibrium;
 pub mod events;
 mod exact;
 pub mod fiscal;
+pub mod fiscal_start;
 pub mod fixture;
 pub mod flows;
 pub mod fx;
@@ -29,25 +31,26 @@ pub mod krylov;
 pub mod labour;
 pub mod local;
 pub mod migration;
+pub mod migration_start;
 pub mod monetary;
 mod money_scale;
 pub mod params;
+pub mod people;
 pub mod pop;
 pub mod production;
 mod redenominate;
 pub mod regime_hazard;
 pub mod rounding;
 pub mod sections;
-pub mod sectors;
+pub mod segments;
 pub mod settlement;
+pub mod settlement_start;
 pub mod sfc;
-pub mod skills;
 pub mod state_cells;
 pub mod structural;
 pub mod synthetic;
 pub mod systems;
 pub mod toy;
-pub mod wagegrid;
 pub mod wealth;
 pub mod world;
 

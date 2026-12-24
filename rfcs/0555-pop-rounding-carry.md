@@ -1,6 +1,6 @@
 # RFC 0555. The population kernel's monthly deaths and births carry their rounding remainders
 
-Status: accepted
+Status: accepted; D1 and D2 (ADRs 0914, 0915) superseded by RFC 0563
 Date: 2026-12-22
 Design sections: 6.2; `specs/pop/SPEC.md` (State components, Mortality, Fertility, RNG, Open questions)
 Release: 1.0, P4 (#1696; found under #1695)

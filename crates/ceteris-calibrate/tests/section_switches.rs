@@ -9,13 +9,24 @@
 #[path = "common/data.rs"]
 mod data;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
+use ceteris_econ::banks::{CountryBanks, MINIMUM, Terms};
 use ceteris_econ::edit::{EditError, apply_edit};
-use ceteris_econ::systems::{SEED, schedule};
-use ceteris_econ::world::EconWorld;
+use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
+use ceteris_econ::fiscal_start::{CountryStart, Revenue};
+use ceteris_econ::migration_start::{Migrants, Pair};
+use ceteris_econ::params::EconParams;
+use ceteris_econ::pop::{Cohorts, WORKING_BANDS};
+use ceteris_econ::segments::SkillStart;
+use ceteris_econ::settlement_start::SettlementStart;
+use ceteris_econ::systems::{SEED, output_and_potential, schedule};
+use ceteris_econ::world::{EconWorld, MINOR_PER_UNIT};
+use ceteris_geo::graph::TransportParams;
+use ceteris_geo::pack::Pack;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::market::Markets;
 
@@ -203,7 +214,80 @@ macro_rules! section_test {
     };
 }
 
-section_test!(wage_grid_switches_on, "#733", ["section.wage_grid"]);
+/// The labour market by skill (RFC 0584): with the wages of both groups clearing, as many of each
+/// work as without the split and output holds. The CI pack has no skill tables yet (#949), so
+/// without them the switch is refused by name and the run starts from made-up ones.
+#[test]
+fn skills_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    if world.inputs().skills.is_none() {
+        assert!(matches!(
+            apply_edit(&mut world, &switch("section.skills")),
+            Err(EditError::NoTable { .. })
+        ));
+        let (nc, ng) = (world.inputs().n_countries(), world.inputs().n_goods());
+        let mut inputs = world.inputs().clone();
+        inputs.skills = Some(Arc::new(SkillStart {
+            premium: vec![1.8; nc],
+            pay_share: (0..nc * ng).map(|x| 0.1 + 0.04 * (x % ng) as f64).collect(),
+        }));
+        world = EconWorld::new(
+            Arc::new(inputs),
+            world.params().clone(),
+            world.trade().clone(),
+        );
+    }
+    apply_edit(&mut world, &switch("section.skills")).unwrap();
+    let employed = |w: &EconWorld| w.employed.iter().sum::<f64>();
+    let (before, output) = (employed(&world), output_and_potential(&world).0);
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..TICKS {
+        sim.step().expect("invariants hold");
+    }
+    let w = sim.world();
+    assert!((employed(w) / before - 1.0).abs() < 1e-3);
+    for (now, then) in output_and_potential(w).0.iter().zip(output) {
+        assert!((now / then - 1.0).abs() < 1e-3, "{now} of {then}");
+    }
+}
+
+/// The labour market by sector (system 225, RFC 0584), which needs no table. Its workers change
+/// sector slowly, so it runs on the default settings, not the benchmark's frictionless ones.
+#[test]
+fn sector_switching_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let start = || {
+        let mut w = benchmark::world(&pack, &[], None).unwrap();
+        w.set_params(EconParams {
+            drift: false,
+            ..EconParams::default()
+        });
+        w
+    };
+    let mut world = start();
+    apply_edit(&mut world, &switch("section.sector_switching")).unwrap();
+    // nobody moves at the steady state, so a demand shift shows the sectors at work
+    let shift = |w: &mut EconWorld| {
+        for c in 0..w.inputs().n_countries() {
+            let shift = Edit {
+                kind: EditKind::Param,
+                op: EditOp::Mul,
+                value: 0.8,
+                ..switch(&format!("econ.alpha.{c}.4"))
+            };
+            apply_edit(w, &shift).unwrap();
+        }
+    };
+    let mut off = start();
+    shift(&mut off);
+    shift(&mut world);
+    assert_ne!(markets_after(world), markets_after(off));
+}
 /// The currency layer from the pack's `econ_currencies` table (ADRs 0525 to 0527) and the rate
 /// rule on it: rates move currencies' external positions into province prices.
 #[test]
@@ -263,18 +347,19 @@ fn capital_drift_is_measured() {
         }
     }
 }
-/// Population (systems 223 and 220) from the pack's tables (#729) feeds nothing back into the
-/// economy yet (E1 reads labour supply from the pack inputs, #1293), so its behaviour is the
-/// cohorts': they start at the pack's counts; mortality and education progression run at each
+/// Population (systems 223 and 220) from the pack's tables (#729). Its cohorts start at the pack's counts; mortality and education progression run at each
 /// country's rows (#1653) and fertility at its country's; persons are conserved per province at
 /// every tick (the run's own check), and births outnumber deaths (2000's world: WPP's crude
-/// birth rate is over twice its death rate).
+/// birth rate is over twice its death rate). They feed the labour market (RFC 0583): after two years
+/// each country's labour force has moved with its persons of working age, within a hundredth,
+/// and where it has grown the most against the run without them, more is made at a lower wage.
 #[test]
 fn population_switches_on() {
     let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
-    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    let off = benchmark::world(&pack, &[], None).unwrap();
+    let mut world = off.clone();
     apply_edit(&mut world, &switch("section.population")).unwrap();
     let tables = world
         .inputs()
@@ -291,26 +376,483 @@ fn population_switches_on() {
     let (before, after) = (start.total(), end.total());
     eprintln!("persons after {TICKS} ticks: {after} from {before}");
     assert!(after > before, "deaths at least births in {TICKS} ticks");
+
+    let mut still = Sim::new(off, schedule(), SEED);
+    assert_eq!(TICKS, 24);
+    let open = sim.world().pop.as_ref().unwrap().1.clone();
+    for _ in 0..25 {
+        still.step().expect("invariants hold");
+    }
+    sim.step().expect("invariants hold");
+    let nc = sim.world().inputs().n_countries();
+    let country = |w: &EconWorld, i: usize| w.inputs().country_of(i);
+    let workers = |c: &Cohorts| {
+        let mut n = vec![0.0; nc];
+        for i in 0..c.n_provinces() {
+            n[country(sim.world(), i)] += c.in_bands(i, WORKING_BANDS) as f64;
+        }
+        n
+    };
+    // labour force, wage and value added of each country
+    let read = |w: &EconWorld| {
+        let mut out = vec![[0.0; 3]; nc];
+        let mut work = vec![0.0; nc];
+        for i in 0..w.inputs().n_provinces() {
+            let c = country(w, i);
+            let l: f64 = w.employment[w.layout().enterprises(i)].iter().sum();
+            out[c][0] += w.people.labour_force[w.layout().pops(i)]
+                .iter()
+                .sum::<f64>();
+            out[c][1] += w.wage[i] * l;
+            work[c] += l;
+        }
+        let (output, _) = output_and_potential(w);
+        for c in 0..nc {
+            out[c][1] /= work[c];
+            out[c][2] = output[c];
+        }
+        out
+    };
+    let (on, off) = (read(sim.world()), read(still.world()));
+    let (then, now) = (workers(&start), workers(&open));
+    let ratio = |c: usize, k: usize| on[c][k] / off[c][k] - 1.0;
+    let mut order: Vec<usize> = (0..nc).collect();
+    order.sort_by(|&a, &b| ratio(a, 0).total_cmp(&ratio(b, 0)));
+    for &c in &order {
+        let [people, wage, output] = [0, 1, 2].map(|k| 100.0 * ratio(c, k));
+        eprintln!(
+            "country {c}: labour force {people:+.2}%, wage {wage:+.2}%, output {output:+.2}%"
+        );
+        let persons = now[c] / then[c] - 1.0;
+        assert!(
+            (ratio(c, 0) - persons).abs() < 0.01,
+            "country {c}: labour force {people}% for persons {persons}"
+        );
+    }
+    let fastest = &order[nc - nc / 4..];
+    let mean = |k: usize| fastest.iter().map(|&c| ratio(c, k)).sum::<f64>();
+    assert!(mean(0) > 0.0 && mean(1) < 0.0 && mean(2) > 0.0);
 }
-section_test!(
-    migration_switches_on,
-    "#730",
-    ["section.population", "section.migration"]
-);
+/// Persons of each run province in the pack's cohorts.
+fn persons(world: &EconWorld) -> Vec<f64> {
+    let cohorts = &world.inputs().population.as_ref().unwrap().cohorts;
+    let np = world.inputs().n_provinces();
+    cohorts
+        .chunks(cohorts.len() / np)
+        .map(|c| c.iter().sum::<u64>() as f64)
+        .collect()
+}
+
+/// `world` with the pack's migrants, or made-up ones where it has none (#949): each country's
+/// persons move to another province at 1% a year and to other countries at 0.1%, spread over them
+/// by their persons.
+fn with_moves(pack: &Path, world: EconWorld) -> EconWorld {
+    if world.inputs().migrants.is_some() {
+        return world;
+    }
+    let nc = world.inputs().n_countries();
+    let mut people = vec![0.0; nc];
+    for (p, n) in persons(&world).into_iter().enumerate() {
+        people[world.inputs().country_of(p)] += n;
+    }
+    let all: f64 = people.iter().sum();
+    let pairs = (0..nc * nc).map(|k| {
+        let (origin, destination) = (k / nc, k % nc);
+        let (stock, rate) = if origin == destination {
+            (0.0, 0.01)
+        } else {
+            let to = people[destination] / (all - people[origin]);
+            (0.03 * to * people[origin], 0.001 * to)
+        };
+        Pair {
+            origin,
+            destination,
+            stock,
+            flow: rate * people[origin],
+        }
+    });
+    let pairs = pairs.collect();
+    let geo = Pack::load(pack, &TransportParams::default())
+        .unwrap()
+        .provinces;
+    let mut inputs = world.inputs().clone();
+    let at = inputs.provinces.pack.iter().map(|&p| {
+        let p = p as usize;
+        [geo.lon[p], geo.lat[p]]
+    });
+    inputs.migrants = Some(Arc::new(Migrants {
+        pairs,
+        at: at.collect(),
+    }));
+    EconWorld::new(
+        Arc::new(inputs),
+        world.params().clone(),
+        world.trade().clone(),
+    )
+}
+
+/// Migration (system 227) from `econ_migrants` (RFC 0580). Labour supply does not read the
+/// cohorts yet (#1293), so its behaviour is the moves: a year of them brings each country the
+/// arrivals its table counts. The CI pack has no table yet (#949), so without one the switch is
+/// refused by name and the run starts from a made-up one ([`with_moves`]).
+#[test]
+fn migration_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let world = benchmark::world(&pack, &[], None).unwrap();
+    assert!(matches!(
+        apply_edit(&mut world.clone(), &switch("section.migration")),
+        Err(EditError::NoTable { .. } | EditError::NeedsSection { .. })
+    ));
+    let nc = world.inputs().n_countries();
+    let mut world = with_moves(&pack, world);
+    for section in ["section.population", "section.migration"] {
+        apply_edit(&mut world, &switch(section)).unwrap();
+    }
+    let table = world.inputs().migrants.clone().unwrap();
+    let start = world.migration.as_ref().unwrap().diaspora.clone();
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let end = &sim.world().migration.as_ref().unwrap().diaspora;
+    for d in 0..nc {
+        let of = |v: &[u64]| (0..nc).map(|o| v[o * nc + d]).sum::<u64>();
+        let arrived = (of(end) - of(&start)) as f64;
+        let due: f64 = table
+            .pairs
+            .iter()
+            .filter(|p| p.destination == d && p.origin != d)
+            .map(|p| p.flow)
+            .sum();
+        eprintln!("country {d}: {arrived} arrivals in a year, {due:.0} in the table");
+        assert!((arrived - due).abs() < 0.1 * due + 100.0);
+    }
+}
 section_test!(
     disease_switches_on,
     "#731",
     ["section.population", "section.disease"]
 );
-section_test!(
-    settlement_switches_on,
-    "#732",
-    [
-        "section.population",
-        "section.migration",
-        "section.settlement"
-    ]
-);
-section_test!(fiscal_switches_on, "#629", ["section.fiscal"]);
-section_test!(energy_policy_switches_on, "#629", ["section.energy_policy"]);
+/// The settlement classes (system 229) from `econ_settlement` (RFC 0581). Nothing reads the classes
+/// yet, so their behaviour is their own: a run carries on the change of the five years before it.
+/// The CI pack has no table yet (#949), so without one the switch is refused by name and the run
+/// starts from a made-up one: every province half rural, a quarter in towns and a quarter in
+/// cities, from 55, 24 and 21% five years before, at an income of 5,000 USD.
+#[test]
+fn settlement_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let world = benchmark::world(&pack, &[], None).unwrap();
+    let mut world = with_moves(&pack, world);
+    for section in ["section.population", "section.migration"] {
+        apply_edit(&mut world, &switch(section)).unwrap();
+    }
+    if world.inputs().settlement.is_none() {
+        assert!(matches!(
+            apply_edit(&mut world, &switch("section.settlement")),
+            Err(EditError::NoTable { .. })
+        ));
+        let nc = world.inputs().n_countries();
+        let people = persons(&world);
+        let spread = |shares: [f64; 3]| people.iter().map(move |n| shares.map(|s| s * n));
+        let mut inputs = world.inputs().clone();
+        inputs.settlement = Some(Arc::new(SettlementStart {
+            now: spread([0.5, 0.25, 0.25]).collect(),
+            before: spread([0.55, 0.24, 0.21]).collect(),
+            income: vec![5_000.0; nc],
+            region: vec!["South Asia".to_owned(); nc],
+        }));
+        world = EconWorld::new(
+            Arc::new(inputs),
+            world.params().clone(),
+            world.trade().clone(),
+        );
+        for section in ["section.population", "section.migration"] {
+            apply_edit(&mut world, &switch(section)).unwrap();
+        }
+    }
+    let table = world.inputs().settlement.clone().unwrap();
+    apply_edit(&mut world, &switch("section.settlement")).unwrap();
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let shares = |x: &mut dyn Iterator<Item = [f64; 3]>| {
+        let sum = x.fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+        sum.map(|s| s / sum.iter().sum::<f64>())
+    };
+    let now = shares(&mut table.now.iter().copied());
+    let before = shares(&mut table.before.iter().copied());
+    let s = sim.world().settlement.as_ref().unwrap();
+    let classes = s.persons.chunks(3);
+    let end = shares(&mut classes.map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]));
+    eprintln!("rural, town and city shares: {before:?}, {now:?}, a year on {end:?}");
+    for k in 0..3 {
+        let (year, past) = (end[k] - now[k], (now[k] - before[k]) / 5.0);
+        assert!(
+            (year - past).abs() < 0.25 * past.abs() + 1e-3,
+            "class {k}: {year} for {past}"
+        );
+    }
+}
+/// One made-up government, shares of GDP near the OECD averages of 2000, rounded; VAT at a
+/// published 17.5%.
+fn made_up_government() -> CountryStart {
+    let mut c = CountryStart {
+        other_revenue: 0.03,
+        spending: [0.07, 0.05, 0.05, 0.07, 0.02, 0.03, 0.0, 0.06],
+        debt: 0.6,
+        interest_rate: 0.05,
+        ..CountryStart::default()
+    };
+    for (i, revenue) in [
+        (PERSONAL_INCOME, 0.08),
+        (PAYROLL, 0.08),
+        (VAT, 0.05),
+        (CORPORATE, 0.03),
+        (EXCISES, 0.03),
+    ] {
+        c.revenue[i] = Revenue {
+            revenue,
+            informality: 0.15,
+            ..Revenue::default()
+        };
+    }
+    c.revenue[VAT].statutory_rate = 0.175;
+    c.revenue[VAT].rate_published = true;
+    c
+}
+
+/// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the
+/// switch is refused by name, and the run below starts from one made-up set for every country:
+/// the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),
+/// and taxes and spending then move prices and quantities.
+#[test]
+fn fiscal_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut off = benchmark::world(&pack, &[], None).unwrap();
+    if off.inputs().fiscal.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.fiscal")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let c = made_up_government();
+    let mut inputs = off.inputs().clone();
+    let nc = inputs.n_countries();
+    inputs.fiscal = Some(Arc::new(vec![c.clone(); nc]));
+    let mut on = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    apply_edit(&mut on, &switch("section.fiscal")).unwrap();
+    for note in on.start_notes() {
+        eprintln!("{note}");
+    }
+    let gdp = on.inputs().base_gdp();
+    let mut first = Sim::new(on.clone(), schedule(), SEED);
+    first.step().expect("invariants hold");
+    let g = first.world().fiscal.as_ref().expect("section.fiscal is on");
+    for (k, f) in g.fiscal.iter().enumerate() {
+        for i in [PERSONAL_INCOME, PAYROLL, VAT, CORPORATE, EXCISES] {
+            let x = &f.instruments[i];
+            let got = x.rate * x.capacity * (1.0 - x.informality) * x.base as f64;
+            let due = c.revenue[i].revenue * gdp[k] * MINOR_PER_UNIT;
+            assert!(
+                (got / due - 1.0).abs() < 1e-9,
+                "country {k}, instrument {i}: {got} of {due}"
+            );
+        }
+    }
+    assert_ne!(markets_after(on), markets_after(off));
+}
+
+/// Banks (RFC 0589). The CI pack has no `econ_banks` yet, so without it the switch is refused by name and
+/// the run starts from the United States' banks of 2000 in every country. Doubled border costs leave
+/// enterprises insolvent: some banks roll bad loans over, none writes itself below the minimum,
+/// and prices move because owners no longer pay at once.
+#[test]
+fn banks_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let mut off = benchmark::world(&pack, &shocks, None).unwrap();
+    if off.inputs().banks.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.banks")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
+        share,
+        capital,
+        loan_rate,
+        funding_rate,
+        cost_rate,
+    };
+    let start = CountryBanks {
+        loans: 0.16,
+        archetypes: [
+            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
+            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
+            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
+            Terms::default(),
+            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
+        ],
+    };
+    let mut inputs = off.inputs().clone();
+    inputs.banks = Some(Arc::new(vec![Some(start); inputs.n_countries()]));
+    let mut on = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    apply_edit(&mut on, &switch("section.banks")).unwrap();
+    let mut sim = Sim::new(on.clone(), schedule(), SEED);
+    for _ in 0..3 {
+        sim.step().expect("invariants hold");
+    }
+    let banks = sim.world().banks.as_ref().expect("section.banks is on");
+    let books: Vec<_> = banks.books.iter().flatten().collect();
+    assert!(books.iter().any(|b| b.zombie_share() > 0.5));
+    assert!(books.iter().any(|b| b.zombie_share() == 0.0));
+    for b in books {
+        for (equity, loans) in b.equity.iter().zip(&b.loans) {
+            assert!(*equity as f64 >= MINIMUM * *loans as f64);
+        }
+    }
+    assert_ne!(markets_after(on), markets_after(off));
+}
+
+/// Firm entry and exit (RFC 0590) needs no pack table. Doubled border costs close firms where trade
+/// was and open them where it is replaced, and output moves with the number of manufacturers.
+#[test]
+fn entry_exit_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let off = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.entry_exit")).unwrap();
+    let mut sim = Sim::new(on.clone(), schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let firms = sim
+        .world()
+        .firms
+        .as_ref()
+        .expect("section.entry_exit is on");
+    assert!(firms.cells.iter().any(|c| c.count < 0.9));
+    assert!(firms.cells.iter().any(|c| c.count > 1.1));
+    assert!(firms.cells.iter().all(|c| c.size > 0.0));
+    assert_ne!(markets_after(on), markets_after(off));
+}
+
+/// Markdowns (RFC 0592) need no pack table. Doubled border costs leave exporters with stock they cannot
+/// sell, and marking it down lowers prices and keeps households out of debt.
+#[test]
+fn markdowns_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let off = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.markdowns")).unwrap();
+    let after = |w: EconWorld| {
+        let mut sim = Sim::new(w, schedule(), SEED);
+        for _ in 0..60 {
+            sim.step().expect("invariants hold");
+        }
+        let w = sim.world();
+        let owed: i64 = (w.layout().accounts.pop.iter())
+            .map(|&a| (-w.ledger.money(a)).max(0))
+            .sum();
+        (w.world_price_index(), owed)
+    };
+    let (off, on) = (after(off), after(on));
+    eprintln!(
+        "price index {} and {}, household debt {} and {}",
+        off.0, on.0, off.1, on.1
+    );
+    assert!(on.0 < off.0, "{off:?} {on:?}");
+    assert!(on.1 < off.1 / 2, "{off:?} {on:?}");
+}
+
+/// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. The
+/// CI pack has no table yet (#949), so without one the switch is refused by name and the run starts
+/// from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its
+/// excises, and in the second fuel sold 2% of GDP below its untaxed price.
+#[test]
+fn energy_policy_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut off = benchmark::world(&pack, &[], None).unwrap();
+    if off.inputs().energy.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.energy_policy")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let mut inputs = off.inputs().clone();
+    let nc = inputs.n_countries();
+    let mut fuels = vec![0.015; nc];
+    (fuels[0], fuels[1]) = (0.05, -0.02);
+    inputs.fiscal = Some(Arc::new(vec![made_up_government(); nc]));
+    inputs.energy = Some(Arc::new(fuels));
+    let world = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    let mut fiscal = world.clone();
+    apply_edit(&mut fiscal, &switch("section.fiscal")).unwrap();
+    assert!(matches!(
+        apply_edit(&mut fiscal.clone(), &switch("section.energy_policy")),
+        Err(EditError::AfterFiscal(_))
+    ));
+    let mut on = world;
+    apply_edit(&mut on, &switch("section.energy_policy")).unwrap();
+    for note in on.start_notes() {
+        eprintln!("{note}");
+    }
+    let gdp = on.inputs().base_gdp();
+    let first = |w: &EconWorld| {
+        let mut sim = Sim::new(w.clone(), schedule(), SEED);
+        sim.step().expect("invariants hold");
+        sim
+    };
+    let (with, without) = (first(&on), first(&fiscal));
+    let sc = &with.world().scratch.fiscal;
+    let spent = |sim: &Sim<EconWorld>, k: usize| sim.world().scratch.fiscal.budgets[k].spending;
+    let mut worst: f64 = 0.0;
+    for (k, gdp) in gdp.iter().enumerate() {
+        let month = gdp * MINOR_PER_UNIT;
+        let due = [0.03, 0.0].get(k).copied().unwrap_or(0.015) * month;
+        let [tax, subsidy] = sc.wedges[k];
+        assert!(
+            (tax as f64 - due).abs() <= 0.01 * due,
+            "country {k}: fuel taxes of {tax} for {due}"
+        );
+        assert_eq!(subsidy, 0);
+        worst = worst.max((tax as f64 - due).abs() / due.max(1.0));
+        // fuel taxes and the other excises are the table's excises together
+        let excises = tax as f64 + sc.budgets[k].revenue[EXCISES] as f64;
+        assert!(
+            (excises / (0.03 * month) - 1.0).abs() < 0.01,
+            "country {k}: excises of {excises}"
+        );
+        // and the government spends what it spends without them, but for the 1.1% that the revenue
+        // no instrument collects (`other_revenue`) weighs more in what is left of the total
+        let ratio = spent(&with, k) as f64 / spent(&without, k) as f64;
+        assert!(
+            (ratio - 1.0).abs() < 0.015,
+            "country {k}: spending x{ratio}"
+        );
+    }
+    eprintln!("largest gap of a fuel tax from its table: {worst:.1e}");
+    // who pays changes, so prices move against the fiscal system alone
+    assert_ne!(markets_after(on), markets_after(fiscal));
+}
 section_test!(state_cells_switches_on, "#629", ["section.state_cells"]);

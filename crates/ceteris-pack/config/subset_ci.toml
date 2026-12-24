@@ -15,8 +15,9 @@ countries = [
 ]
 row = "ROW"
 cap_mb = 25
-# Excluded by construction (ADR 0374): share-alike and validation-only sources.
-exclude_sources = ["epr*", "geoepr*", "exiobase*"]
+# Excluded by construction (ADR 0374): share-alike and validation-only sources. The one table built
+# from geoBoundaries, counties.arrow, is left out of the subset (#1764).
+exclude_sources = ["epr*", "geoepr*", "exiobase*", "geoboundaries"]
 
 [rules.econ_countries]
 code = "const:ROW"
@@ -65,6 +66,61 @@ price_level_basis = "first"
 g_a = "mean"
 f_gap = "mean"
 __country = "key"
+
+# Public finances (ADRs 0891, 0893, 0904): shares of GDP by GDP, the interest rate by the debt it
+# is paid on, a statutory rate over the members that publish one.
+[rules.econ_revenue]
+country = "key"
+instrument = "key"
+revenue = "mean"
+unrated_revenue = "unrated_unless:rate_published"
+statutory_rate = "mean_if:rate_published"
+rate_published = "any"
+informality = "mean"
+year = "first"
+revenue_imputed = "any"
+revenue_split = "any"
+informality_imputed = "any"
+
+[rules.econ_fiscal]
+country = "key"
+debt = "mean"
+primary_balance = "mean"
+other_revenue = "mean"
+interest_rate = "mean_by:debt"
+debt_missing = "any"
+interest_net = "any"
+fiscal_year_single = "any"
+"*_imputed" = "any"
+
+[rules.econ_spending]
+country = "key"
+category = "key"
+spending = "mean"
+year = "first"
+cofog = "any"
+spending_imputed = "any"
+
+# Fuel taxes over GDP (ADR 0999), weighted by GDP.
+[rules.econ_energy_wedges]
+country = "key"
+fuels = "mean"
+fuels_imputed = "any"
+
+# Migrants by country pair (ADR 0988): persons, summed.
+[rules.econ_migrants]
+origin = "key"
+destination = "key"
+stock = "sum"
+flow = "sum"
+flow_imputed = "any"
+
+# Persons by settlement class (ADR 0995).
+[rules.econ_settlement]
+province = "key"
+class = "key"
+persons = "sum"
+persons_before = "sum"
 
 [rules.econ_io]
 country = "key"

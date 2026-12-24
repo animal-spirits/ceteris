@@ -261,7 +261,7 @@ rows = "0042"
 topic = "[Public capital and fiscal dynamics](../rfcs/0042-public-capital-and-fiscal-dynamics.md)"
 sections = "5.5, 7.2, 9.4, 9.6, 15.4"
 status = "accepted"
-status_by = "RFC 0337 D3"
+status_by = "RFC 0337 D3, RFC 0577 D1, RFC 0577 D2"
 
 [[entry]]
 rows = "0043"
@@ -2222,6 +2222,7 @@ rows = "0374"
 topic = "[The small pack ships only redistributable primary sources; EXIOBASE and the ETH/EPR family are excluded](../rfcs/0353-ci-pack-and-fit-cache.md)"
 sections = "16, 21.1"
 status = "accepted"
+status_by = "RFC 0568 D2"
 
 [[entry]]
 rows = "0375"
@@ -3813,7 +3814,7 @@ status = "accepted"
 rows = "0643"
 topic = "[Labour's wage floor z w0 P / P0 stays on the market index while its base P0 holds no fuel wedge; it moves to purchasers' prices, P and P0 both, when the 2000 wedges enter the base (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
 sections = "7.7"
-status = "accepted"
+status = "superseded"
 
 [[entry]]
 rows = "0644"
@@ -4012,6 +4013,7 @@ rows = "0676"
 topic = "[A currency's bank is fixed when the layer opens and kept at entry; the entrant's bank leaves policy](../rfcs/0472-currency-union-entries-as-replay-events.md)"
 sections = "9.2, 14.2"
 status = "accepted"
+status_by = "RFC 0571 D1"
 
 [[entry]]
 rows = "0677"
@@ -5121,7 +5123,8 @@ status = "accepted"
 rows = "0860"
 topic = "[Each pack table's lineage is by build stage over the opened files: world files from the sources the world stage opened, econ tables from every source the build opened; an upper bound, never a lower one (#1467)](../rfcs/0539-pack-manifest-provenance.md)"
 sections = "16"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0568 D1"
 
 [[entry]]
 rows = "0861"
@@ -5259,6 +5262,7 @@ rows = "0882"
 topic = "[Before the origin a run's 1999Q4 mean price level is January 2000's times exp(-pi*/6), so a steady path at pi* gives 2000Q1 inflation pi*, and 1999's inflation is pi* in the lags and the four-quarter averages; the band test takes every pre-origin value from the workbook's input series and only state and covariance from a run's start; the replication test reads the workbook's full input series (#1660)](../rfcs/0544-hlw-restart-and-pre-origin-values.md)"
 sections = "9.3, 15.4"
 status = "accepted"
+status_by = "RFC 0573 D1"
 
 [[entry]]
 rows = "0883"
@@ -5356,13 +5360,14 @@ rows = "0897"
 topic = "[econ_mortality_standard is keyed (country, sex, age) with l (the national table to 15, the reference above) and WPP's national e; econ_mortality keeps beta 1, alpha 0, the levels and e100, rate_gap replacing the residual; the CI pack's rest of world is built by the same functions from its members' summed cohorts and person-weighted national hazards, keeping their 2000 deaths (#1669)](../rfcs/0547-national-mortality-standard.md)"
 sections = "6.2, 16"
 status = "accepted"
+status_by = "RFC 0567 D1"
 
 [[entry]]
 rows = "0898"
 topic = "[The build stops unless each band's 2000 monthly risk by sex, education mix on the cohorts, equals the national table's within 1e-9 relative and the e15 gaps hold within 1e-9 years; tests hold every country with its own WPP rows to WPP 2000: CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 by sex within 15 percent of mx (#1669)](../rfcs/0547-national-mortality-standard.md)"
 sections = "6.2"
 status = "accepted"
-status_by = "RFC 0554 D1, RFC 0558 D1"
+status_by = "RFC 0554 D1, RFC 0558 D1, RFC 0563 D7"
 
 [[entry]]
 rows = "0899"
@@ -5455,24 +5460,28 @@ rows = "0913"
 topic = "[A country of 1 January 2000 that WPP splits (PARTS) is held to ADR 0898's criterion against its parts combined as the builder combines them: tables weighted by each part's WPP 2000 persons of that sex, CDR as the parts' deaths over their 1 July persons (#1695)](../rfcs/0554-mortality-wpp-measure.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0564 D1, D3"
 
 [[entry]]
 rows = "0914"
 topic = "[The population kernel's monthly deaths are rounded per cell with a carry: each (province, band, sex, education) cell dies min(N, max(0, round(N q + carry))), round half away from zero, and keeps carry + N q - deaths clamped to [-0.5, 0.5], so every cell's cumulative deaths stay within one half of their expectation over months where neither the cap nor the floor binds (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0563 D1"
 
 [[entry]]
 rows = "0915"
 topic = "[The population kernel's monthly births are rounded per (province, sex) with a carry: max(0, round(B s_s + carry_s)), B the province's exact births and s_s the sex's share of 105 to 100, the carry keeping the difference clamped to [-0.5, 0.5]; newborns enter band 0, education 0 (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0563 D2"
 
 [[entry]]
 rows = "0916"
 topic = "[The death and birth carries of ADRs 0914 and 0915 are f64 state per cell and per (province, sex), zero at the start of a run, encoded in the snapshot after the age residues (#1696)](../rfcs/0555-pop-rounding-carry.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0563 D5, RFC 0566 D2"
 
 [[entry]]
 rows = "0917"
@@ -5485,6 +5494,7 @@ rows = "0918"
 topic = "[Every month each population age group but the open one leaves for the next at the life table's exit rate l_{x+n} / L_x a year, a twelfth on the month-start stock at the same time as its deaths in system 220, L_x = d_x / m_x (n l_x where m_x is zero), the exit rates stored in econ_mortality from the national table, band 10-14's exits split across levels every month; each cell's ageing remainder is an f64 carry clamped to [-0.5, 0.5] as ADR 0914's, replacing the u8 age residue; education progression stays yearly on the January tick (#1695, #1671)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0563 D3"
 
 [[entry]]
 rows = "0919"
@@ -5497,12 +5507,14 @@ rows = "0920"
 topic = "[A country that WPP splits (PARTS) takes its parts' infant rows combined as country_tables combines the tables (ADR 0913), weighted by each part's WPP 2000 persons of that sex, births summed (#1695)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0564 D2"
 
 [[entry]]
 rows = "0921"
 topic = "[ADR 0898's limits stay after RFC 0556; a country outside is reported by name with its figures and an issue, the Holy See (697 persons, 0.51 per 1000 in the float copy) expected outside with its cause open (#1695)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0563 D7"
 
 [[entry]]
 rows = "0922"
@@ -5520,7 +5532,8 @@ status = "accepted"
 rows = "0924"
 topic = "[The reference's continuation reads a cell with less than a hundredth of its base employment as price against the marginal cost of the output demanded, ln(MC(D) / p), in place of ln(D / Q): the same root, smooth where supply stops below sigma_FL = 1; a point is accepted only when ln(D / Q) meets the tolerance in every market (extends ADR 0565)](../rfcs/0559-reference-near-the-shutdown-edge.md)"
 sections = "19"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0593 D1"
 
 [[entry]]
 rows = "0925"
@@ -5544,7 +5557,8 @@ status = "accepted"
 rows = "0928"
 topic = "[Migration departures are carried per (origin province, cell): each cell departs min(N, max(0, round(mu N (1 - s_oo) + k))), round half away from zero, s_oo the stay share, the carry k becoming the target less departures held to [-0.5, 0.5]; the cell's stayers are the rest, the stay no longer rounded (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0563 D4"
 
 [[entry]]
 rows = "0929"
@@ -5575,9 +5589,584 @@ rows = "0933"
 topic = "[The carries of ADRs 0928, 0929, 0931 and 0932 are f64 state, zero at the start of a run, encoded in the snapshot sections of systems 227 and 229; a decode refuses a carry that is not finite or is outside its range, [-0.5, 0.5] for departures and the per-country irregular total (#1722)](../rfcs/0562-migration-rounding.md)"
 sections = "6.5"
 status = "accepted"
+status_by = "RFC 0563 D5, RFC 0566 D2"
 
 [[entry]]
 rows = "0934"
-topic = "[Under the initial drift the wage floor grows with labour's marginal product at base employment, alpha ((1 - s_L) phi^rho + s_L)^((1 - rho) / rho), in the agent model and the reference, in place of the A multiplier alpha phi (amends RFC 0428 D4 and ADR 0594's floor)](../rfcs/0561-wage-floor-follows-the-marginal-product.md)"
-sections = "8.7, 14.7"
+topic = "[The population kernel's monthly deaths are carried per country: with E the exact deaths of its cells on the month-start stock (N min(m / 12 + extra, 1)), P its persons and R the sum of its cells' death carries, the country dies U = min(P, max(0, round(E + R))), round half away from zero, shared over its cells in province-major cell order by ADR 0929's carried split with weights e_i / E, each capped at its count; a country with E = 0 takes none and keeps its carries; so its cumulative deaths stay within one half of their expectation from the start of a run, as expected deaths never exceed persons, and each cell's carry within one of its weight's share of R while the targets below zero sum to more than -1 and no cell's count binds in the split; replaces ADR 0914 (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2"
+status = "accepted"
+status_by = "RFC 0566 D1"
+
+[[entry]]
+rows = "0935"
+topic = "[The population kernel's monthly births are carried per (country, sex): U_s = max(0, round(E_s + R_s)), E_s the sum over its provinces of B_p r_s (r_s the sex's share of 105 to 100) and R_s the sum of their birth carries of the sex, shared over the provinces by ADR 0929's carried split with weights B_p r_s / E_s, no cap; newborns enter age 0, education 0; a country with E_s = 0 takes none and keeps its carries; replaces ADR 0915 (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2"
+status = "accepted"
+status_by = "RFC 0566 D2"
+
+[[entry]]
+rows = "0936"
+topic = "[The monthly exits to the next age group are carried per (country, age group, sex) below the open group: with E = sum N x / 12 over its (province, education) cells on the month-start stock, L their persons less the month's deaths and R the sum of their age carries, U = min(L, max(0, round(E + R))) is shared over the cells by ADR 0929's carried split with weights N x / (12 E), each capped at its count less its deaths; band 10-14's movers at education 0 still enter 15-19 by ADR 0731's split; a group with E = 0 moves nobody and keeps its carries; its cumulative exits stay within one half of their expectation only while its expected exits have never exceeded L since the start of the run; replaces ADR 0918's per-cell rounding, its exit rates unchanged (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0937"
+topic = "[Migration departures are carried per origin province: with e = sum mu N (1 - s_oo) over its cells on the pre-tick counts, S its persons and R the sum of its cells' departure carries, the origin departs U = min(S, max(0, round(e + R))), shared over its cells by ADR 0929's carried split with weights mu N (1 - s_oo) / e, each capped at its count, the shares the rows of ADR 0930's table and U split over the destinations against e by ADR 0929; an origin whose stay share is one departs nobody and keeps its carries; each origin's step needs only its own state; replaces ADR 0928 (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.5"
+status = "accepted"
+status_by = "RFC 0566 D2"
+
+[[entry]]
+rows = "0938"
+topic = "[The death, age and departure carries per cell and the birth carries per (province, sex) are each member's exact cumulative flow less its integer cumulative flow, as ADR 0929's, not clamped; a total's carry is the sum of its members' and is not stored, within [-0.5, 0.5] while its expected flow has never exceeded its cap (always for deaths, births and departures), a member's carry bounded only while no member's cap binds; f64, zero at the start of a run, in the snapshot places and layout of ADRs 0916 and 0933; a decode refuses a carry that is not finite; an equidistributed start and a stored total carry with clamped members rejected (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2, 6.5"
+status = "accepted"
+status_by = "RFC 0566 D2"
+
+[[entry]]
+rows = "0939"
+topic = "[The code of ADRs 0934 to 0938 is held, fixed before it is written, to: ADR 0898's limits unchanged on the CI pack, every country inside; each CI country's 2000 CDR within 0.05 per 1000 of the same year in f64; copies of Malta, Slovenia, Latvia, Cyprus and Luxembourg divided by 36 and 100 within 0.5 per 1000 of f64; every carried total whose expected flow never exceeded its cap within one half person of its cumulative expectation from a zero start, the largest carry reported otherwise and the largest member deviation where a member's cap bound; RFC 0562's CI-pack migration limits unchanged; bit-identical hashes at 1, 3 and all threads; the full pack measured owner-side and reported against the limits, a country outside named with an issue; no golden move (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2, 6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0940"
+topic = "[Where a country's ADR 0898 CDR band holds no integer count of the year's deaths, the integer nearest the band passes, Antonio's decision (2026-12-23, \"Nearest whole number\"): with W WPP's CDR and P the year's mean persons as ADR 0912 measures them, the band is lo = (W - 0.5) P / 1000 to hi = (W + 0.5) P / 1000 deaths; if no integer lies in [lo, hi], floor(lo) passes when lo - floor(lo) < ceil(hi) - hi, ceil(hi) when greater, both on an exact tie; the Holy See (lo 8.16, hi 8.86 at about 696 persons) passes at 9 and its 10 deaths of #1708's run still fail; every other limit unchanged (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0941"
+topic = "[A country that WPP splits (PARTS) takes the life table of its parts' pooled rates in bands 5-9 to 100 and over: with P_k part k's WPP 2000 persons of the sex in the band (of the sex where no part has any there), m = sum P_k m_k / sum P_k and the exit rate x = sum P_k x_k / sum P_k, x_k = l_k,b+1 m_k / (l_k,b - l_k,b+1) (1 / 5 where m_k is zero, an error where m_k is positive and l_k does not fall), l_b+1 = l_b x / (m + x), L_b = l_b / (m + x), the open band L = l / m and e_100 = 1 / m (an error where m is zero), e_x = T_x / l_x; Preston et al.'s q with the deaths-weighted a, as WPP builds its aggregates; replaces ADR 0913's averaging of l and e by persons, its CDR comparator kept (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0942"
+topic = "[A PARTS country's rows of ages 0 and 1 and its band 0-4 are one life table with its bands above: each part's band 0-4 persons of the sex split into exposures at ages 0 and 1-4 in the ratio of its L_0 to L_1-4, m_0 and m_1-4 and the exits l_1 / L_0 and l_5 / L_1-4 pooled over them as ADR 0941 pools a band, L_0 = 1 / (m_0 + x_0), l_1 = x_0 L_0, L_1-4 = l_1 / (m_1-4 + x_1), l_5 = x_1 L_1-4, the table's band-0 rate (1 - l_5) / (L_0 + L_1-4) as ADR 0897's; births summed; replaces ADR 0920's averaging by persons (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0943"
+topic = "[A pack country with one source economy that has a WPP 2000 table, rows of ages 0 and 1 and persons keeps that part's l, e and rows bit for bit and its m through ADR 0941's expression, as built before RFC 0564 (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0944"
+topic = "[ADRs 0941 to 0943 are held to, fixed before the code: on a synthetic two-part country the combined e0 equals the e0 implied by its own l and m and the stationary e0 of its life flows (ADR 0923) within 1e-9 years, failing under ADR 0913's averaging; its band m above 0-4 unchanged bit for bit, each band's q Preston et al.'s with the deaths-weighted a within 1e-12, its band 0-4 deaths kept within 1e-12; a one-part country bit for bit; the builder refuses a split country off the e0 identity by more than 1e-9 years; ADR 0898's limits unchanged, the full pack rebuilt and measured owner-side with YUG, SDN and ANT reported; no golden move, the committed CI pack having no split country (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0945"
+topic = "[From P6 a country's leader decides through one loop per (office holding the competence, policy module): observe, wake, list moves, score, choose, carry out, learn; the module's rule of ADRs 0210, 0229 or 0242 is the habit inside the loop, and an independent central bank keeps its rule; monthly scoring of every module, learned policies and language models rejected as the replacement (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.1, 12.3"
+status = "accepted"
+
+[[entry]]
+rows = "0946"
+topic = "[A leader's module wakes on set dates (budget, rate meeting, start of a term) and otherwise by one thinned monthly hazard on the lever's gap from its habit beyond a band, extreme stress readings, the first year of a term, a rival's unanswered move and the months since the last change; a review may end in no change; no limit on reviews per leader (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.1, 12.3"
+status = "accepted"
+
+[[entry]]
+rows = "0947"
+topic = "[One leader objective for every regime: discounted worth of office and coalition-weighted welfare and goals while in office, a weight on what happens after leaving, a penalty on losing office and a continuation value past the window, with the chance of staying from the model's own exit hazards; no switch by regime label and no direct term in winning-coalition size without its own ablation (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "10.6, 12.3"
+status = "accepted"
+
+[[entry]]
+rows = "0948"
+topic = "[A leader's horizon is the chance of staying in office, up to 20 quarters, plus one weight on what follows; multi-move plans stay with the strategic layer; the horizon is not a difficulty setting (applies ADR 0259 to 23.4 and 23.8) (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.3, 23.4, 23.8"
+status = "accepted"
+
+[[entry]]
+rows = "0949"
+topic = "[A leader chooses a move with probability proportional to its habit times exp(score / lambda), the score weighing the chance of passing and rivals' replies, drawn by the Gumbel maximum on a keyed stream shared by branches; a module with no rule takes no change plus the country's own rate and sizes of change as its habit; a pure best response, tuned inertia and noise, and named biases rejected; lambda, the worth of office and the weight after it take over P29 (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "0950"
+topic = "[Leaders hold beliefs about their levers' effect paths, updated by constant-gain least squares on published data and on other states' episodes weighted down by distance, acted on as true, with no deliberate experiments; replaces 12.3's elasticities estimated online from the simulation; ADR 0083's diffusion term keeps imitation only (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.3"
+status = "accepted"
+
+[[entry]]
+rows = "0951"
+topic = "[Leaders answer rivals by a lenient habit estimated per lever and partner, which answers a repeated hostile move and rarely a single one, with beliefs on top about the odds that the rival moves against them after they do and after they hold, per directed pair and domain, a hostile reading counted by the chance that it was one, and the likely reply inside the score; beliefs are off until they earn their place under ADR 0953's pruning; tit for tat, one lenient rule for all and beliefs on rival types rejected (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "11.1, 12.3"
+status = "accepted"
+
+[[entry]]
+rows = "0952"
+topic = "[The state planner's contract: keyed draws, index-order reductions, beliefs in the snapshot and hash, one record per review with why it woke, candidates, score terms, habit, beliefs and draw, equality with the rules run bit for bit at infinite lambda, a habit without spread and always feasible, no reply habit, one wake a month, certain passage and instant phase-in, and at most 2 ms median per tick on the full pack, else the design returns by RFC (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.3, 19.2"
+status = "accepted"
+
+[[entry]]
+rows = "0953"
+topic = "[The policy-forecast gate for single decisions, fixed before any fit: parts that do not improve left-out regions on data up to 2010 are switched off, then each module is run once, one step ahead on observed decisions of 2011 to 2018, and passes if it beats its rule on the Brier score of when a lever moves and beats the rule, no change and, where sourced, the power-weighted mean of positions on the CRPS of the change, by 95 percent intervals bootstrapped by country, with growth and inflation CRPS from the 2010 origin at most 2 percent worse at 32 members; 2019 to 2024 only reported; levers, periods and move sizes as RFC 0565 D9 lists; a pass makes the module opt-in in the lab until the next major; the strategic layer needs its own test by RFC (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.3, 15.7, 23.8"
+status = "accepted"
+
+[[entry]]
+rows = "0954"
+topic = "[The state planner is 2.0 work: economic levers, trade replies and the gate in P6 (2.0-alpha), finance and military replies in P7 (2.0-beta), extended profile only until a module passes the gate; 1.0 and 1.x keep ADRs 0210, 0229 and 0242 (#1751)](../rfcs/0565-when-and-how-a-leader-acts.md)"
+sections = "12.3, 23.9"
+status = "accepted"
+
+[[entry]]
+rows = "0955"
+topic = "[A country's carried monthly deaths are shared in two steps of ADR 0929's carried split: over its 44 (age group, sex) groups by their expected deaths and the sums of their cells' carries, capped at their counts, then each group's deaths over its cells; the country total of ADR 0934 and the cell carries of ADR 0938 are unchanged and a group's carry is not stored; one step over the cells puts up to 266 deaths of a small country on the wrong age range in five years (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0956"
+topic = "[The carries of deaths (per country, age group and sex) and departures (per origin province) start a run spread evenly over [-0.5, 0.5], at the midpoints (rank + 0.5) / m - 0.5 over the m members that hold someone, ranked by the phase frac((j + 1) 0.7548776662466927 + (g + 1) 0.5698402909980533), so each group's carries sum to zero, instead of at zero; exits and births, tried and no better, and destination, admission and settlement carries still start at zero; in every carried total a member expecting nothing takes nothing (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
+sections = "6.2, 6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0957"
+topic = "[The code of ADRs 0955 and 0956 is held, fixed before it is written, on the CI pack to: deaths at 0-14, 15-49, 50-69, 70-89 and 90+ within 5 persons of expected after each of years 1 to 5 in Malta, Slovenia, Latvia, Cyprus, Luxembourg and Ireland and in the first five divided by 36 and 100; the smaller half of the provinces' deaths within the square root of their expected number after five years, unscaled; the crude death rate of each year within 0.02 per 1000 or two deaths of f64; departures' age gaps at most half of the zero start's; ADR 0939's criteria unchanged (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
+sections = "6.2, 6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0958"
+topic = "[econ_mortality's rate_gap is the largest relative gap of the death rates the kernel dies at in 2000 (each education level's Brass hazard times the age group's m / h, averaged over the 2000 cohorts) against WPP's m by age group and sex, in place of twelve times the monthly risk, which no run has died at since RFC 0556; a log figure that no run or criterion reads (#1710)](../rfcs/0567-rate-gap-on-the-kernel-rates.md)"
+sections = "6.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0959"
+topic = "[An econ table's lineage is the world's sources and those of the files that feed it: a file opened only inside a reader scoped to named tables feeds those tables, any other feeds every econ table; the subset's row_members takes econ_countries' lineage; an upper bound, never a lower one (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
+sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "0960"
+topic = "[The public test pack keeps values derived from FAOSTAT and from the New York Fed's r* estimates, credited in the terms' own forms with the changes stated; the bank's two columns ship under its Terms of Use, an exception to ADR 0374's exclusion of share-alike sources that reaches neither the code nor the other tables (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
+sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "0965"
+topic = "[A shared currency's rate is set by the bank of its largest country by base nominal GDP, the lowest index on a tie, in place of its first by index; when that country enters another currency the largest left takes over; a rate shock on a country whose bank follows another's is refused (#1433)](../rfcs/0571-a-shared-currencys-bank.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "0966"
+topic = "[A bank reads its currency area's price level, output and potential, not one country's; a union entry rescales its remembered levels to the new membership (#1433)](../rfcs/0571-a-shared-currencys-bank.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "0967"
+topic = "[The local chain caps labour at the targets and is not read again after labour supply rations them: E2 caps output by it, and the labour it leaves idle needs empty local stocks to exist (1.6% of the fixture's at most) (#1719)](../rfcs/0572-idle-labour-and-money-splits.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "0968"
+topic = "[Every money split is exact, its parts adding up to the total: cumulative shares rounded half to even, ONE_OFF, gateway payments and the export-tax leg included, and largest remainder where a part may not exceed its weight and for the government purchase over provinces (#1720, #1721)](../rfcs/0572-idle-labour-and-money-splits.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0969"
+topic = "[Before the origin the neutral-rate filter reads output on the bank's own trend, g0/6 below January 2000 in 1999Q4 and g0/4 less in each quarter before, at a zero gap, as ADR 0882 does for prices; at the base it read a slump of g0/6 and lowered r* by 0.05 to 0.2 pp for years (amends ADR 0882) (#1314)](../rfcs/0573-hlw-output-before-origin.md)"
+sections = "9.3"
+status = "accepted"
+
+[[entry]]
+rows = "0970"
+topic = "[Royalties are paid on the sales of every good that holds a division of ISIC section B, goods 1 (crude, gas and refined fuels) and 2 (coal and other mining) of the ten, listed in the fiscal state; the rate matches each country's 2000 revenue on that base (#1657)](../rfcs/0574-royalty-goods.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0971"
+topic = "[The fiscal Policy edits tax_rate.<country>.<instrument> (0 to 1, not trade taxes or seigniorage), spending.<country>.<category> (a share of revenue, at least 0, not energy subsidies) and transfer.<country> (model money per person a month, at least 0) are set only, stand until set again and need the fiscal system (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0972"
+topic = "[Spending reads the tick's revenue at each instrument's reference rate, the rate the run started with, so a tax-rate edit moves the deficit and not spending (Romer and Romer 2009); trade taxes count as collected (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0973"
+topic = "[A monthly transfer is paid by system 232 under GOV_TRANSFER on top of the spending shares, split by population and read by the consumption rule as income that goes on; it and the standing purchases convert when the country enters a currency union (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0974"
+topic = "[A country without its own collection efficiency takes its donor's from the run: the World Bank region is econ_countries' (empty for the subset's rest of world, which looks among all countries), and GDP per person is the run's base GDP over its base population, the first in pack order on a tie (completes ADR 0884) (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0975"
+topic = "[section.fiscal reads the tick-0 bases from the first tick of a copy of the world with every rate at zero, sets the royalties, runs it again and inverts the other instruments on the second copy's bases, so each meets its 2000 revenue to the minor unit (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0976"
+topic = "[section.fiscal goes on last: a section switched on after it, which would move the bases its rates were set on, is refused with a message to put it before (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0977"
+topic = "[Public capital is measured against the path it would have had at the infrastructure share the run started with: a ratio k from 1, k' = k + (P217 / 12)(x - k) with x the share over its start, multiplying productivity by k^P173; the 2000 level and a constant efficiency cancel, a run without an edit is unchanged, and an edit from a zero share is refused (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md)"
+sections = "7.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0978"
+topic = "[P173 is 0.106 for all public capital, the mean of 578 estimates in 68 studies (Bom and Ligthart 2014), one type; band 0.083 to 0.122 (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "0979"
+topic = "[P217, public capital's yearly speed, is 0.07: government capital's 2000 depreciation in high-income economies (IMF 2021) plus 3% trend growth (#1775)](../rfcs/0577-public-capital.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "0980"
+topic = "[Fiscal years go on calendar years by weighting each source's published ratios to GDP, never levels, since the ratios already divide by the same fiscal year's GDP; each source's reporters and labels are read once into fiscal_years.toml, and the build cannot check notes the downloads do not carry (amends ADR 0907) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0981"
+topic = "[VAT standard rates in force on 1 January 2000 are curated in vat_rates_2000.toml from the OECD's 2008 corrigendum and the European Commission's list; a country in neither has no published rate (amends ADR 0886) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0982"
+topic = "[Total revenue is general government's from Eurostat, else the OECD accounts scaled to Revenue Statistics' taxes, else its taxes plus the regional or WDI non-tax revenue, else WDI's or a donor's; unallocated income taxes (1300) follow the country's own split of 1100 to 1200, else a donor's (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0983"
+topic = "[The three fiscal tables are in a pack only when every source is cached and the origin has its VAT rates, all or none; section.fiscal refuses a pack without them (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0984"
+topic = "[Defence where COFOG is absent is the Global Military Spending Dataset's burden (CC0), not WDI's series, whose terms are SIPRI's and bar commercial use (amends ADR 0888) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0985"
+topic = "[Gross interest is general government's own COFOG 01.7 before WDI's, and a donor's royalty ratio is to value added of oil, gas and refined fuels and of coal and other mining, the goods that pay royalties (amends ADRs 0886 and 0889) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0986"
+topic = "[A country's yearly admissions come from Abel and Cohen's bilateral flow estimates (pseudo-Bayesian closed demographic accounting, CC BY 4.0), a five-year period's movers over five, not from differences of the UN's migrant stocks, which are net and can be negative (amends ADR 0109) (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0987"
+topic = "[The migrant stock is that of the last fifth year up to the origin and the flow that of the five years before it, 1995 to 2000 for 2000, never the years after the origin (amends ADR 0109) (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0988"
+topic = "[One table, econ_migrants, holds stock and yearly flow by origin and destination; Q_d is a destination's sum, pairs inside one pack country or inside the CI subset's rest of world are dropped, and a destination without estimates admits at its donor's rate per resident, flagged; written only where both files are cached (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0989"
+topic = "[section.migration inverts its costs and starting values in closed form at the switch, so the first month moves the persons econ_migrants counts and values hold still while wages do; the distance and border cost form is deleted (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0990"
+topic = "[Migration discounts at 0.99^(1/3) a month and P16 is 102.0, at which yearly flows answer last year's income with the 0.76 of Ortega and Peri (2013), not the 16.1 of US interstate moves, whose long-run response is 18.5; everybody reconsiders each month (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "0991"
+topic = "[Moves inside a country are econ_migrants rows with it at both ends: Courgeau's k ln(n^2) from the census shares of 19 countries (Bell and Muhidin 2009), a donor's k elsewhere, flagged; province pairs share them by both populations over distance to the 1.35 (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0992"
+topic = "[A province considers the 40 strongest destinations of its own country, its country's 24 largest destination countries and every destination's 3 largest origins; country flows are spread over both ends by persons, matched along the province order (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0993"
+topic = "[No country starts with an admission cap, because the inverted costs already hold the policies of the time; P17 and P170 act only under a cap and start at zero, and the diaspora weight is the origin's share of the destination's migrants (amends ADRs 0109 and 0988) (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 10.6"
+status = "accepted"
+
+[[entry]]
+rows = "0994"
+topic = "[Settlement classes are the Degree of Urbanisation of GHS-SMOD R2023A over GHS-POP R2023A on one 30 arc second grid: code 30 is city, 21 to 23 town, the rest rural (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0995"
+topic = "[econ_settlement holds each province's persons by class: the pack's population in the layers' shares at the origin and in those of five years before; written where the four layers are cached, summed over the CI subset's rest of world (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0996"
+topic = "[The first months carry on the class change of the five years before the origin: a class that lost share goes on at the same monthly rate, and the classes that gained take it in proportion to their gains; an empty class stays empty (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0997"
+topic = "[Each country has one settlement moving cost, inverted on the yearly share of its people of towns and cities who return to the country by region (0.59, 0.64, 1.4 and 3.4%), and the class choice has nu = 1 / 0.76 on the month's wage (amends ADR 0704) (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0998"
+topic = "[P167 is 0.03 with housing at the start equal to its persons, from the costs of French cities (Combes, Duranton and Gobillon 2019), and slums stay off until the pack has housing (amends ADR 0704) (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "0999"
+topic = "[econ_energy_wedges holds each country's fuel taxes less fuel subsidies in 2000 over GDP: World Bank pump prices of gasoline and diesel less VAT less GTZ's untaxed prices, times the EIA's litres used; a donor's ratio where a price or the use is missing (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1000"
+topic = "[A country that sold fuel below its untaxed price in 2000 starts at a wedge of 0 and the table keeps the ratio: no account of 2000 shows the gap, and the base prices are the low ones (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1001"
+topic = "[Buyers answer p0 (p + t) / (p0 + t0), t0 the wedge they paid at the base, so switching the 2000 wedges on moves no choice and only a change from them does; the wedge is still paid in full (amends ADR 0640) (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "8.6, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1002"
+topic = "[Labour's wage floor reads the buyer price, whose base holds the 2000 wedges as P0 does (supersedes ADR 0643) (#1216)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1003"
+topic = "[section.energy_policy opens the fiscal system with the fuel wedges, each country's 2000 fuel tax over the fuel its buyers take in the first tick; the excises meet what is left of their receipts, and fuel taxes above all excises are held to them (amends ADRs 0884 and 0894) (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "9.6, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1004"
+topic = "[With population on, a pop's labour force is the pack's times its persons aged 15 to 64 now over those at the switch, read at the start of every month, so its participation rate of 2000 holds (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
+sections = "4.4, 6.3, 8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1005"
+topic = "[A pop's heads move with its adults and a province's with all its persons; spending per person, transfers, the rebate and one-off payments read them, while shares in profits stay the owners' of 2000 (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
+sections = "4.4, 6.3, 8.6"
+status = "accepted"
+
+[[entry]]
+rows = "1006"
+topic = "[Potential output is value added at the natural-rate employment of the month's labour supply: L0 moves with the province's labour supply over the pack's (amends ADR 0686) (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
+sections = "9.2, 9.3"
+status = "accepted"
+
+[[entry]]
+rows = "1007"
+topic = "[Skill groups enter each enterprise's labour in the share form of the CES: its tertiary pay share is its sector's from the pack, the odds of a province's enterprises moved by one factor so both groups' supplies clear at the natural rate and the country's premium, with its wage bill and labour of 2000 unchanged (amends ADRs 0519 and 0521) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "6.3, 7.2"
+status = "accepted"
+
+[[entry]]
+rows = "1008"
+topic = "[`econ_sector_skill` holds the tertiary share of labour pay in 2000 by country and good, from the Socio-Economic Accounts of the WIOD 2013 release; a country outside them takes its income group's mean by good, a marked shortcut (amends ADR 0522) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1009"
+topic = "[Each sector's pull on a province's workers of a skill is set so that the shares of 2000 stay put at the wages of 2000; shares are fractions of the skill's labour supply, and the expected wage is the log of the sector's over the province's (amends ADRs 0523 and 0524) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2"
+status = "accepted"
+
+[[entry]]
+rows = "1010"
+topic = "[Frictionless settings clear a wage for each skill, and exclude `section.sector_switching`: clearing wages on workers who change sector slowly cycle without end (amends ADR 0519) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1011"
+topic = "[With population on, each country's money grows every month with the output its workforce adds, value added times the labour share times labour growth, paid by the mint to its pops in proportion to the money they hold; the carried balances and the money anchor's M0 grow alike (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
+sections = "4.4, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1012"
+topic = "[The moving reference is the static equilibrium of the run's own labour force and heads at each month: no trend columns, no deflated pipelines and no exact test of a common trend, and trade shares compared in points (amends ADRs 0243 and 0421) (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
+sections = "8.6, 15.3"
+status = "accepted"
+
+[[entry]]
+rows = "1013"
+topic = "[The Policy edit energy_tax.<country>.<energy good> sets the tax on a unit bought as a share of the good's base cost in the country, below 0 a subsidy above -1, or multiplies the one in force, standing until set again (#1781)](../rfcs/0586-fuel-tax-edit.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1014"
+topic = "[With section.fiscal on, each government buys the government share of final demand from its own account, and its pops keep their other shares over the money left to them; the energy wedge on its own purchases is booked and moves no money (amends ADR 0361) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "8.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1015"
+topic = "[A government spends on goods a held part of its spending on health, education, defence and general services, the part that meets the first month's government share, at most all of it; the rest of its spending, pensions, social transfers and infrastructure included, is paid to pops (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1016"
+topic = "[System 232 sets a month's purchases aside in the government account for the next E3, what short markets leave unspent stays set aside, the first month's comes from the pops at the opening, and the debt is minus the balance less what is set aside (amends ADRs 0363 and 0871) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1017"
+topic = "[Infrastructure spending buys the goods of the investment share of final demand from the government's account, by the rules of its consumption, and the government takes over that part of the pops' investment share (amends ADR 1015) (#1793)](../rfcs/0588-infrastructure-buys-investment-goods.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1018"
+topic = "[With capital on, the enterprises of a country hand the government's part of investment over when the fiscal system goes on: order, work in progress, capital, reference capital and the order rule's references all shrink by it, so output does not move (#1793)](../rfcs/0588-infrastructure-buys-investment-goods.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1019"
+topic = "[A country's banks have one ledger account, opened empty by `section.banks`; an overdraft is an enterprise's negative balance, term loans and the deposits that fund them are a book beside the ledger at their opening value, and the account holds equity plus deposits less term loans (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.1, 9.11, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1020"
+topic = "[Enterprises pay each archetype's 2000 loan rate on term loans and overdrafts, moved one for one with the policy rate since the opening; funding and net running costs reach households through the profit pool after corporate tax, dividends before it, and an overdraft beyond the loss cap earns nothing (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1021"
+topic = "[Banks bear the losses beyond the cap P148 in place of the owners of ADR 0112, writing off R = min(X, (E - m W) / (1 - m)) with m the 8% of the 1988 Basel Accord at a 100% risk weight; z_b = 1 - R / X (applies ADR 0368) (#575)](../rfcs/0589-bank-books.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1022"
+topic = "[A bank pays out what leaves its capital closing P218, 34.5% a year, of the gap to its 2000 ratio, and nothing that would take it below the minimum (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1023"
+topic = "[The pack table `econ_banks` holds each country's 2000 loans to enterprises over GDP, capital ratio and loan, funding and net cost rates by archetype, zero for a country without data (ADR 0369); a country's loans go to its enterprises by base gross operating surplus (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1024"
+topic = "[An enterprise's firms are a count and a size, the sum of phi^(sigma - 1) over them, both relative to the base; a cutoff rise by rho closes a share 1 - rho^-1.05 of them with 1 - rho^-0.05 of the size, and entrants have the base's productivity (amends ADR 0202) (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.2, 7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1025"
+topic = "[A manufacturing enterprise's productivity moves with the size of its firms at the scale elasticity P221 over its good's trade elasticity, the estimate of Bartelme, Costinot, Donaldson and Rodriguez-Clare (2025); other goods have none (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1026"
+topic = "[Entrants a quarter are P220 v0 J ln v, v the expected surplus over the wage per unit of size, with v0 such that entry replaces the firms that die at the base; the entry cost's level cancels (amends ADR 0202) (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1027"
+topic = "[Firms close at the death rate P219, below the zero-profit cutoff, and in the share of an enterprise's debt that is written off; banks that roll debt over keep their firms and the share z_b of those below the cutoff, both counted as zombies, in place of ADR 0202's lowered cutoff (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1028"
+topic = "[A bank adds P222, 16.1 basis points a percentage point, times the gap between its target and actual capital ratio to its loan rate the next month (Macroeconomic Assessment Group 2010); limits on quantities wait for loans that finance investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1029"
+topic = "[Banks' premium for the capital they lack is paid by their borrowers and enters the credit spread of ADR 0231's cost of capital as the mean over a country's banks, so the 7.4 order rule cuts investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1030"
+topic = "[Sellers with too much stock cut its price by up to P223, 2.75% a month, below expected inflation until it clears, whatever the flow of excess demand (Kim 2021); behind `section.markdowns` (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1031"
+topic = "[Markdowns start above P224, twice the target stock, and are whole at four times it, outside every US stock-to-sales ratio since 1992, so ordinary months do not change (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1032"
+topic = "[The reference's continuation carries as unknowns the labour of enterprises whose price is over 10 times its margin on inputs or whose output's own-price elasticity is over 10, with ln(MC / p) = 0 at that labour as equation and (L / L_ref)^-rho as variable: the same root, with no digits lost to the margin; replaces ADR 0924's reading and its second acceptance test](../rfcs/0593-reference-labour-unknowns.md)"
+sections = "19"
+status = "accepted"
+
+[[entry]]
+rows = "1033"
+topic = "[The continuation's corrector takes a Newton step that raises the residual where the next correction at the same Jacobian is at most half the step, the natural monotonicity test](../rfcs/0593-reference-labour-unknowns.md)"
+sections = "19"
 status = "accepted"

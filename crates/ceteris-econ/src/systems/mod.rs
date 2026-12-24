@@ -21,6 +21,7 @@
 //! faces the same delivered prices, so its orders split over origins like the class total.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use rayon::prelude::*;
 
@@ -40,14 +41,14 @@ use ceteris_trade::pipeline::Push;
 use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
 use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted};
 
-use crate::demand::PiglAt;
+use crate::demand::{PiglAt, fixed_shares};
 use crate::inputs::{EconInputs, TRANSFER_YEARS};
 use crate::labour::{allocate, clearing_wage_at, wage_step_at};
 use crate::local;
 use crate::params::{EconParams, Transfers};
 use crate::production::{
-    labour_for_value_added, labour_target, labour_target_uncapped, marginal_product_growth,
-    marginal_value_added, rho, value_added,
+    labour_for_value_added, labour_target, labour_target_uncapped, marginal_value_added, rho,
+    value_added,
 };
 use crate::world::{
     Accounts, Buyer, DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST,
@@ -56,10 +57,12 @@ use crate::world::{
     to_numeraire, to_numeraire_wide,
 };
 
+mod banking;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
 mod e4_distribute;
+mod firms;
 mod policy;
 mod population;
 mod reprice;
@@ -73,6 +76,7 @@ pub use e1_labour::*;
 pub use e2_produce::*;
 pub use e3_demand::*;
 pub use e4_distribute::*;
+pub use firms::*;
 pub use policy::*;
 pub use population::*;
 pub use reprice::*;
@@ -125,7 +129,7 @@ pub fn schedule() -> Schedule<EconWorld> {
             ageing(w)
         }),
         def(220, "demography", |w, _| demography(w)),
-        def(225, "wage_grid", |w, _| wage_grid(w)),
+        def(225, "sectors", |w, _| sector_switching(w)),
         def(227, "migration", |w, ctx| {
             migration(w, ctx.tick, |o| {
                 ctx.stream(crate::migration::KIND, EntityId(o as u32))
@@ -140,6 +144,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         at(243, "investment_order", Cadence::Quarterly, |w, _| {
             investment_order(w)
         }),
+        def(244, "firms", |w, ctx| firms(w, ctx.tick)),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)
@@ -162,6 +167,12 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
     vec![
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
+            if let Some((_, cohorts)) = &w.pop {
+                let before = w.people.supply.clone();
+                w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
+                let growth = labour_growth(w, &before);
+                w.grow_money(&growth);
+            }
             drift(w, ctx.tick);
             deliver(w)
         }),
@@ -217,26 +228,53 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
         .collect()
 }
 
-/// E0: this tick's drift multipliers into `Scratch::drift`.
+/// E0: this tick's multipliers of A and L0 into `Scratch::drift`: the initial drift's, and on A
+/// public capital's with the fiscal system on (ADR 0977).
 pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
-    w.scratch.cap = match &w.capital {
-        Some(c) => (0..w.inputs.n_enterprises())
-            .map(|e| c.factor(e, w.inputs.ent_s_l(e)))
-            .collect(),
-        None => Vec::new(),
+    if let Some(g) = &w.fiscal {
+        for (d, k) in w.scratch.drift.iter_mut().zip(&g.public_capital) {
+            d[0] *= k.productivity(g.public_elasticity);
+        }
+    }
+    w.scratch.cap = if w.capital.is_none() && w.firms.is_none() {
+        Vec::new()
+    } else {
+        let (capital, firms) = (w.capital.as_ref(), w.firms.as_ref());
+        (0..w.inputs.n_enterprises())
+            .map(|e| {
+                capital.map_or(1.0, |c| c.factor(e, w.inputs.ent_s_l(e)))
+                    * firms.map_or(1.0, |f| f.factor(e))
+            })
+            .collect()
     };
 }
 
-/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its capital factor
-/// (empty with capital off, ADR 0204 link).
+/// Each country's output over last month's as its labour supply moves from `before` (ADR 1011):
+/// an enterprise's value added is its wage bill over its labour share, and grows by that share
+/// of its province's labour growth (Solow 1957).
+fn labour_growth<T: Real>(w: &EconWorld<T>, before: &[f64]) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let (mut added, mut more) = (vec![0.0; inp.n_countries()], vec![0.0; inp.n_countries()]);
+    for (e, &i) in inp.enterprises.province.iter().enumerate() {
+        let i = i as usize;
+        let (c, bill) = (inp.country_of(i), w.wage_bill(e));
+        added[c] += bill / inp.ent_s_l(e);
+        more[c] += bill * (w.people.supply[i] / before[i] - 1.0);
+    }
+    let over = |(&x, y): (&f64, f64)| if y > 0.0 { 1.0 + x / y } else { 1.0 };
+    more.iter().zip(added).map(over).collect()
+}
+
+/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its factor from
+/// capital and from its firms (empty with both off, ADR 0204, RFC 0590).
 fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
     let [a, l0] = drift[inp.country_of(inp.enterprises.province[e] as usize)];
     let k = cap.get(e).copied().unwrap_or(1.0);
     (inp.enterprises.a[e] * a * k, inp.enterprises.l0[e] * l0)
 }
 
-fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
+pub(crate) fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
     if amount != 0 {
         ledger.transfer(flow, from, to, amount);
     }
@@ -265,7 +303,7 @@ fn pay_across(
 /// half to even, so the parts add up to `total` exactly. Without a positive weight the last
 /// part takes everything. The total may be a wide (`i128`) balance; each part is one payment
 /// and must fit `i64`.
-fn split(
+pub(crate) fn split(
     total: impl Into<i128>,
     weights: impl ExactSizeIterator<Item = f64> + Clone,
     out: &mut Vec<i64>,

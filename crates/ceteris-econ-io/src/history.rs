@@ -169,7 +169,7 @@ impl History {
                 negative += u32::from(balance < 0);
                 income += world.income[k];
             }
-            let ls = lay.labour_supply[i];
+            let ls = world.labour_supply(i);
             self.provinces.push([
                 world.wage[i],
                 emp,

@@ -485,6 +485,7 @@ impl Encode for EconWorld {
         e.f64s(&self.smooth);
         if let Some((demography, cohorts)) = &self.pop {
             demography.encode(cohorts, e);
+            self.people.encode(e);
             if let Some((dis, cov)) = &self.disease {
                 dis.encode(cov, e);
             }
@@ -495,8 +496,8 @@ impl Encode for EconWorld {
                 }
             }
         }
-        if let Some(g) = &self.wage_grid {
-            g.encode(e);
+        if let Some(s) = &self.segments {
+            s.encode(e);
         }
         if let Some(m) = &self.monetary {
             m.encode(e);
@@ -519,11 +520,24 @@ impl Encode for EconWorld {
         if let Some(c) = &self.consumption {
             c.encode(e);
         }
+        if let Some(b) = &self.banks {
+            b.encode(e);
+        }
+        if let Some(f) = &self.firms {
+            f.encode(e);
+        }
+        if self.markets.markdowns {
+            e.u32(MARKDOWNS_TAG);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
                 e.f64s(&w.within);
             }
+        }
+        // only between a money scale and the tick that takes its postings over (ADR 0909)
+        if let Some(from) = self.scratch.money_scaled {
+            crate::money_scale::encode_pending(&self.ledger, from, e);
         }
         // last, and only with a logging section on or an event logged, so the bytes of a run
         // with every logging section off are those it had before the log (RFC 0509)
@@ -535,6 +549,8 @@ impl Encode for EconWorld {
 
 /// Tag of the household-weights section a snapshot carries after a demand-shift edit (ADR 0422).
 pub(super) const DEMAND_TAG: u32 = 0x3A6E_6F06;
+/// Marks a world whose sellers mark down excess stock (RFC 0592).
+pub(super) const MARKDOWNS_TAG: u32 = 0x3A6E_6F0C;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

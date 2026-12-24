@@ -102,7 +102,7 @@ fn government(nc: usize) -> Government {
     Government::uniform(
         nc,
         fiscal,
-        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05],
+        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05, 0.0],
         capacity,
         0.004,
     )

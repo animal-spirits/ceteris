@@ -1,0 +1,310 @@
+//! Banks' books (P5 Branch F, F1; DESIGN 9.11, RFC 0589): each country's five archetypes lend to its enterprises
+//! and hold the losses those cannot bear. A loan is a term loan, a stock of the opening year held at par, or
+//! an overdraft, an enterprise's negative balance on the ledger. Deposits fund the term loans.
+//!
+//! A country has one bank account on the ledger. A ledger balance below zero already is a bank's claim and one
+//! above zero its debt, so that account holds `equity + deposits - term loans` summed over the archetypes, and it is
+//! empty when the books open. The steps are in [`crate::systems`], inside E4.
+//!
+//! Later slices of F1: the monthly fixed-point loop, the contagion channels, deposit insurance and
+//! the safety net.
+
+use ceteris_core::ledger::AccountId;
+use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
+
+/// Opens the banks section of a snapshot, which follows the consumption one.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0A;
+
+/// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
+/// lenders (DESIGN 9.11, ADR 0367).
+pub const N_ARCHETYPE: usize = 5;
+
+/// Capital a bank must hold over its risk-weighted assets, the 1988 Basel Accord's 8% (paragraph 44).
+pub const MINIMUM: f64 = 0.08;
+
+/// Yearly share of the gap to its target capital that a bank closes: the middle of the 28% to 41%
+/// that Berger, DeYoung, Flannery, Lee and Oztekin (2008) estimate for US bank holding companies.
+pub const ADJUSTMENT: f64 = 0.345;
+
+/// P222, what a bank adds to its loan rate per unit its capital ratio is short of its target: 16.1 basis points a
+/// percentage point, the median of the models of the Macroeconomic Assessment Group (2010, Table 1, 32
+/// quarters).
+pub const PREMIUM: f64 = 0.161;
+
+/// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Terms {
+    /// Its share of the country's loans to enterprises.
+    pub share: f64,
+    /// Total capital over risk-weighted assets, which it then aims for.
+    pub capital: f64,
+    /// Interest earned on its loans.
+    pub loan_rate: f64,
+    /// Interest paid on its funding.
+    pub funding_rate: f64,
+    /// Operating costs less fee income, over its loans.
+    pub cost_rate: f64,
+}
+
+/// A country's rows of `econ_banks`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CountryBanks {
+    /// Loans to enterprises at the end of 1999 over a year's GDP.
+    pub loans: f64,
+    /// Its rows, in the order of DESIGN 9.11.
+    pub archetypes: [Terms; N_ARCHETYPE],
+}
+
+impl CountryBanks {
+    /// Whether the rows can open a book: shares that sum to 1, and capital above [`MINIMUM`] and
+    /// below the loans for every archetype that lends.
+    pub fn is_valid(&self) -> bool {
+        let lends = |t: &Terms| {
+            let rates = [t.loan_rate, t.funding_rate, t.cost_rate];
+            t.share > 0.0
+                && t.capital >= MINIMUM
+                && t.capital < 1.0
+                && rates.iter().all(|r| (0.0..1.0).contains(r))
+        };
+        let sum: f64 = self.archetypes.iter().map(|t| t.share).sum();
+        self.loans > 0.0
+            && self.loans.is_finite()
+            && (sum - 1.0).abs() < 1e-9
+            && self.archetypes.iter().all(|t| t.share == 0.0 || lends(t))
+    }
+}
+
+/// One country's books, minor units, by archetype.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Book {
+    /// Shares, capital targets and rates of 2000.
+    pub terms: [Terms; N_ARCHETYPE],
+    /// Term loans to enterprises, at par.
+    pub loans: [i128; N_ARCHETYPE],
+    /// Deposits that fund them.
+    pub deposits: [i128; N_ARCHETYPE],
+    /// Capital: loans and overdrafts less what the bank owes.
+    pub equity: [i128; N_ARCHETYPE],
+    /// `z_b` of the last month (ADR 0368): of the loans that insolvent enterprises cannot repay, the
+    /// share each bank rolled over because writing it off would have taken it below [`MINIMUM`].
+    pub zombie: [f64; N_ARCHETYPE],
+    /// What each adds to its loan rate next month for the capital it lacks (RFC 0591).
+    pub premium: [f64; N_ARCHETYPE],
+    /// The policy rate of the book's first month, which `terms` go with.
+    pub base_rate: Option<f64>,
+}
+
+impl Book {
+    /// The book of a country whose enterprises owe `loans` in all.
+    pub fn open(terms: [Terms; N_ARCHETYPE], loans: i128) -> Self {
+        let mut parts = Vec::new();
+        crate::systems::split(loans, terms.iter().map(|t| t.share), &mut parts);
+        let loans: [i128; N_ARCHETYPE] = std::array::from_fn(|a| i128::from(parts[a]));
+        let equity =
+            std::array::from_fn(|a| (loans[a] as f64 * terms[a].capital).round_ties_even() as i128);
+        Self {
+            terms,
+            loans,
+            deposits: std::array::from_fn(|a| loans[a] - equity[a]),
+            equity,
+            zombie: [0.0; N_ARCHETYPE],
+            premium: [0.0; N_ARCHETYPE],
+            base_rate: None,
+        }
+    }
+
+    /// What the country's bank account must hold.
+    pub fn account(&self) -> i128 {
+        let sum = |x: &[i128; N_ARCHETYPE]| x.iter().sum::<i128>();
+        sum(&self.equity) + sum(&self.deposits) - sum(&self.loans)
+    }
+
+    /// The largest loss archetype `a` can write off and stay at the minimum: with capital `E` and
+    /// risk-weighted assets `W`, `(E - R) / (W - R) >= m`.
+    pub fn room(&self, capital: i128, assets: i128) -> i128 {
+        ((capital as f64 - MINIMUM * assets as f64) / (1.0 - MINIMUM))
+            .max(0.0)
+            .floor() as i128
+    }
+
+    /// What archetype `a` adds to its loan rate for the capital it lacks, `lent` its overdrafts.
+    pub fn shortfall_premium(&self, a: usize, lent: i128) -> f64 {
+        let assets = (self.loans[a] + lent) as f64;
+        if assets > 0.0 {
+            PREMIUM * (self.terms[a].capital - self.equity[a] as f64 / assets).max(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// The country's `z_b`: its archetypes' by share of its loans.
+    pub fn zombie_share(&self) -> f64 {
+        self.terms
+            .iter()
+            .zip(&self.zombie)
+            .map(|(t, z)| t.share * z)
+            .sum()
+    }
+
+    /// The premium on the country's loans: its archetypes' by share.
+    pub fn loan_premium(&self) -> f64 {
+        self.terms
+            .iter()
+            .zip(&self.premium)
+            .map(|(t, p)| t.share * p)
+            .sum()
+    }
+
+    /// Every amount through `scale`, where the country's enterprises then owe `loans` and its ledger
+    /// account holds `account`; `None` where one does not fit. The rounding goes to the loans and
+    /// the deposits of the largest archetype.
+    fn scaled(
+        &self,
+        scale: impl Fn(i128) -> Option<i128>,
+        loans: i128,
+        account: i128,
+    ) -> Option<Self> {
+        let mut book = self.clone();
+        for x in [&mut book.loans, &mut book.deposits, &mut book.equity] {
+            for v in x.iter_mut() {
+                *v = scale(*v)?;
+            }
+        }
+        let largest = (0..N_ARCHETYPE)
+            .max_by_key(|&a| (book.loans[a], N_ARCHETYPE - a))
+            .expect("five archetypes");
+        book.loans[largest] += loans - book.loans.iter().sum::<i128>();
+        book.deposits[largest] += account - book.account();
+        Some(book)
+    }
+}
+
+/// The banks of every country (`EconWorld::banks`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Banks {
+    /// Per country: its bank account on the ledger.
+    pub account: Vec<AccountId>,
+    /// Per country: its books, `None` where the pack has no 2000 balance sheets (ADR 0369).
+    pub books: Vec<Option<Book>>,
+    /// Per enterprise: its term loan, minor units.
+    pub loans: Vec<i64>,
+}
+
+impl Banks {
+    /// The books of the countries `mine` picks with every amount through `scale`; `account` gives the
+    /// balance of a ledger account after it, `country` each enterprise's country. `None` where an
+    /// amount does not fit.
+    pub(crate) fn scaled(
+        &self,
+        mine: impl Fn(usize) -> bool,
+        country: impl Fn(usize) -> usize,
+        scale: impl Fn(i128) -> Option<i128>,
+        account: impl Fn(AccountId) -> Option<i128>,
+    ) -> Option<Self> {
+        let mut out = self.clone();
+        let mut owed = vec![0i128; self.books.len()];
+        for (e, x) in out.loans.iter_mut().enumerate() {
+            let c = country(e);
+            if mine(c) {
+                *x = i64::try_from(scale(i128::from(*x))?).ok()?;
+                owed[c] += i128::from(*x);
+            }
+        }
+        for (c, book) in out.books.iter_mut().enumerate().filter(|(c, _)| mine(*c)) {
+            if let Some(b) = book {
+                *b = b.scaled(&scale, owed[c], account(self.account[c])?)?;
+            }
+        }
+        Some(out)
+    }
+
+    /// Writes the snapshot section, [`SNAPSHOT_TAG`] first.
+    pub fn encode(&self, e: &mut Encoder) {
+        e.u32(SNAPSHOT_TAG);
+        e.u32s(&self.account.iter().map(|a| a.0).collect::<Vec<_>>());
+        e.i64s(&self.loans);
+        for book in &self.books {
+            let Some(b) = book else {
+                e.u32(0);
+                continue;
+            };
+            e.u32(1);
+            for t in &b.terms {
+                for x in [t.share, t.capital, t.loan_rate, t.funding_rate, t.cost_rate] {
+                    e.f64(x);
+                }
+            }
+            for x in [&b.loans, &b.deposits, &b.equity] {
+                for &v in x {
+                    e.i128(v);
+                }
+            }
+            for &x in b.zombie.iter().chain(&b.premium) {
+                e.f64(x);
+            }
+            e.u32(u32::from(b.base_rate.is_some()));
+            if let Some(r) = b.base_rate {
+                e.f64(r);
+            }
+        }
+    }
+
+    /// Reads the section [`Banks::encode`] wrote.
+    ///
+    /// # Errors
+    ///
+    /// Bytes that are not such a section.
+    pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
+        if d.u32()? != SNAPSHOT_TAG {
+            return Err(DecodeError("banks section tag".into()));
+        }
+        let account: Vec<AccountId> = d.u32s()?.into_iter().map(AccountId).collect();
+        let loans = d.i64s()?;
+        let flag = |d: &mut Decoder| match d.u32()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            x => Err(DecodeError(format!("banks flag {x}"))),
+        };
+        let mut books = Vec::with_capacity(account.len());
+        for _ in &account {
+            if !flag(d)? {
+                books.push(None);
+                continue;
+            }
+            let mut terms = [Terms::default(); N_ARCHETYPE];
+            for t in &mut terms {
+                *t = Terms {
+                    share: d.f64()?,
+                    capital: d.f64()?,
+                    loan_rate: d.f64()?,
+                    funding_rate: d.f64()?,
+                    cost_rate: d.f64()?,
+                };
+            }
+            let mut amounts = [[0i128; N_ARCHETYPE]; 3];
+            for v in amounts.iter_mut().flatten() {
+                *v = d.i128()?;
+            }
+            let (mut zombie, mut premium) = ([0.0; N_ARCHETYPE], [0.0; N_ARCHETYPE]);
+            for x in zombie.iter_mut().chain(&mut premium) {
+                *x = d.f64()?;
+            }
+            let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
+            let [loans, deposits, equity] = amounts;
+            books.push(Some(Book {
+                terms,
+                loans,
+                deposits,
+                equity,
+                zombie,
+                premium,
+                base_rate,
+            }));
+        }
+        Ok(Self {
+            account,
+            books,
+            loans,
+        })
+    }
+}

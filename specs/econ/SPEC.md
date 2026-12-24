@@ -788,7 +788,8 @@ inputs set no cap"). At E1 each enterprise's output cap is min(VA(L*) / a_VA, Y_
 output and its traded-input output, and the province's local chain (`local::fills`, Production) is
 run on those caps. An enterprise whose chain output y is cut below its cap (by more than
 `SCARCEST`) hires min(L*, VA^-1(a_VA y)); every other target is unchanged, so where the chain cuts
-nothing the targets are bit-identical (`systems::local_caps`). Both rules read these targets: the
+nothing the targets are bit-identical (`systems::local_caps`). The chain is read at the targets and
+not again after labour supply rations them (ADR 0967); E2 caps output by it either way. Both rules read these targets: the
 default rule's excess and its slope, and the frictionless wage at each wage it tries. A bound from
 last tick's chain fails both ways it was built (ADR 0266): from the enterprise's last fill, an
 enterprise cut to no output hires no one, its fill reads 1, and it rehires the next tick, every
@@ -898,10 +899,8 @@ D4, ADRs 0566 to 0568): w_i >= z w0_i P_i / P0_i, z the value of non-employment 
 P_i the province's row of the world index's weights over last tick's buyer prices (refreshed at
 E3) with unreachable goods left out, P0_i the same at the base delivered prices. Where the wage
 that clears would fall below it, the wage is the floor and the targets there leave unemployment
-above u*. Under drift [alpha phi, phi] the floor grows with labour's marginal product at base
-employment, alpha ((1 - s_L) phi^rho + s_L)^((1 - rho) / rho) with s_L the country's labour share
-(`production::marginal_product_growth`, ADR 0934), which is alpha where F stands still, as the
-reference grows it with A on the growth path, and bounded in phi for sigma_FL < 1. Every floor of the fixture and the pack is slack at the data
+above u*. The floor grows with the country's A multiplier under drift, as the reference grows
+it with A on the growth path. Every floor of the fixture and the pack is slack at the data
 state (lowest a = 0.26), so runs where none binds are unchanged bit for bit
 (`frictionless_run_reaches_the_reference_floor`: on the fixture with one province's A cut to a
 fifth, the run's wages and employment are within V1's 1% of the reference's root).
@@ -925,6 +924,11 @@ is u*, not zero; employment may exceed (1 - u*) L^s in a boom, up to L^s. Fricti
 solves sum_g L*_ig(w) = (1 - u*_i) L^s_i. The base wage uses u*: w0_i = sum_g s_L VA0_ig / ((1 -
 u*_i) L^s_i), and the data state starts at unemployment u* (a generated world, which has no 1995
 to 2005 window, takes its 2000 rate as u*). P4 matching replaces u* with matching frictions.
+
+**Segments.** With `section.skills` or `section.sector_switching` on, a province has a market for each
+skill or sector: targets are taken at each enterprise's own cost of labour, and the wage rule and the
+adjustment of employment above run for each (`specs/pop/SPEC.md`, Skills and switching; RFC 0584). w_i is
+then their mean and a pop's wage its own skill's.
 
 **Income (national profit ownership, owner 2026-10-25; dividends by wealth, ADR 0308).** Labour
 income stays local; profits and rebates are national, rebates paid per person, profits by
@@ -1074,7 +1078,7 @@ per person h_c M / N. g_cg and s_cg are the shares of all final demand, absorpti
 spent by the three; calibrated in stage 4 (`PiglWeights::gov`, `inv`), else the data's parts over
 the country's final demand. The government and investment goods are consumed on arrival like the
 households': in P2 they are demand only (the fiscal and capital blocks, 9.6 and 7.4, replace the
-fixed shares; with capital on, pops keep the investment share s_cg M unspent as saving and the
+fixed shares; with `section.fiscal` on, the government buys its share, and with its infrastructure spending part of the investment share, from its own account, ADRs 1014 and 1017; with capital on, pops keep the investment share s_cg M unspent as saving and the
 enterprises buy the pipeline's goods with their input orders, ADR 0615; the accelerator of ADR 0099 waits for P4, ADR 0306). Without the split h_c = 1 exactly and nothing changes
 (`households_only_keeps_the_fixture`); at the data state the three buy the final demand shares
 (`three_demanders_spend_the_final_demand_shares_at_the_data_state`, 1e-10) and leave the money
@@ -1191,6 +1195,19 @@ across ticks (clearing facility, no interest). Every payment is a ledger transfe
 even to minor units. Prices and wages scale freely: the dynamics are homogeneous of degree zero in
 nominal values while no write-off fires, since the cap of the write-off is nominal (ADR 0112), so
 below the cap the price level is set by initial money and comparisons use a world price index.
+
+**Firm entry and exit (7.4; ADRs 0202, 1024 to 1027; `entry_exit.rs`, `systems/firms.rs`).** With `section.entry_exit` on, system 244 reads each month per enterprise e
+the return `r_e = max((p_VA VA - w L) / (VA0 (1 - s_L)) x w0 / w, -1)` at posted prices, the share `f_e` of its debt (overdraft plus term loan) written off
+at E4, and the share `b_e` its bank rolled over. In the last month of a quarter, `r^e` moves to the quarter's mean at the gain P45 taken to a quarter, and with
+`F` the quarter's failed share, `z` the country's `z_b`, `zeta = 1.05`:
+
+- cutoff rise `rho = max(J / (r^e ell), 1)`, at most 1,000 (its limit without surplus), `ell` the firms' lower bound;
+- `M' = M (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^-zeta)) + E` and `J' = J (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^(1 - zeta))) + E`;
+- `E = P220 v0 J ln max(v, 1)`, `v = v0 r^e / J`, `P220 v0 ln v0 = P219` (v0 = 1.432);
+- `ell' = (ell rho)^(1 - E / M')`; zombies `b + (1 - b) z (1 - rho^-zeta)`.
+
+System 201 multiplies A by `J^gamma_g`, `gamma_g = P221 / theta_g` for traded manufactures and 0 for other goods. All state is ratios to the base, so a change of
+currency or a scale of money leaves it. Tests: `entry_exit.rs`, `world/tests/rfc0590.rs`, `entry_exit_switches_on`.
 
 ## Calibration (`ceteris calibrate p2`)
 
@@ -1576,11 +1593,14 @@ GMRES misses its tolerance, at most 1e-3) with steps capped at 0.3 and backtrack
 residual's 2-norm; the step in t starts at 0.02 (0.25 between near economies, below), doubles after
 a corrector of at most 8 steps unless the point before it failed, and halves after a corrector that
 fails in 15 or a predictor that leaves an active cell without output, whose equation is flat in its
-own price; a cell whose enterprise employs less than 1e-2 of L0 at the point is read as
-ln(MC(D) / p), MC(D) = sum_k a_kg q_k + a_VA w / (dVA/dL at VA = a_VA D), which has the same root and
-stays smooth down to D = 0, where sigma_FL < 1 stops supply at a positive price
-(`Model::near_shutdown`, ADR 0924), and a point is accepted only when ln(D / Q) is within the
-tolerance in every market; below 5e-5 the solve errs with the last t reached
+own price; an enterprise whose price is over 10 times its margin on inputs, p - sum_k a_kg q_k, or
+whose output has an own-price elasticity over 10 at the point has its labour L as an unknown, with
+ln(MC(L) / p) = 0, MC(L) = sum_k a_kg q_k + a_VA w / (dVA/dL), as its equation beside its market's
+ln(D / Q(L)); the unknown is (L / L_ref)^-rho, L_ref its labour at the point, in which MC's power
+-rho / (1 - rho) is linear from the edge where sigma_FL < 1 stops supply to capacity
+(`Model::with_labour_unknowns`, ADR 1032). A corrector step that raises the residual is still taken
+where the next correction at the same Jacobian is at most half of it (Deuflhard 2004, 3.3; ADR 1033). Below
+5e-5 the solve errs with the last t reached
 and the unknown moving fastest along the branch. On a calibrated pack the tariff comparison
 (`comparison::Experiment`) continues from the calibration's own prices and wages (ADR 0922): they
 clear every market with employment at the natural rate, so they are an exact root once the floors
@@ -1667,73 +1687,52 @@ estimation); the PIGL weights omega_M, omega_S, lambda and alpha per country (ex
 of the 2000 final demand shares, above). P07 stays the S03 (non-homothetic CES) row of the
 design register.
 
-## Moving reference (ADR 0243, P4 Branch F; spec before code)
+## Moving reference (ADR 0243, P4 Branch F; RFC 0585)
 
-ADR 0089's steady state is the special case of zero trends. From P4 the calibration target is the
-t0 point of a moving equilibrium path and the test target is the frictionless equilibrium solved
-along that path. Nothing below is built until this section is merged; P2 and P3 are untouched.
+Once people are born, age and move, the 2000 state is a fixed point of nothing. The target of a run is
+then the static equilibrium of the fundamentals it has at each month: with population on, the labour
+force and heads of that month (ADR 1012), and under the initial drift each country's multipliers (ADR
+0594). ADR 0089's steady state is the case where nothing grows. The calibration does not change, and the
+pack carries no trends.
 
-**Trend inputs.** Per country i, three monthly rates, inputs to the calibration and not targets:
+**Money (ADR 1011).** With population on, every month opens with each country's mint paying its pops in
+proportion to the money they hold, by the output its workforce adds:
 
-| Rate | Meaning | Source | Value until |
-|---|---|---|---|
-| `trend_n` | labour-force growth, (1 + n_i)^12 the mean annual growth 1995 to 2005 | ILOSTAT labour force, the series u*_i uses (CC BY 4.0, `sources.toml`) | P4 sets it |
-| `trend_g` | labour-augmenting productivity growth | P8 (frontier growth and catch-up) | 0 before P8 |
-| `trend_pi` | inflation target pi*_i | P5a | 0 before P5a |
+```
+growth_c = 1 + sum_e b_e dL_i / L_i / sum_e (b_e / s_L,e),   e in c, i its province
+```
 
-They are three optional columns of `econ_countries.arrow` (a country without the ILOSTAT series
-takes its donor's, flagged in `trend_imputed`). A pack without the columns reads as all zeros,
-so no existing pack or golden changes. Column names and the format bump are settled in the
-pack PR that writes them. From t0 population and productivity are simulated (P4, P8); the
-trends only set the t0 state and the reference.
+b_e the wage bill at last month's wage and employment, s_L,e the labour share, dL_i the change of the
+province's labour supply since last month (`systems::labour_growth`, `EconWorld::grow_money`). So prices
+stay near constant as the economy grows; on fixed money they fall for years while expected inflation
+learns. A workforce that shrinks gives money back. The balance the consumption rule carried over and the
+money anchor's M0 grow alike, and the postings are `money_scale`'s (ADR 0909). Productivity joins the
+factor when P8 brings its trend (#220).
 
-**Calibration.** Stages 1 to 4 run unchanged on the 2000 values. Stage 5 and the wage rule change:
+**Wage rule, with P8.** The wage step of the natural-rate rule becomes
+`dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when negative:
+g_i, trend productivity growth, passes the clip beside pi^e (ADR 0106; ADR 0421). Not built (#220).
 
-- Pipeline slot s holds the shipments of s months ago deflated at the origin country o's
-  quantity trend (1 + n_o)(1 + g_o) per month per slot and, for values, its price trend
-  (1 + pi*_o) too. Input stocks, merchant stocks and the buyers' pipelines scale with sales as
-  now (ADRs 0090, 0091). pi^e_i = pi*_i.
-- The wage step of the natural-rate rule becomes
-  `dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when
-  negative: g_i passes the clip beside pi^e (ADR 0106; ADR 0421), so at x = -u* the step is
-  exactly pi^e + g_i (`wage_step_at_natural_rate_is_pi_plus_g`). With g_i = 0 it is the rule
-  above bit for bit.
-- Stage 4 inverts PIGL at the t0 buyer prices as now. Along the path real income per person grows
-  at each country's rate and category shares follow Boppart's (2014) closed form; that drift is
-  part of the path, not a calibration error.
+**Path solver.** `ceteris-reference::path` also solves the equilibrium along constant growth rates of
+labour (n_i) and productivity (g_i), population growing with the labour force, so that income per person
+grows at g_i (ADR 0421).
 
-**Reference.** `ceteris-reference` solves the frictionless equilibrium at a date t with each
-country's effective labour A_i(t) L_i(t) = A_i L_i ((1 + g_i)(1 + n_i))^t, each pop's effective
-labour and population growing with its country's labour force at (1 + n_i)^t, so its share of
-its province's wages holds and income per person grows at g_i (ADR 0421), prices and wages
-detrended by (1 + pi*_i)^t, starting each solve from the previous date's root (the path is
-slow, about 0.2% a month). The path solver is the existing static solve (GE reference model,
-above) called once per sampled date; no new equilibrium concept. With every trend zero it
-returns the static reference bit for bit.
+**Tests:**
 
-**Tests** (all with their trends set as stated; `zero_trends_equal_the_steady_state_calibration`
-is the Working gate of Task F1):
-
-- `zero_trends_equal_the_steady_state_calibration`: with every trend zero, `calibrate` returns a
-  `Steady` bit-identical to the trend-free calibration on the fixture and the pack, the 0089
-  steady-state tests are unchanged, and every golden hash holds.
-- `common_trend_moves_no_detrended_quantity`: equal n_i, g_i, pi*_i in every country and PIGL's
-  non-homotheticity off, 120 ticks of the fixture move no detrended price, wage or flow by more
-  than 1e-9 (the resolution-aware rule on the full pack, as in Checks).
-- `country_trends_stay_within_one_percent_of_the_moving_reference`: with the pack's n_i and g_i,
-  detrended prices, wages and trade shares are within 1% of the path at every year to year 25
-  where the uniqueness check (ADR 0022) holds.
-- `no_burn_in_against_the_moving_reference`: with frictions on, the gap over ticks 1 to 12 is no
-  larger than over ticks 109 to 120.
-- `pigl_shares_follow_the_boppart_closed_form` (1e-9 at each pop's income) and
-  `wage_step_at_natural_rate_is_pi_plus_g`.
+- `growing_countries_stay_within_one_percent_of_the_moving_reference`: on the calibrated fixture,
+  frictionless, with cohorts that grow 1.8%, 1.2%, 0.6% and 0% a year, wages and prices (over the price
+  index) are within 1%, and trade shares within one point, at every year end to year 25. Largest gaps
+  0.72%, 0.86% and 0.24 points; on fixed money 1.2% and 2.4%.
+- `no_burn_in_against_the_moving_reference`: with frictions on, the largest gaps over ticks 1 to 12 are
+  no larger than over ticks 109 to 120.
 - `path_solver_at_zero_trends_equals_the_static_reference` (bitwise);
   `country_trend_path_clears_the_dropped_market` (the market equation the price index
   replaces within 1e-9 at months 0, 60 and 120 with n_0 = 0.2% a month: Walras's law holds on the
-  path); `population_grows_with_the_labour_force`.
+  path); `population_grows_with_the_labour_force`; `nonzero_trends_are_refused` by the calibration.
 
-**Out of F1:** the stage 5 wage state and pipelines carrying the trend through the run (Task F2)
-and i128 ledger money (Task F3, ADR 0106; it moves every golden once, in its own re-bless commit).
+A growing run settles two to seven months of growth away from the static equilibrium, since goods in
+transit and stocks have to grow too, so countries whose labour force grows faster than about 2% a year are
+further off than 1%.
 
 ## Equilibrium nesting
 

@@ -538,15 +538,34 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0552 | [Fiscal tables put fiscal-year reporters on calendar years](0552-fiscal-year-reporters.md) | accepted | ADR 0907 |
 | 0553 | [Edit targets for an export tax, a money-stock scale and fixed-price final demand](0553-toy-edit-targets.md) | accepted | ADRs 0908 to 0911 |
 | 0554 | [ADR 0898's crude death rate is the kernel's year, and a split country is held to its parts](0554-mortality-wpp-measure.md) | accepted | ADRs 0912, 0913 |
-| 0555 | [The population kernel's monthly deaths and births carry their rounding remainders](0555-pop-rounding-carry.md) | accepted | ADRs 0914 to 0916 |
+| 0555 | [The population kernel's monthly deaths and births carry their rounding remainders](0555-pop-rounding-carry.md) | accepted; D1 and D2 superseded by RFC 0563 | ADRs 0914 to 0916 |
 | 0556 | [The population kernel dies at life-table rates, ages every month and holds infants apart](0556-pop-life-table-flows.md) | accepted | ADRs 0917 to 0921 |
 | 0557 | [The tariff comparison's reference is continued from the calibration's own root](0557-reference-drift-continuation.md) | accepted | ADR 0922 |
 | 0558 | [ADR 0898's e0 and band rates are measured on the kernel's own flows](0558-pop-criterion-measure.md) | accepted | ADR 0923 |
-| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | accepted | ADR 0924 |
+| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | superseded | ADR 0924 |
 | 0560 | [Z19 runs as a SIM economy: income tax as the leakage, the consumption rule on](0560-z19-leakage.md) | accepted | ADRs 0925 to 0927 |
-| 0561 | [Under the initial drift the wage floor grows with labour's marginal product](0561-wage-floor-follows-the-marginal-product.md) | accepted | ADR 0934 |
-| 0562 | [Migration and settlement moves carry their margins and draw who goes where](0562-migration-rounding.md) | accepted | ADRs 0928 to 0933 |
+| 0562 | [Migration and settlement moves carry their margins and draw who goes where](0562-migration-rounding.md) | accepted; D1 superseded by RFC 0563 | ADRs 0928 to 0933 |
+| 0563 | [Deaths, births, exits and departures carry their totals one level above the cell](0563-carried-totals-one-level-up.md) | accepted | ADRs 0934 to 0940 |
+| 0564 | [A split country's table is the life table of its parts' pooled rates](0564-combined-life-table-of-a-split-country.md) | accepted | ADRs 0941 to 0944 |
+| 0565 | [When and how a country's leader acts](0565-when-and-how-a-leader-acts.md) | accepted | ADRs 0945 to 0954 |
+| 0566 | [Carried totals land on the right ages: deaths split by age group first, carries started spread](0566-carried-totals-on-the-right-ages.md) | accepted | ADRs 0955 to 0957 |
+| 0567 | [The builder's rate gap compares the rates the kernel dies at](0567-rate-gap-on-the-kernel-rates.md) | accepted | ADR 0958 |
+| 0568 | [Lineage by the tables a file feeds, and two sources kept in the public test pack](0568-lineage-per-table-and-two-public-sources.md) | accepted | ADRs 0959, 0960 |
+| 0571 | [A shared currency's bank: its largest country's, reading the whole area](0571-a-shared-currencys-bank.md) | accepted | ADRs 0965, 0966 |
+| 0572 | [Labour held past the local chain, and one rule for each money split](0572-idle-labour-and-money-splits.md) | accepted | ADRs 0967, 0968 |
+| 0573 | [Output before the origin on the bank's trend](0573-hlw-output-before-origin.md) | accepted | ADR 0969 |
+| 0574 | [Which goods pay royalties](0574-royalty-goods.md) | accepted | ADR 0970 |
+| 0575 | [Tax rates, spending and monthly transfers as scenario edits](0575-fiscal-edit-targets.md) | accepted | ADRs 0971, 0972, 0973 |
+| 0576 | [Switching the fiscal system on from its tables](0576-section-fiscal.md) | accepted | ADRs 0974, 0975, 0976 |
+| 0577 | [Public capital](0577-public-capital.md) | accepted | ADRs 0977, 0978, 0979 |
+| 0578 | [Building the 2000 fiscal tables](0578-building-the-fiscal-tables.md) | accepted | ADRs 0980 to 0985 |
+| 0579 | [The migrants table](0579-migrants-table.md) | accepted | ADRs 0986, 0987, 0988 |
+| 0580 | [Switching migration on](0580-switching-migration-on.md) | accepted | ADRs 0989 to 0993 |
+| 0581 | [Switching settlement on](0581-switching-settlement-on.md) | accepted | ADRs 0994 to 0998 |
+| 0582 | [Switching fuel taxes on](0582-switching-fuel-taxes-on.md) | accepted | ADRs 0999 to 1003 |
+| 0583 | [The workforce follows the cohorts](0583-workforce-from-the-cohorts.md) | accepted | ADR 1004, ADR 1005, ADR 1006 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
+| 0593 | [The reference carries labour as an unknown where margins are thin](0593-reference-labour-unknowns.md) | accepted | ADR 1032, ADR 1033 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

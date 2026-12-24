@@ -356,10 +356,33 @@ pub struct EconInputs {
     /// the order of `currencies`' codes, which `section.monetary` builds policy from; `None`
     /// where the pack has no table.
     pub monetary: Option<Vec<BankStart>>,
+    /// Each country's public finances in 2000 from the pack's fiscal tables (ADR 0883), which
+    /// `section.fiscal` starts from; `None` without them. Out of the digest: the government they
+    /// build is in the world's state.
+    pub fiscal: Option<Arc<Vec<crate::fiscal_start::CountryStart>>>,
+    /// Each country's banks at the start of 2000 from the pack's `econ_banks` (RFC 0589), which
+    /// `section.banks` opens; `None` without it, and for a country without 2000 balance sheets
+    /// (ADR 0369). Out of the digest, as `fiscal`.
+    pub banks: Option<Arc<Vec<Option<crate::banks::CountryBanks>>>>,
     /// The pack's population tables (ADRs 0716 to 0721), which `section.population` builds the
     /// population section from; `None` where the pack has no `econ_cohorts` (the fixture, packs
     /// before #949).
     pub population: Option<Arc<crate::pop::PackTables>>,
+    /// Each country's fuel taxes less fuel subsidies at the origin over GDP, from the pack's
+    /// `econ_energy_wedges` (ADR 0999), which `section.energy_policy` starts from; `None` without
+    /// it. Out of the digest, as `fiscal`.
+    pub energy: Option<Arc<Vec<f64>>>,
+    /// Migrants and movers by country pair from the pack's `econ_migrants` (ADR 0988), which
+    /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
+    /// build is in the world's state.
+    pub migrants: Option<Arc<crate::migration_start::Migrants>>,
+    /// Persons by settlement class from the pack's `econ_settlement` (ADR 0995), which
+    /// `section.settlement` starts from; `None` without it. Out of the digest, as `migrants`.
+    pub settlement: Option<Arc<crate::settlement_start::SettlementStart>>,
+    /// Each country's skill premium and its sectors' tertiary pay shares from the pack's
+    /// `econ_skill_premium` and `econ_sector_skill` (RFC 0584), which `section.skills` starts from; `None` without it. Out of the
+    /// digest, as `migrants`.
+    pub skills: Option<Arc<crate::segments::SkillStart>>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -455,6 +478,15 @@ impl EconInputs {
 
     pub fn n_provinces(&self) -> usize {
         self.provinces.country.len()
+    }
+
+    /// Each country's base value added a month, its base nominal GDP.
+    pub fn base_gdp(&self) -> Vec<f64> {
+        let mut gdp = vec![0.0; self.n_countries()];
+        for (&i, &va) in self.enterprises.province.iter().zip(&self.enterprises.va0) {
+            gdp[self.country_of(i as usize)] += va;
+        }
+        gdp
     }
 
     pub fn n_pops(&self) -> usize {
@@ -1075,6 +1107,13 @@ impl EconInputs {
             currencies: _,
             // read by section.monetary only; the policy it builds is in the world's state
             monetary: _,
+            // read by section.fiscal only, as `monetary` is by its section
+            fiscal: _,
+            banks: _,
+            energy: _,
+            migrants: _,
+            settlement: _,
+            skills: _,
             // read by section.population only; the cohorts and demography it builds are in the
             // world's state
             population: _,

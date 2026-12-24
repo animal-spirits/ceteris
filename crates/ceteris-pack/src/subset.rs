@@ -10,9 +10,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
-use arrow_array::types::{Float64Type, UInt8Type, UInt32Type, UInt64Type};
+use arrow_array::types::{Float64Type, UInt8Type, UInt16Type, UInt32Type, UInt64Type};
 use arrow_array::{
-    Array, ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt32Array, UInt64Array,
+    Array, ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt16Array, UInt32Array,
+    UInt64Array,
 };
 use arrow_ipc::reader::FileReader;
 use arrow_schema::DataType;
@@ -32,6 +33,10 @@ const COPIED: [&str; 4] = [
     "chokepoints.arrow",
     "econ_supply_shocks.arrow",
 ];
+
+/// Left out of the subset (#1764): the county display layer, built from geoBoundaries files, some of
+/// them share-alike (ADR 0374). No other table takes values from them.
+const LEFT_OUT: &str = "counties.arrow";
 
 const HOME_SHARES: &str = "econ_home_shares.arrow";
 
@@ -54,6 +59,14 @@ pub enum Rule {
     /// country on the ICIO grid, its members' use from origins among its members
     /// (`econ_use_by_origin`) over their total use.
     Consolidated,
+    /// Mean weighted by the members' GDP times another column, GDP-weighted where that weight
+    /// vanishes (ADR 0893).
+    MeanBy(String),
+    /// GDP-weighted mean over the members with a flag set, 0 with none (ADR 0893).
+    MeanIf(String),
+    /// `econ_revenue.unrated_revenue` only (ADR 0904): beside a member with the flag, the whole
+    /// `revenue` of each member without it is unrated too. 0 but for the VAT instrument.
+    UnratedUnless(String),
 }
 
 impl Rule {
@@ -65,6 +78,11 @@ impl Rule {
             "any" => Rule::Any,
             "first" => Rule::First,
             "consolidated" => Rule::Consolidated,
+            _ if s.starts_with("mean_by:") => Rule::MeanBy(s["mean_by:".len()..].to_owned()),
+            _ if s.starts_with("mean_if:") => Rule::MeanIf(s["mean_if:".len()..].to_owned()),
+            _ if s.starts_with("unrated_unless:") => {
+                Rule::UnratedUnless(s["unrated_unless:".len()..].to_owned())
+            }
             _ => Rule::Const(
                 s.strip_prefix("const:")
                     .ok_or_else(|| format!("unknown rule '{s}'"))?
@@ -154,6 +172,8 @@ impl Config {
 pub enum Col {
     F(Vec<f64>),
     U8(Vec<u8>),
+    /// Years.
+    U16(Vec<u16>),
     U32(Vec<u32>),
     U64(Vec<u64>),
     B(Vec<bool>),
@@ -166,6 +186,7 @@ impl Col {
         match self {
             Col::F(v) => v.len(),
             Col::U8(v) => v.len(),
+            Col::U16(v) => v.len(),
             Col::U32(v) => v.len(),
             Col::U64(v) => v.len(),
             Col::B(v) => v.len(),
@@ -180,6 +201,7 @@ impl Col {
         match self {
             Col::F(v) => Col::F(pick(v, rows)),
             Col::U8(v) => Col::U8(pick(v, rows)),
+            Col::U16(v) => Col::U16(pick(v, rows)),
             Col::U32(v) => Col::U32(pick(v, rows)),
             Col::U64(v) => Col::U64(pick(v, rows)),
             Col::B(v) => Col::B(pick(v, rows)),
@@ -191,6 +213,7 @@ impl Col {
         match (self, o) {
             (Col::F(a), Col::F(b)) => a.insert(at, b[row]),
             (Col::U8(a), Col::U8(b)) => a.insert(at, b[row]),
+            (Col::U16(a), Col::U16(b)) => a.insert(at, b[row]),
             (Col::U32(a), Col::U32(b)) => a.insert(at, b[row]),
             (Col::U64(a), Col::U64(b)) => a.insert(at, b[row]),
             (Col::B(a), Col::B(b)) => a.insert(at, b[row]),
@@ -214,6 +237,7 @@ impl Col {
         match self {
             Col::F(v) => Arc::new(Float64Array::from(v.clone())),
             Col::U8(v) => Arc::new(UInt8Array::from(v.clone())),
+            Col::U16(v) => Arc::new(UInt16Array::from(v.clone())),
             Col::U32(v) => Arc::new(UInt32Array::from(v.clone())),
             Col::U64(v) => Arc::new(UInt64Array::from(v.clone())),
             Col::B(v) => Arc::new(BooleanArray::from(v.clone())),
@@ -255,6 +279,13 @@ impl Table {
         match self.col(name)? {
             Col::F(v) => Ok(v),
             _ => Err(format!("{name} is not f64")),
+        }
+    }
+
+    fn flags(&self, name: &str) -> Result<&Vec<bool>, String> {
+        match self.col(name)? {
+            Col::B(v) => Ok(v),
+            _ => Err(format!("{name} is not bool")),
         }
     }
 
@@ -326,6 +357,7 @@ pub fn read(path: &Path) -> Result<Table, String> {
         t.cols.push(match f.data_type() {
             DataType::Float64 => Col::F(Vec::new()),
             DataType::UInt8 => Col::U8(Vec::new()),
+            DataType::UInt16 => Col::U16(Vec::new()),
             DataType::UInt32 => Col::U32(Vec::new()),
             DataType::UInt64 => Col::U64(Vec::new()),
             DataType::Boolean => Col::B(Vec::new()),
@@ -342,6 +374,7 @@ pub fn read(path: &Path) -> Result<Table, String> {
             match col {
                 Col::F(v) => v.extend(a.as_primitive::<Float64Type>().values()),
                 Col::U8(v) => v.extend(a.as_primitive::<UInt8Type>().values()),
+                Col::U16(v) => v.extend(a.as_primitive::<UInt16Type>().values()),
                 Col::U32(v) => v.extend(a.as_primitive::<UInt32Type>().values()),
                 Col::U64(v) => v.extend(a.as_primitive::<UInt64Type>().values()),
                 Col::B(v) => v.extend(a.as_boolean().iter().flatten()),
@@ -449,6 +482,32 @@ fn aggregate(
                     match rule {
                         Rule::Sum => sum(members.iter().map(|&r| v[r])),
                         Rule::Mean => mean(members.iter().map(|&r| v[r]), &w),
+                        Rule::MeanBy(by) => {
+                            let by = t.f64s(by)?;
+                            let own = |(&r, w): (&usize, &f64)| w * by[r];
+                            let owned: Vec<f64> = members.iter().zip(&w).map(own).collect();
+                            let whole = owned.iter().sum::<f64>() > 0.0;
+                            mean(
+                                members.iter().map(|&r| v[r]),
+                                if whole { &owned } else { &w },
+                            )
+                        }
+                        Rule::MeanIf(flag) => {
+                            let flag = t.flags(flag)?;
+                            let of = |r: usize| if flag[r] { v[r] } else { f64::NAN };
+                            let m = mean(members.iter().map(|&r| of(r)), &w);
+                            if m.is_nan() { 0.0 } else { m }
+                        }
+                        Rule::UnratedUnless(flag) => {
+                            let (flag, revenue) = (t.flags(flag)?, t.f64s("revenue")?);
+                            let rated = members.iter().any(|&r| flag[r]);
+                            let of = |r: usize| if rated && !flag[r] { revenue[r] } else { v[r] };
+                            if t.col("instrument")?.key(first)? == crate::econ::fiscal::VAT as u64 {
+                                mean(members.iter().map(|&r| of(r)), &w)
+                            } else {
+                                0.0
+                            }
+                        }
                         Rule::First => v[first],
                         Rule::Const(c) => c
                             .parse()
@@ -478,6 +537,9 @@ fn aggregate(
                     }
                 }),
                 (Col::U8(o), Col::U8(v)) => {
+                    o.push(first_or_const(rule, single, v[first], |c| c.parse().ok())?)
+                }
+                (Col::U16(o), Col::U16(v)) => {
                     o.push(first_or_const(rule, single, v[first], |c| c.parse().ok())?)
                 }
                 (Col::U32(o), Col::U32(v)) => {
@@ -592,20 +654,31 @@ pub struct Report {
     pub countries: usize,
 }
 
+/// Every table a pack may hold: a required one missing from it is the reader's error.
 fn table_names() -> impl Iterator<Item = &'static str> {
-    crate::table::pack_tables()
+    crate::table::pack_tables().chain(crate::econ::build::OPTIONAL)
+}
+
+/// The tables of `pack`: every required one, and the optional ones it has.
+fn tables_of(pack: &Path) -> impl Iterator<Item = &'static str> {
+    let has: Vec<_> = crate::econ::build::OPTIONAL
+        .into_iter()
+        .filter(|n| pack.join(n).exists())
+        .collect();
+    crate::table::pack_tables().chain(has)
 }
 
 /// Every table and column of a pack with its type, one `table.column type` line each, and the
 /// columns of the aggregated tables that `config` has no rule for.
 pub fn schema(pack: &Path, config: &Config) -> Result<(Vec<String>, Vec<String>), String> {
     let (mut lines, mut missing) = (Vec::new(), Vec::new());
-    for name in table_names() {
+    for name in tables_of(pack) {
         let t = read(&pack.join(name))?;
         for (c, col) in t.names.iter().zip(&t.cols) {
             let ty = match col {
                 Col::F(_) => "f64",
                 Col::U8(_) => "u8",
+                Col::U16(_) => "u16",
                 Col::U32(_) => "u32",
                 Col::U64(_) => "u64",
                 Col::B(_) => "bool",
@@ -834,7 +907,6 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     ))?;
     tables.push(("countries.arrow", kept_countries));
     tables.push(("cells.arrow", filter_by_province(t("cells.arrow")?)?));
-    tables.push(("counties.arrow", filter_by_province(t("counties.arrow")?)?));
 
     let nodes = t("nodes.arrow")?;
     let node_kept: Vec<bool> = nodes
@@ -966,6 +1038,27 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         &province_weight,
     )?)?;
     tables.push((crate::econ::cohorts::TABLE, kept_cohorts));
+    // the settlement classes, in a pack that has them (ADR 0995)
+    let name = crate::econ::settlement::TABLE;
+    if pack.join(name).exists() {
+        let classes = t(name)?;
+        let mut kept = filter_by_province(classes.clone())?;
+        let dropped: Vec<bool> = classes
+            .u32s("province")?
+            .iter()
+            .map(|&p| !province_kept[p as usize])
+            .collect();
+        kept.append(&aggregate(
+            config,
+            name.trim_end_matches(".arrow"),
+            &classes.keep(&dropped),
+            &["province"],
+            &to_row,
+            row_province,
+            &province_weight,
+        )?)?;
+        tables.push((name, kept));
+    }
 
     let rule_name = |n: &str| n.trim_end_matches(".arrow").to_owned();
     let agg = |n: &str, x: &Table, keys: &[&str]| {
@@ -1056,6 +1149,27 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         )?,
     ));
 
+    // the public finances, in a pack that has them (ADR 0983)
+    for name in crate::econ::fiscal::TABLES {
+        if pack.join(name).exists() {
+            tables.push((name, agg(name, &t(name)?, &["country"])?));
+        }
+    }
+    // the fuel taxes, in a pack that has them (ADR 0999)
+    let name = crate::econ::fuels::TABLE;
+    if pack.join(name).exists() {
+        tables.push((name, agg(name, &t(name)?, &["country"])?));
+    }
+    // migrants, those from one member of the rest of world to another no longer abroad, nor its
+    // members' own moves between one pseudo-province (ADRs 0988 and 0991)
+    let name = crate::econ::migrants::TABLE;
+    if pack.join(name).exists() {
+        let x = agg(name, &t(name)?, &["origin", "destination"])?;
+        let ends = x.u32s("origin")?.iter().zip(x.u32s("destination")?);
+        let kept: Vec<bool> = ends.map(|(o, d)| o != d || *o != row_index).collect();
+        tables.push((name, x.keep(&kept)));
+    }
+
     let subset_currencies = currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?;
     tables.push((
         crate::econ::monetary::TABLE,
@@ -1113,6 +1227,13 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         bytes += std::fs::metadata(out.join(name))
             .map_err(|e| e.to_string())?
             .len();
+    }
+    // a cut from before #1764 left the table in `out`
+    match std::fs::remove_file(out.join(LEFT_OUT)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", out.join(LEFT_OUT).display()));
+        }
+        _ => {}
     }
     if bytes > config.cap_bytes {
         return Err(format!(
@@ -1442,7 +1563,10 @@ fn write_manifest(
             "source_manifest_sha256": hex(Sha256::digest(text.as_bytes())),
         },
         "sources": keep,
-        "excluded_sources": drop.iter().map(|s| s["source"].clone()).collect::<Vec<_>>(),
+        "excluded_sources": drop
+            .iter()
+            .filter_map(|s| s["source"].as_str())
+            .collect::<BTreeSet<_>>(),
         "tables": digests,
     });
     if let Some(lineage) = m["lineage"].as_object() {
@@ -1457,11 +1581,17 @@ fn write_manifest(
             .flatten()
             .filter_map(serde_json::Value::as_str)
             .collect();
-        // A table the subset adds (`row_members.arrow`) derives from the whole input pack.
+        // `row_members.arrow`, which the subset adds, is two columns of the input's
+        // `econ_countries.arrow`; any other added table takes the whole input pack's.
         let pruned: BTreeMap<&String, Vec<String>> = digests
             .keys()
             .map(|t| {
-                let ids = match lineage.get(t).and_then(serde_json::Value::as_array) {
+                let from = if t == "row_members.arrow" {
+                    "econ_countries.arrow"
+                } else {
+                    t.as_str()
+                };
+                let ids = match lineage.get(from).and_then(serde_json::Value::as_array) {
                     Some(ids) => ids.iter().filter_map(serde_json::Value::as_str).collect(),
                     None => all.clone(),
                 };

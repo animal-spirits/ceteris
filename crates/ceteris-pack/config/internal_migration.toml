@@ -1,0 +1,28 @@
+# Persons who lived in another zone of their country five years before the census, percent of
+# those aged five and over, by the number of zones the country is cut into (ADR 0991).
+#
+# Bell and Muhidin, Cross-National Comparisons of Internal Migration, UNDP Human Development
+# Research Paper 2009/30, Table 4: censuses of the 2000 round,
+# https://hdr.undp.org/system/files/documents/hdrp200930.pdf (CC BY 3.0 IGO).
+#
+# COUNTRY = [[zones, percent], ...]
+
+GHA = [[10, 3.52], [110, 5.96]]
+ZAF = [[9, 4.26], [52, 13.18]]
+CHN = [[31, 2.74], [2901, 6.70]]
+IDN = [[7, 0.83], [26, 2.19], [280, 3.90], [314, 3.98]]
+MYS = [[15, 4.75], [133, 8.00], [136, 8.10]]
+PHL = [[16, 2.51], [83, 3.28], [1610, 4.55]]
+VNM = [[8, 1.94], [61, 2.90], [663, 4.55], [1203, 6.50]]
+ARG = [[24, 3.55], [511, 7.21]]
+BRA = [[5, 2.20], [27, 3.40], [1520, 9.99]]
+CHL = [[13, 6.32], [44, 9.59], [178, 16.68]]
+COL = [[33, 4.21], [532, 6.42], [1105, 7.39]]
+CRI = [[7, 5.53], [60, 10.60], [81, 10.67]]
+ECU = [[22, 5.55], [128, 8.25]]
+MEX = [[32, 2.70]]
+VEN = [[24, 5.07]]
+AUS = [[8, 4.76], [61, 10.39]]
+CAN = [[11, 3.37], [288, 12.46], [5600, 16.57]]
+PRT = [[7, 1.92], [22, 3.23], [308, 7.10], [4000, 14.42]]
+USA = [[4, 4.80], [9, 6.57], [51, 8.94]]

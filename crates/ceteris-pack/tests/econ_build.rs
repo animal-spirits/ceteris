@@ -7,7 +7,7 @@
 mod common;
 
 use ceteris_pack::cache::Cache;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -17,7 +17,7 @@ use arrow_array::types::{Float64Type, UInt8Type, UInt32Type};
 use arrow_array::{ArrowPrimitiveType, RecordBatch};
 use arrow_ipc::reader::FileReader;
 use ceteris_pack::econ::build::{BACI, HS_KEY};
-use ceteris_pack::econ::build::{BuildReport, BuildStats, TABLES, build, worldpop};
+use ceteris_pack::econ::build::{BuildReport, BuildStats, OPTIONAL, TABLES, build, worldpop};
 use ceteris_pack::econ::downscale::{GEM, Level, kummu};
 use ceteris_pack::econ::goods::hs_goods;
 use ceteris_pack::econ::icio::{ICIO, INSIDE};
@@ -102,6 +102,8 @@ struct Full {
     cache: PathBuf,
     out: TempDir,
     report: BuildReport,
+    /// Per table, the files the build opened for it.
+    files: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
 fn full() -> Option<&'static Full> {
@@ -109,12 +111,15 @@ fn full() -> Option<&'static Full> {
     DATA.get_or_init(|| {
         let (pack, cache) = inputs()?;
         let out = TempDir::new().unwrap();
-        let report = build(&pack, out.path(), &Cache::fixture(&cache)).unwrap();
+        let fixture = Cache::fixture(&cache);
+        let report = build(&pack, out.path(), &fixture).unwrap();
+        let files = TABLES.map(|t| (t, fixture.files_of(t))).into();
         Some(Full {
             pack,
             cache,
             out,
             report,
+            files,
         })
     })
     .as_ref()
@@ -143,7 +148,35 @@ fn cache_without(cache: &Path, missing: &str) -> TempDir {
 fn the_build_writes_its_tables_in_order() {
     let Some(f) = full() else { return };
     let names: Vec<&str> = f.report.tables.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names, TABLES);
+    assert_eq!(names[..TABLES.len()], TABLES);
+    // the public finances, all or none, the migrants and the classes where their sources are cached
+    let optional = &names[TABLES.len()..];
+    let written: Vec<&str> = OPTIONAL
+        .into_iter()
+        .filter(|t| optional.contains(t))
+        .collect();
+    assert_eq!(optional, written);
+    let finances = OPTIONAL[..3].iter().filter(|t| optional.contains(t));
+    assert!([0, 3].contains(&finances.count()), "{optional:?}");
+}
+
+/// RFC 0568: a source read for one table is in no other table's lineage.
+#[test]
+fn a_file_read_for_one_table_feeds_no_other() {
+    let Some(f) = full() else { return };
+    for (file, table) in [
+        (ceteris_pack::read::faostat::QCL, "econ_supply_shocks.arrow"),
+        (ceteris_pack::read::hlw::HLW, "econ_monetary.arrow"),
+        (GRAVITY, "econ_tariffs.arrow"),
+        (GEM[0], "econ_provinces.arrow"),
+    ] {
+        let fed: Vec<&str> = TABLES
+            .into_iter()
+            .filter(|t| f.files[t].contains(file))
+            .collect();
+        assert_eq!(fed, [table], "{file}");
+    }
+    assert!(TABLES.iter().all(|t| f.files[t].contains(ICIO)));
 }
 
 /// The stats the build writes to the pack manifest (whole provinces, ADR 0251), with the imputed
@@ -457,6 +490,7 @@ fn pack_econ_tables_match_golden() {
     lines.extend(
         TABLES
             .iter()
+            .chain(OPTIONAL.iter().filter(|t| dir.join(t).exists()))
             .map(|name| format!("{name} {}", recorded(name))),
     );
     for name in CALIBRATION_TABLES {

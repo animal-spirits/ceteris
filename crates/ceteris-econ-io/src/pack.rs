@@ -640,6 +640,10 @@ impl PackInputs for EconInputs {
         let currencies = read_currencies(dir, &codes)?;
         let monetary = read_monetary(dir, currencies.as_ref())?;
         let population = crate::population::read(dir, n, &provinces.pack, nc)?.map(Arc::new);
+        let migrants =
+            crate::migrants::read(dir, &pack.provinces, &provinces.pack, nc)?.map(Arc::new);
+        let settlement =
+            crate::settlement::read(dir, n, &provinces.pack, &provinces.country, &c)?.map(Arc::new);
         let mut inputs = EconInputs {
             goods,
             network: Network {
@@ -659,6 +663,12 @@ impl PackInputs for EconInputs {
             supply_shock_sigma: read_supply_shocks(dir, ng)?,
             currencies,
             monetary,
+            fiscal: crate::fiscal::read(dir, &c)?.map(Arc::new),
+            banks: crate::banks::read(dir, nc)?.map(Arc::new),
+            energy: crate::fiscal::read_energy(dir, nc)?.map(Arc::new),
+            skills: crate::skills::read(dir, nc, ng)?.map(Arc::new),
+            migrants,
+            settlement,
             population,
             fitted: false,
             market_elasticity: None,

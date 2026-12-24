@@ -14,6 +14,8 @@
 //! metals (good 5), which exists in some provinces only: (province, oil) cells without
 //! good 5 are inactive, some of them with oil output.
 
+use std::sync::Arc;
+
 use ceteris_core::rows::Rows;
 use ceteris_trade::goods::p2::N as N_GOODS;
 use ceteris_trade::{BulkLegs, Goods, Leg, Network, TradeParams, Wedges, equal_gateway_mass};
@@ -23,6 +25,7 @@ use crate::inputs::{
     TRANSFER_YEARS,
 };
 use crate::params::EconParams;
+use crate::segments::SkillStart;
 
 const MAINLAND: usize = 3;
 const PER_COUNTRY: usize = 8;
@@ -125,6 +128,19 @@ pub fn with_banks(mut inputs: EconInputs, bank: BankStart) -> EconInputs {
         periods: Vec::new(),
     });
     inputs.monetary = Some(vec![bank; map.codes.len()]);
+    inputs
+}
+
+/// `inputs` with the pack's skill tables (RFC 0584): graduates earn twice the others in every
+/// country, and take from a tenth of the first good's pay to over half of the last one's.
+pub fn with_skills(mut inputs: EconInputs) -> EconInputs {
+    let (nc, ng) = (inputs.n_countries(), inputs.n_goods());
+    inputs.skills = Some(Arc::new(SkillStart {
+        premium: vec![2.0; nc],
+        pay_share: (0..nc * ng)
+            .map(|x| 0.1 + 0.5 * (x % ng) as f64 / ng as f64)
+            .collect(),
+    }));
     inputs
 }
 
@@ -340,6 +356,12 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         supply_shock_sigma: None,
         currencies: None,
         monetary: None,
+        fiscal: None,
+        banks: None,
+        energy: None,
+        skills: None,
+        migrants: None,
+        settlement: None,
         population: None,
         fitted: false,
         market_elasticity: None,

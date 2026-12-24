@@ -4,14 +4,19 @@
 
 #![warn(missing_docs)]
 
+pub mod banks;
 pub mod block_tables;
 pub mod calibration;
 pub mod distance;
 pub mod equilibrium;
 pub mod export;
+pub mod fiscal;
 pub mod history;
+pub mod migrants;
 pub mod pack;
 pub mod population;
+pub mod settlement;
+pub mod skills;
 
 pub use calibration::CalibrationFiles;
 pub use equilibrium::EquilibriumFile;

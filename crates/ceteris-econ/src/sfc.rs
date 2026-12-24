@@ -5,15 +5,16 @@
 //! [`LedgerView`] derives one pair of matrices per state from the ledger and its journal every
 //! tick (RFC 0453, ADR 0626): a view of the run, not state. The ledger's money is the currency
 //! row; a central bank's reserve account, numeraire money in the ledger, is the official reserves
-//! row, valued at the exchange rate (RFC 0454); the other instrument rows are zero until their
+//! row, valued at the exchange rate (RFC 0454); with banks on, term loans and the deposits that
+//! fund them are their rows (RFC 0589), and an overdraft stays in the currency row; the other instrument rows are zero until their
 //! branches land, but for the reserve leg of an issue of money, which the view carries.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::world::{
     DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER,
-    MINT, MONEY_SCALE, ONE_OFF, PURCHASE, REBATE, RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER,
-    WAGE, WRITE_OFF,
+    INTEREST as LOAN_INTEREST, MINT, MONEY_SCALE, ONE_OFF, PURCHASE, REBATE, RESERVES, SALE,
+    TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
 };
 
 /// Households, enterprises, banks, government, central bank, rest of world.
@@ -155,7 +156,7 @@ pub fn row(flow: Flow) -> Option<usize> {
         TARIFF | TAX | EXPORT_TAX => TAXES,
         DIVIDEND | FOREIGN_DIVIDEND => DIVIDENDS,
         REBATE | TRANSFER | GOV_TRANSFER | ONE_OFF => TRANSFERS,
-        GOV_INTEREST => INTEREST,
+        GOV_INTEREST | LOAN_INTEREST => INTEREST,
         WRITE_OFF => CAPITAL_TRANSFERS,
         MINT | RESERVES | MONEY_SCALE => return None,
         _ => panic!("flow {} has no row of the transactions-flow matrix", flow.0),
@@ -217,6 +218,9 @@ impl Sectors {
         for (c, (&r, &g)) in acc.rebate.iter().zip(&acc.government).enumerate() {
             set(r, c, GOVERNMENT);
             set(g, c, GOVERNMENT);
+        }
+        for (c, &a) in w.banks.iter().flat_map(|b| &b.account).enumerate() {
+            set(a, c, BANKS);
         }
         let n_states = inp.n_countries();
         let (currency, of_state, mints, reserve, numeraire) = match &w.currencies {
@@ -368,6 +372,19 @@ fn rates(w: &EconWorld) -> &[f64] {
     w.currencies.as_ref().map_or(&[], |c| &c.e)
 }
 
+/// The loans and deposits rows of state `c`: its enterprises' term loans and the households'
+/// deposits that fund them, zero with banks off.
+fn term_book(w: &EconWorld, c: usize) -> [[i128; N_SECTOR]; 2] {
+    let mut rows = [[0i128; N_SECTOR]; 2];
+    if let Some(book) = w.banks.as_ref().and_then(|b| b.books[c].as_ref()) {
+        let loans: i128 = book.loans.iter().sum();
+        let deposits: i128 = book.deposits.iter().sum();
+        [rows[0][BANKS], rows[0][ENTERPRISES]] = [loans, -loans];
+        [rows[1][HOUSEHOLDS], rows[1][BANKS]] = [deposits, -deposits];
+    }
+    rows
+}
+
 impl LedgerView {
     /// The view of `w` as it stands, between ticks.
     pub fn new(w: &EconWorld) -> Self {
@@ -375,8 +392,9 @@ impl LedgerView {
         let held = sectors.reserves(&w.ledger, rates(w));
         let issued = vec![[0i128; N_SECTOR]; held.len()];
         let mut sheets = Self::currency_sheets(&sectors, &w.ledger);
-        for (b, h) in sheets.iter_mut().zip(&held) {
+        for ((c, b), h) in sheets.iter_mut().enumerate().zip(&held) {
             b.positions[FX_RESERVES] = *h;
+            [b.positions[LOANS], b.positions[DEPOSITS]] = term_book(w, c);
         }
         Self {
             sectors,
@@ -503,6 +521,12 @@ impl LedgerView {
                     revalued[FX_RESERVES][x] = held[c][x] - self.held[c][x] - traded[c][x];
                     revalued[CURRENCY][x] = scaled[c][x];
                 }
+                // the term book moves only with the unit it is counted in
+                for (row, book) in [LOANS, DEPOSITS].into_iter().zip(term_book(w, c)) {
+                    let before = &self.sheets[c].positions[row];
+                    revalued[row] = std::array::from_fn(|x| book[x] - before[x]);
+                    after.positions[row] = book;
+                }
                 TickMatrices {
                     before: self.sheets[c],
                     after,
@@ -600,7 +624,7 @@ mod tests {
 
     #[test]
     fn every_flow_the_ledger_posts_has_a_row() {
-        for f in 1..=19u16 {
+        for f in 1..=20u16 {
             let exchange = Flow(f) == MINT || Flow(f) == RESERVES || Flow(f) == MONEY_SCALE;
             assert_eq!(row(Flow(f)).is_none(), exchange, "flow {f}");
         }
@@ -609,9 +633,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "flow 20 has no row")]
+    #[should_panic(expected = "flow 21 has no row")]
     fn an_unknown_flow_is_refused() {
-        row(Flow(20));
+        row(Flow(21));
     }
 
     #[test]

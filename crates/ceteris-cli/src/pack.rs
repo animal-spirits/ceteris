@@ -278,7 +278,7 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
             .iter()
             .map(|(name, d)| (name.clone(), ceteris_pack::table::hex(d)))
             .collect();
-        manifest.write(&cache.opened(), &econ, report.stats.json())?;
+        manifest.write(&cache.opened(), &econ, &report.lineage, report.stats.json())?;
     }
     let tables = Json::object(
         report

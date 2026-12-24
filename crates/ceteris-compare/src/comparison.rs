@@ -234,36 +234,6 @@ pub struct Experiment {
 }
 
 impl Experiment {
-    /// The baseline alone at `drift`, `x` its root where one is given (temporary, #1702).
-    pub fn baseline_at(
-        &mut self,
-        drift: &[[f64; 2]],
-        x: Option<Vec<f64>>,
-    ) -> Result<Vec<f64>, String> {
-        let baseline = path::at_drift(&self.baseline, drift);
-        let x = match x {
-            Some(x) => x,
-            None => {
-                let (from, x0) = &self.from;
-                let mut say = |line: &str| eprintln!("{line}");
-                continuation::equilibrium(
-                    from,
-                    &baseline,
-                    Some(x0),
-                    self.first,
-                    TOL,
-                    None,
-                    &mut say,
-                )
-                .map_err(|e| e.to_string())?
-                .x
-            }
-        };
-        self.from = (baseline, x.clone());
-        self.first = NEAR_STEP;
-        Ok(x)
-    }
-
     /// The reference economies of a calibrated `pack` without and with the tariffs `tariff`
     /// (`wedges.tariff` of the shocked world): the baseline at the calibration's own point,
     /// border friction and distance cost ([`write::read_reference`] of the pack's data state,

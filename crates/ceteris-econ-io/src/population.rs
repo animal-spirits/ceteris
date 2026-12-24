@@ -45,14 +45,14 @@ fn key(t: &RecordBatch, name: &str) -> Result<Vec<u32>, PackError> {
 
 /// One key of a table: its column, how many values it takes, and the value of index i,
 /// `first + step * i`.
-struct Key {
+pub(crate) struct Key {
     name: &'static str,
     len: usize,
     first: u32,
     step: u32,
 }
 
-const fn k(name: &'static str, len: usize) -> Key {
+pub(crate) const fn k(name: &'static str, len: usize) -> Key {
     Key {
         name,
         len,
@@ -62,7 +62,7 @@ const fn k(name: &'static str, len: usize) -> Key {
 }
 
 /// Whether `t` has one row per combination of `keys`, the last key fastest, in that order.
-fn check_keys(t: &RecordBatch, table: &str, keys: &[Key]) -> Result<(), PackError> {
+pub(crate) fn check_keys(t: &RecordBatch, table: &str, keys: &[Key]) -> Result<(), PackError> {
     if let Some(empty) = keys.iter().find(|k| k.len == 0) {
         return Err(err(format!("{table}: no {} to read", empty.name)));
     }
@@ -96,7 +96,7 @@ fn check_keys(t: &RecordBatch, table: &str, keys: &[Key]) -> Result<(), PackErro
 }
 
 /// Column `name` of `t`, every value finite and in `[lo, hi]`.
-fn bounded(
+pub(crate) fn bounded(
     t: &RecordBatch,
     table: &str,
     name: &str,

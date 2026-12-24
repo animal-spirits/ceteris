@@ -182,13 +182,13 @@ notes = "P2 reads ppp_2000_1km_Aggregated.tif (unconstrained, not UN-adjusted), 
 
 [[source]]
 id = "ghsl"
-name = "Global Human Settlement Layer: GHS-POP, GHS-BUILT-S"
+name = "Global Human Settlement Layer: GHS-POP, GHS-SMOD, GHS-BUILT-S"
 provider = "European Commission JRC"
-version = "R2023A (epoch E2000)"
-role = "Population and built-up area, urban share (5.1, 6.1)"
+version = "R2023A (epochs E1995 and E2000)"
+role = "Population by settlement class, built-up area (5.1, 6.1, 6.5)"
 licence = "CC-BY-4.0"
 licence_url = "https://human-settlement.emergency.copernicus.eu/GHSLhowToCite.php"
-attribution = "Cite the release's reference publication and the product data citation"
+attribution = "Schiavina, M., Freire, S., Carioli, A. and MacManus, K. (2023). GHS-POP R2023A. European Commission, JRC. doi:10.2905/2FF68A52-5B5B-4A22-8F40-C41DA8332CFE. Schiavina, M., Melchiorri, M. and Pesaresi, M. (2023). GHS-SMOD R2023A. European Commission, JRC. doi:10.2905/A0DF7A6F-49DE-46EA-9BDE-563437A6E2BA. Pesaresi, M. and others (2024). International Journal of Digital Earth 17(1)."
 commercial_use = true
 share_alike = false
 use = "primary"
@@ -277,15 +277,15 @@ version = "bulk download, release current at fetch"
 role = "Country agriculture output, food balances, producer prices, land use (7, 8); anchors MapSPAM shares"
 licence = "CC-BY-4.0"
 licence_url = "https://www.fao.org/contact-us/terms/db-terms-of-use"
-attribution = "FAO. FAOSTAT Statistical Database. Rome. Licence: CC BY 4.0. The FAO does not endorse this work"
+attribution = "FAO. 2025. FAOSTAT: Crops and livestock products. [Accessed on 11 November 2026]. https://www.fao.org/faostat/en/#data/QCL Licence: CC-BY-4.0. Changed: the pack carries figures computed from it. FAO does not endorse this work"
 commercial_use = true
 share_alike = false
 use = "primary"
-policy = "fetch"
-reason = "CC BY 4.0 per FAO database terms of use; shipped in all packs by Antonio's decision 2026-11-11 (#498)"
-checked = 2026-11-11
+policy = "bundle-aggregates"
+reason = "CC BY 4.0 per FAO database terms of use; shipped in all packs by Antonio's decision 2026-11-11 (#498), and kept in the public CI pack, credited, by his of 2026-12-24 (#1737)"
+checked = 2026-12-24
 confidence = "medium"
-notes = "Terms add: no use in conjunction with promotion of a commercial enterprise (treated as not blocking a paid build, no email to FAO, Antonio 2026-11-11); no implied endorsement; third-party datasets need the original provider's consent, so check each dataset's metadata before use. Pre-2010 food balances are the Historic file. Bulk files are replaced in place by FAO; pin hashes at pack build and record the release date."
+notes = "The attribution takes the citation format of the terms for the one domain the pack reads, QCL (last updated 2025, pinned 2026-11-11); a build that reads another domain adds it. Terms add: no use in conjunction with promotion of a commercial enterprise (treated as not blocking a paid build, no email to FAO, Antonio 2026-11-11); no implied endorsement; third-party datasets need the original provider's consent, so check each dataset's metadata before use. Pre-2010 food balances are the Historic file. Bulk files are replaced in place by FAO; pin hashes at pack build and record the release date."
 
 [[source]]
 id = "isimip3a-ggcmi"
@@ -1046,6 +1046,24 @@ confidence = "medium"
 notes = "Terms read on e-Stat; the METI archive (meti.go.jp/statistics/tyo/kougyo/library/library_1.html) was not checked for its own terms page. JSIC Rev 10 divisions map to ISIC Rev 3 by hand (about 24 rows)."
 
 [[source]]
+id = "eurostat-gov"
+name = "Eurostat government finance statistics (gov_10a_exp, gov_10a_main)"
+provider = "Eurostat"
+version = "Current; 1994 to 2001 read"
+role = "General government revenue, rents and expenditure by function in 2000, EU and EFTA (9.6, ADRs 0887, 0903, 0982)"
+licence = "CC-BY-4.0"
+licence_url = "https://ec.europa.eu/eurostat/help/copyright-notice"
+attribution = "Eurostat, gov_10a_exp and gov_10a_main (accessed <date>)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "Eurostat data reusable for any purpose with attribution, for EU, EFTA and candidate countries"
+checked = 2026-12-22
+confidence = "medium"
+notes = "The licence reading is the October check of the copyright notice. Both tables hold EU and EFTA countries."
+
+[[source]]
 id = "eurostat-sbs-regional"
 name = "Eurostat SBS by NUTS 2 regions and NACE Rev. 1.1 (sbs_r_nuts03)"
 provider = "Eurostat"
@@ -1258,7 +1276,7 @@ reason = "CC BY 4.0 per series; replaces IMF series"
 checked = 2026-10-23
 confidence = "high"
 replaces = "imf-data"
-notes = "Bundle only an allowlist of series whose API metadata carries License_Type CC BY-4.0 and no third-party restriction. P2 people series, all CC BY-4.0 in the API metadata on 2026-10-24: SI.POV.GINI, SP.POP.TOTL, SP.POP.1564.TO.ZS. P2 tariff series, CC BY-4.0 in the API metadata on 2026-10-24 (their source line names WITS, TRAINS and the WTO IDB, but the licence type is the World Bank's): TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS. ADR 0098 series, CC BY-4.0 in the API metadata on 2026-11-01: PA.NUS.FCRF (its source line names the IMF IFS, but the licence type is the World Bank's); NY.GDP.PCAP.PP.CD, the WDI price level with NY.GDP.MKTP.CD and SP.POP.TOTL (ADR 0289; its source line names the ICP). ADR 0100 series, CC BY-4.0 in the API metadata on 2026-11-03: BN.CAB.XOKA.CD, the current accounts of the trade-imbalance transfers (its source line names the IMF Balance of Payments Statistics, but the licence type is the World Bank's). RFC 0494 D4 series, CC BY-4.0 in the API metadata on 2026-12-14: EP.PMP.SGAS.CD and EP.PMP.DESL.CD, the pump prices of gasoline and diesel from GIZ International Fuel Prices (their source line names GIZ, but the licence type is the World Bank's: License_URL https://datacatalog.worldbank.org/public-licenses#cc-by, and the metadata has no third-party restriction field). Allowlisted. The current WDI data endpoint no longer serves them (api.worldbank.org answers \"The indicator was not found. It may have been deleted or archived\"); their values are in the WDI Database Archives, source 57, one set per WDI release, whose series metadata carries the same licence: the 2024-07 release (version 202407) has 2000 values for 199 economies for each series. A builder reads them from that source and names the version; `giz-fuel-prices` stays the fetch-only fallback."
+notes = "Bundle only an allowlist of series whose API metadata carries License_Type CC BY-4.0 and no third-party restriction. P2 people series, all CC BY-4.0 in the API metadata on 2026-10-24: SI.POV.GINI, SP.POP.TOTL, SP.POP.1564.TO.ZS. P2 tariff series, CC BY-4.0 in the API metadata on 2026-10-24 (their source line names WITS, TRAINS and the WTO IDB, but the licence type is the World Bank's): TM.TAX.TCOM.WM.AR.ZS, TM.TAX.MANF.WM.AR.ZS. ADR 0098 series, CC BY-4.0 in the API metadata on 2026-11-01: PA.NUS.FCRF (its source line names the IMF IFS, but the licence type is the World Bank's); NY.GDP.PCAP.PP.CD, the WDI price level with NY.GDP.MKTP.CD and SP.POP.TOTL (ADR 0289; its source line names the ICP). ADR 0100 series, CC BY-4.0 in the API metadata on 2026-11-03: BN.CAB.XOKA.CD, the current accounts of the trade-imbalance transfers (its source line names the IMF Balance of Payments Statistics, but the licence type is the World Bank's). RFC 0494 D4 series, CC BY-4.0 in the API metadata on 2026-12-14: EP.PMP.SGAS.CD and EP.PMP.DESL.CD, the pump prices of gasoline and diesel from GIZ International Fuel Prices (their source line names GIZ, but the licence type is the World Bank's: License_URL https://datacatalog.worldbank.org/public-licenses#cc-by, and the metadata has no third-party restriction field). Allowlisted. The current WDI data endpoint no longer serves them (api.worldbank.org answers \"The indicator was not found. It may have been deleted or archived\"); their values are in the WDI Database Archives, source 57, one set per WDI release, whose series metadata carries the same licence: the 2024-07 release (version 202407) has 2000 values for 199 economies for each series. A builder reads them from that source and names the version; `giz-fuel-prices` stays the fetch-only fallback. RFC 0578 series, CC BY-4.0 on their metadata pages on 2026-12-22 and 2026-12-24 (source lines name IMF Government Finance Statistics, UNESCO UIS, WHO GHED and national accounts): GC.REV.XGRT.GD.ZS, GC.TAX.YPKG.RV.ZS, GC.TAX.INTT.RV.ZS, GC.XPN.INTP.RV.ZS, SE.XPD.TOTL.GD.ZS, SH.XPD.GHED.GD.ZS, NY.GDP.MKTP.CN, GC.TAX.GSRV.RV.ZS, GC.REV.SOCL.ZS, GC.REV.GOTR.ZS. MS.MIL.XPND.GD.ZS carries SIPRI's terms and is not allowed (ADR 0984)."
 
 [[source]]
 id = "wdi-ppp"
@@ -1303,13 +1321,14 @@ version = "Current estimates workbook, final data point 2026Q3, retrieved 2026-1
 role = "Starting r* and trend growth g of the central banks, one-sided 1999Q4 (RFC 0473 D2, ADR 0678)"
 licence = "LicenseRef-NYFed-Terms"
 licence_url = "https://www.newyorkfed.org/privacy/termsofuse"
-attribution = "Holston, Laubach and Williams (2017), Federal Reserve Bank of New York"
+attribution = "(c) 2026 Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org. Estimates of Holston, Laubach and Williams (2017), changed by Ceteris Paribus, not by the bank: 1999Q4 r* and trend growth as fractions, their mean for currencies without an estimate. Available under the same Terms of Use. The New York Fed does not endorse this work"
 commercial_use = true
 share_alike = true
 use = "primary"
-policy = "fetch"
-reason = "Verdict: the Terms of Use permit use, copying, distribution and modification for business purposes under attribution and same-terms conditions, so the entry is open. The workbook is fetched, pinned by hash, not bundled; the pack carries six derived numbers, labelled as derived and attributed to the bank (notes)."
-checked = 2026-12-16
+policy = "bundle-aggregates"
+shipped_under = "LicenseRef-NYFed-Terms"
+reason = "Verdict: the Terms of Use permit use, copying, distribution and modification for business purposes under attribution and same-terms conditions, so the entry is open. The workbook is fetched, pinned by hash, not bundled; the pack carries six derived numbers, labelled as changed and passed on under the bank's own terms, in the public CI pack too by Antonio's decision 2026-12-24 (#1737)."
+checked = 2026-12-24
 confidence = "high"
 notes = "The pack reads six numbers, r* and g for the US, Canada and the euro area at 1999Q4, from the HLW Estimates sheet; every other bank takes their mean. Terms of Use read 2026-12-16 from newyorkfed.org (the workbook's info sheet gives the same address): the bank grants a non-exclusive licence to use, copy, distribute and modify Content for personal or business purposes, with these conditions: keep the copyright notice and source identifiers; attribute as 'Copyright (year) Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org.' unless a page gives a form; label modified Content and do not attribute modifications to the bank; do not distort or retitle it; distribute under the same permissions and conditions (no more restrictive terms); do not state or imply the bank's endorsement or use its name in advertising. The pack's six numbers are a derived extract and are labelled as such in the credits. Redistribution is allowed, so the entry is no longer closed-source-only."
 
@@ -1330,6 +1349,24 @@ reason = "CC BY 4.0"
 checked = 2026-10-23
 confidence = "high"
 notes = "The newer 2025 version's licence is unchecked."
+
+[[source]]
+id = "wb-shadow-2010"
+name = "Shadow Economies All over the World: New Estimates for 162 Countries from 1999 to 2007 (Policy Research Working Paper 5356)"
+provider = "World Bank (Schneider, Buehn and Montenegro 2010)"
+version = "Revised version, July 2010"
+role = "Informality of the tax bases (9.6, ADR 0902)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://openknowledge.worldbank.org/entities/publication/256e1cbc-c288-591f-a6ac-91d8338196b3/full"
+attribution = "Schneider, Buehn and Montenegro (2010), World Bank Policy Research Working Paper 5356"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "CC BY 3.0 IGO on the Open Knowledge Repository record"
+checked = 2026-12-22
+confidence = "high"
+notes = "Tables 3.3.1 to 3.3.4, parsed from the paper's text file; each row is checked against its printed average."
 
 [[source]]
 id = "wb-ids"
@@ -1899,6 +1936,7 @@ policy = "bundle"
 reason = "CC BY 3.0 IGO stated in the workbook copyright sheet"
 checked = 2026-10-23
 confidence = "high"
+notes = "The bilateral workbook's mid-year stocks are read for diaspora shares (econ_migrants, ADR 0987). Migrants of unknown origin ('Others') are left out."
 
 [[source]]
 id = "abel-cohen"
@@ -1916,7 +1954,25 @@ policy = "bundle"
 reason = "CC BY 4.0"
 checked = 2026-10-23
 confidence = "high"
-notes = "Versions are re-based silently on new UN inputs: pin the version DOI."
+notes = "Versions are re-based silently on new UN inputs: pin the version DOI. The pack reads da_pb_closed, 1995 to 2000 for the 2000 origin (econ_migrants, ADRs 0986 and 0987), from the file on the 2020 stocks and 2022 population prospects."
+
+[[source]]
+id = "undp-hdrp-2009-30"
+name = "Cross-National Comparisons of Internal Migration, Table 4"
+provider = "Bell and Muhidin, UNDP Human Development Research Paper 2009/30"
+version = "July 2009"
+role = "Moves between provinces within a country (6.5)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://hdr.undp.org/copyright-and-terms-use"
+attribution = "Bell, M. and Muhidin, S. (2009). Cross-National Comparisons of Internal Migration. UNDP Human Development Research Paper 2009/30."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "CC BY 3.0 IGO on the Human Development Report Office's terms of use, which cover its publications"
+checked = 2026-12-24
+confidence = "medium"
+notes = "The five-year shares of 19 countries are typed into config/internal_migration.toml (ADR 0991). The paper itself prints no licence line; the site's terms are the basis."
 
 [[source]]
 id = "wic-reconstruction"
@@ -2316,7 +2372,7 @@ reason = "CC0; replaces SIPRI"
 checked = 2026-10-23
 confidence = "medium"
 replaces = "sipri-milex"
-notes = "Drop the og column, which embeds original SIPRI and COW values."
+notes = "Drop the og column, which embeds original SIPRI and COW values. The pack reads the burden (estimates_milburden, the posterior mean, 1816 to 2019) from Our World in Data's CSV of the authors' R file, for defence spending where COFOG is absent (ADR 0984); Our World in Data's own processing is CC BY 4.0."
 
 [[source]]
 id = "sipri-milex"

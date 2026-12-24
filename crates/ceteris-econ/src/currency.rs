@@ -24,6 +24,8 @@ pub struct CountryOf {
     pub pop: Vec<usize>,
     pub enterprise: Vec<usize>,
     pub province: Vec<usize>,
+    /// Each country's bank account; empty with banks off.
+    pub bank: Vec<AccountId>,
 }
 
 /// The rate rule's parameters (P184, P185); present once `EconWorld::with_fx` switched it on.
@@ -73,7 +75,8 @@ pub struct Currencies {
     pub expected_inflation: Vec<f64>,
     pub price_level: Vec<f64>,
     /// Per currency: the country whose central bank sets its rate, fixed when the layer opens
-    /// as its first country by index; a union entry keeps it (ADR 0676).
+    /// as its largest country by base nominal GDP ([`largest_in`]); a union entry keeps it (ADR
+    /// 0676).
     pub bank: Vec<u32>,
     /// Per currency: whether a union entry left it with no country (ADR 0674). A retired
     /// currency keeps its index, its e and m frozen, and has no area and no balances.
@@ -102,11 +105,26 @@ pub fn account_countries(
     set(&accounts.rebate, &by_country);
     set(&accounts.dividend, &by_country);
     set(&accounts.government, &by_country);
+    set(&countries.bank, &by_country);
     set(&accounts.gateway, &|g| usize::from(gateway_country[g]));
     set(&accounts.pop, &|k| countries.pop[k]);
     set(&accounts.enterprise, &|e| countries.enterprise[e]);
     set(&accounts.market, &|i| countries.province[i]);
     of
+}
+
+/// Whether country `a` ranks before `b` by `gdp`, ties to the lower index.
+fn larger(gdp: &[f64], a: usize, b: usize) -> bool {
+    gdp[a] > gdp[b] || (gdp[a] == gdp[b] && a < b)
+}
+
+/// The country whose central bank sets the rate of currency `c`: the largest by base nominal GDP
+/// of the countries `of_country` gives it, the lowest index on a tie; `None` where it has none.
+/// Taking the first country by index let American Samoa set the dollar's rate (#1433).
+pub(crate) fn largest_in(of_country: &[u32], gdp: &[f64], c: u32) -> Option<usize> {
+    (0..of_country.len())
+        .filter(|&k| of_country[k] == c)
+        .reduce(|a, k| if larger(gdp, k, a) { k } else { a })
 }
 
 impl Currencies {
@@ -129,8 +147,19 @@ impl Currencies {
             (0..n as u32).all(|c| of_country.contains(&c)),
             "currency indices must be dense"
         );
-        let largest = (0..gdp.len()).fold(0, |a, c| if gdp[c] > gdp[a] { c } else { a });
-        let numeraire = of_country[largest];
+        let bank: Vec<u32> = (0..n as u32)
+            .map(|c| largest_in(&of_country, gdp, c).expect("dense") as u32)
+            .collect();
+        let numeraire = (0..n as u32)
+            .reduce(|a, c| {
+                let (x, y) = (bank[a as usize], bank[c as usize]);
+                if larger(gdp, y as usize, x as usize) {
+                    c
+                } else {
+                    a
+                }
+            })
+            .unwrap_or(0);
 
         let mut of_account: Vec<u32> =
             account_countries(ledger.n_accounts(), accounts, gateway_country, countries)
@@ -153,10 +182,6 @@ impl Currencies {
         for c in 0..n {
             of_account[financier[c].0 as usize] = c as u32;
             of_account[mint[c].0 as usize] = c as u32;
-        }
-        let mut bank = vec![u32::MAX; n];
-        for (k, &c) in of_country.iter().enumerate().rev() {
-            bank[c as usize] = k as u32;
         }
         let this = Self {
             numeraire,
@@ -275,12 +300,13 @@ impl Currencies {
     /// left with no country hands its financier's balance to U's financier, its reserves to U's
     /// reserve account (to U's financier when U is the numeraire, which holds no reserves of its
     /// own), and retires; one that carries on keeps its bank unless the entrant was
-    /// it, when its next country by index takes it. Returns X and whether it retired. The caller
+    /// it, when the largest country left by base nominal GDP `gdp` takes it. Returns X and whether it retired. The caller
     /// checks that the two currencies differ and that the numeraire does not retire.
     pub fn enter(
         &mut self,
         ledger: &mut Ledger,
         owner: &[Option<usize>],
+        gdp: &[f64],
         country: usize,
         host: usize,
     ) -> (usize, bool) {
@@ -297,8 +323,7 @@ impl Currencies {
             self.convert_account(ledger, AccountId(a as u32), x, u);
         }
         self.of_country[country] = u as u32;
-        let rest = self.of_country.iter().position(|&c| c as usize == x);
-        match rest {
+        match largest_in(&self.of_country, gdp, x as u32) {
             Some(next) => {
                 if self.bank[x] as usize == country {
                     self.bank[x] = next as u32;

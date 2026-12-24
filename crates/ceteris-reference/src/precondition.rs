@@ -15,8 +15,8 @@ pub const BLOCK_DELTA: f64 = 1e-7;
 pub const COLOURS: usize = 16;
 
 /// Block-Jacobi preconditioner: each province's block of the Jacobian (its active cells, then
-/// its wage), by forward differences that perturb one slot of every [`COLOURS`]-th province at
-/// once, LU-factored with partial pivoting.
+/// its wage, then its labour unknowns), by forward differences that perturb one slot of every
+/// [`COLOURS`]-th province at once, LU-factored with partial pivoting.
 #[derive(Clone)]
 pub(crate) struct Blocks {
     members: Vec<Vec<usize>>,
@@ -29,12 +29,26 @@ impl Blocks {
         let g = m.inp.n_goods();
         let n_provinces = m.inp.n_provinces();
         let n_cells = m.active_cells.len();
+        // the slot of each labour unknown: after the wage, in order in its province
+        let mut taken = vec![0; n_provinces];
+        let own: Vec<(usize, usize)> = m
+            .by_labour
+            .iter()
+            .map(|&(e, _)| {
+                let p = m.inp.ent_province[e];
+                taken[p] += 1;
+                (p, g + taken[p])
+            })
+            .collect();
+        let slots = g + 1 + taken.iter().max().copied().unwrap_or(0);
         let slot = |i: usize| -> (usize, usize) {
             if i < n_cells {
                 let c = m.active_cells[i];
                 (c / g, c % g)
-            } else {
+            } else if i < m.n_prices() {
                 (i - n_cells, g)
+            } else {
+                own[i - m.n_prices()]
             }
         };
         let mut members: Vec<Vec<usize>> = vec![Vec::new(); n_provinces];
@@ -47,7 +61,7 @@ impl Blocks {
             .collect();
         // one residual per colour and slot, on the rayon pool; the blocks are filled in order
         let columns: Vec<(usize, usize)> = (0..COLOURS)
-            .flat_map(|colour| (0..=g).map(move |s| (colour, s)))
+            .flat_map(|colour| (0..slots).map(move |s| (colour, s)))
             .collect();
         let moved: Vec<Option<Vec<f64>>> = columns
             .par_iter()

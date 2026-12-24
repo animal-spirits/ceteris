@@ -71,29 +71,40 @@ fn value_json(value: &toml::Value, order: &DeValue) -> Result<Json, String> {
     })
 }
 
-/// Each written file's lineage (ADRs 0213, 0860), by build stage over the files the build opened:
-/// the econ tables, built on the world, derive from every source in `sources`; every other file
-/// from `world`, the sources the world stage opened. An upper bound on each table's sources,
-/// never a lower one.
+/// Each written file's lineage (ADR 0213, RFC 0568) over the files the build opened: an econ
+/// table, built on the world, derives from `world`, the sources the world stage opened, and from
+/// its own in `econ` ([`crate::econ::build::BuildReport`]); every other file from `world`. An
+/// upper bound on each table's sources, never a lower one. `sources` are those the pack records.
 pub fn lineage<'a>(
     tables: impl IntoIterator<Item = &'a String>,
     world: &BTreeSet<String>,
+    econ: &BTreeMap<String, BTreeSet<String>>,
     sources: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<String>>, String> {
-    if let Some(missing) = world.iter().find(|s| !sources.contains(*s)) {
+    if let Some(missing) = world
+        .iter()
+        .chain(econ.values().flatten())
+        .find(|s| !sources.contains(*s))
+    {
         return Err(format!(
-            "the world reads {missing}, which the pack does not record"
+            "the build reads {missing}, which the pack does not record"
         ));
     }
-    let world: Vec<String> = world.iter().cloned().collect();
-    let all: Vec<String> = sources.iter().cloned().collect();
-    Ok(tables
+    tables
         .into_iter()
         .map(|t| {
-            let econ = crate::econ::build::TABLES.contains(&t.as_str());
-            (t.clone(), if econ { all.clone() } else { world.clone() })
+            let mut of = world.clone();
+            if crate::econ::build::is_table(t) {
+                of.extend(
+                    econ.get(t)
+                        .ok_or_else(|| format!("{t}: the econ build gives no lineage"))?
+                        .iter()
+                        .cloned(),
+                );
+            }
+            Ok((t.clone(), of.into_iter().collect()))
         })
-        .collect())
+        .collect()
 }
 
 /// `manifest.json` (before `json.dumps(indent=2)`): the pack format,
@@ -218,7 +229,7 @@ pub fn imputation<'a>(
     Ok(Json::Fields(out))
 }
 
-/// The sources the econ tables derive from: every opened file's and the currency table's.
+/// The sources a pack records: every opened file's and the currency table's.
 pub fn econ_sources(opened: &[Entry]) -> BTreeSet<String> {
     let mut used: BTreeSet<String> = opened.iter().map(|e| e.source.clone()).collect();
     used.insert(crate::econ::currencies::SOURCE.to_owned());
@@ -291,7 +302,7 @@ impl EconRefresh {
         };
         let mut world_sources = BTreeSet::new();
         for (table, sources) in lineage {
-            if crate::econ::build::TABLES.contains(&table.as_str()) {
+            if crate::econ::build::is_table(table) {
                 continue;
             }
             let Json::List(sources) = sources else {
@@ -304,10 +315,9 @@ impl EconRefresh {
                 world_sources.insert(s.clone());
             }
         }
-        let unlined = tables.keys().find(|t| {
-            !crate::econ::build::TABLES.contains(&t.as_str())
-                && !lineage.iter().any(|(k, _)| k == *t)
-        });
+        let unlined = tables
+            .keys()
+            .find(|t| !crate::econ::build::is_table(t) && !lineage.iter().any(|(k, _)| k == *t));
         if let Some(t) = unlined {
             return Err(fail(&format!(
                 "lineage: no entry for {t}; rebuild the whole pack"
@@ -377,7 +387,8 @@ impl EconRefresh {
     }
 
     /// Writes the manifest with the rebuilt econ tables' digests (`econ`, by path), the files the
-    /// world tables were read from and the files the econ build opened (`opened`), the lineage,
+    /// world tables were read from and the files the econ build opened (`opened`), the lineage
+    /// with the econ tables' own sources (`econ_lineage`),
     /// the tools (the world's `tippecanoe` and GEOS, this binary's Ceteris and rustc), the
     /// imputation counts of the pack's tables as they now are on disk, and the econ stats; the configuration, the other tables and the other stats stay as the
     /// full build wrote them. The new text goes to a fresh `manifest.json.part` first, never
@@ -386,6 +397,7 @@ impl EconRefresh {
         self,
         opened: &[Entry],
         econ: &BTreeMap<String, String>,
+        econ_lineage: &BTreeMap<String, BTreeSet<String>>,
         econ_stats: Json,
     ) -> Result<(), String> {
         let mut tables = self.tables;
@@ -399,7 +411,12 @@ impl EconRefresh {
             .into_values()
             .collect();
         let entries = &entries[..];
-        let lineage = lineage(tables.keys(), &self.world, &econ_sources(entries))?;
+        let lineage = lineage(
+            tables.keys(),
+            &self.world,
+            econ_lineage,
+            &econ_sources(entries),
+        )?;
         let mut stats = self.stats;
         if let Some((_, v)) = stats.iter_mut().find(|(k, _)| k == "econ") {
             *v = econ_stats;
@@ -642,27 +659,44 @@ mod tests {
         WORLD.iter().map(|&s| s.to_owned()).collect()
     }
 
+    /// The econ build's lineage of `econ_io.arrow`, from every one of `sources`.
+    fn econ_lineage(sources: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<String>> {
+        [("econ_io.arrow".to_owned(), sources.clone())].into()
+    }
+
     #[test]
-    fn econ_tables_derive_from_every_source_and_the_rest_from_the_world_s() {
+    fn econ_tables_derive_from_the_world_and_their_own_sources_and_the_rest_from_the_world() {
         let mut sources = world_sources();
-        sources.insert("baci".to_owned());
+        sources.extend(["baci", "faostat"].map(str::to_owned));
+        let econ: BTreeMap<String, BTreeSet<String>> = [
+            ("econ_io.arrow", "baci"),
+            ("econ_supply_shocks.arrow", "faostat"),
+        ]
+        .map(|(t, s)| (t.to_owned(), [s.to_owned()].into()))
+        .into();
         let tables = [
             "provinces.arrow",
             "web/map.pmtiles:countries",
             "econ_io.arrow",
+            "econ_supply_shocks.arrow",
         ]
         .map(str::to_owned);
-        let l = lineage(&tables, &world_sources(), &sources).unwrap();
+        let l = lineage(&tables, &world_sources(), &econ, &sources).unwrap();
         assert_eq!(l["provinces.arrow"], WORLD);
         assert_eq!(l["web/map.pmtiles:countries"], WORLD);
         assert!(l["econ_io.arrow"].contains(&"baci".to_owned()));
         assert_eq!(l["econ_io.arrow"].len(), WORLD.len() + 1);
-        sources.remove("usgs-mrds");
-        assert!(
-            lineage(&tables, &world_sources(), &sources)
-                .unwrap_err()
-                .contains("usgs-mrds")
-        );
+        assert!(l["econ_supply_shocks.arrow"].contains(&"faostat".to_owned()));
+        assert_eq!(l["econ_supply_shocks.arrow"].len(), WORLD.len() + 1);
+        for unrecorded in ["usgs-mrds", "faostat"] {
+            let mut sources = sources.clone();
+            sources.remove(unrecorded);
+            let err = lineage(&tables, &world_sources(), &econ, &sources).unwrap_err();
+            assert!(err.contains(unrecorded), "{err}");
+        }
+        let none = BTreeMap::new();
+        let err = lineage(&tables, &world_sources(), &none, &sources).unwrap_err();
+        assert!(err.contains("econ_io.arrow"), "{err}");
     }
 
     #[test]
@@ -749,7 +783,11 @@ mod tests {
             ),
             ("after".to_owned(), Json::Int(1)),
         ]);
-        let lineage = lineage(tables.keys(), &world_sources(), &econ_sources(entries)).unwrap();
+        let lineage = {
+            let sources = econ_sources(entries);
+            let econ = econ_lineage(&sources);
+            lineage(tables.keys(), &world_sources(), &econ, &sources).unwrap()
+        };
         let config = "year = 2000\nzeta = 1.5\nland_res = 4\n";
         flagged(dir, "cells.arrow", "imputed", &[true, false, true]);
         flagged(dir, "econ_io.arrow", "share_estimated", &[false]);
@@ -777,7 +815,12 @@ mod tests {
         let stats = Json::object([("gateways", Json::Int(4))]);
         EconRefresh::read(dir.path(), &world())
             .unwrap()
-            .write(&world(), &econ, stats)
+            .write(
+                &world(),
+                &econ,
+                &econ_lineage(&econ_sources(&world())),
+                stats,
+            )
             .unwrap();
         let after = std::fs::read_to_string(dir.path().join("manifest.json")).unwrap();
         assert_eq!(after, before);
@@ -795,7 +838,12 @@ mod tests {
         let stats = Json::object([("gateways", Json::Int(5))]);
         EconRefresh::read(dir.path(), &entries)
             .unwrap()
-            .write(&entries, &econ, stats)
+            .write(
+                &entries,
+                &econ,
+                &econ_lineage(&econ_sources(&entries)),
+                stats,
+            )
             .unwrap();
         let rebuilt = tempfile::tempdir().unwrap();
         let want = full_build(rebuilt.path(), &entries, "bb")
@@ -859,7 +907,9 @@ mod tests {
         let refresh = EconRefresh::read(dir.path(), &world()).unwrap();
         std::os::unix::fs::symlink(&target, dir.path().join("manifest.json.part")).unwrap();
         let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
-        let err = refresh.write(&world(), &econ, Json::Null).unwrap_err();
+        let err = refresh
+            .write(&world(), &econ, &econ_lineage(&world_sources()), Json::Null)
+            .unwrap_err();
         assert!(err.contains("manifest.json.part"), "{err}");
         assert!(
             dir.path()
@@ -941,7 +991,9 @@ mod tests {
         std::fs::create_dir(&manifest).unwrap();
         std::fs::write(manifest.join("kept"), "x").unwrap();
         let econ = [("econ_io.arrow".to_owned(), "bb".to_owned())].into();
-        let err = refresh.write(&world(), &econ, Json::Null).unwrap_err();
+        let err = refresh
+            .write(&world(), &econ, &econ_lineage(&world_sources()), Json::Null)
+            .unwrap_err();
         assert!(err.contains("manifest.json"), "{err}");
         assert!(!dir.path().join("manifest.json.part").exists());
     }

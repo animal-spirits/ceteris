@@ -50,7 +50,7 @@ pub struct Settlement {
     pub enabled: bool,
     /// Logit dispersion.
     pub nu: f64,
-    /// Monthly share of each class that reconsiders.
+    /// Monthly share of each class that reconsiders, in [0, 1] (#1747).
     pub mu_move: f64,
     /// Class size elasticity A_c of class utility (P214, ADR 0702): 0 for town and city in 1.0.
     pub agglomeration: [f64; N_CLASS],
@@ -60,8 +60,8 @@ pub struct Settlement {
     pub slum_max: f64,
     /// Monthly adjustment of the slum share towards its target.
     pub slum_speed: f64,
-    /// Moving cost `m[from * N_CLASS + to]`, zero on the diagonal.
-    pub cost: [f64; N_CLASS * N_CLASS],
+    /// Cost of a move from one class to another, either way, per province (ADR 0997).
+    pub cost: Vec<f64>,
     /// Persons `[p * N_CLASS + c]`.
     pub persons: Vec<u64>,
     /// Housing capacity in persons `[p * N_CLASS + c]`.
@@ -97,7 +97,7 @@ impl Settlement {
             congestion: 0.0,
             slum_max: 0.0,
             slum_speed: 0.0,
-            cost: [0.0; N_CLASS * N_CLASS],
+            cost: vec![0.0; n],
             persons,
             housing,
             slum: vec![0.0; n],
@@ -157,7 +157,7 @@ impl Settlement {
         let u = self.utility(p, wage);
         std::array::from_fn(|o| {
             let s: [f64; N_CLASS] =
-                std::array::from_fn(|d| (u[d] - self.cost[o * N_CLASS + d]) / self.nu);
+                std::array::from_fn(|d| (u[d] - if d == o { 0.0 } else { self.cost[p] }) / self.nu);
             let max = s.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let z: f64 = s.iter().map(|&x| libm::exp(x - max)).sum();
             s.map(|x| libm::exp(x - max) / z)
@@ -168,8 +168,14 @@ impl Settlement {
     /// `min(N, max(0, round(mu N (1 - s_cc) + k)))` with its carry, and its departures are the
     /// carried split over the other two classes. Persons only change class: totals per province
     /// are conserved. Returns the moves `[p * N_CLASS * N_CLASS + from * N_CLASS + to]`, empty
-    /// when off.
+    /// when off. Halts, before it moves anyone, on a `mu_move` that is not a share in [0, 1]
+    /// (#1747): it is a public field.
     pub fn step(&mut self, wage: &[f64]) -> Vec<u64> {
+        assert!(
+            crate::migration::is_share(self.mu_move),
+            "settlement mu_move {} is not a share in [0, 1]",
+            self.mu_move
+        );
         if !self.enabled {
             return Vec::new();
         }
@@ -261,8 +267,8 @@ impl Settlement {
             self.slum_speed,
         ];
         par.extend(self.agglomeration);
-        par.extend(self.cost);
         e.f64s(&par);
+        e.f64s(&self.cost);
         e.u32s(
             &self
                 .persons
@@ -284,6 +290,7 @@ impl Settlement {
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
         let enabled = d.bools()?;
         let par = d.f64s()?;
+        let cost = d.f64s()?;
         let words = d.u32s()?;
         let housing = d.f64s()?;
         let slum = d.f64s()?;
@@ -295,7 +302,8 @@ impl Settlement {
         let split = crate::migration::carries(d, "class split", PAIRS * n, None)?;
         let rescale = crate::migration::carries(d, "class rescale", N_CLASS * n, None)?;
         if enabled.len() != 1
-            || par.len() != 5 + N_CLASS + N_CLASS * N_CLASS
+            || par.len() != 5 + N_CLASS
+            || cost.len() != n
             || words.len() != 2 * N_CLASS * n
             || housing.len() != N_CLASS * n
             || amenity.len() != N_CLASS * n
@@ -311,8 +319,8 @@ impl Settlement {
         s.enabled = enabled[0];
         [s.nu, s.mu_move, s.congestion, s.slum_max, s.slum_speed] =
             [par[0], par[1], par[2], par[3], par[4]];
-        s.agglomeration.copy_from_slice(&par[5..5 + N_CLASS]);
-        s.cost.copy_from_slice(&par[5 + N_CLASS..]);
+        s.agglomeration.copy_from_slice(&par[5..]);
+        s.cost = cost;
         s.slum = slum;
         s.amenity = amenity;
         s.income = income;
@@ -320,6 +328,13 @@ impl Settlement {
         s.departure = departure;
         s.split = split;
         s.rescale = rescale;
+        // #1747: a share outside [0, 1] would grow the split carries without bound
+        if !crate::migration::is_share(s.mu_move) {
+            return Err(DecodeError(format!(
+                "settlement mu_move {} is not a share in [0, 1]",
+                s.mu_move
+            )));
+        }
         Ok(s)
     }
 
@@ -333,6 +348,13 @@ impl Settlement {
 mod tests {
     use super::*;
 
+    /// The snapshot bytes of a settlement.
+    fn encoded(x: &Settlement) -> Vec<u8> {
+        let mut e = Encoder::default();
+        x.encode(&mut e);
+        e.into_bytes()
+    }
+
     fn toy() -> Settlement {
         let mut s = Settlement::new(vec![8000, 1500, 500], vec![9000.0, 3000.0, 1000.0]);
         s.nu = 0.5;
@@ -341,7 +363,7 @@ mod tests {
         s.congestion = 0.5;
         s.slum_max = 0.6;
         s.slum_speed = 0.1;
-        s.cost = [0.0, 0.3, 0.6, 0.3, 0.0, 0.3, 0.6, 0.3, 0.0];
+        s.cost = vec![0.3];
         s
     }
 
@@ -490,7 +512,7 @@ mod tests {
         s.nu = 0.5;
         s.mu_move = 0.02;
         s.agglomeration = [0.0, 0.05, 0.1];
-        s.cost = [0.0, 0.3, 0.6, 0.3, 0.0, 0.3, 0.6, 0.3, 0.0];
+        s.cost = vec![0.3; 2];
         let wage = [1.0, 1.3, 1.8, 1.0, 1.2, 1.5];
         let mut gone = [(0u64, 0.0f64); 6];
         let mut rescaled = [(0i64, 0.0f64); 6];
@@ -585,7 +607,8 @@ mod tests {
     }
 
     /// ADR 0933: the settlement carries round-trip through the snapshot bit for bit, and a
-    /// decode refuses a class departure carry beyond one half and a carry that is not finite.
+    /// decode refuses a class departure carry beyond one half, a carry that is not finite and a
+    /// column too large for the carried split's arithmetic (#1745).
     #[test]
     fn the_settlement_carries_survive_a_snapshot() {
         let mut s = toy();
@@ -595,15 +618,10 @@ mod tests {
             s.step(&WAGE);
         }
         assert!(s.departure.iter().chain(&s.split).any(|&k| k != 0.0));
-        let encode = |s: &Settlement| {
-            let mut e = Encoder::default();
-            s.encode(&mut e);
-            e.into_bytes()
-        };
-        let back = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap();
-        assert_eq!(encode(&back), encode(&s));
+        let back = Settlement::decode(&mut Decoder::new(&encoded(&s))).unwrap();
+        assert_eq!(encoded(&back), encoded(&s));
         let refused = |s: Settlement, why: &str| {
-            let e = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap_err();
+            let e = Settlement::decode(&mut Decoder::new(&encoded(&s))).unwrap_err();
             assert!(e.0.contains(why), "{} lacks {why}", e.0);
         };
         let mut wide = s.clone();
@@ -612,8 +630,63 @@ mod tests {
         let mut nan = s.clone();
         nan.rescale[2] = f64::NAN;
         refused(nan, "class rescale carry NaN");
+        // #1745: a column whose absolute values sum beyond f64::MAX / 4, finite or not
+        let mut huge = s.clone();
+        huge.split[0] = 1e308;
+        refused(huge, "class split carries sum to");
+        let mut huge = s.clone();
+        huge.rescale[0] = f64::MAX;
+        huge.rescale[1] = -f64::MAX;
+        refused(huge, "class rescale carries sum to inf");
         let mut short = s;
         short.split.pop();
         refused(short, "class split carries");
+    }
+
+    /// Shares outside [0, 1] or not finite (#1747), as migration's.
+    const NOT_SHARES: [f64; 6] = [
+        -1e-9,
+        1.0 + 1e-9,
+        1e307,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
+
+    /// #1747: a class departs as a cell does, at a monthly share (`specs/pop/SPEC.md`,
+    /// Migration, settlement), so a decode refuses `mu_move` at each value outside [0, 1] or
+    /// not finite, naming it, and decodes both ends bit for bit.
+    #[test]
+    fn a_snapshot_class_share_outside_zero_to_one_is_refused() {
+        for x in NOT_SHARES {
+            let mut s = toy();
+            s.mu_move = x;
+            let e = Settlement::decode(&mut Decoder::new(&encoded(&s)))
+                .expect_err(&format!("mu_move {x} decoded"));
+            assert!(e.0.contains(&format!("mu_move {x}")), "{}", e.0);
+        }
+        for x in [0.0, 1.0] {
+            let mut s = toy();
+            s.mu_move = x;
+            let back = Settlement::decode(&mut Decoder::new(&encoded(&s))).unwrap();
+            assert_eq!(encoded(&back), encoded(&s));
+        }
+    }
+
+    /// #1747: `mu_move` is a public field, so a step halts on one outside [0, 1] or not finite
+    /// before it changes its state (#1749).
+    #[test]
+    fn a_class_step_halts_on_a_share_outside_zero_to_one() {
+        for x in NOT_SHARES {
+            let mut s = toy();
+            s.enabled = true;
+            s.mu_move = x;
+            let before = encoded(&s);
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.step(&WAGE)));
+            assert_eq!(encoded(&s), before, "mu_move {x} changed the state");
+            let why = got.expect_err(&format!("mu_move {x} stepped"));
+            let why = why.downcast_ref::<String>().expect("a message");
+            assert!(why.contains(&format!("mu_move {x}")), "{why}");
+        }
     }
 }
