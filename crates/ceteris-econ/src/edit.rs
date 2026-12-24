@@ -184,6 +184,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("tax_rate.")
         && !e.target.starts_with("spending.")
         && !e.target.starts_with("transfer.")
+        && !e.target.starts_with("energy_tax.")
 }
 
 /// The tariff or export-tax edit `e` on `wedges`.
@@ -220,7 +221,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
     let target = e.target.as_str();
     let takes_mul = match e.kind {
         EditKind::Param => true,
-        EditKind::Policy => target.starts_with("ntb."),
+        EditKind::Policy => target.starts_with("ntb.") || target.starts_with("energy_tax."),
         _ => false,
     };
     if e.op == EditOp::Mul && (e.query.is_some() || !takes_mul) {
@@ -255,6 +256,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Policy if target.starts_with("tax_rate.") => set_tax_rate(w, target, e.value),
         EditKind::Policy if target.starts_with("spending.") => set_spending(w, target, e.value),
         EditKind::Policy if target.starts_with("transfer.") => set_transfer(w, target, e.value),
+        EditKind::Policy if target.starts_with("energy_tax.") => {
+            set_energy_tax(w, target, e.op, e.value)
+        }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
         EditKind::State if target.starts_with("money_scale.") => money_scale(w, target, e.value),
@@ -683,6 +687,59 @@ fn set_transfer(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError
     let g = fiscal_of(w, target)?;
     g.transfer[c] = amount.ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
     Ok(())
+}
+
+/// `energy_tax.<country>.<energy good>` (ADR 1013): the tax on each unit bought, as a share of
+/// what the good cost at the base in the country ([`base_cost`]), from this tick until set
+/// again; below 0 a subsidy of at most that cost. A `mul` multiplies the tax in force, the one of
+/// 2000 at the start. The amount per unit then stays, whatever the price does. Needs the energy
+/// policy.
+fn set_energy_tax(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
+    use crate::energy_policy::N_ENERGY_GOODS;
+    let [c, k] = indices::<2>(target, "energy_tax")?;
+    let out = || EditError::OutOfRange(target.to_string());
+    let Some(policy) = &w.energy else {
+        return Err(EditError::NeedsSection {
+            target: target.to_string(),
+            needs: "energy policy".into(),
+        });
+    };
+    if c >= policy.countries.len() || k >= N_ENERGY_GOODS || !v.is_finite() {
+        return Err(out());
+    }
+    let tax = if op == EditOp::Mul {
+        (v >= 0.0).then_some(policy.countries[c].wedge[k] as f64 * v)
+    } else {
+        let unit = w.currencies.as_ref().map_or(1.0, |cur| cur.unit[c]);
+        let cost = base_cost(w, c, policy.goods[k]).filter(|_| v > -1.0);
+        cost.map(|p| v * p * unit * crate::world::MINOR_PER_UNIT)
+    };
+    let tax = tax.ok_or_else(out)?.round_ties_even();
+    if tax.abs() >= i64::MAX as f64 {
+        return Err(out());
+    }
+    let policy = w.energy.as_mut().expect("checked above");
+    policy.countries[c].wedge[k] = tax as i128;
+    Ok(())
+}
+
+/// What a unit of good `g` cost at the base in country `c`: the mean of its provinces' base prices
+/// weighted by their base income, over those where the good was on sale; `None` where it was
+/// nowhere.
+fn base_cost(w: &EconWorld, c: usize, g: usize) -> Option<f64> {
+    let inp = w.inputs();
+    let (mut value, mut weight) = (0.0, 0.0);
+    for (i, y) in crate::world::base_income(inp, w.params())
+        .into_iter()
+        .enumerate()
+    {
+        let p = inp.provinces.base_price[i][g];
+        if inp.country_of(i) == c && p.is_finite() {
+            value += y * p;
+            weight += y;
+        }
+    }
+    (weight > 0.0).then(|| value / weight)
 }
 
 /// `final_demand.<country>.<good>` (ADR 0910): `v` model money a month in the country's unit,
