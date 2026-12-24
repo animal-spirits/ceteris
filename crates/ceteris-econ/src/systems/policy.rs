@@ -48,7 +48,7 @@ pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
         let va0 = inp.enterprises.va0[e];
         let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
         output[c] += at(l);
-        let (now, base) = (w.people.supply[i], w.layout.labour_supply[i]);
+        let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
         potential[c] += if now == base {
             a * va0
         } else {
@@ -151,20 +151,33 @@ pub fn fiscal(w: &mut EconWorld) {
     };
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let (ng, n_pops) = (inp.n_goods(), inp.n_pops());
-    let mut province_bill = vec![0.0; inp.n_provinces()];
+    // a bill for each skill of a province, one without skill segments
+    let segments = w.segments.as_ref();
+    let ns = segments.map_or(1, |s| s.n_skills());
+    let payroll = |k: usize| {
+        let skill = segments.map_or(0, |s| s.skill_of(inp.pops.edu[k]));
+        inp.pops.province[k] as usize * ns + skill
+    };
+    let mut province_bill = vec![0.0; inp.n_provinces() * ns];
     for (e, &p) in inp.enterprises.province.iter().enumerate() {
-        province_bill[p as usize] += w.wage[p as usize] * w.employment[e];
+        let (p, wage) = (p as usize, w.wage[p as usize]);
+        for skill in 0..ns {
+            province_bill[p * ns + skill] += match segments {
+                None => wage * w.employment[e],
+                Some(s) => s.pay(inp, e, skill, wage),
+            };
+        }
     }
     let effective: Vec<f64> = (0..n_pops)
         .map(|k| w.params.edu_eff[usize::from(inp.pops.edu[k])] * w.employed[k])
         .collect();
-    let mut province_effective = vec![0.0; inp.n_provinces()];
+    let mut province_effective = vec![0.0; inp.n_provinces() * ns];
     for (k, &x) in effective.iter().enumerate() {
-        province_effective[inp.pops.province[k] as usize] += x;
+        province_effective[payroll(k)] += x;
     }
     let wage_income: Vec<i64> = (0..n_pops)
         .map(|k| {
-            let i = inp.pops.province[k] as usize;
+            let i = payroll(k);
             if province_effective[i] > 0.0 {
                 to_minor(province_bill[i] * effective[k] / province_effective[i])
             } else {

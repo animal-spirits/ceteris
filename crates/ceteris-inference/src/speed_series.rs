@@ -40,7 +40,7 @@ impl Month {
         let ent = &inp.enterprises;
         for i in 0..inp.n_provinces() {
             let c = inp.country_of(i);
-            supply[c] += w.people.supply[i];
+            supply[c] += w.labour_supply(i);
             for e in lay.enterprises(i) {
                 employed[c] += w.employment[e];
                 // va0 Y / Y0 with Y0 = A va0 / a_VA

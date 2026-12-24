@@ -496,8 +496,8 @@ impl Encode for EconWorld {
                 }
             }
         }
-        if let Some(g) = &self.wage_grid {
-            g.encode(e);
+        if let Some(s) = &self.segments {
+            s.encode(e);
         }
         if let Some(m) = &self.monetary {
             m.encode(e);

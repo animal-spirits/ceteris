@@ -375,6 +375,10 @@ pub struct EconInputs {
     /// Persons by settlement class from the pack's `econ_settlement` (ADR 0995), which
     /// `section.settlement` starts from; `None` without it. Out of the digest, as `migrants`.
     pub settlement: Option<Arc<crate::settlement_start::SettlementStart>>,
+    /// Each country's skill premium and its sectors' tertiary pay shares from the pack's
+    /// `econ_skill_premium` and `econ_sector_skill` (RFC 0584), which `section.skills` starts from; `None` without it. Out of the
+    /// digest, as `migrants`.
+    pub skills: Option<Arc<crate::segments::SkillStart>>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -1104,6 +1108,7 @@ impl EconInputs {
             energy: _,
             migrants: _,
             settlement: _,
+            skills: _,
             // read by section.population only; the cohorts and demography it builds are in the
             // world's state
             population: _,

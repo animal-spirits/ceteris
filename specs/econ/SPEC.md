@@ -925,6 +925,11 @@ solves sum_g L*_ig(w) = (1 - u*_i) L^s_i. The base wage uses u*: w0_i = sum_g s_
 u*_i) L^s_i), and the data state starts at unemployment u* (a generated world, which has no 1995
 to 2005 window, takes its 2000 rate as u*). P4 matching replaces u* with matching frictions.
 
+**Segments.** With `section.skills` or `section.sector_switching` on, a province has a market for each
+skill or sector: targets are taken at each enterprise's own cost of labour, and the wage rule and the
+adjustment of employment above run for each (`specs/pop/SPEC.md`, Skills and switching; RFC 0584). w_i is
+then their mean and a pop's wage its own skill's.
+
 **Income (national profit ownership, owner 2026-10-25; dividends by wealth, ADR 0308).** Labour
 income stays local; profits and rebates are national, rebates paid per person, profits by
 dividend share d_k (N_k / N_c where the inputs have no wealth shares). Pop k of country c in

@@ -38,8 +38,8 @@ use crate::migration::Migration;
 use crate::params::{EconParams, Pigl, Technology, Transfers};
 use crate::people::People;
 use crate::pop::{Cohorts, Demography};
+use crate::segments::Segments;
 use crate::settlement::Settlement;
-use crate::wagegrid::WageGrid;
 
 mod base;
 mod builders;
@@ -276,7 +276,8 @@ pub struct EconWorld<T: Real = f64> {
     /// I0 and M0 of the money anchor (ADR 0338): the world price index and the money issued by
     /// the mint at the first repricing; `None` until then and with the anchor off.
     pub anchor_base: Option<(f64, f64)>,
-    /// Employment L per enterprise, effective labour units.
+    /// Employment L per enterprise, effective labour units; with `segments` on, in the units of
+    /// its production function.
     pub employment: Vec<T>,
     /// Employed persons per pop.
     pub employed: Vec<T>,
@@ -304,9 +305,10 @@ pub struct EconWorld<T: Real = f64> {
     /// Settlement classes per province (P4 D3, system 229); needs `migration`. `None` is off and
     /// adds nothing to the snapshot.
     pub settlement: Option<Settlement>,
-    /// Wages per (province, sector, skill) beside `wage` (P4 C1/C2, system 225). `None` is off
-    /// and adds nothing to the snapshot; its section is tagged and last.
-    pub wage_grid: Option<WageGrid>,
+    /// The labour market by skill and sector (P4 C1/C2; E1 and system 225); `wage` is then a
+    /// province's mean wage. `None` is one market a province and adds nothing to the snapshot. Its
+    /// section is tagged and after the settlement one.
+    pub segments: Option<Segments>,
     /// Central banks of system 230; `None` is off.
     pub monetary: Option<crate::monetary::Policy>,
     /// Government accounts of system 232; `None` is off. Its section is tagged and after the

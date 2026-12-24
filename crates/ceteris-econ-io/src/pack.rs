@@ -665,6 +665,7 @@ impl PackInputs for EconInputs {
             monetary,
             fiscal: crate::fiscal::read(dir, &c)?.map(Arc::new),
             energy: crate::fiscal::read_energy(dir, nc)?.map(Arc::new),
+            skills: crate::skills::read(dir, nc, ng)?.map(Arc::new),
             migrants,
             settlement,
             population,

@@ -24,8 +24,8 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 
 | Module | Systems | Switch |
 |---|---|---|
-| economy | 201 deliver, 202 labour, 203 produce, 204 demand, 205 source, 206 clear, 207 dispatch, 208 reprice, 209 distribute; 234 investment | always on; capital `section.capital` |
-| demography | 220 demography, 225 wage grid, 227 migration, 229 settlement | `with_population`, `with_wage_grid`, `with_migration`, `with_settlement` |
+| economy | 201 deliver, 202 labour, 203 produce, 204 demand, 205 source, 206 clear, 207 dispatch, 208 reprice, 209 distribute; 225 sectors; 234 investment | always on; capital `section.capital`; labour segments `section.skills`, `section.sector_switching` |
+| demography | 220 demography, 227 migration, 229 settlement | `with_population`, `with_migration`, `with_settlement` |
 | health | disease prevalence, stepped inside 220 | `with_disease` (needs population) |
 | finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `section.fiscal`; expected inflation always on |
 | energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `with_state_cells` (needs fiscal) |
@@ -52,7 +52,7 @@ no coupling here.
 | 12 | energy → finance (232) | domino | government account balance (the debt) | `systems::fiscal` (interest on the debt) | `with_energy_policy` | `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
 | 13 | economy → energy (state cells) → finance (232) | domino | the state part of an enterprise's payout | `distribute`; the debt read by `systems::fiscal` | `with_state_cells` | `state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run`, `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
 | 14 | economy → demography (227) | domino | wage | `migration::Migration::step` | `with_migration`; `Channel::Wages` holds it | `a_higher_wage_draws_migrants` (world.rs: doubling one province's wage on a held wage path draws persons into it) |
-| 15 | economy → demography (225) | domino | wage | `wagegrid` split | `with_wage_grid` | `wages_differ_by_cell_and_average_to_the_province_wage` (wagegrid.rs, unit) |
+| 15 | demography (220, 223, 227) → economy (labour segments) | domino | each pop's labour force by education, as the supply of each skill | `segments::Segments::read` (E1) | `section.skills` (moves with `section.population`) | `graduates_start_at_their_premium_and_more_of_them_lower_it` (world/tests/rfc0584.rs) |
 | 16 | economy → demography (229) | domino | the person-weighted real wage index sets income, and income the class premium P213; the province wage itself cancels between classes (ADR 0698) | `systems::settlement`, `settlement::Settlement::premia` | `with_settlement` | `a_higher_real_wage_lowers_the_city_share` (world.rs); `a_raise_common_to_every_class_moves_nobody` (settlement.rs, unit) |
 | 17 | health → demography (220) | domino | disease prevalence as excess mortality | `pop::step_with`, `die_with` | `with_disease` | `disease_off_equals_status_quo_and_on_adds_deaths` (world.rs) |
 | 18 | infrastructure → economy | domino | trade kernel and target | `advance_kernel` (201), `source_kernel`, `dispatch_*`, `delivered_prices` | always on | `kernel_rebuilds_after_chokepoint_closure` (tests/p2_acceptance.rs, skips without a built pack); `tariff_edit_moves_crossings_along_the_closed_form` (world.rs) |
@@ -71,7 +71,7 @@ world.rs).
 
 No open item fails the gate.
 
-Tested only at component or unit level: rows 1 (capital), 6, 7 and 15. Row 18's acceptance test skips without
+Tested only at component or unit level: rows 1 (capital), 6 and 7. Row 18's acceptance test skips without
 a built pack.
 
 ## Designed, not in the tick

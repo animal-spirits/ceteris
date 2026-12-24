@@ -99,7 +99,7 @@ with a SHA-256 digest of their floats.
   rather than reuse them. The lane variants stay `f64`. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
   run starts from a release world lifted, every float a constant and both shadows empty
   (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
-  (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
+  (demography, migration, settlement, labour segments, monetary, fiscal and energy policy, state
   cells, capital, currencies, disease, the price anchor, partial adjustment); T4 repricing and
   the expectation update are generic, and so is E1: the labour targets under the input cap,
   read through the goods shadow, the wage rule or the frictionless clearing wage, the

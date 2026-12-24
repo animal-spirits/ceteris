@@ -246,7 +246,7 @@ fn hamilton<const K: usize>(exact: &[f64; K], cap: &[u64; K]) -> [u64; K] {
     out
 }
 
-/// [`hamilton`] on slices: the one rounding routine behind both. `order` is scratch of the
+/// [`hamilton`] on slices. `order` is scratch of the
 /// same length.
 pub(crate) fn hamilton_into(exact: &[f64], cap: &[u64], out: &mut [u64], order: &mut [usize]) {
     let mut floors = 0u128;
@@ -1232,10 +1232,7 @@ mod tests {
     fn a_valid_count_rounded_up_at_the_u64_boundary_takes_its_cap() {
         assert_eq!(super::capped(2f64.powi(64), u64::MAX - 1), u64::MAX - 1);
         let cap = [1u64 << 63, (1u64 << 63) - 2048, 1024];
-        assert_eq!(
-            crate::admission::hamilton(&cap.map(|c| c as f64), &cap),
-            cap
-        );
+        assert_eq!(super::hamilton(&cap.map(|c| c as f64), &cap), cap);
         assert!(std::panic::catch_unwind(|| super::capped(f64::NAN, 5)).is_err());
     }
 

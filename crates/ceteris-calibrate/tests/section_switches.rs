@@ -18,7 +18,9 @@ use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fiscal_start::{CountryStart, Revenue};
 use ceteris_econ::migration_start::{Migrants, Pair};
+use ceteris_econ::params::EconParams;
 use ceteris_econ::pop::{Cohorts, WORKING_BANDS};
+use ceteris_econ::segments::SkillStart;
 use ceteris_econ::settlement_start::SettlementStart;
 use ceteris_econ::systems::{SEED, output_and_potential, schedule};
 use ceteris_econ::world::{EconWorld, MINOR_PER_UNIT};
@@ -211,7 +213,80 @@ macro_rules! section_test {
     };
 }
 
-section_test!(wage_grid_switches_on, "#733", ["section.wage_grid"]);
+/// The labour market by skill (RFC 0584): with the wages of both groups clearing, as many of each
+/// work as without the split and output holds. The CI pack has no skill tables yet (#949), so
+/// without them the switch is refused by name and the run starts from made-up ones.
+#[test]
+fn skills_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    if world.inputs().skills.is_none() {
+        assert!(matches!(
+            apply_edit(&mut world, &switch("section.skills")),
+            Err(EditError::NoTable { .. })
+        ));
+        let (nc, ng) = (world.inputs().n_countries(), world.inputs().n_goods());
+        let mut inputs = world.inputs().clone();
+        inputs.skills = Some(Arc::new(SkillStart {
+            premium: vec![1.8; nc],
+            pay_share: (0..nc * ng).map(|x| 0.1 + 0.04 * (x % ng) as f64).collect(),
+        }));
+        world = EconWorld::new(
+            Arc::new(inputs),
+            world.params().clone(),
+            world.trade().clone(),
+        );
+    }
+    apply_edit(&mut world, &switch("section.skills")).unwrap();
+    let employed = |w: &EconWorld| w.employed.iter().sum::<f64>();
+    let (before, output) = (employed(&world), output_and_potential(&world).0);
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..TICKS {
+        sim.step().expect("invariants hold");
+    }
+    let w = sim.world();
+    assert!((employed(w) / before - 1.0).abs() < 1e-3);
+    for (now, then) in output_and_potential(w).0.iter().zip(output) {
+        assert!((now / then - 1.0).abs() < 1e-3, "{now} of {then}");
+    }
+}
+
+/// The labour market by sector (system 225, RFC 0584), which needs no table. Its workers change
+/// sector slowly, so it runs on the default settings, not the benchmark's frictionless ones.
+#[test]
+fn sector_switching_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let start = || {
+        let mut w = benchmark::world(&pack, &[], None).unwrap();
+        w.set_params(EconParams {
+            drift: false,
+            ..EconParams::default()
+        });
+        w
+    };
+    let mut world = start();
+    apply_edit(&mut world, &switch("section.sector_switching")).unwrap();
+    // nobody moves at the steady state, so a demand shift shows the sectors at work
+    let shift = |w: &mut EconWorld| {
+        for c in 0..w.inputs().n_countries() {
+            let shift = Edit {
+                kind: EditKind::Param,
+                op: EditOp::Mul,
+                value: 0.8,
+                ..switch(&format!("econ.alpha.{c}.4"))
+            };
+            apply_edit(w, &shift).unwrap();
+        }
+    };
+    let mut off = start();
+    shift(&mut off);
+    shift(&mut world);
+    assert_ne!(markets_after(world), markets_after(off));
+}
 /// The currency layer from the pack's `econ_currencies` table (ADRs 0525 to 0527) and the rate
 /// rule on it: rates move currencies' external positions into province prices.
 #[test]

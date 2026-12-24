@@ -78,6 +78,8 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     };
     let (price, wage, employment, employed) =
         (&w.markets.price, &w.wage, &w.employment, &w.employed);
+    let segments = w.segments.as_ref();
+    let n_skills = segments.map_or(1, |s| s.n_skills());
     let goods_t = w.goods_t.as_ref();
     let on_sales = w.trade.anchor.is_some_and(|a| a.e3);
     let energy = w.energy.as_ref().map(|p| p.goods);
@@ -86,16 +88,22 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     tasks.par_iter_mut().for_each(|t| {
         let i = t.i;
         let market = acc.market[i];
-        let effective: Vec<T> = t
-            .pops
-            .clone()
-            .map(|k| T::cst(edu_eff[usize::from(inp.pops.edu[k])]) * employed[k])
+        // each skill's pay goes to its own pops; without skill segments there is one group
+        let effective: Vec<Vec<T>> = (0..n_skills)
+            .map(|skill| {
+                t.pops
+                    .clone()
+                    .map(|k| {
+                        let edu = inp.pops.edu[k];
+                        if segments.is_some_and(|s| s.skill_of(edu) != skill) {
+                            zero
+                        } else {
+                            T::cst(edu_eff[usize::from(edu)]) * employed[k]
+                        }
+                    })
+                    .collect()
+            })
             .collect();
-        let effective_sum: T = if T::TANGENTS {
-            effective.iter().copied().sum()
-        } else {
-            zero
-        };
         // the market's local goods tangents as this province's postings move them
         let mut at_market: Vec<T> = if T::TANGENTS {
             (nt..ng)
@@ -144,20 +152,32 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             }
             t.supply[g] += y;
 
-            let bill = wage[i] * employment[e];
-            split(
-                to_minor(bill.value()),
-                effective.iter().map(|x| x.value()),
-                &mut parts,
-            );
-            for (j, (k, &part)) in t.pops.clone().zip(parts.iter()).enumerate() {
-                pay_in(&mut t.ledger, WAGE, account, acc.pop[k], part);
-                t.income_paid[k - lk] = (t.income_paid[k - lk].checked_add(part))
-                    .unwrap_or_else(|| overflow("ledger overflow: income paid beyond i64".into()));
-                if T::TANGENTS && effective_sum.value() > 0.0 {
-                    let share = bill * effective[j] / effective_sum;
-                    t.post(Post::Money(account, acc.pop[k], share));
-                    t.post(Post::Income(k, share));
+            for (skill, effective) in effective.iter().enumerate() {
+                let bill = match segments {
+                    None => wage[i] * employment[e],
+                    Some(s) => T::cst(s.pay(inp, e, skill, wage[i].value())),
+                };
+                split(
+                    to_minor(bill.value()),
+                    effective.iter().map(|x| x.value()),
+                    &mut parts,
+                );
+                let effective_sum: T = if T::TANGENTS {
+                    effective.iter().copied().sum()
+                } else {
+                    zero
+                };
+                for (j, (k, &part)) in t.pops.clone().zip(parts.iter()).enumerate() {
+                    pay_in(&mut t.ledger, WAGE, account, acc.pop[k], part);
+                    t.income_paid[k - lk] = (t.income_paid[k - lk].checked_add(part))
+                        .unwrap_or_else(|| {
+                            overflow("ledger overflow: income paid beyond i64".into())
+                        });
+                    if T::TANGENTS && effective_sum.value() > 0.0 {
+                        let share = bill * effective[j] / effective_sum;
+                        t.post(Post::Money(account, acc.pop[k], share));
+                        t.post(Post::Income(k, share));
+                    }
                 }
             }
         }

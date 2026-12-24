@@ -80,12 +80,6 @@ impl EconWorld {
                 }
             }
             self.wage[i] *= r;
-            if let Some(grid) = &mut self.wage_grid {
-                let per = grid.wage.len() / inp.n_provinces();
-                for w in &mut grid.wage[i * per..(i + 1) * per] {
-                    *w *= r;
-                }
-            }
         }
         if !self.smooth.is_empty() {
             self.refresh_weight_prices();

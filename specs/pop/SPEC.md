@@ -1,6 +1,6 @@
 # Population SPEC
 
-Status: partly built (P4 Branches A to D behind their switches: cohorts, mortality, fertility, education, disease, wage grid and sector switching, migration and admissions, settlement; system order and checks by RFC 0469; ADRs 0031, 0032, 0033, 0074, 0105, 0109 and 0167 accepted by RFC 0335)
+Status: partly built (P4 Branches A to D behind their switches: cohorts, mortality, fertility, education, disease, labour segments by skill and sector, migration and admissions, settlement; system order and checks by RFC 0469; ADRs 0031, 0032, 0033, 0074, 0105, 0109 and 0167 accepted by RFC 0335)
 Phase: P4
 Design sections: 6.1 to 6.3, 6.5, 8.6, 8.7, 15.4, 17.1, 19.2, 19.4; ADRs 0031, 0032, 0033, 0074, 0095, 0105, 0109, 0167, 0236, 0241; plan `specs/p4/PLAN.md`
 
@@ -39,8 +39,10 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Headship rate h | (country, age band, sex, education) | `f64` | households per person | `econ_headship` (ADR 0721): UN Demographic Yearbook table 50 households by age and sex of the reference person, the census nearest 2000 within 1995 to 2005, over WPP population of that year; each age group's rate at every band inside it, zero below 15; a group's households are its All households row, else its size rows only where they cover every size from one person to an open group, a sex whose groups all leave out sizes reads as one with no rows, and one mixing such age groups with complete ones is unusable (ADR 0775); a record with only both-sex rows, used after any record by sex, is split by sex in the pattern of its nearest WPP group with records by sex, each band keeping its households (ADRs 0767, 0768); a record with only all-ages households, used after any record by age, takes that group's age and sex pattern scaled to its households, by sex where it has rows by sex (ADRs 0771, 0773); a country without a record takes the population-weighted rates of its WPP subregion, then region, then every record (RFC 0497); one value across education (marked shortcut, #1405) |
 | Cause-group alpha_k (Branch B) | (country, cause group) | `f64` | logit units | research pack only (NC data, ADR 0050) |
 | Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | MAP (ADR 0182); TB from data.who.int, CC BY 4.0 (ADR 0744); HIV from UNAIDS, user-fetch only, so the paid build has no HIV term (ADR 0743) |
-| Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
-| Expected segment wage (Branch C) | (province, sector, skill) | `f64` | wage | the 2000 segment wage (ADR 0524) |
+| Segment share (Branch C) | (province, sector, skill) | `f64` | share of the skill's labour supply | 2000 enterprise labour split by `econ_sector_skill`, the tertiary share of labour pay by country and good from the WIOD Socio-Economic Accounts (ADRs 1007 to 1009) |
+| Segment wage (Branch C) | (province, sector, skill) | `f64` | ratio to the province wage | the country's premium, `econ_skill_premium` (ADRs 0521, 1007) |
+| Expected segment wage (Branch C) | (province, sector, skill) | `f64` | log ratio to 2000 | zero (ADRs 0524, 1009) |
+| Workers by skill (Branch C) | (enterprise, skill) | `f64` | efficiency units | the pay shares above on 2000 labour (ADR 1007) |
 | Settlement class split (Branch D3) | (province, class) | `u64` | persons | `econ_settlement`: GHS-SMOD over GHS-POP, rural/town/city (ADRs 0994, 0995) |
 | Admission account (Branch D2) | country | `u64` | persons this year | zero each year; its cap is `Q_d` |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | `econ_migrants.stock` (ADR 0988) |
@@ -258,22 +260,46 @@ excess death probability `x * excess_q (1 - treat_eff c_t)` is added to the Bras
 bought from the health budget by `coverage_from_budget`. Excess is over the cause-group path;
 the communicable component is not yet reduced by the disease share (open until fitted).
 
-**Skills and switching (Branch C, ADR 0105).** Two skill groups, high = tertiary, low = the rest:
+**Skills and switching (Branch C, ADRs 0105, 0519 to 0524, 1007 to 1010; `segments.rs`).**
+`section.skills` splits a province's workers into two groups, high = tertiary and low = the rest, and
+`section.sector_switching` into its sectors, one per good. With both on a segment is (province, sector,
+skill). With both off E1 has one market a province and nothing changes.
 
-    L = ( alpha L_h^{(s-1)/s} + (1 - alpha) L_l^{(s-1)/s} )^{s/(s-1)},  s = 1.6
+*Skills.* Enterprise e turns workers N_k, in P42 efficiency units, into the labour L of its production
+function by the CES in share form, s = P186, and pays its unit cost at segment wages w_k:
 
-s is P186. E1 clears one wage per (province, sector, skill) segment with the econ wage rule,
-the u* wedge and the frictionless root per segment; enterprises hire each group at its segment
-wage under the CES (ADR 0519). Supplies are in P42 efficiency units inside each group; alpha per
-country is fitted so model mean earnings per head, tertiary over the rest, equal the 2000
-premium (World Bank Comparable Returns to Education, survey nearest 2000; 1.6 high income and
-2.2 otherwise where missing, marked shortcuts; ADR 0521). Each month a share `m` of workers in
-each (province, sector, skill) re-chooses sector by logit over sectors in the province, with
-leaving cost and dispersion `omega_s` (P187, matched to Artuc, Chaudhuri and McLaren 2010 under
-fixed wages, ADR 0523), on the expected segment wage, an exponentially weighted mean with
-weight P188 (ADR 0524); flows are integer by Hamilton apportionment over the logit shares. The
-two switches are `section.skills` and `section.sector_switching` (ADR 0520); both off
-reproduce the current model exactly.
+    L / L0 = ( sum_k theta_k (N_k / N0_k)^{(s-1)/s} )^{s/(s-1)}
+    c / w0 = ( sum_k theta_k (w_k / w0_k)^{1-s} )^{1/(1-s)}
+    N_k / L = (N0_k / L0) ( (c / w0) / (w_k / w0_k) )^s
+
+A subscript 0 is 2000 and w0 the province's wage then. theta_k is the group's share of e's labour pay.
+With S_k the province's supply of a group and S their sum, base wages are w0_l = w0 / (q S_h/S + S_l/S)
+and w0_h = q w0_l, q = premium_c ebar_l / e_h: mean earnings a head then stand at the country's premium
+(`econ_skill_premium`), ebar_l the low group's mean efficiency. theta_h has the odds of the good's row of
+`econ_sector_skill` times a factor x_i, the root of sum_e theta_h L0_e = w0_h S_h / (w0 S) sum_e L0_e;
+N0_k = theta_k w0 L0 / w0_k. So every enterprise keeps its bill w0 L0, and both groups work at the
+province's rate 1 - u*. A table that is missing refuses the switch by name.
+
+*Wages.* E1's labour target is taken at each enterprise's own c, capped as in the econ SPEC, and split
+by N_k / L. A segment's wage moves by the wage rule on its own excess demand, the speed capped as P03d
+caps it, on the larger of its demand's slopes along a common move of all wages and along a move of the
+premium: their maximum is the sum of the own and the cross effect. The floor is the province's times
+w0_k / w0. `EconWorld::wage` is the mean of the segment wages by labour supply; the state keeps the
+ratios to it, so what sets or converts the province wage carries the segments with it. Each group's pay
+goes to its own pops by efficiency units (E2, system 232). With frictionless settings the premium at which
+demand has the proportions of supply and the level at which it is (1 - u*) S are found in turn; the
+sector split is refused there (ADR 1010).
+
+*Switching (system 225).* Every month every worker of sector o and one skill chooses again:
+
+    P_od = a_d e^{x_d / omega} k_od / sum_j a_j e^{x_j / omega} k_oj,  k_oo = 1, k_od = e^{-cost / omega}
+
+with cost and omega P187, x_d the expected log of the sector's wage over the province's against 2000, a
+weighted mean with weight P188 on the newest month, and a_d the sector's pull. The pulls make the shares
+n of 2000 stationary at x = 0: detailed balance gives a_o (a_o (1 - k) + k A) = n_o, A = sum a, solved for
+a_o at given A and for A by bisection. A sector without workers in 2000 has no pull and stays empty.
+Shares are fractions of the province's labour supply of the skill, which follows the cohorts (ADR 1004).
+Under fixed prices nobody moves.
 
 **Migration (Branch D, ADRs 0109, 0074, spec 6.5).** Monthly share `mu_move`, in [0, 1], of each
 (origin province, education, age band, sex) reconsiders; destination shares by logit:
@@ -387,7 +413,7 @@ table, not ID order.
 |---|---|---|---|---|
 | 223 | education (annual, month 0) | N, the progression rates and entry split per country (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down; persons only change cells within their province (ageing moved to 220 every month, ADR 0918) |
 | 220 | demography | N, death, age and birth carries, alpha, beta, e100, the rate factors and exit rates per country, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, carries, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3); on the month-start stock, each country's carried deaths shared over its (age group, sex) groups, then each group's over its cells (Brass table times the rate factor, with disease's excess hazard; ADRs 0917, 0934, 0955), then each (country, group, sex)'s carried exits to the next age group shared over its cells, each capped at its count less its deaths (ADRs 0918, 0936), band 10-14's exits split across levels on entry to 15-19 (ADRs 0730, 0731), then each (country, sex)'s carried births shared over its provinces into age 0 (ADR 0935), then the disease step; a country's provinces are rounded together, countries apart; checks each province's change against its births less deaths |
-| 225 | wage grid | province wages, shares, omega | sector and skill wages, sector assignment | wage split over sectors and skills, then sector switching |
+| 225 | sectors | segment wages of the tick (E1), shares, pulls | expected segment wages, shares | the expected wage of each segment, then a month of moves between the sectors of each province and skill |
 | 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora, departure, destination and admission carries | N, diaspora stock, carries, net arrivals per province | from the pre-tick counts, each origin's carried departures shared over its cells (ADR 0937), its carried destination totals and the drawn allocation of cells to destinations (ADRs 0929, 0930), each origin from its own state alone; domestic moves made, foreign applications rationed by each destination's cap with carried totals (ADR 0931), admitted and irregular moved; checks each province's change against its arrivals less departures |
 | 229 | settlement | cohort totals per province, wages, settlement carries | settlement-class counts, carries | class counts follow the province totals by the carried rescale, then classes trade persons by carried departures and splits (ADR 0932) |
 

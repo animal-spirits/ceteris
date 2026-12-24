@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: `section.skills` and `section.sector_switching` split the labour market (RFC 0584, #733)
+
+- `run --switch sector_switching`: each sector of a province has its own wage. Workers move to better paid sectors slowly, 22% of a sector in a year, so an import or demand shock costs its workers wages first and jobs there later.
+- `run --switch skills`: graduates and other workers earn wages of their own, from two pack tables that a later build adds; without them the switch is refused by name.
+- The wage grid, a side state that nothing read, is deleted. Off by default; no golden moves.
+
 ### Changed: with population on, people change the economy (RFC 0583, #1293)
 
 - Every month opens by reading each group's labour force and head count off the cohorts, so births, ageing, schooling and migration change wages, output, spending per person and transfers.
