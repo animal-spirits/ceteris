@@ -4262,6 +4262,7 @@ rows = "0717"
 topic = "[2000 cohorts are the WIC reconstruction's 2000 counts on four levels (under-15 and e1 none or in school, e2-e3 below secondary, e4-e5 secondary, e6 tertiary), subregion shares where it has no country, scaled to WPP 2000 by country, sex and band and to provinces by the econ pops' education shares, largest remainder throughout](../rfcs/0483-population-pack-tables.md)"
 sections = "6.1, 6.3"
 status = "accepted"
+status_by = "RFC 0594 D1"
 
 [[entry]]
 rows = "0718"
@@ -5778,4 +5779,10 @@ status = "accepted"
 rows = "0964"
 topic = "[The carried split of ADR 0929 keeps its rule: it serves the largest residual one unit at a time, so with n entries, no cap binding and the carries' sum R within g of zero, r_d - R w_d stays within (1 + g)(H_n - 1) + g (H_(n-1) + 1) above and 1 + 2 g below from a zero start however long the run, H_n the harmonic number; with g = 0 the bound H_n - 1 is reached and no rule blind to the coming weights beats it; no decode range is added (#1729)](../rfcs/0570-bound-of-the-carried-split.md)"
 sections = "6.2, 6.5"
+status = "accepted"
+
+[[entry]]
+rows = "1036"
+topic = "[econ_cohorts are WPP's persons of 1 January 2000 by country, sex and band, the day a run starts, in place of those of 1 July 2000; persons that a calendar year's rates are per stay those of 1 July; amends ADR 0717 (#1695, #1703)](../rfcs/0594-cohorts-of-1-january.md)"
+sections = "6.1, 16"
 status = "accepted"

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the population of a run is that of 1 January 2000 (RFC 0594, ADR 1036, #1695, #1703)
+
+- `econ_cohorts` read WPP's 1 July 2000 counts, so a run started half a year too old and an ageing country's first year had too many deaths: 0.11 per 1000 on average in 31 countries. It now reads WPP's 1 January file. The tables move at the next full build.
+
 ### Changed: the next CI pack has no county table (#1764)
 
 - `pack subset` leaves `counties.arrow` out, takes an earlier cut's copy away and drops geoBoundaries from the manifest: ten of its files are share-alike. The committed pack changes when it is next cut.

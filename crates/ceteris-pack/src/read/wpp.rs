@@ -15,6 +15,8 @@ use super::{Csv, cell, float, int};
 pub const LIFE_TABLE: &str = "WPP2024_Life_Table_Abridged_Medium_1950-2023.csv.gz";
 /// Population on 1 July by five-year age group and sex, medium variant, 1950 to 2100.
 pub const POPULATION: &str = "WPP2024_PopulationByAge5GroupSex_Medium.csv.gz";
+/// [`POPULATION`]'s counts on 1 January, with which a run starts (RFC 0594).
+pub const POPULATION_JANUARY: &str = "WPP2024_Population1JanuaryByAge5GroupSex_Medium.csv.gz";
 /// Demographic indicators by location and year, medium variant, 1950 to 2100.
 pub const INDICATORS: &str = "WPP2024_Demographic_Indicators_Medium.csv.gz";
 /// Five-year bands 0-4 to 95-99 and the open band 100 and over (RFC 0484).
@@ -295,7 +297,8 @@ pub fn read_rates(path: &Path, year: i64, column: &str) -> Result<BTreeMap<Strin
     Ok(out)
 }
 
-/// Persons on 1 July `year` by sex and band, by ISO code; rows without a code are aggregates.
+/// Persons of `year` by sex and band, by ISO code, on 1 July ([`POPULATION`]) or 1 January
+/// ([`POPULATION_JANUARY`]); rows without a code are aggregates.
 pub fn read_population(path: &Path, year: i64) -> Result<BTreeMap<String, BySexBand>, String> {
     let mut csv = open(path)?;
     let (iso, time, age, male, female) = (
