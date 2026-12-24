@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: local prices no longer swing when companies invest (RFC 0601, #1188)
+
+- With `section.capital` on, companies kept a two-month stock of construction and services for their building projects and reordered all of it after any shortage, so local prices rose and fell every eight months. They now buy what the month's work uses.
+- Off by default; no golden moves.
+
 ### Added: banks lose part of a loan when the borrower fails (RFC 0600, #535)
 
 - With `section.banks` on, a bank that writes off a failed company's overdraft also loses 24% of the company's part of the term loan, the mean loss in 10,737 defaults. Before, it lost nothing on it.

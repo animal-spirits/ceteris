@@ -49,8 +49,8 @@ pub(crate) fn buyer_index<T: Real>(w: &EconWorld<T>) -> Option<Vec<T>> {
 /// cannot hold a month in transit. Traded orders are spending, units times q_d, so the units
 /// ordered are the units that arrive; local orders are units at the province market. With
 /// capital on, each enterprise's target adds its pipeline's goods need n_k at full progress
-/// ([`crate::investment::Capital::need`]): `(1 + COVER + L)(coef_k Y_plan,k + n_k)`, which system 234
-/// draws from the stock; pops then keep their fixed investment share unspent (`Layout::pop_demand_at`).
+/// ([`crate::investment::Capital::need`]), `(1 + COVER + L) n_k` of a traded good and one month's
+/// `n_k` of a local one (RFC 0601), which system 234 draws from the stock; pops then keep their fixed investment share unspent (`Layout::pop_demand_at`).
 pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
     let one_off = pay_one_offs(w);
@@ -161,7 +161,9 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         capacity
                     };
                     let wanted = if n > 0.0 {
-                        target * (plan * a + T::cst(n))
+                        // a local good cannot be stocked for the work of later months
+                        let months = if k < nt { target } else { T::cst(1.0) };
+                        target * a * plan + months * T::cst(n)
                     } else {
                         target * a * plan
                     };
