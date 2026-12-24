@@ -60,8 +60,8 @@ pub struct Settlement {
     pub slum_max: f64,
     /// Monthly adjustment of the slum share towards its target.
     pub slum_speed: f64,
-    /// Moving cost `m[from * N_CLASS + to]`, zero on the diagonal.
-    pub cost: [f64; N_CLASS * N_CLASS],
+    /// Cost of a move from one class to another, either way, per province (ADR 0997).
+    pub cost: Vec<f64>,
     /// Persons `[p * N_CLASS + c]`.
     pub persons: Vec<u64>,
     /// Housing capacity in persons `[p * N_CLASS + c]`.
@@ -97,7 +97,7 @@ impl Settlement {
             congestion: 0.0,
             slum_max: 0.0,
             slum_speed: 0.0,
-            cost: [0.0; N_CLASS * N_CLASS],
+            cost: vec![0.0; n],
             persons,
             housing,
             slum: vec![0.0; n],
@@ -157,7 +157,7 @@ impl Settlement {
         let u = self.utility(p, wage);
         std::array::from_fn(|o| {
             let s: [f64; N_CLASS] =
-                std::array::from_fn(|d| (u[d] - self.cost[o * N_CLASS + d]) / self.nu);
+                std::array::from_fn(|d| (u[d] - if d == o { 0.0 } else { self.cost[p] }) / self.nu);
             let max = s.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let z: f64 = s.iter().map(|&x| libm::exp(x - max)).sum();
             s.map(|x| libm::exp(x - max) / z)
@@ -267,8 +267,8 @@ impl Settlement {
             self.slum_speed,
         ];
         par.extend(self.agglomeration);
-        par.extend(self.cost);
         e.f64s(&par);
+        e.f64s(&self.cost);
         e.u32s(
             &self
                 .persons
@@ -290,6 +290,7 @@ impl Settlement {
     pub fn decode(d: &mut Decoder) -> Result<Self, DecodeError> {
         let enabled = d.bools()?;
         let par = d.f64s()?;
+        let cost = d.f64s()?;
         let words = d.u32s()?;
         let housing = d.f64s()?;
         let slum = d.f64s()?;
@@ -301,7 +302,8 @@ impl Settlement {
         let split = crate::migration::carries(d, "class split", PAIRS * n, None)?;
         let rescale = crate::migration::carries(d, "class rescale", N_CLASS * n, None)?;
         if enabled.len() != 1
-            || par.len() != 5 + N_CLASS + N_CLASS * N_CLASS
+            || par.len() != 5 + N_CLASS
+            || cost.len() != n
             || words.len() != 2 * N_CLASS * n
             || housing.len() != N_CLASS * n
             || amenity.len() != N_CLASS * n
@@ -317,8 +319,8 @@ impl Settlement {
         s.enabled = enabled[0];
         [s.nu, s.mu_move, s.congestion, s.slum_max, s.slum_speed] =
             [par[0], par[1], par[2], par[3], par[4]];
-        s.agglomeration.copy_from_slice(&par[5..5 + N_CLASS]);
-        s.cost.copy_from_slice(&par[5 + N_CLASS..]);
+        s.agglomeration.copy_from_slice(&par[5..]);
+        s.cost = cost;
         s.slum = slum;
         s.amenity = amenity;
         s.income = income;
@@ -361,7 +363,7 @@ mod tests {
         s.congestion = 0.5;
         s.slum_max = 0.6;
         s.slum_speed = 0.1;
-        s.cost = [0.0, 0.3, 0.6, 0.3, 0.0, 0.3, 0.6, 0.3, 0.0];
+        s.cost = vec![0.3];
         s
     }
 
@@ -510,7 +512,7 @@ mod tests {
         s.nu = 0.5;
         s.mu_move = 0.02;
         s.agglomeration = [0.0, 0.05, 0.1];
-        s.cost = [0.0, 0.3, 0.6, 0.3, 0.0, 0.3, 0.6, 0.3, 0.0];
+        s.cost = vec![0.3; 2];
         let wage = [1.0, 1.3, 1.8, 1.0, 1.2, 1.5];
         let mut gone = [(0u64, 0.0f64); 6];
         let mut rescaled = [(0i64, 0.0f64); 6];

@@ -108,6 +108,13 @@ stock = "sum"
 flow = "sum"
 flow_imputed = "any"
 
+# Persons by settlement class (ADR 0995).
+[rules.econ_settlement]
+province = "key"
+class = "key"
+persons = "sum"
+persons_before = "sum"
+
 [rules.econ_io]
 country = "key"
 input = "key"

@@ -9,7 +9,7 @@
 #[path = "common/data.rs"]
 mod data;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ceteris_calibrate::{benchmark, shock};
@@ -17,8 +17,12 @@ use ceteris_core::sim::Sim;
 use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fiscal_start::{CountryStart, Revenue};
+use ceteris_econ::migration_start::{Migrants, Pair};
+use ceteris_econ::settlement_start::SettlementStart;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::world::{EconWorld, MINOR_PER_UNIT};
+use ceteris_geo::graph::TransportParams;
+use ceteris_geo::pack::Pack;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::market::Markets;
 
@@ -295,25 +299,171 @@ fn population_switches_on() {
     eprintln!("persons after {TICKS} ticks: {after} from {before}");
     assert!(after > before, "deaths at least births in {TICKS} ticks");
 }
-section_test!(
-    migration_switches_on,
-    "#730",
-    ["section.population", "section.migration"]
-);
+/// Persons of each run province in the pack's cohorts.
+fn persons(world: &EconWorld) -> Vec<f64> {
+    let cohorts = &world.inputs().population.as_ref().unwrap().cohorts;
+    let np = world.inputs().n_provinces();
+    cohorts
+        .chunks(cohorts.len() / np)
+        .map(|c| c.iter().sum::<u64>() as f64)
+        .collect()
+}
+
+/// `world` with the pack's migrants, or made-up ones where it has none (#949): each country's
+/// persons move to another province at 1% a year and to other countries at 0.1%, spread over them
+/// by their persons.
+fn with_moves(pack: &Path, world: EconWorld) -> EconWorld {
+    if world.inputs().migrants.is_some() {
+        return world;
+    }
+    let nc = world.inputs().n_countries();
+    let mut people = vec![0.0; nc];
+    for (p, n) in persons(&world).into_iter().enumerate() {
+        people[world.inputs().country_of(p)] += n;
+    }
+    let all: f64 = people.iter().sum();
+    let pairs = (0..nc * nc).map(|k| {
+        let (origin, destination) = (k / nc, k % nc);
+        let (stock, rate) = if origin == destination {
+            (0.0, 0.01)
+        } else {
+            let to = people[destination] / (all - people[origin]);
+            (0.03 * to * people[origin], 0.001 * to)
+        };
+        Pair {
+            origin,
+            destination,
+            stock,
+            flow: rate * people[origin],
+        }
+    });
+    let pairs = pairs.collect();
+    let geo = Pack::load(pack, &TransportParams::default())
+        .unwrap()
+        .provinces;
+    let mut inputs = world.inputs().clone();
+    let at = inputs.provinces.pack.iter().map(|&p| {
+        let p = p as usize;
+        [geo.lon[p], geo.lat[p]]
+    });
+    inputs.migrants = Some(Arc::new(Migrants {
+        pairs,
+        at: at.collect(),
+    }));
+    EconWorld::new(
+        Arc::new(inputs),
+        world.params().clone(),
+        world.trade().clone(),
+    )
+}
+
+/// Migration (system 227) from `econ_migrants` (RFC 0580). Labour supply does not read the
+/// cohorts yet (#1293), so its behaviour is the moves: a year of them brings each country the
+/// arrivals its table counts. The CI pack has no table yet (#949), so without one the switch is
+/// refused by name and the run starts from a made-up one ([`with_moves`]).
+#[test]
+fn migration_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let world = benchmark::world(&pack, &[], None).unwrap();
+    assert!(matches!(
+        apply_edit(&mut world.clone(), &switch("section.migration")),
+        Err(EditError::NoTable { .. } | EditError::NeedsSection { .. })
+    ));
+    let nc = world.inputs().n_countries();
+    let mut world = with_moves(&pack, world);
+    for section in ["section.population", "section.migration"] {
+        apply_edit(&mut world, &switch(section)).unwrap();
+    }
+    let table = world.inputs().migrants.clone().unwrap();
+    let start = world.migration.as_ref().unwrap().diaspora.clone();
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let end = &sim.world().migration.as_ref().unwrap().diaspora;
+    for d in 0..nc {
+        let of = |v: &[u64]| (0..nc).map(|o| v[o * nc + d]).sum::<u64>();
+        let arrived = (of(end) - of(&start)) as f64;
+        let due: f64 = table
+            .pairs
+            .iter()
+            .filter(|p| p.destination == d && p.origin != d)
+            .map(|p| p.flow)
+            .sum();
+        eprintln!("country {d}: {arrived} arrivals in a year, {due:.0} in the table");
+        assert!((arrived - due).abs() < 0.1 * due + 100.0);
+    }
+}
 section_test!(
     disease_switches_on,
     "#731",
     ["section.population", "section.disease"]
 );
-section_test!(
-    settlement_switches_on,
-    "#732",
-    [
-        "section.population",
-        "section.migration",
-        "section.settlement"
-    ]
-);
+/// The settlement classes (system 229) from `econ_settlement` (RFC 0581). Nothing reads the classes
+/// yet, so their behaviour is their own: a run carries on the change of the five years before it.
+/// The CI pack has no table yet (#949), so without one the switch is refused by name and the run
+/// starts from a made-up one: every province half rural, a quarter in towns and a quarter in
+/// cities, from 55, 24 and 21% five years before, at an income of 5,000 USD.
+#[test]
+fn settlement_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let world = benchmark::world(&pack, &[], None).unwrap();
+    let mut world = with_moves(&pack, world);
+    for section in ["section.population", "section.migration"] {
+        apply_edit(&mut world, &switch(section)).unwrap();
+    }
+    if world.inputs().settlement.is_none() {
+        assert!(matches!(
+            apply_edit(&mut world, &switch("section.settlement")),
+            Err(EditError::NoTable { .. })
+        ));
+        let nc = world.inputs().n_countries();
+        let people = persons(&world);
+        let spread = |shares: [f64; 3]| people.iter().map(move |n| shares.map(|s| s * n));
+        let mut inputs = world.inputs().clone();
+        inputs.settlement = Some(Arc::new(SettlementStart {
+            now: spread([0.5, 0.25, 0.25]).collect(),
+            before: spread([0.55, 0.24, 0.21]).collect(),
+            income: vec![5_000.0; nc],
+            region: vec!["South Asia".to_owned(); nc],
+        }));
+        world = EconWorld::new(
+            Arc::new(inputs),
+            world.params().clone(),
+            world.trade().clone(),
+        );
+        for section in ["section.population", "section.migration"] {
+            apply_edit(&mut world, &switch(section)).unwrap();
+        }
+    }
+    let table = world.inputs().settlement.clone().unwrap();
+    apply_edit(&mut world, &switch("section.settlement")).unwrap();
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let shares = |x: &mut dyn Iterator<Item = [f64; 3]>| {
+        let sum = x.fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+        sum.map(|s| s / sum.iter().sum::<f64>())
+    };
+    let now = shares(&mut table.now.iter().copied());
+    let before = shares(&mut table.before.iter().copied());
+    let s = sim.world().settlement.as_ref().unwrap();
+    let classes = s.persons.chunks(3);
+    let end = shares(&mut classes.map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]));
+    eprintln!("rural, town and city shares: {before:?}, {now:?}, a year on {end:?}");
+    for k in 0..3 {
+        let (year, past) = (end[k] - now[k], (now[k] - before[k]) / 5.0);
+        assert!(
+            (year - past).abs() < 0.25 * past.abs() + 1e-3,
+            "class {k}: {year} for {past}"
+        );
+    }
+}
 /// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the
 /// switch is refused by name, and the run below starts from one made-up set for every country:
 /// the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),

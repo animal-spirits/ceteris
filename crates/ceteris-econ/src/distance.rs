@@ -1,9 +1,10 @@
 //! Population-weighted country-pair distance (ADR 0272; the CEPII `distw_harmonic` formula of
 //! Head and Mayer 2002) from province centroids and populations.
 
-const EARTH_RADIUS_KM: f64 = 6371.0088;
+pub(crate) const EARTH_RADIUS_KM: f64 = 6371.0088;
 
-fn great_circle_km(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64 {
+/// Great-circle distance in km between two points in degrees.
+pub fn great_circle_km(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64 {
     let (p1, p2) = (lat1.to_radians(), lat2.to_radians());
     let s = libm::sin((p2 - p1) / 2.0);
     let t = libm::sin((lon2 - lon1).to_radians() / 2.0);

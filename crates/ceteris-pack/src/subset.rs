@@ -1035,6 +1035,27 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         &province_weight,
     )?)?;
     tables.push((crate::econ::cohorts::TABLE, kept_cohorts));
+    // the settlement classes, in a pack that has them (ADR 0995)
+    let name = crate::econ::settlement::TABLE;
+    if pack.join(name).exists() {
+        let classes = t(name)?;
+        let mut kept = filter_by_province(classes.clone())?;
+        let dropped: Vec<bool> = classes
+            .u32s("province")?
+            .iter()
+            .map(|&p| !province_kept[p as usize])
+            .collect();
+        kept.append(&aggregate(
+            config,
+            name.trim_end_matches(".arrow"),
+            &classes.keep(&dropped),
+            &["province"],
+            &to_row,
+            row_province,
+            &province_weight,
+        )?)?;
+        tables.push((name, kept));
+    }
 
     let rule_name = |n: &str| n.trim_end_matches(".arrow").to_owned();
     let agg = |n: &str, x: &Table, keys: &[&str]| {
@@ -1131,13 +1152,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
             tables.push((name, agg(name, &t(name)?, &["country"])?));
         }
     }
-    // migrants, those from one member of the rest of world to another no longer abroad (ADR 0988)
+    // migrants, those from one member of the rest of world to another no longer abroad, nor its
+    // members' own moves between one pseudo-province (ADRs 0988 and 0991)
     let name = crate::econ::migrants::TABLE;
     if pack.join(name).exists() {
         let x = agg(name, &t(name)?, &["origin", "destination"])?;
         let ends = x.u32s("origin")?.iter().zip(x.u32s("destination")?);
-        let abroad: Vec<bool> = ends.map(|(o, d)| o != d).collect();
-        tables.push((name, x.keep(&abroad)));
+        let kept: Vec<bool> = ends.map(|(o, d)| o != d || *o != row_index).collect();
+        tables.push((name, x.keep(&kept)));
     }
 
     let subset_currencies = currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?;

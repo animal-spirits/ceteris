@@ -11,8 +11,10 @@ pub mod equilibrium;
 pub mod export;
 pub mod fiscal;
 pub mod history;
+pub mod migrants;
 pub mod pack;
 pub mod population;
+pub mod settlement;
 
 pub use calibration::CalibrationFiles;
 pub use equilibrium::EquilibriumFile;

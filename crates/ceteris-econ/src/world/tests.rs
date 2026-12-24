@@ -731,7 +731,7 @@ fn settlement_sim() -> Sim<EconWorld> {
     st.enabled = true;
     st.mu_move = 0.05;
     st.agglomeration = [0.0, 0.05, 0.1];
-    st.cost = [0.0, 0.1, 0.2, 0.1, 0.0, 0.1, 0.2, 0.1, 0.0];
+    st.cost = vec![0.1; np];
     sim.world_mut().settlement = Some(st);
     sim
 }

@@ -41,7 +41,7 @@ once reached, ADR 0032). Counts are `u64` persons, never `f64`, so conservation 
 | Prevalence by disease (Branch B2) | (province, age band, disease) | `f64` | share | MAP (ADR 0182); TB from data.who.int, CC BY 4.0 (ADR 0744); HIV from UNAIDS, user-fetch only, so the paid build has no HIV term (ADR 0743) |
 | Skill and sector assignment (Branch C) | (province, sector, skill) | `u64` | persons | pack table of employment shares by (country, sector, skill), ILOSTAT with IPUMS-International, on 2000 enterprise employment, RAS to the province tertiary share (ADR 0522); skill high = tertiary |
 | Expected segment wage (Branch C) | (province, sector, skill) | `f64` | wage | the 2000 segment wage (ADR 0524) |
-| Settlement class split (Branch D3) | (province, class) | `u64` | persons | GHSL, rural/town/city |
+| Settlement class split (Branch D3) | (province, class) | `u64` | persons | `econ_settlement`: GHS-SMOD over GHS-POP, rural/town/city (ADRs 0994, 0995) |
 | Admission account (Branch D2) | country | `u64` | persons this year | zero each year; its cap is `Q_d` |
 | Diaspora stock | (origin country, destination country) | `u64` | persons | `econ_migrants.stock` (ADR 0988) |
 | Departure carry (Branch D1) | cell | `f64` | persons; each origin province's sum in [-0.5, 0.5] | spread over its origin province (Equations, carried totals; ADR 0956); the start plus the cell's exact cumulative departures less its integer cumulative departures (see Migration; ADRs 0937, 0938) |
@@ -269,11 +269,20 @@ reproduce the current model exactly.
 
     mu_od = exp((beta V_d - m_od)/nu) / sum_k exp((beta V_k - m_ok)/nu)
 
-Moving costs from the pack: `m_od = c_d ln(1 + d_od / d_0) + c_b [country_o != country_d]`, `m_oo = 0`, `d_od` the great-circle distance between pack province centroids (`MovingCost`); `c_d`, `d_0`, `c_b` are the calibrated part of `m_od` (D1).
+Costs and starting values are inverted at the switch (`migration_start.rs`, ADR 0989): with `s_od`
+the share of o's persons the table moves to d in a month and `u = ln w`,
+`V_o = (u_o - nu ln s_oo) / (1 - beta)` and `m_od = beta (V_d - V_o) - nu ln(s_od / s_oo)`, `m_oo = 0`.
+The shares come from `econ_migrants` (ADRs 0991, 0992). Inside a country, province pairs share its
+flow by `N_o N_d d^-1.35`, `d` the great-circle km between pack centroids, each origin keeping its 40
+strongest; between countries both ends share by persons, matched along the province order, over each
+origin country's 24 largest destinations and each destination's 3 largest origins, scaled to the
+destination's total.
 
-`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions: if
+`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions, for a country
+under a cap `Q_d` (none is at the start, ADR 0993): if
 `sum_o A_od > Q_d / 12` the destination rations proportionally to `A_od` weighted by a
-diaspora preference `(1 + chi * stock_share_od)`; rejected applicants stay, and a fraction `z`,
+diaspora preference `(1 + chi * stock_share_od)`, the origin country's share of the destination's
+residents from abroad; rejected applicants stay, and a fraction `z`,
 in [0, 1], of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
 shares move by the same logit with short distances; cities grow with agglomeration net of
 congestion (P167), slum share rises when housing supply lags (P168). Class utility is
@@ -290,14 +299,18 @@ floor of 1e-12 applies to the province wage, before `r_c`. `A_c` is P214, the cl
 elasticity from the literature: 0 for town and city, band -0.05 to 0.15 for sensitivity (ADR
 0702). `B_pc` is P215, the class amenity per province (rural 0), inverted so the expected first-year
 class change in each province (logit shares before Hamilton rounding) matches the annualized
-GHS-SMOD change from 1995 to 2000, not 2000 stocks as a steady state (ADR 0703). P167 and the
-class moving costs fit national gross rural-to-urban and urban-to-rural flows with `B_pc`
-re-inverted in each trial, so `B_pc` is the amenity residual (ADR 0704, amending ADR 0701). The
-costs are symmetric, `m_od = m_do`: a common shift of `B_pc` by class and an antisymmetric cost
-shift leave every flow unchanged, so only the symmetric part is identified. The flow series is
-named here before the fit runs (#1343). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
-price level until a system reads class incomes, and `B_pc` zero until the pack has the GHS-SMOD
-class table. Each person moves once per tick (no chain moves).
+GHS-SMOD change from 1995 to 2000, not 2000 stocks as a steady state (ADR 0703): a class that lost
+share goes on losing it at the same monthly rate, and those that gained take it in proportion to
+their gains (ADR 0996). The switch does this in closed steps (`settlement_start.rs`): each country
+has one moving cost, the same for every move and both ways, at which the share of its people of
+towns and cities who move to the country in a year is its region's, with `B_pc` inverted again at
+each trial (ADRs 0704, 0997). The shares are gross flows over urban persons: 0.59% in North America
+and Europe (US Census 2000), 0.64% in Latin America (Rodriguez 2008, censuses of 2000 to 2005), 1.4%
+in Asia, the Middle East and North Africa and 3.4% in Africa south of the Sahara (Bocquier,
+Menashe-Oren and Nie 2023). The choice reads the month's wage, `nu = 1 / 0.76` (ADR 0997), everyone
+reconsiders each month, P167 is 0.03 with `H_pc` the persons at the start, and slums are off (ADR
+0998). Shortcuts (RFCs 0478, 0479): one premium curve for every country, no class
+price level until a system reads class incomes. Each person moves once per tick (no chain moves).
 
 Integer moves (ADRs 0929 to 0933, RFC 0562; ADR 0937, RFC 0563). Each origin province's
 departures are a carried total over its cells (Equations, carried totals), each cell expecting
@@ -409,16 +422,19 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
-| P167, P168 | Congestion cost; slum share rise | ADR 0074 | free |
+| P167, P168 | Congestion cost; slum share rise | 0.03; 0 (ADR 0998) | literature (Combes et al. 2019); free |
+| m, nu, mu_move of the classes | Moving cost per country; dispersion; share reconsidering | inverted on return shares by region; 1 / 0.76; 1 (ADR 0997) | data; literature (Ortega and Peri 2013) |
 | P213 | Class real wage premium r_c(y) over rural | city 0.405, town 0.068 at low income (ADRs 0699, 0700) | literature (Nakamura et al. 2023; ILO WP 107) |
 | P214 | Class size elasticity A_c, town and city | 0; band -0.05 to 0.15 (ADR 0702) | literature (Albouy 2008; Bryan and Morten 2019; Ahlfeldt et al. 2015) |
-| P215 | Class amenity B_pc per province, rural 0 | 0 until the pack table (ADRs 0703, 0704) | data (expected first-year change inverted on GHS-SMOD 1995 to 2000) |
+| P215 | Class amenity B_pc per province, rural 0 | inverted at the switch (ADRs 0703, 0996) | data (GHS-SMOD 1995 to 2000) |
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
-| Q_d | Admission cap per country, persons a year | the sum of `econ_migrants.flow` into it: Abel and Cohen's flows of the five years before the origin over five (ADRs 0986 to 0988) | data |
-| z | Irregular share of rejected applicants | 0 to 0.2 | calibrated to Abel and Cohen |
-| nu, beta, m_od | Migration dispersion, discount, moving costs | calibrated to 2000-2010 bilateral stocks | calibrated |
+| Q_d | Admission cap per country, persons a year | none at the start; set by a scenario (ADR 0993) | scenario |
+| z | Irregular share of rejected applicants | 0 at the start; 0 to 0.2 (P170) | calibrated with the first cap |
+| beta, mu_move | Discount factor a month; share reconsidering a month | 0.99^(1/3); 1 (ADR 0990) | literature (Caliendo et al. 2019) |
+| nu (P16) | Migration dispersion a month | 102.0: yearly flows answer income as in Ortega and Peri 2013, 0.76 (ADR 0990) | literature |
+| m_od | Moving costs | inverted on `econ_migrants` (ADR 0989) | data |
 
 
 ## Equilibrium nesting

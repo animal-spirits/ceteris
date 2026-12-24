@@ -1,7 +1,7 @@
 //! `econ_migrants` (RFC 0579): for each pair of pack countries, the persons of the origin living
 //! in the destination and the persons moving each year in the five years to the origin year. A
-//! destination's yearly admissions `Q_d` (ADR 0109) are the sum of its rows' flows, and its
-//! diaspora shares their stocks.
+//! destination's diaspora shares are its rows' stocks. Rows with one country at both ends hold its
+//! moves between provinces ([`super::internal_moves`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

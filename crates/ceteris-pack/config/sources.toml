@@ -182,13 +182,13 @@ notes = "P2 reads ppp_2000_1km_Aggregated.tif (unconstrained, not UN-adjusted), 
 
 [[source]]
 id = "ghsl"
-name = "Global Human Settlement Layer: GHS-POP, GHS-BUILT-S"
+name = "Global Human Settlement Layer: GHS-POP, GHS-SMOD, GHS-BUILT-S"
 provider = "European Commission JRC"
-version = "R2023A (epoch E2000)"
-role = "Population and built-up area, urban share (5.1, 6.1)"
+version = "R2023A (epochs E1995 and E2000)"
+role = "Population by settlement class, built-up area (5.1, 6.1, 6.5)"
 licence = "CC-BY-4.0"
 licence_url = "https://human-settlement.emergency.copernicus.eu/GHSLhowToCite.php"
-attribution = "Cite the release's reference publication and the product data citation"
+attribution = "Schiavina, M., Freire, S., Carioli, A. and MacManus, K. (2023). GHS-POP R2023A. European Commission, JRC. doi:10.2905/2FF68A52-5B5B-4A22-8F40-C41DA8332CFE. Schiavina, M., Melchiorri, M. and Pesaresi, M. (2023). GHS-SMOD R2023A. European Commission, JRC. doi:10.2905/A0DF7A6F-49DE-46EA-9BDE-563437A6E2BA. Pesaresi, M. and others (2024). International Journal of Digital Earth 17(1)."
 commercial_use = true
 share_alike = false
 use = "primary"
@@ -1955,6 +1955,24 @@ reason = "CC BY 4.0"
 checked = 2026-10-23
 confidence = "high"
 notes = "Versions are re-based silently on new UN inputs: pin the version DOI. The pack reads da_pb_closed, 1995 to 2000 for the 2000 origin (econ_migrants, ADRs 0986 and 0987), from the file on the 2020 stocks and 2022 population prospects."
+
+[[source]]
+id = "undp-hdrp-2009-30"
+name = "Cross-National Comparisons of Internal Migration, Table 4"
+provider = "Bell and Muhidin, UNDP Human Development Research Paper 2009/30"
+version = "July 2009"
+role = "Moves between provinces within a country (6.5)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://hdr.undp.org/copyright-and-terms-use"
+attribution = "Bell, M. and Muhidin, S. (2009). Cross-National Comparisons of Internal Migration. UNDP Human Development Research Paper 2009/30."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "CC BY 3.0 IGO on the Human Development Report Office's terms of use, which cover its publications"
+checked = 2026-12-24
+confidence = "medium"
+notes = "The five-year shares of 19 countries are typed into config/internal_migration.toml (ADR 0991). The paper itself prints no licence line; the site's terms are the basis."
 
 [[source]]
 id = "wic-reconstruction"

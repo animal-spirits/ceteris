@@ -2,3 +2,4 @@
 
 pub mod geotiff;
 pub mod population;
+pub mod settlement;

@@ -2,10 +2,21 @@
 
 ## Unreleased
 
+### Added: `section.settlement` switches rural, town and city populations on (RFC 0581, #732)
+
+- `run --switch population --switch migration --switch settlement` splits each province's people into rural areas, towns and cities, and carries on the change of 1995 to 2000. People return to the country as often as censuses find in each region.
+- `pack build` writes `econ_settlement` from the Joint Research Centre's population and settlement layers, when they are in the cache.
+- Nothing reads the classes yet. Off by default; no golden moves.
+
+### Added: `section.migration` switches migration on (RFC 0580, #730)
+
+- `run --switch population --switch migration` moves people between provinces and countries. The first year reproduces the pack's flows, and after that they answer wages as strongly as published estimates say: a lasting 1% raise brings about 0.5% more arrivals after five years.
+- `econ_migrants` also counts the moves inside each country, from censuses.
+- A country has no cap on admissions unless a scenario sets one. Movers do not change wages yet (#1293). Off by default; no golden moves.
+
 ### Added: `pack build` writes the migrants table (RFC 0579, #1778)
 
-- `econ_migrants`: for each pair of countries, how many people of one live in the other at the origin and how many move each year in the five years before it. A country's yearly admissions are the sum of its rows.
-- Written when the UN's migrant stock workbook and Abel and Cohen's flow file are in the cache (`scripts/fetch_table_sources.py`). Nothing reads it until `section.migration` (#730). No golden moves.
+- `econ_migrants`: for each pair of countries, how many people of one live in the other at the origin and how many move each year in the five years before it. - Written when the UN's migrant stock workbook and Abel and Cohen's flow file are in the cache (`scripts/fetch_table_sources.py`). No golden moves.
 
 ### Added: `pack build` writes the 2000 fiscal tables (RFC 0578, #1776)
 

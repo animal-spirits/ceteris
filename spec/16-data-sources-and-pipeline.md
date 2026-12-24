@@ -9,7 +9,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Natural Earth admin-1 | First-level regions | Provinces | Public domain | Bundle |
 | ETOPO 2022 | Elevation | Terrain, ruggedness | CC0 1.0 | Bundle aggregates |
 | OpenStreetMap | Roads, rail, ports, pipelines | Fetched, no reader yet (#1470); the transport graph is built from Natural Earth and OurAirports (ADR 0007, ADR 0854) | ODbL (share-alike) | Bundle under ODbL |
-| WorldPop / GHSL | Gridded population, built-up area | Pops, urban share | CC BY 4.0 | Bundle aggregates |
+| WorldPop / GHSL | Gridded population; population and Degree of Urbanisation codes of 1995 and 2000 | Pops; settlement classes: `econ_settlement` (ADRs 0994, 0995) | CC BY 4.0 | Bundle aggregates |
 | FAO GAEZ v4 | Crop suitability, yields | Land productivity | Possibly non-commercial | Fetch |
 | OECD ICIO | Input-output, 45 industries, 1995-2022 (2025 edition), 80+ economies | Production, IO structure | OECD open terms | Fetch |
 | CEPII BACI | Bilateral trade, product level | Trade | Open licence | Fetch |
@@ -18,7 +18,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317) | CC BY 4.0 | Bundle |
 | UN World Population Prospects | Fertility, mortality, age structure | Demography | CC BY 3.0 IGO | Bundle extracts |
 | UN World Urbanization Prospects 2025 | Urban share by degree of urbanisation (ADR 0611) | Validation | CC BY 3.0 IGO | Fetch |
-| UN International Migrant Stock 2024; Abel and Cohen's bilateral flow estimates | Migrants by origin and destination in 2000; movers a year from 1995 to 2000 | Migration: `econ_migrants` (ADRs 0986 to 0988) | CC BY 3.0 IGO; CC BY 4.0 | Bundle |
+| UN International Migrant Stock 2024; Abel and Cohen's bilateral flow estimates | Migrants by origin and destination in 2000; movers a year from 1995 to 2000 | Migration: `econ_migrants` (ADRs 0986 to 0988, 0991) | CC BY 3.0 IGO; CC BY 4.0 | Bundle |
 | Barro-Lee, Wittgenstein Centre | Education attainment | Pops | Varies | Fetch |
 | ILOSTAT | Labour status | Pops | Open terms | Fetch |
 | National financial accounts; IMF and BIS series | Balance sheets, rates, debt | Finance | Varies | Fetch |
