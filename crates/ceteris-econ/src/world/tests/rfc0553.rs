@@ -164,6 +164,43 @@ fn an_export_tax_of_zero_changes_nothing_and_the_table_round_trips() {
     assert!(back.inputs().wedges.ntb.is_empty());
 }
 
+/// #1692 and #1718: a tariff that is no rate and a barrier that is no iceberg factor, in `f64` or
+/// as the table's `f32`, are refused before anything changes, as an export tax is.
+#[test]
+fn tariff_and_ntb_edits_out_of_range_are_refused_before_anything_changes() {
+    let mut w = world();
+    let tables = |w: &EconWorld| {
+        let x = &w.inputs().wedges;
+        (x.tariff.clone(), x.ntb.clone())
+    };
+    let before = tables(&w);
+    let not_rates = [
+        -1.0,
+        -1.5,
+        -0.999_999_999,
+        1e40,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    let not_factors = [0.5, 0.0, -2.0, 1e40, f64::NAN, f64::INFINITY];
+    let edits = not_rates
+        .map(|v| ("tariff.0.1.0", v))
+        .into_iter()
+        .chain(not_factors.map(|v| ("ntb.0.1.0", v)));
+    for (target, v) in edits {
+        let e = policy(target, v);
+        let refused = EditError::OutOfRange(target.into());
+        assert_eq!(apply_edit(&mut w, &e), Err(refused.clone()), "{target} {v}");
+        assert_eq!(tariff_inputs(w.inputs(), &[e]).err(), Some(refused));
+    }
+    assert_eq!(tables(&w), before);
+    // an import subsidy is a rate, and a barrier of 1 is none
+    apply_edit(&mut w, &policy("tariff.0.1.0", -0.5)).unwrap();
+    apply_edit(&mut w, &policy("ntb.0.1.0", 1.0)).unwrap();
+    assert_eq!(w.inputs().wedges.tariff[2], -0.5);
+}
+
 #[test]
 fn export_tax_edits_out_of_range_are_refused_before_anything_changes() {
     let mut w = world();
@@ -443,6 +480,39 @@ fn a_government_purchase_pays_its_markets_every_tick_until_set_to_zero() {
     assert!(entries(s.world(), FINAL_DEMAND).is_empty());
     assert!(s.world().scratch.gov_spend.is_empty());
     s.run_until(s.tick() + 4).unwrap_or_else(|v| panic!("{v}"));
+}
+
+/// #1718: a snapshot whose standing purchases the pipeline has no government buyers for, or
+/// that are not amounts of these inputs' goods, does not decode.
+#[test]
+fn a_snapshot_with_standing_purchases_and_no_buyers_is_refused() {
+    let refused = |change: &dyn Fn(&mut EconWorld)| {
+        let mut w = fiscal_world();
+        change(&mut w);
+        let bytes = canonical(0, &w);
+        decode_canonical_with(&bytes, |d| fiscal_world().restore(d))
+            .err()
+            .map(|e| e.0)
+    };
+    let cells = |w: &EconWorld| w.inputs().n_countries() * w.inputs().n_goods();
+    assert_eq!(refused(&|w| w.set_final_demand(0, 0, 5)), None);
+    let why = refused(&|w| {
+        let mut demand = vec![0; cells(w)];
+        demand[0] = 5;
+        w.fiscal.as_mut().unwrap().final_demand = demand;
+    });
+    assert!(why.unwrap().contains("buyers of the standing purchases"));
+    let why = refused(&|w| {
+        w.set_final_demand(0, 0, 5);
+        w.fiscal.as_mut().unwrap().final_demand[1] = -5;
+    });
+    assert!(why.unwrap().contains("a standing purchase of -5"));
+    let why = refused(&|w| {
+        w.set_final_demand(0, 0, 5);
+        let twice = vec![5; 2 * cells(w)];
+        w.fiscal.as_mut().unwrap().final_demand = twice;
+    });
+    assert!(why.unwrap().contains("standing purchases"));
 }
 
 /// A government built with a standing purchase opens the government buyers as the edit does:

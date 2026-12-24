@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed: new entrants to 15-19 carry their education split (RFC 0569, ADRs 0961 to 0963, #1723)
+
+- `Cohorts::die_and_age` splits each month's exits of group 10-14 over the education levels by carried totals over a country's provinces, those reaching level 1 or above, then 2, then 3, in place of a largest remainder per (province, sex) that forgot what it rounded away. The new entry carries, six a province, start spread and follow the birth carries in the snapshot.
+- On the CI pack over ten years (criteria fixed before the runs, one of them reset openly after the first): every country's entrants at each level within one person of expected, where Slovenia had 3,028 too few at level 1 and Italy a tenth of its 1,000 at level 3; the provinces' gaps sum to 3,231 persons against 88,026.
+- System 220's month on the CI pack is as before. Population is off in every golden run: no golden moves.
+
+### Changed: each econ table's lineage names the sources read for it, and FAOSTAT and the New York Fed are credited in their terms' forms (RFC 0568, ADRs 0959, 0960, #1737)
+
+- `Cache::only_for` marks the files a builder reads for named tables; the manifest's `lineage` and an export's `NOTICE.txt` follow it. The pack hash and format are unchanged.
+
 ### Changed: the builder's rate gap compares the rates the kernel dies at (RFC 0567, ADR 0958, #1710)
 
 - `econ_mortality`'s `rate_gap` and the build's log line take each age group's 2000 death rate as the kernel does, the education levels' Brass hazards times the group's `m / h` averaged over the 2000 cohorts, against WPP's `m`, in place of twelve times the monthly risk. `mortality::rate_gap` takes the national tables and their rows of ages 0 and 1.
@@ -25,6 +35,11 @@
 - `mortality_wpp` passes a country whose CDR band holds no whole number of deaths at the whole number nearest the band (ADR 0940).
 - System 220's month on the CI pack (1,340 provinces, release without LTO, one thread, a shared 4-core host): 30 ms against 17.6 ms before.
 - Population is off in every golden run: no golden moves.
+
+### Fixed: tariff and barrier edits refuse values that are no rate or no factor (#1692, #1718)
+
+- A `tariff.*` edit at or below -1, not finite, or beyond the table's `f32` is refused with `EditError::OutOfRange` before anything changes, as `export_tax.*` is (ADR 0908); such a value made the duty factor `1 + t` zero, negative or not a number. An `ntb.*` edit is also refused when its factor overflows `f32`. Edits in range are unchanged, so no golden moves.
+- A snapshot whose standing government purchases (ADR 0910) are negative, are not one amount per country and good, or have no government buyers in the pipeline fails with a decode error. The engine writes none.
 
 ### Changed: the carried split picks its units from a heap, every split unchanged (RFC 0563 fast stage, #1755)
 

@@ -248,6 +248,47 @@ fn year(
     progression
 }
 
+/// The provinces of the smaller half of each country, by `persons`, ties to the lower index.
+fn smaller_half(persons: &[u64], country: &[usize]) -> Vec<bool> {
+    let mut small = vec![false; persons.len()];
+    for c in 0..country.iter().max().map_or(0, |&c| c + 1) {
+        let mut ps: Vec<usize> = (0..persons.len()).filter(|&p| country[p] == c).collect();
+        ps.sort_by_key(|&p| persons[p]);
+        for &p in &ps[..ps.len() / 2] {
+            small[p] = true;
+        }
+    }
+    small
+}
+
+/// The largest gap of a group's entrants of a level against the square root of their expected
+/// number, or one person where that is more (RFC 0569 D3): `(ratio, group, level, gap)`, province
+/// `p` in group `of(p)`, if any.
+fn entry_gap(
+    cells: &[(u64, f64)],
+    of: impl Fn(usize) -> Option<usize>,
+) -> (f64, usize, usize, f64) {
+    let mut t: Vec<[Tally; N_EDU]> = Vec::new();
+    for (i, &(k, x)) in cells.iter().enumerate() {
+        if let Some(g) = of(i / (N_SEX * N_EDU)) {
+            if g >= t.len() {
+                t.resize(g + 1, [Tally::default(); N_EDU]);
+            }
+            t[g][i % N_EDU].add(k, x);
+        }
+    }
+    let mut worst = (0.0, 0, 0, 0.0);
+    for (c, l) in t.iter().enumerate() {
+        for (e, t) in l.iter().enumerate() {
+            let ratio = t.bias().abs() / t.exact.sqrt().max(1.0);
+            if ratio > worst.0 {
+                worst = (ratio, c, e, t.bias());
+            }
+        }
+    }
+    worst
+}
+
 /// The month's entry split, `before` its start and `after` the counts system 220 left: per
 /// (province, sex, level entered) integer and exact persons. Births enter age 0 alone, so 15-19
 /// is as the deaths and exits left it.
@@ -461,6 +502,9 @@ struct MigrationSummary {
     /// largest `|departure carry|` of a cell and largest `|r_d - R w_d|` at a month's end.
     max_departure_carry: f64,
     max_cell_carry: f64,
+    /// The largest gaps of the entrants of a level over a standard deviation of a fair draw
+    /// ([`entry_gap`]): of a country, of a country's smaller half, of every smaller half.
+    max_entry: [f64; 3],
     max_rho: f64,
     /// The migration step's mean time per tick, seconds.
     secs_per_tick: f64,
@@ -541,6 +585,8 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     let mut deaths_2000 = vec![0.0f64; nc];
     let (mut born, mut died) = (0u64, 0u64);
     let mut moved = cohorts.clone();
+    let small = smaller_half(&cohorts.province_totals(), &country);
+    let mut max_entry = [0.0f64; 3];
 
     for tick in 0..12 * years {
         let annual = |c: usize, a: usize, s: usize, e: usize| {
@@ -573,6 +619,27 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         for (acc, &(k, x)) in entry_cells.iter_mut().zip(&entered) {
             acc.0 += k;
             acc.1 += x;
+        }
+        if [12, 24, 60, 120].contains(&(tick + 1)) {
+            let whole = entry_gap(&entry_cells, |p| Some(country[p]));
+            let half = entry_gap(&entry_cells, |p| small[p].then_some(country[p]));
+            let pooled = entry_gap(&entry_cells, |p| small[p].then_some(0));
+            for (i, (name, (ratio, c, e, gap))) in [
+                ("a country", whole),
+                ("a country's smaller half", half),
+                ("every smaller half", pooled),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                println!(
+                    "entrants by month {}, {name}: largest gap {ratio:.3} of the square root of \
+                     the expected or one person ({} level {e}, {gap:+.1})",
+                    tick + 1,
+                    if i == 2 { "all" } else { &code[c] }
+                );
+                max_entry[i] = max_entry[i].max(ratio);
+            }
         }
         if tick < 12 {
             // an entrant of month `tick` is there for the months after it
@@ -826,6 +893,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         by_sex_education: by_sex_education.map(|(k, x)| relative(k as f64 - x, x)),
         max_departure_carry: max_carry,
         max_cell_carry,
+        max_entry,
         max_rho,
         secs_per_tick: mig_secs / f64::from(12 * years),
     };
@@ -893,6 +961,13 @@ fn migration_rounding_meets_its_limits_on_the_ci_pack() {
     // the criterion is fixed at ten years (RFC 0562), so no override
     let s = measure(&dir, YEARS);
     assert!(s.max_departure_carry <= 0.5 + 1e-9);
+    // RFC 0569 D3, fixed at ten years as well
+    assert!(
+        s.max_entry[0] <= 1.0 && s.max_entry[2] <= 1.0,
+        "{:?}",
+        s.max_entry
+    );
+    assert!(s.max_entry[1] <= 3.0, "{:?}", s.max_entry);
     assert!(s.world.abs() <= 1e-5, "world departures {:+e}", s.world);
     assert!(
         s.country.1.abs() <= 5e-4,

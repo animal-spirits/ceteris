@@ -5,9 +5,11 @@ The simulator source code in this repository is licensed under the GNU Affero Ge
 License, version 3 or later (see LICENSE). Commercial licences are available from the copyright
 holder under separate terms (RFC 0343). Contributions are accepted under CLA.md.
 
-The repository contains no third-party datasets. The data pack is built from public sources by
-`ceteris pack build`; it is not part of the AGPL-licensed code and keeps each source's own
-licence. The authoritative list, with licence, licence URL and commercial-use flag per source,
+The repository contains no third-party dataset files. The data pack is built from public sources
+by `ceteris pack build`; it is not part of the AGPL-licensed code and keeps each source's own
+licence. So does the small test pack in tests/fixtures/pack-ci, whose tables are derived from the
+sources its manifest.json names: the AGPL and the commercial licence do not cover them, and
+nothing here adds a restriction to a source's terms. The authoritative list, with licence, licence URL and commercial-use flag per source,
 is crates/ceteris-pack/config/sources.toml. `ceteris pack check-sources` enforces it.
 
 Data licence terms that bind users and redistributors of the pack:
@@ -25,7 +27,18 @@ Data licence terms that bind users and redistributors of the pack:
   aggregates derived from them, never the tracker files.
 - Global database of cement production assets (Tkachenko et al. 2023, Spatial Finance Initiative,
   Dryad), CC0 1.0: no conditions; credited as a courtesy.
-- FAOSTAT and FAO GAEZ/GAUL, per FAO terms (FAOSTAT CC BY 4.0): attribution.
+- FAOSTAT and FAO GAEZ/GAUL, per FAO terms (FAOSTAT CC BY 4.0): attribution, and no use to
+  promote a commercial enterprise. FAO. 2025. FAOSTAT: Crops and livestock products. [Accessed on
+  11 November 2026]. https://www.fao.org/faostat/en/#data/QCL Licence: CC-BY-4.0. Changed: the
+  test pack carries one number computed from it, the size of world crop supply shocks (good 0 of
+  econ_supply_shocks.arrow). FAO does not endorse this work.
+- Holston-Laubach-Williams estimates: (c) 2026 Federal Reserve Bank of New York. Content from the
+  New York Fed subject to the Terms of Use at newyorkfed.org
+  (https://www.newyorkfed.org/privacy/termsofuse). Changed by this project, not by the bank:
+  columns r_star and g of econ_monetary.arrow, in a pack that has it, hold the 1999Q4 one-sided
+  estimates for the United States, Canada and the euro area as fractions and, for every other
+  currency, their mean. Those two columns are available to you under the same Terms of Use. The
+  New York Fed does not endorse this work.
 - UN WPP, UN IMS, UNCTADstat, OCHA COD-AB, CC BY 3.0 IGO: attribution; the provider's
   endorsement is not implied.
 - OpenStreetMap and SPEIbase, ODbL 1.0: attribution and share-alike for database derivatives.

@@ -346,6 +346,13 @@ impl Settlement {
 mod tests {
     use super::*;
 
+    /// The snapshot bytes of a settlement.
+    fn encoded(x: &Settlement) -> Vec<u8> {
+        let mut e = Encoder::default();
+        x.encode(&mut e);
+        e.into_bytes()
+    }
+
     fn toy() -> Settlement {
         let mut s = Settlement::new(vec![8000, 1500, 500], vec![9000.0, 3000.0, 1000.0]);
         s.nu = 0.5;
@@ -609,15 +616,10 @@ mod tests {
             s.step(&WAGE);
         }
         assert!(s.departure.iter().chain(&s.split).any(|&k| k != 0.0));
-        let encode = |s: &Settlement| {
-            let mut e = Encoder::default();
-            s.encode(&mut e);
-            e.into_bytes()
-        };
-        let back = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap();
-        assert_eq!(encode(&back), encode(&s));
+        let back = Settlement::decode(&mut Decoder::new(&encoded(&s))).unwrap();
+        assert_eq!(encoded(&back), encoded(&s));
         let refused = |s: Settlement, why: &str| {
-            let e = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap_err();
+            let e = Settlement::decode(&mut Decoder::new(&encoded(&s))).unwrap_err();
             assert!(e.0.contains(why), "{} lacks {why}", e.0);
         };
         let mut wide = s.clone();
@@ -654,35 +656,32 @@ mod tests {
     /// not finite, naming it, and decodes both ends bit for bit.
     #[test]
     fn a_snapshot_class_share_outside_zero_to_one_is_refused() {
-        let encode = |s: &Settlement| {
-            let mut e = Encoder::default();
-            s.encode(&mut e);
-            e.into_bytes()
-        };
         for x in NOT_SHARES {
             let mut s = toy();
             s.mu_move = x;
-            let e = Settlement::decode(&mut Decoder::new(&encode(&s)))
+            let e = Settlement::decode(&mut Decoder::new(&encoded(&s)))
                 .expect_err(&format!("mu_move {x} decoded"));
             assert!(e.0.contains(&format!("mu_move {x}")), "{}", e.0);
         }
         for x in [0.0, 1.0] {
             let mut s = toy();
             s.mu_move = x;
-            let back = Settlement::decode(&mut Decoder::new(&encode(&s))).unwrap();
-            assert_eq!(encode(&back), encode(&s));
+            let back = Settlement::decode(&mut Decoder::new(&encoded(&s))).unwrap();
+            assert_eq!(encoded(&back), encoded(&s));
         }
     }
 
     /// #1747: `mu_move` is a public field, so a step halts on one outside [0, 1] or not finite
-    /// before it moves anyone.
+    /// before it changes its state (#1749).
     #[test]
     fn a_class_step_halts_on_a_share_outside_zero_to_one() {
         for x in NOT_SHARES {
             let mut s = toy();
             s.enabled = true;
             s.mu_move = x;
-            let got = std::panic::catch_unwind(move || s.step(&WAGE));
+            let before = encoded(&s);
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.step(&WAGE)));
+            assert_eq!(encoded(&s), before, "mu_move {x} changed the state");
             let why = got.expect_err(&format!("mu_move {x} stepped"));
             let why = why.downcast_ref::<String>().expect("a message");
             assert!(why.contains(&format!("mu_move {x}")), "{why}");

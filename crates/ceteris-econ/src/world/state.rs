@@ -604,6 +604,17 @@ impl State for EconWorld {
         if pipeline.n_buyers() != n_pops + n_ent + np {
             expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
         }
+        if let Some(g) = fiscal.as_ref().filter(|g| g.buys()) {
+            expect_len("standing purchases", g.final_demand.len(), nc * ng)?;
+            if let Some(x) = g.final_demand.iter().find(|x| **x < 0) {
+                return Err(DecodeError(format!("a standing purchase of {x}")));
+            }
+            expect_len(
+                "buyers of the standing purchases",
+                pipeline.n_buyers() - n_pops - n_ent,
+                np,
+            )?;
+        }
         expect_len("wages", wage.len(), np)?;
         expect_len("wage clip ticks", wage_clip_ticks.len(), np)?;
         if let Some((d, c)) = &pop {

@@ -1337,7 +1337,8 @@ mod tests {
     }
 
     /// #1747: the shares are public fields, so a step halts on `mu_move` or `z` outside [0, 1]
-    /// or not finite set after construction, before it moves anyone.
+    /// or not finite set after construction, before it changes the cohorts or its own state
+    /// (#1749).
     #[test]
     fn a_step_halts_on_a_share_outside_zero_to_one() {
         for x in NOT_SHARES {
@@ -1347,9 +1348,11 @@ mod tests {
                     "mu_move" => m.mu_move = x,
                     _ => m.z = x,
                 }
-                let got = std::panic::catch_unwind(move || {
+                let before = (bits(&m), c.clone());
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     m.step(&mut c, &[1.0, 1.0], &[0, 0], 1, draws(1));
-                });
+                }));
+                assert_eq!((bits(&m), c), before, "{field} {x} changed the state");
                 let why = got.expect_err(&format!("{field} {x} stepped"));
                 let why = why.downcast_ref::<String>().expect("a message");
                 assert!(why.contains(&format!("{field} {x}")), "{why}");
