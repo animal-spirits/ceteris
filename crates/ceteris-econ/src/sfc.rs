@@ -12,9 +12,9 @@
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::world::{
-    DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST, GOV_TRANSFER,
-    INTEREST as LOAN_INTEREST, MINT, MONEY_SCALE, ONE_OFF, PURCHASE, REBATE, RESERVES, SALE,
-    TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
+    DEPOSIT, DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST,
+    GOV_TRANSFER, INTEREST as LOAN_INTEREST, LOAN, MINT, MONEY_SCALE, ONE_OFF, PURCHASE, REBATE,
+    RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
 };
 
 /// Households, enterprises, banks, government, central bank, rest of world.
@@ -145,7 +145,7 @@ pub fn closes(
 }
 
 /// The row of a journal entry's flow, or `None` for an exchange of money against reserves
-/// ([`MINT`], [`RESERVES`]), a financial transaction with no current flow, and for the scale of
+/// ([`MINT`], [`RESERVES`]) or a claim on or of the banks ([`LOAN`], [`DEPOSIT`]), a financial transaction with no current flow, and for the scale of
 /// a money stock ([`MONEY_SCALE`], ADR 0909), an other change in volume. Every flow the ledger
 /// posts has one; an unknown flow is a bug (law 13).
 pub fn row(flow: Flow) -> Option<usize> {
@@ -158,7 +158,7 @@ pub fn row(flow: Flow) -> Option<usize> {
         REBATE | TRANSFER | GOV_TRANSFER | ONE_OFF => TRANSFERS,
         GOV_INTEREST | LOAN_INTEREST => INTEREST,
         WRITE_OFF => CAPITAL_TRANSFERS,
-        MINT | RESERVES | MONEY_SCALE => return None,
+        MINT | RESERVES | MONEY_SCALE | LOAN | DEPOSIT => return None,
         _ => panic!("flow {} has no row of the transactions-flow matrix", flow.0),
     })
 }
@@ -494,6 +494,12 @@ impl LedgerView {
                         other[p] -= amount;
                         other[q] += amount;
                     }
+                    // the payer takes the claim, or cancels its own debt
+                    None if e.flow == LOAN || e.flow == DEPOSIT => {
+                        let claim = if e.flow == LOAN { LOANS } else { DEPOSITS };
+                        acq[claim][p] += amount;
+                        acq[claim][q] -= amount;
+                    }
                     // the payer of money takes reserves of the same value, issued (MINT) or
                     // from the central bank's reserve account (RESERVES)
                     None => {
@@ -521,10 +527,11 @@ impl LedgerView {
                     revalued[FX_RESERVES][x] = held[c][x] - self.held[c][x] - traded[c][x];
                     revalued[CURRENCY][x] = scaled[c][x];
                 }
-                // the term book moves only with the unit it is counted in
+                // what lending does not explain in the term book is the unit it is counted in
                 for (row, book) in [LOANS, DEPOSITS].into_iter().zip(term_book(w, c)) {
                     let before = &self.sheets[c].positions[row];
-                    revalued[row] = std::array::from_fn(|x| book[x] - before[x]);
+                    revalued[row] =
+                        std::array::from_fn(|x| book[x] - before[x] - acquired[c][row][x]);
                     after.positions[row] = book;
                 }
                 TickMatrices {
@@ -633,9 +640,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "flow 21 has no row")]
+    #[should_panic(expected = "flow 23 has no row")]
     fn an_unknown_flow_is_refused() {
-        row(Flow(21));
+        row(Flow(23));
     }
 
     #[test]

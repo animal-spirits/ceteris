@@ -138,6 +138,11 @@ impl OrderRule {
         }
     }
 
+    /// Per enterprise, the value of the work put in place in the quarter so far.
+    pub(crate) fn work(&self) -> &[f64] {
+        &self.work
+    }
+
     /// Enterprise `e`'s quarter sums of profit, work and capital.
     #[cfg(test)]
     pub(crate) fn sums(&self, e: usize) -> [f64; 3] {

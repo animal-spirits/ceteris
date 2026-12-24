@@ -64,15 +64,21 @@ fn weak_banks_lend_dearer_and_enterprises_invest_less() {
     let (strong, more) = orders(0.0);
     let (weak, less) = orders(0.3);
     let book = |w: &EconWorld| w.banks.as_ref().unwrap().books[0].clone().unwrap();
-    assert!(book(&strong).premium.iter().all(|p| p.abs() < 1e-9));
+    // loans that grow leave a sound bank a little short of its target too (RFC 0597)
+    let sound = book(&strong).loan_premium();
+    assert!((0.0..5e-4).contains(&sound), "{sound}");
     let b = book(&weak);
     for a in 0..N_ARCHETYPE {
         let lacks = b.terms[a].capital - b.equity[a] as f64 / b.loans[a].max(1) as f64;
-        assert!(b.loans[a] == 0 || (b.premium[a] - PREMIUM * lacks).abs() < 1e-6);
+        // the month's new loans come after its premium
+        assert!(b.loans[a] == 0 || (b.premium[a] - PREMIUM * lacks).abs() < 5e-5);
     }
     // the banks rebuild their capital out of profit
     let gap = book(&weak).loan_premium();
-    assert!(gap > 0.0 && gap < 0.3 * 0.124 * PREMIUM * 0.7, "{gap}");
+    assert!(
+        gap > 5.0 * sound && gap < 0.3 * 0.124 * PREMIUM * 0.7,
+        "{gap}"
+    );
     let fall = less / more - 1.0;
     assert!((-0.02..-0.0005).contains(&fall), "{fall}");
 }
