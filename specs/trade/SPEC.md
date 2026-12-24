@@ -325,6 +325,13 @@ stays negative and output does not restart after a border shock (RFC 0371). Unti
 storable commodities, goods 0, 1, 2, 5, clipped at 0.3 (P151, retired) and every other good at
 0.1.
 
+The nearest published price process without an auctioneer has each seller post the price at which the
+money offered to it buys its whole output, `dlnp = ln(D / Q)` (Mandel and Veetil 2026,
+arXiv:2603.05367, firms on a production network). That is this rule with kappa1 = 1 on the log gap and no
+stocks. Merchants here hold stocks, so a gap moves the stock first and the price by part of it. Their
+result that shocks from many months overlap and so average out carries over to any price that takes
+months to adjust.
+
 pi^e is the merchants' expected inflation (ADR 0019), with unit pass-through: a homogeneity
 restriction, not a parameter. P2 has one currency area, the numeraire, and adaptive expectations
 only (S04): after T4 each tick

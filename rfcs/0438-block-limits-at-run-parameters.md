@@ -5,6 +5,7 @@ Date: 2026-12-06
 Design sections: 8.2, 17
 Release: 1.0, P3 gate item 6 (#1047, #1039, #171)
 Research: [Coupled-block limits off the default parameters: the prior members outside the region](../docs/research/block-limits-at-run-parameters-2026-12-06.md)
+See also: Mandel and Veetil (2026), [Shock Propagation and Macroeconomic Fluctuations](https://arxiv.org/abs/2603.05367), sellers posting market-clearing prices from local demand, no auctioneer (#1106; trade SPEC, Origin market)
 
 ## Summary
 
