@@ -2222,6 +2222,7 @@ rows = "0374"
 topic = "[The small pack ships only redistributable primary sources; EXIOBASE and the ETH/EPR family are excluded](../rfcs/0353-ci-pack-and-fit-cache.md)"
 sections = "16, 21.1"
 status = "accepted"
+status_by = "RFC 0568 D2"
 
 [[entry]]
 rows = "0375"
@@ -5121,7 +5122,8 @@ status = "accepted"
 rows = "0860"
 topic = "[Each pack table's lineage is by build stage over the opened files: world files from the sources the world stage opened, econ tables from every source the build opened; an upper bound, never a lower one (#1467)](../rfcs/0539-pack-manifest-provenance.md)"
 sections = "16"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0568 D1"
 
 [[entry]]
 rows = "0861"
@@ -5356,6 +5358,7 @@ rows = "0897"
 topic = "[econ_mortality_standard is keyed (country, sex, age) with l (the national table to 15, the reference above) and WPP's national e; econ_mortality keeps beta 1, alpha 0, the levels and e100, rate_gap replacing the residual; the CI pack's rest of world is built by the same functions from its members' summed cohorts and person-weighted national hazards, keeping their 2000 deaths (#1669)](../rfcs/0547-national-mortality-standard.md)"
 sections = "6.2, 16"
 status = "accepted"
+status_by = "RFC 0567 D1"
 
 [[entry]]
 rows = "0898"
@@ -5731,4 +5734,22 @@ status = "accepted"
 rows = "0957"
 topic = "[The code of ADRs 0955 and 0956 is held, fixed before it is written, on the CI pack to: deaths at 0-14, 15-49, 50-69, 70-89 and 90+ within 5 persons of expected after each of years 1 to 5 in Malta, Slovenia, Latvia, Cyprus, Luxembourg and Ireland and in the first five divided by 36 and 100; the smaller half of the provinces' deaths within the square root of their expected number after five years, unscaled; the crude death rate of each year within 0.02 per 1000 or two deaths of f64; departures' age gaps at most half of the zero start's; ADR 0939's criteria unchanged (#1756)](../rfcs/0566-carried-totals-on-the-right-ages.md)"
 sections = "6.2, 6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0958"
+topic = "[econ_mortality's rate_gap is the largest relative gap of the death rates the kernel dies at in 2000 (each education level's Brass hazard times the age group's m / h, averaged over the 2000 cohorts) against WPP's m by age group and sex, in place of twelve times the monthly risk, which no run has died at since RFC 0556; a log figure that no run or criterion reads (#1710)](../rfcs/0567-rate-gap-on-the-kernel-rates.md)"
+sections = "6.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0959"
+topic = "[An econ table's lineage is the world's sources and those of the files that feed it: a file opened only inside a reader scoped to named tables feeds those tables, any other feeds every econ table; the subset's row_members takes econ_countries' lineage; an upper bound, never a lower one (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
+sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "0960"
+topic = "[The public test pack keeps values derived from FAOSTAT and from the New York Fed's r* estimates, credited in the terms' own forms with the changes stated; the bank's two columns ship under its Terms of Use, an exception to ADR 0374's exclusion of share-alike sources that reaches neither the code nor the other tables (#1737)](../rfcs/0568-lineage-per-table-and-two-public-sources.md)"
+sections = "16"
 status = "accepted"

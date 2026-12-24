@@ -7,7 +7,7 @@
 mod common;
 
 use ceteris_pack::cache::Cache;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -102,6 +102,8 @@ struct Full {
     cache: PathBuf,
     out: TempDir,
     report: BuildReport,
+    /// Per table, the files the build opened for it.
+    files: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
 fn full() -> Option<&'static Full> {
@@ -109,12 +111,15 @@ fn full() -> Option<&'static Full> {
     DATA.get_or_init(|| {
         let (pack, cache) = inputs()?;
         let out = TempDir::new().unwrap();
-        let report = build(&pack, out.path(), &Cache::fixture(&cache)).unwrap();
+        let fixture = Cache::fixture(&cache);
+        let report = build(&pack, out.path(), &fixture).unwrap();
+        let files = TABLES.map(|t| (t, fixture.files_of(t))).into();
         Some(Full {
             pack,
             cache,
             out,
             report,
+            files,
         })
     })
     .as_ref()
@@ -144,6 +149,25 @@ fn the_build_writes_its_tables_in_order() {
     let Some(f) = full() else { return };
     let names: Vec<&str> = f.report.tables.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, TABLES);
+}
+
+/// RFC 0568: a source read for one table is in no other table's lineage.
+#[test]
+fn a_file_read_for_one_table_feeds_no_other() {
+    let Some(f) = full() else { return };
+    for (file, table) in [
+        (ceteris_pack::read::faostat::QCL, "econ_supply_shocks.arrow"),
+        (ceteris_pack::read::hlw::HLW, "econ_monetary.arrow"),
+        (GRAVITY, "econ_tariffs.arrow"),
+        (GEM[0], "econ_provinces.arrow"),
+    ] {
+        let fed: Vec<&str> = TABLES
+            .into_iter()
+            .filter(|t| f.files[t].contains(file))
+            .collect();
+        assert_eq!(fed, [table], "{file}");
+    }
+    assert!(TABLES.iter().all(|t| f.files[t].contains(ICIO)));
 }
 
 /// The stats the build writes to the pack manifest (whole provinces, ADR 0251), with the imputed

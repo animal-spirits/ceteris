@@ -1457,11 +1457,17 @@ fn write_manifest(
             .flatten()
             .filter_map(serde_json::Value::as_str)
             .collect();
-        // A table the subset adds (`row_members.arrow`) derives from the whole input pack.
+        // `row_members.arrow`, which the subset adds, is two columns of the input's
+        // `econ_countries.arrow`; any other added table takes the whole input pack's.
         let pruned: BTreeMap<&String, Vec<String>> = digests
             .keys()
             .map(|t| {
-                let ids = match lineage.get(t).and_then(serde_json::Value::as_array) {
+                let from = if t == "row_members.arrow" {
+                    "econ_countries.arrow"
+                } else {
+                    t.as_str()
+                };
+                let ids = match lineage.get(from).and_then(serde_json::Value::as_array) {
                     Some(ids) => ids.iter().filter_map(serde_json::Value::as_str).collect(),
                     None => all.clone(),
                 };
