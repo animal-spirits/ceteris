@@ -246,6 +246,12 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             Ok(())
         }
+        "settlement" => {
+            if on && w.settlement.is_none() {
+                crate::settlement_start::open(w, target)?;
+            }
+            Ok(())
+        }
         "consumption" => {
             if on && w.consumption.is_none() {
                 let n_pops = w.inputs().n_pops();

@@ -5929,3 +5929,33 @@ rows = "0993"
 topic = "[No country starts with an admission cap, because the inverted costs already hold the policies of the time; P17 and P170 act only under a cap and start at zero, and the diaspora weight is the origin's share of the destination's migrants (amends ADRs 0109 and 0988) (#730)](../rfcs/0580-switching-migration-on.md)"
 sections = "6.5, 10.6"
 status = "accepted"
+
+[[entry]]
+rows = "0994"
+topic = "[Settlement classes are the Degree of Urbanisation of GHS-SMOD R2023A over GHS-POP R2023A on one 30 arc second grid: code 30 is city, 21 to 23 town, the rest rural (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0995"
+topic = "[econ_settlement holds each province's persons by class: the pack's population in the layers' shares at the origin and in those of five years before; written where the four layers are cached, summed over the CI subset's rest of world (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0996"
+topic = "[The first months carry on the class change of the five years before the origin: a class that lost share goes on at the same monthly rate, and the classes that gained take it in proportion to their gains; an empty class stays empty (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0997"
+topic = "[Each country has one settlement moving cost, inverted on the yearly share of its people of towns and cities who return to the country by region (0.59, 0.64, 1.4 and 3.4%), and the class choice has nu = 1 / 0.76 on the month's wage (amends ADR 0704) (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0998"
+topic = "[P167 is 0.03 with housing at the start equal to its persons, from the costs of French cities (Combes, Duranton and Gobillon 2019), and slums stay off until the pack has housing (amends ADR 0704) (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 17"
+status = "accepted"

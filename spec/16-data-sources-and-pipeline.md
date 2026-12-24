@@ -9,7 +9,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Natural Earth admin-1 | First-level regions | Provinces | Public domain | Bundle |
 | ETOPO 2022 | Elevation | Terrain, ruggedness | CC0 1.0 | Bundle aggregates |
 | OpenStreetMap | Roads, rail, ports, pipelines | Fetched, no reader yet (#1470); the transport graph is built from Natural Earth and OurAirports (ADR 0007, ADR 0854) | ODbL (share-alike) | Bundle under ODbL |
-| WorldPop / GHSL | Gridded population, built-up area | Pops, urban share | CC BY 4.0 | Bundle aggregates |
+| WorldPop / GHSL | Gridded population; population and Degree of Urbanisation codes of 1995 and 2000 | Pops; settlement classes: `econ_settlement` (ADRs 0994, 0995) | CC BY 4.0 | Bundle aggregates |
 | FAO GAEZ v4 | Crop suitability, yields | Land productivity | Possibly non-commercial | Fetch |
 | OECD ICIO | Input-output, 45 industries, 1995-2022 (2025 edition), 80+ economies | Production, IO structure | OECD open terms | Fetch |
 | CEPII BACI | Bilateral trade, product level | Trade | Open licence | Fetch |

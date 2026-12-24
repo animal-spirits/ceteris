@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: `section.settlement` switches rural, town and city populations on (RFC 0581, #732)
+
+- `run --switch population --switch migration --switch settlement` splits each province's people into rural areas, towns and cities, and carries on the change of 1995 to 2000. People return to the country as often as censuses find in each region.
+- `pack build` writes `econ_settlement` from the Joint Research Centre's population and settlement layers, when they are in the cache.
+- Nothing reads the classes yet. Off by default; no golden moves.
+
 ### Added: `section.migration` switches migration on (RFC 0580, #730)
 
 - `run --switch population --switch migration` moves people between provinces and countries. The first year reproduces the pack's flows, and after that they answer wages as strongly as published estimates say: a lasting 1% raise brings about 0.5% more arrivals after five years.

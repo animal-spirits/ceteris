@@ -1035,6 +1035,27 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         &province_weight,
     )?)?;
     tables.push((crate::econ::cohorts::TABLE, kept_cohorts));
+    // the settlement classes, in a pack that has them (ADR 0995)
+    let name = crate::econ::settlement::TABLE;
+    if pack.join(name).exists() {
+        let classes = t(name)?;
+        let mut kept = filter_by_province(classes.clone())?;
+        let dropped: Vec<bool> = classes
+            .u32s("province")?
+            .iter()
+            .map(|&p| !province_kept[p as usize])
+            .collect();
+        kept.append(&aggregate(
+            config,
+            name.trim_end_matches(".arrow"),
+            &classes.keep(&dropped),
+            &["province"],
+            &to_row,
+            row_province,
+            &province_weight,
+        )?)?;
+        tables.push((name, kept));
+    }
 
     let rule_name = |n: &str| n.trim_end_matches(".arrow").to_owned();
     let agg = |n: &str, x: &Table, keys: &[&str]| {

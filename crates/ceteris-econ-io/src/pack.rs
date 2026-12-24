@@ -642,6 +642,8 @@ impl PackInputs for EconInputs {
         let population = crate::population::read(dir, n, &provinces.pack, nc)?.map(Arc::new);
         let migrants =
             crate::migrants::read(dir, &pack.provinces, &provinces.pack, nc)?.map(Arc::new);
+        let settlement =
+            crate::settlement::read(dir, n, &provinces.pack, &provinces.country, &c)?.map(Arc::new);
         let mut inputs = EconInputs {
             goods,
             network: Network {
@@ -663,6 +665,7 @@ impl PackInputs for EconInputs {
             monetary,
             fiscal: crate::fiscal::read(dir, &c)?.map(Arc::new),
             migrants,
+            settlement,
             population,
             fitted: false,
             market_elasticity: None,

@@ -1466,7 +1466,7 @@ fn rest_of_world_migrants_leave_out_moves_between_its_members() {
     pack(&input);
     let text = include_str!("../config/subset_ci.toml");
     let from = text.find("[rules.econ_migrants]").unwrap();
-    let to = text.find("[rules.econ_io]").unwrap();
+    let to = text.find("# Persons by settlement class").unwrap();
     let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
     // within A, A to B, A to C, A to D, C to B, C to D, within D, D to B
     put(
@@ -1492,4 +1492,44 @@ fn rest_of_world_migrants_leave_out_moves_between_its_members() {
     );
     assert_eq!(col_f(&m, "stock"), [0.0, 1.0, 6.0, 40.0]);
     assert_eq!(col_f(&m, "flow"), [7.0, 0.1, 0.2 + 0.4, 0.8 + 3.2]);
+}
+
+/// Settlement classes (ADR 0995): kept provinces keep their rows, and the rest of world's one
+/// province holds its members' persons by class.
+#[test]
+fn the_rest_of_world_adds_its_members_settlement_classes() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let text = include_str!("../config/subset_ci.toml");
+    let from = text.find("[rules.econ_settlement]").unwrap();
+    let to = text.find("[rules.econ_io]").unwrap();
+    let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
+    // provinces A0, A1, B0, C0 and D0 by rural, town and city
+    let persons: Vec<f64> = (1..=15).map(f64::from).collect();
+    let before: Vec<f64> = persons.iter().map(|n| 2.0 * n).collect();
+    let province: Vec<u32> = (0..15).map(|i| i / 3).collect();
+    let class: Vec<u8> = (0..15).map(|i| i % 3).collect();
+    put(
+        &input,
+        "econ_settlement.arrow",
+        vec![
+            ("province", u(&province)),
+            ("class", b(&class)),
+            ("persons", f(&persons)),
+            ("persons_before", f(&before)),
+        ],
+    );
+    let out = dir.path().join("out");
+    subset(&input, &config, &out).unwrap();
+    let t = read(&out.join("econ_settlement.arrow")).unwrap();
+    assert_eq!(
+        col_u(&t, "province"),
+        (0..12).map(|i| i / 3).collect::<Vec<u32>>()
+    );
+    let got = col_f(&t, "persons");
+    assert_eq!(got[..9], persons[..9]);
+    assert_eq!(got[9..], [10.0 + 13.0, 11.0 + 14.0, 12.0 + 15.0]);
+    assert_eq!(col_f(&t, "persons_before")[9..], [46.0, 50.0, 54.0]);
 }

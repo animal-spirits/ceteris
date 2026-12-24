@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Downloads the sources of the fiscal tables (RFCs 0545 and 0578) and of the migrants table (RFC
-0579) into data/cache and prints their fetch.toml entries, pins included, for review.
+"""Downloads the sources of the fiscal tables (RFCs 0545 and 0578), of the migrants table (RFC
+0579) and of the settlement classes (RFC 0581) into data/cache and prints their fetch.toml entries, pins included, for review.
 
 Usage: python3 scripts/fetch_table_sources.py [--out DIR]
 
@@ -17,6 +17,7 @@ import sys
 import urllib.request
 
 OECD = "https://sdmx.oecd.org/public/rest"
+GHSL = "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL"
 EUROSTAT = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data"
 WDI = "https://api.worldbank.org/v2/en/indicator"
 YEARS = "startPeriod=1994&endPeriod=2001"
@@ -120,6 +121,12 @@ def urls() -> dict[str, tuple[str, str]]:
         "abel-cohen",
         "https://figshare.com/ndownloader/files/38016762",
     )
+    for layer, version in (("POP", "1"), ("SMOD", "2")):
+        for epoch in (1995, 2000):
+            grid = f"GHS_{layer}_E{epoch}_GLOBE_R2023A_4326_30ss"
+            name = f"{grid}_V{version}_0.zip"
+            url = f"{GHSL}/GHS_{layer}_GLOBE_R2023A/{grid}/V{version}-0/{name}"
+            out[name] = ("ghsl", url)
     for i in INDICATORS:
         out[f"wdi_{i}.zip"] = ("wdi", f"{WDI}/{i}?downloadformat=csv")
     return out

@@ -149,13 +149,15 @@ fn the_build_writes_its_tables_in_order() {
     let Some(f) = full() else { return };
     let names: Vec<&str> = f.report.tables.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names[..TABLES.len()], TABLES);
-    // the public finances, all or none, and the migrants where their sources are cached
+    // the public finances, all or none, the migrants and the classes where their sources are cached
     let optional = &names[TABLES.len()..];
-    let (finances, migrants) = OPTIONAL.split_at(OPTIONAL.len() - 1);
-    assert!(
-        [&[], finances, migrants, &OPTIONAL].contains(&optional),
-        "{optional:?}"
-    );
+    let written: Vec<&str> = OPTIONAL
+        .into_iter()
+        .filter(|t| optional.contains(t))
+        .collect();
+    assert_eq!(optional, written);
+    let finances = OPTIONAL[..3].iter().filter(|t| optional.contains(t));
+    assert!([0, 3].contains(&finances.count()), "{optional:?}");
 }
 
 /// RFC 0568: a source read for one table is in no other table's lineage.

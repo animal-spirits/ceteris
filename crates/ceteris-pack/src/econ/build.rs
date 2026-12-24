@@ -17,8 +17,8 @@ use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
     cohorts, currencies, drift, factors, fertility, fiscal, foreign, goods, headship, icio,
-    internal_moves, migrants, monetary, mortality, people, price_level, progression, shocks,
-    tariffs, transfers,
+    internal_moves, migrants, monetary, mortality, people, price_level, progression, settlement,
+    shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -60,12 +60,13 @@ pub const TABLES: [&str; 18] = [
 ];
 
 /// The tables written after [`TABLES`] where their sources are cached (ADRs 0983 and 0988): the
-/// public finances, all or none, and the migrants.
-pub const OPTIONAL: [&str; 4] = [
+/// public finances, all or none, the migrants, and the settlement classes.
+pub const OPTIONAL: [&str; 5] = [
     fiscal::TABLES[0],
     fiscal::TABLES[1],
     fiscal::TABLES[2],
     migrants::TABLE,
+    settlement::TABLE,
 ];
 
 /// Whether the econ build writes `table`: [`TABLES`] and [`OPTIONAL`].
@@ -385,6 +386,11 @@ pub fn build_at(
     }
     let totals = people::national_population(&codes, &obs, &iso);
     let population = people::scale_to_national(&raw, &country, &totals);
+    let classes_by_province = cache
+        .only_for(&[settlement::TABLE], || {
+            settlement::load(cache, &mut owner, year)
+        })?
+        .map(|layers| settlement::rows(&population, &layers));
 
     let wdi = load_wdi(cache, year)?;
     let hs = read_hs_cpa(&cache.open(HS_KEY)?)?;
@@ -866,6 +872,9 @@ pub fn build_at(
     if let Some((rows, _)) = &moves {
         tables.push(write(out, migrants::TABLE, migrants::columns(rows))?);
     }
+    if let Some((rows, _)) = &classes_by_province {
+        tables.push(write(out, settlement::TABLE, settlement::columns(rows))?);
+    }
     let lineage = tables
         .iter()
         .map(|(t, _)| {
@@ -905,6 +914,7 @@ pub fn build_at(
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
         .chain(finances.map(|(_, report)| report))
         .chain(moves.map(|(_, report)| report))
+        .chain(classes_by_province.map(|(_, report)| report))
         .collect(),
     })
 }

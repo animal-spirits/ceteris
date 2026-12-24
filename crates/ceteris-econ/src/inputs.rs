@@ -368,6 +368,9 @@ pub struct EconInputs {
     /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
     /// build is in the world's state.
     pub migrants: Option<Arc<crate::migration_start::Migrants>>,
+    /// Persons by settlement class from the pack's `econ_settlement` (ADR 0995), which
+    /// `section.settlement` starts from; `None` without it. Out of the digest, as `migrants`.
+    pub settlement: Option<Arc<crate::settlement_start::SettlementStart>>,
     /// Whether the calibration was solved at the fitted good-2 theta (`TradeParams::fitted`,
     /// #667), which its static digest records; [`EconInputs::trade_params`] then carries it.
     /// False uncalibrated and for tables exported before the fit.
@@ -1095,6 +1098,7 @@ impl EconInputs {
             // read by section.fiscal only, as `monetary` is by its section
             fiscal: _,
             migrants: _,
+            settlement: _,
             // read by section.population only; the cohorts and demography it builds are in the
             // world's state
             population: _,

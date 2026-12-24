@@ -318,6 +318,7 @@ impl ToyWorld {
             monetary: None,
             fiscal: None,
             migrants: None,
+            settlement: None,
             population: None,
             fitted: false,
             market_elasticity: None,

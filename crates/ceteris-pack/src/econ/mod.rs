@@ -23,6 +23,7 @@ pub mod people;
 pub mod price_level;
 pub mod progression;
 pub mod ras;
+pub mod settlement;
 pub mod shocks;
 pub mod tariffs;
 pub mod theta;

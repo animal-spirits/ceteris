@@ -102,14 +102,14 @@ const MIGRATION: MigrationStandIn = MigrationStandIn {
 struct SettlementStandIn {
     mu_move: f64,
     agglomeration: [f64; N_CLASS],
-    cost: [f64; N_CLASS * N_CLASS],
+    cost: f64,
     income: f64,
 }
 
 const SETTLEMENT: SettlementStandIn = SettlementStandIn {
     mu_move: 0.05,
     agglomeration: [0.0, 0.05, 0.1],
-    cost: [0.0, 0.1, 0.2, 0.1, 0.0, 0.1, 0.2, 0.1, 0.0],
+    cost: 0.1,
     income: 2_000.0,
 };
 
@@ -529,7 +529,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     settlement.enabled = true;
     settlement.mu_move = SETTLEMENT.mu_move;
     settlement.agglomeration = SETTLEMENT.agglomeration;
-    settlement.cost = SETTLEMENT.cost;
+    settlement.cost = vec![SETTLEMENT.cost; np];
     settlement.income = vec![SETTLEMENT.income; nc];
     let premia = settlement.premia(&vec![1.0; nc]);
     let class_wage: Vec<f64> = (0..np)
