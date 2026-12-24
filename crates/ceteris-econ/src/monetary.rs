@@ -8,7 +8,7 @@ use crate::hlw::{Estimate, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D11;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D12;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
 const SHOCK_TAG: u32 = 0x3A6E_6D03;
 /// P210: half-life in months of a policy-rate shock (ADR 0619).
@@ -176,8 +176,10 @@ pub struct Policy {
     /// Each country's quarterly aggregates for its filter, empty when the filters are off or
     /// before the first step.
     pub quarters: Vec<Quarters>,
-    /// Price level a year ago, for annual inflation; empty before the first step.
-    pub year_level: Vec<f64>,
+    /// Each bank's price levels of the twelve months before `level`, as a ring: after a step,
+    /// slot `(months - 1) % 12` holds the level a year before `level`. Before the run prices rose
+    /// at the bank's target (RFC 0595). Empty before the first step.
+    pub past: Vec<[f64; 12]>,
     /// Regime transition hazards (P5 B2), `None` when off.
     pub hazards: Option<RegimeHazards>,
     /// Step index of each bank's last peg break, `u32::MAX` if none; empty when hazards are off.
@@ -327,7 +329,7 @@ impl Policy {
             months: 0,
             hlw: Vec::new(),
             quarters: Vec::new(),
-            year_level: Vec::new(),
+            past: Vec::new(),
             hazards: None,
             peg_break_month: Vec::new(),
             shock: None,
@@ -363,7 +365,7 @@ impl Policy {
         let Some(h) = self.hazards else {
             return switched;
         };
-        if self.level.is_empty() || self.year_level.is_empty() {
+        if self.level.is_empty() {
             return switched;
         }
         assert_eq!(u.len(), reserves.len());
@@ -375,8 +377,9 @@ impl Policy {
                 Regime::Follower { .. } => continue,
             };
             let broke = self.peg_break_month[c];
+            let year_ago = self.past[c][(self.months as usize + 11) % 12];
             let cov = Covariates {
-                inflation_24m: libm::log(self.level[c] / self.year_level[c]),
+                inflation_24m: libm::log(self.level[c] / year_ago),
                 reserve_cover: bank.cover(reserves[c]),
                 recent_peg_break: f64::from(broke != NO_BREAK && self.months - broke < 24),
                 log_income: 0.0,
@@ -455,9 +458,11 @@ impl Policy {
     /// of `prior` times how its observed price `level` and real `output` moved with the change, so
     /// the next step reads no inflation or growth from it.
     pub(crate) fn retake(&mut self, c: usize, prior: &Self, level: f64, output: f64) {
+        if let (Some(now), Some(was)) = (self.past.get_mut(c), prior.past.get(c)) {
+            *now = was.map(|x| x * level);
+        }
         for (now, was, by) in [
             (&mut self.level, &prior.level, level),
-            (&mut self.year_level, &prior.year_level, level),
             (&mut self.base_output, &prior.base_output, output),
         ] {
             if let (Some(now), Some(was)) = (now.get_mut(c), was.get(c)) {
@@ -478,7 +483,12 @@ impl Policy {
         if self.level.is_empty() {
             self.level = price_level.to_vec();
             self.base_output = output.to_vec();
-            self.year_level = price_level.to_vec();
+            self.past = (0..n)
+                .map(|c| {
+                    let monthly = target(&self.banks, c) / 12.0;
+                    std::array::from_fn(|k| price_level[c] * libm::exp(-monthly * (11 - k) as f64))
+                })
+                .collect();
             if !self.hlw.is_empty() {
                 self.quarters = (0..n)
                     .map(|c| Quarters::new(price_level[c], target(&self.banks, c)))
@@ -487,8 +497,15 @@ impl Policy {
             }
             return;
         }
+        let month = self.months as usize;
+        if month > 0 {
+            for (past, &level) in self.past.iter_mut().zip(&self.level) {
+                past[(month - 1) % 12] = level;
+            }
+        }
+        // inflation over the last twelve months, as the estimated rules read it (RFC 0595)
         let pi: Vec<f64> = (0..n)
-            .map(|c| 12.0 * libm::log(price_level[c] / self.level[c]))
+            .map(|c| libm::log(price_level[c] / self.past[c][month % 12]))
             .collect();
         let y_gap: Vec<f64> = (0..n)
             .map(|c| libm::log(output[c] / potential[c]))
@@ -516,9 +533,6 @@ impl Policy {
         self.level = price_level.to_vec();
         self.months += 1;
         let new_year = self.months.is_multiple_of(12);
-        if new_year {
-            self.year_level = price_level.to_vec();
-        }
         if !self.hlw.is_empty() {
             if new_year {
                 self.update_neutral_rates();
@@ -584,7 +598,7 @@ impl Policy {
         e.f64s(&self.level);
         e.f64s(&self.base_output);
         e.u32(self.months);
-        e.f64s(&self.year_level);
+        e.f64s(self.past.as_flattened());
         e.f64s(&self.hlw.iter().flat_map(|f| f.encode()).collect::<Vec<_>>());
         if !self.hlw.is_empty() {
             e.f64s(
@@ -643,7 +657,12 @@ impl Policy {
         let level = d.f64s()?;
         let base_output = d.f64s()?;
         let months = d.u32()?;
-        let year_level = d.f64s()?;
+        let v = d.f64s()?;
+        let (past, rest) = v.as_chunks();
+        if !rest.is_empty() || past.len() != level.len() {
+            return Err(DecodeError("a year of price levels of another form".into()));
+        }
+        let past = past.to_vec();
         let v = d.f64s()?;
         let (filters, rest) = v.as_chunks();
         if !rest.is_empty() {
@@ -700,7 +719,7 @@ impl Policy {
             months,
             hlw,
             quarters,
-            year_level,
+            past,
             hazards,
             peg_break_month,
             shock,
@@ -1015,15 +1034,31 @@ mod tests {
         assert_eq!(back, p);
     }
 
-    /// The hazards' inflation is that since the last January, with the filters off as with them
-    /// on: it read the whole run's while they were off.
+    /// RFC 0595: the rule reads twelve months of inflation. Prices rising at the target keep the
+    /// neutral rate from the first step, and one month's jump raises the rate by the rule's
+    /// response to that jump, not to twelve of them, until a year has passed.
     #[test]
-    fn the_year_level_moves_each_year_without_the_filters() {
+    fn the_rule_reads_twelve_months_of_inflation() {
         let mut p = Policy::floating(1, rule());
-        for t in 0..=30 {
-            p.step(&[1.0 + f64::from(t)], &[1.0], &[1.0]);
+        let (Rule { pi_star, .. }, neutral) = (rule(), rule().rate(rule().pi_star, 0.0));
+        let mut level = 1.0;
+        for t in 0..40 {
+            level *= libm::exp(pi_star / 12.0);
+            if t == 20 {
+                level *= libm::exp(0.01);
+            }
+            p.step(&[level], &[1.0], &[1.0]);
+            let up = if (20..32).contains(&t) {
+                0.01 * (1.0 + rule().a_pi)
+            } else {
+                0.0
+            };
+            assert!(
+                (p.rates[0] - neutral - up).abs() < 1e-12,
+                "{t}: {}",
+                p.rates[0]
+            );
         }
-        assert_eq!(p.year_level, [25.0]);
     }
 
     /// A float that pegs freezes its filter, so a later break restarts it (#1308).
