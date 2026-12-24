@@ -107,6 +107,24 @@ pub fn read(dir: &Path, countries: &RecordBatch) -> Result<Option<Vec<CountrySta
     ))
 }
 
+/// Each country's fuel taxes less fuel subsidies in 2000 over GDP (ADR 0999).
+pub const ENERGY: &str = "econ_energy_wedges.arrow";
+
+/// The fuel taxes of a pack of `nc` countries; `None` for a pack without them.
+///
+/// # Errors
+///
+/// Rows that are not the countries in order, and a ratio of 1 or more either way.
+pub fn read_energy(dir: &Path, nc: usize) -> Result<Option<Vec<f64>>, PackError> {
+    let path = dir.join(ENERGY);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let t = read_table(&path)?;
+    check_keys(&t, "econ_energy_wedges", &[k("country", nc)])?;
+    bounded(&t, "econ_energy_wedges", "fuels", -1.0, 1.0).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -170,6 +188,24 @@ mod tests {
                 ),
             ],
         );
+    }
+
+    /// Fuel taxes and subsidies read back by country; a pack without the table has none, and a
+    /// ratio beyond the whole of GDP is refused.
+    #[test]
+    fn fuel_taxes_are_read_by_country() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert_eq!(read_energy(dir, 2).unwrap(), None);
+        let put = |fuels: Vec<f64>| {
+            let country = Arc::new(UInt32Array::from(vec![0, 1])) as ArrayRef;
+            write(dir, ENERGY, vec![("country", country), ("fuels", f(fuels))]);
+        };
+        put(vec![0.02, -0.06]);
+        assert_eq!(read_energy(dir, 2).unwrap(), Some(vec![0.02, -0.06]));
+        assert!(read_energy(dir, 3).is_err());
+        put(vec![0.02, 1.5]);
+        assert!(read_energy(dir, 2).is_err());
     }
 
     /// The three tables read back at their keys; a missing table, informality on tariffs and

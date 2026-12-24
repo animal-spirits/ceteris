@@ -16,7 +16,7 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, factors, fertility, fiscal, foreign, goods, headship, icio,
+    cohorts, currencies, drift, factors, fertility, fiscal, foreign, fuels, goods, headship, icio,
     internal_moves, migrants, monetary, mortality, people, price_level, progression, settlement,
     shocks, tariffs, transfers,
 };
@@ -35,6 +35,7 @@ use crate::read::wpp::{
     read_life_tables, read_population, read_population_years,
 };
 use crate::read::{aamne, dyb, sea};
+use crate::sources::workspace_root;
 use crate::table;
 
 /// The written tables, in writing order.
@@ -60,13 +61,15 @@ pub const TABLES: [&str; 18] = [
 ];
 
 /// The tables written after [`TABLES`] where their sources are cached (ADRs 0983 and 0988): the
-/// public finances, all or none, the migrants, and the settlement classes.
-pub const OPTIONAL: [&str; 5] = [
+/// public finances, all or none, the migrants, the settlement classes and the
+/// fuel taxes.
+pub const OPTIONAL: [&str; 6] = [
     fiscal::TABLES[0],
     fiscal::TABLES[1],
     fiscal::TABLES[2],
     migrants::TABLE,
     settlement::TABLE,
+    fuels::TABLE,
 ];
 
 /// Whether the econ build writes `table`: [`TABLES`] and [`OPTIONAL`].
@@ -360,10 +363,7 @@ pub fn build_at(
     // The headship table's source is a manual entry: a missing or different file stops the
     // build before the long steps.
     let table50 = cache.only_for(&[headship::TABLE], || {
-        dyb::verified(
-            &crate::fetch::entries(&crate::sources::workspace_root())?,
-            cache,
-        )
+        dyb::verified(&crate::fetch::entries(&workspace_root())?, cache)
     })?;
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let geo = read_geography(pack)?;
@@ -803,6 +803,19 @@ pub fn build_at(
             fiscal::rows(&inputs, &places, year)
         })
         .transpose()?;
+    let fuel_taxes = cache
+        .only_for(&[fuels::TABLE], || {
+            fuels::load(cache, &workspace_root(), year)
+        })?
+        .map(|inputs| {
+            let gdp = codes
+                .iter()
+                .cloned()
+                .zip(pack_gdp.iter().copied())
+                .collect();
+            fuels::rows(&inputs, &countries, &gdp, &iso, &obs)
+        })
+        .transpose()?;
     let moves = cache
         .only_for(&[migrants::TABLE], || {
             migrants::load(cache, &m49_to_iso, year)
@@ -875,6 +888,9 @@ pub fn build_at(
     if let Some((rows, _)) = &classes_by_province {
         tables.push(write(out, settlement::TABLE, settlement::columns(rows))?);
     }
+    if let Some((rows, _)) = &fuel_taxes {
+        tables.push(write(out, fuels::TABLE, fuels::columns(rows))?);
+    }
     let lineage = tables
         .iter()
         .map(|(t, _)| {
@@ -915,6 +931,7 @@ pub fn build_at(
         .chain(finances.map(|(_, report)| report))
         .chain(moves.map(|(_, report)| report))
         .chain(classes_by_province.map(|(_, report)| report))
+        .chain(fuel_taxes.map(|(_, report)| report))
         .collect(),
     })
 }

@@ -28,7 +28,7 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 | demography | 220 demography, 225 wage grid, 227 migration, 229 settlement | `with_population`, `with_wage_grid`, `with_migration`, `with_settlement` |
 | health | disease prevalence, stepped inside 220 | `with_disease` (needs population) |
 | finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `section.fiscal`; expected inflation always on |
-| energy | 233 energy policy; state energy cells inside 209 | `with_energy_policy`, `with_state_cells` (both need fiscal) |
+| energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `with_state_cells` (needs fiscal) |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
 
 Politics, conflict, climate, water, food and information have no system in the tick, so they have
@@ -47,7 +47,7 @@ no coupling here.
 | 7 | finance (230) → finance (expected inflation) | domino | bank regimes (peg and follower anchors) | `area_anchors` in `update_expectation` | `section.monetary`, `section.currencies` | `area_expectations_follow_their_own_index_and_pegs_their_anchor` (world.rs, component) |
 | 8 | economy → finance (232) | feedback, with 9 | wage, employment, employed, pop spending; profit pools (corporate tax in 209) | `systems::fiscal`, `fiscal::Government::step`, `distribute` | `with_fiscal` | `fiscal_off_equals_status_quo_and_on_books_the_government_account` (world.rs) |
 | 9 | finance (232) → economy | feedback, with 8 | pop account balances after TAX, GOV_TRANSFER, GOV_INTEREST | `demand` (pop money) | `with_fiscal` | `fiscal_off_equals_status_quo_and_on_books_the_government_account` (world.rs: pop money and employment differ from the off run) |
-| 10 | energy → economy | feedback, with 11 | wedges in `buyer_index`; TAX and GOV_TRANSFER on buyers' accounts | `labour`, `demand` | `with_energy_policy` | `energy_wedges_book_the_government_account_against_the_fiscal_only_run`, `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
+| 10 | energy → economy | feedback, with 11 | wedges against their base in `buyer_index`; TAX and GOV_TRANSFER on buyers' accounts | `labour`, `demand` | `with_energy_policy` | `energy_wedges_book_the_government_account_against_the_fiscal_only_run`, `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 11 | economy → energy | feedback, with 10 | units bought: dispatch orders, energy drawn at E2, local purchases at T3 | `systems::energy_policy` | `with_energy_policy` | `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 12 | energy → finance (232) | domino | government account balance (the debt) | `systems::fiscal` (interest on the debt) | `with_energy_policy` | `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
 | 13 | economy → energy (state cells) → finance (232) | domino | the state part of an enterprise's payout | `distribute`; the debt read by `systems::fiscal` | `with_state_cells` | `state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run`, `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |

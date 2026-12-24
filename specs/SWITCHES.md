@@ -24,10 +24,10 @@ PR until its row is ruled. The other columns are the review:
   to be the default (the P3 review, #1095); Notes names the run.
 
 Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 10
-against the cap of three at 2026-12-21 (ADR 0783; population wired by #729) and 7 since the switches of fiscal (#1651),
-migration (#730) and settlement (#732): the sections whose tests in
-`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (disease, wage grid, energy
-policy, state cells; #731, #733, #629) and the parked
+against the cap of three at 2026-12-21 (ADR 0783; population wired by #729) and 6 since the switches of fiscal (#1651),
+migration (#730), settlement (#732) and energy policy (#629): the sections whose tests in
+`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (disease, wage grid, state
+cells; #731, #733, #629) and the parked
 kernels (entry and exit #535, structural change #536, route choice #235). A section gets its row
 here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
@@ -47,6 +47,7 @@ switches (#1095).
 | `section.capital` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0204, 0617 and 0618 | dated | #214 | P5a 2026-12-22 | Shortcuts #1186; a golden for the switched-on configuration #1455 |
 | `section.consumption` | `crates/ceteris-econ/src/sections.rs` | `off` | ADR 0709 | dated | #1346 | P5a 2026-12-22 | The default once P37 is calibrated and w* and the initial balances come from one pack series (RFC 0480) |
 | `section.currencies` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0525 to 0527 | dated | #213 | P5a 2026-12-22 | Wired by #734; a golden for the switched-on configuration #1455 |
+| `section.energy_policy` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0278, 0417, 0418 and 0999 to 1003 | dated | #949 | P5a 2026-12-22 | The fiscal system with the fuel taxes of 2000 from the pack's `econ_energy_wedges`, which the next pack build adds; in place of `section.fiscal`, goes on last; no edit changes a wedge yet (#1781) |
 | `section.fiscal` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0884 and 0974 to 0976 | dated | #949 | P5a 2026-12-22 | Government accounts, taxes, and spending from the pack's fiscal tables, which the next pack build adds; the 2000 debt follows with #1657; goes on last (#1651) |
 | `section.fx` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0403 to 0407 and 0527 | dated | #213 | P5a 2026-12-22 | Needs `section.currencies`; peg defence #1321 |
 | `section.iceberg_paths` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0279, 0779 and 0839 | dated | #1483 | P9 2026-12-30 | The run surface of `transport.path_choice`: refused unless the calibration was solved on least-iceberg legs (RFC 0530); ablation, then the default with P04d or deletion |

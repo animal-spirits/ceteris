@@ -3,12 +3,15 @@
 //! efficiency inverted from its 2000 revenue on the bases the run itself has at tick 0, its
 //! spending shares and interest rate. The opening debt waits for its holders' account (#1657).
 
+use std::sync::Arc;
+
 use ceteris_core::sim::Sim;
 
 use crate::edit::EditError;
+use crate::energy_policy::{EnergyPolicy, EnergyWedges, N_ENERGY_GOODS};
 use crate::fiscal::{
-    CORPORATE, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, ROYALTIES, SEIGNIORAGE,
-    TARIFFS, VAT,
+    CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, ROYALTIES,
+    SEIGNIORAGE, TARIFFS, VAT,
 };
 use crate::world::{EconWorld, MINOR_PER_UNIT};
 
@@ -48,16 +51,30 @@ pub struct CountryStart {
 /// The goods whose producers pay royalties, of the ten (ADR 0970).
 const EXTRACTIVE: [&str; 2] = ["Crude oil, gas and refined fuels", "Coal and other mining"];
 
+/// The goods system 233's wedges act on, of the ten: crude oil and refined fuels are one good.
+const ENERGY: [&str; N_ENERGY_GOODS] = [EXTRACTIVE[0], EXTRACTIVE[0], "Electricity and utilities"];
+/// Index of refined fuels, which the pack's wedges are on, among them.
+const FUELS: usize = 1;
+
 /// Switches the fiscal system on in `w`, before its first tick, from the tables in its inputs, and
 /// returns the notes the section leaves: each clamp, each published rate left unused and each
-/// gap between the table's trade taxes and the run's (ADR 0884).
+/// gap between the table's trade taxes and the run's (ADR 0884). With `energy`, the fuel taxes and
+/// subsidies of the origin go on first, as system 233's wedges, and the excises meet what is left
+/// of their receipts (ADR 1001).
 ///
 /// # Errors
 ///
 /// `target` refused by name: without the tables, with no extractive good among the goods, and
 /// for a country whose receipts no rate up to 1 can collect on the run's own base.
-pub fn open(w: &mut EconWorld, target: &str) -> Result<Vec<String>, EditError> {
-    let start = w
+pub fn open(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, EditError> {
+    let mut opened = w.clone();
+    let notes = start(&mut opened, target, energy)?;
+    *w = opened;
+    Ok(notes)
+}
+
+fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, EditError> {
+    let mut start = w
         .inputs()
         .fiscal
         .clone()
@@ -80,6 +97,45 @@ pub fn open(w: &mut EconWorld, target: &str) -> Result<Vec<String>, EditError> {
         .map(|y| y * MINOR_PER_UNIT)
         .collect();
 
+    let mut energy_notes = Vec::new();
+    if energy {
+        let fuels = w
+            .inputs()
+            .energy
+            .clone()
+            .ok_or_else(|| EditError::NoTable {
+                target: target.to_string(),
+                table: "econ_energy_wedges".into(),
+            })?;
+        // what fuel took in 2000 comes out of the excises, never more than all of them
+        let due: Vec<f64> = (fuels.iter().zip(&*start))
+            .map(|(f, s)| f.clamp(0.0, s.revenue[EXCISES].revenue))
+            .collect();
+        for (c, (f, due)) in fuels.iter().zip(&due).enumerate() {
+            let what = if *f < 0.0 {
+                format!(
+                    "fuel sold {:.2}% of GDP below its untaxed price",
+                    -100.0 * f
+                )
+            } else if f > due {
+                format!(
+                    "fuel taxes of {:.2}% of GDP held to the {:.2}% of all excises",
+                    100.0 * f,
+                    100.0 * due
+                )
+            } else {
+                continue;
+            };
+            energy_notes.push(at(c, EXCISES, &what));
+        }
+        let paid: Vec<f64> = due.iter().zip(&gdp).map(|(f, y)| f * y).collect();
+        let government = blank(&start, extractive.clone());
+        w.energy = Some(wedges(w, &government, &paid).map_err(refuse)?);
+        for (s, due) in Arc::make_mut(&mut start).iter_mut().zip(&due) {
+            s.revenue[EXCISES].revenue -= due;
+        }
+    }
+
     // the bases of tick 0 (ADR 0975): once with every rate zero, and once with the royalties,
     // which come out of the profit pool before corporate tax reads it
     let mut government = blank(&start, extractive);
@@ -95,6 +151,7 @@ pub fn open(w: &mut EconWorld, target: &str) -> Result<Vec<String>, EditError> {
         people[c as usize] += n;
     }
     let (rates, mut notes) = invert(&start, &gdp, &people, &bases).map_err(refuse)?;
+    notes.append(&mut energy_notes);
     for ((f, rates), s) in government.fiscal.iter_mut().zip(rates).zip(start.iter()) {
         for (i, (rate, capacity)) in rates.into_iter().enumerate() {
             if i != ROYALTIES {
@@ -163,14 +220,63 @@ fn blank(start: &[CountryStart], extractive: Vec<usize>) -> Government {
     g
 }
 
+/// The wedge per unit on refined fuels at which each country's buyers pay `due` in the first tick
+/// (minor units), over the units they buy in it, which their base prices already hold (ADR 1001);
+/// none where nothing is due, as where fuel sold below its untaxed price: no account paid that
+/// gap (ADR 1000).
+fn wedges(w: &EconWorld, government: &Government, due: &[f64]) -> Result<EnergyPolicy, String> {
+    let names = &w.inputs().goods.name;
+    let good = |n: &str| {
+        let found = names.iter().position(|g| g == n);
+        found.ok_or_else(|| format!("no good named {n}"))
+    };
+    let mut policy = EnergyPolicy {
+        goods: [good(ENERGY[0])?, good(ENERGY[1])?, good(ENERGY[2])?],
+        countries: vec![EnergyWedges::default(); due.len()],
+    };
+    for (e, &due) in policy.countries.iter_mut().zip(due) {
+        let start = if due > 0.0 { MINOR_PER_UNIT as i128 } else { 0 };
+        (e.wedge[FUELS], e.base[FUELS]) = (start, start);
+    }
+    // the first tick's prices are not the base's everywhere, so the units bought move a little
+    // with the wedge, and each pass takes the wedge from the units of the last
+    for _ in 0..WEDGE_PASSES {
+        let mut probe = w.clone();
+        probe.energy = Some(policy.clone());
+        let sim = first_tick(probe, government)?;
+        let paid = &sim.world().scratch.fiscal.wedges;
+        for (c, (e, &due)) in policy.countries.iter_mut().zip(due).enumerate() {
+            let wedge = &mut e.wedge[FUELS];
+            if *wedge == 0 {
+                continue;
+            }
+            if paid[c][0] <= 0 {
+                return Err(format!("country {c}: fuel taxes where no fuel is bought"));
+            }
+            *wedge = (*wedge as f64 * due / paid[c][0] as f64).round_ties_even() as i128;
+            e.base[FUELS] = *wedge;
+        }
+    }
+    Ok(policy)
+}
+
+/// Passes that set the fuel wedges: on the CI pack the fourth finds every fuel tax within the
+/// rounding of its wedge, below 0.1%.
+const WEDGE_PASSES: usize = 4;
+
+/// The first tick of `w` under `government`.
+fn first_tick(mut w: EconWorld, government: &Government) -> Result<Sim<EconWorld>, String> {
+    w.open_fiscal(government.clone());
+    let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+    sim.run_until(1)
+        .map_err(|v| format!("the first tick without taxes halts: {v}"))?;
+    Ok(sim)
+}
+
 /// The bases each instrument has in the first tick of `w` under `government`, which spends as
 /// it will: nothing the fiscal system pays or takes reaches a base within the tick.
 fn first_bases(w: &EconWorld, government: &Government) -> Result<Vec<[i128; N_REVENUE]>, String> {
-    let mut probe = w.clone();
-    probe.open_fiscal(government.clone());
-    let mut sim = Sim::new(probe, crate::systems::schedule(), crate::systems::SEED);
-    sim.run_until(1)
-        .map_err(|v| format!("the first tick without taxes halts: {v}"))?;
+    let sim = first_tick(w.clone(), government)?;
     let g = sim.world().fiscal.as_ref().expect("opened");
     Ok((g.fiscal.iter())
         .map(|f| f.instruments.map(|x| x.base))

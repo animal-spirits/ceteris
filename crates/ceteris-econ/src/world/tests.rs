@@ -1222,7 +1222,8 @@ fn government_budget_equals_its_ledger_postings_every_tick() {
             goods: [1, 2, 7],
             countries: vec![
                 EnergyWedges {
-                    wedge: [unit, -unit, unit]
+                    wedge: [unit, -unit, unit],
+                    ..EnergyWedges::default()
                 };
                 nc
             ],
@@ -1362,7 +1363,13 @@ fn energy_wedges_book_the_government_account_against_the_fiscal_only_run() {
     let run = |wedge: [i128; 3]| {
         let policy = EnergyPolicy {
             goods: [1, 2, 7],
-            countries: vec![EnergyWedges { wedge }; nc],
+            countries: vec![
+                EnergyWedges {
+                    wedge,
+                    ..EnergyWedges::default()
+                };
+                nc
+            ],
         };
         let mut sim = Sim::new(
             fiscal_world().with_energy_policy(policy),
@@ -1594,7 +1601,13 @@ fn energy_wedges_settle_the_consumption_carried_balance() {
         let wedge = [sign * unit, sign * 3 * unit, sign * unit];
         let policy = EnergyPolicy {
             goods: [1, 2, 7],
-            countries: vec![EnergyWedges { wedge }; nc],
+            countries: vec![
+                EnergyWedges {
+                    wedge,
+                    ..EnergyWedges::default()
+                };
+                nc
+            ],
         };
         let mut w = fiscal_world().with_energy_policy(policy);
         crate::sections::switch(&mut w, "section.consumption", 1.0).unwrap();
@@ -1635,6 +1648,7 @@ fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
     let mut countries = vec![EnergyWedges::default(); nc];
     countries[0] = EnergyWedges {
         wedge: [unit, 3 * unit, unit],
+        ..EnergyWedges::default()
     };
     let mut sim = Sim::new(
         fiscal_world().with_energy_policy(EnergyPolicy { goods, countries }),
@@ -1770,6 +1784,47 @@ fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
     }
 }
 
+/// Wedges that the base prices already hold (ADR 1001) leave every buyer price at the market's to
+/// rounding at base prices, whatever good they are on, and a later rise moves it by the rise
+/// over what buyers paid at the base.
+#[test]
+fn base_energy_wedges_move_no_choice_until_they_change() {
+    use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+    let nc = world().inputs().n_countries();
+    let unit = MINOR_PER_UNIT as i128 / 2;
+    let at = |wedge: [i128; 3]| {
+        let mut w = fiscal_world().with_energy_policy(EnergyPolicy {
+            // one good stands for two
+            goods: [1, 1, 7],
+            countries: vec![
+                EnergyWedges {
+                    wedge,
+                    base: [0, unit, unit],
+                };
+                nc
+            ],
+        });
+        let base = w.inputs().provinces.base_price.clone();
+        for (p, q) in w.price_index.iter_mut().zip(base.iter().flatten()) {
+            *p = *q;
+        }
+        (crate::systems::buyer_index(&w).unwrap(), w.price_index)
+    };
+    let near = |a: f64, b: f64| a == b || (a / b - 1.0).abs() < 1e-14;
+    let (same, base) = at([0, unit, unit]);
+    assert!(same.iter().zip(&base).all(|(q, p)| near(*q, *p)));
+    let (risen, _) = at([unit, unit, unit]);
+    let ng = world().inputs().n_goods();
+    for (k, (q, p)) in risen.iter().zip(&base).enumerate() {
+        let want = if k % ng == 1 && p.is_finite() {
+            p * (p + 1.0) / (p + 0.5)
+        } else {
+            *p
+        };
+        assert!(near(*q, want), "cell {k}: {q} for {want}");
+    }
+}
+
 /// On top of the fiscal system, the state share of each enterprise's payout books to its
 /// government account instead of the pops, a share below the threshold changes nothing
 /// against the fiscal-only run, and the section survives a snapshot.
@@ -1831,7 +1886,13 @@ fn energy_policy_without_fiscal_is_refused() {
     let nc = world().inputs().n_countries();
     let _ = world().with_energy_policy(EnergyPolicy {
         goods: [1, 2, 7],
-        countries: vec![EnergyWedges { wedge: [1, 0, 0] }; nc],
+        countries: vec![
+            EnergyWedges {
+                wedge: [1, 0, 0],
+                ..EnergyWedges::default()
+            };
+            nc
+        ],
     });
 }
 
@@ -1857,7 +1918,8 @@ fn energy_and_state_cells_move_the_debt_through_fiscal_flows() {
         goods: [1, 2, 7],
         countries: vec![
             EnergyWedges {
-                wedge: [unit, -unit, unit]
+                wedge: [unit, -unit, unit],
+                ..EnergyWedges::default()
             };
             nc
         ],
@@ -2479,7 +2541,8 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
                 goods: [1, 2, 7],
                 countries: vec![
                     EnergyWedges {
-                        wedge: [unit, -unit, unit]
+                        wedge: [unit, -unit, unit],
+                        ..EnergyWedges::default()
                     };
                     nc
                 ],
@@ -3053,7 +3116,13 @@ fn switched_on_modules_replay_from_a_snapshot_at_any_thread_count() {
     };
     let energy = EnergyPolicy {
         goods: [1, 2, 7],
-        countries: vec![EnergyWedges { wedge: [3, -2, 1] }; nc],
+        countries: vec![
+            EnergyWedges {
+                wedge: [3, -2, 1],
+                ..EnergyWedges::default()
+            };
+            nc
+        ],
     };
     let cells = crate::state_cells::StateCells {
         share: vec![0.4; n_ent],

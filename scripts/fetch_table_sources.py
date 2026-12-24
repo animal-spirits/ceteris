@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Downloads the sources of the fiscal tables (RFCs 0545 and 0578), of the migrants table (RFC
-0579) and of the settlement classes (RFC 0581) into data/cache and prints their fetch.toml entries, pins included, for review.
+0579) and of the settlement classes (RFC 0581) and of the fuel taxes (RFC 0582) into data/cache and prints their fetch.toml entries, pins included, for review.
 
 Usage: python3 scripts/fetch_table_sources.py [--out DIR]
 
@@ -20,6 +20,7 @@ OECD = "https://sdmx.oecd.org/public/rest"
 GHSL = "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL"
 EUROSTAT = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data"
 WDI = "https://api.worldbank.org/v2/en/indicator"
+ARCHIVE = "https://api.worldbank.org/v2/sources/57/country/all/series"
 YEARS = "startPeriod=1994&endPeriod=2001"
 
 TAXES = "_T T_1100 T_1200 T_1300 T_2000 T_3000 T_5100 T_5110 T_5111 T_5112 T_5113 T_5121 T_5123 T_5124"
@@ -129,6 +130,9 @@ def urls() -> dict[str, tuple[str, str]]:
             out[name] = ("ghsl", url)
     for i in INDICATORS:
         out[f"wdi_{i}.zip"] = ("wdi", f"{WDI}/{i}?downloadformat=csv")
+    for i in ("EP.PMP.SGAS.CD", "EP.PMP.DESL.CD"):
+        query = "version/202407/time/YR2000/data?format=json&per_page=1000"
+        out[f"wdi202407_{i}.json"] = ("wdi", f"{ARCHIVE}/{i}/{query}")
     return out
 
 

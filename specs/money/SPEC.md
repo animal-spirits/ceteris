@@ -189,7 +189,9 @@ profits to the government account, so either needs the fiscal system on and is r
 and `state_cells_without_fiscal_are_refused`, #630). A wedge's amount per country and good is
 the wedge times the units bought there, rounded half to even once and split over the buyers by
 their units, paid under TAX or, for a subsidy, GOV_TRANSFER (ADRs 0640 to 0642; test
-`energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). The government account is a ledger account per country
+`energy_wedge_is_paid_on_the_units_bought_in_the_country`, #631). Buyers and labour's wage floor read the
+buyer price `p0 (p + t) / (p0 + t0)`, `p0` the base price and `t0` the wedge buyers paid at the base, both in
+base money (ADRs 1001, 1002; test `base_energy_wedges_move_no_choice_until_they_change`). The government account is a ledger account per country
 (ADR 0359) with Flows TAX, GOV_TRANSFER and GOV_INTEREST (ADR 0360); FINAL_DEMAND for a government purchase, the Policy edit `final_demand.<country>.<good>`: `round_half_even(v x MINOR_PER_UNIT)` minor units a month in the country's unit, refused when not finite, below 0 or beyond the ledger's minor-unit range, standing until set again, split over the country's provinces by population by largest remainder (ADR 0968) and spent at E3 at each province's buyer price through the sourcing of the ADR 0099 government share, the account paying the destination market for what is filled and keeping the rest, refused while fiscal is off (ADR 0910); MONEY_SCALE for the god-mode edit `money_scale.<country>`, which multiplies every money balance of the country's currency by lambda, each rounded half to even, the mint taking the difference, with `Consumption::after` and a pending one-off scaled alike (ADR 0909); and ONE_OFF for a one-off
 transfer, the Policy edit `one_off.<country>`: `round_half_even(v x population x MINOR_PER_UNIT)`
 minor units paid at the start of the edit's tick's E3 and split over the pops by population as spending is,
@@ -234,8 +236,11 @@ informality) B)` and `R* - U* <= 0` taking the effective path with the rate logg
 inverted with `R* > 0`, else its own corporate kappa on the same terms, else its donor's among
 countries with their own (P2's rule on `econ_countries.region` and the run's own base GDP per person; ADR 0974), never a donated value; every other instrument takes
 `kappa_adm` and `tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1,
-informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. Excise `R*` is net
-of the tick-0 energy wedges when `section.energy_policy` is on, floored at 0. A kappa above 1 is
+informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. 
+`section.energy_policy` opens the same system with system 233's wedges on refined fuels and takes its place:
+a country's wedge and its base are `max(fuels, 0) x GDP / 12`, at most the excises' `R*`, over the units of
+the fuel good bought in the first tick, `fuels` from `econ_energy_wedges` (a negative ratio, fuel sold below its
+untaxed price, is logged and starts at 0), and excise `R*` is net of it (ADRs 0999, 1000, 1003). A kappa above 1 is
 set to 1 with an effective tau, and a tau above 1 refuses the section naming country and
 instrument; both counted in the section log (ADR 0884). Zero denominators (ADR 0894): an inverted
 instrument with `R* = 0` (royalties with `R* = B = 0` included) takes tau 0 and kappa `kappa_adm`
@@ -243,9 +248,9 @@ instrument with `R* = 0` (royalties with `R* = B = 0` included) takes tau 0 and 
 a published rate of 0 takes the effective path; with `R* > 0` and `(1 - informality) B = 0` the
 section refuses, naming country, instrument and term; a `kappa_adm` needed elsewhere with no donor
 refuses it. Each inverted instrument then meets its 2000 revenue exactly; tariffs collect the
-run's receipts, which the table's `revenue` checks with the gap logged, seigniorage is 0 (ADR
-0870), and excises exceed the table where the tick-0 wedges do (the floor). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
-`spending` over total revenue (the eight instruments plus `other_revenue`), eight categories
+run's receipts, which the table's `revenue` checks with the gap logged, and seigniorage is 0 (ADR
+0870). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
+`spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
 (ADRs 0887, 0888), and its interest rate per tick `(1 + r)^(1/12) - 1` (ADR 0889); both are per
 country. P22 starts at zero with zero capacity spending (ADR 0890).
 

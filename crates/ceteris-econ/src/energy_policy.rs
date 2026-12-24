@@ -7,7 +7,7 @@
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the energy policy section of a snapshot, which follows the fiscal one.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F02;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F14;
 
 /// Crude oil and gas extraction (B06), refined fuels (C19), electricity (D).
 pub const N_ENERGY_GOODS: usize = 3;
@@ -16,6 +16,10 @@ pub const N_ENERGY_GOODS: usize = 3;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EnergyWedges {
     pub wedge: [i128; N_ENERGY_GOODS],
+    /// The wedges that buyers already paid when the base purchases were made (ADR 1001): they
+    /// answer the buyer price against its base, base price plus this. In the money of the base
+    /// prices: a change of the country's currency leaves it.
+    pub base: [i128; N_ENERGY_GOODS],
 }
 
 impl EnergyWedges {
@@ -58,7 +62,7 @@ impl EnergyPolicy {
         }
         e.count(self.countries.len());
         for c in &self.countries {
-            for w in c.wedge {
+            for w in c.wedge.into_iter().chain(c.base) {
                 e.i128(w);
             }
         }
@@ -75,11 +79,11 @@ impl EnergyPolicy {
         let n = d.count()?;
         let mut countries = Vec::with_capacity(n);
         for _ in 0..n {
-            let mut wedge = [0; N_ENERGY_GOODS];
-            for w in &mut wedge {
+            let mut c = EnergyWedges::default();
+            for w in c.wedge.iter_mut().chain(&mut c.base) {
                 *w = d.i128()?;
             }
-            countries.push(EnergyWedges { wedge });
+            countries.push(c);
         }
         Ok(EnergyPolicy { goods, countries })
     }
@@ -102,7 +106,10 @@ mod tests {
 
     #[test]
     fn subsidy_cost_equals_wedge_times_quantity() {
-        let w = EnergyWedges { wedge: [-3, 5, -2] };
+        let w = EnergyWedges {
+            wedge: [-3, 5, -2],
+            ..EnergyWedges::default()
+        };
         let q = [1000.0, 400.0, 50.0];
         assert_eq!(w.subsidy_cost(&q), 3 * 1000 + 2 * 50);
         assert_eq!(w.excise_revenue(&q), 5 * 400);
