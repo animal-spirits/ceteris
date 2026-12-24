@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed: a country's deaths are split over age and sex first, and death and departure carries start spread (RFC 0566, ADRs 0955 to 0957, #1756)
+
+- `Cohorts::die_and_age` shares each country's deaths of a month over its 44 (age group, sex) groups, then each group's over its cells by the new `rounding::carried_share`; the country total, the cell carries and the snapshot are as before.
+- `rounding::spread_start` starts a run's death carries (`Cohorts::spread_carries`, called by `Cohorts::from_bands`) and departure carries (`Migration::spread_carries`) at evenly spread values that sum to zero in each group, instead of at zero. Exits and births keep the zero start: spreading them gained nothing (RFC 0566 D2). A member of a carried total that expects nothing takes nothing, so a province without mothers bears nobody.
+- On the CI pack over five years (`deaths_fall_on_the_right_ages_and_provinces`, criteria fixed before the code): deaths at 0-14, 15-49, 50-69, 70-89 and 90+ within 2.2 persons of expected in six countries and ten small copies (limit 5; 266 in Slovenia before); the smaller half of the provinces 45 deaths short of 13,992 in Slovenia and 3 over 2,960 in Malta (limits 118 and 54; 205 and 118 short before); each year's CDR within 0.002 per 1000 of `f64` unscaled (0.108 in Malta before).
+- Departures (`departures_leave_from_the_right_ages`): the first year's age gaps in Slovenia sum to 126 persons against 791 from zero at a leaving share of 0.0002 a month, and to 151 against 410 at 0.002. RFC 0562's ten-year limits hold (worst country LUX -0.0002%, worst pair EST to FIN +0.041%).
+- System 220's month on the CI pack: 31 ms, as before (release without LTO, a shared 4-core host).
+- Population and migration are off in every golden run: no golden moves.
+
 ### Changed: deaths, births and exits are carried totals one level above the cell (RFC 0563 D1 to D3, D5 to D7, ADRs 0934 to 0936, 0938 to 0940, #1743)
 
 - `Cohorts::die_and_age` takes each country's deaths of a month as one `rounding::carried_total` over its cells, each expecting `N min(m / 12 + extra, 1)` and capped at its count, then the exits of each (country, age group, sex) as one over its (province, education) cells, each capped at its count less its deaths. `Cohorts::bear` takes the provinces' countries and shares each (country, sex)'s births over the provinces, with no cap. The entry split of 10-14 is as before.

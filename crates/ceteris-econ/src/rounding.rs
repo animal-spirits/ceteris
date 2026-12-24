@@ -218,24 +218,69 @@ pub fn carried_total(
         "one expectation, carry, cap and allocation per member"
     );
     let exact: f64 = expected.iter().sum();
+    let big_r: f64 = carry.iter().sum();
+    let room = cap.map_or(u64::MAX, |c| {
+        u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
+    });
+    let total = if exact == 0.0 {
+        0
+    } else {
+        crate::pop::carried(exact + big_r, room)
+    };
+    carried_share(total, expected, cap, carry, scratch, out);
+    (total, exact)
+}
+
+/// A total already taken, shared over the members that expect it as [`carried_total`] shares its
+/// own: the second step of a country's deaths, each (age group, sex)'s over its cells (ADR
+/// 0955). Members expecting nothing in all take nothing and keep their carries; `total` is then
+/// zero.
+pub fn carried_share(
+    total: u64,
+    expected: &[f64],
+    cap: Option<&[u64]>,
+    carry: &mut [f64],
+    scratch: &mut Split,
+    out: &mut [u64],
+) {
+    let exact: f64 = expected.iter().sum();
     assert!(
         exact.is_finite() && expected.iter().all(|&e| e >= 0.0),
         "a member's expected flow is negative or not finite: {exact}"
     );
     if exact == 0.0 {
+        assert_eq!(total, 0, "a total for members that expect nothing");
         out.fill(0);
-        return (0, 0.0);
+        return;
     }
-    let big_r: f64 = carry.iter().sum();
-    let room = cap.map_or(u64::MAX, |c| {
-        u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
-    });
-    let total = crate::pop::carried(exact + big_r, room);
     let Split { weight, targets } = scratch;
     weight.clear();
     weight.extend(expected.iter().map(|&e| e / exact));
     carried_split_with(total, exact, weight, cap, carry, out, targets);
-    (total, exact)
+}
+
+/// The start of a run's carries for the members at `at` of the carry column `carry`, group
+/// `group` of its kind (ADR 0956): the midpoints `(rank + 0.5) / m - 0.5` of [-0.5, 0.5], which
+/// sum to zero, `rank` a member's place by the phase `frac((j + 1) a1 + (group + 1) a2)`, `j` its
+/// place in `at`, ties to the lower `j`. `a1` and `a2`, the reciprocal and the squared
+/// reciprocal of the real root of `x^3 = x + 1`, spread the phases evenly over the members of a
+/// group and, for one member's place, over the groups (Roberts 2018).
+pub fn spread_start(at: &[usize], group: usize, carry: &mut [f64]) {
+    const A1: f64 = 0.754_877_666_246_692_7;
+    const A2: f64 = 0.569_840_290_998_053_3;
+    let mut order: Vec<(f64, usize)> = at
+        .iter()
+        .enumerate()
+        .map(|(j, &i)| {
+            let x = (j + 1) as f64 * A1 + (group + 1) as f64 * A2;
+            (x - libm::floor(x), i)
+        })
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let m = order.len() as f64;
+    for (rank, &(_, i)) in order.iter().enumerate() {
+        carry[i] = (rank as f64 + 0.5) / m - 0.5;
+    }
 }
 
 /// The weights and targets of a [`carried_total`], kept between calls so that a group's

@@ -23,11 +23,13 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
 
+use ceteris_econ::migration::{ChoiceSet, Migration};
 use ceteris_econ::pop::{
     Ageing, Brass, ByGroup, CELLS, Cohorts, CountryMortality as Kernel, Demography, Drivers,
     ENTRY_BAND, FERT_BANDS, Fertility, InfantStart, LifeTables as KernelLife, N_AGE, N_EDU, N_SEX,
     OPEN, PACK_CELLS, PROGRESS_BANDS, PROGRESSION_ROWS, PackTables, Progression, band_of, cell,
 };
+use ceteris_econ::rounding::{Split, carried_total};
 use ceteris_econ_io::population::{self, MORTALITY_STANDARD};
 use ceteris_geo::pack::{read_table, strings};
 use ceteris_pack::econ::cohorts::Country;
@@ -1182,6 +1184,29 @@ impl Unrounded<'_> {
     }
 }
 
+/// The countries `MORTALITY_COUNTRIES` keeps, codes separated by commas; `None` where it is not
+/// set, every country.
+fn only() -> Option<Vec<String>> {
+    let list = std::env::var("MORTALITY_COUNTRIES").ok()?;
+    Some(list.split(',').map(str::to_owned).collect())
+}
+
+/// What a run that measured nobody fails with.
+const NO_COUNTRY: &str = "MORTALITY_COUNTRIES names no country with persons in the packs";
+
+/// The population tables of the pack at `dir`, its countries' codes and each province's country.
+fn tables_of(dir: &Path) -> (PackTables, Vec<String>, Vec<String>) {
+    let column =
+        |file: &str, name: &str| strings(&read_table(&dir.join(file)).unwrap(), name).unwrap();
+    let codes = column("econ_countries.arrow", "code");
+    let province_country = column("provinces.arrow", "country");
+    let economy: Vec<u32> = (0..province_country.len() as u32).collect();
+    let t = population::read(dir, economy.len(), &economy, codes.len())
+        .unwrap()
+        .expect("a pack with econ_cohorts");
+    (t, codes, province_country)
+}
+
 /// RFC 0563 D6 criteria 2 and 3 (ADR 0939), fixed before the code: each country's crude death
 /// rate of 2000, the integer kernel's against the same year in `f64`, within 0.05 per 1000 on
 /// the CI pack; and copies of Malta, Slovenia, Latvia, Cyprus and Luxembourg with every cell
@@ -1191,32 +1216,16 @@ impl Unrounded<'_> {
 #[test]
 #[ignore = "minutes in a debug build; run with --release"]
 fn cdr_integer_against_float() {
-    let only: Option<Vec<String>> = std::env::var("MORTALITY_COUNTRIES")
-        .ok()
-        .map(|s| s.split(',').map(str::to_owned).collect());
+    let only = only();
     let mut failures = Vec::new();
+    let mut run = 0;
     for (k, dir) in packs().into_iter().enumerate() {
         let ci = k == 0;
-        let codes = strings(
-            &read_table(&dir.join("econ_countries.arrow")).unwrap(),
-            "code",
-        )
-        .unwrap();
-        let province_country = strings(
-            &read_table(&dir.join("provinces.arrow")).unwrap(),
-            "country",
-        )
-        .unwrap();
-        let n_pack = province_country.len();
-        let economy: Vec<u32> = (0..n_pack as u32).collect();
-        let t = population::read(&dir, n_pack, &economy, codes.len())
-            .unwrap()
-            .expect("a pack with econ_cohorts");
+        let (t, codes, province_country) = tables_of(&dir);
         println!(
             "{}: place provinces persons | integer, f64 and gap per 1000 for years 1, 2, 3",
             dir.display()
         );
-        let mut run = 0;
         for (c, code) in codes.iter().enumerate() {
             if only.as_ref().is_some_and(|o| !o.contains(code)) {
                 continue;
@@ -1258,7 +1267,218 @@ fn cdr_integer_against_float() {
                 println!("{line}");
             }
         }
-        assert!(run > 0, "{}: no country selected", dir.display());
+    }
+    assert!(run > 0, "{NO_COUNTRY}");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The age ranges RFC 0566 D3 holds, by the first kernel group of each.
+const RANGES: [(&str, usize); 5] = [
+    ("0-14", 0),
+    ("15-49", 4),
+    ("50-69", 11),
+    ("70-89", 15),
+    ("90+", 19),
+];
+
+/// The range of [`RANGES`] cell `k` of a province is in.
+fn range_of(k: usize) -> usize {
+    RANGES.partition_point(|&(_, first)| first <= k / (N_SEX * N_EDU)) - 1
+}
+
+/// Whether each province is in the smaller half of them, by persons, ties to the lower index.
+fn smaller_half(cohorts: &Cohorts) -> Vec<bool> {
+    let persons = cohorts.province_totals();
+    let mut order: Vec<usize> = (0..persons.len()).collect();
+    order.sort_by_key(|&p| persons[p]);
+    let mut small = vec![false; persons.len()];
+    for &p in &order[..persons.len() / 2] {
+        small[p] = true;
+    }
+    small
+}
+
+/// A flow's recorded less expected persons and its expected persons, summed over the run: by age
+/// range and over the smaller half of the provinces.
+#[derive(Default)]
+struct Gaps {
+    range: [f64; 5],
+    small: f64,
+    small_expected: f64,
+}
+
+impl Gaps {
+    fn add(&mut self, k: usize, small: bool, taken: u64, expected: f64) {
+        let gap = taken as f64 - expected;
+        self.range[range_of(k)] += gap;
+        if small {
+            self.small += gap;
+            self.small_expected += expected;
+        }
+    }
+}
+
+/// Steps country `c`'s `cohorts` a year as [`kernel_year`] does, adding each month's deaths to
+/// `deaths` against their expectation on the month-start stock. Returns the year's deaths and
+/// mean persons.
+fn measured_year(
+    demography: &Demography,
+    cohorts: &mut Cohorts,
+    country: &[usize],
+    small: &[bool],
+    deaths: &mut Gaps,
+) -> (u64, f64) {
+    let brass = demography.mortality.as_ref().unwrap();
+    let rate: Vec<f64> = (0..CELLS)
+        .map(|k| {
+            let (a, s, e) = (k / (N_SEX * N_EDU), k / N_EDU % N_SEX, k % N_EDU);
+            brass.annual_rate(country[0], a, s, e) / 12.0
+        })
+        .collect();
+    let (mut died, mut years) = (0, cohorts.total() as f64 / 2.0);
+    demography.year_in(cohorts, country);
+    for month in 0..12 {
+        // the month's deaths by cell, from the same carries
+        let mut dead = cohorts.clone();
+        dead.die_with(brass, country, None);
+        for (i, (&n, &left)) in cohorts.counts().iter().zip(dead.counts()).enumerate() {
+            let (p, k) = (i / CELLS, i % CELLS);
+            deaths.add(k, small[p], n - left, n as f64 * rate[k].min(1.0));
+        }
+        died += demography.month_with(cohorts, country, None).total_deaths();
+        years += if month == 11 { 0.5 } else { 1.0 } * cohorts.total() as f64;
+    }
+    (died, years / 12.0)
+}
+
+/// RFC 0566 D3 criteria 1 to 3 (ADR 0957), fixed before the code, on the CI pack: in six
+/// countries, and in five of them with every cell divided by 36 and by 100, the deaths of each
+/// age range within 5 persons of expected after each of years 1 to 5, and the crude death rate of
+/// each year within 0.02 per 1000 or two deaths of the same run in `f64`; unscaled, the deaths of
+/// the smaller half of the provinces within the square root of their expected number after five
+/// years. The same half from carries at zero is printed beside it. On the pack at `CETERIS_PACK`
+/// every country is printed and none held (criterion 7); `MORTALITY_COUNTRIES`, codes separated by
+/// commas, keeps only those.
+#[test]
+#[ignore = "minutes in a debug build; run with --release"]
+fn deaths_fall_on_the_right_ages_and_provinces() {
+    let only = only();
+    let held = ["MLT", "SVN", "LVA", "CYP", "LUX", "IRL"];
+    let mut failures = Vec::new();
+    let mut run = 0;
+    println!("place | gap by age range | small provinces | CDR less f64, after five years");
+    for (k, dir) in packs().into_iter().enumerate() {
+        let ci = k == 0;
+        println!("{}", dir.display());
+        let (t, codes, province_country) = tables_of(&dir);
+        for (c, code) in codes.iter().enumerate() {
+            let code = code.as_str();
+            if only.as_ref().is_some_and(|o| !o.contains(&codes[c])) || ci && !held.contains(&code)
+            {
+                continue;
+            }
+            let (_, whole) = cohorts_of(&t, &province_country, code);
+            let copied = ci && code != "IRL";
+            for by in if copied { vec![1, 36, 100] } else { vec![1] } {
+                let cells: Vec<u64> = whole.iter().map(|n| (n + by / 2) / by).collect();
+                if cells.iter().sum::<u64>() == 0 {
+                    continue;
+                }
+                run += 1;
+                let (demography, mut cohorts, country) = start(&t, c, &cells);
+                let small = smaller_half(&cohorts);
+                let mut exact = Unrounded {
+                    demography: &demography,
+                    country: c,
+                    n: cohorts.counts().iter().map(|&n| n as f64).collect(),
+                };
+                let mut unspread = Cohorts::from_counts(cohorts.counts().to_vec());
+                let (mut gaps, mut from_zero) = (Gaps::default(), Gaps::default());
+                let mut rates = String::new();
+                for y in 1..=5 {
+                    let (died, mean) =
+                        measured_year(&demography, &mut cohorts, &country, &small, &mut gaps);
+                    measured_year(&demography, &mut unspread, &country, &small, &mut from_zero);
+                    for ((range, _), gap) in RANGES.iter().zip(gaps.range) {
+                        if ci && gap.abs() > 5.0 {
+                            failures
+                                .push(format!("{code}/{by} year {y}: {gap:+.1} deaths at {range}"));
+                        }
+                    }
+                    let gap = 1000.0 * died as f64 / mean - exact.year();
+                    rates += &format!(" {gap:+.3}");
+                    if ci && gap.abs() > f64::max(0.02, 2000.0 / mean) {
+                        failures.push(format!("{code}/{by} year {y}: CDR {gap:+.3} from f64"));
+                    }
+                }
+                println!(
+                    "{code}/{by} | {:+.1?} | {:+.1} of {:.0} (from zero {:+.1}) |{rates}",
+                    gaps.range, gaps.small, gaps.small_expected, from_zero.small
+                );
+                if ci && by == 1 && gaps.small.abs() > gaps.small_expected.sqrt() {
+                    failures.push(format!("{code}: small provinces {:+.1} deaths", gaps.small));
+                }
+            }
+        }
+    }
+    assert!(run > 0, "{NO_COUNTRY}");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// RFC 0566 D3 criterion 4 (ADR 0957), fixed before the code: every cell of Slovenia's and of
+/// Malta's provinces leaving at a constant share a month from a stock refilled monthly, each
+/// origin one carried total over its cells, the age ranges' absolute gaps over the first year
+/// sum to at most half of those from carries at zero, and every origin stays within one half
+/// person of its exact departures.
+#[test]
+#[ignore = "seconds in release; run with the other CI-pack criteria"]
+fn departures_leave_from_the_right_ages() {
+    let (t, codes, province_country) = tables_of(&packs()[0]);
+    let mut failures = Vec::new();
+    for code in ["MLT", "SVN"] {
+        let c = codes.iter().position(|x| x == code).unwrap();
+        let (_, cells) = cohorts_of(&t, &province_country, code);
+        let (_, cohorts, country) = start(&t, c, &cells);
+        let np = country.len();
+        for share in [0.002, 0.0002] {
+            let sums = [false, true].map(|spread| {
+                let mut migration = Migration::new(
+                    ChoiceSet::dense(&vec![0.0; np * np], np),
+                    codes.len(),
+                    0.0,
+                    1.0,
+                    share,
+                );
+                if spread {
+                    migration.spread_carries(&cohorts);
+                }
+                let mut gaps = Gaps::default();
+                let blocks = cohorts.counts().as_chunks::<CELLS>().0.iter();
+                for (n, carry) in blocks.zip(migration.departure.as_chunks_mut::<CELLS>().0) {
+                    let expected = n.map(|n| n as f64 * share);
+                    let mut out = [0; CELLS];
+                    let mut origin = 0.0;
+                    for _ in 0..12 {
+                        carried_total(&expected, Some(n), carry, &mut Split::default(), &mut out);
+                        for (k, (&taken, &e)) in out.iter().zip(&expected).enumerate() {
+                            gaps.add(k, false, taken, e);
+                            origin += taken as f64 - e;
+                        }
+                        if origin.abs() > 0.5 + 1e-9 {
+                            failures.push(format!("{code} at {share}: an origin {origin:+.3}"));
+                        }
+                    }
+                }
+                println!("{code} at {share}, spread {spread}: {:+.1?}", gaps.range);
+                gaps.range.iter().map(|x| x.abs()).sum::<f64>()
+            });
+            if sums[1] > sums[0] / 2.0 {
+                failures.push(format!(
+                    "{code} at {share}: {:.1} against {:.1}",
+                    sums[1], sums[0]
+                ));
+            }
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

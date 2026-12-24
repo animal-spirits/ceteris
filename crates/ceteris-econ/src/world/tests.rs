@@ -375,9 +375,18 @@ fn round_trip(w: &EconWorld) -> (Vec<u8>, EconWorld) {
     (bytes, back)
 }
 
+/// The toy population of `w`'s provinces, its carries started as a run starts them.
+fn spread_toy(w: &EconWorld) -> (crate::pop::Demography, crate::pop::Cohorts) {
+    let np = w.inputs().n_provinces();
+    let (d, mut c) = crate::pop::toy(np, w.inputs().n_countries());
+    let country: Vec<usize> = (0..np).map(|p| w.inputs().country_of(p)).collect();
+    c.spread_carries(&country);
+    (d, c)
+}
+
 fn population_sim() -> Sim<EconWorld> {
     let w = world();
-    let (d, c) = crate::pop::toy(w.inputs().n_provinces(), w.inputs().n_countries());
+    let (d, c) = spread_toy(&w);
     Sim::new(
         w.with_population(d, c),
         crate::systems::schedule(),
@@ -616,12 +625,13 @@ fn disease_off_equals_status_quo_and_on_adds_deaths() {
 fn migration_sim(cap: u64) -> Sim<EconWorld> {
     let w = world();
     let (np, nc) = (w.inputs().n_provinces(), w.inputs().n_countries());
-    let (d, c) = crate::pop::toy(np, nc);
+    let (d, c) = spread_toy(&w);
     let cost: Vec<f64> = (0..np * np)
         .map(|k| if k / np == k % np { 0.0 } else { 0.5 })
         .collect();
     let choice = crate::migration::ChoiceSet::dense(&cost, np);
     let mut m = Migration::new(choice, nc, 0.95, 0.7, 0.02);
+    m.spread_carries(&c);
     m.chi = 1.0;
     m.z = 0.3;
     m.accounts.iter_mut().for_each(|a| a.cap = cap);

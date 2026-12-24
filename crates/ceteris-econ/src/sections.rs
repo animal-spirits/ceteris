@@ -95,7 +95,7 @@ pub const LIFE_COLUMNS: &str = "econ_mortality life-table columns (RFC 0556)";
 /// The population section from the pack's tables (`specs/pop/SPEC.md`, Run switch), or the
 /// table it lacks: `econ_cohorts`, else [`LIFE_COLUMNS`]. Each run province's `econ_cohorts`
 /// counts in the kernel's 22 age groups, band 0 split between age 0 and ages 1 to 4 by each
-/// country's 2000 births times `L_0` (ADR 0919, [`Cohorts::from_bands`]), every carry zero;
+/// country's 2000 births times `L_0` (ADR 0919, [`Cohorts::from_bands`]), its death carries spread (ADR 0956);
 /// ageing at each country's exit rates (ADR 0918); mortality at each country's
 /// `econ_mortality_standard` survivorship, `econ_mortality` row (slope, national level below
 /// 15, level by education, e100) and rate factors (ADR 0917); fertility at its country's

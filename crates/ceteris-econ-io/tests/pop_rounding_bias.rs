@@ -504,6 +504,7 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
     let choice = ChoiceSet::build(&cost, np, MIGRATION.destinations, &[]);
     drop(cost);
     let mut migration = Migration::new(choice, nc, MIGRATION.beta, MIGRATION.nu, MIGRATION.mu_move);
+    migration.spread_carries(&cohorts);
     let wage = vec![1.0f64; np];
 
     let persons: Vec<u64> = cohorts
