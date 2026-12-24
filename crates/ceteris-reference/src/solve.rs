@@ -122,7 +122,7 @@ pub fn unpack(x: &[f64], m: &Model, info: Info) -> Equilibrium {
         s.price[(p, g)] * f.home[(p, g)]
     });
     Equilibrium {
-        x: x.to_vec(),
+        x: x[..m.n_prices()].to_vec(),
         price: s.price,
         wage: s.wage,
         employment: s.employment,
@@ -166,6 +166,10 @@ impl<'m, 'a> Jacobian<'m, 'a> {
     pub(crate) fn new(m: &'m Model<'a>, x0: Vec<f64>, f0: Vec<f64>) -> Self {
         let omega = f64::EPSILON.sqrt() * max_abs(&x0).max(1.0) / max_abs(&f0).max(1.0);
         Jacobian { m, x0, f0, omega }
+    }
+
+    pub(crate) fn model(&self) -> &'m Model<'a> {
+        self.m
     }
 
     pub(crate) fn apply(&self, v: &[f64]) -> Result<Vec<f64>, String> {

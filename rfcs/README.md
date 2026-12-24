@@ -542,7 +542,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0556 | [The population kernel dies at life-table rates, ages every month and holds infants apart](0556-pop-life-table-flows.md) | accepted | ADRs 0917 to 0921 |
 | 0557 | [The tariff comparison's reference is continued from the calibration's own root](0557-reference-drift-continuation.md) | accepted | ADR 0922 |
 | 0558 | [ADR 0898's e0 and band rates are measured on the kernel's own flows](0558-pop-criterion-measure.md) | accepted | ADR 0923 |
-| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | accepted | ADR 0924 |
+| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | superseded | ADR 0924 |
 | 0560 | [Z19 runs as a SIM economy: income tax as the leakage, the consumption rule on](0560-z19-leakage.md) | accepted | ADRs 0925 to 0927 |
 | 0562 | [Migration and settlement moves carry their margins and draw who goes where](0562-migration-rounding.md) | accepted; D1 superseded by RFC 0563 | ADRs 0928 to 0933 |
 | 0563 | [Deaths, births, exits and departures carry their totals one level above the cell](0563-carried-totals-one-level-up.md) | accepted | ADRs 0934 to 0940 |
@@ -565,6 +565,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0582 | [Switching fuel taxes on](0582-switching-fuel-taxes-on.md) | accepted | ADRs 0999 to 1003 |
 | 0583 | [The workforce follows the cohorts](0583-workforce-from-the-cohorts.md) | accepted | ADR 1004, ADR 1005, ADR 1006 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
+| 0593 | [The reference carries labour as an unknown where margins are thin](0593-reference-labour-unknowns.md) | accepted | ADR 1032, ADR 1033 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

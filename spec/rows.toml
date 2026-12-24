@@ -5532,7 +5532,8 @@ status = "accepted"
 rows = "0924"
 topic = "[The reference's continuation reads a cell with less than a hundredth of its base employment as price against the marginal cost of the output demanded, ln(MC(D) / p), in place of ln(D / Q): the same root, smooth where supply stops below sigma_FL = 1; a point is accepted only when ln(D / Q) meets the tolerance in every market (extends ADR 0565)](../rfcs/0559-reference-near-the-shutdown-edge.md)"
 sections = "19"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0593 D1"
 
 [[entry]]
 rows = "0925"
@@ -6156,4 +6157,16 @@ status = "accepted"
 rows = "1031"
 topic = "[Markdowns start above P224, twice the target stock, and are whole at four times it, outside every US stock-to-sales ratio since 1992, so ordinary months do not change (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
 sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1032"
+topic = "[The reference's continuation carries as unknowns the labour of enterprises whose price is over 10 times its margin on inputs or whose output's own-price elasticity is over 10, with ln(MC / p) = 0 at that labour as equation and (L / L_ref)^-rho as variable: the same root, with no digits lost to the margin; replaces ADR 0924's reading and its second acceptance test](../rfcs/0593-reference-labour-unknowns.md)"
+sections = "19"
+status = "accepted"
+
+[[entry]]
+rows = "1033"
+topic = "[The continuation's corrector takes a Newton step that raises the residual where the next correction at the same Jacobian is at most half the step, the natural monotonicity test](../rfcs/0593-reference-labour-unknowns.md)"
+sections = "19"
 status = "accepted"

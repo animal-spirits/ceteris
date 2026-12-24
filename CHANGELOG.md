@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: the tariff comparison's reference solves an economy where a country loses its capital (RFC 0593, #1702)
+
+- The full pack's growth drift takes 99.98% of Iraq's capital by month 204, and the reference stopped there. Rounding in sectors whose prices are almost all input cost stalled it.
+- The labour of such sectors is now solved for directly. The economy and the tolerance are the same. No golden moves.
+
 ### Added: `section.markdowns` lets sellers cut the price of stock they cannot sell (RFC 0592, #985)
 
 - A seller with more than twice the stock it needs lowers its price by up to 2.75% a month until it clears, the pace of US firms that ran down their stock in 2008.

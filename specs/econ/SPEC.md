@@ -1593,11 +1593,14 @@ GMRES misses its tolerance, at most 1e-3) with steps capped at 0.3 and backtrack
 residual's 2-norm; the step in t starts at 0.02 (0.25 between near economies, below), doubles after
 a corrector of at most 8 steps unless the point before it failed, and halves after a corrector that
 fails in 15 or a predictor that leaves an active cell without output, whose equation is flat in its
-own price; a cell whose enterprise employs less than 1e-2 of L0 at the point is read as
-ln(MC(D) / p), MC(D) = sum_k a_kg q_k + a_VA w / (dVA/dL at VA = a_VA D), which has the same root and
-stays smooth down to D = 0, where sigma_FL < 1 stops supply at a positive price
-(`Model::near_shutdown`, ADR 0924), and a point is accepted only when ln(D / Q) is within the
-tolerance in every market; below 5e-5 the solve errs with the last t reached
+own price; an enterprise whose price is over 10 times its margin on inputs, p - sum_k a_kg q_k, or
+whose output has an own-price elasticity over 10 at the point has its labour L as an unknown, with
+ln(MC(L) / p) = 0, MC(L) = sum_k a_kg q_k + a_VA w / (dVA/dL), as its equation beside its market's
+ln(D / Q(L)); the unknown is (L / L_ref)^-rho, L_ref its labour at the point, in which MC's power
+-rho / (1 - rho) is linear from the edge where sigma_FL < 1 stops supply to capacity
+(`Model::with_labour_unknowns`, ADR 1032). A corrector step that raises the residual is still taken
+where the next correction at the same Jacobian is at most half of it (Deuflhard 2004, 3.3; ADR 1033). Below
+5e-5 the solve errs with the last t reached
 and the unknown moving fastest along the branch. On a calibrated pack the tariff comparison
 (`comparison::Experiment`) continues from the calibration's own prices and wages (ADR 0922): they
 clear every market with employment at the natural rate, so they are an exact root once the floors
