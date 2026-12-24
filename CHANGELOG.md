@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the carried split's residuals are bounded whatever the length of a run (RFC 0570, ADR 0964, #1729)
+
+- Documentation and a test; the rule is unchanged. With `n` entries and carries summing to zero an entry stays within `H_n - 1` persons of its share, a bound that is reached and that no rule blind to the coming weights beats.
+
 ### Changed: new entrants to 15-19 carry their education split (RFC 0569, ADRs 0961 to 0963, #1723)
 
 - `Cohorts::die_and_age` splits each month's exits of group 10-14 over the education levels by carried totals over a country's provinces, those reaching level 1 or above, then 2, then 3, in place of a largest remainder per (province, sex) that forgot what it rounded away. The new entry carries, six a province, start spread and follow the birth carries in the snapshot.
