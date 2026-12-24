@@ -126,6 +126,7 @@ impl EconWorld {
             capital: None,
             currencies: None,
             consumption: None,
+            banks: None,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -558,6 +559,48 @@ impl EconWorld {
         self.rebase_price_level();
     }
 
+    /// Opens the banks of every country `start` has 2000 balance sheets for (RFC 0589, `section.banks`).
+    /// A country's loans go to its enterprises by base gross operating surplus, which pays the
+    /// interest. The accounts open empty, so no balance moves.
+    pub fn open_banks(&mut self, start: &[Option<crate::banks::CountryBanks>]) {
+        use crate::banks::{Banks, Book};
+        let inp = Arc::clone(&self.inputs);
+        let nc = inp.n_countries();
+        assert_eq!(start.len(), nc);
+        let country = |e: usize| inp.country_of(inp.enterprises.province[e] as usize);
+        let surplus: Vec<f64> = (0..inp.n_enterprises())
+            .map(|e| inp.enterprises.va0[e] * (1.0 - inp.ent_s_l(e)))
+            .collect();
+        let mut borrowers = vec![Vec::new(); nc];
+        for e in 0..inp.n_enterprises() {
+            borrowers[country(e)].push(e);
+        }
+        let gdp = inp.base_gdp();
+        let mut loans = vec![0i64; inp.n_enterprises()];
+        let mut parts = Vec::new();
+        let books = (start.iter().zip(&borrowers).zip(&gdp))
+            .map(|((start, borrowers), gdp)| {
+                let start = start.as_ref().filter(|_| !borrowers.is_empty())?;
+                assert!(start.is_valid(), "an archetype row out of range");
+                let total = i128::from(to_minor(start.loans * 12.0 * gdp));
+                crate::systems::split(total, borrowers.iter().map(|&e| surplus[e]), &mut parts);
+                for (&e, &part) in borrowers.iter().zip(&parts) {
+                    loans[e] = part;
+                }
+                Some(Book::open(start.archetypes, total))
+            })
+            .collect();
+        let account = open_wide_n(&mut self.ledger, nc);
+        if let Some(cur) = &mut self.currencies {
+            cur.of_account.extend(&cur.of_country);
+        }
+        self.banks = Some(Banks {
+            account,
+            books,
+            loans,
+        });
+    }
+
     /// The country of each pop, enterprise and province.
     pub(super) fn countries_of_holders(&self) -> crate::currency::CountryOf {
         let inp = &self.inputs;
@@ -569,6 +612,10 @@ impl EconWorld {
                 .map(|e| inp.country_of(inp.enterprises.province[e] as usize))
                 .collect(),
             province: (0..inp.n_provinces()).map(|i| inp.country_of(i)).collect(),
+            bank: self
+                .banks
+                .as_ref()
+                .map_or(Vec::new(), |b| b.account.clone()),
         }
     }
 
@@ -1367,6 +1414,7 @@ impl EconWorld<f64> {
             ("capital", self.capital.is_some()),
             ("currencies", self.currencies.is_some()),
             ("consumption", self.consumption.is_some()),
+            ("banks", self.banks.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -1425,6 +1473,7 @@ impl EconWorld<f64> {
             capital: None,
             currencies: None,
             consumption: None,
+            banks: None,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),

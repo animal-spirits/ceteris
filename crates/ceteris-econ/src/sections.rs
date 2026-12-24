@@ -35,6 +35,9 @@
 //! sector ([`crate::segments`], RFC 0584), the first from the pack's skill
 //! tables, without which it is refused by name.
 //!
+//! `section.banks` opens each country's banks from the pack's `econ_banks` table
+//! ([`crate::banks`], RFC 0589), without which it is refused by name; a country without a row has none.
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
@@ -273,6 +276,16 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 .is_some_and(|s| if skills { s.by_skill() } else { s.by_sector() });
             if on && !done {
                 crate::segments::open(w, target, skills, sectors)?;
+            }
+            Ok(())
+        }
+        "banks" => {
+            if on && w.banks.is_none() {
+                let start = w.inputs().banks.clone().ok_or_else(|| EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_banks".into(),
+                })?;
+                w.open_banks(&start);
             }
             Ok(())
         }

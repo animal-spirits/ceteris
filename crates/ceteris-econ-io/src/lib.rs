@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+pub mod banks;
 pub mod block_tables;
 pub mod calibration;
 pub mod distance;

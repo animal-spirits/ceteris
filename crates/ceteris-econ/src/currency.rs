@@ -24,6 +24,8 @@ pub struct CountryOf {
     pub pop: Vec<usize>,
     pub enterprise: Vec<usize>,
     pub province: Vec<usize>,
+    /// Each country's bank account; empty with banks off.
+    pub bank: Vec<AccountId>,
 }
 
 /// The rate rule's parameters (P184, P185); present once `EconWorld::with_fx` switched it on.
@@ -103,6 +105,7 @@ pub fn account_countries(
     set(&accounts.rebate, &by_country);
     set(&accounts.dividend, &by_country);
     set(&accounts.government, &by_country);
+    set(&countries.bank, &by_country);
     set(&accounts.gateway, &|g| usize::from(gateway_country[g]));
     set(&accounts.pop, &|k| countries.pop[k]);
     set(&accounts.enterprise, &|e| countries.enterprise[e]);

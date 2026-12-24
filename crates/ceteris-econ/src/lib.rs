@@ -2,6 +2,7 @@
 //! the trade layer. See `specs/econ/SPEC.md`.
 
 pub mod admission;
+pub mod banks;
 pub mod block;
 pub mod calibration;
 pub mod channels;

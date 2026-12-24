@@ -35,7 +35,8 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
 | Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Collection efficiency inverted at section load from `econ_revenue` against the run's tick-0 bases (ADR 0884) |
 | Public capital k | country | `f64` | ratio to the path at the opening infrastructure share | 1 (ADR 0977) |
-| Bank archetype book | (country or region, archetype) | `i128` accounts, `f64` ratios | minor units | Financial accounts, BIS banking statistics (9.11) |
+| Bank archetype book | (country, archetype) | `i128` loans, deposits, equity; `f64` rates, `z_b` | minor units | `econ_banks` at section load (ADR 1023) |
+| Term loan | enterprise | `i64` | minor units | The country's loans by base gross operating surplus (ADR 1023) |
 | Latent demand eta | (investor class, asset) | `f64` | logit units | Backed out so 2000 holdings reproduce exactly (9.9); data-determined |
 | Asset price P, quantity Q | asset | `f64`, `i128` | price index, units | 2000 market values |
 | Sovereign debt stock | (state, currency, maturity bucket) | `i128` | minor units | BIS debt securities, Arslanalp and Tsuda (9.8) |
@@ -88,6 +89,7 @@ latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 | `econ_revenue.arrow` | country, instrument 0..7 | `revenue` (2000, over GDP; tariffs validate the receipts), `unrated_revenue` (the part of `revenue` no published rate prices: sales and turnover taxes 5112 and 5113 for 2, else 0, and 0 on WDI-split and donor rows; ADR 0904), `statutory_rate` (VAT standard rate on 1 January 2000 for 2, statutory corporate rate for 3, else 0), `rate_published` (only where the country's own 5111 is above zero for 2), `informality` (shadow economy over official GDP, Schneider, Buehn and Montenegro 2010, 2000, else 1999, else the donor's, for 0, 1, 2, 3, 5; 0 for 4, 6, 7; ADR 0902), `year` (`u16`, 0 on a donor row), `revenue_imputed`, `revenue_split` (WDI's groups for 0, 2, 3 and 5, and unallocated income taxes for 0 and 3, split as a donor's), `informality_imputed` |
 | `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894); gross interest is COFOG 01.7 before WDI's, ADR 0985), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed`, `fiscal_year_single` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
+| `econ_banks.arrow` | country, archetype 0..4 (9.11's order) | `loans` (to enterprises at the end of 1999, over 2000 GDP), `capital` (total capital over risk-weighted assets), `loan_rate`, `funding_rate`, `cost_rate` (running costs less fees, over loans), annual, 2000; all zero for a country without national accounts data (ADRs 0369, 1023). No pack has it yet (#575) |
 
 Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5110 (5111, 5112, 5113; ADR 0904), 1200, 5123, 5121; royalties from
 the regional editions' non-tax tables, else general government rent revenue D.45 from Eurostat
@@ -324,7 +326,21 @@ ensemble sampled quarterly; the model's pooled coefficient must lie in the surve
 coefficient's 90% interval (Newey-West, four lags). Report-only until P9 (RFC 0314 D3). No new
 system: the update stays where ADR 0019 put it. Built with P5a after the freeze (#629).
 
-**Banks and contagion (9.11).** Up to five archetypes per state with risk-weighted capital,
+**Banks (9.11; ADRs 1019 to 1023; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
+and a book per archetype a: term loans `L_a`, deposits `T_a`, equity `E_a`, with `account = sum_a (E_a + T_a - L_a)` exact. An overdraft `O` is
+an enterprise's negative balance; archetypes share a country's loans, overdrafts and bad debt in fixed proportions. In E4, for a month:
+
+1. Before payouts, enterprise e pays `(L_e + min(O_e, cap_e)) sum_a share_a max(l_a + i - i_0, 0) / 12`, `i - i_0` the policy rate's change since the book's first month
+   (0 with monetary policy off), `cap_e` its loss cap (P148).
+2. After payouts, bad debt is `X = sum_e max(O_e - cap_e, 0)`. Each bank sets aside its outlay, `T_a max(f_a + i - i_0, 0) / 12 + (L_a + O_a) k_a / 12`, writes off
+   `R_a = min(X_a, (E_a - m W_a) / (1 - m))` with `W_a = L_a + O_a`, and `z_a = 1 - R_a / X_a` (0 without bad debt).
+3. Its dividend leaves `E_a + g (c_a W_a - E_a)` of its opening capital, `g = 1 - (1 - P218)^(1/12)`, `c_a` its 2000 ratio, and never less than `m W_a`.
+4. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
+
+A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
+`banks_switch_on`.
+
+**Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
 risky sales. Four channels resolved inside the monthly fixed-point loop: direct exposures, fire
 sales on common holdings, funding runs past a threshold with seeded noise keyed by the run's
@@ -400,7 +416,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 233 | energy policy (C3, ADR 0278) | monthly | units bought (T2b orders, E2 draws, T3 local purchases), wedges | government account, pop and enterprise accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
 | 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | right after 234 |
-| 235 | banks and contagion | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
+| 235 | contagion (the books themselves are stepped inside E4, ADR 1019) | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
 | 236 | housing | monthly | income, credit | prices, mortgages | after 242 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
 | 238 | flows and risk appetite | monthly | all | positions, risk state | after 237 |
@@ -426,7 +442,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
 | Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
-| Bank books | balance sheets close every tick | exact | `bank_balance_sheets_close_every_tick` |
+| Bank books | each country's bank account equals its book's equity plus deposits less term loans, and its enterprises' term loans sum to the book's | exact | `EconWorld::end_tick` (`banks`); `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads | bit | `tests/golden.rs` |
 | Clearing residual | residual counter zero above tolerance in the gate runs | per Branch K | 234 counters |
@@ -467,6 +483,7 @@ none changes after seeing results without an RFC (development laws).
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
 | P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
 | P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
+| P218 | Yearly share of the gap to its capital target a bank closes | 0.345 (ADR 1022) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |

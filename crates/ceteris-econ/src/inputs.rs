@@ -360,6 +360,10 @@ pub struct EconInputs {
     /// `section.fiscal` starts from; `None` without them. Out of the digest: the government they
     /// build is in the world's state.
     pub fiscal: Option<Arc<Vec<crate::fiscal_start::CountryStart>>>,
+    /// Each country's banks at the start of 2000 from the pack's `econ_banks` (RFC 0589), which
+    /// `section.banks` opens; `None` without it, and for a country without 2000 balance sheets
+    /// (ADR 0369). Out of the digest, as `fiscal`.
+    pub banks: Option<Arc<Vec<Option<crate::banks::CountryBanks>>>>,
     /// The pack's population tables (ADRs 0716 to 0721), which `section.population` builds the
     /// population section from; `None` where the pack has no `econ_cohorts` (the fixture, packs
     /// before #949).
@@ -1105,6 +1109,7 @@ impl EconInputs {
             monetary: _,
             // read by section.fiscal only, as `monetary` is by its section
             fiscal: _,
+            banks: _,
             energy: _,
             migrants: _,
             settlement: _,
